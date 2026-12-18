@@ -5922,3 +5922,19 @@ answer leaves about 1e-6 A in them, so the absolute norm test (1e-6) could never
 `NonlinearDcEngine.ResidualConverged`: the norm under `NonlinearAbsTol`, or else every row within 64 roundings of its largest
 term (plus its share of the tolerance). An HB run's operating point reported the same false failure. Gate:
 `DcRoundingFloorTests.ABiasTeeIntoALowImpedancePortConverges`.
+
+
+## TraceTemp (brief DOH-9)
+
+- **Each run reads a heated line's drive where it already has the solution in hand**, as `WireTemp` does: DC from the
+  line's DC-short branch row (divided by the multiplier — one row carries all m lines), HB from pin 1's voltage and the
+  current the part's own stamp relates to both pin voltages, loadpull per converged step from the step's back-solver
+  (`PinStepResult.TraceResults`), envelope from the record. A coupled line's DC current is one branch row per strip (its
+DC shorts in order). A recomputed MLIN pin current at DC must use the stamp's own sinh
+  clamp, or it disagrees with what HB's k = 0 solve carries by orders of magnitude.
+- **Envelope steps a line as its delay, so the line's own model is not in the netlist during the run.** The trace's
+  current is read from the delay model's branch row I_a and its voltage from node a; a heated line that is not stepped as a
+  delay (MTAPER) is read from both end voltages through its own model. Heat is a quadratic form in (V1, I1), so each
+  product's 2×2 record correlation is factored and handed over as one drive per column (`EnvelopeTraceTemperature`),
+  exactly as wire currents are. A coupled line records every pin's voltage and factors their 2N×2N correlation.
+- A two-tone loadpull reads no line: `TraceTemp` is NaN there, with a warning, as `WireTemp` is.

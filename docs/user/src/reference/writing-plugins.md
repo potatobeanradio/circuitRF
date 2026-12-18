@@ -456,11 +456,13 @@ Results land in your staging folder, never in the workspace.
 | `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis name (optional when the file has one) | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain S-parameter run>, cubes: [names], messages}` |
 | `resolve` | `what`: `technology`, `substrate`, `cell` or `reference`; `name` (a technology path; a substrate as `"conductor : technology path"`, the path absolute or relative to the workspace; a cell folder); for a reference, `ref` and `from` | `{resolved}`: the same object a parameter of that kind delivers. A `technology` with no `name` is the workspace's default |
 | `evaluate` | `expr`; optional `unit` (a base unit); optional `path` (a document whose variables are in scope) | `{value, unit}` |
+| `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`, currents per array; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]` (a `substrate` object may stand for `h` to `roughness`), currents at the hottest place; base SI | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}` — the wBond's and the microstrip parts' own temperature solves. `tempC` is null past thermal runaway |
 
 - `line`, not `type`: every message's `type` is the message's own.
 - `cpw` is refused: circuitRF's coplanar line is `cpwg`, with a ground plane below.
 - **`simulate` refuses EM, loadpull and pursuit**: a plugin update must not start a run measured in minutes. It is given
   nine tenths of its request's deadline; a slow sweep belongs behind a button.
+- Try one without a plugin: `circuitRF plugin host call.json` answers it from the command line.
 - Use them. `lineModel` and `simulate` make your plugin agree with what the user gets after placement, instead of
   computing a private approximation that disagrees with circuitRF's own models.
 
@@ -604,6 +606,7 @@ plugin.run()
 | `ctx.progress(fraction, text)` | The busy bar; also a cancellation point |
 | `ctx.check()` | Raises `Cancelled` once the request is cancelled — call it in long loops. Let it propagate: the helper answers the cancelled request |
 | `ctx.line_model(line, substrate, width, freq, gap=None)` | `lineModel` |
+| `ctx.temperature(wires=None, traces=None)` | `temperature` |
 | `ctx.simulate(cnl, analysis=None)`, `ctx.resolve(what, name=None, ref=None, from_=None)`, `ctx.evaluate(expr, unit=None, path=None)` | The other host calls; a failure raises `HostError` with circuitRF's sentence |
 | `Reply(readouts, views, messages, enabled, set)` | A reply; a message is `error(t)`, `warning(t)`, `info(t)` or a plain string |
 | `Plot(title, x, y, y2, freq_unit, legend)` / `Smith(…)` | All optional (`y={"label": "dB", "min": -40, "max": 0}`). `.axis(name, unit, values)`, `.cube(name, axes, values)` (complex values become re/im), `.data_file(staged)`, `.share_data(other)`, `.trace(cube, y=…, label=…)`, `.marker(trace, bind=… or x=…, draggable=…)`, `.line(y, side, x_start, x_end)` |

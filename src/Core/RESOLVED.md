@@ -5645,3 +5645,36 @@ it instead. The run went on with no message: a two-device harmonic-balance run t
 fundamental, and more where the leads carry larger capacitance. Elaboration now warns when a Package's pad or flange touches nothing outside
 or inside (`Elaborator.WarnPackagePadsUnconnected`), and says to ground it. With it grounded, the same run matches the leads drawn as
 discrete L and C to 0.05 %.
+
+
+## Trace temperature (brief DOH-9)
+
+**MCURVE was open at DC.** It wrapped an MLIN but declared no shorted terminals, so the DC engine kept only the real part
+of the line's clamped near-DC stamp, which is not a short: a current fed through a curve met an open circuit with no
+message. It now declares its two pins shorted at DC (`IDcShortedTerminals`), as MLIN does, and is an `IUniformLine`
+through its inner MLIN, so envelope, transient and the SPICE writer now step it as the line it is modelled as instead
+of as an opaque frequency-domain block.
+
+**`Microstrip/TraceTemperature` is the one trace thermal model**, reached by MLIN/MCURVE/MTAPER (`Kth`, `TempBase`) and
+by the plugin host call `temperature`. Heat leaves only through the board: the thermal conductance per length is the
+line's capacitance per length with εr taken to infinity (the electrostatic analogue, top face insulated), scaled by
+k/(ε0 εr). DC loss is the copper's at temperature; RF loss is the strip's share of the line's conductor loss (the
+incremental inductance on the strip surfaces only, the ground plane's share is not under the trace), never below DC; half
+the dielectric loss is counted. The fixed point T = Tb + q'(T)/G'th is iterated from Tb, so it lands on the lowest root;
+past the copper resistivity table it is runaway (NaN). Axial conduction and air are left out, so it errs hot near a
+cooler pad. MLIN's pin current at DC is recomputed with the same sinh clamp its stamp uses (`TLineModel.UniformLinePinCurrent`),
+otherwise the recomputed DC current disagrees with what HB's k = 0 solve carries.
+
+**`Kth` comes from the technology, and is not declared on the part.** `SubstrateResolver.ResolveElectrical` puts the
+dielectrics between the two conductors in series by thickness (k = H/Σ hᵢ/kᵢ, each material's k at 25 °C) and the
+schematic's substrate injection writes it as `Kth`, as it writes `Roughness`, only when every one of those dielectrics names
+a material that states a conductivity; an instance's own `Kth` wins. A declared default would be written into every
+existing netlist. No technology circuitRF ships names a dielectric material with a conductivity (their dielectric layers
+state εr inline, and the one that names a material names one without k), so no shipped example reports `TraceTemp`.
+
+**MCLIN, MCLINN, MKLOPF and MRADIAL are heated too.** A coupled line is `ICoupledTraceHeated`: each strip is a trace,
+its current along z from the part's own admittance blocks over the near and far segments, and each strip's rise adds its
+neighbours' heat through the line-source image resistance ln(√(d²+4h²)/d)/(πk), capped by the strips' own. The strips
+are solved together by fixed point and the hottest is reported. MKLOPF's trace is its section table; MRADIAL's is its
+sector stepped as chords, from its RF current only (a stub carries no DC). MCLINN's stamp now goes through the same
+admittance blocks its pin currents are read from.

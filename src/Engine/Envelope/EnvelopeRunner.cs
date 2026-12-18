@@ -516,6 +516,7 @@ public static class EnvelopeRunner
         var ds = EnvelopeDataSet.Build(merged, plan, skip, note, quiet, PathGain(nets[0], carrierHz));
         double[] productHz = merged.MixFreqHz ?? [.. Enumerable.Range(0, merged.MaxHarm + 1).Select(k => k * merged.F0Hz)];
         EnvelopeWireTemperature.Add(ds, nets[0], merged, productHz, skip);
+        EnvelopeTraceTemperature.Add(ds, nets[0], merged, productHz, skip);
         CheckLimits(ds, nets[0], merged, skip, plan, settings);
         PropagationChannelReport.Add(ds, nets[0], carrierHz, env: ChannelSpan(merged) is { } span ? span with { OffsetS = plan.Params.StartS } : null);
         ds.Add("__EnvSegments", DataCube.Scalar(segs));
@@ -649,7 +650,7 @@ public static class EnvelopeRunner
         // stitch, measure the seam on the overlap tails
         h = results[0].StepS;
         var time = new List<double>(); var probe = new List<Complex[][]>(); var sup = new List<double[]>();
-        var ipI = new List<Complex[][]>(); var ipV = new List<Complex[][]>(); var wbI = new List<Complex[][]>();
+        var ipI = new List<Complex[][]>(); var ipV = new List<Complex[][]>(); var wbI = new List<Complex[][]>(); var trS = new List<Complex[][]>();
         var limV = new List<Complex[][]>();
         var drv = new List<Complex>[results[0].Drive.Length];
         for (int i = 0; i < drv.Length; i++) drv[i] = new List<Complex>();
@@ -671,6 +672,7 @@ public static class EnvelopeRunner
                 probe.Add(r.Probe[i]); sup.Add(r.SupplyCurrent[i]);
                 ipI.Add(r.IProbeCurrent[i]); ipV.Add(r.IProbeVoltage[i]);
                 if (r.WBondCurrent.Length > 0) wbI.Add(r.WBondCurrent[i]);
+                if (r.TraceSamples.Length > 0) trS.Add(r.TraceSamples[i]);
                 if (r.LimitSpectra.Length > 0) limV.Add(r.LimitSpectra[i]);
                 for (int d = 0; d < drv.Length; d++) drv[d].Add(r.Drive[d][i]);
             }
@@ -692,7 +694,7 @@ public static class EnvelopeRunner
             Time = time.ToArray(), ProbeNames = R.ProbeNames, Probe = probe.ToArray(), SupplyNames = R.SupplyNames,
             SupplyCurrent = sup.ToArray(), SupplyVoltage = R.SupplyVoltage,
             IProbeNames = R.IProbeNames, IProbeCurrent = ipI.ToArray(), IProbeVoltage = ipV.ToArray(),
-            WBondPaths = R.WBondPaths, WBondCurrent = wbI.ToArray(), Drive = drv.Select(d => d.ToArray()).ToArray(),
+            WBondPaths = R.WBondPaths, WBondCurrent = wbI.ToArray(), TracePaths = R.TracePaths, TraceSamples = trS.ToArray(), Drive = drv.Select(d => d.ToArray()).ToArray(),
             LimitNodes = R.LimitNodes, LimitSpectra = limV.ToArray(),
             DriveRe = R.DriveRe, F0Hz = R.F0Hz, StepS = h, MaxHarm = R.MaxHarm, SignalRateHz = R.SignalRateHz, Sources = R.Sources,
             WallSeconds = sw.Elapsed.TotalSeconds, MeanNewton = results.Average(x => x.MeanNewton),

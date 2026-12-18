@@ -6,6 +6,7 @@ using CSparse.Storage;
 using CircuitRF.Core;
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.External;
+using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Elaboration;
 
 namespace CircuitRF.Engine;
@@ -127,6 +128,11 @@ public sealed class NonlinearDcEngine
         /// where and how <see cref="ProbeCurrents"/> reads an IProbe's row. Empty when the circuit holds no wBond.
         /// </summary>
         public IReadOnlyDictionary<string, double[]> WBondArrayCurrents { get; internal init; } =
+            new Dictionary<string, double[]>();
+
+        /// <summary>brief DOH-9 — each heated line's DC current into pin 1 (A, one line of its multiplier), per strip (one for a
+        /// single line), keyed by instance path. Empty when no line has a board conductivity.</summary>
+        public IReadOnlyDictionary<string, double[]> TraceDcCurrents { get; internal init; } =
             new Dictionary<string, double[]>();
 
         internal DcResult(double[] v, bool converged, int iters, double residual,
@@ -270,6 +276,7 @@ public sealed class NonlinearDcEngine
     private readonly int   _nodeCount;     // non-ground voltage unknowns
     private readonly int   _systemSize;    // nodeCount + branch unknowns
     private readonly Dictionary<int, string> _branchOwners = [];  // matrix row → owning component
+    private readonly Dictionary<string, int[]> _traceShortRows = new(StringComparer.Ordinal);  // DOH-9: each heated strip's DC short
     private readonly double[,] _gAug;      // linear conductance / branch matrix (constant)
     private readonly double[]  _bSource;   // RHS source vector (scaled by sourceFrac)
 
@@ -360,6 +367,13 @@ public sealed class NonlinearDcEngine
             catch (NotImplementedException) { }
             for (int b = before; b < mna.Size; b++)
                 _branchOwners[b] = $"{ec.ComponentType}:{ec.InstancePath}";
+            if (TraceTemperatureCubes.IsHeated(ec) && ec.Model is IDcShortedTerminals shorts && mna.Size > before)
+            {
+                // DcLineShorts' order: one row per pair, none for a pair on one node
+                int next = before;
+                _traceShortRows[ec.InstancePath] =
+                    [.. shorts.DcShortedTerminals.Select(p => ec.Nodes[p.A] == ec.Nodes[p.B] ? -1 : next++)];
+            }
 
             nl.DrainModelWarnings(ec.Model);
         }
@@ -859,6 +873,33 @@ public sealed class NonlinearDcEngine
 
     /// <summary>R-wbt-4a0 — every wBond's array currents at <paramref name="x"/>, as <see cref="ExtractProbeCurrents"/>
     /// reads an IProbe's: the branch row the model's last Stamp was given.</summary>
+    /// <summary>brief DOH-9 — each heated line's DC current into pin 1 per strip, per line of its multiplier: its DC shorts'
+    /// branch rows (m shorts in parallel are one short, so a row carries all m), or for a line with no short, its own DC stamp's
+    /// current.</summary>
+    private IReadOnlyDictionary<string, double[]> ExtractTraceDcCurrents(double[] x)
+    {
+        var map = new Dictionary<string, double[]>(StringComparer.Ordinal);
+        double M(ElaboratedComponent ec) => Math.Max(1.0, ec.Multiplicity);
+        foreach (var ec in _nl.Components)
+        {
+            if (!TraceTemperatureCubes.IsHeated(ec)) continue;
+            if (_traceShortRows.TryGetValue(ec.InstancePath, out var rows))
+            {
+                map[ec.InstancePath] = [.. rows.Select(br => br >= 0 && br < x.Length ? x[br] / M(ec) : 0.0)];
+                continue;
+            }
+            System.Numerics.Complex V(int node) => node > 0 && node - 1 < x.Length ? x[node - 1] : 0.0;
+            map[ec.InstancePath] = ec.Model switch
+            {
+                ICoupledTraceHeated c => [.. c.PinCurrents(0.0, [.. c.StripPins.Select(p => V(ec.Nodes[p.Near]))],
+                                                                [.. c.StripPins.Select(p => V(ec.Nodes[p.Far]))]).Select(i => i.Real)],
+                ITraceHeated line => [line.PinCurrent(0.0, V(ec.Nodes[0]), ec.Nodes.Length > 1 ? V(ec.Nodes[1]) : 0.0).Real],
+                _ => [],
+            };
+        }
+        return map;
+    }
+
     private IReadOnlyDictionary<string, double[]> ExtractWBondArrayCurrents(double[] x)
     {
         var map = new Dictionary<string, double[]>(StringComparer.Ordinal);
@@ -1034,7 +1075,7 @@ public sealed class NonlinearDcEngine
         // bias the solve did not reach is worse than reporting none.
         return new DcResult(nodeV, converged, iters, finalRes, trace, ExtractProbeCurrents(xNew),
                             operatingPointVars: converged ? CollectOperatingPointVars(xNew) : null)
-            { WBondArrayCurrents = ExtractWBondArrayCurrents(xNew) };
+            { WBondArrayCurrents = ExtractWBondArrayCurrents(xNew), TraceDcCurrents = ExtractTraceDcCurrents(xNew) };
     }
 
     /// <summary>
@@ -1067,7 +1108,7 @@ public sealed class NonlinearDcEngine
                 return new DcResult(nvOut, false, totalIters,
                                     fOverrun.Length > 0 ? L2(fOverrun) : double.PositiveInfinity, trace,
                                     ExtractProbeCurrents(x), fOverrun, _branchOwners)
-                    { WBondArrayCurrents = ExtractWBondArrayCurrents(x) };
+                    { WBondArrayCurrents = ExtractWBondArrayCurrents(x), TraceDcCurrents = ExtractTraceDcCurrents(x) };
             }
 
             double nextFrac = Math.Min(targetFrac + stepFrac, 1.0);
@@ -1097,7 +1138,7 @@ public sealed class NonlinearDcEngine
                 return new DcResult(nv, false, totalIters,
                                     fFail.Length > 0 ? L2(fFail) : double.PositiveInfinity, trace,
                                     ExtractProbeCurrents(x), fFail, _branchOwners)
-                    { WBondArrayCurrents = ExtractWBondArrayCurrents(x) };
+                    { WBondArrayCurrents = ExtractWBondArrayCurrents(x), TraceDcCurrents = ExtractTraceDcCurrents(x) };
             }
         }
 
@@ -1115,7 +1156,7 @@ public sealed class NonlinearDcEngine
         return new DcResult(nodeV, converged, totalIters, finalRes, trace,
                             ExtractProbeCurrents(x), fFinal, _branchOwners,
                             converged ? CollectOperatingPointVars(x) : null)
-            { WBondArrayCurrents = ExtractWBondArrayCurrents(x) };
+            { WBondArrayCurrents = ExtractWBondArrayCurrents(x), TraceDcCurrents = ExtractTraceDcCurrents(x) };
     }
 
     /// <summary>

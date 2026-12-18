@@ -3925,11 +3925,13 @@ public static class NetExtractor
                 microstripTech, out var warning, signalOverride, groundOverride);
             // A Roughness the instance states itself is a deliberate per-part value and wins over the
             // technology's.
-            bool ownRoughness = comp.Parameters.Any(p => p.Name == MicrostripSubstrateInjection.RoughnessParameter
-                                                         && !string.IsNullOrWhiteSpace(p.Expression));
-            overrides2.AddRange(ownRoughness
-                ? substrateOverrides.Where(o => o.Name != MicrostripSubstrateInjection.RoughnessParameter)
-                : substrateOverrides);
+            // So is a Kth (brief DOH-9).
+            bool Own(string name) => comp.Parameters.Any(p => p.Name == name && !string.IsNullOrWhiteSpace(p.Expression));
+            bool ownRoughness = Own(MicrostripSubstrateInjection.RoughnessParameter);
+            bool ownKth = Own(MicrostripSubstrateInjection.ThermalKParameter);
+            overrides2.AddRange(substrateOverrides.Where(o =>
+                !(ownRoughness && o.Name == MicrostripSubstrateInjection.RoughnessParameter) &&
+                !(ownKth && o.Name == MicrostripSubstrateInjection.ThermalKParameter)));
             if (warning is not null)
                 warningsOut?.Add($"{comp.InstanceName}: {warning}");
 

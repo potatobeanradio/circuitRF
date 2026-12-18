@@ -575,6 +575,7 @@ public sealed class LoadpullEngine
 
         var ds = BuildLoadpullDataSet(gridPoints, p, ctx);
         AddWireTemperature(ds, gridPoints, p);
+        AddTraceTemperature(ds, gridPoints, p);
         return ds;
     }
 
@@ -786,6 +787,47 @@ public sealed class LoadpullEngine
         return wbonds.Where(w => w.Model.ThermalSpec.Solved)
                      .ToDictionary(w => w.Path, w => WireTemperatureCubes.FromBranchRows(w.Model, freqs, k => back.GetSolution(k, 0)),
                                    StringComparer.Ordinal);
+    }
+
+    /// <summary>brief DOH-9 — every heated line's hottest place at one converged step, from the step's back-solver. Null when no
+    /// line is heated, outside <c>Run</c>, or on the two-tone lattice.</summary>
+    private Dictionary<string, CircuitRF.Core.Devices.Microstrip.TraceTemperatureResult>? TraceResultsOf(HbEngine.SinglePointResult sr, PursuitContext ctx)
+    {
+        if (!_collectWBondCurrents || ctx.Lattice is not null || sr.BackSolver is not { } back) return null;
+        var lines = TraceTemperatureCubes.Instances(_netlist);
+        if (lines.Count == 0) return null;
+        double[] freqs = [.. Enumerable.Range(0, ctx.K + 1).Select(k => k * ctx.HbParams.ToneHz)];
+        return lines.ToDictionary(ec => ec.InstancePath,
+                                  ec => TraceTemperatureCubes.FromSolution(ec, freqs, k => back.GetSolution(k, 0)), StringComparer.Ordinal);
+    }
+
+    /// <summary>brief DOH-9 — <c>TraceTemp</c> and <c>TraceTempAt</c> as <c>[gridPoint, pinStep, trace]</c>, as <c>WireTemp</c> is.
+    /// NaN at a step that did not converge or was never reached, and at every step of a two-tone run, which reads no line.</summary>
+    private void AddTraceTemperature(DataSet ds, List<GridPointResult> gridPoints, LoadpullAnalysisParams p)
+    {
+        var lines = TraceTemperatureCubes.Instances(_netlist);
+        if (lines.Count == 0) return;
+        if (p.TwoTone)
+            _netlist.AddWarningOnce("loadpull.two-tone.no-trace-temperature",
+                "Loadpull: a two-tone run solves no trace temperature; TraceTemp is NaN at every drive.");
+        int pins = BuildPinSequence(p).Count();
+        var gridAxis = ds["Pout"].Axes[0];
+        var pinAxis = ds["Pout"].Axes[1];
+        var labels = lines.Select(l => l.InstancePath).ToArray();
+        var temps = Enumerable.Repeat(double.NaN, gridPoints.Count * pins * labels.Length).ToArray();
+        var at = (double[])temps.Clone();
+        for (int gi = 0; gi < gridPoints.Count; gi++)
+            for (int pi = 0; pi < pins && pi < gridPoints[gi].PinSteps.Count; pi++)
+            {
+                var step = gridPoints[gi].PinSteps[pi];
+                if (step is not { Converged: true, TraceResults: { } results }) continue;
+                var point = TraceTemperatureCubes.Compute(_netlist, lines, ec => results[ec.InstancePath], true,
+                    string.Create(System.Globalization.CultureInfo.InvariantCulture, $"at Pin = {step.PavlDbm:0.##} dBm"));
+                Array.Copy(point.TempC, 0, temps, (gi * pins + pi) * labels.Length, labels.Length);
+                Array.Copy(point.AtM, 0, at, (gi * pins + pi) * labels.Length, labels.Length);
+            }
+        ds.Add(TraceTemperatureCubes.Cube, new DataCube([gridAxis, pinAxis, TraceTemperatureCubes.Axis(labels)], temps) { Unit = "°C" });
+        ds.Add(TraceTemperatureCubes.AtCube, new DataCube([gridAxis, pinAxis, TraceTemperatureCubes.Axis(labels)], at) { Unit = "m" });
     }
 
     /// <summary>
@@ -1121,6 +1163,7 @@ public sealed class LoadpullEngine
                 sr.Converged, sr.Iterations, sr.FailReason)
             {
                 WBondCurrents = sr.Converged ? WBondCurrentsOf(sr, ctx) : null,
+                TraceResults = sr.Converged ? TraceResultsOf(sr, ctx) : null,
                 Im3LDbc = im.LDbc, Im3UDbc = im.UDbc, Im3LDbm = im.LDbm, Im3UDbm = im.UDbm, Oip3Dbm = im.Oip3,
             };
 

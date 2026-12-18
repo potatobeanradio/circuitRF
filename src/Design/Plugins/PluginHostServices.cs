@@ -28,7 +28,7 @@ public interface IPluginVerbs
 public sealed record PluginVerbRun(int ExitCode, JsonObject? Document);
 
 /// <summary>
-/// The four host calls (brief-plg-4 §2, <c>plugins.md</c> §7): each answers a <c>host</c> message with the body of its
+/// The host calls (brief-plg-4 §2, <c>plugins.md</c> §7): each answers a <c>host</c> message with the body of its
 /// <c>hostReply</c> — the fields, or <c>error</c> with a sentence — and holds no logic of its own. <c>simulate</c>, a
 /// <c>reference</c> and an expression in a document are the CLI's verbs; a technology, a substrate and a cell are the
 /// objects a parameter of that kind delivers (<see cref="PluginParams.ResolveValue"/>); a line is
@@ -40,7 +40,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EmRefused = "EM runs are placed and run by the user.";
     public const string LoadpullRefused = "Loadpull runs are placed and run by the user.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature"];
 
     /// <summary>The 20·log10(e) a neper is in decibels.</summary>
     private const double DbPerNeper = 8.685889638065035;
@@ -61,6 +61,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 "resolve"   => Resolve(call, ct),
                 "evaluate"  => Evaluate(call, ct),
                 "lineModel" => LineModel(call),
+                "temperature" => Temperature(call),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
             };
@@ -273,6 +274,28 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
             ["alphaDbPerM"] = Array(points.Select(p => p.AlphaNpPerM * DbPerNeper)),
             ["messages"]    = new JsonArray([.. warnings.Select(w => (JsonNode)new JsonObject { ["severity"] = "warning", ["text"] = w })]),
         };
+    }
+
+    /// <summary>A host message's JSON, read from text (<c>circuitRF plugin host</c>): the object, or null and why.</summary>
+    public static JsonObject? ParseCall(string text, out string? error)
+    {
+        error = null;
+        try
+        {
+            if (JsonNode.Parse(text) is JsonObject o) return o;
+            error = "the call is a JSON object.";
+        }
+        catch (System.Text.Json.JsonException e) { error = $"the call is not JSON: {e.Message}"; }
+        return null;
+    }
+
+    // ── temperature ─────────────────────────────────────────────────────────────
+
+    /// <summary>X9 (brief DOH-9): wires and traces, by the solves the wBond and the line parts run.</summary>
+    private static JsonObject Temperature(JsonObject call)
+    {
+        try { return ConductorTemperatureCall.Answer(call); }
+        catch (ArgumentException e) { return Error(e.Message); }
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────

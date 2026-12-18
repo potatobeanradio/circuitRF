@@ -1126,6 +1126,22 @@ would give. The conductor loss also brings the metal's internal inductance, whic
 Neither changes the Z0 or εeff the dialog reports. In a transient analysis these lines run as a delay
 plus a rational fit, as a lossy [TLIN](#tline) does.
 
+**Temperature.** Every DC, harmonic-balance, envelope and loadpull run reports **`TraceTemp`** (°C, axis
+`trace`): the line's hottest place, and **`TraceTempAt`**, its distance from pin 1. The board's thermal
+conductivity comes from the technology's dielectric material; set `Kth` (W/(m·K)) on a part to override it. A
+line with neither reports none. `TempBase` (°C) is the plane under the board, by default the run's ambient
+temperature. Heat is the copper loss, skin effect and roughness included, plus half the dielectric
+loss, at DC and every harmonic, the current taken along the line so a standing wave's peak is found. It leaves
+the trace only down through the board to the plane, spread under the edges; the copper's resistance rises with
+temperature, and a trace that cannot settle reads NaN with a warning. An envelope run reports the temperature
+under the record's average heat.
+
+For example, 0.5 mm of 35 µm copper on a 0.5 mm board of `Kth=0.6` over an 85 °C plate rises 40 K at 5.9 A DC.
+
+It ignores heat carried along the copper and lost to air, so it reads high (safe) near a cooler pad or a
+via. Use a [3D thermal run](thermal.html) when the line is shorter than a few millimetres, sits near a
+die, a via fence or another hot line, or when the board is not uniform under it.
+
 {{table: components/Mlin}}
 
 ### Grounded Coplanar Waveguide (CPWG) {#cpwg}
@@ -1198,6 +1214,10 @@ published range is W/h and S/h from 0.1 to 10 and εr up to 18; outside it the r
 and the run says it is an extrapolation. On placement `W` starts at the workspace's 50 Ω width and `S`
 at the same value.
 
+**Temperature.** It reports `TraceTemp` as an [MLIN](#mlin) does, for its hotter strip. Each strip is a trace with
+its own current, warmed also by the other strip's heat through the board. Heat crossing the gap in the copper or the air
+is not modelled.
+
 {{table: components/MCLine}}
 
 ### N Coupled Microstrip Lines (MCLINN) {#mclinen}
@@ -1223,6 +1243,8 @@ The solver is within about 0.5 % for strips with thickness; strips with `T` = 0 
 impedance, and the run says that too. Against MCLIN on 20 mil RO4350B at 1 GHz, two 1.1 mm strips 0.2 mm apart have
 their even and odd impedances within 1.2 % and their S-parameters within 0.008. On placement `W` starts at the
 workspace's 50 Ω width and `S` at the same value, as MCLIN's.
+
+It reports `TraceTemp` as [MCLIN](#mcline) does, for its hottest strip, each strip warmed by all the others.
 
 {{table: components/MCLineN}}
 
@@ -1278,6 +1300,8 @@ run says it is an extrapolation; below 2W a bend is more than a change of length
 to EM-simulate it. A radius below W/2 cannot be drawn and is refused. The reference planes are the two
 ends of the arc, so an MCURVE butts straight onto an MLIN with no overlap to subtract. In layout it is
 drawn with true arc edges, which EM, DRC and the exporters flatten to the technology's own tolerance.
+
+It reports `TraceTemp` as an [MLIN](#mlin) does, over the curve's effective length.
 
 {{table: components/MCurve}}
 
@@ -1374,6 +1398,8 @@ the other way round. A cross with no `L` values simulates the junction alone, an
 
 A linearly tapered microstrip line running from width `W1` to width `W2` over length `L`.
 
+It reports `TraceTemp` as an [MLIN](#mlin) does; the hottest place is usually at the narrow end.
+
 {{table: components/Mtaper}}
 
 ### Klopfenstein Taper (MKLOPF) {#mklopf}
@@ -1383,6 +1409,8 @@ A linearly tapered microstrip line running from width `W1` to width `W2` over le
 A Klopfenstein-taper microstrip line — the taper profile that gives the shortest line for a stated
 in-band ripple. Specify the two impedances (or the two widths), the maximum reflection `GammaMax`, and
 either a length or a 3 dB corner frequency.
+
+It reports `TraceTemp` as [MTAPER](#mtaper) does.
 
 {{table: components/Mklopf}}
 
@@ -1423,6 +1451,8 @@ resonance falls. A butterfly's two sectors do not see each other in the model.
 **In the layout** the stub is one outline: the narrow end on the pin, facing the feed, and the arc a true arc. A
 butterfly's pin is between its two sectors and faces across them, so on the end of a line its wings spread to either
 side of the line. `Angle` is in degrees, up to 180°; a `Ro` that does not reach past r_i is refused.
+
+It reports `TraceTemp` as an [MLIN](#mlin) does, from its RF current; the hottest place is the narrow end.
 
 {{table: components/MRadial}}
 

@@ -2223,3 +2223,5 @@ src/RfCore/Dpd/DpdImpairments.cs|phase-noise point '{part}' is not offset_Hz:dBc
 src/RfCore/Dpd/DpdPathCompensator.cs|source and node records must have the same length
 src/RfCore/Dpd/DpdPathCompensator.cs|the MP inverse is already fitted
 src/RfCore/Dpd/DpdMultiBand.cs|multi-band DPD takes 2 to 4 bands
+src/Core/Devices/Microstrip/TraceTemperature.cs|The part has no coupled trace.
+src/Engine/TraceTemperatureCubes.cs|{ec.InstancePath} reports no trace temperature.

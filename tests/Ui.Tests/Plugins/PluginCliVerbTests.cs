@@ -212,7 +212,7 @@ public class PluginCliVerbTests
             .Single(t => t!["name"]!.GetValue<string>() == "plugin")!;
         var actions = tool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>()).ToList();
         // No allow and no deny: permission is granted only in the window (brief-plg-6 gate 7 adds install and uninstall).
-        Assert.Equal(["list", "describe", "run", "install", "uninstall"], actions);
+        Assert.Equal(["list", "describe", "run", "host", "install", "uninstall"], actions);
 
         var list = server.Call(new JsonObject { ["action"] = "list" });
         Assert.Contains(list["result"]!["plugin"]!["plugins"]!.AsArray(), p => p!["id"]!.GetValue<string>() == StubId);

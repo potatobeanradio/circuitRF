@@ -1073,6 +1073,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["plugin/list"]        = [],
             ["plugin/describe"]    = ["id"],
             ["plugin/run"]         = ["id"],
+            ["plugin/host"]        = ["file"],
             ["plugin/install"]     = ["source"],
             ["plugin/uninstall"]   = ["id"],
             // brief-em3d-145 R-em3d145-37: the `remote` verb's nouns.

@@ -1,3 +1,4 @@
+using System.Numerics;
 using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Elaboration;
 
@@ -26,7 +27,7 @@ namespace CircuitRF.Core.Devices;
 /// <para>The reference planes are the two ends of the arc, so an MCURVE abuts an MLIN with no
 /// overlap to subtract — unlike MBEND, whose planes sit on the edges of the W×W corner square.</para>
 /// </summary>
-public sealed class MicrostripCurveModel : ComponentModel, IReportsWarnings
+public sealed class MicrostripCurveModel : ComponentModel, IReportsWarnings, IDcShortedTerminals, IUniformLine, ITraceHeated
 {
     public override int PortCount => 2;
     public override ModelKind Kind => ModelKind.Linear;
@@ -45,7 +46,7 @@ public sealed class MicrostripCurveModel : ComponentModel, IReportsWarnings
 
     public MicrostripCurveModel(double wMeters, double angleDeg, double radiusMeters,
         double hMeters, double tMeters, double epsR, double sigmaSPerM, double tanD,
-        string instancePath, double roughnessMeters = 0.0)
+        string instancePath, double roughnessMeters = 0.0, TraceThermal? thermal = null)
     {
         MicrostripCurve.Validate(wMeters, radiusMeters, angleDeg);
         _reporter = new MicrostripValidityReporter(instancePath);
@@ -54,8 +55,20 @@ public sealed class MicrostripCurveModel : ComponentModel, IReportsWarnings
         ElectricalLengthMeters = MicrostripCurve.ElectricalLength(radiusMeters, wMeters, angleDeg);
         CentreLineLengthMeters = MicrostripCurve.CentreLineLength(radiusMeters, angleDeg);
         _line = new MicrostripLineModel(wMeters, ElectricalLengthMeters, hMeters, tMeters, epsR,
-                                        sigmaSPerM, tanD, instancePath, roughnessMeters);
+                                        sigmaSPerM, tanD, instancePath, roughnessMeters, thermal);
     }
+
+    /// <summary>Lossless at DC, as MLIN is: a short from port 1 to port 2. Without it a DC run kept only the real part of the
+    /// line's ω = 0 clamp, which is zero, and solved the bend as an open. It is MLIN's line in every other respect too
+    /// (<see cref="LineAt"/>), so an envelope or transient run steps it as the delay it is.</summary>
+    public IReadOnlyList<(int A, int B)> DcShortedTerminals { get; } = [(0, 1)];
+
+    /// <summary>brief DOH-9 — MLIN's trace over the stamped length.</summary>
+    public TraceLine? Trace => _line.Trace;
+
+    public Complex PinCurrent(double freqHz, Complex v1, Complex v2) => _line.PinCurrent(freqHz, v1, v2);
+
+    public (double Z0, Complex GammaLength) LineAt(double freqHz) => _line.LineAt(freqHz);
 
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
         => _line.Stamp(mna, c, omega);

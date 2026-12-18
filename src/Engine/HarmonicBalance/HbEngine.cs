@@ -992,6 +992,11 @@ public sealed partial class HbEngine
     /// </summary>
     private void AddWireTemperature(DataSet ds, bool converged, IReadOnlyList<double> frequenciesHz, Func<int, Complex[]> solution)
     {
+        // brief DOH-9 — TraceTemp from the same solutions: each heated line's pin-1 voltage and current at every frequency
+        var traces = TraceTemperatureCubes.Instances(_netlist);
+        if (traces.Count > 0)
+            TraceTemperatureCubes.Add(ds, TraceTemperatureCubes.Compute(_netlist, traces,
+                ec => TraceTemperatureCubes.FromSolution(ec, frequenciesHz, solution), converged, "at this drive"));
         var wbonds = WireTemperatureCubes.Instances(_netlist);
         if (wbonds.Count == 0) return;
         WireTemperatureCubes.Add(ds, WireTemperatureCubes.Compute(_netlist, wbonds,

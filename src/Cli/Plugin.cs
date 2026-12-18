@@ -28,7 +28,7 @@ internal static class Plugin
     /// executable said (<see cref="CliEntry.InstallRoot"/>), else beside this assembly's own folder.</summary>
     private static string? InstallRoot() => CliEntry.InstallRoot?.Invoke() ?? AppContext.BaseDirectory;
 
-    private const string Nouns = "list, describe, run, deny, install, uninstall, update or rollback";
+    private const string Nouns = "list, describe, run, host, deny, install, uninstall, update or rollback";
 
     public static int Run(string[] args)
     {
@@ -40,6 +40,7 @@ internal static class Plugin
             "list"     => List(rest),
             "describe" => Describe(rest),
             "run"      => RunPlugin(rest),
+            "host"     => Host(rest),
             "allow"    => JsonRun.Fail(CliDiagnostics.PluginAllowOnlyInTheWindow()),
             "deny"     => Deny(rest),
             "install"   => Install(rest),
@@ -58,6 +59,7 @@ internal static class Plugin
             "       circuitrf plugin describe <id>\n" +
             "       circuitrf plugin run <id> [--set name=value]... [--workspace <dir>] [--context <path>]\n" +
             "                            [-o <dir>] [--place <workspace> [--cell <name>] [--replace | --new-name <name>]]\n" +
+            "       circuitrf plugin host <call.json | -> [--workspace <dir>]   or   --call '<json>'\n" +
             "       circuitrf plugin deny <id>\n" +
             "       circuitrf plugin install <folder | github/gitlab link | id-from-the-list> [--tag <tag>] [--link]\n" +
             "       circuitrf plugin uninstall <id> [--version <v>]\n" +
@@ -99,6 +101,42 @@ internal static class Plugin
             ["action"] = "list", ["plugins"] = rows,
             ["policy"] = new JsonObject { ["allowed"] = policy.Allowed, ["reason"] = policy.Reason.Length > 0 ? policy.Reason : null },
         };
+        return 0;
+    }
+
+    // ── host ──────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// brief DOH-9 — one host call (<c>plugins.md</c> §7), answered by <see cref="PluginHostServices"/> as a plugin's is: the
+    /// same JSON in (a file, <c>-</c> for standard input, or <c>--call</c>'s text) and the same answer out, on stdout and as
+    /// <c>result.plugin.answer</c>. Exit 1 when the answer is a refusal. Staged files resolve against the call file's folder
+    /// (the current folder for inline text).
+    /// </summary>
+    private static int Host(string[] args)
+    {
+        string? path = null, text = null, workspace = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--call" when i + 1 < args.Length: text = args[++i]; continue;
+                case "--workspace" when i + 1 < args.Length: workspace = args[++i]; continue;
+            }
+            if (path is null && text is null && (!args[i].StartsWith('-') || args[i] == "-")) { path = args[i]; continue; }
+            return JsonRun.Fail(CliDiagnostics.PluginUnknownOption("host", args[i], "a call file (or -), --call and --workspace"));
+        }
+        if (path is null && text is null) return Usage("host takes the call's JSON: a file, - for standard input, or --call '<json>'.");
+        try { text ??= path == "-" ? Console.In.ReadToEnd() : File.ReadAllText(path!); }
+        catch (IOException e) { return JsonRun.Fail(CliDiagnostics.PluginHostRefused("", e.Message)); }
+        if (PluginHostServices.ParseCall(text, out string? unreadable) is not { } call)
+            return JsonRun.Fail(CliDiagnostics.PluginHostRefused("", unreadable!));
+
+        string staging = path is null or "-" ? Directory.GetCurrentDirectory() : Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var answer = new PluginHostServices(staging, workspace, PluginVerbs.Instance).Answer(call, null, CancellationToken.None);
+        string name = call["call"]?.ToString() ?? "";
+        JsonRun.Plugin = new JsonObject { ["action"] = "host", ["call"] = name, ["answer"] = answer.DeepClone() };
+        if (answer["error"]?.ToString() is { } refusal) return JsonRun.Fail(CliDiagnostics.PluginHostRefused(name, refusal));
+        Console.WriteLine(answer.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         return 0;
     }
 

@@ -256,6 +256,15 @@ class Context:
             args["gap"] = float(gap)
         return self.host("lineModel", **args)
 
+    def temperature(self, wires=None, traces=None) -> dict:
+        """Wire and trace temperatures, by circuitRF's own solves: ``{wires: [...], traces: [...]}``, each entry's ``tempC``."""
+        args: dict[str, Any] = {}
+        if wires is not None:
+            args["wires"] = wires
+        if traces is not None:
+            args["traces"] = traces
+        return self.host("temperature", **args)
+
     def host(self, call: str, **args) -> dict:
         """Any host call by name. Returns circuitRF's answer, or raises :class:`HostError` with its sentence."""
         if self.request_id is None:

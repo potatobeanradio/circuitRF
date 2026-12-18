@@ -5619,6 +5619,10 @@ internal static class CliDiagnostics
         "plugin.args.unknown-option", DiagnosticSeverity.Error,
         "plugin {noun} does not take '{option}'. It takes {takes}.", ("noun", noun), ("option", option), ("takes", takes));
 
+    /// <summary>brief DOH-9 — a host call answered from the command line with a refusal: its own sentence.</summary>
+    public static Diagnostic PluginHostRefused(string call, string sentence) => Diagnostic.Create(
+        "cli.plugin.host-refused", DiagnosticSeverity.Error, "plugin host {call}: {sentence}", ("call", call), ("sentence", sentence));
+
     public static Diagnostic PluginNotFound(string id, string known) => Diagnostic.Create(
         "cli.plugin.not-found", DiagnosticSeverity.Error,
         "No plugin '{id}' is installed or linked here. {known}", ("id", id), ("known", known));

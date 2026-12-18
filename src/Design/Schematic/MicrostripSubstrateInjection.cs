@@ -185,7 +185,7 @@ public static class MicrostripSubstrateInjection
     }
 
     /// <summary>
-    /// Builds the H/T/Er/Sigma/TanD overrides for one microstrip instance. Values are emitted as
+    /// Builds the H/T/Er/Sigma/TanD overrides for one microstrip instance (with Roughness and Kth when the technology states them). Values are emitted as
     /// bare numbers (no <see cref="ParameterAssignment"/> unit) since they are already resolved SI
     /// values — applying a unit on top would double-scale them.
     ///
@@ -223,8 +223,15 @@ public static class MicrostripSubstrateInjection
         // unchanged. An instance's OWN Roughness wins over this (NetExtractor drops the injected one).
         if (substrate.RoughnessRmsMeters > 0)
             overrides.Add(new(RoughnessParameter, Fmt(substrate.RoughnessRmsMeters)));
+        // brief DOH-9 — the board's thermal conductivity, only when the technology's dielectric states one; it turns on a line
+        // part's TraceTemp. An instance's own Kth wins, as its Roughness does.
+        if (substrate.ThermalKWPerMK is > 0 and var kth)
+            overrides.Add(new(ThermalKParameter, Fmt(kth)));
         return overrides;
     }
+
+    /// <summary>The engine parameter a line part reads the board's thermal conductivity from, W/(m·K) (brief DOH-9).</summary>
+    public const string ThermalKParameter = "Kth";
 
     /// <summary>The engine parameter MLIN and MCURVE read the RMS roughness from (metres).</summary>
     public const string RoughnessParameter = "Roughness";

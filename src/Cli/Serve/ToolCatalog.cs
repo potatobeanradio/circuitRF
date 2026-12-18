@@ -2374,6 +2374,16 @@ internal static class ToolCatalog
                         new("newName", "--new-name", OptKind.Str, "With place: place under this name instead."),
                     ],
                     "Run a plugin once, with no display."),
+                new("host", ["plugin", "host"],
+                    [new("file", true, "A JSON file holding the call. Omit with call.", Required: false)],
+                    [
+                        new("call", "--call", OptKind.Str, "The call as JSON text, e.g. {\"call\":\"temperature\",\"traces\":[...]}."),
+                        new("workspace", "--workspace", OptKind.Path, "The workspace a call resolves against."),
+                    ],
+                    "Answer one plugin host call as a plugin's is ('reference plugins', host calls): the same JSON in and out. "
+                  + "temperature takes wires [{diameter, length, count, material, startC, endC, dc, rf:[{freq, peak}]}] and traces "
+                  + "[{width, h, t, er, tanD, sigma, roughness (or a substrate object), k, baseC, dc, rf:[{freq, peak, voltage}]}], "
+                  + "base SI, currents per array or trace, and returns each one's tempC."),
                 new("install", ["plugin", "install"],
                     [new("source", false,
                         "Where the plugin is: a folder under the root, a GitHub or GitLab repository link (its page, a clone "

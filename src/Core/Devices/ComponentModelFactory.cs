@@ -265,15 +265,15 @@ public static class ComponentModelFactory
         if (typeName.Equals("CLIN", StringComparison.OrdinalIgnoreCase))
             return CreateCLineModel(parameters);
         if (typeName.Equals("MLIN", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripLineModel(parameters);
+            return CreateMicrostripLineModel(parameters, ambientC);
         if (typeName.Equals("CPWG", StringComparison.OrdinalIgnoreCase))
             return CreateCoplanarLineModel(parameters);
         if (typeName.Equals("SLIN", StringComparison.OrdinalIgnoreCase))
             return CreateStriplineModel(parameters);
         if (typeName.Equals("MCLIN", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripCoupledLineModel(parameters);
+            return CreateMicrostripCoupledLineModel(parameters, ambientC);
         if (typeName.Equals(MicrostripMultiLineModel.TypeName, StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripMultiLineModel(parameters);
+            return CreateMicrostripMultiLineModel(parameters, ambientC);
         if (typeName.Equals("BCLIN", StringComparison.OrdinalIgnoreCase))
             return CreateStriplineBroadsideCoupledModel(parameters);
         if (typeName.Equals("MBCLIN", StringComparison.OrdinalIgnoreCase))
@@ -281,7 +281,7 @@ public static class ComponentModelFactory
         if (typeName.Equals("MBEND", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripBendModel(parameters);
         if (typeName.Equals("MCURVE", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripCurveModel(parameters);
+            return CreateMicrostripCurveModel(parameters, ambientC);
         if (typeName.Equals("MMITER", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripMiterBendModel(parameters);
         if (typeName.Equals("MGAP", StringComparison.OrdinalIgnoreCase))
@@ -289,7 +289,7 @@ public static class ComponentModelFactory
         if (typeName.Equals("MTEE", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripTeeModel(parameters);
         if (typeName.Equals(RadialStubTypeName, StringComparison.OrdinalIgnoreCase))
-            return CreateRadialStubModel(parameters);
+            return CreateRadialStubModel(parameters, ambientC);
         if (typeName.Equals(MShapeTypeName, StringComparison.OrdinalIgnoreCase))
             return new MShapeModel(MShapeModel.PinCountOf(parameters.Keys),
                                    parameters.TryGetValue("Model", out var shapeModel) && shapeModel.Kind == ValueKind.String
@@ -297,9 +297,9 @@ public static class ComponentModelFactory
         if (typeName.Equals("MCROSS", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripCrossModel(parameters);
         if (typeName.Equals("MTAPER", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripTaperModel(parameters);
+            return CreateMicrostripTaperModel(parameters, ambientC);
         if (typeName.Equals("MKLOPF", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripKlopfModel(parameters);
+            return CreateMicrostripKlopfModel(parameters, ambientC);
         if (typeName.Equals(WilkinsonTypeName, StringComparison.OrdinalIgnoreCase))
             return CreateWilkinsonModel(parameters);
         if (typeName.Equals(BranchLineTypeName, StringComparison.OrdinalIgnoreCase))
@@ -2616,7 +2616,7 @@ public static class ComponentModelFactory
         GetReal(parameters, "TanD", DefaultSubstrateTanD), MicrostripInstanceName(parameters, "GSGPAD"),
         GetReal(parameters, "Roughness", 0.0));
 
-    private static MicrostripLineModel CreateMicrostripLineModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripLineModel CreateMicrostripLineModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w = GetReal(parameters, "W", 0.0);
         double h = GetReal(parameters, "H", DefaultSubstrateHMeters);
@@ -2628,8 +2628,14 @@ public static class ComponentModelFactory
         string name = MicrostripInstanceName(parameters, "MLIN");
         double l = PlanarLineLength(parameters, len => new MicrostripLineModel(w, len, h, t, er, sigma, tanD, name, roughness));
 
-        return new MicrostripLineModel(w, l, h, t, er, sigma, tanD, name, roughness);
+        return new MicrostripLineModel(w, l, h, t, er, sigma, tanD, name, roughness, TraceThermalOf(parameters, ambientC));
     }
+
+    /// <summary>brief DOH-9 — a line part's board, as heat sees it: <c>Kth</c>, the board's thermal conductivity in W/(m·K), and
+    /// <c>TempBase</c>, the baseplate's temperature in °C (default the design's ambient). Null without a positive <c>Kth</c>: the
+    /// part then reports no trace temperature.</summary>
+    private static TraceThermal? TraceThermalOf(IReadOnlyDictionary<string, Value> parameters, double ambientC)
+        => GetReal(parameters, "Kth", 0.0) is var k && k > 0 ? new TraceThermal(k, GetReal(parameters, "TempBase", ambientC)) : null;
 
     /// <summary>
     /// A planar line's L — or, when it states none, the length its electrical length <c>E</c> has at <c>F</c>
@@ -2689,7 +2695,7 @@ public static class ComponentModelFactory
     public const double DefaultMicrostripBroadsideHbMeters = 0.2e-3;
     public const double DefaultMicrostripBroadsideHsMeters = 0.1e-3;
 
-    private static MicrostripCoupledLineModel CreateMicrostripCoupledLineModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripCoupledLineModel CreateMicrostripCoupledLineModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w = GetReal(parameters, "W", DefaultCoupledWidthMeters);
         double gap = GetReal(parameters, "S", DefaultCoupledGapMeters);
@@ -2701,16 +2707,16 @@ public static class ComponentModelFactory
         double tanD = GetReal(parameters, "TanD", DefaultSubstrateTanD);
         double roughness = GetReal(parameters, "Roughness", 0.0);
         return new MicrostripCoupledLineModel(w, gap, l, h, t, er, sigma, tanD,
-            MicrostripInstanceName(parameters, "MCLIN"), roughness);
+            MicrostripInstanceName(parameters, "MCLIN"), roughness, TraceThermalOf(parameters, ambientC));
     }
 
     // MCLINN: N strips, every one W wide and every gap S unless it states its own W[k] or S[k]; the substrate as MCLIN's.
-    private static MicrostripMultiLineModel CreateMicrostripMultiLineModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripMultiLineModel CreateMicrostripMultiLineModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         var (w, s) = MicrostripMultiLineModel.StripsOf((int)Math.Round(GetReal(parameters, "N", 3.0)),
             (name, fallback) => GetReal(parameters, name, fallback), DefaultCoupledWidthMeters, DefaultCoupledGapMeters);
         return new MicrostripMultiLineModel(w, s, GetReal(parameters, "L", 10e-3), SubstrateOf(parameters),
-            MicrostripInstanceName(parameters, MicrostripMultiLineModel.TypeName));
+            MicrostripInstanceName(parameters, MicrostripMultiLineModel.TypeName), TraceThermalOf(parameters, ambientC));
     }
 
     // BCLIN: one T for both strips, or Ta/Tb each (absent = T).
@@ -3002,7 +3008,7 @@ public static class ComponentModelFactory
     // it lands here as pi/2 and is converted back once, for the model's degree-valued API. (MBEND reads
     // the same key without converting, which is harmless only because its electrical model ignores the
     // angle; here the angle IS the electrical length.) The sign only steers the artwork.
-    private static MicrostripCurveModel CreateMicrostripCurveModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripCurveModel CreateMicrostripCurveModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w = GetReal(parameters, "W", 0.0);
         double angleDeg = GetReal(parameters, "Angle", Math.PI / 2.0) * 180.0 / Math.PI;
@@ -3015,7 +3021,7 @@ public static class ComponentModelFactory
         double roughness = GetReal(parameters, "Roughness", 0.0);
         string name = MicrostripInstanceName(parameters, "MCURVE");
 
-        return new MicrostripCurveModel(w, angleDeg, radius, h, t, er, sigma, tanD, name, roughness);
+        return new MicrostripCurveModel(w, angleDeg, radius, h, t, er, sigma, tanD, name, roughness, TraceThermalOf(parameters, ambientC));
     }
 
     // MMITER: Angle arrives in RADIANS exactly as MCURVE's does and is converted back once; the model
@@ -3052,11 +3058,11 @@ public static class ComponentModelFactory
 
     // MRADIAL: W (the feed's width), Ro (the arc's radius from the apex) and Sides in SI; Angle arrives in RADIANS, as
     // MCURVE's does, and is converted back once. W and Ro have no default: an absent one reads as 0, which is refused.
-    private static MicrostripRadialStubModel CreateRadialStubModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripRadialStubModel CreateRadialStubModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
         => new(GetReal(parameters, "W", 0.0), GetReal(parameters, "Ro", 0.0),
                GetReal(parameters, "Angle", Math.PI / 3.0) * 180.0 / Math.PI,
                (int)Math.Round(GetReal(parameters, "Sides", 1.0)), SubstrateOf(parameters),
-               MicrostripInstanceName(parameters, RadialStubTypeName));
+               MicrostripInstanceName(parameters, RadialStubTypeName), TraceThermalOf(parameters, ambientC));
 
     private static MicrostripTeeModel CreateMicrostripTeeModel(IReadOnlyDictionary<string, Value> parameters)
     {
@@ -3099,7 +3105,7 @@ public static class ComponentModelFactory
     private static double? DeclaredReal(IReadOnlyDictionary<string, Value> parameters, string key)
         => parameters.ContainsKey(key) ? GetReal(parameters, key, 0.0) : null;
 
-    private static MicrostripTaperModel CreateMicrostripTaperModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripTaperModel CreateMicrostripTaperModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w1 = GetReal(parameters, "W1", 0.0);
         double w2 = GetReal(parameters, "W2", 0.0);
@@ -3112,7 +3118,7 @@ public static class ComponentModelFactory
         int nOverride = (int)Math.Round(GetReal(parameters, "N", 0.0));
         string name = MicrostripInstanceName(parameters, "MTAPER");
 
-        return new MicrostripTaperModel(w1, w2, l, h, t, er, sigma, tanD, name, nOverride);
+        return new MicrostripTaperModel(w1, w2, l, h, t, er, sigma, tanD, name, nOverride, TraceThermalOf(parameters, ambientC));
     }
 
     /// <summary>The Wilkinson divider's engine token (pins 1, 2, 3, R2, R3, then R2_k/R3_k for each further section).</summary>
@@ -3328,7 +3334,7 @@ public static class ComponentModelFactory
                                        SubstrateOf(parameters)).Plan,
                SubstrateOf(parameters), MicrostripInstanceName(parameters, ResistivePadTypeName));
 
-    private static MicrostripKlopfModel CreateMicrostripKlopfModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripKlopfModel CreateMicrostripKlopfModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double h = GetReal(parameters, "H", DefaultSubstrateHMeters);
         double t = GetReal(parameters, "T", DefaultSubstrateTMeters);
@@ -3370,7 +3376,7 @@ public static class ComponentModelFactory
             : MicrostripKlopfEntryConversion.F3dbToLength(
                 z1, z2, gammaMax, GetReal(parameters, "F3db", 1e9), h, t, er, quiet);
 
-        return new MicrostripKlopfModel(z1, z2, l, gammaMax, offset, h, t, er, sigma, tanD, name, nOverride);
+        return new MicrostripKlopfModel(z1, z2, l, gammaMax, offset, h, t, er, sigma, tanD, name, nOverride, TraceThermalOf(parameters, ambientC));
     }
 
     private static Complex ToComplex(Value v)
