@@ -586,6 +586,17 @@ internal static class Networks
         return avg;
     }
 
+    /// <summary>Make physical's loop height for each array of this shape (m), which packaged Place draws the wires with
+    /// (DOH-13); empty when it has not run.</summary>
+    public static Dictionary<string, double> Loops(Phase4 p, JsonNode? state)
+    {
+        var d = new Dictionary<string, double>();
+        if (state?["p4phys"] is JsonObject ph && (string?)ph["shape"] == Shape(p.Spec) && ph["rows"] is JsonArray r)
+            foreach (var row in r.OfType<JsonArray>())
+                if ((string?)row[0] is { } name && double.TryParse((string?)row[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double mm)) d[name] = mm * 1e-3;
+        return d;
+    }
+
     /// <summary>The physical wires' table: old and new inductance and the strongest coupling of each array.</summary>
     public static JsonObject PhysTable(JsonNode? state, Phase4 p)
     {

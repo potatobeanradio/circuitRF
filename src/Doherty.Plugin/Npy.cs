@@ -83,6 +83,23 @@ internal sealed partial class Npy
         return v;
     }
 
+    /// <summary>An S cube [freq, i, j] as one matrix per frequency, with its frequencies (empty when the meta has none).</summary>
+    public (double[] F, List<Complex[,]> S) SMatrix(string cube, int ports)
+    {
+        var v = Complexes(cube);
+        int nf = v.Length / (ports * ports);
+        var list = new List<Complex[,]>();
+        for (int k = 0; k < nf; k++)
+        {
+            var m = new Complex[ports, ports];
+            for (int i = 0; i < ports; i++)
+                for (int j = 0; j < ports; j++) m[i, j] = v[(k * ports + i) * ports + j];
+            list.Add(m);
+        }
+        double[] f = _meta[cube]?["axes"]?[0]?["values"] is JsonArray fa ? [.. fa.Select(x => (double)x!)] : [];
+        return (f, list);
+    }
+
     /// <summary>The cube names.</summary>
     public IReadOnlyCollection<string> Names => _fields.Keys.Where(k => k != "__meta__").ToList();
 

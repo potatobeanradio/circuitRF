@@ -28,6 +28,9 @@ public sealed record PackagedSpec
     public double DieTop { get; init; } = 0.1e-3;
     public double CapTop { get; init; } = 0.15e-3;
     public double Loop { get; init; } = 0.3e-3;
+    /// <summary>Make physical's loop heights by array ("main series", "peaking shunt", …), m; an array not named here
+    /// takes <see cref="Loop"/>.</summary>
+    public IReadOnlyDictionary<string, double> Loops { get; init; } = new Dictionary<string, double>();
     /// <summary>The decoupling part's side, m (assumed 1 mm).</summary>
     public double DecapSize { get; init; } = 1e-3;
     /// <summary>The board line on each RF lead (assumed 44 × 100 mil, 50 Ω on the 20 mil board) and on each video lead.</summary>
@@ -48,7 +51,34 @@ public static class PackagedPlacement
     private static long Nm(double m) => (long)Math.Round(m * 1e9);
     private const double Gap = 0.2e-3, PadIn = 0.1e-3, FootIn = 0.05e-3, PadDepth = 0.16e-3, CapInset = 0.05e-3;
 
-    public static IReadOnlyList<PlacedCell> Cells(PackagedSpec s)
+    public static IReadOnlyList<PlacedCell> Cells(PackagedSpec s) => Build(s, probe: false).Cells;
+
+    /// <summary>The product's S-parameter bench (DOH-13): the product with its dies taken out, a 50 Ω port on each product
+    /// pin and on each die's gate and drain pad, the video pins on a choke; <c>analysis SP1</c> over
+    /// <paramref name="f0"/>..<paramref name="f1"/>. The port numbers come back in <see cref="PackagedPorts"/>, so
+    /// <see cref="PackagedPaths.FromS"/> can reduce the answer to each device's gate path and drain path.</summary>
+    public static (string Cnl, PackagedPorts Ports) PathBench(PackagedSpec s, double f0, double f1, int points)
+    {
+        var (_, prodCnl, pins) = Build(s, probe: true);
+        string prod = s.Place.Name + "_pkg";
+        var b = new StringBuilder($"; {prod}_paths: the product's S-parameters with its dies taken out, written by the Doherty Designer\n");
+        b.Append(prodCnl);
+        var ports = new Dictionary<string, int>();
+        foreach (string pin in pins)
+        {
+            if (pin.StartsWith("VID", StringComparison.Ordinal)) { b.AppendLine($"L:L{pin} {pin.ToLowerInvariant()} 0 L=1e-5"); continue; }
+            ports[pin] = ports.Count + 1;
+            b.AppendLine($"Port:P{ports[pin]} {pin.ToLowerInvariant()} 0 Num={ports[pin]} Z=50 Ohm");
+        }
+        b.AppendLine($"{prod}:XP {string.Join(" ", pins.Select(x => x.ToLowerInvariant()))}");
+        b.AppendLine($"analysis SP1 type=sparam start={N(f0)} stop={N(f1)} npts={points}");
+        int P(string pin) => ports[pin] - 1;
+        int[] Pads(string pre) => [.. ports.Keys.Where(k => k.StartsWith(pre, StringComparison.Ordinal)).Select(P)];
+        return (b.ToString(), new PackagedPorts([P("IN_M"), P("IN_P")], [P("OUT_M"), P("OUT_P")],
+            [Pads("GPAD_M"), Pads("GPAD_P")], [Pads("DPAD_M"), Pads("DPAD_P")], ports.Count));
+    }
+
+    private static (IReadOnlyList<PlacedCell> Cells, string ProductCnl, List<string> Pins) Build(PackagedSpec s, bool probe)
     {
         var ps = s.Place;
         var p = ps.Problem;
@@ -76,6 +106,7 @@ public static class PackagedPlacement
             string? video = Nearest(pk, 'V', de.X);
             var ge = pk.InnerEnds[gate];
             double sign = Math.Sign(de.Y) is 0 ? 1 : Math.Sign(de.Y);
+            double loop = s.Loop;
             PartRect Bar(string what) => s.Parts.FirstOrDefault(r => r.Name == $"{path[k]} {what}")
                 ?? throw new ArgumentException($"The die plan has no {path[k]} {what}.");
 
@@ -84,7 +115,10 @@ public static class PackagedPlacement
             var bar = Bar("die");
             double dw = (bar.W - (dies - 1) * Gap) / dies;
             string dieCell = $"{nm}_die_{t}";
-            var (db, dv) = Placement.Device(dieCell, "G D", devs[k], dies, ps.Soft, p.Centre, supply: false);
+            // the output design's Cds is the die's own: in the product it sits on the die (the bare amplifier's output
+            // block carries it instead)
+            var dk = devs[k].PerMm.Cds > 0 || o.Cds <= 0 ? devs[k] : devs[k] with { PerMm = devs[k].PerMm with { Cds = o.Cds / devs[k].WidthMm } };
+            var (db, dv) = Placement.Device(dieCell, "G D", dk, dies, ps.Soft, p.Centre, supply: false);
             var die = Placement.End(db, dieCell, "die", dv) with { Files = new Dictionary<string, string> { [dieCell + ".clay"] = DieClay(s, dw, bar.H) } };
             cells.Add(die);
             defs.Append(die.Cnl);
@@ -95,7 +129,16 @@ public static class PackagedPlacement
                 string u = $"X{T}{j + 1}";
                 // each die its own gate and drain net: two dies' pads are two pieces of metal, joined only through their wires
                 string sfx = dies > 1 ? (j + 1).ToString(CultureInfo.InvariantCulture) : "";
-                body.AppendLine($"  {dieCell}:{u} g{t}{sfx} d{t}{sfx}");
+                if (probe)
+                {
+                    // the S-parameter bench: the die's pads are the product's pins
+                    body.AppendLine($"  R:RGP{T}{j + 1} g{t}{sfx} GPAD_{T}{j + 1} R=1e-6");
+                    body.AppendLine($"  R:RDP{T}{j + 1} d{t}{sfx} DPAD_{T}{j + 1} R=1e-6");
+                    pins.AddRange([$"GPAD_{T}{j + 1}", $"DPAD_{T}{j + 1}"]);
+                }
+                // the die's ideal harmonic short follows the frequency (F), as in the bare amplifier: left at the centre it
+                // shorts the drain a few percent off it
+                else body.AppendLine($"  {dieCell}:{u} g{t}{sfx} d{t}{sfx} F=F");
                 place.Add(Pose(u, dieX[j], bar.Y, sign > 0 ? 0 : 180));
             }
             // the feet stand 50 µm in from the die's edge: a wedge runs back from its foot, 2·d, and stays on the pad
@@ -107,7 +150,7 @@ public static class PackagedPlacement
                 for (int i = 0; i < n; i++)
                 {
                     var (x0, y0, z0, x1, y1, z1) = foot(i, n);
-                    double zt = Math.Max(z0, z1) + s.Loop, dy = y1 - y0, dx = x1 - x0;
+                    double zt = Math.Max(z0, z1) + loop, dy = y1 - y0, dx = x1 - x0;
                     wires.Add(new JsonObject
                     {
                         ["DiameterNm"] = Nm(dia), ["Material"] = "Gold",
@@ -133,6 +176,8 @@ public static class PackagedPlacement
                 }
             }
             (double X0, double Y0, double Z0, double X1, double Y1, double Z1) Straight(double x, double y0, double z0, double y1, double z1) => (x, y0, z0, x, y1, z1);
+            loop = s.Loop;
+            double LoopOf(string array) => s.Loops.TryGetValue($"{path[k]} {array}", out var h) && h > 0 ? h : s.Loop;
             var (sc, sd) = Wire(s, $"{path[k]} series");
             var (hc, hd) = Wire(s, $"{path[k]} shunt");
 
@@ -145,10 +190,12 @@ public static class PackagedPlacement
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine($"  {cmCell}:CM{T} cm{t}");
                 place.Add(Pose($"CM{T}", cm.X, cm.Y, 0));
+                loop = LoopOf("series");
                 PerDie($"S{T}", $"d{t}", $"cm{t}", sc, sd, padD, s.DieTop, cm.Y, s.CapTop, 0);
                 Array($"K{T}", $"cm{t}", Net(drain, true), sc, sd, (i, n) => Straight(cm.X - cm.W / 2 + (i + 0.5) * cm.W / n, cm.Y, s.CapTop, de.Y, pk.LeadTop), sc);
             }
-            else PerDie($"S{T}", $"d{t}", Net(drain, true), sc, sd, padD, s.DieTop, de.Y, pk.LeadTop, 0);
+            else { loop = LoopOf("series"); PerDie($"S{T}", $"d{t}", Net(drain, true), sc, sd, padD, s.DieTop, de.Y, pk.LeadTop, 0); }
+            loop = s.Loop;
 
             if (o.HasShunt)
             {
@@ -158,7 +205,9 @@ public static class PackagedPlacement
                 defs.Append(cells[^1].Cnl);
                 body.AppendLine($"  {csCell}:CS{T} cs{t}");
                 place.Add(Pose($"CS{T}", cs.X, cs.Y, 0));
+                loop = LoopOf("shunt");
                 PerDie($"H{T}", $"d{t}", $"cs{t}", hc, hd, padD, s.DieTop, cs.Y, s.CapTop, 0.5);
+                loop = s.Loop;
 
                 if (o.Decoupling.On)
                 {
@@ -216,17 +265,19 @@ public static class PackagedPlacement
         cnl.Append(defs);
         pins.Sort((a, b) => Order(a).CompareTo(Order(b)));
         cnl.AppendLine($"define {prod} ({string.Join(" ", pins)})");
+        cnl.AppendLine("  parameters F=" + N(p.Centre));
         cnl.Append(body);
         cnl.AppendLine($"end {prod}");
         var derive = new JsonObject
         {
             ["place"] = new JsonArray([.. place.Select(x => (JsonNode)x)]), ["wiresIn"] = "PKG1", ["view3d"] = true,
         };
+        if (probe) return (cells, cnl.ToString(), pins);
         cells.Add(new PlacedCell(prod, "product", cnl.ToString(), new Dictionary<string, string>()) { Derive = derive.ToJsonString() });
         cells.AddRange(Wired(ps, prod, cnl.ToString(), pins));
-        return cells;
+        return (cells, cnl.ToString(), pins);
 
-        static int Order(string pin) => pin.StartsWith("IN") ? 0 : pin.StartsWith("OUT") ? 1 : 2;
+        static int Order(string pin) => pin.StartsWith("IN") ? 0 : pin.StartsWith("OUT") ? 1 : pin.StartsWith("VID") ? 2 : 3;
         static JsonArray Pt(double x, double y, double z) => new(Nm(x), Nm(y), Nm(z));
     }
 
@@ -266,7 +317,7 @@ public static class PackagedPlacement
             b.AppendLine($"  R:RCH{T} c{t} {feed} R=1e-3");
             b.AppendLine($"  {nm}_lines_{t}:XL{T} d{t} node");
         }
-        b.AppendLine($"  {prod}:XP {string.Join(" ", nets)}");
+        b.AppendLine($"  {prod}:XP {string.Join(" ", nets)} F=F");
         b.AppendLine($"  {nm}_comb:XC node OUT");
         if (split) b.AppendLine($"  {nm}_split:XS RF spmain sppeak");
         b.AppendLine($"end {amp}");

@@ -25,6 +25,9 @@ public sealed record PlaceSpec
     /// each gate's own source, as the evaluator drives a two-drive design. Each output reaches its match through an ideal
     /// transformer to the gate's source resistance, as the evaluator takes it (assumed).</summary>
     public SplitterDesign? Splitter { get; init; }
+    /// <summary>The evaluator's model of the packaged product (DOH-13): <see cref="Problem"/> with the product's gate and
+    /// drain paths (<see cref="PackagedPaths"/>). Null when no package is chosen.</summary>
+    public DohertyProblem? Packaged { get; init; }
     /// <summary>The optimizer bench's goals (R-doh12-5), from the scoreboard: peak power at full drive, W, and drain
     /// efficiency at the back-off; null takes the design's specified peak and the evaluator's efficiency there.</summary>
     public OptimizeGoals? Goals { get; init; }
@@ -71,7 +74,8 @@ public static class Placement
 
             var iv = new Dictionary<string, string>();
             var ib = new StringBuilder();
-            Chain(ib, d.Input.Elements, "IN", "G", p.Centre, iv, "");
+            // a packaged product's gate path is the product's own (DOH-13): the block holds what comes before it
+            Chain(ib, [.. d.Input.Elements.TakeWhile(e => e.Kind != ElementKind.Custom)], "IN", "G", p.Centre, iv, "");
             cells.Add(End(Prefix(Block($"{nm}_in_{tag[k]}", "IN G", iv), ib), $"{nm}_in_{tag[k]}", "block", iv));
 
             var ov = new Dictionary<string, string>();

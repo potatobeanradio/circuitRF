@@ -203,3 +203,20 @@ friendly report says so rather than giving 0 %.
   splitter the gates' side is its own cell (`{name}_core`) and the amplifier is the splitter plus that cell.
 - The packaged product wired into an amplifier delivers about 0 W: the input match was designed to the bare gate, and the
   gate lead, wires and 44 mil board line in front of a sub-ohm gate leave 0.26 V at the die for 1.57 V at the pin.
+
+## DOH-13 — the packaged gate, and the driver
+
+- **The packaged amplifier's ~0 W had three causes, not one.** (1) The input match was made to the bare gate: Design input
+  with a package now runs circuitRF's S-parameters of the product with its dies taken out (`PackagedPlacement.PathBench`, a
+  port on each pin and pad), reduces them to each device's gate path and drain path (`PackagedPaths`, the pads of a device's
+  dies joined, every other port shorted) and matches at the product's input pin through them. (2) The product's dies had no
+  Cds: the output design keeps Cds in its network, the bare amplifier's output block carries it, the product carried nothing;
+  the die now does. (3) The dies inside the product took no F, so their 30 mΩ harmonic tank sat at the centre and **shorted
+  the drain 9 % below it** (0.007 W at 1805 MHz against 25 W at the centre); F now passes through the product.
+- **The phase-4 wires are not physical in the shipped 4-lead package**: with the default counts Make physical reaches 0.50
+  and 0.37 nH of shunt wire at a 2 mm loop against 1.71 and 4.31 nH wanted, and 0.31/0.23 nH of series wire at 0.1 mm
+  against 0.12/0.08 nH. Placed with 0.3 mm loops the drain pad saw j0.23 Ω at 2 GHz (a short). Packaged Place now draws the
+  wires at Make physical's loop heights when it has run.
+- **A chain per path cannot hold the package's gate-to-drain coupling.** The product's Z between a die's gate pad and drain
+  pad is about j0.08 Ω at 2 GHz against the drain pad's own j1.2 Ω; with amperes at the drain that is volts at a 3 V gate.
+  HB and the evaluator's packaged model agree at saturation (peak within 3 %) and part by up to 2× in linear gain.

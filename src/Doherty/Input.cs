@@ -113,10 +113,13 @@ public static class InputDesign
     /// <summary>The level-1 problem of a phase-4 output design: its ideal devices become level-1 devices of the same
     /// widths, peak currents and turn-on (Cds stays in the network, so the devices carry Cgd, Cgs and Rin), and the inputs
     /// are matched <paramref name="how"/> (at drive <paramref name="matchDrive"/> for a break-point or drive match).</summary>
-    public static DohertyProblem FromOutput(OutputDesign d, PerMm perMm, InputMatch how, double matchDrive)
+    public static DohertyProblem FromOutput(OutputDesign d, PerMm perMm, InputMatch how, double matchDrive, PackagedPaths? package = null)
     {
         var p = Level1.FromIdeal(d.Problem(), [d.Main.Mm, d.Peaking.Mm], perMm with { Cds = 0 }, absorbOutput: false);
-        return InputMatching.Match(p, how, matchDrive);
+        // packaged (DOH-13): the product's drain paths in the network, and each match made at the product's input pin,
+        // through the board line, the gate lead and the gate wires
+        return package is null ? InputMatching.Match(p, how, matchDrive)
+            : InputMatching.Match(package.Network(p, d), how, matchDrive, package.GateSegments);
     }
 
     /// <summary>Applies <paramref name="v"/> to a problem whose inputs are matched (each input path's first element is

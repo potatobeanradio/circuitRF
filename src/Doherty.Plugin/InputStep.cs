@@ -11,7 +11,13 @@ namespace CircuitRF.Doherty.Plugin;
 internal sealed record Phase4In(
     DohertyProblem Matched, InputResult AsMatched, InputResult? Designed, double MatchDrive, double BreakDrive, double[] Fs,
     SplitterFit? Split, double[]? Wanted, IReadOnlyList<InputCheck> Checks, double ThetaPm, IReadOnlyList<BiasRow> Bias,
-    (double Low, double High) Spread, string Key, double TurnOnDrive, InputResult Now, string Loading);
+    (double Low, double High) Spread, string Key, double TurnOnDrive, InputResult Now, string Loading)
+{
+    /// <summary>The product's gate and drain paths when the input was designed to the packaged gate (DOH-13), else null.</summary>
+    public PackagedPaths? Package { get; init; }
+    /// <summary>The phase-4 network as designed (lumped), which the bare amplifier is placed from.</summary>
+    public INetwork? BareNetwork { get; init; }
+}
 
 internal static class InputStep
 {
@@ -29,16 +35,28 @@ internal static class InputStep
 
     private static InputGoal Goal(Inputs inp) => new() { AmPmDeg = inp.JHold, MaxDriveDb = inp.JMaxDrive };
 
-    private static string Key(Inputs inp, OutputDesign d) => string.Join("|", F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"), F(d.PeakingDrive.PhaseDeg, "R"),
+    private static string Key(Inputs inp, OutputDesign d) => string.Join("|", inp.Package.Trim(), F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"), F(d.PeakingDrive.PhaseDeg, "R"),
         F(d.PeakingDrive.TurnOn, "R"), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture), inp.PerMm.ToString(), inp.JMatch, F(inp.JBetween, "R"),
         F(inp.JHold, "R"), F(inp.JMaxDrive, "R"));
+
+    /// <summary>What the packaged gate paths depend on: the design, the package, the dies and the wires.</summary>
+    private static string PkgKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4.Design) + "|" + string.Join(",", Networks.Loops(p4, state).Select(kv => $"{kv.Key}:{F(kv.Value, "R")}"));
+
+    private static string PkgKey(Inputs inp, OutputDesign d) => string.Join("|", inp.Package.Trim(), F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"),
+        inp.MainDies, inp.PeakDies, inp.Arrangement, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"),
+        string.Join(",", inp.Wires.Select(w => $"{w.Array}:{w.Count}:{F(w.Mil, "R")}")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>The product's paths kept in the state by Design input, when they are this design's.</summary>
+    public static PackagedPaths? Paths(Inputs inp, Phase4 p4, JsonNode? state) =>
+        inp.Package.Trim().Length > 0 && state?["p13pkg"] is JsonObject o && (string?)o["key"] == PkgKey(inp, p4, state) ? PackagedPaths.FromJson(o["paths"]) : null;
 
     public static Phase4In Compute(Inputs inp, Phase4 p4, JsonNode? state)
     {
         var d = p4.Design;
         double brk = d.PeakingDrive.TurnOn;
         var (how, at) = Match(inp, brk);
-        var matched = InputDesign.FromOutput(d, inp.PerMm, how, at);
+        var pkg = Paths(inp, p4, state);
+        var matched = InputDesign.FromOutput(d, inp.PerMm, how, at, pkg);
         double[] fs = [p4.Spec.Low, p4.Spec.Centre, p4.Spec.High];
         var goal = Goal(inp);
         var asMatched = InputDesign.Judge(matched, new InputVars(), goal, fs, Drives);
@@ -79,7 +97,10 @@ internal static class InputStep
                 loading = $"Gates load the splitter at {F(g.Frequencies[0] / 1e6, "0")} MHz, peak: ratio {F(rat, "+0.00;-0.00")} dB, lag {F(lag, "+0;-0")}°; loop {(loop < -80 ? "< −80" : F(loop, "0"))} dB";
             }
         }
-        return new Phase4In(matched, asMatched, designed, at, brk, fs, fit, wanted, checks, InputDesign.ThetaPm(g, fc, on), bias, spread, key, on, now, loading);
+        return new Phase4In(matched, asMatched, designed, at, brk, fs, fit, wanted, checks, InputDesign.ThetaPm(g, fc, on), bias, spread, key, on, now, loading)
+        {
+            Package = pkg, BareNetwork = pkg is null ? null : Level1.FromIdeal(d.Problem(), [d.Main.Mm, d.Peaking.Mm], inp.PerMm with { Cds = 0 }, absorbOutput: false).Network,
+        };
     }
 
     private static double Avg(DohertyProblem p, Inputs inp)
@@ -89,18 +110,27 @@ internal static class InputStep
     }
 
     /// <summary>Design input: the search at the band's ends and centre, then the lag wanted at seven frequencies.</summary>
-    public static JsonObject? Act(string action, Inputs inp, Phase4 p4, JsonArray messages)
+    public static JsonObject? Act(string action, Inputs inp, Heavy h, JsonNode? id, Phase4 p4, JsonNode? state, JsonArray messages)
     {
         if (action != "designInput") return null;
         var d = p4.Design;
         var (how, at) = Match(inp, d.PeakingDrive.TurnOn);
-        var matched = InputDesign.FromOutput(d, inp.PerMm, how, at);
+        // packaged: the product's gate and drain paths from circuitRF first, so the match is made through them
+        var pkg = Paths(inp, p4, state);
+        JsonObject? pkgState = null;
+        if (pkg is null && inp.Package.Trim().Length > 0)
+        {
+            pkg = Extract(inp, h, id, p4, state, messages);
+            if (pkg is not null) pkgState = new JsonObject { ["key"] = PkgKey(inp, p4, state), ["paths"] = pkg.ToJson() };
+        }
+        var matched = InputDesign.FromOutput(d, inp.PerMm, how, at, pkg);
         double[] fs = [p4.Spec.Low, p4.Spec.Centre, p4.Spec.High];
         var r = InputDesign.Search(matched, Goal(inp), fs, Drives);
         var wanted = InputDesign.WantedLag(r.Problem, Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 7), Drives, Goal(inp));
-        messages.Add(Designer.Msg("info", $"Input designed: worst η {F(100 * r.WorstEfficiency, "0")} %, peak {F(r.PeakW, "0")} W, AM-PM {F(r.AmPmDeg, "0")}°."));
+        messages.Add(Designer.Msg("info", $"Input designed{(pkg is null ? "" : " to the packaged gate")}: worst η {F(100 * r.WorstEfficiency, "0")} %, peak {F(r.PeakW, "0")} W, AM-PM {F(r.AmPmDeg, "0")}°."));
         return new JsonObject
         {
+            ["p13pkg"] = pkgState ?? state?["p13pkg"]?.DeepClone(),
             ["p11"] = new JsonObject
             {
                 ["key"] = Key(inp, d), ["vars"] = new JsonArray([.. r.Vars.ToArray().Select(v => (JsonNode)JsonValue.Create(v))]),
@@ -108,6 +138,35 @@ internal static class InputStep
             },
         };
     }
+
+    /// <summary>The product's S-parameters with its dies taken out (DOH-13), run by circuitRF through the simulate host
+    /// call over the band ±10 %, reduced to each device's gate and drain path. Null, with a message, when it cannot run.</summary>
+    private static PackagedPaths? Extract(Inputs inp, Heavy h, JsonNode? id, Phase4 p4, JsonNode? state, JsonArray messages)
+    {
+        if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("warning", "Package paths need circuitRF: input designed to the bare gate.")); return null; }
+        if (Networks.PackagedPlan(inp, h, id) is not { } plan) { messages.Add(Designer.Msg("warning", $"{inp.Package}: no inside to place in; input designed to the bare gate.")); return null; }
+        var d = p4.Design;
+        var spec = new PlaceSpec
+        {
+            Name = CircuitStep.Name(inp), Problem = InputDesign.FromOutput(d, inp.PerMm, InputMatch.CgsOnly, 1), Output = d,
+            Dies = [inp.MainDies, inp.PeakDies], Frequencies = [d.Centre], Drives = [1],
+        };
+        var (cnl, ports) = PackagedPlacement.PathBench(new PackagedSpec
+        {
+            Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Networks.Loops(p4, state),
+            Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
+        }, 0.9 * p4.Spec.Low, 1.1 * p4.Spec.High, PathPoints);
+        string file = Path.Combine(Designer.Staging, spec.Name + "_pkg_paths.cnl");
+        File.WriteAllText(file, cnl);
+        var reply = Designer.Host(id, new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetFileName(file), ["analysis"] = "SP1" });
+        if ((string?)reply["error"] is { } err) { messages.Add(Designer.Msg("error", $"Package paths: {err}")); return null; }
+        string result = (string)reply["result"]!;
+        var npy = new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging, result));
+        var (f, s) = npy.SMatrix("S", ports.Count);
+        return PackagedPaths.FromS(f.Length == s.Count ? f : Evaluator.Linspace(0.9 * p4.Spec.Low, 1.1 * p4.Spec.High, s.Count), s, ports);
+    }
+
+    private const int PathPoints = 41;
 
     public static void Readouts(Inputs inp, Phase4 p4, Phase4In q, JsonObject r)
     {

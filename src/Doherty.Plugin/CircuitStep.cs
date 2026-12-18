@@ -17,9 +17,13 @@ internal static class CircuitStep
     public static PlaceSpec Spec(Inputs inp, Phase4 p4, Phase4In q)
     {
         var problem = q.Designed is { } ds ? InputDesign.Apply(q.Matched, ds.Vars) : q.Matched;
+        // packaged (DOH-13): the input was matched through the product's gate path; the bare amplifier is placed from the
+        // lumped network, and the evaluator's packaged model is kept for the packaged bench
+        DohertyProblem? packaged = null;
+        if (q.Package is not null && q.BareNetwork is { } bare) { packaged = problem; problem = problem with { Network = bare }; }
         return new PlaceSpec
         {
-            Name = Name(inp), Problem = problem, Output = p4.Design, Dies = [inp.MainDies, inp.PeakDies],
+            Name = Name(inp), Problem = problem, Output = p4.Design, Packaged = packaged, Dies = [inp.MainDies, inp.PeakDies],
             Frequencies = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 5), Drives = Evaluator.Linspace(0.1, 1, 10),
             Splitter = q.Split?.Design,
             // the scoreboard's two goals: peak power within its tolerance, efficiency at the back-off above the floor
@@ -52,11 +56,12 @@ internal static class CircuitStep
                 if (plan.Misfit is { } misfit) notes.Add(Designer.Msg("warning", $"Packaged: {misfit}."));
                 var pkgCells = PackagedPlacement.Cells(new PackagedSpec
                 {
-                    Place = spec, Package = plan.Frame, Parts = plan.Parts,
+                    Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Networks.Loops(p4, state),
                     Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
                 });
                 cells = [.. cells, .. pkgCells];
-                notes.Add(Designer.Msg("info", $"Packaged as {pkgCells.First(c => c.Role == "product").Name}, wired in {pkgCells.First(c => c.Role == "amplifier").Name}, in {plan.Frame.Type}: GaAs die technology, 44 mil board lines, wires {F(1e3 * 0.3e-3, "0.#")} mm over the higher foot; input match to the bare gate (assumed)."));
+                notes.Add(Designer.Msg("info", $"Packaged as {pkgCells.First(c => c.Role == "product").Name}, wired in {pkgCells.First(c => c.Role == "amplifier").Name}, in {plan.Frame.Type}: GaAs die technology, 44 mil board lines, wires {F(1e3 * 0.3e-3, "0.#")} mm over the higher foot (assumed); "
+                    + (q.Package is null ? "input match to the bare gate (Design input again to match through the package)." : $"input matched through the package; the bare amplifier {spec.Name} has the same match without the package path.")));
             }
         }
         catch (ArgumentException e)
@@ -193,7 +198,7 @@ internal static class CircuitStep
     private static readonly Dictionary<string, (string Kind, string? Analysis)> Benches = new()
     {
         ["Drive-up"] = ("driveup", "SWF"), ["Device check"] = ("device", "SWF"), ["Map"] = ("map", "SWP"),
-        ["Stability"] = ("stab", null), ["Modulated"] = ("env", null),
+        ["Stability"] = ("stab", null), ["Modulated"] = ("env", null), ["Packaged"] = ("pkg_driveup", "SWF"),
     };
 
     /// <summary>The Run button (R-doh12-3): the chosen bench of the design as Place would write it now, staged and run
@@ -205,7 +210,24 @@ internal static class CircuitStep
         var (kind, analysis) = Benches.GetValueOrDefault(inp.Bench, ("driveup", "SWF"));
         IReadOnlyList<PlacedCell> cells;
         var spec = Spec(inp, p4, q);
-        try { cells = Placement.Cells(spec); }
+        try
+        {
+            cells = Placement.Cells(spec);
+            if (kind == "pkg_driveup")
+            {
+                if (spec.Packaged is null || Networks.PackagedPlan(inp, Designer.HeavyNow!, id) is not { } plan)
+                {
+                    messages.Add(Designer.Msg("warning", "Packaged needs a package type and Design input."));
+                    return null;
+                }
+                cells = PackagedPlacement.Cells(new PackagedSpec
+                {
+                    Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Networks.Loops(p4, state),
+                    Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
+                });
+                spec = spec with { Problem = spec.Packaged };
+            }
+        }
         catch (ArgumentException e) { messages.Add(Designer.Msg("warning", e.Message)); return null; }
         JsonObject? extra = null;
         if (cells.FirstOrDefault(c => c.Name == $"{Name(inp)}_{kind}") is not { } bench)

@@ -23,6 +23,7 @@ internal static class Designer
     public static string? Staging;
     private static string? _key;
     private static Heavy? _heavy;
+    internal static Heavy? HeavyNow => _heavy;
 
     private static string F(double v, string fmt)
     {
@@ -66,7 +67,7 @@ internal static class Designer
             "readlp"  => ModelStep.ReadLoadPull(inp, msg["id"], messages),
             "optimize" or "compareArr" => Networks.Act(action, inp, h, messages),
             "physical" => Networks.Physical(inp, h, msg["id"], state, messages),
-            "designInput" => InputStep.Act(action, inp, Networks.Compute(inp, h, state), messages),
+            "designInput" => InputStep.Act(action, inp, h, msg["id"], Networks.Compute(inp, h, state), state, messages),
             "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" => Circuit(action, msg["id"], inp, h, state, messages),
             _ => null,
         };
