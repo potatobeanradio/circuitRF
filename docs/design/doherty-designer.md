@@ -1577,6 +1577,15 @@ works like circuitRF's Update Layout from Schematic:
 - **Results know their age.** Simulated curves made before the last update are drawn faded and marked, and the scoreboard does not count them.
 - **A layout follows by circuitRF's own Update Layout from Schematic**, which the designer runs. The tool does not touch artwork.
 
+**Built (DOH-12).** Place writes, leaves first: a device cell per device (level 1: an SDD generator with Rin, Cgs, Cgd, Cds,
+off-state loss and the knee, an ideal 30 mΩ harmonic short at the drain and a choke from VDD; one instance per die), an input
+and an output block per device (the output block is phase 4's device side as parts, then its lines), the combiner, the bias
+block, the amplifier, and the drive-up bench (each gate's source as the evaluator drives it, HB swept over drive and the band;
+Pout, Pdc, efficiency). Every block's values are its VAR rows. Placed with level-1 devices, HB gives the evaluator's answer to
+0.42 % in power and 0.25 points in efficiency at every point of a 5-frequency × 10-drive band map **[HB]**. Not yet placed: the
+splitter (two sources stand in), the other five benches, a packaged product, and taking a schematic value into the tool's
+design (a kept value is pinned instead).
+
 Goals, tunable values and their ranges are already written into the benches, so circuitRF's Tuning, Optimizer, Sensitivity
 and Yield panels work at once. The tool reads the results back, shows them on its own plots over the theory, and fills the
 scoreboard and ledger.
@@ -1737,6 +1746,18 @@ step list whose states the plugin sets, the slider without the experimental flag
 and `cursors` shared by several plots. The production drag measured 92 frames per second through Python at 21 × 50
 (9 ms median), against the spike's 88 through Python and 94 through C#. Detail in
 `docs/briefs/brief-doh-3-plugin-extensions.md`.
+
+**Decided after phase 4 (DOH-12, 2026-12-18): it stays a plugin.** The three conditions, measured on what DOH-1 to DOH-11
+built:
+
+| Condition | Measured | Moves it in? |
+|---|---|---|
+| Dragging drive or frequency smooth through the boundary | A drag through the whole phase-1-to-4 plugin: 41 ms per update (median of 30, both sliders), of which the process hop is about 1 ms (DOH-1); the rest is the tool's own recalculation of every step, which a built-in tool would pay too | No |
+| Values copied by hand between tool and schematic | Before DOH-12 every value was (Place placed nothing). Place now writes 10 cells, 64 named values in 8 blocks; Update Schematic changes them, lists a hand change as a conflict and reads values back (X7) | No |
+| More than half the plugin features useful only to this tool | 11 platform features added (X1 document, X2 table, X3 steps, X4 slider and drag, X8 device picker, X9 temperature, `read`, `package`, `cell`, a placed netlist drawn, `state` on `placed`); only `package` is mainly this tool's | No (1 of 11) |
+
+The library stays free of UI and circuitRF references, so a later move is still the library into `src/Design` and a new
+shell. Detail in `docs/briefs/brief-doh-12-place-and-circuit.md`.
 
 **Headless.** Every calculation runs from `circuitRF plugin run` and MCP with the same inputs and results.
 

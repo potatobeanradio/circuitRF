@@ -67,6 +67,7 @@ internal static class Designer
             "optimize" or "compareArr" => Networks.Act(action, inp, h, messages),
             "physical" => Networks.Physical(inp, h, msg["id"], state, messages),
             "designInput" => InputStep.Act(action, inp, Networks.Compute(inp, h, state), messages),
+            "updateSchematic" or "useTool" or "keepSchematic" or "readBack" => Circuit(action, msg["id"], inp, h, state, messages),
             _ => null,
         };
         if (kept is not null)
@@ -113,6 +114,15 @@ internal static class Designer
         reply["views"] = views;
         reply["steps"] = Steps(inp, h, p4);
         ((JsonObject)reply["steps"]!)["input"] = p11.Designed is null ? "notStarted" : "done";
+        // Keep in step (§9.1): off by default; on, each change goes to the placed cells unless a conflict is open.
+        if (inp.KeepInStep && action == "" && state?["p12"] is JsonObject kp && (kp["conflicts"] as JsonArray)?.Count is null or 0
+            && CircuitStep.Act("updateSchematic", msg["id"], inp, p4, p11, state, messages) is { } synced)
+        {
+            var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
+            merged["p12"] = synced["p12"]!.DeepClone();
+            state = merged; reply["state"] = merged.DeepClone();
+        }
+        CircuitStep.Readouts(inp, p4, p11, state, ro, (JsonObject)reply["steps"]!);
         reply["messages"] = messages;
         if (set.Count > 0) reply["set"] = set;
         reply["enabled"] = enabled;
@@ -493,6 +503,24 @@ internal static class Designer
         return string.Join("\n", o);
     }
 
+    private static JsonObject? Circuit(string action, JsonNode? id, Inputs inp, Heavy h, JsonNode? state, JsonArray messages)
+    {
+        var p4 = Networks.Compute(inp, h, state);
+        return CircuitStep.Act(action, id, inp, p4, InputStep.Compute(inp, p4, state), state, messages);
+    }
+
+    /// <summary><c>commit</c> (Place in workspace, §9.1): the design's cells, staged, with the state recording them.</summary>
+    public static JsonObject Commit(JsonObject msg)
+    {
+        var inp = Inputs.Read(msg["params"] as JsonObject ?? new JsonObject());
+        var state = msg["state"];
+        var (laws, stamp, _) = ModelStep.FromState(state);
+        string key = inp.HeavyKey() + stamp;
+        if (_key != key || _heavy is null) { _heavy = Compute(inp, laws); _key = key; }
+        var p4 = Networks.Compute(inp, _heavy, state);
+        return CircuitStep.Commit(msg["id"], inp, p4, InputStep.Compute(inp, p4, state), state, Staging ?? Path.GetTempPath());
+    }
+
     private static JsonObject Steps(Inputs inp, Heavy h, Phase4 p4)
     {
         bool bandsOk = inp.Bands.All(b => b.Problem is null);
@@ -507,7 +535,7 @@ internal static class Designer
             ["driver"] = inp.Stages == "with driver" ? "done" : "notStarted",
             ["devices"] = Devices.Status(h.Dev), ["chain"] = h.Dev.RowProblems.Count > 0 ? "attention" : "done",
             ["dies3"] = Devices.StabilityStatus(inp, h.Dev), ["friendly"] = h.Dev.Friendly is null ? "notStarted" : "done",
-            ["networks"] = p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? (p4.RoomProblem is null ? "done" : "attention") : "notStarted", ["circuit"] = "notStarted", ["linearized"] = "notStarted",
+            ["networks"] = p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? (p4.RoomProblem is null ? "done" : "attention") : "notStarted", ["linearized"] = "notStarted",
         };
     }
 

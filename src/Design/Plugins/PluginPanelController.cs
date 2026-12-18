@@ -35,6 +35,8 @@ public interface IPluginPanelSession : IAsyncDisposable
         => EventAsync(view, kind, fields, parameters, ct);
     Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, JsonNode? state, CancellationToken ct = default)
         => CommitAsync(parameters, ct);
+    /// <summary>DOH-12: the state the last <c>placed</c> carried, taken once; false when it carried none.</summary>
+    bool TakePlacedState(out JsonNode? state) { state = null; return false; }
     /// <summary>True once every cancelled request has been answered, false if <paramref name="within"/> passes first.</summary>
     Task<bool> SettledAsync(TimeSpan within);
     /// <summary><c>bye</c>, then the process is gone.</summary>
@@ -425,8 +427,15 @@ public sealed class PluginPanelController : IAsyncDisposable
             {
                 lines = [new PluginMessage("error", $"Placing failed: {e.Message}")];
             }
-            lock (_gate) _commit = null;
+            bool changed = false;
+            lock (_gate)
+            {
+                _commit = null;
+                if (_session is { } placedBy && placedBy.TakePlacedState(out var placedState) && !JsonNode.DeepEquals(_docState, placedState))
+                { _docState = placedState?.DeepClone(); changed = true; }
+            }
             cts.Dispose();
+            if (changed) _post(() => ValuesChanged?.Invoke(null));
             Change(s => s with
             {
                 Committing = false,

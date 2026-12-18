@@ -2226,3 +2226,8 @@ src/RfCore/Dpd/DpdMultiBand.cs|multi-band DPD takes 2 to 4 bands
 src/Core/Devices/Microstrip/TraceTemperature.cs|The part has no coupled trace.
 src/Engine/TraceTemperatureCubes.cs|{ec.InstancePath} reports no trace temperature.
 src/Design/Layout/SchematicSync/WBondCellSeeding.cs|er is {text}. The overmold relative permittivity must be at least 1 
+src/Design/Plugins/PlacedCellValues.cs|cell names the placed cell as cell.
+src/Design/Plugins/PlacedCellValues.cs|cell needs an open workspace.
+src/Design/Plugins/PlacedCellValues.cs|cell's action is read or update.
+src/Design/Plugins/PlacedCellValues.cs|update lists its changes.
+src/Design/Plugins/PlacedCellValues.cs|{cell} has no schematic in this workspace.

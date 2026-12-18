@@ -125,8 +125,25 @@ public static class PluginPlacement
         if (NameValidator.Validate(name) is { } badName) refusals.Add($"The cell name '{name}' cannot be used: {badName}");
         if (refusals.Count > 0) return Refused(refusals);
 
-        // 2. The name.
+        // 1b. A staged netlist with no schematic is drawn as the cell's schematic (DOH-12): a block with its pins and box
+        // symbol, or a circuit whose defined cells are the workspace's. Drawn before anything is written; one the drawing
+        // refuses is placed as the netlist alone, as before.
         string cellDir = Path.Combine(request.WorkspaceDir, name);
+        PlacedNetlistDrawing? drawing = null;
+        string? drawnCnl = cell.Files.Any(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) ? null
+            : cell.Files.FirstOrDefault(f => f.EndsWith(".cnl", StringComparison.OrdinalIgnoreCase));
+        if (drawnCnl is not null)
+        {
+            try { drawing = PlacedNetlist.Draw(drawnCnl, name, request.WorkspaceDir, Path.Combine(cellDir, CellFolder.SchematicSubFolder)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException
+                                          or ArgumentException or InvalidOperationException or CircuitRF.Core.Netlist.CnlReadException)
+            { drawing = null; }
+            // a netlist the drawing refuses is placed as it always was, the netlist alone
+            if (drawing?.Schematic is null) drawing = null;
+        }
+
+        // 2. The name.
+
         bool exists = Exists(request.WorkspaceDir, name);
         if (exists && !request.Replace) return new PluginPlacementResult(PluginPlacementOutcome.NameTaken, name, cellDir, [], null, []);
         if (exists && !Directory.Exists(cellDir)) return Refused([$"{name} is a file in the workspace, not a cell, so it cannot be replaced."]);
@@ -179,6 +196,13 @@ public static class PluginPlacement
                 string home = Path.Combine(cellDir, Homes[ext]);
                 Directory.CreateDirectory(home);
 
+                if (drawing is not null && staged == drawnCnl)
+                {
+                    written.Add(CellCreate.WriteSchematicView(cellDir, name, stem, drawing.Schematic!));
+                    if (drawing.Symbol is { } sym) written.Add(CellCreate.WriteSymbolView(cellDir, name, sym));
+                    PlacedNetlist.WriteParameters(cellDir, drawing.Parameters);
+                    // and the netlist is kept beside it, as a staged netlist always was
+                }
                 if (ext.Equals(".csch", StringComparison.OrdinalIgnoreCase))
                 {
                     // Through CellCreate's own writer, so the schematic records the cell it now belongs to.

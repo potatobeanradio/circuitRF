@@ -388,6 +388,7 @@ public static class PluginHeadless
         if (placed.Failure is { } cf) return new PluginHeadlessRun(session) { Failure = cf, Values = values, Reply = reply, Views = bodies, Texts = texts, State = state };
         var answer = placed.Value!;
 
+        if (answer.HasState) state = answer.State;
         var placements = new List<PluginPlacementResult>();
         if (!answer.HasError)
             foreach (var cell in answer.Cells)

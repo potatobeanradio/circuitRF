@@ -539,6 +539,20 @@ may answer it as it answers `update`.
 A `.clay` from a plugin may carry its layout `ports` as layout port labels, and a `.cem` may reference them, so
 a placed filter opens ready to simulate.
 
+**A netlist is drawn** (DOH-12). A cell staged with a `.cnl` and no `.csch` gets its schematic drawn from the netlist by
+`NetlistSchematic.Build` — the drawing `netlist --to-schematic` and the `schematic` view make — before anything is
+written; one the drawing refuses is placed as the netlist alone, as before (`PlacedNetlist` in `src/Design/Plugins`):
+- **A block**: nothing at the top level and one `define` named as the cell. Its body is drawn with a `Pin` per port (in the
+  define's order, each labelled with its net), it gets a box symbol with as many pins, and its `parameters` go into the
+  `.ccell`. Variables inside the define are the schematic's VAR rows — the names `cell` (§7) changes.
+- **A circuit**: the top level, each instance of a cell the file defines drawn as that cell's instance in the workspace.
+
+So a hierarchy is placed as cells leaves first, each file stating the definitions it uses; `placed` lists them in that
+order. The `.cnl` is kept beside the drawing, as before.
+
+**`placed` may carry `state`** (DOH-12), as a reply does: what the plugin wrote, so it can update the cells later
+(the `cell` call). The panel takes it into the document; `plugin run --place` writes it to the document.
+
 ---
 
 ## 7. Host services — work a plugin asks circuitRF to do
@@ -559,6 +573,7 @@ process** through `src/Cli/PluginVerbs.cs`, with the isolation `serve` gives a t
 | `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness` (or a `substrate` object, as a substrate parameter delivers it)`, k, baseC, dc, rf: [{freq, peak, voltage}]}]`; base SI, a wire's currents per array, a trace's at its hottest place | X9 (brief DOH-9): a wire array is the wBond's own solve (`WireConductiveBalance.Advance`), its RF current shared equally; a trace is the solve every microstrip line part reports `TraceTemp` from (`TraceTemperature.AtPlace`); with no `voltage`, a matched line's | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}`; `tempC` is null past runaway |
 | `read` | `path`: a load-pull file (`.spl`, `.lpcwave`, `.satwave`, `.sat`, `.cst`), relative to the workspace | DOH-6b: read by the reader the Data Display opens it with (`LoadpullFiles.Read`) and staged as the `.npy` a run writes, so a plugin reads it with the same code as a result | `{result, cubes, plane?}`: the staged `.npy`, its cube names, and the reference plane the file states |
 | `package` | `name`: a package type (`circuitrf reference packages` lists them); `parts` (optional): `[{name, x, y, width, height}]` in metres, the package frame with its origin at the body's centre; `clearance` (m, optional, 0.1 mm by default) | DOH-10b: the Package component's leads (`PackageTypes`, with `PackageCorrections`' 3D factors where a solve exists) and its inside (`PackageInside`); with `parts`, `PackageInside.Room` | `{name, leads: [{name, side, inductance, capacitance, solved}], couplings: [{a, b, mutual, capacitance, solved}], pad, basis, maxFreq?, inside?: {outline, attach, attachArea, innerEnds, leadTop}, room?: {fits, attachArea, used, free, misfits: [{part, why}]}}`; `solved` false is the estimate alone |
+| `cell` | `cell`: a placed cell's name; `action`: `read` (with `names`, optional) or `update` with `changes: [{name, expected, value, force?}]` | X7 (DOH-12): the cell's named values are its schematic's VAR rows (`PlacedCellValues`). `update` changes a value only where the schematic still holds `expected`; any other value is a **conflict**, returned and kept (`force` overwrites it: the designer's "use the tool's"). The changes are one write after one restore point, so one restore undoes them; nothing else in the drawing moves | `read`: `{values: {name: text}}`; `update`: `{applied: [names], conflicts: [{name, expected, found, value}], checkpoint?}` (`found` null: no such row) |
 
 - **Every host call can be made from the command line** with `circuitRF plugin host <call.json | -> [--workspace <dir>]` (or
   `--call '<json>'`), and from MCP as the `plugin` tool's `host` action: the same JSON in, the same answer out.
@@ -756,7 +771,8 @@ circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / 
   menu in another editor. A component model already has its route (`pdk-external-devices.md`, Verilog-A); a
   layout generator already has its route (PCells, `pcell-contract.md`). A plugin may *produce* a cell that uses
   either.
-- **Plugins writing into a workspace.** P-5.
+- **Plugins writing into a workspace.** P-5. The `cell` call (§7) is circuitRF changing values a plugin placed, where they
+  are still what it wrote, after a restore point.
 - **Permission stored in a workspace.** P-6.
 - **Private repositories, credentials, and a hosted plugin store.** The list is a file in this repository.
 

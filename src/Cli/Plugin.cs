@@ -133,6 +133,9 @@ internal static class Plugin
             return JsonRun.Fail(CliDiagnostics.PluginHostRefused("", unreadable!));
 
         string staging = path is null or "-" ? Directory.GetCurrentDirectory() : Path.GetDirectoryName(Path.GetFullPath(path))!;
+        // CliEntry takes every verb's --workspace before the verb sees it (a loose schematic's host workspace), so the
+        // call's workspace is that one: without it the cell call (DOH-12) found none.
+        workspace ??= CliEntry.HostWorkspace;
         var answer = new PluginHostServices(staging, workspace, PluginVerbs.Instance).Answer(call, null, CancellationToken.None);
         string name = call["call"]?.ToString() ?? "";
         JsonRun.Plugin = new JsonObject { ["action"] = "host", ["call"] = name, ["answer"] = answer.DeepClone() };

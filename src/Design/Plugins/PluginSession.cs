@@ -111,6 +111,10 @@ public sealed record PluginPlacedCell(string? Name, IReadOnlyList<string> Files)
 public sealed record PluginPlaced(IReadOnlyList<PluginPlacedCell> Cells, IReadOnlyList<PluginMessage> Messages)
 {
     public bool HasError => Messages.Any(m => m.IsError);
+    /// <summary>DOH-12: a document plugin's state after placing (what it wrote, so it can update the cells later), as a
+    /// reply's <c>state</c> is. <see cref="HasState"/> false leaves the document's state as it was.</summary>
+    public bool HasState { get; init; }
+    public JsonNode? State { get; init; }
 }
 
 /// <summary>A <c>progress</c> frame, for the busy bar.</summary>
@@ -436,6 +440,18 @@ public sealed class PluginSession : IPluginPanelSession
     /// <summary>The state last sent (X1): a <c>commit</c> carries it, so a placement is made from the design shown.</summary>
     private JsonNode? _lastState;
 
+    /// <summary>The state the last <c>placed</c> carried (DOH-12), for a panel to take into its document.</summary>
+    public JsonNode? PlacedState { get; private set; }
+    public bool HasPlacedState { get; private set; }
+
+    /// <summary>Takes the state the last <c>placed</c> carried, once.</summary>
+    public bool TakePlacedState(out JsonNode? state)
+    {
+        state = PlacedState; bool had = HasPlacedState;
+        PlacedState = null; HasPlacedState = false;
+        return had;
+    }
+
     private JsonObject WithState(JsonObject body, JsonNode? state)
     {
         if (state is not null) { body["state"] = state.DeepClone(); _lastState = state.DeepClone(); }
@@ -510,7 +526,9 @@ public sealed class PluginSession : IPluginPanelSession
                 string? layoutView = cell["layout"] is JsonValue lv && lv.TryGetValue<string>(out var ln) && ln.Length > 0 ? ln : null;
                 cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView });
             }
-        return PluginOutcome<PluginPlaced>.Of(new PluginPlaced(cells, Messages(msg)));
+        var placed = new PluginPlaced(cells, Messages(msg)) { HasState = msg.ContainsKey("state"), State = msg["state"]?.DeepClone() };
+        if (placed.HasState) { PlacedState = placed.State?.DeepClone(); HasPlacedState = true; }
+        return PluginOutcome<PluginPlaced>.Of(placed);
     }
 
     private async Task<PluginOutcome<PluginReply>> ReplyAsync(string type, JsonObject body, TimeSpan deadline, CancellationToken ct)

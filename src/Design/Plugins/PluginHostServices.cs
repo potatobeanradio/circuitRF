@@ -40,7 +40,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EmRefused = "EM runs are placed and run by the user.";
     public const string LoadpullRefused = "Loadpull runs are placed and run by the user.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell"];
 
     /// <summary>The 20·log10(e) a neper is in decibels.</summary>
     private const double DbPerNeper = 8.685889638065035;
@@ -64,6 +64,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 "temperature" => Temperature(call),
                 "read"      => Read(call),
                 "package"   => Package(call),
+                "cell"      => Cell(call),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
             };
@@ -321,6 +322,14 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     private static JsonObject Temperature(JsonObject call)
     {
         try { return ConductorTemperatureCall.Answer(call); }
+        catch (ArgumentException e) { return Error(e.Message); }
+    }
+
+    /// <summary>X7 (DOH-12): read a placed cell's named values, or change them where they are still what the plugin
+    /// expects — a different value is returned as a conflict and kept. One restore point before any change.</summary>
+    private JsonObject Cell(JsonObject call)
+    {
+        try { return PlacedCellValues.Answer(call, workspaceDir, $"Update {Text(call, "cell")} from a plugin"); }
         catch (ArgumentException e) { return Error(e.Message); }
     }
 

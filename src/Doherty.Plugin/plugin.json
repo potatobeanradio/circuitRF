@@ -243,6 +243,11 @@
     { "name": "harmTable","label": "Harmonics",  "kind": "readout" },
     { "name": "physTable","label": "Wires, physical", "kind": "readout" },
 
+    { "name": "placeName","label": "Cell name",  "kind": "string", "default": "Doherty", "chars": 14 },
+    { "name": "keepInStep","label": "Keep in step", "kind": "bool", "default": false },
+    { "name": "placeInfo","label": "Placed",     "kind": "readout" },
+    { "name": "conflicts","label": "Changed by hand", "kind": "readout" },
+
     { "name": "drive",    "label": "Drive",      "kind": "real", "control": "slider", "min": 0.02, "max": 1, "step": 0.01, "default": 1 },
     { "name": "f",        "label": "f",          "kind": "quantity", "unit": "Hz", "control": "slider", "min": "400 MHz", "max": "6 GHz", "step": 1000000, "default": "1990 MHz" },
     { "name": "view92",   "label": "View",       "kind": "choice", "options": ["at output power", "at back-off from actual peak"], "default": "at output power" },
@@ -372,7 +377,14 @@
             { "param": "twoDrives" },
             { "messages": true }
           ]},
-          { "id": "circuit", "title": "5 Circuit", "note": "Not yet in this version." },
+          { "id": "circuit", "title": "5 Circuit", "column": [
+            { "group": "Place", "children": [ { "param": "placeName" }, { "param": "keepInStep" } ] },
+            { "readout": "placeInfo", "as": "text" },
+            { "row": [ { "button": "Place", "action": "commit" }, { "button": "Update Schematic", "action": "updateSchematic" }, { "button": "Read back", "action": "readBack" } ] },
+            { "readout": "conflicts", "as": "table" },
+            { "row": [ { "button": "Keep schematic's", "action": "keepSchematic" }, { "button": "Use tool's", "action": "useTool" } ] },
+            { "messages": true }
+          ]},
           { "id": "linearized", "title": "6 Linearized", "note": "Not yet in this version." }
         ]},
         { "split": "vertical", "sizes": [9, 1], "children": [

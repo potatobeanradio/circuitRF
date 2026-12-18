@@ -62,6 +62,9 @@ internal sealed class Inputs
     public List<BasebandCap> BbCaps = [];
     // phase 4, input (DOH-11)
     public string JMatch = "at break point", Splitter = "Wilkinson + line";
+    // phase 5 (DOH-12)
+    public string PlaceName = "Doherty";
+    public bool KeepInStep;
     public double JBetween = 0.7, JHold, JMaxDrive = 10, BiasScale = 1, VtSigma = 0.1, EtBias;
     public bool TwoDrives;
     public List<(string Array, int Count, double Mil, double Mm)> Wires = [];
@@ -200,6 +203,7 @@ internal sealed class Inputs
         o.RfLimit = R(p, "rfLimit", 30);
         o.JMatch = S(p, "jMatch", o.JMatch); o.JBetween = R(p, "jBetween", 0.7); o.JHold = R(p, "jHold", 0); o.JMaxDrive = R(p, "jMaxDrive", 10);
         o.Splitter = S(p, "splitter", o.Splitter); o.TwoDrives = B(p, "twoDrives", false); o.BiasScale = R(p, "biasScale", 1); o.VtSigma = R(p, "vtSigma", 0.1); o.EtBias = R(p, "etBias", 0);
+        o.PlaceName = S(p, "placeName", o.PlaceName); o.KeepInStep = B(p, "keepInStep", false);
         o.BiasLines = (int)R(p, "biasLines", 2); o.BiasZ = Q(p, "biasZ", 30); o.BiasMain = R(p, "biasMain", 90); o.BiasPeak = R(p, "biasPeak", 90);
         o.BiasFree = B(p, "biasFree", false); o.BiasC = Q(p, "biasC", 12e-12); o.BiasCL = Q(p, "biasCL", 0); o.FeedW = Q(p, "feedW", 0.5e-3);
         if (p["bbCaps"] is JsonArray caps)

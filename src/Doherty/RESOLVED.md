@@ -172,3 +172,13 @@ friendly report says so rather than giving 0 %.
   fundamental's phase).
 - **An unused node of a nodal circuit makes its matrix singular.** The splitter's six-node circuit leaves one node idle for the
   coupler; a row with no entries gets a 1 on its diagonal.
+
+## DOH-12 — Place and Update Schematic
+
+- `Placement.Cells` writes level-1 cells whose HB matches the evaluator to 0.42 % / 0.25 pt over a band map. Every ideal helper
+  part (DC blocks, chokes) must be negligible against the 30 mΩ drain tank or the sub-ohm gate source: a 1 µF block detuned the
+  tank (+7 % power), so blocks are a millionth (drain) or a ten-thousandth (gate) of the reactance beside them.
+- Parallel dies each with an inductor from VDD to one drain net are a loop of shorts at DC (singular MNA): the feed is a choke
+  with 1 mΩ in series, and the harmonic tank's inductor goes to ground through a block.
+- A value written into an expression must be parenthesised: `2*pi*f*Lser+Llead/100` was 1.45 Ω in series (−42 % power).
+- Placed blocks name their values as VAR rows, so Update Schematic (the `cell` host call) changes values without redrawing.

@@ -54,11 +54,16 @@ while (true)
             }
             break;
         case "commit":
-            Send(stdout, new JsonObject
+            try { Send(stdout, Designer.Commit(msg), []); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
             {
-                ["type"] = "placed", ["id"] = msg["id"]?.DeepClone(), ["cells"] = new JsonArray(),
-                ["messages"] = new JsonArray(new JsonObject { ["severity"] = "info", ["text"] = "Phases 1 and 2 place nothing; the circuit comes in phase 5." }),
-            }, []);
+                Console.Error.WriteLine(e);
+                Send(stdout, new JsonObject
+                {
+                    ["type"] = "placed", ["id"] = msg["id"]?.DeepClone(), ["cells"] = new JsonArray(),
+                    ["messages"] = new JsonArray(new JsonObject { ["severity"] = "error", ["text"] = e.Message }),
+                }, []);
+            }
             break;
     }
 }
