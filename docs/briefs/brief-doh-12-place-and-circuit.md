@@ -1,6 +1,6 @@
 # DOH-12 — plugin or built-in, then phase 5: the circuit
 
-**Status: Part A done 2026-12-18 (stays a plugin); Part B R1 (unpackaged, level 1) and R2 done 2026-12-18; R1 packaged, R3, R4, R5 not started.** Series overview: `brief-doh-0-overview.md`. Needs DOH-11, and DOH-7's report for the
+**Status: Part A done 2026-12-18 (stays a plugin); Part B R1 (unpackaged, level 1), R2 and R3's platform half done 2026-12-18; R1 packaged, the plugin's run buttons, R4, R5 not started.** Series overview: `brief-doh-0-overview.md`. Needs DOH-11, and DOH-7's report for the
 packaged case. §15 question 2 decides which model the examples run.
 
 Read: `docs/design/doherty-designer.md` §9.1 (the hand-off), §11.2, §11.3, §12, D-8; `docs/design/plugins.md` §6.3 (placement), §7 (host
@@ -104,6 +104,15 @@ classes 35/35.
 **UiSnapshot**, looked at: the 5 Circuit step with one conflict listed (cell name, Keep in step, the placed line with "assumed",
 Place / Update Schematic / Read back, the table, Keep schematic's / Use tool's).
 
+**R3, X5 (platform half).** `simulate` made inside an `action` (or by `plugin host`, which a person runs) may now run a
+loadpull (`lp`/`lpp`) and an EM setup (`em` on a staged `.cem`/`.c3d`, `setup`, `dryRun`); from an update or a commit both
+stay refused (`plugins.md` §7). Progress and Stop are the session's existing host-call progress and cancel. Checked by hand
+through `plugin host`: the shipped loadpull example's netlist, 49 load points, answered with its staged `.npy` and cube
+list; an EM dry run of a shipped phased-array `.cem` answered with the verb's report (nothing solved). The existing refusal
+test (an update's call) still passes. Found on the way: `lp`/`lpp` take an analysis name, so the "first of its kind" check
+now applies to `sparam`/`dc` only. Not done: the Doherty plugin's own buttons that stage a loadpull, an envelope run or an
+EM setup (the stimulus, the setups and the progress readout).
+
 **Assumed** (on screen where used): the splitter is not placed — each gate has its own source, as the evaluator drives it
 (phase 4's splitter outputs are 50 Ω and the gates' source resistances are not; the transformers between them are not designed);
 the harmonic short at each drain is ideal at level 1; §15 q2 unanswered, so Place writes level 1 (no nonlinear model placed).
@@ -111,7 +120,7 @@ the harmonic short at each drain is ideal at level 1; §15 q2 unanswered, so Pla
 **Not done, and why** (room): R1 for a packaged product (Package component, dies on the flange, wire arrays, capacitors through
 `PackagePlacement.Place`, then `check` and `lvs` on DOH-7's product); the other five benches of §9.1; the splitter cell; taking a
 schematic value into the tool's design (a kept value is pinned, not mapped back to a design input); "results know their age";
-R3 (X5: runs from a button), R4 (HB maps), R5 (optimizer setups).
+the plugin's run buttons (R3's other half), R4 (HB maps), R5 (optimizer setups).
 
 ## For DOH-13
 

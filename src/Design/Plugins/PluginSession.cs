@@ -796,7 +796,7 @@ public sealed class PluginSession : IPluginPanelSession
                 if (simulating && id is { } pid) RaiseProgress(new PluginProgress(pid, null, PluginHostServices.SimulatingText));
                 try
                 {
-                    body = await Task.Run(() => _host.Answer(msg, request is null ? null : Budget(request), cts.Token));
+                    body = await Task.Run(() => _host.Answer(msg, request is null ? null : Budget(request), cts.Token, fromButton: request?.Type == "action"));
                 }
                 finally
                 {

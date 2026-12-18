@@ -50,14 +50,16 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     /// arrived inside); past it the run is stopped and the reply says so. Cancelling <paramref name="ct"/> — the request
     /// was cancelled — stops it too. Never throws for anything a plugin can send.
     /// </summary>
-    public JsonObject Answer(JsonObject call, TimeSpan? budget, CancellationToken ct)
+    /// <param name="fromButton">The call was made inside an <c>action</c> (a button) — or by a person, as <c>plugin host</c>
+    /// is. X5 (DOH-12): only then may <c>simulate</c> start a loadpull or an EM run; an update never does.</param>
+    public JsonObject Answer(JsonObject call, TimeSpan? budget, CancellationToken ct, bool fromButton = false)
     {
         string? name = Text(call, "call");
         try
         {
             return name switch
             {
-                "simulate"  => Simulate(call, budget, ct),
+                "simulate"  => Simulate(call, budget, ct, fromButton),
                 "resolve"   => Resolve(call, ct),
                 "evaluate"  => Evaluate(call, ct),
                 "lineModel" => LineModel(call),
@@ -99,13 +101,14 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
 
     // ── simulate ────────────────────────────────────────────────────────────────
 
-    private JsonObject Simulate(JsonObject call, TimeSpan? budget, CancellationToken ct)
+    private JsonObject Simulate(JsonObject call, TimeSpan? budget, CancellationToken ct, bool fromButton)
     {
         if (Text(call, "cnl") is not { } named) return Error("simulate names its staged netlist as cnl.");
         var (path, outside) = PluginStaging.Resolve(stagingDir, named);
         if (outside is not null) return Error(Capital(outside));
         string ext = Path.GetExtension(path!).ToLowerInvariant();
-        if (ext is ".cem" or ".c3d") return Error(EmRefused);
+        if (ext is ".cem" or ".c3d" && !fromButton) return Error(EmRefused);
+        if (ext is ".cem" or ".c3d") return Em(path!, call, budget, ct);
         if (ext != ".cnl") return Error($"simulate runs a staged .cnl; {Path.GetFileName(path)} is not one.");
         if (!File.Exists(path)) return Error($"{named} is not in the staging folder.");
         if (verbs is null) return Error("This circuitRF cannot simulate for a plugin here.");
@@ -129,20 +132,22 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
             ? $"{Path.GetFileName(path)} has no analysis to run."
             : $"{Path.GetFileName(path)} has {tops.Count} analyses ({Names(tops)}); name one as analysis.");
 
-        if (tb.Analyses.Any(a => ChainSelector.ChainContains(top, a.Name, tb) && a.Model == AnalysisModel.Em)) return Error(EmRefused);
+        if (!fromButton && tb.Analyses.Any(a => ChainSelector.ChainContains(top, a.Name, tb) && a.Model == AnalysisModel.Em)) return Error(EmRefused);
         var base_ = ChainSelector.BaseOfChain(top, tb);
         string? verb = base_ switch
         {
             SParameterAnalysis       => "sparam",
             DcAnalysis               => "dc",
             HarmonicBalanceAnalysis  => "hb",
+            LoadpullAnalysis         => "lp",
+            LoadpullPursuitAnalysis  => "lpp",
             _                        => null,
         };
-        if (base_ is LoadpullAnalysis or LoadpullPursuitAnalysis) return Error(LoadpullRefused);
+        if (base_ is LoadpullAnalysis or LoadpullPursuitAnalysis && !fromButton) return Error(LoadpullRefused);
         if (verb is null) return Error($"simulate runs S-parameter, DC and harmonic-balance analyses; {top.Name} is none of them.");
 
         // sparam and dc take no analysis name: they run the file's first chain of their kind, so that must be this one.
-        if (verb is not "hb")
+        if (verb is "sparam" or "dc")
         {
             Func<Analysis, bool> isBase = verb == "sparam" ? a => a is SParameterAnalysis : a => a is DcAnalysis;
             var chosen = ChainSelector.Select(tb, null, isBase, verb, "").Selected;
@@ -156,7 +161,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         // swept one has no Touchstone form. Everything else is written by -o.
         bool touchstone = verb == "sparam" && top is SParameterAnalysis;
         var argv = new List<string> { verb, path! };
-        if (verb == "hb") argv.AddRange(["--analysis", top.Name]);
+        if (verb is "hb" or "lp" or "lpp") argv.AddRange(["--analysis", top.Name]);
         if (!touchstone) argv.AddRange(["-o", npy]);
         if (workspaceDir is not null && Directory.Exists(workspaceDir)) argv.AddRange(["--workspace", workspaceDir]);
 
@@ -337,6 +342,28 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     {
         try { return PackageCall.Answer(call); }
         catch (ArgumentException e) { return Error(e.Message); }
+    }
+
+    /// <summary>X5 (DOH-12): an EM run from a button — <c>circuitRF em</c> on a staged <c>.cem</c> or <c>.c3d</c>
+    /// (<c>setup</c> names an embedded one), or its dry run with <c>dryRun</c>. Results are written where the verb writes
+    /// them; the reply carries the verb's report.</summary>
+    private JsonObject Em(string path, JsonObject call, TimeSpan? budget, CancellationToken ct)
+    {
+        if (!File.Exists(path)) return Error($"{Path.GetFileName(path)} is not in the staging folder.");
+        if (verbs is null) return Error("This circuitRF cannot simulate for a plugin here.");
+        var argv = new List<string> { "em", path };
+        if (Text(call, "setup") is { } setup) argv.AddRange(["--setup", setup]);
+        if (call["dryRun"] is JsonValue dv && dv.TryGetValue<bool>(out bool dry) && dry) argv.Add("--dry-run");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (budget is { } b && b > TimeSpan.Zero && b != Timeout.InfiniteTimeSpan) limit.CancelAfter(b);
+        var run = verbs.Run(argv, null, limit.Token);
+        var messages = Diagnostics(run.Document);
+        if (run.ExitCode == 130 || (run.ExitCode != 0 && limit.IsCancellationRequested))
+            return Error(ct.IsCancellationRequested ? "The simulation was stopped." : $"The EM run did not finish within {Describe(budget!.Value)}, so it was stopped.", messages);
+        if (run.ExitCode != 0)
+            return Error(messages.OfType<JsonObject>().Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
+                         ?? $"circuitRF em failed (exit code {run.ExitCode}).", messages);
+        return new JsonObject { ["report"] = run.Document?.DeepClone(), ["messages"] = messages };
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────

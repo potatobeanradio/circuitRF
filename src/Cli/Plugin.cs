@@ -136,7 +136,7 @@ internal static class Plugin
         // CliEntry takes every verb's --workspace before the verb sees it (a loose schematic's host workspace), so the
         // call's workspace is that one: without it the cell call (DOH-12) found none.
         workspace ??= CliEntry.HostWorkspace;
-        var answer = new PluginHostServices(staging, workspace, PluginVerbs.Instance).Answer(call, null, CancellationToken.None);
+        var answer = new PluginHostServices(staging, workspace, PluginVerbs.Instance).Answer(call, null, CancellationToken.None, fromButton: true);
         string name = call["call"]?.ToString() ?? "";
         JsonRun.Plugin = new JsonObject { ["action"] = "host", ["call"] = name, ["answer"] = answer.DeepClone() };
         if (answer["error"]?.ToString() is { } refusal) return JsonRun.Fail(CliDiagnostics.PluginHostRefused(name, refusal));
