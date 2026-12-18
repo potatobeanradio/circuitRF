@@ -602,7 +602,7 @@ internal static class ToolCatalog
                 // out of the default document (JsonRun.InlineCubeLimit); all, only or group bring them in.
                 new("env", ["env"],
                     [new("path", true, "The .cnl or .csch whose envelope (type=env) analysis to run.")],
-                    [Analysis, Set, Output, All, .. Narrowing,
+                    [Analysis, Set, Output, All, .. Narrowing, .. HostOptions,
                      new("stop",     "--stop",     OptKind.Str, "Simulated time, s (200e-6)."),
                      new("step",     "--step",     OptKind.Str, "Envelope step, s, or auto: the signal's sample rate times the accuracy."),
                      new("accuracy", "--accuracy", OptKind.Str, "draft (1x the signal rate), standard (4x) or fine (8x); finer for a carrier off the envelope's centre."),
@@ -686,7 +686,7 @@ internal static class ToolCatalog
                 // docs/design/dpd.md §7: the `dpd` verb — digital predistortion learned through the circuit envelope plant.
                 new("dpd", ["dpd"],
                     [new("path", true, "The .cnl or .csch whose predistortion (type=dpd) analyses to run.")],
-                    [Analysis, Set, Output, All,
+                    [Analysis, Set, Output, All, .. HostOptions,
                      new("key", "--key", OptKind.StrRepeat, "Replace one key of the dpd directive, as Key=value (Model=GMP, K=9, Cfr=8, CorrectionBW=100MHz ...).")],
                     "Digital predistortion: the dpd analysis takes its envelope analysis's modulated source as the reference, drives the "
                   + "circuit with the predistorted signal through the circuit envelope engine, and learns an MP / GMP model by indirect "
@@ -753,12 +753,12 @@ internal static class ToolCatalog
                 // object and nothing here reshapes it. `trial` re-runs one trial in place of the run.
                 new("montecarlo", ["yield", "mc"],
                     [new("path", true, "The .csch or .cnl whose tune tolerances, goals and statistics line to run.")],
-                    [Set, Result, .. YieldOptions],
+                    [Set, Result, .. HostOptions, .. YieldOptions],
                     "Monte Carlo: the spread alone, scoring every enabled goal. Exit 0 unless it could not run; exit 2: "
                   + "no trial evaluated. A progress notification per batch."),
                 new("yield", ["yield", "estimate"],
                     [new("path", true, "The .csch or .cnl whose tune tolerances, use=yield|both goals and statistics line to run.")],
-                    [Set, Result,
+                    [Set, Result, .. HostOptions,
                      new("target",    "--target",    OptKind.Str,  "The yield to meet, as a percent (95%). Exit 3 below it."),
                      new("autostop",  "--autostop",  OptKind.Flag, "Stop once the interval clears target either way (not with lhs)."),
                      .. YieldOptions],

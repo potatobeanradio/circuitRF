@@ -21,7 +21,10 @@ internal static class HostVerb
 {
     /// <summary>The verbs that take <c>--host</c>. <c>em</c> has its own, which knows a planar, a thermal and a 3D setup apart.</summary>
     private static readonly HashSet<string> Verbs = new(StringComparer.OrdinalIgnoreCase)
-        { "simulate", "hb", "env", "envelope", "lp", "loadpull", "lpp", "loadpull_pursuit", "pursuit", "sparam", "dc", "tran", "transient", "osc", "opt", "yield" };
+        { "simulate", "hb", "env", "envelope", "lp", "loadpull", "lpp", "loadpull_pursuit", "pursuit", "sparam", "dc", "tran", "transient", "osc", "dpd", "predistortion", "opt", "yield" };
+
+    /// <summary>Whether <paramref name="verb"/> takes <c>--host</c> here; the tool catalog offers the host options on exactly these.</summary>
+    internal static bool Takes(string verb) => Verbs.Contains(verb);
 
     private static readonly HashSet<string> Writes = new(StringComparer.Ordinal) { "-o", "--output", "--export", "--history", "--save" };
 

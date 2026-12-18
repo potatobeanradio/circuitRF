@@ -3858,3 +3858,11 @@ board's and was flattened as board copper, so `check` reported its pads as board
 wrote them into the board's top copper. Both now name a file inside the folder, as the GUI does. A cross-technology die
 is reported by `check` as drawn against another technology and not checked, as in the GUI; the 3D Package example's
 `Gate1_CheckIsClean` expects that warning for its die.
+
+## `--host` on `dpd`, and the host option on every tool mode that sends (2026-12-18)
+
+The `dpd` verb arrived with neither half of a remote run: `HostVerb.Verbs` did not list it, so `dpd --host` ran here, and its
+`run` tool mode did not offer `host`. A Simulate sent to a host already ran a DPD analysis (`simulate` dispatches it). The two lists
+had drifted elsewhere too: `env`, `yield mc` and `yield estimate` took `--host` on the command line while the tool modes offered no
+`host`. `ToolCatalogAgreesWithTheParserTests.TheVerbsOfferingAHost_AreTheVerbsHostSends` now holds the two together, `em`
+excepted (it has its own).

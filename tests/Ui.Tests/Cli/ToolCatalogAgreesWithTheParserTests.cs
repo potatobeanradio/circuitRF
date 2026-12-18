@@ -219,4 +219,14 @@ public sealed class ToolCatalogAgreesWithTheParserTests : IDisposable
 
     private static int ExitOf(string document)
         => JsonNode.Parse(document)!["exitCode"]!.GetValue<int>();
+
+    /// <summary>A verb the catalog offers <c>host</c> on is one <c>--host</c> sends, and the reverse (<c>em</c> takes its own). The
+    /// <c>dpd</c> verb arrived with neither, so a predistortion run could not be sent to a host from the CLI or a tool call.</summary>
+    [Fact]
+    public void TheVerbsOfferingAHost_AreTheVerbsHostSends()
+    {
+        var modes = ToolCatalog.Tools.SelectMany(t => t.Modes).Where(m => m.Verb.Length > 0 && m.Verb[0] != "em").ToList();
+        foreach (var m in modes)
+            Assert.True(m.Options.Any(o => o.Cli == "--host-ignore-unknown") == HostVerb.Takes(m.Verb[0]), m.Verb[0]);
+    }
 }
