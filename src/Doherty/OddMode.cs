@@ -67,12 +67,14 @@ public static class OddMode
         return worst ?? new ModeResult(0, 1);
     }
 
-    /// <summary>The largest gate bridge that damps the odd mode to <paramref name="damping"/> at every listed gm
-    /// fraction, Ω; null when no value up to 1 kΩ down to 0.1 Ω does. The largest is proposed because it loads the gates
-    /// least when the dies are not equal; in the even mode it carries nothing.</summary>
+    /// <summary>The largest gate bridge with which the odd mode grows at none of the listed gm fractions and is damped
+    /// to <paramref name="damping"/> at the largest, Ω; null when no value from 1 kΩ down to 0.1 Ω does. The largest is
+    /// proposed because it loads the gates least when the dies are not equal; in the even mode it carries nothing. (At
+    /// zero gm the drain resonance barely couples to the gate, so damping is asked of the conducting case only.)</summary>
     public static double? CuringGateBridge(DieGroup g, IReadOnlyList<double> gmFractions, double damping = TargetDamping)
     {
-        bool Ok(double r) => gmFractions.All(f => Odd(g, f, r).Damping >= damping);
+        double top = gmFractions.Max();
+        bool Ok(double r) => Odd(g, top, r).Damping >= damping && gmFractions.All(f => !Odd(g, f, r).Grows);
         double hi = 1000;
         if (Ok(hi)) return hi;
         double? found = null;

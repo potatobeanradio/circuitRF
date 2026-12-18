@@ -13,7 +13,7 @@ internal sealed record Heavy(
     FirstNumbers First, ProcessSpec Process, PowerPlan Plan, double[] Heat, (double Db, string Binding) Allowance,
     DiePlan Dies, ArchitectureResult Arch, ArchitectureResult ArchIdeal, IReadOnlyList<Architecture.Advice> Advice,
     IReadOnlyList<Architecture.NodeOption> Nodes, EfficiencyLedger Ledger, List<(CandidateRow Row, ArchitectureResult Result, PowerPlan Plan)> Candidates,
-    DriverBudget? Driver, IReadOnlyList<DriverBudget> DriverTable, double FinalEfficiency);
+    DriverBudget? Driver, IReadOnlyList<DriverBudget> DriverTable, double FinalEfficiency, Phase3 Dev);
 
 internal static class Designer
 {
@@ -166,7 +166,8 @@ internal static class Designer
             ? DriverBudget.Compute(inp.AveragePower, inp.PeakPower, inp.GainDb, finalEff, inp.InterstageDb, density: inp.DriverDensity)
             : null;
         var table = new[] { 16.0, 14, 12, 10 }.Select(g => DriverBudget.Compute(inp.AveragePower, inp.PeakPower, g, finalEff, inp.InterstageDb, density: inp.DriverDensity)).ToList();
-        return new Heavy(first, proc, plan, heat, allowance, dies, arch, archIdeal, advice, nodes, ledger, [.. cands], driver, table, finalEff);
+        var dev = Devices.Compute(inp, arch, first, idealP, kneeP, bandF);
+        return new Heavy(first, proc, plan, heat, allowance, dies, arch, archIdeal, advice, nodes, ledger, [.. cands], driver, table, finalEff, dev);
     }
 
     private static void Actions(string action, Inputs inp, Heavy h, JsonObject set, JsonArray messages)
@@ -302,6 +303,7 @@ internal static class Designer
         };
 
         r["driver"] = DriverTable(inp, h);
+        Devices.Readouts(inp, h.Arch, h.Dev, r);
         r["perFreq"] = PerFrequency(inp, h);
         r["score"] = Score(inp, h);
         r["effLedger"] = EffLedger(inp, h);
@@ -377,7 +379,9 @@ internal static class Designer
         var rows = new JsonArray();
         foreach (var x in h.Ledger.Rows)
             rows.Add(new JsonArray(x.Label, Round(100 * x.Value, 1), rows.Count == 0 ? null : Round(100 * x.Change, 1), "phase 2"));
-        foreach (var later in new[] { ("peaking off-state loading", "phase 3"), ("network loss", "phase 4"), ("harmonics", "phase 4"), ("nonlinear models", "phase 5"), ("back-off for ACLR after DPD", "phase 6") })
+        if (double.IsFinite(h.Dev.OffStateEfficiency) && h.Ledger.Rows.Count > 0)
+            rows.Add(new JsonArray("peaking off-state loading", Round(100 * h.Dev.OffStateEfficiency, 1), Round(100 * (h.Dev.OffStateEfficiency - h.Ledger.Final), 1), "phase 3, Cds + Cgd absorbed"));
+        foreach (var later in new[] { ("network loss", "phase 4"), ("harmonics", "phase 4"), ("nonlinear models", "phase 5"), ("back-off for ACLR after DPD", "phase 6") })
             rows.Add(new JsonArray(later.Item1, null, null, later.Item2));
         if (h.Driver is { } d)
             rows.Add(new JsonArray("lineup with the driver", $"{F(100 * d.LineupLow, "0.0")} to {F(100 * d.LineupHigh, "0.0")}", Round(100 * (0.5 * (d.LineupLow + d.LineupHigh) - h.FinalEfficiency), 1), "driver, gain assumed"));
@@ -434,7 +438,9 @@ internal static class Designer
             ["arch"] = h.Arch.Refusal is not null || !h.Arch.InBands.Pass ? "attention" : "done",
             ["cand"] = inp.Candidates.Count == 0 ? "notStarted" : "done",
             ["driver"] = inp.Stages == "with driver" ? "done" : "notStarted",
-            ["devices"] = "notStarted", ["networks"] = "notStarted", ["circuit"] = "notStarted", ["linearized"] = "notStarted",
+            ["devices"] = Devices.Status(h.Dev), ["chain"] = h.Dev.RowProblems.Count > 0 ? "attention" : "done",
+            ["dies3"] = Devices.StabilityStatus(inp, h.Dev), ["friendly"] = h.Dev.Friendly is null ? "notStarted" : "done",
+            ["networks"] = "notStarted", ["circuit"] = "notStarted", ["linearized"] = "notStarted",
         };
     }
 

@@ -44,3 +44,30 @@ cap is a parameter, default 50 mm; lifting it reproduces 7 / 6 / 6 sizes.
 **A `JsonNode` has one parent.** `a["x"] = a["y"] = node` throws when the second assignment re-parents the node; the
 plugin's first reply was an error and the panel stayed empty. Give each key its own value.
 
+
+## DOH-5 — devices, segments and the odd mode (2026-12-18)
+
+**The joint solve is a fixed point on each device's describing-function conductance.** For given h the gate and drain
+voltages are one linear solve (gate rows with the source, Cgs and Cgd; drain rows with the network); h then follows the
+gate swing it produced, damped by half. The swing limit lowers h by limit/|vd| until the drain is inside it. On §8.8's
+deck this reproduces HB's 346 and 187 W to 0.1 W, so the Miller detuning of the input is the whole effect there.
+
+**Two operating states with a resonant input.** With the input conjugately matched at the break point (§8.8 deck, Cgd
+0.04 pF/mm), above drive 0.9 the limited iteration settles where the peaking device is off and its gate network, seen
+through Cgd, shorts the node: output 0 W while the unlimited solution delivers 390 to 516 W. Not resolved; DOH-11's input
+design must check it against HB.
+
+**The odd mode is set by the gate loss.** §7.5's frequencies come out of the half circuit with no input resistance; 0.5 Ω
+per 25 mm stops two of its five cases growing, and §7.6's HB onset (between drives 1.2 and 1.3) needs about 0.08 Ω. A gate
+bridge is therefore proposed both with the device's Rin and with none.
+
+**A half circuit with no loss is exactly on the axis** when gm is zero; its roots come back with ζ of order 1e-9 of either
+sign. `ModeResult.Grows` reads ζ < −1e-6 as growth, so an off device is not reported as oscillating.
+
+**Scaling a row of the determinant by a resistance that may be zero loses the row.** The first odd-mode polynomial
+multiplied the gate-pad row by Rin; with Rin = 0 the bridge resistor dropped out of the determinant. The gate is now one
+node seen through Rin + (Lg ∥ R/2), multiplied by that branch's denominator.
+
+**One line completes an inverter only for some insides.** Inside + line is a pure inverter at the centre when
+Z0² = D·b/(A·c) (A, D real; B = jb, C = jc) is positive; a lone shunt Cds has b = 0 and no line completes it. The
+friendly report says so rather than giving 0 %.

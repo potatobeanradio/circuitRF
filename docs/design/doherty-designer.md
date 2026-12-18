@@ -882,7 +882,7 @@ It is the normal case, not a rare one. Two 25 mm dies joined through 0.05 to 0.2
 | 0.10 / 0.20 nH | grows, 2.2 GHz | 4 Ω |
 | 0.20 / 0.10 nH | grows, 1.9 GHz | 14 Ω |
 
-Those frequencies are in or next to the operating band. A resistor between the two drains, alone, did not stabilize any of
+Those frequencies are those of the half circuit with no input resistance; with §8.8's 0.5 Ω per 25 mm the first two cases do not grow (DOH-5). Those frequencies are in or next to the operating band. A resistor between the two drains, alone, did not stabilize any of
 these cases. A resistor between the gates did, and because equal dies have no voltage across it in the even mode, **it costs
 no gain**. The real values depend on the device, which is why the tool calculates them.
 

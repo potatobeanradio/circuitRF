@@ -11,6 +11,9 @@ internal sealed record BandRow(string Band, double Low, double High, string LowT
 /// <summary>One candidate row.</summary>
 internal sealed record CandidateRow(string Name, ArchitectureSpec Spec, bool On, JsonArray Cells);
 
+/// <summary>One row of the chain table (§7.1): a segment of a path, listed from the device outwards.</summary>
+internal sealed record ChainRow(string Path, string Segment, string State, string Is, double Value, double Deg, string Extra, bool Access);
+
 internal sealed class Inputs
 {
     public JsonObject Raw = new();
@@ -35,6 +38,11 @@ internal sealed class Inputs
     public double GainDb, FinalEff, InterstageDb, DriverDensity;
     public double Drive, F;
     public string View92 = "at output power";
+    // Phase 3 (DOH-5): the level-1 device per mm, the input match, the dies and the output chain.
+    public double GmMm, CgsMm, CgdMm, RinMm, RoffMm, GateL, DrainL, GateBridge;
+    public int MainDies, PeakDies;
+    public string InMatch = "Cgs only";
+    public List<ChainRow> Chain = [];
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
     public double PeakPower => AveragePower * TwoWay.Lambda(OboDb);
@@ -60,6 +68,9 @@ internal sealed class Inputs
     public BandwidthRule Rule => new() { BackoffDb = OboDb, EfficiencyFloor = Floor / 100, PeakToleranceDb = TolDb };
 
     public List<(double Low, double High)> BandRanges => [.. Bands.Where(b => b.Problem is null).Select(b => (b.Low, b.High))];
+
+    /// <summary>The level-1 device per mm; Cds comes from the process.</summary>
+    public PerMm PerMm => new() { Gm = GmMm, Cgs = CgsMm * 1e-12, Cgd = CgdMm * 1e-12, Cds = Process.CdsPfPerMm * 1e-12, RinOhmMm = RinMm, RoffOhmMm = RoffMm };
 
     public ArchitectureContext Context => new(AveragePower, Process, BandRanges, Distribution, Rule);
 
@@ -132,6 +143,14 @@ internal sealed class Inputs
                 o.Candidates.Add(new CandidateRow(spec.Name, spec, B(r, "on", true), cells));
             }
         o.GainDb = Q(p, "gain", 14); o.FinalEff = R(p, "finalEff", 0); o.InterstageDb = Q(p, "interstage", 0.5); o.DriverDensity = R(p, "driverDensity", 10);
+        o.GmMm = R(p, "gmMm", 0.25); o.CgsMm = R(p, "cgsMm", 1.2); o.CgdMm = R(p, "cgdMm", 0.04); o.RinMm = R(p, "rinMm", 12.5); o.RoffMm = R(p, "roffMm", 0);
+        o.InMatch = S(p, "inMatch", "Cgs only");
+        o.MainDies = (int)R(p, "mainDies", 2); o.PeakDies = (int)R(p, "peakDies", 2);
+        o.GateL = R(p, "gateL", 0.1); o.DrainL = R(p, "drainL", 0.05); o.GateBridge = R(p, "gateBridge", 0);
+        if (p["chain"] is JsonArray chain)
+            foreach (var r in chain.OfType<JsonObject>())
+                o.Chain.Add(new ChainRow(S(r, "path", "main"), S(r, "segment", "segment"), S(r, "state", "free"), S(r, "is", "series L"),
+                    R(r, "value", 0), R(r, "deg", 0), S(r, "extra", ""), B(r, "access", false)));
         o.Drive = R(p, "drive", 1); o.F = Q(p, "f", 2e9); o.View92 = S(p, "view92", "at output power");
         return o;
     }

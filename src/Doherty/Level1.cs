@@ -134,6 +134,66 @@ public static class Level1
     }
 }
 
+/// <summary>Where the input match is made (§8.8 item 3): the gate matched as if Cgd were absent, or conjugately at the
+/// break point or at peak with Cgd in. The load moves between them, and with it the input.</summary>
+public enum InputMatch { CgsOnly, BreakPoint, Peak }
+
+public static class InputMatching
+{
+    /// <summary>Rebuilds each level-1 device's input as a source of resistance Re Zin and one series L or C cancelling
+    /// Im Zin, with Zin read at the plane where the match sits (outside <paramref name="segments"/>, the input chain from
+    /// the match to the gate pin) at the chosen drive and the centre. The available power is kept, so a drive means the
+    /// same input power whatever the match. Zin depends on the gate swing through Cgd, so it is repeated to a fixed point.</summary>
+    public static DohertyProblem Match(DohertyProblem p, InputMatch how, double breakDrive, IReadOnlyList<IReadOnlyList<Element>>? segments = null)
+    {
+        int n = p.Devices.Count;
+        var devs = p.Devices.Cast<Level1Device>().ToArray();
+        var seg = segments ?? [.. Enumerable.Range(0, n).Select(_ => (IReadOnlyList<Element>)[])];
+        double f0 = p.Centre, w0 = 2 * Math.PI * f0, x = how == InputMatch.Peak ? 1 : breakDrive;
+        var pav = devs.Select(d => d.Input.AvailablePower).ToArray();
+        var cur = p;
+        for (int round = 0; round < 6; round++)
+        {
+            var probe = how == InputMatch.CgsOnly
+                ? cur with { Devices = [.. cur.Devices.Cast<Level1Device>().Select(d => d with { PerMm = d.PerMm with { Cgd = 0 } })] }
+                : cur;
+            var g = Evaluator.Solve(probe, [f0], [x]);
+            var next = new IDevice[n];
+            for (int k = 0; k < n; k++)
+            {
+                var zpin = g.InputImpedance[k];
+                var m = Element.Chain(seg[k], f0, f0);
+                var z = (m.A * zpin + m.B) / (m.C * zpin + m.D);
+                double r = Math.Max(z.Real, 1e-6), xs = -z.Imaginary;
+                var match = xs >= 0 ? Element.SeriesBranch(l: xs / w0) : Element.SeriesBranch(c: 1 / (w0 * -xs));
+                var d = (Level1Device)cur.Devices[k];
+                next[k] = d with
+                {
+                    Input = new InputPath { SourceR = r, Emf = Math.Sqrt(8 * r * pav[k]), Elements = [match, .. seg[k]] },
+                };
+            }
+            cur = cur with { Devices = next };
+        }
+        return cur;
+    }
+
+    /// <summary>The same problem with the peaking device's off state at its generator — Cds + Cgd, the shunt inductance
+    /// that absorbs them at the centre and the off-state loss — around an ideal current generator: the ledger's "peaking
+    /// off-state loading" row (§3.1) on its own.</summary>
+    public static DohertyProblem WithOffState(DohertyProblem ideal, int peaking, double widthMm, PerMm perMm)
+    {
+        if (ideal.Network is not StarNetwork star) return ideal;
+        double c = (perMm.Cds + perMm.Cgd) * widthMm, w0 = 2 * Math.PI * ideal.Centre;
+        var path = new List<Element>();
+        if (c > 0) { path.Add(Element.ShuntBranch(c: c)); path.Add(Element.ShuntBranch(l: 1 / (w0 * w0 * c))); }
+        if (perMm.RoffOhmMm > 0) path.Add(Element.ShuntBranch(r: perMm.RoffOhmMm / widthMm));
+        path.AddRange(star.Paths[peaking]);
+        var paths = star.Paths.ToList();
+        paths[peaking] = path;
+        return ideal with { Network = new StarNetwork(paths, star.LoadChain, star.Termination, star.Centre) };
+    }
+}
+
 /// <summary>The joint input and output solve for level-1 devices (D-12). Unknowns are each intrinsic gate and drain
 /// voltage; each generator is the describing-function conductance h·vg, iterated to its own gate swing, and the swing
 /// limit (D-6) lowers h until the drain is within its limit.</summary>

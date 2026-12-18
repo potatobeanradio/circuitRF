@@ -3,7 +3,7 @@
   "id": "circuitrf.doherty-designer",
   "name": "Doherty Designer",
   "version": "0.2.0",
-  "summary": "Takes a Doherty amplifier from a specification to an architecture: target, power ledger, die plan, the two-way family with its combining node, candidates, driver budget, and the working behind every number.",
+  "summary": "Takes a Doherty amplifier from a specification to an architecture and its devices: target, power ledger, die plan, the two-way family with its combining node, candidates, driver budget, level-1 devices with feedback capacitance, the segment chain, parallel dies and stability, the Doherty-friendly report, and the working behind every number.",
   "author": "circuitRF",
   "license": "MIT",
   "minCircuitRF": "1.11.0",
@@ -128,6 +128,40 @@
     { "name": "driverDensity", "label": "Driver W/mm", "kind": "real", "default": 10, "min": 0.1, "max": 100, "chars": 5 },
     { "name": "driver",   "label": "Driver budget", "kind": "readout" },
 
+    { "name": "gmMm",     "label": "gm S/mm",    "kind": "real", "default": 0.25, "min": 0.01, "max": 5, "chars": 5 },
+    { "name": "cgsMm",    "label": "Cgs pF/mm",  "kind": "real", "default": 1.2, "min": 0, "max": 20, "chars": 5 },
+    { "name": "cgdMm",    "label": "Cgd pF/mm",  "kind": "real", "default": 0.04, "min": 0, "max": 2, "chars": 5 },
+    { "name": "rinMm",    "label": "Rin Ω·mm",   "kind": "real", "default": 12.5, "min": 0, "max": 1000, "chars": 5 },
+    { "name": "roffMm",   "label": "Roff Ω·mm (0: none)", "kind": "real", "default": 0, "min": 0, "max": 1000000, "chars": 7 },
+    { "name": "inMatch",  "label": "Input match", "kind": "choice", "options": ["Cgs only", "at break point", "at peak"], "default": "Cgs only" },
+    { "name": "devInfo",  "label": "Devices",    "kind": "readout" },
+    { "name": "level1",   "label": "Level 1",    "kind": "readout" },
+    { "name": "chain",    "label": "Chain, device outwards", "kind": "table", "minRows": 0, "maxRows": 24,
+      "columns": [
+        { "name": "path",    "label": "Path",    "kind": "choice", "options": ["main", "peaking", "main in", "peaking in"], "default": "main" },
+        { "name": "segment", "label": "Segment", "kind": "string", "chars": 8, "default": "segment" },
+        { "name": "state",   "label": "State",   "kind": "choice", "options": ["locked", "free", "absent"], "default": "free" },
+        { "name": "is",      "label": "Is",      "kind": "choice", "options": ["series L", "shunt C", "series C", "shunt L", "line", "wire array", "Touchstone", "EM", "cell"], "default": "series L" },
+        { "name": "value",   "label": "nH pF Ω", "kind": "real", "min": 0, "max": 100000, "chars": 4, "default": 0.1 },
+        { "name": "deg",     "label": "°",       "kind": "real", "min": 0, "max": 720, "chars": 3, "default": 0 },
+        { "name": "extra",   "label": "Shunt or file", "kind": "string", "chars": 9, "default": "" },
+        { "name": "access",  "label": "Access",  "kind": "bool", "default": false }
+      ],
+      "default": [["main", "Wires", "free", "wire array", 0.05, 0, "", true],
+                  ["main", "Lead", "locked", "series L", 0.1, 0, "", false],
+                  ["peaking", "Wires", "free", "wire array", 0.05, 0, "", true],
+                  ["peaking", "Lead", "locked", "series L", 0.1, 0, "", false]] },
+    { "name": "chainInfo","label": "Chain",      "kind": "readout" },
+    { "name": "mainDies", "label": "Main dies",  "kind": "int", "default": 2, "min": 1, "max": 8, "chars": 3 },
+    { "name": "peakDies", "label": "Peaking dies", "kind": "int", "default": 2, "min": 1, "max": 8, "chars": 3 },
+    { "name": "gateL",    "label": "Gate nH/die", "kind": "real", "default": 0.1, "min": 0, "max": 5, "chars": 5 },
+    { "name": "drainL",   "label": "Drain nH/die", "kind": "real", "default": 0.05, "min": 0, "max": 5, "chars": 5 },
+    { "name": "gateBridge","label": "Gate bridge Ω (0: none)", "kind": "real", "default": 0, "min": 0, "max": 1000, "chars": 5 },
+    { "name": "oddMode",  "label": "Odd mode",   "kind": "readout" },
+    { "name": "stability","label": "Stability",  "kind": "readout" },
+    { "name": "verdict",  "label": "Verdict",    "kind": "readout" },
+    { "name": "friendly", "label": "Doherty friendly", "kind": "readout" },
+
     { "name": "drive",    "label": "Drive",      "kind": "real", "control": "slider", "min": 0.02, "max": 1, "step": 0.01, "default": 1 },
     { "name": "f",        "label": "f",          "kind": "quantity", "unit": "Hz", "control": "slider", "min": "400 MHz", "max": "6 GHz", "step": 1000000, "default": "1990 MHz" },
     { "name": "view92",   "label": "View",       "kind": "choice", "options": ["at output power", "at back-off from actual peak"], "default": "at output power" },
@@ -189,7 +223,26 @@
             { "group": "Driver stage", "children": [ { "param": "gain" }, { "param": "finalEff" }, { "param": "interstage" }, { "param": "driverDensity" } ] },
             { "readout": "driver", "as": "table" }
           ]},
-          { "id": "devices", "title": "3 Devices", "note": "Not yet in this version." },
+          { "id": "devices", "title": "3 Devices", "column": [
+            { "group": "Device, per mm", "children": [ { "param": "gmMm" }, { "param": "cgsMm" }, { "param": "cgdMm" }, { "param": "rinMm" }, { "param": "roffMm" } ] },
+            { "param": "inMatch" },
+            { "readout": "devInfo", "as": "text" },
+            { "readout": "level1", "as": "table" },
+            { "messages": true }
+          ]},
+          { "id": "chain", "title": "Chain", "column": [
+            { "param": "chain" },
+            { "readout": "chainInfo", "as": "text" }
+          ]},
+          { "id": "dies3", "title": "Dies and stability", "column": [
+            { "group": "Dies", "children": [ { "param": "mainDies" }, { "param": "peakDies" }, { "param": "gateL" }, { "param": "drainL" }, { "param": "gateBridge" } ] },
+            { "readout": "oddMode", "as": "table" },
+            { "readout": "stability", "as": "table" }
+          ]},
+          { "id": "friendly", "title": "Doherty friendly", "column": [
+            { "readout": "verdict", "as": "text" },
+            { "readout": "friendly", "as": "table" }
+          ]},
           { "id": "networks", "title": "4 Networks", "note": "Not yet in this version." },
           { "id": "circuit", "title": "5 Circuit", "note": "Not yet in this version." },
           { "id": "linearized", "title": "6 Linearized", "note": "Not yet in this version." }
