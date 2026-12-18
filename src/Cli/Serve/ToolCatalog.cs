@@ -683,6 +683,17 @@ internal static class ToolCatalog
                   + "run's counters. With Solver=ngspice (or solver=ngspice) the bench is written as a SPICE deck and solved by the ngspice "
                   + "'solver' lists, the same cubes on the same grid; an element the deck cannot write exactly is refused by name. The waveforms are in the shape and in -o's file; ask for "
                   + "them with all, only or group. Runs the parametric sweep when one wraps it. 'reference analyses' has the directive."),
+                // docs/design/dpd.md §7: the `dpd` verb — digital predistortion learned through the circuit envelope plant.
+                new("dpd", ["dpd"],
+                    [new("path", true, "The .cnl or .csch whose predistortion (type=dpd) analyses to run.")],
+                    [Analysis, Set, Output, All,
+                     new("key", "--key", OptKind.StrRepeat, "Replace one key of the dpd directive, as Key=value (Model=GMP, K=9, Cfr=8, CorrectionBW=100MHz ...).")],
+                    "Digital predistortion: the dpd analysis takes its envelope analysis's modulated source as the reference, drives the "
+                  + "circuit with the predistorted signal through the circuit envelope engine, and learns an MP / GMP model by indirect "
+                  + "learning (ILA, with keep-best rollback) or the model-free ILC bound. The drive is a stated Pin, a target Pout, or "
+                  + "the compression rule (Comp dB gain compression, backed off by the PAPR). CFR, the reference band limit and the "
+                  + "correction bandwidth (full by default) are keys. The result holds both states, no DPD and DPD: PSD, ACLR, EVM, "
+                  + "NMSE, gain, efficiency, AM-AM / AM-PM, CCDF, the iteration log and the coefficients. 'reference analyses' has the directive."),
                 // brief NZ-9: the `osc` verb — harmonic balance with the fundamental an unknown, at the circuit's OscProbe.
                 new("osc", ["osc"],
                     [new("path", true, "The .cnl or .csch whose oscillator (type=osc) analysis to run.")],

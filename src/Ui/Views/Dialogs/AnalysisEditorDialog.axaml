@@ -73,6 +73,12 @@
                                          GroupName="AnalysisType"
                                          FontSize="12"
                                          IsCheckedChanged="OnTypeRadioChanged"/>
+                            <RadioButton x:Name="DpdRadio"
+                                         Content="DPD"
+                                         GroupName="AnalysisType"
+                                         FontSize="12"
+                                         ToolTip.Tip="Digital predistortion: learn a predistorter through the envelope PA, with CFR and ACLR / EVM before and after"
+                                         IsCheckedChanged="OnTypeRadioChanged"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Vertical" Spacing="3">
                             <RadioButton x:Name="LpRadio"
@@ -259,6 +265,15 @@
                     Padding="10,10"
                     IsVisible="False">
                 <analyses:TranBodyView x:Name="TranBodyViewControl"/>
+            </Border>
+
+            <!-- ── DPD body (docs/design/dpd.md §7): signal path, drive, model, learning, CFR and correction bandwidth; the rest under More ── -->
+            <Border x:Name="DpdBodyPanel"
+                    Background="{DynamicResource SystemRegionColor}"
+                    CornerRadius="6"
+                    Padding="10,10"
+                    IsVisible="False">
+                <analyses:DpdBodyView x:Name="DpdBodyViewControl"/>
             </Border>
 
             <!-- ── Oscillator body (brief NZ-9): the OscProbe, the start-up search, the HB keys ──────────── -->

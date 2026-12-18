@@ -16,7 +16,7 @@ namespace CircuitRF.Design.Schematic;
 //    - Id never persisted
 //    - format_version reject-on-mismatch (enforced by the CschFile wrapper)
 //
-//  Type discriminator: CschAnalysis.Type is "dc" / "sp" / "hb" / "sweep" / "lp" / "lpp" / "fields" / "trl" / "osc" / "tran".
+//  Type discriminator: CschAnalysis.Type is "dc" / "sp" / "hb" / "sweep" / "lp" / "lpp" / "fields" / "trl" / "osc" / "tran" / "dpd".
 //  Loadpull ("lp") and Loadpull-Pursuit ("lpp") round-trip here (authoring forms: briefs 05-06).
 //  Their tone serializes as LpToneExpr + LpToneUnit — the same coefficient+unit pair HB uses, so a
 //  VAR tone with or without a unit resolves correctly via the var-unit-wins rule (brief 04b).
@@ -54,7 +54,7 @@ public sealed class CschFrequencySpec
 /// </summary>
 public sealed class CschAnalysis
 {
-    /// <summary>Type tag: "dc" | "sp" | "hb" | "sweep" | "lp" | "lpp" | "fields" | "trl" | "osc" | "tran".  Unknown tags are skipped on load.</summary>
+    /// <summary>Type tag: "dc" | "sp" | "hb" | "sweep" | "lp" | "lpp" | "fields" | "trl" | "osc" | "tran" | "dpd".  Unknown tags are skipped on load.</summary>
     public string Type    { get; set; } = "";
     public string Name    { get; set; } = "";
     /// <summary>False = skip at run time (VendorC "enabled" pattern). Defaults true; absent on old files → true.</summary>
@@ -170,6 +170,8 @@ public sealed class CschAnalysis
     public string?   TranStore         { get; set; }   // brief MTR-2
     public string?   TranStoreHarm     { get; set; }
     public string?   TranMeasureFrom   { get; set; }
+    // docs/design/dpd.md §7 — a predistortion analysis ("dpd"): the keys that differ from DpdAnalysis.Keys' defaults, null when none do.
+    public Dictionary<string, string>? Dpd { get; set; }
     // Brief NZ-9 — an oscillator ("osc"): MaxHarm, FFTOverSample and Tol reuse the HB fields above.
     public string?   OscProbe          { get; set; }
     public string?   OscFguess         { get; set; }
@@ -476,6 +478,12 @@ public static class AnalysisSerialization
             TranMeasureFrom = Nd(tr.MeasureFromExpr, TransientAnalysis.MeasureFromDefault),
         },
 
+        DpdAnalysis dp => new CschAnalysis
+        {
+            Type = "dpd", Name = a.Name, Enabled = a.Enabled,
+            Dpd = dp.NonDefault().Any() ? dp.NonDefault().ToDictionary(kv => kv.Key, kv => kv.Value) : null,
+        },
+
         TrlAnalysis t => new CschAnalysis
         {
             Type = "trl", Name = a.Name, Enabled = a.Enabled, TrlThru = t.Thru, TrlReflect = t.Reflect, TrlLine = t.Line,
@@ -736,6 +744,12 @@ public static class AnalysisSerialization
             SpiceFit = dto.TranSpiceFit ?? TransientAnalysis.SpiceFitDefault,
             Store = dto.TranStore ?? TransientAnalysis.StoreAuto, StoreHarmExpr = dto.TranStoreHarm ?? TransientAnalysis.StoreHarmDefault,
             MeasureFromExpr = dto.TranMeasureFrom ?? TransientAnalysis.MeasureFromDefault,
+        },
+
+        "dpd" => new DpdAnalysis(dto.Name)
+        {
+            Enabled = dto.Enabled,
+            Values = new Dictionary<string, string>((dto.Dpd ?? []).Where(kv => DpdAnalysis.IsKey(kv.Key)), StringComparer.OrdinalIgnoreCase),
         },
 
         "trl" => new TrlAnalysis(dto.Name)

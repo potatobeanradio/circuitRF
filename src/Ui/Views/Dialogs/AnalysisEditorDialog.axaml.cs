@@ -37,6 +37,7 @@ public partial class AnalysisEditorDialog : Window
         TrlBodyViewControl.DataContext = vm.TrlBody;
         OscBodyViewControl.DataContext = vm.OscBody;
         TranBodyViewControl.DataContext = vm.TranBody;
+        DpdBodyViewControl.DataContext = vm.DpdBody;
 
         var heading = isEdit ? "Edit Analysis" : "Add Analysis";
         DialogTitle.Text = heading;
@@ -53,6 +54,7 @@ public partial class AnalysisEditorDialog : Window
         TrlRadio.IsChecked = vm.IsTrl;
         OscRadio.IsChecked = vm.IsOsc;
         TranRadio.IsChecked = vm.IsTran;
+        DpdRadio.IsChecked = vm.IsDpd;
         NameBox.Text           = vm.Name;
         EnabledCheck.IsChecked = vm.Enabled;
 
@@ -112,6 +114,7 @@ public partial class AnalysisEditorDialog : Window
             nameof(TrlRadio) => AnalysisEditorViewModel.AnalysisKind.TRL,
             nameof(OscRadio) => AnalysisEditorViewModel.AnalysisKind.OSC,
             nameof(TranRadio) => AnalysisEditorViewModel.AnalysisKind.TRAN,
+            nameof(DpdRadio) => AnalysisEditorViewModel.AnalysisKind.DPD,
             _               => Vm.Type,
         };
         Vm.Type = kind;
@@ -130,6 +133,11 @@ public partial class AnalysisEditorDialog : Window
         TrlBodyPanel.IsVisible = kind == AnalysisEditorViewModel.AnalysisKind.TRL;
         OscBodyPanel.IsVisible = kind == AnalysisEditorViewModel.AnalysisKind.OSC;
         TranBodyPanel.IsVisible = kind == AnalysisEditorViewModel.AnalysisKind.TRAN;
+        DpdBodyPanel.IsVisible = kind == AnalysisEditorViewModel.AnalysisKind.DPD;
+        // the DPD card's longest tab needs a little more than the other bodies; never more than the screen has
+        bool dpd = kind == AnalysisEditorViewModel.AnalysisKind.DPD;
+        var screen = dpd ? Screens.ScreenFromWindow(this) ?? Screens.Primary : null;
+        MaxHeight = !dpd ? 650 : screen is null ? 760 : System.Math.Clamp(screen.WorkingArea.Height / screen.Scaling - 48, 650, 760);
         UpdateSimulateBy();
         if (kind == AnalysisEditorViewModel.AnalysisKind.Fields) Vm.FieldsBody.PickBlock();
     }

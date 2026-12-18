@@ -981,6 +981,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["run/dc"]            = ["path"],
             ["run/hb"]            = ["path"],
             ["run/env"]           = ["path"],
+            ["run/dpd"]           = ["path"],
             ["run/lp"]            = ["path"],
             ["run/lpp"]           = ["path"],
             ["run/em"]            = ["path"],

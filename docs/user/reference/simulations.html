@@ -32,7 +32,7 @@
     <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Simulations</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
       <a class="prev" href="lc-filter-designer.html" title="Previous: The LC Filter Designer"><span class="arrow">‹</span><span class="name">The LC Filter Designer</span></a>
-      <a class="next" href="transient.html" title="Next: Transient"><span class="name">Transient</span><span class="arrow">›</span></a>
+      <a class="next" href="dpd.html" title="Next: Digital Predistortion"><span class="name">Digital Predistortion</span><span class="arrow">›</span></a>
     </nav>
   </div>
 
@@ -811,7 +811,8 @@ channel power, <strong>PAPR and CCDF</strong>, <strong>AM-AM and AM-PM</strong> 
 against the input, <strong>drain efficiency</strong> from the DC supply currents, and for two widely spaced
 carriers the <strong>IM2 / IM3 / IM5</strong> products. For a pulsed-CW source it measures inside the pulses instead:
 <strong>pulse droop</strong>, <strong>pulse-to-pulse</strong> spread, phase droop, rise and fall (see
-<a href="#envelope-pulse">Pulsed CW: what is measured</a>).</p>
+<a href="#envelope-pulse">Pulsed CW: what is measured</a>). A <a href="dpd.html">DPD analysis</a> wraps an envelope analysis to learn a
+predistorter for the amplifier.</p>
 <p><strong>Method.</strong> Every envelope time step is one harmonic-balance solve with a time derivative added to
 each charge (Gear-2, backward Euler on the first step). The linear network is factored once per
 harmonic for the whole run, and each step costs one back-substitution per harmonic plus a small
@@ -2416,7 +2417,7 @@ the two paths share the elaborator, the engines and the measurement evaluator.</
 
 <nav class="page-nav">
   <a class="prev" href="lc-filter-designer.html"><span class="dir">Previous</span><span class="name">The LC Filter Designer</span></a>
-  <a class="next" href="transient.html"><span class="dir">Next</span><span class="name">Transient</span></a>
+  <a class="next" href="dpd.html"><span class="dir">Next</span><span class="name">Digital Predistortion</span></a>
 </nav>
 </main>
 

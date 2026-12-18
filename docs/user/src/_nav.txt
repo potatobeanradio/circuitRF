@@ -56,6 +56,7 @@ reference/lc-filter-designer.html     | An LC ladder from a filter specification
 
 == Simulate
 reference/simulations.html  | DC, S-parameters, harmonic balance, parametric sweeps, loadpull and pursuit.
+reference/dpd.html          | Digital predistortion of the amplifier in a schematic: models, learning, several carriers and impairments, with ACPR and EVM before and after.
 reference/transient.html    | The circuit in time: pulses, start-up and settling, ngspice as a second solver, and harmonic balance started from a transient run.
 reference/measurements.html | Post-processing a run into named quantities.
 reference/netlist.html      | The .cnl elaborated-netlist format.

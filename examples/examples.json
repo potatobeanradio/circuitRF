@@ -52,6 +52,16 @@
       "Summary": "The same GaN amplifier driven by an NR 20 MHz signal from a MOD_Source: ACPR1/ACPR2, spectrum, AM-AM/AM-PM and efficiency from one envelope run, and ACPR against drive from a sweep."
     },
     {
+      "Folder": "DPD",
+      "Title": "DPD (digital predistortion)",
+      "Summary": "The GaN amplifier from the Envelope example linearised by digital predistortion: CFR, a memory-polynomial DPD learned by indirect learning through the envelope engine, the drive set from the 4 dB compression point backed off by the PAPR, and ACLR, EVM, spectrum, AM-AM/AM-PM and CCDF without and with DPD."
+    },
+    {
+      "Folder": "DPD Two Carriers",
+      "Title": "DPD, two carriers over 400 MHz",
+      "Summary": "The GaN amplifier driven by two NR 20 MHz carriers 380 MHz apart and linearised by a dual-band DPD on the lattice envelope, with the spectrum, the EVM and constellation of the whole signal, ACPR, and the learning without and with DPD."
+    },
+    {
       "Folder": "Pulsed Radar",
       "Title": "Pulsed Radar (pulsed CW)",
       "Summary": "A 48 V S-band GaN stage driven by 100 µs pulses at 10 % duty from a pulsed-CW source: pulse droop from channel heating and supply sag, pulse-to-pulse spread from drain lag, rise and fall, from one envelope run. The device is a synthetic radar-class GaN model with a three-pole thermal ladder."
@@ -281,7 +291,7 @@
     { "Title": "Linear and Calibration", "Examples": ["S-Parameters", "TRL and De-embedding", "Smith Chart"] },
     { "Title": "Design Flow", "Examples": ["Hierarchy", "Optimization", "Yield"] },
     { "Title": "Noise", "Examples": ["S-Parameter Noise", "Receiver Noise"] },
-    { "Title": "Nonlinear", "Examples": ["Harmonic Balance", "Envelope", "Pulsed Radar", "Loadpull"] },
+    { "Title": "Nonlinear", "Examples": ["Harmonic Balance", "Envelope", "DPD", "DPD Two Carriers", "Pulsed Radar", "Loadpull"] },
     { "Title": "Models", "Examples": ["Model Composer", "Process Kit", "Symbolically Defined Device (SDD)"] },
     { "Title": "Layout and Interchange", "Examples": ["PDK PCells", "PCell Designer", "LVS", "Artwork to Schematic"] },
     { "Title": "Power Distribution Networks", "Examples": ["Power Rail"] },

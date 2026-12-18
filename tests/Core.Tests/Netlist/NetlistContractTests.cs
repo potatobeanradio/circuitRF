@@ -552,6 +552,7 @@ public class NetlistContractTests
         "trl"              => "analysis A1 type=trl thru=T reflect=R line=L reflectType=short\n",
         "tran"             => "analysis A1 type=tran Stop=1e-6\n",
         "osc"              => "analysis A1 type=osc Fguess=0.5 Unit=GHz\n",
+        "dpd"              => "analysis A1 type=dpd Envelope=E1 Model=GMP K=7\n",
         _ => throw new Xunit.Sdk.XunitException(
                  $"type={spec.Type} has no minimal directive in this test. Add one — a declared type " +
                  "token with no worked example is a token nothing proves the reader types."),

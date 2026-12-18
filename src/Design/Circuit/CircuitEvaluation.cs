@@ -703,6 +703,9 @@ public static class CircuitEvaluation
                         + " us, x" + CircuitRF.Engine.Envelope.EnvelopeRunner.Oversampling(plan, nl) + " oversampling, segments " + segs, 1, false);
             }
 
+            case DpdAnalysis dpa:
+                return (CircuitRF.Engine.Dpd.DpdRunner.Describe(dpa, CircuitRF.Engine.Dpd.DpdRunner.EnvelopeFor(dpa, tb)), 1, false);
+
             case TransientAnalysis tra:
                 return (CircuitRF.Engine.Transient.TransientRunner.Describe(
                             CircuitRF.Engine.Transient.TransientRunner.Resolve(tra, nl.ResolvedGlobals)), 1, false);
@@ -901,6 +904,15 @@ public static class CircuitEvaluation
                 }
                 return CircuitRF.Engine.Envelope.EnvelopeRunner.Run(plan, Elab, AnalysisSettings.Default, control,
                                                                     n => nl.AddWarningOnce("env-note:" + n, n));
+            }
+
+            // docs/design/dpd.md §7 — predistortion around an envelope analysis of the same bench
+            case DpdAnalysis dpa:
+            {
+                object gate = new();
+                ElaboratedNetlist Fresh() { lock (gate) return new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(tb); }
+                return CircuitRF.Engine.Dpd.DpdRunner.Run(dpa, CircuitRF.Engine.Dpd.DpdRunner.EnvelopeFor(dpa, tb), Fresh, control,
+                                                          n => nl.AddWarningOnce("dpd-note:" + n, n));
             }
 
             // brief-trn-1 — the native transient analysis (docs/design/transient.md)

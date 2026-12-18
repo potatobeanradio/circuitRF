@@ -66,6 +66,13 @@ public sealed class AnalysisClonePropertyParityTests
             PhaseNoise = true, PnStartExpr = "1 kHz", PnStopExpr = "fs/4", PnNptsExpr = "31", PnLog = false, PnPortExpr = "2",
         },
 
+        [typeof(DpdAnalysis)] = new DpdAnalysis("DPD1")
+        {
+            Enabled = false,
+            Values  = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                      { ["Envelope"] = "ENV2", ["Model"] = "GMP", ["K"] = "7", ["Cfr"] = "7.5", ["CorrectionBW"] = "100MHz" },
+        },
+
         [typeof(EnvelopeAnalysis)] = new EnvelopeAnalysis("ENV1")
         {
             Enabled = false, StopExpr = "250e-6", StepExpr = "1e-9", Accuracy = "fine", MaxHarmExpr = "6",

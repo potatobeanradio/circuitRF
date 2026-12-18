@@ -410,6 +410,7 @@ public static class CnlWriter
         SParameterAnalysis sp         => FormatSParameterAnalysis(sp),
         DcAnalysis dc                 => $"analysis {dc.Name} type=dc",
         TransientAnalysis tr          => FormatTransientAnalysis(tr),
+        DpdAnalysis dpd               => FormatDpdAnalysis(dpd),
         FieldsAnalysis fa             => $"analysis {fa.Name} type=fields block={fa.Block} freq=\"{fa.FreqExpr}\" freqUnit={fa.FreqUnit} " +
                                          $"drive={fa.DriveExpr} {(fa.WeightsExpr.Length > 0 ? $"weights=\"{fa.WeightsExpr}\" " : "")}norm={fa.Norm} average={fa.AverageExpr}" +
                                          (fa.FromHarmonicBalance ? $" waves={fa.Waves.Trim()}" : "") +
@@ -435,6 +436,16 @@ public static class CnlWriter
                                          (trl.FixtureB.Length > 0 ? $" fixtureB=\"{trl.FixtureB}\"" : ""),
         _                             => $"analysis {analysis.Name}",
     };
+
+    /// <summary>docs/design/dpd.md §7 — a dpd directive: only the keys that differ from their default, so a line written by hand
+    /// round-trips to what it said.</summary>
+    private static string FormatDpdAnalysis(DpdAnalysis d)
+    {
+        var sb = new StringBuilder($"analysis {d.Name} type=dpd");
+        foreach (var kv in d.NonDefault())
+            sb.Append($" {kv.Key}={(kv.Value.IndexOfAny([' ', '\t', ',', '=']) >= 0 ? $"\"{kv.Value}\"" : kv.Value)}");
+        return sb.ToString();
+    }
 
     /// <summary>brief-trn-1 — a tran directive: Stop always, every other key only when it differs from its default, so a
     /// line written by hand round-trips to what it said.</summary>

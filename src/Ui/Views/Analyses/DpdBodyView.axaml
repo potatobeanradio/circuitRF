@@ -1,0 +1,337 @@
+<!-- DPD analysis body (type=dpd, briefs DPD-2 to DPD-5; docs/design/dpd.md), in tabs so the dialog stays short: Setup (signal path,
+     drive, conditioning), Model, Bands (multi-band DPD and how the PA envelope runs), Impairments and Advanced, with one line above
+     them that sums the analysis up. What depends on a choice shares one place or comes last on its page, so nothing above it moves.
+     Type sizes follow the Envelope card. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:CircuitRF.Ui.ViewModels"
+             x:Class="CircuitRF.Ui.Views.Analyses.DpdBodyView"
+             x:DataType="vm:DpdBodyViewModel">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.lbl">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style Selector="TextBlock.lbl.r">
+            <Setter Property="Margin" Value="12,0,8,0"/>
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{DynamicResource SystemBaseMediumColor}"/>
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+        <!-- every tab keeps the same least height: the strip, the summary and the dialog's buttons stay put -->
+        <Style Selector="StackPanel.page">
+            <Setter Property="Spacing" Value="6"/>
+            <Setter Property="MinHeight" Value="208"/>
+        </Style>
+        <Style Selector="TabItem">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Padding" Value="10,0"/>
+        </Style>
+    </UserControl.Styles>
+    <StackPanel Spacing="6">
+        <TextBlock Classes="hint" FontSize="11" Text="{Binding Summary}"/>
+        <TabControl SelectedIndex="{Binding SelectedTab}" Padding="0,8,0,0">
+            <TabItem Header="Setup">
+                <StackPanel Classes="page">
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Envelope"/>
+                        <TextBox Grid.Column="1" Text="{Binding Envelope}" PlaceholderText="the only one" ToolTip.Tip="The envelope analysis that is the measurement; its Stop, Accuracy, Warmup and Segments are used"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Source"/>
+                        <TextBox Grid.Column="3" Text="{Binding Source}" PlaceholderText="the only one" ToolTip.Tip="The MOD_Source whose signal is predistorted (node A)"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Output"/>
+                        <TextBox Grid.Column="1" Text="{Binding Output}" PlaceholderText="the only IProbe" ToolTip.Tip="Node B: an IProbe instance (power from V and I) or a labeled net (its voltage)"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Node A"/>
+                        <TextBox Grid.Column="3" Text="{Binding NodeA}" PlaceholderText="the source (Case 1)" ToolTip.Tip="The DPD plane: blank = the source; an IProbe or labeled net inside the circuit (e.g. the final stage's gate) - the source drive is compensated so node A sees the DPD output"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Drive"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.DriveOptions}" SelectedItem="{Binding Drive}" ToolTip.Tip="{Binding DriveDescription}"/>
+                        <!-- the one value the drive needs, in one place: nothing moves when the drive changes -->
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Comp (dB)" IsVisible="{Binding IsCompression}"/>
+                        <TextBox Grid.Column="3" Text="{Binding Comp}" IsVisible="{Binding IsCompression}" ToolTip.Tip="Gain compression of the output power the drive backs off from (by the signal PAPR)"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Pin (dBm)" IsVisible="{Binding IsPin}"/>
+                        <TextBox Grid.Column="3" Text="{Binding Pin}" PlaceholderText="MOD_Source Pavg" IsVisible="{Binding IsPin}" ToolTip.Tip="Drive=pin: available input power of the original signal"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Pout (dBm)" IsVisible="{Binding IsPout}"/>
+                        <TextBox Grid.Column="3" Text="{Binding Pout}" PlaceholderText="required" IsVisible="{Binding IsPout}" ToolTip.Tip="Drive=pout: target average output power, reached approximately in one step"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="CFR PAPR (dB)"/>
+                        <TextBox Grid.Column="1" Text="{Binding Cfr}" ToolTip.Tip="Crest-factor reduction of the reference before the DPD: target PAPR (dB), or off"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Correction BW"/>
+                        <TextBox Grid.Column="3" Text="{Binding CorrectionBW}" PlaceholderText="full" IsEnabled="{Binding !MultiBand}" ToolTip.Tip="full (the whole DPD rate, smooth) or a bandwidth in Hz: 60e6 corrects the channel and ACPR1, 100e6 also ACPR2"/>
+                    </Grid>
+                    <CheckBox FontSize="11" Content="Band-limit the reference smoothly (no step at the band edge)" IsChecked="{Binding RefBandLimit}"/>
+                    <TextBlock Classes="hint" Text="{Binding EnvelopeHint}" IsVisible="{Binding !HasEnvelope}"/>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Model">
+                <StackPanel Classes="page">
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Model"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.ModelOptions}" SelectedItem="{Binding Model}" IsVisible="{Binding !MultiBand}" ToolTip.Tip="{Binding ModelDescription}"/>
+                        <TextBox Grid.Column="1" Text="Multi-band MP" IsEnabled="False" IsVisible="{Binding MultiBand}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="Multi-band is on (Bands tab): each band has its own memory polynomial of order K and memory M that sees every band's envelope"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Learning"/>
+                        <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:DpdBodyViewModel.LearningOptions}" SelectedItem="{Binding Learning}" IsVisible="{Binding !MultiBand}" ToolTip.Tip="{Binding LearningDescription}"/>
+                        <TextBox Grid.Column="3" Text="ILA" IsEnabled="False" IsVisible="{Binding MultiBand}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="Multi-band DPD learns by ILA, band by band"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Order K"/>
+                        <TextBox Grid.Column="1" Text="{Binding K}" IsEnabled="{Binding UsesK}" ToolTip.Tip="MP / GMP: terms x|x|^k, k = 0..K-1; Volterra / DDR: highest odd order; MVolterra / MDDR: highest order, odd or even"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Memory M"/>
+                        <TextBox Grid.Column="3" Text="{Binding M}" ToolTip.Tip="Memory depth (taps); 1 for memoryless"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Iterations"/>
+                        <TextBox Grid.Column="1" Text="{Binding Iterations}" ToolTip.Tip="Most learning iterations, one envelope run each"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Prune"/>
+                        <ComboBox Grid.Column="3" IsEnabled="{Binding !MultiBand}" ItemsSource="{x:Static vm:DpdBodyViewModel.PruneOptions}" SelectedItem="{Binding Prune}" ToolTip.Tip="Term selection before learning: omp (orthogonal matching pursuit) or lasso; the linear term is always kept"/>
+                    </Grid>
+                    <!-- what only the chosen model or learning needs, last on the page so nothing above it moves -->
+                    <Grid ColumnDefinitions="92,*,112,*" IsVisible="{Binding ShowPruneTerms}">
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Terms kept"/>
+                        <TextBox Grid.Column="3" Text="{Binding PruneTerms}" ToolTip.Tip="Terms kept"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*" IsVisible="{Binding ShowDdr}">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="DDR order R"/>
+                        <TextBox Grid.Column="1" Text="{Binding R}" ToolTip.Tip="DDR / MDDR: the most delayed factors in one term (R &gt;= K is the full Volterra series)"/>
+                    </Grid>
+                    <CheckBox FontSize="11" Content="Odd orders only" IsChecked="{Binding OddOnly}" IsVisible="{Binding ShowOddOnly}" ToolTip.Tip="Keep only x|x|^k with k even (MP / GMP)"/>
+                    <Grid ColumnDefinitions="92,*,112,*" IsVisible="{Binding ShowGmp}">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Lagging K / L"/>
+                        <Grid Grid.Column="1" ColumnDefinitions="*,6,*"><TextBox Text="{Binding Kb}" ToolTip.Tip="Lagging cross terms: order"/><TextBox Grid.Column="2" Text="{Binding Lb}" ToolTip.Tip="Lagging cross terms: memory depth"/></Grid>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Lagging M"/>
+                        <TextBox Grid.Column="3" Text="{Binding Mb}" ToolTip.Tip="Lagging cross terms: lag of the envelope"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*" IsVisible="{Binding ShowGmp}">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Leading K / L"/>
+                        <Grid Grid.Column="1" ColumnDefinitions="*,6,*"><TextBox Text="{Binding Kc}" ToolTip.Tip="Leading cross terms: order"/><TextBox Grid.Column="2" Text="{Binding Lc}" ToolTip.Tip="Leading cross terms: memory depth"/></Grid>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Leading M"/>
+                        <TextBox Grid.Column="3" Text="{Binding Mc}" ToolTip.Tip="Leading cross terms: lead of the envelope"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*" IsVisible="{Binding ShowNn}">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="NN layers"/>
+                        <TextBox Grid.Column="1" Text="{Binding NnHidden}" ToolTip.Tip="Hidden layer sizes (tanh), comma separated"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Epochs / rate"/>
+                        <Grid Grid.Column="3" ColumnDefinitions="*,6,*"><TextBox Text="{Binding NnEpochs}" ToolTip.Tip="Training epochs per learning iteration"/><TextBox Grid.Column="2" Text="{Binding NnRate}" ToolTip.Tip="Adam learning rate (cosine decay to 1 %)"/></Grid>
+                    </Grid>
+                    <CheckBox FontSize="11" Content="ILC: fit the model to the ILC input and run it as the DPD" IsChecked="{Binding IlcFit}" IsVisible="{Binding ShowIlcFit}"/>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Bands">
+                <StackPanel Classes="page">
+                    <CheckBox FontSize="11" Content="Multi-band DPD (one band per carrier)" IsChecked="{Binding MultiBand}" ToolTip.Tip="2-4 MOD_Source carriers: each band gets its own 2-D DPD that sees every band's envelope; set Rate to hold the IM bands"/>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="PA envelope"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.PlantOptions}" SelectedItem="{Binding Plant}" ToolTip.Tip="single: one envelope spans every carrier. lattice: two widely spaced carrier groups each on its own fundamental (much faster for a wide IBW). auto: lattice for multi-band without sub-band when the carriers form two groups"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Mix order"/>
+                        <TextBox Grid.Column="3" Text="{Binding MixOrder}" PlaceholderText="env" IsEnabled="{Binding UsesLattice}" ToolTip.Tip="Lattice: highest mixing order carried and rebuilt (3 = IM3, 5 = + IM5 ...), or env (the envelope analysis's MaxMixOrder)"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Bands"/>
+                        <TextBox Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Bands}" PlaceholderText="auto" IsEnabled="{Binding UsesBands}" ToolTip.Tip="auto (one band per carrier / carrier group) or centre:half-width in Hz from Fc, comma separated, e.g. -190e6:100e6, 190e6:100e6. The DPD corrects inside each window; the lattice plays exactly these two bands"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Window (x BW)"/>
+                        <TextBox Grid.Column="1" Text="{Binding BandWindow}" IsEnabled="{Binding UsesAutoBands}" ToolTip.Tip="Bands=auto: each window's half-width in carrier bandwidths (capped at half the distance to the next band)"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Band fade"/>
+                        <TextBox Grid.Column="3" Text="{Binding BandTaper}" IsEnabled="{Binding MultiBand}" ToolTip.Tip="Fraction of each band window over which the correction fades out (raised cosine) so the skirt has no step; 0 = none"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Band rate"/>
+                        <TextBox Grid.Column="1" Text="{Binding BandRate}" PlaceholderText="auto" IsEnabled="{Binding MultiBand}" ToolTip.Tip="Multi-band: each band's DPD rate (Hz), auto (holds the band's window, 491.52e6 for NR20 bands far apart) or full (the DPD rate)"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="IM3 order"/>
+                        <TextBox Grid.Column="3" Text="{Binding SubBandK}" IsEnabled="{Binding UsesSubBand}" ToolTip.Tip="Envelope order of the IM3 basis"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Band mixing"/>
+                        <TextBox Grid.Column="1" Text="{Binding BandMix}" PlaceholderText="auto" IsEnabled="{Binding MultiBand}" ToolTip.Tip="Terms for the mixing products of several carriers that land on or next to a carrier: highest order (3, 5, 7 ..., at most K), auto (K with 3 or 4 bands, off with 2) or off"/>
+                    </Grid>
+                    <CheckBox FontSize="11" Content="Sub-band IM3 correction (single envelope only)" IsChecked="{Binding SubBand}" IsEnabled="{Binding MultiBand}" ToolTip.Tip="Two bands: corrections at 2f1-f2 and 2f2-f1"/>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Impairments">
+                <StackPanel Classes="page">
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <RadioButton FontSize="11" Content="Transmitter" IsChecked="{Binding ShowTx}"/>
+                        <RadioButton FontSize="11" Content="Observation receiver" IsChecked="{Binding ShowOrx}"/>
+                        <RadioButton FontSize="11" Content="IQ correction" IsChecked="{Binding ShowIq}"/>
+                    </StackPanel>
+                    <StackPanel Spacing="6" IsVisible="{Binding ShowTx}">
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="DAC bits"/>
+                        <TextBox Grid.Column="1" Text="{Binding TxDacBits}" ToolTip.Tip="DAC resolution, or off"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="DAC FS (dB)"/>
+                        <TextBox Grid.Column="3" Text="{Binding TxDacFs}" ToolTip.Tip="Full scale above the signal rms; clips beyond"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="DAC filter BW"/>
+                        <TextBox Grid.Column="1" Text="{Binding TxDacFilterBW}" ToolTip.Tip="Reconstruction filter bandwidth (Hz), or off"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Filter order"/>
+                        <TextBox Grid.Column="3" Text="{Binding TxDacFilterOrder}" ToolTip.Tip="Butterworth order"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <CheckBox Grid.ColumnSpan="2" FontSize="11" Content="Zero-order-hold droop" IsChecked="{Binding TxZoh}" ToolTip.Tip="sinc(f/fs) droop at the DPD rate"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="BB filter BW / n"/>
+                        <Grid Grid.Column="3" ColumnDefinitions="2*,6,*"><TextBox MinWidth="0" Text="{Binding TxBbBW}" ToolTip.Tip="TX baseband filter bandwidth (Hz), or off"/><TextBox Grid.Column="2" Text="{Binding TxBbOrder}" ToolTip.Tip="Butterworth order"/></Grid>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="IQ gain (dB)"/>
+                        <TextBox Grid.Column="1" Text="{Binding TxIqGain}" ToolTip.Tip="IQ modulator gain imbalance"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="IQ phase (deg)"/>
+                        <TextBox Grid.Column="3" Text="{Binding TxIqPhase}" ToolTip.Tip="IQ modulator phase imbalance"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="I/Q skew (s)"/>
+                        <TextBox Grid.Column="1" Text="{Binding TxIqSkew}" ToolTip.Tip="Q branch delay: frequency-dependent imbalance, e.g. 20e-12"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="LO leakage (dBc)"/>
+                        <TextBox Grid.Column="3" Text="{Binding TxLoLeak}" ToolTip.Tip="LO leakage / DC offset relative to the signal rms, or off"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Phase noise"/>
+                        <TextBox Grid.Column="1" Text="{Binding TxPhaseNoise}" ToolTip.Tip="LO phase noise 'f1:L1,f2:L2,...' (Hz : dBc/Hz), or off"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="CFO (Hz)"/>
+                        <TextBox Grid.Column="3" Text="{Binding TxCfo}" ToolTip.Tip="Carrier frequency offset"/>
+                    </Grid>
+                    </StackPanel>
+                    <StackPanel Spacing="6" IsVisible="{Binding ShowOrx}">
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="ORx BW"/>
+                        <TextBox Grid.Column="1" Text="{Binding OrxBW}" ToolTip.Tip="Receiver bandwidth (Hz), or off"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Order"/>
+                        <TextBox Grid.Column="3" Text="{Binding OrxOrder}" ToolTip.Tip="Butterworth order"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="ADC bits"/>
+                        <TextBox Grid.Column="1" Text="{Binding OrxAdcBits}" ToolTip.Tip="ADC resolution, or off"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="ADC FS (dB)"/>
+                        <TextBox Grid.Column="3" Text="{Binding OrxAdcFs}" ToolTip.Tip="Full scale above the signal rms"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="IQ gain (dB)"/>
+                        <TextBox Grid.Column="1" Text="{Binding OrxIqGain}" ToolTip.Tip="Receiver IQ gain imbalance"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="IQ phase (deg)"/>
+                        <TextBox Grid.Column="3" Text="{Binding OrxIqPhase}" ToolTip.Tip="Receiver IQ phase imbalance"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="DC offset (dBc)"/>
+                        <TextBox Grid.Column="1" Text="{Binding OrxDc}" ToolTip.Tip="DC offset relative to the signal rms, or off"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="SNR (dB)"/>
+                        <TextBox Grid.Column="3" Text="{Binding OrxSnr}" ToolTip.Tip="AWGN signal-to-noise ratio over the DPD rate, or off"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Phase noise"/>
+                        <TextBox Grid.Column="1" Text="{Binding OrxPhaseNoise}" ToolTip.Tip="Receiver's own LO phase noise 'f1:L1,...', or off"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Gain error (dB)"/>
+                        <TextBox Grid.Column="3" Text="{Binding OrxGainError}" ToolTip.Tip="Coupler / receiver gain error"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Noise seed"/>
+                        <TextBox Grid.Column="1" Text="{Binding ImpSeed}" ToolTip.Tip="Seed of the phase noise and AWGN draws"/>
+                        <CheckBox Grid.Column="2" Grid.ColumnSpan="2" Margin="12,0,0,0" FontSize="11" Content="Shares the TX LO" IsChecked="{Binding LoShared}" ToolTip.Tip="The LO phase noise and CFO leave the observation (they stay on the PA output)"/>
+                    </Grid>
+                    </StackPanel>
+                    <StackPanel Spacing="6" IsVisible="{Binding ShowIq}">
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Conjugate K"/>
+                        <TextBox Grid.Column="1" Text="{Binding ConjK}" ToolTip.Tip="Conjugate terms x*(n-l)|x(n-l)|^k, k = 0..K-1 (0 = none)"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Conjugate M"/>
+                        <TextBox Grid.Column="3" Text="{Binding ConjM}" ToolTip.Tip="Conjugate memory depth; 0 takes M"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <CheckBox Grid.ColumnSpan="2" FontSize="11" Content="Separate IQ corrector" IsChecked="{Binding IqCorrector}" ToolTip.Tip="Widely linear corrector between the DPD and the modulator, fitted on the no-DPD run"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Corrector taps"/>
+                        <TextBox Grid.Column="3" Text="{Binding IqTaps}" IsEnabled="{Binding IqCorrector}" ToolTip.Tip="Taps of each widely linear branch"/>
+                    </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Advanced">
+                <StackPanel Classes="page">
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Step"/>
+                        <TextBox Grid.Column="1" Text="{Binding Step}" ToolTip.Tip="ILA: c + Step x (c_fit - c); DLA: c + Step x Gauss-Newton step; ILC: u + Step x (x - y/G)"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Train fraction"/>
+                        <TextBox Grid.Column="3" Text="{Binding Train}" ToolTip.Tip="Leading fraction trained on; the rest validates"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Stop NMSE (dB)"/>
+                        <TextBox Grid.Column="1" Text="{Binding StopNmse}" ToolTip.Tip="Stop when the validation NMSE changes by less than this"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Rollback (dB)"/>
+                        <TextBox Grid.Column="3" Text="{Binding Rollback}" ToolTip.Tip="Stop when this much worse than the best iteration; the best is returned"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Solver"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.SolverOptions}" SelectedItem="{Binding Solver}"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Lambda" IsVisible="{Binding IsRidge}"/>
+                        <TextBox Grid.Column="3" Text="{Binding Lambda}" IsVisible="{Binding IsRidge}" ToolTip.Tip="Ridge lambda, or auto (generalized cross-validation)"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="RLS forgetting" IsVisible="{Binding IsRls}"/>
+                        <TextBox Grid.Column="3" Text="{Binding Forgetting}" IsVisible="{Binding IsRls}" ToolTip.Tip="rls: forgetting factor (1 = least squares)"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Step / passes" IsVisible="{Binding IsLms}"/>
+                        <Grid Grid.Column="3" ColumnDefinitions="*,6,*" IsVisible="{Binding IsLms}"><TextBox Text="{Binding LmsStep}" ToolTip.Tip="lms: normalised step (0..2)"/><TextBox Grid.Column="2" Text="{Binding Epochs}" ToolTip.Tip="lms: passes over the training rows"/></Grid>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Gain"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.GainOptions}" SelectedItem="{Binding Gain}" ToolTip.Tip="Normalisation gain: target_pout keeps the no-DPD output power"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="PAPR back-off"/>
+                        <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:DpdBodyViewModel.PaprRefOptions}" SelectedItem="{Binding PaprRef}" ToolTip.Tip="original keeps the output power and CFR buys headroom; cfr puts the CFR peaks at the compression point"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Comp. ref"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.CompRefOptions}" SelectedItem="{Binding CompRef}" ToolTip.Tip="small_signal, or peak for a PA with gain expansion"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Probe (dBm)"/>
+                        <TextBox Grid.Column="3" Text="{Binding Probe}" ToolTip.Tip="Find drive = signal: the probe run's input power, or auto: Pavg + 6 dB"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Find drive"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.DriveByOptions}" SelectedItem="{Binding DriveBy}" ToolTip.Tip="cw: a power sweep at Fc (seconds), checked by the no-DPD run; signal: one full run with the signal"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Pout tol. (dB)"/>
+                        <TextBox Grid.Column="3" Text="{Binding PoutTol}" ToolTip.Tip="The no-DPD run's output-power error above which the drive is corrected, once"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Known gain"/>
+                        <TextBox Grid.Column="1" Text="{Binding KnownGain}" PlaceholderText="not used" IsEnabled="{Binding IsPout}" ToolTip.Tip="Drive = pout: the average gain (dB) an earlier run of this design reported, in place of the sweep"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="RF points"/>
+                        <ComboBox Grid.Column="3" ItemsSource="{Binding RfPointsOptions}" SelectedItem="{Binding RfPoints}" ToolTip.Tip="Time points per RF cycle in the PA runs. 64 for a PA whose device turns on sharply (Doherty peaking); 32 or 16 use less time and memory, but can leave an error no DPD corrects. The lattice envelope has its own sampling"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Rate (Hz)"/>
+                        <TextBox Grid.Column="1" Text="{Binding Rate}" ToolTip.Tip="DPD sample rate, or auto: 1.92 MHz x 2^k, at least 12 x the signal bandwidth"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="BW taper"/>
+                        <TextBox Grid.Column="3" Text="{Binding Rolloff}" IsEnabled="{Binding IsBandLimited}" ToolTip.Tip="Correction BW taper, fraction of the half-width"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Model sweep"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.SweepOptions}" SelectedItem="{Binding Sweep}" ToolTip.Tip="models: fit every candidate offline on the DPD run and mark the accuracy / coefficient-count Pareto front"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Verify in loop"/>
+                        <TextBox Grid.Column="3" Text="{Binding Verify}" IsEnabled="{Binding IsSweep}" ToolTip.Tip="The best N Pareto candidates are learned again in the circuit for ACPR and EVM (more envelope runs)"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*" IsVisible="{Binding IsSweep}">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Families"/>
+                        <TextBox Grid.Column="1" Text="{Binding SweepModels}" ToolTip.Tip="MP, GMP, DDR, MDDR, DVR, Volterra, MVolterra, Memoryless"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="K list / M list"/>
+                        <Grid Grid.Column="3" ColumnDefinitions="*,6,*"><TextBox Text="{Binding SweepK}" ToolTip.Tip="Orders, comma separated"/><TextBox Grid.Column="2" Text="{Binding SweepM}" ToolTip.Tip="Memory depths, comma separated"/></Grid>
+                    </Grid>
+                    <Grid ColumnDefinitions="92,*,112,*" IsVisible="{Binding IsCase2}">
+                        <TextBlock Grid.Column="0" Classes="lbl" Text="Node A comp."/>
+                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:DpdBodyViewModel.NodeACompOptions}" SelectedItem="{Binding NodeAComp}"/>
+                        <TextBlock Grid.Column="2" Classes="lbl r" Text="Taps / probe (dB)"/>
+                        <Grid Grid.Column="3" ColumnDefinitions="*,6,*"><TextBox Text="{Binding NodeATaps}"/><TextBox Grid.Column="2" Text="{Binding NodeAProbe}" ToolTip.Tip="Low-drive characterisation run, dB relative to the MOD_Source Pavg"/></Grid>
+                    </Grid>
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+    </StackPanel>
+</UserControl>

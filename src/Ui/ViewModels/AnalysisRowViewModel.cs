@@ -58,6 +58,7 @@ public sealed partial class AnalysisRowViewModel : ObservableObject
         FieldsAnalysis           => "FLD",
         TrlAnalysis              => "TRL",
         TransientAnalysis        => "TRAN",
+        DpdAnalysis              => "DPD",
         OscillatorAnalysis       => "OSC",
         _                        => "?",
     };
@@ -139,6 +140,10 @@ public sealed partial class AnalysisRowViewModel : ObservableObject
         LoadpullAnalysis lp        => FormatLpSummary(lp),
         ParametricSweepAnalysis ps => FormatSweepSummary(ps),
         FieldsAnalysis fa          => $"{fa.Block} at {fa.FrequencyText}, port {fa.DriveExpr} driven" + (fa.Average ? "" : ", local only"),
+        DpdAnalysis dp             => $"{dp.Get("Model")} K{dp.Get("K")} M{dp.Get("M")}, {dp.Get("Learning")}, drive {dp.Get("Drive")}" +
+                                      $", CFR {dp.Get("Cfr")}, BW {dp.Get("CorrectionBW")}" +
+                                      (dp.Get("Prune").Equals("none", StringComparison.OrdinalIgnoreCase) ? "" : $", {dp.Get("Prune")} {dp.Get("PruneTerms")}") +
+                                      (dp.Get("Sweep").Equals("models", StringComparison.OrdinalIgnoreCase) ? ", model sweep" : ""),
         TransientAnalysis tr       => $"Stop {tr.StopExpr}" + (tr.StepExpr.Trim().Length > 0 ? $", Step {tr.StepExpr}" : "") +
                                       $", {tr.Method}, start {tr.InitialState}" +
                                       (tr.Solver.Equals(TransientAnalysis.SolverNative, StringComparison.OrdinalIgnoreCase) ? "" : $", {tr.Solver}"),

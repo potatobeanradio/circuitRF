@@ -518,6 +518,8 @@ for (int i = 0; i < args.Length; i++)
                 with { ThreeD = Enum.Parse<CircuitRF.Ui.Capture.WindowCapture3D>(args[++i], ignoreCase: true) };
             break;
         case "--open-expanders": openExpanders = true; break;
+        case "--dpd-tab" when i + 1 < args.Length: OpenComboArg.DpdTab = args[++i]; break;
+        case "--open-combo" when i + 1 < args.Length: OpenComboArg.Name = args[++i]; break;
         case "--size" when i + 1 < args.Length:
             var wh = args[++i].Split('x');
             width = double.Parse(wh[0]); height = double.Parse(wh[1]);
@@ -3525,6 +3527,11 @@ static int ShowAnalysisDialog(string csch, string? name, string path, double? he
     // --size: the height, so a long analysis body is seen whole — the dialog sizes to its content up to a MaxHeight,
     // which a snapshot lifts.
     if (height is double h) { dialog.MaxHeight = h; dialog.Height = h; }
+    if (OpenComboArg.DpdTab is { } dt)
+    {
+        vm.DpdBody.SelectedTab = int.Parse(dt.Split(':')[0]);
+        if (dt.EndsWith(":orx")) vm.DpdBody.ShowOrx = true; else if (dt.EndsWith(":iq")) vm.DpdBody.ShowIq = true;
+    }
     dialog.Show();
     // Enough frames for an open Expander's reveal to finish: at six, a long one is drawn part-way through it.
     for (int k = 0; k < 40; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); dialog.UpdateLayout(); }
@@ -3547,6 +3554,27 @@ static int ShowAnalysisDialog(string csch, string? name, string path, double? he
     if (vm.IsFields)
         foreach (var row in vm.FieldsBody.Drives)
             Console.WriteLine($"Drive: {row.Driver}; amplitude: '{row.Weight}'; list: {string.Join(" | ", row.Items)}; problem: {row.Problem ?? "none"}");
+    if (OpenComboArg.Name is { } comboName)
+    {
+        // --open-combo model|learning|solver|drive|plant|rfpoints|simulateby: that DPD card list opened, captured with its drop-down
+        var source = comboName.ToLowerInvariant() switch
+        {
+            "learning" => (object)CircuitRF.Ui.ViewModels.DpdBodyViewModel.LearningOptions,
+            "solver" => CircuitRF.Ui.ViewModels.DpdBodyViewModel.SolverOptions,
+            "drive" => CircuitRF.Ui.ViewModels.DpdBodyViewModel.DriveOptions,
+            "plant" => CircuitRF.Ui.ViewModels.DpdBodyViewModel.PlantOptions,
+            "rfpoints" => vm.DpdBody.RfPointsOptions,
+            "simulateby" => vm.SimulateByOptions,
+            _ => CircuitRF.Ui.ViewModels.DpdBodyViewModel.ModelOptions,
+        };
+        var combo = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(dialog).OfType<Avalonia.Controls.ComboBox>()
+            .First(c => ReferenceEquals(c.ItemsSource, source));
+        combo.IsDropDownOpen = true;
+        for (int k = 0; k < 20; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); dialog.UpdateLayout(); }
+        SnapshotSave.Save(dialog, path);
+        Console.WriteLine($"wrote {path}");
+        return 0;
+    }
     dialog.CaptureRenderedFrame()!.Save(path);
     Console.WriteLine($"wrote {path}");
     return 0;
@@ -3842,3 +3870,6 @@ sealed class ConsoleSink : IMessageSink
     public void Post(MessageLevel level, string text, string? filePath = null) => Console.WriteLine($"[{level}] {text}");
     public void Clear() { }
 }
+
+/// <summary>--open-combo: the DPD card list to show opened in --analysis-dialog.</summary>
+static class OpenComboArg { public static string? Name; /* --dpd-tab n[:orx|iq]: the DPD card's tab, and its Impairments page */ public static string? DpdTab; }
