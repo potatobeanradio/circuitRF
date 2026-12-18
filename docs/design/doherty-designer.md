@@ -1032,6 +1032,8 @@ Also in this phase:
 - **Two inputs is a benchmark.** A second RF chain is expensive and telecom products avoid it, but it shows what the
   output network could do if the drive were perfect. Amplitude and phase are then free at each frequency and drive level.
   It is off by default, adds one curve marked **two drives (research)** to the plots, and never feeds the scoreboard.
+  The benchmark at each frequency is the efficiency at the back-off with the peaking current's amplitude and phase relative
+  to the main's free, each drain held to its swing limit, class-B DC (DOH-11; it reproduces the table above to half a point).
 - **Bias that moves with the envelope** is allowed as a law of gate voltage against drive, since it decides how hard the
   peaking turn-on can be. Its bandwidth is the signal's, and the tool states that.
 - **Threshold spread.** Peaking turn-on is a threshold voltage. The sensitivity to it is shown beside the bias, and a yield
@@ -1411,6 +1413,9 @@ So the answer to "is anything needed before the nonlinear model" is yes, four th
 2. **The absorbed output capacitance is Cds + Cgd**, about 10 % more than Cds here, and the off-state value depends on what the gate is connected to.
 3. **The input match is designed for the whole load trajectory**, not for one impedance. The tool shows the input impedance from break point to peak, on a Smith chart,
    with the gain and the phase it causes. Matching at peak, at the break point, or between them is a visible choice.
+   The search varies each match's reactance, the drive, the split, the phase offset and the peaking bias, with the output network fixed from phase 4's
+   search (DOH-11). The level-1 knee is the describing function of HB's tanh knee, solved by Newton on the gate and drain phasors: limiting the swing by
+   lowering the generator found a dead operating state when the gate was resonant with its drain through Cgd.
 4. **The phase it causes is θPM of §6.2.** It can be turned into an advantage by choosing the phase branch, and it is the reason the branch must not be chosen before
    Cgd is in. The main and peaking devices turn in different ways, since their loads move differently.
 

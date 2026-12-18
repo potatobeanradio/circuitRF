@@ -159,3 +159,16 @@ friendly report says so rather than giving 0 %.
   615.3 / 76.6). The note's two redesigned inputs: 607.5 W / 77.0 %, AM-AM 2.00 dB, AM-PM 44.3° (HB 603.7 / 77.0 / 1.98 /
   44.3) and 644.1 / 75.9 / 2.02 / 9.96° (HB 649.4 / 75.9 / 2.00 / 10.0); with the old limit they were 531.6 W and 0 W. The
   break-point match: 397.6 W / 47.5 % (HB 399.6 / 47.5). Cost: 10 ms for 50 drives at one frequency when the knee acts.
+- **The evaluator's own input search lands near the note's, and HB agrees with it.** Nelder-Mead on six values (each match's
+  reactance, the drive, the split, the phase offset, the peaking bias; scales in log) with §8.8's merit: 630.7 W / 76.9 % /
+  AM-PM 36° for efficiency (HB on that design 629.5 / 76.8 / 36.3), 631.3 / 75.8 / 9.9° with AM-PM held to 10° (HB 636.9 /
+  75.8 / 10.0). Left free on a phase-4 design it drove the gates 20 dB harder to buy a few points, so the search is held to
+  10 dB of extra drive (assumed; §8.8 needs 9).
+- **Two drives is the back-off efficiency with the peaking current's amplitude and phase free.** For each ratio and phase
+  the main current that gives the back-off power follows exactly (P ∝ I²), so only a 2-D scan is needed; capping the
+  currents at the design's peak currents cost 1-1.5 points against §8.1's table, swing-limited only reproduces it to 0.5.
+- **The gate's second harmonic is a quadrature term of the same describing function.** gm-only level-1 devices, 0.5 V knee,
+  the drains shorted: §8.4's gate table to 0.2 points and 0.1 dB, best phase 0°, worst 180° (relative to twice the
+  fundamental's phase).
+- **An unused node of a nodal circuit makes its matrix singular.** The splitter's six-node circuit leaves one node idle for the
+  coupler; a row with no entries gets a 1 on its diagonal.
