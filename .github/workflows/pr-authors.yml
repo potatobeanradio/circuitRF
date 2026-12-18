@@ -20,7 +20,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  human-authors:
+  human-co-authors:
+    # The check's name on a pull request, and the status check main's branch protection requires.
+    name: human co-authors
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
