@@ -35210,3 +35210,48 @@ stacks moved inward (±42) to clear the numbers. Symmetric parts (MLIN, MBEND, M
 number on an interchangeable pin reads as meaning it does not have. MIMCAP takes a glyph rather than numbers: its
 bottom plate (pin 2, the one with capacitance to the substrate) is drawn solid. Text primitives are part of a
 symbol's primitive list, so a test that reads a body's outline has to skip them (the MKLOPF outline test did not).
+
+## BONDPAD, and wires that stay on it (2026-12-18)
+
+A one-terminal pad, `W` × `L`, its pin at the centre in schematic and layout (`BondPadPCell`). `Opening = Yes` draws the
+opening, `Inset` inside the pad, on every cover above the signal conductor that names an **Opened by** layer; a cover with
+none is named in the cell's diagnostics rather than skipped in silence. `StackTo` draws the pad on a lower conductor too,
+joined by that pair's via over the whole pad. `MicrostripSubstrateInjection` leaves its `W` alone: a pad is sized by
+its bond, not by 50 Ω.
+
+**A wire end on a pad is stuck to it.** The bond is the pad's PATH of designators (`BP1`, `U1/BP1`, `U1[r,c]/BP1`) plus
+the foot in the pad's own frame, nm, so moving or turning the die or the pad carries the foot exactly.
+`WireEdits.MoveFeet` re-shapes the wire: the plan similarity that takes the old chord onto the new one, with z
+moved by the feet's own height change shared along the span, so the loop height is kept.
+
+- **Follow, then bind, and only on a LAYOUT change.** On a wire edit (and undo) the editor only binds. Following there
+  would put an end the user just dragged off a pad straight back on it. Following has no wire-undo entry: the layout
+  edit that moved the pad is the entry, and undoing it moves the foot back the same way.
+- **3D (`C3dBondPads`).** `C3dWireEnd.Pad`/`PadAt` (x, y in the pad's frame, z above the placed layout's origin, nm) and
+  `C3dWire.FollowPads`. Elaboration follows before a held shape is applied and adds a note that the wire was re-routed. Only
+  a layout instance placed directly, and not in an array, is looked into. A wire holding its span is not followed,
+  because the held span would pull the end off the pad again. A bound point keeps its expression
+  (`OffsetBoundPoints`). An end bonded to a pad that cannot be found keeps its bond: an unreadable layout is no reason
+  to forget it.
+- **The 3D editor tells "pad moved" from "end moved"** by keeping where each bonded end's pad put it at the last
+  resolve. A resolve follows only when that point changed, so the first resolve after opening follows every pad.
+- **A built-in PCell's named-value parameter is a dropdown in the layout inspector too.** The inspector took its pickers
+  only from a kit generator's declaration, and a built-in declares nothing, so BONDPAD's Opening was a text box there while
+  the schematic's editor offered Yes/No. A built-in now borrows `ComponentTypeRegistry.NamedParamOptions` for its part,
+  marked `PCellParameterInfo.Listed` so a Yes/No list stays a dropdown rather than becoming a checkbox. The planned
+  passives' Corner/Realization/Form and TESTPAD's Feed/Centre get the same lists, which their generators read by those names.
+  A layer parameter (`LayerChoiceKindFor`: BONDPAD's StackTo, a line's SignalLayer/GroundReference, a via's ends, a TFR's
+  film) lists the technology's conductors the same way, an empty value first as "(Default)", which commits as empty.
+- **During a 2D die drag the wires are PUBLISHED, not just repainted.** The Wire Profile and the readouts repaint on the
+  wire editor's `ReadoutChanged`, so moving the points and repainting the plan overlay left them on the old shape until the
+  drop. Each drag step goes through `CommitPointMoveAfterFrame`, a wire drag's own frame-budgeted path. Its `DirtyChanged`
+  is ignored while the preview is up, so a cancelled drag dirties nothing, and a large design's deferred fill is flushed
+  when the preview ends, so the catching-up isn't taken for an edit either.
+- **During a 3D move the wire is a LINE, not a solid.** A Move or Rotate preview is one matrix applied to the moving objects
+  on the GPU, with nothing re-elaborated, and a wire with one foot on the die changes shape rather than moving. Re-elaborating
+  it mid-drag is refused: its foot is over no pad until the die's own move is committed. So each update re-shapes the wire
+  with the commit's own `MoveFeet` from the preview's transform, draws it as a rubber line (the Wire tool's preview), and
+  hides the stale solid until the preview ends (`Viewer3DViewModel.HideForPreview`, which un-hides only if the scene is
+  still the one it hid in). The solid comes back re-shaped when the moved scene is adopted.
+- **The Passivated Pad example's pad is a BONDPAD now.** Its 3D results match the hand-drawn pad's to 1e-10 (same mesh,
+  13,434 and 28,476 tetrahedra), and its `PAD_OPEN` opening is the same 32,400 µm².

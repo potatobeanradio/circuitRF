@@ -663,6 +663,14 @@ public sealed class C3dWireEnd
     /// <summary>A wedge's foot length, µm. Omitted: the workspace's assembly rules (<c>.wasm</c>), then about twice
     /// the diameter — and the elaboration says which.</summary>
     public double? FootLengthUm { get; set; }
+
+    /// <summary>The BONDPAD the end is bonded to, named through the layout instance that places it (<c>U1/BP1</c>), when it
+    /// landed on one (<see cref="C3dBondPads"/>). Omitted: none.</summary>
+    public string? Pad { get; set; }
+
+    /// <summary>With <see cref="Pad"/>, where on the pad, nm: x and y in the pad's own frame (from its centre, along its axes),
+    /// z above the placed layout's origin. What keeps the end on the pad when the die moves.</summary>
+    public C3dPoint3? PadAt { get; set; }
 }
 
 /// <summary>
@@ -698,6 +706,11 @@ public sealed class C3dWire : C3dObject
     /// <summary>brief-em3d-135 — a HELD span, DBU: foot to foot in plan, the start pinned and the end moved along the run
     /// to it whenever the document resolves (<see cref="C3dWires.Hold"/>). Omitted, the points are the whole shape.</summary>
     public long? Span { get; set; }
+
+    /// <summary>Whether an end bonded to a BONDPAD stays on it when the die moves (<see cref="C3dWireEnd.Pad"/>). Written only
+    /// when false.</summary>
+    [DefaultValue(true)]
+    public bool FollowPads { get; set; } = true;
 
     /// <summary>A wire is a swept solid with no named faces.</summary>
     public override IReadOnlyList<string> FaceNames() => [];

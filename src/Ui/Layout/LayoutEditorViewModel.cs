@@ -80,7 +80,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     /// </summary>
     private bool _prefsDirty;
 
-    private void RefreshDirty() => IsDirty = _prefsDirty || _wireDirty || _undoRedo.IsModified;
+    private void RefreshDirty() => IsDirty = _prefsDirty || WiresModified || _undoRedo.IsModified;
 
     /// <summary>Marks the document modified for a change that deliberately carries no undo entry —
     /// the orientation link Update Layout / Update Schematic record on an instance
@@ -102,6 +102,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         // Here rather than in PerformSave because the workspace writes sub-cell sessions with a bare
         // LayoutPersistence.SaveToFile — this method is the one call every save path shares.
         SaveWireDesignIfDirty();
+        MarkWiresSavedIfWritten();
         RefreshDirty();
     }
 
@@ -4624,6 +4625,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
     private void RebuildOverlay()
     {
+        UpdatePadFollowPreview();
         RefreshDragDelta();
         LayoutShape? inProgress = null;
 
@@ -4721,6 +4723,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         }
 
         IReadOnlyDictionary<int, LayoutShape> dragOverrides = EmptyDragOverrides;
+        bool dragCarriesPortMetal = false;
         if (!duplicating && _selectDragKind == SelectDragKind.Move && (_moveLiveDx != 0 || _moveLiveDy != 0))
         {
             var dict = new Dictionary<int, LayoutShape>();
@@ -4739,6 +4742,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             bool reseatPorts = _selectedInstanceIndices.Count == 0
                 && movable.Count > 0
                 && movable.All(i => Model.Shapes[i] is LabelShape);
+            dragCarriesPortMetal = !reseatPorts;
 
             foreach (var idx in movable)
             {
@@ -4891,6 +4895,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             SelectedRulerIndices = effectiveRulerHighlight.ToArray(),
             SelectedDesignatorIndices = _selectedDesignatorIndices.ToArray(),
             RulerDragOverrides = rulerDragOverrides,
+            DragCarriesPortMetal = dragCarriesPortMetal,
             RulerPreview = BuildRulerPreview(),
             RulerPastePreview = pasteRulerPreview,
             // §9B.6: endpoint handles render only for a single-ruler selection, mirroring §6.3's

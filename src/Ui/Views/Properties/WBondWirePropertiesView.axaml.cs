@@ -102,6 +102,12 @@ public partial class WBondWirePropertiesView : UserControl
         if (sender is ComboBox { SelectedItem: string name }) Vm?.CommitMaterial(name);
     }
 
+    // A refresh that sets the box to the group's own value commits nothing: SetGroupFollowPads ignores an unchanged value.
+    private void OnFollowPadsChanged(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is CheckBox { IsChecked: { } follow }) Vm?.CommitFollowPads(follow);
+    }
+
     private void OnCrossSectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox { SelectedItem: string name }) Vm?.CommitCrossSection(name);

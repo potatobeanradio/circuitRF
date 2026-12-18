@@ -43738,3 +43738,43 @@ Gates: `SelectAllMovePreviewTests.MovingEverything_…` and `MovingAnObject_…`
   posted from `OnActiveViewModelChangedForNav`). The same trap as the ComboBox note in `src/Ui/CLAUDE.md`.
 - 3D view: a port taken from a layout whose label has since moved is usually refused (its sheet no longer meets the moved
   metal); its tree row now says so and names Update Ports from Layout, instead of only "refused".
+
+## A layout's unsaved state, and its wires (2026-12-18)
+
+- **Don't Save on a layout tab dropped nothing.** A layout session outlives its tab, and the close prompt's Don't Save
+  only cleared technology and material overrides, so reopening the `.clay` handed back the same session, the declined
+  edits and wires still in it and the tab dirty. The prompt now marks the tab, and `OnDockableClosed` discards its
+  session once the tab is gone. It can't be done at the prompt, because the open tab still references the session.
+  Gate: `tests/Ui.Tests/Layout/DontSaveDropsTheLayoutSessionTests.cs`.
+- **Undo back to the save point leaves a wirebond layout clean.** Its dirtiness read a sticky `_wireDirty`, which
+  undo never cleared. That flag now only means the `.wBond` is written at the next save. Whether the wires differ is
+  the wire history's top stamp against the one at the last save (stamps are unique, so a new edit after an undo never
+  matches), plus a flag for a change with no undo entry, which is only wires re-routed on open to pads moved while
+  they were closed. A pad follow during an edit has no entry and needs none: the layout's own history covers it.
+- **Every way of starting wires is now an undo step.** A new wire layer is not a change (Design ▸ Draw Wirebond
+  arms the tool on one); the first wBond dropped from the palette attaches an empty layer and adds its wires as one
+  external undo step, so undoing it returns a clean layout. Gate: `tests/Ui.Tests/Layout/DrawWirebondMenuTests.cs`.
+- **A declined scratch schematic came back at every launch.** Its recovery copy was deleted only when it was saved. A
+  scratch tab closed with Don't Save, or dropped when a workspace opened over it, left the copy in the session folder,
+  which only a clean exit removes. After any other exit (Ctrl+C on a `dotnet run`, a kill), the next launch offered it.
+  Restoring it put it back into recovery, and opening a workspace then dropped it again, so the offer repeated forever.
+  Both ways out now delete the copy (`OnDockableClosed`, and the workspace teardown for the docked ones). Gate:
+  `RecoverySessionLifecycleTests.AClosedScratchSchematic_LeavesNothingToOffer`.
+- **Design ▸ Draw Wirebond runs 3D ▸ Draw ▸ Wire in a 3D editor.** It is the same command, offered where someone coming
+  from a layout looks for it. It resolves the active document per window (`ResolveActiveDocumentForCommands`), as its
+  enabled check does: the shell dock's active tab would arm a layout behind a torn-off 3D window.
+- **A port moved with its metal flickered between edge and gap port during the drag.** The frame's conductor lookup is
+  built from the model, which a drag does not touch, so the moved port was resolved against its metal where it had
+  been: off it, it read as a gap port. When the move carries the metal (the commit's own no-reseat rule), the overlay
+  says so (`LayoutOverlay.DragCarriesPortMetal`) and each dragged port resolves against the lookup moved as far as the
+  port was (`LayoutRenderer.CarriedPortLookups`, used for the mark and its name). Gate:
+  `InternalPortDragRenderTests.AnEdgePortDraggedWithItsLine_StaysAnEdgePort`, pixel-equal to the moved layout drawn
+  at rest.
+- **The restore offer came from ANOTHER running circuitRF.** An installed copy left running had a dirty scratch schematic
+  and autosaved it every 30 s; every development-build launch read that live folder as a crashed session, because
+  liveness was only known within one process (`LiveSessionDirs`). Restore or Discard deleted it, and the next autosave
+  wrote it back. A session now holds `session.live` open, shared, while it has a folder; `FindPriorSessions` skips a
+  folder whose lock cannot be opened exclusively (the share-mode/flock probe `CrashReporter` uses). A crash or kill
+  drops the lock with the process, so its folder is still offered. A build without the lock writes none, so its live
+  folder is still offered until it too is updated. Gates: `RecoverySessionLifecycleTests.ASessionAnotherProcessHolds_IsNotOffered_UntilItsLockIsGone`,
+  `TheSessionLock_IsReleasedWithTheFolder`.

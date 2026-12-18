@@ -76,6 +76,16 @@
                               HorizontalAlignment="Stretch" FontSize="11"/>
                 </Grid>
 
+                <!-- The group's: its wires' feet on a bond pad move with the pad. -->
+                <Grid ColumnDefinitions="62,*">
+                    <TextBlock Grid.Column="0" Text="Pads" VerticalAlignment="Center" FontSize="11"
+                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                    <CheckBox Grid.Column="1" Content="Follow (group)" IsChecked="{Binding FollowPads, Mode=OneWay}"
+                              IsCheckedChanged="OnFollowPadsChanged"
+                              ToolTip.Tip="Feet on a bond pad move with it."
+                              FontSize="11"/>
+                </Grid>
+
                 <!-- brief-em3d-4: the 3D model's per-wire fields. Kernel W reads none of them; they
                      shape the wire only in a 3D setup (cross-section, a foot at a wedge end, a ball
                      at a ball end). A blank foot defers to the array, then the assembly process. -->

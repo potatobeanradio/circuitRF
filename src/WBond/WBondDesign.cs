@@ -91,6 +91,13 @@ public sealed class Wire
     /// assembly process (<c>WireBondProcess.Resolve</c> is the one place that chain is walked).</summary>
     public long? FootLengthNm { get; set; }
 
+    /// <summary>The bond pad <c>Points[0]</c> is stuck to, or null: the foot follows that pad when it moves
+    /// (<see cref="PadBond"/>). Derived from where the foot is whenever the wire is edited; never typed.</summary>
+    public PadBond? StartPad { get; set; }
+
+    /// <summary>The bond pad <c>Points[^1]</c> is stuck to, or null. See <see cref="StartPad"/>.</summary>
+    public PadBond? EndPad { get; set; }
+
     /// <summary>Copies the per-wire 3D fields — what a duplicate or a paste carries with the shape.</summary>
     public void Copy3DFieldsFrom(Wire source)
     {
@@ -196,8 +203,16 @@ public sealed class Wire
     {
         Points.Reverse();
         (StartBond, EndBond) = (EndBond, StartBond);
+        (StartPad, EndPad) = (EndPad, StartPad);
     }
 }
+
+/// <summary>
+/// One end of a wire stuck to a BONDPAD. <see cref="Pad"/> is the pad's name from the layout down — <c>BP1</c>, <c>U1/BP1</c>
+/// for a pad inside the die <c>U1</c> — and <see cref="X"/>, <see cref="Y"/> are the foot in the pad's own frame, nanometres
+/// from its centre, so a pad that moves or turns carries the foot to the same spot on its metal.
+/// </summary>
+public sealed record PadBond(string Pad, long X, long Y);
 
 /// <summary>
 /// A named group of wires that share a pin pair on the schematic symbol and are reduced together
@@ -224,6 +239,12 @@ public sealed class WireArray
 
     /// <summary>What <see cref="PlaneZNm"/> is the top of, for the readout: <c>PKG1 pad</c>. Not stored.</summary>
     public string? PlaneName { get; set; }
+
+    /// <summary>
+    /// Whether this array's wires stay stuck to the bond pads they land on: a die moved with its pads moves each foot on
+    /// one, re-spanning and turning the wire to it. True by default; off, every foot stays where it is drawn.
+    /// </summary>
+    public bool FollowPads { get; set; } = true;
 }
 
 /// <summary>

@@ -60,7 +60,7 @@ public static partial class LayoutRenderer
     /// </summary>
     internal static List<PortNamePlacement> PlacePortNames(IEnumerable<(int Index, LabelShape Label)> ports,
         LayoutPortDirection.ConductorLookup? conductorAt, double devicePxPerDbu, Technology? tech, int dbuPerMicron,
-        List<int>? omitted = null)
+        List<int>? omitted = null, Func<int, LayoutPortDirection.ConductorLookup?>? lookupOf = null)
     {
         var placed = new List<PortNamePlacement>();
         var ordered = ports.Where(p => !string.IsNullOrEmpty(p.Label.Text)).OrderBy(p => p.Index).ToList();
@@ -79,7 +79,7 @@ public static partial class LayoutRenderer
             // The mark: its box, the point its name is pushed from, and the outward direction (against the current).
             int ox = 0, oy = 1;
             Bbox mark = new(label.X, label.Y, label.X, label.Y);
-            if (LayoutPortDirection.Resolve(conductorAt, label) is { } hint)
+            if (LayoutPortDirection.Resolve(lookupOf is null ? conductorAt : lookupOf(index), label) is { } hint)
             {
                 var kind = label.PortKind ?? LayoutPortDirection.InferredKind(hint);
                 bool atAnchor = LayoutPortDirection.MarkAtAnchor(kind, hint);

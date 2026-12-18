@@ -183,6 +183,40 @@ public sealed class SelectAllMovePreviewTests
         Assert.Null(vm.Viewer.View.Preview);
     }
 
+    /// <summary>A die moved by its part: the wire stuck to its BONDPAD is drawn, as it goes, re-shaped to where the pad is going, its
+    /// stale solid hidden until the move ends, and shown again when it is cancelled.</summary>
+    [KernelFact]
+    public void MovingADie_TheWireOnItsBondPadFollowsLive()
+    {
+        var posted = new BlockingCollection<Action>();
+        using var vm = Open("Passivated Pad", "4 Bonded Pad", posted);
+        var wire = vm.SceneObject("w1")!;
+        var w1 = vm.Document.Objects.OfType<C3dWire>().Single();
+        vm.Viewer.SetSelection([Scene3DItem.OfObject(vm.SceneObject("U1/Metal2/1")!.Id)]);
+        vm.Viewer.StandardViewCommand.Execute(StandardView3D.Iso);
+        vm.Viewer.FitCommand.Execute(null);
+        vm.StartMove(C3dMoveLock.AxisY);
+        var move = Assert.IsType<MoveTool>(vm.Tool);
+        move.SetBase(new C3dPoint3(0, 0, 0), exact: true);
+        vm.Viewer.Hover(260, 150);
+        vm.Viewer.OnPicked(0, 0, Vector3.Zero, false);
+        var t = Assert.NotNull(move.Current(vm.CursorInput(), out _)).Transform;
+        Assert.True(Math.Abs(t.Ty) > 1000, $"{t.Ty} DBU");
+
+        var o = new CircuitRF.Ui.Viewer3D.Viewer3DDrawOverlay();
+        vm.FillDrawOverlay(o);
+        var (x, y, z) = t.Apply(w1.Points[0]);
+        var foot = DrawGeometry.Metres(new C3dPoint3((long)x, (long)y, (long)z), vm.Document.DbuPerMicron);
+        var wedge = DrawGeometry.Metres(w1.Points[^1], vm.Document.DbuPerMicron);
+        static bool Near(CircuitRF.Engine.Em3d.Point3 a, CircuitRF.Engine.Em3d.Point3 b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) + Math.Abs(a.Z - b.Z) < 2e-9;
+        Assert.Contains(o.Rubber, s => Near(s.A, foot));
+        Assert.Contains(o.Rubber, s => Near(s.B, wedge));
+        Assert.False(vm.Viewer.View.Visible[wire.Id - 1]);
+
+        Assert.True(vm.DrawKey(Avalonia.Input.Key.Escape, Avalonia.Input.KeyModifiers.None));
+        Assert.True(vm.Viewer.View.Visible[wire.Id - 1]);
+    }
+
     /// <summary>Runs what the editor posts until the scene last asked for is adopted; <paramref name="each"/> after every one, as a frame
     /// drawn between them would see it.</summary>
     private static void Settle(C3dEditorViewModel vm, BlockingCollection<Action> posted, Action? each = null)

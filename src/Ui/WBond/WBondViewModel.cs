@@ -1539,14 +1539,17 @@ public sealed partial class WBondViewModel : ObservableObject
     /// the other pad.
     /// </summary>
     private sealed record WireProps(long DiameterNm, string Material, WireCrossSection? CrossSection,
-                                    BondStyle? StartBond, BondStyle? EndBond, long? FootLengthNm)
+                                    BondStyle? StartBond, BondStyle? EndBond, long? FootLengthNm,
+                                    PadBond? StartPad, PadBond? EndPad)
     {
-        public static WireProps Of(Wire w) => new(w.DiameterNm, w.Material, w.CrossSection, w.StartBond, w.EndBond, w.FootLengthNm);
+        public static WireProps Of(Wire w) => new(w.DiameterNm, w.Material, w.CrossSection, w.StartBond, w.EndBond, w.FootLengthNm,
+                                                  w.StartPad, w.EndPad);
 
         public void ApplyTo(Wire w)
         {
             w.DiameterNm = DiameterNm; w.Material = Material; w.CrossSection = CrossSection;
             w.StartBond = StartBond; w.EndBond = EndBond; w.FootLengthNm = FootLengthNm;
+            w.StartPad = StartPad; w.EndPad = EndPad;
         }
     }
 
@@ -1558,13 +1561,13 @@ public sealed partial class WBondViewModel : ObservableObject
     /// rather than a reconstruction of it. A wire ADDED after the snapshot is simply absent from it
     /// and therefore disappears on undo, with no bookkeeping either way.</para>
     /// </summary>
-    private sealed record ArraySnapshot(string Name, Wire[] Wires, long? FootLengthNm);
+    private sealed record ArraySnapshot(string Name, Wire[] Wires, long? FootLengthNm, bool FollowPads);
 
     private DesignSnapshot Capture()
     {
         var wires = _design.AllWires().ToList();
         return new DesignSnapshot(
-            [.. _design.Arrays.Select(a => new ArraySnapshot(a.Name, [.. a.Wires], a.FootLengthNm))],
+            [.. _design.Arrays.Select(a => new ArraySnapshot(a.Name, [.. a.Wires], a.FootLengthNm, a.FollowPads))],
             [.. wires.Select(w => w.Points.ToArray())],
             [.. wires.Select(WireProps.Of)]);
     }
@@ -1730,18 +1733,21 @@ public sealed partial class WBondViewModel : ObservableObject
         {
             _design.Arrays.Clear();
             foreach (var a in snapshot.Arrays)
-                _design.Arrays.Add(new WireArray { Name = a.Name, Wires = [.. a.Wires], FootLengthNm = a.FootLengthNm });
+                _design.Arrays.Add(new WireArray { Name = a.Name, Wires = [.. a.Wires], FootLengthNm = a.FootLengthNm, FollowPads = a.FollowPads });
         }
         else
         {
-            // Same arrays, same order — an array's own foot length is the one array field an edit
-            // changes without changing membership.
+            // Same arrays, same order — an array's own foot length and whether it follows pads are the array
+            // fields an edit changes without changing membership.
             for (int a = 0; a < snapshot.Arrays.Length; a++)
+            {
                 if (_design.Arrays[a].FootLengthNm != snapshot.Arrays[a].FootLengthNm)
                 {
                     _design.Arrays[a].FootLengthNm = snapshot.Arrays[a].FootLengthNm;
                     structural = true;
                 }
+                _design.Arrays[a].FollowPads = snapshot.Arrays[a].FollowPads;
+            }
         }
 
         var wires = _design.AllWires().ToList();

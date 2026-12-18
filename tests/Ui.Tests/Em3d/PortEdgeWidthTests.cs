@@ -171,7 +171,7 @@ public sealed class PortEdgeWidthTests : IDisposable
         Assert.Null(made.Refusal);
         Assert.Empty(made.SetupsCopied);
         Assert.Equal([1, 2], made.Document!.Ports.Select(p => p.Number));
-        Assert.Contains("default driven setup", made.PortsNote, StringComparison.Ordinal);
+        Assert.Contains($"given a driven setup '{C3dHierarchy.DrivenSetupName}'", made.PortsNote, StringComparison.Ordinal);
     }
 
     /// <summary>A board-edge launch's inner ground pulled back from the line's end, 300 µm on a 300 µm line, beyond the

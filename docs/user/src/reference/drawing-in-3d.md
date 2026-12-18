@@ -1328,7 +1328,10 @@ one layout.
   the wire keeps the shape it has. A name that isn't defined is refused and the field keeps its value, as in
   every Inspector field: add the variable in Variables first. While a span is held, only the start's x and y can hold an expression;
   while a loop height is held, the points between the ends can't have an expression in z.
-- **A wire does not follow its pad.** Re-routing would change its inductance without telling you, so a
+- **An end on a [BONDPAD](components.html#bondpad) follows it.** Move or turn the die, or move the pad in
+  the die's layout, and the wire goes with it, its loop height kept; the run's notes say it was re-routed.
+  Properties names the pads; untick **Follow bond pads** to leave the wire where it is.
+- **Any other end does not follow its pad.** Re-routing would change its inductance without telling you, so a
   wire whose pad has moved is drawn red, flagged in the tree, and refused by a run. *Re-Seat Wire Ends*
   puts each end back on the pad now under it.
 - Clicking a pad **through the lid** lands on the lid, which is metal too. Hide the lid first, or draw the

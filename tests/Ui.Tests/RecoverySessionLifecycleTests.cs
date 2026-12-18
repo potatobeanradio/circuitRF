@@ -145,6 +145,52 @@ public sealed class RecoverySessionLifecycleTests : IDisposable
     // ================================================================
 
     /// <summary>A scratch document has no directory, and an autosave must not give it one.</summary>
+    /// <summary>A session another RUNNING circuitRF holds is not a prior session (an installed copy and a development build
+    /// share the recovery folder); once that process is gone (its lock with it), the same folder is offered.</summary>
+    [Fact]
+    public void ASessionAnotherProcessHolds_IsNotOffered_UntilItsLockIsGone()
+    {
+        var dir = PlantAbandonedSession();
+        var me = Path.Combine(RecoveryRoot, "me");
+        using (new FileStream(Path.Combine(dir, RecoveryManager.LiveLockName), FileMode.Create, FileAccess.ReadWrite,
+                              FileShare.ReadWrite | FileShare.Delete))
+            Assert.DoesNotContain(dir, RecoveryManager.FindPriorSessions(me));
+        Assert.Contains(dir, RecoveryManager.FindPriorSessions(me));
+    }
+
+    /// <summary>A manager's own lock goes with its last document, and with a clean exit.</summary>
+    [Fact]
+    public void TheSessionLock_IsReleasedWithTheFolder()
+    {
+        var mgr = new RecoveryManager();
+        Autosave(mgr, "Untitled");
+        Assert.True(RecoveryManager.IsHeldByAnotherProcess(mgr.SessionDir));
+        mgr.ClearSession();
+        Assert.False(Directory.Exists(mgr.SessionDir));
+    }
+
+    /// <summary>A scratch schematic closed takes its recovery copy with it: left behind, an exit that skipped the clean-exit
+    /// path made every later launch offer back work already declined.</summary>
+    [Fact]
+    public void AClosedScratchSchematic_LeavesNothingToOffer()
+    {
+        var shell = new ViewModels.WorkspaceViewModel();
+        const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var mgr = (RecoveryManager)typeof(ViewModels.WorkspaceViewModel).GetField("_recovery", Any)!.GetValue(shell)!;
+        var scratch = (List<SchematicDocument>)typeof(ViewModels.WorkspaceViewModel).GetField("_scratchDocs", Any)!.GetValue(shell)!;
+
+        var model = new SchematicEditModel();
+        model.Components.Add(new EditableComponent { Symbol = SymbolKind.Capacitor, InstanceName = "C1" });
+        var doc = new SchematicDocument("Untitled-Schematic-1", new ViewModels.SchematicViewModel(model));
+        scratch.Add(doc);
+        mgr.AutoSave(doc);
+        Assert.True(File.Exists(Path.Combine(mgr.SessionDir, "Untitled-Schematic-1.csch")));
+
+        typeof(ViewModels.WorkspaceViewModel).GetMethod("OnDockableClosed", Any)!.Invoke(shell, [doc]);
+
+        Assert.False(File.Exists(Path.Combine(mgr.SessionDir, "Untitled-Schematic-1.csch")));
+    }
+
     [Fact]
     public void Autosave_DoesNotRebaseAScratchDocument()
     {

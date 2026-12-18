@@ -254,7 +254,8 @@ public class LibraryCatalogTests
         // butterfly; MCLINN, N coupled microstrip lines; MCRC, every coupled-resonator filter;
         // MLAD, the ladder of lines, gaps, tapers and stubs; MSPS, the Schiffman phase shifter;
         // MDLY, the delay line, straight, cornered or meandered; MCLA, the coupled array;
-        // MRPAD, the resistive attenuator and splitter; and MSHAPE, drawn metal (brief-pcd-3).
+        // MRPAD, the resistive attenuator and splitter; MSHAPE, drawn metal (brief-pcd-3); and BONDPAD, a bond pad and its
+        // opening.
         var kinds = LibraryCatalog.ByCategory(ComponentCategory.Microstrip).Select(i => i.Kind).ToList();
         Assert.Contains(SymbolKind.Mlin, kinds);
         Assert.Contains(SymbolKind.MBend, kinds);
@@ -270,6 +271,7 @@ public class LibraryCatalogTests
         Assert.Contains(SymbolKind.MBCLine, kinds);
         Assert.Contains(SymbolKind.TestPad, kinds);
         Assert.Contains(SymbolKind.GsgPad, kinds);
+        Assert.Contains(SymbolKind.BondPad, kinds);
         Assert.Contains(SymbolKind.MGap, kinds);
         Assert.Contains(SymbolKind.Mwpd, kinds);
         Assert.Contains(SymbolKind.Mblc, kinds);
@@ -290,7 +292,7 @@ public class LibraryCatalogTests
         Assert.Contains(SymbolKind.Mrpad, kinds);
         Assert.Contains(SymbolKind.MShape, kinds);
         Assert.DoesNotContain(SymbolKind.BCLine, kinds);
-        Assert.Equal(33, kinds.Count);
+        Assert.Equal(34, kinds.Count);
     }
 
     [Fact]

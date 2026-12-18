@@ -1585,6 +1585,29 @@ are the probe's, so no technology changes them.
 
 {{table: components/GsgPad}}
 
+### Bond Pad (BONDPAD) {#bondpad}
+
+{{symbol: bondpad}}
+
+A rectangle of metal, `W` × `L`, for a bond wire to land on. Its one terminal is the pad's centre, in the schematic
+and in the layout.
+
+**Opening.** With `Opening = Yes` the layout also draws the opening that cuts the covers away over the pad, `Inset`
+inside its edge, on each cover's **Opened by** layer in the technology. A cover with no such layer is named in the
+placement's messages. `No` leaves the pad covered.
+
+**StackTo** names a conductor below to draw the pad on too, joined to it over the whole pad by the technology's via
+between the two, as a die's bond pad is built. Empty: one metal.
+
+**Wires stay on it.** A [wBond](wbond.html#bond-pads) or 3D wire whose end lands on a bond pad is stuck to it: move the
+pad, or the die it is in, and the wire goes with it. The [Passivated Pad](../examples/index.html#ex-passivated-pad) example shows
+both.
+
+The model is MLIN: two open stubs `L/2` long from the centre, each with its open end's capacitance. `W` and `L` are in
+µm and are kept as placed: no technology resizes them.
+
+{{table: components/BondPad}}
+
 ### Package (Package) {#package}
 
 {{symbol: package}}

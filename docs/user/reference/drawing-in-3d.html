@@ -1918,7 +1918,10 @@ it: change the variable and the wire reshapes to match. A number sets it once. C
 the wire keeps the shape it has. A name that isn't defined is refused and the field keeps its value, as in
 every Inspector field: add the variable in Variables first. While a span is held, only the start's x and y can hold an expression;
 while a loop height is held, the points between the ends can't have an expression in z.</li>
-<li><strong>A wire does not follow its pad.</strong> Re-routing would change its inductance without telling you, so a
+<li><strong>An end on a <a href="components.html#bondpad">BONDPAD</a> follows it.</strong> Move or turn the die, or move the pad in
+the die's layout, and the wire goes with it, its loop height kept; the run's notes say it was re-routed.
+Properties names the pads; untick <strong>Follow bond pads</strong> to leave the wire where it is.</li>
+<li><strong>Any other end does not follow its pad.</strong> Re-routing would change its inductance without telling you, so a
 wire whose pad has moved is drawn red, flagged in the tree, and refused by a run. <em>Re-Seat Wire Ends</em>
 puts each end back on the pad now under it.</li>
 <li>Clicking a pad <strong>through the lid</strong> lands on the lid, which is metal too. Hide the lid first, or draw the

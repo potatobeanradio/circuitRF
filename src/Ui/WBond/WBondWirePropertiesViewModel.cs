@@ -86,6 +86,9 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
     public IReadOnlyList<string> BondStyles => BondStyleNames;
 
     [ObservableProperty] private string _crossSection = nameof(WireCrossSection.Hexagon);
+
+    /// <summary>Whether this wire's group follows the bond pads its feet are on (<see cref="WireArray.FollowPads"/>).</summary>
+    [ObservableProperty] private bool _followPads = true;
     [ObservableProperty] private string _startBond = nameof(BondStyle.Wedge);
     [ObservableProperty] private string _endBond = nameof(BondStyle.Wedge);
 
@@ -237,10 +240,12 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
         CrossSection = (wire.CrossSection ?? WireCrossSection.Hexagon).ToString();
         StartBond = (wire.StartBond ?? BondStyle.Wedge).ToString();
         EndBond = (wire.EndBond ?? BondStyle.Wedge).ToString();
+        FollowPads = _vm.Design.Arrays.FirstOrDefault(a => a.Wires.Contains(wire))?.FollowPads ?? true;
         if (_focusedField != "FootLength")
             FootLengthText = wire.FootLengthNm is { } foot ? Format(foot) : "";
 
-        WireSummary = (_vm.LandingAt?.Invoke(wire.Points[0]), _vm.LandingAt?.Invoke(wire.Points[^1])) is var (from, to) && (from ?? to) is not null
+        WireSummary = (wire.StartPad?.Pad ?? _vm.LandingAt?.Invoke(wire.Points[0]), wire.EndPad?.Pad ?? _vm.LandingAt?.Invoke(wire.Points[^1]))
+                          is var (from, to) && (from ?? to) is not null
             ? $"{wire.Points.Count} points, {from ?? "—"} to {to ?? "—"}"
             : $"{wire.Points.Count} points";
 
@@ -469,6 +474,13 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
         if (CurrentWire()?.Material == name) return;
 
         _vm.SetWireMaterial(_wireIndex, name);
+        Refresh();
+    }
+
+    public void CommitFollowPads(bool follow)
+    {
+        if (_vm is null || _wireIndex < 0) return;
+        _vm.SetGroupFollowPads(_wireIndex, follow);
         Refresh();
     }
 

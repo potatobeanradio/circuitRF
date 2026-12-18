@@ -327,11 +327,16 @@ public sealed partial class C3dEditorViewModel
             {
                 if (_previewPorts.Count == 0) _previewPorts.UnionWith(pm.Ports.SelectMany(C3dPorts.Numbers));
                 ShowPreview(op.Targets, [t.Transform], false, movingOf: null, extra: PortSceneObjects(pm.Ports));
+                PreviewPadFollow(op.Targets, t.Transform, false);
             }
             else if (op is MoveTool { PlaneWave: not null })
                 ShowPreview(_portMoveTargets, [t.Transform], false, movingOf: null,
                             extra: new[] { SceneObject(Scene3DBuilder.PlaneWaveName) }.OfType<Scene3DObject>());
-            else ShowPreview(op.Targets, [t.Transform], op.KeepsOriginal);
+            else
+            {
+                ShowPreview(op.Targets, [t.Transform], op.KeepsOriginal);
+                PreviewPadFollow(op.Targets, t.Transform, op.KeepsOriginal);
+            }
         }
         OnPropertyChanged(nameof(ToolPrompt));
         Viewer.RequestFrame();
@@ -382,6 +387,7 @@ public sealed partial class C3dEditorViewModel
     private void EndPreview()
     {
         _previewPorts.Clear();
+        _padFollowPreview = null;
         Viewer.SetPreview(null);
     }
 

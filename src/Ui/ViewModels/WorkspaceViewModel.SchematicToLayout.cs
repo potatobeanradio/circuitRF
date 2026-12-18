@@ -458,6 +458,17 @@ public partial class WorkspaceViewModel
 
     /// <summary>Design ▸ Draw Ground Pour: the plane the active layout's microstrip lines return through, drawn as
     /// copper where the lines are now (designer feedback round 10; <see cref="LayoutEditorViewModel.DrawGroundPour"/>).</summary>
+    /// <summary>Design ▸ Draw Wirebond: the active layout's wire tool, armed (<see cref="LayoutEditorViewModel.ArmWireDraw"/>);
+    /// in a 3D editor, exactly 3D ▸ Draw ▸ Wire, offered here too for someone who looks for it where a layout has it.</summary>
+    [RelayCommand(CanExecute = nameof(CanDrawWirebond))]
+    private void DrawWirebond()
+    {
+        if (ResolveActiveDocumentForCommands() is LayoutDocument layout) layout.ActiveViewModel.ArmWireDraw();
+        else ThreeDDraw(nameof(CircuitRF.Ui.ThreeD.Tools.C3dToolKind.Wire));
+    }
+
+    private bool CanDrawWirebond() => IsLayoutDocumentActive() || HasActiveC3dEditor();
+
     [RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]
     private void DrawGroundPour() => ActiveLayoutDocument?.ActiveViewModel.DrawGroundPour();
 

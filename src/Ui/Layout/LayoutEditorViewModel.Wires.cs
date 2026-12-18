@@ -46,6 +46,30 @@ public sealed partial class LayoutEditorViewModel
     /// </summary>
     private bool _wireDirty;
 
+    // ── Whether the wires differ from the saved ones ─────────────────────────────────────────────
+    //
+    // Not _wireDirty, which only says the sidecar is to be written at the next save and is never cleared by an
+    // undo. The wires are changed when their history is not where it was at the last save (each entry's stamp
+    // is unique, so the top one names the position), or a change that has no undo entry has been made since.
+    // So undoing back to the save point leaves the layout clean. A pad follow has no entry of its own and is
+    // not one of those: it is the layout's edit, and the layout's history answers for it.
+
+    /// <summary>The wire history's top stamp at the last save, or at attach.</summary>
+    private long _wireSavedStamp;
+
+    /// <summary>A wire change with no undo entry since the last save (wires re-routed to pads moved while closed).</summary>
+    private bool _wireOffHistory;
+
+    private bool WiresModified => WireEditor is { } editor && (_wireOffHistory || editor.TopUndoStamp != _wireSavedStamp);
+
+    /// <summary>After a save: the position the wires were written at is the clean one, unless the write failed.</summary>
+    private void MarkWiresSavedIfWritten()
+    {
+        if (_wireDirty || WireEditor is not { } editor) return;
+        _wireSavedStamp = editor.TopUndoStamp;
+        _wireOffHistory = false;
+    }
+
     // ── The wire tool, in the ordinary Layout Editor (owner, 2026-08-17) ──────────────────────────
     //
     // The overlay has had WireDrawArmed since WB-C; only the wBond editor ever set it, through its own
@@ -85,6 +109,14 @@ public sealed partial class LayoutEditorViewModel
             overlay.WireDrawArmed = value;
             overlay.NotifyChanged();
         }
+    }
+
+    /// <summary>Design ▸ Draw Wirebond: arms the wire tool, on a layout with no wires first giving it an empty wire layer.
+    /// Arming edits nothing; the first wire drawn is what makes the layout need saving.</summary>
+    public void ArmWireDraw()
+    {
+        if (EnsureWireLayer() is null) return;
+        WireDrawArmed = true;
     }
 
     /// <summary>
@@ -186,6 +218,8 @@ public sealed partial class LayoutEditorViewModel
         WireEditor = new WBondViewModel(design) { PlaneOf = a => Bonds.PlaneOf(a, Model.DbuPerMicron), LandingAt = BondSpotAt };
         WireEditor.UpdatePlanes();
         WireDesignPath = wBondPath;
+        _wireSavedStamp = WireEditor.TopUndoStamp;
+        _wireOffHistory = false;
 
         WireOverlay = new WBondLayoutOverlay(WireEditor)
         {
@@ -214,8 +248,14 @@ public sealed partial class LayoutEditorViewModel
 
         WireEditor.DirtyChanged += () =>
         {
+            // A die drag's live preview of the wires on its pads: nothing is edited until the drop.
+            if (_publishingPadPreview || _padFollowOriginals is not null) return;
             _wireDirty = true;
-            IsDirty = true;
+            RefreshDirty();
+
+            // A wire drawn, dragged or pasted onto a bond pad sticks to it; one dragged off lets go. Bind only — a follow
+            // here would pull the foot the user has just moved back to the pad it was on.
+            BindWiresToPads();
 
             // Fires on an edit AND on an undo/redo (WBondViewModel.Republish raises it from both), which
             // is exactly the signal "this history moved" that the workspace's Undo command needs.
@@ -245,6 +285,9 @@ public sealed partial class LayoutEditorViewModel
         WireEditor.PropertyChanged += OnWireEditorPropertyChanged;
         WireEditor.ReadoutChanged += () => WireOverlay?.NotifyChanged();
 
+        // The pads may have moved while the wires were closed: a die re-placed, or edited inside its own cell.
+        SyncWiresToPads(markDirty: false);
+
         // LAST, and deliberately: this is the notification a view watches to attach the overlay to its
         // canvas, so everything it needs — the editor, the overlay, the path — has to be in place
         // before it fires. Attaching a session that is already ON SCREEN is the ordinary case now that
@@ -271,11 +314,146 @@ public sealed partial class LayoutEditorViewModel
     internal string? BondSpotAt(CircuitRF.WBond.Point3 foot)
         => Bonds.SeatAt(WBondSnap.ToDbu(foot.X, Model.DbuPerMicron), WBondSnap.ToDbu(foot.Y, Model.DbuPerMicron), foot.Z)?.Name;
 
-    /// <summary>The layout under the wires changed: a package may have moved, and the plane under its wires with it.</summary>
+    /// <summary>The layout under the wires changed: a package may have moved, and the plane under its wires with it; a bond
+    /// pad may have moved, and the wire ends stuck to it with it.</summary>
     private void RefreshBonds()
     {
         _bonds = null;
+        _bondPads = null;
         WireEditor?.UpdatePlanes();
+        SyncWiresToPads(markDirty: true);
+    }
+
+    // ── Wire ends stuck to bond pads (BondPads) ─────────────────────────────────────────────────────
+    //
+    // The layout changing FOLLOWS then binds; the wires changing only BINDS (BondPads' header has why the order
+    // matters). A follow is not a wire edit of its own and has no entry on the wire history: its cause — the die moved — is
+    // on the layout's, and undoing that moves the pad back, which this follows again.
+
+    private IReadOnlyList<PlacedBondPad>? _bondPads;
+
+    /// <summary>The bond pads this layout places, at any depth. Read again after any edit.</summary>
+    internal IReadOnlyList<PlacedBondPad> PlacedBondPads
+        => _bondPads ??= BondPads.Of(Model.Instances, InstanceBaseDir, Technology);
+
+    private bool _syncingPads;
+
+    /// <summary>Moves every wire end stuck to a pad to where the pad now is, then re-reads which pads hold the feet.</summary>
+    /// <param name="markDirty">Whether a binding read for the first time marks the document as changed. Not when the wires
+    /// are only being opened: a binding is read from where the feet already are.</param>
+    private void SyncWiresToPads(bool markDirty)
+    {
+        if (WireEditor is not { } editor || _syncingPads) return;
+        EndPadFollowPreview();
+        if (!editor.Design.AllWires().Any()) return;
+
+        _syncingPads = true;
+        try
+        {
+            var (moved, rebound) = BondPads.Sync(editor.Design, PlacedBondPads, Model.DbuPerMicron);
+            if (moved.Count > 0)
+            {
+                var all = editor.Design.AllWires().ToList();
+                editor.CommitPointMoveAfterFrame([.. moved.Select(w => all.IndexOf(w))]);
+            }
+            if (moved.Count > 0 || (rebound && markDirty))
+            {
+                _wireDirty = true;
+                // Re-routed on open, to pads moved while the wires were closed: an unsaved change with nothing to undo.
+                if (!markDirty) _wireOffHistory = true;
+                RefreshDirty();
+            }
+            if (moved.Count > 0) WireOverlay?.NotifyChanged();
+        }
+        finally { _syncingPads = false; }
+    }
+
+    private void BindWiresToPads()
+    {
+        if (WireEditor is not { } editor || _syncingPads || _padFollowOriginals is not null) return;
+        BondPads.Bind(editor.Design, PlacedBondPads, Model.DbuPerMicron);
+    }
+
+    /// <summary>The wires a move drag of the layout is carrying with its pads, as they were before it began.</summary>
+    private Dictionary<Wire, Point3[]>? _padFollowOriginals;
+
+    /// <summary>
+    /// While the layout's selection is dragged, the wire ends stuck to pads in it follow the drag: each wire re-shaped
+    /// from where it was to its pads' live positions. Nothing is committed — the drag's own commit changes the layout,
+    /// and the follow after it is the one that moves the wires for good.
+    /// </summary>
+    private void UpdatePadFollowPreview()
+    {
+        if (WireEditor is not { } editor) return;
+        if (MoveDragDelta is not { } delta || MoveDragIsDuplicate || _selectedInstanceIndices.Count == 0)
+        {
+            EndPadFollowPreview();
+            return;
+        }
+
+        var moving = new HashSet<int>(_selectedInstanceIndices);
+        var pads = PlacedBondPads.Where(p => moving.Contains(p.RootIndex)).ToDictionary(p => p.Path);
+        if (_padFollowOriginals is null)
+        {
+            if (pads.Count == 0) return;
+            var selected = editor.Selection.TouchedWires();   // a selected wire moves with the drag on its own
+            var wires = editor.Design.AllWires().ToList();
+            _padFollowOriginals = [];
+            foreach (var array in editor.Design.Arrays.Where(a => a.FollowPads))
+                foreach (var w in array.Wires)
+                    if (!w.Locked && w.Points.Count >= 2 && !selected.Contains(wires.IndexOf(w))
+                        && (w.StartPad is { } s && pads.ContainsKey(s.Pad) || w.EndPad is { } e && pads.ContainsKey(e.Pad)))
+                        _padFollowOriginals[w] = [.. w.Points];
+        }
+        if (_padFollowOriginals.Count == 0) return;
+
+        long dxNm = WBondSnap.ToNm(delta.Dx, Model.DbuPerMicron), dyNm = WBondSnap.ToNm(delta.Dy, Model.DbuPerMicron);
+        foreach (var (w, was) in _padFollowOriginals)
+        {
+            var (sx, sy) = Moved(w.StartPad, was[0]);
+            var (ex, ey) = Moved(w.EndPad, was[^1]);
+            w.Points.Clear();
+            w.Points.AddRange(WireEdits.MoveFeet(was, new Point3(sx, sy, was[0].Z), new Point3(ex, ey, was[^1].Z)));
+        }
+        PublishPadPreview(editor, _padFollowOriginals.Keys);
+
+        (long X, long Y) Moved(PadBond? bond, Point3 foot)
+            => bond is not null && pads.ContainsKey(bond.Pad) ? (foot.X + dxNm, foot.Y + dyNm) : (foot.X, foot.Y);
+    }
+
+    private bool _publishingPadPreview;
+
+    /// <summary>The wires a die drag re-shaped, published as a wire drag publishes its own: the plan view, the Wire Profile and
+    /// the readouts follow on this frame, the inductance as the frame budget allows. Not an edit: the layout is not dirtied
+    /// and the wire history does not move.</summary>
+    private void PublishPadPreview(WBondViewModel editor, IEnumerable<Wire> wires)
+    {
+        var all = editor.Design.AllWires().ToList();
+        _publishingPadPreview = true;
+        try { editor.CommitPointMoveAfterFrame([.. wires.Select(w => all.IndexOf(w)).Where(i => i >= 0)]); }
+        finally { _publishingPadPreview = false; }
+        WireOverlay?.NotifyChanged();
+    }
+
+    /// <summary>Puts the wires a drag preview moved back where they were: a cancelled drag leaves them there, and a
+    /// committed one is followed from there.</summary>
+    private void EndPadFollowPreview()
+    {
+        if (_padFollowOriginals is not { } originals) return;
+        _padFollowOriginals = null;
+        foreach (var (w, was) in originals)
+        {
+            w.Points.Clear();
+            w.Points.AddRange(was);
+        }
+        if (WireEditor is { } editor)
+        {
+            PublishPadPreview(editor, originals.Keys);
+            // A large design's fill catches up a frame later: settled here, so that catching up is not taken for an edit.
+            _publishingPadPreview = true;
+            try { editor.FlushPendingRecompute(); }
+            finally { _publishingPadPreview = false; }
+        }
     }
 
     /// <summary>
@@ -318,6 +496,8 @@ public sealed partial class LayoutEditorViewModel
     /// left to be discovered.</para>
     /// </summary>
     /// <param name="note">What to tell the user when a layer is actually created; null to say nothing.</param>
+    /// <remarks>An empty layer is not a change: what goes on it next (a paste, a drawn wire) is, and is undone back to
+    /// a clean layout.</remarks>
     internal WBondViewModel? EnsureWireLayer(string? note = null)
     {
         if (WireEditor is { } existing) return existing;
@@ -329,7 +509,6 @@ public sealed partial class LayoutEditorViewModel
             : "";
 
         AttachWireDesign(new WBondDesign(), path);
-        MarkWiresDirty();
 
         if (note is { Length: > 0 }) _messageSink?.Info(note);
 
@@ -346,7 +525,8 @@ public sealed partial class LayoutEditorViewModel
     {
         if (WireDesign is null) return;
         _wireDirty = true;
-        IsDirty = true;
+        _wireOffHistory = true;
+        RefreshDirty();
     }
 
     /// <summary>

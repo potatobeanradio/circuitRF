@@ -72,6 +72,8 @@ public static class InstanceNetContract
         TestPadModel                                                                          => 2,
         // A GSG probe pad: pin 1 the signal tip, pin 2 the line's far end, over the implicit reference.
         GsgPadModel                                                                           => 2,
+        // A bond pad: its centre alone, over the implicit reference.
+        BondPadModel                                                                          => 1,
         // A device package: every lead and the pad, outside then inside.
         PackageModel package                                                                  => package.PortCount,
         // The MMIC passives (AA-1): two terminals over the implicit reference, as MLIN; the air bridge

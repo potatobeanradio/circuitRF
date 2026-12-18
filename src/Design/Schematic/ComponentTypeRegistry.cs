@@ -1010,6 +1010,13 @@ public static class ComponentTypeRegistry
             SearchTerms: ["GSGPAD", "GSG", "ground signal ground", "probe pad", "RF probe", "on-wafer", "wafer probe",
                           "pitch", "probe", "pad", "launch"],
             ExtraCategories: [ComponentCategory.Mmic]),
+        // A bond pad (BONDPAD): with the microstrip parts, since it is MLIN under the hood, and in the MMIC group, where
+        // most bond pads are.
+        [SymbolKind.BondPad]      = new("BONDPAD", "BP",
+            Category: ComponentCategory.Microstrip,
+            SearchTerms: ["BONDPAD", "bond pad", "bondpad", "wire bond", "wirebond", "bond wire", "pad", "passivation",
+                          "pad opening", "opening", "die pad", "MMIC"],
+            ExtraCategories: [ComponentCategory.Mmic]),
         [SymbolKind.MimCap]       = new("MIMCAP", "MIM",
             Category: ComponentCategory.Mmic,
             SearchTerms: ["MIMCAP", "MIM", "MIM capacitor", "metal insulator metal", "capacitor", "MMIC",
@@ -1357,6 +1364,9 @@ public static class ComponentTypeRegistry
             "Not interchangeable: terminal 1 is where the probe's signal tip lands, the middle of the signal pad, "
           + "and terminal 2 the far end of the line. Put the measurement port on terminal 1.",
 
+        SymbolKind.BondPad =>
+            "One terminal, the pad's centre, where a bond wire lands. A line joining the pad joins it there.",
+
         SymbolKind.TestPad =>
             "Not interchangeable: terminal 1 is the feed — the via on ViaFrom, or the end of the side stub — and "
           + "terminal 2 is the pad centre. Leave 2 open for a test point that is not in use, or continue it to a "
@@ -1577,6 +1587,7 @@ public static class ComponentTypeRegistry
         SymbolKind.ViaGnd        => "VIAGND",
         SymbolKind.TestPad       => "TESTPAD",
         SymbolKind.GsgPad        => "GSGPAD",
+        SymbolKind.BondPad       => "BONDPAD",
         SymbolKind.Package       => CircuitRF.Core.Devices.PackageModel.TypeName,
         SymbolKind.Mwpd          => ComponentModelFactory.WilkinsonTypeName,
         SymbolKind.Mblc          => ComponentModelFactory.BranchLineTypeName,
@@ -1791,7 +1802,7 @@ public static class ComponentTypeRegistry
         or SymbolKind.CLine or SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine or SymbolKind.MCLineN
         or SymbolKind.Via or SymbolKind.ViaGnd or SymbolKind.WBond or SymbolKind.Match
         or SymbolKind.MimCap or SymbolKind.Spiral or SymbolKind.OctSpiral or SymbolKind.Tfr or SymbolKind.Airbridge
-        or SymbolKind.TestPad or SymbolKind.GsgPad or SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc
+        or SymbolKind.TestPad or SymbolKind.GsgPad or SymbolKind.BondPad or SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc
         or SymbolKind.Mclc or SymbolKind.Midc or SymbolKind.Mcbl or SymbolKind.Mgpd or SymbolKind.Mbpd or SymbolKind.Mtpd
         or SymbolKind.Mcrc
         or SymbolKind.Mlad
@@ -2245,6 +2256,16 @@ public static class ComponentTypeRegistry
         (SymbolKind.GsgPad, "SignalLayer") => "The conductor the pads and the line are on. Empty: the technology's top conductor.",
         (SymbolKind.GsgPad, "GroundReference") => "The plane under the line, which the ground vias land on. Empty: the nearest "
                                                 + "ground-designated conductor below the signal layer.",
+        (SymbolKind.BondPad, "W") => "Width of the pad.",
+        (SymbolKind.BondPad, "L") => "Length of the pad.",
+        (SymbolKind.BondPad, "Opening") => "Yes: an opening in the passivation over the pad, on the layer the technology opens it "
+                                         + "with, so a wire can bond to the metal.",
+        (SymbolKind.BondPad, "Inset") => "How far inside the pad's edge the opening stops. The passivation covers the rim.",
+        (SymbolKind.BondPad, "StackTo") => "A conductor below the pad to draw it on too, joined to it by the technology's via "
+                                         + "over the whole pad. Empty: one metal.",
+        (SymbolKind.BondPad, "SignalLayer") => "The conductor the pad is on. Empty: the technology's top conductor.",
+        (SymbolKind.BondPad, "GroundReference") => "The plane under the pad. Empty: the nearest ground-designated conductor "
+                                                 + "below the signal layer.",
         (SymbolKind.MGap, "W") => "Width of the line on each side of the gap. Both lines are this width.",
         (SymbolKind.MGap, "S") => "The gap: edge to edge, from one line's end to the other's. Must be greater than zero. "
                                 + "Smaller is more coupling across it; the closed form covers S/W from 0.1 to 1.",
@@ -2442,6 +2463,9 @@ public static class ComponentTypeRegistry
             "MLIN, twice: half the signal pad (PadW wide, PadL/2 long, from the tip to its edge), then the line, "
           + "cascaded, with MLIN's validity. The ground pads are ideal ground at the probe's reference plane; their "
           + "vias are artwork, not circuit. A microstrip, never a coplanar line.",
+        SymbolKind.BondPad =>
+            "MLIN, as two open stubs: fed at the centre, two lines W wide and L/2 long in parallel, each with MLIN's open-end "
+          + "capacitance, stamped to ground. The opening in the passivation is artwork, not circuit.",
         SymbolKind.Cpwg =>
             "Quasi-static: Ghione-Naldi's conductor-backed coplanar map with the slot walls' capacitance for the "
           + "copper's thickness, or MLIN's Hammerstad-Jensen where its air capacitance is the larger (a far "
@@ -5116,6 +5140,14 @@ public static class ComponentTypeRegistry
                         new("PadL",  "80",  "µm", true, UnitDimension.Length),
                         new("NVia",  "1",   "",   true, UnitDimension.None),
                         .. SignalGroundLayerParams];
+            // BONDPAD: a die's pad in µm, which no technology rewrites — the pad is sized for the wire, not for 50 Ω.
+            case SymbolKind.BondPad:
+                return [new("W",       "100", "µm", true,  UnitDimension.Length),
+                        new("L",       "100", "µm", true,  UnitDimension.Length),
+                        new("Opening", BondPadPCell.OpeningYes, "", true, UnitDimension.None),
+                        new("Inset",   "5",   "µm", true,  UnitDimension.Length),
+                        new("StackTo", "",    "",   false, UnitDimension.None),
+                        .. SignalGroundLayerParams];
             case SymbolKind.MimCap:
                 return [new("W", "50", "µm", true, UnitDimension.Length),
                         new("L", "50", "µm", true, UnitDimension.Length)];
@@ -5289,6 +5321,8 @@ public static class ComponentTypeRegistry
             case "PKG":      kind = SymbolKind.Package;      return true;
             case "GSGPAD":
             case "GSG":      kind = SymbolKind.GsgPad;       return true;
+            case "BONDPAD":
+            case "BP":       kind = SymbolKind.BondPad;      return true;
             case "MWPD":
             case "WPD":      kind = SymbolKind.Mwpd;         return true;
             case "MBLC":
@@ -5606,6 +5640,8 @@ public static class ComponentTypeRegistry
 
     private static readonly string[] PackageDensityOptions = ["Nominal", "Most", "Least"];
 
+    private static readonly string[] BondPadOpeningOptions = [BondPadPCell.OpeningYes, BondPadPCell.OpeningNo];
+
     private static readonly string[] FilterResponseOptions =
         [nameof(FilterResponse.Butterworth), nameof(FilterResponse.Chebyshev),
          nameof(FilterResponse.InvChebyshev), nameof(FilterResponse.Bessel),
@@ -5736,6 +5772,7 @@ public static class ComponentTypeRegistry
         (SymbolKind.Circulator, "Direction")                      => CirculatorDirectionOptions,
         (SymbolKind.Package, "Package")                           => PackageTypes.Names,
         (SymbolKind.Package, "Density")                           => PackageDensityOptions,
+        (SymbolKind.BondPad, "Opening")                           => BondPadOpeningOptions,
         (SymbolKind.Package, "Flange")                            => PackageFlange.Names,
         (SymbolKind.PhasedArray, "Mode")                          => PhasedArrayModeOptions,
         (SymbolKind.PropagationChannel, _) when ChannelWordOptions(paramName) is { } channelWords => channelWords,
@@ -5867,6 +5904,8 @@ public static class ComponentTypeRegistry
         // several, so it is a checklist instead (IsLayerChecklistParameter).
         if (kind == SymbolKind.TestPad)
             return paramName is TestPadInjection.PadLayerParam or TestPadInjection.ViaFromParam ? LayerChoiceKind.Signal : null;
+        // A bond pad's stacked metal takes any conductor.
+        if (kind == SymbolKind.BondPad && paramName == "StackTo") return LayerChoiceKind.Signal;
         // A broadside pair's two strips each take a signal conductor.
         if (BroadsideSubstrateInjection.IsBroadsideKind(kind))
             return BroadsideSubstrateInjection.LayerParams.Contains(paramName) ? LayerChoiceKind.Signal : null;

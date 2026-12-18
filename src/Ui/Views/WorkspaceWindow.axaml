@@ -228,6 +228,7 @@
                                 </NativeMenu>
                             </NativeMenuItem.Menu>
                         </NativeMenuItem>
+                        <NativeMenuItem Header="Draw Wirebond"                  Command="{Binding DrawWirebondCommand}" ToolTip="Click the start foot, then the end foot. Requires an active layout or 3D editor."/>
                         <NativeMenuItem Header="Draw Ground Pour"               Command="{Binding DrawGroundPourCommand}" ToolTip="Redraws the ground artwork Update Layout from Schematic draws, from where the parts are now: the ground pour under the microstrip lines and ground vias, with a clearance round every via passing through it, and the ground vias following their pads. Copper you drew or edited yourself is left alone. Requires an active layout document."/>
                         <NativeMenuItem Header="Ground Pour Margin…"            Command="{Binding SetGroundPourMarginCommand}" CommandParameter="{Binding $parent[Window]}" ToolTip="How far the ground pour reaches beyond the lines and vias it covers, in substrate heights — recorded in the workspace. Requires an open workspace."/>
                         <NativeMenuItem Header="Clear EM Cache"                 Command="{Binding ClearEmCacheCommand}" ToolTip="Remove the EM results kept for schematics simulated by EM of their own layout (results/em-cache). The next run by EM solves them again. Requires an open workspace."/>
@@ -1332,6 +1333,11 @@
                               ToolTip.Tip="Trace a picture of a layout — dropped, pasted or browsed to — into the copper, vias and outline of a new layout cell. Requires an open workspace.">
                         <MenuItem.Icon><mi:MaterialIcon Kind="ImageEditOutline" Width="16" Height="16"/></MenuItem.Icon>
                     </MenuItem>
+                </MenuItem>
+                <MenuItem Header="Draw _Wirebond"
+                          Command="{Binding DrawWirebondCommand}"
+                          ToolTip.Tip="Click the start foot, then the end foot. Requires an active layout or 3D editor.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="VectorPolyline" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="Draw _Ground Pour"
                           Command="{Binding DrawGroundPourCommand}"

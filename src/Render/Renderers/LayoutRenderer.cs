@@ -1067,7 +1067,7 @@ public static partial class LayoutRenderer
                 var componentMarks = ComponentPortGlyphs(opts, layerMap, theme);
                 if ((deferredPorts.Count > 0 || componentMarks is not null) && !opts.HidePorts)
                     DrawPortGlyphs(canvas, deferredPorts, conductorAt, ps, scaleUm, opts, counters,
-                                   view.DbuPerMicron, tech, componentMarks);
+                                   view.DbuPerMicron, tech, componentMarks, view);
 
                 // brief-ipx-1 R-ipx1-2: the Nets panel's nets, above the artwork and below the selection, so what Select
                 // shapes selects still reads as selected on top of them.
@@ -1078,7 +1078,7 @@ public static partial class LayoutRenderer
                 if (opts.Overlay?.SelectedIndices is { Count: > 0 } selected)
                 {
                     DrawSelectionOutlines(canvas, view, selected, dragOverrides, theme, ps, scaleUm,
-                                          conductorAt, tech);
+                                          conductorAt, tech, CarriedPortLookups(view, opts.Overlay, conductorAt));
 
                     // L1h R-L1h-5: bbox scale handles replace L1d's single-shape handles when showing
                     // (always for a 2+ selection; for a single shape, only while Scale mode is on).
@@ -2088,7 +2088,8 @@ public static partial class LayoutRenderer
     /// stroked path. Never touches fill — the layer color stays the information the user reads.</summary>
     private static void DrawSelectionOutlines(SKCanvas canvas, LayoutView view, IReadOnlyList<int> selected,
         IReadOnlyDictionary<int, LayoutShape> dragOverrides, LayoutRenderTheme theme, PathSpace ps, double scaleUm,
-        LayoutPortDirection.ConductorLookup? conductorAt = null, Technology? tech = null)
+        LayoutPortDirection.ConductorLookup? conductorAt = null, Technology? tech = null,
+        Func<int, LayoutPortDirection.ConductorLookup?>? lookupOf = null)
     {
         using var batch = new SKPath();
         foreach (var idx in selected)
@@ -2099,7 +2100,8 @@ public static partial class LayoutRenderer
 
             // A port's outline follows its MARK, and the mark's position follows its TYPE — which
             // the shape itself carries, drag override included (LayoutGeometry's clone copies it).
-            using var outline = BuildOutlinePathForSelection(shape, ps, conductorAt, tech, view.DbuPerMicron);
+            // A port carried with its metal is outlined where its mark is drawn (CarriedPortLookups).
+            using var outline = BuildOutlinePathForSelection(shape, ps, lookupOf?.Invoke(idx) ?? conductorAt, tech, view.DbuPerMicron);
             if (outline is null || outline.IsEmpty) continue;
             batch.AddPath(outline);
         }
@@ -3618,8 +3620,9 @@ public static partial class LayoutRenderer
     private static void DrawPortGlyphs(SKCanvas canvas, List<DeferredPort> ports,
         LayoutPortDirection.ConductorLookup? conductorAt, PathSpace ps, double scaleUm,
         LayoutRenderOptions opts, LayoutFrameCounters counters, int dbuPerMicron, Technology? tech = null,
-        IReadOnlyList<(LayoutComponentPortMark Mark, SKColor Color)>? componentMarks = null)
+        IReadOnlyList<(LayoutComponentPortMark Mark, SKColor Color)>? componentMarks = null, LayoutView? view = null)
     {
+        var lookupOf = CarriedPortLookups(view, opts.Overlay, conductorAt);
         // brief-lcp-4 R-lcp4-2 — a component port is one more port in this pass, drawn as a delta gap is, on the strip the
         // run adds: the strip is not in the layout, so the lookup answers it at the mark's own point and nowhere else. Its
         // index is negative, which no shape has, and it is read-only (see DrawInternalGapMarker).
@@ -3647,7 +3650,8 @@ public static partial class LayoutRenderer
         foreach (var (index, _, layerColor) in ports) colorOf[index] = layerColor;
         var omitted = new List<int>();
         var names = PlacePortNames(ports.Select(p => (p.Index, p.Label)), markConductorAt, ps.DbuToUm * scaleUm, tech,
-                                   dbuPerMicron, omitted);
+                                   dbuPerMicron, omitted,
+                                   lookupOf is null ? null : i => i < 0 ? markConductorAt : lookupOf(i));
         foreach (var name in names) if (name.Shortened) omitted.Add(name.Index);
         // A component port's name is not a shape's: the hover over it is the mark's own (LayoutComponentPortMark.HoverText).
         omitted.RemoveAll(i => i < 0);
@@ -3668,7 +3672,7 @@ public static partial class LayoutRenderer
             canvas.ClipPath(exclusion, SKClipOperation.Intersect, antialias: true);
         }
         foreach (var (index, label, layerColor) in ports)
-            DrawPortMarker(canvas, label, index < 0 ? markConductorAt : conductorAt, ps, scaleUm, layerColor,
+            DrawPortMarker(canvas, label, index < 0 ? markConductorAt : lookupOf?.Invoke(index) ?? conductorAt, ps, scaleUm, layerColor,
                            opts.Theme.Background, counters, opts.PlanarMesh, dbuPerMicron, tech,
                            readOnly: readOnly?.Contains(index) == true);
         foreach (var name in names)
@@ -3801,6 +3805,39 @@ public static partial class LayoutRenderer
             m = m.PreConcat(SKMatrix.CreateRotationDegrees(-(float)label.RotationDegrees));
         outset.Transform(m);
         return outset;
+    }
+
+    /// <summary>Per port, the lookup a port moving WITH its metal resolves against: the frame's own, read where the port
+    /// was and moved as far as it was (<see cref="LayoutOverlay.DragCarriesPortMetal"/>). Null when no port is carried.</summary>
+    private static Func<int, LayoutPortDirection.ConductorLookup?>? CarriedPortLookups(LayoutView? view, LayoutOverlay? overlay,
+        LayoutPortDirection.ConductorLookup? conductorAt)
+    {
+        if (view is null || conductorAt is null || overlay is not { DragCarriesPortMetal: true, DragOverrides.Count: > 0 } o)
+            return null;
+        var shifted = new Dictionary<(long, long), LayoutPortDirection.ConductorLookup>();
+        return index =>
+        {
+            if (index < 0 || index >= view.Shapes.Count || !o.DragOverrides.TryGetValue(index, out var moved)
+                || moved is not LabelShape to || view.Shapes[index] is not LabelShape from)
+                return conductorAt;
+            long dx = to.X - from.X, dy = to.Y - from.Y;
+            if (dx == 0 && dy == 0) return conductorAt;
+            if (!shifted.TryGetValue((dx, dy), out var lookup))
+                shifted[(dx, dy)] = lookup = (x, y, layer) => conductorAt(x - dx, y - dy, layer) is not { } c ? null : c with
+                {
+                    Box = new Bbox(c.Box.MinX + dx, c.Box.MinY + dy, c.Box.MaxX + dx, c.Box.MaxY + dy),
+                    Pin = c.Pin is { } p ? p with { X = p.X + dx, Y = p.Y + dy } : null,
+                    Shape = c.Shape is { } s ? Moved(s, dx, dy) : null,
+                };
+            return lookup;
+        };
+
+        static LayoutShape Moved(LayoutShape s, long dx, long dy)
+        {
+            var clone = LayoutGeometry.Clone(s);
+            LayoutGeometry.TranslateBy(clone, dx, dy);
+            return clone;
+        }
     }
 
     private static void DrawPortMarker(SKCanvas canvas, LabelShape label,

@@ -5688,3 +5688,10 @@ mutual at the pitch less the bar mutual at the image distance); the capacitance 
 still read about half the 3D, which the stored factors (`PackageCorrections`) take up. The self values read low too: the molded
 TO-248 lead's L by 49 %, not the 20 to 25 % once quoted. A blanket `M` override was left out on purpose: lower-case `m` is the
 device multiplier, and a mistyped case would silently multiply the package.
+
+## BONDPAD's model (2026-12-18)
+
+`BondPadModel` is two open MLIN stubs of `L/2` from the centre, each ended by `MicrostripOpenEnd`'s capacitance, in
+parallel to ground. The comparison test against MLIN stubs lengthened by the open end's Δl runs on a LOSSLESS substrate:
+the end capacitance is lossless by construction and a Δl of line is not, so on a lossy one the two differ by ~1e-3 in
+S11 for that reason alone.

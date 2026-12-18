@@ -3385,6 +3385,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // reassignment and must be explicitly preserved in our own tracking, or later code (Save All,
         // the quit prompt, HasAnyDirtyWork) would treat it as closed when its window is still open.
         var stillOpenScratchDocs         = _scratchDocs.Where(d         => !IsDockableDocked(d)).ToList();
+        // The docked ones close with the workspace, after its save prompt: their recovery copies go too (OnDockableClosed).
+        foreach (var gone in _scratchDocs.Except(stillOpenScratchDocs)) _recovery.ClearDoc(gone);
         var stillOpenScratchSymbols      = _scratchSymbols.Where(d      => !IsDockableDocked(d)).ToList();
         var stillOpenScratchLayouts      = _scratchLayouts.Where(d      => !IsDockableDocked(d)).ToList();
         var stillOpenScratchDataDisplays = _scratchDataDisplays.Where(d => !IsDockableDocked(d)).ToList();
@@ -17893,6 +17895,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         RestoreRemovedPartsCommand.NotifyCanExecuteChanged();
         CreateSchematicFromArtworkCommand.NotifyCanExecuteChanged();
         DrawGroundPourCommand.NotifyCanExecuteChanged();
+        DrawWirebondCommand.NotifyCanExecuteChanged();
         FlipLayoutSelectionCommand.NotifyCanExecuteChanged();
         BringLayoutSelectionToFrontCommand.NotifyCanExecuteChanged();
         SendLayoutSelectionToBackCommand.NotifyCanExecuteChanged();
@@ -18234,6 +18237,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         RestoreRemovedPartsCommand.NotifyCanExecuteChanged();
         CreateSchematicFromArtworkCommand.NotifyCanExecuteChanged();
         DrawGroundPourCommand.NotifyCanExecuteChanged();
+        DrawWirebondCommand.NotifyCanExecuteChanged();
         FlipLayoutSelectionCommand.NotifyCanExecuteChanged();
         BringLayoutSelectionToFrontCommand.NotifyCanExecuteChanged();
         SendLayoutSelectionToBackCommand.NotifyCanExecuteChanged();
@@ -18482,10 +18486,16 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <summary>What Don't Save has to undo beyond dropping the tab.</summary>
+    /// <summary>Layout tabs closed with Don't Save: their session (and the wires drawn on it) is dropped once the tab has
+    /// gone. While the tab is open the session is still referenced, so it cannot be dropped at the prompt.</summary>
+    private readonly HashSet<IDockable> _discardOnClose = new(ReferenceEqualityComparer.Instance);
+
     private void DiscardDockableForClose(IDockable dockable)
     {
         switch (dockable)
         {
+            // Not kept for the next open: reopening it would show the edits just declined, still dirty.
+            case LayoutDocument d:    _discardOnClose.Add(d); break;
             // Open layouts revert to the on-disk technology.
             case TechDocument d:      _techCache.ClearLive(d.FilePath); break;
             // brief-em3d-53 — every technology naming this library re-resolves against the file.
@@ -18588,8 +18598,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // A paste reading into this document is cancelled with it (IMF-9, R-imf9-6).
         CancelPasteInto(dockable);
         // Remove from scratch-docs lists for any document type.
-        if (dockable is SchematicDocument scratchCandidate)
-            _scratchDocs.Remove(scratchCandidate);
+        // A scratch schematic closed is settled (saved, or Don't Save): its recovery copy goes with it. Left behind, it
+        // stayed until a clean exit, and after any other exit the next launch offered back work the user had declined.
+        if (dockable is SchematicDocument scratchCandidate && _scratchDocs.Remove(scratchCandidate))
+            _recovery.ClearDoc(scratchCandidate);
         if (dockable is SymbolEditorDocument scratchSymbol)
             _scratchSymbols.Remove(scratchSymbol);
         if (dockable is DataDisplayDocument scratchDisplay)
@@ -18655,6 +18667,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // After removing the doc from _openDocsByPath, retire its session if clean + unreferenced.
         if (dockable is SchematicDocument closedSchDoc && closedSchDoc.FilePath is { } closedPath)
             RetireSessionIfUnreferenced(closedPath);
+        if (_discardOnClose.Remove(dockable) && dockable is LayoutDocument declined && declined.FilePath is { } declinedPath)
+            DiscardLayoutSessionIfUnreferenced(declinedPath);
 
         // The Instances panel must not go on listing a document that has gone — a torn-off window's
         // close in particular changes no shell dock's ActiveDockable, so nothing else would clear it.

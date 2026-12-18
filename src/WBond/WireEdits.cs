@@ -357,6 +357,45 @@ public static class WireEdits
         return made;
     }
 
+    // ---------------------------------------------------------------- feet moved by their pads
+
+    /// <summary>
+    /// The wire's points re-shaped so its feet are at <paramref name="start"/> and <paramref name="end"/>: the plan rotation and
+    /// scale that carries the old foot-to-foot chord onto the new one, applied to every point, and each point's height moved
+    /// by the feet's own change in height, shared in proportion to how far along the span it is. So the loop keeps its
+    /// height above its feet and its profile along the span, and the span and the angle are the feet's. Feet that moved
+    /// together translate the wire. What a bond pad moving under a foot does to the wire it holds.
+    /// </summary>
+    public static List<Point3> MoveFeet(IReadOnlyList<Point3> points, Point3 start, Point3 end)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        if (points.Count == 0) return [];
+        var a = points[0];
+        var b = points[^1];
+        double ux = b.X - a.X, uy = b.Y - a.Y, vx = end.X - start.X, vy = end.Y - start.Y;
+        double u2 = ux * ux + uy * uy;
+        long dzA = start.Z - a.Z, dzB = end.Z - b.Z;
+
+        // A wire with no span has no chord to carry: it moves with its start.
+        if (u2 < 1.0 || points.Count < 2)
+            return [.. points.Select(p => new Point3(p.X + start.X - a.X, p.Y + start.Y - a.Y, p.Z + dzA))];
+
+        // As complex numbers, p' = start + (p − a)·(v/u).
+        double kr = (vx * ux + vy * uy) / u2, ki = (vy * ux - vx * uy) / u2;
+        var moved = new List<Point3>(points.Count);
+        for (int i = 0; i < points.Count; i++)
+        {
+            var p = points[i];
+            if (i == 0) { moved.Add(start); continue; }
+            if (i == points.Count - 1) { moved.Add(end); continue; }
+            double dx = p.X - a.X, dy = p.Y - a.Y;
+            double t = Math.Clamp((dx * ux + dy * uy) / u2, 0.0, 1.0);
+            moved.Add(new Point3((long)Math.Round(start.X + kr * dx - ki * dy), (long)Math.Round(start.Y + ki * dx + kr * dy),
+                                 p.Z + (long)Math.Round(dzA + (dzB - dzA) * t)));
+        }
+        return moved;
+    }
+
     // ---------------------------------------------------------------- nudge (R-wbc-4 / D8)
 
     /// <summary>

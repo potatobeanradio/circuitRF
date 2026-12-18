@@ -97,11 +97,21 @@ its technology, its snap, its display unit, its DRC — with wire tools added: d
 transform one, and the two dock panels below. The pads are ordinary layout artwork, because that is
 what they are: a wire flies *over* a layout, it does not replace it.
 
+**Design ▸ Draw Wirebond** (or **W**) arms the wire tool in any layout, including one with no wires yet. Click the start foot,
+then the end foot. Undo takes a wire back off, and undoing to where you started leaves the layout unchanged.
+
 The wires follow the layout's own **snap pitch and display unit**. There is one Snap box and one Unit
 box in that editor and they govern the wires too — see [Units](units.html).
 
 **Over a [package](components.html#package)**, the leads and the pad show thin outlines. A foot near one snaps to it and takes its
 height, and the status bar names the pin. With geometry snap off, or away from the outlines, a foot goes where you put it.
+
+### Wires that stay on a bond pad {#bond-pads}
+
+A foot on a [BONDPAD](components.html#bondpad) is stuck to it. Move the pad, or the die it is in, and the wire
+goes with it, live as you drag: the span and the angle follow the feet and the loop height is kept. Moving a foot
+off the pad lets go. To keep a group's wires where they are, untick **Pads: Follow (group)** in the wire's
+properties.
 
 A wire is a **polyline**: its points *are* its shape. There is no separate named loop object a wire
 binds to, so two wires never share a shape by reference and any wire can be reshaped on its own.

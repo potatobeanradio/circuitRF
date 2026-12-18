@@ -1058,6 +1058,7 @@ public partial class WorkspaceViewModel
         ThreeDShowAllCommand.NotifyCanExecuteChanged();
         ThreeDSnapCommand.NotifyCanExecuteChanged();
         ThreeDDrawCommand.NotifyCanExecuteChanged();
+        DrawWirebondCommand.NotifyCanExecuteChanged();
         ThreeDAddPhantomCommand.NotifyCanExecuteChanged();
         ThreeDPlaceAgainstPhantomCommand.NotifyCanExecuteChanged();
         ThreeDBandSweepCommand.NotifyCanExecuteChanged();

@@ -106,6 +106,8 @@ public static class SymbolPortDefs
             // The default type's pins: a part's own come from its type, For(EditableComponent), which its pin count cannot name.
             case SymbolKind.Package: return PackageFrame.Of(PackageTypes.Default).Pins();
             case SymbolKind.GsgPad:  return [("1", -200f, 0f), ("2", 100f, 0f)];
+            // BONDPAD: its one pin is the pad's centre, where the wire lands.
+            case SymbolKind.BondPad: return [("1", 0f, 0f)];
             // MWPD: the input at the left, the outputs at the right's top and bottom corners, and R2/R3 between them
             // 400 apart — a resistor's own pin span, so one dropped on R2-R3 lands on both with no wire. VARIADIC on the
             // PIN count (3 + 2·N, as PortCount answers), so any other count, the one-argument overload's 2 included, is

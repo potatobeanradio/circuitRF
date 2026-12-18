@@ -62,6 +62,8 @@ public static class PCellRegistry
             { TestPadPCell.GeneratorId,   TestPadPCell.Generate   },
             // A ground-signal-ground probe pad and its line (brief-review-6 follow-up).
             { GsgPadPCell.GeneratorId,    GsgPadPCell.Generate    },
+            // A bond pad and the opening in the covers over it.
+            { BondPadPCell.GeneratorId,   BondPadPCell.Generate   },
             // The MMIC passives (brief-agent-authoring-overview.md AA-1).
             { MimCapPCell.GeneratorId,    MimCapPCell.Generate    },
             { SpiralPCell.GeneratorId,    SpiralPCell.Generate    },

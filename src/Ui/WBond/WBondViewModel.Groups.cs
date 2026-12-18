@@ -271,7 +271,7 @@ public sealed partial class WBondViewModel
 
             if (target is null)
             {
-                target = new WireArray { Name = source.Name, FootLengthNm = source.FootLengthNm };
+                target = new WireArray { Name = source.Name, FootLengthNm = source.FootLengthNm, FollowPads = source.FollowPads };
                 _design.Arrays.Add(target);
             }
 
@@ -610,6 +610,19 @@ public sealed partial class WBondViewModel
     {
         if (footLengthNm is <= 0) return false;
         return EditWire3D(wireIndex, w => w.FootLengthNm == footLengthNm, w => w.FootLengthNm = footLengthNm);
+    }
+
+    /// <summary>Whether the group holding wire <paramref name="wireIndex"/> stays stuck to the bond pads its wires land on
+    /// (<see cref="WireArray.FollowPads"/>). Undoable; the host re-reads which pads hold the feet when the design changes.</summary>
+    public bool SetGroupFollowPads(int wireIndex, bool follow)
+    {
+        if (_design.AllWires().ElementAtOrDefault(wireIndex) is not { } wire) return false;
+        if (_design.Arrays.FirstOrDefault(a => a.Wires.Contains(wire)) is not { } array || array.FollowPads == follow) return false;
+
+        PushUndo();
+        array.FollowPads = follow;
+        CommitStructuralChange();
+        return true;
     }
 
     private bool EditWire3D(int wireIndex, Func<Wire, bool> unchanged, Action<Wire> edit)

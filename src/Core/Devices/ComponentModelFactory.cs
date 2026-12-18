@@ -124,6 +124,8 @@ public static class ComponentModelFactory
             "TESTPAD",
             // A ground-signal-ground probe pad and its line, MLIN under the hood (brief-review-6 follow-up).
             "GSGPAD",
+            // A bond pad fed at its centre, where a wire lands: MLIN as two open stubs.
+            "BONDPAD",
             // A device package's leads, two nets per pin: the board's side and the bond wires' (PackageTypes).
             PackageModel.TypeName,
             // The four MMIC passives (brief-agent-authoring-overview.md AA-1), each bound to the
@@ -338,6 +340,8 @@ public static class ComponentModelFactory
             return new TestPadModel(ReadTestPadGeometry(parameters));
         if (typeName.Equals("GSGPAD", StringComparison.OrdinalIgnoreCase))
             return CreateGsgPadModel(parameters);
+        if (typeName.Equals("BONDPAD", StringComparison.OrdinalIgnoreCase))
+            return CreateBondPadModel(parameters);
         if (typeName.Equals(PackageModel.TypeName, StringComparison.OrdinalIgnoreCase))
             return PackageModel.Create(
                 parameters.TryGetValue(PackageModel.PackageParameter, out var package) && package.Kind == ValueKind.String ? package.AsString() : null,
@@ -2615,6 +2619,14 @@ public static class ComponentModelFactory
         GetReal(parameters, "H", DefaultSubstrateHMeters), GetReal(parameters, "T", DefaultSubstrateTMeters),
         GetReal(parameters, "Er", DefaultSubstrateEpsR), GetReal(parameters, "Sigma", DefaultSubstrateSigmaSPerM),
         GetReal(parameters, "TanD", DefaultSubstrateTanD), MicrostripInstanceName(parameters, "GSGPAD"),
+        GetReal(parameters, "Roughness", 0.0));
+
+    /// <summary>BONDPAD: MLIN's substrate and loss, and the pad's W and L.</summary>
+    private static BondPadModel CreateBondPadModel(IReadOnlyDictionary<string, Value> parameters) => new(
+        GetReal(parameters, "W", 0.0), GetReal(parameters, "L", 0.0),
+        GetReal(parameters, "H", DefaultSubstrateHMeters), GetReal(parameters, "T", DefaultSubstrateTMeters),
+        GetReal(parameters, "Er", DefaultSubstrateEpsR), GetReal(parameters, "Sigma", DefaultSubstrateSigmaSPerM),
+        GetReal(parameters, "TanD", DefaultSubstrateTanD), MicrostripInstanceName(parameters, "BONDPAD"),
         GetReal(parameters, "Roughness", 0.0));
 
     private static MicrostripLineModel CreateMicrostripLineModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)

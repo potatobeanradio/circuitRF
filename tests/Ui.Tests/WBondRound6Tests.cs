@@ -2315,7 +2315,7 @@ public class WBondRound6Tests
         Assert.NotNull(target.WireDesign);
         Assert.NotNull(target.WireOverlay);
         Assert.Equal(1, notified);          // the shell is told, so the two panels can appear
-        Assert.True(target.IsDirty);        // …and the sidecar is written on the next save
+        Assert.False(target.IsDirty);       // an empty layer is not a change; the paste below is, and undoes to clean
 
         // The layer arrives EMPTY — the caller is about to add what it is carrying, and a default
         // wire would be a spare nobody asked for.
@@ -2325,6 +2325,7 @@ public class WBondRound6Tests
         Assert.Equal(2, editor!.PasteWires(payload, 0, 0));
         Assert.Equal(2, target.WireDesign.WireCount);
         Assert.Equal("G1", target.WireDesign.Arrays.Single().Name);
+        Assert.True(target.IsDirty);        // …and the sidecar is written on the next save
     }
 
     /// <summary>A layout that ALREADY has wires keeps the editor it has — no second layer, no message.</summary>

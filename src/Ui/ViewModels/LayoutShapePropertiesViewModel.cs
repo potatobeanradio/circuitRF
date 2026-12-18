@@ -2354,6 +2354,17 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         var res = CellLayoutResolver.Resolve(inst, _vm.InstanceBaseDir, _vm.Technology);
         if (res.State != CellLayoutState.Resolved || res.View!.PCellOrigin is not { } origin) return null;
 
+        // A built-in generator declares nothing; a parameter its part names a closed set of values for (BONDPAD's Opening) or a
+        // layer of the technology for (its StackTo) offers the same list here that the schematic's parameter editor does.
+        if (LayoutToSchematicGenerator.TryGetSymbolKind(origin.GeneratorId, out var kind))
+        {
+            if (ComponentTypeRegistry.NamedParamOptions(kind, name) is { Count: > 0 } named)
+                return new PCellParameterInfo(name, PCellValueKind.String, Choices: [.. named.Select(v => (PCellValue)v)], Listed: true);
+            if (ComponentTypeRegistry.LayerChoiceKindFor(kind, name) is { } layers && _vm.Technology is { } tech)
+                return new PCellParameterInfo(name, PCellValueKind.String, Choices: [.. LayerChoices(tech, layers).Select(v => (PCellValue)v)], Listed: true);
+            return null;
+        }
+
         IReadOnlyList<PCellParameterInfo>? declared;
         // A kit whose interpreter will not start must not take the parameter list down with it — the
         // rows still render, as plain text, exactly as they did before any of this existed.
@@ -2364,6 +2375,20 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         foreach (var d in declared)
             if (string.Equals(d.Name, name, StringComparison.Ordinal)) return d;
         return null;
+    }
+
+    /// <summary>A layer parameter's choices, as the schematic's parameter editor lists them: empty (the default) first, then
+    /// the conductors (only the ground references for a ground), or for a film the resistive films' drawing layers.</summary>
+    private static List<string> LayerChoices(Technology tech, ComponentTypeRegistry.LayerChoiceKind kind)
+    {
+        var list = new List<string> { "" };
+        if (kind == ComponentTypeRegistry.LayerChoiceKind.Film)
+            list.AddRange(ResistiveFilms.All(tech).Select(f => tech.Layers.FirstOrDefault(d => d.Key == f.Film.Layer)?.Name).OfType<string>());
+        else
+            list.AddRange(tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor
+                                                         && (kind != ComponentTypeRegistry.LayerChoiceKind.Ground || l.IsGroundReference))
+                                             .Select(l => l.Name));
+        return list;
     }
 
     /// <summary>Whether the generator DERIVED this parameter on the run that produced the selected

@@ -86,11 +86,12 @@ public sealed partial class LayoutEditorViewModel
             ? Path.ChangeExtension(clay, ".wBond")
             : "";
 
-        AttachWireDesign(design, path);
-
-        // Attaching a design read from disk is not an edit; attaching one the user just made is.
-        // Without this the wires would be on screen and absent from the file after a save.
-        MarkWiresDirty();
+        // Attached empty, and the wires then added as one undo step: attaching a design read from disk is not an edit,
+        // adding the user's is, and undoing it leaves the layout as clean as it was.
+        AttachWireDesign(new WBondDesign(), path);
+        bool began = BeginExternalWireEdit();
+        WireDesign!.Arrays.AddRange(design.Arrays);
+        EndExternalWireEdit(began, changed: true);
 
         _messageSink?.Info(
             "Wirebond wires added to this layout. Draw more with the Wire tool (W); they are saved " +

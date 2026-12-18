@@ -807,6 +807,10 @@ public enum SymbolKind
     /// inside for the bond wires, drawn from the type its Package parameter names (<see cref="PackageFrame"/>). Appended so no
     /// existing kind's ordinal moves.</summary>
     Package,
+    /// <summary>A bond pad (engine "BONDPAD"): a <c>W</c> × <c>L</c> rectangle of metal, fed at its centre, with an
+    /// opening in the technology's passivation a set <c>Inset</c> inside its edge. Its one pin is the centre, where a wire
+    /// lands, and a wire end bonded to it follows it when it moves. Appended so no existing kind's ordinal moves.</summary>
+    BondPad,
 }
 
 public enum PortConnectionState { Unconnected, Connected }

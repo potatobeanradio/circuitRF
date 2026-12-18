@@ -252,6 +252,7 @@ string? projectTree = null, revealPath = null;
 bool filterOpen = false, filterAllOff = false;
 // HZN-3: --tree-expand <row> (repeatable) and --tree-menu <row> on --project-tree; --hzn-open <file.hzn> --hzn-design <name>.
 var treeExpand = new List<string>();
+bool wbondWire = false;   // --wbond-wire: the wBond wire panel on one wire bonded to a pad, its group following pads
 string? c3dLook = null;   // --c3d-look <file.c3d>: that view's Look panel (the realistic view's Show rows, lighting, fields)
 bool hznLook = false;   // --hzn-look: the opened design's Look panel instead of the editor (what a .hzn design opens showing)
 string? treeMenu = null, hznOpen = null, hznDesign = null, hznSaveDialog = null;   // HZN-5: --hzn-save-dialog changed|refused
@@ -471,6 +472,7 @@ for (int i = 0; i < args.Length; i++)
         case "--hzn-design" when i + 1 < args.Length: hznDesign = args[++i]; break;
         case "--hzn-look": hznLook = true; break;
         case "--c3d-look" when i + 1 < args.Length: c3dLook = Path.GetFullPath(args[++i]); break;
+        case "--wbond-wire": wbondWire = true; break;
         case "--hzn-save-dialog" when i + 1 < args.Length: hznSaveDialog = args[++i]; break;
         case "--filter-all-off": filterAllOff = true; break;
         case "--add-vendor-library" when i + 1 < args.Length: addVendorLibrary = Path.GetFullPath(args[++i]); break;
@@ -934,7 +936,7 @@ if (netsPanel is not null && output is not null)
     return ShowSeededNetsPanel(netsPanel, output, sizeGiven ? width : 320, sizeGiven ? height : 460);
 }
 bool vendorMode = placeInstance3d is not null || projectTree is not null || palette is not null || schematic is not null || archive is not null || manageLibraries is not null || addVendorLibrary is not null || exportToLibrary is not null || importSchematic is not null || gdsfactory is not null || csym is not null || repointQuestion is not null;
-if ((cdd is null && c3dSetups is null && c3dLook is null && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
+if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
 {
     Console.Error.WriteLine("usage: UiSnapshot <file.cdd> -o <out.png> [--view canvas|inspector|display|display-properties] [--plot n] [--size WxH] "
                           + "[--results <dir>] [--click x,y] [--drag x0,y0:x1,y1] [--key <Key>] [--shot <png>] ...\n"
@@ -1015,6 +1017,25 @@ else if (hznOpen is not null)
 {
     host = SnapshotHzn.Open(hznOpen, hznDesign ?? throw new InvalidOperationException("--hzn-open needs --hzn-design"),
                             sizeGiven ? width : 1100, sizeGiven ? height : 700, hznLook);
+    host.Show();
+    Pump();
+}
+else if (wbondWire)
+{
+    const long mil = 25_400;
+    var wbDesign = new CircuitRF.WBond.WBondDesign();
+    var wbWire = CircuitRF.WBond.LoopShape.CreateSeedWire(new CircuitRF.WBond.Point3(0, 0, 0), new CircuitRF.WBond.Point3(60 * mil, 0, 4 * mil),
+                                                          diameterNm: mil, material: "Gold", loopHeightNm: 10 * mil);
+    wbWire.StartPad = new CircuitRF.WBond.PadBond("U1/BP1", 0, 0);
+    wbDesign.Arrays.Add(new CircuitRF.WBond.WireArray { Name = "RF", Wires = [wbWire] });
+    var wbVm = new CircuitRF.Ui.WBond.WBondViewModel(wbDesign) { Selection = new CircuitRF.WBond.WireSelection { Wires = [0] } };
+    var wbPanel = new CircuitRF.Ui.WBond.WBondWirePropertiesViewModel();
+    wbPanel.SetContext(wbVm);
+    host = new Window
+    {
+        Width = sizeGiven ? width : 320, Height = sizeGiven ? height : 560,
+        Content = new CircuitRF.Ui.Views.Properties.WBondWirePropertiesView { DataContext = wbPanel },
+    };
     host.Show();
     Pump();
 }

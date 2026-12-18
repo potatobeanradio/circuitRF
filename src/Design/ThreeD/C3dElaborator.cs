@@ -1604,6 +1604,11 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             var held = new Dictionary<C3dWire, string>();
             bool Top(string name, HashSet<string> set) => prefix.Length == 0 && set.Contains(name);
             var drawnWires = doc.Objects.OfType<C3dWire>().Where(src => !Top(src.Name, _broken)).ToList();
+            // An end bonded to a BONDPAD goes where the pad now is (the die moved, or the pad in its layout), before a held
+            // shape is applied to the wire.
+            if (drawnWires.Any(w => w.FollowPads && (w.Start.Pad ?? w.End.Pad) is not null))
+                foreach (var w in C3dBondPads.Follow(drawnWires, C3dBondPads.Of(doc, path, workspaceCws, owner.Technologies), doc.DisplayUnit, doc.DbuPerMicron))
+                    _notes.Add($"Wire '{prefix + w.Name}' re-routed to stay on {string.Join(" and ", new[] { w.Start.Pad, w.End.Pad }.OfType<string>().Distinct())}.");
             foreach (var src in drawnWires)
                 if (!Top(src.Name, _unheld) && C3dWires.Hold(src, prefix + src.Name, doc.DbuPerMicron, workspace) is { } why) held[src] = why;
             var elements = drawnWires.SelectMany(src => C3dWires.Elements(src).Select(e => (Source: src, e.Wire))).ToList();

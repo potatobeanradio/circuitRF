@@ -33,7 +33,7 @@ public static class MicrostripSubstrateInjection
 {
     private static readonly HashSet<SymbolKind> MicrostripKinds =
         [SymbolKind.Mlin, SymbolKind.MCLine, SymbolKind.MCLineN, SymbolKind.MBend, SymbolKind.MCurve, SymbolKind.MMiter, SymbolKind.MGap, SymbolKind.MTee, SymbolKind.MCross,
-         SymbolKind.Mtaper, SymbolKind.Mklopf, SymbolKind.GsgPad, SymbolKind.Mwpd, SymbolKind.Mblc, SymbolKind.Mrrc,
+         SymbolKind.Mtaper, SymbolKind.Mklopf, SymbolKind.GsgPad, SymbolKind.BondPad, SymbolKind.Mwpd, SymbolKind.Mblc, SymbolKind.Mrrc,
          SymbolKind.Mclc, SymbolKind.Midc, SymbolKind.Mcbl, SymbolKind.MRadial,
          SymbolKind.Mgpd, SymbolKind.Mbpd, SymbolKind.Mtpd,
          SymbolKind.Mcrc, SymbolKind.Mlad, SymbolKind.Msps, SymbolKind.Mdly, SymbolKind.Mcla, SymbolKind.Mrpad];
@@ -441,6 +441,8 @@ public static class MicrostripSubstrateInjection
         // MCRC's geometry is one design, every number of it chosen with the others; widths and lengths carried to another
         // substrate are synthesis's to redo, not this rule's.
         if (kind == SymbolKind.Mcrc) return;
+        // A bond pad is sized for the wire, in µm, and no substrate changes that.
+        if (kind == SymbolKind.BondPad) return;
         if (kind == SymbolKind.GsgPad) ApplyProbePadDefaults(parameters, technology);
         string targetUnit = SchematicLengthUnit(technology.DefaultDisplayUnit);
         double step = RoundStepFor(targetUnit);

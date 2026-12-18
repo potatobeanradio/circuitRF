@@ -3935,6 +3935,10 @@ public static class NetExtractor
             if (warning is not null)
                 warningsOut?.Add($"{comp.InstanceName}: {warning}");
 
+            // A bond pad's opening and stacking are artwork: the model reads W and L only.
+            if (comp.Symbol == SymbolKind.BondPad)
+                overrides2.RemoveAll(o => CircuitRF.Design.Layout.PCells.BondPadPCell.ArtworkParams.Contains(o.Name));
+
             // A planned passive's Footprint sets its site span (Gap), here with the substrate, so the run, LVS and a
             // netlist written from this read the span the land pattern gives.
             MicrostripSubstrateInjection.ApplySiteFootprint(overrides2, comp.Symbol, model.SchematicDirectory, microstripTech,
