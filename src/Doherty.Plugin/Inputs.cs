@@ -62,13 +62,13 @@ internal sealed class Inputs
     public List<BasebandCap> BbCaps = [];
     // phase 4, input (DOH-11)
     public string JMatch = "at break point", Splitter = "Wilkinson + line";
-    public double JBetween = 0.7, JHold, JMaxDrive = 10, BiasScale = 1, VtSigma = 0.1;
+    public double JBetween = 0.7, JHold, JMaxDrive = 10, BiasScale = 1, VtSigma = 0.1, EtBias;
     public bool TwoDrives;
     public List<(string Array, int Count, double Mil, double Mm)> Wires = [];
     /// <summary>The phase-4 parameters: they change nothing in phases 1 to 3, so they stay out of <see cref="HeavyKey"/>.</summary>
     public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds",
-        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma"];
+        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias"];
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
     public double PeakPower => AveragePower * TwoWay.Lambda(OboDb);
@@ -199,7 +199,7 @@ internal sealed class Inputs
         o.DecC = Q(p, "decC", 10e-9); o.DecSelf = Q(p, "decSelf", 0); o.DecOwnR = Q(p, "decOwnR", 0); o.DecR = Q(p, "decR", 0.5); o.DecL = Q(p, "decL", 0.3e-9);
         o.RfLimit = R(p, "rfLimit", 30);
         o.JMatch = S(p, "jMatch", o.JMatch); o.JBetween = R(p, "jBetween", 0.7); o.JHold = R(p, "jHold", 0); o.JMaxDrive = R(p, "jMaxDrive", 10);
-        o.Splitter = S(p, "splitter", o.Splitter); o.TwoDrives = B(p, "twoDrives", false); o.BiasScale = R(p, "biasScale", 1); o.VtSigma = R(p, "vtSigma", 0.1);
+        o.Splitter = S(p, "splitter", o.Splitter); o.TwoDrives = B(p, "twoDrives", false); o.BiasScale = R(p, "biasScale", 1); o.VtSigma = R(p, "vtSigma", 0.1); o.EtBias = R(p, "etBias", 0);
         o.BiasLines = (int)R(p, "biasLines", 2); o.BiasZ = Q(p, "biasZ", 30); o.BiasMain = R(p, "biasMain", 90); o.BiasPeak = R(p, "biasPeak", 90);
         o.BiasFree = B(p, "biasFree", false); o.BiasC = Q(p, "biasC", 12e-12); o.BiasCL = Q(p, "biasCL", 0); o.FeedW = Q(p, "feedW", 0.5e-3);
         if (p["bbCaps"] is JsonArray caps)

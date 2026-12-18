@@ -11,7 +11,7 @@ namespace CircuitRF.Doherty.Plugin;
 internal sealed record Phase4In(
     DohertyProblem Matched, InputResult AsMatched, InputResult? Designed, double MatchDrive, double BreakDrive, double[] Fs,
     SplitterFit? Split, double[]? Wanted, IReadOnlyList<InputCheck> Checks, double ThetaPm, IReadOnlyList<BiasRow> Bias,
-    (double Low, double High) Spread, string Key, double TurnOnDrive);
+    (double Low, double High) Spread, string Key, double TurnOnDrive, InputResult Now, string Loading);
 
 internal static class InputStep
 {
@@ -58,6 +58,7 @@ internal static class InputStep
             }
         }
         var now = designed ?? asMatched;
+        if (inp.EtBias != 0) now = InputDesign.Judge(InputTheory.WithEnvelopeBias(now.Problem, inp.EtBias), new InputVars(), goal, fs, Drives) with { Vars = now.Vars };
         int fc = 1;
         var g = now.Grid;
         double on = Enumerable.Range(0, g.Nx).Select(xi => g.Drives[xi]).FirstOrDefault(x => g.Current[g.Index(fc, Array.IndexOf(g.Drives, x)) * 2 + 1].Magnitude
@@ -66,7 +67,19 @@ internal static class InputStep
         var probe = InputTheory.WithBias(now.Problem, 1, inp.BiasScale);
         var bias = InputTheory.Bias(now.Problem, [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3], inp.Distribution);
         var spread = (Avg(InputTheory.ThresholdShift(probe, inp.VtSigma), inp), Avg(InputTheory.ThresholdShift(probe, -inp.VtSigma), inp));
-        return new Phase4In(matched, asMatched, designed, at, brk, fs, fit, wanted, checks, InputDesign.ThetaPm(g, fc, on), bias, spread, key, on);
+        string loading = "";
+        if (fit is not null)
+        {
+            // at the band edge, where the splitter is furthest from ideal
+            var (_, gm, _, _) = InputDesign.Trajectory(g, 0, 0, brk);
+            var (_, gp, _, _) = InputDesign.Trajectory(g, 0, 1, brk);
+            if (gm.Length > 0 && gp.Length > 0)
+            {
+                var (rat, lag, loop) = Splitter.Loaded(fit.Design, g.Frequencies[0], gm[^1], gp[^1]);
+                loading = $"Gates load the splitter at {F(g.Frequencies[0] / 1e6, "0")} MHz, peak: ratio {F(rat, "+0.00;-0.00")} dB, lag {F(lag, "+0;-0")}°; loop {(loop < -80 ? "< −80" : F(loop, "0"))} dB";
+            }
+        }
+        return new Phase4In(matched, asMatched, designed, at, brk, fs, fit, wanted, checks, InputDesign.ThetaPm(g, fc, on), bias, spread, key, on, now, loading);
     }
 
     private static double Avg(DohertyProblem p, Inputs inp)
@@ -105,6 +118,8 @@ internal static class InputStep
         info.Add(q.Designed is null ? "Not designed yet." : q.Split is null ? "Designed." : $"Designed, through the {inp.Splitter}.");
         if (q.Split is { } sp)
             info.Add($"Line {F(Math.Abs(sp.Design.LineDeg), "0")}° in the {(sp.Design.LineDeg >= 0 ? "peaking" : "main")} input ({F(Math.Abs(sp.DelaySeconds) * 1e12, "0")} ps); worst error {F(sp.WorstErrorDeg, "0")}°");
+        if (q.Loading.Length > 0) info.Add(q.Loading);
+        if (inp.EtBias != 0) info.Add($"Envelope bias {F(inp.EtBias, "+0.0;-0.0")} V at peak: its bandwidth is the signal's ({inp.Signal}).");
         info.Add($"θPM {F(q.ThetaPm, "0")}°: {(q.ThetaPm >= 0 ? "helps" : "hurts")} this branch.");
         if (q.Checks.FirstOrDefault(c => c.Device == "peaking" && c.Drive < 0.99) is { } pc)
             info.Add($"Peaking on at drive {F(q.TurnOnDrive, "0.00")} (break {F(q.BreakDrive, "0.00")}); drain to gate {F(pc.FeedthroughPct, "0.0")} %"
@@ -120,6 +135,7 @@ internal static class InputStep
              F(20 * Math.Log10(x.Vars.Drive), "0.0"), F(20 * Math.Log10(x.Vars.Drive * x.Vars.Split), "0.0")];
         var rows = new List<string[]> { Row("as matched", q.AsMatched) };
         if (q.Designed is { } ds) rows.Add(Row(q.Split is null ? "designed" : "with splitter", ds));
+        if (inp.EtBias != 0) rows.Add(Row("envelope bias", q.Now));
         r["inTable"] = Designer.Table(["Input", "Peak W", $"η@{F(inp.OboDb, "0.#")} dB %", "AM-AM dB", "AM-PM °", "Gain dB", "Main drive +dB", "Peaking +dB"],
             ["", "", "", "", "", "", "", ""], [.. rows]);
 
@@ -174,7 +190,7 @@ internal static class InputStep
     public static void Views(Inputs inp, Phase4 p4, Phase4In q, JsonObject views, List<double> payload)
     {
         // the reflection each source sees from the break point to peak, at the centre; the drive it was matched at marked
-        var now = q.Designed ?? q.AsMatched;
+        var now = q.Now;
         var data = new PlotData(payload);
         var traces = new JsonArray();
         var markers = new JsonArray();
