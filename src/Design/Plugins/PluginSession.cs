@@ -166,8 +166,8 @@ public sealed record PluginStartOptions
     /// <summary>A <c>window</c> plugin's <c>placed</c> (brief-plg-4 §3): places the cells, as §6.3 places a commit's.
     /// Null refuses it.</summary>
     public Func<PluginPlaced, Task<PluginWindowAnswer>>? WindowPlaced { get; init; }
-    /// <summary>A <c>window</c> plugin's <c>open</c>: opens a staged or workspace document, already checked to be one;
-    /// returns null, or why it could not. Null refuses it.</summary>
+    /// <summary>A plugin's <c>open</c> (a window's, or a panel's during a request): opens a staged or workspace document,
+    /// already checked to be one; returns null, or why it could not. Null refuses it.</summary>
     public Func<string, Task<string?>>? WindowOpen { get; init; }
 }
 
@@ -699,7 +699,8 @@ public sealed class PluginSession : IPluginPanelSession
                 Track(() => AnswerHostAsync(msg, id));
                 return true;
 
-            case "open" when _manifest.Kind == PluginKind.Window:
+            // A panel may open a staged document too (DOH-13: a Chain Budget block); with no WindowOpen it is refused.
+            case "open":
                 Track(() => AnswerOpenAsync(msg));
                 return true;
 

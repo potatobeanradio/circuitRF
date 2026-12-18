@@ -19,6 +19,8 @@ internal static class Designer
 {
     /// <summary>Sends a host call for request <c>id</c> and returns circuitRF's hostReply (Program.cs).</summary>
     public static Func<JsonNode?, JsonObject, JsonObject>? Host;
+    /// <summary>Opens a staged document in circuitRF (the <c>open</c> message): null, or why it was not opened.</summary>
+    public static Func<string, string?>? Open;
     /// <summary>The staging folder circuitRF gave in hello: benches and the model copy are written there.</summary>
     public static string? Staging;
     private static string? _key;
@@ -117,6 +119,7 @@ internal static class Designer
         DriverStep.Readouts(inp, p13, ro);
         DriverStep.Views(inp, p13, views, payload);
         if (DriverStep.Changed(msg, inp) is { } changed) messages.Add(Msg("info", changed));
+        if (action == "exportChain") DriverStep.Export(inp, p13, messages);
         CircuitStep.Views(state, views, payload);
         reply["views"] = views;
         reply["steps"] = Steps(inp, h, p4);

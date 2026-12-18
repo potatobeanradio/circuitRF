@@ -13,19 +13,23 @@ var stdout = Console.OpenStandardOutput();
 var held = new Queue<JsonObject>();
 // A host call (plugins.md §7) is sent before the reply to its request; anything else that arrives while it waits is held
 // and answered afterwards, in order.
-Designer.Host = (id, call) =>
+JsonObject Await(JsonObject call, string type, JsonNode? id)
 {
-    call["type"] = "host";
+    call["type"] = type;
     call["id"] = id?.DeepClone();
     Send(stdout, call, []);
     var other = new List<JsonObject>();
     while (Read(stdin) is { } m)
     {
-        if ((string?)m["type"] == "hostReply" && JsonNode.DeepEquals(m["id"], id)) { foreach (var o in other) held.Enqueue(o); return m; }
+        if ((string?)m["type"] == type + "Reply" && JsonNode.DeepEquals(m["id"], id)) { foreach (var o in other) held.Enqueue(o); return m; }
         other.Add(m);
     }
-    throw new InvalidOperationException("circuitRF closed the session during a host call.");
-};
+    throw new InvalidOperationException($"circuitRF closed the session during a {type} call.");
+}
+Designer.Host = (id, call) => Await(call, "host", id);
+// open (plugins.md §8, a panel's too since DOH-13): a staged document opened in circuitRF; null, or why it was not
+int opens = 0;
+Designer.Open = path => (string?)Await(new JsonObject { ["path"] = path }, "open", $"open-{++opens}")["error"];
 while (true)
 {
     var msg = held.Count > 0 ? held.Dequeue() : Read(stdin);

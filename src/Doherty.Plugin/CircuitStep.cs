@@ -199,6 +199,7 @@ internal static class CircuitStep
     {
         ["Drive-up"] = ("driveup", "SWF"), ["Device check"] = ("device", "SWF"), ["Map"] = ("map", "SWP"),
         ["Stability"] = ("stab", null), ["Modulated"] = ("env", null), ["Packaged"] = ("pkg_driveup", "SWF"),
+        ["Lineup"] = ("lineup", "SWF"),
     };
 
     /// <summary>The Run button (R-doh12-3): the chosen bench of the design as Place would write it now, staged and run
@@ -232,7 +233,12 @@ internal static class CircuitStep
         JsonObject? extra = null;
         if (cells.FirstOrDefault(c => c.Name == $"{Name(inp)}_{kind}") is not { } bench)
         {
-            messages.Add(Designer.Msg("warning", kind == "env" ? "Modulated needs the splitter: Design input first." : $"No {inp.Bench} bench."));
+            messages.Add(Designer.Msg("warning", kind switch
+            {
+                "env" => "Modulated needs the splitter: Design input first.",
+                "lineup" => "Lineup needs a driver (Stages: with driver) and the splitter.",
+                _ => $"No {inp.Bench} bench.",
+            }));
             return null;
         }
         string file = Path.Combine(Designer.Staging, bench.Name + ".cnl");
@@ -267,6 +273,7 @@ internal static class CircuitStep
                 "env" => ["", "Pout W", "η %"],
                 "device" => ["GHz", "Main R Ω", "Main X Ω", "Peak R Ω", "Peak X Ω"],
                 "map" => ["HB / ev: split, Δφ °", "best ΔVg V", "avg η %", "AM-AM dB", "AM-PM °"],
+                "lineup" => ["HB / ev: GHz", "Pout W", "η %", "Zt Ω", "Zt VSWR", "worst ΔP %"],
                 _ => ["HB / ev: GHz", "Peak W", "η peak %", "η back-off %", "worst ΔP %"],
             };
             if (kind == "env") rows.Add(new JsonArray("Average", F(pw[0], "0.#"), F(100 * eff[0], "0.#")));
@@ -279,6 +286,7 @@ internal static class CircuitStep
                     rows.Add(new JsonArray([F(fs[r] / 1e9, "0.###"), .. gen.Select(g => (JsonNode)F(g[r * inner + inner - 1], "0.0"))]));
             }
             else if (kind == "map") extra = Map(inp, spec, npy, rows);
+            else if (kind == "lineup") Lineup(inp, p4, q, spec, npy, rows, messages);
             else extra = DriveUp(inp, spec, q, npy, rows);
         }
         messages.Add(Designer.Msg("info", $"{inp.Bench} run by circuitRF ({bench.Name})."));
@@ -293,6 +301,61 @@ internal static class CircuitStep
     }
 
     private static string Pair(double hb, double ev, string fmt) => $"{F(hb, fmt)} / {F(ev, fmt)}";
+
+    private static string Zs(System.Numerics.Complex z) => $"{F(z.Real, "0.00")}{(z.Imaginary < 0 ? "−" : "+")}j{F(Math.Abs(z.Imaginary), "0.00")}";
+
+    /// <summary>The lineup bench (DOH-13): HB over the band and the driver's drive beside the evaluator's lineup with the
+    /// same driver and interstage, its loss 0 dB since the placed interstage is lossless. The bench sweeps the driver's
+    /// drive past the Doherty's full drive; each row compares at the bench's highest driver drive the evaluator reaches
+    /// (the Doherty at full drive or below): the output, the lineup's efficiency, Zt (the driver's load at the contours'
+    /// plane), and over every compared drive the worst VSWR between the two Zt and the worst output difference.</summary>
+    private static void Lineup(Inputs inp, Phase4 p4, Phase4In q, PlaceSpec spec, Npy npy, JsonArray rows, JsonArray messages)
+    {
+        if (DriverStep.Compute(inp, p4, q, null, []) is not { Contours: not null } d) return;
+        double[] fs = [.. spec.Frequencies];
+        var fin = Evaluator.Solve(d.Lineup.Final.Problem, fs, Evaluator.Linspace(0.02, 1, 50));
+        var lu = DriverStage.Solve(fin, d.Split, d.Spec, d.Net, 0);
+        var (pw, shape) = npy.Reals("Pout_W");
+        var pdc = npy.Reals("Pdc_W").Values;
+        var (zr, zi) = (npy.Reals("Zt_re").Values, npy.Reals("Zt_im").Values);
+        int inner = shape.Length > 0 ? shape[^1] : 1, outer = Math.Min(fs.Length, pw.Length / Math.Max(1, inner));
+        double top = Math.Clamp(spec.Driver?.TopDrive ?? 1, 0.05, 1);
+        var vn = Evaluator.Linspace(top / 20, top, inner);
+        for (int fi = 0; fi < outer; fi++)
+        {
+            var pts = Enumerable.Range(0, fin.Nx).Select(xi => lu.At(fi, xi)).Where(pt => !pt.DriverLimits).ToArray();
+            double worstV = 1, worstP = 0;
+            int last = -1;
+            (double P, double Pdc, System.Numerics.Complex Z) ev = default;
+            for (int k = 0; k < inner; k++)
+            {
+                int j = Array.FindIndex(pts, pt => pt.DriverDrive >= vn[k]);
+                if (j <= 0) continue;
+                var (a, b) = (pts[j - 1], pts[j]);
+                double t = (vn[k] - a.DriverDrive) / Math.Max(1e-12, b.DriverDrive - a.DriverDrive);
+                var z = a.DriverLoad + t * (b.DriverLoad - a.DriverLoad);
+                // the output in amplitude: linear in power it misreads the square law at small drive
+                double ra = Math.Sqrt(a.PoutW), po = Math.Pow(ra + t * (Math.Sqrt(b.PoutW) - ra), 2), pd = a.PdcW + t * (b.PdcW - a.PdcW);
+                int i = fi * inner + k;
+                var zh = new System.Numerics.Complex(zr[i], zi[i]);
+                worstV = Math.Max(worstV, RfVswr(zh, z));
+                worstP = Math.Max(worstP, Math.Abs(pw[i] / po - 1));
+                last = k; ev = (po, pd, z);
+            }
+            if (last < 0) { rows.Add(new JsonArray(F(fs[fi] / 1e9, "0.###"), "—", "—", "—", "—", "—")); continue; }
+            int h = fi * inner + last;
+            rows.Add(new JsonArray(F(fs[fi] / 1e9, "0.###"), Pair(pw[h], ev.P, "0"), Pair(100 * pw[h] / pdc[h], 100 * ev.P / ev.Pdc, "0.0"),
+                $"{Zs(new(zr[h], zi[h]))} / {Zs(ev.Z)}", F(worstV, "0.0000"), F(100 * worstP, "0.00")));
+        }
+        messages.Add(Designer.Msg("info", "Lineup: evaluator with 0 dB interstage loss (placed lossless)."));
+    }
+
+    /// <summary>The VSWR between two impedances: s = (z₂ − z₁)/(z₂ + z₁*).</summary>
+    private static double RfVswr(System.Numerics.Complex z1, System.Numerics.Complex z2)
+    {
+        double m = ((z2 - z1) / (z2 + System.Numerics.Complex.Conjugate(z1))).Magnitude;
+        return (1 + m) / (1 - m);
+    }
 
     /// <summary>The problem the evaluator solves for the placed design: through the splitter (its loading included) when
     /// one is placed.</summary>

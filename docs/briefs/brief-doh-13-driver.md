@@ -1,6 +1,7 @@
 # DOH-13 — the driver stage, and a Doherty driver by reference
 
-**Status: written 2026-12-17; carried-over packaged-gate item done 2026-12-18; R1 and R2 done 2026-12-18 (gate met), R3 not started.** Series overview: `brief-doh-0-overview.md`. Needs DOH-12. §15 question 11 (final-stage
+**Status: written 2026-12-17; carried-over packaged-gate item done 2026-12-18; R1 and R2 done 2026-12-18 (gate met); R3, the
+lineup on the Run button and the quantity-string fix done 2026-12-18.** Series overview: `brief-doh-0-overview.md`. Needs DOH-12. §15 question 11 (final-stage
 gain at P3dB) sets the driver's default size.
 
 Read: `docs/design/doherty-designer.md` §8.5, §8.6; `docs/design/chain-budget.md` (the RF Chain Budget takes the design as one block).
@@ -133,6 +134,49 @@ UiSnapshot of the Driver step with the "Driver loads" tab looked at (contours, t
 
 **Not done:** R3 (Chain Budget export); a Run button entry for the lineup bench (the gate ran the bench by hand); the
 lineup's HB read back into the plugin.
+
+## Findings (third agent: R3, the lineup bench on Run, quantity strings)
+
+**A quantity sent as a string is read or refused** (`Inputs.Q`): a number with an optional SI prefix and one of circuitRF's
+units ("0 dB", "2.4 GHz", "50 Ohm") is read; anything else is an error naming the key. Before, "0 dB" was silently the
+default. One permanent test, `QuantityInputTests` (the three cases). circuitRF itself always sends `{value}`, so this
+only reaches a hand-driven harness or a `plugin host` caller.
+
+**Lineup on the Run button.** 5 Circuit's bench list gains "Lineup": `{name}_lineup` in HB over the band and the driver's
+drive, beside the evaluator's lineup with the same driver and interstage (loss 0 dB: the placed interstage is lossless).
+Each row is one frequency at the highest driver drive the evaluator reaches without the driver limiting: output, lineup
+η, Zt (HB / evaluator), and over every compared drive the worst Zt VSWR and output difference. **The bench used to sweep
+the driver to drive 1** (its rated gate swing), about 2.7 times the Doherty's full drive on the default design; HB did not
+converge up there and the whole run failed. It now sweeps to `PlacedDriver.TopDrive`, the most the driver gives at the
+Doherty's full drive plus 10 %, over the frequencies where the driver does not limit (where it limits it sits at drive 1
+whatever the Doherty needs, and counting those left the sweep at 1), in 20 steps: 0.45 on the default design.
+
+Run once on the default design (B3 + B1, with driver, designed input; 5 frequencies × 20 driver drives to 0.45, Debug
+build, about 5 min):
+
+| f | Pout HB / ev | lineup η HB / ev | Zt HB / ev | worst Zt VSWR | worst ΔP |
+|---|---|---|---|---|---|
+| 1805 MHz | 261 / 261 W | 48.9 / 48.9 % | 23.34 − j35.70 / 23.34 − j35.70 Ω | 1.0012 | 1.05 % |
+| 1896 MHz | 603 / 604 W | 59.3 / 59.3 % | 13.22 − j11.19 / 13.22 − j11.18 Ω | 1.0010 | 7.39 % |
+| 1988 MHz | 677 / 679 W | 57.1 / 57.1 % | 8.54 + j2.81 / 8.55 + j2.82 Ω | 1.0014 | 4.54 % |
+| 2079 MHz | 593 / 591 W | 60.2 / 60.1 % | 6.68 + j12.97 / 6.68 + j12.97 Ω | 1.0012 | 6.01 % |
+| 2170 MHz | 122 / 122 W | 45.4 / 45.3 % | 5.16 + j19.91 / 5.16 + j19.91 Ω | 1.0017 | 5.95 % |
+
+The moving load matches everywhere (VSWR ≤ 1.0017). The worst output difference over the sweep, 1 to 7 %, is the
+evaluator's lineup read between its own drive points (it is solved on the Doherty's drive and inverted to the driver's;
+reading the output in amplitude rather than power took the worst from 11.7 to 7.4 %); at the top drive the outputs agree
+to 0.3 %, and the earlier gate's three spot drives to 0.3 %. Not chased further.
+
+**R3, the RF Chain Budget block.** "To Chain Budget" on the Driver step writes `{name}.cchain` and `{name} AM-AM.csv`
+into the staging folder and opens the chain: one Amplifier, `Model=Table` from the lineup's AM-AM at the centre (the
+driver's available input against the output, dBm, the points the driver reaches), the small-signal gain, `Pdc` the
+lineup's DC power at the average output power, NF blank (noiseless), the chain's input power the lineup's at the average
+output. Assumed: the centre frequency only (an AM-AM table has no frequency axis), and one DC power. **A panel plugin may
+now send `open`** (plugins.md §6.2): the GUI opens the staged chain in the RF Chain Budget window; headless
+(`plugin run`) the reply is an error and the file stays staged. On the default design (B3 + B1, with driver, designed
+input) `circuitrf chain` reads the exported file: gain 43.69 dB, IP1dB 7.39 dBm, OP1dB 50.07 dBm, DC 214.2 W, input
+7.11 dBm. The chain's Pout column is input plus small-signal gain (50.80 dBm), as for every stage; the table's own
+output at that input is the 100 W average. Save the chain with its table beside it: the File reference is relative.
 
 ## For the next agent
 

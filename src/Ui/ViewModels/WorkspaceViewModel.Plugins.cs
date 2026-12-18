@@ -272,6 +272,8 @@ public partial class WorkspaceViewModel
                 Trust = PluginHost.Trust(), Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
                 Deadlines = new PluginDeadlines(Update: Timeout.InfiniteTimeSpan, Action: Timeout.InfiniteTimeSpan),
                 Verbs = CircuitRF.Cli.PluginVerbs.Instance,
+                WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>
+                    OpenDocumentByPath(path) ? null : $"circuitRF could not open {Path.GetFileName(path)}.").GetTask(),
             });
             return started.Ok ? PluginOutcome<IPluginPanelSession>.Of(started.Value!) : PluginOutcome<IPluginPanelSession>.Fail(started.Failure!);
         }, new PluginPanelOptions

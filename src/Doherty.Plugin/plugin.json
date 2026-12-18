@@ -252,7 +252,7 @@
     { "name": "placeName","label": "Cell name",  "kind": "string", "default": "Doherty", "chars": 14 },
     { "name": "keepInStep","label": "Keep in step", "kind": "bool", "default": false },
     { "name": "placeInfo","label": "Placed",     "kind": "readout" },
-    { "name": "bench",    "label": "Bench",      "kind": "choice", "options": ["Drive-up", "Device check", "Map", "Stability", "Modulated", "Packaged"], "default": "Drive-up" },
+    { "name": "bench",    "label": "Bench",      "kind": "choice", "options": ["Drive-up", "Device check", "Map", "Stability", "Modulated", "Packaged", "Lineup"], "default": "Drive-up" },
     { "name": "runInfo",  "label": "Run",        "kind": "readout" },
     { "name": "conflicts","label": "Changed by hand", "kind": "readout" },
 
@@ -320,6 +320,7 @@
             { "param": "drvLoad" },
             { "readout": "drvInfo", "as": "text" },
             { "readout": "lineup", "as": "table" },
+            { "button": "To Chain Budget", "action": "exportChain" },
             { "readout": "drvChecks", "as": "table" }
           ]},
           { "id": "devices", "title": "3 Devices", "column": [

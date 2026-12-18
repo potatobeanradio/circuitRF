@@ -239,3 +239,15 @@ friendly report says so rather than giving 0 %.
   as `{value}` objects; a hand-driven harness must send a number.
 - The placed lineup's driver plane (an IProbe after the absorbing inductance) matched the evaluator's moving load to VSWR
   1.0009 at three drives; the placed interstage is lossless, so the evaluator's 0.5 dB loss must be zero to compare.
+
+## DOH-13 — the lineup on Run, the Chain Budget block, quantity strings
+
+- **The lineup bench must not sweep the driver to its rated gate swing.** That is about 2.7× the Doherty's full drive on
+  the default design; HB did not converge there and the simulate call failed the whole run. `PlacedDriver.TopDrive` (the
+  most the driver gives at the Doherty's full drive, plus 10 %, over the frequencies where it does not limit) is the
+  sweep's top; a limiting band edge reads drive 1 and must not set it.
+- **A quantity string is now read or refused** by the plugin's `Inputs.Q` (number, optional SI prefix, one of circuitRF's
+  units); the earlier note above, that "0 dB" reads as absent, no longer holds.
+- **The Chain Budget block** (`ChainBlock.From`): the lineup's AM-AM at the centre as `Model=Table`, Pdc at the average
+  output. The chain's Pout column is the input plus the small-signal gain, as for any stage, not the table at that input.
+

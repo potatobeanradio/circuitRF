@@ -395,3 +395,35 @@ public static class DriverStage
         return split.Z0 * (1 + gin) / (1 - gin);
     }
 }
+
+/// <summary>The lineup as one amplifier block for the RF Chain Budget (R-doh13-3): at one frequency its AM-AM, input power
+/// (the driver's available input) against output power, both dBm, Pin strictly increasing and only where the driver
+/// reaches; the small-signal gain; and the input and DC power at the average output power, since a block's DC power is
+/// one number.</summary>
+public sealed record ChainBlock(double Frequency, double[] PinDbm, double[] PoutDbm, double GainDb, double PdcAverageW, double PinAverageDbm)
+{
+    private static double Dbm(double w) => 10 * Math.Log10(w) + 30;
+
+    public static ChainBlock From(Lineup lu, int fi, double averageW)
+    {
+        var pin = new List<double>();
+        var pout = new List<double>();
+        double pdcAvg = double.NaN, pinAvg = double.NaN;
+        LineupPoint? prev = null;
+        for (int xi = 0; xi < lu.Final.Nx; xi++)
+        {
+            var pt = lu.At(fi, xi);
+            if (pt.DriverLimits || pt.PinW <= 0 || pt.PoutW <= 0) continue;
+            if (double.IsNaN(pdcAvg) && prev is { } a && pt.PoutW >= averageW)
+            {
+                double t = (averageW - a.PoutW) / Math.Max(1e-30, pt.PoutW - a.PoutW);
+                pdcAvg = a.PdcW + t * (pt.PdcW - a.PdcW);
+                pinAvg = Dbm(a.PinW + t * (pt.PinW - a.PinW));
+            }
+            if (pin.Count == 0 || Dbm(pt.PinW) > pin[^1]) { pin.Add(Dbm(pt.PinW)); pout.Add(Dbm(pt.PoutW)); }
+            prev = pt;
+        }
+        if (pin.Count < 2) throw new InvalidOperationException("The lineup has fewer than two points the driver reaches.");
+        return new ChainBlock(lu.Final.Frequencies[fi], [.. pin], [.. pout], pout[0] - pin[0], pdcAvg, pinAvg);
+    }
+}

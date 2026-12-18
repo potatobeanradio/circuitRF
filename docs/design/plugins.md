@@ -499,6 +499,7 @@ may answer it as it answers `update`.
 |---|---|
 | `progress {id, fraction, text}` | Shown on the panel's busy bar |
 | `host {id, call, …}` | A host service (§7); circuitRF answers `hostReply {id, …}` or `hostReply {id, error}` |
+| `open {id, path}` (DOH-13) | A staged or workspace document opened in circuitRF, as a window plugin's (§8); `id` is the plugin's own; answered `openReply {id}` or `openReply {id, error}`, an error where nothing can be opened (`plugin run`) |
 
 | `window` plugin → circuitRF, whenever it chooses (§8; `id` is the plugin's own) | circuitRF answers |
 |---|---|

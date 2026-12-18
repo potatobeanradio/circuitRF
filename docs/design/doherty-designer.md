@@ -1188,6 +1188,8 @@ reads the final stage by the power it takes in, so its AM-AM is not the sum of t
 
 **What is left out on purpose:** the linear pre-driver in front, and anything before it. Those go in the RF Chain Budget, which
 takes this design as one block. A driver that is itself a Doherty is not drawn inside this document. It is another document (§8.6).
+As built (DOH-13), the block is one Amplifier with the lineup's AM-AM at the centre as its table and its DC power at the
+average output (assumed: one frequency, one DC power).
 
 ### 8.6 A Doherty driver, by reference
 

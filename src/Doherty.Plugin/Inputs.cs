@@ -236,12 +236,41 @@ internal sealed class Inputs
 
     private static string Text(JsonObject r, string key) => r[key] is JsonObject q && q["text"] is JsonValue t ? (string)t! : (r[key]?.ToJsonString() ?? "");
 
+    /// <summary>A quantity: circuitRF's <c>{value}</c>, a number, or a string written as a number with an optional SI
+    /// prefix and unit (<c>"0 dB"</c>, <c>"2.4 GHz"</c>). Any other string is refused naming the key: read as absent, a
+    /// hand-driven "0 dB" was silently replaced by the default.</summary>
     public static double Q(JsonObject p, string key, double fallback) => p[key] switch
     {
         JsonObject q when q["value"] is JsonValue v && v.TryGetValue<double>(out double d) => d,
         JsonValue v when v.TryGetValue<double>(out double d) => d,
+        JsonValue v when v.TryGetValue<string>(out var t) => string.IsNullOrWhiteSpace(t) ? fallback
+            : TryQuantity(t, out double d) ? d
+            : throw new ArgumentException($"{key}: \"{t}\" is not a quantity. Send a number in base SI or e.g. \"2.4 GHz\"."),
         _ => fallback,
     };
+
+    private static readonly string[] Units = ["Hz", "Ohm", "Ω", "dB", "W", "V", "A", "F", "H", "m", "s", "deg", "°", "K"];
+
+    /// <summary>A number with an optional SI prefix and one of circuitRF's units; a bare prefix or an unknown unit fails.</summary>
+    public static bool TryQuantity(string text, out double value)
+    {
+        value = 0;
+        var t = text.Trim();
+        int i = 0;
+        while (i < t.Length && (char.IsDigit(t[i]) || t[i] is '.' or '+' or '-' or 'e' or 'E')) i++;
+        // back off an 'e' that starts a unit rather than an exponent
+        while (i > 0 && t[i - 1] is 'e' or 'E' or '+' or '-' && !double.TryParse(t[..i], NumberStyles.Float, CultureInfo.InvariantCulture, out _)) i--;
+        if (!double.TryParse(t[..i], NumberStyles.Float, CultureInfo.InvariantCulture, out double n)) return false;
+        var u = t[i..].Trim();
+        if (u.Length == 0 || Units.Contains(u)) { value = n; return true; }
+        double scale = u[0] switch
+        {
+            'f' => 1e-15, 'p' => 1e-12, 'n' => 1e-9, 'u' or 'µ' => 1e-6, 'm' => 1e-3, 'k' => 1e3, 'M' => 1e6, 'G' => 1e9, 'T' => 1e12, _ => 0,
+        };
+        if (scale == 0 || u.Length < 2 || !Units.Contains(u[1..]) || u[1..] is "dB" or "deg" or "°") return false;
+        value = n * scale;
+        return true;
+    }
 
     public static double R(JsonObject p, string key, double fallback) => p[key] is JsonValue v && v.TryGetValue<double>(out double d) ? d : Q(p, key, fallback);
 

@@ -42,7 +42,12 @@ public sealed record OptimizeGoals(double PeakW, double Efficiency);
 
 /// <summary>The driver as placed: its level-1 device (one die), the shunt inductance absorbing its drain capacitance, and
 /// the interstage from there to the splitter's input.</summary>
-public sealed record PlacedDriver(Level1Device Device, Element Absorb, Interstage Net);
+public sealed record PlacedDriver(Level1Device Device, Element Absorb, Interstage Net)
+{
+    /// <summary>The driver drive the lineup bench sweeps to: a little past the Doherty's full drive. The rated gate swing
+    /// (1) overdrives the Doherty several times over, where HB does not converge.</summary>
+    public double TopDrive { get; init; } = 1;
+}
 
 /// <summary>One placed cell: its netlist (a block is one <c>define</c> named as the cell and nothing at the top), its role
 /// (block, amplifier or bench) and the values written into it by name — what Update Schematic compares (X7).</summary>
@@ -504,7 +509,8 @@ public static class Placement
         else if (term.X < 0) b.AppendLine($"C:XL o3 0 C=1/(2*pi*f0*{N(-term.X)})");
         var fs = s.Frequencies;
         b.AppendLine("analysis HB1 type=hb Tone=RFfreq MaxHarm=6 FFTOverSample=8 Tol=1e-7 DriveStepping=IfNecessary");
-        b.AppendLine("analysis SWD type=parametric_sweep Var=vn Start=0.05 Stop=1 Step=0.05 Inner=HB1");
+        double top = Math.Clamp(drv.TopDrive, 0.05, 1);
+        b.AppendLine($"analysis SWD type=parametric_sweep Var=vn Start={N(top / 20)} Stop={N(top)} Step={N(top / 20)} Inner=HB1");
         b.AppendLine($"analysis SWF type=parametric_sweep Var=RFfreq Start={N(fs[0])} Stop={N(fs[^1])} Step={N(fs.Count > 1 ? (fs[^1] - fs[0]) / (fs.Count - 1) : 1)} Inner=SWD");
         b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
         b.AppendLine("measure Pdc_W = Vdd*real(HB1.I(\"IDD\",0))");

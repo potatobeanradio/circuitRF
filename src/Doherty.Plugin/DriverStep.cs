@@ -23,7 +23,15 @@ internal static class DriverStep
     /// placed here), or null.</summary>
     public static PlacedDriver? Placed(Inputs inp, Phase4 p4, Phase4In q) =>
         inp.DriverDoc is null && Compute(inp, p4, q, null, []) is { Contours: not null } d && q.Split is not null
-            ? new PlacedDriver(DriverStage.Device(d.Spec), DriverStage.Absorb(d.Spec), d.Net) : null;
+            ? new PlacedDriver(DriverStage.Device(d.Spec), DriverStage.Absorb(d.Spec), d.Net) { TopDrive = TopDrive(d.Lineup) } : null;
+
+    /// <summary>The lineup bench's top driver drive: the most the driver gives at the Doherty's full drive over the
+    /// frequencies where it does not limit, plus 10 %, rounded up to 0.05; 1 where it limits everywhere.</summary>
+    public static double TopDrive(Lineup lu)
+    {
+        var free = Enumerable.Range(0, lu.Final.Nf).Select(fi => lu.At(fi, lu.Final.Nx - 1)).Where(p => !p.DriverLimits).ToArray();
+        return free.Length == 0 ? 1 : Math.Min(1, Math.Ceiling(20 * 1.1 * free.Max(p => p.DriverDrive)) / 20);
+    }
 
     private static string? _cKey, _lKey;
     private static DriverContours? _contours;
@@ -141,6 +149,41 @@ internal static class DriverStep
     }
 
     private static void Seed(DriverSpec spec, double centre, DriverContours c) { _contours = c; _cKey = CKey(spec, centre); }
+
+    /// <summary>R-doh13-3: the lineup as one Amplifier block of an RF Chain Budget, written into the staging folder and
+    /// opened there: its AM-AM at the centre as a table beside the chain (Model=Table), the small-signal gain, and the DC
+    /// power and input power at the average output power. The amplifier is noiseless (NF blank).</summary>
+    public static void Export(Inputs inp, Phase5Drv? d, JsonArray messages)
+    {
+        if (d is null) { messages.Add(Designer.Msg("warning", "Chain Budget needs Stages: with driver.")); return; }
+        if (Designer.Staging is null) { messages.Add(Designer.Msg("error", "Chain Budget works inside circuitRF.")); return; }
+        var g = d.Lineup.Final;
+        int fc = Enumerable.Range(0, g.Nf).MinBy(i => Math.Abs(g.Frequencies[i] - g.Problem.Centre));
+        ChainBlock b;
+        try { b = ChainBlock.From(d.Lineup, fc, inp.AveragePower); }
+        catch (InvalidOperationException e) { messages.Add(Designer.Msg("warning", e.Message)); return; }
+        string name = CircuitStep.Name(inp), table = $"{name} AM-AM.csv";
+        var csv = new System.Text.StringBuilder("Pin [dBm], Pout [dBm]\n");
+        for (int i = 0; i < b.PinDbm.Length; i++) csv.Append(F(b.PinDbm[i], "R")).Append(", ").Append(F(b.PoutDbm[i], "R")).Append('\n');
+        File.WriteAllText(Path.Combine(Designer.Staging, table), csv.ToString());
+        var stage = new JsonObject
+        {
+            ["Gain"] = F(b.GainDb, "R"), ["NF"] = "", ["Model"] = "Table", ["File"] = table,
+        };
+        if (double.IsFinite(b.PdcAverageW)) stage["Pdc"] = F(b.PdcAverageW, "R");
+        var chain = new JsonObject
+        {
+            ["FormatVersion"] = 2, ["FrequencyHz"] = b.Frequency,
+            ["InputPowerDbm"] = double.IsFinite(b.PinAverageDbm) ? Math.Round(b.PinAverageDbm, 3) : b.PinDbm[0],
+            ["Stages"] = new JsonArray(new JsonObject { ["Name"] = name, ["Part"] = "Amp", ["Parameters"] = stage }),
+        };
+        string file = Path.Combine(Designer.Staging, name + ".cchain");
+        File.WriteAllText(file, chain.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        string? refused = Designer.Open?.Invoke(Path.GetFileName(file));
+        messages.Add(Designer.Msg("info", refused is null && Designer.Open is not null
+            ? $"{name}.cchain opened: save it with its table."
+            : $"{name}.cchain staged ({refused ?? "not opened"})."));
+    }
 
     public static void Readouts(Inputs inp, Phase5Drv? d, JsonObject ro)
     {
