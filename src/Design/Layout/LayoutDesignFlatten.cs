@@ -33,7 +33,8 @@ public static class LayoutDesignFlatten
         IReadOnlyList<string> UnresolvedInstances,
         IReadOnlyDictionary<string, IReadOnlyList<LayerMappingRow>> PendingCrossTechMappings,
         bool ExceedsCeiling,
-        IReadOnlyList<string>? Notes = null);
+        IReadOnlyList<string>? Notes = null,
+        IReadOnlyList<string>? Chips = null);   // the pending entries that are chips in their own technology
 
     /// <summary>
     /// One flattened shape and the breadcrumb <see cref="Flatten"/> throws away —
@@ -129,6 +130,7 @@ public static class LayoutDesignFlatten
         var unresolved = new List<string>();
         var pending = new Dictionary<string, IReadOnlyList<LayerMappingRow>>();
         var notes = new List<string>();
+        var chips = new List<string>();
         int flattenedCount = 0;
 
         if (ExceedsCeiling(rootView, rootLayoutDir))
@@ -161,6 +163,10 @@ public static class LayoutDesignFlatten
                         !resolvedCrossTechMappings.TryGetValue(res.ResolvedCellDir!, out resolvedRows))
                     {
                         pending[res.ResolvedCellDir!] = proposed;
+                        // A chip keeps its own technology (ChipCells) and its own cell checks its rules: the same pending entry, which a
+                        // design-rule report words differently.
+                        if (rootTech is not null && Footprints.ChipCells.IsChip(res.View!, res.ResolvedCellDir!, rootTech, subTech)
+                            && !chips.Contains(res.ResolvedCellDir!)) chips.Add(res.ResolvedCellDir!);
                         continue; // this subtree is left unflattened until the mapping is resolved
                     }
                 }
@@ -215,7 +221,7 @@ public static class LayoutDesignFlatten
 
         int contributed = shapes.Count - rootView.Shapes.Count;
         return new FlattenResult(shapes, flattenedCount, contributed, unresolved, pending, ExceedsCeiling: false,
-                                 notes.Count > 0 ? notes : null);
+                                 notes.Count > 0 ? notes : null, chips.Count > 0 ? chips : null);
     }
 
     /// <summary>

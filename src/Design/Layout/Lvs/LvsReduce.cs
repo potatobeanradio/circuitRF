@@ -512,8 +512,10 @@ public static class LvsReduce
             var nets = device.Terminals.OrderBy(t => t.Port).Select(t => Find(t.NetIndex));
             if (symmetric) nets = nets.Order();
 
-            // A land pattern standing for a lumped part is grouped as that part, whatever its land pattern: see LvsDevice.StandsFor.
-            var (kind, dir) = device.Type.Kind == DeviceKind.Cell && TurnedParts.IsSymmetric(device.StandsFor)
+            // A land pattern standing for a capacitor is grouped as a capacitor, whatever its land pattern: see LvsDevice.StandsFor.
+            // Capacitors only: a decoupling stack of sizes is ordinary, while two resistors of different land patterns found in
+            // parallel are far more often a fault, which merging would report as a missing part instead of the wrong net it is.
+            var (kind, dir) = device.Type.Kind == DeviceKind.Cell && device.StandsFor == DeviceKind.Capacitor
                 ? (device.StandsFor, "") : (device.Type.Kind, device.Type.CellDir ?? "");
             return string.Join('|', kind, dir, device.Terminals.Count, string.Join(',', nets));
         }

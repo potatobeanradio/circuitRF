@@ -570,5 +570,7 @@ Two defects in a packaged two-die design, both silent until the comparison was r
   `PackageWireTests.AFootOnADieIsOnItsTopMetalNotOnItsBack`.
 - **A 12 pF 0603 beside a 10 uF 1206 was one capacitor on the schematic and two on the board.** The parallel key held the
   land pattern's folder, so two placements of different land patterns never grouped, and the pair came out as one part
-  missing on each side. A land pattern whose counterpart is an R, C or L (`LvsDevice.StandsFor`) is now keyed by that
-  kind. Gate: `ReductionTests.TwoLandPatternsStandingForCapacitorsInParallelBecomeOne`.
+  missing on each side. A land pattern whose counterpart is a capacitor (`LvsDevice.StandsFor`) is now keyed as a capacitor.
+  Gate: `ReductionTests.TwoLandPatternsStandingForCapacitorsInParallelBecomeOne`. **Capacitors only**: keyed the same way,
+  resistors of different land patterns merged too, and on the proving board a re-pointed link or a spur that puts two
+  resistors in parallel then reported a missing part beside the real fault (`ProvingDesignTests`, F1 and F4).

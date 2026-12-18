@@ -169,10 +169,12 @@ public sealed partial class LayoutEditorViewModel
 
         foreach (var u in flat.UnresolvedInstances) diagnostics.Add(u);
 
-        foreach (var pending in flat.PendingCrossTechMappings)
+        foreach (var pending in flat.PendingCrossTechMappings.Where(p => flat.Chips?.Contains(p.Key) != true))
             diagnostics.Add($"\"{System.IO.Path.GetFileName(pending.Key)}\" is drawn against a different " +
                             "technology and its layers have not been mapped onto this one, so it was not " +
                             "checked. Flatten it (or place it once) to resolve the mapping first.");
+        foreach (string chip in flat.Chips ?? [])
+            diagnostics.Add($"\"{System.IO.Path.GetFileName(chip)}\" is a chip in its own technology; open it to check its rules.");
 
         // The assembly half rides in the SAME run, so a wire violation lands in the same panel, sorts
         // into the same list and waives through the same store as a die-side one. Null when there are

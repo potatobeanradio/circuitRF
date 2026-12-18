@@ -1127,10 +1127,13 @@ internal static class Check
             if (alreadySaid is null || !alreadySaid.Any(r => u.StartsWith(r, StringComparison.Ordinal)))
                 f.Add(CliDiagnostics.CheckDrcNote(path, u));
 
-        foreach (var pending in flat.PendingCrossTechMappings)
+        foreach (var pending in flat.PendingCrossTechMappings.Where(p => flat.Chips?.Contains(p.Key) != true))
             f.Add(CliDiagnostics.CheckDrcNote(path,
                 $"\"{Path.GetFileName(pending.Key)}\" is drawn against a different technology and its " +
                 "layers have not been mapped onto this one, so it was not checked."));
+        foreach (string chip in flat.Chips ?? [])
+            f.Add(CliDiagnostics.CheckDrcInfo(path,
+                $"\"{Path.GetFileName(chip)}\" is a chip in its own technology; its own layout's check covers its rules."));
 
         DrcRunResult result;
         try { result = DrcEngine.Run(flat.Shapes, tech, view.DrcWaivers); }

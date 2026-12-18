@@ -35069,3 +35069,12 @@ foot put there in the layout editor took the back metal's height, about 100 µm 
 part's substrate (the lowest solid dielectric of its stackup) is no longer a top. The 3D view still lowers such a foot
 onto the back metal (`Em3dWires.PadUnder` takes the highest piece containing the point); that is DOH-8's. Gate:
 `PackageWireTests.AFootOnADieIsOnItsTopMetalNotOnItsBack`.
+
+## A die is not board artwork: design rules and Gerber export (2026-12-17)
+
+Once a die's technology resolved from its own folder (DOH-7), the board's flatten saw it as a cell of another technology
+waiting for a layer mapping. `check` and the layout editor's design-rule run then warned that it was not checked, and
+`convert --to gerber` refused the whole board. `LayoutDesignFlatten` now also lists such a pending cell in `Chips` when
+`ChipCells.IsChip` says it is one: the design-rule reports give a note instead of the mapping warning (the die's own cell
+checks its rules), and `GerberExport.Analyze` leaves it out of the board's files with a note. A cell of another technology
+that is not a chip still needs its mapping. LVS is unchanged: it already left a chip inside a package to `PackageWires`.
