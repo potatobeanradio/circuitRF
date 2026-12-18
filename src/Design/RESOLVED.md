@@ -35133,3 +35133,13 @@ beside a drawn "P1" numbers port 1 twice, which the EM extractor refuses (the 3D
 
 `C3dHierarchy.NewFromLayout` translated a layout's ports with a default setup and then dropped it, so a view made headlessly could
 not run. It now keeps it as `Driven`; tests that state their own setups clear it first.
+
+## Placed derivation, drawn wire instances and drawn block pins (DOH-12b, 2026-12-18)
+
+A plugin's placed cell may ask for `derive` (`PlacedDerivation`): layout from schematic with placement, the wires carried from
+the package frame into the layout frame, the schematic's wire instance updated from the layout, and the 3D view. Three things
+the drawing got wrong on the way, all silent until `check`/`lvs`:
+- `NetlistSchematic` refused every `wBond` line; one carrying `Design=` now draws as that instance, its pins from the design's
+  generated symbol (a payload with no pins of its own resolves none locally, so the symbol is the source).
+- A drawn block's `Pin` with no instance name gives Update Layout nothing to make a layout pin from; they are `PIN1…`.
+- The drawn box symbol's pins were numbered, so `check` compared symbol pins 1..n with layout pins named by port.

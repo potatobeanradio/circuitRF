@@ -156,6 +156,8 @@ public partial class WorkspaceViewModel
             if (result.Outcome == PluginPlacementOutcome.Refused)
                 return new PluginRunAnswer(false, [.. result.Refusals.Select(r => new PluginMessage("error", r))]);
             names.Add(result.CellName);
+            foreach (string note in result.Notes)
+                Messages.Post(CircuitRF.Ui.Messages.MessageLevel.Warning, $"{manifest.Name}, {result.CellName}: {note}");
             last = result.CellDir;
         }
 

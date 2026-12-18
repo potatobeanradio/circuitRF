@@ -23,6 +23,9 @@ internal sealed record Lead(string Name, double L, double C, bool Solved);
 internal sealed record PackageInfo(string Type, Lead? Main, Lead? Peaking, bool Video, Dictionary<Arrangement, string?> Misfit, string? Error)
 {
     public JsonObject? Inside { get; init; }
+    /// <summary>The leads in pin order and the pad pin, as the host call gives them.</summary>
+    public IReadOnlyList<string> Leads { get; init; } = [];
+    public string Pad { get; init; } = "S";
 }
 
 internal static class Networks
@@ -142,7 +145,10 @@ internal static class Networks
                 misfit[arr] = room?["misfits"] is JsonArray { Count: > 0 } m && m[0] is JsonObject mf
                     ? $"no room: {(string?)mf["part"]}, {(string?)mf["why"]}" : null;
             }
-        return new PackageInfo(type, main, peak, video, misfit, main is null ? $"{type}: no D1 lead" : null) { Inside = first["inside"] as JsonObject };
+        return new PackageInfo(type, main, peak, video, misfit, main is null ? $"{type}: no D1 lead" : null)
+        {
+            Inside = first["inside"] as JsonObject, Leads = [.. leads.Select(l => (string?)l["name"] ?? "")], Pad = (string?)first["pad"] ?? "S",
+        };
     }
 
     /// <summary>The parts of <paramref name="arr"/> as rectangles in the package frame (m): from each drain lead's inner end
@@ -167,6 +173,23 @@ internal static class Networks
             Bar("die", inp.DieDepth);
         }
         return parts;
+    }
+
+    /// <summary>What packaged Place writes from (DOH-12): the package's frame and the die plan's bars for the picked
+    /// arrangement, as the room check takes them. Null without a package type, or when the host gave no inside.</summary>
+    public static (PackageFrame Frame, List<PartRect> Parts, string? Misfit)? PackagedPlan(Inputs inp, Heavy h, JsonNode? id)
+    {
+        Package(inp, h, id);
+        if (_pkg?.Inside is not { } inside || _pkg.Leads.Count == 0) return null;
+        double mainMm = h.First.MainMm, peakMm = Architecture.AlphaOf(inp.Architecture) * mainMm;
+        var arr = ArrOf(inp.Arrangement);
+        if (Parts(arr, inside, inp, mainMm, peakMm) is not { } parts) return null;
+        var ends = (inside["innerEnds"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(e => (string)e["name"]!,
+            e => ((double)e["x"]!, (double)e["y"]!, (double)e["width"]!, (double)e["height"]!));
+        var frame = new PackageFrame(_pkg.Type, _pkg.Leads, _pkg.Pad, ends, (double?)inside["leadTop"] ?? 0.5e-3);
+        var rects = parts.OfType<JsonObject>().Select(o => new PartRect((string)o["name"]!, (double)o["x"]!, (double)o["y"]!,
+            (double)o["width"]!, (double)o["height"]!)).ToList();
+        return (frame, rects, _pkg.Misfit.GetValueOrDefault(arr));
     }
 
     private static string Shape(OutputSpec s) => string.Join("|", OutputOptimizer.Names(s));

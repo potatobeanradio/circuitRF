@@ -1,6 +1,6 @@
 # DOH-12 — plugin or built-in, then phase 5: the circuit
 
-**Status: Part A done 2026-12-18 (stays a plugin); Part B R1 (unpackaged, level 1), R2 and R3's platform half done 2026-12-18; R1 packaged, the plugin's run buttons, R4, R5 not started.** Series overview: `brief-doh-0-overview.md`. Needs DOH-11, and DOH-7's report for the
+**Status: Part A done 2026-12-18 (stays a plugin); Part B R1 (unpackaged and packaged, level 1), R2, R3 (platform and the plugin's run buttons, EM from a button not wired) done 2026-12-18 (DOH-12b); R4, R5 not started.** Series overview: `brief-doh-0-overview.md`. Needs DOH-11, and DOH-7's report for the
 packaged case. §15 question 2 decides which model the examples run.
 
 Read: `docs/design/doherty-designer.md` §9.1 (the hand-off), §11.2, §11.3, §12, D-8; `docs/design/plugins.md` §6.3 (placement), §7 (host
@@ -122,8 +122,94 @@ the harmonic short at each drain is ideal at level 1; §15 q2 unanswered, so Pla
 schematic value into the tool's design (a kept value is pinned, not mapped back to a design input); "results know their age";
 the plugin's run buttons (R3's other half), R4 (HB maps), R5 (optimizer setups).
 
+## Findings, DOH-12b
+
+**Packaged Place** (R1's second half). With a package chosen, the commit adds the packaged product as DOH-7 drew it by hand
+(`PackagedPlacement.Cells`, `src/Doherty/PlacePackaged.cs`): a die cell per device (level 1, pads G and D, die edge and back
+metal in the die technology), the Cmatch, Cshunt and decoupling capacitors as cells, the Package part, one bond-wire design
+with an array per die and path (gate, series, shunt, Cshunt to decoupling, decoupling to the video lead), board lines to the
+product's pins, and a `derive` asking circuitRF for the rest. The positions come from DOH-10b's `Networks.Parts` and the
+`package` host call; the plugin holds no placement logic. Platform (`plugins.md` §6.3): `derive` runs after the write, in
+`PlacedDerivation` (`src/Design/Plugins`), with the functions circuitRF's own commands use: `LayoutFromSchematic.Run` with
+`place` (DOH-8b), the wires carried from the package's frame into the layout's and seated on the pads (`PlacedPackage.At`,
+`PackageBonds.SeatAt`), `SchematicFromLayout.Run` to update the wire instance, and `C3dHierarchy.NewFromLayout` for the 3D
+view. Anything it cannot do is a warning on the placement (GUI Messages, CLI diagnostics); the cell stays written.
+
+Three platform fixes made it pass: `NetlistSchematic` now draws a `wBond` line whose design is inline (`Design=`) with the
+design's own symbol pins (the netlist→schematic→netlist round trip of DOH-7's product gives back the identical line); a drawn
+block's Pins are named `PIN1…` (an unnamed Pin gives the layout no pin); the drawn box symbol's pins carry the port names (else
+`check` finds "symbol pins 1..6 vs layout pins IN_M…").
+
+**Gate 3** (checked once; CER-780S-4-2, B3 + B1, two dies per device, a copy of the shipped package example as workspace):
+
+| Step | Result |
+|---|---|
+| Commit | 17 cells (10 unpackaged, 3 per device packaged, the product), 2.8 s |
+| Placement with derive | 1.7 s; `.csch`, `.cnl`, `.csym`, `.clay`, `.wBond`, `.c3d`; no notes |
+| `check Doherty_pkg` | 0 errors, 1 warning (no analysis, as every placed block) |
+| `lvs Doherty_pkg --recognize` | 0 errors, 1 warning: one piece of copper with no pin at the package centre (likely the flange; DOH-7 had board ground parts there) |
+| 3D view | made from the layout: package, dies, wires (UiSnapshot looked at) |
+| `em … .c3d --dry-run` | exit 0, 0.8 s, nothing refused; notes: wedge ends moved in z by up to 809 µm onto the 3D surfaces, and the package bodies' L and C to be set to 0 when solved |
+
+**Met.** Two dies per device first gave 12 LVS errors (both dies on one pair of nets, one array across both): each die now has
+its own nets and arrays. Feet first overhung the pads (71 warnings): they sit 50 µm in from the die edge now.
+
+**The splitter placed.** With an Input step splitter, Place writes it as a cell (`{name}_split`: the Wilkinson or coupler, the
+delay line, an ideal transformer from each port to the gate's source resistance, its values VAR rows) and the benches drive it
+from one source at the splitter's impedance, its available power what gives the main its design EMF. Gate 1 again, same design
+and grid, evaluator through `Splitter.Apply`:
+
+| f | Peak, HB / evaluator | η at 8 dB, HB / evaluator | worst \|ΔP\| | worst \|Δη\| |
+|---|---|---|---|---|
+| 1805 MHz | 696.7 / 676.1 W | 64.48 / 63.89 % | 5.2 % | 0.96 pt |
+| 1896 MHz | 609.7 / 603.2 W | 66.00 / 65.30 % | 3.7 % | 1.08 pt |
+| 1988 MHz | 539.2 / 540.3 W | 65.78 / 65.79 % | 0.58 % | 0.12 pt |
+| 2079 MHz | 577.8 / 578.6 W | 67.83 / 66.53 % | 6.2 % | 1.52 pt |
+| 2170 MHz | 637.0 / 635.2 W | 46.36 / 53.19 % | 18.5 % | 6.96 pt |
+
+**Not met away from the centre, and reported rather than tuned.** The evaluator drives each gate with the splitter's transfer
+into matched ports; the circuit's gates load the splitter, and off centre their match is not the source resistance, so the
+drive moves. With a lossless quarter-wave line in place of each ideal transformer (first try) it was 45 % and 32 points at
+the band edges, so the transformer is the narrow part; the ideal one is assumed. The two-drive placement is unchanged and
+still meets gate 1: 0.425 % and 0.15 pt worst (DOH-12 recorded 0.42 %; the WSProbes and their 10 µΩ add 0.0002 %).
+
+**The other benches** (§9.1), each a cell around the amplifier: device check (each device's first die through its WSProbe: the
+drain voltage, the current and the load at the current generator), map (HB at the centre over drive and the peaking gate bias
+±0.4 V, and the peaking phase ±20° with two drives), stability (S-parameters, K and μ; a WSProbe at every die in the
+amplifier), modulated (envelope with a 20 MHz NR source; through the splitter only, since one source drives it). All pass
+`check` with 0 errors. Run headless on the gate design: device check 50 points; at 1988 MHz full drive the main's generator
+sees 9.1 Ω per die; stability K min −0.21 and μ min 0.60 at 1.973 GHz (small-signal, the peaking device off: a reading for
+the designer, not a verdict); modulated 99 W average, 32 % over 10 µs. **No NDF**: a level-1 die's SDD is user-written activity
+and `PassiveParams` cannot reach into a sub-cell, nor a global through it, so NDF=yes is refused; the WSProbe margins print.
+The envelope refused the amplifier first ("singular port impedance matrix"): parallel dies joined by nothing at all give
+identical rows; 10 µΩ between each die and its probe fixes it (1 mΩ moved gate 1 by 0.03 %).
+
+**The plugin's run buttons** (R3's tool half). 5 Circuit has Run and a Bench choice (Drive-up, Device check, Map, Stability,
+Modulated): the bench of the design as Place would write it now, staged and run through `simulate` from the action, with the
+action's progress and Stop; the result table (peak, η at peak and at back-off per frequency; the generator loads; K and μ
+minima; the modulated average) is kept in the state as `run12`. Platform: `simulate` runs an envelope from a button
+(`env`; refused from an update or a commit, as loadpull is). Each bench checked through the plugin process with the real host
+call: 3 to 25 s. **EM from a button not wired**: the 3D view is written into the workspace at placement, and `simulate` reads
+staged files only; the platform half (DOH-12) runs a staged `.c3d` dry run.
+
+**Tests**: one case added to `PlaceTests` (the splitter placed, HB against the evaluator through it at one frequency; a broken
+splitter cell would be silent). Doherty.Tests' PlaceTests 3/3; Ui.Tests' plugin classes 28/28; Firewall.Tests 83/83.
+
+**UiSnapshot**, looked at: the 5 Circuit step with Run, Bench and a map result table; the packaged product's layout and 3D view.
+
+**Assumed** (on screen where used): the die technology is the shipped GaAs one, the board lines 44 mil (RF) and 20 mil (video),
+wires rise 0.3 mm over the higher foot, gate arrays as many wires as the series array, Cshunt to decoupling half the shunt count,
+two to the video lead; the drain supply is not on the product's board; each splitter port reaches its gate through an ideal
+transformer.
+
 ## For DOH-13
 
 - Place's cells are `Placement.Cells(PlaceSpec)`; a driver stage is another block before each input block, its values VAR rows.
 - The bench drives each gate from its own source; a driver or a splitter in the circuit replaces those sources.
-- Packaged Place, the remaining benches, X5, HB maps and optimizer setups remain from DOH-12 (above).
+- Packaged Place, the benches and the run buttons are done (DOH-12b); HB maps, optimizer setups and taking a schematic value
+  into the tool remain.
+- The packaged product is its own cell; the amplifier and benches still use the unpackaged blocks. Wiring the product into
+  the amplifier, and the drain supply onto its board, are next.
+- Through the splitter, HB and the evaluator part off centre because the gates load it; an input design that includes that
+  loading (§8.1) is what closes it.
+- An EM run from the plugin needs `simulate` to reach a placed cell's 3D view, or the plugin to stage one.

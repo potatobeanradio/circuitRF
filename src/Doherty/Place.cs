@@ -21,11 +21,21 @@ public sealed record PlaceSpec
     public required IReadOnlyList<double> Drives { get; init; }
     /// <summary>The rounding of the HB device's threshold, V (softplus width); the evaluator's has none.</summary>
     public double Soft { get; init; } = 0.02;
+    /// <summary>The splitter (DOH-11), placed in front of the input blocks so one source drives the amplifier; null places
+    /// each gate's own source, as the evaluator drives a two-drive design. Each output reaches its match through an ideal
+    /// transformer to the gate's source resistance, as the evaluator takes it (assumed).</summary>
+    public SplitterDesign? Splitter { get; init; }
 }
 
 /// <summary>One placed cell: its netlist (a block is one <c>define</c> named as the cell and nothing at the top), its role
 /// (block, amplifier or bench) and the values written into it by name — what Update Schematic compares (X7).</summary>
-public sealed record PlacedCell(string Name, string Role, string Cnl, IReadOnlyDictionary<string, string> Values);
+public sealed record PlacedCell(string Name, string Role, string Cnl, IReadOnlyDictionary<string, string> Values)
+{
+    /// <summary>Other files of the cell, by file name (a die's <c>.clay</c>).</summary>
+    public IReadOnlyDictionary<string, string> Files { get; init; } = new Dictionary<string, string>();
+    /// <summary>What circuitRF makes from the placed schematic (<c>plugins.md</c> §6.3 <c>derive</c>), as JSON; null for none.</summary>
+    public string? Derive { get; init; }
+}
 
 /// <summary>Place (§9.1): the cells of a level-1 design as circuitRF netlists, leaves first. Each block's values are named
 /// variables of that block, so a value can be changed later without redrawing it. Level 1 is SDD current generators with
@@ -33,7 +43,7 @@ public sealed record PlacedCell(string Name, string Role, string Cnl, IReadOnlyD
 /// evaluator drives them.</summary>
 public static class Placement
 {
-    private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+    internal static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 
     public static IReadOnlyList<PlacedCell> Cells(PlaceSpec s)
     {
@@ -49,28 +59,7 @@ public static class Placement
         for (int k = 0; k < n; k++)
         {
             var d = devs[k];
-            int dies = Dies(s, k);
-            var v = new Dictionary<string, string>
-            {
-                ["W"] = N(d.WidthMm / dies), ["Gm"] = N(d.PerMm.Gm), ["Cgs"] = N(d.PerMm.Cgs), ["Cgd"] = N(d.PerMm.Cgd),
-                ["Cds"] = N(d.PerMm.Cds), ["Rin"] = N(d.PerMm.RinOhmMm), ["Roff"] = N(d.PerMm.RoffOhmMm),
-                ["Kn"] = N(d.Knee > 0 ? Math.Min(d.Knee, 0.5) : 0.05), ["Ke"] = N(d.Knee > 0 ? d.Knee - Math.Min(d.Knee, 0.5) : 0),
-                ["Ss"] = N(s.Soft),
-            };
-            var b = Block($"{nm}_dev_{tag[k]}", "G D VDD", v, "parameters F=" + N(p.Centre));
-            b.AppendLine("  R:RIN G gi R=max(Rin/W,1e-6)");
-            b.AppendLine("  C:CGS gi 0 C=Cgs*W");
-            if (d.PerMm.Cgd > 0) b.AppendLine("  C:CGD gi D C=Cgd*W");
-            b.AppendLine("  SDD:M1 gi 0 D 0 I[1,0]=_v1/1e6 I[2,0]=Gm*W*Ss*ln(1+exp(_v1/Ss))*tanh((_v2-Ke)/Kn)");
-            if (d.PerMm.Cds > 0) b.AppendLine("  C:CDS D 0 C=Cds*W");
-            if (d.PerMm.RoffOhmMm > 0) b.AppendLine("  R:ROFF D 0 R=Roff/W");
-            // the harmonic short: a 30 mΩ tank resonant at F, its inductor to ground through a block; the supply through
-            // a choke with a milliohm in it, so the dies' chokes in parallel are not a loop of shorts at DC
-            b.AppendLine("  L:LT D dt L=0.03/(2*pi*F)");
-            b.AppendLine("  C:CTB dt 0 C=1e6/(2*pi*F*0.03)");
-            b.AppendLine("  C:CT D 0 C=1/(2*pi*F*0.03)");
-            b.AppendLine("  L:LCH VDD dc L=1e-5");
-            b.AppendLine("  R:RCH dc D R=1e-3");
+            var (b, v) = Device($"{nm}_dev_{tag[k]}", "G D VDD", d, Dies(s, k), s.Soft, p.Centre, supply: true);
             cells.Add(End(b, $"{nm}_dev_{tag[k]}", "block", v));
 
             var iv = new Dictionary<string, string>();
@@ -111,8 +100,11 @@ public static class Placement
         bias.AppendLine("  L:LCH VG G L=Lch");
         cells.Add(End(bias, $"{nm}_bias", "block", bv));
 
+        if (s.Splitter is { } sp) cells.Add(SplitterCell($"{nm}_split", sp, devs));
+
         // the amplifier: every block's definition, then the amplifier around them
-        string pins = string.Join(" ", tag.Select(t => "RF" + t.ToUpperInvariant())) + " OUT VDD " + string.Join(" ", tag.Select(t => "VG" + t.ToUpperInvariant()));
+        string rfPins = s.Splitter is null ? string.Join(" ", tag.Select(t => "RF" + t.ToUpperInvariant())) : "RF";
+        string pins = rfPins + " OUT VDD " + string.Join(" ", tag.Select(t => "VG" + t.ToUpperInvariant()));
         var amp = new StringBuilder();
         foreach (var c in cells) amp.Append(c.Cnl);
         amp.AppendLine($"define {nm} ({pins})");
@@ -120,70 +112,228 @@ public static class Placement
         for (int k = 0; k < n; k++)
         {
             string t = tag[k], T = t.ToUpperInvariant();
-            amp.AppendLine($"  {nm}_in_{t}:XI{T} RF{T} a{t}");
+            amp.AppendLine($"  {nm}_in_{t}:XI{T} {(s.Splitter is null ? "RF" + T : "sp" + t)} a{t}");
             amp.AppendLine($"  {nm}_bias:XB{T} a{t} g{t} VG{T}");
-            for (int j = 1; j <= Dies(s, k); j++) amp.AppendLine($"  {nm}_dev_{t}:XD{T}{j} g{t} d{t} VDD F=F");
+            // a WSProbe at every die (§9.1), die side first: the stability benches read them, and they carry no voltage
+            for (int j = 1; j <= Dies(s, k); j++)
+            {
+                // 10 µΩ between each die and its probe: dies joined by nothing at all make the envelope's port matrix
+                // singular (DOH-12b); 1 mΩ already moved gate 1's worst power by 0.03 %, 10 µΩ does not move it
+                amp.AppendLine($"  {nm}_dev_{t}:XD{T}{j} g{t} dd{t}{j} VDD F=F");
+                amp.AppendLine($"  R:RW{T}{j} dd{t}{j} w{t}{j} R=1e-5");
+                amp.AppendLine($"  WSProbe:WS{T}{j} w{t}{j} d{t}");
+            }
             amp.AppendLine($"  {nm}_out_{t}:XO{T} d{t} node");
         }
         amp.AppendLine($"  {nm}_comb:XC node OUT");
+        if (s.Splitter is not null) amp.AppendLine($"  {nm}_split:XS RF sp{tag[0]} sp{tag[1]}");
         amp.AppendLine($"end {nm}");
         cells.Add(new PlacedCell(nm, "amplifier", amp.ToString(), new Dictionary<string, string>()));
 
-        cells.Add(Bench(s, devs, tag, star.Termination, amp.ToString()));
+        foreach (string kind in new[] { "driveup", "device", "map", "stab", "env" })
+            if (Bench(s, devs, tag, star.Termination, amp.ToString(), kind) is { } bench) cells.Add(bench);
         return cells;
     }
 
-    private static int Dies(PlaceSpec s, int k) => k < s.Dies.Count && s.Dies[k] > 0 ? s.Dies[k] : 1;
 
-    /// <summary>The drive-up bench of §9.1: each gate's source and source resistance as the design states them, the
-    /// supplies, the termination, HB swept over drive and then frequency, and Pout, Pdc and drain efficiency.</summary>
-    private static PlacedCell Bench(PlaceSpec s, Level1Device[] devs, string[] tag, Termination term, string amp)
+    /// <summary>A level-1 device block, one die of <paramref name="dies"/>: the SDD generator, its input and output
+    /// elements and the ideal harmonic short; with <paramref name="supply"/>, the drain fed from VDD through a choke.</summary>
+    internal static (StringBuilder B, Dictionary<string, string> V) Device(string name, string pins, Level1Device d, int dies, double soft,
+        double centre, bool supply)
+    {
+        var v = new Dictionary<string, string>
+        {
+            ["W"] = N(d.WidthMm / dies), ["Gm"] = N(d.PerMm.Gm), ["Cgs"] = N(d.PerMm.Cgs), ["Cgd"] = N(d.PerMm.Cgd),
+            ["Cds"] = N(d.PerMm.Cds), ["Rin"] = N(d.PerMm.RinOhmMm), ["Roff"] = N(d.PerMm.RoffOhmMm),
+            ["Kn"] = N(d.Knee > 0 ? Math.Min(d.Knee, 0.5) : 0.05), ["Ke"] = N(d.Knee > 0 ? d.Knee - Math.Min(d.Knee, 0.5) : 0),
+            ["Ss"] = N(soft),
+        };
+        var b = Block(name, pins, v, "parameters F=" + N(centre));
+        b.AppendLine("  R:RIN G gi R=max(Rin/W,1e-6)");
+        b.AppendLine("  C:CGS gi 0 C=Cgs*W");
+        if (d.PerMm.Cgd > 0) b.AppendLine("  C:CGD gi D C=Cgd*W");
+        b.AppendLine("  SDD:M1 gi 0 D 0 I[1,0]=_v1/1e6 I[2,0]=Gm*W*Ss*ln(1+exp(_v1/Ss))*tanh((_v2-Ke)/Kn)");
+        if (d.PerMm.Cds > 0) b.AppendLine("  C:CDS D 0 C=Cds*W");
+        if (d.PerMm.RoffOhmMm > 0) b.AppendLine("  R:ROFF D 0 R=Roff/W");
+        // the harmonic short: a 30 mΩ tank resonant at F, its inductor to ground through a block; the supply through
+        // a choke with a milliohm in it, so the dies' chokes in parallel are not a loop of shorts at DC
+        b.AppendLine("  L:LT D dt L=0.03/(2*pi*F)");
+        b.AppendLine("  C:CTB dt 0 C=1e6/(2*pi*F*0.03)");
+        b.AppendLine("  C:CT D 0 C=1/(2*pi*F*0.03)");
+        if (supply)
+        {
+            b.AppendLine("  L:LCH VDD dc L=1e-5");
+            b.AppendLine("  R:RCH dc D R=1e-3");
+        }
+        return (b, v);
+    }
+
+    /// <summary>The splitter as parts (<see cref="Splitter.S"/>'s circuit): the uneven Wilkinson or branch line, the delay
+    /// line, and an ideal transformer from each output to its gate's source resistance (assumed).</summary>
+    private static PlacedCell SplitterCell(string name, SplitterDesign sd, Level1Device[] devs)
+    {
+        double z0 = sd.Z0, k2 = sd.PowerRatio, k = Math.Sqrt(k2);
+        var v = new Dictionary<string, string> { ["F0"] = N(sd.Centre), ["Line"] = N(sd.LineDeg) };
+        var b = Block(name, "IN OM OP", v);
+        if (sd.Kind == SplitterKind.Wilkinson)
+        {
+            double z03 = z0 * Math.Sqrt((1 + k2) / (k2 * k)), z02 = k2 * z03;
+            b.AppendLine($"  TLIN:TA IN w1 Z={N(z02)} E=90 deg F=F0");
+            b.AppendLine($"  TLIN:TB IN w2 Z={N(z03)} E=90 deg F=F0");
+            b.AppendLine($"  R:RW w1 w2 R={N(z0 * (k + 1 / k))}");
+            b.AppendLine($"  TLIN:TC w1 m0 Z={N(z0 * Math.Sqrt(k))} E=90 deg F=F0");
+            b.AppendLine($"  TLIN:TD w2 p0 Z={N(z0 / Math.Sqrt(k))} E=90 deg F=F0");
+        }
+        else
+        {
+            double zs = z0 / Math.Sqrt(1 + k2), zp = z0 / k;
+            b.AppendLine($"  TLIN:TA IN m0 Z={N(zs)} E=90 deg F=F0");
+            b.AppendLine($"  TLIN:TB iso p0 Z={N(zs)} E=90 deg F=F0");
+            b.AppendLine($"  TLIN:TC IN iso Z={N(zp)} E=90 deg F=F0");
+            b.AppendLine($"  TLIN:TD m0 p0 Z={N(zp)} E=90 deg F=F0");
+            b.AppendLine($"  R:RISO iso 0 R={N(z0)}");
+        }
+        string m = "m0", pk = "p0";
+        if (sd.LineDeg > 1e-9) { b.AppendLine($"  TLIN:TL p0 p1 Z={N(z0)} E=Line deg F=F0"); pk = "p1"; }
+        else if (sd.LineDeg < -1e-9) { b.AppendLine($"  TLIN:TL m0 m1 Z={N(z0)} E=-Line deg F=F0"); m = "m1"; }
+        // an ideal transformer from each port to its gate's source resistance, as the evaluator takes it (assumed): a
+        // single quarter-wave line across a ratio of a hundred or more is too narrow (DOH-12b measured it, brief Findings)
+        v["Nm"] = N(Math.Sqrt(z0 / Math.Max(devs[0].Input.SourceR, 1e-3)));
+        v["Np"] = N(Math.Sqrt(z0 / Math.Max(devs[1].Input.SourceR, 1e-3)));
+        b.AppendLine($"  Transformer:TQM {m} 0 OM 0 N=Nm");
+        b.AppendLine($"  Transformer:TQP {pk} 0 OP 0 N=Np");
+        // the VAR rows go above the parts: rebuild the head with the transformer values in it
+        var head = Block(name, "IN OM OP", v);
+        string text = b.ToString();
+        text = head + text[text.IndexOf("  TLIN:TA", StringComparison.Ordinal)..];
+        return End(new StringBuilder(text), name, "block", v);
+    }
+
+    internal static int Dies(PlaceSpec s, int k) => k < s.Dies.Count && s.Dies[k] > 0 ? s.Dies[k] : 1;
+
+    /// <summary>The benches of §9.1, each a cell around the amplifier with the design's supplies and termination:
+    /// <c>driveup</c> (HB over drive inside the band), <c>device</c> (the same, read at each device's first die: drain
+    /// voltage and current through its WSProbe and the load at the current generator), <c>map</c> (HB at the centre over
+    /// drive, the peaking gate bias and, with two drives, the peaking phase), <c>stab</c> (S-parameters, K and μ; the amplifier
+    /// holds a WSProbe at every die; no NDF: a level-1 die's generator cannot be passivated through the hierarchy) and <c>env</c> (envelope with a modulated source; through the splitter only).</summary>
+    private static PlacedCell? Bench(PlaceSpec s, Level1Device[] devs, string[] tag, Termination term, string amp, string kind)
     {
         var p = s.Problem;
-        string nm = s.Name, bn = nm + "_driveup";
+        string nm = s.Name, bn = $"{nm}_{kind}";
+        if (kind == "env" && s.Splitter is null) return null;
         var v = new Dictionary<string, string> { ["RFfreq"] = N(p.Centre), ["vn"] = N(s.Drives[^1]), ["Vdd"] = N(devs[0].Vdd), ["f0"] = N(p.Centre) };
+        for (int k = 0; k < devs.Length; k++) v[$"Vg_{tag[k]}"] = N(devs[k].GateBias);
+        if (s.Splitter is null) { v["split"] = "1"; v["dph"] = "0"; }
         var b = new StringBuilder();
-        b.AppendLine($"; {bn}: drive-up over the band, written by the Doherty Designer");
+        b.AppendLine($"; {bn}: {kind switch { "driveup" => "drive-up over the band", "device" => "the devices' load lines", "map" => "bias and phase map", "stab" => "small-signal stability", _ => "modulated" }}, written by the Doherty Designer");
         b.Append(amp);
+        double pin = 0;
+        if (s.Splitter is { } split0)
+        {
+            var m = devs[0].Input;
+            pin = (1 + split0.PowerRatio) * m.Emf * m.Emf / (8 * m.SourceR);
+            if (kind == "env") v["Pavg"] = N(Math.Round(10 * Math.Log10(pin * 1000) - 8, 2));
+        }
         foreach (var (k, val) in v) b.AppendLine($"{k}={val}");
         var inst = new List<string>();
+        if (s.Splitter is { } split)
+        {
+            // one source at the splitter's impedance, its available power what gives the main its design EMF (the
+            // peaking device's follows from the split): Pin = (1 + k²)·E²/(8·Rs), V = √(8·Z0·Pin)
+            if (kind == "stab") b.AppendLine($"Port:P1 rf 0 Num=1 Z={N(split.Z0)} Ohm");
+            else if (kind == "env")
+                b.AppendLine($"MOD_Source:SRC rf 0 Fc=RFfreq Pavg=Pavg dBm Z={N(split.Z0)} Ohm Carrier[1]=\"NR;BW=20MHz;SCS=30kHz;Mod=64QAM;Off=0;P=0;Seed=1\" Record=0.001 Shaping=-80");
+            else
+            {
+                b.AppendLine($"V_1Tone:SRC src 0 Freq=RFfreq V={N(Math.Sqrt(8 * split.Z0 * pin))}*vn Phase=0 deg Vdc=0");
+                b.AppendLine($"R:RSRC src rf R={N(split.Z0)}");
+            }
+            inst.Add("rf");
+        }
         for (int k = 0; k < devs.Length; k++)
         {
             var d = devs[k];
             var law = p.Drives[k];
             string t = tag[k], T = t.ToUpperInvariant();
-            if (d.Input.Feed is not null) throw new ArgumentException("A splitter's feed is not placed yet: place the design's two drives, without the splitter.");
+            b.AppendLine($"Vdc:VG{T} vg{t} 0 Vdc=Vg_{t}");
+            if (s.Splitter is not null) continue;
+            if (d.Input.Feed is not null) throw new ArgumentException("A splitter's feed is placed as the splitter: give Place the splitter's design and the two-drive problem.");
+            inst.Add("rf" + t);
+            if (kind == "stab")
+            {
+                // the main's input is the port; the peaking input stays on its source resistance
+                b.AppendLine(k == 0 ? $"Port:P1 rf{t} 0 Num=1 Z={N(d.Input.SourceR)} Ohm" : $"R:RS{T} rf{t} 0 R={N(d.Input.SourceR)}");
+                continue;
+            }
             double ph = law.PhaseDeg;
             string lag = law.PhaseScales ? $"{N(ph)}*RFfreq/f0+{N(law.PhaseSlopeDeg)}*(RFfreq/f0-1)" : $"{N(ph)}+{N(law.PhaseSlopeDeg)}*(RFfreq/f0-1)";
-            b.AppendLine($"V_1Tone:S{T} s{t} 0 Freq=RFfreq V={N(d.Input.Emf)}*vn Phase=-({lag}) deg Vdc=0");
+            string mine = k == 0 ? "" : "*split", turn = k == 0 ? "" : "+dph";
+            b.AppendLine($"V_1Tone:S{T} s{t} 0 Freq=RFfreq V={N(d.Input.Emf)}*vn{mine} Phase=-({lag}{turn}) deg Vdc=0");
             b.AppendLine($"R:RS{T} s{t} rf{t} R={N(d.Input.SourceR)}");
-            b.AppendLine($"Vdc:VG{T} vg{t} 0 Vdc={N(d.GateBias)}");
-            inst.Add("rf" + t);
         }
         b.AppendLine("Vdc:VD sup 0 Vdc=Vdd");
         b.AppendLine("IProbe:IDD sup vdd");
         b.AppendLine($"{nm}:X1 {string.Join(" ", inst)} out vdd {string.Join(" ", tag.Select(t => "vg" + t))} F=RFfreq");
         b.AppendLine("IProbe:IOUT out o2");
-        b.AppendLine(term.X switch
-        {
-            > 0 => $"R:RL o2 o3 R={N(term.R)}\nL:XL o3 0 L={N(term.X)}/(2*pi*f0)",
-            < 0 => $"R:RL o2 o3 R={N(term.R)}\nC:XL o3 0 C=1/(2*pi*f0*{N(-term.X)})",
-            _ => $"R:RL o2 0 R={N(term.R)}",
-        });
+        string rl = kind == "stab" ? $"Port:P2 o2 {(term.X == 0 ? "0" : "o3")} Num=2 Z={N(term.R)} Ohm" : $"R:RL o2 {(term.X == 0 ? "0" : "o3")} R={N(term.R)}";
+        b.AppendLine(rl);
+        if (term.X > 0) b.AppendLine($"L:XL o3 0 L={N(term.X)}/(2*pi*f0)");
+        else if (term.X < 0) b.AppendLine($"C:XL o3 0 C=1/(2*pi*f0*{N(-term.X)})");
+
         double x0 = s.Drives[0], x1 = s.Drives[^1];
         double step = s.Drives.Count > 1 ? (x1 - x0) / (s.Drives.Count - 1) : 1;
-        b.AppendLine("analysis HB1 type=hb Tone=RFfreq MaxHarm=6 FFTOverSample=8 Tol=1e-7 DriveStepping=IfNecessary");
-        b.AppendLine($"analysis SWD type=parametric_sweep Var=vn Start={N(x0)} Stop={N(x1)} Step={N(step)} Inner=HB1");
         var fs = s.Frequencies;
         double fstep = fs.Count > 1 ? (fs[^1] - fs[0]) / (fs.Count - 1) : 1;
-        b.AppendLine($"analysis SWF type=parametric_sweep Var=RFfreq Start={N(fs[0])} Stop={N(fs[^1])} Step={N(fstep)} Inner=SWD");
+        string hb = "analysis HB1 type=hb Tone=RFfreq MaxHarm=6 FFTOverSample=8 Tol=1e-7 DriveStepping=IfNecessary";
+        string drive = $"analysis SWD type=parametric_sweep Var=vn Start={N(x0)} Stop={N(x1)} Step={N(step)} Inner=HB1";
+        switch (kind)
+        {
+            case "stab":
+                b.AppendLine($"analysis SP1 type=sparam start={N(0.05 * p.Centre)} stop={N(3 * p.Centre)} npts=300");
+                b.AppendLine("measure K_ = K(SP1.S)");
+                b.AppendLine("measure mu_ = mu(SP1.S)");
+                return new PlacedCell(bn, "bench", b.ToString(), v);
+            case "env":
+                b.AppendLine("analysis ENV1 type=env Stop=50e-6 Step=auto Accuracy=standard MaxHarm=5 MaxMixOrder=7 Segments=auto Warmup=auto Start=0 Tol=1e-6");
+                b.AppendLine("measure Pout_W = ENV1.P(\"IOUT\")");
+                b.AppendLine("measure Pdc_W = ENV1.P(\"IDD\", 0)");
+                b.AppendLine("measure Eff = Pout_W/Pdc_W");
+                return new PlacedCell(bn, "bench", b.ToString(), v);
+            case "map":
+                b.AppendLine(hb);
+                b.AppendLine(drive);
+                double vg = devs[^1].GateBias;
+                b.AppendLine($"analysis SWB type=parametric_sweep Var=Vg_{tag[^1]} Start={N(vg - 0.4)} Stop={N(vg + 0.4)} Step=0.2 Inner=SWD");
+                if (s.Splitter is null) b.AppendLine("analysis SWP type=parametric_sweep Var=dph Start=-20 Stop=20 Step=10 Inner=SWB");
+                break;
+            default:
+                b.AppendLine(hb);
+                b.AppendLine(drive);
+                b.AppendLine($"analysis SWF type=parametric_sweep Var=RFfreq Start={N(fs[0])} Stop={N(fs[^1])} Step={N(fstep)} Inner=SWD");
+                break;
+        }
         b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
         b.AppendLine("measure Pdc_W = Vdd*real(HB1.I(\"IDD\",0))");
         b.AppendLine("measure Eff = Pout_W/Pdc_W");
+        if (kind == "device")
+            for (int k = 0; k < devs.Length; k++)
+            {
+                // at the first die's drain: the WSProbe's current is the die's, out of it; the generator also feeds the
+                // die's own Cds and off-state loss (its harmonic tank is open at the fundamental)
+                var d = devs[k];
+                string t = tag[k], T = t.ToUpperInvariant();
+                double w = d.WidthMm / Dies(s, k);
+                string vd = $"HB1.V(\"X1.dd{t}1\",1)", id = $"HB1.I(\"X1.WS{T}1\",1)";
+                string y = $"{id}/{vd}" + (d.PerMm.Cds > 0 ? $"+j*2*pi*RFfreq*{N(d.PerMm.Cds * w)}" : "") + (d.PerMm.RoffOhmMm > 0 ? $"+{N(w / d.PerMm.RoffOhmMm)}" : "");
+                b.AppendLine($"measure Vd_{t} = mag({vd})");
+                b.AppendLine($"measure Id_{t} = mag({id})");
+                b.AppendLine($"measure Rgen_{t} = real(1/({y}))");
+                b.AppendLine($"measure Xgen_{t} = imag(1/({y}))");
+            }
         return new PlacedCell(bn, "bench", b.ToString(), v);
     }
 
-    private static StringBuilder Block(string name, string pins, IReadOnlyDictionary<string, string> v, string? parameters = null)
+    internal static StringBuilder Block(string name, string pins, IReadOnlyDictionary<string, string> v, string? parameters = null)
     {
         var b = new StringBuilder();
         b.AppendLine($"define {name} ({pins})");
@@ -194,7 +344,7 @@ public static class Placement
 
     private static StringBuilder Prefix(StringBuilder head, StringBuilder body) => head.Append(body);
 
-    private static PlacedCell End(StringBuilder b, string name, string role, IReadOnlyDictionary<string, string> v)
+    internal static PlacedCell End(StringBuilder b, string name, string role, IReadOnlyDictionary<string, string> v)
     {
         b.AppendLine($"end {name}");
         return new PlacedCell(name, role, b.ToString(), v);

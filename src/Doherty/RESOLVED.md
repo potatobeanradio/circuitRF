@@ -182,3 +182,11 @@ friendly report says so rather than giving 0 %.
   with 1 mΩ in series, and the harmonic tank's inductor goes to ground through a block.
 - A value written into an expression must be parenthesised: `2*pi*f*Lser+Llead/100` was 1.45 Ω in series (−42 % power).
 - Placed blocks name their values as VAR rows, so Update Schematic (the `cell` host call) changes values without redrawing.
+- DOH-12b: parallel dies joined to one drain net by nothing but WSProbes make the envelope's port impedance matrix singular
+  (identical rows); 10 µΩ between each die and its probe fixes it (1 mΩ already moved the HB gate by 0.03 %).
+- DOH-12b: NDF cannot passivate a level-1 die inside the amplifier: `PassiveParams` refuses a sub-cell path and a global
+  passed through the hierarchy reads as "no device reads it". The stability bench runs without NDF.
+- DOH-12b: through the splitter, a lossless quarter-wave transformer from 50 Ω to a sub-ohm gate source resistance is far too
+  narrow (45 % power error at the band edge); the placed splitter uses an ideal transformer, assumed.
+- DOH-12b: two dies per device on one pair of nets with one wire array across both fail LVS; each die has its own nets and
+  arrays, and wedge feet sit 50 µm in from the die edge so they do not overhang the pads.

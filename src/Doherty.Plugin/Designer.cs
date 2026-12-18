@@ -67,7 +67,7 @@ internal static class Designer
             "optimize" or "compareArr" => Networks.Act(action, inp, h, messages),
             "physical" => Networks.Physical(inp, h, msg["id"], state, messages),
             "designInput" => InputStep.Act(action, inp, Networks.Compute(inp, h, state), messages),
-            "updateSchematic" or "useTool" or "keepSchematic" or "readBack" => Circuit(action, msg["id"], inp, h, state, messages),
+            "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" => Circuit(action, msg["id"], inp, h, state, messages),
             _ => null,
         };
         if (kept is not null)
@@ -518,7 +518,7 @@ internal static class Designer
         string key = inp.HeavyKey() + stamp;
         if (_key != key || _heavy is null) { _heavy = Compute(inp, laws); _key = key; }
         var p4 = Networks.Compute(inp, _heavy, state);
-        return CircuitStep.Commit(msg["id"], inp, p4, InputStep.Compute(inp, p4, state), state, Staging ?? Path.GetTempPath());
+        return CircuitStep.Commit(msg["id"], inp, _heavy, p4, InputStep.Compute(inp, p4, state), state, Staging ?? Path.GetTempPath());
     }
 
     private static JsonObject Steps(Inputs inp, Heavy h, Phase4 p4)

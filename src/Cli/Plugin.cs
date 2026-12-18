@@ -390,6 +390,7 @@ internal static class Plugin
                     case PluginPlacementOutcome.Placed:
                         Console.WriteLine(result.CellDir);
                         JsonRun.AddOutput("cell", result.CellDir!);
+                        foreach (string note in result.Notes) JsonRun.Report(CliDiagnostics.PluginMessage(label, "warning", $"{result.CellName}: {note}"));
                         placed.Add(new JsonObject
                         {
                             ["cell"] = result.CellName, ["directory"] = result.CellDir,

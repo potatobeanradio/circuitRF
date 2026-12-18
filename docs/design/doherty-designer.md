@@ -1575,16 +1575,27 @@ works like circuitRF's Update Layout from Schematic:
   tool.
 - **Keep in step** is a switch, off by default. On, each change in the tool goes to the schematic at once, as long as there is no conflict.
 - **Results know their age.** Simulated curves made before the last update are drawn faded and marked, and the scoreboard does not count them.
-- **A layout follows by circuitRF's own Update Layout from Schematic**, which the designer runs. The tool does not touch artwork.
+- **A layout follows by circuitRF's own Update Layout from Schematic**, which the designer runs. The tool does not touch artwork;
+  for the packaged product circuitRF runs it once at placement (DOH-12b).
 
 **Built (DOH-12).** Place writes, leaves first: a device cell per device (level 1: an SDD generator with Rin, Cgs, Cgd, Cds,
 off-state loss and the knee, an ideal 30 mΩ harmonic short at the drain and a choke from VDD; one instance per die), an input
 and an output block per device (the output block is phase 4's device side as parts, then its lines), the combiner, the bias
 block, the amplifier, and the drive-up bench (each gate's source as the evaluator drives it, HB swept over drive and the band;
 Pout, Pdc, efficiency). Every block's values are its VAR rows. Placed with level-1 devices, HB gives the evaluator's answer to
-0.42 % in power and 0.25 points in efficiency at every point of a 5-frequency × 10-drive band map **[HB]**. Not yet placed: the
-splitter (two sources stand in), the other five benches, a packaged product, and taking a schematic value into the tool's
-design (a kept value is pinned instead).
+0.42 % in power and 0.25 points in efficiency at every point of a 5-frequency × 10-drive band map **[HB]**. Not yet: taking a
+schematic value into the tool's design (a kept value is pinned instead).
+
+**Built (DOH-12b).** With an Input step splitter, Place writes it as a cell (the Wilkinson or coupler, the delay line, and an
+ideal transformer from each port to the gate's source resistance, assumed) and the benches drive it from one source; HB gives
+the evaluator's answer through that splitter to 0.6 % in power and 0.12 points at centre, 3.7 % and 1.1 points inside the
+band, and 18.5 % and 6.9 points at 2170 MHz, where the gates load the splitter and the evaluator leaves that out (§8.1, DOH-11). All six
+benches are written (the device check reads each device's first die through its WSProbe; the stability bench has no NDF,
+since a level-1 die's generator cannot be passivated through the hierarchy). With a package chosen, Place also writes the
+packaged product as DOH-7 drew it by hand: a die cell per device in the die technology, the capacitors as cells, the Package
+part, the wire arrays, and from them, by circuitRF's own Update Layout from Schematic, the layout with the dies, capacitors and
+wires in the package and the 3D view; it passes `check` and `lvs` with no hand edits. The tool's 5 Circuit step runs any bench
+from a button, with progress and Stop.
 
 Goals, tunable values and their ranges are already written into the benches, so circuitRF's Tuning, Optimizer, Sensitivity
 and Yield panels work at once. The tool reads the results back, shows them on its own plots over the theory, and fills the

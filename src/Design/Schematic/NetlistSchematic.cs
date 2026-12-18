@@ -649,8 +649,26 @@ public static class NetlistSchematic
 
         if (reference.Equals("WBond", StringComparison.OrdinalIgnoreCase))
         {
-            why = $"{inst.InstanceName}: a wirebond's pins come from the design file it references, not "
-                + "from a built-in symbol, so it cannot be drawn from its netlist line.";
+            // DOH-12: a line carrying its design (Design=, as the extraction writes it) has its pins there — one pair per
+            // array — so it is drawn as that wBond. A line naming only a File is refused, as before.
+            string? payload = inst.Overrides.FirstOrDefault(o => o.Name == WBondPlacement.DesignParameter)?.Expression.Trim('"');
+            if (!CircuitRF.WBond.WBondEmbedding.TryDecode(payload, out var design) || design is null)
+            {
+                why = $"{inst.InstanceName}: a wirebond's pins come from the design file it references, not "
+                    + "from a built-in symbol, so it cannot be drawn from its netlist line.";
+                return null;
+            }
+            var wb = WBondPlacement.BuildCarrying(design, inst.InstanceName);
+            foreach (var o in inst.Overrides.Where(o => o.Name is not (WBondPlacement.DesignParameter or WBondPlacement.ArraysParameter)))
+            {
+                if (wb.Parameters.FirstOrDefault(p => p.Name == o.Name) is { } have) have.Expression = o.Expression;
+                else wb.Parameters.Add(new EditableParameter { Name = o.Name, Expression = o.Expression, Unit = o.Unit ?? "" });
+            }
+            // its pins are its generated symbol's (one pair per array), in port order
+            var sym = wb.ExternalSymbolRef is { } wbRef ? WBondSymbolProvider.Resolve(wbRef, schematicDirectory).Symbol : null;
+            var wbPins = sym?.Pins.OrderBy(p => p.PortIndex).Select(p => ((float)p.LocalX, (float)p.LocalY)).ToArray() ?? [];
+            if (wbPins.Length == inst.NetBindings.Count) return new Item { Comp = wb, Nets = [.. inst.NetBindings], Local = wbPins };
+            why = $"{inst.InstanceName}: its design has {wbPins.Length} pin(s) and the line binds {inst.NetBindings.Count} net(s).";
             return null;
         }
 

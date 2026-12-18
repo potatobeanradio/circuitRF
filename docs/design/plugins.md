@@ -547,11 +547,23 @@ written; one the drawing refuses is placed as the netlist alone, as before (`Pla
   `.ccell`. Variables inside the define are the schematic's VAR rows — the names `cell` (§7) changes.
 - **A circuit**: the top level, each instance of a cell the file defines drawn as that cell's instance in the workspace.
 
+The block's Pins are named `PIN1`, `PIN2`, … and its box symbol's pins carry the port names, so Update Layout gives the
+layout a pin and label per port that `check` matches to the symbol. A `wBond` line carrying its design inline
+(`Design=<base64 .wBond>`, as `netlist` writes it) is drawn as that bond-wire instance, its pins from the design's own
+symbol (DOH-12b).
+
 So a hierarchy is placed as cells leaves first, each file stating the definitions it uses; `placed` lists them in that
 order. The `.cnl` is kept beside the drawing, as before.
 
 **`placed` may carry `state`** (DOH-12), as a reply does: what the plugin wrote, so it can update the cells later
 (the `cell` call). The panel takes it into the document; `plugin run --place` writes it to the document.
+
+**A cell may carry `derive`** (DOH-12b): `{place: ["U1=x,y,rot", …], wiresIn: "<package instance>", view3d: true}`. After
+the cell is written, circuitRF derives the rest from its schematic with the functions its own commands use: the layout by
+Update Layout from Schematic (`place` positions instances as `new layout --from-schematic --place` does), the bond wires
+moved into the layout's frame from the named package's frame and seated on its pads, the schematic's wire instance updated
+from the layout, and the 3D view made from the layout. What could not be done is a warning on the placement
+(`PlacedDerivation` in `src/Design/Plugins`); the written cell stays.
 
 ---
 
@@ -566,7 +578,7 @@ process** through `src/Cli/PluginVerbs.cs`, with the isolation `serve` gives a t
 
 | `call` | Arguments | Is | Returns |
 |---|---|---|---|
-| `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis's name (optional when the file has one) | `circuitRF sparam`, `dc` or `hb` on that file, picked by the analysis's kind; a named inner analysis runs its sweep. **From a button only** (X5, DOH-12: inside an `action`, or `plugin host`, which a person runs): also `lp`/`lpp` on a loadpull, and `em` on a staged `.cem`/`.c3d` (`setup`: an embedded setup; `dryRun: true`: the cost and the refusals, nothing solved); from an update or a commit both are refused, since neither should start a long run. The action's progress and Stop are the run's progress and cancel | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain sparam>, cubes: [names], messages}`; for `em`, `{report: <the verb's --json document>, messages}` |
+| `simulate` | `cnl`: a staged `.cnl`; `analysis`: its analysis's name (optional when the file has one) | `circuitRF sparam`, `dc` or `hb` on that file, picked by the analysis's kind; a named inner analysis runs its sweep. **From a button only** (X5, DOH-12: inside an `action`, or `plugin host`, which a person runs): also `lp`/`lpp` on a loadpull, `env` on an envelope (DOH-12b), and `em` on a staged `.cem`/`.c3d` (`setup`: an embedded setup; `dryRun: true`: the cost and the refusals, nothing solved); from an update or a commit all three are refused, since neither should start a long run. The action's progress and Stop are the run's progress and cancel | `{result: <staged .npy>, touchstone: <staged .sNp, for a plain sparam>, cubes: [names], messages}`; for `em`, `{report: <the verb's --json document>, messages}` |
 | `resolve` | `what`: `technology`, `substrate`, `cell`, `device` or `reference`; `name` (a technology path, `"conductor : technology"` or the substrate a parameter delivered, a cell folder); for a reference `ref` and `from` (default the workspace) | A technology, substrate or cell is the object a parameter of that kind delivers (§3.1), so a plugin gets one shape either way; a technology with no `name` is the workspace's default. A reference is `explain <from> --ref <ref>` | `{resolved}` — for a reference, `explain --json`'s report, walks and all |
 | `evaluate` | `expr`; `unit` (a base unit, optional); `path` (optional) | With `path`, `explain <path> --expr` — that document's resolved scope. Without, as a quantity parameter's text is evaluated: a workspace has no variables of its own | `{value, unit}` (with `path`, also `kind` and `text`) |
 | `lineModel` | `line` (`microstrip`, `stripline`, `cpwg`), `substrate`, `width` (m), `gap` (m, CPWG), `freq` (Hz, a number or an array) | The elaborated MLIN, SLIN or CPWG on the substrate the line calculator gives its model column (`LineCalculator.ModelSweep`) | `{z0: [...], eeff: [...], alphaDbPerM: [...], messages}` |

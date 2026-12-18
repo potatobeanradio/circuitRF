@@ -35,11 +35,24 @@ public sealed class PlaceTests
     /// <summary>§8.8's level-1 deck placed as its blocks, amplifier and drive-up bench, the bench's drawn schematic extracted
     /// as Simulate extracts it and run by HB at 2 GHz, full drive: output power within 2 % of the evaluator's and drain
     /// efficiency within 1 point (measured once: 187.29 W against 187.20 W, 46.33 % against 46.31 %).</summary>
-    [Fact]
-    public void Placed_RunByHarmonicBalance_MatchesTheEvaluator()
+    /// <summary>With the splitter placed (DOH-12b), one source drives both gates through it and an ideal transformer each:
+    /// the circuit must still be the design the evaluator solves through that splitter.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Placed_RunByHarmonicBalance_MatchesTheEvaluator(bool splitter)
     {
         var p = DohertyHb.Feedback(0.04);
-        var cells = Placement.Cells(new PlaceSpec { Name = "DA", Problem = p, Frequencies = [2e9], Drives = [1.0] });
+        SplitterDesign? sd = null;
+        var solved = p;
+        if (splitter)
+        {
+            var devs = p.Devices.Cast<Level1Device>().ToArray();
+            var wanted = InputDesign.WantedLag(p, [2e9], Evaluator.Linspace(0.04, 1, 10), new InputGoal());
+            sd = Splitter.Fit(SplitterKind.Wilkinson, p.Centre, devs[1].Input.AvailablePower / devs[0].Input.AvailablePower, [2e9], wanted).Design;
+            solved = Splitter.Apply(p, sd);
+        }
+        var cells = Placement.Cells(new PlaceSpec { Name = "DA", Problem = p, Frequencies = [2e9], Drives = [1.0], Splitter = sd });
         string ws = Path.Combine(Path.GetTempPath(), "doh12-place-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
@@ -54,7 +67,7 @@ public sealed class PlaceTests
             double pout = 0.5 * (vo * System.Numerics.Complex.Conjugate(io)).Real;
             double pdc = 40 * Row(ds, "I", "IDD")[0].Real;
 
-            var g = Evaluator.Solve(p, [2e9], [1.0]);
+            var g = Evaluator.Solve(solved, [2e9], [1.0]);
             Assert.InRange(pout / g.Pout[0], 0.98, 1.02);
             Assert.InRange(pout / pdc - g.Pout[0] / g.Pdc[0], -0.01, 0.01);
         }

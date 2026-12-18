@@ -46,7 +46,12 @@ public sealed record PluginPlacementResult(
     string? CellDir,
     IReadOnlyList<string> Written,
     RestorePoint? Checkpoint,
-    IReadOnlyList<string> Refusals);
+    IReadOnlyList<string> Refusals)
+{
+    /// <summary>DOH-12: what the cell's <see cref="PluginPlacedCell.Derive"/> steps said — a refused step and the warnings
+    /// of the ones run. The cell is placed either way.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+}
 
 /// <summary>
 /// Moves a plugin's staged documents into a workspace as a cell (brief-plg-1 §7, <c>plugins.md</c> §6.3, P-5):
@@ -224,7 +229,19 @@ public static class PluginPlacement
                 [$"Placing {name} stopped part way: {e.Message}" + (point is null ? "" : " Restore the point taken just before it to undo what was written.")]);
         }
 
-        return new PluginPlacementResult(PluginPlacementOutcome.Placed, name, cellDir, written, point, []);
+        // 5. What the plugin asked circuitRF to make from the placed schematic (DOH-12): each step the GUI command's own function.
+        IReadOnlyList<string> notes = [];
+        if (cell.Derive is { } derive)
+        {
+            string? schematic = written.FirstOrDefault(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase));
+            if (schematic is null) notes = ["Nothing was made from the schematic: the cell has none."];
+            else
+                try { notes = PlacedDerivation.Run(cellDir, schematic, derive, written); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException
+                                              or ArgumentException or InvalidOperationException)
+                { notes = [$"Making {name}'s layout stopped part way: {e.Message}"]; }
+        }
+        return new PluginPlacementResult(PluginPlacementOutcome.Placed, name, cellDir, written, point, []) { Notes = notes };
 
         PluginPlacementResult Refused(IReadOnlyList<string> why) => new(PluginPlacementOutcome.Refused, name, null, [], null, why);
     }

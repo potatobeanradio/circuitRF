@@ -105,6 +105,9 @@ public sealed record PluginPlacedCell(string? Name, IReadOnlyList<string> Files)
     /// <summary>A <c>layout</c> view whose shapes and ports become the cell's <c>.clay</c> (brief-plg-3 §3): circuitRF
     /// writes it, so what is placed is what the preview drew. Null when the plugin names none.</summary>
     public string? LayoutView { get; init; }
+    /// <summary>DOH-12: what circuitRF makes from the placed schematic (<see cref="PlacedDerive"/>): layout, parts placed in a
+    /// package's frame, wires carried onto it, 3D view. Null when the plugin asks for none.</summary>
+    public PlacedDerive? Derive { get; init; }
 }
 
 /// <summary>A plugin's answer to <c>commit</c>.</summary>
@@ -524,7 +527,9 @@ public sealed class PluginSession : IPluginPanelSession
                         files.Add(full!);
                     }
                 string? layoutView = cell["layout"] is JsonValue lv && lv.TryGetValue<string>(out var ln) && ln.Length > 0 ? ln : null;
-                cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView });
+                var derive = PlacedDerive.Parse(cell["derive"], out string? deriveProblem);
+                if (deriveProblem is not null) return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer}'s placed {name}: {deriveProblem}"));
+                cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView, Derive = derive });
             }
         var placed = new PluginPlaced(cells, Messages(msg)) { HasState = msg.ContainsKey("state"), State = msg["state"]?.DeepClone() };
         if (placed.HasState) { PlacedState = placed.State?.DeepClone(); HasPlacedState = true; }

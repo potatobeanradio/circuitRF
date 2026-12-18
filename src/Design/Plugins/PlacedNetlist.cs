@@ -59,13 +59,17 @@ public static class PlacedNetlist
         for (int i = 0; i < ports.Count; i++)
         {
             double y = y0 + i * 400;
-            var pin = new EditableComponent { Symbol = SymbolKind.Pin, X = x, Y = y, Rotation = SymbolRotation.R0 };
+            // named as a Pin placed by hand is, so Update Layout gives each its layout pin and port label
+            var pin = new EditableComponent { InstanceName = "PIN" + (i + 1).ToString(CultureInfo.InvariantCulture), Symbol = SymbolKind.Pin, X = x, Y = y, Rotation = SymbolRotation.R0 };
             pin.Parameters.Add(new EditableParameter { Name = "Num", Expression = (i + 1).ToString(CultureInfo.InvariantCulture) });
             pin.Parameters.Add(new EditableParameter { Name = "Name", Expression = ports[i], ShowOnSchematic = false });
             model.Components.Add(pin);
             model.NetLabels.Add(new EditableNetLabel { X = x + dx, Y = y + dy, Name = ports[i] });
         }
-        return new(model, AutoSymbolGenerator.Generate(own.Name, ports.Count), own.Parameters, []);
+        // the box's pins are named as the ports, so a layout pin named as the Pin matches its symbol pin by name
+        var symbol = AutoSymbolGenerator.Generate(own.Name, ports.Count);
+        foreach (var sp in symbol.Pins) if (sp.PortIndex >= 0 && sp.PortIndex < ports.Count) sp.Name = ports[sp.PortIndex];
+        return new(model, symbol, own.Parameters, []);
     }
 
     /// <summary>Writes a block's declared parameters into its cell's <c>.ccell</c>.</summary>
