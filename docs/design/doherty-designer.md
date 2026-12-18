@@ -384,7 +384,8 @@ and its tests. All are downlink, since that is what the amplifier transmits:
 | **Low** | B12, B13, B28, B20, B5, B8 | 729–960 MHz | 27.4 % | nearly all of it | |
 
 Worst efficiency at 8 dB below the specified peak, over the bands, with ideal lossless devices, one input and the centre
-frequency chosen for the best result. Peak power stays within 0.7 dB throughout **[checked]**:
+frequency chosen for the best result. Peak power stays within 0.7 dB throughout. The peaking current here, and in §6.6, follows a linear law
+above its turn-on; §9.2 and §11.3 use the class-C law **[checked]**:
 
 | Output network | B3 + B1 | B3 + B1 + B7 | Low |
 |---|---|---|---|
@@ -697,6 +698,9 @@ at the node **[checked]**:
 | Equal currents | 0.50 Ropt, constant | 56 % | 47 % | 48 % |
 | Equal currents | 1.73 + j0.68 Ropt, constant | 51 % | 52 %, 2.7 dB low | 51 % |
 | Equal currents | 1.73 + j0.68 Ropt, reactance rising | **71 %** | **66 %** | **69 %** |
+
+Each row is the best of its realisations: either phase branch, and the peaking path with or without two more quarter-wave lines. For the
+constant 0.50 Ropt row the first branch with the peaking line alone gives 56 / 41 / 47 %.
 
 - **A reactance that varies with frequency helps every Doherty**, the classic one too. A rising reactance is an ordinary series
   resonance. A falling one needs a matching section that overshoots, and can only be approximated.
