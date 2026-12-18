@@ -1,12 +1,12 @@
 {
-  "apiVersion": 1,
+  "apiVersion": 2,
   "id": "circuitrf.doherty-designer",
   "name": "Doherty Designer",
-  "version": "0.1.0",
-  "summary": "Evaluates a Doherty architecture from a JSON description: powers, efficiencies, loads and swings over frequency and drive, both efficiency views, bandwidth and the power ledger.",
+  "version": "0.2.0",
+  "summary": "Takes a Doherty amplifier from a specification to an architecture: target, power ledger, die plan, the two-way family with its combining node, candidates, driver budget, and the working behind every number.",
   "author": "circuitRF",
   "license": "MIT",
-  "minCircuitRF": "1.10.0",
+  "minCircuitRF": "1.11.0",
 
   "run": {
     "osx-arm64":   { "exe": "bin/plugin/CircuitRF.Doherty.Plugin" },
@@ -20,26 +20,202 @@
 
   "kind": "panel",
   "menu": "Design",
+  "document": { "extension": ".cdoherty", "name": "Doherty design" },
   "params": [
-    { "name": "description", "label": "Description", "kind": "file", "extensions": [".json"], "default": "", "chars": 40 },
-    { "name": "summary",     "label": "Summary",     "kind": "readout" },
-    { "name": "bandwidth",   "label": "Bandwidth",   "kind": "readout" }
+    { "name": "power",    "label": "Power",      "kind": "quantity", "unit": "W",  "default": "100 W", "min": "1 mW", "chars": 8 },
+    { "name": "powerIs",  "label": "Given as",   "kind": "choice", "options": ["average", "peak"], "default": "average" },
+    { "name": "obo",      "label": "OBO",        "kind": "quantity", "unit": "dB", "default": "8 dB", "min": "1 dB", "max": "15 dB", "chars": 6 },
+    { "name": "signal",   "label": "Signal",     "kind": "choice", "options": ["NR 100 MHz", "CW", "Typed PAPR"], "default": "NR 100 MHz" },
+    { "name": "papr",     "label": "PAPR",       "kind": "quantity", "unit": "dB", "default": "8 dB", "min": "0 dB", "max": "15 dB", "chars": 6 },
+    { "name": "bands",    "label": "Bands",      "kind": "table", "minRows": 1, "maxRows": 8,
+      "columns": [
+        { "name": "band", "label": "Band", "kind": "choice", "default": "typed",
+          "options": ["typed", "B1", "B2", "B3", "B4", "B5", "B7", "B8", "B12", "B13", "B14", "B20", "B25", "B28", "B30", "B32", "B38", "B40", "B41", "B42", "B66", "B71", "n77", "n78", "n79"] },
+        { "name": "low",  "label": "Low",  "kind": "quantity", "unit": "Hz", "min": "100 MHz", "max": "20 GHz", "chars": 9, "default": "1805 MHz" },
+        { "name": "high", "label": "High", "kind": "quantity", "unit": "Hz", "min": "100 MHz", "max": "20 GHz", "chars": 9, "default": "1880 MHz" }
+      ],
+      "default": [["B3", "1805 MHz", "1880 MHz"], ["B1", "2110 MHz", "2170 MHz"]] },
+    { "name": "together", "label": "On the air", "kind": "choice", "options": ["one at a time", "all at once"], "default": "one at a time" },
+    { "name": "aclr",     "label": "ACLR",       "kind": "quantity", "unit": "dB", "default": "-45 dB", "chars": 6 },
+    { "name": "evm",      "label": "EVM %",      "kind": "real", "default": 3.5, "min": 0.1, "max": 20, "chars": 5 },
+    { "name": "floor",    "label": "η floor %",  "kind": "real", "default": 60, "min": 1, "max": 99, "chars": 5 },
+    { "name": "tol",      "label": "Peak tol.",  "kind": "quantity", "unit": "dB", "default": "1 dB", "min": "0 dB", "max": "6 dB", "chars": 6 },
+    { "name": "input",    "label": "Input",      "kind": "choice", "options": ["one, passive split", "two drives (research)"], "default": "one, passive split" },
+    { "name": "stages",   "label": "Stages",     "kind": "choice", "options": ["final only", "with driver"], "default": "final only" },
+    { "name": "build",    "label": "Build",      "kind": "choice", "options": ["Discrete board", "Package and board", "MMIC", "Module"], "default": "Package and board" },
+    { "name": "vswr",     "label": "Load VSWR",  "kind": "real", "default": 1.0, "min": 1, "max": 10, "chars": 5 },
+    { "name": "package",  "label": "Package",    "kind": "string", "default": "", "chars": 16 },
+    { "name": "baseband", "label": "Baseband net", "kind": "choice", "options": ["on with shunt wires", "on", "off"], "default": "on with shunt wires" },
+    { "name": "wireLimit","label": "Wire °C",    "kind": "real", "default": 225, "min": 50, "max": 400, "chars": 5 },
+    { "name": "traceRise","label": "Trace rise °C", "kind": "real", "default": 40, "min": 1, "max": 200, "chars": 5 },
+    { "name": "tempAt",   "label": "Heat check", "kind": "choice", "options": ["average power", "CW peak"], "default": "average power" },
+
+    { "name": "process",  "label": "Process",    "kind": "choice", "options": ["48 V GaN", "28 V GaN", "Typed"], "default": "48 V GaN" },
+    { "name": "vdd",      "label": "Supply",     "kind": "quantity", "unit": "V", "default": "48 V", "min": "1 V", "max": "200 V", "chars": 6 },
+    { "name": "density",  "label": "W/mm",       "kind": "real", "default": 10, "min": 0.1, "max": 100, "chars": 5 },
+    { "name": "roptmm",   "label": "Ropt·mm",    "kind": "real", "default": 80, "min": 1, "max": 1000, "chars": 5 },
+    { "name": "imax",     "label": "Imax (0: assumed)",  "kind": "real", "default": 0, "min": 0, "max": 10, "chars": 5 },
+    { "name": "cds",      "label": "Cds pF/mm",  "kind": "real", "default": 0.35, "min": 0, "max": 10, "chars": 5 },
+    { "name": "supplies", "label": "Supplies",   "kind": "choice", "options": ["one", "main and peaking"], "default": "one" },
+    { "name": "processInfo", "label": "Worked out", "kind": "readout" },
+    { "name": "first",    "label": "First numbers", "kind": "readout" },
+
+    { "name": "loss",     "label": "Output loss", "kind": "quantity", "unit": "dB", "default": "0.5 dB", "min": "0 dB", "max": "10 dB", "chars": 6 },
+    { "name": "rolloffFrom", "label": "Roll-off", "kind": "choice", "options": ["estimate", "from phase 2"], "default": "estimate" },
+    { "name": "rolloff",  "label": "Estimate",   "kind": "quantity", "unit": "dB", "default": "0.5 dB", "min": "0 dB", "max": "10 dB", "chars": 6 },
+    { "name": "compression", "label": "Compression", "kind": "choice", "options": ["neither", "both at 3 dB"], "default": "neither" },
+    { "name": "dieRow",   "label": "Die-size row", "kind": "bool", "default": false },
+    { "name": "sdDensity","label": "σ density %", "kind": "real", "default": 5, "min": 0, "max": 50, "chars": 5 },
+    { "name": "sdLoss",   "label": "σ loss",     "kind": "quantity", "unit": "dB", "default": "0.12 dB", "min": "0 dB", "max": "5 dB", "chars": 6 },
+    { "name": "sdRolloff","label": "σ roll-off", "kind": "quantity", "unit": "dB", "default": "0.2 dB", "min": "0 dB", "max": "5 dB", "chars": 6 },
+    { "name": "confidence","label": "Range %",   "kind": "real", "default": 80, "min": 1, "max": 99.9, "chars": 5 },
+    { "name": "ledger",   "label": "Power ledger", "kind": "readout" },
+    { "name": "range",    "label": "Range",      "kind": "readout" },
+
+    { "name": "products", "label": "Products",   "kind": "table", "minRows": 1, "maxRows": 8,
+      "columns": [
+        { "name": "name",  "label": "Name",    "kind": "string", "chars": 8, "default": "P" },
+        { "name": "power", "label": "Average", "kind": "quantity", "unit": "W", "min": "1 mW", "chars": 7, "default": "100 W" },
+        { "name": "obo",   "label": "OBO",     "kind": "quantity", "unit": "dB", "min": "1 dB", "max": "15 dB", "chars": 6, "default": "8 dB" },
+        { "name": "priority", "label": "Priority", "kind": "int", "min": 1, "max": 9, "chars": 3, "default": 1 }
+      ],
+      "default": [["40 W", "40 W", "8 dB", 1], ["60 W", "60 W", "8 dB", 1], ["80 W", "80 W", "8 dB", 1], ["100 W", "100 W", "8 dB", 1]] },
+    { "name": "maxPar",   "label": "In parallel", "kind": "int", "default": 2, "min": 1, "max": 4, "chars": 3 },
+    { "name": "oversize", "label": "Oversize %", "kind": "real", "default": 20, "min": 0, "max": 100, "chars": 5 },
+    { "name": "capMm",    "label": "Largest mm", "kind": "real", "default": 50, "min": 1, "max": 1000, "chars": 5 },
+    { "name": "existing", "label": "Have (mm)",  "kind": "string", "default": "", "chars": 14 },
+    { "name": "dieSummary", "label": "Dies",     "kind": "readout" },
+    { "name": "diePlan",  "label": "Die plan",   "kind": "readout" },
+
+    { "name": "alphaMode","label": "Current ratio", "kind": "choice", "options": ["classic", "typed"], "default": "classic" },
+    { "name": "alpha",    "label": "α",          "kind": "real", "default": 1.51, "min": 0.2, "max": 4, "chars": 5 },
+    { "name": "nu",       "label": "Peak/main supply", "kind": "real", "default": 1.0, "min": 1, "max": 3, "chars": 5 },
+    { "name": "branch",   "label": "Phase branch", "kind": "choice", "options": ["auto", "θ < 90°", "θ > 90°"], "default": "auto" },
+    { "name": "thetaPm",  "label": "θPM °",      "kind": "real", "default": 0, "min": -45, "max": 45, "chars": 5 },
+    { "name": "law",      "label": "Peaking law", "kind": "choice", "options": ["class C", "linear"], "default": "class C" },
+    { "name": "path",     "label": "Peaking path", "kind": "choice", "options": ["direct", "180°"], "default": "direct" },
+    { "name": "node",     "label": "Node swing ×", "kind": "real", "default": 1.0, "min": 0.5, "max": 4, "chars": 5 },
+    { "name": "slope",    "label": "X slope ×Ropt", "kind": "real", "default": 0, "min": -10, "max": 10, "chars": 5 },
+    { "name": "sections", "label": "Match sections", "kind": "int", "default": 2, "min": 0, "max": 3, "chars": 3 },
+    { "name": "centreMode","label": "Centre",    "kind": "choice", "options": ["best", "typed"], "default": "best" },
+    { "name": "f0",       "label": "f0",         "kind": "quantity", "unit": "Hz", "default": "2 GHz", "min": "100 MHz", "max": "20 GHz", "chars": 9 },
+    { "name": "knee",     "label": "Devices",    "kind": "choice", "options": ["ideal", "with knee"], "default": "ideal" },
+    { "name": "arch",     "label": "Design",     "kind": "readout" },
+    { "name": "nodeOptions", "label": "Node levels", "kind": "readout" },
+    { "name": "advice",   "label": "Advisor",    "kind": "readout" },
+    { "name": "tryRow",   "label": "Advice #",   "kind": "int", "default": 1, "min": 1, "max": 20, "chars": 3 },
+
+    { "name": "candidates", "label": "Candidates", "kind": "table", "minRows": 0, "maxRows": 12,
+      "columns": [
+        { "name": "name",     "label": "Name",   "kind": "string", "chars": 12, "default": "candidate" },
+        { "name": "obo",      "label": "OBO",    "kind": "quantity", "unit": "dB", "min": "1 dB", "max": "15 dB", "chars": 5, "default": "8 dB" },
+        { "name": "alpha",    "label": "α (0: classic)", "kind": "real", "min": 0, "max": 4, "chars": 4, "default": 0 },
+        { "name": "nu",       "label": "ν",      "kind": "real", "min": 1, "max": 3, "chars": 4, "default": 1 },
+        { "name": "path",     "label": "Path",   "kind": "choice", "options": ["direct", "180°"], "default": "direct" },
+        { "name": "node",     "label": "Node ×", "kind": "real", "min": 0.5, "max": 4, "chars": 4, "default": 1 },
+        { "name": "slope",    "label": "X slope", "kind": "real", "min": -10, "max": 10, "chars": 4, "default": 0 },
+        { "name": "sections", "label": "Sect.",  "kind": "int", "min": 0, "max": 3, "chars": 2, "default": 2 },
+        { "name": "on",       "label": "On",     "kind": "bool", "default": true }
+      ],
+      "default": [["2-way classic", "8 dB", 0, 1, "direct", 1, 0, 2, true], ["2-way, node ×4", "8 dB", 0, 1, "180°", 2, 0, 2, true]] },
+    { "name": "compare",  "label": "Compare",    "kind": "bool", "default": true },
+    { "name": "loadRow",  "label": "Row",        "kind": "int", "default": 1, "min": 1, "max": 12, "chars": 3 },
+    { "name": "compareTable", "label": "Compare", "kind": "readout" },
+
+    { "name": "gain",     "label": "Final gain", "kind": "quantity", "unit": "dB", "default": "14 dB", "min": "3 dB", "max": "30 dB", "chars": 6 },
+    { "name": "finalEff", "label": "Final η % (0: ledger)", "kind": "real", "default": 0, "min": 0, "max": 99, "chars": 5 },
+    { "name": "interstage","label": "Interstage", "kind": "quantity", "unit": "dB", "default": "0.5 dB", "min": "0 dB", "max": "6 dB", "chars": 6 },
+    { "name": "driverDensity", "label": "Driver W/mm", "kind": "real", "default": 10, "min": 0.1, "max": 100, "chars": 5 },
+    { "name": "driver",   "label": "Driver budget", "kind": "readout" },
+
+    { "name": "drive",    "label": "Drive",      "kind": "real", "control": "slider", "min": 0.02, "max": 1, "step": 0.01, "default": 1 },
+    { "name": "f",        "label": "f",          "kind": "quantity", "unit": "Hz", "control": "slider", "min": "400 MHz", "max": "6 GHz", "step": 1000000, "default": "1990 MHz" },
+    { "name": "view92",   "label": "View",       "kind": "choice", "options": ["at output power", "at back-off from actual peak"], "default": "at output power" },
+    { "name": "perFreq",  "label": "By frequency", "kind": "readout" },
+    { "name": "score",    "label": "Scoreboard", "kind": "readout" },
+    { "name": "effLedger","label": "Efficiency ledger", "kind": "readout" },
+    { "name": "notes",    "label": "Notes",      "kind": "readout" }
   ],
 
   "ui": {
     "title": "Doherty Designer",
-    "size": [1100, 720],
-    "layout": { "split": "horizontal", "sizes": [1, 3], "children": [
-      { "column": [
-        { "param": "description" },
-        { "readout": "summary", "as": "text" },
-        { "readout": "bandwidth", "as": "text" },
-        { "messages": true }
+    "size": [1560, 980],
+    "layout": { "split": "vertical", "sizes": [1, 12, 5], "children": [
+      { "readout": "score", "as": "text" },
+      { "split": "horizontal", "sizes": [5, 7], "children": [
+        { "steps": [
+          { "id": "target", "title": "1 Target", "column": [
+            { "group": "Power", "children": [ { "param": "power" }, { "param": "powerIs" }, { "param": "obo" } ] },
+            { "group": "Signal", "children": [ { "param": "signal" }, { "param": "papr" }, { "param": "together" }, { "param": "aclr" }, { "param": "evm" } ] },
+            { "param": "bands" },
+            { "group": "Judged by", "children": [ { "param": "floor" }, { "param": "tol" } ] },
+            { "group": "Amplifier", "children": [ { "param": "input" }, { "param": "stages" }, { "param": "build" }, { "param": "vswr" }, { "param": "package" }, { "param": "baseband" } ] },
+            { "group": "Temperature", "children": [ { "param": "wireLimit" }, { "param": "traceRise" }, { "param": "tempAt" } ] },
+            { "messages": true }
+          ]},
+          { "id": "process", "title": "Process", "column": [
+            { "group": "Process", "children": [ { "param": "process" }, { "param": "vdd" }, { "param": "density" }, { "param": "roptmm" }, { "param": "imax" }, { "param": "cds" }, { "param": "supplies" } ] },
+            { "readout": "processInfo", "as": "text" },
+            { "readout": "first", "as": "table" }
+          ]},
+          { "id": "ledger", "title": "Power ledger", "column": [
+            { "group": "Rows", "children": [ { "param": "loss" }, { "param": "rolloffFrom" }, { "param": "rolloff" }, { "param": "compression" }, { "param": "dieRow" } ] },
+            { "readout": "ledger", "as": "table" },
+            { "group": "Spread (1σ)", "children": [ { "param": "sdDensity" }, { "param": "sdLoss" }, { "param": "sdRolloff" }, { "param": "confidence" } ] },
+            { "readout": "range", "as": "text" }
+          ]},
+          { "id": "dies", "title": "Die plan", "column": [
+            { "param": "products" },
+            { "group": "Rules", "children": [ { "param": "maxPar" }, { "param": "oversize" }, { "param": "capMm" }, { "param": "existing" } ] },
+            { "readout": "dieSummary", "as": "text" },
+            { "readout": "diePlan", "as": "table" }
+          ]},
+          { "id": "arch", "title": "2 Architecture", "column": [
+            { "group": "Two-way", "children": [ { "param": "alphaMode" }, { "param": "alpha" }, { "param": "nu" }, { "param": "branch" }, { "param": "thetaPm" }, { "param": "law" }, { "param": "knee" } ] },
+            { "group": "Combining node", "children": [ { "param": "path" }, { "param": "node" }, { "param": "slope" }, { "param": "sections" }, { "param": "centreMode" }, { "param": "f0" },
+              { "button": "Best for this band", "action": "bestNode" } ] },
+            { "readout": "arch", "as": "table" },
+            { "readout": "nodeOptions", "as": "table" },
+            { "readout": "advice", "as": "table" },
+            { "row": [ { "param": "tryRow" }, { "button": "Try it", "action": "try" } ] },
+            { "messages": true }
+          ]},
+          { "id": "cand", "title": "Candidates", "column": [
+            { "param": "candidates" },
+            { "row": [ { "button": "Keep current", "action": "keep" }, { "param": "loadRow" }, { "button": "Load", "action": "load" }, { "param": "compare" } ] },
+            { "readout": "compareTable", "as": "table" }
+          ]},
+          { "id": "driver", "title": "Driver", "column": [
+            { "group": "Driver stage", "children": [ { "param": "gain" }, { "param": "finalEff" }, { "param": "interstage" }, { "param": "driverDensity" } ] },
+            { "readout": "driver", "as": "table" }
+          ]},
+          { "id": "devices", "title": "3 Devices", "note": "Not yet in this version." },
+          { "id": "networks", "title": "4 Networks", "note": "Not yet in this version." },
+          { "id": "circuit", "title": "5 Circuit", "note": "Not yet in this version." },
+          { "id": "linearized", "title": "6 Linearized", "note": "Not yet in this version." }
+        ]},
+        { "split": "vertical", "sizes": [9, 1], "children": [
+          { "tabs": [
+            { "title": "Load lines", "split": "horizontal", "sizes": [1, 1], "children": [
+              { "view": "loadMain", "kind": "plot" }, { "view": "loadPeak", "kind": "plot" } ] },
+            { "title": "V, I vs drive", "view": "vi", "kind": "plot" },
+            { "title": "Load modulation", "view": "lm", "kind": "smith" },
+            { "title": "η vs Pout", "view": "effPout", "kind": "plot" },
+            { "title": "η vs f", "split": "vertical", "sizes": [5, 2], "children": [
+              { "view": "effF", "kind": "plot" },
+              { "column": [ { "param": "view92" }, { "readout": "perFreq", "as": "table" } ] } ] },
+            { "title": "Combining node", "view": "node", "kind": "smith" },
+            { "title": "Band map", "view": "bandMap", "kind": "plot" },
+            { "title": "AM-AM, AM-PM", "view": "am", "kind": "plot" },
+            { "title": "Trade-offs", "view": "trade", "kind": "plot" },
+            { "title": "Explain", "view": "explain", "kind": "table" }
+          ]},
+          { "row": [ { "param": "drive" }, { "param": "f" } ] }
+        ]}
       ]},
-      { "tabs": [
-        { "title": "By frequency", "view": "frequencies", "kind": "table" },
-        { "title": "Grid",         "view": "grid",        "kind": "table" },
-        { "title": "Power ledger", "view": "powerLedger", "kind": "table" }
+      { "split": "horizontal", "sizes": [5, 7], "children": [
+        { "readout": "effLedger", "as": "table" },
+        { "readout": "notes", "as": "text" }
       ]}
     ]}
   }

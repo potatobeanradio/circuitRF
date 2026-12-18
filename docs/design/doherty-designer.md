@@ -268,7 +268,9 @@ The result is a 31.6 mm main and a 56.8 mm peaking device. With 0.3 dB loss and 
 - **Compression changes the class-C step.** It is 0.46 dB when neither device is compressed. Counting current clipping only,
   with the main at P3dB, it is 0.23 dB if the peaking device is also 3 dB compressed, which takes about 3 dB more peaking
   drive than not compressing it, and 0.78 dB if it is not compressed **[checked]**. The step is therefore 0.2 to 0.8 dB until
-  phase 5, and the input split decides where in that range a design lands.
+  phase 5, and the input split decides where in that range a design lands. The tool offers "neither" and "both at 3 dB"
+  only: the 0.78 dB case was not reproduced from current clipping alone (0.72 or 0.98 dB, depending on what is held equal),
+  so it waits for the owner.
 - **A pulsed rating leaves out self-heating.** At average power the example dissipates about 65 W in the main (2 W/mm) and 26 W
   in the peaking device (0.5 W/mm), before quiescent current **[checked]**. Peaks are short, but they start from a channel
   already heated by the average. The temperature row is 0 dB with a note until a hot measurement or a thermal resistance is
@@ -1565,7 +1567,7 @@ peak power and gain shape. Each EM-backed segment uses circuitRF's existing EM-i
 
 Each works for CW, average and linearized efficiency, on the efficiency plots, the band map, the scoreboard and the Compare table. A pass or fail against the
 specification always uses the first. The second view labels each point with the power it stands for. A simple design shows why that is needed: classic
-two-way, 100 W average, two-section match, stretched over B3 + B1 + B7 **[checked]**:
+two-way, 100 W average, two-section match, stretched over B3 + B1 + B7, centred at 2.2 GHz **[checked]**:
 
 | | 1805 MHz | 2026 MHz | 2248 MHz | 2469 MHz | 2690 MHz |
 |---|---|---|---|---|---|

@@ -1,0 +1,310 @@
+using System.Numerics;
+
+namespace CircuitRF.Doherty;
+
+/// <summary>The peaking device's path to the node (§6.4, §6.6).</summary>
+public enum PeakingPath { Direct, HalfWave }
+
+/// <summary>Phase 2's controls for a two-way (§6.1 to §6.4, §6.6). Every value has the classic design's default.</summary>
+public sealed record ArchitectureSpec
+{
+    public string Name { get; init; } = "";
+    public double OboDb { get; init; } = 8;
+    /// <summary>Peaking peak current over the main's; null takes the classic value (√Λ − 1)/ν.</summary>
+    public double? Alpha { get; init; }
+    /// <summary>Peaking supply over the main's (§6.3); the main's is lowered.</summary>
+    public double SupplyRatio { get; init; } = 1;
+    /// <summary>+1 the θ &lt; 90° branch, −1 the other (§6.2), 0 the one the phase distortion helps.</summary>
+    public int Branch { get; init; }
+    /// <summary>θPM (§6.2), degrees: the peaking lag at turn-on over its lag at peak.</summary>
+    public double PhaseDistortionDeg { get; init; }
+    public ConductionLaw PeakingLaw { get; init; } = ConductionLaw.ClassC;
+    public PeakingPath Path { get; init; } = PeakingPath.Direct;
+    /// <summary>Node swing over the peaking drain swing (§6.6): the node resistance is this squared times the direct one.</summary>
+    public double NodeSwing { get; init; } = 1;
+    /// <summary>Node reactance per unit of (f/f0 − 1), over the main's Ropt (§6.6). Positive rises with frequency.</summary>
+    public double NodeSlope { get; init; }
+    /// <summary>Quarter-wave sections from the node to 50 Ω; none puts the load at the node.</summary>
+    public int MatchSections { get; init; } = 2;
+    /// <summary>Null chooses the centre that gives the best worst-in-band efficiency.</summary>
+    public double? Centre { get; init; }
+    /// <summary>Apply the process's knee; off is the ideal architecture.</summary>
+    public bool Knee { get; init; }
+
+    public int BranchUsed => Branch != 0 ? Branch : PhaseDistortionDeg >= 0 ? 1 : -1;
+}
+
+/// <summary>What every architecture is judged against: the target of phase 1.</summary>
+public sealed record ArchitectureContext(double AveragePower, ProcessSpec Process, IReadOnlyList<(double Low, double High)> Bands,
+    SignalDistribution Signal, BandwidthRule Rule)
+{
+    public double Low => Bands.Count == 0 ? 2e9 : Bands.Min(b => b.Low);
+    public double High => Bands.Count == 0 ? 2e9 : Bands.Max(b => b.High);
+
+    /// <summary>The display grid: <paramref name="count"/> points from the lowest band edge to the highest, with every
+    /// band edge added.</summary>
+    public double[] Frequencies(int count = 41)
+    {
+        double lo = Low, hi = High;
+        if (hi <= lo) { lo *= 0.95; hi *= 1.05; }
+        var f = Evaluator.Linspace(lo, hi, count).ToList();
+        foreach (var b in Bands) { f.Add(b.Low); f.Add(b.High); }
+        return Dedupe(f);
+    }
+
+    /// <summary>The frequencies the centre search judges by: each band's edges and three points inside.</summary>
+    public double[] InBand()
+    {
+        var f = new List<double>();
+        foreach (var b in Bands) f.AddRange(Evaluator.Linspace(b.Low, b.High, 5));
+        if (f.Count == 0) f.Add(2e9);
+        return Dedupe(f);
+    }
+
+    private static double[] Dedupe(List<double> f)
+    {
+        f.Sort();
+        var o = new List<double>();
+        foreach (double x in f) if (o.Count == 0 || x - o[^1] > 1e-6 * x) o.Add(x);
+        return [.. o];
+    }
+}
+
+/// <summary>One evaluated architecture: the closed forms, the grid over the band, both §9.2 views, D-5's results.</summary>
+public sealed record ArchitectureResult(
+    ArchitectureSpec Spec, DohertyProblem Problem, double Centre, TwoWayDesign Design, Grid Grid,
+    ViewPoint[] AtOutputPower, ViewPoint[] AtActualPeak, BandsResult InBands, BandwidthResult Contiguous,
+    double DipEfficiency, double WorstAverage, double WorstAverageAt, double MainRopt, Complex NodeTarget, Complex[] NodeLoad,
+    double GainSpreadDb, double PeripheryFactor, string? Refusal)
+{
+    /// <summary>The roll-off phase 2 gives the power ledger: how far the worst in-band peak falls below the specified one, dB.</summary>
+    public double RollOffDb => Math.Max(0, -InBands.WorstPeakDb);
+}
+
+/// <summary>Phase 2: builds a two-way from its controls, evaluates it over the target's bands, and finds the best centre,
+/// the best node and the advisor's cures.</summary>
+public static class Architecture
+{
+    public static readonly double[] Drives = Evaluator.Linspace(0.02, 1, 50);
+
+    public static double AlphaOf(ArchitectureSpec s) => s.Alpha ?? TwoWay.ClassicAlpha(s.OboDb, s.SupplyRatio);
+
+    /// <summary>True when the design is the classic limit (θ = 90°) with a real node, which the matched network builds.</summary>
+    public static bool IsClassic(ArchitectureSpec s) => s.Alpha is null || Math.Abs(s.Alpha.Value - TwoWay.ClassicAlpha(s.OboDb, s.SupplyRatio)) < 1e-6;
+
+    /// <summary>The evaluator's description of the design. A classic design with no node slope is the quarter-wave
+    /// inverter with its peaking path and the sections to 50 Ω; anything else is built from §6.6's exact node solution,
+    /// with the ideal load at the node.</summary>
+    public static (DohertyProblem? Problem, string? Refusal) Build(ArchitectureSpec s, ArchitectureContext ctx, double centre)
+    {
+        double peak = ctx.AveragePower * TwoWay.Lambda(s.OboDb);
+        var p = ctx.Process;
+        double knee = s.Knee ? p.Knee : 0;
+        double vdd = (p.Swing + knee) / s.SupplyRatio;
+        var ts = new TwoWaySpec
+        {
+            Centre = centre, PeakPower = peak, OboDb = s.OboDb, Vdd = vdd, Knee = knee, Alpha = s.Alpha, SupplyRatio = s.SupplyRatio,
+            PeakingLaw = s.PeakingLaw, NodeSwing = s.NodeSwing, HalfWavePeakingPath = s.Path == PeakingPath.HalfWave,
+            MatchSections = s.MatchSections, Termination = 50, PhaseModulationDeg = s.PhaseDistortionDeg,
+        };
+        var d = TwoWay.Design(s.OboDb, AlphaOf(s), s.SupplyRatio, s.BranchUsed);
+        if (!d.Exists) return (null, $"No two-way gives {s.OboDb:0.#} dB back-off with a current ratio of {AlphaOf(s):0.##}: it needs at most {1 / d.BreakDrive - 1:0.##}.");
+        if (IsClassic(s) && s.NodeSlope == 0) return (TwoWay.Classic(ts), null);
+        if (Math.Abs(s.SupplyRatio - 1) > 1e-9) return (null, "Unequal supplies need the classic current ratio here.");
+        var sols = TwoWay.SolveNode(s.OboDb, AlphaOf(s), s.BranchUsed, s.NodeSwing);
+        if (sols.Count == 0) return (null, $"No node at {s.NodeSwing:0.##} times the drain swing realises this design.");
+        var prob = TwoWay.FromNode(ts, sols[0], s.Path == PeakingPath.HalfWave, 0, s.NodeSlope);
+        prob = prob with { Drives = [prob.Drives[0], prob.Drives[1] with { PhaseModulationDeg = s.PhaseDistortionDeg }] };
+        return (prob, null);
+    }
+
+    /// <summary>Worst back-off efficiency inside the bands at a centre: what the centre search maximises.</summary>
+    public static double Score(ArchitectureSpec s, ArchitectureContext ctx, double centre)
+    {
+        var (prob, _) = Build(s, ctx, centre);
+        if (prob is null) return 0;
+        var g = Evaluator.Solve(prob, ctx.InBand(), Drives);
+        return Bandwidth.WorstInBands(g, ctx.Bands, ctx.Rule).WorstEfficiency;
+    }
+
+    /// <summary>The centre with the best worst-in-band efficiency: a scan across the bands, then a golden-section refinement.</summary>
+    public static double BestCentre(ArchitectureSpec s, ArchitectureContext ctx)
+    {
+        double lo = ctx.Low, hi = ctx.High;
+        if (hi <= lo) return lo;
+        int n = 13;
+        double best = lo, bestScore = double.NegativeInfinity;
+        double step = (hi - lo) / (n - 1);
+        for (int i = 0; i < n; i++)
+        {
+            double c = lo + i * step, sc = Score(s, ctx, c);
+            if (sc > bestScore) { bestScore = sc; best = c; }
+        }
+        double a = Math.Max(lo, best - step), b = Math.Min(hi, best + step), r = (Math.Sqrt(5) - 1) / 2;
+        double x1 = b - r * (b - a), x2 = a + r * (b - a), f1 = Score(s, ctx, x1), f2 = Score(s, ctx, x2);
+        for (int it = 0; it < 14; it++)
+        {
+            if (f1 >= f2) { b = x2; x2 = x1; f2 = f1; x1 = b - r * (b - a); f1 = Score(s, ctx, x1); }
+            else { a = x1; x1 = x2; f1 = f2; x2 = a + r * (b - a); f2 = Score(s, ctx, x2); }
+        }
+        double cm = f1 >= f2 ? x1 : x2;
+        return Math.Max(f1, f2) >= bestScore ? cm : best;
+    }
+
+    /// <summary>Evaluates a design over the target's display grid.</summary>
+    public static ArchitectureResult Evaluate(ArchitectureSpec s, ArchitectureContext ctx, int count = 41)
+    {
+        double centre = s.Centre ?? BestCentre(s, ctx);
+        var d = TwoWay.Design(s.OboDb, AlphaOf(s), s.SupplyRatio, s.BranchUsed);
+        var (prob, refusal) = Build(s, ctx, centre);
+        prob ??= TwoWay.Classic(new TwoWaySpec { Centre = centre, PeakPower = ctx.AveragePower * TwoWay.Lambda(s.OboDb), OboDb = s.OboDb, Vdd = ctx.Process.Swing });
+        var fs = ctx.Frequencies(count);
+        var g = Evaluator.Solve(prob, fs, Drives);
+        var a = EfficiencyViews.AtOutputPower(g, ctx.Signal, ctx.Rule.PeakToleranceDb);
+        var b = EfficiencyViews.AtBackoffFromActualPeak(g, ctx.Signal);
+        var inBands = ctx.Bands.Count > 0 ? Bandwidth.WorstInBands(g, ctx.Bands, ctx.Rule) : Bandwidth.WorstInBands(g, [(centre, centre)], ctx.Rule);
+
+        var wide = Evaluator.Solve(prob, Evaluator.Linspace(centre * 0.6, centre * 1.4, 81), Drives);
+        var contiguous = Bandwidth.Contiguous(wide, centre, ctx.Rule);
+        var atCentre = Evaluator.Solve(prob, [centre], Drives);
+        double dip = atCentre.EfficiencyAtPower(0, prob.SpecifiedPeak / TwoWay.Lambda(s.OboDb)).Efficiency;
+
+        double worstAvg = double.PositiveInfinity, worstAvgAt = centre;
+        for (int fi = 0; fi < g.Nf; fi++)
+        {
+            double f = g.Frequencies[fi];
+            if (ctx.Bands.Count > 0 && !ctx.Bands.Any(x => f >= x.Low * (1 - 1e-12) && f <= x.High * (1 + 1e-12))) continue;
+            if (a[fi].AverageEfficiency < worstAvg) { worstAvg = a[fi].AverageEfficiency; worstAvgAt = f; }
+        }
+        if (double.IsPositiveInfinity(worstAvg)) worstAvg = 0;
+
+        var main = (IdealDevice)prob.Devices[0];
+        double ropt = main.SwingLimit / main.PeakCurrent;
+        var (target, node) = NodeLoads(prob, fs);
+
+        double spread = 0;
+        for (int fi = 0; fi < atCentre.Nf; fi++)
+        {
+            double mx = double.NegativeInfinity, mn = double.PositiveInfinity;
+            for (int xi = 0; xi < atCentre.Nx; xi++)
+            {
+                double gd = atCentre.GainDb(fi, xi);
+                if (!double.IsFinite(gd)) continue;
+                mx = Math.Max(mx, gd); mn = Math.Min(mn, gd);
+            }
+            spread = Math.Max(spread, mx - mn);
+        }
+        double al = AlphaOf(s), nu = s.SupplyRatio;
+        double periphery = nu * (1 + al) / (1 + TwoWay.ClassicAlpha(s.OboDb));
+        return new ArchitectureResult(s, prob, centre, d, g, a, b, inBands, contiguous, dip, worstAvg, worstAvgAt, ropt, target, node,
+            spread, periphery, refusal);
+    }
+
+    /// <summary>The load at the combining node over the grid (looking from the node into the load chain), and the load the
+    /// design asks for there at the centre.</summary>
+    public static (Complex Target, Complex[] Loads) NodeLoads(DohertyProblem prob, double[] fs)
+    {
+        if (prob.Network is not StarNetwork net) return (Complex.Zero, new Complex[fs.Length]);
+        var loads = fs.Select(f => NodeLoad(net, f)).ToArray();
+        var t = net.Termination;
+        Complex target = net.LoadChain.Count == 0 ? new Complex(t.R, t.X) : NodeLoad(net, prob.Centre);
+        return (target, loads);
+    }
+
+    /// <summary>The impedance from the node into the load chain and its termination at f.</summary>
+    public static Complex NodeLoad(StarNetwork net, double f)
+    {
+        var l = Element.Chain(net.LoadChain, f, net.Centre);
+        var zt = net.Termination.At(f, net.Centre);
+        return (l.A * zt + l.B) / (l.C * zt + l.D);
+    }
+
+    /// <summary>One choice of node level (§6.6) and what it needs.</summary>
+    /// <param name="Buildable">False when a line it needs is below 2 Ω or above 120 Ω (assumed limits).</param>
+    public sealed record NodeOption(double NodeSwing, PeakingPath Path, double NodeOhms, double WorstEfficiency, double Centre,
+        double MainLineOhms, double PeakingLine1Ohms, double PeakingLine2Ohms, bool Buildable);
+
+    /// <summary>"Best for this band": the node levels of §6.6 with a 180° peaking path, and the direct node, each at its
+    /// best centre, best first.</summary>
+    public static IReadOnlyList<NodeOption> NodeOptions(ArchitectureSpec s, ArchitectureContext ctx)
+    {
+        var list = new List<NodeOption>();
+        var tries = new List<(double, PeakingPath)> { (1, PeakingPath.Direct) };
+        foreach (double n in new[] { 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0, 3.5 }) tries.Add((n, PeakingPath.HalfWave));
+        // Each level is independent of the others: evaluated side by side.
+        var found = new NodeOption?[tries.Count];
+        Parallel.For(0, tries.Count, i =>
+        {
+            var (n, path) = tries[i];
+            var t = s with { NodeSwing = n, Path = path, Centre = null };
+            double c = BestCentre(t, ctx);
+            double score = Score(t, ctx, c);
+            var (prob, _) = Build(t, ctx, c);
+            if (prob?.Network is not StarNetwork net) return;
+            double zm = PathOhms(net, 0, 0), z1 = PathOhms(net, 1, 0), z2 = PathOhms(net, 1, 1);
+            double rl = (prob.Devices[1].SwingLimit * n) * (prob.Devices[1].SwingLimit * n) / (2 * prob.SpecifiedPeak);
+            bool ok = new[] { zm, z1, z2 }.Where(z => z > 0).All(z => z >= 2 && z <= 120);
+            found[i] = new NodeOption(n, path, rl, score, c, zm, z1, z2, ok);
+        });
+        list.AddRange(found.OfType<NodeOption>());
+        list.Sort((a, b) => b.WorstEfficiency.CompareTo(a.WorstEfficiency));
+        return list;
+    }
+
+    private static double PathOhms(StarNetwork net, int path, int element)
+        => net.Paths[path].Count > element && net.Paths[path][element].Kind == ElementKind.Line ? net.Paths[path][element].Z0 : 0;
+
+    /// <summary>One computed change of the advisor (§6.4) and what it costs.</summary>
+    /// <param name="Gain">Worst in-band efficiency at the back-off, change in points (fraction).</param>
+    /// <param name="BandwidthGain">Contiguous bandwidth change, fraction of the centre.</param>
+    /// <param name="NeedsSecondSupply">Listed apart while the design has one supply (§6.3).</param>
+    public sealed record Advice(string Change, string Cause, ArchitectureSpec Spec, double Gain, double BandwidthGain, double CentreChange,
+        double GainStepDb, double PeripheryFactor, bool NeedsSecondSupply, string Cost);
+
+    /// <summary>§6.4's advisor: the present design against each cure, one at a time, ranked by what it gains in the bands.</summary>
+    public static IReadOnlyList<Advice> Advise(ArchitectureSpec s, ArchitectureContext ctx, ArchitectureResult present)
+    {
+        var tries = new List<(string Change, string Cause, ArchitectureSpec Spec, string Cost)>();
+        if (s.Path == PeakingPath.Direct)
+            tries.Add(("Peaking path 180°", "peaking off-state reactance", s with { Path = PeakingPath.HalfWave, Centre = null }, "180° more line in the peaking path"));
+        foreach (double n in new[] { 1.5, 2.0, 2.5 })
+            if (Math.Abs(s.NodeSwing - n) > 1e-6)
+                tries.Add(($"Node ×{n * n:0.##} ({n:0.#}× swing), 180° path", "load transformation", s with { NodeSwing = n, Path = PeakingPath.HalfWave, Centre = null }, "two quarter-wave lines in the peaking path"));
+        if (IsClassic(s) && s.MatchSections < 3 && s.NodeSlope == 0)
+            tries.Add(($"{s.MatchSections + 1} match sections", "load transformation", s with { MatchSections = s.MatchSections + 1, Centre = null }, "one more quarter-wave section"));
+        if (Math.Abs(s.SupplyRatio - 1.5) > 1e-6 && IsClassic(s) && s.NodeSlope == 0)
+            tries.Add(("Supplies 1.5 : 1", "inverter dispersion", s with { SupplyRatio = 1.5, Alpha = null, Centre = null }, "a second supply"));
+        if (s.MatchSections == 0)
+            foreach (double k in new[] { 1.0, -1.0 })
+                tries.Add(($"Node reactance {(k > 0 ? "rising" : "falling")}", "inverter dispersion", s with { NodeSlope = k * Math.Max(0.5, s.NodeSwing * s.NodeSwing), Centre = null }, "a resonance at the node"));
+
+        var found = new Advice?[tries.Count];
+        Parallel.For(0, tries.Count, i =>
+        {
+            var (change, cause, spec, cost) = tries[i];
+            var r = Evaluate(spec, ctx, 21);
+            if (r.Refusal is not null) return;
+            bool second = Math.Abs(spec.SupplyRatio - 1) > 1e-9 && Math.Abs(s.SupplyRatio - 1) < 1e-9;
+            found[i] = new Advice(change, cause, spec, r.InBands.WorstEfficiency - present.InBands.WorstEfficiency,
+                r.Contiguous.Fraction - present.Contiguous.Fraction, r.DipEfficiency - present.DipEfficiency, r.Design.GainStepDb,
+                r.PeripheryFactor / Math.Max(present.PeripheryFactor, 1e-9), second, cost);
+        });
+        var o = found.OfType<Advice>().ToList();
+        return [.. o.OrderBy(a => a.NeedsSecondSupply).ThenByDescending(a => a.Gain)];
+    }
+
+    /// <summary>Which candidates are on the Pareto front of bandwidth against back-off efficiency (both larger is better).</summary>
+    public static bool[] Pareto(IReadOnlyList<(double Bandwidth, double Efficiency)> points)
+    {
+        var o = new bool[points.Count];
+        for (int i = 0; i < points.Count; i++)
+        {
+            o[i] = true;
+            for (int j = 0; j < points.Count && o[i]; j++)
+                if (j != i && points[j].Bandwidth >= points[i].Bandwidth && points[j].Efficiency >= points[i].Efficiency
+                    && (points[j].Bandwidth > points[i].Bandwidth || points[j].Efficiency > points[i].Efficiency))
+                    o[i] = false;
+        }
+        return o;
+    }
+}

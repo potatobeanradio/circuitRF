@@ -28,3 +28,19 @@ amplifier it marks 1805 MHz (−1.5 dB) and 2690 MHz (−2.8 dB).
 **The HB cross-check's devices** are SDD current sources gm·softplus(vg/s)·tanh(vd/k). With k = 0.5 V, HB is 2.4 points
 below the evaluator at band centre (76.1 % against 78.5 %); with k = 0.05 V it is 0.3 points below. The knee is the
 difference. Each HB solve prints the lossless quarter-wave line's DC warning to stderr; it is harmless.
+
+## DOH-4 — target and architecture (2026-12-18)
+
+**The note's §9.2 table was centred at 2.2 GHz.** The midpoint of B3 + B1 + B7 (2247.5 MHz) gives 406 / 560 / 631 / 560 /
+406 W; 2.2 GHz gives the table's 443 / 582 / 627 / 529 / 333 W exactly. Reproducing it needs the centre typed.
+
+**The 0.78 dB class-C step (main at P3dB, peaking not compressed) is not reproduced** by current clipping alone: 0.72 dB
+holding the peaking device's drive, 0.98 dB holding its current ratio. The other four cases match, so the tool offers only
+"neither" and "both at 3 dB".
+
+**The die plan's one-die-per-device table needs dies above 50 mm**, which the note's own text says are not proposed. The
+cap is a parameter, default 50 mm; lifting it reproduces 7 / 6 / 6 sizes.
+
+**A `JsonNode` has one parent.** `a["x"] = a["y"] = node` throws when the second assignment re-parents the node; the
+plugin's first reply was an error and the panel stayed empty. Give each key its own value.
+

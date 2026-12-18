@@ -1,0 +1,460 @@
+// The Doherty Designer's answer to one request: every number comes from CircuitRF.Doherty; this file only arranges them
+// into readouts, tables, steps and messages, and keeps the slow part (centre searches, advisor, candidates) between
+// requests that only move a cursor.
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json.Nodes;
+using CircuitRF.Doherty;
+
+namespace CircuitRF.Doherty.Plugin;
+
+/// <summary>What changes only when a non-cursor parameter does.</summary>
+internal sealed record Heavy(
+    FirstNumbers First, ProcessSpec Process, PowerPlan Plan, double[] Heat, (double Db, string Binding) Allowance,
+    DiePlan Dies, ArchitectureResult Arch, ArchitectureResult ArchIdeal, IReadOnlyList<Architecture.Advice> Advice,
+    IReadOnlyList<Architecture.NodeOption> Nodes, EfficiencyLedger Ledger, List<(CandidateRow Row, ArchitectureResult Result, PowerPlan Plan)> Candidates,
+    DriverBudget? Driver, IReadOnlyList<DriverBudget> DriverTable, double FinalEfficiency);
+
+internal static class Designer
+{
+    private static string? _key;
+    private static Heavy? _heavy;
+
+    private static string F(double v, string fmt)
+    {
+        string t = v.ToString(fmt, CultureInfo.InvariantCulture);
+        return t.StartsWith('-') && t.Trim('-', '0', '.').Length == 0 ? t[1..] : t;
+    }
+
+    public static (JsonObject Reply, List<double> Payload) Answer(JsonObject msg)
+    {
+        var p = msg["params"] as JsonObject ?? new JsonObject();
+        var inp = Inputs.Read(p);
+        var reply = new JsonObject { ["type"] = "reply", ["id"] = msg["id"]?.DeepClone() };
+        var payload = new List<double>();
+        var messages = new JsonArray();
+        var set = new JsonObject();
+        var enabled = new JsonObject();
+
+        // ── what the panel shows because of a choice: presets, derived values, greyed controls ──
+        Presets(inp, set, enabled, messages);
+        if (inp.Bands.Count == 0 || inp.BandRanges.Count == 0)
+        {
+            messages.Add(Msg("error", "Give at least one band."));
+            reply["messages"] = messages; reply["set"] = set; reply["enabled"] = enabled;
+            return (reply, payload);
+        }
+
+        string key = inp.HeavyKey();
+        if (_key != key || _heavy is null) { _heavy = Compute(inp); _key = key; }
+        var h = _heavy;
+
+        // ── buttons ──
+        string action = msg["type"]?.GetValue<string>() == "action" ? msg["name"]?.GetValue<string>() ?? "" : "";
+        Actions(action, inp, h, set, messages);
+
+        if (inp.CentreMode == "best") set["f0"] = JsonValue.Create(h.Arch.Centre);
+        if (inp.RollOffFrom == "from phase 2") set["rolloff"] = JsonValue.Create(Math.Round(h.Arch.RollOffDb, 2).ToString("0.00", CultureInfo.InvariantCulture) + " dB");
+        if (h.Arch.Refusal is { } why) messages.Add(Msg("error", why));
+        if (!h.Dies.Feasible) messages.Add(Msg("warning", $"No plan within {F(inp.Oversize, "0")} % oversize and {inp.MaxPar} in parallel."));
+
+        reply["readouts"] = Readouts(inp, h);
+        reply["views"] = Plots.Views(inp, h, payload);
+        reply["steps"] = Steps(inp, h);
+        reply["messages"] = messages;
+        if (set.Count > 0) reply["set"] = set;
+        reply["enabled"] = enabled;
+        return (reply, payload);
+    }
+
+    private static void Presets(Inputs inp, JsonObject set, JsonObject enabled, JsonArray messages)
+    {
+        var preset = inp.ProcessName switch { "48 V GaN" => ProcessSpec.Gan48, "28 V GaN" => ProcessSpec.Gan28, _ => null };
+        foreach (var n in new[] { "vdd", "density", "roptmm", "cds" }) enabled[n] = preset is null;
+        if (preset is not null)
+        {
+            if (Math.Abs(inp.Vdd - preset.Supply) > 1e-9) set["vdd"] = $"{F(preset.Supply, "0.##")} V";
+            if (Math.Abs(inp.Density - preset.Density) > 1e-9) set["density"] = preset.Density;
+            if (Math.Abs(inp.RoptMm - preset.RoptMm) > 1e-9) set["roptmm"] = preset.RoptMm;
+            if (Math.Abs(inp.Cds - preset.CdsPfPerMm) > 1e-9) set["cds"] = preset.CdsPfPerMm;
+        }
+        else if (inp.Process.Knee < 0)
+            messages.Add(Msg("error", $"{F(inp.Density, "0.##")} W/mm into {F(inp.RoptMm, "0.#")} Ω·mm needs a {F(inp.Process.Swing, "0.0")} V swing, more than the supply."));
+
+        enabled["papr"] = inp.Signal == "Typed PAPR";
+        if (inp.Signal != "Typed PAPR" && Math.Abs(inp.PaprDb - inp.SignalPapr) > 1e-9) set["papr"] = $"{F(inp.SignalPapr, "0.##")} dB";
+        enabled["nu"] = inp.Supplies != "one";
+        enabled["alpha"] = inp.AlphaMode == "typed";
+        if (inp.AlphaMode == "classic")
+        {
+            double a = TwoWay.ClassicAlpha(inp.OboDb, inp.SupplyRatio);
+            if (Math.Abs(inp.Alpha - Math.Round(a, 3)) > 1e-9) set["alpha"] = Math.Round(a, 3);
+        }
+        bool classic = inp.AlphaMode == "classic";
+        enabled["thetaPm"] = !classic;
+        enabled["branch"] = !classic;
+        enabled["f0"] = inp.CentreMode == "typed";
+        enabled["rolloff"] = inp.RollOffFrom == "estimate";
+        enabled["sections"] = classic && inp.Slope == 0;
+        foreach (var n in new[] { "gain", "finalEff", "interstage", "driverDensity" }) enabled[n] = inp.Stages == "with driver";
+
+        // A band picked by name takes the list's edges; the cells show them.
+        if (inp.Bands.Any(b => b.Band != "typed" && inp.Raw["bands"] is JsonArray rows && Differs(rows, b)))
+            set["bands"] = new JsonArray([.. inp.Bands.Select(b => (JsonNode)new JsonArray(b.Band, b.LowText, b.HighText))]);
+        for (int i = 0; i < inp.Bands.Count; i++)
+            if (inp.Bands[i].Problem is { } why) messages.Add(Msg("error", why, "bands", i + 1, "high"));
+        if (inp.ExistingProblem is { } ep) messages.Add(Msg("warning", ep, "existing"));
+        if (inp.InputMode.StartsWith("two", StringComparison.Ordinal)) messages.Add(Msg("info", "Two drives: a research setting; the results here use one input."));
+
+        static bool Differs(JsonArray rows, BandRow b)
+        {
+            foreach (var r in rows.OfType<JsonObject>())
+                if (Inputs.S(r, "band", "") == b.Band)
+                    return Math.Abs(Inputs.Q(r, "low", 0) - b.Low) > 1 || Math.Abs(Inputs.Q(r, "high", 0) - b.High) > 1;
+            return false;
+        }
+    }
+
+    private static Heavy Compute(Inputs inp)
+    {
+        var proc = inp.Process;
+        var ctx = inp.Context;
+        var spec = inp.Architecture;
+        var arch = Architecture.Evaluate(spec, ctx);
+        var archIdeal = spec.Knee ? Architecture.Evaluate(spec with { Knee = false, Centre = arch.Centre }, ctx) : arch;
+        var first = FirstNumbers.TwoWay(inp.AveragePower, inp.OboDb, proc, spec.Alpha, inp.SupplyRatio);
+        double alpha = Architecture.AlphaOf(spec), bb = arch.Design.BreakDrive;
+        double rolloff = inp.RollOffFrom == "from phase 2" ? archIdeal.RollOffDb : inp.RollOffDb;
+        var spread = new LedgerSpread(inp.SdDensity / 100, inp.SdLoss, inp.SdRollOff);
+        var plan = PowerPlan.Compute(inp.PeakPower, proc, inp.LossDb, rolloff, alpha, spec.PeakingLaw == ConductionLaw.ClassC ? bb : 0,
+            inp.Compression == "both at 3 dB", inp.DieRow, spread, inp.Confidence / 100,
+            inp.RollOffFrom == "from phase 2" ? LedgerSource.Calculated : LedgerSource.Estimate, inp.SupplyRatio);
+
+        // Heat at average power: the devices deliver the average plus the output loss, with the process knee, at the centre.
+        double atDies = inp.AveragePower * Math.Pow(10, inp.LossDb / 10);
+        var hotSpec = new TwoWaySpec { Centre = arch.Centre, PeakPower = atDies * TwoWay.Lambda(inp.OboDb), OboDb = inp.OboDb, Vdd = proc.Supply / inp.SupplyRatio, Knee = proc.Knee, Alpha = spec.Alpha, SupplyRatio = inp.SupplyRatio };
+        var hot = Evaluator.Solve(TwoWay.Classic(hotSpec), [arch.Centre], Architecture.Drives);
+        var heat = Dissipation.Average(hot, 0, atDies, inp.Distribution);
+
+        var allowance = PeakAllowance.Compute(Math.Max(8, inp.SignalPapr), inp.AclrDbc, inp.EvmPercent);
+        var dies = DiePlan.Compute(inp.Products, proc, inp.LossDb, inp.RollOffDb, inp.Compression == "both at 3 dB", inp.MaxPar, inp.Oversize / 100, inp.Existing, inp.CapMm);
+
+        var advice = Architecture.Advise(spec, ctx, arch);
+        var nodes = Architecture.NodeOptions(spec, ctx);
+
+        // The efficiency ledger: the rows the library calculates, in §3.1's order, the later phases' rows still to come.
+        var bandF = ctx.InBand();
+        var idealP = Architecture.Build(spec with { Knee = false }, ctx, arch.Centre).Problem;
+        var kneeP = Architecture.Build(spec with { Knee = true }, ctx, arch.Centre).Problem;
+        var ledger = idealP is not null && kneeP is not null
+            ? EfficiencyLedger.Compute(idealP, kneeP, bandF, Architecture.Drives, inp.Distribution)
+            : EfficiencyLedger.FromValues([]);
+
+        var cands = new (CandidateRow, ArchitectureResult, PowerPlan)[inp.Candidates.Count];
+        Parallel.For(0, cands.Length, i =>
+        {
+            var c = inp.Candidates[i];
+            var r = Architecture.Evaluate(c.Spec, ctx);
+            double ca = Architecture.AlphaOf(c.Spec);
+            var cp = PowerPlan.Compute(inp.AveragePower * TwoWay.Lambda(c.Spec.OboDb), proc, inp.LossDb, Math.Max(r.RollOffDb, 0), ca,
+                c.Spec.PeakingLaw == ConductionLaw.ClassC ? r.Design.BreakDrive : 0, inp.Compression == "both at 3 dB", inp.DieRow, spread,
+                inp.Confidence / 100, LedgerSource.Calculated, c.Spec.SupplyRatio);
+            cands[i] = (c, r, cp);
+        });
+        double finalEff = inp.FinalEff > 0 ? inp.FinalEff / 100 : ledger.Rows.Count > 0 ? ledger.Final : 0.5;
+        DriverBudget? driver = inp.Stages == "with driver"
+            ? DriverBudget.Compute(inp.AveragePower, inp.PeakPower, inp.GainDb, finalEff, inp.InterstageDb, density: inp.DriverDensity)
+            : null;
+        var table = new[] { 16.0, 14, 12, 10 }.Select(g => DriverBudget.Compute(inp.AveragePower, inp.PeakPower, g, finalEff, inp.InterstageDb, density: inp.DriverDensity)).ToList();
+        return new Heavy(first, proc, plan, heat, allowance, dies, arch, archIdeal, advice, nodes, ledger, [.. cands], driver, table, finalEff);
+    }
+
+    private static void Actions(string action, Inputs inp, Heavy h, JsonObject set, JsonArray messages)
+    {
+        switch (action)
+        {
+            case "bestNode":
+            {
+                var best = h.Nodes.FirstOrDefault(n => n.Buildable) ?? h.Nodes.FirstOrDefault();
+                if (best is null) { messages.Add(Msg("warning", "No node level could be evaluated.")); break; }
+                set["path"] = best.Path == PeakingPath.HalfWave ? "180°" : "direct";
+                set["node"] = best.NodeSwing;
+                set["centreMode"] = "best";
+                messages.Add(Msg("info", $"Node {F(best.NodeOhms, "0.00")} Ω: {F(100 * best.WorstEfficiency, "0.0")} % worst in band. Press Keep current to compare."));
+                break;
+            }
+            case "try":
+            {
+                if (inp.TryRow < 1 || inp.TryRow > h.Advice.Count) { messages.Add(Msg("warning", $"There is no advice #{inp.TryRow}.", "tryRow")); break; }
+                var a = h.Advice[inp.TryRow - 1];
+                set["candidates"] = AppendCandidate(inp, a.Change, a.Spec);
+                break;
+            }
+            case "keep":
+                set["candidates"] = AppendCandidate(inp, $"kept {inp.Candidates.Count + 1}", inp.Architecture);
+                break;
+            case "load":
+            {
+                if (inp.LoadRow < 1 || inp.LoadRow > inp.Candidates.Count) { messages.Add(Msg("warning", $"There is no row {inp.LoadRow}.", "loadRow")); break; }
+                var s = inp.Candidates[inp.LoadRow - 1].Spec;
+                set["obo"] = $"{F(s.OboDb, "0.##")} dB";
+                set["alphaMode"] = s.Alpha is null ? "classic" : "typed";
+                if (s.Alpha is { } al) set["alpha"] = al;
+                set["nu"] = s.SupplyRatio;
+                if (s.SupplyRatio > 1) set["supplies"] = "main and peaking";
+                set["path"] = s.Path == PeakingPath.HalfWave ? "180°" : "direct";
+                set["node"] = s.NodeSwing;
+                set["slope"] = s.NodeSlope;
+                set["sections"] = s.MatchSections;
+                break;
+            }
+        }
+    }
+
+    private static JsonArray AppendCandidate(Inputs inp, string name, ArchitectureSpec s)
+    {
+        var rows = new JsonArray([.. inp.Candidates.Select(c => (JsonNode)c.Cells.DeepClone())]);
+        rows.Add(new JsonArray(name, $"{F(s.OboDb, "0.##")} dB", s.Alpha is { } a ? F(a, "0.###") : "0", F(s.SupplyRatio, "0.###"),
+            s.Path == PeakingPath.HalfWave ? "180°" : "direct", F(s.NodeSwing, "0.###"), F(s.NodeSlope, "0.###"), s.MatchSections.ToString(CultureInfo.InvariantCulture), "true"));
+        return rows;
+    }
+
+    // ── readouts ───────────────────────────────────────────────────────────────
+
+    private static JsonObject Readouts(Inputs inp, Heavy h)
+    {
+        var r = new JsonObject();
+        var p = h.Process;
+        var a = h.Arch;
+        string imax = p.CurrentAssumed ? $"Imax {F(p.PeakCurrentPerMm, "0.00")} A/mm (assumed)" : $"Imax {F(p.PeakCurrentPerMm, "0.00")} A/mm";
+        r["processInfo"] = $"Swing {F(p.Swing, "0.0")} V, knee {F(p.Knee, "0.0")} V\n{imax}\nω·Cds·Ropt {F(p.CdsRopt(a.Centre), "0.00")} at {F(a.Centre / 1e9, "0.###")} GHz"
+                           + (p.Approximate ? "\nValues approximate, Cds/mm assumed" : "");
+
+        var n = h.First;
+        r["first"] = Table(["Quantity", "Value", "Unit"], ["", "", ""],
+        [
+            ["Average power", F(n.AveragePower, "0.#"), "W"],
+            ["Peak power", $"{F(n.PeakPower, "0")} ({F(n.PeakDbm, "0.0")} dBm)", "W"],
+            ["Periphery at rating", F(n.PeripheryMm, "0.0"), "mm"],
+            ["Main device", $"{F(n.MainMm, "0.0")}, Ropt {F(n.MainRopt, "0.00")} Ω, sees {F(n.MainBackoffLoad, "0.0")} Ω at back-off", "mm"],
+            ["Peaking by power", F(n.PeakingMm, "0.0"), "mm"],
+            ["Derated (ledger)", $"{F(h.Plan.Ledger.TotalMm, "0.0")} ({F(h.Plan.Ledger.MainMm, "0.0")} + {F(h.Plan.Ledger.PeakingMm, "0.0")})", "mm"],
+            ["Node load", $"{F(n.NodeLoad, "0.00")} Ω, {F(n.NodeRatioTo50, "0")}:1 to 50 Ω", ""],
+            ["Peak current", $"{F(p.ImpliedPeakPerMm, "0.00")} class B{(p.CurrentAssumed ? " = Imax (assumed)" : "")}", "A/mm"],
+        ]);
+
+        var lr = h.Plan.Ledger.Rows.Select(x => (JsonNode)new JsonArray(x.Step, x.AddsDb, x.PeripheryMm, x.WPerMmAtConnector,
+            x.Step.StartsWith("Class-C", StringComparison.Ordinal) && h.Plan.CurrentAssumed ? "calculated (Imax assumed)" : x.Source == LedgerSource.Estimate ? "estimate" : "calculated")).ToList();
+        lr.Add(new JsonArray("Main + peaking", null, h.Plan.Ledger.MainMm + h.Plan.Ledger.PeakingMm, null, $"{F(h.Plan.Ledger.MainMm, "0.0")} + {F(h.Plan.Ledger.PeakingMm, "0.0")} mm"));
+        r["ledger"] = new JsonObject
+        {
+            ["columns"] = Strings(["Step", "Adds (dB)", "Total (mm)", "W/mm at connector", "Source"]), ["units"] = Strings(["", "", "", "", ""]),
+            ["rows"] = new JsonArray([.. lr]),
+        };
+        string heat = h.Heat.Length == 2 ? $"\nHeat at average power: main {F(h.Heat[0], "0")} W ({F(h.Heat[0] / Math.Max(h.Plan.Ledger.MainMm, 1e-9), "0.0")} W/mm), peaking {F(h.Heat[1], "0")} W." : "";
+        r["range"] = $"{F(100 * h.Plan.Confidence, "0")} %: {F(h.Plan.Low, "0")} to {F(h.Plan.High, "0")} mm\nFrom: {string.Join(", ", h.Plan.Ranking.Select(x => $"{x.Row} {F(100 * x.Sigma, "0.0")} %"))}.{heat}"
+                     + $"\nPeak may pass P3dB by {F(h.Allowance.Db, "0.0")} dB ({h.Allowance.Binding}); kept at P3dB.";
+
+        var d = h.Dies;
+        r["dieSummary"] = d.Feasible
+            ? $"{d.Sizes.Count} sizes: {string.Join(", ", d.Sizes.Select(s => F(s, "0.0")))} mm; {d.Dies} dies\nOne fewer: {(double.IsNaN(d.FewerOversize) ? "—" : F(100 * d.FewerOversize, "0") + " % oversize")}; one more: {(double.IsNaN(d.MoreOversize) ? "—" : F(100 * d.MoreOversize, "0") + " %")}\nOversize limit {F(inp.Oversize, "0")} % (assumed)"
+            : "No plan within these rules.";
+        r["diePlan"] = new JsonObject
+        {
+            ["columns"] = Strings(["Product", "Device", "Needs (mm)", "Die (mm)", "×", "Oversize (%)", "Supply (V)"]), ["units"] = Strings(["", "", "", "", "", "", ""]),
+            ["rows"] = new JsonArray([.. d.Grid.Select(g => (JsonNode)new JsonArray(g.Product, g.Role, Round(g.NeedMm, 1), Round(g.DieMm, 1), g.Count, Round(100 * g.Oversize, 1), Round(g.Supply, 1)))]),
+        };
+
+        var ds = a.Design;
+        string theta = Architecture.IsClassic(a.Spec) ? $"{F(ds.ThetaDeg, "0.0")}° (classic: θPM has nothing to gain)" : $"{F(ds.ThetaDeg, "0.0")}°, branch {(a.Spec.BranchUsed > 0 ? "θ < 90°" : "θ > 90°")}{(a.Spec.Branch == 0 ? " (picked by θPM)" : "")}";
+        r["arch"] = Table(["Quantity", "Value"], ["", ""],
+        [
+            ["α, βB", $"{F(ds.Alpha, "0.000")}, {F(ds.BreakDrive, "0.000")}"],
+            ["θ", theta],
+            ["Gain step", $"{F(Math.Abs(ds.GainStepDb) < 0.005 ? 0 : ds.GainStepDb, "0.00")} dB"],
+            ["η at the dip (f0)", $"{F(100 * a.DipEfficiency, "0.0")} %"],
+            ["Worst in band", $"{F(100 * a.InBands.WorstEfficiency, "0.0")} % at {F(a.InBands.WorstEfficiencyAt / 1e6, "0")} MHz"],
+            ["Worst average", $"{F(100 * a.WorstAverage, "0.0")} % at {F(a.WorstAverageAt / 1e6, "0")} MHz"],
+            ["Bandwidth", $"{F(100 * a.Contiguous.Fraction, "0.0")} %, limited by {a.Contiguous.LimitedBy}"],
+            ["Node", $"{Z(a.NodeTarget)} Ω; main {F(a.MainRopt, "0.00")} Ω"],
+            ["Centre", $"{F(a.Centre / 1e6, "0")} MHz{(a.Spec.Centre is null ? " (best)" : "")}"],
+        ]);
+        r["nodeOptions"] = new JsonObject
+        {
+            ["columns"] = Strings(["Path", "Node ×", "Node (Ω)", "Worst η (%)", "Main line (Ω)", "Peaking lines (Ω)", "Buildable"]), ["units"] = Strings(["", "", "", "", "", "", ""]),
+            ["rows"] = new JsonArray([.. h.Nodes.Take(6).Select(x => (JsonNode)new JsonArray(x.Path == PeakingPath.HalfWave ? "180°" : "direct", Round(x.NodeSwing * x.NodeSwing, 2),
+                Round(x.NodeOhms, 2), Round(100 * x.WorstEfficiency, 1), Round(x.MainLineOhms, 1),
+                x.Path == PeakingPath.HalfWave ? $"{F(x.PeakingLine1Ohms, "0.0")}, {F(x.PeakingLine2Ohms, "0.0")}" : "—", x.Buildable ? "yes" : "hard (assumed 2–120 Ω)"))]),
+        };
+        r["advice"] = new JsonObject
+        {
+            ["columns"] = Strings(["#", "Change", "Cures", "Worst η (pts)", "BW (pts)", "η at f0 (pts)", "Gain step (dB)", "Periphery ×", "Costs"]),
+            ["units"] = Strings(["", "", "", "", "", "", "", "", ""]),
+            ["rows"] = new JsonArray([.. h.Advice.Select((x, i) => (JsonNode)new JsonArray(i + 1, x.Change + (x.NeedsSecondSupply ? " (needs a second supply)" : ""), x.Cause,
+                Round(100 * x.Gain, 1), Round(100 * x.BandwidthGain, 1), Round(100 * x.CentreChange, 1), Round(x.GainStepDb, 2), Round(x.PeripheryFactor, 2), x.Cost))]),
+        };
+
+        r["compareTable"] = new JsonObject
+        {
+            ["columns"] = Strings(["Name", "Worst η@OBO (%)", "At", "Worst avg η (%)", "BW (%)", "Gain step (dB)", "Periphery (mm)", "Worst peak (dB)", "Supplies", "Pareto"]),
+            ["units"] = Strings(["", "", "Hz", "", "", "", "", "", "", ""]),
+            ["rows"] = CompareRows(inp, h),
+        };
+
+        r["driver"] = DriverTable(inp, h);
+        r["perFreq"] = PerFrequency(inp, h);
+        r["score"] = Score(inp, h);
+        r["effLedger"] = EffLedger(inp, h);
+        r["notes"] = Notes(inp, h);
+        return r;
+    }
+
+    internal static List<(string Name, ArchitectureResult R, double Mm)> Entries(Inputs inp, Heavy h)
+    {
+        var o = new List<(string, ArchitectureResult, double)> { ("present", h.Arch, h.Plan.Ledger.TotalMm) };
+        foreach (var (row, res, plan) in h.Candidates) if (row.On) o.Add((row.Name, res, plan.Ledger.TotalMm));
+        return o;
+    }
+
+    private static JsonArray CompareRows(Inputs inp, Heavy h)
+    {
+        var e = Entries(inp, h);
+        var pareto = Architecture.Pareto([.. e.Select(x => (x.R.Contiguous.Fraction, x.R.InBands.WorstEfficiency))]);
+        return new JsonArray([.. e.Select((x, i) => (JsonNode)new JsonArray(x.Name, Round(100 * x.R.InBands.WorstEfficiency, 1), x.R.InBands.WorstEfficiencyAt,
+            Round(100 * x.R.WorstAverage, 1), Round(100 * x.R.Contiguous.Fraction, 1), Round(x.R.Design.GainStepDb, 2), Round(x.Mm, 1),
+            Round(x.R.InBands.WorstPeakDb, 2), x.R.Spec.SupplyRatio > 1 ? 2 : 1, pareto[i] ? "✓" : ""))]);
+    }
+
+    private static JsonObject DriverTable(Inputs inp, Heavy h)
+    {
+        var rows = new JsonArray();
+        foreach (var b in h.DriverTable.Append(h.Driver).OfType<DriverBudget>())
+            rows.Add(new JsonArray(b == h.Driver ? $"{F(b.GainDb, "0.#")} dB (assumed)" : $"{F(b.GainDb, "0.#")} dB", Round(b.AverageW, 1), $"{F(b.PeakLowW, "0")} to {F(b.PeakHighW, "0")}",
+                $"{F(b.MmLow, "0.0")} to {F(b.MmHigh, "0.0")}", $"{F(100 * b.LineupLow, "0.0")} to {F(100 * b.LineupHigh, "0.0")}"));
+        return new JsonObject
+        {
+            ["columns"] = Strings(["Final gain", "Driver avg (W)", "Driver peak (W)", "Driver (mm)", $"Lineup η (%), final {F(100 * h.FinalEfficiency, "0.0")} %"]),
+            ["units"] = Strings(["", "", "", "", ""]),
+            ["rows"] = rows,
+        };
+    }
+
+    private static JsonObject PerFrequency(Inputs inp, Heavy h)
+    {
+        bool actual = inp.View92 != "at output power";
+        var g = h.Arch.Grid;
+        var rows = new JsonArray();
+        var display = Plots.DisplayIndices(h);
+        foreach (int fi in display)
+        {
+            var v = actual ? h.Arch.AtActualPeak[fi] : h.Arch.AtOutputPower[fi];
+            var a = h.Arch.AtOutputPower[fi];
+            rows.Add(new JsonArray(g.Frequencies[fi], Round(a.PeakPower, 0), Round(a.HeadroomDb, 2), Round(100 * v.Efficiency, 1), Round(100 * v.AverageEfficiency, 1),
+                Round(actual ? v.AverageDelivered : inp.AveragePower, 0), a.LacksHeadroom ? "lacks headroom" : ""));
+        }
+        return new JsonObject
+        {
+            ["columns"] = Strings(["Frequency", "Peak", "Headroom (dB)", $"η@{F(inp.OboDb, "0.#")} dB (%)", "Average η (%)", "Delivers", ""]),
+            ["units"] = Strings(["Hz", "W", "", "", "", "W", ""]),
+            ["rows"] = rows,
+        };
+    }
+
+    private static string Score(Inputs inp, Heavy h)
+    {
+        var a = h.Arch;
+        string ok(bool b) => b ? "✓" : "✗";
+        double pk = 10 * Math.Log10(inp.PeakPower * 1000) + a.InBands.WorstPeakDb;
+        bool pkOk = a.InBands.WorstPeakDb >= -inp.TolDb;
+        bool effOk = a.InBands.WorstEfficiency >= inp.Floor / 100;
+        return $"Ppk {F(pk, "0.0")} dBm {ok(pkOk)} ({F(a.InBands.WorstPeakAt / 1e6, "0")} MHz)   │   η@{F(inp.OboDb, "0.#")} dB {F(100 * a.InBands.WorstEfficiency, "0")} % {ok(effOk)} {F(inp.Floor, "0")} ({F(a.InBands.WorstEfficiencyAt / 1e6, "0")} MHz)"
+               + $"   │   avg η {F(100 * a.WorstAverage, "0")} %   │   BW {F(100 * a.Contiguous.Fraction, "0.0")} %   │   AM-AM {F(a.GainSpreadDb, "0.0")} dB   │   {F(h.Plan.Ledger.TotalMm, "0")} mm   │   lin. η —"
+               + (inp.Knee == "ideal" ? "   │   ideal devices" : "");
+    }
+
+    private static JsonObject EffLedger(Inputs inp, Heavy h)
+    {
+        var rows = new JsonArray();
+        foreach (var x in h.Ledger.Rows)
+            rows.Add(new JsonArray(x.Label, Round(100 * x.Value, 1), rows.Count == 0 ? null : Round(100 * x.Change, 1), "phase 2"));
+        foreach (var later in new[] { ("peaking off-state loading", "phase 3"), ("network loss", "phase 4"), ("harmonics", "phase 4"), ("nonlinear models", "phase 5"), ("back-off for ACLR after DPD", "phase 6") })
+            rows.Add(new JsonArray(later.Item1, null, null, later.Item2));
+        if (h.Driver is { } d)
+            rows.Add(new JsonArray("lineup with the driver", $"{F(100 * d.LineupLow, "0.0")} to {F(100 * d.LineupHigh, "0.0")}", Round(100 * (0.5 * (d.LineupLow + d.LineupHigh) - h.FinalEfficiency), 1), "driver, gain assumed"));
+        return new JsonObject
+        {
+            ["columns"] = Strings(["Average η, worst in band", "%", "Change", "From"]), ["units"] = Strings(["", "", "", ""]),
+            ["rows"] = rows,
+        };
+    }
+
+    private static string Notes(Inputs inp, Heavy h)
+    {
+        var a = h.Arch;
+        var g = a.Grid;
+        var o = new List<string>();
+        // The main's load at the break drive against Ropt/βB, worst in the bands.
+        double want = a.MainRopt / a.Design.BreakDrive;
+        double worstDev = 0, worstF = 0; Complex worstZ = 0;
+        var bands = inp.BandRanges;
+        var bdrive = new[] { Math.Min(1, a.Design.BreakDrive) };
+        var gb = Evaluator.Solve(a.Problem, g.Frequencies, bdrive);
+        for (int fi = 0; fi < g.Nf; fi++)
+        {
+            double f = g.Frequencies[fi];
+            if (!bands.Any(b => f >= b.Low * (1 - 1e-12) && f <= b.High * (1 + 1e-12))) continue;
+            var z = gb.LoadAt(fi, 0, 0);
+            double dev = (z - want).Magnitude / want;
+            if (dev > worstDev) { worstDev = dev; worstF = f; worstZ = z; }
+        }
+        if (worstF > 0)
+            o.Add($"At {F(worstF / 1e6, "0")} MHz the main sees {Z(worstZ)} Ω instead of {F(want, "0.0")} Ω at {F(inp.OboDb, "0.#")} dB back-off.");
+        foreach (var v in a.AtOutputPower.Where(v => v.LacksHeadroom).Take(3))
+            o.Add($"At {F(v.Frequency / 1e6, "0")} MHz the peak is {F(-v.HeadroomDb, "0.0")} dB short of {F(inp.PeakPower, "0")} W: the signal's peaks clip.");
+        o.Add($"Node {F(h.First.NodeLoad, "0.00")} Ω with the peaking device on it: {F(h.First.NodeRatioTo50, "0")}:1 to 50 Ω.");
+        if (h.Process.Supply < 40) o.Add($"{F(h.Process.Supply, "0")} V: the node is {F(h.First.NodeLoad, "0.00")} Ω at this power, a hard output match.");
+        var assumed = new List<string>();
+        if (h.Process.CurrentAssumed) assumed.Add($"Imax {F(h.Process.PeakCurrentPerMm, "0.00")} A/mm");
+        assumed.Add($"oversize {F(inp.Oversize, "0")} %, no split dies");
+        if (h.Process.Approximate) assumed.Add($"{h.Process.Name} values");
+        if (inp.Stages == "with driver") assumed.Add($"final gain {F(inp.GainDb, "0.#")} dB");
+        o.Add("Assumed: " + string.Join("; ", assumed) + ".");
+        return string.Join("\n", o);
+    }
+
+    private static JsonObject Steps(Inputs inp, Heavy h)
+    {
+        bool bandsOk = inp.Bands.All(b => b.Problem is null);
+        return new JsonObject
+        {
+            ["target"] = bandsOk ? "done" : "attention",
+            ["process"] = h.Process.Knee >= 0 ? "done" : "attention",
+            ["ledger"] = "done",
+            ["dies"] = h.Dies.Feasible ? "done" : "attention",
+            ["arch"] = h.Arch.Refusal is not null || !h.Arch.InBands.Pass ? "attention" : "done",
+            ["cand"] = inp.Candidates.Count == 0 ? "notStarted" : "done",
+            ["driver"] = inp.Stages == "with driver" ? "done" : "notStarted",
+            ["devices"] = "notStarted", ["networks"] = "notStarted", ["circuit"] = "notStarted", ["linearized"] = "notStarted",
+        };
+    }
+
+    // ── helpers ────────────────────────────────────────────────────────────────
+
+    internal static JsonObject Table(string[] cols, string[] units, string[][] rows)
+        => new() { ["columns"] = Strings(cols), ["units"] = Strings(units), ["rows"] = new JsonArray([.. rows.Select(r => (JsonNode)Strings(r))]) };
+
+    internal static JsonArray Strings(IEnumerable<string> s) => new([.. s.Select(x => (JsonNode)x)]);
+
+    internal static JsonNode? Round(double v, int digits) => double.IsFinite(v) ? JsonValue.Create(Math.Round(v, digits) + 0.0) : null;
+
+    internal static string Z(Complex z) => $"{F(z.Real, "0.00")}{(z.Imaginary < 0 ? " − " : " + ")}j{F(Math.Abs(z.Imaginary), "0.00")}";
+
+    internal static JsonObject Msg(string severity, string text, string? param = null, int row = 0, string? column = null)
+    {
+        var m = new JsonObject { ["severity"] = severity, ["text"] = text };
+        if (param is not null) m["param"] = param;
+        if (row > 0) m["row"] = row;
+        if (column is not null) m["column"] = column;
+        return m;
+    }
+}
