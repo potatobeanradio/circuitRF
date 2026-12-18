@@ -651,6 +651,12 @@ and the three-way near 57 %.
 The two-way is built in **first**, the three-way tapped line second, and the sequential balanced type after that if there is demand. The
 circulator types are ranked, not designed.
 
+**As built (DOH-14):** the three-way tapped line is a family of the evaluator (main through a quarter-wave line to the first
+tap, the first peaking device there, a quarter-wave trunk to the second tap and the second peaking device, sections to
+50 Ω), its turn-ons the pair with the best average at the centre (assumed). With the textbook lines it gives 76.4 / 71.9 %
+in B3 + B1 at 8.2 dB of gain spread; no pair of single conduction laws holds the study's 3 dB. Phases 3 to 5 take two
+devices so far.
+
 ### 6.6 The combining impedance
 
 The impedance where the two paths meet is the designer's choice. §5 gives 1.27 Ω for the reference design because it connects the

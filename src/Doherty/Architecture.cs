@@ -5,10 +5,20 @@ namespace CircuitRF.Doherty;
 /// <summary>The peaking device's path to the node (§6.4, §6.6).</summary>
 public enum PeakingPath { Direct, HalfWave }
 
+/// <summary>The architecture family (§6.5): the two-way, or the three-way tapped line (DOH-14).</summary>
+public enum ArchitectureFamily { TwoWay, ThreeWayTapped }
+
 /// <summary>Phase 2's controls for a two-way (§6.1 to §6.4, §6.6). Every value has the classic design's default.</summary>
 public sealed record ArchitectureSpec
 {
     public string Name { get; init; } = "";
+    public ArchitectureFamily Family { get; init; }
+    /// <summary>Three-way: the three devices' peak currents, relative; null the study's 21 + 39 + 54 (§6.5).</summary>
+    public IReadOnlyList<double>? Currents { get; init; }
+    /// <summary>Three-way: the first peaking device's turn-on drive; null where the main saturates.</summary>
+    public double? FirstTurnOn { get; init; }
+    /// <summary>Three-way: the second peaking device's turn-on drive; null halfway between the first's and 1.</summary>
+    public double? SecondTurnOn { get; init; }
     public double OboDb { get; init; } = 8;
     /// <summary>Peaking peak current over the main's; null takes the classic value (√Λ − 1)/ν.</summary>
     public double? Alpha { get; init; }
@@ -107,6 +117,18 @@ public static class Architecture
             PeakingLaw = s.PeakingLaw, NodeSwing = s.NodeSwing, HalfWavePeakingPath = s.Path == PeakingPath.HalfWave,
             MatchSections = s.MatchSections, Termination = 50, PhaseModulationDeg = s.PhaseDistortionDeg,
         };
+        if (s.Family == ArchitectureFamily.ThreeWayTapped)
+        {
+            try
+            {
+                return (ThreeWay.TappedLine(new ThreeWaySpec
+                {
+                    Centre = centre, PeakPower = peak, OboDb = s.OboDb, Vdd = p.Swing + knee, Knee = knee, Currents = s.Currents ?? [21, 39, 54],
+                    FirstTurnOn = s.FirstTurnOn, SecondTurnOn = s.SecondTurnOn, PeakingLaw = s.PeakingLaw, MatchSections = s.MatchSections,
+                }), null);
+            }
+            catch (ArgumentException e) { return (null, e.Message); }
+        }
         var d = TwoWay.Design(s.OboDb, AlphaOf(s), s.SupplyRatio, s.BranchUsed);
         if (!d.Exists) return (null, $"No two-way gives {s.OboDb:0.#} dB back-off with a current ratio of {AlphaOf(s):0.##}: it needs at most {1 / d.BreakDrive - 1:0.##}.");
         if (IsClassic(s) && s.NodeSlope == 0) return (TwoWay.Classic(ts), null);
@@ -116,6 +138,30 @@ public static class Architecture
         var prob = TwoWay.FromNode(ts, sols[0], s.Path == PeakingPath.HalfWave, 0, s.NodeSlope);
         prob = prob with { Drives = [prob.Drives[0], prob.Drives[1] with { PhaseModulationDeg = s.PhaseDistortionDeg }] };
         return (prob, null);
+    }
+
+    /// <summary>A three-way's turn-ons where none is given (DOH-14): the pair with the best average efficiency for the
+    /// signal at the centre with full peak power, scanned on a 0.025 grid. The gain spread is not held (§6.5's study held it
+    /// to 3 dB through its network, which single conduction laws on quarter-wave lines cannot: no pair reaches it). On ideal quarter-wave lines the centre's
+    /// answer does not depend on where the centre is, so it is found once.</summary>
+    public static ArchitectureSpec WithTurnOns(ArchitectureSpec s, ArchitectureContext ctx)
+    {
+        if (s.Family != ArchitectureFamily.ThreeWayTapped || s.FirstTurnOn is not null && s.SecondTurnOn is not null) return s;
+        double f0 = 2e9, best = -1, peak = ctx.AveragePower * TwoWay.Lambda(s.OboDb);
+        var at = (B1: s.FirstTurnOn ?? 0, B2: s.SecondTurnOn ?? 0);
+        var one = ctx with { Bands = [(f0, f0)] };
+        for (double b1 = s.FirstTurnOn ?? 0.3; b1 <= (s.FirstTurnOn ?? 0.9) + 1e-9; b1 += 0.025)
+            for (double b2 = s.SecondTurnOn ?? b1 + 0.025; b2 <= (s.SecondTurnOn ?? 0.975) + 1e-9; b2 += 0.025)
+            {
+                if (b2 <= b1) continue;
+                var (prob, _) = Build(s with { FirstTurnOn = b1, SecondTurnOn = b2, MatchSections = 0 }, one, f0);
+                if (prob is null) continue;
+                var g = Evaluator.Solve(prob, [f0], Drives);
+                if (g.Pout[^1] < peak * Math.Pow(10, -ctx.Rule.PeakToleranceDb / 10)) continue;
+                double e = g.AverageEfficiency(0, ctx.AveragePower, ctx.Signal).Efficiency;
+                if (e > best) { best = e; at = (b1, b2); }
+            }
+        return best < 0 ? s : s with { FirstTurnOn = Math.Round(at.B1, 3), SecondTurnOn = Math.Round(at.B2, 3) };
     }
 
     /// <summary>Worst back-off efficiency inside the bands at a centre: what the centre search maximises.</summary>
@@ -154,6 +200,7 @@ public static class Architecture
     /// <summary>Evaluates a design over the target's display grid.</summary>
     public static ArchitectureResult Evaluate(ArchitectureSpec s, ArchitectureContext ctx, int count = 41)
     {
+        s = WithTurnOns(s, ctx);
         double centre = s.Centre ?? BestCentre(s, ctx);
         var d = TwoWay.Design(s.OboDb, AlphaOf(s), s.SupplyRatio, s.BranchUsed);
         var (prob, refusal) = Build(s, ctx, centre);
@@ -195,7 +242,8 @@ public static class Architecture
             spread = Math.Max(spread, mx - mn);
         }
         double al = AlphaOf(s), nu = s.SupplyRatio;
-        double periphery = nu * (1 + al) / (1 + TwoWay.ClassicAlpha(s.OboDb));
+        // every device of the ideal three-way reaches its full swing at peak, so its periphery is the classic two-way's
+        double periphery = s.Family == ArchitectureFamily.ThreeWayTapped ? 1 : nu * (1 + al) / (1 + TwoWay.ClassicAlpha(s.OboDb));
         return new ArchitectureResult(s, prob, centre, d, g, a, b, inBands, contiguous, dip, worstAvg, worstAvgAt, ropt, target, node,
             spread, periphery, refusal);
     }

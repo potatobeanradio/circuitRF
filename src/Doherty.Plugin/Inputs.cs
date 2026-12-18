@@ -31,6 +31,11 @@ internal sealed class Inputs
     public List<double> Existing = [];
     public string? ExistingProblem;
     public string AlphaMode = "classic", Branch = "auto", Law = "class C", Path = "direct", CentreMode = "best", Knee = "ideal";
+    /// <summary>§6.5's family (DOH-14) and, for the three-way, its devices' sizes (relative peak currents).</summary>
+    public string Family = "two-way";
+    public double[] Sizes3 = [21, 39, 54];
+    public string? Sizes3Problem;
+    public ArchitectureFamily FamilyOf(string f) => f == "3-way tapped" ? ArchitectureFamily.ThreeWayTapped : ArchitectureFamily.TwoWay;
     public double Alpha, Nu, ThetaPm, Node, Slope, F0;
     public int Sections, TryRow, LoadRow;
     public List<CandidateRow> Candidates = [];
@@ -111,6 +116,8 @@ internal sealed class Inputs
     public ArchitectureSpec Architecture => new()
     {
         Name = "present",
+        Family = FamilyOf(Family),
+        Currents = Sizes3,
         OboDb = OboDb,
         Alpha = AlphaMode == "classic" ? null : Alpha,
         SupplyRatio = SupplyRatio,
@@ -161,6 +168,11 @@ internal sealed class Inputs
         o.Slope = R(p, "slope", 0); o.Sections = (int)R(p, "sections", 2); o.CentreMode = S(p, "centreMode", "best"); o.F0 = Q(p, "f0", 2e9);
         o.Knee = S(p, "knee", "ideal"); o.TryRow = (int)R(p, "tryRow", 1); o.LoadRow = (int)R(p, "loadRow", 1);
         o.Compare = B(p, "compare", true);
+        o.Family = S(p, "family", "two-way");
+        var sz = S(p, "sizes3", "21, 39, 54").Split([',', ';', '+', ' '], StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => double.TryParse(t.Replace("mm", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : -1).ToArray();
+        if (sz.Length == 3 && sz.All(v => v > 0)) o.Sizes3 = sz;
+        else o.Sizes3Problem = "Sizes: three numbers, e.g. 21, 39, 54";
         if (p["candidates"] is JsonArray cands)
             foreach (var r in cands.OfType<JsonObject>())
             {
@@ -170,9 +182,10 @@ internal sealed class Inputs
                     Name = S(r, "name", "candidate"), OboDb = Q(r, "obo", 8), Alpha = a > 0 ? a : null,
                     SupplyRatio = Math.Max(1, R(r, "nu", 1)), Path = S(r, "path", "direct") == "180°" ? PeakingPath.HalfWave : PeakingPath.Direct,
                     NodeSwing = R(r, "node", 1), NodeSlope = R(r, "slope", 0), MatchSections = (int)R(r, "sections", 2), Centre = null,
+                    Family = o.FamilyOf(S(r, "family", "two-way")), FirstTurnOn = null, SecondTurnOn = null,
                 };
                 var cells = new JsonArray(spec.Name, Text(r, "obo"), Num(a), Num(R(r, "nu", 1)), S(r, "path", "direct"), Num(R(r, "node", 1)),
-                    Num(R(r, "slope", 0)), Num(R(r, "sections", 2)), B(r, "on", true) ? "true" : "false");
+                    Num(R(r, "slope", 0)), Num(R(r, "sections", 2)), B(r, "on", true) ? "true" : "false", S(r, "family", "two-way"));
                 o.Candidates.Add(new CandidateRow(spec.Name, spec, B(r, "on", true), cells));
             }
         o.GainDb = Q(p, "gain", 14); o.FinalEff = R(p, "finalEff", 0); o.InterstageDb = Q(p, "interstage", 0.5); o.DriverDensity = R(p, "driverDensity", 10);

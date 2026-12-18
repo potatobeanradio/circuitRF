@@ -87,6 +87,8 @@
     { "name": "dieSummary", "label": "Dies",     "kind": "readout" },
     { "name": "diePlan",  "label": "Die plan",   "kind": "readout" },
 
+    { "name": "family",   "label": "Family",     "kind": "choice", "options": ["two-way", "3-way tapped"], "default": "two-way" },
+    { "name": "sizes3",   "label": "3-way mm",   "kind": "string", "default": "21, 39, 54", "chars": 10 },
     { "name": "alphaMode","label": "Current ratio", "kind": "choice", "options": ["classic", "typed"], "default": "classic" },
     { "name": "alpha",    "label": "α",          "kind": "real", "default": 1.51, "min": 0.2, "max": 4, "chars": 5 },
     { "name": "nu",       "label": "Peak/main supply", "kind": "real", "default": 1.0, "min": 1, "max": 3, "chars": 5 },
@@ -115,7 +117,8 @@
         { "name": "node",     "label": "Node ×", "kind": "real", "min": 0.5, "max": 4, "chars": 4, "default": 1 },
         { "name": "slope",    "label": "X slope", "kind": "real", "min": -10, "max": 10, "chars": 4, "default": 0 },
         { "name": "sections", "label": "Sect.",  "kind": "int", "min": 0, "max": 3, "chars": 2, "default": 2 },
-        { "name": "on",       "label": "On",     "kind": "bool", "default": true }
+        { "name": "on",       "label": "On",     "kind": "bool", "default": true },
+        { "name": "family",   "label": "Family", "kind": "choice", "options": ["two-way", "3-way tapped"], "default": "two-way" }
       ],
       "default": [["2-way classic", "8 dB", 0, 1, "direct", 1, 0, 2, true], ["2-way, node ×4", "8 dB", 0, 1, "180°", 2, 0, 2, true]] },
     { "name": "compare",  "label": "Compare",    "kind": "bool", "default": true },
@@ -299,6 +302,7 @@
             { "readout": "diePlan", "as": "table" }
           ]},
           { "id": "arch", "title": "2 Architecture", "column": [
+            { "group": "Family", "children": [ { "param": "family" }, { "param": "sizes3" } ] },
             { "group": "Two-way", "children": [ { "param": "alphaMode" }, { "param": "alpha" }, { "param": "nu" }, { "param": "branch" }, { "param": "thetaPm" }, { "param": "law" }, { "param": "knee" } ] },
             { "group": "Combining node", "children": [ { "param": "path" }, { "param": "node" }, { "param": "slope" }, { "param": "sections" }, { "param": "centreMode" }, { "param": "f0" },
               { "button": "Best for this band", "action": "bestNode" } ] },

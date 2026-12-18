@@ -251,3 +251,12 @@ friendly report says so rather than giving 0 %.
 - **The Chain Budget block** (`ChainBlock.From`): the lineup's AM-AM at the centre as `Model=Table`, Pdc at the average
   output. The chain's Pout column is the input plus the small-signal gain, as for any stage, not the table at that input.
 
+## DOH-14 — the three-way tapped line
+
+- **A tapped line is not a star**: the first peaking device joins the main's path partway, so `TappedLineNetwork` solves tap
+  voltages, path currents, trunk currents and the termination voltage as one system (no division by a quarter-wave D).
+- **The main saturates at drive I1·ΣI/(I1 + I2)²** (0.665 for 21 + 39 + 54). Each peaking device on its own conduction law
+  cannot follow the ideal current, which kinks when the second turns on; the best average at the centre comes with both
+  turning on late (0.900, 0.925) and the swing limit holding the main in between, at 8.2 dB of gain spread. No turn-on pair
+  reaches the study's 3 dB.
+- A three-way's phases 3 to 5 run on its two-way twin (`Designer.Compute`), said on screen, until they take three devices.

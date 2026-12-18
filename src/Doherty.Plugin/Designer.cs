@@ -133,6 +133,12 @@ internal static class Designer
             state = merged; reply["state"] = merged.DeepClone();
         }
         CircuitStep.Readouts(inp, p4, p11, state, ro, (JsonObject)reply["steps"]!);
+        if (inp.Architecture.Family == ArchitectureFamily.ThreeWayTapped)
+        {
+            // DOH-14: phases 3 to 5 are the two-way twin's until they take three devices
+            foreach (var k in new[] { "devices", "chain", "dies3", "friendly", "networks", "input", "circuit" }) ((JsonObject)reply["steps"]!)[k] = "attention";
+            messages.Add(Msg("warning", "3-way: steps 3 to 5 show its two-way twin."));
+        }
         reply["messages"] = messages;
         if (set.Count > 0) reply["set"] = set;
         reply["enabled"] = enabled;
@@ -169,6 +175,10 @@ internal static class Designer
         enabled["rolloff"] = inp.RollOffFrom == "estimate";
         enabled["sections"] = classic && inp.Slope == 0;
         foreach (var n in new[] { "gain", "finalEff", "interstage", "driverDensity" }) enabled[n] = inp.Stages == "with driver";
+        // DOH-14: the two-way's own controls do nothing to a three-way; its sizes do nothing to a two-way
+        bool three = inp.Family == "3-way tapped";
+        enabled["sizes3"] = three;
+        if (three) foreach (var n in new[] { "alphaMode", "alpha", "nu", "branch", "thetaPm", "path", "node", "slope" }) enabled[n] = false;
 
         // A band picked by name takes the list's edges; the cells show them.
         if (inp.Bands.Any(b => b.Band != "typed" && inp.Raw["bands"] is JsonArray rows && Differs(rows, b)))
@@ -176,6 +186,7 @@ internal static class Designer
         for (int i = 0; i < inp.Bands.Count; i++)
             if (inp.Bands[i].Problem is { } why) messages.Add(Msg("error", why, "bands", i + 1, "high"));
         if (inp.ExistingProblem is { } ep) messages.Add(Msg("warning", ep, "existing"));
+        if (inp.Sizes3Problem is { } sp) messages.Add(Msg("warning", sp, "sizes3"));
         if (inp.InputMode.StartsWith("two", StringComparison.Ordinal)) messages.Add(Msg("info", "Two drives: a research setting; the results here use one input."));
 
         static bool Differs(JsonArray rows, BandRow b)
@@ -211,13 +222,16 @@ internal static class Designer
         var allowance = PeakAllowance.Compute(Math.Max(8, inp.SignalPapr), inp.AclrDbc, inp.EvmPercent);
         var dies = DiePlan.Compute(inp.Products, proc, inp.LossDb, inp.RollOffDb, inp.Compression == "both at 3 dB", inp.MaxPar, inp.Oversize / 100, inp.Existing, inp.CapMm);
 
-        var advice = Architecture.Advise(spec, ctx, arch);
-        var nodes = Architecture.NodeOptions(spec, ctx);
+        // the advisor's cures and the node levels are the two-way's (§6.4, §6.6): a three-way has neither yet
+        bool three = spec.Family == ArchitectureFamily.ThreeWayTapped;
+        var advice = three ? [] : Architecture.Advise(spec, ctx, arch);
+        var nodes = three ? [] : Architecture.NodeOptions(spec, ctx);
 
         // The efficiency ledger: the rows the library calculates, in §3.1's order, the later phases' rows still to come.
         var bandF = ctx.InBand();
-        var idealP = Architecture.Build(spec with { Knee = false }, ctx, arch.Centre).Problem;
-        var kneeP = Architecture.Build(spec with { Knee = true }, ctx, arch.Centre).Problem;
+        // arch.Spec carries what Evaluate chose (a three-way's turn-ons)
+        var idealP = Architecture.Build(arch.Spec with { Knee = false }, ctx, arch.Centre).Problem;
+        var kneeP = Architecture.Build(arch.Spec with { Knee = true }, ctx, arch.Centre).Problem;
         var ledger = idealP is not null && kneeP is not null
             ? EfficiencyLedger.Compute(idealP, kneeP, bandF, Architecture.Drives, inp.Distribution)
             : EfficiencyLedger.FromValues([]);
@@ -238,7 +252,16 @@ internal static class Designer
             ? DriverBudget.Compute(inp.AveragePower, inp.PeakPower, inp.GainDb, finalEff, inp.InterstageDb, density: inp.DriverDensity)
             : null;
         var table = new[] { 16.0, 14, 12, 10 }.Select(g => DriverBudget.Compute(inp.AveragePower, inp.PeakPower, g, finalEff, inp.InterstageDb, density: inp.DriverDensity)).ToList();
-        var dev = Devices.Compute(inp, arch, first, idealP, kneeP, bandF, laws, proc.RoptMm);
+        // DOH-14: phases 3 to 5 are built for two devices; a three-way shows them for its two-way twin, said on screen
+        Phase3 dev;
+        if (three)
+        {
+            var twin = spec with { Family = ArchitectureFamily.TwoWay, FirstTurnOn = null, SecondTurnOn = null };
+            var tArch = Architecture.Evaluate(twin, ctx);
+            dev = Devices.Compute(inp, tArch, first, Architecture.Build(twin with { Knee = false }, ctx, tArch.Centre).Problem,
+                Architecture.Build(twin with { Knee = true }, ctx, tArch.Centre).Problem, bandF, laws, proc.RoptMm);
+        }
+        else dev = Devices.Compute(inp, arch, first, idealP, kneeP, bandF, laws, proc.RoptMm);
         return new Heavy(first, proc, plan, heat, allowance, dies, arch, archIdeal, advice, nodes, ledger, [.. cands], driver, table, finalEff, dev);
     }
 
@@ -340,6 +363,24 @@ internal static class Designer
 
         var ds = a.Design;
         string theta = Architecture.IsClassic(a.Spec) ? $"{F(ds.ThetaDeg, "0.0")}° (classic: θPM has nothing to gain)" : $"{F(ds.ThetaDeg, "0.0")}°, branch {(a.Spec.BranchUsed > 0 ? "θ < 90°" : "θ > 90°")}{(a.Spec.Branch == 0 ? " (picked by θPM)" : "")}";
+        if (a.Spec.Family == ArchitectureFamily.ThreeWayTapped && a.Problem.Network is TappedLineNetwork tl)
+        {
+            var dv = a.Problem.Devices.Cast<IdealDevice>().ToArray();
+            double sum = dv.Sum(d => d.PeakCurrent);
+            r["arch"] = Table(["Quantity", "Value"], ["", ""],
+            [
+                ["Devices", string.Join(" + ", inp.Sizes3.Select(x => F(x, "0.#")))],
+                ["Turn-ons", $"{F(a.Spec.FirstTurnOn ?? 0, "0.000")}, {F(a.Spec.SecondTurnOn ?? 0, "0.000")} (best average at f0, assumed)"],
+                ["Lines", $"main {F(dv[0].SwingLimit / dv[0].PeakCurrent, "0.00")} Ω, trunk {F(dv[0].SwingLimit / (dv[0].PeakCurrent + dv[1].PeakCurrent), "0.00")} Ω, tap {F(dv[0].SwingLimit / sum, "0.00")} Ω"],
+                ["Gain spread (f0)", $"{F(a.GainSpreadDb, "0.00")} dB"],
+                ["η at the dip (f0)", $"{F(100 * a.DipEfficiency, "0.0")} %"],
+                ["Worst in band", $"{F(100 * a.InBands.WorstEfficiency, "0.0")} % at {F(a.InBands.WorstEfficiencyAt / 1e6, "0")} MHz"],
+                ["Worst average", $"{F(100 * a.WorstAverage, "0.0")} % at {F(a.WorstAverageAt / 1e6, "0")} MHz"],
+                ["Bandwidth", $"{F(100 * a.Contiguous.Fraction, "0.0")} %, limited by {a.Contiguous.LimitedBy}"],
+                ["Centre", $"{F(a.Centre / 1e6, "0")} MHz{(a.Spec.Centre is null ? " (best)" : "")}"],
+            ]);
+        }
+        else
         r["arch"] = Table(["Quantity", "Value"], ["", ""],
         [
             ["α, βB", $"{F(ds.Alpha, "0.000")}, {F(ds.BreakDrive, "0.000")}"],
@@ -395,7 +436,8 @@ internal static class Designer
         var e = Entries(inp, h);
         var pareto = Architecture.Pareto([.. e.Select(x => (x.R.Contiguous.Fraction, x.R.InBands.WorstEfficiency))]);
         return new JsonArray([.. e.Select((x, i) => (JsonNode)new JsonArray(x.Name, Round(100 * x.R.InBands.WorstEfficiency, 1), x.R.InBands.WorstEfficiencyAt,
-            Round(100 * x.R.WorstAverage, 1), Round(100 * x.R.Contiguous.Fraction, 1), Round(x.R.Design.GainStepDb, 2), Round(x.Mm, 1),
+            Round(100 * x.R.WorstAverage, 1), Round(100 * x.R.Contiguous.Fraction, 1),
+            x.R.Spec.Family == ArchitectureFamily.ThreeWayTapped ? (JsonNode)"—" : Round(x.R.Design.GainStepDb, 2), Round(x.Mm, 1),
             Round(x.R.InBands.WorstPeakDb, 2), x.R.Spec.SupplyRatio > 1 ? 2 : 1, pareto[i] ? "✓" : ""))]);
     }
 
