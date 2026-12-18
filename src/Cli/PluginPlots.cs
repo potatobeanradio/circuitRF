@@ -14,7 +14,11 @@ namespace CircuitRF.Cli;
 /// <param name="Bound">Each bound marker the plugin placed, and the marker object standing for it on the plot.</param>
 public sealed record PluginPlotComposition(
     Plot? Plot, PlotContainerConfig? Container, DataSet? Data, SNP? Snp, string SourceName,
-    IReadOnlyList<(PluginPlotMarker Spec, Marker Marker, Trace Trace)> Bound, string? Problem);
+    IReadOnlyList<(PluginPlotMarker Spec, Marker Marker, Trace Trace)> Bound, string? Problem)
+{
+    /// <summary>The unit of the x axis the traces run along ("" for none): what a cursor's parameter must be in.</summary>
+    public string XUnit { get; init; } = "";
+}
 
 /// <summary>
 /// Composes a plugin's plot view (brief-plg-3 §1) with <c>circuitRF plot</c>'s own code. The plot object is spelled as
@@ -38,7 +42,7 @@ public static class PluginPlots
     }
 
     private static readonly HashSet<string> PlotFields = new(StringComparer.Ordinal)
-        { "title", "x", "y", "y2", "traces", "markers", "lines", "freqUnit", "legend" };
+        { "title", "x", "y", "y2", "traces", "markers", "lines", "cursors", "freqUnit", "legend" };
 
     public static PluginPlotComposition Compose(PluginPlotView view, PluginManifest manifest)
     {
@@ -112,7 +116,16 @@ public static class PluginPlots
             if (m.Bind is not null) bound.Add((m, marker, trace));
         }
 
-        return new PluginPlotComposition(plot, pc, data, snp, source, bound, null);
+        // ── cursors (X4): drawn by the panel over the plot; here only their units are checked ──
+        foreach (var c in view.Cursors)
+        {
+            var p = manifest.Params.First(x => x.Name == c.Bind);
+            string unit = p.Kind == PluginParamKind.Quantity ? p.Unit ?? "" : "";
+            if (unit != xUnit)
+                return Fail($"cursor {c.Index} is bound to '{c.Bind}' in {(unit.Length == 0 ? "no unit" : unit)}, but the plot's x axis is in {(xUnit.Length == 0 ? "no unit" : xUnit)}.");
+        }
+
+        return new PluginPlotComposition(plot, pc, data, snp, source, bound, null) { XUnit = xUnit };
 
         PluginPlotComposition Fail(string why)
             => new(null, null, data, snp, source, [], $"The {view.Name} view cannot be drawn: {why}");

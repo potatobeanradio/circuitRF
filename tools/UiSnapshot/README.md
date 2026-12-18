@@ -559,6 +559,8 @@ any state. `--plugin-drag-marker <x>` drops the first plot's bound marker 0 at t
 waits for the reply and prints what it answered; `--plugin-drag-handle <metres>` drags the first layout's first grip that
 far along its axis. `--plugin-image <png|svg>` draws an `image` view in a one-view panel scripted by the harness, and
 `--plugin-click fx,fy` clicks it at that fraction of the frame and prints the event it sent.
+`--plugin-doc <file>` opens a plugin document in its panel as File ▸ Open does (DOH-3; `--plugin-set` still applies
+after it), and `--plugin-step <n>` selects that step of the panel's step list.
 
 ```
 dotnet run --project tools/UiSnapshot --no-build -- --plugin-panel tools/plugin-examples/stub --plugin-workspace "examples/Patch Antenna" --plugin-tab 3 -o out.png

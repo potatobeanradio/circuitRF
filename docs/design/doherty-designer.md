@@ -1700,6 +1700,13 @@ plugin's own work were about 1 ms of it; composing and drawing the plots took th
 and the tool goes on as a plugin. The slider, its drop-stale rule and plot data in the binary payload are kept, behind
 the manifest's `experimental` flag, for DOH-3. Detail in `docs/briefs/brief-doh-1-spike-live-load-lines.md`.
 
+**X1–X4, built (DOH-3, 2026-12-18).** They are plugin contract version 2 (`plugins.md` §3.2, §3.1, §4.1, §5.1): a
+document type owned by circuitRF with the plugin's own `state` inside it, table and document-reference parameters, a
+step list whose states the plugin sets, the slider without the experimental flag, a bound marker sent while dragged,
+and `cursors` shared by several plots. The production drag measured 92 frames per second through Python at 21 × 50
+(9 ms median), against the spike's 88 through Python and 94 through C#. Detail in
+`docs/briefs/brief-doh-3-plugin-extensions.md`.
+
 **Headless.** Every calculation runs from `circuitRF plugin run` and MCP with the same inputs and results.
 
 ---

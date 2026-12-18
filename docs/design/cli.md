@@ -5269,6 +5269,14 @@ which the panel's Place in workspace calls too. A comment-stripped source scan o
   substrate, technology, cell or result by its picker text or its short name (a conductor, a folder) when that names one
   choice. An unknown name lists the parameters; a value out of range states the range; a picker value that names nothing
   lists what the workspace offers.
+- **A plugin document** (DOH-3). `run <file>` — a positional that is an existing file, or `--document <file>` — opens a
+  plugin document: `PluginDocument.Read` and `.Against`, the plugin the file names (a stated id that differs is a
+  refusal), its texts the starting values and its `state` sent with the update. After a successful run the document is
+  written back by `PluginDocument.Write` — the panel's Save — with the values sent and the state the plugin returned,
+  or to `--save-as <file>` (which with no document makes a new one; on a plugin with no document type it is a refusal).
+  The path is printed and is an output of kind `document`. `--set name[row].column=value` sets one table cell (rows
+  1-based; one past the last appends a row with the columns' defaults; any other row is a refusal naming the count),
+  and `--set name=[[…],…]` a whole table. A reference loop is the parameter's refusal, naming every document in it.
 - **There is no `allow`, on purpose** (owner decision, 2026-11-10). Permission to run someone else's program with the
   user's own permissions is granted only by the person, in the window — the prompt when they open the plugin from
   Tools ▸ Plugins, or Settings ▸ Plugins. Anything that can type a command line can be an agent, so the command line can

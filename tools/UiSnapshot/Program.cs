@@ -227,6 +227,7 @@ var pluginSets = new Dictionary<string, string>(StringComparer.Ordinal);
 bool pluginShiftCheck = false;
 int? pluginTab = null; double? pluginDragMarker = null, pluginDragHandle = null;   // brief-plg-3
 string? pluginAction = null;   // brief-plg-4
+string? pluginDoc = null; int? pluginStep = null;   // DOH-3
 string? settingsPlugins = null; bool pluginAddressDialog = false, pluginInstallProgress = false;   // brief-plg-6
 string? processKitDialog = null;   // brief-pk-2
 string? analysisBody = null;   // LP-1: lp | lpp; R-hbv-1: hb
@@ -411,6 +412,8 @@ for (int i = 0; i < args.Length; i++)
         case "--plugin-drag-marker" when i + 1 < args.Length: pluginDragMarker = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--plugin-drag-handle" when i + 1 < args.Length: pluginDragHandle = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--plugin-action" when i + 1 < args.Length: pluginAction = args[++i]; break;
+        case "--plugin-doc" when i + 1 < args.Length: pluginDoc = Path.GetFullPath(args[++i]); break;
+        case "--plugin-step" when i + 1 < args.Length: pluginStep = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--plugin-image" when i + 1 < args.Length: pluginImage = Path.GetFullPath(args[++i]); break;
         case "--plugin-click" when i + 1 < args.Length:
             { var xy = args[++i].Split(','); pluginClick = (double.Parse(xy[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(xy[1], System.Globalization.CultureInfo.InvariantCulture)); break; }
@@ -757,7 +760,8 @@ if (pluginPanel is not null && output is not null)
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     if (dark && Application.Current is { } panelApp) panelApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     return PluginPanelSnapshot.Run(pluginPanel, pluginState ?? "idle", pluginSets, pluginWorkspace, pluginShiftCheck,
-                                   sizeGiven ? width : null, sizeGiven ? height : null, output, pluginTab, pluginDragMarker, pluginDragHandle, pluginAction);
+                                   sizeGiven ? width : null, sizeGiven ? height : null, output, pluginTab, pluginDragMarker, pluginDragHandle, pluginAction,
+                                   pluginDoc, pluginStep);
 }
 // brief-plg-3 — a plugin's image view, in a one-view panel scripted here (--plugin-image <png|svg> [--plugin-click fx,fy]).
 if (pluginImage is not null && output is not null)

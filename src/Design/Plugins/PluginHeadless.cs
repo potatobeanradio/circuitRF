@@ -153,7 +153,17 @@ public sealed record PluginHeadlessRequest(
     string? ContextPath = null,
     string? PlaceInto = null,
     string? CellName = null,
-    bool Replace = false);
+    bool Replace = false)
+{
+    /// <summary>A plugin document the run opens (X1): its values are the starting ones, <see cref="Given"/> changes
+    /// them, its state is sent, and a <c>document</c> parameter resolves beside it.</summary>
+    public string? DocumentPath { get; init; }
+    /// <summary>The document's state, sent with the <c>update</c>.</summary>
+    public JsonNode? State { get; init; }
+    /// <summary>Each parameter's starting text, before <see cref="Given"/> — the document's. Null starts where the panel
+    /// starts.</summary>
+    public IReadOnlyDictionary<string, string>? Starting { get; init; }
+}
 
 /// <summary>What one headless run did. The session stays open — the staging folder its views name with it — until
 /// this is disposed, so a caller can write the views out first.</summary>
@@ -170,6 +180,10 @@ public sealed class PluginHeadlessRun : IAsyncDisposable
     public PluginFailure? Failure { get; init; }
     /// <summary>The <c>params</c> the plugin was sent.</summary>
     public JsonObject? Values { get; init; }
+    /// <summary>Each parameter's text as sent — what a document run writes back (X1).</summary>
+    public IReadOnlyDictionary<string, string>? Texts { get; init; }
+    /// <summary>The state after the run: the reply's when it gave one, else the document's (X1).</summary>
+    public JsonNode? State { get; init; }
     /// <summary>The <c>update</c>'s reply.</summary>
     public PluginReply? Reply { get; init; }
     /// <summary>Each view of the reply as a panel holds it, ready for <see cref="PluginViews.Read"/>.</summary>
@@ -232,18 +246,45 @@ public static class PluginHeadless
     /// <summary>The parameters as the plugin receives them: each given text, else where the panel starts it.</summary>
     public static (JsonObject? Values, IReadOnlyList<string> Errors) Resolve(PluginManifest manifest, IReadOnlyDictionary<string, string> given, string? workspaceDir)
     {
+        var (values, errors, _) = Resolve(manifest, given, new PluginParamContext(workspaceDir, Manifest: manifest), null);
+        return (values, errors);
+    }
+
+    /// <summary>
+    /// The same, starting from <paramref name="starting"/> (a document's text) where given, and returning each
+    /// parameter's text as sent. A table cell is given as <c>name[row].column</c>, the row 1-based as the panel numbers
+    /// it, and one past the last row appends a row (X2); a whole table as <c>name</c> with its rows as JSON.
+    /// </summary>
+    public static (JsonObject? Values, IReadOnlyList<string> Errors, IReadOnlyDictionary<string, string> Texts) Resolve(
+        PluginManifest manifest, IReadOnlyDictionary<string, string> given, PluginParamContext context, IReadOnlyDictionary<string, string>? starting)
+    {
+        string? workspaceDir = context.WorkspaceDir;
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        var cells = new List<(string Name, int Row, string Column, string Value)>();
+        var plain = new Dictionary<string, string>(StringComparer.Ordinal);
+        var cellErrors = new List<string>();
+        foreach (var (key, value) in given)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(key, @"^([A-Za-z_][A-Za-z0-9_]*)\[(\d+)\]\.([A-Za-z_][A-Za-z0-9_]*)$");
+            if (m.Success) cells.Add((m.Groups[1].Value, int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), m.Groups[3].Value, value));
+            else plain[key] = value;
+        }
+        given = plain;
         var errors = new List<string>();
         var refused = new HashSet<string>(StringComparer.Ordinal);
         foreach (var p in manifest.Params.Where(p => p.Kind != PluginParamKind.Readout))
         {
-            if (!given.TryGetValue(p.Name, out var g)) { texts[p.Name] = PluginParams.StartingText(p, null, workspaceDir); continue; }
+            if (!given.TryGetValue(p.Name, out var g))
+            {
+                texts[p.Name] = PluginParams.StartingText(p, starting?.GetValueOrDefault(p.Name), workspaceDir);
+                continue;
+            }
             // A picker's value may be given by its short name — a conductor, a technology or cell folder's name — when
             // that names one choice; a value that names none is refused with every choice listed.
             if (PluginParams.ChoicesFor(p, workspaceDir) is { } choices && p.Kind != PluginParamKind.Choice)
             {
                 g = Pick(choices, g) ?? g;
-                if (PluginParams.ResolveValue(p, g, new PluginParamContext(workspaceDir)).Error is { } bad)
+                if (PluginParams.ResolveValue(p, g, context).Error is { } bad)
                 {
                     errors.Add($"{p.DisplayLabel}: {bad}" + (workspaceDir is null ? ""
                         : choices.Count == 0 ? " The workspace offers none."
@@ -253,12 +294,25 @@ public static class PluginHeadless
             }
             texts[p.Name] = g;
         }
+        // Table cells, in the order given, after any whole-table value.
+        foreach (var (name, row, column, value) in cells)
+        {
+            if (manifest.Params.FirstOrDefault(p => p.Name == name) is not { Kind: PluginParamKind.Table } table)
+            {
+                errors.Add($"{name}[{row}].{column}: {name} is not a table parameter, so it has no cells.");
+                continue;
+            }
+            var (next, why) = PluginParams.SetTableCell(table, texts[name], row, column, value);
+            if (why is not null) errors.Add($"{name}[{row}].{column}: {why}");
+            else texts[name] = next!;
+        }
+        var sent = new Dictionary<string, string>(texts, StringComparer.Ordinal);
         foreach (var (name, text) in given)
             if (!texts.ContainsKey(name) && !manifest.Params.Any(p => p.Name == name && p.Kind != PluginParamKind.Readout))
                 texts[name] = text;   // unknown or a readout: Resolve refuses it by name
-        var (values, more) = PluginParams.Resolve(manifest.Params, texts, new PluginParamContext(workspaceDir));
+        var (values, more) = PluginParams.Resolve(manifest.Params, texts, context with { Manifest = manifest });
         errors.AddRange(more.Where(e => !refused.Any(label => e.StartsWith(label + ": ", StringComparison.Ordinal))));
-        return (errors.Count == 0 ? values : null, errors);
+        return (errors.Count == 0 ? values : null, errors, sent);
 
         static string? Pick(IReadOnlyList<string> choices, string text)
         {
@@ -289,11 +343,14 @@ public static class PluginHeadless
 
         // Then the parameters: a value that does not resolve is refused before any process exists.
         JsonObject? values = null;
+        IReadOnlyDictionary<string, string>? texts = null;
         if (entry.Manifest is { } manifest)
         {
-            var (resolved, errors) = Resolve(manifest, request.Given, request.WorkspaceDir);
+            var (resolved, errors, sent) = Resolve(manifest, request.Given,
+                new PluginParamContext(request.WorkspaceDir, Manifest: manifest, DocumentPath: request.DocumentPath), request.Starting);
             if (errors.Count > 0) return new PluginHeadlessRun(null) { Refusals = errors };
             values = resolved;
+            texts = sent;
         }
 
         var started = PluginSession.Start(entry, options with
@@ -308,9 +365,10 @@ public static class PluginHeadless
         var hello = await session.HelloAsync(ct);
         if (hello.Failure is { } hf) return new PluginHeadlessRun(session) { Failure = hf, Values = values };
 
-        var update = await session.UpdateAsync(values!, ct);
+        var update = await session.UpdateAsync(values!, request.State, ct);
         if (update.Failure is { } uf) return new PluginHeadlessRun(session) { Failure = uf, Values = values };
         var reply = update.Value!;
+        var state = reply.HasState ? reply.State : request.State;
 
         var bodies = new List<PluginViewBody>();
         foreach (var (name, body) in reply.Views)
@@ -319,10 +377,10 @@ public static class PluginHeadless
                 { StagingDir = session.StagingDirectory });
 
         if (request.PlaceInto is not { } workspace || reply.HasError)
-            return new PluginHeadlessRun(session) { Values = values, Reply = reply, Views = bodies };
+            return new PluginHeadlessRun(session) { Values = values, Reply = reply, Views = bodies, Texts = texts, State = state };
 
-        var placed = await session.CommitAsync(values!, ct);
-        if (placed.Failure is { } cf) return new PluginHeadlessRun(session) { Failure = cf, Values = values, Reply = reply, Views = bodies };
+        var placed = await session.CommitAsync(values!, state, ct);
+        if (placed.Failure is { } cf) return new PluginHeadlessRun(session) { Failure = cf, Values = values, Reply = reply, Views = bodies, Texts = texts, State = state };
         var answer = placed.Value!;
 
         var placements = new List<PluginPlacementResult>();
@@ -341,7 +399,7 @@ public static class PluginHeadless
 
         return new PluginHeadlessRun(session)
         {
-            Values = values, Reply = reply, Views = bodies, Placed = answer, Placements = placements,
+            Values = values, Reply = reply, Views = bodies, Placed = answer, Placements = placements, Texts = texts, State = state,
         };
     }
 }

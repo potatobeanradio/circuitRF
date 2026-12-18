@@ -49,6 +49,10 @@ A panel opens as a tool window, as Match Designer does, and remembers its size a
 works the panel shows a busy bar; **Stop** asks it to stop, and restarts it if it does not. If the plugin fails, the
 panel says so, keeps the last views, and shows the plugin's own log under its messages.
 
+**A plugin with its own documents** has New, Open…, Save, Save As…, Undo and Redo along its top. What you do in it is
+a file (`design.ccascade`, say), opened again from the Project Tree; the title shows a dot until it is saved, and
+closing it asks first. A document can build on another of its kind; if one changes, the plugin is told.
+
 A window plugin runs one instance at a time: choosing it again while it is open says it is already running (circuitRF
 cannot bring another program's window forward). When you quit circuitRF, its plugin windows are asked to close.
 
@@ -169,10 +173,12 @@ Every plugin with a panel — and every window plugin that declares a headless f
 <pre><code class="cmd"><span class="prompt">$ </span>circuitRF plugin list
 <span class="prompt">$ </span>circuitRF plugin describe example.single-stub
 <span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --set rl="75 Ohm" --workspace ws -o out
-<span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --place ws</code></pre>
+<span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --place ws
+<span class="prompt">$ </span>circuitRF plugin run ws/design.ccascade --set "sections[2].z0=60 Ohm"</code></pre>
 
 `run` writes every view as a file (a plot as its data and a `.cdd`, a layout as a `.clay`, a table as CSV, the readouts
-as `readouts.json`); `--place` places the cell exactly as the panel's button does. `install`, `uninstall`, `update`,
+as `readouts.json`); `--place` places the cell exactly as the panel's button does. Naming a plugin document runs its plugin on it and saves
+it back (`--save-as` writes another file); `name[row].column=value` sets one cell of a table. `install`, `uninstall`, `update`,
 `rollback` and `deny` manage plugins; there is no `allow`. The [CLI reference](cli.html#plugin) has every option, and
 the [MCP server](mcp-server.html#tools)'s `plugin` tool offers `list`, `describe`, `run`, `install` and `uninstall` to an
 agent. A plugin you have not allowed is refused with a message saying that only you can allow it, in circuitRF.

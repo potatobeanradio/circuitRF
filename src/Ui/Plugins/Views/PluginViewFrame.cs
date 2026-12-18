@@ -129,7 +129,7 @@ public sealed class PluginViewFrame : Border
     {
         Control? c = view switch
         {
-            PluginPlotView      => new PluginPlotViewControl(_name, _context.Manifest, Raise, _openDocument),
+            PluginPlotView      => new PluginPlotViewControl(_name, _context.Manifest, Raise, _openDocument, _context),
             PluginTableView     => new PluginTableViewControl(),
             PluginLayoutView    => new PluginLayoutViewControl(_name, _context, Raise),
             PluginSchematicView => new PluginSchematicViewControl(),

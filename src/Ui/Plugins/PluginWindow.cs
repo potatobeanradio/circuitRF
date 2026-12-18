@@ -16,6 +16,14 @@ using Material.Icons.Avalonia;
 
 namespace CircuitRF.Ui.Plugins;
 
+/// <summary>What a plugin document's window asks of the application (X1): New, Open and Save As need its dialogs, and
+/// Save writes where the document lives. Each returns once done; Save and Save As say whether anything was written.</summary>
+public sealed record PluginDocumentCommands(
+    Func<System.Threading.Tasks.Task> New,
+    Func<System.Threading.Tasks.Task> Open,
+    Func<System.Threading.Tasks.Task<bool>> Save,
+    Func<System.Threading.Tasks.Task<bool>> SaveAs);
+
 /// <summary>A panel window as last left, per plugin <c>id</c>: its size, each split's proportions and each tab strip's
 /// selection, keyed by the node's place in the layout tree.</summary>
 public sealed class PluginWindowMemory
@@ -59,6 +67,14 @@ public sealed class PluginWindow : Window
     private readonly Func<string, bool>? _openDocument;
     private readonly List<(PluginSplitNode Node, Grid Grid)> _splits = [];
     private readonly List<(PluginTabsNode Node, TabControl Tabs, TextBlock Empty)> _tabs = [];
+    private readonly List<(PluginStepsNode Node, ListBox List, List<MaterialIcon> Glyphs)> _steps = [];
+    private readonly List<PluginTableEditor> _tables = [];
+    private readonly PluginDocumentCommands? _documents;
+    private readonly PluginDocumentHistory? _history;
+    private readonly PluginReferenceWatcher _watcher;
+    private IReadOnlyList<string> _watching = [];
+    private bool _closeConfirmed;
+    private Button? _undo, _redo, _save;
     private readonly ProgressBar _busy;
     private readonly TextBlock _status;
     private readonly Button _stop;
@@ -76,17 +92,36 @@ public sealed class PluginWindow : Window
     /// <summary>Every button, in tree order.</summary>
     public IReadOnlyList<Button> Buttons => _buttons.Select(b => b.Button).ToList();
     public Button StopButton => _stop;
+    /// <summary>The document's undo history, or null when the plugin has no document type.</summary>
+    public PluginDocumentHistory? History => _history;
+    /// <summary>Every table parameter's editor — what a snapshot reaches.</summary>
+    public IReadOnlyList<PluginTableEditor> Tables => _tables;
+    /// <summary>Every step list, with its list box — what a snapshot reaches.</summary>
+    public IReadOnlyList<ListBox> StepLists => _steps.Select(s => s.List).ToList();
 
     /// <param name="openDocument">Opens a document in the application — a plot view's <b>Open in Data Display</b>.
     /// Null greys that button (a snapshot has no application to open it in).</param>
+    /// <param name="documents">A plugin with a document type (X1): the application's New, Open and Save. With it the
+    /// window draws its document bar, keeps an undo history and asks before closing with unsaved changes.</param>
     public PluginWindow(PluginPanelLayout layout, PluginPanelController controller, string? workspaceDir, PluginWindowMemory? memory,
-                        Func<string, bool>? openDocument = null)
+                        Func<string, bool>? openDocument = null, PluginDocumentCommands? documents = null)
     {
         _openDocument = openDocument;
         _layout = layout;
         _controller = controller;
         _workspaceDir = workspaceDir;
-        _viewContext = new PluginViewContext(controller.Manifest, workspaceDir);
+        _documents = documents;
+        _viewContext = new PluginViewContext(controller.Manifest, workspaceDir)
+        {
+            ValueOf = controller.Value,
+            SetLive = (name, text) => controller.SetValueLive(name, text, echo: true),
+        };
+        _watcher = new PluginReferenceWatcher(controller.ReferenceChanged);
+        if (documents is not null && controller.Manifest.Document is not null)
+        {
+            _history = new PluginDocumentHistory(controller);
+            _history.Changed += UpdateTitle;
+        }
 
         Title = layout.Title;
         var (w, h) = memory is { Width: > 0, Height: > 0 } ? (memory.Width, memory.Height)
@@ -123,17 +158,87 @@ public sealed class PluginWindow : Window
 
         var body = Build(layout.Root, memory);
         Grid.SetIsSharedSizeScope(body, true);
-        var root = new DockPanel { Children = { bar, new Border { Margin = new Thickness(12, 4, 12, 12), Child = body } } };
+        var root = new DockPanel();
+        if (_history is not null) root.Children.Add(DocumentBar());
+        root.Children.Add(bar);
+        root.Children.Add(new Border { Margin = new Thickness(12, 4, 12, 12), Child = body });
         Content = root;
 
         _controller.StateChanged += Apply;
-        Closing += (_, _) =>
+        Closing += async (_, e) =>
         {
+            if (_history is { IsDirty: true } && !_closeConfirmed && _documents is not null)
+            {
+                e.Cancel = true;
+                var ask = new CircuitRF.Ui.Views.Dialogs.SaveChangesDialog($"Save changes to {DocumentName}?", title: "Unsaved Changes");
+                await ask.ShowDialog(this);
+                if (ask.Result == CircuitRF.Ui.Views.Dialogs.SaveChangesResult.Cancel) return;
+                if (ask.Result == CircuitRF.Ui.Views.Dialogs.SaveChangesResult.Save && !await _documents.Save()) return;
+                _closeConfirmed = true;
+                Close();
+                return;
+            }
             _controller.StateChanged -= Apply;
+            _watcher.Dispose();
+            _history?.Dispose();
             Remember?.Invoke(Memory(), _controller.Values);
             _ = _controller.CloseAsync();
         };
         Apply(_controller.State);
+        UpdateTitle();
+    }
+
+    /// <summary>The document's file name, or "Untitled".</summary>
+    public string DocumentName => _controller.DocumentPath is { } p ? System.IO.Path.GetFileName(p) : "Untitled";
+
+    /// <summary>The window's title: the document and its dirty mark, then the plugin's title.</summary>
+    public void UpdateTitle()
+    {
+        if (_history is null) { Title = _layout.Title; return; }
+        Title = $"{DocumentName}{(_history.IsDirty ? " •" : "")} — {_layout.Title}";
+        if (_undo is not null) _undo.IsEnabled = _history.CanUndo;
+        if (_redo is not null) _redo.IsEnabled = _history.CanRedo;
+    }
+
+    /// <summary>New, Open, Save, Save As, Undo and Redo (X1), always laid out along the top, with their keys.</summary>
+    private Control DocumentBar()
+    {
+        Button B(string label, string tip, Action click)
+        {
+            var b = new Button { Content = label, FontSize = 12, Padding = new Thickness(10, 3) };
+            ToolTip.SetTip(b, tip);
+            b.Click += (_, _) => click();
+            return b;
+        }
+        _undo = B("Undo", "Undo (⌘Z)", () => _history!.Undo());
+        _redo = B("Redo", "Redo (⇧⌘Z)", () => _history!.Redo());
+        _save = B("Save", "Save (⌘S)", () => _ = _documents!.Save());
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(12, 8, 12, 0),
+            Children =
+            {
+                B("New", "New (⌘N)", () => _ = _documents!.New()),
+                B("Open…", "Open (⌘O)", () => _ = _documents!.Open()),
+                _save,
+                B("Save As…", "Save As (⇧⌘S)", () => _ = _documents!.SaveAs()),
+                new Border { Width = 12 },
+                _undo, _redo,
+            },
+        };
+        DockPanel.SetDock(row, Avalonia.Controls.Dock.Top);
+        var cmd = Avalonia.Input.KeyModifiers.Meta;
+        if (!OperatingSystem.IsMacOS()) cmd = Avalonia.Input.KeyModifiers.Control;
+        void Key(Avalonia.Input.Key k, Avalonia.Input.KeyModifiers m, Action a)
+            => KeyBindings.Add(new Avalonia.Input.KeyBinding { Gesture = new Avalonia.Input.KeyGesture(k, m), Command = new CommunityToolkit.Mvvm.Input.RelayCommand(a) });
+        Key(Avalonia.Input.Key.Z, cmd, () => _history!.Undo());
+        Key(Avalonia.Input.Key.Z, cmd | Avalonia.Input.KeyModifiers.Shift, () => _history!.Redo());
+        Key(Avalonia.Input.Key.Y, cmd, () => _history!.Redo());
+        Key(Avalonia.Input.Key.S, cmd, () => _ = _documents!.Save());
+        Key(Avalonia.Input.Key.S, cmd | Avalonia.Input.KeyModifiers.Shift, () => _ = _documents!.SaveAs());
+        Key(Avalonia.Input.Key.O, cmd, () => _ = _documents!.Open());
+        Key(Avalonia.Input.Key.N, cmd, () => _ = _documents!.New());
+        return row;
     }
 
     // ── Building the tree ───────────────────────────────────────────────────────
@@ -162,6 +267,8 @@ public sealed class PluginWindow : Window
                 return Split(sp, memory);
             case PluginTabsNode t:
                 return Tabs(t, memory);
+            case PluginStepsNode st:
+                return Steps(st, memory);
             case PluginParamLeaf p:
                 return ParamRow(p);
             case PluginReadoutLeaf r:
@@ -206,17 +313,90 @@ public sealed class PluginWindow : Window
 
     private Control ParamRow(PluginParamLeaf leaf)
     {
-        var grid = Row();
-        grid.Children.Add(new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-        var control = PluginParamControls.Build(leaf.Param, _workspaceDir, _controller.Value(leaf.Param.Name), leaf.ClampedChars, () => this);
+        var control = PluginParamControls.Build(leaf.Param, _workspaceDir, _controller.Value(leaf.Param.Name), leaf.ClampedChars, () => this,
+                                                () => _controller.Context);
         control.Changed += c =>
         {
             if (c.Param.IsSlider) _controller.SetValueLive(c.Param.Name, c.Read());
             else _controller.SetValue(c.Param.Name, c.Read());
         };
-        control.PlaceIn(grid, 0);
         _params[leaf.Param.Name] = control;
+        if (control.Editor is PluginTableEditor table)
+        {
+            // A table is as wide as its columns: its label stands above it rather than in the label column.
+            _tables.Add(table);
+            return new StackPanel { Spacing = 4, Children = { new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, Opacity = 0.75 }, table } };
+        }
+        var grid = Row();
+        grid.Children.Add(new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        control.PlaceIn(grid, 0);
         return grid;
+    }
+
+    /// <summary>
+    /// A step list (X3): the steps down the left, each with the glyph of the state the plugin last gave it, and the
+    /// selected step's panel on the right. Every step's panel is built once and kept, so its controls hold their values
+    /// while another step is shown. The selection is remembered as a tab strip's is.
+    /// </summary>
+    private Control Steps(PluginStepsNode st, PluginWindowMemory? memory)
+    {
+        var list = new ListBox { Width = StepListWidth, SelectionMode = SelectionMode.Single };
+        var glyphs = new List<MaterialIcon>();
+        var panes = new Panel();
+        foreach (var step in st.Steps)
+        {
+            var glyph = new MaterialIcon { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+            glyphs.Add(glyph);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { glyph, new TextBlock { Text = step.Title, FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } };
+            ToolTip.SetTip(row, step.Title);
+            list.Items.Add(new ListBoxItem { Content = row, Padding = new Thickness(8, 6) });
+            var content = Build(step.Content, memory);
+            Grid.SetIsSharedSizeScope(content, true);
+            Control pane = step.Content is PluginTabsNode or PluginSplitNode or PluginViewLeaf or PluginStepsNode
+                ? content
+                : new ScrollViewer { Content = content, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 6, 0) };
+            pane.IsVisible = false;
+            panes.Children.Add(pane);
+        }
+        list.SelectionChanged += (_, _) =>
+        {
+            for (int i = 0; i < panes.Children.Count; i++) panes.Children[i].IsVisible = i == list.SelectedIndex;
+        };
+        int sel = memory?.Tabs?.GetValueOrDefault(st.Path) is { } kept && kept >= 0 && kept < st.Steps.Count ? kept : 0;
+        list.SelectedIndex = st.Steps.Count > 0 ? sel : -1;
+        _steps.Add((st, list, glyphs));
+        SetStepGlyphs(glyphs, st, new Dictionary<string, string>());
+
+        var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Child = list };
+        frame.Bind(Border.BorderBrushProperty, frame.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,12,*") };
+        Grid.SetColumn(panes, 2);
+        grid.Children.Add(frame);
+        grid.Children.Add(panes);
+        return grid;
+    }
+
+    public const double StepListWidth = 190;
+
+    /// <summary>The glyph for each state: an empty circle, a clock, a tick, a warning — in the message colours.</summary>
+    private static void SetStepGlyphs(List<MaterialIcon> glyphs, PluginStepsNode st, IReadOnlyDictionary<string, string> states)
+    {
+        for (int i = 0; i < glyphs.Count; i++)
+        {
+            string state = states.GetValueOrDefault(st.Steps[i].Id) ?? PluginStepStates.NotStarted;
+            (glyphs[i].Kind, glyphs[i].Foreground, glyphs[i].Opacity) = state switch
+            {
+                PluginStepStates.Done       => (MaterialIconKind.CheckCircle, (IBrush)new SolidColorBrush(Color.FromRgb(0x43, 0xA0, 0x47)), 1.0),
+                PluginStepStates.InProgress => (MaterialIconKind.ProgressClock, new SolidColorBrush(Color.FromRgb(0x1E, 0x88, 0xE5)), 1.0),
+                PluginStepStates.Attention  => (MaterialIconKind.AlertCircle, new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)), 1.0),
+                _                           => (MaterialIconKind.CircleOutline, Brushes.Gray, 0.8),
+            };
+            ToolTip.SetTip(glyphs[i], state switch
+            {
+                PluginStepStates.Done => "Done", PluginStepStates.InProgress => "In progress",
+                PluginStepStates.Attention => "Needs attention", _ => "Not started",
+            });
+        }
     }
 
     private Control Readout(PluginReadoutLeaf leaf)
@@ -383,6 +563,15 @@ public sealed class PluginWindow : Window
         foreach (var frame in _views) frame.Update(s.ViewBodies.GetValueOrDefault(frame.ViewName));
 
         foreach (var list in _messageLists) FillMessages(list, s);
+        foreach (var table in _tables) table.SetPluginMessages(s.Messages);
+        foreach (var (node, _, glyphs) in _steps) SetStepGlyphs(glyphs, node, s.Steps);
+        // A cursor follows its parameter in every plot, whoever moved it.
+        foreach (var frame in _views) if (frame.ViewControl is PluginPlotViewControl plot) plot.RefreshCursors();
+        if (!s.References.SequenceEqual(_watching))
+        {
+            _watching = s.References;
+            _watcher.Watch(s.References);
+        }
 
         _busy.Opacity = s.Busy ? 1 : 0;
         _busy.IsIndeterminate = s.Busy && s.Progress?.Fraction is null;
@@ -460,6 +649,8 @@ public sealed class PluginWindow : Window
         }
         foreach (var (node, tabs, _) in _tabs)
             if (tabs.SelectedIndex >= 0) (m.Tabs ??= [])[node.Path] = tabs.SelectedIndex;
+        foreach (var (node, list, _) in _steps)
+            if (list.SelectedIndex >= 0) (m.Tabs ??= [])[node.Path] = list.SelectedIndex;
         return m;
     }
 }

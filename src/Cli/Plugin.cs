@@ -57,7 +57,8 @@ internal static class Plugin
         Console.Error.WriteLine(
             "Usage: circuitrf plugin list\n" +
             "       circuitrf plugin describe <id>\n" +
-            "       circuitrf plugin run <id> [--set name=value]... [--workspace <dir>] [--context <path>]\n" +
+            "       circuitrf plugin run <id | document> [--set name=value]... [--set table[row].column=value]...\n" +
+            "                            [--document <file>] [--save-as <file>] [--workspace <dir>] [--context <path>]\n" +
             "                            [-o <dir>] [--place <workspace> [--cell <name>] [--replace | --new-name <name>]]\n" +
             "       circuitrf plugin host <call.json | -> [--workspace <dir>]   or   --call '<json>'\n" +
             "       circuitrf plugin deny <id>\n" +
@@ -164,6 +165,7 @@ internal static class Plugin
         Console.WriteLine($"  from {SourceName(entry)} {entry.Directory}; {Permitted(trust, entry)}");
         if (m.Author is not null || m.License is not null) Console.WriteLine($"  by {m.Author ?? "-"}, licence {m.License ?? "-"}");
         Console.WriteLine($"  runs here as: {(run.Entry is { } how ? How(how) : run.Refusal)}");
+        if (m.Document is { } docType) Console.WriteLine($"  documents: {docType.Name} ({docType.Extension})");
         Console.WriteLine("  parameters:");
         foreach (var p in m.Params)
             Console.WriteLine($"    {p.Name,-16} {p.Kind.ToString().ToLowerInvariant(),-10} {Facts(p)}");
@@ -187,6 +189,7 @@ internal static class Plugin
                 ["apiVersion"] = m.ApiVersion, ["id"] = m.Id, ["name"] = m.Name, ["version"] = m.Version,
                 ["summary"] = m.Summary, ["author"] = m.Author, ["license"] = m.License, ["homepage"] = m.Homepage,
                 ["minCircuitRF"] = m.MinCircuitRF, ["kind"] = KindName(m), ["menu"] = m.Menu,
+                ["document"] = m.Document is { } dt ? new JsonObject { ["extension"] = dt.Extension, ["name"] = dt.Name } : null,
                 ["contexts"] = new JsonArray([.. m.Contexts.Select(c => (JsonNode)c)]),
                 ["params"] = new JsonArray([.. m.Params.Select(p => (JsonNode)Param(p))]),
                 ["views"] = new JsonArray([.. (panel?.Views ?? []).Select(v => (JsonNode)new JsonObject { ["name"] = v.Name, ["kind"] = v.Kind })]),
@@ -209,8 +212,8 @@ internal static class Plugin
 
     private static int RunPlugin(string[] args)
     {
-        const string takes = "--set name=value, --workspace, --context, -o, --place, --cell, --replace and --new-name";
-        string? id = null, outDir = null, place = null, cell = null, contextPath = null;
+        const string takes = "--set name=value, --document, --save-as, --workspace, --context, -o, --place, --cell, --replace and --new-name";
+        string? id = null, outDir = null, place = null, cell = null, contextPath = null, document = null, saveAs = null;
         bool replace = false, newName = false;
         var given = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int i = 0; i < args.Length; i++)
@@ -230,12 +233,27 @@ internal static class Plugin
                 case "--cell" when i + 1 < args.Length: cell = args[++i]; continue;
                 case "--new-name" when i + 1 < args.Length: cell = args[++i]; newName = true; continue;
                 case "--context" when i + 1 < args.Length: contextPath = args[++i]; continue;
+                case "--document" when i + 1 < args.Length: document = args[++i]; continue;
+                case "--save-as" when i + 1 < args.Length: saveAs = args[++i]; continue;
                 case "--replace": replace = true; continue;
             }
             if (args[i].StartsWith('-') || id is not null) return JsonRun.Fail(CliDiagnostics.PluginUnknownOption("run", args[i], takes));
             id = args[i];
         }
-        if (id is null) return Usage("run names a plugin.");
+        // X1 (DOH-3): a plugin document names its plugin, so `run <file>` opens it.
+        if (document is null && id is not null && File.Exists(id)) (document, id) = (id, null);
+        PluginDocumentContent? doc = null;
+        if (document is not null)
+        {
+            if (!File.Exists(document)) return JsonRun.Fail(CliDiagnostics.PluginUsage($"--document names '{document}', which does not exist."));
+            var (read, why) = PluginDocument.Read(document);
+            if (read is null) return JsonRun.Fail(CliDiagnostics.PluginUsage($"{Path.GetFileName(document)} {why}"));
+            if (id is not null && id != read.PluginId)
+                return JsonRun.Fail(CliDiagnostics.PluginUsage($"{Path.GetFileName(document)} is a {read.PluginId} document, not {id}'s."));
+            id = read.PluginId;
+            doc = read;
+        }
+        if (id is null) return Usage("run names a plugin, or a plugin document.");
         if (replace && newName) return JsonRun.Fail(CliDiagnostics.PluginUsage("--replace and --new-name are two answers to one question; give one."));
         if (place is null && (cell is not null || replace))
             return JsonRun.Fail(CliDiagnostics.PluginUsage("--cell, --replace and --new-name name where --place puts a cell; give --place too."));
@@ -256,13 +274,43 @@ internal static class Plugin
         {
             Trust = prefs.Trust(), Policy = prefs.Policy(InstallRoot()), Verbs = PluginVerbs.Instance,
         };
-        var request = new PluginHeadlessRequest(given, workspace, contextPath, placeInto, cell, replace);
+        if (entry.Manifest is { } m0 && doc is not null) doc = PluginDocument.Against(doc, m0);
+        if (saveAs is not null && entry.Manifest?.Document is null)
+            return JsonRun.Fail(CliDiagnostics.PluginUsage($"{entry.DisplayName} has no document type, so there is nothing to save as."));
+        if (doc is not null)
+            foreach (string unknown in doc.Unknown)
+                JsonRun.Report(CliDiagnostics.PluginMessage(label, "warning", $"{Path.GetFileName(document)} sets {unknown}, which {entry.Manifest!.Name} no longer has; it is dropped."));
+        var request = new PluginHeadlessRequest(given, workspace ?? (document is null ? null : WorkspaceRoot(document)), contextPath, placeInto, cell, replace)
+        {
+            DocumentPath = document is null ? null : Path.GetFullPath(document),
+            Starting = doc?.Texts,
+            State = doc?.State,
+        };
 
         PluginHeadlessRun run;
         try { run = PluginHeadless.RunAsync(entry, request, options, RunHost.Cancellation).GetAwaiter().GetResult(); }
         catch (OperationCanceledException) { JsonRun.Report(CliDiagnostics.PluginCancelled()); return 130; }
 
-        try { return Report(run, entry, label, workspace, outDir, placeInto, options.Trust.Decide(entry.Directory)); }
+        // The document is written back — or to --save-as — with the values sent and the state the plugin returned, by the
+        // function the window's Save writes with.
+        string? written = null;
+        if ((document ?? saveAs) is { } target && run.Texts is not null && run.Failure is null && entry.Manifest is { } dm)
+        {
+            written = Path.GetFullPath(saveAs ?? target);
+            try { PluginDocument.Write(written, dm, run.Texts, run.State); Console.WriteLine(written); JsonRun.AddOutput("document", written); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                JsonRun.Report(CliDiagnostics.PluginUsage($"{written} could not be written: {e.Message}"));
+                written = null;
+            }
+        }
+
+        try
+        {
+            int code = Report(run, entry, label, workspace, outDir, placeInto, options.Trust.Decide(entry.Directory));
+            if (JsonRun.Plugin is { } report) report["document"] = written;
+            return code;
+        }
         finally { run.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
     }
 
@@ -558,6 +606,10 @@ internal static class Plugin
         if (p.Max is { } hi) parts.Add($"max {Raw(hi)}");
         if (p.Options.Count > 0) parts.Add($"one of {string.Join(", ", p.Options)}");
         if (p.Extensions.Count > 0) parts.Add(string.Join(" ", p.Extensions));
+        if (p.IsSlider) parts.Add("slider");
+        if (p.Columns is { Count: > 0 } cols) parts.Add("columns " + string.Join(", ", cols.Select(c => $"{c.Name} ({c.Kind.ToString().ToLowerInvariant()}{(c.Unit is { } cu ? " " + cu : "")})")));
+        if (p.MinRows is { } r0) parts.Add($"at least {r0} rows");
+        if (p.MaxRows is { } r1) parts.Add($"at most {r1} rows");
         if (!string.IsNullOrWhiteSpace(p.Label)) parts.Add($"\"{p.Label}\"");
         return string.Join("; ", parts);
     }
@@ -565,11 +617,14 @@ internal static class Plugin
     private static JsonObject Param(PluginParam p) => new()
     {
         ["name"] = p.Name, ["label"] = p.Label, ["kind"] = p.Kind.ToString().ToLowerInvariant(), ["unit"] = p.Unit,
-        ["default"] = p.Default is { } d ? JsonValue.Create(d) : null,
+        ["default"] = p.Default is { } d ? System.Text.Json.JsonSerializer.SerializeToNode(d) : null,
         ["min"] = p.Min is { } lo ? JsonValue.Create(lo) : null,
         ["max"] = p.Max is { } hi ? JsonValue.Create(hi) : null,
         ["options"] = p.Options.Count > 0 ? new JsonArray([.. p.Options.Select(o => (JsonNode)o)]) : null,
         ["extensions"] = p.Extensions.Count > 0 ? new JsonArray([.. p.Extensions.Select(o => (JsonNode)o)]) : null,
+        ["control"] = p.IsSlider ? "slider" : null,
+        ["columns"] = p.Columns is { } cols ? new JsonArray([.. cols.Select(c => (JsonNode)Param(c))]) : null,
+        ["minRows"] = p.MinRows, ["maxRows"] = p.MaxRows,
     };
 
     private static string Raw(System.Text.Json.JsonElement e)

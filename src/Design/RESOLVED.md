@@ -35087,3 +35087,23 @@ W/(m·K)), the RO4350B boards' own material states 0.69, the GaAs process names 
 RFIC process's inter-layer dielectrics name a new "ILD oxide" (1.38). Each was named only where the material's εr and tanδ equal
 the entry's own, since a named material overrides them (`TechPersistence.ResolveMaterials`): no electrical result changes. The
 examples keep their own copies, unchanged.
+
+## Plugin documents, table parameters, step lists and cursors (DOH-3, 2026-12-18)
+
+- **A plugin document stores TEXTS, never resolved values** (`PluginDocument`). A quantity typed as `2*fc` must still
+  read `2*fc` after the workspace's `fc` changes; a resolved number would freeze it. Tables are stored as arrays of
+  arrays so the file stays readable, and turned back into the controller's one-string form on read.
+- **Undo lives in `src/Ui` (`PluginDocumentHistory`), not here**: this project must not undo. The controller offers
+  only `Snapshot`/`Restore` and a `ValuesChanged` event; `Restore` sends an update and raises nothing, or every undo
+  would record a step.
+- **A reply's state joins the step that caused it.** Recording it as its own step put an Undo between a change and
+  its answer, and the answer then came back and re-applied the state the user had just undone. A reply that fills state
+  in a just-opened, clean document leaves it clean: otherwise opening a file marks it unsaved.
+- **The dragged plot does not redraw until the drop.** Applying a reply mid-drag replaces the plot's markers, and the
+  one under the pointer vanishes; every other view redraws live. The production drag measured 92 frames per second
+  through Python at 21 × 50, at the spike's figure.
+- **The reference watcher compares content, not events.** One save is several file-system events (a temp file and a
+  move, or a truncate and two writes); a 300 ms quiet period plus a SHA-256 of the content sends one notification per
+  change and none for a rewrite of the same bytes.
+- **`src/Cli/Plugin.cs` may not contain `JsonNode.Parse`** (its source scan reads that as manifest parsing):
+  `describe` puts a table's default into JSON with `JsonSerializer.SerializeToNode`.

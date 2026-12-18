@@ -42,11 +42,19 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
     private readonly HashSet<Marker> _pluginMarkers = new();
     private bool _userMovedAxes;
     private bool _filling;
+    private readonly PluginViewContext? _context;
+    private readonly PluginCursorOverlay? _cursors;
+    private readonly Dictionary<Marker, double> _liveAt = new();
+    private bool _dragging;
+    private PluginPlotView? _deferred;
 
-    public PluginPlotViewControl(string name, PluginManifest manifest, PluginViewGesture gesture, Func<string, bool>? openDocument)
+    public PluginPlotViewControl(string name, PluginManifest manifest, PluginViewGesture gesture, Func<string, bool>? openDocument,
+                                 PluginViewContext? context = null)
     {
         _name = name;
         _manifest = manifest;
+        _context = context;
+        if (context is not null) _cursors = new PluginCursorOverlay(manifest, context);
         _gesture = gesture;
         _openDocument = openDocument;
 
@@ -59,6 +67,10 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
         _plotControl = new PlotControl { ClipToBounds = true, CanDeletePlot = false, CanEditPlotProperties = false };
         _plotControl.ContainerProvider = () => _container;
         _plotControl.PlotChanged += (_, _) => OnPlotChanged();
+        // X4: a bound marker sends while it is dragged, under the slider's rule; the drop still sends its event.
+        _plotControl.MarkerMoved += (_, _) => OnMarkerMoved();
+        _plotControl.AddHandler(PointerReleasedEvent, (_, _) => EndDrag(),
+                                Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         Children.Add(_plotControl);
 
         ActualThemeVariantChanged += (_, _) => SyncTheme();
@@ -72,6 +84,10 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
     public string? Show(PluginView view)
     {
         var v = (PluginPlotView)view;
+        // While one of this plot's bound markers is being dragged its traces stay as they are — replacing them would
+        // take the marker out from under the pointer. The newest reply is drawn when the drag ends; every other view
+        // follows the drag live.
+        if (_dragging) { _deferred = v; return null; }
         var c = PluginPlots.Compose(v, _manifest);
         if (c.Problem is not null) return c.Problem;
 
@@ -110,8 +126,9 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
                 if (t < plot.Traces.Count && PluginPlots.Place(plot.Traces[t], m, x)) plot.Traces[t].Markers.Add(m);
 
             _boundAt.Clear();
+            _liveAt.Clear();
             foreach (var (_, marker, trace) in c.Bound)
-                if (PluginPlots.XOf(trace, marker) is { } at) _boundAt[marker] = at;
+                if (PluginPlots.XOf(trace, marker) is { } at) { _boundAt[marker] = at; _liveAt[marker] = at; }
             _plotControl.Plot = plot;
             _container.OnPlotChanged(_container, EventArgs.Empty);
             _container.RequestPlotRedraw();
@@ -120,6 +137,13 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
 
         _composition = c;
         _view = v;
+        if (_cursors is not null)
+        {
+            _cursors.Plot = _container.PlotVM.Plot;
+            _cursors.Cursors = v.Cursors;
+            _cursors.XScale = c.XUnit == "Hz" ? _container.PlotVM.Plot.FreqUnits.Scale() : 1.0;
+            _plotControl.Overlay = v.Cursors.Count > 0 ? _cursors : null;
+        }
         _open.IsEnabled = _openDocument is not null;
         _plotControl.InvalidateVisual();
         return null;
@@ -141,6 +165,55 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
             return;
         }
         _userMovedAxes = true;
+    }
+
+    /// <summary>The cursors of this plot, or null when it has none — what a harness drags.</summary>
+    public PluginCursorOverlay? Cursors => _cursors is { Cursors.Count: > 0 } ? _cursors : null;
+
+    /// <summary>A parameter changed somewhere: redraw the cursors that follow it.</summary>
+    public void RefreshCursors()
+    {
+        if (_cursors is { Cursors.Count: > 0 }) _plotControl.InvalidateVisual();
+    }
+
+    /// <summary>A marker moved under the pointer: a bound one that is now on another sample sets its parameter at once.</summary>
+    private void OnMarkerMoved()
+    {
+        if (_filling || _composition is null || _context?.SetLive is null) return;
+        foreach (var (spec, marker, trace) in _composition.Bound)
+        {
+            if (!_liveAt.TryGetValue(marker, out double was) || PluginPlots.XOf(trace, marker) is not { } now || now == was) continue;
+            _liveAt[marker] = now;
+            _dragging = true;
+            var param = _manifest.Params.First(p => p.Name == spec.Bind);
+            _context.SetLive(param.Name, PluginViews.QuantityText(param, now, new PluginParamContext(null)));
+            return;
+        }
+    }
+
+    /// <summary>The pointer let go: a held reply is drawn, and a bound marker that moved reports its drop.</summary>
+    private void EndDrag()
+    {
+        if (!_dragging) return;
+        _dragging = false;
+        OnPlotChanged();
+        if (_deferred is { } v) { _deferred = null; Show(v); }
+    }
+
+    /// <summary>Drags bound marker <paramref name="index"/> through <paramref name="xs"/> (base SI) as a pointer would —
+    /// each step sent live — and lets go at the last. False when there is no such marker. What a harness measures.</summary>
+    public bool DragBoundMarkerLive(int index, IEnumerable<double> xs)
+    {
+        if (_composition is null) return false;
+        var bound = _composition.Bound.FirstOrDefault(b => b.Spec.Index == index);
+        if (bound.Marker is null) return false;
+        foreach (double x in xs)
+        {
+            if (!PluginPlots.Place(bound.Trace, bound.Marker, x)) return false;
+            OnMarkerMoved();
+        }
+        EndDrag();
+        return true;
     }
 
     /// <summary>A bound marker dropped at <paramref name="x"/> (base SI): the <c>event</c>, and the parameter's new text.

@@ -24,7 +24,8 @@ static class PluginPanelSnapshot
     /// gesture's release does, and waits for the reply that follows — gate 3's drag, in the harness.</summary>
     public static int Run(string pluginDir, string state, IReadOnlyDictionary<string, string> sets, string? workspace,
                           bool shiftCheck, double? width, double? height, string output,
-                          int? tab = null, double? dragMarker = null, double? dragHandle = null, string? action = null)
+                          int? tab = null, double? dragMarker = null, double? dragHandle = null, string? action = null,
+                          string? document = null, int? step = null)
     {
         var entry = PluginCatalog.Read(pluginDir, PluginSource.Linked);
         if (entry.Manifest is not { } manifest) { Console.Error.WriteLine(string.Join("\n", entry.Diagnostics)); return 1; }
@@ -34,6 +35,17 @@ static class PluginPanelSnapshot
 
         string scratch = Path.Combine(Path.GetTempPath(), "crf-plg-snap-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(scratch);
+        // DOH-3: a plugin document opened in the panel, as File ▸ Open does it; --plugin-set changes it after.
+        PluginDocumentContent? doc = null;
+        if (document is not null)
+        {
+            var (read, why) = PluginDocument.Read(document);
+            if (read is null) { Console.Error.WriteLine($"{document} {why}"); return 1; }
+            doc = PluginDocument.Against(read, manifest);
+            var merged = new Dictionary<string, string>(doc.Texts, StringComparer.Ordinal);
+            foreach (var (k, v) in sets) merged[k] = v;
+            sets = merged;
+        }
         var controller = new PluginPanelController(manifest, () =>
         {
             var started = PluginSession.Start(entry, new PluginStartOptions
@@ -53,9 +65,13 @@ static class PluginPanelSnapshot
             Context = new PluginParamContext(workspace),
             Initial = sets.Count > 0 ? sets : null,
             Post = a => Dispatcher.UIThread.Post(a),
+            InitialState = doc?.State,
+            DocumentPath = document is null ? null : Path.GetFullPath(document),
         });
 
-        var window = new PluginWindow(layout, controller, workspace, null);
+        var commands = manifest.Document is null ? null
+            : new PluginDocumentCommands(() => Task.CompletedTask, () => Task.CompletedTask, () => Task.FromResult(false), () => Task.FromResult(false));
+        var window = new PluginWindow(layout, controller, workspace, null, documents: commands);
         if (width is { } w) window.Width = w;
         if (height is { } h) window.Height = h;
         window.Show();
@@ -65,6 +81,7 @@ static class PluginPanelSnapshot
 
         if (tab is { } t)
             foreach (var strip in window.GetVisualDescendants().OfType<TabControl>().Take(1)) strip.SelectedIndex = t;
+        if (step is { } st && window.StepLists.Count > 0) window.StepLists[0].SelectedIndex = st;
         Settle(window);
         if (dragMarker is { } mx)
         {
@@ -301,6 +318,11 @@ static class PluginPanelSnapshot
         }
 
         public Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, CancellationToken ct = default) => inner.ActionAsync(name, parameters, ct);
+        // DOH-3: a document's state reaches the plugin in the states that do not script the reply.
+        public Task<PluginOutcome<PluginReply>> UpdateAsync(JsonObject parameters, JsonNode? docState, CancellationToken ct = default)
+            => state == "idle" ? inner.UpdateAsync(parameters, docState, ct) : UpdateAsync(parameters, ct);
+        public Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, JsonNode? docState, CancellationToken ct = default) => inner.ActionAsync(name, parameters, docState, ct);
+        public Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, JsonNode? docState, CancellationToken ct = default) => inner.EventAsync(view, kind, fields, parameters, docState, ct);
         public Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, CancellationToken ct = default) => inner.EventAsync(view, kind, fields, parameters, ct);
         public string StagingDirectory => inner.StagingDirectory;
         public Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, CancellationToken ct = default) => inner.CommitAsync(parameters, ct);

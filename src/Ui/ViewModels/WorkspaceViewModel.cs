@@ -12518,7 +12518,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case CellFolder.CcellFileName when Path.GetDirectoryName(abs) is { } cellDir:
                 OpenOrActivateCellPlaceholder(cellDir, Path.GetFileName(cellDir));
                 return true;
-            default:       return false;
+            // X1 (DOH-3): a plugin's document opens in that plugin's panel.
+            default:       return TryOpenPluginDocument(abs);
         }
     }
 
@@ -12652,6 +12653,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case NodeKind.HznDesign3D:
             case NodeKind.HznDesignCircuit:
                 OpenHznDesign(node);
+                return;
+
+            // X1 (DOH-3): a document of an installed plugin's type opens in its panel.
+            case NodeKind.OtherFile when TryOpenPluginDocument(node.AbsolutePath):
                 return;
 
             default:

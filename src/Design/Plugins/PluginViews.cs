@@ -11,7 +11,14 @@ namespace CircuitRF.Design.Plugins;
 
 /// <summary>Where a view's references resolve: the plugin's staging folder for its files, the workspace for a
 /// technology id, and the manifest for what a bound marker or <c>"technology": "self"</c> names.</summary>
-public sealed record PluginViewContext(PluginManifest Manifest, string? WorkspaceDir);
+public sealed record PluginViewContext(PluginManifest Manifest, string? WorkspaceDir)
+{
+    /// <summary>A parameter's current text (X4): where a cursor is drawn. Null draws no cursor.</summary>
+    public Func<string, string?>? ValueOf { get; init; }
+    /// <summary>Sets a parameter while a cursor or bound marker is dragged (X4): sent at once, stale values dropped, the
+    /// parameter's own control following. Null makes a cursor still and a marker report only when dropped.</summary>
+    public Action<string, string>? SetLive { get; init; }
+}
 
 /// <summary>
 /// One view of a plugin's reply, read (brief-plg-3, <c>plugins.md</c> §5). Every kind below is drawn in
@@ -39,6 +46,10 @@ public sealed record PluginUnreadableView(string Name, string Kind) : PluginView
 /// <see cref="Bind"/> sits at that parameter's value instead, and dragging it changes the parameter.</summary>
 public sealed record PluginPlotMarker(int Index, string? Trace, double? X, string? Bind, bool Draggable);
 
+/// <summary>A cursor (X4): a vertical line across the plot at a parameter's value, dragged to change it while it moves.
+/// Every plot that names the same parameter shows the same cursor, so it is shared by naming it.</summary>
+public sealed record PluginPlotCursor(int Index, string Bind, string? Label);
+
 /// <summary>A horizontal limit line: <see cref="Y"/> in the plot's y units, shaded on <see cref="Side"/>
 /// (<c>above</c> or <c>below</c>, the Data Display's limit area).</summary>
 public sealed record PluginPlotLine(double Y, string? Label, string Side, double? XStart, double? XEnd);
@@ -54,6 +65,9 @@ public sealed record PluginPlotView(
     string Name, string Kind, DataSet? Inline, string? File, JsonObject Plot,
     IReadOnlyList<PluginPlotMarker> Markers, IReadOnlyList<PluginPlotLine> Lines, JsonObject Params) : PluginView(Name, Kind)
 {
+    /// <summary>The plot's cursors (X4), in the order the plot lists them.</summary>
+    public IReadOnlyList<PluginPlotCursor> Cursors { get; init; } = [];
+
     public bool IsSmith => Kind == "smith";
 
     /// <summary>A bound marker's x, base SI: its parameter's value in the parameters this reply answered.</summary>
@@ -194,7 +208,17 @@ public static class PluginViews
                 lines.Add(new PluginPlotLine(y, Str(l["label"]), side, NumberOf(l["xStart"]), NumberOf(l["xEnd"])));
             }
 
-        return new PluginPlotView(body.Name, kind, inline, file, (JsonObject)plot.DeepClone(), markers, lines, body.Params);
+        var cursors = new List<PluginPlotCursor>();
+        if (plot["cursors"] is JsonArray ca)
+            for (int i = 0; i < ca.Count; i++)
+            {
+                if (ca[i] is not JsonObject c || Str(c["bind"]) is not { } bind) return Unreadable(body.Name, kind, $"cursor {i} names no parameter (bind).");
+                if (kind == "smith") return Unreadable(body.Name, kind, "a Smith chart has no x axis for a cursor.");
+                if (CursorRefusal(ctx.Manifest, bind) is { } why) return Unreadable(body.Name, kind, $"cursor {i} {why}");
+                cursors.Add(new PluginPlotCursor(i, bind, Str(c["label"])));
+            }
+
+        return new PluginPlotView(body.Name, kind, inline, file, (JsonObject)plot.DeepClone(), markers, lines, body.Params) { Cursors = cursors };
     }
 
     /// <summary>
@@ -208,6 +232,17 @@ public static class PluginViews
         if (p is null) return $"is bound to '{param}', which is not one of the plugin's parameters.";
         if (p.Kind != PluginParamKind.Quantity) return $"is bound to '{param}', which is a {p.Kind.ToString().ToLowerInvariant()}; a marker binds a quantity.";
         if (kind == "smith" && p.Unit != "Hz") return $"is bound to '{param}' in {p.Unit}; a Smith chart's marker binds a frequency (Hz).";
+        return null;
+    }
+
+    /// <summary>Why <paramref name="param"/> cannot carry a cursor, or null: a cursor sets a <c>quantity</c> or a
+    /// <c>real</c> (X4). Whether its unit is the plot's x unit is asked again with the data in hand.</summary>
+    public static string? CursorRefusal(PluginManifest manifest, string param)
+    {
+        var p = manifest.Params.FirstOrDefault(x => x.Name == param);
+        if (p is null) return $"is bound to '{param}', which is not one of the plugin's parameters.";
+        if (p.Kind is not (PluginParamKind.Quantity or PluginParamKind.Real))
+            return $"is bound to '{param}', which is a {p.Kind.ToString().ToLowerInvariant()}; a cursor sets a quantity or a real.";
         return null;
     }
 

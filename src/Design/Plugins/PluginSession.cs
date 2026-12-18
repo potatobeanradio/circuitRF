@@ -53,6 +53,28 @@ public sealed record PluginOutcome<T>(T? Value, PluginFailure? Failure) where T 
 public sealed record PluginMessage(string Severity, string Text)
 {
     public bool IsError => Severity == "error";
+    /// <summary>The parameter the message is about (X2): a table's row messages name it, with <see cref="Row"/>
+    /// (1-based) and optionally <see cref="Column"/>. Null for a message about the whole design.</summary>
+    public string? Param { get; init; }
+    public int? Row { get; init; }
+    public string? Column { get; init; }
+}
+
+/// <summary>Every parameter's text and the plugin's state, as one value (X1): an undo step, or what a document
+/// holds.</summary>
+public sealed record PluginDocumentSnapshot(IReadOnlyDictionary<string, string> Values, JsonNode? State)
+{
+    /// <summary>Whether two snapshots hold the same document — the dirty mark's question.</summary>
+    public bool SameAs(PluginDocumentSnapshot other)
+        => Values.Count == other.Values.Count && Values.All(kv => other.Values.TryGetValue(kv.Key, out var v) && v == kv.Value)
+           && JsonNode.DeepEquals(State, other.State);
+}
+
+/// <summary>The states a step may be in (X3), as a reply's <c>steps</c> spells them.</summary>
+public static class PluginStepStates
+{
+    public const string NotStarted = "notStarted", InProgress = "inProgress", Done = "done", Attention = "attention";
+    public static bool IsKnown(string s) => s is NotStarted or InProgress or Done or Attention;
 }
 
 /// <summary>What <c>hello</c> agreed.</summary>
@@ -65,6 +87,13 @@ public sealed record PluginReply(
     /// <summary>The reply frame's int64 payload — a <c>layout</c> view's geometry, which its shapes' spans index
     /// (<c>pcell-wire-schema.md</c> §4.3). Empty when the frame carried none.</summary>
     public ReadOnlyMemory<long> Payload { get; init; }
+
+    /// <summary><c>state</c> (X1): the plugin's own state, saved in its document and sent back with every request.
+    /// <see cref="HasState"/> says whether the reply carried the field at all — absent keeps the state, null clears it.</summary>
+    public JsonNode? State { get; init; }
+    public bool HasState { get; init; }
+    /// <summary><c>steps</c> (X3): each step's state by id, complete each time; null when the reply names none.</summary>
+    public JsonObject? Steps { get; init; }
 
     public bool HasError => Messages.Any(m => m.IsError);
 }
@@ -402,31 +431,56 @@ public sealed class PluginSession : IPluginPanelSession
 
     /// <summary><c>update</c> with the current parameters.</summary>
     public Task<PluginOutcome<PluginReply>> UpdateAsync(JsonObject parameters, CancellationToken ct = default)
-        => ReplyAsync("update", new JsonObject { ["params"] = parameters.DeepClone() },
+        => UpdateAsync(parameters, null, ct);
+
+    /// <summary>The state last sent (X1): a <c>commit</c> carries it, so a placement is made from the design shown.</summary>
+    private JsonNode? _lastState;
+
+    private JsonObject WithState(JsonObject body, JsonNode? state)
+    {
+        if (state is not null) { body["state"] = state.DeepClone(); _lastState = state.DeepClone(); }
+        return body;
+    }
+
+    /// <summary><c>update</c>, with the document's <c>state</c> beside the parameters when there is one (X1).</summary>
+    public Task<PluginOutcome<PluginReply>> UpdateAsync(JsonObject parameters, JsonNode? state, CancellationToken ct = default)
+        => ReplyAsync("update", WithState(new JsonObject { ["params"] = parameters.DeepClone() }, state),
                       _options.Deadlines.Update ?? Seconds(_manifest.Timeouts.Update) ?? TimeSpan.FromSeconds(30), ct);
 
     /// <summary><c>event</c> (<c>plugins.md</c> §6.2): a bound marker or a handle was dragged, an image clicked.
     /// <paramref name="fields"/> are the event's own (<c>marker</c>, <c>x</c>, <c>param</c>, <c>value</c>, …), sent beside
     /// <c>view</c>, <c>kind</c> and the parameters. Its deadline is an <c>update</c>'s: it answers a gesture.</summary>
     public Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, CancellationToken ct = default)
+        => EventAsync(view, kind, fields, parameters, null, ct);
+
+    /// <summary>The same, with the document's state. An event about no view — <c>reference</c>, a referred-to document
+    /// changed (X1) — carries no <c>view</c>.</summary>
+    public Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, JsonNode? state, CancellationToken ct = default)
     {
         var body = (JsonObject)fields.DeepClone();
-        body["view"] = view;
+        if (view.Length > 0) body["view"] = view;
         body["kind"] = kind;
         body["params"] = parameters.DeepClone();
-        return ReplyAsync("event", body, _options.Deadlines.Update ?? Seconds(_manifest.Timeouts.Update) ?? TimeSpan.FromSeconds(30), ct);
+        return ReplyAsync("event", WithState(body, state), _options.Deadlines.Update ?? Seconds(_manifest.Timeouts.Update) ?? TimeSpan.FromSeconds(30), ct);
     }
 
     /// <summary><c>action</c>: a named button.</summary>
     public Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, CancellationToken ct = default)
-        => ReplyAsync("action", new JsonObject { ["name"] = name, ["params"] = parameters.DeepClone() },
+        => ActionAsync(name, parameters, null, ct);
+
+    public Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, JsonNode? state, CancellationToken ct = default)
+        => ReplyAsync("action", WithState(new JsonObject { ["name"] = name, ["params"] = parameters.DeepClone() }, state),
                       _options.Deadlines.Action ?? Seconds(_manifest.Timeouts.Action) ?? TimeSpan.FromMinutes(10), ct);
 
     /// <summary><c>commit</c>: asks for the documents. Every file named is resolved inside the staging folder, and
     /// one outside it refuses the answer by name.</summary>
-    public async Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, CancellationToken ct = default)
+    public Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, CancellationToken ct = default)
+        => CommitAsync(parameters, _lastState, ct);
+
+    /// <summary><c>commit</c> with the document's state; without one given, the state the last request carried.</summary>
+    public async Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, JsonNode? state, CancellationToken ct = default)
     {
-        var answer = await RequestAsync("commit", new JsonObject { ["params"] = parameters.DeepClone() }, "placed",
+        var answer = await RequestAsync("commit", WithState(new JsonObject { ["params"] = parameters.DeepClone() }, state), "placed",
                                         _options.Deadlines.Commit ?? Seconds(_manifest.Timeouts.Commit) ?? TimeSpan.FromMinutes(10), ct);
         if (answer.Failure is { } f) return PluginOutcome<PluginPlaced>.Fail(f);
         return ParsePlaced(answer.Message!);
@@ -479,6 +533,9 @@ public sealed class PluginSession : IPluginPanelSession
             (msg["set"] as JsonObject)?.DeepClone().AsObject())
         {
             Payload = answer.Payload,
+            HasState = msg.ContainsKey("state"),
+            State = msg["state"]?.DeepClone(),
+            Steps = (msg["steps"] as JsonObject)?.DeepClone().AsObject(),
         });
     }
 
@@ -931,7 +988,12 @@ public sealed class PluginSession : IPluginPanelSession
                 if (m is JsonObject o && o["text"] is JsonValue tv && tv.TryGetValue<string>(out var text))
                 {
                     string sev = o["severity"] is JsonValue sv && sv.TryGetValue<string>(out var s) ? s.ToLowerInvariant() : "info";
-                    list.Add(new PluginMessage(sev is "error" or "warning" ? sev : "info", text));
+                    list.Add(new PluginMessage(sev is "error" or "warning" ? sev : "info", text)
+                    {
+                        Param = o["param"] is JsonValue pv && pv.TryGetValue<string>(out var pn) ? pn : null,
+                        Row = o["row"] is JsonValue rv && rv.TryGetValue<int>(out int row) ? row : null,
+                        Column = o["column"] is JsonValue cv && cv.TryGetValue<string>(out var cn) ? cn : null,
+                    });
                 }
         return list;
     }

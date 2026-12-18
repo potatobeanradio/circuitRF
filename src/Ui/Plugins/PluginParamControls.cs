@@ -88,8 +88,12 @@ public static class PluginParamControls
 
     /// <param name="chars">The size hint in force here — a panel leaf's own, else the declaration's — or null.</param>
     /// <param name="host">The window a file picker opens from.</param>
-    public static PluginParamControl Build(PluginParam p, string? workspaceDir, string initial, int? chars, Func<TopLevel?> host)
+    /// <param name="context">Where values resolve — a table marks its cells with it, and a document parameter's relative
+    /// path is written against its <see cref="PluginParamContext.DocumentPath"/>. Null resolves in the workspace alone.</param>
+    public static PluginParamControl Build(PluginParam p, string? workspaceDir, string initial, int? chars, Func<TopLevel?> host,
+                                           Func<PluginParamContext>? context = null)
     {
+        context ??= () => new PluginParamContext(workspaceDir);
         PluginParamControl? made = null;
         void Changed() => made?.RaiseChanged();
 
@@ -152,6 +156,43 @@ public static class PluginParamControls
                 read = () => combo.SelectedItem as string ?? "";
                 write = t => { if (items.Contains(t)) combo.SelectedItem = t; };
                 editor = combo;
+                break;
+            }
+            case PluginParamKind.Table:
+            {
+                // X2: the rows themselves. Its label stands above it (the window lays it out full width).
+                var table = new PluginTableEditor(p, initial, context);
+                table.Changed += Changed;
+                read = () => table.Text;
+                write = table.SetText;
+                editor = table;
+                break;
+            }
+            case PluginParamKind.Document:
+            {
+                // X1: another document of this plugin's type, kept as a path relative to the document it is in so the
+                // pair can be moved together. The box takes a typed path too; empty refers to nothing.
+                var box = new TextBox { Text = initial, FontSize = 12, PlaceholderText = "none" };
+                var pick = new Button { Content = "…", FontSize = 12, Padding = new Thickness(8, 2) };
+                pick.Click += async (_, _) =>
+                {
+                    if (host()?.StorageProvider is not { } storage) return;
+                    var ctx = context();
+                    string ext = ctx.Manifest?.Document?.Extension ?? "";
+                    var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+                    {
+                        AllowMultiple = false,
+                        FileTypeFilter = ext.Length == 0 ? null : [new FilePickerFileType(ctx.Manifest!.Document!.Name) { Patterns = ["*" + ext] }],
+                    });
+                    if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+                    string from = ctx.DocumentPath is { } dp ? System.IO.Path.GetDirectoryName(dp)! : ctx.WorkspaceDir ?? "";
+                    box.Text = from.Length > 0 ? System.IO.Path.GetRelativePath(from, path) : path;
+                };
+                box.TextChanged += (_, _) => Changed();
+                read = () => box.Text ?? "";
+                write = t => box.Text = t;
+                editor = box;
+                trailing = pick;
                 break;
             }
             case PluginParamKind.File:

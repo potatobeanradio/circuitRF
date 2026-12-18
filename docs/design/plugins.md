@@ -129,6 +129,35 @@ A plugin is a folder holding `plugin.json` and whatever the program needs.
   panel), or `window` (the plugin opens its own window, §8).
 - **`menu`** groups plugins under Tools ▸ Plugins. `contexts` (optional) also offers the plugin from a right-click:
   `["cell", "layout", "result", "technology"]`.
+- **`document`** (optional, `panel` only, `apiVersion` 2) gives the plugin a document type of its own:
+  `{"extension": ".ccascade", "name": "Line cascade"}` — §3.2.
+
+### 3.2 Plugin documents (DOH-3)
+
+A `panel` plugin that declares `document` keeps what the user does as a file of its own type. circuitRF owns the file:
+New, Open…, Save, Save As…, Undo and Redo sit on the panel's own bar (and on ⌘/Ctrl N, O, S, ⇧S, Z, ⇧Z, Y), the title
+carries the file name and a dot while it is unsaved, closing an unsaved one asks, and a file of that extension opens
+from the Project Tree in its plugin's panel. The plugin never reads or writes the file.
+
+```json
+{ "format": "circuitRF plugin document", "version": 1,
+  "plugin": "example.line-cascade", "pluginVersion": "1.0.0",
+  "params": { "f0": "2 GHz", "sections": [["T1", "70.7 Ohm", "90", "true"]], "base": "" },
+  "state": { "kept": [] } }
+```
+
+- **`params`** are the texts the user typed, in the manifest's order (a table's rows as arrays) — the same texts the
+  panel restores, never resolved values, so a document survives a change of workspace variables.
+- **`state`** is the plugin's own: any JSON a reply returns as `state` (§6.2) is kept, saved, sent back with every
+  request, and undone with the parameters. circuitRF never looks inside it.
+- **The file names its plugin**, so it opens in that plugin even if two plugins chose one extension; a parameter the
+  plugin no longer declares is reported and dropped, a new one takes its default. An extension circuitRF already uses
+  for its own documents is refused in the manifest.
+- **Undo** steps are whole snapshots (values and state). Changes to one parameter within a second are one step; a
+  reply's change of state joins the step that caused it, so an Undo never lands between a change and its answer. A
+  reply that only fills state in a just-opened document does not make it unsaved.
+- **Revision control** keeps a plugin document like any other file of the workspace (`history checkpoint`/`commit`
+  take every file; nothing filters by extension).
 
 ### 3.1 Parameters
 
@@ -155,6 +184,8 @@ Parameters are declared once, separately from where they appear, because the CLI
 | `technology` | A picker over the workspace's technologies | The technology id, its `dbuPerMicron`, its layers and stackup |
 | `cell` | A picker over the workspace's cells | The cell folder path and its views |
 | `result` | A picker over results (`.sNp`, run `.npy`) | The path, and for a Touchstone file its port count and band |
+| `table` | Rows of typed cells, with Add, Remove, ↑, ↓ and Copy (§3.3) | A list of row objects keyed by column name, each cell as its kind would be sent |
+| `document` | A path to another document of this plugin's type (`…` picks one) | `{"path", "name", "params", "state"}` — that document's resolved parameters and its state, or `null` (§3.2) |
 | `readout` | Nothing — the plugin fills it | Not sent |
 
 Names are identifiers. Units are circuitRF's unit names. A `quantity` with a `min`/`max` is refused by circuitRF
@@ -173,10 +204,23 @@ re-skin; the unit or the file picker sits right beside the box. Without it the b
 with the window. A picker ignores it: its choices are never cut short. The user can always widen the dialog or panel
 itself, and circuitRF remembers that width per plugin.
 
-**Experimental: a slider** (DOH-1). A manifest that lists `"experimental": ["slider"]` may give a `quantity` or `real`
-with a `min` and a `max` the field `"control": "slider"`, and optionally `"step"` in base SI. It is drawn as a slider with
-its value beside it, and its value is sent while it moves: never cancelling the request in flight, with only the newest
-value waiting behind it. Without the flag the field is refused. DOH-3 settles it into the contract.
+**A slider** (DOH-1, settled in DOH-3). At `apiVersion` 2 a `quantity` or `real` with a `min` and a `max` may take
+`"control": "slider"`, and optionally `"step"` in base SI. It is drawn as a slider with its value beside it, and its value
+is sent while it moves: never cancelling the request in flight, with only the newest value waiting behind it, and the
+last value of a drag always sent. At `apiVersion` 1 it still needs `"experimental": ["slider"]`.
+
+**A table** (`apiVersion` 2) declares `columns`, each a parameter of kind `quantity`, `int`, `real`, `bool`, `string` or
+`choice` (with its own `unit`, `min`, `max`, `options`, `default`, `chars`), and optionally `minRows`/`maxRows`. Its
+`default` is a list of rows, each a list in column order. Each cell is checked as its column's kind would be; a cell
+circuitRF refuses is marked and its row says why, and nothing is sent until it is fixed. A reply's message with
+`"param"` and `"row"` (1-based; `"column"` optional) is shown beside that row as well as in the messages list.
+
+**A document reference** (`apiVersion` 2) names another document of the same plugin's type, relative to the
+document being edited (or to the workspace while it is unsaved). circuitRF reads it and sends its content, so a plugin
+can build on another design without reading files. A chain that comes back to a document already in it is refused,
+naming every document in it (`a.ccascade → b.ccascade → a.ccascade is a loop`). While a panel is open circuitRF
+watches every document referred to, and when one's content changes it sends `event` `{"kind": "reference",
+"path"}` once (an unchanged rewrite sends nothing) — the event's own parameters already carry the new content.
 
 **Plot data from the payload** (DOH-1). Any number list in a `plot` or `smith` view's data may instead be
 `{"at": i, "count": n}`: n float64 values, each stored as its bit pattern, at int64 slot i of the reply frame's payload.
@@ -224,6 +268,7 @@ fractional coordinate cannot be expressed.
 | `{"group": "Title", "children": [...]}` | A titled box, like the analysis editor's groups |
 | `{"tabs": [{"title", …leaf or container}]}` | Tabs |
 | `{"split": "horizontal"\|"vertical", "sizes": [..], "children": [..]}` | A resizable split; sizes are proportions |
+| `{"steps": [{"id", "title", …leaf or container}]}` | A step list (`apiVersion` 2): the titles down the left, each with its state, the selected step's content beside them. A reply's `steps` object sets each state by id — `notStarted`, `inProgress`, `done` or `attention` — and a step it leaves out is `notStarted`, so a reply always says the whole list. The selected step is remembered per plugin |
 
 ### 4.2 Leaves
 
@@ -288,7 +333,14 @@ set to `null` is cleared.
   the data, open it as a real Data Display. Those are circuitRF's, not the plugin's, and the plugin is not told.
 - **A bound marker** (`"bind": "f0"`) sits at the parameter's value. Dragging it sends an `event` (§6) and changes
   the parameter, exactly as typing a new value would. A marker can be bound only to a `quantity` parameter whose
-  unit is the plot's x unit.
+  unit is the plot's x unit. **While it is dragged** (DOH-3) each new sample it passes is sent as the parameter's value,
+  under the slider's rule (the request in flight is never cancelled; only the newest value waits), and the drop sends
+  the `event`. The dragged plot keeps its picture until the drop, so the marker stays under the pointer; every other
+  view redraws as replies arrive.
+- **Cursors** (DOH-3, `"cursors": [{"bind": "f", "label": "f"}]`) are vertical lines at a `quantity` or `real`
+  parameter's value, drawn on every plot that lists them — so one parameter can be a cursor shared by several plots.
+  Dragging one changes the parameter as a slider does (within its `min`/`max`, on its `step`). A cursor's parameter
+  has the plot's x unit, as a bound marker's does. Not on `smith`.
 - `smith` is the same object on a Smith chart; its cubes are reflection coefficients or impedances, as the Smith
   plot type already accepts. A bound marker on a Smith chart is bound to a frequency parameter.
 
@@ -298,8 +350,8 @@ second trace parser. So:
 - A trace is an object of `--trace` fields (`cube`, `y`, `i`, `j`, `label`, `axis`, …) and is refused with the verb's
   own sentence. **`"y": "db"` is refused**, as on the command line: it would be 10·log10 here and 20·log10 in a
   measure line; say `db20` or `db10`.
-- The plot's fields are `title`, `x`, `y`, `y2` (each `{label, min, max}`), `freqUnit`, `legend`, `traces`, `markers`
-  and `lines`; any other is refused by name. An `x` range is base SI, as every value a plugin sends; `y` is in the
+- The plot's fields are `title`, `x`, `y`, `y2` (each `{label, min, max}`), `freqUnit`, `legend`, `traces`, `markers`,
+  `lines` and `cursors`; any other is refused by name. An `x` range is base SI, as every value a plugin sends; `y` is in the
   plot's own units (dB here).
 - A marker sits on a SAMPLE of its trace, as every Data Display marker on a cube does, and a dropped bound marker
   reports that sample's value exactly as the axis holds it. A plugin whose markers should land on round values puts
@@ -454,6 +506,11 @@ may answer it as it answers `update`.
   nothing it was told to cancel within 2 s is restarted (`hello` only — the next change asks again).
 - **`context`** in `hello` says where the plugin was opened from: the workspace, and the selected cell, layout
   selection or result when it came from a right-click.
+- **Documents, tables and steps** (DOH-3, `apiVersion` 2). A plugin with a document type is sent `state` beside
+  `params` in every `update`, `action`, `event` and `commit` — the document's state, or `null`. A reply's `state`
+  (any JSON, `null` included) replaces it; a reply without the field leaves it. A reply's `steps` object sets the step
+  list's states (§4.1). A message may carry `param`, `row` (1-based) and `column`, which place it beside a table's row.
+  `event` `{"kind": "reference", "path"}` says a referred-to document's content changed (§3.1); it carries no `view`.
 
 ### 6.3 Placement
 
@@ -633,6 +690,7 @@ circuitRF plugin list [--json]
 circuitRF plugin describe <id> [--json]                     # parameters, views, version, where it came from
 circuitRF plugin run <id> --set name=value … -o <dir>        # one update, writes views + readouts as files
 circuitRF plugin run <id> --set … --place <workspace> [--cell name] [--replace | --new-name name]
+circuitRF plugin run <file.ccascade> --set 'sections[2].z0=60 Ohm' [--save-as <file>]   # a plugin document (DOH-3)
 circuitRF plugin deny <id>                                    # there is no allow: §9.4
 circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / update <id> / rollback <id>
 ```
@@ -640,9 +698,14 @@ circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / 
 - `run` sends `hello`, one `update` and, with `--place`, one `commit`. Views are written as files into `-o`: a
   plot as its data plus a `.cdd`, a layout as a `.clay`, a schematic as its `.cnl`, a table as `.csv`, readouts as
   `readouts.json`.
+- **A plugin document** (DOH-3) is opened by naming it (or `--document <file>`): its plugin is the one it names, its
+  values and state are the starting ones, `--set` changes them, and after the run the document is written back —
+  values and the state the plugin returned — by the writer the panel's Save uses, or to `--save-as`. `--save-as` with
+  no document makes a new one. A table cell is `--set name[row].column=value` (rows 1-based; one past the last adds
+  a row), a whole table `--set 'name=[["a","50 Ohm"],…]'`. A reference loop is refused naming its documents.
 - A plugin not yet permitted is refused with `plugin.permission.needs-user`, which says only the person can allow it,
   in circuitRF (§9.4). `CRF_NO_PLUGINS` beats any permission.
-- The MCP `plugin` tool has `list`, `describe` and `run`, with the same refusals, and `install`/`uninstall` from
+- The MCP `plugin` tool has `list`, `describe` and `run` (with `document` and `saveAs`), with the same refusals, and `install`/`uninstall` from
   brief-plg-6 §5. It never grants permission.
 - `cli.md` §42 is the verb's full description.
 
@@ -650,7 +713,11 @@ circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / 
 
 ## 12. Versioning
 
-- `apiVersion` is an integer. circuitRF supports a range; the `hello` exchange picks the plugin's.
+- `apiVersion` is an integer. circuitRF supports a range; the `hello` exchange picks the plugin's. **This circuitRF
+  speaks 1 and 2.** Version 2 (DOH-3) adds the `document` type, the `table` and `document` parameter kinds, the
+  `steps` container, `state`/`steps` in replies, a message's `param`/`row`/`column`, the `reference` event, plot
+  `cursors`, and the slider without the experimental flag. A version 1 manifest that uses any of them is refused by
+  name; a version 1 plugin is spoken to exactly as before.
 - A plugin built for a newer `apiVersion` than this circuitRF supports is listed dimmed with "needs circuitRF
   x.y".
 - A new widget, view kind, message field or host call is a new `apiVersion` when an older circuitRF would

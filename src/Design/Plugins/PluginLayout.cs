@@ -24,6 +24,13 @@ public sealed record PluginTab(string Title, PluginLayoutNode Content);
 public sealed record PluginTabsNode(string Path, IReadOnlyList<PluginTab> Tabs, bool FromFirstReply = false) : PluginLayoutNode(Path);
 
 /// <summary>A resizable split; <see cref="Sizes"/> are proportions, one per child.</summary>
+/// <summary>One step of a step list (X3): its id — what a reply's <c>steps</c> names — its title, and its panel.</summary>
+public sealed record PluginStep(string Id, string Title, PluginLayoutNode Content);
+
+/// <summary><c>{"steps": [{"id", "title", …leaf or container}]}</c> (X3): the steps down the left, each with the state the
+/// plugin last gave it; selecting one shows its panel on the right.</summary>
+public sealed record PluginStepsNode(string Path, IReadOnlyList<PluginStep> Steps) : PluginLayoutNode(Path);
+
 public sealed record PluginSplitNode(string Path, bool Horizontal, IReadOnlyList<double> Sizes, IReadOnlyList<PluginLayoutNode> Children) : PluginLayoutNode(Path);
 
 /// <summary>A parameter's label and control. <see cref="Label"/> and <see cref="Chars"/> override the declaration's
@@ -95,6 +102,7 @@ public sealed record PluginPanelLayout(string Title, (double Width, double Heigh
             PluginGroupNode g => g.Children,
             PluginSplitNode p => p.Children,
             PluginTabsNode t  => t.Tabs.Select(x => x.Content),
+            PluginStepsNode st => st.Steps.Select(x => x.Content),
             _ => [],
         };
         foreach (var c in children)
@@ -110,7 +118,7 @@ public sealed record PluginPanelLayout(string Title, (double Width, double Heigh
 /// </summary>
 public static class PluginLayoutReader
 {
-    private static readonly string[] Containers = ["row", "column", "group", "tabs", "split"];
+    private static readonly string[] Containers = ["row", "column", "group", "tabs", "steps", "split"];
     private static readonly string[] Leaves = ["param", "readout", "button", "messages", "view", "note"];
 
     /// <summary>The manifest's panel: its <c>ui</c> read, or the default panel when it has none.</summary>
@@ -255,6 +263,29 @@ public static class PluginLayoutReader
                         if (Node(tab, tp, tw) is { } content) tabs.Add(new PluginTab(title, content));
                     }
                     return new PluginTabsNode(path, tabs);
+                }
+
+                case "steps":
+                {
+                    if (manifest.ApiVersion < PluginApi.Documents) { d.Add(new($"{where}.steps", $"a step list needs apiVersion {PluginApi.Documents}.")); return null; }
+                    if (v.ValueKind != JsonValueKind.Array) { d.Add(new($"{where}.steps", "must be a list of steps.")); return null; }
+                    var steps = new List<PluginStep>();
+                    var ids = new HashSet<string>(StringComparer.Ordinal);
+                    int i = 0;
+                    foreach (var step in v.EnumerateArray())
+                    {
+                        string sw = $"{where}.steps[{i}]";
+                        string sp = $"{path}.{i++}";
+                        if (step.ValueKind != JsonValueKind.Object) { d.Add(new(sw, "must be an object.")); continue; }
+                        string title = Str(step, "title") ?? "";
+                        if (title.Trim().Length == 0) d.Add(new($"{sw}.title", "is required."));
+                        string id = Str(step, "id") ?? "";
+                        if (id.Length == 0) { d.Add(new($"{sw}.id", "is required: what a reply's steps names.")); continue; }
+                        if (!ids.Add(id)) { d.Add(new($"{sw}.id", $"'{id}' is used twice.")); continue; }
+                        if (Node(step, sp, sw) is { } content) steps.Add(new PluginStep(id, title, content));
+                    }
+                    if (steps.Count == 0) d.Add(new($"{where}.steps", "needs at least one step."));
+                    return new PluginStepsNode(path, steps);
                 }
 
                 case "split":

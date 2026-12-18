@@ -2353,11 +2353,17 @@ internal static class ToolCatalog
                     [new("id", false, "The plugin's id, as 'list' reports it.")], [],
                     "One plugin's parameters, views and how it runs on this machine."),
                 new("run", ["plugin", "run"],
-                    [new("id", false, "The plugin's id, as 'list' reports it.")],
+                    [new("id", false, "The plugin's id, as 'list' reports it. Omit with document.", Required: false)],
                     [
                         new("set", "--set", OptKind.StrRepeat,
                             "name=value, one per parameter: a quantity with an SI prefix (2.4 GHz), a choice's option, a "
-                          + "substrate, technology, cell or result by name. Unset parameters take their defaults."),
+                          + "substrate, technology, cell or result by name. A table cell is name[row].column=value, the row "
+                          + "1-based, one past the last adding a row; a whole table is name=[[\"a\",\"50 Ohm\"],...]. Unset "
+                          + "parameters take their defaults, or the document's."),
+                        new("document", "--document", OptKind.Path,
+                            "A plugin document to open (its plugin is the one it names): its values and state are the starting "
+                          + "ones, set changes them, and the document is written back with the result unless saveAs names another file."),
+                        new("saveAs", "--save-as", OptKind.Path, "Write the document here instead of over the one opened, or make one."),
                         new("workspace", "--workspace", OptKind.Path,
                             "The workspace parameters resolve against (its substrates, technologies, cells, results). "
                           + "Defaults to place's."),

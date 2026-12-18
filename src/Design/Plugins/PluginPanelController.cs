@@ -24,6 +24,17 @@ public interface IPluginPanelSession : IAsyncDisposable
     /// <summary><c>event</c>: a view gesture (brief-plg-3) — a bound marker or handle dragged, an image clicked.</summary>
     Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, CancellationToken ct = default);
     Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, CancellationToken ct = default);
+
+    // X1 (DOH-3): the document's state rides beside the parameters. A session that knows nothing of documents answers
+    // these as the plain requests, which is what a plugin without a document type receives anyway.
+    Task<PluginOutcome<PluginReply>> UpdateAsync(JsonObject parameters, JsonNode? state, CancellationToken ct = default)
+        => UpdateAsync(parameters, ct);
+    Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, JsonNode? state, CancellationToken ct = default)
+        => ActionAsync(name, parameters, ct);
+    Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, JsonNode? state, CancellationToken ct = default)
+        => EventAsync(view, kind, fields, parameters, ct);
+    Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, JsonNode? state, CancellationToken ct = default)
+        => CommitAsync(parameters, ct);
     /// <summary>True once every cancelled request has been answered, false if <paramref name="within"/> passes first.</summary>
     Task<bool> SettledAsync(TimeSpan within);
     /// <summary><c>bye</c>, then the process is gone.</summary>
@@ -94,6 +105,11 @@ public sealed record PluginPanelState
     /// control is updated once, not on every later state.</summary>
     public IReadOnlyDictionary<string, string> Set { get; init; } = new Dictionary<string, string>();
     public long SetSerial { get; init; }
+    /// <summary>Each step's state from the last reply that named steps (X3): <c>notStarted</c>, <c>inProgress</c>,
+    /// <c>done</c> or <c>attention</c>. A step absent is not started.</summary>
+    public IReadOnlyDictionary<string, string> Steps { get; init; } = new Dictionary<string, string>();
+    /// <summary>The documents the parameters last sent refer to, at any depth (X1) — what the window watches.</summary>
+    public IReadOnlyList<string> References { get; init; } = [];
 
     public bool IsEnabled(string name) => !Enabled.TryGetValue(name, out bool on) || on;
 }
@@ -124,6 +140,10 @@ public sealed record PluginPanelOptions
     public Action<IReadOnlyDictionary<string, string>>? Sent { get; init; }
     /// <summary><b>Place in workspace</b>; null refuses it with a message.</summary>
     public PluginCommitter? Commit { get; init; }
+    /// <summary>The plugin's state a document opened with (X1); null for none.</summary>
+    public JsonNode? InitialState { get; init; }
+    /// <summary>The document the panel holds, or null: a <c>document</c> parameter's relative path resolves beside it.</summary>
+    public string? DocumentPath { get; init; }
 }
 
 /// <summary>
@@ -158,6 +178,8 @@ public sealed class PluginPanelController : IAsyncDisposable
     private CancellationTokenSource? _commit;
     private bool _closed;
     private bool _livePending;
+    private JsonNode? _docState;
+    private string? _documentPath;
 
     public PluginPanelController(PluginManifest manifest, Func<PluginOutcome<IPluginPanelSession>> start, PluginPanelOptions? options = null)
     {
@@ -165,6 +187,8 @@ public sealed class PluginPanelController : IAsyncDisposable
         _start = start;
         _options = options ?? new PluginPanelOptions();
         _post = _options.Post ?? (a => a());
+        _docState = _options.InitialState?.DeepClone();
+        _documentPath = _options.DocumentPath;
         foreach (var p in manifest.Params)
             if (p.Kind != PluginParamKind.Readout)
                 _values[p.Name] = PluginParams.StartingText(p, _options.Initial?.TryGetValue(p.Name, out var given) == true ? given : null,
@@ -184,6 +208,54 @@ public sealed class PluginPanelController : IAsyncDisposable
 
     /// <summary>Every parameter's current text.</summary>
     public IReadOnlyDictionary<string, string> Values { get { lock (_gate) return new Dictionary<string, string>(_values); } }
+
+    /// <summary>The state the plugin owns (X1): what its last reply gave as <c>state</c>, sent back with every request
+    /// and saved in the document. Null until a plugin gives one.</summary>
+    public JsonNode? DocumentState { get { lock (_gate) return _docState?.DeepClone(); } }
+
+    /// <summary>The document the panel holds, or null.</summary>
+    public string? DocumentPath { get { lock (_gate) return _documentPath; } set { lock (_gate) _documentPath = value; } }
+
+    /// <summary>
+    /// A value or the state changed (X1): the parameter's name when the user changed one — typed, picked, dragged — or
+    /// null when a reply set values or gave a new state. Raised on the thread the change was made on, which is the UI
+    /// thread for both. The document's undo history and dirty mark hear it here.
+    /// </summary>
+    public event Action<string?>? ValuesChanged;
+
+    /// <summary>Every parameter's text and the state, as one value — an undo step, a saved document.</summary>
+    public PluginDocumentSnapshot Snapshot()
+    {
+        lock (_gate) return new PluginDocumentSnapshot(new Dictionary<string, string>(_values, StringComparer.Ordinal), _docState?.DeepClone());
+    }
+
+    /// <summary>
+    /// Puts <paramref name="snapshot"/> back — undo, redo, a document opened — and asks the plugin about it. Every control
+    /// shows its value as a reply's <c>set</c> would; nothing here is the user's change, so <see cref="ValuesChanged"/>
+    /// is not raised. A name the plugin does not declare is ignored.
+    /// </summary>
+    public void Restore(PluginDocumentSnapshot snapshot)
+    {
+        var set = new Dictionary<string, string>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            if (_closed) return;
+            foreach (var (name, text) in snapshot.Values)
+                if (_values.ContainsKey(name)) { _values[name] = text; set[name] = text; }
+            _docState = snapshot.State?.DeepClone();
+            _debounce?.Cancel();
+        }
+        Change(s => s with { Set = set, SetSerial = s.SetSerial + 1 });
+        Send(Request.Update);
+    }
+
+    /// <summary>A document the parameters refer to changed on disk (X1). Sends <c>event {kind: "reference", path}</c>
+    /// with the parameters resolved again, so the plugin reads the new content; nothing follows it.</summary>
+    public void ReferenceChanged(string path)
+    {
+        lock (_gate) if (_closed) return;
+        Send(new Request(null, "", "reference", new JsonObject { ["path"] = path }));
+    }
 
     /// <summary>How many sessions have been started — what a restart test counts.</summary>
     public int Starts { get; private set; }
@@ -205,6 +277,7 @@ public sealed class PluginPanelController : IAsyncDisposable
             _debounce?.Cancel();
             _debounce = debounce = new CancellationTokenSource();
         }
+        ValuesChanged?.Invoke(name);
         _ = Task.Delay(_options.Debounce, debounce.Token).ContinueWith(t =>
         {
             if (!t.IsCanceled) Send(Request.Update);
@@ -217,16 +290,22 @@ public sealed class PluginPanelController : IAsyncDisposable
     /// out, the newest value waits; a value still waiting when a newer one arrives is dropped. The last value of a drag
     /// is therefore always sent, and at most one request is ever queued behind the one in flight.
     /// </summary>
-    public void SetValueLive(string name, string text)
+    /// <param name="echo">Show the value on the parameter's own control too, as a reply's <c>set</c> would — a cursor
+    /// or marker dragged on a plot moves the slider that holds the same parameter.</param>
+    public void SetValueLive(string name, string text, bool echo = false)
     {
+        bool waiting;
         lock (_gate)
         {
             if (_closed || !_values.ContainsKey(name) || _values[name] == text) return;
             _values[name] = text;
             _debounce?.Cancel();
-            if (_inflight is not null) { _livePending = true; return; }
+            waiting = _inflight is not null;
+            if (waiting) _livePending = true;
         }
-        Send(Request.Update);
+        if (echo) Change(s => s with { Set = new Dictionary<string, string>(StringComparer.Ordinal) { [name] = text }, SetSerial = s.SetSerial + 1 });
+        ValuesChanged?.Invoke(name);
+        if (!waiting) Send(Request.Update);
     }
 
     /// <summary>Sends the value a slider left waiting, once the request in flight has been answered.</summary>
@@ -264,6 +343,7 @@ public sealed class PluginPanelController : IAsyncDisposable
                 _values[param] = text ?? "";
                 _debounce?.Cancel();     // the event carries this value; a pending update would only repeat it
             }
+            ValuesChanged?.Invoke(param);
             Change(s => s with
             {
                 Set = new Dictionary<string, string>(StringComparer.Ordinal) { [param] = text ?? "" },
@@ -433,11 +513,13 @@ public sealed class PluginPanelController : IAsyncDisposable
         if (cts.IsCancellationRequested) return;
 
         PluginOutcome<PluginReply> outcome;
+        JsonNode? state;
+        lock (_gate) state = _docState?.DeepClone();
         try
         {
-            outcome = request.View is { } view ? await session.EventAsync(view, request.Kind!, request.Fields!, values, cts.Token)
-                    : action is null ? await session.UpdateAsync(values, cts.Token)
-                    : await session.ActionAsync(action, values, cts.Token);
+            outcome = request.View is { } view ? await session.EventAsync(view, request.Kind!, request.Fields!, values, state, cts.Token)
+                    : action is null ? await session.UpdateAsync(values, state, cts.Token)
+                    : await session.ActionAsync(action, values, state, cts.Token);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -476,10 +558,16 @@ public sealed class PluginPanelController : IAsyncDisposable
         var answered = (JsonObject)values.DeepClone();
         foreach (var (name, text) in set)
             if (_manifest.Params.FirstOrDefault(p => p.Name == name) is { } p
-                && PluginParams.ResolveValue(p, text, _options.Context) is { Node: { } node, Error: null })
+                && PluginParams.ResolveValue(p, text, Context) is { Node: { } node, Error: null })
                 answered[name] = node;
 
-        bool applied = false;
+        var steps = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (reply.Steps is { } stepsObj)
+            foreach (var (id, node) in stepsObj)
+                if (node is JsonValue sv && sv.TryGetValue<string>(out var st) && PluginStepStates.IsKnown(st)) steps[id] = st;
+        var references = PluginParams.ReferencedDocuments(_manifest, values);
+
+        bool applied = false, changedDocument = false;
         Change(s =>
         {
             applied = true;
@@ -498,7 +586,9 @@ public sealed class PluginPanelController : IAsyncDisposable
             }
             lock (_gate)
             {
+                foreach (var (name, text) in set) changedDocument |= _values.TryGetValue(name, out var was) && was != text;
                 foreach (var (name, text) in set) _values[name] = text;
+                if (reply.HasState && !JsonNode.DeepEquals(_docState, reply.State)) { _docState = reply.State?.DeepClone(); changedDocument = true; }
                 if (_inflight?.Seq == seq) _inflight = null;
             }
             return s with
@@ -508,8 +598,11 @@ public sealed class PluginPanelController : IAsyncDisposable
                 Host = session.Fatal is { } gone ? Stopped(gone) : null,
                 InFlight = false, Busy = false, Progress = null,
                 Set = set.Count > 0 ? set : s.Set, SetSerial = set.Count > 0 ? s.SetSerial + 1 : s.SetSerial,
+                Steps = reply.Steps is null ? s.Steps : steps,
+                References = references,
             };
         }, () => IsCurrent(seq));
+        if (changedDocument) _post(() => ValuesChanged?.Invoke(null));
 
         // A dragged marker or handle changed its parameter: the ordinary update follows the event's reply. Posted, so it
         // runs after the reply above is applied and is not superseded by it.
@@ -595,6 +688,9 @@ public sealed class PluginPanelController : IAsyncDisposable
         Change(s => s with { InFlight = false, Busy = false, Progress = null, Host = host ?? s.Host });
     }
 
+    /// <summary>Where parameters resolve: the options' context, with this plugin and the document it holds.</summary>
+    public PluginParamContext Context => _options.Context with { Manifest = _manifest, DocumentPath = DocumentPath };
+
     private (JsonObject? Values, IReadOnlyDictionary<string, string> Errors) Resolve()
     {
         Dictionary<string, string> texts;
@@ -604,7 +700,7 @@ public sealed class PluginPanelController : IAsyncDisposable
         foreach (var p in _manifest.Params)
         {
             if (p.Kind == PluginParamKind.Readout) continue;
-            var (node, error) = PluginParams.ResolveValue(p, texts.GetValueOrDefault(p.Name, ""), _options.Context);
+            var (node, error) = PluginParams.ResolveValue(p, texts.GetValueOrDefault(p.Name, ""), Context);
             if (error is not null) errors[p.Name] = error;
             else values[p.Name] = node;
         }

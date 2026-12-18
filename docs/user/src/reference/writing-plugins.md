@@ -101,7 +101,7 @@ contains. The same plugin runs headless with `circuitRF plugin run example.quart
 
 | Field | Required | Meaning |
 |---|---|---|
-| `apiVersion` | yes | The message set you wrote against: `1`. A whole number |
+| `apiVersion` | yes | The message set you wrote against: `1`, or `2` for documents, tables, step lists and cursors. A whole number |
 | `id` | yes | Unique, reverse-DNS-like: lower-case letters, digits, `.` and `-` only, starting and ending with a letter or digit (`yourname.coupled-filter`). The key for permission, the list, the CLI and every result |
 | `name` | yes | What the menu shows |
 | `version` | yes | Your version, e.g. `0.3.0`. An update is a new version |
@@ -114,6 +114,7 @@ contains. The same plugin runs headless with `circuitRF plugin run example.quart
 | `contexts` | | Also offer it from a right-click: any of `cell`, `layout`, `result`, `technology` |
 | `params` | | The parameters (next section). Required for a `window` plugin's headless form |
 | `ui` | | The panel's layout tree, for `kind: panel`. Leave it out for the default panel |
+| `document` | | A file type for what the user makes, `{"extension": ".ccascade", "name": "Line cascade"}` — `panel`, version 2 ([Documents](#documents)) |
 | `timeouts` | | `{"update": s, "action": s, "commit": s}` in seconds (at most 86400, a day), to replace the deadlines |
 
 An unknown optional field is ignored, never refused, so a manifest written for a later circuitRF still reads.
@@ -149,6 +150,8 @@ with no panel. Each is `{"name", "kind", …}`; a `name` is an identifier (`[A-Z
 | `technology` | | A picker over the workspace's technologies | `{id, path, dbuPerMicron, layers: [{name, layer, datatype, purpose}], stackup}` — `stackup` as the substrate's, below |
 | `cell` | | A picker over the workspace's cells | `{path, name, views}` |
 | `result` | | A picker over the workspace's Touchstone files and run `.npy` | `{path}`, plus `ports`, `fmin`, `fmax` for a Touchstone file |
+| `table` | `columns` (required), `minRows`, `maxRows`, `default` | Rows, with Add, Remove, ↑, ↓ and Copy | A list of row objects keyed by column name |
+| `document` | | Another document of your type (`…` picks one) | `{path, name, params, state}`, or `null` |
 | `readout` | `unit` (optional) | Nothing: your reply fills it | Never sent |
 
 Every parameter takes an optional `label` (what the panel shows; the name stays the identifier).
@@ -165,6 +168,14 @@ Every parameter takes an optional `label` (what the panel shows; the name stays 
   its choices starts on its first choice, so the panel never shows a value it is not sending.
 - **`chars`** is a size hint: about how many characters the box should hold (`4` for an order, `12` for a frequency,
   `40` for a path). circuitRF turns it into a width from its theme's font and clamps it to 2–80.
+- **A slider** (version 2): a `quantity` or `real` with `min` and `max` may say `"control": "slider"` and `"step"`
+  (base SI). Its value is sent while it moves; a slow reply is never cancelled by the next value, only the newest waits.
+- **A table** (version 2): each of `columns` is a parameter of kind `quantity`, `int`, `real`, `bool`, `string` or
+  `choice`, with its own fields. `default` is a list of rows in column order:
+  `"default": [["T1", "70.7 Ohm", 90, true]]`. A cell circuitRF refuses is marked and its row says why.
+- **A document** parameter (version 2) refers to another document of your type, relative to the one being edited. You
+  receive its content; a loop is refused naming every document in it; when the file changes you are sent
+  `event {kind: "reference", path}` once.
 
 **The substrate object** — what a `substrate` parameter delivers, and what `resolve substrate` returns:
 
@@ -213,6 +224,7 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 | `{"group": "Title", "children": [...]}` | A titled box |
 | `{"tabs": [{"title": "…", …a leaf or a container}]}` | Tabs; each tab is a node with a `title` added |
 | `{"split": "horizontal" \| "vertical", "sizes": [1, 3], "children": [...]}` | A resizable split; one size per child, as proportions |
+| `{"steps": [{"id": "load", "title": "Load", …a leaf or a container}]}` | A step list (version 2): titles down the left with a state each, the selected step beside them. Your reply's `steps` sets the states |
 
 **Leaves**
 
@@ -229,6 +241,20 @@ A view name is placed once. An element or view kind this circuitRF does not know
 not refused. **circuitRF holds the panel's rules, so you cannot break them:** controls never shift (a widget you
 disable is greyed, never hidden; an empty view draws an empty frame with the reason), colours and fonts are the theme's,
 and the panel remembers its size and split positions per plugin.
+
+## Documents {#documents}
+
+With `"document"` in the manifest (version 2), what the user does in your panel is a file of your type. circuitRF gives
+the panel New, Open…, Save, Save As…, Undo and Redo, marks it unsaved, asks before closing it, and opens it from the
+Project Tree. You never read or write the file. It holds the parameters as typed, and your `state`:
+
+- Every `update`, `action`, `event` and `commit` carries `state` beside `params` — what you last returned, or `null`.
+- A reply's `state` replaces it, and is saved and undone with the parameters. Leave the field out to keep it.
+- Keep what the user cannot type in `state`: points they kept, a choice they made in a view.
+
+`circuitRF plugin run design.ccascade --set f0=2.4GHz` opens a document headlessly, runs once and writes it back (or to
+`--save-as`). A table cell is `--set 'sections[2].z0=60 Ohm'`; row one past the last adds a row.
+`tools/plugin-examples/cascade` is the worked example.
 
 ## Units: base SI, and DBU for shapes {#units}
 
@@ -291,7 +317,7 @@ result, path}` when it was a right-click; `mode` is `interactive` (a window) or 
 
 | Message | Fields |
 |---|---|
-| `reply` | `id`, and any of: `readouts` `{name: value}`, `views` `{name: view or null}`, `messages` `[{severity, text}]`, `enabled` `{name: false}`, `set` `{param: value}` |
+| `reply` | `id`, and any of: `readouts` `{name: value}`, `views` `{name: view or null}`, `messages` `[{severity, text, param?, row?, column?}]`, `enabled` `{name: false}`, `set` `{param: value}`, and in version 2 `state` (any JSON) and `steps` `{id: "notStarted" \| "inProgress" \| "done" \| "attention"}` |
 | `placed` | `id`, `cells: [{name, files, layout?}]`, optional `messages` |
 | `progress` | `id`, `fraction` (0–1, optional), `text` (optional) — before your reply, shown on the panel's busy bar |
 | `host` | `id` (the request you are answering), `call`, and its arguments — before your reply ([Host calls](#host)) |
@@ -364,6 +390,9 @@ relies on it: the panel and `plugin run` must agree, and a test can call your pl
   `"bind": "f0"` — the user drags it and the parameter follows, as if typed. The bound parameter's unit must be the
   plot's x unit. A marker sits on a sample of its trace, so put round values on your axis if you want it to land on
   round values.
+- **A cursor** (version 2), `"cursors": [{"bind": "f", "label": "f"}]`, is a vertical line at a parameter's value. List
+  the same one on several plots and they share it. Dragging it changes the parameter, as a slider does. A bound marker
+  also sends its parameter while it is dragged.
 - **A line** is a limit area: `y`, `side` (`above` hatches above it: the curve must stay below; `below` the reverse),
   optional `xStart`/`xEnd` in base SI.
 - **`smith`** is the same object on a Smith chart: cubes are reflection coefficients or impedances; a bound marker is

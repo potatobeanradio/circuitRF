@@ -13,7 +13,13 @@ namespace CircuitRF.Design.Plugins;
 /// has nothing to resolve against).</param>
 /// <param name="Scope">The scope a quantity's expression evaluates in; null is a scope of no variables, in
 /// which numbers, SI prefixes and arithmetic still work.</param>
-public sealed record PluginParamContext(string? WorkspaceDir, Scope? Scope = null);
+/// <param name="Manifest">The plugin the parameters belong to: a <c>document</c> parameter refers to another document of
+/// its type, read against these declarations.</param>
+/// <param name="DocumentPath">The document the parameters are in, or null: a <c>document</c> parameter's relative path
+/// resolves beside it.</param>
+/// <param name="Chain">The documents already being resolved, outermost first — what a reference loop is found by.</param>
+public sealed record PluginParamContext(string? WorkspaceDir, Scope? Scope = null, PluginManifest? Manifest = null,
+                                        string? DocumentPath = null, IReadOnlyList<string>? Chain = null);
 
 /// <summary>
 /// A parameter as the user gives it and as the plugin receives it (<c>plugins.md</c> §3.1). One function for the
@@ -78,6 +84,7 @@ public static class PluginParams
     /// <summary>The text a control starts with for <paramref name="p"/>: its default as written, or empty.</summary>
     public static string DefaultText(PluginParam p) => p.Default switch
     {
+        _ when p.Kind == PluginParamKind.Table => TableText(p.Default is { } d ? TableRowsOf(d) ?? [] : []),
         null => "",
         { ValueKind: JsonValueKind.String } s => s.GetString() ?? "",
         { ValueKind: JsonValueKind.True }  => "true",
@@ -167,6 +174,8 @@ public static class PluginParams
                     return (null, $"{Path.GetFileName(full)} is not a {string.Join(" or ", p.Extensions)} file.");
                 return (JsonValue.Create(full), null);
             }
+            case PluginParamKind.Table:      return Table(p, text, ctx);
+            case PluginParamKind.Document:   return Document(t, ctx);
             case PluginParamKind.Technology: return Technology(t, ctx);
             case PluginParamKind.Substrate:  return Substrate(t, ctx);
             case PluginParamKind.Cell:       return Cell(t, ctx);
@@ -180,6 +189,171 @@ public static class PluginParams
         // The whole valid range, when both ends are declared: a refusal that names one bound leaves a caller guessing
         // the other (brief-plg-5).
         string Range() => p.Min is not null && p.Max is not null ? $"; it takes {Text(p.Min)} to {Text(p.Max)}" : "";
+    }
+
+    // ── Tables (X2) ─────────────────────────────────────────────────────────────
+
+    /// <summary>A table's text: its rows as a JSON list of lists of cell text, in column order — what a control holds,
+    /// what a document stores and what <c>--set name=[[…]]</c> takes.</summary>
+    public static string TableText(IReadOnlyList<IReadOnlyList<string>> rows)
+    {
+        var a = new JsonArray();
+        foreach (var row in rows) a.Add(new JsonArray([.. row.Select(c => (JsonNode)JsonValue.Create(c)!)]));
+        return a.ToJsonString();
+    }
+
+    /// <summary>A table's rows from its text, or null when the text is not a list of lists. A cell given as a number or
+    /// a bool is read as its text.</summary>
+    public static List<List<string>>? TableRows(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return [];
+        try { return JsonDocument.Parse(text) is var doc ? TableRowsOf(doc.RootElement) : null; }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>The rows of a JSON list of lists (a manifest's default, a document's value), or null.</summary>
+    public static List<List<string>>? TableRowsOf(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Array) return null;
+        var rows = new List<List<string>>();
+        foreach (var r in e.EnumerateArray())
+        {
+            if (r.ValueKind != JsonValueKind.Array) return null;
+            var row = new List<string>();
+            foreach (var c in r.EnumerateArray())
+                row.Add(c.ValueKind switch
+                {
+                    JsonValueKind.String => c.GetString() ?? "",
+                    JsonValueKind.True => "true",
+                    JsonValueKind.False => "false",
+                    JsonValueKind.Null => "",
+                    _ => c.GetRawText(),
+                });
+            rows.Add(row);
+        }
+        return rows;
+    }
+
+    /// <summary>A refusal of one cell, or of the table's row count (<see cref="Column"/> null): row and column as the
+    /// panel shows them, the row 1-based.</summary>
+    public sealed record TableCellError(int Row, string? Column, string Message);
+
+    /// <summary>Every cell of <paramref name="text"/> that cannot be sent, and a row count outside the declared range.
+    /// What a table control marks, row by row, before anything is sent.</summary>
+    public static IReadOnlyList<TableCellError> TableErrors(PluginParam p, string text, PluginParamContext ctx)
+    {
+        var errors = new List<TableCellError>();
+        var rows = TableRows(text);
+        if (rows is null) { errors.Add(new(0, null, "is not a list of rows, each a list of cells.")); return errors; }
+        if (p.MinRows is { } lo && rows.Count < lo) errors.Add(new(0, null, $"needs at least {lo} row{(lo == 1 ? "" : "s")}."));
+        if (p.MaxRows is { } hi && rows.Count > hi) errors.Add(new(0, null, $"takes at most {hi} row{(hi == 1 ? "" : "s")}."));
+        var cols = p.Columns ?? [];
+        for (int r = 0; r < rows.Count; r++)
+        {
+            if (rows[r].Count > cols.Count) errors.Add(new(r + 1, null, $"has {rows[r].Count} cells; the table has {cols.Count} columns."));
+            for (int c = 0; c < cols.Count; c++)
+                if (ResolveOne(cols[c], c < rows[r].Count ? rows[r][c] : DefaultText(cols[c]), ctx).Error is { } why)
+                    errors.Add(new(r + 1, cols[c].Name, why));
+        }
+        return errors;
+    }
+
+    /// <summary>A table as the plugin receives it: a list of rows, each an object keyed by column name with every cell
+    /// resolved as its column's kind would be on its own. A missing trailing cell takes its column's default.</summary>
+    private static (JsonNode? Node, string? Error) Table(PluginParam p, string text, PluginParamContext ctx)
+    {
+        var cols = p.Columns ?? [];
+        var errors = TableErrors(p, text, ctx);
+        if (errors.Count > 0)
+            return (null, string.Join("; ", errors.Take(3).Select(e => e.Row == 0 ? $"the table {e.Message}"
+                                                         : $"row {e.Row}{(e.Column is null ? "" : $", {Label(e.Column)}")}: {e.Message}"))
+                          + (errors.Count > 3 ? $"; and {errors.Count - 3} more" : ""));
+        var rows = TableRows(text)!;
+        var a = new JsonArray();
+        foreach (var row in rows)
+        {
+            var o = new JsonObject();
+            for (int c = 0; c < cols.Count; c++)
+                o[cols[c].Name] = ResolveOne(cols[c], c < row.Count ? row[c] : DefaultText(cols[c]), ctx).Node;
+            a.Add(o);
+        }
+        return (a, null);
+
+        string Label(string column) => cols.FirstOrDefault(c => c.Name == column)?.DisplayLabel ?? column;
+    }
+
+    /// <summary>Changes one cell of a table's text: <paramref name="row"/> is 1-based, and one past the last row appends a
+    /// row of defaults first. The column is named as declared. Returns the new text, or why not.</summary>
+    public static (string? Text, string? Error) SetTableCell(PluginParam p, string text, int row, string column, string value)
+    {
+        var rows = TableRows(text);
+        if (rows is null) return (null, $"{p.DisplayLabel} is not a table of rows.");
+        var cols = p.Columns ?? [];
+        int c = cols.ToList().FindIndex(x => x.Name == column);
+        if (c < 0) return (null, $"{p.DisplayLabel} has no column '{column}'. Its columns are {string.Join(", ", cols.Select(x => x.Name))}.");
+        if (row < 1 || row > rows.Count + 1) return (null, $"{p.DisplayLabel} has {rows.Count} rows; row {row} is not one of them (row {rows.Count + 1} adds one).");
+        if (row == rows.Count + 1) rows.Add([.. cols.Select(DefaultText)]);
+        var cells = rows[row - 1];
+        while (cells.Count < cols.Count) cells.Add(DefaultText(cols[cells.Count]));
+        cells[c] = value;
+        return (TableText(rows), null);
+    }
+
+    // ── Documents (X1) ──────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A <c>document</c> parameter: another document of this plugin's type, by a path relative to the document it is in.
+    /// It is sent as that document's own content — <c>{path, name, params, state}</c>, its parameters resolved the same
+    /// way — so the plugin reads the other design without reading a file. A document that refers back to one already
+    /// being resolved is a loop and is refused with the chain named. Empty is no reference, sent as null.
+    /// </summary>
+    private static (JsonNode? Node, string? Error) Document(string t, PluginParamContext ctx)
+    {
+        if (t.Length == 0) return (null, null);
+        if (ctx.Manifest is not { } manifest) return (null, "a document is resolved only with its plugin.");
+        string from = ctx.DocumentPath is { } dp ? Path.GetDirectoryName(Path.GetFullPath(dp))! : ctx.WorkspaceDir ?? Directory.GetCurrentDirectory();
+        string full = Path.GetFullPath(t, from);
+        if (manifest.Document is { } type && !full.EndsWith(type.Extension, StringComparison.OrdinalIgnoreCase))
+            return (null, $"{Path.GetFileName(full)} is not a {type.Extension} file.");
+        var chain = (ctx.Chain ?? (ctx.DocumentPath is { } here ? [Path.GetFullPath(here)] : [])).ToList();
+        if (chain.Any(c => string.Equals(c, full, StringComparison.OrdinalIgnoreCase)))
+            return (null, string.Join(" → ", chain.Append(full).Select(Path.GetFileName)) + " is a loop: the documents refer to each other.");
+        if (!File.Exists(full)) return (null, $"{full} does not exist.");
+        var (doc, error) = PluginDocument.Read(full);
+        if (doc is null) return (null, $"{Path.GetFileName(full)}: {error}");
+        if (doc.PluginId != manifest.Id) return (null, $"{Path.GetFileName(full)} is a {doc.PluginId} document, not {manifest.Name}'s.");
+
+        var inner = ctx with { DocumentPath = full, Chain = [.. chain, full] };
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var p in manifest.Params.Where(p => p.Kind != PluginParamKind.Readout))
+            texts[p.Name] = doc.Texts.TryGetValue(p.Name, out var given) ? given : DefaultText(p);
+        var (values, errors) = Resolve(manifest.Params, texts, inner);
+        if (values is null)
+            return (null, errors[0].Contains(" is a loop", StringComparison.Ordinal) ? errors[0][(errors[0].IndexOf(": ", StringComparison.Ordinal) + 2)..]
+                                                                                     : $"{Path.GetFileName(full)}: {errors[0]}");
+        return (new JsonObject
+        {
+            ["path"] = full, ["name"] = Path.GetFileNameWithoutExtension(full), ["params"] = values, ["state"] = doc.State?.DeepClone(),
+        }, null);
+    }
+
+    /// <summary>Every document a resolved <c>params</c> object refers to, at any depth — what is watched for changes.</summary>
+    public static IReadOnlyList<string> ReferencedDocuments(PluginManifest manifest, JsonObject? values)
+    {
+        var found = new List<string>();
+        Walk(values, 0);
+        return found.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        void Walk(JsonObject? v, int depth)
+        {
+            if (v is null || depth > 16) return;
+            foreach (var p in manifest.Params.Where(p => p.Kind == PluginParamKind.Document))
+                if (v[p.Name] is JsonObject o && o["path"] is JsonValue pv && pv.TryGetValue<string>(out var path))
+                {
+                    found.Add(path);
+                    Walk(o["params"] as JsonObject, depth + 1);
+                }
+        }
     }
 
     // ── The workspace kinds ─────────────────────────────────────────────────────
