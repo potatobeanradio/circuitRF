@@ -25,7 +25,7 @@ internal static class CircuitStep
         {
             Name = Name(inp), Problem = problem, Output = p4.Design, Packaged = packaged, Dies = [inp.MainDies, inp.PeakDies],
             Frequencies = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 5), Drives = Evaluator.Linspace(0.1, 1, 10),
-            Splitter = q.Split?.Design,
+            Splitter = q.Split?.Design, Driver = DriverStep.Placed(inp, p4, q),
             // the scoreboard's two goals: peak power within its tolerance, efficiency at the back-off above the floor
             Goals = new OptimizeGoals(inp.PeakPower * Math.Pow(10, -inp.TolDb / 10), inp.Floor / 100),
         };

@@ -1180,10 +1180,19 @@ Doherty split that looks best on its own can lose once the driver is counted, an
 5. **Stability:** the interstage loop gets a WSProbe (§7.6), and the driver's gates and drains are probed like any other die.
 6. **Harmonics:** the driver's second harmonic is a source for the final gates (§8.4), so it is seen in the same plots.
 
+**As built (DOH-13), assumed until §15 q2 is answered:** the driver is a level-1 device from the final stage's per-mm values,
+class AB, its input matched at full drive into Ropt with Cgd in; its contours are read at 1 dB compression (at fixed full drive
+the efficiency only rises into the knee). Its default size gives the 3 dB headroom at the chosen load with the final stage's
+worst peak gain in band. The interstage is an L-section presenting the chosen load at full drive at the centre; the lineup
+reads the final stage by the power it takes in, so its AM-AM is not the sum of the stages'.
+
 **What is left out on purpose:** the linear pre-driver in front, and anything before it. Those go in the RF Chain Budget, which
 takes this design as one block. A driver that is itself a Doherty is not drawn inside this document. It is another document (§8.6).
 
 ### 8.6 A Doherty driver, by reference
+
+As built (DOH-13): the referred design is read at its own termination, which the interstage presents; the outer design's
+moving load does not re-solve it (assumed).
 
 The driver may be **another `.cdoherty` document**. The outer design refers to it; it does not copy it. A Doherty driver then needs
 no new screens, since it is designed with the same tool, and the outer design stays as simple as with a class-AB one.

@@ -1,6 +1,6 @@
 # DOH-13 — the driver stage, and a Doherty driver by reference
 
-**Status: written 2026-12-17; carried-over packaged-gate item done 2026-12-18, R1-R3 not started.** Series overview: `brief-doh-0-overview.md`. Needs DOH-12. §15 question 11 (final-stage
+**Status: written 2026-12-17; carried-over packaged-gate item done 2026-12-18; R1 and R2 done 2026-12-18 (gate met), R3 not started.** Series overview: `brief-doh-0-overview.md`. Needs DOH-12. §15 question 11 (final-stage
 gain at P3dB) sets the driver's default size.
 
 Read: `docs/design/doherty-designer.md` §8.5, §8.6; `docs/design/chain-budget.md` (the RF Chain Budget takes the design as one block).
@@ -69,9 +69,76 @@ path is Cgd). The absolute numbers (25 W, not 500) are the unrealisable wires, n
 lineup results, driver stability and harmonics), R2 (Doherty driver by reference, its one permanent test), R3 (Chain Budget
 export), the gate's lineup HB and the driver step's UiSnapshot.
 
+## Findings (second agent: R1 and R2)
+
+**What was built.** `src/Doherty/Driver.cs`: the driver as a one-device level-1 problem (`DriverStage.Problem`, the load a
+`Termination` beyond a shunt L absorbing Cds + Cgd), its contours on a 21 × 21 Γ lattice (`Contours`, marching squares in
+`DriverContours.Contour`), the slider load (`Between`), the interstage L-section (`Match`), the Doherty's input reflection
+through the splitter (`DohertyInput`, the pointer's formula), the lineup (`Solve`, for a level-1 driver or another design's
+grid), the driver's K/μ and its second harmonic into the splitter. `DriverBudget.Compute` takes the gain at the average power.
+Plugin: the Driver step gains `drvMm`, the `drvLoad` slider, the `driverDoc` document, the `drvInfo`/`lineup`/`drvChecks`
+readouts and a "Driver loads" Smith tab; the efficiency ledger's driver row becomes the lineup's. Place: with a driver and a
+splitter, `{name}` is the lineup (driver input, bias, die, WSProbe at its drain, absorbing L, an IProbe at the contours'
+plane, interstage, then `{name}_doh` = splitter + core); the final-stage benches drive `{name}_doh`, map/optimizer still
+`{name}_core`; a `{name}_lineup` bench reads Zt at the contours' plane.
+
+**Choices taken without the owner (assumed, shown on screen where used):**
+- Driver device (§15 q2): level 1 from the final stage's per-mm values, class AB with the gate biased 5 % of the rated swing
+  above threshold, knee at least 0.5 V. Drive 1 is the rated gate swing (the swing giving density × mm at Ropt); the
+  level-1 current has no limit of its own, so that swing stands for it.
+- **Contours at 1 dB gain compression or the rated swing, whichever first** (P1dB, shown in the plot title). At fixed full
+  drive the efficiency only rises into the knee as the load goes up (max η at 6× Ropt), which is not a driver's choice.
+- **The driver's input is matched at full drive into Ropt with Cgd in.** Matched to Rin and Cgs alone, the Miller
+  capacitance detuned the gate at every load above a few ohms and the contours showed the input's mismatch.
+- The slider's 0 is max η, 1 is max P, default 0.3 (§8.5: nearer max η).
+- **Default size: the 3 dB headroom at the chosen load, not at Ropt**, with the final stage's worst peak gain over the band's
+  three frequencies (12.0 dB on the default design; 12.9 dB at the centre). The contours referred to Ropt do not change with
+  width, so one rescale is exact. The budget row reads "(phase 4, worst)".
+- The interstage is a lossless L-section that presents the chosen load when the Doherty is at full drive at the centre; of
+  the up to four L-sections, the one with the lowest worst-band VSWR to the chosen load. The interstage loss is the budget's
+  0.5 dB, applied to power only.
+
+**The Doherty's input is far from matched at peak**: |Γin| at the splitter's input is 0.64 to 0.69 at full drive on the
+default design (input designed at the break point). The peaking gate's Miller capacitance moves with its conduction. An
+L-section designed at the centre then leaves the band's ends at 22.7 − j35.2 Ω (1805 MHz) and 5.5 + j20.7 Ω (2170 MHz) at
+peak, where the 20.6 mm driver gives 12 and 11 W against 20 and 22 W needed: **the driver limits the peak at both band
+edges** on the default design, and the lineup marks those rows "(limits)" with no gain. At the centre the load moves only
+VSWR 1.20 from average to peak. A wider interstage (or the input designed at peak) is for later.
+
+**Default design (B3 + B1, designed input, unpackaged):** driver 20.6 mm; lineup at 1979 MHz 40.5 dB, AM-AM −3.2 dB,
+average η 41.4 % against the final stage's 51.3 % (the note's §8.5 range is 3 to 12 points). The driver row's AM-AM is
+−0.11 dB; the lineup's AM-AM is not the sum of the stages', because the final's gain is referred to available power and
+the driver delivers power (1 − |Γin|² moves with drive). Driver K 0.35-0.42, μ 0.86-0.93: potentially unstable (no
+output conductance in the level-1 device); its H2 into the splitter −30 to −34 dBc.
+
+**Gate: met.** `{name}_lineup` at 1979 MHz, run by the CLI's `hb` at three driver drives, the evaluator with the same
+20.6 mm driver and the interstage loss set to 0 dB (the placed interstage is lossless):
+
+| Doherty drive | driver drive | Zt evaluator | Zt HB | VSWR | Pout ev / HB | Pdc ev / HB |
+|---|---|---|---|---|---|---|
+| 0.20 | 0.0694 | 8.082 + j0.076 Ω | 8.081 + j0.079 Ω | 1.0004 | 51.3 / 51.3 W | 158.3 / 158.2 W |
+| 0.56 | 0.2023 | 8.841 + j1.383 Ω | 8.837 + j1.383 Ω | 1.0004 | 323.3 / 323.3 W | 642.6 / 642.6 W |
+| 1.00 | 0.3655 | 8.749 + j1.694 Ω | 8.747 + j1.686 Ω | 1.0009 | 680.3 / 678.5 W | 1211.0 / 1208.8 W |
+
+Lineup AM-PM 18.0° / 31.5° (evaluator) against 18.2° / 31.3° (HB). With the 0.5 dB loss left in, the evaluator reads
+0.5 dB less at the same driver drive, as it should.
+
+**R2.** A Doherty driver is the `driverDoc` document parameter: circuitRF sends its parameters and state, the plugin runs
+the same steps on them (heavy, phase 4, input) and keeps the grid in memory keyed on that content; nothing is written to
+the outer state. The interstage presents the referred design's own termination and its lineup is read at that termination
+(the outer design's moving load does not re-solve a Doherty driver: assumed). On `event {kind:"reference"}` the reply says
+"<name> changed: lineup updated." once. The one permanent test (`DriverReferenceTests`, 2.8 s) drives the plugin's answer
+twice: the driver row changes, the message comes once, and the reply's state holds nothing of the referred document.
+UiSnapshot of the Driver step with the "Driver loads" tab looked at (contours, the three moving loads, the lineup table).
+
+**Not done:** R3 (Chain Budget export); a Run button entry for the lineup bench (the gate ran the bench by hand); the
+lineup's HB read back into the plugin.
+
 ## For the next agent
 
-- Start at R1. `DriverBudget.Compute` (`Target.cs`) takes the gain; the real one is the designed Doherty's
+- R3 is the Chain Budget export (`docs/design/chain-budget.md`). The lineup (`Lineup.Total`, per frequency and drive) is
+  the block's data.
+- (First agent's pointers, done:) Start at R1. `DriverBudget.Compute` (`Target.cs`) takes the gain; the real one is the designed Doherty's
   `Grid.TransducerGainDb` at full drive (Phase4In.Now), and its input power at the average output gives the driver's average.
 - A single level-1 device solves in the evaluator as a one-path `StarNetwork` with the load as its `Termination` (Cds + Cgd
   absorbed by a shunt L, as `Level1.FromIdeal` does): contours of power, efficiency and gain on a load grid at full drive.

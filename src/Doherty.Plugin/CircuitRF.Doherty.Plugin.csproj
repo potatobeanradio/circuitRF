@@ -24,4 +24,9 @@
     <ProjectReference Include="../Doherty/CircuitRF.Doherty.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- DOH-13: the one test of a Doherty driver by reference drives the plugin's own answer. -->
+    <InternalsVisibleTo Include="CircuitRF.Doherty.Tests" />
+  </ItemGroup>
+
 </Project>

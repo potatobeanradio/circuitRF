@@ -112,6 +112,11 @@ internal static class Designer
         ro["gateHarm"] = gh;
         ro["inInfo"] = (string?)ro["inInfo"] + "\n" + gz;
         InputStep.Views(inp, p4, p11, views, payload);
+        // the driver stage (DOH-13): after the input, since its budget and lineup read the designed final stage
+        var p13 = DriverStep.Compute(inp, p4, p11, inp.DriverDoc, messages);
+        DriverStep.Readouts(inp, p13, ro);
+        DriverStep.Views(inp, p13, views, payload);
+        if (DriverStep.Changed(msg, inp) is { } changed) messages.Add(Msg("info", changed));
         CircuitStep.Views(state, views, payload);
         reply["views"] = views;
         reply["steps"] = Steps(inp, h, p4);
@@ -179,7 +184,7 @@ internal static class Designer
         }
     }
 
-    private static Heavy Compute(Inputs inp, Level2Laws[]? laws = null)
+    internal static Heavy Compute(Inputs inp, Level2Laws[]? laws = null)
     {
         var proc = inp.Process;
         var ctx = inp.Context;

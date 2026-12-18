@@ -303,14 +303,15 @@ public sealed record DriverBudget(double GainDb, double AverageW, double PeakLow
     double LineupLow, double LineupHigh, double FinalEfficiency)
 {
     /// <summary>The Doherty's input power plus the interstage loss is the driver's output; its peak is the signal's peak
-    /// over the gain with 1 to 3 dB of headroom (3 dB is what the linearizer asks for with the final at P3dB); the lineup
+    /// over the gain with 1 to 3 dB of headroom; <paramref name="averageGainDb"/> is the gain at the average power when the
+    /// final stage's real gain is known (DOH-13), else the peak gain (3 dB is what the linearizer asks for with the final at P3dB); the lineup
     /// is the output over both stages' DC power.</summary>
     public static DriverBudget Compute(double averagePower, double peakPower, double gainDb, double finalEfficiency,
         double interstageDb = 0.5, double headroomLowDb = 1, double headroomHighDb = 3, double effLow = 0.18, double effHigh = 0.22,
-        double density = 10)
+        double density = 10, double? averageGainDb = null)
     {
-        double loss = Math.Pow(10, interstageDb / 10), g = Math.Pow(10, gainDb / 10);
-        double avg = averagePower / g * loss, pk = peakPower / g * loss;
+        double loss = Math.Pow(10, interstageDb / 10), g = Math.Pow(10, gainDb / 10), ga = Math.Pow(10, (averageGainDb ?? gainDb) / 10);
+        double avg = averagePower / ga * loss, pk = peakPower / g * loss;
         double pl = pk * Math.Pow(10, headroomLowDb / 10), ph = pk * Math.Pow(10, headroomHighDb / 10);
         double pdcFinal = averagePower / finalEfficiency;
         double lo = averagePower / (pdcFinal + avg / effLow), hi = averagePower / (pdcFinal + avg / effHigh);

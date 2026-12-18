@@ -31,11 +31,18 @@ public sealed record PlaceSpec
     /// <summary>The optimizer bench's goals (R-doh12-5), from the scoreboard: peak power at full drive, W, and drain
     /// efficiency at the back-off; null takes the design's specified peak and the evaluator's efficiency there.</summary>
     public OptimizeGoals? Goals { get; init; }
+    /// <summary>A driver stage in front of the splitter (DOH-13, §8.5): with it the amplifier is the lineup, the Doherty
+    /// alone is <c>{name}_doh</c> (which the final-stage benches drive), and a <c>{name}_lineup</c> bench is written.</summary>
+    public PlacedDriver? Driver { get; init; }
 }
 
 /// <summary>What the optimizer bench aims for: at least <see cref="PeakW"/> at full drive and <see cref="Efficiency"/>
 /// at the drive that gives the back-off power, at the band's edges and centre.</summary>
 public sealed record OptimizeGoals(double PeakW, double Efficiency);
+
+/// <summary>The driver as placed: its level-1 device (one die), the shunt inductance absorbing its drain capacitance, and
+/// the interstage from there to the splitter's input.</summary>
+public sealed record PlacedDriver(Level1Device Device, Element Absorb, Interstage Net);
 
 /// <summary>One placed cell: its netlist (a block is one <c>define</c> named as the cell and nothing at the top), its role
 /// (block, amplifier or bench) and the values written into it by name — what Update Schematic compares (X7).</summary>
@@ -139,16 +146,37 @@ public static class Placement
         }
         amp.AppendLine($"  {nm}_comb:XC node OUT");
         amp.AppendLine($"end {core}");
+        // with a driver the Doherty alone is {nm}_doh and {nm} is the lineup: driver, interstage, then the Doherty
+        string doh = s.Driver is not null && s.Splitter is not null ? $"{nm}_doh" : nm;
         if (s.Splitter is not null)
         {
             cells.Add(new PlacedCell(core, "amplifier", amp.ToString(), new Dictionary<string, string>()));
-            amp.AppendLine($"define {nm} (RF OUT VDD {vgPins})");
+            amp.AppendLine($"define {doh} (RF OUT VDD {vgPins})");
             amp.AppendLine("  parameters F=" + N(p.Centre));
             amp.AppendLine($"  {nm}_split:XS RF sp{tag[0]} sp{tag[1]}");
             amp.AppendLine($"  {core}:XA {string.Join(" ", tag.Select(t => "sp" + t))} OUT VDD {vgPins} F=F");
+            amp.AppendLine($"end {doh}");
+        }
+        if (doh != nm && s.Driver is { } drv)
+        {
+            cells.Add(new PlacedCell(doh, "amplifier", amp.ToString(), new Dictionary<string, string>()));
+            foreach (var c in DriverCells(s, drv)) { cells.Add(c); amp.Append(c.Cnl); }
+            amp.AppendLine($"define {nm} (RF OUT VDD {vgPins} VGDRV)");
+            amp.AppendLine("  parameters F=" + N(p.Centre));
+            amp.AppendLine($"  {nm}_drv_in:XID RF ad");
+            amp.AppendLine($"  {nm}_bias:XBD ad gd VGDRV");
+            amp.AppendLine($"  {nm}_drv_dev:XDD gd dd VDD F=F");
+            amp.AppendLine("  R:RWD dd wd R=1e-5");
+            amp.AppendLine("  WSProbe:WSD wd dw");
+            amp.AppendLine($"  {nm}_drv_out:XAB dw");
+            // the plane the driver's contours are drawn at: beyond the absorbing inductance, before the interstage
+            amp.AppendLine("  IProbe:IIS dw it");
+            amp.AppendLine($"  {nm}_inter:XIS it rfd");
+            amp.AppendLine($"  {doh}:XDH rfd OUT VDD {vgPins} F=F");
             amp.AppendLine($"end {nm}");
         }
         cells.Add(new PlacedCell(nm, "amplifier", amp.ToString(), new Dictionary<string, string>()));
+        if (doh != nm && s.Driver is { } drv2) cells.Add(LineupBench(s, drv2, tag, star.Termination, amp.ToString(), devs));
 
         foreach (string kind in new[] { "driveup", "device", "map", "stab", "env", "opt" })
             if (Bench(s, devs, tag, star.Termination, amp.ToString(), kind, cells) is { } bench) cells.Add(bench);
@@ -276,7 +304,7 @@ public static class Placement
         // the map drives the gates from two sources even with a splitter: split and phase are its axes (§8.1), and the
         // splitter is then designed to give the best of them
         var sp = kind is "map" or "opt" ? null : s.Splitter;
-        string target = ampName ?? (s.Splitter is not null && sp is null ? $"{nm}_core" : nm);
+        string target = ampName ?? (s.Splitter is not null && sp is null ? $"{nm}_core" : s.Driver is not null && s.Splitter is not null ? $"{nm}_doh" : nm);
         var v = new Dictionary<string, string> { ["RFfreq"] = N(p.Centre), ["vn"] = N(s.Drives[^1]), ["Vdd"] = N(devs[0].Vdd), ["f0"] = N(p.Centre) };
         for (int k = 0; k < devs.Length; k++) v[$"Vg_{tag[k]}"] = N(devs[k].GateBias);
         if (sp is null) { v["split"] = "1"; v["dph"] = "0"; }
@@ -420,6 +448,72 @@ public static class Placement
                 b.AppendLine($"measure Rgen_{t} = real(1/({y}))");
                 b.AppendLine($"measure Xgen_{t} = imag(1/({y}))");
             }
+        return new PlacedCell(bn, "bench", b.ToString(), v);
+    }
+
+    /// <summary>The driver's blocks: its device (one die, fed from VDD), its input (an ideal transformer from 50 Ω to its
+    /// source resistance, assumed as the splitter's are, then its match), the absorbing inductance and the interstage with
+    /// a DC block in front of the splitter (a ten-thousandth of 50 Ω at the centre).</summary>
+    private static IEnumerable<PlacedCell> DriverCells(PlaceSpec s, PlacedDriver drv)
+    {
+        string nm = s.Name;
+        double f0 = s.Problem.Centre;
+        var d = drv.Device;
+        var (db, dv) = Device($"{nm}_drv_dev", "G D VDD", d, 1, s.Soft, f0, supply: true);
+        yield return End(db, $"{nm}_drv_dev", "block", dv);
+        var iv = new Dictionary<string, string>();
+        var ib = new StringBuilder();
+        Chain(ib, [Element.IdealTransformer(Math.Sqrt(50 / Math.Max(d.Input.SourceR, 1e-3))), .. d.Input.Elements], "IN", "G", f0, iv, "");
+        yield return End(Prefix(Block($"{nm}_drv_in", "IN G", iv), ib), $"{nm}_drv_in", "block", iv);
+        var av = new Dictionary<string, string>();
+        var ab = new StringBuilder();
+        Branch(ab, drv.Absorb, 1, "D", "0", av, f0);
+        yield return End(Prefix(Block($"{nm}_drv_out", "D", av), ab), $"{nm}_drv_out", "block", av);
+        var nv = new Dictionary<string, string>();
+        var nb = new StringBuilder();
+        Chain(nb, drv.Net.Elements, "D", "nk", f0, nv, "");
+        nv["Cbi"] = N(1e4 / (2 * Math.PI * f0 * 50));
+        nb.AppendLine("  C:CBI nk IN C=Cbi");
+        yield return End(Prefix(Block($"{nm}_inter", "D IN", nv), nb), $"{nm}_inter", "block", nv);
+    }
+
+    /// <summary>The lineup bench (DOH-13): the whole amplifier driven at the driver's input from 50 Ω, its available power
+    /// the driver's at the rated gate swing times vn², over drive and the band. It reads the load at the contours' plane
+    /// (Zt, the voltage over the current into the interstage) beside the output, the supply and the output's phasor.</summary>
+    private static PlacedCell LineupBench(PlaceSpec s, PlacedDriver drv, string[] tag, Termination term, string amp, Level1Device[] devs)
+    {
+        var p = s.Problem;
+        string nm = s.Name, bn = $"{nm}_lineup";
+        var v = new Dictionary<string, string> { ["RFfreq"] = N(p.Centre), ["vn"] = "1", ["Vdd"] = N(devs[0].Vdd), ["f0"] = N(p.Centre) };
+        for (int k = 0; k < devs.Length; k++) v[$"Vg_{tag[k]}"] = N(devs[k].GateBias);
+        v["Vg_drv"] = N(drv.Device.GateBias);
+        var b = new StringBuilder();
+        b.AppendLine($"; {bn}: the driver and the Doherty together over drive and the band, written by the Doherty Designer");
+        b.Append(amp);
+        foreach (var (k, val) in v) b.AppendLine($"{k}={val}");
+        b.AppendLine($"V_1Tone:SRC src 0 Freq=RFfreq V={N(Math.Sqrt(8 * 50 * drv.Device.Input.AvailablePower))}*vn Phase=0 deg Vdc=0");
+        b.AppendLine("R:RSRC src rf R=50");
+        for (int k = 0; k < devs.Length; k++) b.AppendLine($"Vdc:VG{tag[k].ToUpperInvariant()} vg{tag[k]} 0 Vdc=Vg_{tag[k]}");
+        b.AppendLine("Vdc:VGD vgdrv 0 Vdc=Vg_drv");
+        b.AppendLine("Vdc:VD sup 0 Vdc=Vdd");
+        b.AppendLine("IProbe:IDD sup vdd");
+        b.AppendLine($"{nm}:X1 rf out vdd {string.Join(" ", tag.Select(t => "vg" + t))} vgdrv F=RFfreq");
+        b.AppendLine("IProbe:IOUT out o2");
+        b.AppendLine($"R:RL o2 {(term.X == 0 ? "0" : "o3")} R={N(term.R)}");
+        if (term.X > 0) b.AppendLine($"L:XL o3 0 L={N(term.X)}/(2*pi*f0)");
+        else if (term.X < 0) b.AppendLine($"C:XL o3 0 C=1/(2*pi*f0*{N(-term.X)})");
+        var fs = s.Frequencies;
+        b.AppendLine("analysis HB1 type=hb Tone=RFfreq MaxHarm=6 FFTOverSample=8 Tol=1e-7 DriveStepping=IfNecessary");
+        b.AppendLine("analysis SWD type=parametric_sweep Var=vn Start=0.05 Stop=1 Step=0.05 Inner=HB1");
+        b.AppendLine($"analysis SWF type=parametric_sweep Var=RFfreq Start={N(fs[0])} Stop={N(fs[^1])} Step={N(fs.Count > 1 ? (fs[^1] - fs[0]) / (fs.Count - 1) : 1)} Inner=SWD");
+        b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
+        b.AppendLine("measure Pdc_W = Vdd*real(HB1.I(\"IDD\",0))");
+        b.AppendLine("measure Eff = Pout_W/Pdc_W");
+        b.AppendLine("measure Vo_re = real(HB1.V(\"out\",1))");
+        b.AppendLine("measure Vo_im = imag(HB1.V(\"out\",1))");
+        b.AppendLine("measure Zt_re = real(HB1.V(\"X1.it\",1)/HB1.I(\"X1.IIS\",1))");
+        b.AppendLine("measure Zt_im = imag(HB1.V(\"X1.it\",1)/HB1.I(\"X1.IIS\",1))");
+        b.AppendLine("measure Pdrv_W = real(0.5*HB1.V(\"X1.it\",1)*conj(HB1.I(\"X1.IIS\",1)))");
         return new PlacedCell(bn, "bench", b.ToString(), v);
     }
 

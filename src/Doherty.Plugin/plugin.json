@@ -127,6 +127,12 @@
     { "name": "interstage","label": "Interstage", "kind": "quantity", "unit": "dB", "default": "0.5 dB", "min": "0 dB", "max": "6 dB", "chars": 6 },
     { "name": "driverDensity", "label": "Driver W/mm", "kind": "real", "default": 10, "min": 0.1, "max": 100, "chars": 5 },
     { "name": "driver",   "label": "Driver budget", "kind": "readout" },
+    { "name": "drvMm",    "label": "Driver mm (0: budget)", "kind": "real", "default": 0, "min": 0, "max": 100, "chars": 5 },
+    { "name": "drvLoad",  "label": "Load, max η → max P", "kind": "real", "control": "slider", "min": 0, "max": 1, "step": 0.01, "default": 0.3 },
+    { "name": "driverDoc","label": "Doherty driver", "kind": "document", "default": "" },
+    { "name": "drvInfo",  "label": "Driver", "kind": "readout" },
+    { "name": "lineup",   "label": "Lineup", "kind": "readout" },
+    { "name": "drvChecks","label": "Driver checks", "kind": "readout" },
 
     { "name": "gmMm",     "label": "gm S/mm",    "kind": "real", "default": 0.25, "min": 0.01, "max": 5, "chars": 5 },
     { "name": "cgsMm",    "label": "Cgs pF/mm",  "kind": "real", "default": 1.2, "min": 0, "max": 20, "chars": 5 },
@@ -309,7 +315,12 @@
           ]},
           { "id": "driver", "title": "Driver", "column": [
             { "group": "Driver stage", "children": [ { "param": "gain" }, { "param": "finalEff" }, { "param": "interstage" }, { "param": "driverDensity" } ] },
-            { "readout": "driver", "as": "table" }
+            { "readout": "driver", "as": "table" },
+            { "group": "Driver, phase 3 to 5", "children": [ { "param": "drvMm" }, { "param": "driverDoc" } ] },
+            { "param": "drvLoad" },
+            { "readout": "drvInfo", "as": "text" },
+            { "readout": "lineup", "as": "table" },
+            { "readout": "drvChecks", "as": "table" }
           ]},
           { "id": "devices", "title": "3 Devices", "column": [
             { "group": "Device, per mm", "children": [ { "param": "gmMm" }, { "param": "cgsMm" }, { "param": "cgdMm" }, { "param": "rinMm" }, { "param": "roffMm" } ] },
@@ -410,6 +421,7 @@
             { "title": "Input Γ", "view": "inSmith", "kind": "smith" },
             { "title": "Gate bias", "view": "inBias", "kind": "plot" },
             { "title": "Trade-offs", "view": "trade", "kind": "plot" },
+            { "title": "Driver loads", "view": "drvSmith", "kind": "smith" },
             { "title": "HB drive-up", "view": "hbDrive", "kind": "plot" },
             { "title": "HB map", "view": "hbMap", "kind": "plot" },
             { "title": "Explain", "view": "explain", "kind": "table" }

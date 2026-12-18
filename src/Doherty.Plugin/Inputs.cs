@@ -36,6 +36,9 @@ internal sealed class Inputs
     public List<CandidateRow> Candidates = [];
     public bool Compare;
     public double GainDb, FinalEff, InterstageDb, DriverDensity;
+    // DOH-13: the driver's width (0: from the budget), the load slider (0 max η, 1 max P), and a Doherty driver by reference.
+    public double DrvMm, DrvLoad = 0.3;
+    public JsonObject? DriverDoc;
     public double Drive, F;
     public string View92 = "at output power";
     // Phase 3 (DOH-5): the level-1 device per mm, the input match, the dies and the output chain.
@@ -72,7 +75,7 @@ internal sealed class Inputs
     /// <summary>The phase-4 parameters: they change nothing in phases 1 to 3, so they stay out of <see cref="HeavyKey"/>.</summary>
     public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds",
-        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias"];
+        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "driverDoc"];
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
     public double PeakPower => AveragePower * TwoWay.Lambda(OboDb);
@@ -173,6 +176,7 @@ internal sealed class Inputs
                 o.Candidates.Add(new CandidateRow(spec.Name, spec, B(r, "on", true), cells));
             }
         o.GainDb = Q(p, "gain", 14); o.FinalEff = R(p, "finalEff", 0); o.InterstageDb = Q(p, "interstage", 0.5); o.DriverDensity = R(p, "driverDensity", 10);
+        o.DrvMm = R(p, "drvMm", 0); o.DrvLoad = R(p, "drvLoad", 0.3); o.DriverDoc = p["driverDoc"] as JsonObject;
         o.GmMm = R(p, "gmMm", 0.25); o.CgsMm = R(p, "cgsMm", 1.2); o.CgdMm = R(p, "cgdMm", 0.04); o.RinMm = R(p, "rinMm", 12.5); o.RoffMm = R(p, "roffMm", 0);
         o.InMatch = S(p, "inMatch", "Cgs only");
         // X8: a device parameter (DOH-6b) — the model file it places, and what it is; a plain path is still read.

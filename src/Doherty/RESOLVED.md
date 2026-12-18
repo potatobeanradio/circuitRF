@@ -220,3 +220,22 @@ friendly report says so rather than giving 0 %.
 - **A chain per path cannot hold the package's gate-to-drain coupling.** The product's Z between a die's gate pad and drain
   pad is about j0.08 Ω at 2 GHz against the drain pad's own j1.2 Ω; with amperes at the drain that is volts at a 3 V gate.
   HB and the evaluator's packaged model agree at saturation (peak within 3 %) and part by up to 2× in linear gain.
+
+## DOH-13 — the driver stage and a Doherty driver by reference
+
+- **Driver contours at fixed full drive are not a driver's.** With the level-1 current unlimited and a soft knee, the
+  efficiency at the rated gate swing keeps rising into the knee as the load goes up (max η near 6× Ropt). The contours are
+  read at 1 dB gain compression or the rated swing, whichever comes first (`DriverStage.At`).
+- **Match the driver's input with Cgd in.** Matched to Rin and Cgs alone (`Level1.MatchedInput`), the Miller capacitance
+  detunes the gate at every load above a few ohms and the "load" contours are the input's mismatch. `MatchInput` matches it
+  at full drive into Ropt (`InputMatching.Match`, available power kept).
+- **The contours referred to Ropt do not change with the driver's width** (every value is per mm), so one rescale sizes the
+  driver exactly (`DriverContours.Scaled`).
+- **The Doherty's input at the splitter is |Γ| ≈ 0.65 at peak** on the default design: the peaking gate's Miller
+  capacitance moves with its conduction. An L-section designed at the centre leaves the band's ends far from the driver's
+  load and the driver limits there. The lineup reads the final stage by delivered power, (1 − |Γin|²)·available, which sets
+  its state whatever the source; so the lineup's AM-AM is not the sum of the two stages' transducer-gain AM-AMs.
+- **A quantity sent as a bare string ("0 dB") is read as absent** by the plugin's `Inputs.Q`: circuitRF sends quantities
+  as `{value}` objects; a hand-driven harness must send a number.
+- The placed lineup's driver plane (an IProbe after the absorbing inductance) matched the evaluator's moving load to VSWR
+  1.0009 at three drives; the placed interstage is lossless, so the evaluator's 0.5 dB loss must be zero to compare.
