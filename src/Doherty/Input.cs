@@ -395,3 +395,52 @@ public static class InputChecks
         return rows;
     }
 }
+
+/// <summary>§8.4, the second harmonic at the gates with the drains shorted: what it costs or gives, at its best and worst
+/// phase, on the design's own devices made level 1 with nothing but gm (the instant counterpart of the HB table).</summary>
+public static class GateHarmonics
+{
+    /// <summary>The ideal problem's devices as gm-only level-1 devices (1 S, the gate swing that gives the same peak
+    /// current and turn-on, a 1 Ω source straight onto the gate), each with <paramref name="h"/> at its gate.</summary>
+    public static DohertyProblem Problem(DohertyProblem ideal, Complex h, double knee = 0.5)
+    {
+        var devs = new IDevice[ideal.Devices.Count];
+        for (int k = 0; k < devs.Length; k++)
+        {
+            var d = ideal.Devices[k];
+            var law = ideal.Drives[k];
+            double b = law.Law == ConductionLaw.ClassB ? 0 : law.TurnOn;
+            double vg = d.PeakCurrent / DriveLaw.Fundamental(1, b);
+            devs[k] = new Level1Device
+            {
+                Name = d.Name, WidthMm = 1, Vdd = d.Vdd, Knee = knee, GateBias = -b * vg, PeakCurrent = d.PeakCurrent, GateHarmonic = h,
+                PerMm = new PerMm { Gm = 1, Cgs = 0, Cgd = 0, Cds = 0, RinOhmMm = 0 },
+                Input = new InputPath { SourceR = 1, Emf = vg },
+            };
+        }
+        return ideal with { Devices = devs };
+    }
+
+    /// <summary>Peak power and average efficiency at the centre for a second harmonic of <paramref name="level"/> at
+    /// phase <paramref name="phaseDeg"/>.</summary>
+    public static (double PeakW, double Average) At(DohertyProblem ideal, double level, double phaseDeg, SignalDistribution signal)
+    {
+        var p = Problem(ideal, Complex.FromPolarCoordinates(level, phaseDeg * Math.PI / 180));
+        var g = Evaluator.Solve(p, [p.Centre], Evaluator.Linspace(0.02, 1, 50));
+        return (g.PeakPower(0), g.AverageEfficiency(0, p.SpecifiedPeak / TwoWay.Lambda(signal.PaprDb), signal).Efficiency);
+    }
+
+    /// <summary>§8.4's gate table: none, then each level's best and worst phase (by average efficiency) in 15° steps.</summary>
+    public static IReadOnlyList<(double Level, double PhaseDeg, double PeakDb, double Average)> Table(DohertyProblem ideal, double[] levels, SignalDistribution signal)
+    {
+        var (p0, a0) = At(ideal, 0, 0, signal);
+        var rows = new List<(double, double, double, double)> { (0, 0, 0, a0) };
+        foreach (double lv in levels)
+        {
+            var scan = Enumerable.Range(0, 24).Select(i => (Phase: 15.0 * i, R: At(ideal, lv, 15.0 * i, signal))).ToList();
+            foreach (var pick in new[] { scan.MaxBy(s => s.R.Average), scan.MinBy(s => s.R.Average) })
+                rows.Add((lv, pick.Phase, 10 * Math.Log10(pick.R.PeakW / p0), pick.R.Average));
+        }
+        return rows;
+    }
+}

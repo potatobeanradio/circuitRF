@@ -232,6 +232,7 @@
     { "name": "biasTable","label": "Gate bias",  "kind": "readout" },
     { "name": "inTable",  "label": "Input designs", "kind": "readout" },
     { "name": "splitTable","label": "Splitter",  "kind": "readout" },
+    { "name": "gateHarm", "label": "Gate harmonics", "kind": "readout" },
     { "name": "limPm",    "label": "AM-PM max ° (0: none)", "kind": "real", "default": 0, "min": 0, "max": 180, "chars": 5 },
     { "name": "spreadCds","label": "σ Cds % in score", "kind": "real", "default": 0, "min": 0, "max": 30, "chars": 5 },
     { "name": "netInfo",  "label": "Network",    "kind": "readout" },
@@ -366,6 +367,7 @@
             { "group": "Bias", "children": [ { "param": "biasScale" }, { "param": "vtSigma" } ] },
             { "readout": "biasTable", "as": "table" },
             { "readout": "theory", "as": "table" },
+            { "readout": "gateHarm", "as": "table" },
             { "param": "twoDrives" },
             { "messages": true }
           ]},

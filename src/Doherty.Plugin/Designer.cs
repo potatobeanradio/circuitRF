@@ -106,6 +106,9 @@ internal static class Designer
         Networks.Views(inp, h, p4, views, payload);
         var p11 = InputStep.Compute(inp, p4, state);
         InputStep.Readouts(inp, p4, p11, ro);
+        var (gh, gz) = InputStep.GateTable(inp, p4, p11);
+        ro["gateHarm"] = gh;
+        ro["inInfo"] = (string?)ro["inInfo"] + "\n" + gz;
         InputStep.Views(inp, p4, p11, views, payload);
         reply["views"] = views;
         reply["steps"] = Steps(inp, h, p4);

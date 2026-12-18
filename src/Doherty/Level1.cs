@@ -56,6 +56,9 @@ public sealed record Level1Device : IDevice
     /// <summary>Envelope-tracking gate bias (§8.1): the gate bias rises by this at full drive, linearly with drive, V.
     /// Zero is a fixed bias. Its bandwidth is the signal's.</summary>
     public double EnvelopeBias { get; init; }
+    /// <summary>Second harmonic at the intrinsic gate as a ratio of the fundamental's amplitude, its phase relative to
+    /// twice the fundamental's (§8.4, gate harmonics); the drains stay shorted at harmonics. Zero is none.</summary>
+    public Complex GateHarmonic { get; init; }
     /// <summary>The fundamental current the design asks of it at full drive, A. Only ratios are read from it.</summary>
     public double PeakCurrent { get; init; }
 
@@ -226,6 +229,7 @@ internal static class JointEvaluator
         var pvd = new Complex[n];
         bool knee = dev.All(d => d.Knee > 0);
         var fixedDev = (Level1Device[])dev.Clone();
+        bool harmonic = dev.Any(d => d.GateHarmonic != Complex.Zero);
         for (int fi = 0; fi < grid.Nf; fi++)
         {
             double f = grid.Frequencies[fi], fn = f / p.Centre, w = 2 * Math.PI * f;
@@ -262,7 +266,7 @@ internal static class JointEvaluator
                 // Lowering h to hold the swing (the older limit) settled on a dead state when the input was resonant
                 // (DOH-5: input matched at the break point, output 0 W above drive 0.9); it stays as the fallback.
                 bool kneed = false;
-                if (o.SwingLimit && knee && (near || prevKneed))
+                if ((o.SwingLimit && knee && (near || prevKneed)) || harmonic)
                 {
                     double up = xi > 0 && grid.Drives[xi - 1] > 0 ? x / grid.Drives[xi - 1] : 1;
                     var g0 = (Complex[])vg.Clone(); var d0 = (Complex[])vd.Clone();
@@ -387,6 +391,8 @@ internal static class JointEvaluator
         var i = a > 0 ? d.Gm * f1 * vg / a : Complex.Zero;
         double dc = d.Gm * DriveLaw.Dc(a, vt);
         double b = vd.Magnitude;
+        bool h2 = d.GateHarmonic != Complex.Zero;
+        if (h2) return Quadrature(d, vg, vd);
         if (f1 <= 0 || !NearKnee(d, b)) return (i, dc);
         double kw = KneeWidth(d), edge = d.Knee - kw;
         const int N = 512;
@@ -406,6 +412,27 @@ internal static class JointEvaluator
             cdc += c;
         }
         return (i + corr * dth / Math.PI, dc + cdc * dth / (2 * Math.PI));
+    }
+
+    /// <summary>The whole current by quadrature, with the gate's second harmonic and the knee (when it has one).</summary>
+    private static (Complex I, double Dc) Quadrature(Level1Device d, Complex vg, Complex vd)
+    {
+        const int N = 512;
+        double a = vg.Magnitude, vt = -d.GateBias, b = vd.Magnitude, pg = vg.Phase, pd = vd.Phase;
+        double hm = d.GateHarmonic.Magnitude * a, hp = d.GateHarmonic.Phase;
+        double kw = d.Knee > 0 ? KneeWidth(d) : 0, edge = d.Knee - kw, dth = 2 * Math.PI / N;
+        Complex sum = Complex.Zero;
+        double dc = 0;
+        for (int s = 0; s < N; s++)
+        {
+            double th = (s + 0.5) * dth;
+            double g = a * Math.Cos(th + pg) + hm * Math.Cos(2 * (th + pg) + hp) - vt;
+            if (g <= 0) continue;
+            double c = d.Gm * g * (kw > 0 ? Math.Tanh((d.Vdd + b * Math.Cos(th + pd) - edge) / kw) : 1);
+            sum += c * new Complex(Math.Cos(th), -Math.Sin(th));
+            dc += c;
+        }
+        return (sum * dth / Math.PI, dc * dth / (2 * Math.PI));
     }
 
     /// <summary>Newton on each device's gate and drain phasor with the knee's describing function (gate rows scaled to

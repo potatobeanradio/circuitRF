@@ -145,6 +145,32 @@ internal static class InputStep
             [.. th.Select(t => new[] { F(t.SizeRatio, "0.00"), F(t.TurnOn, "0.000"), F(t.CapabilityNeeded, "0.00"), F(t.Used, "0.00"), F(t.InputRatioDb, "0.0"), F(t.GainGivenUpDb, "0.0") })]);
     }
 
+    private static string? _ghKey;
+    private static IReadOnlyList<(double Level, double PhaseDeg, double PeakDb, double Average)>? _gh;
+
+    /// <summary>R-doh11-7: the gate's second harmonic (§8.4) — what 10 and 20 % would cost or give at their best and worst
+    /// phase on the phase-4 design, and the impedance each intrinsic gate sees at 2f0 through its input as built.</summary>
+    public static (JsonObject Table, string Gates) GateTable(Inputs inp, Phase4 p4, Phase4In q)
+    {
+        var d = p4.Design;
+        string key = string.Join("|", F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"), F(d.PeakingDrive.TurnOn, "R"), F(d.SpecifiedPeak, "R"), F(inp.Distribution.PaprDb, "R"));
+        if (_ghKey != key || _gh is null) { _gh = GateHarmonics.Table(d.Problem(), [0.1, 0.2], inp.Distribution); _ghKey = key; }
+        var rows = _gh.Select((r, i) => new[] { r.Level == 0 ? "none" : $"{F(100 * r.Level, "0")} %, {(i % 2 == 1 ? "best" : "worst")}",
+            r.Level == 0 ? "—" : F(r.PhaseDeg, "0"), F(r.PeakDb, "+0.0;-0.0;0.0"), F(100 * r.Average, "0.0") }).ToList();
+        var now = q.Designed ?? q.AsMatched;
+        double f2 = 2 * d.Centre, w2 = 2 * Math.PI * f2;
+        var zs = new List<string>();
+        foreach (var dv in now.Problem.Devices.OfType<Level1Device>())
+        {
+            var c = Element.Chain(dv.Input.Elements, f2, d.Centre);
+            double rs = dv.Input.SourceR;
+            var z = 1 / (1 / ((c.B + rs * c.D) / (c.A + rs * c.C) + dv.Rin) + new Complex(0, w2 * (dv.Cgs + dv.Cgd)));
+            zs.Add($"{dv.Name} {Designer.Z(z)} Ω");
+        }
+        return (Designer.Table(["2nd harmonic at gates", "Phase °", "Peak dB", "Average η %"], ["", "", "", ""], [.. rows]),
+                $"Gate at 2f0: {string.Join(", ", zs)}");
+    }
+
     public static void Views(Inputs inp, Phase4 p4, Phase4In q, JsonObject views, List<double> payload)
     {
         // the reflection each source sees from the break point to peak, at the centre; the drive it was matched at marked
