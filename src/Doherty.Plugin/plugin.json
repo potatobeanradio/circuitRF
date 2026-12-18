@@ -1,0 +1,46 @@
+{
+  "apiVersion": 1,
+  "id": "circuitrf.doherty-designer",
+  "name": "Doherty Designer",
+  "version": "0.1.0",
+  "summary": "Evaluates a Doherty architecture from a JSON description: powers, efficiencies, loads and swings over frequency and drive, both efficiency views, bandwidth and the power ledger.",
+  "author": "circuitRF",
+  "license": "MIT",
+  "minCircuitRF": "1.10.0",
+
+  "run": {
+    "osx-arm64":   { "exe": "bin/plugin/CircuitRF.Doherty.Plugin" },
+    "osx-x64":     { "exe": "bin/plugin/CircuitRF.Doherty.Plugin" },
+    "linux-x64":   { "exe": "bin/plugin/CircuitRF.Doherty.Plugin" },
+    "linux-arm64": { "exe": "bin/plugin/CircuitRF.Doherty.Plugin" },
+    "win-x64":     { "exe": "bin/plugin/CircuitRF.Doherty.Plugin.exe" },
+    "win-arm64":   { "exe": "bin/plugin/CircuitRF.Doherty.Plugin.exe" },
+    "win-x86":     { "exe": "bin/plugin/CircuitRF.Doherty.Plugin.exe" }
+  },
+
+  "kind": "panel",
+  "menu": "Design",
+  "params": [
+    { "name": "description", "label": "Description", "kind": "file", "extensions": [".json"], "default": "", "chars": 40 },
+    { "name": "summary",     "label": "Summary",     "kind": "readout" },
+    { "name": "bandwidth",   "label": "Bandwidth",   "kind": "readout" }
+  ],
+
+  "ui": {
+    "title": "Doherty Designer",
+    "size": [1100, 720],
+    "layout": { "split": "horizontal", "sizes": [1, 3], "children": [
+      { "column": [
+        { "param": "description" },
+        { "readout": "summary", "as": "text" },
+        { "readout": "bandwidth", "as": "text" },
+        { "messages": true }
+      ]},
+      { "tabs": [
+        { "title": "By frequency", "view": "frequencies", "kind": "table" },
+        { "title": "Grid",         "view": "grid",        "kind": "table" },
+        { "title": "Power ledger", "view": "powerLedger", "kind": "table" }
+      ]}
+    ]}
+  }
+}

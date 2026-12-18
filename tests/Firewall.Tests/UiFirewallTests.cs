@@ -57,6 +57,9 @@ public class UiFirewallTests
         // brief-em3d-74 R-em3d74-1a — the thermal solver: numeric, referencing nothing of ours, CSparse only. Gated from the
         // day it exists, for the reason every row here is: a project that starts clean and is not gated does not stay clean.
         { "CircuitRF.Thermal", "CircuitRF.Thermal.dll" },
+        // DOH-2: the Doherty Designer's evaluator library, which references nothing of ours and is meant to move into
+        // src/Design unchanged if the tool becomes built in (doherty-designer.md §12). Gated from the day it exists.
+        { "CircuitRF.Doherty", "CircuitRF.Doherty.dll" },
     };
 
     [Theory, MemberData(nameof(NonUiAssemblies))]

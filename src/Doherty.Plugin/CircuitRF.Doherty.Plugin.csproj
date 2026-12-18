@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Doherty Designer's plugin: a thin shell over src/Doherty (doherty-designer.md §12; brief DOH-2 R-doh2-8). It reads
+    a JSON description, runs the evaluator and returns the grid as views, so `circuitrf plugin run` and MCP reach every
+    calculation headless with the same inputs. It speaks the plugin frame itself and references nothing of circuitRF's
+    but the library. The program lands in bin/plugin/ whatever the configuration, because plugin.json names it there:
+    link this folder (CRF_PLUGIN_PATH, or Link folder...) after a build to run it.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OutputPath>bin/plugin/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Doherty/CircuitRF.Doherty.csproj" />
+  </ItemGroup>
+
+</Project>

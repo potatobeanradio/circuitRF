@@ -36,6 +36,12 @@
   <Folder Name="/src/Thermal/">
     <Project Path="src/Thermal/CircuitRF.Thermal.csproj" />
   </Folder>
+  <Folder Name="/src/Doherty/">
+    <Project Path="src/Doherty/CircuitRF.Doherty.csproj" />
+  </Folder>
+  <Folder Name="/src/Doherty.Plugin/">
+    <Project Path="src/Doherty.Plugin/CircuitRF.Doherty.Plugin.csproj" />
+  </Folder>
   <Folder Name="/tools/" />
   <Folder Name="/tools/DeviceWorkerExample/">
     <Project Path="tools/DeviceWorkerExample/DeviceWorkerExample.csproj" />
@@ -64,5 +70,8 @@
   </Folder>
   <Folder Name="/tests/Thermal.Tests/">
     <Project Path="tests/Thermal.Tests/CircuitRF.Thermal.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Doherty.Tests/">
+    <Project Path="tests/Doherty.Tests/CircuitRF.Doherty.Tests.csproj" />
   </Folder>
 </Solution>
