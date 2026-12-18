@@ -11,6 +11,7 @@ using Xunit.Abstractions;
 namespace CircuitRF.Ui.Tests.Dpd;
 
 /// <summary>Simulate on the DPD_Sweep example: the netlist it extracts, the plan and the run it makes (shortened to two powers).</summary>
+[Trait("Category", "Benchmark")]   // the DPD runs together took about 17 min, far over the ~5 s routine budget
 public class DpdSweepRunTests(ITestOutputHelper output)
 {
     [Fact]

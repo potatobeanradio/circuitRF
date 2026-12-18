@@ -19,6 +19,8 @@ using Xunit.Abstractions;
 
 namespace RfCore.Tests.Dpd;
 
+[Trait("Category", "Benchmark")]   // the DPD runs together took about 17 min, far over the ~5 s routine budget
+
 public class DpdPhase3Tests(ITestOutputHelper output)
 {
     private const double Fs = DpdCoreTests.Fs;
