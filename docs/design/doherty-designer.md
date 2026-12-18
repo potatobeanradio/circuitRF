@@ -1,6 +1,6 @@
 # circuitRF — Doherty Designer
 
-**Status:** Draft rev 2, after the first review. No code is written until this note is approved · **Date:** 2026-12-17 ·
+**Status:** Draft rev 2, after the first review; **built as the DOH series** (DOH-1 to DOH-16, 2026-12-17 to 12-18: §13 marks what is built and §13.1 holds what the build measured) · **Date:** 2026-12-17 ·
 **Reads with:** [`plugins.md`](plugins.md) (the tool starts as a plugin, §12), [`harmonicarf.md`](harmonicarf.md) (the
 intrinsic plane and load lines), [`match.md`](match.md) (networks that absorb Cds), [`wbond.md`](wbond.md),
 [`package-library.md`](package-library.md) (the Package component, §8.10),
@@ -1749,6 +1749,10 @@ With ideal devices the evaluator and HB must agree. They do: at 8 dB back-off, 5
 Each number and plot has **Explain**: the formula with the present values in it, the assumptions in force, and the level of
 device and network used. The user page holds the same derivations. A designer must be able to reproduce any number by hand.
 
+**Built** (DOH-4, `src/Doherty/Working.cs`): the Explain tab lists phases 1 and 2's numbers and the driver budget with their
+working; the user page (`docs/user/src/reference/doherty-designer.md`, DOH-16) holds the same derivations. Phases 3 to 6
+show their working as notes and readouts, not yet as Explain rows.
+
 ---
 
 ## 12. Plugin or built-in tool?
@@ -1819,22 +1823,44 @@ Each step is usable on its own.
 
 The briefs that build it are the DOH series, `docs/briefs/brief-doh-0-overview.md`.
 
-| Step | Delivers |
+| Step | Delivers | Built |
+|---|---|---|
+| 0 | **Spike:** plugin with load lines and a live drive slider; measures X4 and settles the shape of X1–X3 | **Built** DOH-1 |
+| 1 | Evaluator library, two-way family, class-C law, **combining node**, both efficiency views, phases 1–2, candidates, both ledgers, **periphery and die plan**, driver budget. Checked as §14 | **Built** DOH-2, DOH-4 |
+| 2 | Plugin extensions X1–X4 | **Built** DOH-3 |
+| 3 | Segments and locks; parallel dies and the odd-mode check; the **Doherty friendly** report. Useful alone to product teams | **Built** DOH-5 |
+| 4 | Choosing and scaling a model (X8); extraction from it or from load-pull data | **Built** DOH-6 |
+| — | **Package component** (§8.10): built, with coupling between neighbours, EM corrections for CER-780S-4 and TO-248-4, and the inside's free area (DOH-8). Still wanted: dimensions as parameters, corrections for other types | **Built** DOH-7, DOH-8 |
+| — | **Trace temperature** in circuitRF's microstrip parts (§8.9), under its own brief. Useful to every board design | **Built** DOH-9 |
+| 5 | Output and input networks solved together (§8.8), the in-package arrangements, bias lines and baseband (§8.7), temperature limits (§8.9, X9), optimizer on the evaluator, physical segments | **Built** DOH-10, DOH-11 |
+| — | **Decision: plugin or built-in** | **Decided** DOH-12: stays a plugin (§12) |
+| 6 | Place, **Update Schematic** with conflicts and read-back (X7), HB maps, optimizer setups | **Built** DOH-12; taking a schematic value back into the design's inputs and EM from a button not built |
+| 7 | **Driver stage**: load choice, interstage network, lineup results; then a Doherty driver by reference | **Built** DOH-13 |
+| 8 | The three-way tapped line, then other three-device types (§6.5) | **Phases 1–2 built** DOH-14; phases 3–5 show the two-way twin; other three-device types not built |
+| 9 | Linearized efficiency, with the DPD analysis | **Built** DOH-15, at the specified average; not swept in power; two-input DPD not built |
+| 10 | User page, and three examples: a packaged-device board design, an MMIC, and a module with its driver | **User page and the packaged example built** DOH-16 (`docs/user/src/reference/doherty-designer.md`, `examples/Doherty Packaged`); the MMIC and module examples not yet |
+
+### 13.1 What the build measured
+
+Each row's detail is in its brief's Findings (`docs/briefs/brief-doh-<n>-*.md`).
+
+| Brief | Measured |
 |---|---|
-| 0 | **Spike:** plugin with load lines and a live drive slider; measures X4 and settles the shape of X1–X3 |
-| 1 | Evaluator library, two-way family, class-C law, **combining node**, both efficiency views, phases 1–2, candidates, both ledgers, **periphery and die plan**, driver budget. Checked as §14 |
-| 2 | Plugin extensions X1–X4 |
-| 3 | Segments and locks; parallel dies and the odd-mode check; the **Doherty friendly** report. Useful alone to product teams |
-| 4 | Choosing and scaling a model (X8); extraction from it or from load-pull data |
-| — | **Package component** (§8.10): built, with coupling between neighbours, EM corrections for CER-780S-4 and TO-248-4, and the inside's free area (DOH-8). Still wanted: dimensions as parameters, corrections for other types |
-| — | **Trace temperature** in circuitRF's microstrip parts (§8.9), under its own brief. Useful to every board design |
-| 5 | Output and input networks solved together (§8.8), the in-package arrangements, bias lines and baseband (§8.7), temperature limits (§8.9, X9), optimizer on the evaluator, physical segments |
-| — | **Decision: plugin or built-in** |
-| 6 | Place, **Update Schematic** with conflicts and read-back (X7), HB maps, optimizer setups |
-| 7 | **Driver stage**: load choice, interstage network, lineup results; then a Doherty driver by reference |
-| 8 | The three-way tapped line, then other three-device types (§6.5) |
-| 9 | Linearized efficiency, with the DPD analysis |
-| 10 | User page, and three examples: a packaged-device board design, an MMIC, and a module with its driver |
+| DOH-1 | The slider through a C# plugin: 94 frames per second for three plots of 21 × 50 points (gate 30); 88 through Python; one round trip 11 ms |
+| DOH-2 | The evaluator library: every gate value of this note met |
+| DOH-3 | X1–X4 as plugin contract 2; production drag 92 frames per second through Python at 21 × 50 (9 ms median) |
+| DOH-4 | §5's 100 W target: 631 W (58.0 dBm) peak, 63.1 mm at the rating, main 25.1 mm with Ropt 3.18 Ω seeing 8.00 Ω at back-off; every phase-1 and phase-2 gate met |
+| DOH-5 | §8.8 by the evaluator against HB: 615.3 W / 76.6 % against 609 W / 76 % (no Cgd), 346.1 W / 48.4 % and 187.2 W / 37.9 % at 0.02 and 0.04 pF/mm, all within the gate. §7.5's odd-mode frequencies 3.77, 2.78, 2.57, 2.20, 1.92 GHz (note 3.8 to 1.9). §7.5's gate-bridge column not reproduced |
+| DOH-6 | Level-2 extraction from HB at the generator's loads: power within 0.3 dB and phase within 3° at all 9 check points. The 20.5 W/mm of §7.3 is not reproduced: HB stops converging first |
+| DOH-7, DOH-8 | A two-die product in CER-780S-4-2 through schematic, layout, 3D, `check`, `lvs` and an EM dry run; lead and coupling corrections for two package types from 3D solves of each package alone |
+| DOH-9 | §8.9's trace table: the microstrip model within 5.2 % (DC) and 4.7 % (RF) of the note at 0.2 to 2 mm |
+| DOH-10 | §8.7 (absorbed against shunt wires, bias-line length, baseband rows) and §8.10 (package leads) met within a point or the note's spread; the §8.4 harmonic table, checked in HB, not met |
+| DOH-11 | §8.8 with the input solved: evaluator within 1 % of HB on power and 0.1 point on efficiency on every row; §8.1's theory and two-drive tables met |
+| DOH-12 | §11.3 on a placed level-1 B3 + B1 design (26 + 26 mm, two dies each, 5 frequencies × 10 drives): worst 0.42 % in power and 0.15 point in efficiency with two drives, 0.30 % and 0.21 point through the splitter once the gates' loading is in the evaluator. A drag through phases 1–4: 41 ms per update, about 1 ms of it the process hop |
+| DOH-13 | The lineup's moving load against HB at 1979 MHz: VSWR 1.0004 to 1.0009 at three drives, output within 0.3 %; over the band VSWR ≤ 1.0017. Packaged, the evaluator against HB: saturated power within 3 %, but 19 to 53 % apart over drive (not met): the package's gate-drain coupling is not in the evaluator |
+| DOH-14 | The three-way tapped line in the evaluator; §6.5's gate against the study not met (no turn-on pair holds the gain spread to 3 dB with single conduction laws on quarter-wave lines) |
+| DOH-15 | §9.2's three-band design: peak and L1 at every frequency to the note's digit. L4 on the placed B3 + B1 design at 1979 MHz and 100 W: ACPR1 −36.7 dBc after one DPD iteration (−45 not met), EVM 2.25 %, drain efficiency 51.2 % (52.2 % without DPD) |
+| DOH-16 | The packaged example (B3 + B1 in CER-780S-4-2, wires 24/2/36/2): 24.9 W and 41 % at 1987.5 MHz in HB of the placed design, 6.8 to 43.4 W over the band, against 540 W with the network's own wire values. Make physical: main series 0.29 nH against 0.05 nH wanted, peaking series 0.22 against 0.05 nH, peaking shunt 1.19 against 2.12 nH |
 
 ---
 
@@ -1867,6 +1893,10 @@ The briefs that build it are the DOH series, `docs/briefs/brief-doh-0-overview.m
 **For the build**: the same cases as tests; each architecture against its published curves; a round trip that places a
 design and simulates it, where HB with level-1 devices must match the evaluator; and one real amplifier with measured data
 that can be published. The B3 + B1 case is the first complete example.
+
+**Done in the build:** the round trip (DOH-12, §13.1) and the B3 + B1 case as the first complete example, in a package
+(DOH-16, `examples/Doherty Packaged`). Each architecture against its published curves was checked for the two-way family
+and the three-way tapped line (DOH-2, DOH-14). One real amplifier with publishable measured data is still wanted.
 
 ---
 

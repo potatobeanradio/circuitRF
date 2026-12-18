@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — The Doherty Designer</title>
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: docs/user/src/reference/doherty-designer.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../index.html"><img class="logo" src="../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="index.html">Reference Guide</a>
+  <div class="doc-search" data-crf-search data-root="../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Doherty Designer</p>
+    <nav class="page-nav-top" aria-label="Previous and next page">
+      <a class="prev" href="lc-filter-designer.html" title="Previous: The LC Filter Designer"><span class="arrow">‹</span><span class="name">The LC Filter Designer</span></a>
+      <a class="next" href="simulations.html" title="Next: Simulations"><span class="name">Simulations</span><span class="arrow">›</span></a>
+    </nav>
+  </div>
+
+  <h1>The Doherty Designer</h1>
+  <p class="lede">A Doherty power amplifier from its specification to a placed, simulated and linearized circuit, with the working behind every number.</p>
+
+<nav class="toc">
+<h2>On this page</h2>
+<ol>
+<li><a href="#what">What it is</a></li>
+<li><a href="#open">Opening it</a></li>
+<li><a href="#window">The window</a></li>
+<li><a href="#decisions">The rules it keeps</a></li>
+<li><a href="#target">1 Target</a></li>
+<li><a href="#arch">2 Architecture</a></li>
+<li><a href="#devices">3 Devices</a></li>
+<li><a href="#networks">4 Networks and Input</a></li>
+<li><a href="#circuit">5 Circuit</a></li>
+<li><a href="#linearized">6 Linearized</a></li>
+<li><a href="#explain">Explain: the working behind each number</a></li>
+<li><a href="#limits">What is not built yet</a></li>
+<li><a href="#headless">The same thing from the command line</a></li>
+</ol>
+</nav>
+<h2 id="what">What it is</h2>
+<p>The <strong>Doherty Designer</strong> takes a Doherty amplifier from a specification (power, back-off, bands, signal, process) to an
+architecture, real devices, output and input networks, a placed circuit that harmonic balance runs, and its efficiency
+once linearized. It says at each step what was given up and why. It is not a simulator: every nonlinear, modulated or EM
+number comes from a circuitRF analysis you can open. Its own numbers come from an instant evaluator, and <strong>Explain</strong>
+shows the formula behind each one, so you can reproduce it by hand.</p>
+<p>The same tool serves a discrete or packaged-transistor designer, a board designer using a bought part, an MMIC designer
+and a module designer. They differ only in which parts of each output path are locked.</p>
+<p>The worked example is <a href="../examples/index.html#ex-doherty-packaged">Doherty, a packaged device on a board</a>.</p>
+<h2 id="open">Opening it</h2>
+<p>The Designer is a <a href="plugins.html">plugin</a>: <strong>Tools ▸ Plugins ▸ Design ▸ Doherty Designer</strong>. In a source build, build
+<code>src/Doherty.Plugin</code> and use <strong>Settings ▸ Plugins ▸ Link Folder…</strong> on that folder. A design is a document,
+<code>name.cdoherty</code>, holding every value you set and what the buttons computed. Open one like any other document.</p>
+<h2 id="window">The window</h2>
+<ul>
+<li><strong>Steps</strong>, down the left: 1 Target, 2 Architecture, 3 Devices, 4 Networks, 5 Circuit, 6 Linearized, each with the
+pages below it. You can enter at any step and go back at any time.</li>
+<li><strong>The scoreboard</strong>, along the top: each specification, its present value, and pass (✓) or fail (✗). The worst value in
+the band is shown.</li>
+<li><strong>The efficiency ledger</strong>, at the foot: average efficiency after each real effect is added, in a fixed order (ideal
+architecture at band centre, over the band, knee voltage, peaking off-state loading, output network, harmonics,
+nonlinear models, then L1 to L4 of <a href="#linearized">step 6</a>). The rows add up, so the largest loss is plain.</li>
+<li><strong>Notes</strong> say what is wrong in circuit terms, with the number and the frequency: <em>At 1805 MHz the main sees
+7.56 + j3.03 Ω instead of 8.0 Ω at 8 dB back-off.</em></li>
+<li><strong>Two cursors</strong>, drive and frequency, shared by every plot. Drag the drive cursor and the load lines of both devices
+move together while the point walks along the efficiency curve and the loads walk on the Smith chart.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Plot tab</th>
+<th>Shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Load lines</strong></td>
+<td>Drain current against drain voltage at each current generator, up to the drive cursor</td>
+</tr>
+<tr>
+<td><strong>V, I vs drive</strong></td>
+<td>Fundamental and DC current and the drain swing against its limit, per device</td>
+</tr>
+<tr>
+<td><strong>Load modulation</strong></td>
+<td>The load each device sees over drive, on a Smith chart normalised to its own Ropt</td>
+</tr>
+<tr>
+<td><strong>η vs Pout</strong></td>
+<td>Efficiency against output power, one curve per frequency, with the signal's power distribution behind it</td>
+</tr>
+<tr>
+<td><strong>η vs f</strong></td>
+<td>Efficiency at the back-off output power over frequency, with peak power on the same plot</td>
+</tr>
+<tr>
+<td><strong>Combining node</strong></td>
+<td>The load where the two paths join, over the band, against the ideal one</td>
+</tr>
+<tr>
+<td><strong>Band map</strong></td>
+<td>Frequency across, back-off down, efficiency as contours</td>
+</tr>
+<tr>
+<td><strong>AM-AM, AM-PM</strong></td>
+<td>Gain and phase against output power, per frequency</td>
+</tr>
+<tr>
+<td><strong>Level 2</strong></td>
+<td>The device laws extracted from a nonlinear model, against drive</td>
+</tr>
+<tr>
+<td><strong>Baseband</strong></td>
+<td>The impedance at each current generator from DC to the widest carrier spacing</td>
+</tr>
+<tr>
+<td><strong>Input Γ</strong>, <strong>Gate bias</strong></td>
+<td>Each gate's reflection over drive; average efficiency against the peaking gate bias</td>
+</tr>
+<tr>
+<td><strong>Trade-offs</strong></td>
+<td>Worst efficiency at back-off against bandwidth, one point per candidate</td>
+</tr>
+<tr>
+<td><strong>Driver loads</strong></td>
+<td>The driver's power and efficiency contours, with the load the Doherty's input presents</td>
+</tr>
+<tr>
+<td><strong>HB drive-up</strong>, <strong>HB map</strong></td>
+<td>Harmonic balance of the placed circuit laid over the evaluator</td>
+</tr>
+<tr>
+<td><strong>Explain</strong></td>
+<td>Quantity, value, working, assumptions and device level of every number (<a href="#explain">below</a>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="decisions">The rules it keeps</h2>
+<ol>
+<li><strong>One design, refined.</strong> Moving from theory to real devices replaces parts of the same design. The same plots are
+drawn at every level, so two levels can be laid over each other.</li>
+<li><strong>Plots are at the current generator first</strong>, where the architecture is decided; the package plane is on request.</li>
+<li><strong>Each output path is a chain of segments</strong>, each locked or free. That is how one tool serves all four designers.</li>
+<li><strong>Back-off means output power below the <em>specified</em> peak</strong>, the same number of watts at every frequency. Back-off
+from the peak reached at each frequency is a second view, always labelled.</li>
+<li><strong>A bandwidth is never quoted without its conditions</strong>: the efficiency floor at the back-off (60 %), the peak-power
+tolerance (1 dB) and the number of inputs. With stated bands, the worst value inside them is reported and the gaps do
+not count.</li>
+<li><strong>No swing beyond the device.</strong> When a drain voltage would pass its limit, the current is reduced until it does not,
+and the lost power is shown.</li>
+<li><strong>RF bandwidth and signal bandwidth are two numbers.</strong> The second is set by the baseband impedance of the bias
+networks and limits linearization.</li>
+<li><strong>The Designer and the schematic stay in step, and neither overwrites the other in silence.</strong> A value changed by
+hand is listed as a conflict, never replaced without asking.</li>
+<li><strong>Parallel dies are placed one by one</strong>, never merged into one larger device, so the odd mode stays in the
+simulation.</li>
+<li><strong>The output network is one network, from the dies to 50 Ω</strong>, solved together. The impedance where the paths join
+is one of its variables.</li>
+<li><strong>You choose the output match; the Designer advises.</strong> Absorbing Cds, shunt wires, or both is a setting, as is the
+package.</li>
+<li><strong>Feedback capacitance is in the calculation from step 3 on</strong>, so input and output networks are solved together.</li>
+<li><strong>Temperature is a limit.</strong> A wire or trace over its limit fails, whatever its efficiency.</li>
+</ol>
+<h2 id="target">1 Target</h2>
+<p><strong>Target</strong> takes the power (average or peak), the back-off (OBO), the signal (NR 100 MHz, CW or a typed PAPR), the bands,
+the ACLR and EVM limits, the efficiency floor and tolerance, and what is being built: a discrete board, a package and
+board, an MMIC or a module. A package type here makes the later steps use its leads and free area.</p>
+<ul>
+<li><strong>Process</strong>: supply, power density (W/mm), Ropt·mm, maximum current per mm and Cds per mm. <em>48 V GaN</em> is 48 V, 10 W/mm,
+80 Ω·mm and 0.35 pF/mm; <em>28 V GaN</em> is approximate.</li>
+<li><strong>Power ledger</strong>: the periphery needed, row by row: the rating, output loss, roll-off over the band, compression, and
+a die row; with a range from the spreads you give (1σ of density, loss and roll-off) at a confidence you choose.</li>
+<li><strong>Die plan</strong>: which die sizes to fabricate to cover a list of products with at most so many dies in parallel and a
+stated oversize.</li>
+</ul>
+<h2 id="arch">2 Architecture</h2>
+<p><strong>Two-way</strong>: OBO and current ratio α are the two dials (<em>classic</em> sets α from the OBO), with the supply ratio ν, the phase
+branch, the peaking law (class C or linear from turn-on) and the knee. <strong>Combining node</strong>: the impedance where the paths
+join, its slope over frequency, the number of matching sections to 50 Ω and the centre frequency; <strong>Best for this band</strong>
+searches the node for the best worst case in the bands. <strong>3-way tapped</strong> is the three-device family, with three sizes.</p>
+<p><strong>Candidates</strong> keep several designs side by side: <strong>Keep current</strong>, <strong>Load</strong>, and <strong>Compare</strong>, which lays them over each
+other and lists them in one table. <strong>Driver</strong> gives the driver's budget, and with <em>Stages: with driver</em>, its size, its
+load on its contours with a slider from maximum efficiency to maximum power, the interstage, the lineup and the driver's
+stability. <strong>To Chain Budget</strong> writes the lineup as one block of the <a href="chain-budget.html">RF Chain Budget</a>. A driver that is
+itself a Doherty is another <code>.cdoherty</code> document, named in <em>Doherty driver</em>.</p>
+<h2 id="devices">3 Devices</h2>
+<p>Devices are described at four levels: <strong>0</strong> ideal current generators; <strong>1</strong> per-mm values (gm, Cgs, Cgd, Rin, Roff, Cds)
+with a soft turn-on and a knee; <strong>2</strong> laws extracted against drive from a nonlinear model you pick (<strong>Extract</strong>), or
+load-pull data (<strong>Read</strong>); and the nonlinear model itself in the placed circuit.</p>
+<p>The level-1 drain current, which Place writes into every die, is</p>
+<pre><code>Id = gm · W · s · ln(1 + exp(vg / s)) · tanh((vd − Vknee) / κ)
+</code></pre>
+<p>with s = 0.02 V, κ = 0.5 V and Vknee = 7.5 V on the 48 V process. <strong>Chain</strong> lists each path's segments (wire arrays,
+capacitors, lead, lines) and whether each is locked. <strong>Dies and stability</strong> checks parallel dies for the odd mode and
+reads K and μ. <strong>Doherty friendly</strong> answers, for a device alone, what efficiency at back-off its inside allows as a main or
+peaking device, and how much phase the board must add.</p>
+<h2 id="networks">4 Networks and Input</h2>
+<p><strong>4 Networks</strong> designs the output network: the arrangement (series wires only, series and shunt wires, or shunt wires and
+Cmatch), the room in the package, Cshunt, the baseband network (decoupling, bias lines, video leads), and the wire arrays.
+<strong>Optimize</strong> searches the network on the evaluator; <strong>Compare arrangements</strong> shows what each arrangement would give.
+<strong>Make physical, simulate</strong> draws the wire arrays in the package with circuitRF's wire calculation and reports, per array,
+the inductance it has against what the network wants: <em>peaking shunt: 1.19 nH at a 2.0 mm loop, network wants 2.12 nH:
+fewer wires, or Cshunt further.</em> The heat table gives each wire's and trace's temperature against its limit.</p>
+<p><strong>Input</strong> designs the gate matches, the splitter (Wilkinson or coupler, with a delay line in the peaking input), the
+peaking gate bias and the phase. <strong>Design input</strong> matches each gate at the break point, at peak, or between, and with a
+package matches through the package's gate path.</p>
+<h2 id="circuit">5 Circuit</h2>
+<p><strong>Place</strong> writes the design into the workspace as ordinary cells: one per block (input, output, combiner, splitter, bias,
+each device), the amplifier with each die placed separately, and the benches. With a package, it also writes the
+packaged product (dies, capacitors, the package, one wire design seated on the pads, board lines) in schematic, layout
+and 3D, and the amplifier and drive-up bench around it.</p>
+<table>
+<thead>
+<tr>
+<th>Bench</th>
+<th>Runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Drive-up</td>
+<td>HB over drive at five frequencies across the band</td>
+</tr>
+<tr>
+<td>Device check</td>
+<td>Each device's drain voltage, current and load at its current generator</td>
+</tr>
+<tr>
+<td>Map</td>
+<td>HB over drive, peaking gate bias, split and phase at the centre</td>
+</tr>
+<tr>
+<td>Stability</td>
+<td>S-parameters, K and μ, a WSProbe at every die</td>
+</tr>
+<tr>
+<td>Modulated, DPD</td>
+<td>Envelope with an NR source, without and with predistortion</td>
+</tr>
+<tr>
+<td>Packaged</td>
+<td>The packaged amplifier's drive-up</td>
+</tr>
+<tr>
+<td>Lineup</td>
+<td>The driver and the Doherty together</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Run</strong> runs the chosen bench and lays its answer over the evaluator's (<em>HB / ev</em> in each cell of the table). Place also
+writes an optimizer setup whose goals are the scoreboard's.</p>
+<p><strong>Update Schematic</strong> changes the placed values the Designer has changed since. A value someone changed in the schematic
+is listed as a conflict with both values and kept: <strong>Keep schematic's</strong> or <strong>Use tool's</strong> decides. <strong>Read back</strong> lists the
+schematic's values. <strong>Keep in step</strong> pushes changes as you go when no conflict is open (off by default).</p>
+<h2 id="linearized">6 Linearized</h2>
+<p>The efficiency an amplifier is bought on, at four levels:</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>L1</strong></td>
+<td>The signal on the CW efficiency curve: Σ weight · Pout / Σ weight · Pdc over the signal's power distribution</td>
+</tr>
+<tr>
+<td><strong>L2</strong></td>
+<td>A perfect linearizer with the peak clipped where it passes P3dB; the clip is judged against the ACLR and EVM limits with the clipping table</td>
+</tr>
+<tr>
+<td><strong>L3</strong></td>
+<td>The placed circuit in Envelope, without DPD</td>
+</tr>
+<tr>
+<td><strong>L4</strong></td>
+<td>The same with DPD (<strong>Run DPD</strong>: memory polynomial, generalised, or memoryless; 1 to 3 iterations)</td>
+</tr>
+</tbody>
+</table>
+<p>L1 and L2 are given at the specified average and at the highest average that meets the limits. L3 and L4 run at the
+centre frequency and the specified average, and take minutes.</p>
+<h2 id="explain">Explain: the working behind each number</h2>
+<p>The <strong>Explain</strong> tab lists each number with its formula, the values in it, what it assumes and the device level. Every
+row can be reproduced by hand from these definitions.</p>
+<p><strong>Symbols.</strong> Pavg average output power; OBO the back-off in dB, Λ = 10^(OBO/10); ν the peaking supply over the main's;
+α the peaking peak fundamental current over the main's; βB the drive at which the peaking device turns on, as a fraction
+of full drive; θ the lag of the peaking current behind the main's at peak.</p>
+<p><strong>Step 1.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Working</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Peak power</td>
+<td>Ppk = Pavg · 10^(OBO/10). Peak is P3dB, where the density was rated</td>
+</tr>
+<tr>
+<td>Effective swing</td>
+<td>V = √(2 · W/mm · Ropt·mm). 48 V GaN: √(2 · 10 · 80) = 40.0 V</td>
+</tr>
+<tr>
+<td>Effective knee</td>
+<td>supply − swing: 48 − 40 = 8.0 V. It includes the rating's compression and loss</td>
+</tr>
+<tr>
+<td>Peak current, class B</td>
+<td>2 · V / Ropt·mm = 1.00 A/mm</td>
+</tr>
+<tr>
+<td>Current ratio α</td>
+<td>√Λ − 1 with equal supplies, else (√Λ − 1)/ν. At 8 dB: Λ = 6.31, α = 1.51</td>
+</tr>
+<tr>
+<td>Periphery at the rating</td>
+<td>Ppk / (W/mm)</td>
+</tr>
+<tr>
+<td>Main device</td>
+<td>Ppk · ν / ((1 + αν) · W/mm); peaking is α times it</td>
+</tr>
+<tr>
+<td>Main Ropt</td>
+<td>Ropt·mm / (main mm · ν)</td>
+</tr>
+<tr>
+<td>Main load at back-off</td>
+<td>Ropt / βB</td>
+</tr>
+<tr>
+<td>Combining-node load</td>
+<td>V² / (2 Ppk), with the peaking device straight on the node; its ratio to 50 Ω is what the matching sections transform</td>
+</tr>
+<tr>
+<td>Ledger rows</td>
+<td>each row's periphery is the previous one · 10^(dB/10), the row's loss in dB</td>
+</tr>
+<tr>
+<td>Periphery range</td>
+<td>total · exp(±z·σ), σ = √(σ_density² + σ_loss² + σ_rolloff²), z for the confidence (normal, independent spreads)</td>
+</tr>
+<tr>
+<td>Heat at average power</td>
+<td>Σ signal weight · (Pdc − Pout) per device, with the knee and the output loss</td>
+</tr>
+<tr>
+<td>Peak allowance</td>
+<td>read from the clipping table at the signal's PAPR: how far past P3dB the peak may go and still meet ACLR</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Step 2</strong> (the two-way family; lossless network, real loads at peak, full main swing at the break point and at peak):</p>
+<pre><code>βB      = (1 + αν) / Λ
+sin²θ   = βB (1 + αν − βB) / (1 − βB²)          a solution exists when αν ≤ 1/βB − 1
+
+Z11     = 1/βB
+Z12     = (1 − 1/βB) e^{jθ} / α
+Z22     = ν/α + (1/βB − 1) e^{j2θ} / α²          over the main's Ropt, at the two current generators
+
+gain step = 10·log10[βB (1 + αν)]  dB
+</code></pre>
+<p>At αν = 1/βB − 1, θ = 90° and this is the classic quarter-wave inverter with a flat gain. Below it, less peaking current
+gives the same back-off at the cost of gain compression. At 8 dB, classic: α = 1.51, βB = 0.40, θ = 90°, 64.0 % at the
+dip with ideal devices.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Working</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Efficiency at the dip</td>
+<td>Pout / Pdc at Ppk/Λ at the centre frequency</td>
+</tr>
+<tr>
+<td>Worst in the bands</td>
+<td>the lowest efficiency at the back-off output power over every stated band (rule 5)</td>
+</tr>
+<tr>
+<td>Worst average</td>
+<td>Σ signal weight · Pout / Σ weight · Pdc at the specified average, worst frequency</td>
+</tr>
+<tr>
+<td>Bandwidth</td>
+<td>the contiguous band around the centre where both the efficiency floor and the peak tolerance hold</td>
+</tr>
+<tr>
+<td>Roll-off for the ledger</td>
+<td>how far the worst in-band peak falls below the specified peak, in dB</td>
+</tr>
+<tr>
+<td>Periphery vs classic</td>
+<td>ν(1 + α) / (1 + α_classic)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Driver.</strong> Its average power is Pavg / G · 10^(interstage dB/10), with G the final stage's gain; lineup efficiency is
+Pavg / (Pavg/η_final + P_driver/η_driver).</p>
+<h2 id="limits">What is not built yet</h2>
+<ul>
+<li><strong>Three-way designs</strong> run in steps 1 and 2 only. Steps 3 to 5 show the two-way twin, marked as such.</li>
+<li><strong>Linearized efficiency is not swept in power</strong>: L2 to L4 are at the specified average (and L2 at the highest average
+meeting the limits), so the curve of linearized ACLR against efficiency is not drawn. Two-input DPD is not built.</li>
+<li><strong>A packaged design is limited by the wires the package can hold.</strong> Make physical says what each array reaches; the
+<a href="../examples/index.html#ex-doherty-packaged">example</a> reaches about 25 W where the evaluator, with the network's own
+values, says 540 W.</li>
+<li><strong>Packaged, the evaluator and HB disagree at small signal</strong> (19 to 53 % in output power): the coupling between each
+die's gate and drain inside the package is not in the evaluator.</li>
+<li><strong>The Designer's own runs (Design input, Run) simulate a copy outside the workspace</strong>, so a microstrip line in it takes a
+default substrate, not the workspace's board. A packaged design's board lines then differ between the Designer and the
+placed cells.</li>
+<li><strong>EM is not run from a button.</strong> Place writes the packaged product's 3D view with a driven setup; run it yourself.</li>
+<li>A value kept from the schematic is pinned, not taken back into the design's inputs.</li>
+</ul>
+<h2 id="headless">The same thing from the command line</h2>
+<p>Every step runs headless through <a href="plugins.html#cli"><code>circuitrf plugin run</code></a> with the same inputs and results; a button is
+<code>--action</code>, Place is <code>--place</code>:</p>
+<pre><code>circuitrf plugin run circuitrf.doherty-designer --set package=CER-780S-4-2 --save-as amp.cdoherty
+circuitrf plugin run amp.cdoherty --action physical --workspace .
+circuitrf plugin run amp.cdoherty --action designInput --workspace .
+circuitrf plugin run amp.cdoherty --place .
+circuitrf hb Doherty_pkg_driveup/schematic/Doherty_pkg_driveup.csch
+</code></pre>
+<p>A table cell is <code>--set &quot;wires[1].count=24&quot;</code> (rows count from 1).</p>
+
+<nav class="page-nav">
+  <a class="prev" href="lc-filter-designer.html"><span class="dir">Previous</span><span class="name">The LC Filter Designer</span></a>
+  <a class="next" href="simulations.html"><span class="dir">Next</span><span class="name">Simulations</span></a>
+</nav>
+</main>
+
+<footer class="doc-footer">
+  <img src="../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../index.html">Documentation home</a>
+</footer>
+
+<script src="../assets/js/search-index.js" defer></script>
+<script src="../assets/js/docs-search.js" defer></script>
+</body>
+</html>

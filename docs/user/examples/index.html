@@ -47,6 +47,7 @@
 <li><a href="#design-flow">Design Flow</a></li>
 <li><a href="#noise">Noise</a></li>
 <li><a href="#nonlinear">Nonlinear</a></li>
+<li><a href="#doherty">Doherty Designer</a></li>
 <li><a href="#models">Models</a></li>
 <li><a href="#layout">Layout and Interchange</a></li>
 <li><a href="#pdn">Power Distribution Networks</a></li>
@@ -118,6 +119,18 @@ examples</code> lists them and <code>circuitrf new example &lt;dir&gt; &lt;name&
 <h3 id="ex-loadpull"><a href="loadpull/index.html">Loadpull and Pursuit</a></h3>
 <p>Two ways to find a GaN device's optimum load. The Loadpull bench places the device between a SourceTuner and a LoadTuner, bias tees on, and sweeps the load over a polar grid read from a plain-text <code>.gam</code> file. At each grid point the engine walks a drive ladder up to 3 dB gain compression and reports the operating point there, which keeps the contours comparable point to point. Its README shows how the grid file's header tags decide whether its numbers are reflection coefficients or impedances, and why a variable's unit belongs in its unit column rather than in the expression. The LoadpullPursuit bench needs no grid: it starts from a guess, walks toward the optimum and draws two constant-VSWR rings around what it found, inside an outer sweep across 1.8–2.2 GHz, with a disabled supply sweep ready for a surface. Both benches carry measurement blocks reading the drain voltage by net name and harmonic index, because a loadpull result is a cube like any other.</p>
 <p><em>Folder:</em> <code>Loadpull</code> · <em>Topics:</em> loadpull, load-pull pursuit, optimum load, load tuner, source tuner, gamma grid, compression, contours, constant VSWR, GaN, harmonic balance</p>
+<h2 id="doherty">Doherty Designer</h2>
+<h3 id="ex-doherty-packaged"><a href="doherty-packaged/index.html">Doherty, a packaged device on a board</a></h3>
+<p>A two-way Doherty for bands 3 and 1 (1805 to 2170 MHz), 100 W average at 8 dB back-off on 48 V GaN, carried from the
+<a href="../reference/doherty-designer.html">Doherty Designer</a>'s specification to a placed circuit in a four-lead cutout package.
+Every cell was written by the Designer's Place button: two level-1 dies per device, the Cshunt and decoupling
+capacitors, the package, one wire design of 16 arrays seated on the dies' pads, and board lines to the product's pins, in
+schematic, layout and 3D; then the amplifier around it with its input matches, combiner and splitter, and a drive-up bench
+in harmonic balance over the band. The evaluator says the design reaches about 540 W; in the package it reaches about
+25 W at the band centre, because the series and peaking shunt wire inductances the network wants cannot be built there.
+The README lists what Make physical reports for each wire array, how many wires fit on a die's pad, the shunt wires'
+temperature, and where the Designer's own packaged run disagrees with the placed design.</p>
+<p><em>Folder:</em> <code>Doherty Packaged</code> · <em>Topics:</em> Doherty, power amplifier, package, bond wires, shunt wires, baseband network, plugin, Place, harmonic balance, LVS</p>
 <h2 id="models">Models</h2>
 <h3 id="ex-model-composer"><a href="model-composer/index.html">Model Composer</a></h3>
 <p>Three device models built from data with Tools ▸ Model Composer…, every data set synthetic so each model can be compared with the device it came from. A GaN FET is fitted from DC, pulsed and double-pulse I–V and two-temperature S-parameters: pads are removed with open and short dummies, network inductances fitted by the multi-bias method, self-heating typed, ANN drain and gate currents trained with junction temperature and drain lag as inputs, and ANN charges trained from both S sets. The exported model is placed as an 8-finger device in a class-AB power sweep at 2 GHz and a 49-load loadpull, and exported as Verilog-A for a side-by-side comparison bench. A spiral-inductor family is fitted to six turn counts with one law per element value, predicting a held-out spiral and placing a 3-turn coil in a low-pass filter. A third model imports a simulator's bias tables at the device plane. Every step also runs headless through <code>circuitrf model</code>.</p>

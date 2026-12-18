@@ -1,6 +1,6 @@
 # DOH-16 — user page and three examples
 
-**Status: written 2026-12-17, not started.** Series overview: `brief-doh-0-overview.md`. After the rest; each example can be written as
+**Status: part a done 2026-12-18 — R-doh16-1 (user page), R-doh16-3 (note), and the first example of R-doh16-2 (a packaged device on a board); the MMIC and module examples (part b) not started.** Series overview: `brief-doh-0-overview.md`. After the rest; each example can be written as
 soon as the briefs it shows are done.
 
 Read: `docs/design/doherty-designer.md` §1.1 (who it is for), §11.4, §13 step 10, §14 ("for the build"); the shipped examples and
@@ -23,3 +23,70 @@ the Explain button shows (§11.4), so a designer can reproduce any of them by ha
 
 - Each example opens, runs and matches its README, through the GUI and the CLI, with no solver beyond what it states. One test per example checks its headline number.
 - No example names a manufacturer, product or kit; the repository's vendor-name check passes on every file.
+
+## Findings (part a: the user page, the note, the packaged example)
+
+**R-doh16-1.** `docs/user/src/reference/doherty-designer.md` (in `_nav.txt` after the LC Filter Designer): opening it, the
+window and every plot tab, D-1 to D-13 as thirteen rules in plain words, each step with its pages and buttons, the four
+linearized levels, every Explain row's working (`src/Doherty/Working.cs`: steps 1, 2 and the driver), what is not built,
+and the command line. No figures (the owner regenerates figures at the end of the series). DocGen run for this page and
+`examples/index.md` only; it reports 13 other pages that would change (the neighbours' previous/next links and the
+example's own README page, `examples/doherty-packaged/index.html`), left for the full regeneration, so the abstract's link
+to the README page resolves only after it.
+
+**R-doh16-3.** The note's status line, §13 with a Built column, a new §13.1 with each brief's measured numbers, §11.4 and
+§14 marked. Nothing in the design was rewritten.
+
+**R-doh16-2, example 1: `examples/Doherty Packaged`** (index row, a new "Doherty Designer" group, the abstract on the
+examples page). Made only by the plugin, headless, through `circuitrf plugin run` with `--save-as`, `--action physical`,
+`--action designInput` and `--place` (the README gives the commands); the only hand edits are deleting the `.cnl` beside
+each drawn schematic and turning `ShowAirBox` on in the 3D view. 29 cells. Defaults except the package (CER-780S-4-2) and
+the wires, 24 / 2 / 36 / 2 (main series, main shunt, peaking series, peaking shunt).
+
+| Check | Result |
+|---|---|
+| `circuitrf check .` | 0 errors; 21 warnings, each a block's "no analysis" (as in the Hierarchy example) |
+| `circuitrf lvs Doherty_pkg` | 0 errors, 1 warning (the flange: copper with no pin) |
+| `circuitrf em Doherty_pkg.c3d --dry-run` | exit 0, nothing refused |
+| `circuitrf hb Doherty_pkg_driveup.csch` (50 points) | 18 s Debug, 155 MB; at full drive 9.1 / 6.8 / **24.9** / 43.4 / 40.2 W and 16 / 15 / **41** / 56 / 49 % at 1805 / 1896 / 1987.5 / 2079 / 2170 MHz |
+| README headline (test) | 24.9 W, 41 % at 1987.5 MHz: `DohertyPackagedExampleTests` runs that one HB point cold (1 s) and holds 22.5 to 27.5 W, 35 to 47 % |
+| Designer's own numbers | Make physical: main series 0.29 nH (wants 0.05), main shunt 0.88 (met), peaking series 0.22 (wants 0.05), peaking shunt 1.19 (wants 2.12); Design input: "peak 22 W, worst η 0 %"; evaluator with the network's own values 57.3 dBm, 62 % at 8 dB |
+
+**Traps found building it** (also in `examples/RESOLVED.md` and `src/Doherty/RESOLVED.md`):
+
+1. **The Designer's staged runs do not take the workspace's board.** Design input's path bench and Run (Packaged) simulate a
+   staged `.cnl` outside the workspace, and `--workspace` does not bind a technology to a netlist outside it, so the
+   product's 44 mil MLIN board lines take the default 1.6 mm, εr 4.4 substrate; the placed cells take the workspace's 20 mil
+   board. The same netlist read 28.5 / 29.4 / 25.8 / 24.0 / 23.0 W staged against 10.0 / 2.3 / 38.5 / 42.8 / 39.8 W in the
+   workspace (32/2/40/2 wires). So Design input matched the gates to the wrong board lines, and the Packaged Run's
+   "HB / ev" table is not the placed design's. Not fixed (a platform change: bind the session's workspace technology in
+   `simulate`, or have the plugin name the technology in its staged netlists). Stated in the README and the user page.
+2. **The drawn product does not simulate the plugin's wires.** `derive` re-seats the wires from the layout
+   (`SchematicFromLayout`), so the drawn `Doherty_pkg.csch` carries 7-point wire profiles with feet at the layout's die
+   top, not the plugin's 4-point wires 0.1 mm up; HB of the drawn bench (24.75 W at the centre) and of the kept `.cnl`
+   (38.5 W) differ. The example ships the drawing (examples carry no `.cnl`), so its numbers are the drawn design's.
+3. **Wire counts past the pad fail LVS with no warning from the Designer.** Wires are spread across the whole die width,
+   but the pad stops 50 µm short of the die's edge: 32 or 28 main series wires (16 or 14 per 12.6 mm die) put the
+   outermost feet off the pad (LVS: "lands where there is no copper"), as did 40 peaking. 24 and 36 pass. Make physical's
+   advice ("more or shorter wires") leads straight into it. DOH-13's packaged gate used 32/2/40/2 and never ran LVS.
+4. **Placement keeps a `.cnl` beside every drawn schematic**, which `ExampleWorkspacesTests` refuses in an example; deleting
+   them changed nothing `check`, `lvs` or `hb` reads.
+5. **The bare amplifier carries the packaged input match**, so `Doherty_driveup` reads about 3 W in this workspace; the
+   README says to read the packaged bench.
+6. **The two shunt wires overheat**: thermal runaway reported in the shunt arrays at full drive near the centre (the
+   scoreboard already showed the main shunt at 396 °C).
+
+**Tests run:** `DohertyPackagedExampleTests` 1/1 (1 s); `ExampleWorkspacesTests` with it 25/25; `ExampleReadmeToolPromisesTests`,
+`ExampleWorkspaceLoadsTests`, `ExampleWorkspacesOpenWhereTests` 11/11.
+
+## For part b (the MMIC two-way, and the module with its driver)
+
+- Make each with the plugin, headless, as part a did (`circuitrf plugin run … --save-as`, `--action …`, `--place .`),
+  with `CRF_PLUGIN_PATH` at `src/Doherty.Plugin` and the plugin allowed in a scratch `CRF_STATE_DIR` preferences file; then
+  delete the `.cnl` files and run `check`, `lvs` on each cell with a layout, and `hb` on the bench the README names.
+- Build: *MMIC* and *Module*. Place's die technology is `../../tech/mmic-gaas.ctech` relative to a cell's layout
+  (`PackagedSpec.DieTechRef`), so copy that technology into the workspace's `tech/`.
+- Trap 1 above applies to any design with microstrip lines in what the Designer stages; an MMIC whose lines are TLIN is
+  not affected, one with MLIN or a die-technology line is.
+- Run LVS after Make physical's advice: more wires per die than the pad holds fail with no warning.
+- Keep the headline test to one cold HB point (about 1 s here), and check that it lands where the swept run does.

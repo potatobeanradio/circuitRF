@@ -9,6 +9,17 @@ Two CLI defects found the same way are recorded where the code lives, not here:
 its own folder.
 
 
+
+## Doherty Packaged: made by the plugin, and where it disagrees with itself (2026-12-18)
+
+The example is the Doherty Designer's Place output, made headless (`plugin run … --place`). Three things had to be dealt
+with. Place keeps a `.cnl` beside every drawn schematic, which an example may not ship; they were deleted, and `check`,
+`lvs` and `hb` read the same. The Designer's advice for the series wires (more of them) puts the outermost feet off the
+die's pad past 24 main and 36 peaking wires, which only LVS shows. And the Designer's own packaged numbers (Design input,
+Run) come from staged netlists outside the workspace, whose board lines take a default substrate: the README's numbers are
+HB of the placed drawing on this workspace's board, and it says so. Detail in `src/Doherty/RESOLVED.md` and the DOH-16
+brief.
+
 ## Dividers and Couplers: layouts placed against generators that have since changed (2026-11-17)
 
 Eleven layouts placed generated cells (MBPD, MGPD, MTPD, MDLY, MWPD, MSPS, MCLC, MRRC) whose generators have changed

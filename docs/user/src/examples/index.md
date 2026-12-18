@@ -15,6 +15,7 @@ keywords: examples, example workspaces, sample designs, tutorials, walk-through,
 <li><a href="#design-flow">Design Flow</a></li>
 <li><a href="#noise">Noise</a></li>
 <li><a href="#nonlinear">Nonlinear</a></li>
+<li><a href="#doherty">Doherty Designer</a></li>
 <li><a href="#models">Models</a></li>
 <li><a href="#layout">Layout and Interchange</a></li>
 <li><a href="#pdn">Power Distribution Networks</a></li>
@@ -135,6 +136,22 @@ A 48 V S-band GaN stage at 3 GHz driven by 100 µs pulses at 10 % duty from a pu
 Two ways to find a GaN device's optimum load. The Loadpull bench places the device between a SourceTuner and a LoadTuner, bias tees on, and sweeps the load over a polar grid read from a plain-text `.gam` file. At each grid point the engine walks a drive ladder up to 3 dB gain compression and reports the operating point there, which keeps the contours comparable point to point. Its README shows how the grid file's header tags decide whether its numbers are reflection coefficients or impedances, and why a variable's unit belongs in its unit column rather than in the expression. The LoadpullPursuit bench needs no grid: it starts from a guess, walks toward the optimum and draws two constant-VSWR rings around what it found, inside an outer sweep across 1.8–2.2 GHz, with a disabled supply sweep ready for a surface. Both benches carry measurement blocks reading the drain voltage by net name and harmonic index, because a loadpull result is a cube like any other.
 
 *Folder:* `Loadpull` · *Topics:* loadpull, load-pull pursuit, optimum load, load tuner, source tuner, gamma grid, compression, contours, constant VSWR, GaN, harmonic balance
+
+## Doherty Designer {#doherty}
+
+### [Doherty, a packaged device on a board](doherty-packaged/index.html) {#ex-doherty-packaged}
+
+A two-way Doherty for bands 3 and 1 (1805 to 2170 MHz), 100 W average at 8 dB back-off on 48 V GaN, carried from the
+[Doherty Designer](../reference/doherty-designer.html)'s specification to a placed circuit in a four-lead cutout package.
+Every cell was written by the Designer's Place button: two level-1 dies per device, the Cshunt and decoupling
+capacitors, the package, one wire design of 16 arrays seated on the dies' pads, and board lines to the product's pins, in
+schematic, layout and 3D; then the amplifier around it with its input matches, combiner and splitter, and a drive-up bench
+in harmonic balance over the band. The evaluator says the design reaches about 540 W; in the package it reaches about
+25 W at the band centre, because the series and peaking shunt wire inductances the network wants cannot be built there.
+The README lists what Make physical reports for each wire array, how many wires fit on a die's pad, the shunt wires'
+temperature, and where the Designer's own packaged run disagrees with the placed design.
+
+*Folder:* `Doherty Packaged` · *Topics:* Doherty, power amplifier, package, bond wires, shunt wires, baseband network, plugin, Place, harmonic balance, LVS
 
 ## Models {#models}
 

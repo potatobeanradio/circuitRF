@@ -1,0 +1,207 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Mil",
+	"SnapDbu": 25400,
+	"TechRef": "../../tech/pcb-2layer_RO4350B_20mil_1oz.ctech",
+	"Objects": [],
+	"Instances": [
+		{
+			"Name": "U1",
+			"CellRef": "..",
+			"View": "Layout",
+			"PackageBodies": "InSolve"
+		}
+	],
+	"Variables": [
+		{
+			"Name": "F",
+			"Expression": "1979103332.3199675"
+		}
+	],
+	"Ports": [
+		{
+			"Number": 1,
+			"Name": "P1",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 0,
+			"Rect": {
+				"Min": [3886200, 35000],
+				"Size": [1117600, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 1,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": 0,
+					"Min": [3886200, 35000],
+					"Size": [1117600, 508000]
+				}
+			}
+		},
+		{
+			"Number": 2,
+			"Name": "P2",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 0,
+			"Rect": {
+				"Min": [-5003800, 35000],
+				"Size": [1117600, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 2,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": 0,
+					"Min": [-5003800, 35000],
+					"Size": [1117600, 508000]
+				}
+			}
+		},
+		{
+			"Number": 3,
+			"Name": "P3",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 25180000,
+			"Rect": {
+				"Min": [3886200, 35000],
+				"Size": [1117600, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 3,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": 25180000,
+					"Min": [3886200, 35000],
+					"Size": [1117600, 508000]
+				}
+			}
+		},
+		{
+			"Number": 4,
+			"Name": "P4",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 25180000,
+			"Rect": {
+				"Min": [-5003800, 35000],
+				"Size": [1117600, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 4,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": 25180000,
+					"Min": [-5003800, 35000],
+					"Size": [1117600, 508000]
+				}
+			}
+		},
+		{
+			"Number": 5,
+			"Name": "P5",
+			"Kind": "Lumped",
+			"Plane": "XZ",
+			"Offset": 17710000,
+			"Rect": {
+				"Min": [19986000, 35000],
+				"Size": [508000, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 5,
+				"Taken": {
+					"Plane": "XZ",
+					"Offset": 17710000,
+					"Min": [19986000, 35000],
+					"Size": [508000, 508000]
+				}
+			}
+		},
+		{
+			"Number": 6,
+			"Name": "P6",
+			"Kind": "Lumped",
+			"Plane": "XZ",
+			"Offset": -17710000,
+			"Rect": {
+				"Min": [19986000, 35000],
+				"Size": [508000, 508000]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 6,
+				"Taken": {
+					"Plane": "XZ",
+					"Offset": -17710000,
+					"Min": [19986000, 35000],
+					"Size": [508000, 508000]
+				}
+			}
+		}
+	],
+	"Look": {
+		"ShowEdges": true,
+		"ShowGrid": true,
+		"ShowOverlays": true,
+		"ShowAirBox": true,
+		"ShowPorts": true,
+		"ShowBoundaries": true,
+		"ShowImages": true,
+		"ShowProbes": true
+	},
+	"Setups": [
+		{
+			"FormatVersion": 1,
+			"Name": "Driven",
+			"Frequency": {
+				"StartExpr": "0.5",
+				"StopExpr": "8",
+				"StepExpr": "0.05",
+				"Mode": "StepSize",
+				"Kind": "Linear",
+				"StartUnit": "GHz",
+				"StopUnit": "GHz",
+				"StepUnit": "GHz"
+			},
+			"Port1Z0Real": 50,
+			"Port1Z0Imag": 0,
+			"Port2Z0Real": 50,
+			"Port2Z0Imag": 0,
+			"Mesh": {
+				"MinCellsAcrossWidth": 6,
+				"EdgeCells": 3,
+				"EdgeFractionOfWidth": 0.03,
+				"EdgeGrowthRatio": 1.7,
+				"TruncationHeights": 20,
+				"TruncationTailCells": 12
+			},
+			"DispersionCorrection": true,
+			"Solver3D": "Emerge",
+			"Palace": {
+				"Quality": "Draft",
+				"SaveFieldsGHz": []
+			},
+			"OpenEms": {
+				"SaveFieldsGHz": []
+			},
+			"EMerge": {
+				"Quality": "Draft",
+				"SaveFieldsGHz": []
+			}
+		}
+	]
+}

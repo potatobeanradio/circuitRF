@@ -1,0 +1,886 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Mil",
+	"SnapDbu": 25400,
+	"AngleMode": "AnyAngle",
+	"SchematicPCellSnapshots": {
+		"PKG1": {},
+		"TLGM": {
+			"W": 0.0011176,
+			"L": 0.00254
+		},
+		"TLDM": {
+			"W": 0.0011176,
+			"L": 0.00254
+		},
+		"TLVM": {
+			"W": 0.000508,
+			"L": 0.00508
+		},
+		"TLGP": {
+			"W": 0.0011176,
+			"L": 0.00254
+		},
+		"TLDP": {
+			"W": 0.0011176,
+			"L": 0.00254
+		},
+		"TLVP": {
+			"W": 0.000508,
+			"L": 0.00508
+		}
+	},
+	"GeneratedPlacements": {
+		"PIN1": {
+			"X": 0,
+			"Y": 4445000,
+			"RotationDeg": 0,
+			"Mirror": false,
+			"Text": "1"
+		},
+		"PIN2": {
+			"X": 0,
+			"Y": -4445000,
+			"RotationDeg": 0,
+			"Mirror": false,
+			"Text": "2"
+		},
+		"PIN3": {
+			"X": 25180000,
+			"Y": 4445000,
+			"RotationDeg": 180,
+			"Mirror": false,
+			"Text": "3"
+		},
+		"PIN4": {
+			"X": 25180000,
+			"Y": -4445000,
+			"RotationDeg": 180,
+			"Mirror": false,
+			"Text": "4"
+		},
+		"PIN5": {
+			"X": 20240000,
+			"Y": 17710000,
+			"RotationDeg": 270,
+			"Mirror": false,
+			"Text": "5"
+		},
+		"PIN6": {
+			"X": 20240000,
+			"Y": -17710000,
+			"RotationDeg": 90,
+			"Mirror": false,
+			"Text": "6"
+		},
+		"PKG1": {
+			"X": 12590000,
+			"Y": 0,
+			"RotationDeg": 270,
+			"Mirror": false,
+			"ChainAnchor": true
+		},
+		"TLDM": {
+			"X": 22640000,
+			"Y": 4445000,
+			"RotationDeg": 0,
+			"Mirror": false
+		},
+		"TLDP": {
+			"X": 22640000,
+			"Y": -4445000,
+			"RotationDeg": 0,
+			"Mirror": false
+		},
+		"TLGM": {
+			"X": 2540000,
+			"Y": 4445000,
+			"RotationDeg": 180,
+			"Mirror": false
+		},
+		"TLGP": {
+			"X": 2540000,
+			"Y": -4445000,
+			"RotationDeg": 180,
+			"Mirror": false
+		},
+		"TLVM": {
+			"X": 20240000,
+			"Y": 12630000,
+			"RotationDeg": 90,
+			"Mirror": false
+		},
+		"TLVP": {
+			"X": 20240000,
+			"Y": -12630000,
+			"RotationDeg": 270,
+			"Mirror": false
+		}
+	},
+	"PCellSnapshots": {
+		"smt-CER-780S-4-2@N_b21111b9aa31": {
+			"GeneratorId": "smt:CER-780S-4-2@N",
+			"Parameters": {},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_24745db4b480": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.0011176,
+				"L": 0.00254
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		},
+		"MLIN_88cbd877f386": {
+			"GeneratorId": "MLIN",
+			"Parameters": {
+				"W": 0.000508,
+				"L": 0.00508
+			},
+			"TechIdentity": "tech/pcb-2layer_RO4350B_20mil_1oz.ctech"
+		}
+	},
+	"Pins": [
+		{
+			"Name": "IN_M",
+			"X": 0,
+			"Y": 4445000,
+			"WidthDbu": 1117600,
+			"OutwardDeg": 180,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "IN_P",
+			"X": 0,
+			"Y": -4445000,
+			"WidthDbu": 1117600,
+			"OutwardDeg": 180,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "OUT_M",
+			"X": 25180000,
+			"Y": 4445000,
+			"WidthDbu": 1117600,
+			"OutwardDeg": 0,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "OUT_P",
+			"X": 25180000,
+			"Y": -4445000,
+			"WidthDbu": 1117600,
+			"OutwardDeg": 0,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "VID_M",
+			"X": 20240000,
+			"Y": 17710000,
+			"WidthDbu": 508000,
+			"OutwardDeg": 90,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"Name": "VID_P",
+			"X": 20240000,
+			"Y": -17710000,
+			"WidthDbu": 508000,
+			"OutwardDeg": 270,
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		}
+	],
+	"Shapes": [
+		{
+			"$type": "Label",
+			"X": 0,
+			"Y": 4445000,
+			"Text": "1",
+			"Height": 558800,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN1",
+			"PortDirection": "R0",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 0,
+			"Y": -4445000,
+			"Text": "2",
+			"Height": 558800,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN2",
+			"PortDirection": "R0",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 25180000,
+			"Y": 4445000,
+			"Text": "3",
+			"Height": 558800,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN3",
+			"PortDirection": "R180",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 25180000,
+			"Y": -4445000,
+			"Text": "4",
+			"Height": 558800,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN4",
+			"PortDirection": "R180",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 20240000,
+			"Y": 17710000,
+			"Text": "5",
+			"Height": 254000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN5",
+			"PortDirection": "R270",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Label",
+			"X": 20240000,
+			"Y": -17710000,
+			"Text": "6",
+			"Height": 254000,
+			"Rotation": "R0",
+			"IsPort": true,
+			"SchematicId": "PIN6",
+			"PortDirection": "R90",
+			"PortLayer": {
+				"Layer": 1,
+				"Datatype": 0
+			},
+			"Style": "Regular",
+			"Layer": {
+				"Layer": 1,
+				"Datatype": 0
+			}
+		},
+		{
+			"$type": "Poly",
+			"Xy": [
+				27720000, 20250000,
+				-2540000, 20250000,
+				-2540000, -20250000,
+				27720000, -20250000
+			],
+			"Holes": [[
+					17265668, -10845582,
+					17251615, -10844009,
+					17237674, -10841643,
+					17046332, -10803582,
+					17033345, -10800637,
+					17019747, -10796758,
+					17006390, -10792116,
+					16993317, -10786726,
+					16980569, -10780606,
+					16968188, -10773774,
+					16956213, -10766254,
+					16857056, -10700000,
+					8322944, -10700000,
+					8223787, -10766254,
+					8212522, -10773354,
+					8200164, -10780226,
+					8187436, -10786389,
+					8174381, -10791822,
+					8161039, -10796508,
+					8147454, -10800432,
+					8133668, -10803582,
+					7942326, -10841643,
+					7929198, -10843893,
+					7915151, -10845512,
+					7901034, -10846335,
+					7886893, -10846358,
+					7872774, -10845582,
+					7858721, -10844009,
+					7844779, -10841643,
+					7653438, -10803582,
+					7640452, -10800637,
+					7626854, -10796758,
+					7613497, -10792116,
+					7600424, -10786726,
+					7587676, -10780606,
+					7575295, -10773774,
+					7563320, -10766254,
+					7401108, -10657868,
+					7390235, -10650176,
+					7379156, -10641388,
+					7368593, -10631988,
+					7358577, -10622005,
+					7349142, -10611472,
+					7340318, -10600423,
+					7332132, -10588892,
+					7223746, -10426680,
+					7216646, -10415415,
+					7209774, -10403057,
+					7203611, -10390329,
+					7198178, -10377274,
+					7193492, -10363932,
+					7189568, -10350347,
+					7186418, -10336562,
+					7148357, -10145221,
+					7146107, -10132092,
+					7144488, -10118045,
+					7143665, -10103928,
+					7143642, -10089787,
+					7144418, -10075668,
+					7145991, -10061615,
+					7148357, -10047674,
+					7186418, -9856332,
+					7189363, -9843345,
+					7193242, -9829747,
+					7197884, -9816390,
+					7203274, -9803317,
+					7209394, -9790569,
+					7216226, -9778188,
+					7223746, -9766213,
+					7290000, -9667056,
+					7290000, 9667056,
+					7223746, 9766213,
+					7216646, 9777478,
+					7209774, 9789836,
+					7203611, 9802564,
+					7198178, 9815619,
+					7193492, 9828961,
+					7189568, 9842546,
+					7186418, 9856332,
+					7148357, 10047674,
+					7146107, 10060802,
+					7144488, 10074849,
+					7143665, 10088966,
+					7143642, 10103107,
+					7144418, 10117226,
+					7145991, 10131279,
+					7148357, 10145221,
+					7186418, 10336562,
+					7189363, 10349548,
+					7193242, 10363146,
+					7197884, 10376503,
+					7203274, 10389576,
+					7209394, 10402324,
+					7216226, 10414705,
+					7223746, 10426680,
+					7332132, 10588892,
+					7339824, 10599765,
+					7348612, 10610844,
+					7358012, 10621407,
+					7367995, 10631423,
+					7378528, 10640858,
+					7389577, 10649682,
+					7401108, 10657868,
+					7563320, 10766254,
+					7574585, 10773354,
+					7586943, 10780226,
+					7599671, 10786389,
+					7612726, 10791822,
+					7626068, 10796508,
+					7639653, 10800432,
+					7653438, 10803582,
+					7844779, 10841643,
+					7857908, 10843893,
+					7871955, 10845512,
+					7886072, 10846335,
+					7900213, 10846358,
+					7914332, 10845582,
+					7928385, 10844009,
+					7942326, 10841643,
+					8133668, 10803582,
+					8146655, 10800637,
+					8160253, 10796758,
+					8173610, 10792116,
+					8186683, 10786726,
+					8199431, 10780606,
+					8211812, 10773774,
+					8223787, 10766254,
+					8322944, 10700000,
+					16857056, 10700000,
+					16956213, 10766254,
+					16967478, 10773354,
+					16979836, 10780226,
+					16992564, 10786389,
+					17005619, 10791822,
+					17018961, 10796508,
+					17032546, 10800432,
+					17046332, 10803582,
+					17237674, 10841643,
+					17250802, 10843893,
+					17264849, 10845512,
+					17278966, 10846335,
+					17293107, 10846358,
+					17307226, 10845582,
+					17321279, 10844009,
+					17335221, 10841643,
+					17526562, 10803582,
+					17539548, 10800637,
+					17553146, 10796758,
+					17566503, 10792116,
+					17579576, 10786726,
+					17592324, 10780606,
+					17604705, 10773774,
+					17616680, 10766254,
+					17778892, 10657868,
+					17789765, 10650176,
+					17800844, 10641388,
+					17811407, 10631988,
+					17821423, 10622005,
+					17830858, 10611472,
+					17839682, 10600423,
+					17847868, 10588892,
+					17956254, 10426680,
+					17963354, 10415415,
+					17970226, 10403057,
+					17976389, 10390329,
+					17981822, 10377274,
+					17986508, 10363932,
+					17990432, 10350347,
+					17993582, 10336562,
+					18031643, 10145221,
+					18033893, 10132092,
+					18035512, 10118045,
+					18036335, 10103928,
+					18036358, 10089787,
+					18035582, 10075668,
+					18034009, 10061615,
+					18031643, 10047674,
+					17993582, 9856332,
+					17990637, 9843345,
+					17986758, 9829747,
+					17982116, 9816390,
+					17976726, 9803317,
+					17970606, 9790569,
+					17963774, 9778188,
+					17956254, 9766213,
+					17890000, 9667056,
+					17890000, -9667056,
+					17956254, -9766213,
+					17963354, -9777478,
+					17970226, -9789836,
+					17976389, -9802564,
+					17981822, -9815619,
+					17986508, -9828961,
+					17990432, -9842546,
+					17993582, -9856332,
+					18031643, -10047674,
+					18033893, -10060802,
+					18035512, -10074849,
+					18036335, -10088966,
+					18036358, -10103107,
+					18035582, -10117226,
+					18034009, -10131279,
+					18031643, -10145221,
+					17993582, -10336562,
+					17990637, -10349548,
+					17986758, -10363146,
+					17982116, -10376503,
+					17976726, -10389576,
+					17970606, -10402324,
+					17963774, -10414705,
+					17956254, -10426680,
+					17847868, -10588892,
+					17840176, -10599765,
+					17831388, -10610844,
+					17821988, -10621407,
+					17812005, -10631423,
+					17801472, -10640858,
+					17790423, -10649682,
+					17778892, -10657868,
+					17616680, -10766254,
+					17605415, -10773354,
+					17593057, -10780226,
+					17580329, -10786389,
+					17567274, -10791822,
+					17553932, -10796508,
+					17540347, -10800432,
+					17526562, -10803582,
+					17335221, -10841643,
+					17322092, -10843893,
+					17308045, -10845512,
+					17293928, -10846335,
+					17279787, -10846358
+				]
+			],
+			"Layer": {
+				"Layer": 2,
+				"Datatype": 0
+			},
+			"Generated": "ground-pour"
+		}
+	],
+	"Instances": [
+		{
+			"CellRef": "../../.generated-cells/smt-CER-780S-4-2@N_b21111b9aa31",
+			"X": 12590000,
+			"Y": 0,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "PKG1",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../.generated-cells/MLIN_24745db4b480",
+			"X": 2540000,
+			"Y": 4445000,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLGM",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../.generated-cells/MLIN_24745db4b480",
+			"X": 22640000,
+			"Y": 4445000,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLDM",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../.generated-cells/MLIN_88cbd877f386",
+			"X": 20240000,
+			"Y": 12630000,
+			"Rot": "R90",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLVM",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 90,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../.generated-cells/MLIN_24745db4b480",
+			"X": 2540000,
+			"Y": -4445000,
+			"Rot": "R180",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLGP",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 180,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../.generated-cells/MLIN_24745db4b480",
+			"X": 22640000,
+			"Y": -4445000,
+			"Rot": "R0",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLDP",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 0,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../.generated-cells/MLIN_88cbd877f386",
+			"X": 20240000,
+			"Y": -12630000,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "TLVP",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../Doherty_die_main",
+			"X": 13340000,
+			"Y": 5173000,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "XM1",
+			"CellInterfaceHash": "25756f145fb7",
+			"RefDes": "XM1",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../Doherty_die_main",
+			"X": 13340000,
+			"Y": 3717000,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "XM2",
+			"CellInterfaceHash": "25756f145fb7",
+			"RefDes": "XM2",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../Doherty_csh_main",
+			"X": 14240000,
+			"Y": 4445000,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "CSM",
+			"CellInterfaceHash": "c97d074dd96c",
+			"RefDes": "CSM",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../Doherty_dec_main",
+			"X": 14240000,
+			"Y": 6500900,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "DCM",
+			"CellInterfaceHash": "a6467816e5a4",
+			"RefDes": "DCM",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../Doherty_die_peak",
+			"X": 13340000,
+			"Y": -3395600,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "XP1",
+			"CellInterfaceHash": "25756f145fb7",
+			"RefDes": "XP1",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../Doherty_die_peak",
+			"X": 13340000,
+			"Y": -5494400,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "XP2",
+			"CellInterfaceHash": "25756f145fb7",
+			"RefDes": "XP2",
+			"OrientationLink": {
+				"SchematicDeg": 90,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../Doherty_csh_peak",
+			"X": 14240000,
+			"Y": -4445000,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "CSP",
+			"CellInterfaceHash": "c97d074dd96c",
+			"RefDes": "CSP",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		},
+		{
+			"CellRef": "../../Doherty_dec_peak",
+			"X": 14240000,
+			"Y": -7143800,
+			"Rot": "R270",
+			"MirrorX": false,
+			"Mag": 1,
+			"Rows": 1,
+			"Cols": 1,
+			"PitchX": 0,
+			"PitchY": 0,
+			"SchematicId": "DCP",
+			"CellInterfaceHash": "a6467816e5a4",
+			"RefDes": "DCP",
+			"OrientationLink": {
+				"SchematicDeg": 0,
+				"SchematicMirror": false,
+				"LayoutDeg": 270,
+				"LayoutMirror": false
+			}
+		}
+	]
+}

@@ -72,6 +72,12 @@
       "Summary": "The same device swept over a polar load grid (LP), and again with the pursuit search walking to the optimum (LPP)."
     },
     {
+      "Folder": "Doherty Packaged",
+      "Title": "Doherty, a packaged device on a board",
+      "MenuTitle": "A Packaged Device on a Board",
+      "Summary": "A two-way Doherty for bands 3 and 1, placed by the Doherty Designer in a four-lead cutout package with shunt wires and a baseband network: dies, capacitors, wires, package and board lines in schematic, layout and 3D, and a drive-up bench in harmonic balance. It reaches about 25 W where the design asked for 540 W, and the README says why."
+    },
+    {
       "Folder": "Model Composer",
       "Title": "Model Composer",
       "Summary": "Device models built from data: a GaN FET from synthetic DC, pulsed and two-temperature S data, with a fitted network, ANN currents and charges, self-heating and drain lag, placed as an 8-finger device in a power sweep and a loadpull; a spiral-inductor family placed between two measured turn counts; and a model from a simulator's tables."
@@ -292,6 +298,7 @@
     { "Title": "Design Flow", "Examples": ["Hierarchy", "Optimization", "Yield"] },
     { "Title": "Noise", "Examples": ["S-Parameter Noise", "Receiver Noise"] },
     { "Title": "Nonlinear", "Examples": ["Harmonic Balance", "Envelope", "DPD", "DPD Two Carriers", "Pulsed Radar", "Loadpull"] },
+    { "Title": "Doherty Designer", "Examples": ["Doherty Packaged"] },
     { "Title": "Models", "Examples": ["Model Composer", "Process Kit", "Symbolically Defined Device (SDD)"] },
     { "Title": "Layout and Interchange", "Examples": ["PDK PCells", "PCell Designer", "LVS", "Artwork to Schematic"] },
     { "Title": "Power Distribution Networks", "Examples": ["Power Rail"] },
