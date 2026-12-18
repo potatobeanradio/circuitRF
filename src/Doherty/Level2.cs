@@ -334,7 +334,7 @@ internal static class Level2Evaluator
                 double x = grid.Drives[xi];
                 for (int k = 0; k < n; k++)
                 {
-                    e[k] = x * dev[k].Input.Emf * eth[k] * Complex.FromPolarCoordinates(1, -p.Drives[k].Lag(fn, x));
+                    e[k] = x * dev[k].Input.EmfAt(f) * eth[k] * Complex.FromPolarCoordinates(1, -p.Drives[k].Lag(fn, x));
                     // Each drive starts from the one below it: the joint state is continuous in drive, and a cold start
                     // at full drive can settle on the wrong branch of the knee.
                     double up = xi > 0 && grid.Drives[xi - 1] > 0 ? x / grid.Drives[xi - 1] : 0;

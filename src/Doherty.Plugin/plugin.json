@@ -219,6 +219,19 @@
       "default": [["main series", 12, 2, 2], ["main shunt", 6, 2, 2.5], ["peaking series", 16, 2, 2], ["peaking shunt", 8, 2, 2.5]] },
     { "name": "starts",   "label": "Starts",     "kind": "int", "default": 6, "min": 1, "max": 16, "chars": 3 },
     { "name": "limGain",  "label": "AM-AM max dB (0: none)", "kind": "real", "default": 3, "min": 0, "max": 20, "chars": 5 },
+    { "name": "jMatch",   "label": "Match at", "kind": "choice", "options": ["Cgs only", "at break point", "between", "at peak"], "default": "at break point" },
+    { "name": "jBetween", "label": "Between, drive", "kind": "real", "default": 0.7, "min": 0.05, "max": 1, "chars": 5 },
+    { "name": "jHold",    "label": "Hold AM-PM to ° (0: no)", "kind": "real", "default": 0, "min": 0, "max": 90, "chars": 4 },
+    { "name": "jMaxDrive","label": "Extra drive max dB", "kind": "real", "default": 10, "min": 0, "max": 30, "chars": 4 },
+    { "name": "splitter", "label": "Splitter", "kind": "choice", "options": ["Wilkinson + line", "coupler + line"], "default": "Wilkinson + line" },
+    { "name": "twoDrives","label": "Two drives (research)", "kind": "bool", "default": false },
+    { "name": "biasScale","label": "Peaking turn-on ×", "kind": "real", "control": "slider", "min": 0.5, "max": 1.5, "step": 0.01, "default": 1 },
+    { "name": "vtSigma",  "label": "Threshold σ V", "kind": "real", "default": 0.1, "min": 0, "max": 2, "chars": 5 },
+    { "name": "inInfo",   "label": "Input",      "kind": "readout" },
+    { "name": "theory",   "label": "Split, theory", "kind": "readout" },
+    { "name": "biasTable","label": "Gate bias",  "kind": "readout" },
+    { "name": "inTable",  "label": "Input designs", "kind": "readout" },
+    { "name": "splitTable","label": "Splitter",  "kind": "readout" },
     { "name": "limPm",    "label": "AM-PM max ° (0: none)", "kind": "real", "default": 0, "min": 0, "max": 180, "chars": 5 },
     { "name": "spreadCds","label": "σ Cds % in score", "kind": "real", "default": 0, "min": 0, "max": 30, "chars": 5 },
     { "name": "netInfo",  "label": "Network",    "kind": "readout" },
@@ -343,6 +356,19 @@
             { "readout": "physTable", "as": "table" },
             { "messages": true }
           ]},
+          { "id": "input", "title": "Input", "column": [
+            { "group": "Match", "children": [ { "param": "jMatch" }, { "param": "jBetween" } ] },
+            { "group": "Search", "children": [ { "param": "jHold" }, { "param": "jMaxDrive" } ] },
+            { "row": [ { "button": "Design input", "action": "designInput" }, { "param": "splitter" } ] },
+            { "readout": "inInfo", "as": "text" },
+            { "readout": "inTable", "as": "table" },
+            { "readout": "splitTable", "as": "table" },
+            { "group": "Bias", "children": [ { "param": "biasScale" }, { "param": "vtSigma" } ] },
+            { "readout": "biasTable", "as": "table" },
+            { "readout": "theory", "as": "table" },
+            { "param": "twoDrives" },
+            { "messages": true }
+          ]},
           { "id": "circuit", "title": "5 Circuit", "note": "Not yet in this version." },
           { "id": "linearized", "title": "6 Linearized", "note": "Not yet in this version." }
         ]},
@@ -362,6 +388,8 @@
             { "title": "Level 2", "split": "horizontal", "sizes": [1, 1], "children": [
               { "view": "level2", "kind": "plot" }, { "view": "level2ph", "kind": "plot" } ] },
             { "title": "Baseband", "view": "baseband", "kind": "plot" },
+            { "title": "Input Γ", "view": "inSmith", "kind": "smith" },
+            { "title": "Gate bias", "view": "inBias", "kind": "plot" },
             { "title": "Trade-offs", "view": "trade", "kind": "plot" },
             { "title": "Explain", "view": "explain", "kind": "table" }
           ]},

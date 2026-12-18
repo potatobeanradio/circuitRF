@@ -66,6 +66,7 @@ internal static class Designer
             "readlp"  => ModelStep.ReadLoadPull(inp, msg["id"], messages),
             "optimize" or "compareArr" => Networks.Act(action, inp, h, messages),
             "physical" => Networks.Physical(inp, h, msg["id"], state, messages),
+            "designInput" => InputStep.Act(action, inp, Networks.Compute(inp, h, state), messages),
             _ => null,
         };
         if (kept is not null)
@@ -103,8 +104,12 @@ internal static class Designer
         if (ModelStep.LawsViews(h, laws, state, payload) is { } lv) { views["level2"] = lv.Magnitude; views["level2ph"] = lv.Phase; }
         ModelStep.Overlay(inp, h, views, payload);
         Networks.Views(inp, h, p4, views, payload);
+        var p11 = InputStep.Compute(inp, p4, state);
+        InputStep.Readouts(inp, p4, p11, ro);
+        InputStep.Views(inp, p4, p11, views, payload);
         reply["views"] = views;
         reply["steps"] = Steps(inp, h, p4);
+        ((JsonObject)reply["steps"]!)["input"] = p11.Designed is null ? "notStarted" : "done";
         reply["messages"] = messages;
         if (set.Count > 0) reply["set"] = set;
         reply["enabled"] = enabled;

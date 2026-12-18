@@ -29,6 +29,11 @@ public sealed record InputPath
     /// <summary>Open-circuit source voltage at full drive, V peak.</summary>
     public required double Emf { get; init; }
     public IReadOnlyList<Element> Elements { get; init; } = [];
+    /// <summary>The EMF's change with frequency relative to the centre (the splitter's transfer, §8.1); none is flat.</summary>
+    public Func<double, Complex>? Feed { get; init; }
+
+    /// <summary>The EMF at frequency <paramref name="f"/> as a phasor, before the drive law's lag.</summary>
+    public Complex EmfAt(double f) => Feed is null ? Emf : Emf * Feed(f);
 
     /// <summary>Available power at full drive, W.</summary>
     public double AvailablePower => Emf * Emf / (8 * SourceR);
@@ -48,6 +53,9 @@ public sealed record Level1Device : IDevice
     /// −<see cref="GateBias"/>; positive is class AB.</summary>
     public double GateBias { get; init; }
     public required InputPath Input { get; init; }
+    /// <summary>Envelope-tracking gate bias (§8.1): the gate bias rises by this at full drive, linearly with drive, V.
+    /// Zero is a fixed bias. Its bandwidth is the signal's.</summary>
+    public double EnvelopeBias { get; init; }
     /// <summary>The fundamental current the design asks of it at full drive, A. Only ratios are read from it.</summary>
     public double PeakCurrent { get; init; }
 
@@ -135,8 +143,9 @@ public static class Level1
 }
 
 /// <summary>Where the input match is made (§8.8 item 3): the gate matched as if Cgd were absent, or conjugately at the
-/// break point or at peak with Cgd in. The load moves between them, and with it the input.</summary>
-public enum InputMatch { CgsOnly, BreakPoint, Peak }
+/// break point, at peak, or at a drive between them (<see cref="InputMatch.AtDrive"/>, the drive passed as the break
+/// drive) with Cgd in. The load moves between them, and with it the input.</summary>
+public enum InputMatch { CgsOnly, BreakPoint, Peak, AtDrive }
 
 public static class InputMatching
 {
@@ -216,6 +225,7 @@ internal static class JointEvaluator
         var pvg = new Complex[n];
         var pvd = new Complex[n];
         bool knee = dev.All(d => d.Knee > 0);
+        var fixedDev = (Level1Device[])dev.Clone();
         for (int fi = 0; fi < grid.Nf; fi++)
         {
             double f = grid.Frequencies[fi], fn = f / p.Centre, w = 2 * Math.PI * f;
@@ -230,11 +240,14 @@ internal static class JointEvaluator
                 h[k] = dev[k].Describing(0);
             }
             bool prevKneed = false;
+            for (int k = 0; k < n; k++) dev[k] = fixedDev[k];
             for (int xi = 0; xi < grid.Nx; xi++)
             {
                 double x = grid.Drives[xi];
                 for (int k = 0; k < n; k++)
-                    e[k] = x * dev[k].Input.Emf * eth[k] * Complex.FromPolarCoordinates(1, -p.Drives[k].Lag(fn, x));
+                    if (fixedDev[k].EnvelopeBias != 0) dev[k] = fixedDev[k] with { GateBias = fixedDev[k].GateBias + fixedDev[k].EnvelopeBias * x };
+                for (int k = 0; k < n; k++)
+                    e[k] = x * dev[k].Input.EmfAt(f) * eth[k] * Complex.FromPolarCoordinates(1, -p.Drives[k].Lag(fn, x));
 
                 Iterate(dev, net, w, yin, e, h, vg, vd, limit: false, o);
                 double unclipped = Output(dev, net, w, h, vg, vd).P;
