@@ -35143,3 +35143,16 @@ the drawing got wrong on the way, all silent until `check`/`lvs`:
   generated symbol (a payload with no pins of its own resolves none locally, so the symbol is the source).
 - A drawn block's `Pin` with no instance name gives Update Layout nothing to make a layout pin from; they are `PIN1…`.
 - The drawn box symbol's pins were numbered, so `check` compared symbol pins 1..n with layout pins named by port.
+
+## A plugin's staged netlist is simulated on the session workspace's technology (DOH-16, 2026-12-18)
+
+A plugin stages its benches in a folder under the scratch root, which lies in no workspace, so a staged MLIN resolved no
+technology and ran on the standalone default (1.6 mm, εr 4.4) even though `simulate` passed `--workspace`: that flag
+names the workspace a loose schematic's cell references resolve in, and binds no technology (a loose schematic in a
+window takes none either). The Doherty Designer's input match was designed against the wrong board lines because of it.
+`PluginHostServices.Simulate` now writes `technology "<workspace default>"` at the top of a staged netlist that names
+none and lies in no workspace of its own, before the verb runs. Written INTO the file rather than passed as a flag, so
+`circuitRF sparam staged.cnl --workspace ws` on the same file still reads the same bytes as the host's run (Gate 1), and
+a staged netlist opened afterwards resolves the board it was simulated on. A netlist that names its own technology is
+left alone. `--workspace`'s meaning for the run verbs was deliberately not changed.
+

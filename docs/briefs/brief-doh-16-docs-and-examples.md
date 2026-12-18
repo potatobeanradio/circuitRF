@@ -1,6 +1,6 @@
 # DOH-16 — user page and three examples
 
-**Status: part a done 2026-12-18 — R-doh16-1 (user page), R-doh16-3 (note), and the first example of R-doh16-2 (a packaged device on a board); the MMIC and module examples (part b) not started.** Series overview: `brief-doh-0-overview.md`. After the rest; each example can be written as
+**Status: part a done 2026-12-18 — R-doh16-1 (user page), R-doh16-3 (note), and the first example of R-doh16-2 (a packaged device on a board). Part b 2026-12-18: staged runs bound to the workspace's technology, example 1 re-made; the MMIC and module examples follow below.** Series overview: `brief-doh-0-overview.md`. After the rest; each example can be written as
 soon as the briefs it shows are done.
 
 Read: `docs/design/doherty-designer.md` §1.1 (who it is for), §11.4, §13 step 10, §14 ("for the build"); the shipped examples and
@@ -54,7 +54,7 @@ the wires, 24 / 2 / 36 / 2 (main series, main shunt, peaking series, peaking shu
 
 **Traps found building it** (also in `examples/RESOLVED.md` and `src/Doherty/RESOLVED.md`):
 
-1. **The Designer's staged runs do not take the workspace's board.** Design input's path bench and Run (Packaged) simulate a
+1. **The Designer's staged runs do not take the workspace's board** (fixed in part b, below). Design input's path bench and Run (Packaged) simulate a
    staged `.cnl` outside the workspace, and `--workspace` does not bind a technology to a netlist outside it, so the
    product's 44 mil MLIN board lines take the default 1.6 mm, εr 4.4 substrate; the placed cells take the workspace's 20 mil
    board. The same netlist read 28.5 / 29.4 / 25.8 / 24.0 / 23.0 W staged against 10.0 / 2.3 / 38.5 / 42.8 / 39.8 W in the
@@ -90,3 +90,23 @@ the wires, 24 / 2 / 36 / 2 (main series, main shunt, peaking series, peaking shu
   not affected, one with MLIN or a die-technology line is.
 - Run LVS after Make physical's advice: more wires per die than the pad holds fail with no warning.
 - Keep the headline test to one cold HB point (about 1 s here), and check that it lands where the swept run does.
+
+## Findings (part b)
+
+**Staged runs on the workspace's technology (part a's trap 1).** `PluginHostServices.Simulate`, which every staged
+`simulate` passes through (Design input, Run, Make physical, Extract), now writes `technology "<the session workspace's
+default>"` at the top of a staged netlist that names no technology and lies in no workspace of its own. Written into
+the file, so the CLI on the same file with `--workspace` still reads what the host ran (PLG-4 Gate 1), and an opened
+staged netlist resolves the same board. `--workspace`'s meaning for the run verbs is unchanged. Test:
+`PluginHostServicesTests.AStagedLine_IsSimulatedOnTheWorkspacesTechnology` (an MLIN staged outside a GaAs workspace
+reads the same Touchstone data as inside it; fails without the fix, 0.2 s).
+
+**Example 1 re-made** with the same commands (24/2/36/2): Make physical unchanged; Design input now "peak 30 W, worst η
+0 %, AM-PM 93°" (was peak 22 W). 13 schematics and the `.cdoherty` changed. HB of `Doherty_pkg_driveup`, highest over
+the drive sweep (full drive): 136 W 41 % (same) / 90.6 W 36 % (same) / **27.3 W 29 % at 0.8 drive** (5.9 W, 5 %) /
+44.7 W 48 % (same) / 37.6 W 57 % (same), 1805 to 2170 MHz; before: 9.1 / 6.8 / 24.9 / 43.4 / 40.2 W at full drive. The
+Designer's own Packaged Run, HB / ev peak: 176/195, 91/89, 12/10, 44/44, 37/36 W, now close to the placed drawing (the
+rest is trap 2). The centre's output falls past 0.8 of full drive (27 W to 6 W), stated in the README. `check` 0 errors,
+21 warnings; `lvs Doherty_pkg` 0 errors, 1 warning (as before). The headline test now runs drive 0.8 at 1987.5 MHz cold
+(27.32 W, 29.1 %, as the sweep) and holds 24.5 to 30 W, 25 to 33 %. `Doherty_driveup` (bare) reads about 9 W, not 3.
+

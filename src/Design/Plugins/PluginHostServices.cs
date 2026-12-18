@@ -119,6 +119,15 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         try { (_, tb) = CnlTechnologyBinding.ReadFile(path!, out _); }
         catch (Exception e) when (e is not OutOfMemoryException) { return Error($"{Path.GetFileName(path)} could not be read: {e.Message}"); }
 
+        // DOH-16: the staging folder lies in no workspace, so a staged line resolved no technology and took the
+        // standalone default substrate, not the board the same netlist takes in the session's workspace. A staged
+        // netlist naming no technology of its own is given the workspace's default, written into the file, so the run
+        // and anyone who opens the file read the board the workspace resolves.
+        if (tb.Technology is not { Length: > 0 }
+            && CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(path!)) is null
+            && DefaultTechnologyPath() is { } techPath)
+            File.WriteAllText(path!, $"technology \"{techPath.Replace('\\', '/')}\"\n\n" + File.ReadAllText(path!));
+
         // The analysis: the one named, else the file's only chain. A named inner analysis runs its sweep, as every
         // run verb runs it.
         var tops = AnalysisChain.RunnableTops(tb);

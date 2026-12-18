@@ -5,8 +5,8 @@ four-lead cutout package with shunt wires and a baseband network on the video le
 Doherty Designer's own **Place** button, from `Doherty.cdoherty`; nothing was drawn by hand.
 
 **What it shows:** what the package does to a Doherty the evaluator says reaches about 540 W. Placed in the package, the
-same design reaches **about 25 W at the band centre** (24.9 W, 41 % drain efficiency, at 1987.5 MHz), because the wire
-inductances the network wants cannot be built in this package.
+same design reaches **at most about 27 W at the band centre** (27.3 W, 29 % drain efficiency, at 0.8 of full drive at
+1987.5 MHz), because the wire inductances the network wants cannot be built in this package.
 
 ## How it was made
 
@@ -43,15 +43,15 @@ needed for any number below.
 
 ## Results
 
-Simulate `Doherty_pkg_driveup` (about 20 s). At full drive:
+Simulate `Doherty_pkg_driveup` (about 20 s). The highest output over the drive sweep, and what full drive gives:
 
-| Frequency | Output | Drain efficiency |
-|---|---|---|
-| 1805 MHz | 9.1 W | 16 % |
-| 1896 MHz | 6.8 W | 15 % |
-| 1987.5 MHz | **24.9 W** | **41 %** |
-| 2079 MHz | 43.4 W | 56 % |
-| 2170 MHz | 40.2 W | 49 % |
+| Frequency | Highest output | Drain efficiency there | At full drive |
+|---|---|---|---|
+| 1805 MHz | 136 W | 41 % | 136 W, 41 % |
+| 1896 MHz | 90.6 W | 36 % | 90.6 W, 36 % |
+| 1987.5 MHz | **27.3 W** (0.8 of full drive) | **29 %** | 5.9 W, 5 % |
+| 2079 MHz | 44.7 W | 48 % | 44.7 W, 48 % |
+| 2170 MHz | 37.6 W | 57 % | 37.6 W, 57 % |
 
 The design asked for 57.3 dBm (540 W) peak and 62 % at 8 dB back-off, which the evaluator reaches with the network's
 own values.
@@ -63,13 +63,14 @@ own values.
   (0.88 nH) is met.
 - **More series wires do not fit.** 28 or 32 main series wires put the outermost feet off the die's pad, and LVS reports
   them as touching no copper. 24 and 36 are the most that pass.
-- **The two shunt wires overheat.** The run reports thermal runaway in the shunt arrays at full drive near the centre.
-- **The input.** With the package, the evaluator and HB do not agree at small signal (19 to 53 % apart in output power):
-  the coupling between each die's gate and drain inside the package is not in the evaluator.
-- **The tool's own Packaged run reads other numbers.** The Designer's Run (bench *Packaged*) and Design input simulate a
-  copy of the circuit outside the workspace, where the 44 mil board lines take a default substrate instead of this
-  workspace's 20 mil board. The table above is the placed design, on this workspace's board.
-- **`Doherty_driveup` gives about 3 W.** The bare amplifier carries the input match designed through the package, without
+- **The wires overheat.** The run reports thermal runaway in four wire arrays at 1805 MHz, from half drive.
+- **The input.** With the package, the evaluator and HB agree on peak power to within 10 % at four of the five
+  frequencies, but by up to twice apart at some drives: the coupling between each die's gate and drain inside the
+  package is not in the evaluator.
+- **At the band centre the output falls past 0.8 of full drive**, from 27 W to 6 W at full drive.
+- **The tool's own Packaged run reads close to, not exactly, these numbers** (176 / 91 / 12 / 44 / 37 W at full drive):
+  the Designer simulates its own wires, and the drawn cell carries the wires as the layout seats them.
+- **`Doherty_driveup` gives about 9 W.** The bare amplifier carries the input match designed through the package, without
   the package. Read the packaged bench.
 
 `circuitrf check .` reports no errors; each block warns that it has no analysis, as a block does. `circuitrf lvs Doherty_pkg`

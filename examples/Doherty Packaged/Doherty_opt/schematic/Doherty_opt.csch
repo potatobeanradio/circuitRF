@@ -47,7 +47,7 @@
         },
         {
           "Name": "V",
-          "Expression": "7.994001013272541*vn",
+          "Expression": "7.106679963673228*vn",
           "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "Voltage"
@@ -85,7 +85,7 @@
       "Parameters": [
         {
           "Name": "R",
-          "Expression": "1.4292438147809352",
+          "Expression": "2.012081832767943",
           "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "Resistance"
@@ -134,14 +134,14 @@
         },
         {
           "Name": "V",
-          "Expression": "4.180701876930543*vn*split",
+          "Expression": "10.410903818273566*vn*split",
           "Unit": "",
           "ShowOnSchematic": false,
           "Dimension": "Voltage"
         },
         {
           "Name": "Phase",
-          "Expression": "-(294.5806485733287\u002B-213.7692521075966*(RFfreq/f0-1)\u002Bdph)",
+          "Expression": "-(245.60918400382604\u002B-213.7692521075966*(RFfreq/f0-1)\u002Bdph)",
           "Unit": "deg",
           "ShowOnSchematic": false,
           "Dimension": "Angle"
@@ -172,7 +172,7 @@
       "Parameters": [
         {
           "Name": "R",
-          "Expression": "0.667581653055328",
+          "Expression": "0.8891771189068602",
           "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "Resistance"
@@ -384,7 +384,7 @@
         },
         {
           "Name": "Vg_peak",
-          "Expression": "-4.548510527654432",
+          "Expression": "-5.844690394714661",
           "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "None"
@@ -768,9 +768,9 @@
       "PsaVarName": "vn",
       "PsaInnerName": "HB1",
       "PsaMode": "StepSize",
-      "PsaStart": 0.805,
+      "PsaStart": 0.661,
       "PsaStop": 1,
-      "PsaStepOrCount": 0.19499999999999995,
+      "PsaStepOrCount": 0.33899999999999997,
       "PsaKind": "Linear"
     },
     {
@@ -792,8 +792,8 @@
         "Key": "Vg_peak",
         "Tune": true,
         "Opt": true,
-        "Min": "-5.048510527654432",
-        "Max": "-4.048510527654432"
+        "Min": "-6.344690394714661",
+        "Max": "-5.344690394714661"
       },
       {
         "Key": "split",
@@ -1023,8 +1023,8 @@
         "Analysis": "SWF",
         "Range": {
           "Axis": "vn",
-          "Lo": "0.805",
-          "Hi": "0.805"
+          "Lo": "0.661",
+          "Hi": "0.661"
         },
         "Type": "Ge",
         "Limit": "0.6",

@@ -429,13 +429,13 @@ Pavg / (Pavg/η_final + P_driver/η_driver).</p>
 <li><strong>Linearized efficiency is not swept in power</strong>: L2 to L4 are at the specified average (and L2 at the highest average
 meeting the limits), so the curve of linearized ACLR against efficiency is not drawn. Two-input DPD is not built.</li>
 <li><strong>A packaged design is limited by the wires the package can hold.</strong> Make physical says what each array reaches; the
-<a href="../examples/index.html#ex-doherty-packaged">example</a> reaches about 25 W where the evaluator, with the network's own
+<a href="../examples/index.html#ex-doherty-packaged">example</a> reaches at most about 27 W at the band centre where the evaluator, with the network's own
 values, says 540 W.</li>
-<li><strong>Packaged, the evaluator and HB disagree at small signal</strong> (19 to 53 % in output power): the coupling between each
-die's gate and drain inside the package is not in the evaluator.</li>
-<li><strong>The Designer's own runs (Design input, Run) simulate a copy outside the workspace</strong>, so a microstrip line in it takes a
-default substrate, not the workspace's board. A packaged design's board lines then differ between the Designer and the
-placed cells.</li>
+<li><strong>Packaged, the evaluator and HB disagree at some drives</strong> (up to twice apart in output power): the coupling between
+each die's gate and drain inside the package is not in the evaluator.</li>
+<li><strong>The Designer's own runs (Design input, Run) simulate a copy of the circuit</strong>, on the workspace's default technology.
+Run simulates the Designer's own wires; the placed cells carry the wires as the layout seats them, so the two read
+close to, not exactly, the same power.</li>
 <li><strong>EM is not run from a button.</strong> Place writes the packaged product's 3D view with a driven setup; run it yourself.</li>
 <li>A value kept from the schematic is pinned, not taken back into the design's inputs.</li>
 </ul>

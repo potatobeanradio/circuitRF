@@ -23,7 +23,7 @@
         },
         {
           "Name": "V",
-          "Expression": "59.53707280755454*vn",
+          "Expression": "85.73114237073086*vn",
           "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "Voltage"
@@ -321,7 +321,7 @@
         },
         {
           "Name": "Vg_peak",
-          "Expression": "-4.548510527654432",
+          "Expression": "-5.844690394714661",
           "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "None"

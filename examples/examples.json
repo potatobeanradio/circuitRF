@@ -75,7 +75,7 @@
       "Folder": "Doherty Packaged",
       "Title": "Doherty, a packaged device on a board",
       "MenuTitle": "A Packaged Device on a Board",
-      "Summary": "A two-way Doherty for bands 3 and 1, placed by the Doherty Designer in a four-lead cutout package with shunt wires and a baseband network: dies, capacitors, wires, package and board lines in schematic, layout and 3D, and a drive-up bench in harmonic balance. It reaches about 25 W where the design asked for 540 W, and the README says why."
+      "Summary": "A two-way Doherty for bands 3 and 1, placed by the Doherty Designer in a four-lead cutout package with shunt wires and a baseband network: dies, capacitors, wires, package and board lines in schematic, layout and 3D, and a drive-up bench in harmonic balance. It reaches at most about 27 W at the band centre where the design asked for 540 W, and the README says why."
     },
     {
       "Folder": "Model Composer",

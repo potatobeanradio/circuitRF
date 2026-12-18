@@ -290,7 +290,7 @@
         },
         {
           "Name": "Vg_peak",
-          "Expression": "-4.548510527654432",
+          "Expression": "-5.844690394714661",
           "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "None"

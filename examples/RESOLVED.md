@@ -16,8 +16,9 @@ The example is the Doherty Designer's Place output, made headless (`plugin run â
 with. Place keeps a `.cnl` beside every drawn schematic, which an example may not ship; they were deleted, and `check`,
 `lvs` and `hb` read the same. The Designer's advice for the series wires (more of them) puts the outermost feet off the
 die's pad past 24 main and 36 peaking wires, which only LVS shows. And the Designer's own packaged numbers (Design input,
-Run) come from staged netlists outside the workspace, whose board lines take a default substrate: the README's numbers are
-HB of the placed drawing on this workspace's board, and it says so. Detail in `src/Doherty/RESOLVED.md` and the DOH-16
+Run) came from staged netlists outside the workspace, whose board lines took a default substrate; once the host bound the
+workspace's technology to them (DOH-16 part b) the example was re-made through the plugin, its input match designed on
+the right board lines, and every README number moved (centre 24.9 W at full drive before, 27.3 W at most after). Detail in `src/Doherty/RESOLVED.md` and the DOH-16
 brief.
 
 ## Dividers and Couplers: layouts placed against generators that have since changed (2026-11-17)

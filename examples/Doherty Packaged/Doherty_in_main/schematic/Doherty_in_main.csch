@@ -34,7 +34,7 @@
       "Parameters": [
         {
           "Name": "C1",
-          "Expression": "2.1257140286875665E-12",
+          "Expression": "4.2854231832830804E-12",
           "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "None"

@@ -282,14 +282,17 @@ friendly report says so rather than giving 0 %.
   ACLR from the PSD is. The step reads ACLR, EVM and DE only.
 
 
-## DOH-16 — what building the packaged example found (not fixed)
+## DOH-16 — what building the packaged example found
 
-- **Staged runs take no board.** Design input's path bench and Run's Packaged bench are `.cnl` files in the plugin's
-  staging folder, outside the workspace; `simulate` passes `--workspace`, but a netlist outside a workspace binds no
-  technology, so the product's MLIN board lines take the 1.6 mm, εr 4.4 default. The placed cells take the workspace's
-  board. On B3 + B1 in CER-780S-4-2 (wires 32/2/40/2) the same netlist read 28.5 / 29.4 / 25.8 / 24.0 / 23.0 W staged and
-  10.0 / 2.3 / 38.5 / 42.8 / 39.8 W in the workspace, 1805 to 2170 MHz. Fix: bind the session workspace's technology in
-  `simulate`, or name the technology in the staged netlist.
+- **Staged runs took no board (fixed in part b).** Design input's path bench and Run's Packaged bench are `.cnl` files in
+  the plugin's staging folder, outside the workspace; `simulate` passed `--workspace`, but a netlist outside a workspace
+  binds no technology, so the product's MLIN board lines took the 1.6 mm, εr 4.4 default while the placed cells took the
+  workspace's board. On B3 + B1 in CER-780S-4-2 (wires 32/2/40/2) the same netlist read 28.5 / 29.4 / 25.8 / 24.0 / 23.0 W
+  staged and 10.0 / 2.3 / 38.5 / 42.8 / 39.8 W in the workspace, 1805 to 2170 MHz. Now `PluginHostServices.Simulate`
+  writes the session workspace's default technology into a staged netlist that names none (see `src/Design/RESOLVED.md`).
+  Re-made, the packaged example's Design input reads peak 30 W (22 W before), and the Packaged Run's HB at full drive,
+  176 / 91 / 12 / 44 / 37 W, is close to the placed drawing's 136 / 91 / 5.9 / 45 / 38 W; what is left is the drawn wires
+  against the plugin's own (the drawn product's wires, below).
 - **Wires spread to the die's edge.** `PlacePackaged.PerDie` spreads a die's wires over the whole die width; the pad stops
   50 µm short (`DieClay`), so past about 12 wires per 12.6 mm main die the outermost feet land off the pad and LVS reports
   them. Make physical spreads them the same way and does not warn. Spreading over the pad (die width less twice the pad's

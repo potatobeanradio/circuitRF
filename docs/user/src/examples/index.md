@@ -146,10 +146,10 @@ A two-way Doherty for bands 3 and 1 (1805 to 2170 MHz), 100 W average at 8 dB ba
 Every cell was written by the Designer's Place button: two level-1 dies per device, the Cshunt and decoupling
 capacitors, the package, one wire design of 16 arrays seated on the dies' pads, and board lines to the product's pins, in
 schematic, layout and 3D; then the amplifier around it with its input matches, combiner and splitter, and a drive-up bench
-in harmonic balance over the band. The evaluator says the design reaches about 540 W; in the package it reaches about
-25 W at the band centre, because the series and peaking shunt wire inductances the network wants cannot be built there.
+in harmonic balance over the band. The evaluator says the design reaches about 540 W; in the package it reaches at most
+about 27 W at the band centre, because the series and peaking shunt wire inductances the network wants cannot be built there.
 The README lists what Make physical reports for each wire array, how many wires fit on a die's pad, the shunt wires'
-temperature, and where the Designer's own packaged run disagrees with the placed design.
+temperature, and how the Designer's own packaged run compares with the placed design.
 
 *Folder:* `Doherty Packaged` · *Topics:* Doherty, power amplifier, package, bond wires, shunt wires, baseband network, plugin, Place, harmonic balance, LVS
 

@@ -59,7 +59,7 @@
         },
         {
           "Name": "Cblk",
-          "Expression": "1.2046122325377933E-06",
+          "Expression": "9.044058921319199E-07",
           "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "None"
