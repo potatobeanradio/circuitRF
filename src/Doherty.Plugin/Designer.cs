@@ -55,6 +55,8 @@ internal static class Designer
         if (_key != key || _heavy is null) { _heavy = Compute(inp, laws); _key = key; }
         var h = _heavy;
 
+        Networks.Package(inp, h, msg["id"]);
+
         // ── buttons ──
         string action = msg["type"]?.GetValue<string>() == "action" ? msg["name"]?.GetValue<string>() ?? "" : "";
         Actions(action, inp, h, set, messages);
@@ -63,6 +65,7 @@ internal static class Designer
             "extract" => ModelStep.Extract(inp, h, msg["id"], messages),
             "readlp"  => ModelStep.ReadLoadPull(inp, msg["id"], messages),
             "optimize" or "compareArr" => Networks.Act(action, inp, h, messages),
+            "physical" => Networks.Physical(inp, h, msg["id"], state, messages),
             _ => null,
         };
         if (kept is not null)
@@ -85,6 +88,7 @@ internal static class Designer
         if (!h.Dies.Feasible) messages.Add(Msg("warning", $"No plan within {F(inp.Oversize, "0")} % oversize and {inp.MaxPar} in parallel."));
 
         var p4 = Networks.Compute(inp, h, state);
+        enabled["optimize"] = p4.RoomProblem is null;
         var worstHeat = new List<string>();
         reply["readouts"] = Readouts(inp, h, p4);
         var ro = (JsonObject)reply["readouts"]!;
@@ -92,6 +96,7 @@ internal static class Designer
         Networks.Readouts(inp, p4, state, ro);
         ro["heatTable"] = Networks.Heat(inp, p4, msg["id"], worstHeat);
         ro["harmTable"] = Networks.Harmonics(p4);
+        ro["physTable"] = Networks.PhysTable(state, p4);
         ro["score"] = Score(inp, h, p4, worstHeat);
         ro["notes"] = Notes(inp, h) + (p4.Notes.Count > 0 ? "\n" + string.Join("\n", p4.Notes) : "");
         var views = Plots.Views(inp, h, payload);
@@ -433,6 +438,8 @@ internal static class Designer
         double before = double.IsFinite(h.Dev.OffStateEfficiency) ? h.Dev.OffStateEfficiency : h.Ledger.Rows.Count > 0 ? h.Ledger.Final : double.NaN;
         rows.Add(new JsonArray("output network, wires, leads, loss", Round(100 * p4.WorstAvg, 1), double.IsFinite(before) ? Round(100 * (p4.WorstAvg - before), 1) : null,
             p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "phase 4" : "phase 4, not optimized"));
+        if (p4.PhysicalAvg is { } phys)
+            rows.Add(new JsonArray("wires made physical (wBond)", Round(100 * phys, 1), Round(100 * (phys - p4.WorstAvg), 1), "phase 4, Make physical"));
         foreach (var later in new[] { ("harmonics", "phase 5"), ("nonlinear models", "phase 5"), ("back-off for ACLR after DPD", "phase 6") })
             rows.Add(new JsonArray(later.Item1, null, null, later.Item2));
         if (h.Driver is { } d)

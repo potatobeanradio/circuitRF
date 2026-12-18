@@ -36,6 +36,19 @@ public static class PluginValueFormat
         static string Join(string n, string u) => u.Length == 0 ? n : $"{n} {u}";
     }
 
+    /// <summary>
+    /// A JSON number of any kind as a double. A parsed reply holds a <c>JsonElement</c>, which reads as a double; a
+    /// <c>JsonObject</c> built in process holds the CLR value it was given, and an <c>int</c> there fails
+    /// <c>TryGetValue&lt;double&gt;</c> — read as absent, a wire count of 12 was solved as one wire.
+    /// </summary>
+    public static bool TryNumber(JsonNode? node, out double value)
+    {
+        value = double.NaN;
+        if (node is not JsonValue v || v.GetValueKind() != System.Text.Json.JsonValueKind.Number) return false;
+        return v.TryGetValue(out value)
+            || double.TryParse(v.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
     /// <summary>A unit as the editors show it.</summary>
     public static string Glyph(string unit) => unit switch { "Ohm" => "Ω", "metre" => "m", "deg" => "°", _ => unit };
 

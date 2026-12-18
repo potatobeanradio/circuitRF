@@ -1118,7 +1118,9 @@ gate, the phase alone decides if a harmonic helps or hurts.
 | 5 | The **active** harmonic loads from HB, including the other device's current, against drive and frequency, for drain and gate; drain voltage and current waveforms; peak drain voltage against breakdown; harmonic power at the output |
 | 5 | **The harmonic row of the efficiency ledger** (§3.1): how many points harmonics cost, at each frequency and for each device |
 
-- **How the cost is found.** Phase 4 compares the network with the same network and its harmonics shorted at the current generators.
+- **How the cost is found.** Phase 4 reads the second harmonic at each current generator against the drain table above, taken in HB
+  over |X₂|/Ropt (DOH-10b; the table is in brief DOH-10's findings), and speaks up only for what the network adds to Cds alone: Cds by
+  itself is about 1.4 Ropt at 2f₀, which the table prices at about 9 points on every design, and a trap is a phase-5 variable.
   With full models in phase 5, the tool turns the phase of the harmonic load at each device's access plane through a full
   circle in HB and reports the gap between the present point and the best. A small gap means harmonics are finished.
 - **A warning names the device, the frequency and the cure**, for example: "Peaking gate, second harmonic, costs 2.1 points at 2170 MHz. A
@@ -1506,8 +1508,10 @@ Between neighbours the coupling is small on both solved types: k of 0.3 to 0.4 %
 - **Phase 1** takes a Package type, or the designer's own cell. Its lead table decides **which lead is which device**: on a 4-lead type, main on one pair and peaking on the other. A type
   with bias or video leads gives the baseband network of §8.7 its connection to the board, so the baseband switch starts on. A type without them starts with it off, unless there is room inside for it.
 - **The leads become locked segments** of the chain (§7.1), with the component's L and C. They replace the 0.05 nH assumed in §8.7.
-- **Wire lengths** come from the type's dimensions: lead height over the flange, and the distance from the die's edge to the inside of the lead. Until the inside layout exists, the space
-  for Cshunt, Cmatch and decoupling capacitors is typed, and an arrangement that does not fit is greyed with the reason, for example "no room for Cshunt between die and lead".
+- **Wire lengths** come from the type's dimensions: lead height over the flange, and the distance from the die's edge to the inside of the lead. The room for Cshunt
+  and Cmatch is read from the package's inside (the `package` host call, DOH-10b): each device's dies as one bar along its drain lead, then Cshunt and Cmatch bars between
+  die and lead, with the die length per mm of gate, the die's depth and a capacitor's depth typed. An arrangement that does not fit is greyed with the reason, for example
+  "no room: main Cshunt, on lead D1's inner end". The room can still be typed instead.
 - **Place** writes the product as ordinary cells: the Package component, the dies on its flange, the wBond arrays between the dies, capacitors and bond spots, and the capacitors themselves, in
   schematic, layout and 3D. LVS and the EM run then check it.
 - **A manufacturer's STEP file stays in the user's own workspace.** circuitRF imports it as a 3D view, to compare with the type's body or to solve. Such files often show only the outside,

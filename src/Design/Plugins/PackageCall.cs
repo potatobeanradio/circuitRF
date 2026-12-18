@@ -1,0 +1,100 @@
+using System.Text.Json.Nodes;
+using CircuitRF.Core.Packages;
+using CircuitRF.Diagnostics;
+
+namespace CircuitRF.Design.Plugins;
+
+/// <summary>
+/// brief DOH-10b — the <c>package</c> host call: a package type's leads as the Package component models them
+/// (<see cref="PackageTypes"/>, with the 3D factors of <see cref="PackageCorrections"/> where a solve exists, and saying where
+/// a lead is the estimate alone), its neighbours' coupling, and its inside (<see cref="PackageInside"/>). Given parts as
+/// rectangles it answers whether they fit and the room left (<see cref="PackageInside.Room"/>). Base SI throughout: metres,
+/// square metres, henries, farads; the package frame has its origin at the body's centre.
+/// </summary>
+public static class PackageCall
+{
+    /// <summary>Answers <paramref name="call"/>: <c>name</c>, the package type (not <c>type</c>: every message's <c>type</c>
+    /// is its envelope's), and optional <c>parts</c> and <c>clearance</c>. Throws
+    /// <see cref="ArgumentException"/> with a sentence for anything it cannot read.</summary>
+    public static JsonObject Answer(JsonObject call)
+    {
+        string name = call["name"] is JsonValue tv && tv.TryGetValue<string>(out var s) && s.Trim().Length > 0 ? s.Trim()
+            : throw Refuse("plugin.package.name", "package names the package type, as name.");
+        var type = PackageTypes.Find(name)
+            ?? throw Refuse("plugin.package.unknown", "'{name}' is no package type; 'circuitrf reference packages' lists them.", ("name", name));
+        var fix = PackageCorrections.Find(type.Name);
+        var solved = fix is null ? [] : PackageBodies.Find(fix.Type)?.Leads.Select(l => l.Name).ToHashSet() ?? [];
+
+        var reply = new JsonObject
+        {
+            ["name"] = type.Name,
+            ["leads"] = new JsonArray([.. type.Leads.Select(l => (JsonNode)new JsonObject
+            {
+                ["name"] = l.Name, ["side"] = l.Side.ToString().ToLowerInvariant(), ["inductance"] = l.Inductance,
+                ["capacitance"] = l.Capacitance, ["solved"] = solved.Contains(l.Name),
+            })]),
+            ["couplings"] = new JsonArray([.. type.Couplings.Select(c => (JsonNode)new JsonObject
+            {
+                ["a"] = type.Leads[c.A].Name, ["b"] = type.Leads[c.B].Name, ["mutual"] = c.Mutual, ["capacitance"] = c.Capacitance,
+                ["solved"] = solved.Contains(type.Leads[c.A].Name) && solved.Contains(type.Leads[c.B].Name),
+            })]),
+            ["pad"] = type.PadName,
+            ["basis"] = PackageCorrections.Describe(type.Name),
+        };
+        if (fix is not null) reply["maxFreq"] = fix.MaxGHz * 1e9;
+
+        if (PackageInside.Of(type.Name) is not { } inside)
+        {
+            if (call["parts"] is JsonArray) throw Refuse("plugin.package.no-inside", "{type} has no inside to place parts in.", ("type", type.Name));
+            return reply;
+        }
+        reply["inside"] = new JsonObject
+        {
+            ["outline"] = Pair(inside.Outline), ["attach"] = Pair(inside.Attach), ["attachArea"] = inside.AttachMm2 * 1e-6,
+            ["innerEnds"] = new JsonArray([.. inside.InnerEnds.Select(r => (JsonNode)Rect(r))]),
+            ["leadTop"] = LeadTopMm(inside.Body) * 1e-3,
+        };
+        if (call["parts"] is JsonArray parts)
+        {
+            var rects = parts.Select((p, i) => Part(p, i)).ToList();
+            double clearance = Num(call, "clearance") is { } c ? c * 1e3 : PackageInside.DefaultClearanceMm;
+            var room = inside.Room(rects, clearance);
+            reply["room"] = new JsonObject
+            {
+                ["fits"] = room.Fits, ["attachArea"] = room.AttachMm2 * 1e-6, ["used"] = room.UsedMm2 * 1e-6, ["free"] = room.FreeMm2 * 1e-6,
+                ["misfits"] = new JsonArray([.. room.Misfits.Select(m => (JsonNode)new JsonObject { ["part"] = m.Part, ["why"] = m.Why })]),
+            };
+        }
+        else if (call["parts"] is not null) throw Refuse("plugin.package.parts", "package's parts is a list of objects with name, x, y, width and height in metres.");
+        return reply;
+    }
+
+    /// <summary>The top of a lead's inner end above the surface a die stands on: a ceramic lead on its frame; a molded
+    /// lead at its height over the flange's underside, less the flange.</summary>
+    private static double LeadTopMm(PackageBody b) => (double)(b.Family == PackageFamily.Ceramic
+        ? PackageBody.FrameHeightMm + b.LeadTMm
+        : b.LeadZMm + b.LeadTMm / 2 - b.SlugTMm);
+
+    private static JsonArray Pair((double X, double Y) mm) => new(mm.X * 1e-3, mm.Y * 1e-3);
+
+    private static JsonObject Rect(InsideRect r) => new()
+    {
+        ["name"] = r.Name, ["x"] = r.XMm * 1e-3, ["y"] = r.YMm * 1e-3, ["width"] = r.WidthMm * 1e-3, ["height"] = r.HeightMm * 1e-3,
+    };
+
+    private static InsideRect Part(JsonNode? n, int i)
+    {
+        if (n is not JsonObject o) throw Refuse("plugin.package.not-object", "parts[{i}] is not an object.", ("i", i));
+        string name = o["name"] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : $"part {i + 1}";
+        double Req(string key) => Num(o, key) ?? throw Refuse("plugin.package.key", "{name}: {key} is required, in metres.", ("name", name), ("key", key));
+        double w = Req("width"), h = Req("height");
+        if (!(w > 0 && h > 0)) throw Refuse("plugin.package.size", "{name}: width and height are positive.", ("name", name));
+        return new InsideRect(name, Req("x") * 1e3, Req("y") * 1e3, w * 1e3, h * 1e3);
+    }
+
+    private static ArgumentException Refuse(string id, string template, params (string Name, object? Value)[] args)
+        => new(Diagnostic.Create(id, DiagnosticSeverity.Error, template, args).Render());
+
+    private static double? Num(JsonObject o, string key)
+        => PluginValueFormat.TryNumber(o[key], out double d) && double.IsFinite(d) ? d : null;
+}

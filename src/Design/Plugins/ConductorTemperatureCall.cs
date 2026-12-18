@@ -118,7 +118,7 @@ public static class ConductorTemperatureCall
             "{name}: {key} is required, as a number in base SI.", ("name", name), ("key", key)));
 
     private static double? Num(JsonObject o, string key)
-        => o[key] is JsonValue v && v.TryGetValue<double>(out double d) && double.IsFinite(d) ? d : null;
+        => PluginValueFormat.TryNumber(o[key], out double d) && double.IsFinite(d) ? d : null;
 
     private static string? Str(JsonObject o, string key)
         => o[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Trim().Length > 0 ? s.Trim() : null;

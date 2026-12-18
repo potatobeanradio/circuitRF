@@ -51,7 +51,10 @@ internal sealed class Inputs
     public int FingerStep = 2, ExLoads = 4, ExPoints = 14;
     public double MainVgs = -2.6, PeakVgs = -7, MainSwing = 6.5, PeakSwing = 12;
     // Phase 4 (DOH-10): the arrangement, Cshunt and the baseband network, bias lines, wires and the search.
-    public string Arrangement = "series and shunt wires", Room = "Cshunt and Cmatch";
+    public string Arrangement = "series and shunt wires", Room = "from package", BbMainMode = "by package", BbPeakMode = "by package";
+    /// <summary>The parts inside the package, for the room check: die length along the lead per mm of gate, the die's and a
+    /// capacitor bar's depth (m).</summary>
+    public double DieMmPerMm = 0.1, DieDepth = 0.9e-3, CapDepth = 0.5e-3;
     public double Cshunt = 100e-12, DecC = 10e-9, DecSelf, DecOwnR, DecR = 0.5, DecL = 0.3e-9, RfLimit = 30;
     public bool CshuntFree, BbMain = true, BbPeak = true, BiasFree;
     public int BiasLines = 2, Starts = 6;
@@ -59,7 +62,7 @@ internal sealed class Inputs
     public List<BasebandCap> BbCaps = [];
     public List<(string Array, int Count, double Mil, double Mm)> Wires = [];
     /// <summary>The phase-4 parameters: they change nothing in phases 1 to 3, so they stay out of <see cref="HeavyKey"/>.</summary>
-    public static readonly string[] Phase4Keys = ["arrangement", "room", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
+    public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds"];
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
@@ -185,7 +188,9 @@ internal sealed class Inputs
                     R(r, "value", 0), R(r, "deg", 0), S(r, "extra", ""), B(r, "access", false)));
         o.Arrangement = S(p, "arrangement", o.Arrangement); o.Room = S(p, "room", o.Room);
         o.Cshunt = Q(p, "cshunt", 100e-12); o.CshuntFree = B(p, "cshuntFree", false);
-        o.BbMain = B(p, "bbMain", true); o.BbPeak = B(p, "bbPeak", true);
+        o.BbMainMode = S(p, "bbMain", "by package"); o.BbPeakMode = S(p, "bbPeak", "by package");
+        o.BbMain = o.BbMainMode != "off"; o.BbPeak = o.BbPeakMode != "off";   // "by package" is settled by Networks.Package
+        o.DieMmPerMm = R(p, "dieLen", 0.1); o.DieDepth = Q(p, "dieDepth", 0.9e-3); o.CapDepth = Q(p, "capDepth", 0.5e-3);
         o.DecC = Q(p, "decC", 10e-9); o.DecSelf = Q(p, "decSelf", 0); o.DecOwnR = Q(p, "decOwnR", 0); o.DecR = Q(p, "decR", 0.5); o.DecL = Q(p, "decL", 0.3e-9);
         o.RfLimit = R(p, "rfLimit", 30);
         o.BiasLines = (int)R(p, "biasLines", 2); o.BiasZ = Q(p, "biasZ", 30); o.BiasMain = R(p, "biasMain", 90); o.BiasPeak = R(p, "biasPeak", 90);

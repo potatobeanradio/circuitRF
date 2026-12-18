@@ -180,11 +180,14 @@
     { "name": "levels",   "label": "Lay over",   "kind": "choice", "options": ["phase 2 only", "level 1", "level 1 and 2"], "default": "phase 2 only" },
 
     { "name": "arrangement", "label": "Arrangement", "kind": "choice", "options": ["series wires only", "series and shunt wires", "shunt wires and Cmatch"], "default": "series and shunt wires" },
-    { "name": "room",     "label": "Room inside", "kind": "choice", "options": ["Cshunt and Cmatch", "Cshunt only", "none"], "default": "Cshunt and Cmatch" },
+    { "name": "room",     "label": "Room inside", "kind": "choice", "options": ["from package", "Cshunt and Cmatch", "Cshunt only", "none"], "default": "from package" },
+    { "name": "dieLen",   "label": "Die mm per gate mm", "kind": "real", "default": 0.1, "min": 0.01, "max": 1, "chars": 5 },
+    { "name": "dieDepth", "label": "Die depth",  "kind": "quantity", "unit": "metre", "default": "0.9 mm", "min": "0.1 mm", "max": "5 mm", "chars": 6 },
+    { "name": "capDepth", "label": "Cap depth",  "kind": "quantity", "unit": "metre", "default": "0.5 mm", "min": "0.1 mm", "max": "5 mm", "chars": 6 },
     { "name": "cshunt",   "label": "Cshunt",     "kind": "quantity", "unit": "F", "control": "slider", "min": "50 pF", "max": "200 pF", "step": 1e-12, "default": "100 pF" },
     { "name": "cshuntFree","label": "Cshunt free", "kind": "bool", "default": false },
-    { "name": "bbMain",   "label": "Baseband net, main", "kind": "bool", "default": true },
-    { "name": "bbPeak",   "label": "Baseband net, peaking", "kind": "bool", "default": true },
+    { "name": "bbMain",   "label": "Baseband net, main", "kind": "choice", "options": ["by package", "on", "off"], "default": "by package" },
+    { "name": "bbPeak",   "label": "Baseband net, peaking", "kind": "choice", "options": ["by package", "on", "off"], "default": "by package" },
     { "name": "decC",     "label": "Decoupling C", "kind": "quantity", "unit": "F", "default": "10 nF", "min": "100 pF", "max": "10 uF", "chars": 7 },
     { "name": "decSelf",  "label": "Its L",      "kind": "quantity", "unit": "H", "default": "0 nH", "min": "0 nH", "max": "10 nH", "chars": 7 },
     { "name": "decOwnR",  "label": "Its R",      "kind": "quantity", "unit": "Ohm", "default": "0 Ohm", "min": "0 Ohm", "max": "2 Ohm", "chars": 6 },
@@ -223,6 +226,7 @@
     { "name": "bbTable",  "label": "Baseband",   "kind": "readout" },
     { "name": "heatTable","label": "Wires and feed", "kind": "readout" },
     { "name": "harmTable","label": "Harmonics",  "kind": "readout" },
+    { "name": "physTable","label": "Wires, physical", "kind": "readout" },
 
     { "name": "drive",    "label": "Drive",      "kind": "real", "control": "slider", "min": 0.02, "max": 1, "step": 0.01, "default": 1 },
     { "name": "f",        "label": "f",          "kind": "quantity", "unit": "Hz", "control": "slider", "min": "400 MHz", "max": "6 GHz", "step": 1000000, "default": "1990 MHz" },
@@ -318,6 +322,7 @@
           ]},
           { "id": "networks", "title": "4 Networks", "column": [
             { "group": "Arrangement", "children": [ { "param": "arrangement" }, { "param": "room" } ] },
+            { "group": "Inside", "children": [ { "param": "dieLen" }, { "param": "dieDepth" }, { "param": "capDepth" } ] },
             { "param": "cshunt" },
             { "group": "Cshunt", "children": [ { "param": "cshuntFree" } ] },
             { "group": "Baseband network", "children": [ { "param": "bbMain" }, { "param": "bbPeak" }, { "param": "decC" }, { "param": "decSelf" }, { "param": "decOwnR" }, { "param": "decR" }, { "param": "decL" }, { "param": "rfLimit" } ] },
@@ -334,6 +339,8 @@
             { "param": "feedW" },
             { "readout": "heatTable", "as": "table" },
             { "readout": "harmTable", "as": "table" },
+            { "button": "Make physical, simulate", "action": "physical" },
+            { "readout": "physTable", "as": "table" },
             { "messages": true }
           ]},
           { "id": "circuit", "title": "5 Circuit", "note": "Not yet in this version." },

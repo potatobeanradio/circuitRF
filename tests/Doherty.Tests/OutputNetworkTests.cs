@@ -3,7 +3,7 @@ using CircuitRF.Design.Plugins;
 
 namespace CircuitRF.Doherty.Tests;
 
-/// <summary>DOH-10 keeps two tests; the §8.7, §8.9 and §8.10 tables were checked once and are in
+/// <summary>DOH-10 keeps three tests (the third, the host call reading an integer, from DOH-10b); the §8.7, §8.9 and §8.10 tables were checked once and are in
 /// brief-doh-10-output-network.md's findings.</summary>
 public sealed class OutputNetworkTests
 {
@@ -61,5 +61,20 @@ public sealed class OutputNetworkTests
         var r = (JsonArray)ConductorTemperatureCall.Answer(new JsonObject { ["wires"] = new JsonArray(Wire(4, 1.5), Wire(6, 2)) })["wires"]!;
         Assert.InRange((double)r[0]!["tempC"]!, 255, 285);
         Assert.InRange((double)r[1]!["tempC"]!, 150, 170);
+    }
+
+    /// <summary>A call built in process: a <c>JsonObject</c> holding an <c>int</c> is a number to the host call, not an
+    /// absent key (12 wires were solved as one, a runaway, and an integer startC was refused).</summary>
+    [Fact]
+    public void TemperatureCall_IntegerIsANumber()
+    {
+        JsonObject Wire(JsonNode count, JsonNode start) => new()
+        {
+            ["diameter"] = 50.8e-6, ["length"] = 2.5e-3, ["count"] = count, ["startC"] = start, ["endC"] = 110.0,
+            ["rf"] = new JsonArray(new JsonObject { ["freq"] = F0, ["peak"] = 8.0 }),
+        };
+        var r = (JsonArray)ConductorTemperatureCall.Answer(new JsonObject { ["wires"] = new JsonArray(Wire(12, 150), Wire(12.0, 150.0)) })["wires"]!;
+        Assert.Equal("solved", (string?)r[0]!["state"]);
+        Assert.Equal((double)r[1]!["tempC"]!, (double)r[0]!["tempC"]!);
     }
 }

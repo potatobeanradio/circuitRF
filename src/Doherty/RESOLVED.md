@@ -128,3 +128,20 @@ friendly report says so rather than giving 0 %.
   plugin wire the numbers are parsed and nothing is lost. Callers in process write doubles.
 - **The instant evaluator is fundamental-only**, so phase 4 shows the second and third harmonic impedance at each generator from
   the network, and no cost; §8.4's cost needs HB (phase 5).
+
+## DOH-10b — package host call, harmonics rule, wires made physical (2026-12-18)
+
+- **The int-as-absent defect was the host side's**: `TryGetValue<double>` on a `JsonValue` built from an `int` fails, so an
+  in-process call read `count = 12` as absent (one wire, a runaway). Every number a host call reads now goes through
+  `PluginValueFormat.TryNumber`, which takes any JSON number kind (`temperature`, `lineModel`, `package`).
+- **A host call cannot carry a key named `type`**: the plugin frame merges the call into the `host` envelope, whose `type` is
+  `host`, so `package` takes the package type as `name` and replies with `name`. The first spelling came back as
+  "'host' is no package type".
+- **The plugin's copied lead values matched the component** (CER-780S-4 0.341 nH against 0.289/0.85 = 0.340); they are gone, and
+  the plugin reads D1 (main) and D2 (peaking) from the `package` call, with `solved` saying where a lead is the estimate alone.
+- **The drain-harmonic table prices Cds alone at about 9 points**: 0.35 pF/mm at 80 Ω·mm is 1.4 Ropt at 2f₀. A note on that
+  would fire on every design, so phase 4 notes only what the network adds to Cds alone (`DrainHarmonics.CostOverCds`).
+- **Make physical sizes each array's loop height to the network's inductance** by a secant on the coupled wBond solve (loop 0.1 to
+  2 mm); an array that cannot reach it says which way to go. On the default design the quick start's series value (0.05 nH) and
+  the shunt values (0.88/2.12 nH with 6/8 wires to a Cshunt next to the die) are not reachable: the physical row of the ledger
+  reads 34.8 % against 48.9 %. That is the finding Make physical exists for, not a defect.

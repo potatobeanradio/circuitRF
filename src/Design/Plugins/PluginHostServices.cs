@@ -40,7 +40,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EmRefused = "EM runs are placed and run by the user.";
     public const string LoadpullRefused = "Loadpull runs are placed and run by the user.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package"];
 
     /// <summary>The 20·log10(e) a neper is in decibels.</summary>
     private const double DbPerNeper = 8.685889638065035;
@@ -63,6 +63,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 "lineModel" => LineModel(call),
                 "temperature" => Temperature(call),
                 "read"      => Read(call),
+                "package"   => Package(call),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
             };
@@ -278,8 +279,8 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         double? gap = Number(call, "gap");
         var freqs = call["freq"] switch
         {
-            JsonArray a => a.Select(n => n is JsonValue v && v.TryGetValue<double>(out double d) ? d : double.NaN).ToList(),
-            JsonValue v when v.TryGetValue<double>(out double d) => [d],
+            JsonArray a => a.Select(n => PluginValueFormat.TryNumber(n, out double d) ? d : double.NaN).ToList(),
+            JsonValue v when PluginValueFormat.TryNumber(v, out double d) => [d],
             _ => new List<double>(),
         };
         if (freqs.Count == 0) return Error("lineModel names its frequencies in hertz, as freq.");
@@ -320,6 +321,12 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     private static JsonObject Temperature(JsonObject call)
     {
         try { return ConductorTemperatureCall.Answer(call); }
+        catch (ArgumentException e) { return Error(e.Message); }
+    }
+
+    private static JsonObject Package(JsonObject call)
+    {
+        try { return PackageCall.Answer(call); }
         catch (ArgumentException e) { return Error(e.Message); }
     }
 
@@ -406,7 +413,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         => o[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : null;
 
     private static double? Number(JsonObject o, string key)
-        => o[key] is JsonValue v && v.TryGetValue<double>(out double d) && double.IsFinite(d) ? d : null;
+        => PluginValueFormat.TryNumber(o[key], out double d) && double.IsFinite(d) ? d : null;
 
     private static JsonArray Array(IEnumerable<double> values) => new([.. values.Select(v => (JsonNode)JsonValue.Create(v))]);
 

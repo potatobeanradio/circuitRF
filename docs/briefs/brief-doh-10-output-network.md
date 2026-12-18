@@ -1,6 +1,8 @@
 # DOH-10 — phase 4, output network
 
-**Status: done 2026-12-18, in part — R-doh10-1 to 7 built and gated; R-doh10-8 (physical segments and EM) not built; R-doh10-9 shows the harmonic impedances only; the §8.4 HB table not checked. See Findings.** Series overview: `brief-doh-0-overview.md`. Needs DOH-5 and DOH-9; uses DOH-8's lead
+**Status: done 2026-12-18 (DOH-10b finished the remainder the same day) — R-doh10-1 to 7 built and gated; R-doh10-8 built
+with circuitRF's wBond field solve, no 3D EM; R-doh10-9 as a rule from one HB table; the §8.4 table checked in HB and NOT met
+against the note's numbers (see DOH-10b). Wire count and trace width are still a check after the search. See Findings.** Series overview: `brief-doh-0-overview.md`. Needs DOH-5 and DOH-9; uses DOH-8's lead
 model where it exists and the component's estimates until then. §15 questions 5 and 12 are assumed as the note states.
 
 Read: `docs/design/doherty-designer.md` §6.6, §7.1, §8.2 to §8.4, §8.7, §8.9, §8.10, D-10, D-11, D-13; `docs/design/match.md` and
@@ -146,9 +148,77 @@ plot.
 wire ends 150/110 °C; feed board as §8.9's estimate; lead values of the four §8.10 types (two corrected by package-library.md's
 stated factors, two estimates); 2 bias lines of 30 Ω at 90°, 12 pF resonant at the centre, 10 µF.
 
+### DOH-10b
+
+**The int-as-absent defect** (host side): every number a host call reads goes through `PluginValueFormat.TryNumber`, any JSON number
+kind; `temperature`, `lineModel` and the new `package` call. Test `OutputNetworkTests.TemperatureCall_IntegerIsANumber` (12 wires
+and `startC` as ints solve to the same temperature as doubles).
+
+**The `package` host call** (`src/Design/Plugins/PackageCall.cs`, `plugins.md` §7): a type's leads as the Package component models
+them, `solved` false where a lead is the estimate alone (the `-2` types' video leads, every unsolved type), neighbour coupling,
+`basis`, the inside (outline, attach area, inner ends, `leadTop`), and with `parts` the room (`PackageInside.Room`). It names the type
+as `name`, not `type` (the envelope's key). The plugin dropped its four-type copy: main takes D1's L and C, peaking D2's (CER-780S-4:
+0.341 nH, 2.69 pF against the old copy's 0.340 nH, 2.71 pF). Coupling is returned but not put in the chain (k ≈ 0.3 %).
+
+**Room from the package**: "Room inside" now opens on "from package" (the typed choices stay). Each device's dies are one bar along
+its drain lead, die length = gate mm × "Die mm per gate mm" (0.1 assumed) plus 0.2 mm between dies, depth 0.9 mm, then a Cshunt bar
+and a Cmatch bar of 0.5 mm, 0.2 mm apart and from the lead's inner end. The picked arrangement that does not fit greys Optimize
+and gives the reason ("No room: peaking Cmatch, 0.64 mm past the edge of the slug" for TO-248-4 at 0.3 mm/mm); Compare lists it with the reason. A choice's
+OPTIONS cannot be greyed by the platform (only whole controls), so the option itself stays pickable.
+
+**Baseband switch by package** (§8.10): `bbMain`/`bbPeak` are now "by package / on / off", "by package" on for a type with video
+leads (a lead named V…), off without; on when no package is named (as §8.7 took it). The netInfo says which.
+
+**§8.4 drain-harmonic table in HB** (scratch deck: DohertyHb's ideal 8 dB two-way, 631 W, 40 V, class-B main / class-C peaking,
+knee 0.5 V, MaxHarm 8; each drain fed through 1 µH, a Tuner behind 10 µF with Z[1] open, Z[2] = −j·Ropt·tan(φ/2) (a reflection φ
+off a short, referred to each device's Ropt, 3.18/2.11 Ω), every other harmonic shorted; 60 drives; average efficiency over a
+clipped Rayleigh of 8 dB at each case's own peak; AM-AM = gain spread over every drive):
+
+| 2nd harmonic at both drains | Peak power: note / HB | η at 8 dB: note / HB | Average η: note / HB | AM-AM: note / HB |
+|---|---|---|---|---|
+| Shorted | 0 / 0 dB (567 W) | 76.8 / 74.5 % | 65.2 / 64.3 % | 0.7 / 0.75 dB |
+| 30° off | −0.5 / −0.20 | 76.6 / 72.8 | 64.3 / 63.1 | 0.8 / 0.83 |
+| 60° off | −1.4 / −1.02 | 74.9 / 66.2 | 62.0 / 59.6 | 1.5 / 1.49 |
+| 90° off | −2.0 / −1.68 | 72.2 / 61.4 | 59.3 / 56.6 | 2.1 / 2.14 |
+| Combiner only | −2.7 / −1.08 | 67.0 / 65.7 | 55.3 / 62.3 | 2.8 / 1.55 |
+
+±φ give the same numbers to 0.01 dB. **Not met**: AM-AM agrees to 0.05 dB in the four φ rows, but the shorted row is 2.3 points
+low at 8 dB, the φ rows cost more efficiency and less power than the note's, and "combiner only" costs far less. The note's deck
+for this table is not among its saved decks, and it does not say what the angle is referred to; with Γ referred to Ropt/2 or
+Ropt × 0.3 the rows move the other way (90°: 67.6 / 72.1 % at 8 dB). Values left as the note has them; owner question.
+
+**R-doh10-9, the rule**: `DrainHarmonics` stores the cost in average-efficiency points against |X₂|/Ropt from the same HB deck
+(0.08 → 0, 0.134 → 0.2, 0.173 → 0.3, 0.268 → 1.2, 0.3 → 1.5, 0.5 → 3.9, 0.577 → 4.7, 1 → 7.7, 1.5 → 9.4, 2 → 10.2, 3 → 10.9,
+5 → 11.2, 10 → 11.5; from Γ referred to Ropt, Ropt/2 and 0.3 Ropt). The harmonics table gains "2nd, pts" (|Z|, so a resistive part
+is priced as a reactance). **A note appears only when the network costs a point or more beyond Cds alone** (Cds alone is ≈ 9
+points on every design: a note there would always fire). Chosen over an HB check from a button because it is instant and the
+evaluator's devices are ideal anyway; phase 5's HB with models is where the real number comes from. Default design: main 2,
+peaking 1 point beyond Cds at 1805 MHz.
+
+**R-doh10-8, Make physical** (button "Make physical, simulate", needs a package type): every wire array of both paths in ONE
+wBond — geometry from the room check (die top 0.1 mm, cap top 0.15 mm, lead top from the package; wires across the die width,
+shunt wires offset half a pitch), staged with an S-parameter `.cnl` and run through the `simulate` host call; the wBond's own
+field solve keeps the coupling between all arrays. Each array's loop height is sized to the network's inductance by a secant on
+the coupled solve (0.1 to 2 mm, ≤ 8 solves, 4.4 s on the button); one that cannot reach it is marked ✗ with the way to go. The
+table shows length, loop, network nH, wBond nH and each array's strongest coupling; the efficiency ledger gains "wires made
+physical (wBond)" from the evaluator with the wBond self values (coupling between the paths is shown, not evaluated: the star
+network has independent paths). Default design, CER-780S-4-2 quick start: series wires reach no lower than 0.18 nH against the
+quick start's 0.05 nH, shunt wires no higher than 0.50/0.37 nH against 0.88/2.12 nH at 2 mm loops; ledger 34.8 % against 48.9 %.
+**No 3D EM**: the platform refuses EM runs from a plugin ("EM runs are placed and run by the user", `plugins.md` §7), and a 3D view
+of the package with its wires needs DOH-12's Place; no dry run was possible from the plugin. "Old and new overlaid" is the table
+and the ledger row, not a plot.
+
+**Not done**: wire count and trace width as limits inside the search (still a check after it, with the cure).
+
+**UiSnapshot**, looked at: step 4 with CER-780S-4-2 (lead from the host call, "Baseband net by package: on, video leads"),
+TO-248-4 with 0.3 mm/mm dies (Optimize greyed, "No room: peaking Cmatch, …", baseband off), the harmonics table with its cost
+column and the two notes, and Make physical's table, warnings and ledger row.
+
 ## For DOH-11
 
 - `OutputSpec`/`OutputOptimizer.Build` is the output half to solve with the input; its merit takes the evaluator's grid, so a
   joint solve can replace `Judge` with the level-1/2 evaluators (today phase 4 uses ideal devices with Cds in the network).
-- Remaining here: R-doh10-8; §8.4's HB table and a harmonic cost; the baseband switch following the package; wire count as a
-  search variable; a host call for a package's inside and lead values.
+- Remaining here: wire count and trace width as search limits; coupling between the paths in the evaluator (the star network
+  has independent paths; phase 5's HB with the wBond in the circuit keeps it); the 3D EM of the wires and package (DOH-12's Place
+  makes the cells, then the user runs it); the §8.4 table's disagreement with the note (owner).
+- `Networks.Parts` is the inside placement DOH-12's Place can start from; `PackageCall` gives the package frame it uses.
