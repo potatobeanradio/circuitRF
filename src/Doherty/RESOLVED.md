@@ -145,3 +145,17 @@ friendly report says so rather than giving 0 %.
   2 mm); an array that cannot reach it says which way to go. On the default design the quick start's series value (0.05 nH) and
   the shunt values (0.88/2.12 nH with 6/8 wires to a Cshunt next to the die) are not reachable: the physical row of the ledger
   reads 34.8 % against 48.9 %. That is the finding Make physical exists for, not a defect.
+
+## DOH-11 — the input network (2026-12-18)
+
+- **The break-point collapse was the swing limit, not the input.** Lowering each generator's h until its drain sat at the
+  limit is a fixed point with two answers when the peaking gate is resonant with its drain through Cgd; above drive 0.9 it
+  landed on the one with the peaking device off (0 W). The level-1 knee is now the describing function of
+  gm·max(0, vg(t) − Vt)·tanh((vd(t) − Knee + κ)/κ), κ = min(Knee, 0.5 V) — HB's tanh(vd/0.5 V) exactly for §8.8's devices —
+  solved by Newton on the gate and drain phasors (difference Jacobian, halving line search) and continued from the drive
+  below; the old limit stays as the fallback when Newton does not settle. The closed-form conduction-angle current is kept
+  and only the knee's correction is integrated (512 points), and only once a drain comes within 12 κ of its edge.
+- **It also moved the level-1 numbers to HB's.** §8.8, no Cgd: 609.4 W / 76.1 % (HB 609.27 / 76.1; the old limit gave
+  615.3 / 76.6). The note's two redesigned inputs: 607.5 W / 77.0 %, AM-AM 2.00 dB, AM-PM 44.3° (HB 603.7 / 77.0 / 1.98 /
+  44.3) and 644.1 / 75.9 / 2.02 / 9.96° (HB 649.4 / 75.9 / 2.00 / 10.0); with the old limit they were 531.6 W and 0 W. The
+  break-point match: 397.6 W / 47.5 % (HB 399.6 / 47.5). Cost: 10 ms for 50 drives at one frequency when the knee acts.

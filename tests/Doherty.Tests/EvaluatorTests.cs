@@ -66,4 +66,16 @@ public sealed class EvaluatorTests
         Assert.InRange(g.EfficiencyAtPower(0, backoff).Efficiency / hb, 0.95, 1.05);
         Assert.InRange(top, 178, 197);
     }
+
+    /// <summary>§8.8 item 3, DOH-11: the inputs matched at the break point with 0.04 pF/mm of Cgd. The peaking gate is
+    /// resonant with its drain through Cgd, so the drive has two operating states near peak; lowering the generator to hold
+    /// the swing once settled on the dead one and gave 0 W above drive 0.9. With the knee's describing function, continued
+    /// from the drive below, full drive gives circuitRF's HB value on the same deck (399.6 W, measured once).</summary>
+    [Fact]
+    public void InputMatchedAtBreakPoint_KeepsItsPowerAtFullDrive()
+    {
+        var p = InputMatching.Match(DohertyHb.Feedback(0.04), InputMatch.BreakPoint, 0.398);
+        var g = Evaluator.Solve(p, [2e9], Evaluator.Linspace(0.02, 1, 50));
+        Assert.InRange(g.Pout[^1], 0.95 * 399.6, 1.05 * 399.6);
+    }
 }

@@ -213,6 +213,9 @@ internal static class JointEvaluator
         var h = new double[n];
         var vg = new Complex[n];
         var vd = new Complex[n];
+        var pvg = new Complex[n];
+        var pvd = new Complex[n];
+        bool knee = dev.All(d => d.Knee > 0);
         for (int fi = 0; fi < grid.Nf; fi++)
         {
             double f = grid.Frequencies[fi], fn = f / p.Centre, w = 2 * Math.PI * f;
@@ -226,6 +229,7 @@ internal static class JointEvaluator
                 yin[k] = 1 / (zback + dev[k].Rin);
                 h[k] = dev[k].Describing(0);
             }
+            bool prevKneed = false;
             for (int xi = 0; xi < grid.Nx; xi++)
             {
                 double x = grid.Drives[xi];
@@ -234,20 +238,56 @@ internal static class JointEvaluator
 
                 Iterate(dev, net, w, yin, e, h, vg, vd, limit: false, o);
                 double unclipped = Output(dev, net, w, h, vg, vd).P;
-                bool over = false;
-                for (int k = 0; k < n; k++) over |= vd[k].Magnitude > dev[k].SwingLimit * (1 + 1e-9);
-                if (o.SwingLimit && over) Iterate(dev, net, w, yin, e, h, vg, vd, limit: true, o);
+                bool over = false, near = false;
+                for (int k = 0; k < n; k++)
+                {
+                    over |= vd[k].Magnitude > dev[k].SwingLimit * (1 + 1e-9);
+                    near |= NearKnee(dev[k], vd[k].Magnitude);
+                }
+                // With a knee the drain current is the time-domain describing function of gm·max(0, vg(t) − Vt) times
+                // the knee's tanh (KneeWidth), solved by Newton on the gate and drain phasors and continued from the drive below.
+                // Lowering h to hold the swing (the older limit) settled on a dead state when the input was resonant
+                // (DOH-5: input matched at the break point, output 0 W above drive 0.9); it stays as the fallback.
+                bool kneed = false;
+                if (o.SwingLimit && knee && (near || prevKneed))
+                {
+                    double up = xi > 0 && grid.Drives[xi - 1] > 0 ? x / grid.Drives[xi - 1] : 1;
+                    var g0 = (Complex[])vg.Clone(); var d0 = (Complex[])vd.Clone();
+                    if (prevKneed)
+                    {
+                        for (int k = 0; k < n; k++) { vg[k] = pvg[k] * up; vd[k] = pvd[k] * up; }
+                        kneed = KneeNewton(dev, net, w, yin, e, vg, vd);
+                    }
+                    if (!kneed)
+                    {
+                        Array.Copy(g0, vg, n); Array.Copy(d0, vd, n);
+                        kneed = KneeNewton(dev, net, w, yin, e, vg, vd);
+                    }
+                    if (!kneed) { Array.Copy(g0, vg, n); Array.Copy(d0, vd, n); }
+                }
+                if (!kneed && o.SwingLimit && over) Iterate(dev, net, w, yin, e, h, vg, vd, limit: true, o);
+                prevKneed = kneed;
+                if (kneed) { Array.Copy(vg, pvg, n); Array.Copy(vd, pvd, n); }
 
-                var (pout, vt) = Output(dev, net, w, h, vg, vd);
+                var (pout, vt) = kneed ? KneeOutput(dev, net, w, vg, vd) : Output(dev, net, w, h, vg, vd);
                 var cur = new Complex[n];
                 var pdc = new double[n];
                 var zin = new Complex[n];
                 for (int k = 0; k < n; k++)
                 {
-                    cur[k] = -h[k] * vg[k];
-                    var (fund, dc) = dev[k].Current(vg[k].Magnitude);
-                    double scale = fund > 0 ? cur[k].Magnitude / fund : 0;
-                    pdc[k] = dev[k].Vdd * dc * scale;
+                    if (kneed)
+                    {
+                        var (ik, dck) = KneeCurrent(dev[k], vg[k], vd[k]);
+                        cur[k] = -ik;
+                        pdc[k] = dev[k].Vdd * dck;
+                    }
+                    else
+                    {
+                        cur[k] = -h[k] * vg[k];
+                        var (fund, dc) = dev[k].Current(vg[k].Magnitude);
+                        double scale = fund > 0 ? cur[k].Magnitude / fund : 0;
+                        pdc[k] = dev[k].Vdd * dc * scale;
+                    }
                     var iin = (e[k] - vg[k]) * yin[k];
                     zin[k] = iin.Magnitude > 0 ? (vg[k] + dev[k].Rin * iin) / iin : Complex.Zero;
                 }
@@ -310,6 +350,124 @@ internal static class JointEvaluator
         }
         var u = new ComplexLu(a).Solve(rhs);
         for (int k = 0; k < n; k++) { vg[k] = u[k]; vd[k] = u[n + k]; }
+    }
+
+    /// <summary>The knee acts once the drain comes within this many knee widths of its edge: tanh(12) is 1 to 1e-10, so
+    /// below it the describing function without the knee is exact.</summary>
+    private const double KneeReach = 12;
+
+    /// <summary>The knee's width, V: the drain current is scaled by tanh((vd − Knee + κ)/κ), κ = min(Knee, 0.5 V). With
+    /// a 0.5 V knee that is HB's tanh(vd/0.5 V) exactly (§8.8's devices); a process's wider knee keeps its meaning as the
+    /// swing the drain can reach, with the same softness.</summary>
+    internal static double KneeWidth(Level1Device d) => Math.Min(d.Knee, 0.5);
+
+    internal static bool NearKnee(Level1Device d, double swing)
+        => d.Knee > 0 && d.Vdd - swing < d.Knee - KneeWidth(d) + KneeReach * KneeWidth(d);
+
+    /// <summary>Fundamental phasor and DC of gm·max(0, vg(t) − Vt)·tanh((vd(t) − edge)/κ), vg(t) = Re(vg e^{jθ}) and
+    /// vd(t) = Vdd + Re(vd e^{jθ}): the conduction-angle closed form, plus the knee's correction by quadrature where the
+    /// drain comes near the knee (§8.8's devices: the HB deck's tanh(vd/0.5 V)).</summary>
+    internal static (Complex I, double Dc) KneeCurrent(Level1Device d, Complex vg, Complex vd)
+    {
+        double a = vg.Magnitude, vt = -d.GateBias;
+        double f1 = DriveLaw.Fundamental(a, vt);
+        var i = a > 0 ? d.Gm * f1 * vg / a : Complex.Zero;
+        double dc = d.Gm * DriveLaw.Dc(a, vt);
+        double b = vd.Magnitude;
+        if (f1 <= 0 || !NearKnee(d, b)) return (i, dc);
+        double kw = KneeWidth(d), edge = d.Knee - kw;
+        const int N = 512;
+        double dth = 2 * Math.PI / N, pg = vg.Phase, pd = vd.Phase;
+        Complex corr = Complex.Zero;
+        double cdc = 0;
+        for (int s = 0; s < N; s++)
+        {
+            double th = (s + 0.5) * dth;
+            double g = a * Math.Cos(th + pg) - vt;
+            if (g <= 0) continue;
+            double v = d.Vdd + b * Math.Cos(th + pd);
+            double k = Math.Tanh((v - edge) / kw) - 1;
+            if (k == 0) continue;
+            double c = d.Gm * g * k;
+            corr += c * new Complex(Math.Cos(th), -Math.Sin(th));
+            cdc += c;
+        }
+        return (i + corr * dth / Math.PI, dc + cdc * dth / (2 * Math.PI));
+    }
+
+    /// <summary>Newton on each device's gate and drain phasor with the knee's describing function (gate rows scaled to
+    /// volts); the Jacobian by differences, each step halved until the residual falls. False when it does not settle.</summary>
+    private static bool KneeNewton(Level1Device[] dev, NetworkPoint net, double w, Complex[] yin, Complex[] e, Complex[] vg, Complex[] vd)
+    {
+        int n = dev.Length, m = 4 * n;
+        var ygg = new Complex[n];
+        for (int k = 0; k < n; k++) ygg[k] = yin[k] + new Complex(0, w * (dev[k].Cgs + dev[k].Cgd));
+        var u = new double[m];
+        for (int k = 0; k < n; k++) { u[4 * k] = vg[k].Real; u[4 * k + 1] = vg[k].Imaginary; u[4 * k + 2] = vd[k].Real; u[4 * k + 3] = vd[k].Imaginary; }
+        var g = new Complex[n];
+        var d = new Complex[n];
+        double[] R(double[] x)
+        {
+            for (int k = 0; k < n; k++) { g[k] = new Complex(x[4 * k], x[4 * k + 1]); d[k] = new Complex(x[4 * k + 2], x[4 * k + 3]); }
+            var inet = new Complex[n];
+            for (int j = 0; j < n; j++)
+                inet[j] = new Complex(dev[j].Goff, w * (dev[j].Cds + dev[j].Cgd)) * d[j] + KneeCurrent(dev[j], g[j], d[j]).I
+                          - new Complex(0, w * dev[j].Cgd) * g[j];
+            var r = new double[m];
+            for (int k = 0; k < n; k++)
+            {
+                var rg = (ygg[k] * g[k] - new Complex(0, w * dev[k].Cgd) * d[k] - yin[k] * e[k]) / ygg[k].Magnitude;
+                var rd = d[k];
+                for (int j = 0; j < n; j++) rd += net.Z[k, j] * inet[j];
+                r[4 * k] = rg.Real; r[4 * k + 1] = rg.Imaginary; r[4 * k + 2] = rd.Real; r[4 * k + 3] = rd.Imaginary;
+            }
+            return r;
+        }
+        static double Norm(double[] r) => r.Max(Math.Abs);
+        double scale = Math.Max(1, dev.Max(x => x.Vdd)), tol = 1e-9 * scale;
+        var r0 = R(u);
+        bool ok = Norm(r0) <= tol;
+        for (int it = 0; it < 80 && !ok; it++)
+        {
+            double nr = Norm(r0);
+            var jac = new Complex[m, m];
+            for (int c = 0; c < m; c++)
+            {
+                double hh = 1e-7 * Math.Max(1, Math.Abs(u[c]));
+                var xp = (double[])u.Clone(); xp[c] += hh;
+                var rp = R(xp);
+                for (int r = 0; r < m; r++) jac[r, c] = (rp[r] - r0[r]) / hh;
+            }
+            Complex[] dx;
+            try { dx = new ComplexLu(jac).Solve([.. r0.Select(v => (Complex)(-v))]); }
+            catch (InvalidOperationException) { break; }
+            if (dx.Any(z => !double.IsFinite(z.Real))) break;
+            double step = 1;
+            double[] xn = u, rn = r0;
+            for (; step >= 1.0 / 4096; step *= 0.5)
+            {
+                xn = [.. u.Select((v, i) => v + step * dx[i].Real)];
+                rn = R(xn);
+                if (Norm(rn) < (1 - 1e-4 * step) * nr) break;
+            }
+            if (step < 1.0 / 4096) break;
+            u = xn; r0 = rn;
+            ok = Norm(r0) <= tol;
+        }
+        for (int k = 0; k < n; k++) { vg[k] = new Complex(u[4 * k], u[4 * k + 1]); vd[k] = new Complex(u[4 * k + 2], u[4 * k + 3]); }
+        return ok;
+    }
+
+    private static (double P, Complex Vt) KneeOutput(Level1Device[] dev, NetworkPoint net, double w, Complex[] vg, Complex[] vd)
+    {
+        var vt = Complex.Zero;
+        for (int k = 0; k < dev.Length; k++)
+        {
+            var yd = new Complex(dev[k].Goff, w * (dev[k].Cds + dev[k].Cgd));
+            var inet = -yd * vd[k] - (KneeCurrent(dev[k], vg[k], vd[k]).I - new Complex(0, w * dev[k].Cgd) * vg[k]);
+            vt += net.T[k] * inet;
+        }
+        return (0.5 * (vt.Real * vt.Real + vt.Imaginary * vt.Imaginary) * net.LoadConductance, vt);
     }
 
     /// <summary>Output power and the termination voltage from the current the devices put into the network.</summary>
