@@ -45,7 +45,10 @@ public sealed class Em3dPackageExampleTests(ITestOutputHelper output) : IDisposa
         var (errors, warnings) = Check(Root());
         Assert.Empty(errors);
         // A cell's schematic declares no analysis: the Bench does.
-        Assert.All(warnings, w => Assert.Matches("carry no manufacturable area|no analysis will dispatch", w));
+        Assert.All(warnings, w => Assert.Matches("carry no manufacturable area|no analysis will dispatch|drawn against a different technology", w));
+        // The die is GaAs: its Metal1 shares the board's layer number, and is not the board's top copper. Resolving its
+        // technology from the wrong folder read it as the board's own and checked the die's pads against the board's rules.
+        Assert.Contains(warnings, w => w.Contains("\"Thru die\" is drawn against a different technology"));
     }
 
     // ── 2. elaboration ──────────────────────────────────────────────────────────────────────────

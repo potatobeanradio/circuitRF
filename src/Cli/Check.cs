@@ -1106,8 +1106,10 @@ internal static class Check
         {
             flat = LayoutDesignFlatten.Flatten(
                 view, cellDir, tech,
+                // The second argument is the sub-cell's layout FOLDER; the resolver takes a document path and
+                // resolves a relative TechRef from that document's folder, so it is named as a file in there.
                 (techRef, subCellLayoutDir) =>
-                    TechnologyResolver.ResolveForDocument(techRef, subCellLayoutDir, null, cache).Resolution,
+                    TechnologyResolver.ResolveForDocument(techRef, Path.Combine(subCellLayoutDir, "x.clay"), null, cache).Resolution,
                 resolvedCrossTechMappings: null);
         }
         catch (Exception ex) { f.Add(CliDiagnostics.CheckDrcNote(path, ex.Message)); return; }

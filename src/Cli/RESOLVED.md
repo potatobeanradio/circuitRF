@@ -3848,3 +3848,13 @@ being built, not the last one that printed. Both output streams feed the Spack r
 (ngspice, 3 of 3), while the same rename by hand a moment later worked: something holds a file of the fresh tree for a few
 seconds after the version check. The rename is retried for up to two minutes on Windows. The failure was also reported
 against the last step ("Unpack"), because the step name outlived the steps.
+
+## `check` and Gerber export resolved a sub-cell's technology from the wrong folder (DOH-7, 2026-12-17)
+
+The `resolveTechAt` callback of the flatten is handed a sub-cell's layout FOLDER, and `check`'s DRC and the Gerber
+export passed that folder to `TechnologyResolver.ResolveForDocument`, which takes a document path and resolves a
+relative `TechRef` from the document's folder: one level too high. A die of another technology then fell back to the
+board's and was flattened as board copper, so `check` reported its pads as board Min Width errors and the Gerber export
+wrote them into the board's top copper. Both now name a file inside the folder, as the GUI does. A cross-technology die
+is reported by `check` as drawn against another technology and not checked, as in the GUI; the 3D Package example's
+`Gate1_CheckIsClean` expects that warning for its die.

@@ -35061,3 +35061,11 @@ four defects, each of which stopped the flow:
   existing refusal names.
 - **A measuring harness must not `await` the controller's close on a headless UI thread** without pumping the
   dispatcher: its continuation is posted there and never runs, and the process sleeps forever with no error.
+
+## A foot beside a die's pads stood inside the die (DOH-7, 2026-12-17)
+
+`InsidePart.TopAt` took the highest metal at a point. Beside a die's top pads the only metal is its back metal, so a
+foot put there in the layout editor took the back metal's height, about 100 µm down inside the die. Metal under the
+part's substrate (the lowest solid dielectric of its stackup) is no longer a top. The 3D view still lowers such a foot
+onto the back metal (`Em3dWires.PadUnder` takes the highest piece containing the point); that is DOH-8's. Gate:
+`PackageWireTests.AFootOnADieIsOnItsTopMetalNotOnItsBack`.

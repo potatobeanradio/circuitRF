@@ -558,3 +558,17 @@ cross-technology mapping only for cells that appear outside a package. Gate:
 A die whose line was drawn over its own pins shorted A to B in the hierarchical read, because a module keeps
 only its boundary pads and the line's body covered both. That is a drawing error, not a reader one: the
 example die's line now stops between its pads.
+
+## A two-die package: feet on the back metal, and capacitors of two sizes in parallel (DOH-7, 2026-12-17)
+
+Two defects in a packaged two-die design, both silent until the comparison was read closely:
+
+- **Every foot on a die with back metal was on one net, read flat.** `PackageInsides.TryFoot` took the first piece at the
+  foot's point, and a die's back metal, drawn first and lying under the whole die, came first. The gate and drain pads of
+  one die were then one net. A foot now lands on the piece of the highest conductor there (`TopPieceAt`). Read
+  hierarchically the back metal is not a boundary pad, which is why the example's die never showed it. Gate:
+  `PackageWireTests.AFootOnADieIsOnItsTopMetalNotOnItsBack`.
+- **A 12 pF 0603 beside a 10 uF 1206 was one capacitor on the schematic and two on the board.** The parallel key held the
+  land pattern's folder, so two placements of different land patterns never grouped, and the pair came out as one part
+  missing on each side. A land pattern whose counterpart is an R, C or L (`LvsDevice.StandsFor`) is now keyed by that
+  kind. Gate: `ReductionTests.TwoLandPatternsStandingForCapacitorsInParallelBecomeOne`.

@@ -35,6 +35,7 @@
 
 using System.Linq;
 using System.Text.RegularExpressions;
+using CircuitRF.Design.Layout.Extraction;
 using CircuitRF.Diagnostics;
 
 namespace CircuitRF.Design.Layout.Lvs;
@@ -511,9 +512,10 @@ public static class LvsReduce
             var nets = device.Terminals.OrderBy(t => t.Port).Select(t => Find(t.NetIndex));
             if (symmetric) nets = nets.Order();
 
-            return string.Join('|',
-                device.Type.Kind, device.Type.CellDir ?? "", device.Terminals.Count,
-                string.Join(',', nets));
+            // A land pattern standing for a lumped part is grouped as that part, whatever its land pattern: see LvsDevice.StandsFor.
+            var (kind, dir) = device.Type.Kind == DeviceKind.Cell && TurnedParts.IsSymmetric(device.StandsFor)
+                ? (device.StandsFor, "") : (device.Type.Kind, device.Type.CellDir ?? "");
+            return string.Join('|', kind, dir, device.Terminals.Count, string.Join(',', nets));
         }
 
         // ── R-lvs6-2 / R-lvs6-3: series ──────────────────────────────────────────────────────

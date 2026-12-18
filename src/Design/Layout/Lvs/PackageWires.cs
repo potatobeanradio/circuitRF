@@ -61,6 +61,7 @@ internal sealed class PackageInsides
     private readonly Dictionary<int, PlacedCell> _cellOf = [];
     private readonly Dictionary<int, (CopperPieces Pieces, Technology Tech)> _chips = [];
     private CopperPieces _pieces = CopperPieces.Empty;
+    private Technology? _tech;
 
     private PackageInsides(PackageWires wires) => _wires = wires;
 
@@ -139,7 +140,7 @@ internal sealed class PackageInsides
             }
             _boxOf[i] = box;
         }
-        _pieces = CopperPieces.Build(copper, tech, []);
+        (_pieces, _tech) = (CopperPieces.Build(copper, tech, []), tech);
     }
 
     /// <summary>The net of an inside pin, made on first use: a wire or a part standing on the pad puts something on it.</summary>
@@ -163,6 +164,17 @@ internal sealed class PackageInsides
         return _partNets.TryGetValue((chip, partition), out int net) ? net : _partNets[(chip, partition)] = nets.Open();
     }
 
+    /// <summary>The piece a foot on a part lands on: the one on the highest conductor there. A die's back metal lies under its pads,
+    /// and the first piece found at a point was the back, which put every foot on that die on one net.</summary>
+    private static int TopPieceAt(CopperPieces pieces, Technology? tech, long x, long y)
+    {
+        foreach (var layer in tech?.Stackup.Layers ?? [])
+            if (layer.Kind == StackupKind.Conductor)
+                foreach (var key in layer.DrawingLayers)
+                    if (pieces.IndexAt(x, y, key) is var piece and >= 0) return piece;
+        return pieces.IndexAt(x, y, layer: null);
+    }
+
     /// <summary>What a foot over a package lands on. False: nothing of a package is here, and the foot is the board's to place.</summary>
     /// <param name="net">The net it reached, or -1 for a foot on a part's bare top.</param>
     /// <param name="elsewhere">The spot it is on, when that package is inside a cell.</param>
@@ -175,8 +187,8 @@ internal sealed class PackageInsides
         foreach (var (i, box) in _boxOf)
             if (box.Contains(x, y))
             {
-                var (pieces, chip) = _chips.TryGetValue(i, out var c) ? (c.Pieces, i) : (_pieces, -1);
-                net = NetOfPiece(pieces, chip, pieces.IndexAt(x, y, layer: null), _packageOf[i], nets);
+                var (pieces, chip, own) = _chips.TryGetValue(i, out var c) ? (c.Pieces, i, c.Tech) : (_pieces, -1, _tech);
+                net = NetOfPiece(pieces, chip, TopPieceAt(pieces, own, x, y), _packageOf[i], nets);
                 if (net < 0) net = nearestBodyPinNet(i);
                 if (net >= 0) return true;
                 over = i;

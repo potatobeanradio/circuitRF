@@ -437,6 +437,8 @@ public static class LayoutRead
                     hierarchy!.Modules.Add(new LvsModulePlacement(
                         path, moduleDir, LvsCellKey.Of(moduleDir, subView, tech), deviceIndex));
 
+                var standsFor = terminals.Count == 2 && kindOf is not null && TurnedParts.IsSymmetric(kindOf(instIndex))
+                    ? kindOf(instIndex) : DeviceKind.Unknown;
                 devices.Add(new LvsDevice(
                     path, inst.DisplayRefDes ?? "", type, terminals, parameters,
                     new LvsProvenance(document, path, x, y))
@@ -450,8 +452,8 @@ public static class LayoutRead
 
                     // R-lvs16-1b: the reader's answer, carried. An array is never read as turned.
                     CrossedMembers = !isArray && crossed.Contains(instIndex) ? [path] : [],
-                    Interchangeable = terminals.Count == 2
-                                      && kindOf is not null && TurnedParts.IsSymmetric(kindOf(instIndex)),
+                    Interchangeable = standsFor != DeviceKind.Unknown,
+                    StandsFor = standsFor,
                     Generator = DeviceTypes.TryGetSymbolKind(DeviceTypes.AsPart(subView?.PCellOrigin?.GeneratorId, tech), out var drawnAs)
                         ? drawnAs.ToString() : type.Generator ?? "",
                 });

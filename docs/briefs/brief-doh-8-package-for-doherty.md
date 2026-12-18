@@ -33,3 +33,9 @@ Checked once, numbers in the findings. **One permanent test**: the coupling esti
 - Lead-to-lead S-parameters of CER-780S-4 and TO-248-4, the component against a 3D solve at 1, 2 and 3 GHz: complex VSWR between the two
   reflections and |ΔS| on the transmission, both reported. Targets set from the first solve and written here.
 - DOH-7's workspace passes every step with no workaround.
+
+## Added by DOH-7
+
+- R-doh8-4 now names its list: the five items under "For DOH-8" in `brief-doh-7-spike-two-die-package.md`'s Findings.
+- A whole-package 3D run is about 1.2 M unknowns (21 GB direct): plan the lead-model solves of R-doh8-2 on the package alone or a
+  region round it, not the board.

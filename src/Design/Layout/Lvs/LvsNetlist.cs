@@ -175,6 +175,14 @@ public sealed record LvsDevice(
     public bool Interchangeable { get; init; }
 
     /// <summary>
+    /// The resistor, capacitor or inductor a land pattern stands for, as its counterpart states it; <see cref="DeviceKind.Unknown"/>
+    /// otherwise. Reduction groups such a placement by this kind rather than by its land pattern, as the schematic groups its parts:
+    /// a 12 pF 0603 beside a 10 uF 1206 is one parallel capacitor on the schematic, and keyed by land pattern it stayed two on the
+    /// board, so the pair was reported as one part missing on each side.
+    /// </summary>
+    public DeviceKind StandsFor { get; init; } = DeviceKind.Unknown;
+
+    /// <summary>
     /// The built-in generator this part IS — <c>"Mlin"</c> — on either side: the component kind a
     /// schematic part was drawn as, the kind the generator that drew a layout cell produces. Empty
     /// for everything else (a land pattern, a kit cell).

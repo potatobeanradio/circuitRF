@@ -1359,7 +1359,7 @@ public static class LayoutConvert
                 var cache = new TechnologyCache();
                 var plan = GerberExport.Analyze(src.CellDir, src.Tech, src.DbuPerMicron, src.View,
                     resolveTechAt: (techRef, cellLayoutDir) =>
-                        TechnologyResolver.ResolveForDocument(techRef, cellLayoutDir, o.Cws, cache).Resolution);
+                        TechnologyResolver.ResolveForDocument(techRef, Path.Combine(cellLayoutDir, "x.clay"), o.Cws, cache).Resolution);
 
                 foreach (var d in plan.Diagnostics)
                 { Console.Error.WriteLine($"error: {d}"); JsonRun.Note(CliDiagnostics.ConvertGerberDiagnostic(d)); }

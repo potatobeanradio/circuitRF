@@ -51,3 +51,45 @@ an EM run of the whole package belongs in phase 5.
 ## Out of scope
 
 Tests, except one for each small defect fixed here when it could return in silence. A real device model, optimization, the tool itself.
+
+## Findings
+
+Built in a scratch workspace: CER-780S-4-2 in a board cutout on the 20 mil two-layer board, main and peaking dies (3.0 and
+5.4 mm, GaAs technology of their own, back metal), a 100 pF Cshunt die and a 10 nF + 0.5 Ω decoupling part beside each,
+ten wire arrays (84 wires), 50 Ω lines, quarter-wave bias lines with 12 pF and 10 uF, video leads to 10 uF.
+
+| Step | Result |
+|---|---|
+| `check` on the schematic | Worked. No error, no flange warning (S on ground) |
+| Update Layout | Worked, CLI and GUI identical: package in its cutout, carrier pocket 0.92 mm, "6 parts inside PKG1 are not on the board". The GUI also seeds the `.wBond` sidecar; `new layout --from-schematic` does not (DOH-8) |
+| Place on the flange | Workaround: the six placements written into the `.clay` (no headless place). In 3D every part stands on the flange top in its own technology. Stacking of overlapping parts not exercised here (held by `ADieStandsOnWhatIsUnderIt`) |
+| Draw the wire arrays | Worked, through the layout editor's own wire tool, headless. Every array computed over the flange plane. **Fixed:** a foot beside a die's top pad took the height of the die's back metal, 100 µm down inside the die (two wires). Workaround: no headless Update Schematic from Layout; the drawn design was embedded by script |
+| `lvs --recognize` | Clean with `--flat` after two fixes. **Fixed:** feet on a die with back metal were all on the back metal's net (gate shorted to drain); a 12 pF 0603 and a 10 uF 1206 in parallel reduced on the schematic but not on the board. Hierarchical: each die whose schematic is a model is descended into and its model elements reported missing, 9 errors (DOH-8) |
+| HB, ideal devices | Worked, 0.4 s. Main at 20 dBm (25 V drain swing on 28 V), peaking off: HM (shunt) 218 °C, SM (series) 150 °C, the others 150 °C. At 30 dBm HM runs away (steady only to 74 % of its current). Shunt hotter than series, as §8.9 says |
+| New 3D View from Layout | Worked with two workarounds: four edge port labels drawn by hand (Update Layout draws none for the schematic's pins) and a driven setup added by hand (the view is made with none). Package body in the solve, every die on the flange, every wire end on its lead or pad. `em --dry-run`: 0 errors, refuses nothing; 68 warnings are foot overhangs on the scratch dies' 100 µm pads, correct |
+| EM solve | Not run: too large for this machine (below) |
+
+Also fixed: `check`'s DRC and the Gerber export resolved a die's technology from the wrong folder, so its pads were checked and
+exported as board copper. `check` now reports such a die as drawn against another technology, as the GUI does.
+
+**What the 3D two-die package costs** (EMerge, one setup at 1.8 to 2.2 GHz, board 51 × 74 mm, 84 wires). The dry run takes 0.8 s and
+gives no element count for EMerge, so the mesh was made alone (`--mesh-only`): 157,412 tetrahedra, 231,827 edges, 347,683
+triangles, about 1.2 M unknowns at second order; 7 min 11 s, 5.7 GB peak. By the dry run's own rates a direct solve needs about
+21 GB and an iterative one about 14 GB, against 17.2 GB here. A whole-package EM run does not belong in phase 5 on a 16 GB
+machine; a region round the package, or a remote host, would.
+
+**For DOH-8:**
+
+1. `new layout --from-schematic` does not write the `.wBond` sidecar that the GUI's Update Layout seeds (`WBondCellSeeding`, in `src/Ui`).
+2. The CER-780S-4-2 video-lead lands keep acute slivers where the bent lead meets the keep-out: two Top Copper Min Width errors.
+   Smallest case: the land pattern alone on the two-layer board, `check`.
+3. In 3D a foot on a top pad's far edge lands on the die's back metal and is lowered inside the die (`Em3dWires.PadUnder` takes the
+   highest piece containing the point; the edge is outside the pad). Smallest case: a die with back metal, one foot on the pad's
+   maximum-y edge.
+4. Hierarchical LVS descends into a die whose schematic is a behavioural model and reports every model element missing. A die needs
+   a way to be read as a leaf (owner's decision); `--flat` is the workaround.
+5. The steps still need four workarounds the gate forbids: no headless placement, no headless Update Schematic from Layout, no layout
+   pins or port labels from the schematic's pins, and a 3D view made with no setup.
+
+Outside the series: the DC operating point of an HB run reports non-convergence (residual 1.1e-6) on a 28 V supply through a bias
+line, a tee, an open 100 mil line and a 300 mil line to a 10 Ω Port; without the Port it converges. HB proceeds and converges.

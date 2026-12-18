@@ -42,16 +42,23 @@ public sealed record InsidePart(string Path, LayoutInstance Placement, PlacedPac
     /// <summary>The top of the part, outward from its datum.</summary>
     public long TopNm => RestsNm + Extent.TopNm - Extent.BottomNm;
 
-    /// <summary>The top of its highest metal at a point, outward from its datum; its own top where there is none.</summary>
+    /// <summary>The top of its highest metal at a point, outward from its datum; its own top where there is none. Metal under its substrate
+    /// is not a top: a die's back metal lies under the whole die, and a foot beside its pads stood on it, inside the die.</summary>
     public long TopAt(long x, long y)
     {
         _metal ??= Metal();
         double per = 1.0 / (DbuPerMicron * 1e6);
         long? top = null;
         foreach (var (box, shape, z) in _metal)
-            if ((top is null || z > top) && box.Contains(x, y) && PlanarExtractor.ToPolygons(shape, Tech, per).Any(p => p.Contains(x * per, y * per))) top = z;
+            if ((top is null || z > top) && z > SubstrateTopNm && box.Contains(x, y)
+                && PlanarExtractor.ToPolygons(shape, Tech, per).Any(p => p.Contains(x * per, y * per))) top = z;
         return top is { } t ? RestsNm + t - Extent.BottomNm : TopNm;
     }
+
+    // The top of the lowest solid dielectric of its stackup, in the stackup's own frame.
+    private long SubstrateTopNm => InsideParts.Bands(Tech)
+        .Where(b => b.Layer.Kind != StackupKind.Conductor && b.Layer.Epsr > 1 && b.TopNm > b.BottomNm && b.TopNm > Extent.BottomNm)
+        .Select(b => b.TopNm).DefaultIfEmpty(long.MinValue).First();
 
     private List<(Bbox, LayoutShape, long)> Metal()
     {
