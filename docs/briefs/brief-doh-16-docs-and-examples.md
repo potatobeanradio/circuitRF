@@ -1,6 +1,6 @@
 # DOH-16 — user page and three examples
 
-**Status: part a done 2026-12-18 — R-doh16-1 (user page), R-doh16-3 (note), and the first example of R-doh16-2 (a packaged device on a board). Part b 2026-12-18: staged runs bound to the workspace's technology, example 1 re-made; the MMIC and module examples follow below.** Series overview: `brief-doh-0-overview.md`. After the rest; each example can be written as
+**Status: part a done 2026-12-18 — R-doh16-1 (user page), R-doh16-3 (note), and the first example of R-doh16-2 (a packaged device on a board). Part b done 2026-12-18: staged runs bound to the workspace's technology, example 1 re-made, the MMIC and the module examples built; all of R-doh16-1 to 3 done, with the limits each example states.** Series overview: `brief-doh-0-overview.md`. After the rest; each example can be written as
 soon as the briefs it shows are done.
 
 Read: `docs/design/doherty-designer.md` §1.1 (who it is for), §11.4, §13 step 10, §14 ("for the build"); the shipped examples and
@@ -129,4 +129,31 @@ layout, so the die technology `mmic-gaas.ctech` was not needed).
 segments); (2) Place writes no die layout and no on-die line without a package: an "MMIC" is a schematic of ideal lines
 and lumped parts, and its combining node is a schematic node, so nothing uses the GaAs technology; (3) the input is the
 assumed ideal transformer to each gate. All three are stated in the README and the first two on the user page.
+
+**Example 3: `examples/Doherty Module`** (index row, abstract, linked from the user page). Made only by the plugin,
+headless: B41 (2496 to 2690 MHz), 8 W average, 28 V GaN at 28 V, Stages *with driver*, Build Module, no package,
+Baseband on, one 8 W product, each path's Lead row 0.224 nH (one pad of DFN-7x10-10, from the `package` host call);
+Design input ("worst η 62 %, peak 53 W, AM-PM 49°"), Place (24 cells: the Doherty's, plus driver input, device, output,
+interstage, `Doherty_doh` and the `Doherty_lineup` bench). Workspace from `new workspace` with its default board
+technology. Hand edit: Place's 24 `.cnl` files deleted.
+
+| Check | Result |
+|---|---|
+| `circuitrf check .` | 0 errors; 16 warnings, each a non-bench cell's "no analysis" |
+| `circuitrf lvs .` | 0 compared, 24 skipped (no layouts), 0 errors |
+| `circuitrf hb Doherty_lineup.csch` (100 points) | 82 s, exit 2: 2 points unconverged (vn 0.24 at 2544.5 and 2593 MHz). Top drive: 57.7 / 60.6 / **63.3** / 65.4 / 66.7 W, η from the one supply 50 / 51 / **51** / 52 / 54 %, 38 to 35 % at 8 dB below peak |
+| `circuitrf hb Doherty_driveup.csch` (50 points) | 1.8 s; full drive 45.4 / 48.1 / 51.8 / 56.0 / 60.9 W, 47 to 52 %; 52 to 62 % at 8 dB below peak |
+| README headline (test) | 63.3 W, 51 % at 2593 MHz, top drive (vn 0.3): `DohertyModuleExampleTests` runs that point cold (1.2 s; 63.26 W, 51.5 %, as the sweep) and holds 58 to 69 W, 46 to 56 % |
+| Designer's own numbers | peak 50 W (47.0 dBm) designed; driver 2.4 mm class AB, K 0.49 to 0.53 (potentially unstable), its load chosen for 4 W (4.9 W delivered at the top drive) |
+
+**Limits found:** (1) a leadless package cannot be named: the plugin wants drain leads named D1/D2 and the leadless
+rows number their pads (so the package is only a lead inductance here); (2) as for the MMIC, no layout without a
+package, and Build changes nothing; (3) 2 of the lineup's 100 points do not converge, so `hb` exits 2; (4) the driver
+is potentially unstable and driven past its 4 W design load. All stated in the README; (1) on the user page.
+
+**Tests run (part b):** `PluginHostServicesTests` 9/9 (the new one fails without the fix); `PluginCliVerbTests`,
+`PluginFailureTests` 19/19; `DohertyPackagedExampleTests`, `DohertyMmicExampleTests`, `DohertyModuleExampleTests`,
+`ExampleWorkspacesTests`, `ExampleReadmeToolPromisesTests`, `ExampleWorkspaceLoadsTests`, `ExampleWorkspacesOpenWhereTests`
+38/38; `Firewall.Tests` 83/83. DocGen run for the two edited pages only; the three examples' README pages
+(`examples/doherty-*/index.html`) wait for the full regeneration.
 

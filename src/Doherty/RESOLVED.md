@@ -308,3 +308,13 @@ friendly report says so rather than giving 0 %.
 - **No die layout without a package.** Place writes layout only for the packaged product (`PlacePackaged`); a design
   with no package is placed as schematics of ideal lines and lumped parts, whatever the Build.
 
+## DOH-16 part b — the module example
+
+- **A leadless package has no D1 lead.** `Networks.Ask` takes the drain leads by name (D1 main, D2 peaking); the leadless
+  bodies (`PackageBodies`, from `SmtPackageTable`'s no-lead rows) name their pads 1..n, so naming one gives "no D1 lead"
+  and nothing packaged is placed. Mapping a leadless part's pads to the two drains (and gates, and video) is a
+  convention the package table does not carry yet. The module example uses the pad's inductance as each path's Lead.
+- **The lineup bench is harder to converge than the Doherty's.** B41, 8 W, 28 V GaN with driver: 2 of 100 lineup
+  points (vn 0.24 at 2544.5 and 2593 MHz) stop at 100 iterations, ‖F‖ about 2e-3 to 4e-3; the Doherty's own drive-up
+  converges everywhere.
+

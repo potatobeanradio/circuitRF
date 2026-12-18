@@ -1,0 +1,394 @@
+{
+  "format": "circuitRF plugin document",
+  "version": 1,
+  "plugin": "circuitrf.doherty-designer",
+  "pluginVersion": "0.2.0",
+  "params": {
+    "power": "8W",
+    "powerIs": "average",
+    "obo": "8 dB",
+    "signal": "NR 100 MHz",
+    "papr": "8 dB",
+    "bands": [
+      [
+        "B41",
+        "2496 MHz",
+        "2690 MHz"
+      ]
+    ],
+    "together": "one at a time",
+    "aclr": "-45 dB",
+    "evm": "3.5",
+    "floor": "60",
+    "tol": "1 dB",
+    "input": "one, passive split",
+    "stages": "with driver",
+    "build": "Module",
+    "vswr": "1.0",
+    "package": "",
+    "baseband": "on",
+    "wireLimit": "225",
+    "traceRise": "40",
+    "tempAt": "average power",
+    "process": "28 V GaN",
+    "vdd": "28V",
+    "density": "10",
+    "roptmm": "80",
+    "imax": "0",
+    "cds": "0.35",
+    "supplies": "one",
+    "loss": "0.5 dB",
+    "rolloffFrom": "estimate",
+    "rolloff": "0.5 dB",
+    "compression": "neither",
+    "dieRow": "false",
+    "sdDensity": "5",
+    "sdLoss": "0.12 dB",
+    "sdRolloff": "0.2 dB",
+    "confidence": "80",
+    "products": [
+      [
+        "8 W",
+        "8 W",
+        "8 dB",
+        "1"
+      ]
+    ],
+    "maxPar": "2",
+    "oversize": "20",
+    "capMm": "50",
+    "existing": "",
+    "family": "two-way",
+    "sizes3": "21, 39, 54",
+    "alphaMode": "classic",
+    "alpha": "1.51",
+    "nu": "1.0",
+    "branch": "auto",
+    "thetaPm": "0",
+    "law": "class C",
+    "path": "direct",
+    "node": "1.0",
+    "slope": "0",
+    "sections": "2",
+    "centreMode": "best",
+    "f0": "2 GHz",
+    "knee": "ideal",
+    "tryRow": "1",
+    "candidates": [
+      [
+        "2-way classic",
+        "8 dB",
+        "0",
+        "1",
+        "direct",
+        "1",
+        "0",
+        "2",
+        "true"
+      ],
+      [
+        "2-way, node \u00D74",
+        "8 dB",
+        "0",
+        "1",
+        "180\u00B0",
+        "2",
+        "0",
+        "2",
+        "true"
+      ]
+    ],
+    "compare": "true",
+    "loadRow": "1",
+    "gain": "14 dB",
+    "finalEff": "0",
+    "interstage": "0.5 dB",
+    "driverDensity": "10",
+    "drvMm": "0",
+    "drvLoad": "0.3",
+    "driverDoc": "",
+    "gmMm": "0.25",
+    "cgsMm": "1.2",
+    "cgdMm": "0.04",
+    "rinMm": "12.5",
+    "roffMm": "0",
+    "inMatch": "Cgs only",
+    "chain": [
+      [
+        "main",
+        "Wires",
+        "free",
+        "wire array",
+        "0.05",
+        "0",
+        "",
+        "true"
+      ],
+      [
+        "main",
+        "Lead",
+        "locked",
+        "series L",
+        "0.224",
+        "0",
+        "",
+        "false"
+      ],
+      [
+        "peaking",
+        "Wires",
+        "free",
+        "wire array",
+        "0.05",
+        "0",
+        "",
+        "true"
+      ],
+      [
+        "peaking",
+        "Lead",
+        "locked",
+        "series L",
+        "0.224",
+        "0",
+        "",
+        "false"
+      ]
+    ],
+    "mainDies": "2",
+    "peakDies": "2",
+    "gateL": "0.1",
+    "drainL": "0.05",
+    "gateBridge": "0",
+    "model": "",
+    "leads": "scale with fingers",
+    "fingerStep": "2",
+    "mainVgs": "-2.6 V",
+    "peakVgs": "-7 V",
+    "mainSwing": "6.5 V",
+    "peakSwing": "12 V",
+    "exLoads": "4",
+    "exPoints": "14",
+    "lp": "",
+    "lpMm": "0",
+    "levels": "phase 2 only",
+    "arrangement": "series and shunt wires",
+    "room": "from package",
+    "dieLen": "0.1",
+    "dieDepth": "0.9 mm",
+    "capDepth": "0.5 mm",
+    "cshunt": "100 pF",
+    "cshuntFree": "false",
+    "bbMain": "by package",
+    "bbPeak": "by package",
+    "decC": "10 nF",
+    "decSelf": "0 nH",
+    "decOwnR": "0 Ohm",
+    "decR": "0.5 Ohm",
+    "decL": "0.3 nH",
+    "rfLimit": "30",
+    "biasLines": "2",
+    "biasZ": "30 Ohm",
+    "biasMain": "90",
+    "biasPeak": "90",
+    "biasFree": "false",
+    "biasC": "12 pF",
+    "biasCL": "0 nH",
+    "bbCaps": [
+      [
+        "10 uF",
+        "0.3 nH",
+        "0.01 Ohm"
+      ]
+    ],
+    "feedW": "0.5 mm",
+    "wires": [
+      [
+        "main series",
+        "12",
+        "2",
+        "2"
+      ],
+      [
+        "main shunt",
+        "6",
+        "2",
+        "2.5"
+      ],
+      [
+        "peaking series",
+        "16",
+        "2",
+        "2"
+      ],
+      [
+        "peaking shunt",
+        "8",
+        "2",
+        "2.5"
+      ]
+    ],
+    "starts": "6",
+    "limGain": "3",
+    "jMatch": "at break point",
+    "jBetween": "0.7",
+    "jHold": "0",
+    "jMaxDrive": "10",
+    "splitter": "Wilkinson \u002B line",
+    "twoDrives": "false",
+    "biasScale": "1",
+    "vtSigma": "0.1",
+    "etBias": "0",
+    "limPm": "0",
+    "spreadCds": "0",
+    "placeName": "Doherty",
+    "keepInStep": "false",
+    "bench": "Drive-up",
+    "dpdIter": "1",
+    "dpdModel": "MP",
+    "drive": "1",
+    "f": "1990 MHz",
+    "view92": "at output power"
+  },
+  "state": {
+    "p13pkg": null,
+    "p11": {
+      "key": "|5.023772863019161|7.5953740265847065|273.2685852817176|0.4766366609359445|\u003C21.008111053723916; -10.732052199224363\u003E|PerMm { Gm = 0.25, Cgs = 1.2E-12, Cgd = 4E-14, Cds = 3.4999999999999997E-13, RinOhmMm = 12.5, RoffOhmMm = 0 }|at break point|0.7|0|10",
+      "vars": [
+        1.1154374443877586,
+        0.7249801326130413,
+        1.887192095059049,
+        1.0637203903097179,
+        -33.90367239317981,
+        1.4169217680734532
+      ],
+      "wanted": [
+        229.48221687226024,
+        230.76299163272535,
+        233.04376639319048,
+        232.32454115365553,
+        231.60531591412064,
+        231.88609067458574,
+        260.1668654350508
+      ]
+    },
+    "p12": {
+      "name": "Doherty",
+      "written": {
+        "Doherty_dev_main": {
+          "W": "2.5118864315095806",
+          "Gm": "0.25",
+          "Cgs": "1.2E-12",
+          "Cgd": "4E-14",
+          "Cds": "0",
+          "Rin": "12.5",
+          "Roff": "0",
+          "Kn": "0.5",
+          "Ke": "3.8356808676015355",
+          "Ss": "0.02"
+        },
+        "Doherty_in_main": {
+          "L1": "4.076927641665375E-10"
+        },
+        "Doherty_out_main": {
+          "Cds": "1.7583205020567062E-12",
+          "Lsh": "4.604817638446508E-09",
+          "Csh": "1E-10",
+          "Rdec": "0.5",
+          "Ldec": "3E-10",
+          "Cdec": "1E-08",
+          "Lser": "5.000000000000001E-11",
+          "Llead": "2.2400000000000003E-10",
+          "Zb": "15",
+          "Eb": "90",
+          "Crf": "2.4E-11",
+          "Lrf": "1.5719262288425078E-10",
+          "Z1": "32.90473101384258",
+          "E1": "53.77333194256689",
+          "F1": "2591185057.0733075"
+        },
+        "Doherty_dev_peak": {
+          "W": "3.7976870132923533",
+          "Gm": "0.25",
+          "Cgs": "1.2E-12",
+          "Cgd": "4E-14",
+          "Cds": "0",
+          "Rin": "12.5",
+          "Roff": "0",
+          "Kn": "0.5",
+          "Ke": "3.8356808676015355",
+          "Ss": "0.02"
+        },
+        "Doherty_in_peak": {
+          "L1": "2.734089742497301E-10"
+        },
+        "Doherty_out_peak": {
+          "Cds": "2.658380909304647E-12",
+          "Lsh": "1.4472104862594925E-08",
+          "Csh": "1E-10",
+          "Rdec": "0.5",
+          "Ldec": "3E-10",
+          "Cdec": "1E-08",
+          "Lser": "5.000000000000001E-11",
+          "Llead": "2.2400000000000003E-10",
+          "Zb": "15",
+          "Eb": "90",
+          "Crf": "2.4E-11",
+          "Lrf": "1.5719262288425078E-10",
+          "Z1": "8.154616535342619",
+          "E1": "76.93958451585112",
+          "F1": "2591185057.0733075",
+          "Z2": "22.654573400648687",
+          "E2": "75.32524763299527",
+          "F2": "2591185057.0733075"
+        },
+        "Doherty_comb": {
+          "Z1": "26.171669448099465",
+          "E1": "14.785208162160972",
+          "F1": "2591185057.0733075",
+          "Z2": "30.713865250989695",
+          "E2": "46.637879678710505",
+          "F2": "2591185057.0733075",
+          "Cout": "1.2284336285240677E-09"
+        },
+        "Doherty_bias": {
+          "Lch": "1e-5",
+          "Cblk": "3.85951494783152E-07"
+        },
+        "Doherty_split": {
+          "F0": "2591185057.0733075",
+          "Line": "235.4639938222884",
+          "Nm": "4.326768855056871",
+          "Np": "5.605192280745787"
+        },
+        "Doherty_drv_dev": {
+          "W": "5.7",
+          "Gm": "0.25",
+          "Cgs": "1.2E-12",
+          "Cgd": "4E-14",
+          "Cds": "3.4999999999999997E-13",
+          "Rin": "12.5",
+          "Roff": "0",
+          "Kn": "0.5",
+          "Ke": "3.8356808676015355",
+          "Ss": "0.02"
+        },
+        "Doherty_drv_in": {
+          "N1": "4.767636754642586",
+          "L2": "4.2676943869451756E-10"
+        },
+        "Doherty_drv_out": {
+          "L1": "1.6970863469284836E-09",
+          "Cb1": "2.223E-06"
+        },
+        "Doherty_inter": {
+          "L1": "1.896305212288497E-09",
+          "Cb1": "1.989459779351208E-06",
+          "C2": "5.63171692207876E-12",
+          "Cbi": "1.2284336285240678E-08"
+        }
+      },
+      "conflicts": []
+    }
+  }
+}

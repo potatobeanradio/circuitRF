@@ -29,6 +29,15 @@ is the Chain table with every wire and lead segment absent. Place, with no packa
 only (ideal lines and lumped parts, level-1 devices) and no die layout, so nothing in the example uses the technology
 and `lvs` has nothing to compare; the README says so. Place's 18 `.cnl` files were deleted as before.
 
+## Doherty Module: a leadless package cannot be named, and the lineup has two unconverged points (2026-12-18)
+
+Made like the other two. A leadless package (the DFN/QFN rows of the package table) cannot be the Designer's package:
+its pads are named by number, and the plugin's packaged path looks for drain leads named D1 and D2 ("no D1 lead"), so
+Place would write no package. The example carries one 7 x 10 mm pad's inductance (0.224 nH, from the `package` host
+call) as each path's Lead row instead, and is placed as schematics only. Its lineup bench (driver and Doherty, 100
+points) does not converge at the 16th drive level at 2544.5 and 2593 MHz, so `hb` exits 2 and takes about 80 s; the
+README says so, and its headline point (the top drive at the centre) converges cold as in the sweep.
+
 ## Dividers and Couplers: layouts placed against generators that have since changed (2026-11-17)
 
 Eleven layouts placed generated cells (MBPD, MGPD, MTPD, MDLY, MWPD, MSPS, MCLC, MRRC) whose generators have changed

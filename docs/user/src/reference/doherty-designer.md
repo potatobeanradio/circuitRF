@@ -37,8 +37,9 @@ shows the formula behind each one, so you can reproduce it by hand.
 The same tool serves a discrete or packaged-transistor designer, a board designer using a bought part, an MMIC designer
 and a module designer. They differ only in which parts of each output path are locked.
 
-The worked examples are [Doherty, a packaged device on a board](../examples/index.html#ex-doherty-packaged) and
-[Doherty, an MMIC](../examples/index.html#ex-doherty-mmic).
+The worked examples are [Doherty, a packaged device on a board](../examples/index.html#ex-doherty-packaged),
+[Doherty, an MMIC](../examples/index.html#ex-doherty-mmic) and
+[Doherty, a module with its driver](../examples/index.html#ex-doherty-module).
 
 ## Opening it {#open}
 
@@ -270,6 +271,8 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
   close to, not exactly, the same power.
 - **Build does not change the design.** What is locked comes from the Chain table; for an MMIC, set every wire and lead
   absent. Place writes no die layout for an MMIC: its networks are ideal lines and lumped parts.
+- **A leadless package cannot be placed.** Packaged placement needs drain leads named D1 and D2, and a leadless
+  package's pads are numbered. Put the pad's inductance in each path's Lead row instead.
 - **EM is not run from a button.** Place writes the packaged product's 3D view with a driven setup; run it yourself.
 - A value kept from the schematic is pinned, not taken back into the design's inputs.
 

@@ -65,8 +65,9 @@ number comes from a circuitRF analysis you can open. Its own numbers come from a
 shows the formula behind each one, so you can reproduce it by hand.</p>
 <p>The same tool serves a discrete or packaged-transistor designer, a board designer using a bought part, an MMIC designer
 and a module designer. They differ only in which parts of each output path are locked.</p>
-<p>The worked examples are <a href="../examples/index.html#ex-doherty-packaged">Doherty, a packaged device on a board</a> and
-<a href="../examples/index.html#ex-doherty-mmic">Doherty, an MMIC</a>.</p>
+<p>The worked examples are <a href="../examples/index.html#ex-doherty-packaged">Doherty, a packaged device on a board</a>,
+<a href="../examples/index.html#ex-doherty-mmic">Doherty, an MMIC</a> and
+<a href="../examples/index.html#ex-doherty-module">Doherty, a module with its driver</a>.</p>
 <h2 id="open">Opening it</h2>
 <p>The Designer is a <a href="plugins.html">plugin</a>: <strong>Tools ▸ Plugins ▸ Design ▸ Doherty Designer</strong>. In a source build, build
 <code>src/Doherty.Plugin</code> and use <strong>Settings ▸ Plugins ▸ Link Folder…</strong> on that folder. A design is a document,
@@ -439,6 +440,8 @@ Run simulates the Designer's own wires; the placed cells carry the wires as the 
 close to, not exactly, the same power.</li>
 <li><strong>Build does not change the design.</strong> What is locked comes from the Chain table; for an MMIC, set every wire and lead
 absent. Place writes no die layout for an MMIC: its networks are ideal lines and lumped parts.</li>
+<li><strong>A leadless package cannot be placed.</strong> Packaged placement needs drain leads named D1 and D2, and a leadless
+package's pads are numbered. Put the pad's inductance in each path's Lead row instead.</li>
 <li><strong>EM is not run from a button.</strong> Place writes the packaged product's 3D view with a driven setup; run it yourself.</li>
 <li>A value kept from the schematic is pinned, not taken back into the design's inputs.</li>
 </ul>

@@ -164,6 +164,17 @@ frequency's peak. The README gives the command lines that made it and says what 
 
 *Folder:* `Doherty MMIC` · *Topics:* Doherty, power amplifier, MMIC, access plane, plugin, Place, harmonic balance
 
+### [Doherty, a module with its driver](doherty-module/index.html) {#ex-doherty-module}
+
+A two-way Doherty for band 41 (2496 to 2690 MHz), 8 W average at 8 dB back-off on 28 V GaN, with a class-AB driver
+stage in front of the splitter, designed by the [Doherty Designer](../reference/doherty-designer.html) with each path's
+lead set to one pad of a leadless package. Place writes the driver, the interstage and the Doherty as one lineup, with a
+bench that drives both stages from one supply: 63.3 W and 51 % at the band centre, where the design asked for 50 W, and
+35 to 38 % at 8 dB below peak against 52 to 62 % for the Doherty alone. The README gives the command lines that made
+it, and says why the package is only a lead inductance so far.
+
+*Folder:* `Doherty Module` · *Topics:* Doherty, power amplifier, driver stage, lineup, module, plugin, Place, harmonic balance
+
 ## Models {#models}
 
 ### [Model Composer](model-composer/index.html) {#ex-model-composer}
