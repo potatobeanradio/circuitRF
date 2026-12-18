@@ -157,7 +157,7 @@ public static class PluginViews
             }
             case JsonObject d:
             {
-                var (ds, problem) = InlineData(d);
+                var (ds, problem) = InlineData(d, body.Payload);
                 if (problem is not null) return Unreadable(body.Name, kind, problem);
                 inline = ds;
                 break;
@@ -224,8 +224,12 @@ public static class PluginViews
     /// <see cref="DataSet"/> of single-kind cubes. A cube whose length is not the product of its axes' lengths is
     /// refused by name — a reshaped cube draws a believable wrong curve.
     /// </summary>
-    public static (DataSet? Data, string? Problem) InlineData(JsonObject d)
+    /// <remarks>Any list of numbers may instead be <c>{"at": i, "count": n}</c>: n float64 values at int64 slot i of the
+    /// frame's binary payload, each the IEEE-754 bit pattern of a double (DOH-1, X4's plot payload) — no text to write
+    /// or parse while a slider is dragged.</remarks>
+    public static (DataSet? Data, string? Problem) InlineData(JsonObject d, ReadOnlyMemory<long> payload = default)
     {
+        double[]? Doubles(JsonNode? n) => PluginViews.Doubles(n, payload);
         var axes = new Dictionary<string, Axis>(StringComparer.Ordinal);
         if (d["axes"] is not JsonObject ao || ao.Count == 0) return (null, "its data has no axes.");
         foreach (var (name, node) in ao)
@@ -431,8 +435,14 @@ public static class PluginViews
 
     private static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
-    private static double[]? Doubles(JsonNode? n)
+    private static double[]? Doubles(JsonNode? n, ReadOnlyMemory<long> payload = default)
     {
+        if (n is JsonObject span && span["at"] is JsonValue atv && atv.TryGetValue<long>(out long at)
+            && span["count"] is JsonValue cv && cv.TryGetValue<long>(out long count))
+        {
+            if (at < 0 || count < 0 || at + count > payload.Length) return null;
+            return System.Runtime.InteropServices.MemoryMarshal.Cast<long, double>(payload.Span.Slice((int)at, (int)count)).ToArray();
+        }
         if (n is not JsonArray a) return null;
         var r = new double[a.Count];
         for (int i = 0; i < a.Count; i++)

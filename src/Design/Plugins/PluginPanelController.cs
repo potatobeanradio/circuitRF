@@ -157,6 +157,7 @@ public sealed class PluginPanelController : IAsyncDisposable
     private CancellationTokenSource? _debounce;
     private CancellationTokenSource? _commit;
     private bool _closed;
+    private bool _livePending;
 
     public PluginPanelController(PluginManifest manifest, Func<PluginOutcome<IPluginPanelSession>> start, PluginPanelOptions? options = null)
     {
@@ -208,6 +209,35 @@ public sealed class PluginPanelController : IAsyncDisposable
         {
             if (!t.IsCanceled) Send(Request.Update);
         }, TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// A slider moved (DOH-1, the prototype of X4): sent at once, with no debounce, and never superseding a request in
+    /// flight — that one is answered and drawn, so a drag shows frames rather than a stream of cancellations. While it is
+    /// out, the newest value waits; a value still waiting when a newer one arrives is dropped. The last value of a drag
+    /// is therefore always sent, and at most one request is ever queued behind the one in flight.
+    /// </summary>
+    public void SetValueLive(string name, string text)
+    {
+        lock (_gate)
+        {
+            if (_closed || !_values.ContainsKey(name) || _values[name] == text) return;
+            _values[name] = text;
+            _debounce?.Cancel();
+            if (_inflight is not null) { _livePending = true; return; }
+        }
+        Send(Request.Update);
+    }
+
+    /// <summary>Sends the value a slider left waiting, once the request in flight has been answered.</summary>
+    private void SendLivePending()
+    {
+        lock (_gate)
+        {
+            if (!_livePending || _closed) return;
+            _livePending = false;
+        }
+        Send(Request.Update);
     }
 
     /// <summary>A button: <c>commit</c> runs placement, any other name sends <c>action</c>.</summary>
@@ -365,6 +395,7 @@ public sealed class PluginPanelController : IAsyncDisposable
         lock (_gate)
         {
             if (_closed) return;
+            _livePending = false;     // this request carries every current value, the waiting slider's included
             prior = _inflight;
             seq = ++_seq;
             cts = new CancellationTokenSource();
@@ -423,6 +454,7 @@ public sealed class PluginPanelController : IAsyncDisposable
                 : new PluginHostLine(PluginHostLineKind.Failed, f.Sentence, []));
             // The parameter did change; the plugin is asked about it as typing would have asked.
             if (request.FollowWithUpdate && session.Fatal is null) Send(Request.Update);
+            else _post(SendLivePending);
             return;
         }
 
@@ -482,6 +514,7 @@ public sealed class PluginPanelController : IAsyncDisposable
         // A dragged marker or handle changed its parameter: the ordinary update follows the event's reply. Posted, so it
         // runs after the reply above is applied and is not superseded by it.
         if (request.FollowWithUpdate) _post(() => { if (applied) Send(Request.Update); });
+        else _post(SendLivePending);
     }
 
     /// <summary>The running session, starting one (and saying <c>hello</c>) when there is none or it has ended.

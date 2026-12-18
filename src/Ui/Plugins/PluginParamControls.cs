@@ -100,6 +100,35 @@ public static class PluginParamControls
 
         switch (p.Kind)
         {
+            case PluginParamKind.Quantity or PluginParamKind.Real when p.IsSlider:
+            {
+                // DOH-1: a slider over [min, max], its value shown beside it at a fixed width so nothing moves as it
+                // changes. The text sent is the bare number in base SI, which reads back exactly.
+                double Bound(System.Text.Json.JsonElement? e)
+                    => e is not { } v ? 0
+                     : v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDouble()
+                     : PluginParams.EvaluateQuantity(v.GetString() ?? "", p.Unit ?? "", null).Value ?? 0;
+                double? Parse(string t) => p.Kind == PluginParamKind.Quantity
+                    ? PluginParams.EvaluateQuantity(t, p.Unit ?? "", null).Value
+                    : double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) ? d : null;
+                var slider = new Slider
+                {
+                    Minimum = Bound(p.Min), Maximum = Bound(p.Max), HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Center, MinWidth = 120,
+                };
+                if (p.SliderStep is > 0 and var step) { slider.SmallChange = step; slider.TickFrequency = step; slider.IsSnapToTickEnabled = true; }
+                slider.Value = Parse(initial) ?? slider.Minimum;
+                var shown = new TextBlock { FontSize = 12, MinWidth = 72, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                void Show() => shown.Text = PluginValueFormat.ControlText(p, System.Text.Json.Nodes.JsonValue.Create(slider.Value))
+                                            .Replace("Ohm", "Ω") + (p.Kind == PluginParamKind.Real && p.Unit is { Length: > 0 } u ? " " + PluginValueFormat.Glyph(u) : "");
+                Show();
+                slider.ValueChanged += (_, _) => { Show(); Changed(); };
+                read = () => slider.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+                write = t => { if (Parse(t) is { } v) slider.Value = v; };
+                editor = slider;
+                trailing = shown;
+                break;
+            }
             case PluginParamKind.Bool:
             {
                 var box = new CheckBox { IsChecked = initial == "true" };

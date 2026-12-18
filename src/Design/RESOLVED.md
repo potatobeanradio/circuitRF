@@ -35047,3 +35047,17 @@ four defects, each of which stopped the flow:
   the package's pad and meets the board only through a wire, so it is now left out of the comparison. Gate:
   `Em3dPackageExampleTests.Gate6_TheDfnBoardIsOneCellFromSchematicTo3D`, which also runs LVS, makes the 3D
   view and resolves the EM run.
+
+## A live slider for plugins: the drop-stale rule (DOH-1, 2026-12-17)
+
+- **A live value must not cancel the request in flight.** The panel's ordinary rule (a newer request cancels the older
+  and its reply is never applied) is right for typing, but during a drag events come faster than a round trip, so it
+  would cancel every request and draw nothing until the drag stopped. `PluginPanelController.SetValueLive` sends at once
+  when nothing is out; otherwise it marks the value waiting, and the reply's own completion sends it. Any `Send` clears
+  the mark, since an update carries every current value. The waiting value is sent only after the reply has been
+  APPLIED: sending it earlier would make the first reply no longer current, and `IsCurrent` would drop it unseen.
+- **Plot numbers from the binary payload are doubles bit-cast into the int64 slots** the frame already carries for
+  layout geometry, so the frame format did not change. A span past the payload's end reads as "no values", which the
+  existing refusal names.
+- **A measuring harness must not `await` the controller's close on a headless UI thread** without pumping the
+  dispatcher: its continuation is posted there and never runs, and the process sleeps forever with no error.

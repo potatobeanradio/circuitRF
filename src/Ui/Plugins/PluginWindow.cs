@@ -209,7 +209,11 @@ public sealed class PluginWindow : Window
         var grid = Row();
         grid.Children.Add(new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         var control = PluginParamControls.Build(leaf.Param, _workspaceDir, _controller.Value(leaf.Param.Name), leaf.ClampedChars, () => this);
-        control.Changed += c => _controller.SetValue(c.Param.Name, c.Read());
+        control.Changed += c =>
+        {
+            if (c.Param.IsSlider) _controller.SetValueLive(c.Param.Name, c.Read());
+            else _controller.SetValue(c.Param.Name, c.Read());
+        };
         control.PlaceIn(grid, 0);
         _params[leaf.Param.Name] = control;
         return grid;

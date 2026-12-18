@@ -1689,6 +1689,13 @@ or the designer is copying values by hand between the tool and the schematic; or
 added turn out to be useful only to this tool. My expectation is that X4 decides it. It should be measured first, with a
 load-line plot and one slider, before anything else is built.
 
+**X4, measured (DOH-1, 2026-12-17).** A slider dragged for 3 s through a C# plugin drew 94 frames per second for three
+plots of 21 × 50 points, against a gate of 30, and 88 through Python. At 60 slider events per second every event was
+drawn. One round trip, slider to drawn frame, took 11 ms at 21 × 50 and 5 ms at 3 × 50. The process hop and the
+plugin's own work were about 1 ms of it; composing and drawing the plots took the rest. So the boundary is not the cost,
+and the tool goes on as a plugin. The slider, its drop-stale rule and plot data in the binary payload are kept, behind
+the manifest's `experimental` flag, for DOH-3. Detail in `docs/briefs/brief-doh-1-spike-live-load-lines.md`.
+
 **Headless.** Every calculation runs from `circuitRF plugin run` and MCP with the same inputs and results.
 
 ---

@@ -173,6 +173,14 @@ re-skin; the unit or the file picker sits right beside the box. Without it the b
 with the window. A picker ignores it: its choices are never cut short. The user can always widen the dialog or panel
 itself, and circuitRF remembers that width per plugin.
 
+**Experimental: a slider** (DOH-1). A manifest that lists `"experimental": ["slider"]` may give a `quantity` or `real`
+with a `min` and a `max` the field `"control": "slider"`, and optionally `"step"` in base SI. It is drawn as a slider with
+its value beside it, and its value is sent while it moves: never cancelling the request in flight, with only the newest
+value waiting behind it. Without the flag the field is refused. DOH-3 settles it into the contract.
+
+**Plot data from the payload** (DOH-1). Any number list in a `plot` or `smith` view's data may instead be
+`{"at": i, "count": n}`: n float64 values, each stored as its bit pattern, at int64 slot i of the reply frame's payload.
+
 **Lengths are physical here, and geometry is not.** A plugin computes physics, so a design length arrives and is
 returned in metres. The **shapes** a plugin returns for a layout view (§5.3) are int64 DBU, with `dbuPerMicron`
 from the technology parameter — the PCell wire's version-2 rule unchanged: the plugin scales its own numbers, and a

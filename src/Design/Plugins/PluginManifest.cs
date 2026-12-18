@@ -44,7 +44,8 @@ public sealed record PluginParam(
     JsonElement? Min,
     JsonElement? Max,
     IReadOnlyList<string> Extensions,
-    int? Chars = null)
+    int? Chars = null,
+    double? SliderStep = null)
 {
     public const int CharsMin = 2;
     public const int CharsMax = 80;
@@ -56,6 +57,14 @@ public sealed record PluginParam(
 
     /// <summary><see cref="Chars"/> within the limits, or null when the box should take the row's width.</summary>
     public int? ClampedChars => Chars is { } c ? Math.Clamp(c, CharsMin, CharsMax) : null;
+
+    /// <summary>
+    /// <c>"control": "slider"</c> (DOH-1, a prototype of the Doherty Designer's X4): a <c>quantity</c> or <c>real</c> with a
+    /// <c>min</c> and a <c>max</c>, drawn as a slider whose value is sent WHILE it moves, one request at a time, any value
+    /// still waiting dropped when a newer one arrives. Read only from a manifest that lists <c>"slider"</c> under
+    /// <c>experimental</c>. <see cref="SliderStep"/> is the step in base SI; 0 when the manifest gives none.
+    /// </summary>
+    public bool IsSlider => SliderStep is not null;
 
     /// <summary>What a control is labelled with: the declared label, else the name.</summary>
     public string DisplayLabel => string.IsNullOrWhiteSpace(Label) ? Name : Label!;
@@ -106,6 +115,12 @@ public sealed record PluginManifest
     public PluginTimeouts Timeouts { get; init; } = new(null, null, null);
     /// <summary>The panel's layout tree as written; <see cref="PluginLayoutReader"/> reads it.</summary>
     public string? UiJson { get; init; }
+    /// <summary><c>experimental</c>: features this manifest opts into before they are part of the contract. Today only
+    /// <see cref="ExperimentalSlider"/>.</summary>
+    public IReadOnlyList<string> Experimental { get; init; } = [];
+
+    /// <summary>The flag a <c>"control": "slider"</c> parameter needs (DOH-1).</summary>
+    public const string ExperimentalSlider = "slider";
 
     /// <summary>The <c>id</c>'s last dotted part — the cell name a placement falls back to.</summary>
     public string IdTail => Id[(Id.LastIndexOf('.') + 1)..];
@@ -221,7 +236,11 @@ public static partial class PluginManifestReader
             }
 
             var run = ReadRun(root, d);
-            var parameters = ReadParams(root, d);
+            var experimental = new List<string>();
+            if (root.TryGetProperty("experimental", out var exp) && exp.ValueKind == JsonValueKind.Array)
+                foreach (var e in exp.EnumerateArray())
+                    if (e.ValueKind == JsonValueKind.String && e.GetString() is { Length: > 0 } es) experimental.Add(es);
+            var parameters = ReadParams(root, d, experimental.Contains(PluginManifest.ExperimentalSlider));
 
             var contexts = new List<string>();
             if (root.TryGetProperty("contexts", out var ctx) && ctx.ValueKind == JsonValueKind.Array)
@@ -252,6 +271,7 @@ public static partial class PluginManifestReader
                 Params       = parameters,
                 Timeouts     = timeouts,
                 UiJson       = ui,
+                Experimental = experimental,
             };
 
             // A panel's layout is part of the manifest: a tree that names an undeclared parameter is refused here, so
@@ -300,7 +320,7 @@ public static partial class PluginManifestReader
                && !relative.Replace('\\', '/').Split('/').Any(part => part == "..");
     }
 
-    private static List<PluginParam> ReadParams(JsonElement root, List<PluginDiagnostic> d)
+    private static List<PluginParam> ReadParams(JsonElement root, List<PluginDiagnostic> d, bool sliders)
     {
         var list = new List<PluginParam>();
         if (!root.TryGetProperty("params", out var ps)) return list;
@@ -368,7 +388,25 @@ public static partial class PluginManifestReader
                 else d.Add(new($"{where}.chars", "must be a whole number of characters, from 1."));
             }
 
-            list.Add(new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars));
+            double? sliderStep = null;
+            if (Str(p, "control") is { } control)
+            {
+                if (control != "slider") d.Add(new($"{where}.control", $"'{control}' is not a control circuitRF draws; the one there is is slider."));
+                else if (!sliders) d.Add(new($"{where}.control", $"a slider is experimental: list \"{PluginManifest.ExperimentalSlider}\" under experimental to use one."));
+                else if (kind is not (PluginParamKind.Quantity or PluginParamKind.Real)) d.Add(new($"{where}.control", "a slider sets a quantity or a real."));
+                else if (min is null || max is null) d.Add(new($"{where}.control", "a slider needs a min and a max."));
+                else
+                {
+                    sliderStep = 0;
+                    if (p.TryGetProperty("step", out var st))
+                    {
+                        if (st.ValueKind == JsonValueKind.Number && st.GetDouble() > 0) sliderStep = st.GetDouble();
+                        else d.Add(new($"{where}.step", "must be a positive number, in base SI."));
+                    }
+                }
+            }
+
+            list.Add(new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep));
         }
         return list;
     }
