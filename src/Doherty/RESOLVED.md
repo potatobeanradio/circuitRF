@@ -106,3 +106,25 @@ friendly report says so rather than giving 0 %.
 - **The level-1 → level-2 conversion keeps Ropt at the pins.** Reading it at the generator (`AtPins(ropt)`, generator current
   |vd|/Ropt) moved the input match so the joint solve found the peaking device on at back-off (129 W at drive 0.2, 1805 MHz)
   and dropped drives at the low band edge; at the pins every drive is drawn. Open, not understood.
+
+## DOH-10 — the output network (2026-12-18)
+
+- **The note's §8.7 baseband numbers put the bias lines and the drain feed at the drain**, in parallel with Cds, except the two
+  "no shunt wires, baseband network off" rows (761 and 987 MHz), which only come out with the feeds behind the series wires and
+  the lead (0.17 nH on the 25 mm main). `Baseband.At` puts the feeds at the lead by default, where they are; with
+  `feedsAtLead: false` every shunt-wire row of §8.7's four baseband tables comes back to the digit. At the lead the
+  shunt-wire rows read 2 to 7 % lower in frequency (212 → 206 MHz below 1 Ω, 74 → 69 MHz with no 10 nF at 90°).
+- **Shunt wires are retuned with the decoupling branch in series with Cshunt**, not Cshunt alone: the 0.96 nH of the 50 pF
+  row needs the 10 nF branch's inductive 2.8 Ω at 1.98 GHz; Cshunt alone gives 0.87 nH. `OutputPath.ResonantShuntL` does
+  this; the "no baseband network" column is retuned without it (394 MHz, not 389).
+- **The search reproduces the note's decks**: the same element order (Cds, shunt wires to Cshunt, series wires and lead,
+  bias lines, then lines with Q 150 and inductors with Q 100), the same variable ranges and the same merit. The differential
+  evolution updates members within a generation rather than after it; that changed no table by more than the spread of starts.
+- **The §8.7 and §8.10 shunt-wire columns are referred to Cds alone** (the decks' ratio), while the panel's shunt-wire value is
+  referred to Cds with Cshunt and the baseband network in series (`PathTemplate.ShuntReferenceWithBlock`), the value shown on
+  screen as "resonant".
+- **An in-process `JsonObject` holding an `int` is read as absent by the temperature host call**: `count = 12` (an int
+  `JsonValue`) failed `TryGetValue<double>` and the array was solved as one wire, a runaway; `startC = 150` was refused. Over the
+  plugin wire the numbers are parsed and nothing is lost. Callers in process write doubles.
+- **The instant evaluator is fundamental-only**, so phase 4 shows the second and third harmonic impedance at each generator from
+  the network, and no cost; §8.4's cost needs HB (phase 5).

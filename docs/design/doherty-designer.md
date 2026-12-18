@@ -1377,7 +1377,8 @@ At baseband, the same 25 mm main with 100 pF Cshunt **[checked]**:
    self-inductance and resistance. They open at 30 Ω, with 12 pF and 10 µF. The 12 pF must be series-resonant near the RF band, so the tool
    works out the inductance that does it and warns when the part typed resonates elsewhere. Length opens at 90° and is a **slider and a free variable** of the optimizer, separately for the main and peaking devices, with RF efficiency, baseband impedance and second harmonic redrawn together.
    The line also carries the DC, so its width has the current limit of §8.9.
-4. Baseband impedance is computed with the same elements, at each current generator, from DC to the widest carrier spacing. The optimizer holds the first
+4. Baseband impedance is computed with the same elements, at each current generator, from DC to the widest carrier spacing. The bias lines and feeds sit at the lead, behind the series wires and the lead's inductance. The checked numbers
+   above took them at the drain, except the two rows without shunt wires; at the lead the shunt-wire rows read 2 to 7 % lower in frequency. The optimizer holds the first
    resonance above a limit, and the RF current in the decoupling branch below the designer's, so RF bandwidth is never bought with signal bandwidth.
 5. Series and shunt wires couple, and so do the main's and the peaking device's. They belong to one wire-array segment (§8.3).
 

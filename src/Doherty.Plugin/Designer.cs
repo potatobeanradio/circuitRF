@@ -62,6 +62,7 @@ internal static class Designer
         {
             "extract" => ModelStep.Extract(inp, h, msg["id"], messages),
             "readlp"  => ModelStep.ReadLoadPull(inp, msg["id"], messages),
+            "optimize" or "compareArr" => Networks.Act(action, inp, h, messages),
             _ => null,
         };
         if (kept is not null)
@@ -83,13 +84,22 @@ internal static class Designer
         if (h.Arch.Refusal is { } why) messages.Add(Msg("error", why));
         if (!h.Dies.Feasible) messages.Add(Msg("warning", $"No plan within {F(inp.Oversize, "0")} % oversize and {inp.MaxPar} in parallel."));
 
-        reply["readouts"] = Readouts(inp, h);
-        ModelStep.Readouts(inp, h, state, (JsonObject)reply["readouts"]!);
+        var p4 = Networks.Compute(inp, h, state);
+        var worstHeat = new List<string>();
+        reply["readouts"] = Readouts(inp, h, p4);
+        var ro = (JsonObject)reply["readouts"]!;
+        ModelStep.Readouts(inp, h, state, ro);
+        Networks.Readouts(inp, p4, state, ro);
+        ro["heatTable"] = Networks.Heat(inp, p4, msg["id"], worstHeat);
+        ro["harmTable"] = Networks.Harmonics(p4);
+        ro["score"] = Score(inp, h, p4, worstHeat);
+        ro["notes"] = Notes(inp, h) + (p4.Notes.Count > 0 ? "\n" + string.Join("\n", p4.Notes) : "");
         var views = Plots.Views(inp, h, payload);
         if (ModelStep.LawsViews(h, laws, state, payload) is { } lv) { views["level2"] = lv.Magnitude; views["level2ph"] = lv.Phase; }
         ModelStep.Overlay(inp, h, views, payload);
+        Networks.Views(inp, h, p4, views, payload);
         reply["views"] = views;
-        reply["steps"] = Steps(inp, h);
+        reply["steps"] = Steps(inp, h, p4);
         reply["messages"] = messages;
         if (set.Count > 0) reply["set"] = set;
         reply["enabled"] = enabled;
@@ -251,7 +261,7 @@ internal static class Designer
 
     // ── readouts ───────────────────────────────────────────────────────────────
 
-    private static JsonObject Readouts(Inputs inp, Heavy h)
+    private static JsonObject Readouts(Inputs inp, Heavy h, Phase4 p4)
     {
         var r = new JsonObject();
         var p = h.Process;
@@ -335,7 +345,7 @@ internal static class Designer
         Devices.Readouts(inp, h.Arch, h.Dev, r);
         r["perFreq"] = PerFrequency(inp, h);
         r["score"] = Score(inp, h);
-        r["effLedger"] = EffLedger(inp, h);
+        r["effLedger"] = EffLedger(inp, h, p4);
         r["notes"] = Notes(inp, h);
         return r;
     }
@@ -391,9 +401,19 @@ internal static class Designer
         };
     }
 
-    private static string Score(Inputs inp, Heavy h)
+    private static string Score(Inputs inp, Heavy h, Phase4? p4 = null, List<string>? heat = null)
     {
         var a = h.Arch;
+        if (p4 is not null)
+        {
+            // phase 4: the real chain (D-10), not phase 2's ideal devices
+            string okk(bool b) => b ? "✓" : "✗";
+            double pk4 = 10 * Math.Log10(inp.PeakPower * 1000) + p4.WorstPeakDb;
+            string hot = heat is { Count: > 0 } ? string.Join(", ", heat) + " ✗" : "wires ✓";
+            return $"Ppk {F(pk4, "0.0")} dBm {okk(p4.WorstPeakDb >= -inp.TolDb)}   │   η@{F(inp.OboDb, "0.#")} dB {F(100 * p4.WorstEff, "0")} % {okk(p4.WorstEff >= inp.Floor / 100)} {F(inp.Floor, "0")}"
+                   + $"   │   avg η {F(100 * p4.WorstAvg, "0")} %   │   baseband < 1 Ω to {F(Math.Min(p4.Baseband[0].BelowLimitUpTo, p4.Baseband[1].BelowLimitUpTo) / 1e6, "0")} MHz"
+                   + $"   │   {hot} ({(inp.TempAt == "CW peak" ? "CW peak" : "average")})   │   {F(h.Plan.Ledger.TotalMm, "0")} mm   │   phase 4, {(p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "optimized" : "not optimized")}";
+        }
         string ok(bool b) => b ? "✓" : "✗";
         double pk = 10 * Math.Log10(inp.PeakPower * 1000) + a.InBands.WorstPeakDb;
         bool pkOk = a.InBands.WorstPeakDb >= -inp.TolDb;
@@ -403,14 +423,17 @@ internal static class Designer
                + (inp.Knee == "ideal" ? "   │   ideal devices" : "");
     }
 
-    private static JsonObject EffLedger(Inputs inp, Heavy h)
+    private static JsonObject EffLedger(Inputs inp, Heavy h, Phase4 p4)
     {
         var rows = new JsonArray();
         foreach (var x in h.Ledger.Rows)
             rows.Add(new JsonArray(x.Label, Round(100 * x.Value, 1), rows.Count == 0 ? null : Round(100 * x.Change, 1), "phase 2"));
         if (double.IsFinite(h.Dev.OffStateEfficiency) && h.Ledger.Rows.Count > 0)
             rows.Add(new JsonArray("peaking off-state loading", Round(100 * h.Dev.OffStateEfficiency, 1), Round(100 * (h.Dev.OffStateEfficiency - h.Ledger.Final), 1), "phase 3, Cds + Cgd absorbed"));
-        foreach (var later in new[] { ("network loss", "phase 4"), ("harmonics", "phase 4"), ("nonlinear models", "phase 5"), ("back-off for ACLR after DPD", "phase 6") })
+        double before = double.IsFinite(h.Dev.OffStateEfficiency) ? h.Dev.OffStateEfficiency : h.Ledger.Rows.Count > 0 ? h.Ledger.Final : double.NaN;
+        rows.Add(new JsonArray("output network, wires, leads, loss", Round(100 * p4.WorstAvg, 1), double.IsFinite(before) ? Round(100 * (p4.WorstAvg - before), 1) : null,
+            p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "phase 4" : "phase 4, not optimized"));
+        foreach (var later in new[] { ("harmonics", "phase 5"), ("nonlinear models", "phase 5"), ("back-off for ACLR after DPD", "phase 6") })
             rows.Add(new JsonArray(later.Item1, null, null, later.Item2));
         if (h.Driver is { } d)
             rows.Add(new JsonArray("lineup with the driver", $"{F(100 * d.LineupLow, "0.0")} to {F(100 * d.LineupHigh, "0.0")}", Round(100 * (0.5 * (d.LineupLow + d.LineupHigh) - h.FinalEfficiency), 1), "driver, gain assumed"));
@@ -455,7 +478,7 @@ internal static class Designer
         return string.Join("\n", o);
     }
 
-    private static JsonObject Steps(Inputs inp, Heavy h)
+    private static JsonObject Steps(Inputs inp, Heavy h, Phase4 p4)
     {
         bool bandsOk = inp.Bands.All(b => b.Problem is null);
         return new JsonObject
@@ -469,7 +492,7 @@ internal static class Designer
             ["driver"] = inp.Stages == "with driver" ? "done" : "notStarted",
             ["devices"] = Devices.Status(h.Dev), ["chain"] = h.Dev.RowProblems.Count > 0 ? "attention" : "done",
             ["dies3"] = Devices.StabilityStatus(inp, h.Dev), ["friendly"] = h.Dev.Friendly is null ? "notStarted" : "done",
-            ["networks"] = "notStarted", ["circuit"] = "notStarted", ["linearized"] = "notStarted",
+            ["networks"] = p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? (p4.RoomProblem is null ? "done" : "attention") : "notStarted", ["circuit"] = "notStarted", ["linearized"] = "notStarted",
         };
     }
 

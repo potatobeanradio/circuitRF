@@ -50,6 +50,17 @@ internal sealed class Inputs
     public string Model = "", Device = "", Leads = "scale with fingers", Levels = "phase 2 only";
     public int FingerStep = 2, ExLoads = 4, ExPoints = 14;
     public double MainVgs = -2.6, PeakVgs = -7, MainSwing = 6.5, PeakSwing = 12;
+    // Phase 4 (DOH-10): the arrangement, Cshunt and the baseband network, bias lines, wires and the search.
+    public string Arrangement = "series and shunt wires", Room = "Cshunt and Cmatch";
+    public double Cshunt = 100e-12, DecC = 10e-9, DecSelf, DecOwnR, DecR = 0.5, DecL = 0.3e-9, RfLimit = 30;
+    public bool CshuntFree, BbMain = true, BbPeak = true, BiasFree;
+    public int BiasLines = 2, Starts = 6;
+    public double BiasZ = 30, BiasMain = 90, BiasPeak = 90, BiasC = 12e-12, BiasCL, FeedW = 0.5e-3, LimGain = 3, LimPm, SpreadCds;
+    public List<BasebandCap> BbCaps = [];
+    public List<(string Array, int Count, double Mil, double Mm)> Wires = [];
+    /// <summary>The phase-4 parameters: they change nothing in phases 1 to 3, so they stay out of <see cref="HeavyKey"/>.</summary>
+    public static readonly string[] Phase4Keys = ["arrangement", "room", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
+        "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds"];
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
     public double PeakPower => AveragePower * TwoWay.Lambda(OboDb);
@@ -172,6 +183,20 @@ internal sealed class Inputs
             foreach (var r in chain.OfType<JsonObject>())
                 o.Chain.Add(new ChainRow(S(r, "path", "main"), S(r, "segment", "segment"), S(r, "state", "free"), S(r, "is", "series L"),
                     R(r, "value", 0), R(r, "deg", 0), S(r, "extra", ""), B(r, "access", false)));
+        o.Arrangement = S(p, "arrangement", o.Arrangement); o.Room = S(p, "room", o.Room);
+        o.Cshunt = Q(p, "cshunt", 100e-12); o.CshuntFree = B(p, "cshuntFree", false);
+        o.BbMain = B(p, "bbMain", true); o.BbPeak = B(p, "bbPeak", true);
+        o.DecC = Q(p, "decC", 10e-9); o.DecSelf = Q(p, "decSelf", 0); o.DecOwnR = Q(p, "decOwnR", 0); o.DecR = Q(p, "decR", 0.5); o.DecL = Q(p, "decL", 0.3e-9);
+        o.RfLimit = R(p, "rfLimit", 30);
+        o.BiasLines = (int)R(p, "biasLines", 2); o.BiasZ = Q(p, "biasZ", 30); o.BiasMain = R(p, "biasMain", 90); o.BiasPeak = R(p, "biasPeak", 90);
+        o.BiasFree = B(p, "biasFree", false); o.BiasC = Q(p, "biasC", 12e-12); o.BiasCL = Q(p, "biasCL", 0); o.FeedW = Q(p, "feedW", 0.5e-3);
+        if (p["bbCaps"] is JsonArray caps)
+            foreach (var r in caps.OfType<JsonObject>()) o.BbCaps.Add(new BasebandCap(Q(r, "c", 10e-6), Q(r, "l", 0.3e-9), Q(r, "r", 0.01)));
+        else o.BbCaps.Add(new BasebandCap(10e-6));
+        if (p["wires"] is JsonArray wires)
+            foreach (var r in wires.OfType<JsonObject>()) o.Wires.Add((S(r, "array", "main series"), (int)R(r, "count", 12), R(r, "dia", 2), R(r, "len", 2)));
+        else o.Wires.AddRange([("main series", 12, 2, 2), ("main shunt", 6, 2, 2.5), ("peaking series", 16, 2, 2), ("peaking shunt", 8, 2, 2.5)]);
+        o.Starts = Math.Max(1, (int)R(p, "starts", 6)); o.LimGain = R(p, "limGain", 3); o.LimPm = R(p, "limPm", 0); o.SpreadCds = R(p, "spreadCds", 0);
         o.Drive = R(p, "drive", 1); o.F = Q(p, "f", 2e9); o.View92 = S(p, "view92", "at output power");
         return o;
     }
@@ -180,7 +205,7 @@ internal sealed class Inputs
     public string HeavyKey()
     {
         var c = (JsonObject)Raw.DeepClone();
-        foreach (var k in new[] { "drive", "f", "view92", "tryRow", "loadRow" }) c.Remove(k);
+        foreach (var k in new[] { "drive", "f", "view92", "tryRow", "loadRow" }.Concat(Phase4Keys)) c.Remove(k);
         return c.ToJsonString();
     }
 

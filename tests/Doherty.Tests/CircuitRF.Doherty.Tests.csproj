@@ -26,6 +26,7 @@
     <ProjectReference Include="../../src/Doherty/CircuitRF.Doherty.csproj" />
     <ProjectReference Include="../../src/Core/CircuitRF.Core.csproj" />
     <ProjectReference Include="../../src/Engine/CircuitRF.Engine.csproj" />
+    <ProjectReference Include="../../src/Design/CircuitRF.Design.csproj" />
   </ItemGroup>
 
   <ItemGroup>

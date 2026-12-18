@@ -39,6 +39,9 @@ public enum ElementKind
     Shunt,
     /// <summary>An ideal transformer; the far side's voltage is <see cref="Element.Ratio"/> times the near side's.</summary>
     Transformer,
+    /// <summary>A two-port given by its own chain matrix at each frequency (<see cref="Element.Matrix"/>): a phase-4 device
+    /// side, whose parts (Cds, wire arrays, Cshunt and the baseband network, the lead, bias feeds) no single branch describes.</summary>
+    Custom,
 }
 
 /// <summary>One ideal element of a path. Values are base SI; a line's length is given in degrees at a frequency.</summary>
@@ -54,6 +57,10 @@ public sealed record Element
     public double L { get; init; }
     public double C { get; init; }
     public double Ratio { get; init; } = 1;
+    /// <summary>A <see cref="ElementKind.Custom"/> element's chain matrix at a frequency in hertz.</summary>
+    public Func<double, Abcd>? Matrix { get; init; }
+    /// <summary>What a <see cref="ElementKind.Custom"/> element is, for a table or a message.</summary>
+    public string Label { get; init; } = "";
 
     public static Element Line(double z0, double degrees, double atFrequency = 0, double q = 0)
         => new() { Kind = ElementKind.Line, Z0 = z0, Degrees = degrees, AtFrequency = atFrequency, Q = q };
@@ -64,6 +71,8 @@ public sealed record Element
 
     public static Element IdealTransformer(double ratio) => new() { Kind = ElementKind.Transformer, Ratio = ratio };
 
+    public static Element Custom(string label, Func<double, Abcd> matrix) => new() { Kind = ElementKind.Custom, Label = label, Matrix = matrix };
+
     /// <summary>The element's chain matrix at <paramref name="f"/>, with <paramref name="centre"/> standing in for an unset line frequency.</summary>
     public Abcd At(double f, double centre) => Kind switch
     {
@@ -71,6 +80,7 @@ public sealed record Element
         ElementKind.Series => Abcd.Series(Branch(f)),
         ElementKind.Shunt => Abcd.Shunt(1 / Branch(f)),
         ElementKind.Transformer => Abcd.Transformer(Ratio),
+        ElementKind.Custom => Matrix?.Invoke(f) ?? Abcd.Identity,
         _ => Abcd.Identity,
     };
 
