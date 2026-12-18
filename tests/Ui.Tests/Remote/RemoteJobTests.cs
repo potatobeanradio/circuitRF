@@ -58,6 +58,29 @@ public sealed class RemoteJobTests
         Assert.Equal("x\n", File.ReadAllText(Path.Combine(to, "out.txt")));
     }
 
+    /// <summary>Issue 132: a startup file of the account that reads its standard input takes nothing of what is sent.</summary>
+    [RemoteFact]
+    public void AStartupFileThatReadsInput_TakesNothingOfWhatIsSent()
+    {
+        using var h = new FakeHost();
+        h.Set("eats", "");
+        var job = Job(h);
+        job.Open(Facts(), _ => true, false, null, default);
+        job.Put("in", [RemoteFile.Of("a.txt", "hello\n")], false, null, default);
+        Assert.Equal("hello\n", File.ReadAllText(Path.Combine(job.FilesFolder, "in", "a.txt")));
+    }
+
+    /// <summary>Issue 132: a file that cannot be read here is named, and is not taken for a lost connection, which would leave the host a cut archive.</summary>
+    [Fact]
+    public void AFileThatCannotBeReadHere_IsNamed()
+    {
+        string gone = Path.Combine(Path.GetTempPath(), "crf-gone-" + Guid.NewGuid().ToString("N"), "mesh.msh");
+        var e = Assert.Throws<RemoteRefusalException>(() => RemoteJob.Pack(Stream.Null, [new RemoteFile("mesh.msh", gone)], new CopyProgress(null, 0), "lab-box"));
+        Assert.Contains(gone, e.Message);
+        Assert.Equal("gzip: stdin: unexpected end of file; tar: Unexpected EOF in archive",
+                     RemoteJob.Reason("gzip: stdin: unexpected end of file\ntar: Unexpected EOF in archive\ntar: Error is not recoverable: exiting now\n"));
+    }
+
     [RemoteFact]
     public void EachConnectionFailure_HasItsOwnSentence()
     {

@@ -162,9 +162,16 @@ internal sealed class CountingStream(Stream inner, Action<long> read) : Stream
     public override void SetLength(long value) => throw new NotSupportedException();
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-    public override int Read(byte[] buffer, int offset, int count) => Counted(inner.Read(buffer, offset, count));
+    /// <summary>What a failed read of <c>inner</c> is thrown as instead; null: as itself.</summary>
+    public Func<IOException, Exception>? Failed { get; init; }
 
-    public override int Read(Span<byte> buffer) => Counted(inner.Read(buffer));
+    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+    public override int Read(Span<byte> buffer)
+    {
+        try { return Counted(inner.Read(buffer)); }
+        catch (IOException e) when (Failed is not null) { throw Failed(e); }
+    }
 
     private int Counted(int n)
     {

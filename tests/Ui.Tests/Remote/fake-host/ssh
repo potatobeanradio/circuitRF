@@ -2,7 +2,8 @@
 # A host with no network: runs the remote command in a local shell, with a home folder and a few programs of its own.
 #   CRF_FAKE_HOST   the folder that stands for the host: home/, bin/, and the files that change how it answers
 # Killing a process listed in pids/ cuts that connection.
-# Files in it: `fail` (what ssh would say; exit 255), `down` (no answer), `truncate` (bytes of a copy that arrive), `noise` (what a login script prints), `log` (every call).
+# Files in it: `fail` (what ssh would say; exit 255), `down` (no answer), `truncate` (bytes of a copy that arrive), `noise` (what a login script prints), `log` (every call),
+# `eats` (a startup file that reads what standard input has brought it within a moment, as the account's .bashrc might).
 R=${CRF_FAKE_HOST:?}
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -16,6 +17,7 @@ host=$1; shift
 printf '%s %s\n' "$host" "$*" | head -c 300 | tr '\n' ' ' >> "$R/log"; echo >> "$R/log"
 [ -f "$R/fail" ] && { cat "$R/fail" >&2; exit 255; }
 [ -f "$R/down" ] && { echo "ssh: connect to host $host port 22: Connection refused" >&2; exit 255; }
+[ -f "$R/eats" ] && { dd bs=1 count=4 of=/dev/null 2>/dev/null <&0 & e=$!; sleep 0.3; kill $e 2>/dev/null; wait $e 2>/dev/null; }
 echo $$ > "$R/pids/$$"
 [ -f "$R/noise" ] && { cat "$R/noise"; cat "$R/noise" >&2; }
 HOME="$R/home"; export HOME

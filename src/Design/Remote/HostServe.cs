@@ -268,7 +268,10 @@ public sealed class HostServe
         {
             Inputs = there, Counts = true,
             // circuitRF takes every processor it sees, so the host's limit is told to it as the number there are.
-            Environment = new Dictionary<string, string> { ["DOTNET_PROCESSOR_COUNT"] = Math.Max(1, cores).ToString(CultureInfo.InvariantCulture), [RemoteSettings.Hosted] = "1" },
+            Environment = new Dictionary<string, string>(FromProfile(host))
+            {
+                ["DOTNET_PROCESSOR_COUNT"] = Math.Max(1, cores).ToString(CultureInfo.InvariantCulture), [RemoteSettings.Hosted] = "1",
+            },
         };
         host.Note(new()
         {
@@ -306,6 +309,21 @@ public sealed class HostServe
     private static IEnumerable<RunPlace> Beside(string called, string netlist)
         => new Func<string, string>[] { StatisticalRun.ResultPathFor, CornerRun.ResultPathFor, DoeRun.ResultPathFor, SensitivityRun.ResultPathFor }
            .Select(f => new RunPlace(f(called), netlist[..(netlist.LastIndexOf('/') + 1)] + Path.GetFileName(f(netlist)), RunPlaceKind.Output));
+
+    /// <summary>
+    /// What the account's profile on the host sets that the host's circuitRF finds its solvers by: each solver's variable
+    /// (<c>CIRCUITRF_PALACE</c>, …) and the <c>PATH</c>. A run is started without a login, which reads no profile, so without these it would
+    /// not find a solver that <c>solver list</c>, typed there, and this computer's own look at the host both find. A Windows host's
+    /// circuitRF looks for itself.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> FromProfile(Em3dHostRun host)
+    {
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (host.Status.IsWindows) return found;
+        foreach (string name in CircuitSolvers.AllTools.Select(t => SolverDiscovery.For(t).EnvironmentVariable).Append(PalaceRun.MpiLauncherVariable).Append("PATH").Distinct())
+            if (host.Session.LoginVariable(name) is { } value && !value.Contains('\n')) found[name] = value;
+        return found;
+    }
 
     private static string Print(RemoteFile f) { using var s = f.Open(); return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(s)); }
 
@@ -406,7 +424,8 @@ public sealed class HostServe
         // Only the run itself is told that it was sent here: without this the estimate would go where that account sends its own runs.
         if (app.Tables.Runs.GetValueOrDefault("run " + (string?)dry["analysis"])?.Contains("host") == true) dry["host"] = RemoteSettings.Local;
         byte[] text = System.Text.Encoding.UTF8.GetBytes(HostApp.Call("run", dry));
-        var run = host.Session.Run([app.Path, "serve", "--root", top, .. more], cwd: top, timeout: TimeSpan.FromMinutes(5), input: s => s.Write(text), ct: ct);
+        string[] env = [.. FromProfile(host).Select(v => v.Key + "=" + v.Value)];
+        var run = host.Session.Run([.. env.Length > 0 ? ["env", .. env] : Array.Empty<string>(), app.Path, "serve", "--root", top, .. more], cwd: top, timeout: TimeSpan.FromMinutes(5), input: s => s.Write(text), ct: ct);
         var document = run.Text.Split('\n').Where(l => l.StartsWith(Reply, StringComparison.Ordinal)).Select(l => HostApp.Document(JsonNode.Parse(l)?["result"])).FirstOrDefault();
         var (memory, seconds, size) = HostEstimate.Of(document);
         var ask = host.Expected(call.Ask with { Kind = call.Kind, MemoryBytes = memory ?? call.Ask.MemoryBytes, ExpectedSeconds = seconds ?? 0, Size = size ?? call.Ask.Size });

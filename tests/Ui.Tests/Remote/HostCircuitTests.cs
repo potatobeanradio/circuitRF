@@ -19,11 +19,12 @@ public sealed class HostCircuitTests(ITestOutputHelper o) : IDisposable
 
     /// <summary>Puts this build on the fake host, as its package would. <paramref name="says"/> is a filter over what it answers when it is
     /// asked what it knows: an older or a newer circuitRF.</summary>
-    internal static string Install(FakeHost fake, string version = "", string says = "cat")
+    /// <param name="first">Shell lines it runs before anything else.</param>
+    internal static string Install(FakeHost fake, string version = "", string says = "cat", string first = "")
     {
         string run = $"dotnet '{typeof(CircuitRF.Cli.CliEntry).Assembly.Location.Replace(".Verbs.dll", ".dll")}' \"$@\"";
         return fake.WriteProgram(".local/bin/circuitrf",
-            $"#!/bin/sh\n[ \"$1\" = --version ] && [ -n '{version}' ] && {{ echo '{version}'; exit 0; }}\ncase \"$*\" in *'--root .') {run} | {says} ;; *) exec {run} ;; esac\n");
+            $"#!/bin/sh\n{first}[ \"$1\" = --version ] && [ -n '{version}' ] && {{ echo '{version}'; exit 0; }}\ncase \"$*\" in *'--root .') {run} | {says} ;; *) exec {run} ;; esac\n");
     }
 
     private string Example(string name)
@@ -72,6 +73,23 @@ public sealed class HostCircuitTests(ITestOutputHelper o) : IDisposable
         o.WriteLine($"{cell}: {there.Summary}; {seen.Count} steps of progress");
         Assert.Empty(Directory.GetDirectories(Path.Combine(fake.Home, ".circuitrf", "runs")));
         Assert.Empty(RemoteRunRecord.All());
+    }
+
+    /// <summary>Issue 132: a solver named in the account's profile there is found by the host's circuitRF too, which a run starts without a login.</summary>
+    [RemoteFact]
+    public void TheHostsCircuitRF_HasTheSolversItsProfileNames()
+    {
+        using var fake = new FakeHost();
+        const string palace = "/opt/palace gpu/bin/palace";
+        // The run and its estimate: `serve` with the run's folder. Asking what it knows reads no solver.
+        Install(fake, first: "case \"$*\" in *'serve --root /'*) printf '%s\\n' \"$CIRCUITRF_PALACE\" >> \"$HOME/seen\" ;; esac\n");
+        fake.LoginProfile("CIRCUITRF_PALACE", palace);
+        var (plan, what) = Amplifier();
+        var there = HostCircuitRun.Execute(new(fake.Host) { Work = RemoteWork.Circuit }, what, plan, null)!;
+        Assert.True(there.Status == RunStatus.Success, there.StatusMessage);
+        string[] seen = File.ReadAllLines(Path.Combine(fake.Home, "seen"));
+        Assert.NotEmpty(seen);
+        Assert.All(seen, s => Assert.Equal(palace, s));
     }
 
     private (RunPlan Plan, HostCircuit What) Amplifier()

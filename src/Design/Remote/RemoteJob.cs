@@ -233,28 +233,53 @@ public sealed class RemoteJob(RemoteLink link, string workFolder, string key)
         {
             var progress = new CopyProgress(control, total);
             control?.BeginStage($"sending the run to {link.Host}", progress.TotalMb, "MB");
-            return link.Session.Run(["sh", "-c", script, name, .. arguments], timeout: TimeSpan.FromHours(12), input: s => Pack(s, files, progress), ct: c);
+            return link.Session.Run(["sh", "-c", script, name, .. arguments], timeout: TimeSpan.FromHours(12), input: s => Pack(s, files, progress, link.Host), ct: c);
         }, ct);
         if (run.Ok) return;
         string said = run.Message;
         throw new RemoteRefusalException(said.Contains("No space left", StringComparison.OrdinalIgnoreCase) || said.Contains("quota", StringComparison.OrdinalIgnoreCase)
-            ? RemoteDiagnostics.DiskFull(link.Host, Folder) : RemoteDiagnostics.NotSent(link.Host, Folder, said.Split('\n')[^1].Trim()));
+            ? RemoteDiagnostics.DiskFull(link.Host, Folder) : RemoteDiagnostics.NotSent(link.Host, Folder, Reason(said)));
     }
 
-    private static void Pack(Stream to, IReadOnlyList<RemoteFile> files, CopyProgress progress)
+    /// <summary>What a failed command said, without the closing line tar adds to every fatal error, which names none of them.</summary>
+    internal static string Reason(string said)
+    {
+        string[] lines = [.. said.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)];
+        var told = lines.Where(l => !l.Contains("Error is not recoverable", StringComparison.Ordinal) && !l.Contains("Child returned status", StringComparison.Ordinal)).ToArray();
+        return told.Length > 0 ? string.Join("; ", told.TakeLast(2)) : lines.LastOrDefault() ?? "";
+    }
+
+    /// <exception cref="RemoteRefusalException">A file could not be read here, or changed while it was read. Not an
+    /// <see cref="IOException"/>, which is what a lost connection throws: the archive the host has is then cut short, and the run must
+    /// not be taken for one that was.</exception>
+    internal static void Pack(Stream to, IReadOnlyList<RemoteFile> files, CopyProgress progress, string host)
     {
         using var zip = new GZipStream(to, CompressionLevel.Fastest, leaveOpen: true);
         using var tar = new TarWriter(zip, TarEntryFormat.Gnu);
         foreach (var f in files)
         {
-            using var read = f.Open();
-            // The one format every tar reads that has no limit on a name: ustar takes no file name over 100 characters.
-            tar.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, f.Name)
+            Stream read;
+            long length;
+            try { read = f.Open(); length = read.Length; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                DataStream = new CountingStream(read, progress.Add), Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                // Long ago, whatever the two clocks say: a file the run writes there is then always the newer one.
-                ModificationTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero),
-            });
+                throw new RemoteRefusalException(RemoteDiagnostics.NotRead(host, f.Path ?? f.Name, e.Message.TrimEnd('.')));
+            }
+            using (read)
+            {
+                long counted = 0;
+                var counting = new CountingStream(read, n => { counted += n; progress.Add(n); }) { Failed = e => new RemoteRefusalException(RemoteDiagnostics.NotRead(host, f.Path ?? f.Name, e.Message.TrimEnd('.'))) };
+                // The one format every tar reads that has no limit on a name: ustar takes no file name over 100 characters.
+                tar.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, f.Name)
+                {
+                    DataStream = counting, Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                    // Long ago, whatever the two clocks say: a file the run writes there is then always the newer one.
+                    ModificationTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero),
+                });
+                // Its header gave the length it had when it was opened. Any other number of bytes after it is an archive no tar can read past.
+                if (counted != length)
+                    throw new RemoteRefusalException(RemoteDiagnostics.NotRead(host, f.Path ?? f.Name, "it changed while it was being sent"));
+            }
         }
     }
 

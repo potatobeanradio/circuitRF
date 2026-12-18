@@ -80,10 +80,14 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
             using var stop = both.Token.Register(() => Kill(p));
             var o = new MemoryStream();
             var e = new MemoryStream();
-            var copyOut = p.StandardOutput.BaseStream.CopyToAsync(o, CancellationToken.None);
+            // The command's input is written once the command has printed its marker. Until then the account's own startup files are
+            // running, and one that reads its standard input takes the start of what was meant for the command: a cut archive.
+            using var begun = new ManualResetEventSlim(input is null);
+            var copyOut = CopyOut(p.StandardOutput.BaseStream, o, command.Marker, begun);
             var copyErr = p.StandardError.BaseStream.CopyToAsync(e, CancellationToken.None);
             try
             {
+                if (input is not null) WaitHandle.WaitAny([begun.WaitHandle, both.Token.WaitHandle]);
                 input?.Invoke(p.StandardInput.BaseStream);
                 p.StandardInput.Close();
             }
@@ -101,7 +105,28 @@ public sealed class SshSession(RemoteHost host) : ILinuxSession
             return Read(p.ExitCode, outBytes, errBytes, command.Marker!);
         }
 
-        static byte[] Taken(MemoryStream m) { try { return m.ToArray(); } catch (ObjectDisposedException) { return []; } }
+        static byte[] Taken(MemoryStream m) { try { lock (m) return m.ToArray(); } catch (ObjectDisposedException) { return []; } }
+    }
+
+    /// <summary>Copies a command's output into <paramref name="to"/>, and sets <paramref name="begun"/> once its marker is there, or once
+    /// the output has ended without it.</summary>
+    internal static async Task CopyOut(Stream from, MemoryStream to, string? marker, ManualResetEventSlim begun)
+    {
+        var buffer = new byte[81920];
+        try
+        {
+            int n;
+            while ((n = await from.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+            {
+                lock (to)
+                {
+                    to.Write(buffer, 0, n);
+                    if (!begun.IsSet && (marker is null || RemoteCommand.After(to.GetBuffer().AsSpan(0, (int)to.Length), marker) >= 0)) begun.Set();
+                }
+            }
+        }
+        catch (Exception x) when (x is IOException or ObjectDisposedException) { }
+        finally { try { begun.Set(); } catch (ObjectDisposedException) { } }
     }
 
     /// <summary>What an ended <c>ssh</c> means: the command's own output after the marker, or why the connection failed.</summary>

@@ -30,6 +30,9 @@ public static class RemoteDiagnostics
     public static Diagnostic NotSent(string host, string folder, string reason) => Refused("not-sent",
         "The run could not be put in {folder} on {host}: {reason}.", ("folder", folder), ("host", host), ("reason", reason));
 
+    public static Diagnostic NotRead(string host, string file, string reason) => Refused("not-read",
+        "The run was not sent to {host}: {file} could not be read on this computer ({reason}).", ("host", host), ("file", file), ("reason", reason));
+
     public static Diagnostic TooLarge(string host, string needs, string most) => Refused("too-large",
         "The run needs about {needs} of memory, and {host} lets runs use {most}. Make it smaller, or raise max_memory_gb in that host's limits if it has more.",
         ("needs", needs), ("host", host), ("most", most));

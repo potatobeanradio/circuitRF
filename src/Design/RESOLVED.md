@@ -35156,3 +35156,23 @@ none and lies in no workspace of its own, before the verb runs. Written INTO the
 a staged netlist opened afterwards resolves the board it was simulated on. A netlist that names its own technology is
 left alone. `--workspace`'s meaning for the run verbs was deliberately not changed.
 
+
+## A host's own circuitRF did not see the profile's solvers, and an archive could arrive cut short (GitHub #132, 2026-12-18)
+
+- **A run on a host with circuitRF reported "Palace was not found" while `circuitrf solver list`, typed there, found it by
+  `CIRCUITRF_PALACE`.** Every command reaches a host without a login, so no profile is read; the supervisor and the step it
+  starts inherit that. The route with no circuitRF there was never affected: `SolverDiscovery` asks a login shell
+  (`SshSession.LoginVariable`) and passes Palace's full path. `HostServe.FromProfile` now hands the host's circuitRF what
+  the login shell holds of each solver's variable, `CIRCUITRF_MPIRUN` and `PATH`, in the run's environment and in its
+  estimate's (`env …`). A Windows host is left out: its circuitRF looks for itself.
+- **"tar: Error is not recoverable" when a run was sent.** Two ways to a cut archive were found, neither reproduced on the
+  reporter's machine:
+  - an account's startup file that reads standard input (`.bashrc` runs for a non-interactive `ssh` command) takes the
+    first bytes of whatever was already written. `SshSession.Once` now writes a command's input only after the command
+    has printed its marker, by which time every startup file has finished. On the fake host (`eats`) the run failed
+    with exactly the reported message before this;
+  - a file here that could not be read while it was being sent threw an `IOException`, which `Once` reads as the
+    connection having gone, so the host was left with half an archive and the reason was lost. `RemoteJob.Pack` now
+    throws such a failure, and a file whose length changed while it was read, as a refusal that names the file.
+- The refusal now quotes the lines before tar's closing "Error is not recoverable", which never names the cause
+  (`RemoteJob.Reason`).

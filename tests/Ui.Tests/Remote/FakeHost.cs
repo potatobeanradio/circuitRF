@@ -113,6 +113,10 @@ public sealed class FakeHost : IDisposable
     public void Profile(string variable, string value)
         => File.AppendAllText(Path.Combine(Root, "env"), $"{variable}='{value}'; export {variable}\n");
 
+    /// <summary>Sets a variable in the account's <c>.profile</c>, which only a login shell reads: not the commands a run is started by.</summary>
+    public void LoginProfile(string variable, string value)
+        => File.AppendAllText(Path.Combine(Home, ".profile"), $"{variable}='{value}'; export {variable}\n");
+
     public string WriteProgram(string relative, string text)
     {
         string f = Path.Combine(Home, relative);
