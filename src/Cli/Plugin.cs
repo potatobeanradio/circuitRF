@@ -58,7 +58,7 @@ internal static class Plugin
             "Usage: circuitrf plugin list\n" +
             "       circuitrf plugin describe <id>\n" +
             "       circuitrf plugin run <id | document> [--set name=value]... [--set table[row].column=value]...\n" +
-            "                            [--document <file>] [--save-as <file>] [--workspace <dir>] [--context <path>]\n" +
+            "                            [--document <file>] [--save-as <file>] [--action <name>] [--workspace <dir>] [--context <path>]\n" +
             "                            [-o <dir>] [--place <workspace> [--cell <name>] [--replace | --new-name <name>]]\n" +
             "       circuitrf plugin host <call.json | -> [--workspace <dir>]   or   --call '<json>'\n" +
             "       circuitrf plugin deny <id>\n" +
@@ -212,7 +212,8 @@ internal static class Plugin
 
     private static int RunPlugin(string[] args)
     {
-        const string takes = "--set name=value, --document, --save-as, --workspace, --context, -o, --place, --cell, --replace and --new-name";
+        const string takes = "--set name=value, --document, --save-as, --action, --workspace, --context, -o, --place, --cell, --replace and --new-name";
+        string? action = null;
         string? id = null, outDir = null, place = null, cell = null, contextPath = null, document = null, saveAs = null;
         bool replace = false, newName = false;
         var given = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -235,6 +236,7 @@ internal static class Plugin
                 case "--context" when i + 1 < args.Length: contextPath = args[++i]; continue;
                 case "--document" when i + 1 < args.Length: document = args[++i]; continue;
                 case "--save-as" when i + 1 < args.Length: saveAs = args[++i]; continue;
+                case "--action" when i + 1 < args.Length: action = args[++i]; continue;
                 case "--replace": replace = true; continue;
             }
             if (args[i].StartsWith('-') || id is not null) return JsonRun.Fail(CliDiagnostics.PluginUnknownOption("run", args[i], takes));
@@ -285,6 +287,7 @@ internal static class Plugin
             DocumentPath = document is null ? null : Path.GetFullPath(document),
             Starting = doc?.Texts,
             State = doc?.State,
+            Action = action,
         };
 
         PluginHeadlessRun run;

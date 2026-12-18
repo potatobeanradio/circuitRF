@@ -691,11 +691,13 @@ circuitRF plugin describe <id> [--json]                     # parameters, views,
 circuitRF plugin run <id> --set name=value … -o <dir>        # one update, writes views + readouts as files
 circuitRF plugin run <id> --set … --place <workspace> [--cell name] [--replace | --new-name name]
 circuitRF plugin run <file.ccascade> --set 'sections[2].z0=60 Ohm' [--save-as <file>]   # a plugin document (DOH-3)
+circuitRF plugin run <file.cdoherty> --set model=… --action extract                    # a button, headless (DOH-6)
 circuitRF plugin deny <id>                                    # there is no allow: §9.4
 circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / update <id> / rollback <id>
 ```
 
-- `run` sends `hello`, one `update` and, with `--place`, one `commit`. Views are written as files into `-o`: a
+- `run` sends `hello`, one `update` (or, with `--action <name>`, that button's `action`; its host calls are answered and the
+  state it returns is written to the document) and, with `--place`, one `commit`. Views are written as files into `-o`: a
   plot as its data plus a `.cdd`, a layout as a `.clay`, a schematic as its `.cnl`, a table as `.csv`, readouts as
   `readouts.json`.
 - **A plugin document** (DOH-3) is opened by naming it (or `--document <file>`): its plugin is the one it names, its

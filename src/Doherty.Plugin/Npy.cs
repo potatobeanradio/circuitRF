@@ -1,0 +1,65 @@
+using System.Numerics;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace CircuitRF.Doherty.Plugin;
+
+/// <summary>Reads the result a <c>simulate</c> host call stages: one NumPy structured record, a field per cube, and a
+/// <c>__meta__</c> field whose JSON names each cube's axes and labels. Only what the extraction needs: a complex cube's
+/// value by sweep point, row label and harmonic.</summary>
+internal sealed partial class Npy
+{
+    private readonly byte[] _data;
+    private readonly Dictionary<string, (string Dtype, int[] Shape, int Offset)> _fields = [];
+    private readonly JsonObject _meta;
+
+    public Npy(string path)
+    {
+        _data = File.ReadAllBytes(path);
+        if (_data.Length < 10 || _data[0] != 0x93) throw new FormatException($"{Path.GetFileName(path)} is not a NumPy file.");
+        int major = _data[6], hl, start;
+        if (major == 1) { hl = BitConverter.ToUInt16(_data, 8); start = 10; }
+        else { hl = (int)BitConverter.ToUInt32(_data, 8); start = 12; }
+        string header = Encoding.ASCII.GetString(_data, start, hl);
+        int off = start + hl;
+        foreach (Match m in Field().Matches(header))
+        {
+            string name = m.Groups[1].Value, dtype = m.Groups[2].Value;
+            int[] shape = m.Groups[3].Success && m.Groups[3].Value.Trim().Length > 0
+                ? [.. m.Groups[3].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse)]
+                : [];
+            _fields[name] = (dtype, shape, off);
+            off += Size(dtype) * shape.Aggregate(1, (a, b) => a * b);
+        }
+        var (_, _, mo) = _fields["__meta__"];
+        string meta = Encoding.UTF8.GetString(_data, mo, Size(_fields["__meta__"].Dtype)).TrimEnd('\0');
+        _meta = JsonNode.Parse(meta)!.AsObject();
+    }
+
+    private static int Size(string dtype) => dtype switch
+    {
+        "<c16" => 16, "<f8" or "<i8" => 8, "<i4" => 4,
+        _ when dtype.StartsWith("|S", StringComparison.Ordinal) => int.Parse(dtype[2..]),
+        _ => throw new FormatException($"Unexpected field type {dtype}."),
+    };
+
+    /// <summary>The number of sweep points of <paramref name="cube"/> (its first axis).</summary>
+    public int Points(string cube) => _fields[cube].Shape[0];
+
+    /// <summary>A complex cube [point, row, harmonic] at one point, the row named <paramref name="label"/>.</summary>
+    public Complex At(string cube, int point, string label, int harmonic)
+    {
+        if (!_fields.TryGetValue(cube, out var f)) throw new FormatException($"The result has no {cube}.");
+        var axes = _meta[cube]!["axes"]!.AsArray();
+        var labels = axes[1]!["labels"]!.AsArray().Select(l => (string?)l).ToList();
+        int row = labels.FindIndex(l => string.Equals(l, label, StringComparison.OrdinalIgnoreCase));
+        if (row < 0) throw new FormatException($"{label} is not in {cube}.");
+        int nr = f.Shape[1], nh = f.Shape[2];
+        int o = f.Offset + 16 * ((point * nr + row) * nh + harmonic);
+        return new Complex(BitConverter.ToDouble(_data, o), BitConverter.ToDouble(_data, o + 8));
+    }
+
+    [GeneratedRegex(@"\('([^']+)',\s*'([^']+)'(?:,\s*\(([^)]*)\))?\)")]
+    private static partial Regex Field();
+}

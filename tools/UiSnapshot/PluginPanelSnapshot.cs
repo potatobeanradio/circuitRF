@@ -108,8 +108,17 @@ static class PluginPanelSnapshot
             // brief-plg-4: a button that makes host calls — the stub's "Simulate in circuitRF" — pressed, and its reply drawn.
             var sent = controller.State.Reply;
             controller.RunAction(action);
-            Pump(window, () => !ReferenceEquals(controller.State.Reply, sent) && !controller.State.InFlight, $"the reply to {action}");
+            // DOH-6: an action may run simulations through host calls (an extraction), so it gets minutes, not seconds.
+            Pump(window, () => !ReferenceEquals(controller.State.Reply, sent) && !controller.State.InFlight, $"the reply to {action}", 900);
             foreach (var m in controller.State.Reply!.Messages) Console.WriteLine($"{m.Severity}: {m.Text}");
+            // The state it returned, kept in the document when one was opened, so later pictures need not repeat the run.
+            if (document is not null && controller.DocumentState is { } kept)
+            {
+                var texts = PluginDocument.Read(document).Doc!.Texts.ToDictionary(kv => kv.Key, kv => sets.TryGetValue(kv.Key, out var v) ? v : kv.Value, StringComparer.Ordinal);
+                foreach (var (k, v) in sets) texts[k] = v;
+                PluginDocument.Write(document, manifest, texts, kept);
+                Console.WriteLine($"state kept in {document}");
+            }
         }
 
         Dictionary<string, Rect>? before = null;
@@ -254,9 +263,9 @@ static class PluginPanelSnapshot
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private static void Pump(Window window, Func<bool> done, string what)
+    private static void Pump(Window window, Func<bool> done, string what, double seconds = 30)
     {
-        var until = DateTime.UtcNow.AddSeconds(30);
+        var until = DateTime.UtcNow.AddSeconds(seconds);
         while (!done())
         {
             if (DateTime.UtcNow > until) throw new TimeoutException($"timed out waiting for {what}");

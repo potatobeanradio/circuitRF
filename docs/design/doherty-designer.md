@@ -819,12 +819,18 @@ inspected:
 | Ropt, peak current, knee | DC curves, then a load-line fit at the current generator |
 | Cds and Cgd, off-state and effective | S-parameters of the pinched-off device at supply; then the reactance that makes the load line closed under drive |
 | Off-state loss | Real part of the same off-state admittance. It loads the main below the break point |
+| Off-state admittance vs drain swing | HB with the gate held at its bias and the **drain driven** from small to near Vdd (DOH-6). The peaking device's drain swings far past anything its own drive sweeps reach while it is off, and its loading follows this table |
 | Current and phase vs drive, for each bias | HB drive sweeps into **several loads, from Ropt to the back-off load**. One load is not enough: feedback makes the phase depend on the load too (§8.8). This gives turn-on, gain, and θPM (§6.2) |
 | Input impedance vs drive | The same sweep. The peaking input changes as it turns on, and it pulls the splitter |
 
 It needs the model's **current-generator plane**. A composed model names it. For another model the designer names the
 internal nodes, as in harmonicaRF, or gives the parasitic network to remove. Without either, the tool works at the access
 plane and says that load lines are extrinsic.
+
+The benches short the gate and drain harmonics, so the laws they give hold only where the design shorts them too: a level-2
+comparison against HB must terminate the gate harmonics as the benches did (DOH-6 found a systematic back-off phase offset
+until it did). The laws are tables of current against gate swing, one column per extraction load, read by the drain swing
+each load made; the drain-swing dependence is what carries the load into the phase. DOH-6 extracts at the pins and says so.
 
 **A designer with measurements but no model** can give load-pull data instead: the loads for best power and for best
 efficiency at back-off, and the off-state S22. That is enough for phases 3 and 4.

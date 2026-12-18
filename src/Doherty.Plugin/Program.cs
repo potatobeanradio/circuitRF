@@ -1,6 +1,6 @@
 // The Doherty Designer plugin: a thin shell over CircuitRF.Doherty (doherty-designer.md §12). Phases 1 and 2 (DOH-4):
 // target, power ledger, die plan, architecture, candidates, driver budget and the working behind every number, kept as a
-// .cdoherty document. The frame is the plugin wire's: two little-endian uint32 lengths, the JSON, then the binary payload
+// .cdoherty document. Phase 3 extracts a reduced device from a nonlinear model through the simulate host call (DOH-6). The frame is the plugin wire's: two little-endian uint32 lengths, the JSON, then the binary payload
 // (float64 values as their bit patterns). stdout carries frames only; stderr is the log.
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
@@ -10,26 +10,40 @@ using CircuitRF.Doherty.Plugin;
 
 var stdin = Console.OpenStandardInput();
 var stdout = Console.OpenStandardOutput();
-var head = new byte[8];
+var held = new Queue<JsonObject>();
+// A host call (plugins.md §7) is sent before the reply to its request; anything else that arrives while it waits is held
+// and answered afterwards, in order.
+Designer.Host = (id, call) =>
+{
+    call["type"] = "host";
+    call["id"] = id?.DeepClone();
+    Send(stdout, call, []);
+    var other = new List<JsonObject>();
+    while (Read(stdin) is { } m)
+    {
+        if ((string?)m["type"] == "hostReply" && JsonNode.DeepEquals(m["id"], id)) { foreach (var o in other) held.Enqueue(o); return m; }
+        other.Add(m);
+    }
+    throw new InvalidOperationException("circuitRF closed the session during a host call.");
+};
 while (true)
 {
-    if (!ReadExact(stdin, head)) return;
-    int jl = (int)BinaryPrimitives.ReadUInt32LittleEndian(head), bl = (int)BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(4));
-    var body = new byte[jl];
-    if (!ReadExact(stdin, body)) return;
-    if (bl > 0 && !ReadExact(stdin, new byte[bl])) return;
-    var msg = JsonNode.Parse(body)!.AsObject();
+    var msg = held.Count > 0 ? held.Dequeue() : Read(stdin);
+    if (msg is null) return;
     switch ((string?)msg["type"])
     {
         case "bye": return;
-        case "hello": Send(stdout, new JsonObject { ["type"] = "hello", ["apiVersion"] = 2 }, []); break;
+        case "hello":
+            Designer.Staging = (string?)msg["staging"];
+            Send(stdout, new JsonObject { ["type"] = "hello", ["apiVersion"] = 2 }, []);
+            break;
         case "update" or "action" or "event":
             try
             {
                 var (reply, payload) = Designer.Answer(msg);
                 Send(stdout, reply, payload);
             }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException or ArithmeticException or IndexOutOfRangeException)
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException or ArithmeticException or IndexOutOfRangeException or IOException or UnauthorizedAccessException)
             {
                 Console.Error.WriteLine(e);
                 Send(stdout, new JsonObject
@@ -47,6 +61,17 @@ while (true)
             }, []);
             break;
     }
+}
+
+static JsonObject? Read(Stream stdin)
+{
+    var head = new byte[8];
+    if (!ReadExact(stdin, head)) return null;
+    int jl = (int)BinaryPrimitives.ReadUInt32LittleEndian(head), bl = (int)BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(4));
+    var body = new byte[jl];
+    if (!ReadExact(stdin, body)) return null;
+    if (bl > 0 && !ReadExact(stdin, new byte[bl])) return null;
+    return JsonNode.Parse(body)!.AsObject();
 }
 
 static bool ReadExact(Stream s, byte[] buf)

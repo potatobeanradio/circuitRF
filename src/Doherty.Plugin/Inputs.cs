@@ -43,6 +43,10 @@ internal sealed class Inputs
     public int MainDies, PeakDies;
     public string InMatch = "Cgs only";
     public List<ChainRow> Chain = [];
+    // Phase 3 (DOH-6): the nonlinear model, its scaling and the level-2 extraction.
+    public string Model = "", Leads = "scale with fingers", Levels = "phase 2 only";
+    public int FingerStep = 2, ExLoads = 4, ExPoints = 10;
+    public double MainVgs = -2.6, PeakVgs = -7, MainSwing = 6.5, PeakSwing = 12;
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
     public double PeakPower => AveragePower * TwoWay.Lambda(OboDb);
@@ -145,6 +149,10 @@ internal sealed class Inputs
         o.GainDb = Q(p, "gain", 14); o.FinalEff = R(p, "finalEff", 0); o.InterstageDb = Q(p, "interstage", 0.5); o.DriverDensity = R(p, "driverDensity", 10);
         o.GmMm = R(p, "gmMm", 0.25); o.CgsMm = R(p, "cgsMm", 1.2); o.CgdMm = R(p, "cgdMm", 0.04); o.RinMm = R(p, "rinMm", 12.5); o.RoffMm = R(p, "roffMm", 0);
         o.InMatch = S(p, "inMatch", "Cgs only");
+        o.Model = p["model"] is JsonValue mv && mv.TryGetValue<string>(out var ms) ? ms.Trim() : p["model"] is JsonObject mo && mo["value"] is JsonValue mov ? ((string?)mov ?? "").Trim() : "";
+        o.Leads = S(p, "leads", "scale with fingers"); o.Levels = S(p, "levels", "phase 2 only");
+        o.FingerStep = Math.Max(1, (int)R(p, "fingerStep", 2)); o.ExLoads = Math.Max(1, (int)R(p, "exLoads", 4)); o.ExPoints = Math.Max(3, (int)R(p, "exPoints", 10));
+        o.MainVgs = Q(p, "mainVgs", -2.6); o.PeakVgs = Q(p, "peakVgs", -7); o.MainSwing = Q(p, "mainSwing", 6.5); o.PeakSwing = Q(p, "peakSwing", 12);
         o.MainDies = (int)R(p, "mainDies", 2); o.PeakDies = (int)R(p, "peakDies", 2);
         o.GateL = R(p, "gateL", 0.1); o.DrainL = R(p, "drainL", 0.05); o.GateBridge = R(p, "gateBridge", 0);
         if (p["chain"] is JsonArray chain)

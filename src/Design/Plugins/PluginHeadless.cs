@@ -160,6 +160,9 @@ public sealed record PluginHeadlessRequest(
     public string? DocumentPath { get; init; }
     /// <summary>The document's state, sent with the <c>update</c>.</summary>
     public JsonNode? State { get; init; }
+    /// <summary>A button's action to send in place of the <c>update</c> (<c>--action</c>, DOH-6): what a panel's button
+    /// does, headless — a run the plugin keeps behind a button, such as an extraction, is reachable from the command line.</summary>
+    public string? Action { get; init; }
     /// <summary>Each parameter's starting text, before <see cref="Given"/> — the document's. Null starts where the panel
     /// starts.</summary>
     public IReadOnlyDictionary<string, string>? Starting { get; init; }
@@ -365,7 +368,9 @@ public static class PluginHeadless
         var hello = await session.HelloAsync(ct);
         if (hello.Failure is { } hf) return new PluginHeadlessRun(session) { Failure = hf, Values = values };
 
-        var update = await session.UpdateAsync(values!, request.State, ct);
+        var update = request.Action is { } act
+            ? await session.ActionAsync(act, values!, request.State, ct)
+            : await session.UpdateAsync(values!, request.State, ct);
         if (update.Failure is { } uf) return new PluginHeadlessRun(session) { Failure = uf, Values = values };
         var reply = update.Value!;
         var state = reply.HasState ? reply.State : request.State;

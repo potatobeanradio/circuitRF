@@ -17,6 +17,10 @@ internal sealed record Heavy(
 
 internal static class Designer
 {
+    /// <summary>Sends a host call for request <c>id</c> and returns circuitRF's hostReply (Program.cs).</summary>
+    public static Func<JsonNode?, JsonObject, JsonObject>? Host;
+    /// <summary>The staging folder circuitRF gave in hello: benches and the model copy are written there.</summary>
+    public static string? Staging;
     private static string? _key;
     private static Heavy? _heavy;
 
@@ -45,13 +49,22 @@ internal static class Designer
             return (reply, payload);
         }
 
-        string key = inp.HeavyKey();
-        if (_key != key || _heavy is null) { _heavy = Compute(inp); _key = key; }
+        var state = msg["state"];
+        var (laws, stamp, _) = ModelStep.FromState(state);
+        string key = inp.HeavyKey() + stamp;
+        if (_key != key || _heavy is null) { _heavy = Compute(inp, laws); _key = key; }
         var h = _heavy;
 
         // ── buttons ──
         string action = msg["type"]?.GetValue<string>() == "action" ? msg["name"]?.GetValue<string>() ?? "" : "";
         Actions(action, inp, h, set, messages);
+        if (action == "extract" && ModelStep.Extract(inp, h, msg["id"], messages) is { } kept)
+        {
+            state = kept;
+            reply["state"] = kept.DeepClone();
+            (laws, stamp, _) = ModelStep.FromState(state);
+            _heavy = h = Compute(inp, laws); _key = inp.HeavyKey() + stamp;
+        }
 
         if (inp.CentreMode == "best") set["f0"] = JsonValue.Create(h.Arch.Centre);
         if (inp.RollOffFrom == "from phase 2") set["rolloff"] = JsonValue.Create(Math.Round(h.Arch.RollOffDb, 2).ToString("0.00", CultureInfo.InvariantCulture) + " dB");
@@ -59,7 +72,11 @@ internal static class Designer
         if (!h.Dies.Feasible) messages.Add(Msg("warning", $"No plan within {F(inp.Oversize, "0")} % oversize and {inp.MaxPar} in parallel."));
 
         reply["readouts"] = Readouts(inp, h);
-        reply["views"] = Plots.Views(inp, h, payload);
+        ModelStep.Readouts(inp, h, state, (JsonObject)reply["readouts"]!);
+        var views = Plots.Views(inp, h, payload);
+        if (ModelStep.LawsViews(h, laws, payload) is { } lv) { views["level2"] = lv.Magnitude; views["level2ph"] = lv.Phase; }
+        ModelStep.Overlay(inp, h, views, payload);
+        reply["views"] = views;
         reply["steps"] = Steps(inp, h);
         reply["messages"] = messages;
         if (set.Count > 0) reply["set"] = set;
@@ -115,7 +132,7 @@ internal static class Designer
         }
     }
 
-    private static Heavy Compute(Inputs inp)
+    private static Heavy Compute(Inputs inp, Level2Laws[]? laws = null)
     {
         var proc = inp.Process;
         var ctx = inp.Context;
@@ -166,7 +183,7 @@ internal static class Designer
             ? DriverBudget.Compute(inp.AveragePower, inp.PeakPower, inp.GainDb, finalEff, inp.InterstageDb, density: inp.DriverDensity)
             : null;
         var table = new[] { 16.0, 14, 12, 10 }.Select(g => DriverBudget.Compute(inp.AveragePower, inp.PeakPower, g, finalEff, inp.InterstageDb, density: inp.DriverDensity)).ToList();
-        var dev = Devices.Compute(inp, arch, first, idealP, kneeP, bandF);
+        var dev = Devices.Compute(inp, arch, first, idealP, kneeP, bandF, laws, proc.RoptMm);
         return new Heavy(first, proc, plan, heat, allowance, dies, arch, archIdeal, advice, nodes, ledger, [.. cands], driver, table, finalEff, dev);
     }
 

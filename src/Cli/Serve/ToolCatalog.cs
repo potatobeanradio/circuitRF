@@ -2364,6 +2364,7 @@ internal static class ToolCatalog
                             "A plugin document to open (its plugin is the one it names): its values and state are the starting "
                           + "ones, set changes them, and the document is written back with the result unless saveAs names another file."),
                         new("saveAs", "--save-as", OptKind.Path, "Write the document here instead of over the one opened, or make one."),
+                        new("action", "--action", OptKind.Str, "Press this button instead of updating: a run the plugin keeps behind a button."),
                         new("workspace", "--workspace", OptKind.Path,
                             "The workspace parameters resolve against (its substrates, technologies, cells, results). "
                           + "Defaults to place's."),

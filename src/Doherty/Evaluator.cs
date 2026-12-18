@@ -45,6 +45,11 @@ public static class Evaluator
         if (problem.Network.Ports != nd) throw new ArgumentException("The network needs one port per device.");
 
         var grid = new Grid(problem, [.. frequencies], [.. drives]);
+        if (problem.Devices.Any(d => d.Level >= 2))
+        {
+            Level2Evaluator.Solve(problem, grid, options);
+            return grid;
+        }
         if (problem.Devices.Any(d => d.Level >= 1))
         {
             JointEvaluator.Solve(problem, grid, options);

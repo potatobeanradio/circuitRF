@@ -13,7 +13,8 @@ internal sealed record Phase3(
     DohertyProblem? Problem, Grid? Grid, string? Refusal, double[] Widths, double[] GateSwing, double OffStateEfficiency,
     Chain[] Outputs, double[] InsideDeg, List<string> Unread, List<string> RowProblems,
     DieGroup[] Groups, ModeResult[] Odd, ModeResult[] OddWorst, double?[] Bridge, double?[] BridgeWorst,
-    List<(int Device, StabilityPoint Point, ModeResult WithBridge)> Stability, FriendlyReport? Friendly);
+    List<(int Device, StabilityPoint Point, ModeResult WithBridge)> Stability, FriendlyReport? Friendly,
+    Grid? Level2Grid = null, string? Level2Note = null);
 
 internal static class Devices
 {
@@ -25,7 +26,24 @@ internal static class Devices
 
     private static readonly string[] Names = ["main", "peaking"];
 
-    public static Phase3 Compute(Inputs inp, ArchitectureResult arch, FirstNumbers first, DohertyProblem? idealProblem, DohertyProblem? kneeProblem, IReadOnlyList<double> bandF)
+    /// <summary>The first drive, at any frequency, whose point the laws do not cover (NaN); Nx when all are covered.</summary>
+    private static int FirstUncovered(Grid g)
+    {
+        for (int xi = 0; xi < g.Nx; xi++)
+            for (int fi = 0; fi < g.Nf; fi++)
+                if (double.IsNaN(g.Pout[g.Index(fi, xi)])) return xi;
+        return g.Nx;
+    }
+
+    /// <summary>Where level 2 stops, said in the note.</summary>
+    private static string OutOfRange(Grid g)
+    {
+        int xi = FirstUncovered(g);
+        return xi < g.Nx ? $"; drawn to drive {F(g.Drives[Math.Max(0, xi - 1)], "0.00")}, past it beyond the extracted drain swing" : "";
+    }
+
+    public static Phase3 Compute(Inputs inp, ArchitectureResult arch, FirstNumbers first, DohertyProblem? idealProblem, DohertyProblem? kneeProblem, IReadOnlyList<double> bandF,
+        Level2Laws[]? laws = null, double roptOhmMm = 80)
     {
         var pm = inp.PerMm;
         double[] widths = [first.MainMm, first.PeakingMm];
@@ -123,8 +141,27 @@ internal static class Devices
                 Rule = inp.Rule,
             });
         }
+        // Level 2 (DOH-6): the same design with each device's extracted laws, when an extraction has been run.
+        Grid? grid2 = null;
+        string? note2 = null;
+        if (laws is not null && l1 is not null)
+        {
+            try
+            {
+                var (l2, sw2, reached) = Level2.FromLevel1(l1, laws, roptOhmMm);
+                grid2 = Evaluator.Solve(l2, arch.Grid.Frequencies, Architecture.Drives);
+                // Drives past the extracted drain swing come back NaN: the views read only the drives the laws cover.
+                string past = OutOfRange(grid2);
+                int keep = FirstUncovered(grid2);
+                if (keep < grid2.Nx) grid2 = keep >= 2 ? Evaluator.Solve(l2, arch.Grid.Frequencies, [.. Architecture.Drives.Take(keep)]) : null;
+                note2 = $"Level 2 gate swing at peak {F(sw2[0], "0.0")} / {F(sw2[1], "0.0")} V"
+                        + (reached.All(r => r) ? "" : "; " + string.Join(", ", Names.Where((_, k) => !reached[k])) + " short of its level-1 current")
+                        + past;
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { note2 = e.Message; }
+        }
         return new Phase3(l1, grid, refusal, widths, swing, offEff, outputs, insideDeg, unread, rowProblems, groups, odd, oddWorst,
-            bridge, bridgeWorst, stab, friendly);
+            bridge, bridgeWorst, stab, friendly, grid2, note2);
     }
 
     /// <summary>One path's rows as a chain. An output chain starts with the device's Cds, locked; the rows follow, from the
@@ -235,7 +272,26 @@ internal static class Devices
                 rows.Add([$"{Names[k]} Zin, break → peak, Ω", "—", $"{Designer.Z(zb)} → {Designer.Z(zp)}"]);
             }
         }
-        r["level1"] = Designer.Table(["Quantity", "Ideal", "Level 1"], ["", "", ""], [.. rows]);
+        if (d.Grid is not null && d.Level2Grid is { } g2)
+        {
+            int f2 = Centre(g2, arch.Centre);
+            double obo2 = inp.PeakPower / TwoWay.Lambda(inp.OboDb);
+            var e2 = g2.EfficiencyAtPower(f2, obo2);
+            var w2 = Bandwidth.WorstInBands(g2, inp.BandRanges, inp.Rule);
+            var (sp2, tu2) = Curves(g2, f2);
+            int xb2 = Math.Clamp((int)Math.Round((arch.Design.BreakDrive - 0.02) / 0.02), 0, g2.Nx - 1);
+            var col = new List<string>
+            {
+                F(g2.PeakPower(f2), "0"), e2.Reached ? F(100 * e2.Efficiency, "0.0") : "not reached",
+                w2.WorstPeakDb < -10 * Math.Log10(TwoWay.Lambda(inp.OboDb)) ? "not reached" : F(100 * w2.WorstEfficiency, "0.0"),
+                $"{F(sp2, "0.0")} dB, {F(tu2, "0")}°", F(g2.TransducerGainDb(f2, g2.Nx - 1), "0.0"),
+            };
+            for (int k = 0; k < 2; k++)
+                col.Add($"{Designer.Z(g2.InputImpedance[g2.Index(f2, xb2) * g2.Nd + k])} → {Designer.Z(g2.InputImpedance[g2.Index(f2, g2.Nx - 1) * g2.Nd + k])}");
+            for (int i = 0; i < rows.Count && i < col.Count; i++) rows[i] = [.. rows[i], col[i]];
+            r["level1"] = Designer.Table(["Quantity", "Ideal", "Level 1", "Level 2"], ["", "", "", ""], [.. rows]);
+        }
+        else r["level1"] = Designer.Table(["Quantity", "Ideal", "Level 1"], ["", "", ""], [.. rows]);
 
         var ci = new List<string>();
         for (int k = 0; k < 2; k++)

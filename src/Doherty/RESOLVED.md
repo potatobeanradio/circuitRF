@@ -71,3 +71,18 @@ node seen through Rin + (Lg ∥ R/2), multiplied by that branch's denominator.
 **One line completes an inverter only for some insides.** Inside + line is a pure inverter at the centre when
 Z0² = D·b/(A·c) (A, D real; B = jb, C = jc) is positive; a lone shunt Cds has b = 0 and no line completes it. The
 friendly report says so rather than giving 0 %.
+
+## DOH-6 — level-2 laws extracted from HB (2026-12-18)
+
+- **A Y-matrix linear in vd, fitted by least squares over the loads, got worse as loads were added** (−1.5 dB, −6.9° at high drive
+  with a 30° load in the set). The laws are now tables: at each gate swing, Id = G21(a, |vd|)·vg + Y22·vd and Ig = G11(a, |vd|)·vg +
+  Y12·vd, one column per extraction load, read by the drain swing that load made. The drain-swing dependence carries the load.
+- **The peaking device's off-state loading needs its own bench.** While it is off its drain swings far past anything its own drive
+  sweeps reach, so Y12/Y22 come from a bench with the gate at bias and the drain driven, as a table against |vd|. Back-off errors
+  fell to ~0.1 dB / 0.5° with it.
+- **The harmonic terminations must match the benches.** The benches short the gate and drain harmonics; a comparison circuit that
+  left the gate harmonics open showed a systematic back-off phase offset.
+- **The drain swing a load makes is found by bisection**, not a damped iteration: in the knee the iteration oscillated (12.5° on a
+  held-out load). The joint evaluator halves its step whenever a step grows, and warm starts each drive from the one below.
+- **Points past the extracted drain swing are NaN, not drawn**: above the table the laws are extrapolation, and on one design the
+  joint solve settled there on a wrong branch.

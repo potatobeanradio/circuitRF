@@ -3,7 +3,7 @@
   "id": "circuitrf.doherty-designer",
   "name": "Doherty Designer",
   "version": "0.2.0",
-  "summary": "Takes a Doherty amplifier from a specification to an architecture and its devices: target, power ledger, die plan, the two-way family with its combining node, candidates, driver budget, level-1 devices with feedback capacitance, the segment chain, parallel dies and stability, the Doherty-friendly report, and the working behind every number.",
+  "summary": "Takes a Doherty amplifier from a specification to an architecture and its devices: target, power ledger, die plan, the two-way family with its combining node, candidates, driver budget, level-1 devices with feedback capacitance, the segment chain, parallel dies and stability, the Doherty-friendly report, a nonlinear model scaled by fingers with its level-2 laws extracted against drive and load, and the working behind every number.",
   "author": "circuitRF",
   "license": "MIT",
   "minCircuitRF": "1.11.0",
@@ -162,6 +162,20 @@
     { "name": "verdict",  "label": "Verdict",    "kind": "readout" },
     { "name": "friendly", "label": "Doherty friendly", "kind": "readout" },
 
+    { "name": "model",    "label": "Model",      "kind": "file", "extensions": [".cmodel"], "default": "", "chars": 28 },
+    { "name": "leads",    "label": "Leads, pads", "kind": "choice", "options": ["scale with fingers", "fixed", "leave out"], "default": "scale with fingers" },
+    { "name": "fingerStep","label": "Finger step", "kind": "int", "default": 2, "min": 1, "max": 16, "chars": 3 },
+    { "name": "mainVgs",  "label": "Main Vgs",   "kind": "quantity", "unit": "V", "default": "-2.6 V", "min": "-30 V", "max": "5 V", "chars": 6 },
+    { "name": "peakVgs",  "label": "Peaking Vgs", "kind": "quantity", "unit": "V", "default": "-7 V", "min": "-30 V", "max": "5 V", "chars": 6 },
+    { "name": "mainSwing","label": "Main swing", "kind": "quantity", "unit": "V", "default": "6.5 V", "min": "0.5 V", "max": "50 V", "chars": 6 },
+    { "name": "peakSwing","label": "Peaking swing", "kind": "quantity", "unit": "V", "default": "12 V", "min": "0.5 V", "max": "50 V", "chars": 6 },
+    { "name": "exLoads",  "label": "Loads",      "kind": "int", "default": 4, "min": 1, "max": 6, "chars": 3 },
+    { "name": "exPoints", "label": "Drives",     "kind": "int", "default": 10, "min": 3, "max": 40, "chars": 3 },
+    { "name": "modelInfo","label": "Model",      "kind": "readout" },
+    { "name": "scaling",  "label": "Scaling",    "kind": "readout" },
+    { "name": "laws",     "label": "Level 2",    "kind": "readout" },
+    { "name": "levels",   "label": "Lay over",   "kind": "choice", "options": ["phase 2 only", "level 1", "level 1 and 2"], "default": "phase 2 only" },
+
     { "name": "drive",    "label": "Drive",      "kind": "real", "control": "slider", "min": 0.02, "max": 1, "step": 0.01, "default": 1 },
     { "name": "f",        "label": "f",          "kind": "quantity", "unit": "Hz", "control": "slider", "min": "400 MHz", "max": "6 GHz", "step": 1000000, "default": "1990 MHz" },
     { "name": "view92",   "label": "View",       "kind": "choice", "options": ["at output power", "at back-off from actual peak"], "default": "at output power" },
@@ -230,6 +244,14 @@
             { "readout": "level1", "as": "table" },
             { "messages": true }
           ]},
+          { "id": "model", "title": "Model and level 2", "column": [
+            { "group": "Model", "children": [ { "param": "model" }, { "param": "leads" }, { "param": "fingerStep" } ] },
+            { "readout": "modelInfo", "as": "text" },
+            { "readout": "scaling", "as": "table" },
+            { "group": "Extraction", "children": [ { "param": "mainVgs" }, { "param": "peakVgs" }, { "param": "mainSwing" }, { "param": "peakSwing" }, { "param": "exLoads" }, { "param": "exPoints" } ] },
+            { "row": [ { "button": "Extract", "action": "extract" }, { "param": "levels" } ] },
+            { "readout": "laws", "as": "table" }
+          ]},
           { "id": "chain", "title": "Chain", "column": [
             { "param": "chain" },
             { "readout": "chainInfo", "as": "text" }
@@ -260,6 +282,8 @@
             { "title": "Combining node", "view": "node", "kind": "smith" },
             { "title": "Band map", "view": "bandMap", "kind": "plot" },
             { "title": "AM-AM, AM-PM", "view": "am", "kind": "plot" },
+            { "title": "Level 2", "split": "horizontal", "sizes": [1, 1], "children": [
+              { "view": "level2", "kind": "plot" }, { "view": "level2ph", "kind": "plot" } ] },
             { "title": "Trade-offs", "view": "trade", "kind": "plot" },
             { "title": "Explain", "view": "explain", "kind": "table" }
           ]},
