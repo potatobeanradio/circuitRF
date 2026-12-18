@@ -5636,3 +5636,12 @@ parts wired directly giving a perfect response. The Designer now designs on that
 technology (`FilterDesignerViewModel.NoTechnologyBoard`), which is what `MicrostripSubstrateInjection` leaves a placed part
 on, so the placed part simulates as designed.
 
+
+## Package: a flange left unwired
+
+**A cutout package's flange is easily left unwired in a schematic**, because the board has no land for it and the carrier beneath grounds
+it. Every lead's capacitance is to that pin, so with nothing on it the capacitance returns nowhere and the leads couple to each other through
+it instead. The run went on with no message: a two-device harmonic-balance run through CER-780S-4-2 leads moved by about 1 % at the
+fundamental, and more where the leads carry larger capacitance. Elaboration now warns when a Package's pad or flange touches nothing outside
+or inside (`Elaborator.WarnPackagePadsUnconnected`), and says to ground it. With it grounded, the same run matches the leads drawn as
+discrete L and C to 0.05 %.

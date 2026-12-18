@@ -3,6 +3,7 @@
 **Status:** Draft rev 2, after the first review. No code is written until this note is approved · **Date:** 2026-12-17 ·
 **Reads with:** [`plugins.md`](plugins.md) (the tool starts as a plugin, §12), [`harmonicarf.md`](harmonicarf.md) (the
 intrinsic plane and load lines), [`match.md`](match.md) (networks that absorb Cds), [`wbond.md`](wbond.md),
+[`package-library.md`](package-library.md) (the Package component, §8.10),
 [`tuning-optimization.md`](tuning-optimization.md), [`harmonic-balance.md`](harmonic-balance.md),
 [`loadpull_pursuit.md`](loadpull_pursuit.md), the Envelope section of `docs/user/src/reference/simulations.md`
 
@@ -12,7 +13,8 @@ came out of circuitRF's own harmonic balance. Anything unmarked is a design choi
 
 **Rev 2 adds:** the in-package output match with shunt wires, and where absorbing Cds stops working (§8.7); two views of efficiency, at a
 fixed output power and at back-off from the actual peak (§9.2); feedback capacitance before the nonlinear model (§8.8); the combining impedance,
-real and complex, as a design variable (§6.6); and current and temperature limits for wires and board traces (§8.9).
+real and complex, as a design variable (§6.6); current and temperature limits for wires and board traces (§8.9); and
+the Package component as the package the design is built in (§8.10).
 
 ---
 
@@ -208,7 +210,7 @@ package, the bias or the linearizer.
 | Stages | final only | Or with a driver: before the split, one in each path (§8.5), or another `.cdoherty` document (§8.6) |
 | Build | Discrete board / package and board / MMIC / module | Sets which segments start locked (§7.1) |
 | Load mismatch | 1.0 | VSWR the output must tolerate. An antenna array's element load moves as the beam steers |
-| Package | none | One from the library, the designer's own 3D view, or typed values. Sets the lead, the cavity and what is locked (§8.10) |
+| Package | none | A type of the Package component, the designer's own cell or 3D view, or typed lead values. Sets the leads, which device goes on which, and what is locked (§8.10) |
 | Baseband network at the die | **on** with shunt wires, off without | A switch, for each device. Off when there is nowhere to connect it. Its capacitor, inductance and series resistance are set in phase 4 (§8.7) |
 | Temperature limits | Wires 225 °C; traces 40 °C above the baseplate | The wire limit can be raised to 300 °C. In an overmolded package the mold's glass transition, often near 150 °C, is the limit instead (§8.9) |
 | Power for the temperature check | **Average power**, with the signal | CW at peak is shown beside it, as information and not as a failure, unless the designer makes it a limit |
@@ -726,7 +728,7 @@ Each device's output path, from its current generator to the combining node, is 
 - The **access plane** is the first point the designer can connect to. A board designer's is the package lead. An MMIC
   designer's is the drain metal.
 - A segment's content is any of: an element, a physical line, a wire array, a Touchstone file, an EM result, or a
-  circuitRF cell.
+  circuitRF cell. **A package lead is the Package component's lead**, between its inside and outside pins (§8.10).
 - The combining node can sit at any plane: on the die, in the package, or on the board.
 - **A segment may have a shunt branch.** The usual high-power part has two wire arrays at the drain: series wires to the lead, and shunt wires to
   an in-package capacitor. Both are drawn in the chain, with the baseband parts behind the second (§8.7).
@@ -1223,7 +1225,7 @@ capacitor. Shunt wires go to a MOS capacitor that blocks DC, and tune out most o
 ```
 
 **When Cds can be absorbed, and when it cannot.** The same two-way amplifier at three sizes. Everything from the dies to 50 Ω is optimized together with
-loss, for a realistic build: board lines of 6 Ω or more and 0.05 nH in each lead. Worst efficiency at 8 dB **[checked]**:
+loss, for a realistic build: board lines of 6 Ω or more and 0.05 nH in each lead (§8.10 repeats it with real package leads). Worst efficiency at 8 dB **[checked]**:
 
 | Main die (average power) | Band | Cds absorbed | Shunt stub on the board | Shunt wires | Shunt wires and Cmatch |
 |---|---|---|---|---|---|
@@ -1448,19 +1450,59 @@ A 0.5 mm drain feed for that main rises 12 °C at average power, and **91 °C in
 **The trace calculation should be a circuitRF feature, not part of this tool**: a temperature reported by every microstrip part after a DC, HB or envelope run, the way wBond does. Any
 board design would use it. It is checked first against the 3D thermal solver. It gets its own brief, before step 5 of §13.
 
-### 8.10 A fixed package
+### 8.10 The package
 
-Often the package is given and the network has to live in it. It decides the lead's width, inductance and capacitance, how long the wires must be, and if there is room for
-Cshunt, Cmatch and the decoupling capacitors at all. That settles most of §8.7 before any optimization.
+Often the package is given and the network has to live in it. It decides the lead's inductance and capacitance, how long the wires must be, which leads are free for bias and
+baseband, and if there is room for Cshunt, Cmatch and the decoupling capacitors at all. That settles much of §8.7 before any optimization.
 
-- **Choosing a package locks its segments** (§7.1) and limits the rest: the space in the cavity bounds the number, length and loop height of wires, and the size of the capacitors. An arrangement that does not fit is greyed
-  with the reason, for example "no room for Cshunt between die and lead".
-- **A package is a circuitRF 3D view** with a few named values. The lead's inductance and capacitance come from an EM run on it, done once and stored, or are typed.
-- **circuitRF ships a small set of generic packages** that any 3D design can use, not only this tool: air-cavity ceramic in two or three lengths, with one or two pairs of leads, and an
-  overmolded one. They are drawn from typical dimensions with every dimension a variable, and belong to no manufacturer.
-- **A manufacturer's STEP file stays in the user's own workspace.** circuitRF imports it as a 3D view. Such files often show only the outside, so the cavity, the floor and the thickness of the lead inside may have to be added.
+**What circuitRF has (built).** The **Package component**, described in [`package-library.md`](package-library.md):
 
-With a package chosen, the 0.05 nH and 6 Ω assumed in §8.7 are replaced by its own values.
+- **35 types**: overmolded and air-cavity ceramic power packages that mount in a board cutout, among them 2- and 4-lead types and types with two
+  extra bias or video leads (`-2` in the name), and leadless and small surface-mount ones. `circuitrf reference packages` lists them and gives each type's pins and lead values.
+  No manufacturer is named, and the sizes are typical and rounded.
+- **Each lead has two pins**: the outside one for the board, and the inside one (`D1i`) where bond wires land. The flange or pad is the last pin. So a wire array and a board line meet at the
+  right planes, which is what the chain of §7.1 needs.
+- **Its model** is a series inductance per lead with its capacitance to the flange split between the ends. The values are estimated from the type's dimensions, and `L`, `C`, `L[k]` and
+  `C[k]` replace them. The estimate for the TO-248 lead reads 20 to 25 % below a 3D solution, and correction factors from 3D EM are still to come.
+- **Land pattern and mounting**: cutout types draw the board opening, and the leads sit level with the board's copper.
+- **wBond arrays land on it.** Each lead and the flange have a bond spot. The layout editor snaps a wire's foot to it at its height, LVS joins the foot to the inside pin, and in 3D the wire stands on the package's body.
+  Wire temperature (§8.9) is then computed on the real wire lengths and end heights.
+- **Dies sit inside it.** A die placed on the flange stands on it in 3D, in its own technology's stackup, and what is drawn on the inside pins stays out of the board's Update Layout and LVS.
+- **3D and EM**: a 3D view made from the layout brings the package body, which can be shown, put in the solve, or hidden. So `model=em` can solve the leads, wires and flange together.
+- The example **3D Package** follows the whole path with a die in a DFN: schematic, layout, wires to the leads, 3D, and an EM run beside the circuit model.
+
+**Not built yet**: dimensions as parameters, a layout of the inside of the package (so its free area is not known), New ▸ Package…, the EM corrections of the lead model, and
+**coupling between leads**. The last matters here more than in most designs: the main's and the peaking device's drain leads sit side by side on a 4-lead type, and their coupling is part of the combiner.
+Until it is modelled, the tool adds it from the EM run of the package, or leaves it out and says so.
+
+**What the tool does with it:**
+
+- **Phase 1** takes a Package type, or the designer's own cell. Its lead table decides **which lead is which device**: on a 4-lead type, main on one pair and peaking on the other. A type
+  with bias or video leads gives the baseband network of §8.7 its connection to the board, so the baseband switch starts on. A type without them starts with it off, unless there is room inside for it.
+- **The leads become locked segments** of the chain (§7.1), with the component's L and C. They replace the 0.05 nH assumed in §8.7.
+- **Wire lengths** come from the type's dimensions: lead height over the flange, and the distance from the die's edge to the inside of the lead. Until the inside layout exists, the space
+  for Cshunt, Cmatch and decoupling capacitors is typed, and an arrangement that does not fit is greyed with the reason, for example "no room for Cshunt between die and lead".
+- **Place** writes the product as ordinary cells: the Package component, the dies on its flange, the wBond arrays between the dies, capacitors and bond spots, and the capacitors themselves, in
+  schematic, layout and 3D. LVS and the EM run then check it.
+- **A manufacturer's STEP file stays in the user's own workspace.** circuitRF imports it as a 3D view, to compare with the type's body or to solve. Such files often show only the outside,
+  so the cavity, the floor and the thickness of the lead inside may have to be added.
+
+**Does a real lead change §8.7?** The same comparison with each type's estimated lead in place of 0.05 nH, worst efficiency at 8 dB **[checked]**:
+
+| Lead | Main die | B3 + B1: Cds absorbed | B3 + B1: shunt wires | B3 + B1 + B7: absorbed | B3 + B1 + B7: shunt wires |
+|---|---|---|---|---|---|
+| 0.05 nH, as §8.7 | 25 mm | 75 % | 75 % | 60 % | 72 % |
+| TO-248-4, 0.17 nH and 0.51 pF | 25 mm | 75 % | 75 % | 63 % | 73 % |
+| CER-780S-4, 0.29 nH and 2.25 pF | 25 mm | 75 % | 75 % | 63 % | 72 % |
+| 0.05 nH, as §8.7 | 50 mm | 64 % | 75 % | 69 %, from 1 start in 6 | 72 % |
+| OM-1230-4, 0.09 nH and 1.0 pF | 50 mm | 68 % | 75 % | **42 %** | 72 % |
+| CER-1230S-4, 0.13 nH and 5.2 pF | 50 mm | 64 % | 75 % | **43 %** | 70 % |
+
+The network here is simpler than in §8.7, one line per path, so absolute values differ from that table; the comparison across a row is what counts. Over three bands every case is 1.1 to 1.9 dB short of the peak target.
+
+- **The conclusion of §8.7 holds with real leads**: at 25 mm the package makes little difference, and at 50 mm shunt wires are needed, more so over three bands.
+- **A lead is a short line, not an inductor.** The ceramic 780's estimate is a line of about 11 Ω, 18° long at 2 GHz. Its capacitance helps as much as its inductance hurts, which is why it does no worse than the overmolded one.
+- **These are estimates.** Until the lead model has its EM corrections, a design that will be built in a package gets one `model=em` run of the package, wires and dies before phase 5 ends.
 
 ---
 
@@ -1662,7 +1704,7 @@ Each step is usable on its own.
 | 2 | Plugin extensions X1–X4 |
 | 3 | Segments and locks; parallel dies and the odd-mode check; the **Doherty friendly** report. Useful alone to product teams |
 | 4 | Choosing and scaling a model (X8); extraction from it or from load-pull data |
-| — | **Generic packages** as 3D views (§8.10), under their own brief |
+| — | **Package component** (§8.10): built. Still wanted for this tool: dimensions as parameters, the inside layout and its free area, EM corrections of the lead model (`package-library.md` §9) |
 | — | **Trace temperature** in circuitRF's microstrip parts (§8.9), under its own brief. Useful to every board design |
 | 5 | Output and input networks solved together (§8.8), the in-package arrangements, bias lines and baseband (§8.7), temperature limits (§8.9, X9), optimizer on the evaluator, physical segments |
 | — | **Decision: plugin or built-in** |
@@ -1692,6 +1734,7 @@ Each step is usable on its own.
 | Combining impedance, real and complex | §6.6; a second evaluator, written for rev 2, which first reproduced the §5.3 table to within a point. Node families solved exactly; bandwidths are the best found by search, within 1 to 3 points |
 | Absorbed against shunt wires | §8.7; 9 to 14 starts per case, best found. Fundamental only: no harmonics, coupling between arrays, or EM |
 | Baseband impedance | §8.7; linear circuit without the RF load |
+| Package leads | §8.10; 6 starts per case, best found, with the Package component's estimated L and C as a π. Fundamental only |
 | Bias-line length | §8.7; 8 starts per case, best found, fundamental only. The same length at both devices |
 | Feedback capacitance | §8.8, in HB with ideal current generators and linear capacitances, at one frequency. To be repeated with a full model |
 | Wire temperature | §8.9, with circuitRF's own wire calculation |
@@ -1721,5 +1764,5 @@ that can be published. The B3 + B1 case is the first complete example.
 10. **28 V process values**: 4 W/mm and 70 Ω·mm (the maximum-power load) are approximate. Cds per mm and the typical average power are
     still needed.
 11. **Final-stage gain at P3dB** in a typical product, at 2 and 2.7 GHz. It sets the driver's size and its cost.
-12. **Packages** (§8.10): which shapes and sizes should the generic set cover? It also replaces the 6 Ω and 0.05 nH assumed in §8.7.
+12. **Packages** (§8.10): should the tool start with the four-lead cutout types, and is a two-device type with video leads the usual starting point? The open questions of `package-library.md` apply too.
 13. **Trace limit**: is 40 °C above the baseplate right, or should it be an absolute board temperature?

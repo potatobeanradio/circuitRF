@@ -228,6 +228,9 @@ public sealed partial class Elaborator
         // Post-flatten: a Deembed path grounded at both ends is not removed, and nothing else says so.
         WarnDeembedPathsGroundedAtBothEnds(netlist);
 
+        // Post-flatten: a package's pad or flange that nothing reaches leaves every lead's capacitance without a return.
+        WarnPackagePadsUnconnected(netlist);
+
         // Post-flatten (brief-pch-6): a channel stating Reverse= becomes the other channel's realization, transposed.
         BindReverseChannels(netlist);
 
@@ -324,6 +327,34 @@ public sealed partial class Elaborator
                 "leaving one is not the current entering the other, so that path is not removed and the result is wrong. " +
                 "Put the pin on the part's side on the part's own terminal, on a net of its own (for a FET, the device's " +
                 "source), and keep the other pin on ground.");
+        }
+    }
+
+    /// <summary>
+    /// A Package whose pad or flange is wired to nothing, outside or inside. Each lead's capacitance is to that pin, so
+    /// it then returns nowhere and the leads couple to each other through it instead: the run goes on, and is wrong in
+    /// silence. A cutout package's flange is the one most often left open, since the board has no land for it and the
+    /// carrier beneath grounds it.
+    /// </summary>
+    private static void WarnPackagePadsUnconnected(ElaboratedNetlist netlist)
+    {
+        Dictionary<int, int>? uses = null;
+        foreach (var ec in netlist.Components)
+        {
+            if (ec.Model is not Devices.PackageModel { Package: { PadName: { } pad } type }) continue;
+            if (uses is null)
+            {
+                uses = [];
+                foreach (var c in netlist.Components)
+                    foreach (int n in c.Nodes.Distinct()) uses[n] = uses.GetValueOrDefault(n) + 1;
+            }
+            int outer = ec.Nodes[type.OuterPinCount - 1], inner = ec.Nodes[type.PinCount - 1];
+            if (outer == 0 || inner == 0 || uses.GetValueOrDefault(outer) > 1 || uses.GetValueOrDefault(inner) > 1) continue;
+            netlist.AddWarningOnce($"package-pad-unconnected:{ec.InstancePath}",
+                $"{ec.InstancePath}: its {(type.Surface is null ? "flange" : "pad")} (pin {pad}) is connected to nothing, so the leads' " +
+                $"capacitance returns nowhere. " + (type.Surface is null
+                    ? "The carrier under the board grounds a cutout package's flange: connect pin " + pad + " to ground."
+                    : "Connect pin " + pad + " to ground, or to the net its land is on."));
         }
     }
 

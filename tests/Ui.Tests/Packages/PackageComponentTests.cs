@@ -73,6 +73,26 @@ public sealed class PackageComponentTests : IDisposable
         Assert.Equal("DFN-4.5x4-6", drawn.PackageType()!.Name);
     }
 
+    /// <summary>A cutout package's flange has no land, so it is easily left unwired; then every lead's capacitance returns nowhere, and
+    /// elaboration says so. Grounded, it says nothing.</summary>
+    [Fact]
+    public void AnUnwiredFlangeIsReported()
+    {
+        static IReadOnlyList<string> Warnings(SchematicEditModel m)
+        {
+            var (lib, bench) = new CnlReader().Read(CnlWriter.Write(NetExtractor.Extract(m, "t").TestBench));
+            return new CircuitRF.Core.Elaboration.Elaborator(lib).Elaborate(bench).Warnings;
+        }
+        var model = new SchematicEditModel();
+        var part = Package("CER-780S-4");
+        model.Components.Add(part);
+        Assert.Contains(Warnings(model), w => w.Contains("PKG1: its flange (pin S) is connected to nothing", StringComparison.Ordinal));
+
+        var flange = model.PortDefsOf(part).Select(d => model.PortWorldOf(part, d)).ElementAt(part.PackageType()!.Leads.Count);
+        model.Components.Add(new EditableComponent { Symbol = SymbolKind.Ground, InstanceName = "GND1", X = flange.X, Y = flange.Y });
+        Assert.DoesNotContain(Warnings(model), w => w.Contains("PKG1: its flange", StringComparison.Ordinal));
+    }
+
     /// <summary>A DFN's flange: picked on the schematic, it survives the netlist, follows Update Layout, and is the thickness the pad and the
     /// contacts have in 3D.</summary>
     [Fact]
