@@ -35115,3 +35115,21 @@ opening removed it but rounded every rectangular land's corners too; a mitred op
 keeps right angles and cuts the acute tip square. In 3D, `Em3dWires.PadUnder` tested a foot with half-open containment, so a foot on
 a pad's far edge fell to the die's back metal and was lowered inside the die; on the edge (0.5 nm) is now on the pad.
 `WBondCellSeeding` moved here from `src/Ui` so `new layout --from-schematic` seeds the `.wBond` sidecar as the GUI does.
+
+## Update Schematic from Layout, package placement, cell Pins and the 3D view's setup (DOH-8b, 2026-12-18)
+
+Update Schematic from Layout lived in `WorkspaceViewModel` and built undoable commands directly, so nothing headless could run it.
+It is `Layout/SchematicSync/SchematicFromLayout` now, and it returns DATA edits (`Schematic/SchematicEdit`): this project may not
+undo, so the GUI maps each edit onto its own command and headless `ApplyTo` writes them — the same split as `SchematicLayoutPlan`.
+Delete's rule for labels left naming a deleted pin moved with it (`SchematicDeletion`), or a headless delete would have kept them.
+
+`PackagePlacement` places a part the schematic draws inside a package at a pose in the package's frame. Its net extraction must use
+`DiskCellResolver`: with no resolver a part that is a cell reads as outside the circuit and every request was refused as "not inside
+a package".
+
+Update Layout now draws a cell Pin as a numbered port label plus a layout pin named as the Pin, so `.ccell` terminals that name pins
+resolve. A layout pin drawn by hand, or a hand-drawn label already numbering that port, is kept and nothing is added: adding "1"
+beside a drawn "P1" numbers port 1 twice, which the EM extractor refuses (the 3D Package example's bench check caught it).
+
+`C3dHierarchy.NewFromLayout` translated a layout's ports with a default setup and then dropped it, so a view made headlessly could
+not run. It now keeps it as `Driven`; tests that state their own setups clear it first.

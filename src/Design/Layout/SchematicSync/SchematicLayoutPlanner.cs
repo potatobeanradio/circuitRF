@@ -707,7 +707,7 @@ public static partial class SchematicLayoutPlanner
         string targetLayoutBaseDir, string? targetLayoutPath, Technology? technology, IReadOnlySet<string> resnap,
         bool restoreRemoved, List<Step> steps, List<ReportLine> lines)
     {
-        if (!model.Components.Any(PortPlacement.IsPort)
+        if (!model.Components.Any(c => PortPlacement.IsPort(c) || PortPlacement.IsCellPin(c))
             && !target.Shapes.Any(s => s is LabelShape { IsPort: true, SchematicId: { Length: > 0 } })) return;
 
         var compById = new Dictionary<string, EditableComponent>(StringComparer.Ordinal);
@@ -730,6 +730,7 @@ public static partial class SchematicLayoutPlanner
         foreach (var (index, before, after) in outcome.Replaced) steps.Add(Step.ReplaceShape(index, before, after));
         foreach (var label in outcome.Added) steps.Add(Step.Shape(label));
         foreach (var (id, record) in outcome.Records) steps.Add(Step.Record(id, record));
+        foreach (var pin in outcome.Pins) steps.Add(Step.Pin(pin));
         lines.AddRange(outcome.Lines);
 
         // D4: the layout as the run leaves it, numbered as an EM run numbers it.
@@ -789,13 +790,14 @@ public static partial class SchematicLayoutPlanner
     /// <summary>One planned change, in application order, before its placement record is known.</summary>
     private sealed class Step
     {
-        private int _kind;   // 0 add, 1 replace, 2 delete, 3 shape, 4 shape replaced, 5 placement record
+        private int _kind;   // 0 add, 1 replace, 2 delete, 3 shape, 4 shape replaced, 5 placement record, 6 layout pin
         private LayoutInstance? _instance, _before;
         private int _index;
         private string? _renamedFrom;
         private IReadOnlyList<int>? _indices;
         private LayoutShape? _shape, _shapeBefore;
         private GeneratedPlacement? _record;
+        private LayoutPin? _pin;
 
         public static Step Add(LayoutInstance inst) => new() { _kind = 0, _instance = inst };
         public static Step Replace(int index, LayoutInstance before, LayoutInstance after, string? renamedFrom) =>
@@ -806,6 +808,7 @@ public static partial class SchematicLayoutPlanner
             new() { _kind = 4, _index = index, _shapeBefore = before, _shape = after };
         public static Step Record(string schematicId, GeneratedPlacement? record) =>
             new() { _kind = 5, _renamedFrom = schematicId, _record = record };
+        public static Step Pin(LayoutPin pin) => new() { _kind = 6, _pin = pin };
 
         /// <summary>The edit, with its placement record. A replaced part keeps the anchor mark its record had (brief-sdl-4:
         /// a part moved to keep the copper joined still anchors its chain).</summary>
@@ -821,6 +824,7 @@ public static partial class SchematicLayoutPlanner
             2 => new SchematicLayoutEdit.DeleteInstances(_indices!),
             4 => new SchematicLayoutEdit.ReplaceShape(_index, _shapeBefore!, _shape!),
             5 => new SchematicLayoutEdit.PlacementRecord(_renamedFrom!, _record),
+            6 => new SchematicLayoutEdit.SetPin(_pin!),
             _ => new SchematicLayoutEdit.AddShape(_shape!),
         };
 

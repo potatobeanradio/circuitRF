@@ -869,6 +869,16 @@ internal static class CliDiagnostics
     public static Diagnostic NewLayoutWarning(string text) => Diagnostic.Create(
         "new.layout.warning", DiagnosticSeverity.Warning, "{text}", ("text", text));
 
+    public static Diagnostic NewSchematicArgs(string why) => Diagnostic.Create(
+        "new.args.schematic", DiagnosticSeverity.Error, "new schematic: {why}", ("why", why));
+
+    /// <summary>One line of Update Schematic from Layout's report, as the Messages panel shows it: a note, or a warning.</summary>
+    public static Diagnostic NewSchematicNote(string text) => Diagnostic.Create(
+        "new.schematic.note", DiagnosticSeverity.Info, "{text}", ("text", text));
+
+    public static Diagnostic NewSchematicWarning(string text) => Diagnostic.Create(
+        "new.schematic.warning", DiagnosticSeverity.Warning, "{text}", ("text", text));
+
     public static Diagnostic NewView3dPortsLeftOut(string text) => Diagnostic.Create(
         "new.view3d.ports-left-out", DiagnosticSeverity.Warning, "Ports left out: {text}.", ("text", text));
 

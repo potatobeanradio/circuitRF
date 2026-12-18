@@ -42,11 +42,32 @@ internal static class PortPlacement
         IReadOnlyList<LabelShape> Added,
         IReadOnlyList<(int Index, LabelShape Before, LabelShape After)> Replaced,
         IReadOnlyList<(string Id, GeneratedPlacement Record)> Records,
-        IReadOnlyList<ReportLine> Lines);
+        IReadOnlyList<ReportLine> Lines)
+    {
+        /// <summary>brief DOH-8: the layout pins to write — one for each cell Pin whose port label the run places or keeps,
+        /// where that label is, named as the cell's port is named; only those that differ from what the layout holds.</summary>
+        public IReadOnlyList<LayoutPin> Pins { get; init; } = [];
+    }
 
     /// <summary>Whether a schematic component is a port: what the circuit is driven through, not a part to place.
     /// TermG, the one-pin grounded Port, is one as everywhere else a port is counted (its nets read <c>[signal, 0]</c>).</summary>
     public static bool IsPort(EditableComponent comp) => comp.Symbol is SymbolKind.Term or SymbolKind.TermG or SymbolKind.ZPort;
+
+    /// <summary>
+    /// brief DOH-8: a cell's Pin — the schematic's statement of one of the cell's ports. It is placed as a Port is, a numbered
+    /// port label at the metal its net reaches, and it also gets a layout PIN named as the cell's port is named (the Pin's
+    /// <c>Name</c>, else <c>P</c> and its number — NetExtractor's rule), which is what the cell's terminals and a parent's
+    /// layout join to. A Pin is not a part: it is never placed as one.
+    /// </summary>
+    public static bool IsCellPin(EditableComponent comp) => comp.Symbol is SymbolKind.Pin;
+
+    /// <summary>A Pin's port name, as the net it names is called (NetExtractor.BuildCellPorts): its Name, else P and its Num.</summary>
+    public static string PinName(EditableComponent pin)
+        => pin.Parameters.FirstOrDefault(p => p.Name == "Name")?.Expression?.Trim() is { Length: > 0 } name ? name : "P" + NumberText(pin);
+
+    private static bool IsDifferential(EditableComponent pin)
+        => pin.Parameters.FirstOrDefault(p => p.Name == "Polarity")?.Expression?.Trim() is { Length: > 0 } pol
+           && !pol.Equals("None", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A port's number as the schematic states it — the text of its <c>Num</c>, trimmed.</summary>
     public static string NumberText(EditableComponent comp) =>
@@ -90,10 +111,24 @@ internal static class PortPlacement
         var replaced = new List<(int, LabelShape, LabelShape)>();
         var records = new List<(string, GeneratedPlacement)>();
         var lines = new List<ReportLine>();
-        var ports = model.Components.Where(c => IsPort(c) && c.InstanceName is { Length: > 0 }
+        var ports = model.Components.Where(c => (IsPort(c) || IsCellPin(c)) && c.InstanceName is { Length: > 0 }
                                                 && c.Disable is not (DisableState.Open or DisableState.Short))
                          .OrderBy(c => c.InstanceName, Comparer<string>.Create(JointGraph.CompareIds)).ToList();
         var portIds = new HashSet<string>(ports.Select(p => p.InstanceName), StringComparer.Ordinal);
+        var pins = new List<LayoutPin>();
+        // Where each cell Pin's label is as the run leaves it: its layout pin goes there.
+        void PinAt(EditableComponent port, LabelShape label, double outwardDeg, long width)
+        {
+            if (!IsCellPin(port)) return;
+            var pin = new LayoutPin
+            {
+                Name = PinName(port), X = label.X, Y = label.Y, WidthDbu = width,
+                OutwardDeg = LayoutAngle.Normalize(outwardDeg), Layer = label.PortLayer ?? label.Layer,
+            };
+            if (target.Pins.FirstOrDefault(p => p.Name == pin.Name) is { } had && had.X == pin.X && had.Y == pin.Y
+                && had.WidthDbu == pin.WidthDbu && had.OutwardDeg == pin.OutwardDeg && had.Layer == pin.Layer) return;
+            pins.Add(pin);
+        }
 
         foreach (var port in ports)
         {
@@ -109,7 +144,13 @@ internal static class PortPlacement
                     : $"place port {Shown(num)} by hand with the Port tool"),
                 ReportSeverity.Warning) { Kind = ReportKind.PortByHand, Ids = [id] });
 
-            if (!bindings.TryGetValue(id, out var nets) || nets.Count == 0 || nets[0] is not { Length: > 0 } signal)
+            if (IsCellPin(port) && IsDifferential(port))
+            {
+                ByHand("it is one side of a differential pair");
+                continue;
+            }
+            IReadOnlyList<string>? nets = IsCellPin(port) ? [PinName(port)] : bindings.GetValueOrDefault(id);
+            if (nets is null || nets.Count == 0 || nets[0] is not { Length: > 0 } signal)
             {
                 ByHand("it is connected to nothing");
                 continue;
@@ -126,6 +167,10 @@ internal static class PortPlacement
                 continue;
             }
             var ends = pinsOn.GetValueOrDefault(signal) ?? [];
+            // A cell Pin on a junction — a bias line's end with its capacitors on it — is where the one LINE on the net ends:
+            // the pin names a net, and the line's end is the place on it a parent's copper continues from.
+            if (IsCellPin(port) && ends.Count > 1 && ends.Count(e => LineTypeSwap.IsLineKind(e.Part.Component.Symbol)) == 1)
+                ends = [ends.Single(e => LineTypeSwap.IsLineKind(e.Part.Component.Symbol))];
             if (ends.Count == 0)
             {
                 ByHand($"no part on net {signal} has a layout pin");
@@ -151,6 +196,19 @@ internal static class PortPlacement
             }
             var record = target.GeneratedPlacements.GetValueOrDefault(id);
 
+            // A cell Pin the layout already has a pin for, drawn by hand (no label of this command's names it), is the
+            // author's: it is left as it is, with no label added.
+            if (IsCellPin(port) && !labelOf.ContainsKey(id) && target.Pins.Any(p => p.Name == PinName(port))) continue;
+            // A cell Pin whose port a label drawn by hand already numbers, or stands where the pin goes, takes that label:
+            // a second would number the port twice, which the EM extractor refuses.
+            if (IsCellPin(port) && !labelOf.ContainsKey(id) && int.TryParse(num, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)
+                && target.Shapes.OfType<LabelShape>().FirstOrDefault(l => l.IsPort && l.SchematicId is not { Length: > 0 }
+                       && ((EmPortExtraction.TryNumberOf(l, out int m) && m == n) || (l.X == px && l.Y == py))) is { } drawn)
+            {
+                PinAt(port, drawn, drawn.PortDirection is { } facing ? LayoutAngle.OfCardinal(facing) + 180.0 : deg, end.After.WidthDbu);
+                continue;
+            }
+
             if (!labelOf.TryGetValue(id, out int index))
             {
                 // A label this command placed and the user has since deleted is not put back (SDL-4's rule for a part).
@@ -169,6 +227,7 @@ internal static class PortPlacement
                     IsPort = true, PortDirection = direction, SchematicId = id,
                 };
                 added.Add(label);
+                PinAt(port, label, deg, end.After.WidthDbu);
                 records.Add((id, RecordOf(label)));
                 lines.Add(new ReportLine(id, $"{id} — port {Shown(num)} placed at {EndName(end)}", ReportSeverity.Info) { Ids = [id] });
                 continue;
@@ -226,6 +285,7 @@ internal static class PortPlacement
                     ReportSeverity.Warning) { Ids = [id] });
 
             if (!SameLabel(existing, next)) replaced.Add((index, existing, next));
+            PinAt(port, next, next.PortDirection is { } inward ? LayoutAngle.OfCardinal(inward) + 180.0 : deg, end.After.WidthDbu);
             var newRecord = RecordOf(next) with { Text = recordText };
             if (record != newRecord) records.Add((id, newRecord));
         }
@@ -236,7 +296,7 @@ internal static class PortPlacement
                 lines.Add(new ReportLine(sid, $"{sid} — port label {Shown(((LabelShape)target.Shapes[index]).Text)} has no Port in the " +
                     "schematic any more; left in place", ReportSeverity.Warning) { Ids = [sid] });
 
-        return new Outcome(added, replaced, records, lines);
+        return new Outcome(added, replaced, records, lines) { Pins = pins };
     }
 
     /// <summary>D4: the port numbers are checked where they already are — <see cref="EmComponentPorts"/> for a top-level

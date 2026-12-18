@@ -1,6 +1,6 @@
 # DOH-8 — what the package needs for a Doherty
 
-**Status: done 2026-12-18, except R-doh8-4's item 5 (four workarounds, below).** Series overview: `brief-doh-0-overview.md`. Needs DOH-7. Its scope is DOH-7's list of
+**Status: done 2026-12-18; R-doh8-4's item 5 (the four workarounds) done the same day, see "DOH-8b" below.** Series overview: `brief-doh-0-overview.md`. Needs DOH-7. Its scope is DOH-7's list of
 failures plus R-doh8-1 to R-doh8-3. Coordinate with `docs/design/package-library.md` §9, whose steps overlap.
 
 Read: `docs/design/doherty-designer.md` §8.10; `docs/design/package-library.md` §5, §7, §9, §10; `src/Core/Devices/PackageModel.cs`,
@@ -104,26 +104,64 @@ layout's placed parts into it, and the inside as a layout document; the tool's d
    `check` on the regenerated DOH-7 layout: the two Top Copper Min Width errors are gone. Land pattern version 2.
 3. A foot on a pad's edge is on the pad (`Em3dWires.OnOrInside`, 0.5 nm). Test: `PackageWireTests.AFootOnAPadsEdgeIsOnThePad`.
 4. Already done in 7e3941860 (a die read as a leaf in hierarchical LVS). Checked, not redone.
-5. **Not done.** The four workarounds remain, so the second gate (DOH-7's workspace with no workaround) is not met. `check` on the
-   regenerated layout: 8 errors, all "terminal for port N names layout pin 'IN_M', which the primary layout does not have".
+5. First pass left the four workarounds open (`check`: 8 errors, "terminal for port N names layout pin 'IN_M', which the primary
+   layout does not have"). Done in DOH-8b, below.
 
 Tests: `PackageCouplingTests` (Core.Tests, the one permanent test: corrected CER-780S-4 within 1 % of the stored 3D, the raw estimate
 between 0.4 and 1.0 of it); `PackageWireTests.ThePackageIsItsLeadsToTheSimulation` now builds the coupling into its hand-made
 equivalent; one pad-edge test. Run: Ui.Tests `Packages.*`, WBond placement, LVS assembly, SPICE deck, Authoring CLI classes;
 Firewall.Tests (one moved message allowed).
 
+**DOH-8b — the four workarounds.** All four are `src/Design` functions the GUI calls, with a CLI spelling and an MCP one.
+
+1. **Headless placement**: `PackagePlacement` (`src/Design/Layout/SchematicSync`). `NewInstance` is the one way an instance is made;
+   the layout editor's place calls it. `Place` puts a part the schematic draws inside a package at (x, y, rotation) in that package's
+   frame (mirror then turn, as an instance is drawn), linked to its schematic part, and moves it on a second call. Spelling:
+   `new layout <cell> --from-schematic --place U1=-4.445mm,-1.302mm,0` (repeatable; units required; MCP `create what=layout
+   place=[...]`). Not a `place-instance` verb: it is Update Layout placing what the schematic already holds, the package is found from
+   the schematic, and a part not inside a package is refused with a warning. The editor has no gesture for a package-frame position,
+   and a die dropped by hand is not linked to its schematic part (open; DOH-12's Place may want it).
+2. **Update Schematic from Layout**: `SchematicFromLayout` (`Plan`, `Wires`, `Run`, `PrepareTarget`, `AdoptAsPrimary`). The planner
+   returns data edits (`SchematicEdit`); the GUI maps them onto its undoable commands, headless `ApplyTo` writes them. The
+   unanchored-label rule of Delete moved with it (`SchematicDeletion`). `CellInterfaceHash` moved to `src/Design/Schematic`.
+   Spelling: `new schematic <cell> --from-layout` (MCP `create what=schematic fromLayout`), the mirror of `new layout --from-schematic`.
+3. **Pins and port labels**: Update Layout gives each cell Pin a numbered port label at the single layout pin on its net (a bias net
+   with capacitors on it: the one line's end) and a layout pin named as the Pin, so `.ccell` terminals naming `IN_M` resolve. A
+   differential Pin is left by hand. A layout pin drawn by hand, or a hand-drawn label already numbering that port, is kept and no
+   label added (the shipped Hierarchy and 3D Package examples rely on it).
+4. **3D view setup**: `C3dHierarchy.NewFromLayout`, when no setup names the layout and its labels give ports, adds a driven setup
+   `Driven`: the band of the cell schematic's first S-parameter analysis if stated in numbers, else the new-setup sweep (0.5-8 GHz);
+   the first installed solver unless one is named.
+
+Gate, a copy of DOH-7's workspace with its layout and 3D view removed, CLI only (MCP is the same parser, held by
+`ToolCatalogAgreesWithTheParserTests`):
+
+| Step | Result |
+|---|---|
+| `check "Doherty PKG/schematic/Doherty PKG.csch"` | 0 errors, 1 warning (no analysis) |
+| `new layout "Doherty PKG" --from-schematic --place U1=-4.445mm,-1.302mm,0 --place U2=4.445mm,-1.302mm --place U3=-4.445mm,1.598mm --place U4=4.445mm,1.598mm --place U5=-7.3mm,1.198mm --place U6=7.3mm,1.198mm` | 25 added; 8 ports placed (PIN1-PIN8); six parts placed in PKG1's frame, at DOH-7's hand positions to the nm; 18 of 19 joined (ground by vias) |
+| same again | 0 added, 0 updated; a third run writes identical bytes |
+| `check "Doherty PKG"` | 0 errors (was 8), 1 warning (no analysis) |
+| `lvs "Doherty PKG" --recognize` | 0 errors, 0 warnings, 24 devices and 36 nets each side |
+| `new schematic "Doherty PKG" --from-layout` | 25 unchanged; schematic bytes unchanged |
+| `new view3d "Doherty PKG" --from-layout` | 8 ports, setup `Driven`, 0.5-8 GHz (the schematic has no analysis), EMerge |
+| `em "Doherty PKG/3d/Doherty PKG.c3d" --dry-run` | exit 0; 0 errors; 204 warnings, all wedge feet overhanging die pads by 26.2 µm (the wire data, not this work) |
+
+With one bond-wire array removed from the `.wBond`, `new schematic --from-layout` brings 9 arrays in and warns the pins moved; `lvs`
+then reports 20 errors, as it should. The 8 ports include the four DC ones (VDD, video); the 3D view takes all eight.
+
+Tests: `PackageAndPinPlacementTests` (pins and labels on the Hierarchy example's Board with the terminals resolving and a second run
+byte-identical; a pose in a mirrored, turned package), three rows in `AuthoringCliVerbTests`' source scan (the GUI calls
+`SchematicFromLayout.Plan`, `.PrepareTarget`, `PackagePlacement.NewInstance`). Three tests that add their own setup to a new view
+now clear the default first. Run: the classes touching Update Layout / Update Schematic from Layout / 3D views / wBond reconcile /
+terminals / Authoring CLI / tool catalog (about 800 tests), and Firewall.Tests. `CellLayoutGeneratorTests.AnEmptyRow_...` failed once
+under the batch and passes alone (a static PCell resolver registry; no change on that path).
+
 ## For DOH-10
 
 - Lead values of CER-780S-4(-2) and TO-248-4(-2) are corrected to 3D; other types are the estimate and read low (L by 15 to 50 %).
 - `PackageInside.Of(type).Room(rects)` is the free-area check the die plan greys with.
-- The four DOH-7 workarounds are still open, and DOH-12 (Place) needs the first one. What is missing, each precisely:
-  1. **Headless placement**: no `src/Design` function places a cell instance in a `.clay` at a position in a package's frame (DOH-7
-     wrote six placements into the `.clay` by script). Wanted: one function, called by the layout editor's place and by a CLI noun,
-     taking the package instance, the cell and (x, y, rotation) in the package frame.
-  2. **Update Schematic from Layout** is `WorkspaceViewModel.UpdateSchematicFromLayout` (src/Ui). It needs extracting to `src/Design`
-     like `LayoutFromSchematic`, then a CLI spelling.
-  3. **Layout pins and port labels**: Update Layout draws none for the schematic's pins, so the cell's terminals name pins the layout
-     lacks (the 8 `check` errors above), and a 3D view from that layout has no ports at its edges.
-  4. **A 3D view from a layout has no setup**: `new view3d --from-layout` makes none; a driven setup over the design's band was added by
-     hand.
-
+- DOH-7's four workarounds are gone (DOH-8b). For DOH-12: `PackagePlacement.Place` is the call Place makes; positions are in
+  the package's frame in mm.
+- The view's driven setup sweeps 0.5-8 GHz unless the schematic states an S-parameter analysis; the design's band is not known to
+  the cell.

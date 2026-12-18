@@ -2,7 +2,12 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace CircuitRF.Ui.Schematic;
+using CircuitRF.Design.Cells;
+using CircuitRF.Design.Workspace;
+
+namespace CircuitRF.Design.Schematic;
+
+using Symbol = CircuitRF.Design.Symbol.Symbol;
 
 // ──────────────────────────────────────────────────────────────────────────────
 //  SL3 — the cell interface, reduced to a short content hash.

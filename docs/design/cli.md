@@ -66,6 +66,8 @@ Fourteen verbs run no analysis, so none of §3-§6 applies to them and §7's exi
 | `new workspace` | a directory | `WorkspaceCreate.Create` | a `.cws` and, unless `--tech none`, a copied `.ctech` |
 | `new cell` | a workspace + a name | `CellCreate.Create` | a cell folder and one empty-but-valid file per `--views` |
 | `new view3d` | a cell folder + `--from-layout` [`--name`] | `C3dHierarchy.NewFromLayout` + `CellCreate.WriteThreeDView` | a `.c3d` placing the cell's layout as an instance with View Layout, its 3D setups embedded, each Planar `.cem` with component ports made a 3D setup carrying that list (LCP-6; one note per setup says what came across), and its port labels as ports — Design ▸ New 3D View from Layout (brief-emb-1) |
+| `new layout` | a cell folder or `.csch` + `--from-schematic` [`--no-connect`] [`--em-setup`] [`--place U1=x,y[,deg]`]… | `LayoutFromSchematic.Run` (+ `PackagePlacement.Place`) | the cell's `.clay` (and `.wBond`), as Update Layout from Schematic writes it — §49 |
+| `new schematic` | a cell folder or `.clay` + `--from-layout` | `SchematicFromLayout.Run` | the cell's `.csch`, as Update Schematic from Layout writes it — §49 |
 | `import part` | a component file or folder | `ComponentRead` + `ComponentImport.Import` | a cell folder holding the land patterns and the symbol |
 | `import schematic` | a schematic design file (`.kicad_sch`, EDIF 2.0.0, a binary `.DSN`, or an ABL library, §3) + `--into` | `SchematicImport.Read` + `SchematicImport.Import` | a cell folder with its schematic, and a `<stem>_parts/` folder of symbol cells beside it — §30 |
 | `import pdk` | a kit folder + `--into <workspace>` | `PdkWorkspaceImport.Import` | the `.cws` kit reference, and the kit's parametric-cell declaration when it ships one — §34 |
@@ -5493,3 +5495,18 @@ an optimization and a yield run. A corner run has none of them, here as in the p
 same call for a run on a host. `circuitrf.data` in a progress notification is the run's own progress record, which is what a panel reads.
 
 Gate: `tests/Ui.Tests/Remote/RemoteCliTests.cs`, `RemoteAgentTests.cs`, `HostCircuitTests.cs`, `HostEmTests.cs` and `HostStudyTests.cs`.
+
+## 49. `new layout --from-schematic --place` and `new schematic --from-layout` (brief DOH-8)
+
+Both are the GUI's update commands, run on files: `LayoutFromSchematic.Run` and `SchematicFromLayout.Run` in `src/Design`, which
+Design ▸ Update Layout from Schematic and Update Schematic from Layout call through their undoable wrappers. `new schematic` is the
+mirror noun of `new layout`, not a new verb.
+
+`--place U1=-4.445mm,-1.302mm,0` puts a part the schematic draws inside a package at a pose in that package's frame (mm offset from
+its origin, degrees; units required, as on a layout everywhere). It is a flag of Update Layout rather than a `place-instance` verb
+because it edits nothing the schematic does not already hold: the part, its cell and its package all come from the schematic, the
+instance is linked to its part like every other one Update Layout draws, and a part that is not inside a package is a warning, not
+a placement. Repeat it per part; a second run moves a placed part. MCP: `create what=layout place=[...]`, `create what=schematic
+fromLayout=true`.
+
+Gate: `tests/Ui.Tests/SchematicSync/PackageAndPinPlacementTests.cs`, `AuthoringCliVerbTests`' source scan.

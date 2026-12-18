@@ -63,38 +63,13 @@ internal sealed class DeleteCommand : IUiCommand
     /// anchored to it (brief DFR26-5 R-dfr26-5-4): left behind it floats on the sheet naming nothing. A label that
     /// something staying still meets — another part's pin, a wire through the point — keeps naming that, and stays.
     /// </summary>
+    // The rule is SchematicDeletion's, shared with the headless applier of Update Schematic from Layout's edits.
     private void TakeLabelsOnDeletedPins()
     {
         if (_comps.Count == 0) return;
-        const double tol = SchematicEditModel.ConnectTolerance;
-        var gone = _comps.Select(c => c.Component).ToHashSet();
-        var goneWires = _wires.Select(w => w.Wire).ToHashSet();
         var taken = _labels.Select(l => l.Label).ToHashSet();
-        var pins = gone.SelectMany(c => _model.PortDefsOf(c).Select(d => _model.PortWorldOf(c, d))).ToList();
-
-        bool Touched(double x, double y)
-            => _model.Components.Any(c => !gone.Contains(c)
-                   && _model.PortDefsOf(c).Any(d => _model.PortWorldOf(c, d) is var p
-                                                    && SchematicGeometry.CoincidentPoints(p.X, p.Y, x, y, tol)))
-               || _model.Wires.Any(w => !goneWires.Contains(w) && OnWire(w, x, y, tol));
-
-        for (int i = 0; i < _model.NetLabels.Count; i++)
-        {
-            var l = _model.NetLabels[i];
-            if (l.IsAnchored || taken.Contains(l)) continue;
-            if (!pins.Any(p => SchematicGeometry.CoincidentPoints(p.X, p.Y, l.X, l.Y, tol))) continue;
-            if (Touched(l.X, l.Y)) continue;
-            _labels.Add(new(l, i));
-        }
-    }
-
-    private static bool OnWire(EditableWire w, double x, double y, double tol)
-    {
-        var pts = w.Points;
-        if (pts.Count == 1) return SchematicGeometry.CoincidentPoints(pts[0].X, pts[0].Y, x, y, tol);
-        for (int i = 0; i + 1 < pts.Count; i++)
-            if (SchematicGeometry.PointOnSegment(x, y, pts[i].X, pts[i].Y, pts[i + 1].X, pts[i + 1].Y, tol)) return true;
-        return false;
+        foreach (var l in SchematicDeletion.LabelsLeftNaming(_model, [.. _comps.Select(c => c.Component)], [.. _wires.Select(w => w.Wire)]))
+            if (!taken.Contains(l)) _labels.Add(new(l, _model.NetLabels.IndexOf(l)));
     }
 
     public void Execute()

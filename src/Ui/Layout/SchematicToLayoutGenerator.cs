@@ -114,6 +114,7 @@ public static class SchematicToLayoutGenerator
                 SchematicLayoutEdit.ReplaceShape moved => new ReplaceShapeCommand(target, moved.Index, moved.Before, moved.After,
                                                                                   "Move drawn copper"),
                 SchematicLayoutEdit.PlacementRecord record => new PlacementRecordCommand(target, record.SchematicId, record.Placement, null),
+                SchematicLayoutEdit.SetPin pin => new SetLayoutPinCommand(target, pin.Pin),
                 _ => throw new InvalidOperationException($"Unknown layout edit {edit.GetType().Name}"),
             });
         if (GroundArtworkCommand(target, plan.Ground) is { } groundCommand) chain = Chain(chain, groundCommand);
@@ -182,6 +183,29 @@ public static class SchematicToLayoutGenerator
             view.SchematicPCellSnapshots.Clear();
             foreach (var (k, v) in _schematic!) view.SchematicPCellSnapshots[k] = v;
             for (int i = _links!.Count - 1; i >= 0; i--) view.Instances[_links[i].Index].OrientationLink = _links[i].Link;
+        }
+    }
+
+    /// <summary>brief DOH-8: a schematic Pin's layout pin written (<see cref="SchematicLayoutEdit.SetPin"/>); Undo puts the pin
+    /// list back as it was.</summary>
+    private sealed class SetLayoutPinCommand(LayoutView view, LayoutPin pin) : IUiCommand
+    {
+        private List<LayoutPin>? _was;
+
+        public string Description => "Layout pin";
+
+        public void Execute()
+        {
+            _was ??= [.. view.Pins];
+            SchematicLayoutEdit.SetPin.Apply(view, pin);
+            view.NotifyChanged();
+        }
+
+        public void Undo()
+        {
+            view.Pins.Clear();
+            view.Pins.AddRange(_was ?? []);
+            view.NotifyChanged();
         }
     }
 

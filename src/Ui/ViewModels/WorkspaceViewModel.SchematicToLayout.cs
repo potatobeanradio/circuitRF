@@ -561,27 +561,14 @@ public partial class WorkspaceViewModel
         }
 
         string layoutDir     = Path.GetDirectoryName(layoutPath)!;
-        string layoutName    = Path.GetFileNameWithoutExtension(layoutPath);
 
-        // The mirror of Update Layout from Schematic's own rule: a loose layout's schematic is the
-        // one beside it, never a schematic/ folder made next to its PARENT (CellFolder.SiblingView).
-        var sibling          = CellFolder.SiblingView(layoutPath, ViewType.Layout, ViewType.Schematic);
-        string? cellDir      = sibling.CellDir;
-        string schematicDir  = sibling.TargetDir;
-        string targetPath    = sibling.TargetPath;
-
-        var primaryBefore = cellDir is null ? null : CellFolder.ResolvePrimary(cellDir, ViewType.Schematic);
-        bool hadNoRealPrimary = primaryBefore?.State is not (PrimaryState.SoleFile or PrimaryState.NamedPresent);
-        string? primaryBeforeName = primaryBefore?.ResolvedName;
-
-        bool createdNewFile = !File.Exists(targetPath);
-        if (createdNewFile)
-        {
-            Directory.CreateDirectory(schematicDir);
-            SchematicPersistence.SaveToFile(targetPath, new SchematicEditModel(),
-                                            cellName: cellDir is null ? layoutName : Path.GetFileName(cellDir));
-            _factory.ProjectTreeTool?.Refresh();
-        }
+        // The target, made empty when the cell has none, and the primary as it was before: SchematicFromLayout's, which
+        // `circuitrf new schematic --from-layout` runs too.
+        var target           = SchematicFromLayout.PrepareTarget(layoutPath);
+        string? cellDir      = target.CellDir;
+        string schematicDir  = target.Dir;
+        string targetPath    = target.Path;
+        if (target.Created) _factory.ProjectTreeTool?.Refresh();
 
         OpenOrActivateSchematic(targetPath);
         var schematicVm = GetOrCreateSession(targetPath);
@@ -635,18 +622,11 @@ public partial class WorkspaceViewModel
             else Messages.Success(line);
         }
 
-        if (createdNewFile && cellDir is not null)
+        if (target.Created && cellDir is not null)
         {
-            if (hadNoRealPrimary)
-            {
-                var afterCreate = CellFolder.ResolvePrimary(cellDir, ViewType.Schematic);
-                if (afterCreate.State is not (PrimaryState.SoleFile or PrimaryState.NamedPresent))
-                    SetPrimarySchematic(cellDir, Path.GetFileName(targetPath));
-            }
-            else
-            {
-                Messages.Warning($"'{primaryBeforeName}' remains this cell's primary schematic — '{Path.GetFileName(targetPath)}' was written but not made primary.");
-            }
+            if (SchematicFromLayout.AdoptAsPrimary(target)) _factory.ProjectTreeTool?.Refresh();
+            else if (!target.HadNoRealPrimary)
+                Messages.Warning($"'{target.PrimaryBeforeName}' remains this cell's primary schematic — '{Path.GetFileName(targetPath)}' was written but not made primary.");
         }
     }
 
@@ -790,7 +770,6 @@ public partial class WorkspaceViewModel
     // ── Shared file-primacy helpers (mirrors MakePrimary's own .ccell write) ────────────────────────
 
     private void SetPrimaryLayout(string cellDir, string fileName) => SetPrimary(cellDir, ccell => ccell.PrimaryLayout = fileName);
-    private void SetPrimarySchematic(string cellDir, string fileName) => SetPrimary(cellDir, ccell => ccell.PrimarySchematic = fileName);
 
     private void SetPrimary(string cellDir, Action<CcellFile> apply)
     {

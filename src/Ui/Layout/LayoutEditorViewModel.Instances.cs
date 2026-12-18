@@ -483,20 +483,11 @@ public sealed partial class LayoutEditorViewModel
         // also the one place that knows the coordinates the gesture chose.
         _lastRefusedPlacement = (x, y);
         if (!CheckExternalTechnology(cellRef)) return false;
-        var instance = new LayoutInstance
-        {
-            CellRef = cellRef, X = x, Y = y, Mag = 1.0,
-            RotationDegrees = rotationDegrees,
-            MirrorX = mirrorX,
-            // SL3 R-sl3-4/-6: the interface this instance is being placed against, recorded here
-            // because this is the ONE commit path for a brand-new instance. The two ghosts above are
-            // previews and record nothing — nothing is stored until this runs.
-            CellInterfaceHash = PlacedCellRef.HashFor(cellRef, InstanceBaseDir),
-            // R-fp6-2d: on the PLACEMENT, never on the shared land-pattern cell — two 0402 resistors
-            // and an 0402 capacitor are three instances of ONE cell, which is what keeps re-pointing,
-            // DRC, flatten and every export working unchanged.
-            PartKind = partKind is { } k ? LayoutPartKind.Name(k) : null,
-        };
+        // The one shape of a new placement, shared with headless placement inside a package (PackagePlacement, brief DOH-8):
+        // the interface it is placed against (SL3 R-sl3-4/-6) and, on the PLACEMENT, what it is (R-fp6-2d). The two ghosts
+        // above are previews and record nothing — nothing is stored until this runs.
+        var instance = CircuitRF.Design.Layout.SchematicSync.PackagePlacement.NewInstance(
+            cellRef, x, y, rotationDegrees, mirrorX, InstanceBaseDir, partKind);
         // brief-footprint-4b R-fp4b-8c: a HAND-placed instance corresponds to no schematic component,
         // so it owns its designator (R-fp4b-1b) — seeded from the part's own declared prefix where it
         // has one, and left with none where it does not.

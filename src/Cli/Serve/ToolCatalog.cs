@@ -1155,11 +1155,20 @@ internal static class ToolCatalog
                         new("fromSchematic", "--from-schematic", OptKind.Flag, "Run Update Layout from Schematic. Required."),
                         new("noConnect",     "--no-connect",     OptKind.Flag, "Leave parts where they are placed instead of joining them along their nets (Settings ▸ Connect parts on Update Layout, on by default)."),
                         new("emSetup",       "--em-setup",       OptKind.Flag, "Also create or update the layout's Planar EM setup from the schematic's numbered Ports."),
+                        new("place",         "--place",          OptKind.StrRepeat, "A part the schematic draws inside a package, placed in that package's frame: U1=2.5mm,-4.445mm,90 (x and y with a unit, then a turn in degrees). One entry per part; a part already placed is moved."),
                     ],
                     "The cell's layout made from its schematic, or brought up to date with it: every part placed with its footprint "
                   + "or generated geometry, lines joined along their nets, a ground via beside each grounded pad and the ground pour "
                   + "under them, Pins as port labels. Hand edits in an existing layout are kept. The report lists what was added, "
                   + "updated and removed."),
+                // brief DOH-8 — Design ▸ Update Schematic from Layout, headless (SchematicFromLayout, the walk the menu item runs).
+                new("schematic", ["new", "schematic"],
+                    [new("cell", true, "The cell folder whose primary layout the schematic is made from, or a .clay.")],
+                    [
+                        new("fromLayout", "--from-layout", OptKind.Flag, "Run Update Schematic from Layout. Required."),
+                    ],
+                    "The cell's schematic made from its layout, or brought up to date with it: every placed part added or its "
+                  + "parameters updated, and the layout's bond wires brought into the wBond. No wires are drawn between parts."),
                 // brief-emb-1 R-emb1-1 — Design ▸ New 3D View from Layout.
                 new("view3d", ["new", "view3d"],
                     [new("cell", true, "The cell folder whose layout the 3D view places.")],

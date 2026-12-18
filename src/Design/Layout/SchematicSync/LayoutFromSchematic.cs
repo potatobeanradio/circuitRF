@@ -35,7 +35,10 @@ public static class LayoutFromSchematic
     /// <paramref name="connectParts"/> is Settings ▸ Connect parts on Update Layout; <paramref name="emSetup"/> is Settings ▸
     /// Create or update EM setup.
     /// </summary>
-    public static Outcome Run(string schematicPath, bool connectParts = true, bool emSetup = false)
+    /// <param name="place">Parts the schematic draws inside a package, each placed in that package's frame once the plan is applied
+    /// (<see cref="PackagePlacement"/>); null or empty places none, as the menu item does.</param>
+    public static Outcome Run(string schematicPath, bool connectParts = true, bool emSetup = false,
+                              IReadOnlyList<PackagePlacement.Request>? place = null)
     {
         string full = Path.GetFullPath(schematicPath);
         var sibling = CellFolder.SiblingView(full, ViewType.Schematic, ViewType.Layout);
@@ -87,9 +90,11 @@ public static class LayoutFromSchematic
                                                tech.ResolvedPath, DiskCellResolver.Instance, targetLayoutPath: target,
                                                pourMarginHeights: margin, connectParts: connectParts);
         plan.ApplyTo(layout);
+        var placed = PackagePlacement.Place(model, schematicDir, layout, target, tech.Tech, place ?? []);
         LayoutPersistence.SaveToFile(target, layout);
 
-        var lines = new List<SchematicLayoutPlanner.ReportLine>(plan.Lines);
+        var lines = new List<SchematicLayoutPlanner.ReportLine>(PlacedLeftOut(plan.Lines, layout));
+        lines.AddRange(placed.Lines);
         lines.AddRange(plan.NoLayoutWarnings.Select(w => new SchematicLayoutPlanner.ReportLine("", w, SchematicLayoutPlanner.ReportSeverity.Warning)));
         lines.AddRange(SchematicLayoutPlanner.GroundArtworkReport(plan.Ground, layout, layout.DisplayUnit));
 
@@ -112,7 +117,27 @@ public static class LayoutFromSchematic
             ? SchematicLayoutPlanner.ReportSeverity.Info : SchematicLayoutPlanner.ReportSeverity.Warning;
         lines.AddRange(wires.Messages.Select(m => new SchematicLayoutPlanner.ReportLine("", m, wireSeverity)));
 
-        return new Outcome(target, created, lines, plan.AddedCount, plan.UpdatedCount, plan.UnchangedCount,
+        return new Outcome(target, created, lines, plan.AddedCount + placed.Placed, plan.UpdatedCount + placed.Moved, plan.UnchangedCount,
                            plan.RemovedCount, setups, null) { WBondPath = wires.HasSidecar ? wires.Path : null };
+    }
+
+    /// <summary>The plan's lines with "N parts inside PKG1 are not on the board" restated for what <see cref="PackagePlacement"/>
+    /// has since placed: dropped when it placed them all, recounted when it placed some.</summary>
+    private static IEnumerable<SchematicLayoutPlanner.ReportLine> PlacedLeftOut(IEnumerable<SchematicLayoutPlanner.ReportLine> lines,
+                                                                                LayoutView layout)
+    {
+        var held = layout.Instances.Select(i => i.SchematicId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            int at = line.Text.IndexOf(" inside ", StringComparison.Ordinal);
+            string? package = at < 0 ? null : line.Text[(at + 8)..].Split(' ')[0];
+            if (package is null || line.Ids.Count == 0 || line.Text != PackageInterior.Left(package, line.Ids.Count))
+            {
+                yield return line;
+                continue;
+            }
+            var left = line.Ids.Where(id => !held.Contains(id)).ToList();
+            if (left.Count > 0) yield return line with { Text = PackageInterior.Left(package, left.Count), Ids = left };
+        }
     }
 }

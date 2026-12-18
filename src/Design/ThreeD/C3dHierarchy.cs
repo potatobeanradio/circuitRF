@@ -1006,9 +1006,27 @@ public static class C3dHierarchy
         if (copied.Count == 0 && tech.Tech is { } t &&
             view.Shapes.OfType<LabelShape>().Any(l => l.IsPort))
         {
-            TranslateWith(DefaultPortSetup(clay), new EmLayoutSource(clay, view, t, view.DbuPerMicron), t, view, null,
+            var driven = DefaultPortSetup(clay);
+            TranslateWith(driven, new EmLayoutSource(clay, view, t, view.DbuPerMicron), t, view, null,
                           ports, leftOut, moved);
-            portsNote = DefaultSetupNote(ports.Count);
+            // brief DOH-8: the setup the ports were translated with is the view's own, so a view made with no hand edit can be
+            // solved: driven, over the band of the cell's schematic's first S-parameter analysis when it states one in numbers
+            // (EmSetupFromSchematic's rule), else the new-setup sweep; the first installed solver unless one was named.
+            if (ports.Count > 0)
+            {
+                driven.Name = DrivenSetupName;
+                driven.Solver3D = solver3D is { IsNone: false } preferred ? preferred : (solver3D = Em3dSolvers.DefaultInstalled());
+                string? band = null;
+                if (SchematicBand(cellDir) is { Count: > 0 } plan)
+                {
+                    driven.Frequency = plan[0];
+                    driven.AdditionalFrequencies = [.. plan.Skip(1)];
+                    band = "the schematic's S-parameter sweep";
+                }
+                doc.Setups.Add(EmSetupPersistence.ToEmbedded(driven));
+                portsNote = DefaultSetupNote(ports.Count, band);
+            }
+            else portsNote = DefaultSetupNote(ports.Count, null);
         }
         foreach (var (n, p) in ports) p.FromLayout = C3dPortSource.Of(doc.Instances[0].Name, n, p);
         doc.Ports = [.. ports.OrderBy(p => p.Key).Select(p => p.Value)];
@@ -1196,9 +1214,34 @@ public static class C3dHierarchy
         Name = "ports", LayoutRef = layoutPath, Solver3D = Em3dSolvers.Default, Frequency = EmSetup.NewSetupFrequency(),
     }.WithNewSetupSolverDefaults();
 
-    private static string DefaultSetupNote(int count) =>
+    /// <summary>The name of the driven setup a view made from a layout no 3D setup names is given.</summary>
+    public const string DrivenSetupName = "Driven";
+
+    private static string DefaultSetupNote(int count, string? band) => count == 0
+        ? "No 3D setup names this layout, and its port labels gave no port, so the view has no setup."
+        : $"No 3D setup names this layout, so its port labels were brought in as {count} port(s) and the view was given a driven " +
+          $"setup '{DrivenSetupName}' over {band ?? "the default sweep"}. Each port is the sheet a 3D run of the layout would build; " +
+          "delete any you do not want.";
+
+    private static string PortsOnlyNote(int count) =>
         $"No 3D setup names this layout, so its port labels were brought in with a default driven setup ({count} " +
         "port(s)). Each is the sheet a 3D run of the layout would build; delete any you do not want.";
+
+    /// <summary>The frequency plan of the first S-parameter analysis of <paramref name="cellDir"/>'s primary schematic, when it
+    /// is written in numbers; null otherwise (<c>EmSetupFromSchematic.FrequencyPlanOf</c>).</summary>
+    private static IReadOnlyList<CircuitRF.Core.Design.FrequencySpec>? SchematicBand(string cellDir)
+    {
+        try
+        {
+            if (CellFolder.ResolvePrimary(cellDir, ViewType.Schematic).ResolvedName is not { } name) return null;
+            string path = Path.Combine(CellFolder.SubFolderPath(cellDir, ViewType.Schematic), name);
+            if (!File.Exists(path)) return null;
+            var (model, _, _) = CircuitRF.Design.Schematic.SchematicPersistence.LoadFromFile(path);
+            return CircuitRF.Design.Layout.SchematicSync.EmSetupFromSchematic.FrequencyPlanOf(
+                CircuitRF.Design.Schematic.NetExtractor.Extract(model, "tb", null), out _);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { return null; }
+    }
 
     /// <summary>
     /// Designer round 36 — what is said of ports that could not be translated, with the way back: a view made without one needs only
@@ -1263,7 +1306,7 @@ public static class C3dHierarchy
                 if (tech.Tech is not { } t) { leftOut.Add($"{inst.Name}: its layout's technology does not resolve"); continue; }
                 TranslateWith(DefaultPortSetup(clay), new EmLayoutSource(clay, view, t, view.DbuPerMicron), t, view, placement,
                               mine, leftOut, notes);
-                notes.Add($"{inst.Name}: " + DefaultSetupNote(mine.Count));
+                notes.Add($"{inst.Name}: " + PortsOnlyNote(mine.Count));
             }
             foreach (var (n, p) in mine.OrderBy(m => m.Key))
             {
