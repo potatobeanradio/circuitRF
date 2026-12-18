@@ -58,13 +58,15 @@ public static class EmCellParts
     /// and that no entry of the setup already names (by its designator, or by <c>"*"</c>). The setup itself when nothing is added,
     /// so an all-copper cell's setup, and every key made from it, is exactly what it was.
     /// </summary>
-    public static EmSetup RunSetup(EmSetup setup, SchematicEditModel model, string? schematicDir)
+    /// <param name="builtIn3D">Parts the setup's 3D view builds itself (a package in the solve and what stands inside it): never added.</param>
+    public static EmSetup RunSetup(EmSetup setup, SchematicEditModel model, string? schematicDir, IReadOnlySet<string>? builtIn3D = null)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(model);
         var entries = setup.ComponentPorts.Where(e => e.Cell is not { Length: > 0 }).Select(e => e.Refdes.Trim()).ToList();
         if (entries.Contains("*")) return setup;
-        var missing = NotCopper(model, schematicDir).Where(n => !entries.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
+        var missing = NotCopper(model, schematicDir).Where(n => !entries.Contains(n, StringComparer.OrdinalIgnoreCase)
+                                                               && builtIn3D?.Contains(n) != true).ToList();
         if (missing.Count == 0) return setup;
         var run = setup.Clone();
         run.ComponentPorts = [.. setup.ComponentPorts, .. missing.Select(n => new EmComponentPort(n))];

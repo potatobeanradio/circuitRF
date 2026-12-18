@@ -60,6 +60,12 @@ public sealed class PackageWireTests(ITestOutputHelper output) : IDisposable
         Assert.Contains(Run(code, shiftMm: 40), d => d.Id == "lvs.wbond.foot-on-nothing");
     }
 
+    /// <summary>A die of another technology inside the package is read in its own: its pads are on its wires' nets, and it is not an
+    /// unconfirmed layer mapping that leaves it open.</summary>
+    [Fact]
+    public void ADieOfAnotherTechnologyIsReadInItsOwn()
+        => Assert.DoesNotContain(Run("DFN-4x4-8", chip: true), d => d.Severity >= DiagnosticSeverity.Warning);
+
     /// <summary>In the layout editor a foot put near a lead lands on it at its height, an array inside one package is computed over that
     /// package's pad, and a foot taken away to the board is an ordinary one again.</summary>
     [Fact]
@@ -474,9 +480,9 @@ public sealed class PackageWireTests(ITestOutputHelper output) : IDisposable
         Assert.Contains("C1", made.Instances.Select(i => i.SchematicId));
     }
 
-    private IReadOnlyList<Diagnostic> Run(string code, int firstEndsOn = 1, bool firstStartsOutside = false, double shiftMm = 0)
+    private IReadOnlyList<Diagnostic> Run(string code, int firstEndsOn = 1, bool firstStartsOutside = false, double shiftMm = 0, bool chip = false)
     {
-        var (view, clay, tech, placed, cellDir, schematicDir, die) = Board(code);
+        var (view, clay, tech, placed, cellDir, schematicDir, die) = Board(code, chip);
         var type = PackageTypes.Find(code)!;
         var bonds = PackageBonds.Of(view, clay, tech);
         Assert.Equal(type.OuterPinCount, bonds.Spots.Count());
@@ -523,14 +529,15 @@ public sealed class PackageWireTests(ITestOutputHelper output) : IDisposable
         return lvs.Diagnostics;
     }
 
-    private (LayoutView View, string Clay, Technology Tech, LayoutInstance Package, string CellDir, string SchematicDir, string Die) Board(string code)
+    private (LayoutView View, string Clay, Technology Tech, LayoutInstance Package, string CellDir, string SchematicDir, string Die) Board(string code,
+                                                                                                                                        bool chip = false)
     {
         string root = Directory.CreateDirectory(Path.Combine(_root, Guid.NewGuid().ToString("N")[..8])).FullName;
         var tech = ShippedTechnologies.Load("pcb-4layer_FR-4_62mil_1oz");
         TechPersistence.SaveToFile(Path.Combine(root, "t.ctech"), tech);
         WorkspacePersistence.SaveToFile(Path.Combine(root, ".cws"), new CwsFile { DefaultTechRef = "t.ctech" });
         var top = tech.Stackup.Layers.First(l => l.Kind == StackupKind.Conductor).DrawingLayers[0];
-        string die = Die(root, top);
+        string die = chip ? Die(root, Metal1(root), "chip.ctech") : Die(root, top);
 
         string cellDir = CellFolder.CreateCellFolder(root, "Amp");
         string schematicDir = CellFolder.SubFolderPath(cellDir, ViewType.Schematic), layoutDir = CellFolder.SubFolderPath(cellDir, ViewType.Layout);
@@ -577,10 +584,17 @@ public sealed class PackageWireTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>Two bond pads joined by a strip, in a cell with a drawing of its own.</summary>
-    private static string Die(string root, LayerKey metal)
+    private static LayerKey Metal1(string root)
+    {
+        var gaas = ShippedTechnologies.Load("mmic-GaAs_2LM_100um");
+        TechPersistence.SaveToFile(Path.Combine(root, "chip.ctech"), gaas);
+        return gaas.Stackup.Layers.Single(l => l.Name == "Metal1").DrawingLayers[0];
+    }
+
+    private static string Die(string root, LayerKey metal, string tech = "t.ctech")
     {
         string cellDir = CellFolder.CreateCellFolder(root, "Die"), schematicDir = CellFolder.SubFolderPath(cellDir, ViewType.Schematic);
-        var view = new LayoutView { DbuPerMicron = Dbu, TechRef = Path.Combine("..", "..", "t.ctech") };
+        var view = new LayoutView { DbuPerMicron = Dbu, TechRef = Path.Combine("..", "..", tech) };
         RectShape Box(double x1, double y1, double x2, double y2)
             => new() { Layer = metal, X1 = (long)(x1 * Dbu), Y1 = (long)(y1 * Dbu), X2 = (long)(x2 * Dbu), Y2 = (long)(y2 * Dbu) };
         view.Shapes.AddRange([Box(-400, -100, -200, 100), Box(200, -100, 400, 100), Box(-250, -20, 250, 20)]);

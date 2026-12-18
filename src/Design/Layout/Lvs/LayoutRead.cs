@@ -168,8 +168,6 @@ public static class LayoutRead
 
         foreach (string unresolved in flat.UnresolvedInstances)
             notes.Add(LvsDiagnostics.UnresolvedInstance(unresolved));
-        foreach (string pending in flat.PendingCrossTechMappings.Keys.OrderBy(k => k, StringComparer.Ordinal))
-            notes.Add(LvsDiagnostics.PendingCrossTechMapping(pending));
 
         string layoutDir = Path.GetDirectoryName(Path.GetFullPath(clayPath)) ?? "";
 
@@ -223,10 +221,22 @@ public static class LayoutRead
         if (insides.Paths.Count > 0)
         {
             insides.Read(view, flat.Shapes, LayoutReadHierarchy.CopperFor(
-                [.. shapes.Where(t => insides.Paths.Contains(t.InstancePath))], view, modules, pads, origins), tech);
+                [.. shapes.Where(t => insides.Paths.Contains(t.InstancePath))], view, modules, pads, origins), tech, cellDir,
+                own => LayoutReadHierarchy.CopperFor(own, view, modules, pads, origins));
             shapes = [.. shapes.Where(t => !insides.Paths.Contains(t.InstancePath))];
         }
         var copper = LayoutReadHierarchy.CopperFor(shapes, view, modules, pads, origins);
+
+        // A chip of another technology inside a package needs no layer mapping here: wires reach its pins and its inside is its own
+        // comparison. Anywhere else its copper meets the board's, and that cannot be read until the mapping is confirmed.
+        var inside = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < view.Instances.Count; i++)
+            if (insides.Holds(i) && placed[i].CellDir is { } dir) inside.Add(Path.GetFullPath(dir));
+        for (int i = 0; i < view.Instances.Count; i++)
+            if (!insides.Holds(i) && placed[i].CellDir is { } dir) inside.Remove(Path.GetFullPath(dir));
+        foreach (string pending in flat.PendingCrossTechMappings.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            if (!inside.Contains(Path.GetFullPath(pending)))
+                notes.Add(LvsDiagnostics.PendingCrossTechMapping(pending));
 
         // AA-2: what tier-3 recognition may look at, and the copper its copper-body rules take out
         // of the partition — decided BEFORE the partition, because a recognised line is a device

@@ -1,0 +1,129 @@
+{
+	"FormatVersion": 1,
+	"DbuPerMicron": 1000,
+	"DisplayUnit": "Mil",
+	"SnapDbu": 25400,
+	"TechRef": "../../tech/pcb-2layer_RO4350B_20mil_1oz.ctech",
+	"Objects": [],
+	"Instances": [
+		{
+			"Name": "U1",
+			"CellRef": "..",
+			"View": "Layout",
+			"PackageBodies": "InSolve"
+		}
+	],
+	"Ports": [
+		{
+			"Number": 1,
+			"Name": "P1",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 0,
+			"Rect": {
+				"Min": [
+					-308800,
+					35000
+				],
+				"Size": [
+					1117600,
+					508000
+				]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 1,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": 0,
+					"Min": [
+						-308800,
+						35000
+					],
+					"Size": [
+						1117600,
+						508000
+					]
+				}
+			}
+		},
+		{
+			"Number": 2,
+			"Name": "P2",
+			"Kind": "Lumped",
+			"Plane": "YZ",
+			"Offset": 20972000,
+			"Rect": {
+				"Min": [
+					-308800,
+					35000
+				],
+				"Size": [
+					1117600,
+					508000
+				]
+			},
+			"Z0": "50",
+			"FromLayout": {
+				"Instance": "U1",
+				"Port": 2,
+				"Taken": {
+					"Plane": "YZ",
+					"Offset": 20972000,
+					"Min": [
+						-308800,
+						35000
+					],
+					"Size": [
+						1117600,
+						508000
+					]
+				}
+			}
+		}
+	],
+	"Setups": [
+		{
+			"FormatVersion": 1,
+			"Name": "EMerge",
+			"Frequency": {
+				"StartExpr": "0.5",
+				"StopExpr": "10",
+				"StepExpr": "0.5",
+				"Mode": "StepSize",
+				"Kind": "Linear",
+				"StartUnit": "GHz",
+				"StopUnit": "GHz",
+				"StepUnit": "GHz"
+			},
+			"Solver3D": "Emerge",
+			"AirBox": {
+				"XMin": {
+					"PaddingUm": 3000
+				},
+				"XMax": {
+					"PaddingUm": 3000
+				},
+				"YMin": {
+					"PaddingUm": 3000
+				},
+				"YMax": {
+					"PaddingUm": 3000
+				},
+				"ZMax": {
+					"PaddingUm": 3000
+				}
+			}
+		}
+	],
+	"Look": {
+		"ShowEdges": true,
+		"ShowGrid": true,
+		"ShowOverlays": true,
+		"ShowPorts": true,
+		"ShowBoundaries": true,
+		"ShowImages": true,
+		"ShowProbes": true
+	}
+}

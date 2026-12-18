@@ -1,24 +1,88 @@
 # 3D Package
 
+Two dies in two packages, in one workspace:
+
+- **DFN Thru** — the recommended way. A GaAs die in a **DFN-3x4-12** from the **Package** component, on a
+  20 mil RO4350B board with a via farm under the exposed pad. One cell carries it from **schematic** to
+  **layout** to **3D view**, and **Bench** plots S21 from the circuit model and from an **EMerge** solve side
+  by side.
+- **Package** — a lidded ceramic package drawn by hand in the 3D editor and solved with **Palace**. The Help
+  chapter **The 3D Editor** (**Help ▸ circuitRF Documentation**) teaches the editor through it and quotes the
+  same numbers as this file.
+
+## DFN Thru: one cell from schematic to 3D
+
+**The schematic** (`DFN Thru/schematic`) is the design: a 44 mil, 300 mil long 50 Ω line and a 40 mil taper down
+to 0.22 mm on each side, the **Package** `PKG1` (*DFN-3x4-12*, Density *Nominal*, Flange *Typical*), its exposed
+pad (pin 13) to ground, and the die **Thru die** `U1` bonded to the inside of leads 3 and 10. Every other step
+starts from it:
+
+1. **Layout ▸ Update Layout from Schematic** draws the lines, the package's land pattern, the ground pour on the
+   bottom copper and a ground via under the exposed pad.
+2. **The die**, moved onto the package's exposed pad: it now stands inside the package. **The via farm**: eight
+   more 24/12 mil vias drawn under the pad.
+3. **The bond wires**, drawn on the layout from each lead's bond spot to the die's pad: 1 mil gold.
+4. **Layout ▸ Update Schematic from Layout** adds the wires to the schematic as `W1`.
+5. **LVS** compares the two. Recognition must be on (**Recognize** in the LVS panel, `--recognize` on the
+   command line) so the die's line is read as its transmission line: `tech/mmic-gaas.ctech` recognises Metal1
+   under its *Line Marker* layer.
+6. **Layout ▸ New 3D View from Layout** makes `DFN Thru/3d`: the board with the package in the solve, mould
+   compound, leads and the die inside it, and a lumped port at each line's end. Its setup **EMerge** sweeps
+   0.5–10 GHz.
+7. **Bench** places the cell twice: `U1` with *Model* **Circuit** (P1, P2) and `U2` with *Model* **EM** (P3, P4),
+   which runs the cell's 3D view. Its measurements give each instance an S matrix of its own with a port range,
+   `S_circuit = SP1.S(1:2, 1:2)` and `S_em = SP1.S(3:4, 3:4)`, so **S21_circuit** and **S21_em** are both an
+   S21: `dB(S_circuit(2,1))` and `dB(S_em(2,1))`. **S11_circuit** and **S11_em** read the same way.
+
+The die is a `TLIN` in its schematic rather than a microstrip on GaAs, because the line is short and its
+substrate is the die's own. The board's technology is the workspace default; the die keeps its GaAs process.
+LVS and the 3D view read each in its own technology.
+
+**Circuit and EM, side by side** (Bench, 0.5–10 GHz). The EM solve took 25 s on the machine below, about 4 GB:
+40,613 tetrahedra, 284,714 unknowns, 13 solves for the 20 points.
+
+| | 1 GHz | 3 GHz | 5 GHz | 8 GHz |
+|---|---|---|---|---|
+| S21, circuit | −0.08 dB | −0.31 dB | −0.73 dB | −0.92 dB |
+| S21, EM | −0.06 dB | −0.33 dB | −0.62 dB | −0.29 dB |
+| S11, circuit | −24.0 dB | −13.6 dB | −9.1 dB | −8.2 dB |
+| S11, EM | −24.6 dB | −12.7 dB | −9.8 dB | −35.2 dB |
+| VSWR between the two S11 | 1.01 | 1.16 | 1.48 | 2.20 |
+
+To 5 GHz the two agree within 0.1 dB in S21. EM's S21 lags by about 6° per GHz, though, and above 5 GHz the two
+part: EM finds a match near 8 GHz that the circuit model does not have. **The Package's leads are an estimate
+from typical dimensions** (0.106 nH and 0.015 pF here). The EM solve sees the real land, lead and mould
+compound. This is what EM is for: replace an estimate where it matters.
+
+Two settings keep the circuit honest against EM:
+
+- The wires' **er = 3.9** on `W1`, the mould compound's permittivity, because a DFN's wires sit in its moulded body.
+  With er = 1 (air) the circuit's S21 at 5 GHz read −1.0 dB.
+- The wires carry the `.wBond`'s operating temperature, 125 °C. The 3D solve evaluates gold at 20 °C, which
+  changes the wires' loss and nothing visible at this scale.
+
+---
+
+## Package: a ceramic package drawn in the 3D editor
+
 An MMIC die in a ceramic package with a lid on, **drawn in circuitRF's 3D editor**: the package in mil, the die's
 layout in µm, placed inside it, and bond wires from the die to the package's leads. Two setups solve it with
 **Palace**: the S-parameters through the package, and the resonances of the cavity under the lid.
 
-The chapter that teaches the editor through this workspace is **The 3D Editor**, in **Help ▸ circuitRF
-Documentation**. It quotes the same numbers as this file.
-
 ## You can draw without a solver
 
 The 3D editor is circuitRF's own. **Opening this workspace, orbiting, selecting, editing, placing cells, drawing
-wires and ports, `check` and `explain` all work with no solver installed.** Only **Run** needs Palace. The first
-time you press it without Palace, the run is refused with **Install Palace …** — the expected first step, not a
-fault. Palace is built from source, which took 52 minutes on the reference machine below.
+wires and ports, `check` and `explain` all work with no solver installed.** Only **Run** needs a solver: Palace
+for **Package**, EMerge for **DFN Thru** and **Bench**. The first time you press it without one, the run is refused
+with **Install …** — the expected first step, not a fault. Palace is built from source, which took 52 minutes on the reference machine below.
 
 ## What is here
 
 | Cell | View | What it is |
 |---|---|---|
-| **Thru die** | layout, µm, `tech/mmic-gaas.ctech` | A 1000 × 600 µm GaAs die, 100 µm thick with a gold back side: a 75 µm line between two 100 µm pads |
+| **Thru die** | schematic, symbol and layout, µm, `tech/mmic-gaas.ctech` | A 1000 × 600 µm GaAs die, 100 µm thick with a gold back side: a 75 µm line between two 100 µm pads. Both packages place it |
+| **DFN Thru** | schematic, symbol, layout and 3D view, `tech/pcb-2layer_RO4350B_20mil_1oz.ctech` | The DFN board above |
+| **Bench** | schematic | The circuit-against-EM comparison |
 | **Package** | 3D view, mil, `tech/ceramic-package.ctech` | The package, drawn: floor, alumina base, die-attach pad on four vias, two leads, the die placed as `U1`, two bond wires, two ports, four walls and a lid |
 
 The two technologies are different on purpose: a die is made in one process and packaged in another. A 3D view

@@ -57,7 +57,9 @@ internal sealed class PackageInsides
     private readonly Dictionary<int, PlacedPackage> _packageOf = [];
     private readonly Dictionary<int, Bbox> _boxOf = [];
     private readonly Dictionary<(string Package, int Port), int> _spotNets = [];
-    private readonly Dictionary<int, int> _partNets = [];
+    private readonly Dictionary<(int Chip, int Partition), int> _partNets = [];
+    private readonly Dictionary<int, PlacedCell> _cellOf = [];
+    private readonly Dictionary<int, (CopperPieces Pieces, Technology Tech)> _chips = [];
     private CopperPieces _pieces = CopperPieces.Empty;
 
     private PackageInsides(PackageWires wires) => _wires = wires;
@@ -88,6 +90,7 @@ internal sealed class PackageInsides
                     || !LayoutRead.IsDevice(inst, placed[i].CellDir, cell) || LayoutReadBodies.IsGroundVia(cell, tech)
                     || !at.All(q => Within(body, q.X, q.Y))) continue;
                 found._packageOf[i] = package;
+                found._cellOf[i] = placed[i];
                 found.Paths.Add(LayoutDesignFlatten.PathOf(inst, i));
             }
         }
@@ -111,14 +114,29 @@ internal sealed class PackageInsides
     /// <summary>Their copper, partitioned apart from the board's.</summary>
     /// <param name="drawn">Everything they draw, for a foot that is on one and on none of its pads.</param>
     /// <param name="copper">What of it a wire can reach.</param>
-    public void Read(LayoutView view, IEnumerable<LayoutDesignFlatten.TaggedShape> drawn, IReadOnlyList<LayoutShape> copper, Technology? tech)
+    /// <param name="cellDir">The layout's cell folder, as the board's own flatten was given it.</param>
+    /// <param name="boundaryOf">What of a part's copper joins the partition: a part read as a cell of its own keeps only its boundary pads.</param>
+    /// <remarks>A chip of another technology is left out of the board's flatten, whose layer table its layers do not follow. It is read
+    /// here in its own technology, in a partition of its own: nothing joins it to anything but a wire or the pad it stands on.</remarks>
+    public void Read(LayoutView view, IEnumerable<LayoutDesignFlatten.TaggedShape> drawn, IReadOnlyList<LayoutShape> copper, Technology? tech,
+                     string cellDir, Func<IReadOnlyList<LayoutDesignFlatten.TaggedShape>, IReadOnlyList<LayoutShape>> boundaryOf)
     {
         if (_packageOf.Count == 0) return;
         var shapes = drawn.ToLookup(t => t.InstancePath, t => t.Shape, StringComparer.Ordinal);
         foreach (int i in _packageOf.Keys)
         {
+            string path = LayoutDesignFlatten.PathOf(view.Instances[i], i);
             var box = Bbox.Empty;
-            foreach (var shape in shapes[LayoutDesignFlatten.PathOf(view.Instances[i], i)]) box = box.Union(LayoutGeometry.BboxOf(shape));
+            foreach (var shape in shapes[path]) box = box.Union(LayoutGeometry.BboxOf(shape));
+            if (box.IsEmpty && _cellOf[i] is { View: { } cell, CellDir: { } dir } && ChipCells.OwnTechnologyOfChip(cell, dir, tech) is { } own)
+            {
+                var one = new LayoutView { DbuPerMicron = view.DbuPerMicron };
+                one.Instances.Add(view.Instances[i]);
+                var ownShapes = LayoutDesignFlatten.FlattenTagged(one, cellDir, own, null, null).Shapes
+                                                    .Select(t => t with { InstancePath = path }).ToList();
+                foreach (var t in ownShapes) box = box.Union(LayoutGeometry.BboxOf(t.Shape));
+                _chips[i] = (CopperPieces.Build(boundaryOf(ownShapes), own, []), own);
+            }
             _boxOf[i] = box;
         }
         _pieces = CopperPieces.Build(copper, tech, []);
@@ -130,16 +148,19 @@ internal sealed class PackageInsides
 
     /// <summary>The net of an inside part's pin at a point of its own copper, or -1 where it has none there.</summary>
     public int NetAtPin(int instance, long x, long y, LayerKey layer, Technology? tech, LayoutRead.NetTable nets)
-        => NetOfPiece(LayoutRead.IndexAtPin(_pieces, x, y, layer, tech), _packageOf[instance], nets);
+    {
+        var (pieces, chip, own) = _chips.TryGetValue(instance, out var c) ? (c.Pieces, instance, c.Tech) : (_pieces, -1, tech);
+        return NetOfPiece(pieces, chip, LayoutRead.IndexAtPin(pieces, x, y, layer, own), _packageOf[instance], nets);
+    }
 
-    private int NetOfPiece(int piece, PlacedPackage package, LayoutRead.NetTable nets)
+    private int NetOfPiece(CopperPieces pieces, int chip, int piece, PlacedPackage package, LayoutRead.NetTable nets)
     {
         if (piece < 0) return -1;
-        int partition = _pieces.NetOfPiece(piece);
+        int partition = pieces.NetOfPiece(piece);
         // What a die grounds through its back is on what it stands on.
-        if (_pieces.IsGround(partition) && PackageTypes.Find(package.Body.Name) is { PadName: not null } type)
+        if (pieces.IsGround(partition) && PackageTypes.Find(package.Body.Name) is { PadName: not null } type)
             return NetOfSpot(package, type.PinCount, nets);
-        return _partNets.TryGetValue(partition, out int net) ? net : _partNets[partition] = nets.Open();
+        return _partNets.TryGetValue((chip, partition), out int net) ? net : _partNets[(chip, partition)] = nets.Open();
     }
 
     /// <summary>What a foot over a package lands on. False: nothing of a package is here, and the foot is the board's to place.</summary>
@@ -154,7 +175,8 @@ internal sealed class PackageInsides
         foreach (var (i, box) in _boxOf)
             if (box.Contains(x, y))
             {
-                net = NetOfPiece(_pieces.IndexAt(x, y, layer: null), _packageOf[i], nets);
+                var (pieces, chip) = _chips.TryGetValue(i, out var c) ? (c.Pieces, i) : (_pieces, -1);
+                net = NetOfPiece(pieces, chip, pieces.IndexAt(x, y, layer: null), _packageOf[i], nets);
                 if (net < 0) net = nearestBodyPinNet(i);
                 if (net >= 0) return true;
                 over = i;

@@ -374,7 +374,10 @@ public static class CnlWriter
         // PATH may well have a space in it, and a .cnl is whitespace-delimited, so an unquoted one
         // would make the reader treat its tail as a unit and refuse the whole line. Quoted only
         // when it has to be, so the common case still reads as itself.
-        if (ArtworkParameters.IsArtworkOnly(ov.Name)
+        // The same for the EM setup and cell an instance names (`DFN Thru#EMerge`): references, which the elaborator unquotes.
+        if ((ArtworkParameters.IsArtworkOnly(ov.Name)
+             || ov.Name.Equals(Devices.External.ParametricModelRegistry.SetupParameter, StringComparison.OrdinalIgnoreCase)
+             || ov.Name.Equals(Devices.External.ParametricModelRegistry.CellParameter, StringComparison.OrdinalIgnoreCase))
             && !IsQuoted(ov.Expression)
             && ov.Expression.AsSpan().ContainsAny(' ', '\t'))
             return $"{ov.Name}=\"{ov.Expression}\"";

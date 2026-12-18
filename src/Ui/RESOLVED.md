@@ -43714,6 +43714,18 @@ Gate: `MultiWorkspaceShellTests.AnOwnedWindow_IsOnTopWhileItsOwnGroupIsActive`.
 
 Gates: `SelectAllMovePreviewTests.MovingEverything_…` and `MovingAnObject_…`, which draw the overlay between every step from the drag to the adopted scene.
 
+## Layout: a click on another part left a selected bond wire highlighted (2026-12-17)
+
+- The wire and layout selections are held separately (wbond.md §6.3), and a press that newly selected something in one half
+  only stopped the other half from moving with it (`CompanionPressResolvedNewSelection`); it never deselected it. So after
+  selecting a wire, a plain click on a different part selected the part and left the wire selected and highlighted, and the
+  reverse held for a part when a wire was clicked.
+- Both `BeginCompanionMove`s now clear their own half when the press resolved a new selection in the other one. Shift and Ctrl
+  presses still report no new selection, so a mixed selection is still built by Shift-click or a marquee and still drags as one.
+- Two guards against a stale answer: the overlay clears only when it handed that press to the layout because the layout had
+  something under it, and the layout resets `LastPressResolvedNewSelection` at the start of every press (only a select press
+  sets it, so a drawing tool's press used to report the previous click's answer). Gate: `WBondCompanionMoveTests`.
+
 ## Layout: a double-click on a bond wire pushed into the cell under it; the Layer combo blanked after Pop Out (2026-12-17)
 
 - Avalonia raises `DoubleTapped` after the second press however that press was handled, so a double-click that the wire overlay

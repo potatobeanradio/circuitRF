@@ -60,6 +60,10 @@ public sealed class Em3dPackageAuthoring
         var tech = TechPersistence.LoadFromFile(Path.Combine(ws, "tech", "ceramic-package.ctech"));
         var made = CellCreate.Create(ws, "Package", CellViews.ThreeD, tech: tech);
         string c3d = made.ThreeDPath!;
+        // The workspace's default is the DFN board's PCB technology; the package names its own, whose alumina and lid alloy it is built of.
+        var doc = C3dPersistence.LoadFromFile(c3d);
+        doc.TechRef = "../../tech/ceramic-package.ctech";
+        C3dPersistence.SaveToFile(c3d, doc);
 
         var fake = new PatchRecordingBackend();
         var vm = new C3dEditorViewModel(c3d, C3dPersistence.LoadFromFile(c3d), () => fake, () => Path.Combine(ws, ".cws"), _posted.Enqueue);

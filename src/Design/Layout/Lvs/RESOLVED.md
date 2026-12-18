@@ -541,3 +541,20 @@ its ends. `LayoutRead.BoundaryNetsOf` looked a cell pin up only in the partition
 body's end found no copper there and its net was -1. `BoundaryNetsOf` now asks the bodies too
 (`LayoutReadBodies.TryResolveAt`: a body pad on the pin's layer at the pin's point) when the partition has nothing.
 Gate: `LayoutNetlistTests.ACellPinOnALinesEnd_IsThatEndsNet`. Every other example's LVS result is unchanged.
+
+---
+
+## A die of another technology inside a package could not be read (2026-12-17)
+
+A GaAs die standing on a DFN package's pad, on a PCB layout, reported that the die was drawn on a different
+technology whose layer mapping had not been confirmed, and its bond wires found no copper under their feet.
+A part held inside a package is not board artwork: the package's mould keeps it off the board, and its own
+process is the one its layers mean. `PackageInsides.Read` now flattens such a part through its OWN technology
+(`ChipCells.OwnTechnologyOfChip`), takes its box and its boundary copper from that flatten, and reads each wire
+foot and pin net against the chip's own pieces, keyed by (chip, partition). `LayoutRead` reports the
+cross-technology mapping only for cells that appear outside a package. Gate:
+`PackageWireTests.ADieOfAnotherTechnologyIsReadInItsOwn`.
+
+A die whose line was drawn over its own pins shorted A to B in the hierarchical read, because a module keeps
+only its boundary pads and the line's body covered both. That is a drawing error, not a reader one: the
+example die's line now stops between its pads.

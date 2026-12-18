@@ -512,6 +512,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
     public bool OnPointerPressed(long worldX, long worldY, long tolDbu, KeyModifiers modifiers, int clickCount)
     {
         _pressWasEmptySpace = false;
+        _pressWentToLayoutThing = false;
         _pointerTolDbu = tolDbu;
 
         // Whatever the last gesture snapped to is not this one's answer. Cleared here rather than at
@@ -537,6 +538,8 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
 
         if (_drawArmed)
         {
+            // Placing a wire's foot selects nothing, so it is never "just this" for the layout's half.
+            LastPressResolvedNewSelection = false;
             if (_drawStart is null)
             {
                 var (fx, fy) = SnapPoint(xNm, yNm);
@@ -582,6 +585,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
         // nothing is selected — see the empty-space branch below, which resolves before it routes.
         if (!hit.Found && LayoutHasSomethingAt(worldX, worldY, tolDbu))
         {
+            _pressWentToLayoutThing = true;
             OverlayChanged?.Invoke();
             return false;
         }
@@ -727,13 +731,22 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
     /// companion resolved a new selection in the half that owns it.</summary>
     public bool CompanionPressResolvedNewSelection { get; set; }
 
+    /// <summary>The last press missed every wire and landed on something of the layout's, which took it.</summary>
+    private bool _pressWentToLayoutThing;
+
     public void BeginCompanionMove()
     {
         if (_pressed || _dragging || _marqueeActive) return;   // this overlay is already driving
 
         // A press that newly selected something in the OTHER half means "just that" — these wires are
-        // a stale selection and must not ride along.
-        if (CompanionPressResolvedNewSelection) return;
+        // a stale selection: they must not ride along, and a plain click on a part deselects them, as it
+        // would any other selected thing. Cleared only when this overlay handed the press over because
+        // the layout had something there; a drawing tool's press resolves nothing.
+        if (CompanionPressResolvedNewSelection)
+        {
+            if (_pressWentToLayoutThing && !_vm.Selection.IsEmpty) { _vm.ClearSelection(); OverlayChanged?.Invoke(); }
+            return;
+        }
 
         // A companion MARQUEE is the other thing a declined press can become, and it is a selection
         // gesture: nothing is being moved, so nothing may follow a delta.

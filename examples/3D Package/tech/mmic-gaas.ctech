@@ -90,6 +90,22 @@
       "Interchange": {
         "GerberFileFunction": "Profile,NP"
       }
+    },
+    {
+      "Key": {
+        "Layer": 21,
+        "Datatype": 0
+      },
+      "Name": "Line Marker",
+      "Color": {
+        "r": 0,
+        "g": 170,
+        "b": 170,
+        "a": 255
+      },
+      "FillOpacity": 0.12,
+      "ZOrder": 11,
+      "Purpose": "drawing"
     }
   ],
   "Stackup": {
@@ -223,6 +239,21 @@
       },
       "ValueDbu": 4000,
       "Severity": "Error"
+    }
+  ],
+  "DeviceRules": [
+    {
+      "Name": "Microstrip line (Metal1)",
+      "Kind": "TransmissionLine",
+      "Body": "and(1/0, 21/0)",
+      "Terminals": [
+        "1/0"
+      ],
+      "Parameters": {
+        "L": "Length",
+        "W": "Width"
+      },
+      "CopperBody": true
     }
   ],
   "Materials": [

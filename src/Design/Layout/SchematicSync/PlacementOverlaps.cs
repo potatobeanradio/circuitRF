@@ -86,7 +86,12 @@ public static class PlacementOverlaps
         long reach = Math.Max(1, view.DbuPerMicron);   // the partition's hairline: closer than this is joined
         var pieces = new List<Piece>();
         var partNets = new Dictionary<int, HashSet<string>>();
-        for (int i = 0; i < view.Instances.Count; i++) AddInstance(i, view.Instances[i]);
+        // A part standing inside a package is above the board, on the package's pad: it touches nothing of the board but by a wire.
+        var packages = Footprints.PlacedPackages.Of(view.Instances, layoutBaseDir, technology).Where(p => !p.Path.Contains('/')).ToList();
+        var inside = packages.Count == 0 ? [] : Footprints.InsideParts.Find(view.Instances, layoutBaseDir, technology, packages, view.DbuPerMicron)
+                                                       .Where(f => f.Package is not null).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        for (int i = 0; i < view.Instances.Count; i++)
+            if (!inside.Contains(LayoutDesignFlatten.PathOf(view.Instances[i], i))) AddInstance(i, view.Instances[i]);
         AddDrawn();
         if (pieces.Count < 2) return [];
 

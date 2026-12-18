@@ -154,7 +154,7 @@
     {
       "Folder": "3D Package",
       "Title": "3D Package (the 3D editor)",
-      "Summary": "An MMIC die placed from its layout into a lidded ceramic package drawn in circuitRF's 3D editor, with bond wires, ports and a driven sweep and the lid's resonance for Palace. Drawing needs no solver; the README lists the gestures that drew it."
+      "Summary": "A GaAs die in a DFN package on a PCB with a via farm, carried as one cell from schematic to layout to 3D, with S21 from the circuit model and from EMerge side by side. Beside it, a lidded ceramic package drawn in circuitRF's 3D editor and solved with Palace."
     },
     {
       "Folder": "3D Connector",

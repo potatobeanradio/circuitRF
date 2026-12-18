@@ -2634,8 +2634,14 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             && _selectedRulerIndices.Count == 0) return;
 
         // A press that newly selected something in the OTHER half means "just that" — this half's
-        // selection is stale and must not ride along. See LastPressResolvedNewSelection.
-        if (CompanionPressResolvedNewSelection) return;
+        // selection is stale: it must not ride along, and a plain click on a wire deselects it, as it
+        // would any other selected thing. See LastPressResolvedNewSelection.
+        if (CompanionPressResolvedNewSelection)
+        {
+            SetSelection([]);
+            _cycleCache.Clear();
+            return;
+        }
 
         _selectDragKind = SelectDragKind.Move;
         _moveAnchorX = 0; _moveAnchorY = 0;
@@ -3869,6 +3875,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     public void OnPointerPressed(double wx, double wy, KeyModifiers mods, int clickCount = 1, long hitTolDbu = 0, double zoomPxPerDbu = 0, long snapTolDbu = 0,
                                  long gripLockTolDbu = 0)
     {
+        // Only a select press resolves a selection; a drawing tool's press must not report the last one's answer.
+        LastPressResolvedNewSelection = false;
+
         // L1f: a paste placement in progress takes priority over every other gesture — a click
         // commits it, regardless of the currently active drawing tool.
         if (_pastePlacementShapes is not null) { CommitPastePlacement(); return; }

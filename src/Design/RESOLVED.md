@@ -35024,3 +35024,26 @@ the new leads, so it holds them fixed; the norm in use converges with either.
   are left out of the overrides, and `model explain` names a setting the document still holds for one.
 - **A chosen rule can hide a law.** In the family fit the split of a lead into a fixed and a per-finger part came back 6 to 15 % off when a pad capacitance took `fixed`
   instead of `perFinger`, though the cost favoured it by 9 %. Not the fit of the law: with the rules stated it is within 0.2 % on the same data.
+
+## A packaged design from schematic to 3D: four defects on the way (2026-12-17)
+
+Building the 3D Package example's DFN board (schematic → layout → 3D view → circuit-against-EM bench) turned up
+four defects, each of which stopped the flow:
+
+- **`new view3d --from-layout` left every port out when one wire landed on a package lead.** The ports were
+  built with the wires, and a wire on a lead the 3D view does not draw refused the whole port set. Ports are now
+  built without the wires (`C3dHierarchy.TranslateWith`), and a view whose wires land on a package is made with
+  `PackageBodies = InSolve`, since the bond spots exist only on the package body.
+- **An instance's `EmSetup` lost its space in the `.cnl`.** `CnlWriter.FormatParam` quoted only a `Footprint`
+  with whitespace; `EmSetup=DFN Thru#EMerge` went out as `DFNThru#EMerge` and named no cell. `EmSetup` and
+  `EmCell` are quoted the same way, and the elaborator already unquotes reserved keys. Gate:
+  `SpacedCellNameTests.AnInstancesEmSetup_KeepsItsSpace`.
+- **A cell run by EM refused its own package.** `EmCellParts.RunSetup` gives every non-copper part a component
+  port; a package (and a die standing in it) whose body is IN the 3D solve was given one too, and the run
+  refused the part for being both solved and replaced. `EmCapability` now passes the names the 3D view
+  builds in (top-level packages and the parts inside them, when the view's layout instance is `InSolve`).
+- **Update Layout reported a die on a package's pad as overlapping it and the board's copper.**
+  `PlacementOverlaps` compared the die with the board. A part inside a package stands above the board on
+  the package's pad and meets the board only through a wire, so it is now left out of the comparison. Gate:
+  `Em3dPackageExampleTests.Gate6_TheDfnBoardIsOneCellFromSchematicTo3D`, which also runs LVS, makes the 3D
+  view and resolves the EM run.

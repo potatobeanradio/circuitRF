@@ -955,6 +955,8 @@ public static class C3dHierarchy
 
         var (tech, _) = TechnologyResolver.ResolveForDocument(view.TechRef, clay, workspaceCws, cache);
         var doc = DocumentFor(view, cellDir, c3dPath, tech);
+        // A wire landing on a package lead is built only with the package's body in the solve: the one setting this view can run with.
+        if (WiresLandOnAPackage(view, clay, tech.Tech)) doc.Instances[0].PackageBodies = C3dPackageBodies.InSolve;
 
         // Every .cem naming this layout: the workspace's own finder when there is a workspace, else the cell's em/ folder.
         IEnumerable<string> cems = workspaceCws is { } cws && File.Exists(cws)
@@ -1014,6 +1016,19 @@ public static class C3dHierarchy
         var linked = view.GeneratedPlacements.Count > 0 ? AddLinkedVariables(doc, cellDir) : [];
         return new C3dFromLayout(doc, null, copied, leftOut)
             { PortsNote = portsNote, PortsMoved = moved, LinkedVariables = linked, Setups = setups };
+    }
+
+    private static bool WiresLandOnAPackage(LayoutView view, string clay, Technology? tech)
+    {
+        if (WBondCell.Resolve(clay).Path is not { } path) return false;
+        try
+        {
+            var bonds = CircuitRF.Design.Layout.Footprints.PackageBonds.Of(view, clay, tech);
+            return bonds.Any && CircuitRF.WBond.WBondIo.ReadFile(path).AllWires().Where(w => w.Points.Count > 1)
+                .SelectMany(w => new[] { w.Points[0], w.Points[^1] })
+                .Any(f => bonds.At(LayoutUnits.NmToDbu(f.X, view.DbuPerMicron), LayoutUnits.NmToDbu(f.Y, view.DbuPerMicron), f.Z) is not null);
+        }
+        catch (Exception e) when (e is IOException or JsonException or InvalidDataException) { return false; }
     }
 
     /// <summary>The document New 3D View from Layout starts from: one instance <c>U1</c> of the cell's layout at the origin, the
@@ -1388,7 +1403,10 @@ public static class C3dHierarchy
             if (!strict) setup.SolveRegion = null;
             setup.ComponentPorts = [];
         }
-        var g = Em3dGenerator.Generate(setup, source, tech, portsEach: !strict);
+        // A port is a sheet on the layout's own copper, so the wires are not built for it: one landing on a lead this pass does not
+        // draw would otherwise refuse the generation and leave every port out.
+        var g = Em3dGenerator.Generate(setup, source, tech, portsEach: !strict,
+                                       wires: strict ? null : new Em3dWireSource(new CircuitRF.WBond.WBondDesign(), WireBondWorkspace.None, null));
         if (g.Problem is not { } problem)
         {
             if (strict) return g.Refusal ?? "the setup's ports could not be built.";

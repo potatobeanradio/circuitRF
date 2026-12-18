@@ -1,0 +1,657 @@
+{
+  "FormatVersion": 2,
+  "CellName": "DFN Thru",
+  "GridSize": 100,
+  "GridSnap": true,
+  "AuthorGridDivisor": 20,
+  "Components": [
+    {
+      "InstanceName": "P1",
+      "Symbol": "Pin",
+      "X": -2400,
+      "Y": -100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "IN",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "TL1",
+      "Symbol": "Mlin",
+      "X": -1900,
+      "Y": -100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "44",
+          "Unit": "mil",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "300",
+          "Unit": "mil",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "SignalLayer",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundReference",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TP1",
+      "Symbol": "Mtaper",
+      "X": -1300,
+      "Y": -100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W1",
+          "Expression": "44",
+          "Unit": "mil",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "W2",
+          "Expression": "0.22",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "40",
+          "Unit": "mil",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "SignalLayer",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundReference",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PKG1",
+      "Symbol": "Package",
+      "X": 0,
+      "Y": 0,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Package",
+          "Expression": "DFN-3x4-12",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Density",
+          "Expression": "Nominal",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Flange",
+          "Expression": "Typical",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "L",
+          "Expression": "",
+          "Unit": "nH",
+          "ShowOnSchematic": false,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "C",
+          "Expression": "",
+          "Unit": "pF",
+          "ShowOnSchematic": false,
+          "Dimension": "Capacitance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TP2",
+      "Symbol": "Mtaper",
+      "X": 1300,
+      "Y": -100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W1",
+          "Expression": "0.22",
+          "Unit": "mm",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "W2",
+          "Expression": "44",
+          "Unit": "mil",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "40",
+          "Unit": "mil",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "SignalLayer",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundReference",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "TL2",
+      "Symbol": "Mlin",
+      "X": 1900,
+      "Y": -100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "W",
+          "Expression": "44",
+          "Unit": "mil",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "L",
+          "Expression": "300",
+          "Unit": "mil",
+          "ShowOnSchematic": true,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "SignalLayer",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundReference",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "P2",
+      "Symbol": "Pin",
+      "X": 2400,
+      "Y": -100,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "OUT",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND1",
+      "Symbol": "Ground",
+      "X": 0,
+      "Y": 1100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": []
+    },
+    {
+      "InstanceName": "W1",
+      "Symbol": "WBond",
+      "X": -600,
+      "Y": 2100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Design",
+          "Expression": "ewogICJGb3JtYXRWZXJzaW9uIjogMSwKICAiR3JvdW5kUGxhbmVFbmFibGVkIjogdHJ1ZSwKICAiSW5jbHVkZUNhcGFjaXRhbmNlIjogdHJ1ZSwKICAiT3Zlcm1vbGRFciI6IDEsCiAgIlJlYWRvdXRGcmVxdWVuY3lHSHoiOiAxMCwKICAiT3BlcmF0aW5nVGVtcEMiOiAxMjUsCiAgIk1hdGVyaWFscyI6IFsKICAgIHsKICAgICAgIk5hbWUiOiAiR29sZCIsCiAgICAgICJTaWdtYTIwIjogNDEwMDAwMDAsCiAgICAgICJBbHBoYTIwIjogMC4wMDM0LAogICAgICAiRGVuc2l0eUtnTTMiOiAxOTMwMAogICAgfSwKICAgIHsKICAgICAgIk5hbWUiOiAiQWx1bWluaXVtIiwKICAgICAgIlNpZ21hMjAiOiAzNzcwMDAwMCwKICAgICAgIkFscGhhMjAiOiAwLjAwMzksCiAgICAgICJEZW5zaXR5S2dNMyI6IDI3MDAKICAgIH0sCiAgICB7CiAgICAgICJOYW1lIjogIkNvcHBlciIsCiAgICAgICJTaWdtYTIwIjogNTgwMDAwMDAsCiAgICAgICJBbHBoYTIwIjogMC4wMDM5LAogICAgICAiRGVuc2l0eUtnTTMiOiA4OTYwCiAgICB9LAogICAgewogICAgICAiTmFtZSI6ICJTaWx2ZXIiLAogICAgICAiU2lnbWEyMCI6IDYzMDAwMDAwLAogICAgICAiQWxwaGEyMCI6IDAuMDAzOCwKICAgICAgIkRlbnNpdHlLZ00zIjogMTA0OTAKICAgIH0KICBdLAogICJBcnJheXMiOiBbCiAgICB7CiAgICAgICJOYW1lIjogIlJGX0lOIiwKICAgICAgIlBsYW5lWk5tIjogNzQzMDAwLAogICAgICAiV2lyZXMiOiBbCiAgICAgICAgewogICAgICAgICAgIkRpYW1ldGVyTm0iOiAyNTQwMCwKICAgICAgICAgICJNYXRlcmlhbCI6ICJHb2xkIiwKICAgICAgICAgICJQb2ludHMiOiBbCiAgICAgICAgICAgIFsKICAgICAgICAgICAgICA5Mjg2MDAwLAogICAgICAgICAgICAgIDI1MDAwMCwKICAgICAgICAgICAgICA3NDMwMDAKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIDk0MTkzMzMsCiAgICAgICAgICAgICAgMjUwMDAwLAogICAgICAgICAgICAgIDkyNTU3MgogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgOTU1MjY2NywKICAgICAgICAgICAgICAyNTAwMDAsCiAgICAgICAgICAgICAgOTkzMDAwCiAgICAgICAgICAgIF0sCiAgICAgICAgICAgIFsKICAgICAgICAgICAgICA5Njg2MDAwLAogICAgICAgICAgICAgIDI1MDAwMCwKICAgICAgICAgICAgICA5ODk5NTAKICAgICAgICAgICAgXSwKICAgICAgICAgICAgWwogICAgICAgICAgICAgIDk4MTkzMzMsCiAgICAgICAgICAgICAgMjUwMDAwLAogICAgICAgICAgICAgIDk2MDA4NwogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgOTk1MjY2NywKICAgICAgICAgICAgICAyNTAwMDAsCiAgICAgICAgICAgICAgOTA5OTc5CiAgICAgICAgICAgIF0sCiAgICAgICAgICAgIFsKICAgICAgICAgICAgICAxMDA4NjAwMCwKICAgICAgICAgICAgICAyNTAwMDAsCiAgICAgICAgICAgICAgODQ5MDAwCiAgICAgICAgICAgIF0KICAgICAgICAgIF0KICAgICAgICB9CiAgICAgIF0KICAgIH0sCiAgICB7CiAgICAgICJOYW1lIjogIlJGX09VVCIsCiAgICAgICJQbGFuZVpObSI6IDc0MzAwMCwKICAgICAgIldpcmVzIjogWwogICAgICAgIHsKICAgICAgICAgICJEaWFtZXRlck5tIjogMjU0MDAsCiAgICAgICAgICAiTWF0ZXJpYWwiOiAiR29sZCIsCiAgICAgICAgICAiUG9pbnRzIjogWwogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMTA4ODYwMDAsCiAgICAgICAgICAgICAgMjUwMDAwLAogICAgICAgICAgICAgIDg0OTAwMAogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMTEwMTkzMzMsCiAgICAgICAgICAgICAgMjUwMDAwLAogICAgICAgICAgICAgIDk2OTA5NgogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMTExNTI2NjcsCiAgICAgICAgICAgICAgMjUwMDAwLAogICAgICAgICAgICAgIDk5MzAwMAogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMTEyODYwMDAsCiAgICAgICAgICAgICAgMjUwMDAwLAogICAgICAgICAgICAgIDk1ODAyNwogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMTE0MTkzMzMsCiAgICAgICAgICAgICAgMjUwMDAwLAogICAgICAgICAgICAgIDkwMDY1MwogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMTE1NTI2NjcsCiAgICAgICAgICAgICAgMjUwMDAwLAogICAgICAgICAgICAgIDgyNjM2OQogICAgICAgICAgICBdLAogICAgICAgICAgICBbCiAgICAgICAgICAgICAgMTE2ODYwMDAsCiAgICAgICAgICAgICAgMjUwMDAwLAogICAgICAgICAgICAgIDc0MzAwMAogICAgICAgICAgICBdCiAgICAgICAgICBdCiAgICAgICAgfQogICAgICBdCiAgICB9CiAgXQp9",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Arrays",
+          "Expression": "RF_IN|RF_OUT",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "File",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "WarnUnsynced",
+          "Expression": "true",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "SymbolPitch",
+          "Expression": "Loose",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "RefPin",
+          "Expression": "false",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "IncludeCapacitance",
+          "Expression": "true",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "er",
+          "Expression": "3.9",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Temp",
+          "Expression": "125",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "FixedTemp",
+          "Expression": "false",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "TempStart",
+          "Expression": "125",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "TempEnd",
+          "Expression": "85",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "GroundPlane",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "LoopHeight",
+          "Expression": "",
+          "Unit": "mil",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Diameter",
+          "Expression": "",
+          "Unit": "mil",
+          "ShowOnSchematic": false,
+          "Dimension": "Length"
+        },
+        {
+          "Name": "Material",
+          "Expression": "",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "U1",
+      "Symbol": "Generic",
+      "X": 500,
+      "Y": 2000,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "CellRef": "../../Thru die",
+      "CellInterfaceHash": "323134de64ea"
+    }
+  ],
+  "Wires": [
+    {
+      "Points": [
+        [
+          -2300,
+          -100
+        ],
+        [
+          -2100,
+          -100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -1700,
+          -100
+        ],
+        [
+          -1500,
+          -100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -1100,
+          -100
+        ],
+        [
+          -700,
+          -100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          700,
+          -100
+        ],
+        [
+          1100,
+          -100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1500,
+          -100
+        ],
+        [
+          1700,
+          -100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2100,
+          -100
+        ],
+        [
+          2300,
+          -100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          0,
+          1000
+        ],
+        [
+          0,
+          1100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -400,
+          -100
+        ],
+        [
+          -300,
+          -100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          400,
+          -100
+        ],
+        [
+          300,
+          -100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -1100,
+          2000
+        ],
+        [
+          -1300,
+          2000
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -100,
+          2000
+        ],
+        [
+          300,
+          2000
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -1100,
+          2200
+        ],
+        [
+          -1300,
+          2200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -100,
+          2200
+        ],
+        [
+          100,
+          2200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          700,
+          2000
+        ],
+        [
+          900,
+          2000
+        ]
+      ]
+    }
+  ],
+  "NetLabels": [
+    {
+      "X": -300,
+      "Y": -100,
+      "Name": "lead3",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 300,
+      "Y": -100,
+      "Name": "lead10",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -1300,
+      "Y": 2000,
+      "Name": "lead3",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -1300,
+      "Y": 2200,
+      "Name": "die_b",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 100,
+      "Y": 2200,
+      "Name": "lead10",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 900,
+      "Y": 2000,
+      "Name": "die_b",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    }
+  ],
+  "Dots": [],
+  "CanvasObjects": [],
+  "View": {
+    "PanX": 0,
+    "PanY": 0,
+    "Zoom": 1
+  }
+}

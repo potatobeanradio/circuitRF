@@ -1,0 +1,8 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [],
+  "PrimarySchematic": "Bench.csch",
+  "IsTestBench": true,
+  "Terminals": [],
+  "NumPorts": 0
+}

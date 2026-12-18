@@ -67,7 +67,7 @@ public sealed record EmCellTarget(
                 try
                 {
                     var model = SchematicPersistence.LoadFromFile(SchematicPath).model;
-                    run = EmCellParts.RunSetup(Setup, model, Path.GetDirectoryName(SchematicPath));
+                    run = EmCellParts.RunSetup(Setup, model, Path.GetDirectoryName(SchematicPath), BuiltIn3D());
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
                                                or InvalidDataException or ArgumentException or InvalidOperationException)
@@ -78,6 +78,32 @@ public sealed record EmCellTarget(
             _runSetups.AddOrUpdate(this, Tuple.Create(Setup, run));
             return run;
         }
+    }
+
+    /// <summary>The schematic's parts the 3D view builds itself: each package of the layout when the view solves its body (Package
+    /// bodies: In solve), and the parts standing inside it. None of them is cut out and put back as a component port.</summary>
+    private IReadOnlySet<string> BuiltIn3D()
+    {
+        var built = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (C3dPath is not { } c3d || ClayPath.Length == 0) return built;
+        try
+        {
+            if (!C3dPersistence.LoadFromFile(c3d).Instances.Any(i => i.View == C3dInstanceView.Layout && i.PackageBodies == C3dPackageBodies.InSolve))
+                return built;
+            var view = Layout.LayoutPersistence.LoadFromFile(ClayPath);
+            var tech = TechnologyResolver.ResolveForDocument(view.TechRef, ClayPath, WorkspaceRootFinder.FindAncestorCws(CellDir),
+                                                             new TechnologyCache()).Resolution.Tech;
+            var packages = Layout.Footprints.PlacedPackages.Of(view, ClayPath, tech).Where(p => !p.Path.Contains('/')).ToList();
+            foreach (var p in packages) if ((p.Placement.SchematicId ?? p.Placement.RefDes) is { Length: > 0 } name) built.Add(name);
+            foreach (var f in Layout.Footprints.InsideParts.Find(view.Instances, Path.GetDirectoryName(ClayPath)!, tech, packages, view.DbuPerMicron))
+                if (f.Package is not null && (f.Inst.SchematicId ?? f.Inst.RefDes) is { Length: > 0 } name) built.Add(name);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException
+                                       or ArgumentException or InvalidOperationException)
+        {
+            // An unreadable view or layout is the evaluation's own refusal, said where it reads it.
+        }
+        return built;
     }
 }
 
