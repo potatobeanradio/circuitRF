@@ -23,7 +23,11 @@ public static class LayoutFromSchematic
     /// <param name="Refusal">Why nothing was written; null on success.</param>
     public sealed record Outcome(
         string LayoutPath, bool Created, IReadOnlyList<SchematicLayoutPlanner.ReportLine> Lines,
-        int Added, int Updated, int Unchanged, int Removed, IReadOnlyList<string> EmSetups, string? Refusal);
+        int Added, int Updated, int Unchanged, int Removed, IReadOnlyList<string> EmSetups, string? Refusal)
+    {
+        /// <summary>The cell's <c>.wBond</c> when the schematic holds a wBond and the file exists after the run; else null.</summary>
+        public string? WBondPath { get; init; }
+    }
 
     /// <summary>
     /// Runs Update Layout from Schematic on the schematic at <paramref name="schematicPath"/>, writing its cell's layout
@@ -98,7 +102,17 @@ public static class LayoutFromSchematic
             lines.AddRange(em.Lines);
         }
 
+        // The wires, as the menu item writes them: the cell's .wBond beside the .clay, seeded once from the schematic's wBond and
+        // merged afterwards, never regenerated (WBondCellSeeding). The schematic's link to the file is the window's to save.
+        string cellNameForWires = sibling.CellDir is not null ? Path.GetFileName(sibling.CellDir) : Path.GetFileNameWithoutExtension(full);
+        var wires = WBondCellSeeding.Seed(model, sibling.CellDir ?? sibling.TargetDir, cellNameForWires,
+                                                             looseDir: sibling.CellDir is null ? sibling.TargetDir : null);
+        var wireSeverity = wires.Outcome is WBondCellSeeding.Outcome.Created or WBondCellSeeding.Outcome.Merged
+                           or WBondCellSeeding.Outcome.KeptExisting
+            ? SchematicLayoutPlanner.ReportSeverity.Info : SchematicLayoutPlanner.ReportSeverity.Warning;
+        lines.AddRange(wires.Messages.Select(m => new SchematicLayoutPlanner.ReportLine("", m, wireSeverity)));
+
         return new Outcome(target, created, lines, plan.AddedCount, plan.UpdatedCount, plan.UnchangedCount,
-                           plan.RemovedCount, setups, null);
+                           plan.RemovedCount, setups, null) { WBondPath = wires.HasSidecar ? wires.Path : null };
     }
 }

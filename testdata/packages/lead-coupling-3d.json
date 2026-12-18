@@ -1,0 +1,57 @@
+{
+ "about": "3D EM (Palace) of each package alone: lumped ports at the body's outer face and at each lead's inner end, returning to the flange or slug and a ground plane level with the package's underside; Standard quality, order 2, no refinement pass. Leads in pin order G1 G2 D2 D1. L and C per lead (C to the flange or ground), M and Cm between neighbours (G1-G2, D2-D1), Cm across the package between a lead and the one facing it (G1-D1, G2-D2). Extracted as a pi network from the 8-port S-parameters. The solve settings and costs are in docs/briefs/brief-doh-8-package-for-doherty.md, Findings.",
+ "types": {
+  "CER-780S-4": [
+   {
+    "GHz": 1.0,
+    "L_nH": 0.3407,
+    "C_pF": 2.6928,
+    "M_pH": 1.438,
+    "Cm_fF": 13.292,
+    "CmAcross_fF": 11.06
+   },
+   {
+    "GHz": 2.0,
+    "L_nH": 0.3345,
+    "C_pF": 2.714,
+    "M_pH": 1.456,
+    "Cm_fF": 15.121,
+    "CmAcross_fF": 11.949
+   },
+   {
+    "GHz": 3.0,
+    "L_nH": 0.325,
+    "C_pF": 2.7517,
+    "M_pH": 1.503,
+    "Cm_fF": 18.032,
+    "CmAcross_fF": 13.163
+   }
+  ],
+  "TO-248-4": [
+   {
+    "GHz": 1.0,
+    "L_nH": 0.3254,
+    "C_pF": 0.7033,
+    "M_pH": 1.057,
+    "Cm_fF": 6.683,
+    "CmAcross_fF": 1.354
+   },
+   {
+    "GHz": 2.0,
+    "L_nH": 0.3249,
+    "C_pF": 0.7035,
+    "M_pH": 1.09,
+    "Cm_fF": 7.54,
+    "CmAcross_fF": 2.096
+   },
+   {
+    "GHz": 3.0,
+    "L_nH": 0.3243,
+    "C_pF": 0.7048,
+    "M_pH": 1.15,
+    "Cm_fF": 8.789,
+    "CmAcross_fF": 3.175
+   }
+  ]
+ }
+}

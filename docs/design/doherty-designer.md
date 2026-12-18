@@ -1487,7 +1487,7 @@ baseband, and if there is room for Cshunt, Cmatch and the decoupling capacitors 
 - **Each lead has two pins**: the outside one for the board, and the inside one (`D1i`) where bond wires land. The flange or pad is the last pin. So a wire array and a board line meet at the
   right planes, which is what the chain of §7.1 needs.
 - **Its model** is a series inductance per lead with its capacitance to the flange split between the ends. The values are estimated from the type's dimensions, and `L`, `C`, `L[k]` and
-  `C[k]` replace them. The estimate for the TO-248 lead reads 20 to 25 % below a 3D solution, and correction factors from 3D EM are still to come.
+  `C[k]` replace them. Neighbouring leads couple (`M[j,k]`, `Cm[j,k]`). CER-780S-4 and TO-248-4 carry factors from a 3D solve of the package alone, to 3 GHz; the other types are the estimate alone.
 - **Land pattern and mounting**: cutout types draw the board opening, and the leads sit level with the board's copper.
 - **wBond arrays land on it.** Each lead and the flange have a bond spot. The layout editor snaps a wire's foot to it at its height, LVS joins the foot to the inside pin, and in 3D the wire stands on the package's body.
   Wire temperature (§8.9) is then computed on the real wire lengths and end heights.
@@ -1495,9 +1495,10 @@ baseband, and if there is room for Cshunt, Cmatch and the decoupling capacitors 
 - **3D and EM**: a 3D view made from the layout brings the package body, which can be shown, put in the solve, or hidden. So `model=em` can solve the leads, wires and flange together.
 - The example **3D Package** follows the whole path with a die in a DFN: schematic, layout, wires to the leads, 3D, and an EM run beside the circuit model.
 
-**Not built yet**: dimensions as parameters, a layout of the inside of the package (so its free area is not known), New ▸ Package…, the EM corrections of the lead model, and
-**coupling between leads**. The last matters here more than in most designs: the main's and the peaking device's drain leads sit side by side on a 4-lead type, and their coupling is part of the combiner.
-Until it is modelled, the tool adds it from the EM run of the package, or leaves it out and says so.
+- **Its inside** (`PackageInside`): the area dies and capacitors may stand on and each lead's inner end. Given the parts as rectangles it reports the free area and each part that does not fit, with the reason.
+
+**Not built yet**: dimensions as parameters, New ▸ Package…, corrections for the types not yet solved, and coupling across the package (between a lead and the one facing it).
+Between neighbours the coupling is small on both solved types: k of 0.3 to 0.4 % and Cm of 0.5 to 1 % of a lead's C.
 
 **What the tool does with it:**
 
@@ -1526,7 +1527,7 @@ The network here is simpler than in §8.7, one line per path, so absolute values
 
 - **The conclusion of §8.7 holds with real leads**: at 25 mm the package makes little difference, and at 50 mm shunt wires are needed, more so over three bands.
 - **A lead is a short line, not an inductor.** The ceramic 780's estimate is a line of about 11 Ω, 18° long at 2 GHz. Its capacitance helps as much as its inductance hurts, which is why it does no worse than the overmolded one.
-- **These are estimates.** Until the lead model has its EM corrections, a design that will be built in a package gets one `model=em` run of the package, wires and dies before phase 5 ends.
+- **These are estimates.** On a type without corrections, or above the range they hold to, a design that will be built in a package gets one `model=em` run of the package, wires and dies before phase 5 ends.
 
 ---
 
@@ -1744,7 +1745,7 @@ The briefs that build it are the DOH series, `docs/briefs/brief-doh-0-overview.m
 | 2 | Plugin extensions X1–X4 |
 | 3 | Segments and locks; parallel dies and the odd-mode check; the **Doherty friendly** report. Useful alone to product teams |
 | 4 | Choosing and scaling a model (X8); extraction from it or from load-pull data |
-| — | **Package component** (§8.10): built. Still wanted for this tool: dimensions as parameters, the inside layout and its free area, EM corrections of the lead model (`package-library.md` §9) |
+| — | **Package component** (§8.10): built, with coupling between neighbours, EM corrections for CER-780S-4 and TO-248-4, and the inside's free area (DOH-8). Still wanted: dimensions as parameters, corrections for other types |
 | — | **Trace temperature** in circuitRF's microstrip parts (§8.9), under its own brief. Useful to every board design |
 | 5 | Output and input networks solved together (§8.8), the in-package arrangements, bias lines and baseband (§8.7), temperature limits (§8.9, X9), optimizer on the evaluator, physical segments |
 | — | **Decision: plugin or built-in** |

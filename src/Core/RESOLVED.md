@@ -5678,3 +5678,13 @@ neighbours' heat through the line-source image resistance ln(√(d²+4h²)/d)/(�
 are solved together by fixed point and the hottest is reported. MKLOPF's trace is its section table; MRADIAL's is its
 sector stepped as chords, from its RF current only (a stub carries no DC). MCLINN's stamp now goes through the same
 admittance blocks its pin currents are read from.
+
+## Package lead coupling and 3D corrections (DOH-8, 2026-12-18)
+
+Two leads of a power package are 0.8 to 2.6 mm long at 8.89 mm pitch. A 2D coupled-line estimate of their mutual inductance read
+3.4× (ceramic) and 12× (molded) the 3D value: per unit length it is right, but leads this short couple as loops, and a loop's mutual
+falls off far faster with spacing. The mutual is now that of the two lead-and-image loops (`PackageTypes.ImageMutual`, the bar
+mutual at the pitch less the bar mutual at the image distance); the capacitance between them stays the coupled-line estimate. Both
+still read about half the 3D, which the stored factors (`PackageCorrections`) take up. The self values read low too: the molded
+TO-248 lead's L by 49 %, not the 20 to 25 % once quoted. A blanket `M` override was left out on purpose: lower-case `m` is the
+device multiplier, and a mistyped case would silently multiply the package.

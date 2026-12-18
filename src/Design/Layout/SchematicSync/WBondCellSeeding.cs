@@ -4,10 +4,11 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using CircuitRF.Core.Expressions;
-using CircuitRF.Ui.Schematic;
+using CircuitRF.Design.Schematic;
+using CircuitRF.Design.Cells;
 using CircuitRF.WBond;
 
-namespace CircuitRF.Ui.WBond;
+namespace CircuitRF.Design.Layout.SchematicSync;
 
 /// <summary>
 /// wbond.md §9.5/WB41 — <b>Update Layout from Schematic writes the cell's <c>.wBond</c>.</b>

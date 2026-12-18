@@ -420,6 +420,14 @@ public sealed class PackageWireTests(ITestOutputHelper output) : IDisposable
             lines.Add($"C:CA{k} {a} {outer} C={N(lead.Capacitance / 2)}");
             lines.Add($"C:CB{k} {b} {inner} C={N(lead.Capacitance / 2)}");
         }
+        // Neighbouring leads couple: a mutual inductance between their L, and their Cm split between the ends (DOH-8).
+        foreach (var c in type.Couplings)
+        {
+            lines.Add($"Mutual:K{c.A}_{c.B} Inductor1=\"L{c.A}\" Inductor2=\"L{c.B}\" M={N(c.Mutual)}");
+            lines.Add($"C:CMA{c.A}_{c.B} {nets[c.A]} {nets[c.B]} C={N(c.Capacitance / 2)}");
+            lines.Add($"C:CMB{c.A}_{c.B} {nets[type.OuterPinCount + c.A]} {nets[type.OuterPinCount + c.B]} C={N(c.Capacitance / 2)}");
+        }
+        Assert.NotEmpty(type.Couplings);
         double[] f = [0.5e9, 2e9, 6e9, 12e9];
         DataCube S(string text)
         {
@@ -647,5 +655,15 @@ public sealed class PackageWireTests(ITestOutputHelper output) : IDisposable
         file.NumPorts = 2;
         CellPersistence.SaveToFile(ccell, file);
         return cellDir;
+    }
+    /// <summary>DOH-7: a foot on a top pad's far edge was outside the pad (containment is half-open), so it fell to the die's back
+    /// metal and was lowered inside the die. On the edge is on the pad.</summary>
+    [Fact]
+    public void AFootOnAPadsEdgeIsOnThePad()
+    {
+        var pad = new CircuitRF.Engine.Mom.PlanarPolygon([new(0, 0), new(100e-6, 0), new(100e-6, 80e-6), new(0, 80e-6)]);
+        Assert.True(Em3dWires.OnOrInside(pad, 50e-6, 80e-6));
+        Assert.True(Em3dWires.OnOrInside(pad, 100e-6, 40e-6));
+        Assert.False(Em3dWires.OnOrInside(pad, 50e-6, 80.01e-6));
     }
 }

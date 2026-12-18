@@ -53,6 +53,9 @@ public sealed record CutoutLandPattern(PackageBody Body, DensityLevel Density, I
         return ring;
     }
 
+    /// <summary>How far a land is shrunk and grown back to cut off a bent lead's acute tip.</summary>
+    public const decimal SliverRadiusMm = 0.1m;
+
     public static CutoutLandPattern For(PackageBody b, DensityLevel density, int dbuPerMicron)
     {
         ArgumentNullException.ThrowIfNull(b);
@@ -71,6 +74,12 @@ public sealed record CutoutLandPattern(PackageBody Body, DensityLevel Density, I
             var lead = Clipper.InflatePaths(new Paths64 { Ring(l.Plan) }, Mm(goals.SideMm), JoinType.Miter, EndType.Polygon, 4.0);
             var tip = new Paths64 { Ring([(l.CentreMm - half, sign * (end - 0.1m)), (l.CentreMm + half, sign * (end - 0.1m)), (l.CentreMm + half, toe), (l.CentreMm - half, toe)]) };
             var land = Clipper.Difference(Clipper.Union(lead, tip, FillRule.NonZero), keepOut, FillRule.NonZero).MaxBy(p => Math.Abs(Clipper.Area(p)))!;
+            // A bent lead meets the keep-out at a slant and leaves an acute tip there, narrower than any board's minimum width (DOH-7).
+            // Shrinking the land and growing it back with mitred corners keeps every right angle and cuts that tip off square.
+            long r = Mm(SliverRadiusMm);
+            var opened = Clipper.InflatePaths(Clipper.InflatePaths(new Paths64 { land }, -r, JoinType.Miter, EndType.Polygon, 2.0),
+                                              r, JoinType.Miter, EndType.Polygon, 2.0);
+            if (opened.Count > 0) land = Clipper.SimplifyPath(opened.MaxBy(p => Math.Abs(Clipper.Area(p)))!, 1.0);
             var box = Clipper.GetBounds(land);
             lands.Add(new PackageLand(l.Name, l.Side, box.left, box.top, box.right, box.bottom)
                 { Outline = land.Count == 4 ? null : [.. land.SelectMany(q => new[] { q.X, q.Y })] });
@@ -90,7 +99,7 @@ public sealed record CutoutLandPattern(PackageBody Body, DensityLevel Density, I
 internal static class CutoutLandPatternGenerator
 {
     /// <summary>Bumped when the geometry changes for an input that already worked.</summary>
-    public const string AlgorithmVersion = "1";
+    public const string AlgorithmVersion = "2";
 
     public static PCellResult Draw(PackageBody package, DensityLevel density, LandPatternRoles roles, LayerKey copper, Technology? technology,
                                    List<string> diagnostics, IReadOnlyList<string>? unread)

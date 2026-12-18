@@ -35107,3 +35107,11 @@ examples keep their own copies, unchanged.
   change and none for a rewrite of the same bytes.
 - **`src/Cli/Plugin.cs` may not contain `JsonNode.Parse`** (its source scan reads that as manifest parsing):
   `describe` puts a table's default into JSON with `JsonSerializer.SerializeToNode`.
+
+## Package land slivers and pad-edge feet (DOH-8, 2026-12-18)
+
+A bent video lead meets the cutout keep-out at a slant, so its land kept an acute tip narrower than any minimum width. A round
+opening removed it but rounded every rectangular land's corners too; a mitred opening (shrink 0.1 mm, grow back, miter limit 2)
+keeps right angles and cuts the acute tip square. In 3D, `Em3dWires.PadUnder` tested a foot with half-open containment, so a foot on
+a pad's far edge fell to the die's back metal and was lowered inside the die; on the edge (0.5 nm) is now on the pad.
+`WBondCellSeeding` moved here from `src/Ui` so `new layout --from-schematic` seeds the `.wBond` sidecar as the GUI does.

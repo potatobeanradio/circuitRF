@@ -342,7 +342,8 @@ public static class ComponentModelFactory
             return PackageModel.Create(
                 parameters.TryGetValue(PackageModel.PackageParameter, out var package) && package.Kind == ValueKind.String ? package.AsString() : null,
                 name => parameters.ContainsKey(name) ? GetReal(parameters, name, 0.0) : null,
-                parameters.TryGetValue(PackageModel.FlangeParameter, out var flange) && flange.Kind == ValueKind.String ? flange.AsString() : null);
+                parameters.TryGetValue(PackageModel.FlangeParameter, out var flange) && flange.Kind == ValueKind.String ? flange.AsString() : null,
+                MicrostripInstanceName(parameters, PackageModel.TypeName));
         if (typeName.Equals("MIMCAP", StringComparison.OrdinalIgnoreCase))
             return CreateMimCapModel(parameters);
         if (typeName.Equals("SPIRAL", StringComparison.OrdinalIgnoreCase))

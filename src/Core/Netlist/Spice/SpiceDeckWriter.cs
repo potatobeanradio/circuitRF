@@ -1192,11 +1192,13 @@ public static class SpiceDeckWriter
             var internals = Enumerable.Range(0, net.Internal).Select(k => _names.Internal($"{ec.InstancePath}_n{k + 1}")).ToArray();
             string At(int k) => k == LumpedNetwork.Ground ? Node(ec.ReferenceNode) : k < net.Ports ? Node(ec.Nodes[k]) : internals[k - net.Ports];
             int i = 0;
+            string Name(int index, char kind) => _names.Instance(ec.InstancePath, kind, index == 1 ? null : $"e{index}");
             foreach (var e in net.Elements)
             {
                 i++;
-                Line($"{_names.Instance(ec.InstancePath, e.Kind, i == 1 ? null : $"e{i}")} {At(e.A)} {At(e.B)} {N(e.Value)}",
-                     i == 1 ? ec.InstancePath : $"{ec.InstancePath} ({e.Kind}{i})");
+                // A coupling names its two inductors, by their place in the list.
+                string ends = e.Kind == 'K' ? $"{Name(e.A + 1, 'L')} {Name(e.B + 1, 'L')}" : $"{At(e.A)} {At(e.B)}";
+                Line($"{Name(i, e.Kind)} {ends} {N(e.Value)}", i == 1 ? ec.InstancePath : $"{ec.InstancePath} ({e.Kind}{i})");
             }
         }
 

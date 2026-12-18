@@ -579,6 +579,7 @@ public static class Authoring
         Console.WriteLine(made.LayoutPath);
         JsonRun.AddOutput("layout", made.LayoutPath);
         foreach (string setup in made.EmSetups) { Console.WriteLine(setup); JsonRun.AddOutput("em-setup", setup); }
+        if (made.WBondPath is { } wires) { Console.WriteLine(wires); JsonRun.AddOutput("wbond", wires); }
         void Line(string text, bool warning)
         {
             Console.Error.WriteLine((warning ? "warning: " : "note: ") + text);

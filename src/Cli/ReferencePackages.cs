@@ -76,6 +76,28 @@ internal static partial class Reference
         foreach (var l in p.Leads)
             sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
                 $"  {l.Name,-5} {l.Side,-7} {l.Inductance * 1e9,6:0.000}   {l.Capacitance * 1e12,6:0.000}"));
+        if (p.Couplings.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("  leads    M (pH)   Cm (fF)   neighbours on one side; M[j,k] and Cm[j,k] (lead numbers) replace them, 0 removes");
+            foreach (var c in p.Couplings)
+                sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                    $"  {p.Leads[c.A].Name + "-" + p.Leads[c.B].Name,-8} {c.Mutual * 1e12,6:0.00}   {c.Capacitance * 1e15,6:0.00}   M[{c.A + 1},{c.B + 1}]"));
+        }
+        sb.AppendLine();
+        sb.AppendLine($"  {PackageCorrections.Describe(p.Name)}");
+        if (PackageBodies.Find(p.Name) is { } body)
+        {
+            var inside = PackageInside.Of(body);
+            sb.AppendLine(inside.Attach.X > 0
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"  inside: {Mm(inside.Attach.X)} x {Mm(inside.Attach.Y)} mm to place dies and capacitors on ({Mm(inside.AttachMm2)} mm²), lead ends:")
+                : "  inside: no pad or flange to place a die on");
+            if (inside.Attach.X > 0)
+                foreach (var e in inside.InnerEnds)
+                    sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                        $"    {e.Name,-4} {Mm(e.WidthMm)} x {Mm(e.HeightMm)} mm at ({Mm(e.XMm)}, {Mm(e.YMm)})"));
+        }
         sb.AppendLine();
         sb.AppendLine($"    Package:PKG1  <{p.PinCount} nets>  Package={p.Name}");
         return sb.ToString();

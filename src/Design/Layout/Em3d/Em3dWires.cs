@@ -251,8 +251,10 @@ public static class Em3dWires
                 double d = wire.DiameterNm * 1e-9;
                 var section = wire.CrossSection == WireCrossSection.Round ? Em3dSection.Circle : Em3dSection.Hexagon;
                 var pts = wire.Points.Select(q => new Point3(q.X * 1e-9, q.Y * 1e-9, zOriginM + q.Z * 1e-9)).ToList();
+                // A foot on a pad's edge is on that pad: Contains is half-open, and the edge would otherwise fall through to the
+                // piece below (a die's back metal), lowering the foot inside the die (DOH-7).
                 Em3dWirePad? PadUnder(Point3 q) =>
-                    pads.Where(p => p.Poly.Contains(q.X, q.Y)).OrderByDescending(p => p.TopM).FirstOrDefault();
+                    pads.Where(p => OnOrInside(p.Poly, q.X, q.Y)).OrderByDescending(p => p.TopM).FirstOrDefault();
                 // Over a package the foot is on its lead or its pad, not on the board's land beneath.
                 var startIn = inPackage?.Invoke(wire.Points[0]);
                 var endIn   = inPackage?.Invoke(wire.Points[^1]);
@@ -708,4 +710,20 @@ public static class Em3dWires
     private static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-12 * Math.Max(Math.Abs(a), Math.Abs(b));
     private static string Um(double v) => v.ToString("G6", CultureInfo.InvariantCulture);
     private static string Sci(double v) => v.ToString("G4", CultureInfo.InvariantCulture);
+
+    /// <summary>Inside <paramref name="poly"/>, or on its outline within half a nanometre (one DBU is a nanometre).</summary>
+    internal static bool OnOrInside(PlanarPolygon poly, double x, double y)
+    {
+        if (poly.Contains(x, y)) return true;
+        const double tol = 0.5e-9;
+        foreach (var ring in poly.HoleRings.Prepend(poly.Outer))
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+            {
+                double ax = ring[j].X, ay = ring[j].Y, dx = ring[i].X - ax, dy = ring[i].Y - ay, len2 = dx * dx + dy * dy;
+                double t = len2 > 0 ? Math.Clamp(((x - ax) * dx + (y - ay) * dy) / len2, 0.0, 1.0) : 0.0;
+                double ex = ax + t * dx - x, ey = ay + t * dy - y;
+                if (ex * ex + ey * ey <= tol * tol) return true;
+            }
+        return false;
+    }
 }
