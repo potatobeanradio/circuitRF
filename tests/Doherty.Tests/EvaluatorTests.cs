@@ -45,4 +45,25 @@ public sealed class EvaluatorTests
         Assert.InRange(evaluator, 0.780, 0.790);
         Assert.InRange(evaluator - hb, 0.0, 0.035);
     }
+
+    /// <summary>§8.8, D-12 (DOH-5's one test): with 0.04 pF/mm of Cgd and the inputs matched as if it were absent, the
+    /// joint input and output solve gives HB's 187 W peak and 38 % at 8 dB to within 5 %. It holds the Miller feedback
+    /// through Cgd, the input match moving with the load, and the conduction law driven by the solved gate swing.</summary>
+    [Fact]
+    public void Level1WithFeedbackCapacitance_AgreesWithHarmonicBalance()
+    {
+        var xs = Evaluator.Linspace(0.02, 1, 50);
+        var g = Evaluator.Solve(DohertyHb.Feedback(0.04), [2e9], xs);
+        double backoff = Peak / TwoWay.Lambda(8);
+        int j = Enumerable.Range(0, xs.Length).First(i => g.Pout[i] >= backoff);
+
+        var (top, _) = DohertyHb.RunFeedback(0.04, 1.0);
+        var (pa, da) = DohertyHb.RunFeedback(0.04, xs[j - 1]);
+        var (pb, db) = DohertyHb.RunFeedback(0.04, xs[j]);
+        double hb = backoff / (da + (backoff - pa) / (pb - pa) * (db - da));
+
+        Assert.InRange(g.PeakPower(0) / top, 0.95, 1.05);
+        Assert.InRange(g.EfficiencyAtPower(0, backoff).Efficiency / hb, 0.95, 1.05);
+        Assert.InRange(top, 178, 197);
+    }
 }

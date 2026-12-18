@@ -93,6 +93,88 @@ public static class DohertyHb
         return power / (pd[j - 1] + w * (pd[j] - pd[j - 1]));
     }
 
+    /// <summary>§8.8's deck: the 100 W two-way at 2 GHz, 25.1 + 45 mm at 40 V, with Cgs, input resistance (0.5 Ω at
+    /// 25 mm) and a series-resonant input match at each gate, <paramref name="cgdPerMm"/> pF/mm of Cgd, and drain tanks
+    /// that absorb it. Everything else is ideal. Returns output and DC power at one drive.</summary>
+    public static (double Pout, double Pdc) RunFeedback(double cgdPerMm, double drive)
+    {
+        string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+        string cnl = $"""
+            ; §8.8: two-way Doherty, 25.1 + 45 mm, Cgd in both devices
+            f0=2e9
+            w0=2*pi*f0
+            Xs=0.03
+            W1=25.1
+            W2=45
+            Cgd={N(cgdPerMm)}e-12
+            vn={N(drive)}
+            ss=0.02
+            R1=0.5*25/W1
+            R2=0.5*25/W2
+            X1=1/(w0*1.2e-12*W1)
+            X2=1/(w0*1.2e-12*W2)
+            V_1Tone:Vgm sm 0 Freq=f0 V=4*2*R1/X1*vn Phase=0 Vdc=0
+            V_1Tone:Vgp sp 0 Freq=f0 V=6.66*2*R2/X2*vn Phase=-90 deg Vdc=-2.65
+            R:Rs1 sm a1 R=R1
+            L:Lg1 a1 b1 L=X1/w0
+            R:Ri1 b1 gm R=R1
+            R:Rs2 sp a2 R=R2
+            L:Lg2 a2 b2 L=X2/w0
+            R:Ri2 b2 gp R=R2
+            C:Cgs1 gm 0 C=1.2e-12*W1
+            C:Cgs2 gp 0 C=1.2e-12*W2
+            C:Cgd1 gm dm C=Cgd*W1
+            C:Cgd2 gp dp C=Cgd*W2
+            SDD:M1 gm 0 dm 0 I[1,0]=_v1/1e6 I[2,0]=0.25*W1*ss*ln(1+exp(_v1/ss))*tanh(_v2/0.5)
+            SDD:M2 gp 0 dp 0 I[1,0]=_v1/1e6 I[2,0]=0.25*W2*ss*ln(1+exp(_v1/ss))*tanh(_v2/0.5)
+            V_1Tone:Vd sup 0 Vdc=40
+            IProbe:Idcm sup s1
+            IProbe:Idcp sup s2
+            L:L1 s1 dm L=Xs/w0
+            C:C1 dm 0 C=1/(w0*Xs)-Cgd*W1
+            L:L2 s2 dp L=Xs/w0
+            C:C2 dp 0 C=1/(w0*Xs)-Cgd*W2
+            TLIN:T1 dm2 n Z=3.1846 E=90 deg F=f0
+            C:Cb1 dm dm2 C=10 uF
+            C:Cb2 dp n C=10 uF
+            R:RL n 0 R=1.2678
+            analysis HB1 type=hb Tone=f0 MaxHarm=6 FFTOverSample=8 Tol=1e-7
+
+            """;
+        var (lib, tb) = new CnlReader().Read(cnl);
+        var nl = new Elaborator(lib).Elaborate(tb);
+        var par = HbEngine.Resolve(tb.Analyses.OfType<HarmonicBalanceAnalysis>().First(), nl.ResolvedGlobals);
+        var ds = new HbEngine(nl, tb).Run(par).DataSet;
+        var vn = Spectrum(ds, "V", "n")[1];
+        double idc = Math.Abs(Spectrum(ds, "I", "Idcm")[0].Real) + Math.Abs(Spectrum(ds, "I", "Idcp")[0].Real);
+        return (0.5 * vn.Magnitude * vn.Magnitude / 1.2678, 40 * idc);
+    }
+
+    /// <summary>The same amplifier as the evaluator sees it, with level-1 devices and the drain tanks as elements.</summary>
+    public static DohertyProblem Feedback(double cgdPerMm)
+    {
+        double f0 = 2e9, w0 = 2 * Math.PI * f0, xs = 0.03, w1 = 25.1, w2 = 45;
+        var pm = new PerMm { Cgd = cgdPerMm * 1e-12, Cds = 0 };
+        InputPath Input(double w, double vg)
+        {
+            double r = 12.5 / w, x = 1 / (w0 * 1.2e-12 * w);
+            return new InputPath { SourceR = r, Emf = vg * 2 * r / x, Elements = [Element.SeriesBranch(l: x / w0)] };
+        }
+        List<Element> Tank(double w) => [Element.ShuntBranch(l: xs / w0), Element.ShuntBranch(c: 1 / (w0 * xs) - cgdPerMm * 1e-12 * w)];
+        var main = new Level1Device { Name = "main", WidthMm = w1, Vdd = 40, Knee = 0.5, PerMm = pm, Input = Input(w1, 4) };
+        var peak = new Level1Device { Name = "peaking", WidthMm = w2, Vdd = 40, Knee = 0.5, PerMm = pm, GateBias = -2.65, Input = Input(w2, 6.66) };
+        var mainPath = Tank(w1);
+        mainPath.Add(Element.Line(3.1846, 90));
+        return new DohertyProblem
+        {
+            Centre = f0,
+            Devices = [main, peak],
+            Drives = [DriveLaw.Main(), new DriveLaw { PhaseDeg = 90, PhaseScales = false }],
+            Network = new StarNetwork([mainPath, Tank(w2)], [], new Termination(1.2678), f0),
+            SpecifiedPeak = 631,
+        };
+    }
+
     private static Complex[] Spectrum(DataSet ds, string cube, string row)
     {
         var c = ds[cube];

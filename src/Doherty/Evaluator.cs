@@ -45,6 +45,11 @@ public static class Evaluator
         if (problem.Network.Ports != nd) throw new ArgumentException("The network needs one port per device.");
 
         var grid = new Grid(problem, [.. frequencies], [.. drives]);
+        if (problem.Devices.Any(d => d.Level >= 1))
+        {
+            JointEvaluator.Solve(problem, grid, options);
+            return grid;
+        }
         var want = new double[nd];
         var dcr = new double[nd];
         var rot = new Complex[nd];
@@ -146,6 +151,9 @@ public sealed class Grid
         Current = new Complex[np * Nd];
         Voltage = new Complex[np * Nd];
         DevicePdc = new double[np * Nd];
+        GateVoltage = new Complex[np * Nd];
+        InputImpedance = new Complex[np * Nd];
+        AvailableInput = new double[np];
     }
 
     public DohertyProblem Problem { get; }
@@ -168,6 +176,19 @@ public sealed class Grid
     /// <summary>Fundamental voltage at each generator.</summary>
     public Complex[] Voltage { get; }
     public double[] DevicePdc { get; }
+    /// <summary>Level 1 and up: the intrinsic gate voltage of each device; zero for ideal devices.</summary>
+    public Complex[] GateVoltage { get; }
+    /// <summary>Level 1 and up: the impedance looking into each gate pin, Rin included, at this drive (§8.8 item 3).</summary>
+    public Complex[] InputImpedance { get; }
+    /// <summary>Level 1 and up: the power the sources make available, W; zero for ideal devices.</summary>
+    public double[] AvailableInput { get; }
+
+    /// <summary>Output power over available input power, dB; level 1 and up only.</summary>
+    public double TransducerGainDb(int fi, int xi)
+    {
+        int i = Index(fi, xi);
+        return AvailableInput[i] > 0 && Pout[i] > 0 ? 10 * Math.Log10(Pout[i] / AvailableInput[i]) : double.NegativeInfinity;
+    }
 
     public int Index(int fi, int xi) => fi * Nx + xi;
 
@@ -267,6 +288,27 @@ public sealed class Grid
         j = ~j;
         double w = (x - xs[j - 1]) / (xs[j] - xs[j - 1]);
         return ys[j - 1] + w * (ys[j] - ys[j - 1]);
+    }
+
+    internal void StoreJoint(int fi, int xi, Complex[] current, Complex[] drain, Complex[] gate, Complex[] zin, double[] pdc,
+        Complex vt, double pout, double unclipped, double available)
+    {
+        int i = Index(fi, xi);
+        double total = 0;
+        for (int k = 0; k < Nd; k++)
+        {
+            Current[i * Nd + k] = current[k];
+            Voltage[i * Nd + k] = drain[k];
+            GateVoltage[i * Nd + k] = gate[k];
+            InputImpedance[i * Nd + k] = zin[k];
+            DevicePdc[i * Nd + k] = pdc[k];
+            total += pdc[k];
+        }
+        LoadVoltage[i] = vt;
+        Pout[i] = pout;
+        Pdc[i] = total;
+        ClipLoss[i] = Math.Max(0, unclipped - pout);
+        AvailableInput[i] = available;
     }
 
     internal void Store(int fi, int xi, NetworkPoint net, double[] a, Complex[] rot, double[] dcr, double unclipped)
