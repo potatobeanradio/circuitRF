@@ -1697,6 +1697,8 @@ load-line plot and one slider, before anything else is built.
 
 Each step is usable on its own.
 
+The briefs that build it are the DOH series, `docs/briefs/brief-doh-0-overview.md`.
+
 | Step | Delivers |
 |---|---|
 | 0 | **Spike:** plugin with load lines and a live drive slider; measures X4 and settles the shape of X1–X3 |
