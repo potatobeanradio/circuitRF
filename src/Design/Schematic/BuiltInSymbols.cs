@@ -2122,6 +2122,8 @@ public static class BuiltInSymbols
             L(-200,   0, -110,   0),                 // left lead
             L( 110,   0,  200,   0),                 // right lead
             RRect( 0,  0,  220, 220,  18),           // square body
+            // The pins numbered inside the box (GitHub #131): the two sides are designed for their own impedances.
+            ArmNumber("1", -92, 0), ArmNumber("2", 92, 0),
         };
 
         // Scale and placement of each wave stack inside the 220 × 220 body. A stack is
@@ -2129,14 +2131,15 @@ public static class BuiltInSymbols
         // clears the body wall and, for the multiband cases, its neighbours.
         switch (bandCount)
         {
+            // The side stacks stop short of the pin numbers at ±92.
             case 2:
-                MatchWaveStack(prims, NetworkForm.Bandpass, 0.5,  -55, 0);
-                MatchWaveStack(prims, NetworkForm.Bandpass, 0.5,   55, 0);
+                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45, -42, 0);
+                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45,  42, 0);
                 break;
             case 3:
                 MatchWaveStack(prims, NetworkForm.Bandpass, 0.45,   0, -45);
-                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45, -52,  45);
-                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45,  52,  45);
+                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45, -42,  45);
+                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45,  42,  45);
                 break;
             default:
                 MatchWaveStack(prims, form, 1.0, 0, 0);
@@ -2851,6 +2854,13 @@ public static class BuiltInSymbols
         return Sym(prims, SymbolKind.MRadial);
     }
 
+    /// <summary>
+    /// The number of the pin at the end of one arm, drawn inside the body as an SnP box numbers its pins (GitHub #131): a part
+    /// whose pins differ (W1/W2/W3, Z1/Z2) must say which is which after it is mirrored or turned. A text's anchor moves with the
+    /// arm and its glyphs are never mirrored, so the number stays on its own arm and reads the right way round.
+    /// </summary>
+    private static TextPrimitive ArmNumber(string pin, double x, double y) => Txt(pin, x, y, SnpPortLabelFontSize);
+
     // Through line (pins 1/2, left/right) + branch (pin 3, DOWN — +Y is down in this codebase) —
     // R-pc-3's own "pin 1 origin, through +X to pin 2, branch +Y to pin 3" convention. The body is
     // ONE unfilled outline polygon (the union of the through-line and branch arms) — no overlapping
@@ -2860,9 +2870,10 @@ public static class BuiltInSymbols
         L( 180,    0,  200,    0),
         L(   0,  180,    0,  200),
         Poly(false, -180,-25,  180,-25,  180,25,  25,25,  25,180,  -25,180,  -25,25,  -180,25),   // T-shaped body outline
+        ArmNumber("1", -150, 0), ArmNumber("2", 150, 0), ArmNumber("3", 0, 150),
     ], SymbolKind.MTee);
 
-    // Four arms (right/up/left/down), traced as ONE unfilled cross-shaped outline polygon — no
+    // Four arms, numbered as MTEE's (1 left, 2 right, 3 down, 4 up), traced as ONE unfilled cross-shaped outline polygon — no
     // overlapping RoundedRects, no filled junction dot; the plus-sign outline is unambiguous.
     private static Symbol BuildMCross() => Sym([
         L( 180,    0,  200,    0),
@@ -2870,6 +2881,7 @@ public static class BuiltInSymbols
         L(   0, -200,    0, -180),
         L(   0,  180,    0,  200),
         Poly(false, -25,-180,  25,-180,  25,-25,  180,-25,  180,25,  25,25,  25,180,  -25,180,  -25,25,  -180,25,  -180,-25,  -25,-25),   // cross-shaped body outline
+        ArmNumber("1", -150, 0), ArmNumber("2", 150, 0), ArmNumber("3", 0, 150), ArmNumber("4", 0, -150),
     ], SymbolKind.MCross);
 
     // MTaper — a trapezoid body (thicker at pin 1/W1, tapering to pin 2/W2), unfilled outline —
@@ -2878,6 +2890,7 @@ public static class BuiltInSymbols
         L(-200,   0,  -90,   0),
         L(  90,   0,  200,   0),
         Poly(false, -90,-40,  90,-20,  90,20,  -90,40),   // trapezoid body outline, wide->narrow
+        ArmNumber("1", -65, 0), ArmNumber("2", 65, 0),
     ], SymbolKind.Mtaper);
 
     // MKlopf — the Klopfenstein taper's own body outline is bowed (S-shaped), not a straight
@@ -2890,6 +2903,7 @@ public static class BuiltInSymbols
         L(90,-20,  90,20),
         QC( 90, 20,   0, 15,  -90, 40),
         L(-90,40,  -90,-40),
+        ArmNumber("1", -65, 0), ArmNumber("2", 65, 0),
     ], SymbolKind.Mklopf);
 
     // ── Vias (brief-via-component.md) — a plated barrel drawn in 3D ──────────────────
@@ -3426,13 +3440,15 @@ public static class BuiltInSymbols
     // what it is on the die rather than as the ideal element: the reader has to tell a MIM capacitor
     // from a discrete C on the same schematic.
 
-    // MIMCAP: two EQUAL straight plates (a discrete C's second plate is curved) with the dielectric
-    // film between them drawn as a thin box — the thing that makes it a MIM part.
+    // MIMCAP: two straight plates (a discrete C's second plate is curved) with the dielectric
+    // film between them drawn as a thin box — the thing that makes it a MIM part. The bottom plate,
+    // pin 2, is drawn solid (GitHub #131): it is the one with capacitance to the substrate, so the two
+    // pins are not interchangeable.
     private static Symbol BuildMimCap() => Sym([
         L(-200,   0, -20,   0),
-        L(  20,   0, 200,   0),
+        L(  32,   0, 200,   0),
         L( -20, -60, -20,  60),            // top plate
-        L(  20, -60,  20,  60),            // bottom plate
+        Poly(true, 20, -60, 32, -60, 32, 60, 20, 60),   // bottom plate
         RRect(0, 0, 24, 96, 0),            // the film between them
     ], SymbolKind.MimCap);
 

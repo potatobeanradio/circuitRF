@@ -87,13 +87,15 @@ internal static class LineJunctions
             }, null, !mlin);
         }
 
-        // Four arms, counter-clockwise from the one nearest +X — MCROSS's pin order.
-        var order = Enumerable.Range(0, 4).OrderBy(i => Angle(arms[i].Out)).ToList();
-        int startAt = order.IndexOf(order.MinBy(i => Math.Abs(Math.IEEERemainder(Angle(arms[i].Out), 2 * Math.PI))));
-        order = [.. order.Skip(startAt), .. order.Take(startAt)];
+        // Four arms, counter-clockwise from the one nearest +X, then in MCROSS's pin order: the one opposite it, that one,
+        // the one clockwise from it (down, as the part is drawn) and the one counter-clockwise from it (up).
+        var ccw = Enumerable.Range(0, 4).OrderBy(i => Angle(arms[i].Out)).ToList();
+        int startAt = ccw.IndexOf(ccw.MinBy(i => Math.Abs(Math.IEEERemainder(Angle(arms[i].Out), 2 * Math.PI))));
+        ccw = [.. ccw.Skip(startAt), .. ccw.Take(startAt)];
+        int[] order = [ccw[2], ccw[0], ccw[3], ccw[1]];
         var widths = order.Select(i => arms[i].Width).ToArray();
         for (int p = 0; p < 4; p++)
-            Attach(arms[order[p]], $"{id}.{p + 1}", junction, 0.5 * Math.Max(widths[(p + 1) % 4], widths[(p + 3) % 4]));
+            Attach(arms[order[p]], $"{id}.{p + 1}", junction, 0.5 * (p < 2 ? Math.Max(widths[2], widths[3]) : Math.Max(widths[0], widths[1])));
         return new JunctionReading(new LineDraft
         {
             Type = LineElementType.MCROSS, Kind = LineKind.Mlin, Nodes = [$"{id}.1", $"{id}.2", $"{id}.3", $"{id}.4"],

@@ -288,8 +288,9 @@ public static class SymbolPortDefs
             // "pin 1 origin, through +X to pin 2, branch +Y to pin 3" convention, mapped onto the
             // schematic canvas with the branch drawn downward (+Y is down in this codebase).
             case SymbolKind.MTee:    return [("1", -200f, 0f), ("2", 200f, 0f), ("3", 0f, 200f)];
-            // MCross: four arms, left/right/top/bottom.
-            case SymbolKind.MCross:  return [("1", 200f, 0f), ("2", 0f, -200f), ("3", -200f, 0f), ("4", 0f, 200f)];
+            // MCross: MTEE's numbering — 1 left, 2 right, 3 down (MTEE's branch), 4 up (GitHub #131; until 2026-12-18 the
+            // pins ran counter-clockwise from the right).
+            case SymbolKind.MCross:  return [("1", -200f, 0f), ("2", 200f, 0f), ("3", 0f, 200f), ("4", 0f, -200f)];
             // MTaper/MKlopf: horizontal 2-port, matching MLIN's own left/right convention (pin 1
             // is the W1/Z1 end, per R-pc-3/R-klp's own "pin 1 origin, +X" convention).
             case SymbolKind.Mtaper:  return [("1", -200f, 0f), ("2", 200f, 0f)];

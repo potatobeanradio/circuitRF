@@ -2101,6 +2101,19 @@ board, such as 25 mm on FR4 with <code>TanD</code> 0.02, gains about 7° less ph
 would give. The conductor loss also brings the metal's internal inductance, which adds a little phase.
 Neither changes the Z0 or εeff the dialog reports. In a transient analysis these lines run as a delay
 plus a rational fit, as a lossy <a href="#tline">TLIN</a> does.</p>
+<p><strong>Temperature.</strong> Every DC, harmonic-balance, envelope and loadpull run reports <strong><code>TraceTemp</code></strong> (°C, axis
+<code>trace</code>): the line's hottest place, and <strong><code>TraceTempAt</code></strong>, its distance from pin 1. The board's thermal
+conductivity comes from the technology's dielectric material; set <code>Kth</code> (W/(m·K)) on a part to override it. A
+line with neither reports none. <code>TempBase</code> (°C) is the plane under the board, by default the run's ambient
+temperature. Heat is the copper loss, skin effect and roughness included, plus half the dielectric
+loss, at DC and every harmonic, the current taken along the line so a standing wave's peak is found. It leaves
+the trace only down through the board to the plane, spread under the edges; the copper's resistance rises with
+temperature, and a trace that cannot settle reads NaN with a warning. An envelope run reports the temperature
+under the record's average heat.</p>
+<p>For example, 0.5 mm of 35 µm copper on a 0.5 mm board of <code>Kth=0.6</code> over an 85 °C plate rises 40 K at 5.9 A DC.</p>
+<p>It ignores heat carried along the copper and lost to air, so it reads high (safe) near a cooler pad or a
+via. Use a <a href="thermal.html">3D thermal run</a> when the line is shorter than a few millimetres, sits near a
+die, a via fence or another hot line, or when the board is not uniform under it.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2233,6 +2246,9 @@ is finite, as on a real board. Conductor, roughness and dielectric loss are MLIN
 published range is W/h and S/h from 0.1 to 10 and εr up to 18; outside it the result is still computed
 and the run says it is an extrapolation. On placement <code>W</code> starts at the workspace's 50 Ω width and <code>S</code>
 at the same value.</p>
+<p><strong>Temperature.</strong> It reports <code>TraceTemp</code> as an <a href="#mlin">MLIN</a> does, for its hotter strip. Each strip is a trace with
+its own current, warmed also by the other strip's heat through the board. Heat crossing the gap in the copper or the air
+is not modelled.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2300,6 +2316,7 @@ The solver is within about 0.5 % for strips with thickness; strips with <code>T<
 impedance, and the run says that too. Against MCLIN on 20 mil RO4350B at 1 GHz, two 1.1 mm strips 0.2 mm apart have
 their even and odd impedances within 1.2 % and their S-parameters within 0.008. On placement <code>W</code> starts at the
 workspace's 50 Ω width and <code>S</code> at the same value, as MCLIN's.</p>
+<p>It reports <code>TraceTemp</code> as <a href="#mcline">MCLIN</a> does, for its hottest strip, each strip warmed by all the others.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2445,6 +2462,7 @@ run says it is an extrapolation; below 2W a bend is more than a change of length
 to EM-simulate it. A radius below W/2 cannot be drawn and is refused. The reference planes are the two
 ends of the arc, so an MCURVE butts straight onto an MLIN with no overlap to subtract. In layout it is
 drawn with true arc edges, which EM, DRC and the exporters flatten to the technology's own tolerance.</p>
+<p>It reports <code>TraceTemp</code> as an <a href="#mlin">MLIN</a> does, over the curve's effective length.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2590,12 +2608,14 @@ run says its arms are not simulated.</p>
 	</text></svg></span>
 </span><figcaption>MCROSS</figcaption></figure>
 <p>A four-port microstrip cross-junction, with a width (<code>W1</code>–<code>W4</code>) and a length from the centre
-(<code>L1</code>–<code>L4</code>) per arm.</p>
+(<code>L1</code>–<code>L4</code>) per arm. Pins are numbered as on the <a href="#mtee">MTEE</a>: 1 left, 2 right, 3 down, 4 up.</p>
 <p>The arms are simulated as microstrip lines with the junction model between them, as for the
-<a href="#mtee">MTEE</a>: arms 1 and 3 carry <code>L − max(W2, W4)/2</code> of line, arms 2 and 4 <code>L − max(W1, W3)/2</code>. When
-arms 2 and 4 both stop at the edge of arms 1 and 3, the cross is a straight line — the lines of <code>L1</code> and
-<code>L3</code> with pins 2 and 4 on it — and with those pins open it equals an MLIN of <code>L1 + L3</code>. The same holds
+<a href="#mtee">MTEE</a>: arms 1 and 2 carry <code>L − max(W3, W4)/2</code> of line, arms 3 and 4 <code>L − max(W1, W2)/2</code>. When
+arms 3 and 4 both stop at the edge of arms 1 and 2, the cross is a straight line — the lines of <code>L1</code> and
+<code>L2</code> with pins 3 and 4 on it — and with those pins open it equals an MLIN of <code>L1 + L2</code>. The same holds
 the other way round. A cross with no <code>L</code> values simulates the junction alone, and says so.</p>
+<p>A design saved before 2026-12-18 numbered the arms 1 right, 2 up, 3 left, 4 down. Its crosses keep their
+connections, but an unequal <code>W</code> or <code>L</code> now applies to a different arm.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2628,6 +2648,7 @@ the other way round. A cross with no <code>L</code> values simulates the junctio
 	</text></svg></span>
 </span><figcaption>MTAPER</figcaption></figure>
 <p>A linearly tapered microstrip line running from width <code>W1</code> to width <code>W2</code> over length <code>L</code>.</p>
+<p>It reports <code>TraceTemp</code> as an <a href="#mlin">MLIN</a> does; the hottest place is usually at the narrow end.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2655,6 +2676,7 @@ the other way round. A cross with no <code>L</code> values simulates the junctio
 <p>A Klopfenstein-taper microstrip line — the taper profile that gives the shortest line for a stated
 in-band ripple. Specify the two impedances (or the two widths), the maximum reflection <code>GammaMax</code>, and
 either a length or a 3 dB corner frequency.</p>
+<p>It reports <code>TraceTemp</code> as <a href="#mtaper">MTAPER</a> does.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2711,6 +2733,7 @@ resonance falls. A butterfly's two sectors do not see each other in the model.</
 <p><strong>In the layout</strong> the stub is one outline: the narrow end on the pin, facing the feed, and the arc a true arc. A
 butterfly's pin is between its two sectors and faces across them, so on the end of a line its wings spread to either
 side of the line. <code>Angle</code> is in degrees, up to 180°; a <code>Ro</code> that does not reach past r_i is refused.</p>
+<p>It reports <code>TraceTemp</code> as an <a href="#mlin">MLIN</a> does, from its RF current; the hottest place is the narrow end.</p>
 <p class="small">One terminal, <code>1</code> — an instance line writes a single net. One terminal, the shunt node: the middle of the sector&#39;s narrow end, where the feed line of width W meets it. The stub is open at its arc and returns through the ground plane.</p>
 <table class="param-table">
 <thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>

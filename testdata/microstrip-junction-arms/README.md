@@ -8,7 +8,7 @@ between them.
 
 1. A tee with no branch past its through line, pin 3 open, against one MLIN of `L1 + L2`.
 2. A tee with a real branch against the same junction built by hand from an `MTEE` with no lengths and three MLINs.
-3. A cross whose arms 2 and 4 stop at arms 1/3's edge, pins 2 and 4 open, against one MLIN of `L1 + L3`.
+3. A cross whose arms 3 and 4 stop at arms 1/2's edge, pins 3 and 4 open, against one MLIN of `L1 + L2`.
 4. A cross with four real arms against its junction built by hand with four MLINs.
 
 The reference is exact, not fitted: two uniform lines of the same width cascaded ARE one line of their summed

@@ -297,6 +297,9 @@ public static class PCellRegistry
         {
             // R-L5f-5 (brief-L5-followups.md §2): branch direction flipped from +Y to -Y.
             { "MTEE", 2 },
+            // v2 (GitHub #131): the pins are renumbered, 1 and 2 along -X and +X, 3 down and 4 up, so W1-W4 and L1-L4 name
+            // other arms. The copper of a symmetric cross is unchanged; its pins and those of any other are not.
+            { "MCROSS", 2 },
             // The bend outline is now built as one hexagon (two end caps + the real outer and inner
             // corners) instead of a union of two overlapping arm rectangles, so an oblique bend stops
             // rendering as two merged stubs. The 90° shape is unchanged, but the oblique ones are not,

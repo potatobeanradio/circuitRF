@@ -1382,13 +1382,16 @@ run says its arms are not simulated.
 {{symbol: mcross}}
 
 A four-port microstrip cross-junction, with a width (`W1`–`W4`) and a length from the centre
-(`L1`–`L4`) per arm.
+(`L1`–`L4`) per arm. Pins are numbered as on the [MTEE](#mtee): 1 left, 2 right, 3 down, 4 up.
 
 The arms are simulated as microstrip lines with the junction model between them, as for the
-[MTEE](#mtee): arms 1 and 3 carry `L − max(W2, W4)/2` of line, arms 2 and 4 `L − max(W1, W3)/2`. When
-arms 2 and 4 both stop at the edge of arms 1 and 3, the cross is a straight line — the lines of `L1` and
-`L3` with pins 2 and 4 on it — and with those pins open it equals an MLIN of `L1 + L3`. The same holds
+[MTEE](#mtee): arms 1 and 2 carry `L − max(W3, W4)/2` of line, arms 3 and 4 `L − max(W1, W2)/2`. When
+arms 3 and 4 both stop at the edge of arms 1 and 2, the cross is a straight line — the lines of `L1` and
+`L2` with pins 3 and 4 on it — and with those pins open it equals an MLIN of `L1 + L2`. The same holds
 the other way round. A cross with no `L` values simulates the junction alone, and says so.
+
+A design saved before 2026-12-18 numbered the arms 1 right, 2 up, 3 left, 4 down. Its crosses keep their
+connections, but an unequal `W` or `L` now applies to a different arm.
 
 {{table: components/MCross}}
 

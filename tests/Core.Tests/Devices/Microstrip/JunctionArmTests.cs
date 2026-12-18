@@ -40,7 +40,7 @@ public class JunctionArmTests
     }
 
     [Fact]
-    public void Cross_WithNoStubsPastTheLine_IsTheMlinOfL1PlusL3()
+    public void Cross_WithNoStubsPastTheLine_IsTheMlinOfL1PlusL2()
     {
         var cross = (MicrostripCrossModel)Component("X3").Model;
         Assert.Equal(1, cross.StraightLinePair);
@@ -57,7 +57,7 @@ public class JunctionArmTests
     public void NoLengths_SimulatesTheJunctionAlone_AndSaysSo()
     {
         var oldTee = new MicrostripTeeModel(3e-3, 3e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MTEE:TJ");
-        var oldCross = new MicrostripCrossModel(3e-3, 1.5e-3, 3e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MCROSS:XJ");
+        var oldCross = new MicrostripCrossModel(3e-3, 3e-3, 1.5e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MCROSS:XJ");
         foreach (var (name, legacy) in new (string, ComponentModel)[] { ("TJ", oldTee), ("XJ", oldCross) })
         {
             var ec = Component(name);

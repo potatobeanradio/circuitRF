@@ -43,19 +43,19 @@
   pin 2 at (3125000,0) w=250000 dir=0 layer=LayerKey { Layer = 1, Datatype = 0 }
   pin 3 at (2500000,-625000) w=250000 dir=270 layer=LayerKey { Layer = 1, Datatype = 0 }
 
-== MCROSS v1 W1=0.0003 W2=0.0003 W3=0.0003 W4=0.0003
+== MCROSS v2 W1=0.0003 W2=0.0003 W3=0.0003 W4=0.0003
   poly   layer=LayerKey { Layer = 1, Datatype = 0 } [150000,-150000,750000,-150000,750000,150000,150000,150000,150000,750000,-150000,750000,-150000,150000,-750000,150000,-750000,-150000,-150000,-150000,-150000,-750000,150000,-750000]
-  pin 1 at (750000,0) w=300000 dir=0 layer=LayerKey { Layer = 1, Datatype = 0 }
-  pin 2 at (0,750000) w=300000 dir=90 layer=LayerKey { Layer = 1, Datatype = 0 }
-  pin 3 at (-750000,0) w=300000 dir=180 layer=LayerKey { Layer = 1, Datatype = 0 }
-  pin 4 at (0,-750000) w=300000 dir=270 layer=LayerKey { Layer = 1, Datatype = 0 }
+  pin 1 at (-750000,0) w=300000 dir=180 layer=LayerKey { Layer = 1, Datatype = 0 }
+  pin 2 at (750000,0) w=300000 dir=0 layer=LayerKey { Layer = 1, Datatype = 0 }
+  pin 3 at (0,-750000) w=300000 dir=270 layer=LayerKey { Layer = 1, Datatype = 0 }
+  pin 4 at (0,750000) w=300000 dir=90 layer=LayerKey { Layer = 1, Datatype = 0 }
 
-== MCROSS v1 W1=0.001 W2=0.00025 W3=0.0007 W4=0.0004
+== MCROSS v2 W1=0.0007 W2=0.001 W3=0.0004 W4=0.00025
   poly   layer=LayerKey { Layer = 1, Datatype = 0 } [200000,-500000,2500000,-500000,2500000,500000,125000,500000,125000,625000,-125000,625000,-125000,350000,-1750000,350000,-1750000,-350000,-200000,-350000,-200000,-1000000,200000,-1000000]
-  pin 1 at (2500000,0) w=1000000 dir=0 layer=LayerKey { Layer = 1, Datatype = 0 }
-  pin 2 at (0,625000) w=250000 dir=90 layer=LayerKey { Layer = 1, Datatype = 0 }
-  pin 3 at (-1750000,0) w=700000 dir=180 layer=LayerKey { Layer = 1, Datatype = 0 }
-  pin 4 at (0,-1000000) w=400000 dir=270 layer=LayerKey { Layer = 1, Datatype = 0 }
+  pin 1 at (-1750000,0) w=700000 dir=180 layer=LayerKey { Layer = 1, Datatype = 0 }
+  pin 2 at (2500000,0) w=1000000 dir=0 layer=LayerKey { Layer = 1, Datatype = 0 }
+  pin 3 at (0,-1000000) w=400000 dir=270 layer=LayerKey { Layer = 1, Datatype = 0 }
+  pin 4 at (0,625000) w=250000 dir=90 layer=LayerKey { Layer = 1, Datatype = 0 }
 
 == MTAPER v1 L=0.002 W1=0.0003 W2=0.001
   poly   layer=LayerKey { Layer = 1, Datatype = 0 } [0,-150000,0,150000,2000000,500000,2000000,-500000]

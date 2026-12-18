@@ -56,7 +56,7 @@ public sealed class PCellGeometryGoldenTests
         ("MTEE",   new() { ["W1"] = 1e-3,   ["W2"] = 250e-6, ["W3"] = 250e-6 }),
 
         ("MCROSS", new() { ["W1"] = 300e-6, ["W2"] = 300e-6, ["W3"] = 300e-6, ["W4"] = 300e-6 }),
-        ("MCROSS", new() { ["W1"] = 1e-3,   ["W2"] = 250e-6, ["W3"] = 700e-6, ["W4"] = 400e-6 }),
+        ("MCROSS", new() { ["W1"] = 700e-6, ["W2"] = 1e-3,   ["W3"] = 400e-6, ["W4"] = 250e-6 }),
 
         ("MTAPER", new() { ["W1"] = 300e-6, ["W2"] = 1e-3, ["L"] = 2e-3 }),
         ("MTAPER", new() { ["W1"] = 1e-3,   ["W2"] = 300e-6, ["L"] = 500e-6, ["N"] = 8 }),

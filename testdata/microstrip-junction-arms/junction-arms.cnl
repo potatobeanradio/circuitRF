@@ -15,15 +15,15 @@ MLIN:TB   h2b  j2b  W=3 mm  L=5.25 mm
 MLIN:TC   h2c  j2c  W=1.5 mm  L=3.5 mm
 MTEE:TJ   j2a  j2b  j2c  W1=3 mm  W2=3 mm  W3=1.5 mm
 
-; 3. A cross whose arms 2 and 4 have no metal past arms 1/3 (L2 = L4 = W1/2) is the line of arms
-;    1 and 3: with pins 2 and 4 open it equals one MLIN of L1 + L3, exactly.
-MCROSS:X3 x3a  x3b  x3c  x3d  W1=3 mm  W2=1.5 mm  W3=3 mm  W4=1.5 mm  L1=4 mm  L2=1.5 mm  L3=6 mm  L4=1.5 mm
+; 3. A cross whose arms 3 and 4 have no metal past arms 1/2 (L3 = L4 = W1/2) is the line of arms
+;    1 and 2: with pins 3 and 4 open it equals one MLIN of L1 + L2, exactly.
+MCROSS:X3 x3c  x3a  x3d  x3b  W1=3 mm  W2=3 mm  W3=1.5 mm  W4=1.5 mm  L1=6 mm  L2=4 mm  L3=1.5 mm  L4=1.5 mm
 MLIN:TL3  x3x  x3y  W=3 mm  L=10 mm
 
 ; 4. A cross with four real arms is its junction behind lines of L - (crossing width)/2.
-MCROSS:X4 c4a  c4b  c4c  c4d  W1=3 mm  W2=1.5 mm  W3=3 mm  W4=1.5 mm  L1=4 mm  L2=5 mm  L3=6 mm  L4=3 mm
+MCROSS:X4 c4c  c4a  c4d  c4b  W1=3 mm  W2=3 mm  W3=1.5 mm  W4=1.5 mm  L1=6 mm  L2=4 mm  L3=3 mm  L4=5 mm
 MLIN:XA   h4a  j4a  W=3 mm  L=3.25 mm
 MLIN:XB   h4b  j4b  W=1.5 mm  L=3.5 mm
 MLIN:XC   h4c  j4c  W=3 mm  L=5.25 mm
 MLIN:XD   h4d  j4d  W=1.5 mm  L=1.5 mm
-MCROSS:XJ j4a  j4b  j4c  j4d  W1=3 mm  W2=1.5 mm  W3=3 mm  W4=1.5 mm
+MCROSS:XJ j4c  j4a  j4d  j4b  W1=3 mm  W2=3 mm  W3=1.5 mm  W4=1.5 mm

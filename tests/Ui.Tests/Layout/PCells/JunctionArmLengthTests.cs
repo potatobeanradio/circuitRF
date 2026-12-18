@@ -161,10 +161,10 @@ public sealed class JunctionArmLengthTests : IDisposable
             ["L1"] = 1e-3, ["L2"] = 2e-3, ["L3"] = 3e-3, ["L4"] = 4e-3,
         }));
 
-        Assert.Equal((1_000_000L, 0L), (Pin(r, "1").X, Pin(r, "1").Y));
-        Assert.Equal((0L, 2_000_000L), (Pin(r, "2").X, Pin(r, "2").Y));
-        Assert.Equal((-3_000_000L, 0L), (Pin(r, "3").X, Pin(r, "3").Y));
-        Assert.Equal((0L, -4_000_000L), (Pin(r, "4").X, Pin(r, "4").Y));
+        Assert.Equal((-1_000_000L, 0L), (Pin(r, "1").X, Pin(r, "1").Y));
+        Assert.Equal((2_000_000L, 0L), (Pin(r, "2").X, Pin(r, "2").Y));
+        Assert.Equal((0L, -3_000_000L), (Pin(r, "3").X, Pin(r, "3").Y));
+        Assert.Equal((0L, 4_000_000L), (Pin(r, "4").X, Pin(r, "4").Y));
     }
 
     // ── Nothing already drawn moves ──────────────────────────────────────────────────────────
@@ -190,7 +190,7 @@ public sealed class JunctionArmLengthTests : IDisposable
                                            .Select(h => (h.AnchorX, h.AnchorY)).First());
 
         var cross = Cross(LegacyCross());
-        Assert.Equal(750_000, Pin(cross, "1").X);
+        Assert.Equal(-750_000, Pin(cross, "1").X);       // pin 1 is the left arm (GitHub #131)
         Assert.Equal(8, cross.Handles!.Count);
         Assert.All(cross.Handles!, h => Assert.Null(h.Cross));
         Assert.All(cross.Handles!, h => Assert.False(h.KeepAnchorFixed));
@@ -477,13 +477,13 @@ public sealed class JunctionArmLengthTests : IDisposable
     {
         var vm = PlaceCross();
         var start = ParametersOf(vm);
-        // Arm 1 runs +X, so it is the ±Y arms that cross it: MCross clamps L1 against max(W2, W4)/2.
-        double floorMeters = Math.Max(start.Real("W2"), start.Real("W4")) / 2.0;
+        // Arm 1 runs -X, so it is the ±Y arms that cross it: MCross clamps L1 against max(W3, W4)/2.
+        double floorMeters = Math.Max(start.Real("W3"), start.Real("W4")) / 2.0;
         var grip = vm.Overlay.PCellHandles.First(h => h.Label == "W1");   // cross axis L1
 
         vm.OnPointerPressed(grip.X, grip.Y, KeyModifiers.None, hitTolDbu: 400_000);
-        vm.OnPointerMoved(-8_000_000, grip.Y, leftDown: true, KeyModifiers.None, hitTolDbu: 400_000);
-        vm.OnPointerReleased(-8_000_000, grip.Y, KeyModifiers.None);
+        vm.OnPointerMoved(8_000_000, grip.Y, leftDown: true, KeyModifiers.None, hitTolDbu: 400_000);
+        vm.OnPointerReleased(8_000_000, grip.Y, KeyModifiers.None);
 
         var after = ParametersOf(vm);
         Assert.Equal(floorMeters, after.Real("L1"), 9);

@@ -127,7 +127,7 @@ public sealed class PCellGeneratorVersioningTests : IDisposable
             { "MCLA",      (1, "0755ba4470a8aedb") },
             { "MCLINN",    (1, "8d148399ac3ceffa") },
             { "MCRC",      (1, "1c38448f4aa87ba3") },
-            { "MCROSS",    (1, "f1a45766bd0cf635") },
+            { "MCROSS",    (2, "8f6735c5751cddbc") },   // pins renumbered (GitHub #131)
             { "MCURVE",    (3, "6804e6ddbbae6c36") },
             { "MDLY",      (2, "fa434548df486820") },
             { "MGAP",      (1, "172ae1178f52e588") },

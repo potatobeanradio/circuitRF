@@ -62,7 +62,7 @@ public sealed record LineElement
     public required LineElementType Type { get; init; }
 
     /// <summary>Its nodes, in the component's pin order: a line's start then end; an MTEE's through-in,
-    /// through-out and branch; an MCROSS's four arms counter-clockwise.</summary>
+    /// through-out and branch; an MCROSS's −x, +x, −y and +y arms, as its pins are numbered.</summary>
     public required IReadOnlyList<string> Nodes { get; init; }
 
     /// <summary>Its parameters, SI, named as the component names them — <c>W</c>, <c>L</c>, <c>G</c>,

@@ -77,7 +77,7 @@ public class MicrostripJunctionModelTests
     [Fact]
     public void MCross_Stamp_IsReciprocal()
     {
-        var model = new MicrostripCrossModel(1.0e-3, 0.8e-3, 1.0e-3, 0.8e-3, HMeters, TMeters,
+        var model = new MicrostripCrossModel(1.0e-3, 1.0e-3, 0.8e-3, 0.8e-3, HMeters, TMeters,
             ErAlumina, 5.8e7, 0.0, "MCROSS:X1");
         var mna = new CapturingMnaContext();
         model.Stamp(mna, MakeEc(model, "MCROSS", [1, 2, 3, 4]), 2 * Math.PI * 3e9);
@@ -89,10 +89,10 @@ public class MicrostripJunctionModelTests
         Assert.Equal(mna.Entries[(2, 4)], mna.Entries[(4, 2)]);
         Assert.Equal(mna.Entries[(3, 4)], mna.Entries[(4, 3)]);
         // Symmetric widths: the two through-line self-terms match, and both stub-coupling terms
-        // from arm1 match those from arm3 (the through arms are electrically equivalent).
-        Assert.Equal(mna.Entries[(1, 1)], mna.Entries[(3, 3)]);
-        Assert.Equal(mna.Entries[(1, 2)], mna.Entries[(3, 2)]);
-        Assert.Equal(mna.Entries[(1, 4)], mna.Entries[(3, 4)]);
+        // from arm1 match those from arm2 (the through arms are electrically equivalent).
+        Assert.Equal(mna.Entries[(1, 1)], mna.Entries[(2, 2)]);
+        Assert.Equal(mna.Entries[(1, 3)], mna.Entries[(2, 3)]);
+        Assert.Equal(mna.Entries[(1, 4)], mna.Entries[(2, 4)]);
     }
 
     [Fact]

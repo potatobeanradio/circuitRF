@@ -35176,3 +35176,37 @@ left alone. `--workspace`'s meaning for the run verbs was deliberately not chang
     throws such a failure, and a file whose length changed while it was read, as a refusal that names the file.
 - The refusal now quotes the lines before tar's closing "Error is not recoverable", which never names the cause
   (`RemoteJob.Reason`).
+
+## MCROSS renumbered to MTEE's order: 1 left, 2 right, 3 down, 4 up (GitHub #131, 2026-12-18)
+
+Numbering the arms on the symbol showed MCROSS's pins ran counter-clockwise from the RIGHT (1 right, 2 up, 3 left,
+4 down), so pin 1 was where every other two-sided part has pin 2. The owner chose to renumber even though saved designs
+change meaning. The new order is MTEE's, through arms first and then the branch side, with the fourth arm opposite:
+1 −X, 2 +X, 3 down, 4 up, in the symbol (`EditableSchematic` pin table, `BuiltInSymbols` arm numbers), the layout
+generator (`MCrossPCell`, generator version 2), the model (`MicrostripCrossModel`), the plans (`LadderPlan`,
+`LumpedPlan`, `PlanCross`), the artwork recognizer (`LineJunctions`) and the ABL import row.
+
+- **Each physical arm keeps its role in the model.** The source's cross network is asymmetric: one stub carries an
+  extra L3 and an inner node. It was the UP arm before and is the up arm (pin 4) now; the through pair is pins 1/2 and
+  the direct stub pin 3. Holding that is what made every shipped example simulate identically: all 16 benches that
+  reach a cross, directly or through a planned part (ladders with two-sided stubs, the lumped dividers and couplers,
+  MRPAD), were run through the last commit's CLI and this one and agree to |ΔS| ≤ 2e-13, VSWR between them 1.000000000.
+- **What a saved design keeps and loses.** Pin positions are the same four points, so wires still land on pins and a
+  symmetric cross is unchanged. An unequal `W` or `L` now names a different arm. The shipped files (the PCell Designer's
+  `Wilkinson3Sym`, `testdata/schematic-to-layout/C5-cross`, `testdata/microstrip-junction-arms`) were migrated by
+  permuting the values (new 1 ← old 3, 2 ← 1, 3 ← 4, 4 ← 2), including the layout's PCell and schematic snapshots, so
+  Update Layout does not see them as changed.
+- **The copper of a re-numbered cross is byte-identical**: `testdata/PCells/pcell-geometry.txt`'s asymmetric case,
+  re-stated in the new order, records the same polygon with only the pin lines moved.
+- **The ABL row has no fixture of its own.** Foreign crosses number 1 left, 2 up, 3 right, 4 down (read off the old
+  row); the new row is that table re-indexed, not re-derived.
+
+## Port numbers inside the outline of parts whose pins differ (GitHub #131, 2026-12-18)
+
+MTEE, MCROSS, MTAPER and MKLOPF carry their pin numbers inside their outline, at the SnP blocks' size
+(`BuiltInSymbols.ArmNumber`), so a reader can tell which side of an asymmetric part is which. Match carries `1` and `2`
+inside its box too, and Filter with it, since Filter is Match's primitives by construction. The multiband Match
+stacks moved inward (±42) to clear the numbers. Symmetric parts (MLIN, MBEND, MGAP and the like) stay unnumbered: a
+number on an interchangeable pin reads as meaning it does not have. MIMCAP takes a glyph rather than numbers: its
+bottom plate (pin 2, the one with capacitance to the substrate) is drawn solid. Text primitives are part of a
+symbol's primitive list, so a test that reads a body's outline has to skip them (the MKLOPF outline test did not).

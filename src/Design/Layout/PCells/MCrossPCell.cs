@@ -2,9 +2,10 @@ namespace CircuitRF.Design.Layout.PCells;
 
 /// <summary>
 /// MCross artwork (brief-L5a-pcell-contract-and-microstrip.md §3): four arms (<c>W1</c>-<c>W4</c>)
-/// unioned at the centre. R-pc-3: for a symmetric junction the origin is the centre, arm 1 along
-/// +X — arms 2/3/4 follow at 90/180/270° (CCW), the standard 4-way cross. Geometric drawing does
-/// not require <c>W1==W3</c>/<c>W2==W4</c> — that constraint (microstrip-models.md R11: the
+/// unioned at the centre. R-pc-3: for a symmetric junction the origin is the centre. Arm 1 runs along −X
+/// and arm 2 along +X, as MTEE's through arms do, arm 3 along −Y (down, MTEE's branch side) and arm 4 along
+/// +Y (GitHub #131; until 2026-12-18 the arms ran counter-clockwise from +X). Geometric drawing does
+/// not require <c>W1==W2</c>/<c>W3==W4</c> — that constraint (microstrip-models.md R11: the
 /// published cross-junction ELECTRICAL models require opposing arms equal, so an asymmetric cross
 /// is handled by reporting the opposing-mean approximation) belongs to <c>MicrostripCrossModel</c>
 /// (<c>src/Core/Devices/</c>), not to drawing the artwork.
@@ -56,28 +57,28 @@ public static class MCrossPCell
         // cannot produce one (its Min below is exactly this minimum), so the only ways to reach it
         // are a hand-typed number, a script or an older file, where reporting beats forbidding.
         var diagnostics = new List<string>();
-        long halfCrossX = Math.Max(w2, w4) / 2;   // the ±Y arms cross the ±X arms
-        long halfCrossY = Math.Max(w1, w3) / 2;   // and vice versa
+        long halfCrossX = Math.Max(w3, w4) / 2;   // the ±Y arms cross the ±X arms
+        long halfCrossY = Math.Max(w1, w2) / 2;   // and vice versa
         if (l1Meters is not null && stub1 > 0) stub1 = PCellGeometryHelpers.ClampArmLength(stub1, halfCrossX, GeneratorId, "L1", "the ±Y arms' width", diagnostics);
-        if (l2Meters is not null && stub2 > 0) stub2 = PCellGeometryHelpers.ClampArmLength(stub2, halfCrossY, GeneratorId, "L2", "the ±X arms' width", diagnostics);
-        if (l3Meters is not null && stub3 > 0) stub3 = PCellGeometryHelpers.ClampArmLength(stub3, halfCrossX, GeneratorId, "L3", "the ±Y arms' width", diagnostics);
+        if (l2Meters is not null && stub2 > 0) stub2 = PCellGeometryHelpers.ClampArmLength(stub2, halfCrossX, GeneratorId, "L2", "the ±Y arms' width", diagnostics);
+        if (l3Meters is not null && stub3 > 0) stub3 = PCellGeometryHelpers.ClampArmLength(stub3, halfCrossY, GeneratorId, "L3", "the ±X arms' width", diagnostics);
         if (l4Meters is not null && stub4 > 0) stub4 = PCellGeometryHelpers.ClampArmLength(stub4, halfCrossY, GeneratorId, "L4", "the ±X arms' width", diagnostics);
 
         var signalLayer = SubstrateResolver.ResolveSignalLayerKey(technology, layerSelection, out _);
 
-        var arm1 = PCellGeometryHelpers.BuildArmRect(0, 0,   0.0, stub1, w1, signalLayer);
-        var arm2 = PCellGeometryHelpers.BuildArmRect(0, 0,  90.0, stub2, w2, signalLayer);
-        var arm3 = PCellGeometryHelpers.BuildArmRect(0, 0, 180.0, stub3, w3, signalLayer);
-        var arm4 = PCellGeometryHelpers.BuildArmRect(0, 0, 270.0, stub4, w4, signalLayer);
+        var arm1 = PCellGeometryHelpers.BuildArmRect(0, 0, 180.0, stub1, w1, signalLayer);
+        var arm2 = PCellGeometryHelpers.BuildArmRect(0, 0,   0.0, stub2, w2, signalLayer);
+        var arm3 = PCellGeometryHelpers.BuildArmRect(0, 0, 270.0, stub3, w3, signalLayer);
+        var arm4 = PCellGeometryHelpers.BuildArmRect(0, 0,  90.0, stub4, w4, signalLayer);
 
         var merged = PCellGeometryHelpers.UnionArms([arm1, arm2, arm3, arm4], signalLayer, technology);
 
         var pins = new[]
         {
-            new PCellPin("1",  stub1,      0, signalLayer, w1,   0.0),
-            new PCellPin("2",      0,  stub2, signalLayer, w2,  90.0),
-            new PCellPin("3", -stub3,      0, signalLayer, w3, 180.0),
-            new PCellPin("4",      0, -stub4, signalLayer, w4, 270.0),
+            new PCellPin("1", -stub1,      0, signalLayer, w1, 180.0),
+            new PCellPin("2",  stub2,      0, signalLayer, w2,   0.0),
+            new PCellPin("3",      0, -stub3, signalLayer, w3, 270.0),
+            new PCellPin("4",      0,  stub4, signalLayer, w4,  90.0),
         };
 
         // pcell-parameter-handles.md — EIGHT grips, ONE AT EACH CORNER OF THE METAL. A cross's outline
@@ -113,25 +114,25 @@ public static class MCrossPCell
         PCellHandleCrossAxis? Length(string name, long halfCrossDbu) =>
             twoAxis ? new PCellHandleCrossAxis(name, Min: MinLength(halfCrossDbu), Quantity: len) : null;
 
-        (long a1x, long a1y) = twoAxis ? (0L, 0L) : (stub1, 0L);
-        (long a2x, long a2y) = twoAxis ? (0L, 0L) : (0L, stub2);
-        (long a3x, long a3y) = twoAxis ? (0L, 0L) : (-stub3, 0L);
-        (long a4x, long a4y) = twoAxis ? (0L, 0L) : (0L, -stub4);
+        (long a1x, long a1y) = twoAxis ? (0L, 0L) : (-stub1, 0L);
+        (long a2x, long a2y) = twoAxis ? (0L, 0L) : (stub2, 0L);
+        (long a3x, long a3y) = twoAxis ? (0L, 0L) : (0L, -stub3);
+        (long a4x, long a4y) = twoAxis ? (0L, 0L) : (0L, stub4);
 
         var handles = new[]
         {
-            // Arm 1 (+X) end cap.
-            new PCellHandle("W1", a1x, a1y,  stub1,  w1 / 2, AxisDeg: 90,  Cross: Length("L1", halfCrossX), KeepAnchorFixed: twoAxis, Quantity: len),
-            new PCellHandle("W1", a1x, a1y,  stub1, -w1 / 2, AxisDeg: 270, Cross: Length("L1", halfCrossX), KeepAnchorFixed: twoAxis, Quantity: len),
-            // Arm 2 (+Y) end cap.
-            new PCellHandle("W2", a2x, a2y,  w2 / 2,  stub2, AxisDeg: 0,   Cross: Length("L2", halfCrossY), KeepAnchorFixed: twoAxis, Quantity: len),
-            new PCellHandle("W2", a2x, a2y, -w2 / 2,  stub2, AxisDeg: 180, Cross: Length("L2", halfCrossY), KeepAnchorFixed: twoAxis, Quantity: len),
-            // Arm 3 (-X) end cap.
-            new PCellHandle("W3", a3x, a3y, -stub3,  w3 / 2, AxisDeg: 90,  Cross: Length("L3", halfCrossX), KeepAnchorFixed: twoAxis, Quantity: len),
-            new PCellHandle("W3", a3x, a3y, -stub3, -w3 / 2, AxisDeg: 270, Cross: Length("L3", halfCrossX), KeepAnchorFixed: twoAxis, Quantity: len),
-            // Arm 4 (-Y) end cap.
-            new PCellHandle("W4", a4x, a4y,  w4 / 2, -stub4, AxisDeg: 0,   Cross: Length("L4", halfCrossY), KeepAnchorFixed: twoAxis, Quantity: len),
-            new PCellHandle("W4", a4x, a4y, -w4 / 2, -stub4, AxisDeg: 180, Cross: Length("L4", halfCrossY), KeepAnchorFixed: twoAxis, Quantity: len),
+            // Arm 1 (-X) end cap.
+            new PCellHandle("W1", a1x, a1y, -stub1,  w1 / 2, AxisDeg: 90,  Cross: Length("L1", halfCrossX), KeepAnchorFixed: twoAxis, Quantity: len),
+            new PCellHandle("W1", a1x, a1y, -stub1, -w1 / 2, AxisDeg: 270, Cross: Length("L1", halfCrossX), KeepAnchorFixed: twoAxis, Quantity: len),
+            // Arm 2 (+X) end cap.
+            new PCellHandle("W2", a2x, a2y,  stub2,  w2 / 2, AxisDeg: 90,  Cross: Length("L2", halfCrossX), KeepAnchorFixed: twoAxis, Quantity: len),
+            new PCellHandle("W2", a2x, a2y,  stub2, -w2 / 2, AxisDeg: 270, Cross: Length("L2", halfCrossX), KeepAnchorFixed: twoAxis, Quantity: len),
+            // Arm 3 (-Y) end cap.
+            new PCellHandle("W3", a3x, a3y,  w3 / 2, -stub3, AxisDeg: 0,   Cross: Length("L3", halfCrossY), KeepAnchorFixed: twoAxis, Quantity: len),
+            new PCellHandle("W3", a3x, a3y, -w3 / 2, -stub3, AxisDeg: 180, Cross: Length("L3", halfCrossY), KeepAnchorFixed: twoAxis, Quantity: len),
+            // Arm 4 (+Y) end cap.
+            new PCellHandle("W4", a4x, a4y,  w4 / 2,  stub4, AxisDeg: 0,   Cross: Length("L4", halfCrossY), KeepAnchorFixed: twoAxis, Quantity: len),
+            new PCellHandle("W4", a4x, a4y, -w4 / 2,  stub4, AxisDeg: 180, Cross: Length("L4", halfCrossY), KeepAnchorFixed: twoAxis, Quantity: len),
         };
 
         return new PCellResult([merged], pins,

@@ -224,11 +224,12 @@ internal static partial class AblPartMap
             Terminals = [1, 2, 3],
             Derived = v => [Meters("L1", Arm(v.Si("W3"), v.Si("W3"))), Meters("L2", Arm(v.Si("W3"), v.Si("W3"))), Meters("L3", Arm(v.Si("W1"), v.Si("W2")))],
         }),
-        .. new[] { "MCROS", "MCROSO" }.Select(cross => new AblPartRow(cross, SymbolKind.MCross, [P("W3", "W1"), P("W2"), P("W1", "W3"), P("W4")])
+        // Their terminals run 1 left, 2 up, 3 right, 4 down; ours 1 left, 2 right, 3 down, 4 up.
+        .. new[] { "MCROS", "MCROSO" }.Select(cross => new AblPartRow(cross, SymbolKind.MCross, [P("W1"), P("W3", "W2"), P("W4", "W3"), P("W2", "W4")])
         {
-            Terminals = [3, 2, 1, 4],
-            Derived = v => [Meters("L1", Arm(v.Si("W2"), v.Si("W4"))), Meters("L2", Arm(v.Si("W1"), v.Si("W3"))),
-                            Meters("L3", Arm(v.Si("W2"), v.Si("W4"))), Meters("L4", Arm(v.Si("W1"), v.Si("W3")))],
+            Terminals = [1, 3, 4, 2],
+            Derived = v => [Meters("L1", Arm(v.Si("W2"), v.Si("W4"))), Meters("L2", Arm(v.Si("W2"), v.Si("W4"))),
+                            Meters("L3", Arm(v.Si("W1"), v.Si("W3"))), Meters("L4", Arm(v.Si("W1"), v.Si("W3")))],
         }),
         new("MCORN", SymbolKind.MBend, [P("W")]) { Fixed = [Set("Angle", "90", "deg"), Set("Miter", "0")] },
         new("MBEND2", SymbolKind.MBend, [P("W")]) { Fixed = [Set("Angle", "90", "deg"), Set("Miter", "1")] },

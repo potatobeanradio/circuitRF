@@ -144,7 +144,7 @@ public class LadderSitesTests
             (double X, double Y)[] local = section switch
             {
                 PlanTee t => [(0, 0), (t.L1 + t.L2, 0), (t.L1, -t.L3)],
-                PlanCross c => [(c.L1, 0), (0, c.L2), (-c.L3, 0), (0, -c.L4)],
+                PlanCross c => [(-c.L1, 0), (c.L2, 0), (0, -c.L3), (0, c.L4)],
                 PlanLine l => [(0, 0), (l.L, 0)],
                 PlanGap g => [(0, 0), (g.S, 0)],
                 PlanTaper t => [(0, 0), (t.L, 0)],

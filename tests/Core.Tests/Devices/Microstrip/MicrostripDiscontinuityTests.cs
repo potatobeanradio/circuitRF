@@ -145,25 +145,25 @@ public class MicrostripDiscontinuityTests
     [Fact]
     public void MCross_SymmetricWidths_DoesNotUseOpposingMeanApproximation()
     {
-        var model = new MicrostripCrossModel(2.9e-3, 1.5e-3, 2.9e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MCROSS:X1");
+        var model = new MicrostripCrossModel(2.9e-3, 2.9e-3, 1.5e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MCROSS:X1");
         Assert.False(model.UsesOpposingMeanApproximation(out _, out _));
     }
 
     [Fact]
     public void MCross_AsymmetricWidths_R11_ReportsApproximationWithDivergence()
     {
-        var model = new MicrostripCrossModel(2.9e-3, 1.5e-3, 2.0e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MCROSS:X1");
-        bool uses = model.UsesOpposingMeanApproximation(out double d13, out double d24);
+        var model = new MicrostripCrossModel(2.9e-3, 2.0e-3, 1.5e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MCROSS:X1");
+        bool uses = model.UsesOpposingMeanApproximation(out double dThrough, out double dStub);
         Assert.True(uses);
-        Assert.True(d13 > 0); // W1=2.9mm, W3=2.0mm diverge
-        Assert.Equal(0.0, d24, 9); // W2==W4 -> that pair does not diverge
+        Assert.True(dThrough > 0); // W1=2.9mm, W2=2.0mm diverge
+        Assert.Equal(0.0, dStub, 9); // W3==W4 -> that pair does not diverge
     }
 
     [Fact]
     public void MCross_AsymmetricWidths_RuntimeWarning_NamesTheDivergence()
     {
         // Queued for the run's warnings (IReportsWarnings), not written to stderr, so it reaches Messages once per run.
-        var model = new MicrostripCrossModel(2.9e-3, 1.5e-3, 2.0e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MCROSS:X1");
+        var model = new MicrostripCrossModel(2.9e-3, 2.0e-3, 1.5e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MCROSS:X1");
         model.Stamp(new CapturingMnaContext(), MakeEc(model, "MCROSS", [1, 2, 3, 4]), 2 * Math.PI * 1e9);
         string output = string.Join("\n", model.DrainWarnings().Select(w => w.Message));
         Assert.Contains("R11", output);

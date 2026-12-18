@@ -387,8 +387,9 @@ One walk along each trace's pieces and joins:
 ### 6.4 Junctions (R-as5-4, R-as5-5)
 
 Three arms that are all MLIN are an **MTEE**: the two most nearly collinear arms are the through line, the branch is on
-the right of travel from pin 1 to pin 2 (the model's through along +X, branch along −Y). Four are an **MCROSS**, pins
-counter-clockwise from the arm nearest +X. The arm lengths follow the models' own reference planes, which are where their
+the right of travel from pin 1 to pin 2 (the model's through along +X, branch along −Y). Four are an **MCROSS**: from the arm nearest +X
+counter-clockwise, its pins are the opposite arm (1), that arm (2), the next clockwise (3) and the next counter-clockwise
+(4), as MCROSS numbers left, right, down and up. The arm lengths follow the models' own reference planes, which are where their
 artwork stops: `MTeePCell` admits a through arm no shorter than W3/2 and a branch no shorter than max(W1, W2)/2, and
 `MicrostripTeeModel`'s star network carries "no reference-plane shift beyond what the star itself represents";
 `MCrossPCell`'s arms stop half the crossing arms' width out. So each arm runs from the trace's end to the centre, less
