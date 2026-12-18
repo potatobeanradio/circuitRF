@@ -1,0 +1,15 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [
+    {
+      "Name": "F",
+      "DefaultExpression": "3541186241.9251547",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": true
+    }
+  ],
+  "IsTestBench": false,
+  "Terminals": [],
+  "NumPorts": 0
+}

@@ -110,3 +110,23 @@ rest is trap 2). The centre's output falls past 0.8 of full drive (27 W to 6 W),
 21 warnings; `lvs Doherty_pkg` 0 errors, 1 warning (as before). The headline test now runs drive 0.8 at 1987.5 MHz cold
 (27.32 W, 29.1 %, as the sweep) and holds 24.5 to 30 W, 25 to 33 %. `Doherty_driveup` (bare) reads about 9 W, not 3.
 
+**Example 2: `examples/Doherty MMIC`** (index row in the "Doherty Designer" group, abstract on the examples page, linked
+from the user page). Made only by the plugin, headless: n78 (3300 to 3800 MHz, one band), 5 W average, 28 V GaN at
+28 V, Build MMIC, no package, Baseband on, one 5 W product, every Chain segment absent (both paths' wires and lead);
+Design input ("worst η 62 %, peak 30 W, AM-PM 30°"), Place (18 cells). The README gives the commands; the only hand
+edit is deleting Place's 18 `.cnl` files. Workspace made with `new workspace --tech mmic-GaAs_2LM_100um` (Place wrote no
+layout, so the die technology `mmic-gaas.ctech` was not needed).
+
+| Check | Result |
+|---|---|
+| `circuitrf check .` | 0 errors; 11 warnings, each a non-bench cell's "no analysis" |
+| `circuitrf lvs .` | 0 compared, 18 skipped (no layouts), 0 errors |
+| `circuitrf hb Doherty_driveup.csch` (50 points) | 1.6 s; peak 27.3 / 35.2 / **38.8** / 34.3 / 27.5 W, η at peak 54 / 60 / **65** / 66 / 64 %, η 8 dB below peak 60 / 61 / 59 / 63 / 59 % at 3300 / 3425 / 3550 / 3675 / 3800 MHz |
+| README headline (test) | 38.8 W, 65 % at 3550 MHz full drive: `DohertyMmicExampleTests` runs that HB point cold (0.5 s; 38.76 W, 64.7 %, as the sweep) and holds 36 to 42 W, 60 to 70 % |
+| Designer's own numbers | peak 32 W (45.0 dBm) designed; worst average η 64.9 % at 3300 MHz; main 4.0 mm, peaking 7.1 mm |
+
+**Limits found:** (1) the Build choice changes nothing (Build is read and never used; the chain is what locks
+segments); (2) Place writes no die layout and no on-die line without a package: an "MMIC" is a schematic of ideal lines
+and lumped parts, and its combining node is a schematic node, so nothing uses the GaAs technology; (3) the input is the
+assumed ideal transformer to each gate. All three are stated in the README and the first two on the user page.
+

@@ -299,3 +299,12 @@ friendly report says so rather than giving 0 %.
   edge inset) in both would fix it.
 - **The drawn product's wires are the layout's**, re-seated by `derive`, not the 4-point wires the plugin wrote; HB of the
   drawn bench and of the kept `.cnl` differ (24.75 against 38.5 W at the centre on the case above).
+
+## DOH-16 part b — the MMIC example
+
+- **Build is read and never used.** `Inputs.Build` is parsed from the `build` parameter, but nothing in the plugin reads
+  it (`Chain.DefaultOutput`, which would lock segments per build, is not called). n78 / 5 W / 28 V GaN gave identical
+  output with Build *MMIC* and *Package and board*. The MMIC example sets the Chain table's four rows absent instead.
+- **No die layout without a package.** Place writes layout only for the packaged product (`PlacePackaged`); a design
+  with no package is placed as schematics of ideal lines and lumped parts, whatever the Build.
+

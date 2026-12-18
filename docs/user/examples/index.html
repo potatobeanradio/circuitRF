@@ -131,6 +131,14 @@ about 27 W at the band centre, because the series and peaking shunt wire inducta
 The README lists what Make physical reports for each wire array, how many wires fit on a die's pad, the shunt wires'
 temperature, and how the Designer's own packaged run compares with the placed design.</p>
 <p><em>Folder:</em> <code>Doherty Packaged</code> · <em>Topics:</em> Doherty, power amplifier, package, bond wires, shunt wires, baseband network, plugin, Place, harmonic balance, LVS</p>
+<h3 id="ex-doherty-mmic"><a href="doherty-mmic/index.html">Doherty, an MMIC</a></h3>
+<p>A two-way Doherty for n78 (3300 to 3800 MHz), 5 W average at 8 dB back-off on 28 V GaN, designed by the
+<a href="../reference/doherty-designer.html">Doherty Designer</a> with the access plane at each device's drain metal: every wire
+and lead segment of the chain is absent, so the output networks meet at the combining node directly. Place writes the
+amplifier as a schematic of level-1 devices, ideal lines and lumped parts, with its benches; the drive-up bench reaches
+38.8 W and 65 % drain efficiency at the band centre, where the design asked for 32 W, and 59 to 63 % at 8 dB below each
+frequency's peak. The README gives the command lines that made it and says what is not on a die.</p>
+<p><em>Folder:</em> <code>Doherty MMIC</code> · <em>Topics:</em> Doherty, power amplifier, MMIC, access plane, plugin, Place, harmonic balance</p>
 <h2 id="models">Models</h2>
 <h3 id="ex-model-composer"><a href="model-composer/index.html">Model Composer</a></h3>
 <p>Three device models built from data with Tools ▸ Model Composer…, every data set synthetic so each model can be compared with the device it came from. A GaN FET is fitted from DC, pulsed and double-pulse I–V and two-temperature S-parameters: pads are removed with open and short dummies, network inductances fitted by the multi-bias method, self-heating typed, ANN drain and gate currents trained with junction temperature and drain lag as inputs, and ANN charges trained from both S sets. The exported model is placed as an 8-finger device in a class-AB power sweep at 2 GHz and a 49-load loadpull, and exported as Verilog-A for a side-by-side comparison bench. A spiral-inductor family is fitted to six turn counts with one law per element value, predicting a held-out spiral and placing a 3-turn coil in a low-pass filter. A third model imports a simulator's bias tables at the device plane. Every step also runs headless through <code>circuitrf model</code>.</p>

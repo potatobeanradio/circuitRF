@@ -153,6 +153,17 @@ temperature, and how the Designer's own packaged run compares with the placed de
 
 *Folder:* `Doherty Packaged` · *Topics:* Doherty, power amplifier, package, bond wires, shunt wires, baseband network, plugin, Place, harmonic balance, LVS
 
+### [Doherty, an MMIC](doherty-mmic/index.html) {#ex-doherty-mmic}
+
+A two-way Doherty for n78 (3300 to 3800 MHz), 5 W average at 8 dB back-off on 28 V GaN, designed by the
+[Doherty Designer](../reference/doherty-designer.html) with the access plane at each device's drain metal: every wire
+and lead segment of the chain is absent, so the output networks meet at the combining node directly. Place writes the
+amplifier as a schematic of level-1 devices, ideal lines and lumped parts, with its benches; the drive-up bench reaches
+38.8 W and 65 % drain efficiency at the band centre, where the design asked for 32 W, and 59 to 63 % at 8 dB below each
+frequency's peak. The README gives the command lines that made it and says what is not on a die.
+
+*Folder:* `Doherty MMIC` · *Topics:* Doherty, power amplifier, MMIC, access plane, plugin, Place, harmonic balance
+
 ## Models {#models}
 
 ### [Model Composer](model-composer/index.html) {#ex-model-composer}

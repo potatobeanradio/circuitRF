@@ -1838,7 +1838,7 @@ The briefs that build it are the DOH series, `docs/briefs/brief-doh-0-overview.m
 | 7 | **Driver stage**: load choice, interstage network, lineup results; then a Doherty driver by reference | **Built** DOH-13 |
 | 8 | The three-way tapped line, then other three-device types (§6.5) | **Phases 1–2 built** DOH-14; phases 3–5 show the two-way twin; other three-device types not built |
 | 9 | Linearized efficiency, with the DPD analysis | **Built** DOH-15, at the specified average; not swept in power; two-input DPD not built |
-| 10 | User page, and three examples: a packaged-device board design, an MMIC, and a module with its driver | **User page and the packaged example built** DOH-16 (`docs/user/src/reference/doherty-designer.md`, `examples/Doherty Packaged`); the MMIC and module examples not yet |
+| 10 | User page, and three examples: a packaged-device board design, an MMIC, and a module with its driver | **User page, the packaged and the MMIC examples built** DOH-16 (`docs/user/src/reference/doherty-designer.md`, `examples/Doherty Packaged`, `examples/Doherty MMIC`); the module example not yet |
 
 ### 13.1 What the build measured
 
@@ -1860,7 +1860,7 @@ Each row's detail is in its brief's Findings (`docs/briefs/brief-doh-<n>-*.md`).
 | DOH-13 | The lineup's moving load against HB at 1979 MHz: VSWR 1.0004 to 1.0009 at three drives, output within 0.3 %; over the band VSWR ≤ 1.0017. Packaged, the evaluator against HB: saturated power within 3 %, but 19 to 53 % apart over drive (not met): the package's gate-drain coupling is not in the evaluator |
 | DOH-14 | The three-way tapped line in the evaluator; §6.5's gate against the study not met (no turn-on pair holds the gain spread to 3 dB with single conduction laws on quarter-wave lines) |
 | DOH-15 | §9.2's three-band design: peak and L1 at every frequency to the note's digit. L4 on the placed B3 + B1 design at 1979 MHz and 100 W: ACPR1 −36.7 dBc after one DPD iteration (−45 not met), EVM 2.25 %, drain efficiency 51.2 % (52.2 % without DPD) |
-| DOH-16 | The packaged example (B3 + B1 in CER-780S-4-2, wires 24/2/36/2): at most 27.3 W (29 %, at 0.8 of full drive) at 1987.5 MHz in HB of the placed design and 37.6 to 136 W at the band's other four frequencies, with its staged runs on the workspace's board, against 540 W with the network's own wire values. Make physical: main series 0.29 nH against 0.05 nH wanted, peaking series 0.22 against 0.05 nH, peaking shunt 1.19 against 2.12 nH |
+| DOH-16 | The packaged example (B3 + B1 in CER-780S-4-2, wires 24/2/36/2): at most 27.3 W (29 %, at 0.8 of full drive) at 1987.5 MHz in HB of the placed design and 37.6 to 136 W at the band's other four frequencies, with its staged runs on the workspace's board, against 540 W with the network's own wire values. Make physical: main series 0.29 nH against 0.05 nH wanted, peaking series 0.22 against 0.05 nH, peaking shunt 1.19 against 2.12 nH. The MMIC example (n78, 5 W average, 28 V GaN, chain with no wires or leads): 38.8 W and 65 % at 3550 MHz at full drive, 27.3 to 38.8 W peak and 59 to 63 % at 8 dB below peak over the band, against 32 W designed |
 
 ---
 

@@ -21,6 +21,14 @@ workspace's technology to them (DOH-16 part b) the example was re-made through t
 the right board lines, and every README number moved (centre 24.9 W at full drive before, 27.3 W at most after). Detail in `src/Doherty/RESOLVED.md` and the DOH-16
 brief.
 
+## Doherty MMIC: an MMIC is the chain, not the Build choice (2026-12-18)
+
+Made like Doherty Packaged, headless through the plugin, in a workspace on the shipped GaAs technology. The Designer's
+Build choice (MMIC) is read and used by nothing: the design is identical with any Build. What makes the design an MMIC
+is the Chain table with every wire and lead segment absent. Place, with no package named, writes 18 cells of schematic
+only (ideal lines and lumped parts, level-1 devices) and no die layout, so nothing in the example uses the technology
+and `lvs` has nothing to compare; the README says so. Place's 18 `.cnl` files were deleted as before.
+
 ## Dividers and Couplers: layouts placed against generators that have since changed (2026-11-17)
 
 Eleven layouts placed generated cells (MBPD, MGPD, MTPD, MDLY, MWPD, MSPS, MCLC, MRRC) whose generators have changed
