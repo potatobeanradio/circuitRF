@@ -111,6 +111,7 @@ internal static class Designer
         ro["gateHarm"] = gh;
         ro["inInfo"] = (string?)ro["inInfo"] + "\n" + gz;
         InputStep.Views(inp, p4, p11, views, payload);
+        CircuitStep.Views(state, views, payload);
         reply["views"] = views;
         reply["steps"] = Steps(inp, h, p4);
         ((JsonObject)reply["steps"]!)["input"] = p11.Designed is null ? "notStarted" : "done";

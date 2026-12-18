@@ -309,9 +309,9 @@ internal static class Level2Evaluator
                 Level1Device d => Level2Device.FromLevel1(d, p.Centre),
                 _ => throw new ArgumentException("A problem with a level-2 device needs every device at level 1 or 2."),
             };
-        var zt = new Complex[n];
-        var eth = new Complex[n];
+        Complex[,] zt, eth;
         var e = new Complex[n];
+        var u = new Complex[n];
         var s = new double[n];
         var t = new double[n];
         var lam = new double[n];
@@ -322,19 +322,14 @@ internal static class Level2Evaluator
         {
             double f = grid.Frequencies[fi], fn = f / p.Centre;
             var net = p.Network.At(f);
-            for (int k = 0; k < n; k++)
-            {
-                var c = Element.Chain(dev[k].Input.Elements, f, p.Centre);
-                double rs = dev[k].Input.SourceR;
-                zt[k] = (c.B + rs * c.D) / (c.A + rs * c.C) + dev[k].Rin;
-                eth[k] = 1 / (c.A + rs * c.C);
-            }
+            (eth, zt) = InputSource.At([.. dev.Select(d => d.Input)], [.. dev.Select(d => d.Rin)], p.SourceReflection, f, p.Centre);
             for (int xi = 0; xi < grid.Nx; xi++)
             {
                 double x = grid.Drives[xi];
+                for (int k = 0; k < n; k++) u[k] = x * dev[k].Input.EmfAt(f) * Complex.FromPolarCoordinates(1, -p.Drives[k].Lag(fn, x));
+                e = InputSource.Apply(eth, u);
                 for (int k = 0; k < n; k++)
                 {
-                    e[k] = x * dev[k].Input.EmfAt(f) * eth[k] * Complex.FromPolarCoordinates(1, -p.Drives[k].Lag(fn, x));
                     // Each drive starts from the one below it: the joint state is continuous in drive, and a cold start
                     // at full drive can settle on the wrong branch of the knee.
                     double up = xi > 0 && grid.Drives[xi - 1] > 0 ? x / grid.Drives[xi - 1] : 0;
@@ -373,7 +368,7 @@ internal static class Level2Evaluator
     /// swings assumed, less the swings assumed; the Jacobian by differences, each step halved until the residual falls.
     /// The laws are tables, so the residual is piecewise smooth and a step that crosses a kink can stall: false then, and
     /// the damped iteration takes over from where Newton left the swings.</summary>
-    private static bool Newton(Level2Device[] dev, NetworkPoint net, double f, Complex[] zt, Complex[] e, double[] s, double[] t, double[] lam,
+    private static bool Newton(Level2Device[] dev, NetworkPoint net, double f, Complex[,] zt, Complex[] e, double[] s, double[] t, double[] lam,
         (Complex Y11, Complex Y12, Complex Y21, Complex Y22)[] y, Complex[] vg, Complex[] vd)
     {
         int n = dev.Length, m = 2 * n;
@@ -425,7 +420,7 @@ internal static class Level2Evaluator
         return ok;
     }
 
-    private static bool Iterate(Level2Device[] dev, NetworkPoint net, double f, Complex[] zt, Complex[] e, double[] s, double[] t, double[] lam,
+    private static bool Iterate(Level2Device[] dev, NetworkPoint net, double f, Complex[,] zt, Complex[] e, double[] s, double[] t, double[] lam,
         (Complex Y11, Complex Y12, Complex Y21, Complex Y22)[] y, Complex[] vg, Complex[] vd, SolveOptions o)
     {
         int n = dev.Length;
@@ -454,7 +449,7 @@ internal static class Level2Evaluator
     }
 
     /// <summary>Gate rows: vg + Zt·(Y11·vg + Y12·vd) = E. Drain rows: vd + Z·(λY21·vg + Y22·vd) = 0.</summary>
-    private static void Linear(Level2Device[] dev, NetworkPoint net, Complex[] zt, Complex[] e, double[] lam,
+    private static void Linear(Level2Device[] dev, NetworkPoint net, Complex[,] zt, Complex[] e, double[] lam,
         (Complex Y11, Complex Y12, Complex Y21, Complex Y22)[] y, Complex[] vg, Complex[] vd)
     {
         int n = dev.Length, m = 2 * n;
@@ -462,8 +457,8 @@ internal static class Level2Evaluator
         var rhs = new Complex[m];
         for (int k = 0; k < n; k++)
         {
-            a[k, k] = 1 + zt[k] * y[k].Y11;
-            a[k, n + k] = zt[k] * y[k].Y12;
+            a[k, k] += 1;
+            for (int j = 0; j < n; j++) { a[k, j] += zt[k, j] * y[j].Y11; a[k, n + j] += zt[k, j] * y[j].Y12; }
             rhs[k] = e[k];
             a[n + k, n + k] += 1;
             for (int j = 0; j < n; j++)

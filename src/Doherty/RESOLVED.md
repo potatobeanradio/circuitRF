@@ -190,3 +190,16 @@ friendly report says so rather than giving 0 %.
   narrow (45 % power error at the band edge); the placed splitter uses an ideal transformer, assumed.
 - DOH-12b: two dies per device on one pair of nets with one wire array across both fail LVS; each die has its own nets and
   arrays, and wedge feet sit 50 µm in from the die edge so they do not overhang the pads.
+
+## DOH-12c — the gates load the splitter
+
+- The 3.7-18.5 % gap between HB and the evaluator through the splitter was the gates' loading: off centre the splitter's
+  outputs are neither matched nor isolated, and the gate networks reflect. `DohertyProblem.SourceReflection` (each port
+  referred to its source resistance, so the ideal transformers carry it unchanged) and `InputSource.At` (the Thevenin
+  source at the intrinsic gates as a matrix) close it to 0.30 %; leaving it out reproduces the old table to the digit.
+- The drive law's lag must be applied to each source wave before the coupling mixes them, so `T` acts on
+  EMF·feed·lag, not on the Thevenin voltages.
+- The map bench sweeps split and phase, which a passive splitter fixes, so it drives the gates from two sources; with a
+  splitter the gates' side is its own cell (`{name}_core`) and the amplifier is the splitter plus that cell.
+- The packaged product wired into an amplifier delivers about 0 W: the input match was designed to the bare gate, and the
+  gate lead, wires and 44 mil board line in front of a sub-ohm gate leave 0.26 V at the die for 1.57 V at the pin.

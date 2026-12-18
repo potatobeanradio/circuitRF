@@ -33,14 +33,16 @@ public sealed class PlaceTests
     }
 
     /// <summary>§8.8's level-1 deck placed as its blocks, amplifier and drive-up bench, the bench's drawn schematic extracted
-    /// as Simulate extracts it and run by HB at 2 GHz, full drive: output power within 2 % of the evaluator's and drain
+    /// as Simulate extracts it and run by HB at 2 GHz, full drive: output power within 1 % of the evaluator's and drain
     /// efficiency within 1 point (measured once: 187.29 W against 187.20 W, 46.33 % against 46.31 %).</summary>
-    /// <summary>With the splitter placed (DOH-12b), one source drives both gates through it and an ideal transformer each:
-    /// the circuit must still be the design the evaluator solves through that splitter.</summary>
+    /// <summary>With the splitter placed (DOH-12b), one source drives both gates through it and an ideal transformer each,
+    /// run 5 % below the centre, where the gates' reflections load the splitter: the evaluator must include that loading
+    /// (DOH-12c, measured once: HB 17.939 W, the evaluator 17.930 W; with the gates' loading left out 17.05 W, 4.9 % low).
+    /// Both cases are held to §11.3's 1 %.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Placed_RunByHarmonicBalance_MatchesTheEvaluator(bool splitter)
+    [InlineData(false, 2e9)]
+    [InlineData(true, 1.9e9)]
+    public void Placed_RunByHarmonicBalance_MatchesTheEvaluator(bool splitter, double f)
     {
         var p = DohertyHb.Feedback(0.04);
         SplitterDesign? sd = null;
@@ -48,8 +50,8 @@ public sealed class PlaceTests
         if (splitter)
         {
             var devs = p.Devices.Cast<Level1Device>().ToArray();
-            var wanted = InputDesign.WantedLag(p, [2e9], Evaluator.Linspace(0.04, 1, 10), new InputGoal());
-            sd = Splitter.Fit(SplitterKind.Wilkinson, p.Centre, devs[1].Input.AvailablePower / devs[0].Input.AvailablePower, [2e9], wanted).Design;
+            var wanted = InputDesign.WantedLag(p, [f], Evaluator.Linspace(0.04, 1, 10), new InputGoal());
+            sd = Splitter.Fit(SplitterKind.Wilkinson, p.Centre, devs[1].Input.AvailablePower / devs[0].Input.AvailablePower, [f], wanted).Design;
             solved = Splitter.Apply(p, sd);
         }
         var cells = Placement.Cells(new PlaceSpec { Name = "DA", Problem = p, Frequencies = [2e9], Drives = [1.0], Splitter = sd });
@@ -58,6 +60,7 @@ public sealed class PlaceTests
         {
             PlaceAll(ws, cells);
             string cnl = SchematicCircuit.CnlTextOf(Path.Combine(ws, "DA_driveup", "schematic", "DA_driveup.csch"));
+            cnl = System.Text.RegularExpressions.Regex.Replace(cnl, @"(?m)^RFfreq = .*$", "RFfreq = " + f.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
             var (lib, tb) = new CnlReader().Read(cnl);
             var nl = new Elaborator(lib).Elaborate(tb);
             var par = HbEngine.Resolve(tb.Analyses.OfType<HarmonicBalanceAnalysis>().First(), nl.ResolvedGlobals);
@@ -67,8 +70,8 @@ public sealed class PlaceTests
             double pout = 0.5 * (vo * System.Numerics.Complex.Conjugate(io)).Real;
             double pdc = 40 * Row(ds, "I", "IDD")[0].Real;
 
-            var g = Evaluator.Solve(solved, [2e9], [1.0]);
-            Assert.InRange(pout / g.Pout[0], 0.98, 1.02);
+            var g = Evaluator.Solve(solved, [f], [1.0]);
+            Assert.InRange(pout / g.Pout[0], 0.99, 1.01);
             Assert.InRange(pout / pdc - g.Pout[0] / g.Pdc[0], -0.01, 0.01);
         }
         finally { if (Directory.Exists(ws)) Directory.Delete(ws, recursive: true); }

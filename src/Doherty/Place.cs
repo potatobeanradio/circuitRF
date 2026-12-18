@@ -25,7 +25,14 @@ public sealed record PlaceSpec
     /// each gate's own source, as the evaluator drives a two-drive design. Each output reaches its match through an ideal
     /// transformer to the gate's source resistance, as the evaluator takes it (assumed).</summary>
     public SplitterDesign? Splitter { get; init; }
+    /// <summary>The optimizer bench's goals (R-doh12-5), from the scoreboard: peak power at full drive, W, and drain
+    /// efficiency at the back-off; null takes the design's specified peak and the evaluator's efficiency there.</summary>
+    public OptimizeGoals? Goals { get; init; }
 }
+
+/// <summary>What the optimizer bench aims for: at least <see cref="PeakW"/> at full drive and <see cref="Efficiency"/>
+/// at the drive that gives the back-off power, at the band's edges and centre.</summary>
+public sealed record OptimizeGoals(double PeakW, double Efficiency);
 
 /// <summary>One placed cell: its netlist (a block is one <c>define</c> named as the cell and nothing at the top), its role
 /// (block, amplifier or bench) and the values written into it by name — what Update Schematic compares (X7).</summary>
@@ -102,17 +109,18 @@ public static class Placement
 
         if (s.Splitter is { } sp) cells.Add(SplitterCell($"{nm}_split", sp, devs));
 
-        // the amplifier: every block's definition, then the amplifier around them
-        string rfPins = s.Splitter is null ? string.Join(" ", tag.Select(t => "RF" + t.ToUpperInvariant())) : "RF";
-        string pins = rfPins + " OUT VDD " + string.Join(" ", tag.Select(t => "VG" + t.ToUpperInvariant()));
+        // the amplifier: every block's definition, then the amplifier around them. With a splitter the gates' side is its
+        // own cell ({nm}_core, one RF pin per device), so the map bench can drive the gates from two sources (DOH-12c)
+        string core = s.Splitter is null ? nm : $"{nm}_core";
+        string vgPins = string.Join(" ", tag.Select(t => "VG" + t.ToUpperInvariant()));
         var amp = new StringBuilder();
         foreach (var c in cells) amp.Append(c.Cnl);
-        amp.AppendLine($"define {nm} ({pins})");
+        amp.AppendLine($"define {core} ({string.Join(" ", tag.Select(t => "RF" + t.ToUpperInvariant()))} OUT VDD {vgPins})");
         amp.AppendLine("  parameters F=" + N(p.Centre));
         for (int k = 0; k < n; k++)
         {
             string t = tag[k], T = t.ToUpperInvariant();
-            amp.AppendLine($"  {nm}_in_{t}:XI{T} {(s.Splitter is null ? "RF" + T : "sp" + t)} a{t}");
+            amp.AppendLine($"  {nm}_in_{t}:XI{T} RF{T} a{t}");
             amp.AppendLine($"  {nm}_bias:XB{T} a{t} g{t} VG{T}");
             // a WSProbe at every die (§9.1), die side first: the stability benches read them, and they carry no voltage
             for (int j = 1; j <= Dies(s, k); j++)
@@ -126,12 +134,20 @@ public static class Placement
             amp.AppendLine($"  {nm}_out_{t}:XO{T} d{t} node");
         }
         amp.AppendLine($"  {nm}_comb:XC node OUT");
-        if (s.Splitter is not null) amp.AppendLine($"  {nm}_split:XS RF sp{tag[0]} sp{tag[1]}");
-        amp.AppendLine($"end {nm}");
+        amp.AppendLine($"end {core}");
+        if (s.Splitter is not null)
+        {
+            cells.Add(new PlacedCell(core, "amplifier", amp.ToString(), new Dictionary<string, string>()));
+            amp.AppendLine($"define {nm} (RF OUT VDD {vgPins})");
+            amp.AppendLine("  parameters F=" + N(p.Centre));
+            amp.AppendLine($"  {nm}_split:XS RF sp{tag[0]} sp{tag[1]}");
+            amp.AppendLine($"  {core}:XA {string.Join(" ", tag.Select(t => "sp" + t))} OUT VDD {vgPins} F=F");
+            amp.AppendLine($"end {nm}");
+        }
         cells.Add(new PlacedCell(nm, "amplifier", amp.ToString(), new Dictionary<string, string>()));
 
-        foreach (string kind in new[] { "driveup", "device", "map", "stab", "env" })
-            if (Bench(s, devs, tag, star.Termination, amp.ToString(), kind) is { } bench) cells.Add(bench);
+        foreach (string kind in new[] { "driveup", "device", "map", "stab", "env", "opt" })
+            if (Bench(s, devs, tag, star.Termination, amp.ToString(), kind, cells) is { } bench) cells.Add(bench);
         return cells;
     }
 
@@ -209,6 +225,37 @@ public static class Placement
         return End(new StringBuilder(text), name, "block", v);
     }
 
+    /// <summary>A network value the Optimizer may move: an inductance, capacitance, line impedance or length; not the
+    /// device's Cds, a reference frequency, a loss resistance or the DC block.</summary>
+    private static bool Tunable(string key) => key.Length > 0 && "LCZE".Contains(key[0]) && key != "Cds" && key != "Cout" && key != "Cblk";
+
+    /// <summary>The map bench's axes (§8.1), outermost first: the peaking phase offset (°), the split (the peaking EMF over
+    /// the design's), the peaking gate bias offset (V); then the drive. The design's point is the middle of each.</summary>
+    public static readonly double[] MapPhases = [-20, -10, 0, 10, 20], MapSplits = [0.8, 1.0, 1.2], MapBiases = [-0.4, -0.2, 0, 0.2, 0.4];
+
+    /// <summary>The output path of device <paramref name="k"/> after its device side (D to N): what follows the packaged
+    /// product's drain pin. A path with no device side is written whole.</summary>
+    internal static PlacedCell LinesBlock(PlaceSpec s, int k, string name)
+    {
+        var p = s.Problem;
+        var star = (StarNetwork)p.Network;
+        var path = star.Paths[k];
+        IReadOnlyList<Element> rest = path.Count > 0 && path[0].Kind == ElementKind.Custom ? [.. path.Skip(1)] : path;
+        var v = new Dictionary<string, string>();
+        var b = new StringBuilder();
+        Chain(b, rest, "D", "N", p.Centre, v, "");
+        if (b.Length == 0) b.AppendLine("  R:RTHRU D N R=1e-6");
+        return End(Prefix(Block(name, "D N", v), b), name, "block", v);
+    }
+
+    /// <summary>The drive-up bench around another amplifier cell with the same pins (the packaged amplifier).</summary>
+    internal static PlacedCell DriveUpAround(PlaceSpec s, string ampName, string ampText, string benchName)
+    {
+        var p = s.Problem;
+        var devs = p.Devices.Cast<Level1Device>().ToArray();
+        return Bench(s, devs, ["main", "peak"], ((StarNetwork)p.Network).Termination, ampText, "driveup", [], ampName, benchName)!;
+    }
+
     internal static int Dies(PlaceSpec s, int k) => k < s.Dies.Count && s.Dies[k] > 0 ? s.Dies[k] : 1;
 
     /// <summary>The benches of §9.1, each a cell around the amplifier with the design's supplies and termination:
@@ -216,19 +263,24 @@ public static class Placement
     /// voltage and current through its WSProbe and the load at the current generator), <c>map</c> (HB at the centre over
     /// drive, the peaking gate bias and, with two drives, the peaking phase), <c>stab</c> (S-parameters, K and μ; the amplifier
     /// holds a WSProbe at every die; no NDF: a level-1 die's generator cannot be passivated through the hierarchy) and <c>env</c> (envelope with a modulated source; through the splitter only).</summary>
-    private static PlacedCell? Bench(PlaceSpec s, Level1Device[] devs, string[] tag, Termination term, string amp, string kind)
+    private static PlacedCell? Bench(PlaceSpec s, Level1Device[] devs, string[] tag, Termination term, string amp, string kind,
+        IReadOnlyList<PlacedCell> blocks, string? ampName = null, string? benchName = null)
     {
         var p = s.Problem;
-        string nm = s.Name, bn = $"{nm}_{kind}";
+        string nm = s.Name, bn = benchName ?? $"{nm}_{kind}";
         if (kind == "env" && s.Splitter is null) return null;
+        // the map drives the gates from two sources even with a splitter: split and phase are its axes (§8.1), and the
+        // splitter is then designed to give the best of them
+        var sp = kind is "map" or "opt" ? null : s.Splitter;
+        string target = ampName ?? (s.Splitter is not null && sp is null ? $"{nm}_core" : nm);
         var v = new Dictionary<string, string> { ["RFfreq"] = N(p.Centre), ["vn"] = N(s.Drives[^1]), ["Vdd"] = N(devs[0].Vdd), ["f0"] = N(p.Centre) };
         for (int k = 0; k < devs.Length; k++) v[$"Vg_{tag[k]}"] = N(devs[k].GateBias);
-        if (s.Splitter is null) { v["split"] = "1"; v["dph"] = "0"; }
+        if (sp is null) { v["split"] = "1"; v["dph"] = "0"; }
         var b = new StringBuilder();
-        b.AppendLine($"; {bn}: {kind switch { "driveup" => "drive-up over the band", "device" => "the devices' load lines", "map" => "bias and phase map", "stab" => "small-signal stability", _ => "modulated" }}, written by the Doherty Designer");
+        b.AppendLine($"; {bn}: {kind switch { "driveup" => "drive-up over the band", "device" => "the devices' load lines", "map" => "bias, split and phase map", "opt" => "optimizer setup", "stab" => "small-signal stability", _ => "modulated" }}, written by the Doherty Designer");
         b.Append(amp);
         double pin = 0;
-        if (s.Splitter is { } split0)
+        if (sp is { } split0)
         {
             var m = devs[0].Input;
             pin = (1 + split0.PowerRatio) * m.Emf * m.Emf / (8 * m.SourceR);
@@ -236,7 +288,7 @@ public static class Placement
         }
         foreach (var (k, val) in v) b.AppendLine($"{k}={val}");
         var inst = new List<string>();
-        if (s.Splitter is { } split)
+        if (sp is { } split)
         {
             // one source at the splitter's impedance, its available power what gives the main its design EMF (the
             // peaking device's follows from the split): Pin = (1 + k²)·E²/(8·Rs), V = √(8·Z0·Pin)
@@ -256,7 +308,7 @@ public static class Placement
             var law = p.Drives[k];
             string t = tag[k], T = t.ToUpperInvariant();
             b.AppendLine($"Vdc:VG{T} vg{t} 0 Vdc=Vg_{t}");
-            if (s.Splitter is not null) continue;
+            if (sp is not null) continue;
             if (d.Input.Feed is not null) throw new ArgumentException("A splitter's feed is placed as the splitter: give Place the splitter's design and the two-drive problem.");
             inst.Add("rf" + t);
             if (kind == "stab")
@@ -273,7 +325,7 @@ public static class Placement
         }
         b.AppendLine("Vdc:VD sup 0 Vdc=Vdd");
         b.AppendLine("IProbe:IDD sup vdd");
-        b.AppendLine($"{nm}:X1 {string.Join(" ", inst)} out vdd {string.Join(" ", tag.Select(t => "vg" + t))} F=RFfreq");
+        b.AppendLine($"{target}:X1 {string.Join(" ", inst)} out vdd {string.Join(" ", tag.Select(t => "vg" + t))} F=RFfreq");
         b.AppendLine("IProbe:IOUT out o2");
         string rl = kind == "stab" ? $"Port:P2 o2 {(term.X == 0 ? "0" : "o3")} Num=2 Z={N(term.R)} Ohm" : $"R:RL o2 {(term.X == 0 ? "0" : "o3")} R={N(term.R)}";
         b.AppendLine(rl);
@@ -299,12 +351,43 @@ public static class Placement
                 b.AppendLine("measure Pdc_W = ENV1.P(\"IDD\", 0)");
                 b.AppendLine("measure Eff = Pout_W/Pdc_W");
                 return new PlacedCell(bn, "bench", b.ToString(), v);
+            case "opt":
+                {
+                    // §9.1's order: bias, split and phase first (opt=1), the networks offered to the Optimizer (tune=1),
+                    // goals at the band's edges and centre from the scoreboard; full drive and the back-off drive only
+                    var ev = Evaluator.Solve(p, [p.Centre], Evaluator.Linspace(0.02, 1, 50));
+                    double backW = p.SpecifiedPeak / TwoWay.Lambda(p.OboDb), xbo = 1;
+                    for (int xi = 1; xi < ev.Nx; xi++)
+                        if (ev.Pout[xi] >= backW) { double w = (backW - ev.Pout[xi - 1]) / (ev.Pout[xi] - ev.Pout[xi - 1]); xbo = ev.Drives[xi - 1] + w * (ev.Drives[xi] - ev.Drives[xi - 1]); break; }
+                    xbo = Math.Round(Math.Clamp(xbo, 0.05, 0.95), 3);
+                    var goals = s.Goals ?? new OptimizeGoals(p.SpecifiedPeak, Math.Floor(100 * ev.EfficiencyAtPower(0, backW).Efficiency) / 100);
+                    b.AppendLine(hb);
+                    b.AppendLine($"analysis SWD type=parametric_sweep Var=vn Start={N(xbo)} Stop=1 Step={N(1 - xbo)} Inner=HB1");
+                    double f0 = fs[0], f1 = fs[^1];
+                    b.AppendLine($"analysis SWF type=parametric_sweep Var=RFfreq Start={N(f0)} Stop={N(f1)} Step={N(f1 > f0 ? (f1 - f0) / 2 : 1)} Inner=SWD");
+                    b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
+                    b.AppendLine("measure Pdc_W = Vdd*real(HB1.I(\"IDD\",0))");
+                    b.AppendLine("measure Eff = Pout_W/Pdc_W");
+                    double vgp = devs[^1].GateBias;
+                    b.AppendLine($"tune Vg_{tag[^1]} min={N(vgp - 0.5)} max={N(vgp + 0.5)} tune=1 opt=1");
+                    b.AppendLine("tune split min=0.7 max=1.4 tune=1 opt=1");
+                    b.AppendLine("tune dph min=-30 max=30 tune=1 opt=1");
+                    foreach (var c in blocks.Where(c => c.Name.StartsWith($"{nm}_out_", StringComparison.Ordinal) || c.Name == $"{nm}_comb"))
+                        foreach (var (key, val) in c.Values)
+                            if (double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out double x) && x > 0 && Tunable(key))
+                                b.AppendLine($"tune {c.Name}:{key} min={N(0.7 * x)} max={N(1.3 * x)} tune=1");
+                    b.AppendLine($"goal Peak = Pout_W analysis=SWF over=vn lo=1 hi=1 ge {N(Math.Round(goals.PeakW, 1))}");
+                    b.AppendLine($"goal EffBackoff = Eff analysis=SWF over=vn lo={N(xbo)} hi={N(xbo)} ge {N(goals.Efficiency)}");
+                    b.AppendLine("optimize algorithm=pattern maxevals=60 seed=1");
+                    return new PlacedCell(bn, "bench", b.ToString(), v);
+                }
             case "map":
                 b.AppendLine(hb);
                 b.AppendLine(drive);
                 double vg = devs[^1].GateBias;
                 b.AppendLine($"analysis SWB type=parametric_sweep Var=Vg_{tag[^1]} Start={N(vg - 0.4)} Stop={N(vg + 0.4)} Step=0.2 Inner=SWD");
-                if (s.Splitter is null) b.AppendLine("analysis SWP type=parametric_sweep Var=dph Start=-20 Stop=20 Step=10 Inner=SWB");
+                b.AppendLine($"analysis SWS type=parametric_sweep Var=split Start={N(MapSplits[0])} Stop={N(MapSplits[^1])} Step={N(MapSplits[1] - MapSplits[0])} Inner=SWB");
+                b.AppendLine($"analysis SWP type=parametric_sweep Var=dph Start={N(MapPhases[0])} Stop={N(MapPhases[^1])} Step={N(MapPhases[1] - MapPhases[0])} Inner=SWS");
                 break;
             default:
                 b.AppendLine(hb);
@@ -315,6 +398,9 @@ public static class Placement
         b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
         b.AppendLine("measure Pdc_W = Vdd*real(HB1.I(\"IDD\",0))");
         b.AppendLine("measure Eff = Pout_W/Pdc_W");
+        // the output's phasor, for AM-AM and AM-PM read as the evaluator reads them (D-1)
+        b.AppendLine("measure Vo_re = real(HB1.V(\"out\",1))");
+        b.AppendLine("measure Vo_im = imag(HB1.V(\"out\",1))");
         if (kind == "device")
             for (int k = 0; k < devs.Length; k++)
             {

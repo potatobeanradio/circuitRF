@@ -1597,6 +1597,16 @@ part, the wire arrays, and from them, by circuitRF's own Update Layout from Sche
 wires in the package and the 3D view; it passes `check` and `lvs` with no hand edits. The tool's 5 Circuit step runs any bench
 from a button, with progress and Stop.
 
+**Built (DOH-12c).** The evaluator now takes the gates' loading of the splitter: the source the gates see is a matrix (the
+splitter's outputs, their match and the isolation between them), so each gate's drive follows the other gate's reflection.
+Through the splitter HB then gives the evaluator's answer to 0.30 % in power and 0.21 points at every point of the band map
+**[HB]** (without the loading, 18.5 % at 2170 MHz), and Place keeps the splitter. Run draws HB over the evaluator on the same
+grid: the drive-up over the band, and the bias, split and phase map (phase ±20°, split 0.8 to 1.2, peaking bias ±0.4 V, over
+drive, two sources at the gates) as average efficiency, AM-AM and AM-PM. Place also writes an optimizer bench: bias, split
+and phase to optimize, the output network's values offered for the second stage, goals from the scoreboard. The packaged
+product is wired into an amplifier of its own with a drive-up bench; its input match is still the bare gate's, so that
+bench is not yet a result.
+
 Goals, tunable values and their ranges are already written into the benches, so circuitRF's Tuning, Optimizer, Sensitivity
 and Yield panels work at once. The tool reads the results back, shows them on its own plots over the theory, and fills the
 scoreboard and ledger.

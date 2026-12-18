@@ -128,8 +128,9 @@ public static class Splitter
 
     /// <summary>The problem driven through the splitter: each device's EMF follows its output's transfer relative to the
     /// centre, and the peaking lag at the centre is the splitter's (a constant: the frequency dependence is in the feed).
-    /// <paramref name="extraLagDeg"/> is added to every frequency's lag (zero normally; the two-drive benchmark uses it).</summary>
-    public static DohertyProblem Apply(DohertyProblem p, SplitterDesign d, int peaking = 1)
+    /// With <paramref name="loaded"/> the gates' reflections load the splitter (its outputs' match and isolation), as they do
+    /// in the circuit; without it each gate sees a matched source, the splitter's transfer alone.</summary>
+    public static DohertyProblem Apply(DohertyProblem p, SplitterDesign d, int peaking = 1, bool loaded = true)
     {
         var (m0, p0) = Transfer(d, d.Centre);
         var devs = p.Devices.ToArray();
@@ -147,7 +148,19 @@ public static class Splitter
             devs[k] = dv with { Input = dv.Input with { Feed = Feed } };
         }
         drives[peaking] = drives[peaking] with { PhaseDeg = Lag(d, d.Centre), PhaseScales = false, PhaseSlopeDeg = 0 };
-        return p with { Devices = devs, Drives = drives };
+        if (!loaded || devs.Length != 2) return p with { Devices = devs, Drives = drives };
+        // the gates load it (DOH-12c): the outputs' reflection and the isolation between them, each port through its ideal
+        // transformer to the gate's source resistance (power waves, so S carries over unchanged)
+        int main = 1 - peaking;
+        Complex[,] Reflection(double f)
+        {
+            var s = S(d, f);
+            var r = new Complex[2, 2];
+            r[main, main] = s[1, 1]; r[main, peaking] = s[1, 2];
+            r[peaking, main] = s[2, 1]; r[peaking, peaking] = s[2, 2];
+            return r;
+        }
+        return p with { Devices = devs, Drives = drives, SourceReflection = Reflection };
     }
 
     /// <summary>The waves reaching the two devices when their inputs reflect <paramref name="gMain"/> and

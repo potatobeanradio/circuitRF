@@ -410,6 +410,8 @@
             { "title": "Input Γ", "view": "inSmith", "kind": "smith" },
             { "title": "Gate bias", "view": "inBias", "kind": "plot" },
             { "title": "Trade-offs", "view": "trade", "kind": "plot" },
+            { "title": "HB drive-up", "view": "hbDrive", "kind": "plot" },
+            { "title": "HB map", "view": "hbMap", "kind": "plot" },
             { "title": "Explain", "view": "explain", "kind": "table" }
           ]},
           { "row": [ { "param": "drive" }, { "param": "f" } ] }

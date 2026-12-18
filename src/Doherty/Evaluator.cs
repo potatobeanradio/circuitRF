@@ -16,6 +16,10 @@ public sealed record DohertyProblem
     public required double SpecifiedPeak { get; init; }
     /// <summary>The output back-off the design targets, dB.</summary>
     public double OboDb { get; init; } = 8;
+    /// <summary>The drive's source as the gates see it, at frequency f: its reflection matrix at the devices' source planes,
+    /// each port referred to its device's <see cref="InputPath.SourceR"/>, coupling included (a splitter's outputs, §8.1).
+    /// The gates' reflections then load it and move both drives. Null is each device driven by its own matched source.</summary>
+    public Func<double, Complex[,]>? SourceReflection { get; init; }
 }
 
 /// <summary>Settings of one solve.</summary>
@@ -196,6 +200,18 @@ public sealed class Grid
     }
 
     public int Index(int fi, int xi) => fi * Nx + xi;
+
+    /// <summary>A circuit's own answers (HB of the placed design) as a grid, so they are read by exactly the rules the
+    /// evaluator's are — efficiency at a power, average efficiency, AM-AM and AM-PM — and the two can be laid over each
+    /// other (D-1). Arrays are frequency-major; what the circuit does not report stays zero.</summary>
+    public static Grid FromRuns(DohertyProblem problem, double[] frequencies, double[] drives, double[] pout, double[] pdc, Complex[] loadVoltage)
+    {
+        var g = new Grid(problem, frequencies, drives);
+        int np = frequencies.Length * drives.Length;
+        if (pout.Length != np || pdc.Length != np || loadVoltage.Length != np) throw new ArgumentException("One value per frequency and drive.");
+        Array.Copy(pout, g.Pout, np); Array.Copy(pdc, g.Pdc, np); Array.Copy(loadVoltage, g.LoadVoltage, np);
+        return g;
+    }
 
     public double Efficiency(int fi, int xi) { int i = Index(fi, xi); return Pdc[i] > 0 ? Pout[i] / Pdc[i] : 0; }
 

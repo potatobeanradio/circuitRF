@@ -223,10 +223,55 @@ public static class PackagedPlacement
             ["place"] = new JsonArray([.. place.Select(x => (JsonNode)x)]), ["wiresIn"] = "PKG1", ["view3d"] = true,
         };
         cells.Add(new PlacedCell(prod, "product", cnl.ToString(), new Dictionary<string, string>()) { Derive = derive.ToJsonString() });
+        cells.AddRange(Wired(ps, prod, cnl.ToString(), pins));
         return cells;
 
         static int Order(string pin) => pin.StartsWith("IN") ? 0 : pin.StartsWith("OUT") ? 1 : 2;
         static JsonArray Pt(double x, double y, double z) => new(Nm(x), Nm(y), Nm(z));
+    }
+
+    /// <summary>The packaged product inside the amplifier (DOH-12c): each input block and bias block to the product's gate
+    /// pin, the rest of each output path (its lines) from the product's drain pin to the combiner, the drain supply through a
+    /// choke onto the video lead (onto the drain pin when the path has none), and the drive-up bench around it. The
+    /// unpackaged amplifier stays as it is beside it.</summary>
+    private static IEnumerable<PlacedCell> Wired(PlaceSpec ps, string prod, string prodCnl, List<string> pins)
+    {
+        string nm = ps.Name, amp = nm + "_pkgamp";
+        var lines = new[] { Placement.LinesBlock(ps, 0, $"{nm}_lines_main"), Placement.LinesBlock(ps, 1, $"{nm}_lines_peak") };
+        foreach (var l in lines) yield return l;
+        var blocks = Placement.Cells(ps with { Goals = null }).Where(c => c.Role == "block" && !c.Name.StartsWith($"{nm}_dev_", StringComparison.Ordinal)
+            && !c.Name.StartsWith($"{nm}_out_", StringComparison.Ordinal)).ToList();
+        var b = new StringBuilder();
+        foreach (var c in blocks) b.Append(c.Cnl);
+        foreach (var l in lines) b.Append(l.Cnl);
+        b.Append(prodCnl);
+        string[] tag = ["main", "peak"];
+        bool split = ps.Splitter is not null;
+        b.AppendLine($"define {amp} ({(split ? "RF" : "RFMAIN RFPEAK")} OUT VDD VGMAIN VGPEAK)");
+        b.AppendLine("  parameters F=" + N(ps.Problem.Centre));
+        var nets = new List<string>();
+        foreach (string pin in pins)
+        {
+            string t = pin.EndsWith("_M", StringComparison.Ordinal) ? "main" : "peak";
+            nets.Add(pin.StartsWith("IN", StringComparison.Ordinal) ? "g" + t : pin.StartsWith("OUT", StringComparison.Ordinal) ? "d" + t : "v" + t);
+        }
+        for (int k = 0; k < 2; k++)
+        {
+            string t = tag[k], T = t.ToUpperInvariant();
+            b.AppendLine($"  {nm}_in_{t}:XI{T} {(split ? "sp" + t : "RF" + T)} a{t}");
+            b.AppendLine($"  {nm}_bias:XB{T} a{t} g{t} VG{T}");
+            // the drain supply, not on the product's board: a choke onto the video lead, or onto the drain pin
+            string feed = nets.Contains("v" + t) ? "v" + t : "d" + t;
+            b.AppendLine($"  L:LCH{T} VDD c{t} L=1e-5");
+            b.AppendLine($"  R:RCH{T} c{t} {feed} R=1e-3");
+            b.AppendLine($"  {nm}_lines_{t}:XL{T} d{t} node");
+        }
+        b.AppendLine($"  {prod}:XP {string.Join(" ", nets)}");
+        b.AppendLine($"  {nm}_comb:XC node OUT");
+        if (split) b.AppendLine($"  {nm}_split:XS RF spmain sppeak");
+        b.AppendLine($"end {amp}");
+        yield return new PlacedCell(amp, "amplifier", b.ToString(), new Dictionary<string, string>());
+        yield return Placement.DriveUpAround(ps, amp, b.ToString(), $"{nm}_pkg_driveup");
     }
 
     private static (int Count, double Diameter) Wire(PackagedSpec s, string array) =>

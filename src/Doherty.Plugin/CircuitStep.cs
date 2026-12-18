@@ -22,6 +22,8 @@ internal static class CircuitStep
             Name = Name(inp), Problem = problem, Output = p4.Design, Dies = [inp.MainDies, inp.PeakDies],
             Frequencies = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 5), Drives = Evaluator.Linspace(0.1, 1, 10),
             Splitter = q.Split?.Design,
+            // the scoreboard's two goals: peak power within its tolerance, efficiency at the back-off above the floor
+            Goals = new OptimizeGoals(inp.PeakPower * Math.Pow(10, -inp.TolDb / 10), inp.Floor / 100),
         };
     }
 
@@ -54,7 +56,7 @@ internal static class CircuitStep
                     Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
                 });
                 cells = [.. cells, .. pkgCells];
-                notes.Add(Designer.Msg("info", $"Packaged as {pkgCells[^1].Name} in {plan.Frame.Type}: GaAs die technology, 44 mil board lines, wires {F(1e3 * 0.3e-3, "0.#")} mm over the higher foot (assumed)."));
+                notes.Add(Designer.Msg("info", $"Packaged as {pkgCells.First(c => c.Role == "product").Name}, wired in {pkgCells.First(c => c.Role == "amplifier").Name}, in {plan.Frame.Type}: GaAs die technology, 44 mil board lines, wires {F(1e3 * 0.3e-3, "0.#")} mm over the higher foot; input match to the bare gate (assumed)."));
             }
         }
         catch (ArgumentException e)
@@ -190,7 +192,7 @@ internal static class CircuitStep
 
     private static readonly Dictionary<string, (string Kind, string? Analysis)> Benches = new()
     {
-        ["Drive-up"] = ("driveup", "SWF"), ["Device check"] = ("device", "SWF"), ["Map"] = ("map", null),
+        ["Drive-up"] = ("driveup", "SWF"), ["Device check"] = ("device", "SWF"), ["Map"] = ("map", "SWP"),
         ["Stability"] = ("stab", null), ["Modulated"] = ("env", null),
     };
 
@@ -202,8 +204,10 @@ internal static class CircuitStep
         if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Run works inside circuitRF.")); return null; }
         var (kind, analysis) = Benches.GetValueOrDefault(inp.Bench, ("driveup", "SWF"));
         IReadOnlyList<PlacedCell> cells;
-        try { cells = Placement.Cells(Spec(inp, p4, q)); }
+        var spec = Spec(inp, p4, q);
+        try { cells = Placement.Cells(spec); }
         catch (ArgumentException e) { messages.Add(Designer.Msg("warning", e.Message)); return null; }
+        JsonObject? extra = null;
         if (cells.FirstOrDefault(c => c.Name == $"{Name(inp)}_{kind}") is not { } bench)
         {
             messages.Add(Designer.Msg("warning", kind == "env" ? "Modulated needs the splitter: Design input first." : $"No {inp.Bench} bench."));
@@ -236,13 +240,12 @@ internal static class CircuitStep
             var (pw, shape) = npy.Reals("Pout_W");
             var (eff, _) = npy.Reals("Eff");
             int inner = shape.Length > 0 ? shape[^1] : 1, outer = Math.Max(1, pw.Length / Math.Max(1, inner));
-            bool two = q.Split is null;
             head = kind switch
             {
                 "env" => ["", "Pout W", "η %"],
                 "device" => ["GHz", "Main R Ω", "Main X Ω", "Peak R Ω", "Peak X Ω"],
-                "map" => [two ? "Δφ °, ΔVg V" : "ΔVg V", "Peak W", "η peak %", "η back-off %"],
-                _ => ["GHz", "Peak W", "η peak %", "η back-off %"],
+                "map" => ["HB / ev: split, Δφ °", "best ΔVg V", "avg η %", "AM-AM dB", "AM-PM °"],
+                _ => ["HB / ev: GHz", "Peak W", "η peak %", "η back-off %", "worst ΔP %"],
             };
             if (kind == "env") rows.Add(new JsonArray("Average", F(pw[0], "0.#"), F(100 * eff[0], "0.#")));
             else if (kind == "device")
@@ -253,26 +256,184 @@ internal static class CircuitStep
                 for (int r = 0; r < outer; r++)
                     rows.Add(new JsonArray([F(fs[r] / 1e9, "0.###"), .. gen.Select(g => (JsonNode)F(g[r * inner + inner - 1], "0.0"))]));
             }
-            else
-            {
-                var fs = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 5);
-                double lambda = TwoWay.Lambda(inp.OboDb);
-                for (int r = 0; r < outer; r++)
-                {
-                    var P = pw.Skip(r * inner).Take(inner).ToArray();
-                    var E = eff.Skip(r * inner).Take(inner).ToArray();
-                    int top = Array.IndexOf(P, P.Max());
-                    double want = P[top] / lambda;
-                    int bo = Enumerable.Range(0, inner).MinBy(i => Math.Abs(P[i] - want));
-                    string map = (two ? $"{F(-20 + 10 * (r / 5), "0")}, " : "") + F(-0.4 + 0.2 * (r % 5), "0.0");
-                    rows.Add(new JsonArray(kind == "map" ? map : F((outer == fs.Length ? fs[r] : p4.Design.Centre) / 1e9, "0.###"),
-                        F(P[top], "0"), F(100 * E[top], "0.#"), F(100 * E[bo], "0.#")));
-                }
-            }
+            else if (kind == "map") extra = Map(inp, spec, npy, rows);
+            else extra = DriveUp(inp, spec, q, npy, rows);
         }
         messages.Add(Designer.Msg("info", $"{inp.Bench} run by circuitRF ({bench.Name})."));
         head[0] = head[0].Length == 0 ? inp.Bench : $"{inp.Bench}, {head[0]}";
-        return new JsonObject { ["run12"] = new JsonObject { ["head"] = new JsonArray([.. head.Select(h => (JsonNode)h)]), ["rows"] = rows } };
+        var run = new JsonObject { ["head"] = new JsonArray([.. head.Select(h => (JsonNode)h)]), ["rows"] = rows };
+        if (extra is not null) run[kind] = extra;
+        // the other bench's curves stay until that bench runs again
+        if (state?["run12"] is JsonObject last)
+            foreach (string other in new[] { "driveup", "map" })
+                if (other != kind && last[other] is { } keep) run[other] = keep.DeepClone();
+        return new JsonObject { ["run12"] = run };
+    }
+
+    private static string Pair(double hb, double ev, string fmt) => $"{F(hb, fmt)} / {F(ev, fmt)}";
+
+    /// <summary>The problem the evaluator solves for the placed design: through the splitter (its loading included) when
+    /// one is placed.</summary>
+    private static DohertyProblem Solved(PlaceSpec spec) => spec.Splitter is { } sd ? Splitter.Apply(spec.Problem, sd) : spec.Problem;
+
+    /// <summary>Drive-up (R-doh12-4): HB over the band and drive read as a grid, beside the evaluator's answer for the same
+    /// design on the same grid (D-1); each cell of the table is "HB / evaluator".</summary>
+    private static JsonObject DriveUp(Inputs inp, PlaceSpec spec, Phase4In q, Npy npy, JsonArray rows)
+    {
+        var p = Solved(spec);
+        double[] fs = [.. spec.Frequencies], xs = [.. spec.Drives];
+        var hb = Grid.FromRuns(p, fs, xs, npy.Reals("Pout_W").Values, npy.Reals("Pdc_W").Values, Phasors(npy));
+        var ev = Evaluator.Solve(p, fs, xs);
+        double back = p.SpecifiedPeak / TwoWay.Lambda(inp.OboDb);
+        for (int fi = 0; fi < fs.Length; fi++)
+        {
+            double worst = 0;
+            for (int xi = 0; xi < xs.Length; xi++)
+                worst = Math.Max(worst, Math.Abs(hb.Pout[hb.Index(fi, xi)] / ev.Pout[ev.Index(fi, xi)] - 1));
+            int top = xs.Length - 1;
+            rows.Add(new JsonArray(F(fs[fi] / 1e9, "0.###"), Pair(hb.Pout[hb.Index(fi, top)], ev.Pout[ev.Index(fi, top)], "0"),
+                Pair(100 * hb.Efficiency(fi, top), 100 * ev.Efficiency(fi, top), "0.0"),
+                Pair(100 * hb.EfficiencyAtPower(fi, back).Efficiency, 100 * ev.EfficiencyAtPower(fi, back).Efficiency, "0.0"), F(100 * worst, "0.00")));
+        }
+        return new JsonObject
+        {
+            ["f"] = Arr(fs), ["x"] = Arr(xs), ["hbP"] = Arr(hb.Pout), ["hbE"] = Arr([.. hb.Pout.Select((v, i) => hb.Pdc[i] > 0 ? v / hb.Pdc[i] : 0)]),
+            ["evP"] = Arr(ev.Pout), ["evE"] = Arr([.. ev.Pout.Select((v, i) => ev.Pdc[i] > 0 ? v / ev.Pdc[i] : 0)]),
+        };
+    }
+
+    /// <summary>The bias, split and phase map of §8.1 (R-doh12-4): HB at the centre over the peaking phase offset, split,
+    /// gate bias and drive, two sources at the gates; at each point the average efficiency for the signal, AM-AM and AM-PM,
+    /// HB beside the evaluator's answer for the same changes. The design's point is the first row.</summary>
+    private static JsonObject Map(Inputs inp, PlaceSpec spec, Npy npy, JsonArray rows)
+    {
+        var p = spec.Problem;
+        double[] xs = [.. spec.Drives], fc = [p.Centre];
+        var (pw, _) = npy.Reals("Pout_W");
+        var (pd, _) = npy.Reals("Pdc_W");
+        var vo = Phasors(npy);
+        double[] ph = Placement.MapPhases, sp = Placement.MapSplits, vb = Placement.MapBiases;
+        int nx = xs.Length, nPts = ph.Length * sp.Length * vb.Length;
+        double avgPower = p.SpecifiedPeak / TwoWay.Lambda(inp.Distribution.PaprDb);
+        var hbAvg = new double[nPts]; var evAvg = new double[nPts];
+        var am = new (double Hb, double Ev)[nPts]; var pm = new (double Hb, double Ev)[nPts];
+        for (int m = 0; m < nPts && (m + 1) * nx <= pw.Length; m++)
+        {
+            int a = m / (sp.Length * vb.Length), b = m / vb.Length % sp.Length, c = m % vb.Length;
+            var pm_ = Point(p, ph[a], sp[b], vb[c]);
+            var hb = Grid.FromRuns(pm_, fc, xs, pw[(m * nx)..((m + 1) * nx)], pd[(m * nx)..((m + 1) * nx)], vo[(m * nx)..((m + 1) * nx)]);
+            var ev = Evaluator.Solve(pm_, fc, xs);
+            hbAvg[m] = 100 * hb.AverageEfficiency(0, avgPower, inp.Distribution).Efficiency;
+            evAvg[m] = 100 * ev.AverageEfficiency(0, avgPower, inp.Distribution).Efficiency;
+            var (h1, h2) = InputDesign.Spread(hb, 0);
+            var (e1, e2) = InputDesign.Spread(ev, 0);
+            am[m] = (h1, e1); pm[m] = (h2, e2);
+        }
+        int Idx(int a, int b, int c) => (a * sp.Length + b) * vb.Length + c;
+        void Row(string label, int i, string bias) => rows.Add(new JsonArray(label, bias, Pair(hbAvg[i], evAvg[i], "0.0"),
+            Pair(am[i].Hb, am[i].Ev, "0.00"), Pair(pm[i].Hb, pm[i].Ev, "0.0")));
+        int design = Idx(ph.Length / 2, sp.Length / 2, vb.Length / 2);
+        Row("design", design, "0");
+        for (int b = 0; b < sp.Length; b++)
+            for (int a = 0; a < ph.Length; a++)
+            {
+                int best = Enumerable.Range(0, vb.Length).MaxBy(c => hbAvg[Idx(a, b, c)]);
+                Row($"{F(sp[b], "0.0")}, {F(ph[a], "+0;-0;0")}", Idx(a, b, best), F(vb[best], "+0.0;-0.0;0"));
+            }
+        // the plot: average efficiency against the bias at the design's split, one curve per phase
+        var hbS = new double[ph.Length * vb.Length]; var evS = new double[ph.Length * vb.Length];
+        for (int a = 0; a < ph.Length; a++)
+            for (int c = 0; c < vb.Length; c++) { hbS[a * vb.Length + c] = hbAvg[Idx(a, sp.Length / 2, c)]; evS[a * vb.Length + c] = evAvg[Idx(a, sp.Length / 2, c)]; }
+        return new JsonObject { ["ph"] = Arr(ph), ["vb"] = Arr(vb), ["hb"] = Arr(hbS), ["ev"] = Arr(evS) };
+    }
+
+    /// <summary>One point of the map: the peaking device's EMF times <paramref name="split"/>, its drive lag plus
+    /// <paramref name="dph"/> degrees and its gate bias plus <paramref name="dvg"/> volts — what the bench's split, dph and
+    /// Vg_peak do.</summary>
+    private static DohertyProblem Point(DohertyProblem p, double dph, double split, double dvg)
+    {
+        var devs = p.Devices.ToArray();
+        var drives = p.Drives.ToArray();
+        var d = (Level1Device)devs[1];
+        devs[1] = d with { GateBias = d.GateBias + dvg, Input = d.Input with { Emf = d.Input.Emf * split } };
+        drives[1] = drives[1] with { PhaseDeg = drives[1].PhaseDeg + dph };
+        return p with { Devices = devs, Drives = drives };
+    }
+
+    private static System.Numerics.Complex[] Phasors(Npy npy)
+    {
+        if (!npy.Has("Vo_re")) return new System.Numerics.Complex[npy.Reals("Pout_W").Values.Length];
+        var (re, _) = npy.Reals("Vo_re");
+        var (im, _) = npy.Reals("Vo_im");
+        return [.. re.Select((r, i) => new System.Numerics.Complex(r, im[i]))];
+    }
+
+    private static JsonArray Arr(IEnumerable<double> v) => new([.. v.Select(x => (JsonNode)x)]);
+
+    /// <summary>The run's curves, HB laid over the evaluator (D-1): η against output power at each band-map frequency, and
+    /// average efficiency against the peaking bias at each phase offset (§8.1's map, at the design's split).</summary>
+    public static void Views(JsonNode? state, JsonObject views, List<double> payload)
+    {
+        static double[] D(JsonNode? a) => a is JsonArray arr ? [.. arr.Select(v => (double)v!)] : [];
+        var run = state?["run12"] as JsonObject;
+        if (run?["driveup"] is JsonObject du)
+        {
+            double[] fs = D(du["f"]), xs = D(du["x"]);
+            int nx = xs.Length;
+            var curves = new[] { (D(du["hbP"]), D(du["hbE"])), (D(du["evP"]), D(du["evE"])) };
+            double top = curves.SelectMany(c => c.Item1).DefaultIfEmpty(1).Max(), bottom = curves.SelectMany(c => c.Item1).Where(v => v > 0).DefaultIfEmpty(1).Min();
+            double lo = Math.Floor(10 * Math.Log10(bottom * 1000)), hi = Math.Ceiling(10 * Math.Log10(top * 1000));
+            var pout = Enumerable.Range(0, (int)((hi - lo) / 0.25) + 1).Select(i => lo + 0.25 * i).ToArray();
+            var d = new PlotData(payload).Axis("fhb", "Hz", fs).Axis("phb", "dBm", pout);
+            string[] names = ["EffHB", "EffEv"];
+            for (int c = 0; c < 2; c++)
+            {
+                var (P, E) = curves[c];
+                var cube = new double[fs.Length * pout.Length];
+                for (int fi = 0; fi < fs.Length && (fi + 1) * nx <= P.Length; fi++)
+                {
+                    // along the drive, the output power made monotone (its running maximum), as the evaluator's plots read it
+                    var pw = new List<double>(); var ef = new List<double>();
+                    for (int xi = 0; xi < nx; xi++)
+                    {
+                        double v = P[fi * nx + xi];
+                        if (v <= 0 || (pw.Count > 0 && v <= pw[^1])) continue;
+                        pw.Add(v); ef.Add(E[fi * nx + xi]);
+                    }
+                    for (int j = 0; j < pout.Length; j++)
+                    {
+                        double w = Math.Pow(10, pout[j] / 10) / 1000;
+                        cube[fi * pout.Length + j] = pw.Count > 1 && w >= pw[0] && w <= pw[^1] ? 100 * Lerp(w, pw, ef) : double.NaN;
+                    }
+                }
+                d.Real(names[c], ["fhb", "phb"], cube);
+            }
+            views["hbDrive"] = d.View(new JsonObject
+            {
+                ["title"] = "Drive-up: HB and evaluator", ["x"] = new JsonObject { ["label"] = "Pout (dBm)" },
+                ["y"] = new JsonObject { ["label"] = "η (%)", ["min"] = 0, ["max"] = 90 },
+                ["traces"] = new JsonArray(new JsonObject { ["cube"] = "EffHB", ["label"] = "HB" }, new JsonObject { ["cube"] = "EffEv", ["label"] = "evaluator" }),
+            });
+        }
+        if (run?["map"] is JsonObject mp)
+        {
+            double[] ph = D(mp["ph"]), vb = D(mp["vb"]);
+            var d = new PlotData(payload).Axis("dph", "°", ph).Axis("dvg", "V", vb).Real("AvgHB", ["dph", "dvg"], D(mp["hb"])).Real("AvgEv", ["dph", "dvg"], D(mp["ev"]));
+            views["hbMap"] = d.View(new JsonObject
+            {
+                ["title"] = "Map at the design's split: one curve per Δφ", ["x"] = new JsonObject { ["label"] = "Peaking ΔVg (V)" },
+                ["y"] = new JsonObject { ["label"] = "Average η (%)" },
+                ["traces"] = new JsonArray(new JsonObject { ["cube"] = "AvgHB", ["label"] = "HB" }, new JsonObject { ["cube"] = "AvgEv", ["label"] = "evaluator" }),
+            });
+        }
+    }
+
+    private static double Lerp(double x, List<double> xs, List<double> ys)
+    {
+        int j = 1;
+        while (j < xs.Count - 1 && xs[j] < x) j++;
+        double t = (x - xs[j - 1]) / (xs[j] - xs[j - 1]);
+        return ys[j - 1] + t * (ys[j] - ys[j - 1]);
     }
 
     public static void Readouts(Inputs inp, Phase4 p4, Phase4In q, JsonNode? state, JsonObject ro, JsonObject steps)

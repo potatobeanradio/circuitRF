@@ -1,6 +1,6 @@
 # DOH-12 — plugin or built-in, then phase 5: the circuit
 
-**Status: Part A done 2026-12-18 (stays a plugin); Part B R1 (unpackaged and packaged, level 1), R2, R3 (platform and the plugin's run buttons, EM from a button not wired) done 2026-12-18 (DOH-12b); R4, R5 not started.** Series overview: `brief-doh-0-overview.md`. Needs DOH-11, and DOH-7's report for the
+**Status: Part A done 2026-12-18 (stays a plugin); Part B R1 (unpackaged and packaged, level 1, the packaged product wired into its own amplifier and bench), R2, R3 (platform and the plugin's run buttons; EM from a button not wired), R4, R5 done 2026-12-18 (DOH-12b, DOH-12c); taking a schematic value into the tool and EM from a button not done.** Series overview: `brief-doh-0-overview.md`. Needs DOH-11, and DOH-7's report for the
 packaged case. §15 question 2 decides which model the examples run.
 
 Read: `docs/design/doherty-designer.md` §9.1 (the hand-off), §11.2, §11.3, §12, D-8; `docs/design/plugins.md` §6.3 (placement), §7 (host
@@ -202,14 +202,81 @@ wires rise 0.3 mm over the higher foot, gate arrays as many wires as the series 
 two to the video lead; the drain supply is not on the product's board; each splitter port reaches its gate through an ideal
 transformer.
 
+## Findings, DOH-12c
+
+**The splitter gap closed: the gates load the splitter, and the evaluator now includes it.** `DohertyProblem.SourceReflection`
+is the drive's source as the gates see it — the reflection matrix at the devices' source planes, each port referred to its
+source resistance, coupling included. `Splitter.Apply` sets it from the splitter's outputs (their match and the isolation
+between them; the ideal transformers carry power waves unchanged), and both solvers take it through one helper
+(`InputSource.At`, `src/Doherty/Level1.cs`): the Thevenin source at the intrinsic gates as a matrix, `T` from each EMF and `Z`
+with each chain and Rin, so each gate's drive depends on the other gate's reflection at every drive and frequency. Without
+a splitter both matrices are diagonal and every earlier number is unchanged (Doherty.Tests 10/10 with the old values).
+`Splitter.Apply(…, loaded: false)` keeps the old matched-port answer.
+
+Gate 1 through the splitter, same design and grid as DOH-12b (B3 + B1, 48 V, 26 + 26 mm, two dies per device, the searched
+input, Wilkinson + line), checked once:
+
+| f | Peak, HB / evaluator | η at 8 dB, HB / evaluator | worst \|ΔP\| | worst \|Δη\| | worst \|ΔP\|, gates' loading left out |
+|---|---|---|---|---|---|
+| 1805 MHz | 696.8 / 694.9 W | 64.48 / 64.49 % | 0.28 % | 0.21 pt | 5.17 % |
+| 1896 MHz | 609.9 / 611.4 W | 66.00 / 66.00 % | 0.30 % | 0.08 pt | 3.66 % |
+| 1988 MHz | 539.4 / 540.0 W | 65.78 / 65.79 % | 0.17 % | 0.06 pt | 0.57 % |
+| 2079 MHz | 577.9 / 578.4 W | 67.84 / 67.86 % | 0.17 % | 0.09 pt | 6.15 % |
+| 2170 MHz | 637.2 / 636.2 W | 46.37 / 46.25 % | 0.16 % | 0.10 pt | 18.52 % |
+
+**Met** (§11.3, ±1 %), the cause proved: the right-hand column is DOH-12b's table reproduced by leaving the loading out. Place
+keeps the splitter as its default when the Input step designed one. The splitter's design itself (the line fit, the split) is
+still made against matched ports; the input search could now include the loading.
+
+**R4, HB maps** (Run, Drive-up or Map; never from an update). Each run reads HB's answer as a `Grid`
+(`Grid.FromRuns`, so efficiency at a power, average efficiency, AM-AM and AM-PM are read by the evaluator's own rules, D-1)
+and solves the evaluator for the same design on the same grid; table cells are "HB / ev", and two plot tabs lay them over
+each other: **HB drive-up** (η against Pout at each band-map frequency) and **HB map** (average η against the peaking bias,
+one curve per phase offset, at the design's split). The map bench now sweeps phase (±20°), **split** (0.8 to 1.2 of the
+peaking EMF) and peaking bias (±0.4 V) over drive, 750 HB points; it always drives the gates from two sources, so with a
+splitter the gates' side is its own cell (`{name}_core`) inside the amplifier. On the phase-4 B3 + B1 design (one die per
+device, through the splitter): drive-up worst ΔP 0.21-0.59 % per frequency in 4.8 s; the map in 23.7 s (168 MB), design
+point avg η 52.0 / 51.9 %, AM-AM 2.72 / 2.70 dB, AM-PM 30.2 / 30.5°, every one of the 75 points within 0.1 point of average
+efficiency and 0.6° of AM-PM.
+
+**R5, optimizer setup.** Place writes `{name}_opt`: two sources at the gates, HB at full drive and at the back-off drive
+(the evaluator's, at the centre) over the band's edges and centre; `tune` lines for the peaking gate bias, split and phase
+(opt=1: §9.1's first stage) and every L, C, line impedance and length of the output blocks and combiner at ±30 % (tune=1,
+offered to the Optimizer for the second stage); goals from the scoreboard — peak power at full drive at least the target
+less its tolerance, drain efficiency at the back-off at least the floor; `optimize algorithm=pattern maxevals=60 seed=1`.
+Checked headless as placed: `check` 0 errors; `circuitrf opt` with maxevals=12: 13 evaluations in 2.7 s, best cost 3.0e-6
+(Peak 501.1 W against 501.2, η 59.7 % against 60 %).
+
+**Packaged product wired in.** `{name}_pkgamp` uses the product: each input and bias block to its gate pin, the rest of each
+output path (`{name}_lines_main/peak`, the lines after the device side) from its drain pin to the combiner, the drain
+supply through a choke onto the video lead (the drain pin when there is none), and the splitter when there is one;
+`{name}_pkg_driveup` is the drive-up bench around it. `check`: product 0 errors (the one "no analysis"), packaged amplifier 0
+errors, its bench 0 errors 0 warnings; `lvs Doherty_pkg --recognize`: 0 errors, the same one warning as DOH-12b. **Its HB
+gives no power** (about 0 W, 29 W of DC at full drive): the gate swing at the die is 0.26 V for 1.57 V at the product's gate
+pin, because the input match was designed to the bare gate and the gate lead, gate wires and the 44 mil board line on the RF
+lead are not in it (nor the drain's board line in the output design). Wiring done; the input design to the packaged gate is
+not (on screen: "input match to the bare gate (assumed)"). The dies inside the product take no F, so their harmonic short
+stays at the centre across a band sweep.
+
+**Tests**: `PlaceTests`' splitter case now runs 5 % below centre (1.9 GHz), where leaving the loading out reads 4.9 % low
+(HB 17.939 W, evaluator 17.930 W, unloaded 17.05 W); both cases are held to §11.3's 1 %. Doherty.Tests 10/10, Firewall.Tests 83/83.
+
+**UiSnapshot**, looked at: the 5 Circuit step with the map table (HB / ev), the HB drive-up and HB map tabs.
+
+**Not done** (room): taking a schematic value into the tool (a kept value is still pinned); EM from the plugin's button
+(`simulate` reads staged files only); the input design for the packaged gate; Run for the optimizer bench (it runs from
+circuitRF's Optimizer or `circuitrf opt`).
+
 ## For DOH-13
 
 - Place's cells are `Placement.Cells(PlaceSpec)`; a driver stage is another block before each input block, its values VAR rows.
 - The bench drives each gate from its own source; a driver or a splitter in the circuit replaces those sources.
-- Packaged Place, the benches and the run buttons are done (DOH-12b); HB maps, optimizer setups and taking a schematic value
-  into the tool remain.
-- The packaged product is its own cell; the amplifier and benches still use the unpackaged blocks. Wiring the product into
-  the amplifier, and the drain supply onto its board, are next.
-- Through the splitter, HB and the evaluator part off centre because the gates load it; an input design that includes that
-  loading (§8.1) is what closes it.
+- Packaged Place, the benches, the run buttons, HB maps and the optimizer setup are done (DOH-12b, 12c); taking a schematic
+  value into the tool remains.
+- The packaged product is wired into `{name}_pkgamp` with its own drive-up bench (DOH-12c); the drain supply is a choke inside
+  `{name}_pkgamp` onto the video lead, not on the product's board.
 - An EM run from the plugin needs `simulate` to reach a placed cell's 3D view, or the plugin to stage one.
+- The gates' loading of the splitter is in the evaluator (`SourceReflection`); a driver stage that drives both gates, or
+  one that drives a splitter, sets the same field.
+- The packaged amplifier needs an input design to the packaged gate (lead, wires, board line) before its HB means anything.
+- The map and optimizer benches drive `{name}_core` from two sources; a driver goes in front of the splitter in `{name}`.

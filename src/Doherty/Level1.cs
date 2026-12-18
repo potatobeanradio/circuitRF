@@ -219,9 +219,9 @@ internal static class JointEvaluator
             dev[k] = p.Devices[k] as Level1Device
                 ?? throw new ArgumentException("A problem with a level-1 device needs every device at level 1.");
 
-        var yin = new Complex[n];
-        var eth = new Complex[n];
+        Complex[,] yin, eth;
         var e = new Complex[n];
+        var u = new Complex[n];
         var h = new double[n];
         var vg = new Complex[n];
         var vd = new Complex[n];
@@ -234,15 +234,9 @@ internal static class JointEvaluator
         {
             double f = grid.Frequencies[fi], fn = f / p.Centre, w = 2 * Math.PI * f;
             var net = p.Network.At(f);
-            for (int k = 0; k < n; k++)
-            {
-                var c = Element.Chain(dev[k].Input.Elements, f, p.Centre);
-                double rs = dev[k].Input.SourceR;
-                var zback = (c.B + rs * c.D) / (c.A + rs * c.C);
-                eth[k] = 1 / (c.A + rs * c.C);
-                yin[k] = 1 / (zback + dev[k].Rin);
-                h[k] = dev[k].Describing(0);
-            }
+            (eth, var zin0) = InputSource.At([.. dev.Select(d => d.Input)], [.. dev.Select(d => d.Rin)], p.SourceReflection, f, p.Centre);
+            yin = InputSource.Inverse(zin0);
+            for (int k = 0; k < n; k++) h[k] = dev[k].Describing(0);
             bool prevKneed = false;
             for (int k = 0; k < n; k++) dev[k] = fixedDev[k];
             for (int xi = 0; xi < grid.Nx; xi++)
@@ -251,7 +245,8 @@ internal static class JointEvaluator
                 for (int k = 0; k < n; k++)
                     if (fixedDev[k].EnvelopeBias != 0) dev[k] = fixedDev[k] with { GateBias = fixedDev[k].GateBias + fixedDev[k].EnvelopeBias * x };
                 for (int k = 0; k < n; k++)
-                    e[k] = x * dev[k].Input.EmfAt(f) * eth[k] * Complex.FromPolarCoordinates(1, -p.Drives[k].Lag(fn, x));
+                    u[k] = x * dev[k].Input.EmfAt(f) * Complex.FromPolarCoordinates(1, -p.Drives[k].Lag(fn, x));
+                e = InputSource.Apply(eth, u);
 
                 Iterate(dev, net, w, yin, e, h, vg, vd, limit: false, o);
                 double unclipped = Output(dev, net, w, h, vg, vd).P;
@@ -305,7 +300,8 @@ internal static class JointEvaluator
                         double scale = fund > 0 ? cur[k].Magnitude / fund : 0;
                         pdc[k] = dev[k].Vdd * dc * scale;
                     }
-                    var iin = (e[k] - vg[k]) * yin[k];
+                    Complex iin = 0;
+                    for (int j = 0; j < n; j++) iin += yin[k, j] * (e[j] - vg[j]);
                     zin[k] = iin.Magnitude > 0 ? (vg[k] + dev[k].Rin * iin) / iin : Complex.Zero;
                 }
                 double pav = 0;
@@ -317,7 +313,7 @@ internal static class JointEvaluator
 
     /// <summary>Damped fixed point on each device's h. Without the limit h follows its own gate swing; with it, h is also
     /// held to the value that keeps the drain at its limit.</summary>
-    private static void Iterate(Level1Device[] dev, NetworkPoint net, double w, Complex[] yin, Complex[] e, double[] h,
+    private static void Iterate(Level1Device[] dev, NetworkPoint net, double w, Complex[,] yin, Complex[] e, double[] h,
         Complex[] vg, Complex[] vd, bool limit, SolveOptions o)
     {
         int n = dev.Length;
@@ -345,7 +341,7 @@ internal static class JointEvaluator
 
     /// <summary>Gate rows: (Yin + jω(Cgs + Cgd))·vg − jωCgd·vd = Yin·E. Drain rows: vd + Z·(Yd·vd + (h − jωCgd)·vg) = 0,
     /// Yd = jω(Cds + Cgd) + Goff, Z the network at the generators.</summary>
-    private static void Linear(Level1Device[] dev, NetworkPoint net, double w, Complex[] yin, Complex[] e, double[] h,
+    private static void Linear(Level1Device[] dev, NetworkPoint net, double w, Complex[,] yin, Complex[] e, double[] h,
         Complex[] vg, Complex[] vd)
     {
         int n = dev.Length, m = 2 * n;
@@ -354,9 +350,9 @@ internal static class JointEvaluator
         for (int k = 0; k < n; k++)
         {
             var jcgd = new Complex(0, w * dev[k].Cgd);
-            a[k, k] = yin[k] + new Complex(0, w * (dev[k].Cgs + dev[k].Cgd));
+            a[k, k] = new Complex(0, w * (dev[k].Cgs + dev[k].Cgd));
             a[k, n + k] = -jcgd;
-            rhs[k] = yin[k] * e[k];
+            for (int j = 0; j < n; j++) { a[k, j] += yin[k, j]; rhs[k] += yin[k, j] * e[j]; }
             a[n + k, n + k] += 1;
             for (int j = 0; j < n; j++)
             {
@@ -437,11 +433,12 @@ internal static class JointEvaluator
 
     /// <summary>Newton on each device's gate and drain phasor with the knee's describing function (gate rows scaled to
     /// volts); the Jacobian by differences, each step halved until the residual falls. False when it does not settle.</summary>
-    private static bool KneeNewton(Level1Device[] dev, NetworkPoint net, double w, Complex[] yin, Complex[] e, Complex[] vg, Complex[] vd)
+    private static bool KneeNewton(Level1Device[] dev, NetworkPoint net, double w, Complex[,] yin, Complex[] e, Complex[] vg, Complex[] vd)
     {
         int n = dev.Length, m = 4 * n;
         var ygg = new Complex[n];
-        for (int k = 0; k < n; k++) ygg[k] = yin[k] + new Complex(0, w * (dev[k].Cgs + dev[k].Cgd));
+        for (int k = 0; k < n; k++) ygg[k] = yin[k, k] + new Complex(0, w * (dev[k].Cgs + dev[k].Cgd));
+        var isc = InputSource.Apply(yin, e);
         var u = new double[m];
         for (int k = 0; k < n; k++) { u[4 * k] = vg[k].Real; u[4 * k + 1] = vg[k].Imaginary; u[4 * k + 2] = vd[k].Real; u[4 * k + 3] = vd[k].Imaginary; }
         var g = new Complex[n];
@@ -456,7 +453,9 @@ internal static class JointEvaluator
             var r = new double[m];
             for (int k = 0; k < n; k++)
             {
-                var rg = (ygg[k] * g[k] - new Complex(0, w * dev[k].Cgd) * d[k] - yin[k] * e[k]) / ygg[k].Magnitude;
+                var rg = ygg[k] * g[k] - new Complex(0, w * dev[k].Cgd) * d[k] - isc[k];
+                for (int j = 0; j < n; j++) if (j != k) rg += yin[k, j] * g[j];
+                rg /= ygg[k].Magnitude;
                 var rd = d[k];
                 for (int j = 0; j < n; j++) rd += net.Z[k, j] * inet[j];
                 r[4 * k] = rg.Real; r[4 * k + 1] = rg.Imaginary; r[4 * k + 2] = rd.Real; r[4 * k + 3] = rd.Imaginary;
@@ -521,5 +520,91 @@ internal static class JointEvaluator
             vt += net.T[k] * inet;
         }
         return (0.5 * (vt.Real * vt.Real + vt.Imaginary * vt.Imaginary) * net.LoadConductance, vt);
+    }
+}
+
+/// <summary>Each device's drive at its intrinsic gate (D-12): the source behind every input chain, as a Thevenin
+/// equivalent seen from the intrinsic gates, input resistance included. With no <see cref="DohertyProblem.SourceReflection"/>
+/// each gate has its own matched source and both matrices are diagonal; with one (a splitter), the gates' reflections load
+/// the source and each gate's drive depends on the other gate (§8.1).</summary>
+internal static class InputSource
+{
+    /// <summary>At frequency <paramref name="f"/>: <c>T</c> takes each device's source EMF (as <see cref="InputPath.EmfAt"/>
+    /// with its drive and lag) to the open-circuit voltages at the intrinsic gates; <c>Z</c> is the impedance matrix there.</summary>
+    public static (Complex[,] T, Complex[,] Z) At(IReadOnlyList<InputPath> inputs, IReadOnlyList<double> rin,
+        Func<double, Complex[,]>? reflection, double f, double centre)
+    {
+        int n = inputs.Count;
+        var c = new Abcd[n];
+        var rs = new double[n];
+        for (int k = 0; k < n; k++) { c[k] = Element.Chain(inputs[k].Elements, f, centre); rs[k] = inputs[k].SourceR; }
+        // the source at the chains' inputs: Zs = R½(1 + S)(1 − S)⁻¹R½ and Voc = R½(1 − S)⁻¹R⁻½·EMF (power waves on each SourceR)
+        var zs = new Complex[n, n];
+        var tv = new Complex[n, n];
+        if (reflection is null)
+            for (int k = 0; k < n; k++) { zs[k, k] = rs[k]; tv[k, k] = 1; }
+        else
+        {
+            var s = reflection(f);
+            var ims = new Complex[n, n];
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++) ims[i, j] = (i == j ? 1 : 0) - s[i, j];
+            var inv = Inverse(ims);
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    var ips = 2 * inv[i, j] - (i == j ? 1 : 0);   // (1 + S)(1 − S)⁻¹ = 2(1 − S)⁻¹ − 1
+                    zs[i, j] = Math.Sqrt(rs[i] * rs[j]) * ips;
+                    tv[i, j] = Math.Sqrt(rs[i] / rs[j]) * inv[i, j];
+                }
+        }
+        // through each chain: (A + Zs·C)·Vg + (B + Zs·D)·Ig = Voc, so Vth = M⁻¹·Voc and Zth = M⁻¹·N
+        var m = new Complex[n, n];
+        var nn = new Complex[n, n];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                m[i, j] = zs[i, j] * c[j].C + (i == j ? c[j].A : 0);
+                nn[i, j] = zs[i, j] * c[j].D + (i == j ? c[j].B : 0);
+            }
+        var mi = Inverse(m);
+        var t = Multiply(mi, tv);
+        var z = Multiply(mi, nn);
+        for (int k = 0; k < n; k++) z[k, k] += rin[k];
+        return (t, z);
+    }
+
+    public static Complex[,] Inverse(Complex[,] a)
+    {
+        int n = a.GetLength(0);
+        var lu = new ComplexLu(a);
+        var r = new Complex[n, n];
+        for (int j = 0; j < n; j++)
+        {
+            var e = new Complex[n];
+            e[j] = 1;
+            var col = lu.Solve(e);
+            for (int i = 0; i < n; i++) r[i, j] = col[i];
+        }
+        return r;
+    }
+
+    public static Complex[,] Multiply(Complex[,] a, Complex[,] b)
+    {
+        int n = a.GetLength(0), m = b.GetLength(1), q = a.GetLength(1);
+        var r = new Complex[n, m];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < m; j++)
+                for (int k = 0; k < q; k++) r[i, j] += a[i, k] * b[k, j];
+        return r;
+    }
+
+    public static Complex[] Apply(Complex[,] a, Complex[] v)
+    {
+        int n = a.GetLength(0);
+        var r = new Complex[n];
+        for (int i = 0; i < n; i++)
+            for (int k = 0; k < v.Length; k++) r[i] += a[i, k] * v[k];
+        return r;
     }
 }
