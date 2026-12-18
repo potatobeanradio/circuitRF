@@ -35078,3 +35078,12 @@ waiting for a layer mapping. `check` and the layout editor's design-rule run the
 `ChipCells.IsChip` says it is one: the design-rule reports give a note instead of the mapping warning (the die's own cell
 checks its rules), and `GerberExport.Analyze` leaves it out of the board's files with a note. A cell of another technology
 that is not a chip still needs its mapping. LVS is unchanged: it already left a chip inside a package to `PackageWires`.
+
+## The built-in technologies name a material, with a conductivity, for every dielectric (2026-12-18)
+
+A line's trace temperature (DOH-9) reads the board's k from the material a stackup entry names. Every built-in technology but the
+silicon one named none for its dielectrics, so nothing reported a temperature. The FR-4 boards now name the library's FR-4 (0.3
+W/(m·K)), the RO4350B boards' own material states 0.69, the GaAs process names GaAs (46) and gives its MIM dielectric 3, and the
+RFIC process's inter-layer dielectrics name a new "ILD oxide" (1.38). Each was named only where the material's εr and tanδ equal
+the entry's own, since a named material overrides them (`TechPersistence.ResolveMaterials`): no electrical result changes. The
+examples keep their own copies, unchanged.
