@@ -40,6 +40,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EmRefused = "EM runs are placed and run by the user.";
     public const string LoadpullRefused = "Loadpull runs are placed and run by the user.";
     public const string EnvelopeRefused = "Envelope runs are started from a button.";
+    public const string DpdRefused = "DPD runs are started from a button.";
     public const string SimulatingText = "circuitRF is simulating…";
     public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell"];
 
@@ -143,10 +144,12 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
             LoadpullAnalysis         => "lp",
             LoadpullPursuitAnalysis  => "lpp",
             EnvelopeAnalysis         => "env",
+            DpdAnalysis              => "dpd",
             _                        => null,
         };
         if (base_ is LoadpullAnalysis or LoadpullPursuitAnalysis && !fromButton) return Error(LoadpullRefused);
         if (base_ is EnvelopeAnalysis && !fromButton) return Error(EnvelopeRefused);
+        if (base_ is DpdAnalysis && !fromButton) return Error(DpdRefused);
         if (verb is null) return Error($"simulate runs S-parameter, DC and harmonic-balance analyses; {top.Name} is none of them.");
 
         // sparam and dc take no analysis name: they run the file's first chain of their kind, so that must be this one.
@@ -164,10 +167,10 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         // swept one has no Touchstone form. Everything else is written by -o.
         bool touchstone = verb == "sparam" && top is SParameterAnalysis;
         var argv = new List<string> { verb, path! };
-        if (verb is "hb" or "lp" or "lpp" or "env") argv.AddRange(["--analysis", top.Name]);
+        if (verb is "hb" or "lp" or "lpp" or "env" or "dpd") argv.AddRange(["--analysis", top.Name]);
         if (!touchstone) argv.AddRange(["-o", npy]);
-        // the envelope verb resolves nothing from a workspace and takes no --workspace
-        if (verb != "env" && workspaceDir is not null && Directory.Exists(workspaceDir)) argv.AddRange(["--workspace", workspaceDir]);
+        // the envelope and DPD verbs resolve nothing from a workspace and take no --workspace
+        if (verb is not ("env" or "dpd") && workspaceDir is not null && Directory.Exists(workspaceDir)) argv.AddRange(["--workspace", workspaceDir]);
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (budget is { } b && b > TimeSpan.Zero && b != Timeout.InfiniteTimeSpan) limit.CancelAfter(b);

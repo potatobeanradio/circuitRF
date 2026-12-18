@@ -260,3 +260,24 @@ friendly report says so rather than giving 0 %.
   turning on late (0.900, 0.925) and the swing limit holding the main in between, at 8.2 dB of gain spread. No turn-on pair
   reaches the study's 3 dB.
 - A three-way's phases 3 to 5 run on its two-way twin (`Designer.Compute`), said on screen, until they take three devices.
+
+## DOH-15 — linearized efficiency, and what the modulated benches got wrong
+
+- **L2 is the clipping table, not a second model.** A perfect memoryless inverse leaves only clipping at the actual peak, and
+  §5.1's table already says what clipping costs in ACLR and EVM; `PeakAllowance.Quality` interpolates it (and extends its
+  last step past 1.5 dB, marked "≈" on screen).
+- **The supply decoupling was grounded.** The device cell's CTB went from the drain feed to ground with a 10 µH choke in
+  series, a loop of about 10 ms; an envelope record is under 1 ms, so the supply current stayed at its first HB value and
+  the drain efficiency read 24.6 % where it was 29.8 %. CTB now sits from the feed to VDD: identical in HB, where VDD is AC
+  ground, and the die's baseband current flows in the supply in envelope.
+- **The 30 mΩ second-harmonic tank is a 6 MHz filter.** At the die's load its bandwidth at F is a few MHz, so a 20 MHz
+  carrier's edges saw 11 dB less gain than its centre in CW envelope. The modulated benches (env, dpd) replace it with a 1 Ω
+  tank (±0.6 dB over ±8 MHz, HB moved by about 1 %); the placed cell keeps 30 mΩ. A tuner short was flat but its envelope
+  supply power disagreed with HB by 15 %. DOH-12b's modulated numbers carried both faults.
+- **DPD cost is the warm-up, not the record.** An NR carrier's record is one 0.5 ms slot whatever Record says. With
+  Warmup=auto the envelope split into segments warms each up for five of the circuit's slowest time constants (the bias
+  choke), and one run did not finish in 15 minutes; Warmup=5e-6 stated with Segments=auto, at 122.88 MS/s, runs no DPD and
+  one DPD iteration in 266 s.
+- NMSE and AM-AM from the envelope are not trustworthy on this design (NMSE +0.4 dB with ACPR at −100 dBc in a linear run);
+  ACLR from the PSD is. The step reads ACLR, EVM and DE only.
+

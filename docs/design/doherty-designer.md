@@ -1686,6 +1686,18 @@ envelope and the simulated output envelope at a stated sample rate and returns a
 designs need one envelope per input. circuitRF's modulated source already plays an I/Q file, so that loop can be closed
 without new engine work. The interface is to be matched to the DPD analysis when it lands, not the other way round.
 
+**Built (DOH-15).** Step 6 Linearized and the ledger's last rows. **L1** is the evaluator's average over the signal's
+distribution. **L2** clips the signal at each frequency's actual peak and judges the clip with the clipping table (§5.1): the
+perfect inverse leaves only clipping, so a peak short of the signal's is marked clipped with its shortfall past the table's
+allowance (1.0 dB at −45 dBc and 8 dB PAPR, ACLR binding). Both §9.2 views are given: the specified average (met, or the
+shortfall in dB) and the highest average meeting the limits, with its efficiency. Question 6 is open, so a second, assumed
+highest power holds the peak at P3dB (the linearizer keeps the whole allowance). With a driver the lineup's L2 is given beside
+the final's. **L3 and L4** are the DPD analysis on the placed design (Run DPD), at the specified average output power: its two
+states, no DPD and DPD, give ACLR, EVM and drain efficiency, each with its conditions (signal, CFR, model, iterations, record,
+and the modulated benches' 1 Ω harmonic short). The DPD analysis closes the loop itself, so the interface above is the
+analysis's: an envelope analysis, a source and an output named on one line. L2 to L4 are not swept in power yet; one
+envelope record costs about two minutes on a level-1 two-way.
+
 ---
 
 ## 10. What designers usually find out late

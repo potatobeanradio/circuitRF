@@ -28,6 +28,8 @@ internal static class CircuitStep
             Splitter = q.Split?.Design, Driver = DriverStep.Placed(inp, p4, q),
             // the scoreboard's two goals: peak power within its tolerance, efficiency at the back-off above the floor
             Goals = new OptimizeGoals(inp.PeakPower * Math.Pow(10, -inp.TolDb / 10), inp.Floor / 100),
+            // L3 and L4 (DOH-15) at the specified average output power
+            Dpd = new DpdBench(10 * Math.Log10(inp.AveragePower * 1000), inp.DpdIter, Model: inp.DpdModel),
         };
     }
 
@@ -124,6 +126,7 @@ internal static class CircuitStep
     public static JsonObject? Act(string action, JsonNode? id, Inputs inp, Phase4 p4, Phase4In q, JsonNode? state, JsonArray messages)
     {
         if (action == "runBench") return Run(id, inp, p4, q, state, messages);
+        if (action == "runDpd") return Run(id, inp, p4, q, state, messages, "DPD");
         if (state?["p12"] is not JsonObject p12) { messages.Add(Designer.Msg("warning", "Place the design first.")); return null; }
         p12 = (JsonObject)p12.DeepClone();
         var written = (JsonObject)p12["written"]!;
@@ -199,16 +202,17 @@ internal static class CircuitStep
     {
         ["Drive-up"] = ("driveup", "SWF"), ["Device check"] = ("device", "SWF"), ["Map"] = ("map", "SWP"),
         ["Stability"] = ("stab", null), ["Modulated"] = ("env", null), ["Packaged"] = ("pkg_driveup", "SWF"),
-        ["Lineup"] = ("lineup", "SWF"),
+        ["Lineup"] = ("lineup", "SWF"), ["DPD"] = ("dpd", "DPD1"),
     };
 
     /// <summary>The Run button (R-doh12-3): the chosen bench of the design as Place would write it now, staged and run
     /// by circuitRF through the simulate host call, with the action's progress and Stop; never from an update. The
     /// summary is kept in the state, so the table stays until the next run.</summary>
-    private static JsonObject? Run(JsonNode? id, Inputs inp, Phase4 p4, Phase4In q, JsonNode? state, JsonArray messages)
+    private static JsonObject? Run(JsonNode? id, Inputs inp, Phase4 p4, Phase4In q, JsonNode? state, JsonArray messages, string? benchName = null)
     {
         if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Run works inside circuitRF.")); return null; }
-        var (kind, analysis) = Benches.GetValueOrDefault(inp.Bench, ("driveup", "SWF"));
+        string benchChoice = benchName ?? inp.Bench;
+        var (kind, analysis) = Benches.GetValueOrDefault(benchChoice, ("driveup", "SWF"));
         IReadOnlyList<PlacedCell> cells;
         var spec = Spec(inp, p4, q);
         try
@@ -235,9 +239,9 @@ internal static class CircuitStep
         {
             messages.Add(Designer.Msg("warning", kind switch
             {
-                "env" => "Modulated needs the splitter: Design input first.",
+                "env" or "dpd" => $"{benchChoice} needs the splitter: Design input first.",
                 "lineup" => "Lineup needs a driver (Stages: with driver) and the splitter.",
-                _ => $"No {inp.Bench} bench.",
+                _ => $"No {benchChoice} bench.",
             }));
             return null;
         }
@@ -246,9 +250,10 @@ internal static class CircuitStep
         var call = new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetFileName(file) };
         if (analysis is not null) call["analysis"] = analysis;
         var reply = Designer.Host(id, call);
-        if ((string?)reply["error"] is { } err) { messages.Add(Designer.Msg("error", $"{inp.Bench}: {err}")); return null; }
+        if ((string?)reply["error"] is { } err) { messages.Add(Designer.Msg("error", $"{benchChoice}: {err}")); return null; }
         string result = (string)reply["result"]!;
         var npy = new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging, result));
+        if (kind == "dpd") return Dpd(inp, spec, npy, bench.Name, messages);
         var rows = new JsonArray();
         string[] head;
         if (kind == "stab")
@@ -289,8 +294,8 @@ internal static class CircuitStep
             else if (kind == "lineup") Lineup(inp, p4, q, spec, npy, rows, messages);
             else extra = DriveUp(inp, spec, q, npy, rows);
         }
-        messages.Add(Designer.Msg("info", $"{inp.Bench} run by circuitRF ({bench.Name})."));
-        head[0] = head[0].Length == 0 ? inp.Bench : $"{inp.Bench}, {head[0]}";
+        messages.Add(Designer.Msg("info", $"{benchChoice} run by circuitRF ({bench.Name})."));
+        head[0] = head[0].Length == 0 ? benchChoice : $"{benchChoice}, {head[0]}";
         var run = new JsonObject { ["head"] = new JsonArray([.. head.Select(h => (JsonNode)h)]), ["rows"] = rows };
         if (extra is not null) run[kind] = extra;
         // the other bench's curves stay until that bench runs again
@@ -298,6 +303,38 @@ internal static class CircuitStep
             foreach (string other in new[] { "driveup", "map" })
                 if (other != kind && last[other] is { } keep) run[other] = keep.DeepClone();
         return new JsonObject { ["run12"] = run };
+    }
+
+    /// <summary>L3 and L4 (DOH-15): the DPD analysis's two states, no DPD and DPD, at the stated output power, with the
+    /// conditions they were run under, kept in the state as <c>run15</c> for the Linearized step, the ledger and the
+    /// scoreboard.</summary>
+    private static JsonObject Dpd(Inputs inp, PlaceSpec spec, Npy npy, string bench, JsonArray messages)
+    {
+        string? Name(string cube) => npy.Names.FirstOrDefault(n => n == cube || n.EndsWith("." + cube, StringComparison.Ordinal));
+        double[] Vals(string cube) => Name(cube) is { } n ? npy.Reals(n).Values : [];
+        var pout = Vals("Pavg_dBm");
+        var de = Vals("DE_pct");
+        var aclr = Vals("ACLR");
+        var evm = Vals("EVM_pct");
+        int ns = pout.Length;
+        var states = new JsonArray();
+        for (int k = 0; k < ns; k++)
+        {
+            // ACLR per state: Pch, ACPR1L, ACPR1U, ACPR2L, ACPR2U of the first carrier
+            int a0 = aclr.Length / Math.Max(1, ns) * k;
+            double acpr = aclr.Length >= a0 + 3 ? Math.Max(aclr[a0 + 1], aclr[a0 + 2]) : double.NaN;
+            double ev = evm.Length >= ns ? evm[evm.Length / ns * k] : double.NaN;
+            states.Add(new JsonObject
+            {
+                ["name"] = k == 0 ? "L3 no DPD" : "L4 DPD", ["poutDbm"] = pout[k], ["de"] = k < de.Length ? de[k] : double.NaN,
+                ["acpr1"] = acpr, ["evm"] = ev,
+            });
+        }
+        var d = spec.Dpd!;
+        string cond = $"{F(spec.Problem.Centre / 1e6, "0")} MHz, {F(d.PoutDbm, "0.0")} dBm; NR 20 MHz 64QAM, CFR 8 dB\n"
+                      + $"{d.Model} K9 M4, {d.Iterations} iteration{(d.Iterations == 1 ? "" : "s")}, {F(d.RecordS * 1e3, "0.#")} ms; 1 Ω H2 short (assumed)";
+        messages.Add(Designer.Msg("info", $"DPD run by circuitRF ({bench})."));
+        return new JsonObject { ["run15"] = new JsonObject { ["f"] = spec.Problem.Centre, ["states"] = states, ["conditions"] = cond } };
     }
 
     private static string Pair(double hb, double ev, string fmt) => $"{F(hb, fmt)} / {F(ev, fmt)}";

@@ -279,11 +279,29 @@ public static class PeakAllowance
     /// <summary>The largest peak above P3dB, dB, at which both limits hold, and which limit binds.</summary>
     public static (double Db, string Binding) Compute(double paprDb, double aclrLimitDbc, double evmLimitPercent)
     {
-        double w = Math.Clamp(paprDb - 8, 0, 1);
-        var evm = Above.Select((_, i) => Evm8[i] + w * (Evm9[i] - Evm8[i])).ToArray();
-        var aclr = Above.Select((_, i) => Aclr8[i] + w * (Aclr9[i] - Aclr8[i])).ToArray();
+        var (evm, aclr) = Rows(paprDb);
         double a = Limit(aclr, aclrLimitDbc), e = Limit(evm, evmLimitPercent);
         return a <= e ? (a, "ACLR") : (e, "EVM");
+    }
+
+    /// <summary>EVM (%) and ACLR (dBc) of the clipping table with the signal's peak <paramref name="aboveDb"/> past P3dB
+    /// (DOH-15, L2): at or below P3dB the first row (the peak reduction's own error); past the table's last row the last
+    /// step is extended, and <c>Beyond</c> says so.</summary>
+    public static (double EvmPercent, double AclrDbc, bool Beyond) Quality(double aboveDb, double paprDb)
+    {
+        var (evm, aclr) = Rows(paprDb);
+        if (aboveDb <= 0) return (evm[0], aclr[0], false);
+        int j = 1;
+        while (j < Above.Length - 1 && aboveDb > Above[j]) j++;
+        double t = (aboveDb - Above[j - 1]) / (Above[j] - Above[j - 1]);
+        return (evm[j - 1] + t * (evm[j] - evm[j - 1]), aclr[j - 1] + t * (aclr[j] - aclr[j - 1]), aboveDb > Above[^1]);
+    }
+
+    private static (double[] Evm, double[] Aclr) Rows(double paprDb)
+    {
+        double w = Math.Clamp(paprDb - 8, 0, 1);
+        return (Above.Select((_, i) => Evm8[i] + w * (Evm9[i] - Evm8[i])).ToArray(),
+                Above.Select((_, i) => Aclr8[i] + w * (Aclr9[i] - Aclr8[i])).ToArray());
     }
 
     private static double Limit(double[] v, double limit)

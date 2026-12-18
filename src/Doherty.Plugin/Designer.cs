@@ -70,7 +70,7 @@ internal static class Designer
             "optimize" or "compareArr" => Networks.Act(action, inp, h, messages),
             "physical" => Networks.Physical(inp, h, msg["id"], state, messages),
             "designInput" => InputStep.Act(action, inp, h, msg["id"], Networks.Compute(inp, h, state), state, messages),
-            "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" => Circuit(action, msg["id"], inp, h, state, messages),
+            "updateSchematic" or "useTool" or "keepSchematic" or "readBack" or "runBench" or "runDpd" => Circuit(action, msg["id"], inp, h, state, messages),
             _ => null,
         };
         if (kept is not null)
@@ -133,6 +133,7 @@ internal static class Designer
             state = merged; reply["state"] = merged.DeepClone();
         }
         CircuitStep.Readouts(inp, p4, p11, state, ro, (JsonObject)reply["steps"]!);
+        LinearizedStep.Readouts(inp, p4, p13, state, ro, (JsonObject)reply["steps"]!);
         if (inp.Architecture.Family == ArchitectureFamily.ThreeWayTapped)
         {
             // DOH-14: phases 3 to 5 are the two-way twin's until they take three devices

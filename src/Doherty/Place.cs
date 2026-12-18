@@ -34,7 +34,15 @@ public sealed record PlaceSpec
     /// <summary>A driver stage in front of the splitter (DOH-13, §8.5): with it the amplifier is the lineup, the Doherty
     /// alone is <c>{name}_doh</c> (which the final-stage benches drive), and a <c>{name}_lineup</c> bench is written.</summary>
     public PlacedDriver? Driver { get; init; }
+    /// <summary>The DPD bench (DOH-15, §9.3 L3 and L4): the modulated bench with circuitRF's DPD analysis around its
+    /// envelope run, at a stated average output power. Null writes none.</summary>
+    public DpdBench? Dpd { get; init; }
 }
+
+/// <summary>What the DPD bench runs: the average output power it drives to (dBm), the learning iterations, the signal
+/// record (s; one record is one envelope run, so it sets the cost; an NR carrier's is at least one 0.5 ms slot, whatever is
+/// asked) and the linearizer's model (DPD analysis keys).</summary>
+public sealed record DpdBench(double PoutDbm, int Iterations = 1, double RecordS = 5e-4, string Model = "MP");
 
 /// <summary>What the optimizer bench aims for: at least <see cref="PeakW"/> at full drive and <see cref="Efficiency"/>
 /// at the drive that gives the back-off power, at the band's edges and centre.</summary>
@@ -183,11 +191,19 @@ public static class Placement
         cells.Add(new PlacedCell(nm, "amplifier", amp.ToString(), new Dictionary<string, string>()));
         if (doh != nm && s.Driver is { } drv2) cells.Add(LineupBench(s, drv2, tag, star.Termination, amp.ToString(), devs));
 
-        foreach (string kind in new[] { "driveup", "device", "map", "stab", "env", "opt" })
+        foreach (string kind in s.Dpd is null ? new[] { "driveup", "device", "map", "stab", "env", "opt" } : ["driveup", "device", "map", "stab", "env", "opt", "dpd"])
             if (Bench(s, devs, tag, star.Termination, amp.ToString(), kind, cells) is { } bench) cells.Add(bench);
         return cells;
     }
 
+
+    /// <summary>The amplifier as the modulated benches simulate it (DOH-15): each drain's harmonic short a 1 Ω tank rather
+    /// than 30 mΩ. A tank that is a short at 2F has a bandwidth at F of its impedance over the die's load: 30 mΩ gives a few
+    /// megahertz, so a 20 MHz signal's own sidebands were cut by the stand-in (gain 12 dB down at ±8 MHz), not by the
+    /// design. 1 Ω keeps the gain within 0.6 dB over ±8 MHz and moves HB by about 1 %.</summary>
+    internal static string EnvelopeShort(string amp) => amp
+        .Replace("  L:LT D dt L=0.03/(2*pi*F)", "  L:LT D dt L=1/(2*pi*F)")
+        .Replace("  C:CT D 0 C=1/(2*pi*F*0.03)", "  C:CT D 0 C=1/(2*pi*F)");
 
     /// <summary>A level-1 device block, one die of <paramref name="dies"/>: the SDD generator, its input and output
     /// elements and the ideal harmonic short; with <paramref name="supply"/>, the drain fed from VDD through a choke.</summary>
@@ -209,9 +225,12 @@ public static class Placement
         if (d.PerMm.Cds > 0) b.AppendLine("  C:CDS D 0 C=Cds*W");
         if (d.PerMm.RoffOhmMm > 0) b.AppendLine("  R:ROFF D 0 R=Roff/W");
         // the harmonic short: a 30 mΩ tank resonant at F, its inductor to ground through a block; the supply through
-        // a choke with a milliohm in it, so the dies' chokes in parallel are not a loop of shorts at DC
+        // a choke with a milliohm in it, so the dies' chokes in parallel are not a loop of shorts at DC. With a supply the
+        // block returns to VDD rather than ground (DOH-15): the same at every harmonic, since VDD is an AC ground, but in an
+        // envelope run the supply then carries the die's baseband current, so its DC power is the die's at every step
+        // rather than a choke's that cannot move in a short record
         b.AppendLine("  L:LT D dt L=0.03/(2*pi*F)");
-        b.AppendLine("  C:CTB dt 0 C=1e6/(2*pi*F*0.03)");
+        b.AppendLine($"  C:CTB dt {(supply ? "VDD" : "0")} C=1e6/(2*pi*F*0.03)");
         b.AppendLine("  C:CT D 0 C=1/(2*pi*F*0.03)");
         if (supply)
         {
@@ -305,7 +324,9 @@ public static class Placement
     {
         var p = s.Problem;
         string nm = s.Name, bn = benchName ?? $"{nm}_{kind}";
-        if (kind == "env" && s.Splitter is null) return null;
+        bool modulated = kind is "env" or "dpd";
+        if (modulated && s.Splitter is null) return null;
+        if (modulated) amp = EnvelopeShort(amp);
         // the map drives the gates from two sources even with a splitter: split and phase are its axes (§8.1), and the
         // splitter is then designed to give the best of them
         var sp = kind is "map" or "opt" ? null : s.Splitter;
@@ -314,14 +335,14 @@ public static class Placement
         for (int k = 0; k < devs.Length; k++) v[$"Vg_{tag[k]}"] = N(devs[k].GateBias);
         if (sp is null) { v["split"] = "1"; v["dph"] = "0"; }
         var b = new StringBuilder();
-        b.AppendLine($"; {bn}: {kind switch { "driveup" => "drive-up over the band", "device" => "the devices' load lines", "map" => "bias, split and phase map", "opt" => "optimizer setup", "stab" => "small-signal stability", _ => "modulated" }}, written by the Doherty Designer");
+        b.AppendLine($"; {bn}: {kind switch { "driveup" => "drive-up over the band", "device" => "the devices' load lines", "map" => "bias, split and phase map", "opt" => "optimizer setup", "stab" => "small-signal stability", "dpd" => "modulated, linearized by DPD", _ => "modulated" }}, written by the Doherty Designer");
         b.Append(amp);
         double pin = 0;
         if (sp is { } split0)
         {
             var m = devs[0].Input;
             pin = (1 + split0.PowerRatio) * m.Emf * m.Emf / (8 * m.SourceR);
-            if (kind == "env") v["Pavg"] = N(Math.Round(10 * Math.Log10(pin * 1000) - 8, 2));
+            if (modulated) v["Pavg"] = N(Math.Round(10 * Math.Log10(pin * 1000) - 8, 2));
         }
         foreach (var (k, val) in v) b.AppendLine($"{k}={val}");
         var inst = new List<string>();
@@ -330,8 +351,8 @@ public static class Placement
             // one source at the splitter's impedance, its available power what gives the main its design EMF (the
             // peaking device's follows from the split): Pin = (1 + k²)·E²/(8·Rs), V = √(8·Z0·Pin)
             if (kind == "stab") b.AppendLine($"Port:P1 rf 0 Num=1 Z={N(split.Z0)} Ohm");
-            else if (kind == "env")
-                b.AppendLine($"MOD_Source:SRC rf 0 Fc=RFfreq Pavg=Pavg dBm Z={N(split.Z0)} Ohm Carrier[1]=\"NR;BW=20MHz;SCS=30kHz;Mod=64QAM;Off=0;P=0;Seed=1\" Record=0.001 Shaping=-80");
+            else if (modulated)
+                b.AppendLine($"MOD_Source:SRC rf 0 Fc=RFfreq Pavg=Pavg dBm Z={N(split.Z0)} Ohm Carrier[1]=\"NR;BW=20MHz;SCS=30kHz;Mod=64QAM;Off=0;P=0;Seed=1\" Record={(kind == "dpd" ? N(s.Dpd!.RecordS) : "0.001")} Shaping=-80");
             else
             {
                 b.AppendLine($"V_1Tone:SRC src 0 Freq=RFfreq V={N(Math.Sqrt(8 * split.Z0 * pin))}*vn Phase=0 deg Vdc=0");
@@ -388,6 +409,18 @@ public static class Placement
                 b.AppendLine("measure Pdc_W = ENV1.P(\"IDD\", 0)");
                 b.AppendLine("measure Eff = Pout_W/Pdc_W");
                 return new PlacedCell(bn, "bench", b.ToString(), v);
+            case "dpd":
+                {
+                    // L3 and L4 (§9.3): the DPD analysis runs the envelope without DPD, then learns and applies a
+                    // linearizer, both at the stated average output power; one record is one envelope run, at six times the
+                    // 20 MHz carrier (half the analysis's auto rate, half the cost; ACPR1 and ACPR2 still lie inside it). The warm-up is
+                    // stated: auto takes five of the circuit's slowest time constants when it splits the run, and the choke
+                    // with the drain block (10 µH, 1 mΩ) is a 10 ms loop that the drain does not see, which made it 50 ms
+                    var d = s.Dpd!;
+                    b.AppendLine($"analysis ENV1 type=env Stop={N(d.RecordS)} Step=auto Accuracy=standard MaxHarm=5 MaxMixOrder=7 Segments=auto Warmup=5e-6 Start=0 Tol=1e-6");
+                    b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} Rate=122.88e6");
+                    return new PlacedCell(bn, "bench", b.ToString(), v);
+                }
             case "opt":
                 {
                     // §9.1's order: bias, split and phase first (opt=1), the networks offered to the Optimizer (tune=1),

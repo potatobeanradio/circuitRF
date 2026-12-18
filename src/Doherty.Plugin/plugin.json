@@ -258,6 +258,12 @@
     { "name": "bench",    "label": "Bench",      "kind": "choice", "options": ["Drive-up", "Device check", "Map", "Stability", "Modulated", "Packaged", "Lineup"], "default": "Drive-up" },
     { "name": "runInfo",  "label": "Run",        "kind": "readout" },
     { "name": "conflicts","label": "Changed by hand", "kind": "readout" },
+    { "name": "dpdIter",  "label": "Iterations", "kind": "int", "default": 1, "min": 1, "max": 3, "chars": 3 },
+    { "name": "dpdModel", "label": "Model",      "kind": "choice", "options": ["MP", "GMP", "Memoryless"], "default": "MP" },
+    { "name": "linInfo",  "label": "Linearized", "kind": "readout" },
+    { "name": "linTable", "label": "L1, L2",     "kind": "readout" },
+    { "name": "l4Table",  "label": "L3, L4",     "kind": "readout" },
+    { "name": "l4Info",   "label": "Conditions", "kind": "readout" },
 
     { "name": "drive",    "label": "Drive",      "kind": "real", "control": "slider", "min": 0.02, "max": 1, "step": 0.01, "default": 1 },
     { "name": "f",        "label": "f",          "kind": "quantity", "unit": "Hz", "control": "slider", "min": "400 MHz", "max": "6 GHz", "step": 1000000, "default": "1990 MHz" },
@@ -405,7 +411,15 @@
             { "readout": "runInfo", "as": "table" },
             { "messages": true }
           ]},
-          { "id": "linearized", "title": "6 Linearized", "note": "Not yet in this version." }
+          { "id": "linearized", "title": "6 Linearized", "column": [
+            { "readout": "linInfo", "as": "text" },
+            { "readout": "linTable", "as": "table" },
+            { "group": "DPD", "children": [ { "param": "dpdModel" }, { "param": "dpdIter" } ] },
+            { "row": [ { "button": "Run DPD", "action": "runDpd" } ] },
+            { "readout": "l4Table", "as": "table" },
+            { "readout": "l4Info", "as": "text" },
+            { "messages": true }
+          ]}
         ]},
         { "split": "vertical", "sizes": [9, 1], "children": [
           { "tabs": [
