@@ -25,6 +25,7 @@ public partial class AnalysesListView : UserControl
             LoadpullAnalysis        => "loadpull",
             OscillatorAnalysis      => "oscillator",
             TransientAnalysis       => "transient",
+            DpdAnalysis             => "dpd",
             _                       => null,
         };
         DocLauncher.OpenAnalysis(anchor);

@@ -1,3 +1,4 @@
+using System.Linq;
 namespace CircuitRF.Core.Netlist;
 
 /// <summary>
@@ -179,6 +180,10 @@ public static partial class AnalysisDirectiveSchema
             new("StoreHarm",    Default: "3",    Summary: "Baseband storage: the harmonics of Fc kept, 0 to this."),
             new("MeasureFrom",  Default: "auto", Summary: "Baseband storage: where the measurements start (s); auto is after the largest MOD_Source Ramp."),
         ]),
+
+        // docs/design/dpd.md §7 — digital predistortion around an envelope analysis; the keys are DpdAnalysis.Keys
+        new("dpd", ["predistortion"],
+            [.. CircuitRF.Core.Design.DpdAnalysis.Keys.Select(k => new AnalysisDirectiveKey(k.Name, Default: k.Default, Summary: k.Summary))]),
 
         new("hb", ["harmonic_balance", "harmonicbalance"],
         [

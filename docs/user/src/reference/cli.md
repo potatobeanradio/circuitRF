@@ -20,6 +20,7 @@ keywords: CLI, CL, command line, command-line, terminal, shell, console, headles
 <li><a href="#lp"><code>lp</code> — loadpull</a></li>
 <li><a href="#lpp"><code>lpp</code> — loadpull pursuit</a></li>
 <li><a href="#env"><code>env</code> — the circuit envelope</a></li>
+<li><a href="#dpd"><code>dpd</code> — digital predistortion</a></li>
 <li><a href="#fields"><code>fields</code> — far field, SAR and B1 from a schematic</a></li>
 <li><a href="#em"><code>em</code> — electromagnetic extraction</a></li>
 <li><a href="#convert"><code>convert</code> — layout interchange</a></li>
@@ -129,6 +130,7 @@ convention behind both.</p>
 | `lp` | `.cnl` or `.csch` | Loadpull over the directive's Γ grid | A per-Γ-point table; `-o .mat/.npy/.txt/.spl/.lpcwave` |
 | `lpp` | `.cnl` or `.csch` | Loadpull **pursuit** — searches for the optima | Optima + the follow-on grid; `-o` as `hb`; `--out-grid` writes a `.gam` |
 | `env` | `.cnl` or `.csch` | The circuit envelope: a modulated signal through the circuit | Each IProbe's power, gain, efficiency and ACLR to stdout; `-o .mat/.npy/.txt` for the waveforms and spectra |
+| `dpd` | `.cnl` or `.csch` | Digital predistortion: learned through the circuit envelope | Power, gain, efficiency, ACLR, EVM and NMSE without and with DPD to stdout; `-o .mat/.npy/.txt` for the spectra |
 | `tran` | `.cnl` or `.csch` | A [transient](transient.html) analysis, native or on ngspice | Each recorded voltage and current at Stop with its least and most, the counters and the measurements, to stdout; `-o .mat/.npy/.txt` for the waveforms |
 | `fields` | `.cnl` or `.csch` | A `fields` analysis: an EM Field Data block's saved results recombined by the circuit, with no EM run | The far field's metrics, or SAR and B1, to stdout; `-o .mat/.npy/.txt` for the pattern |
 | `em` | `.cem`, or a `.c3d` with `--setup` | The EM kernel or 3D solver the setup resolves to | A Touchstone `.sNp`, a grouped `.npy` **and** a `.cemr` result record, where **Simulate** writes them |
@@ -542,6 +544,21 @@ already in dBm/Hz, so it takes `y=real`:
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf env amp.csch --stop 100e-6 -o amp.npy
 <span class="prompt">$ </span>circuitrf plot amp.npy -o spectrum.svg --freq-unit MHz --ylabel "dBm/Hz" --legend inside \
     --trace 'cube=PSD["Iout",:],y=real,label=Iout' --trace 'cube=PSD["Iin",:],y=real,label=Iin'</code></pre>
+
+Exit **0** when it ran, **1** refused or failed, **130** cancelled.
+
+## `dpd` — digital predistortion {#dpd}
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf dpd &lt;design.cnl|.csch&gt; [-a name] [--set var=expr] [--key Key=value]... [-o out.{mat,npy,txt}]</code></pre>
+
+Runs the design's `type=dpd` analysis, and the whole sweep when a `parametric_sweep` wraps it. `--key` replaces one
+setting of the analysis for this run (`--key Model=GMP`, `--key K=7`). A numeric setting may be an expression of the design's
+variables, which is how a sweep changes it: write `K=order` and sweep `order`.
+
+With `Drive=pout` or `Drive=compression` the input power is found from a harmonic-balance power sweep at the carrier, which takes
+seconds. The run without DPD then checks the output power. If it is off by more than `PoutTol` (0.5 dB), the drive is corrected and that
+run is repeated once. The run prints the average gain; give it back as `KnownGain=` to skip the sweep next time. `DriveBy=signal` finds
+the drive from one full run with the signal instead.
 
 Exit **0** when it ran, **1** refused or failed, **130** cancelled.
 

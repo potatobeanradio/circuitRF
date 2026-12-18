@@ -624,7 +624,8 @@ channel power, **PAPR and CCDF**, **AM-AM and AM-PM** (with the memory spread), 
 against the input, **drain efficiency** from the DC supply currents, and for two widely spaced
 carriers the **IM2 / IM3 / IM5** products. For a pulsed-CW source it measures inside the pulses instead:
 **pulse droop**, **pulse-to-pulse** spread, phase droop, rise and fall (see
-[Pulsed CW: what is measured](#envelope-pulse)).
+[Pulsed CW: what is measured](#envelope-pulse)). A [DPD analysis](dpd.html) wraps an envelope analysis to learn a
+predistorter for the amplifier.
 
 **Method.** Every envelope time step is one harmonic-balance solve with a time derivative added to
 each charge (Gear-2, backward Euler on the first step). The linear network is factored once per

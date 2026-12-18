@@ -117,6 +117,8 @@ public sealed class CnlReader
                 tb.Analyses.Add(trlAnalysis!);
             else if (TryParseTranDirective(rawLine, out var tranAnalysis))
                 tb.Analyses.Add(tranAnalysis!);
+            else if (TryParseDpdDirective(rawLine, out var dpdAnalysis))
+                tb.Analyses.Add(dpdAnalysis!);
             else if (TryParseOscDirective(rawLine, out var oscAnalysis))
                 tb.Analyses.Add(oscAnalysis!);
             else if (TryParseSParamDirective(rawLine, out var spAnalysis))
@@ -1345,6 +1347,39 @@ public sealed class CnlReader
             MeasureFromExpr = kv.GetValueOrDefault("MeasureFrom", TransientAnalysis.MeasureFromDefault),
             Enabled       = ParseEnabledToken(tokens),
         };
+        return true;
+    }
+
+    /// <summary>
+    /// docs/design/dpd.md §7 — a "Name type=dpd [Key=value …]" directive as a <see cref="DpdAnalysis"/>: every key of
+    /// <see cref="DpdAnalysis.Keys"/> is kept as written and resolved at run time.
+    /// </summary>
+    private static bool TryParseDpdDirective(string rawLine, out DpdAnalysis? result)
+    {
+        result = null;
+        var tokens = TokeniseLine(rawLine);
+        if (tokens.Count < 2) return false;
+        var kv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string? last = null;
+        for (int i = 1; i < tokens.Count; i++)
+        {
+            int eq = tokens[i].IndexOf('=');
+            if (eq <= 0)
+            {
+                if (last is not null && Units.IsRecognizedUnit(tokens[i]) &&
+                    double.TryParse(kv[last], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+                    kv[last] += tokens[i];
+                continue;
+            }
+            string val = tokens[i][(eq + 1)..];
+            if (val.Length >= 2 && val[0] == '"' && val[^1] == '"') val = val[1..^1];
+            kv[last = tokens[i][..eq]] = val;
+        }
+        if (!kv.TryGetValue("type", out var type) || AnalysisDirectiveSchema.Find(type)?.Type != "dpd") return false;
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var k in DpdAnalysis.Keys)
+            if (kv.TryGetValue(k.Name, out var v)) values[k.Name] = v;
+        result = new DpdAnalysis(tokens[0]) { Values = values, Enabled = ParseEnabledToken(tokens) };
         return true;
     }
 

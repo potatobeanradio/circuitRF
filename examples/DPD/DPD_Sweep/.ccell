@@ -1,0 +1,7 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [],
+  "PrimarySchematic": "DPD_Sweep.csch",
+  "IsTestBench": true,
+  "NumPorts": 0
+}

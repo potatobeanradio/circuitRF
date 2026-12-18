@@ -2189,3 +2189,37 @@ src/Core/Devices/NoiseSourceModels.cs|Vnoise '{c.InstancePath}': expected 2 nets
 src/Core/Devices/NoiseSourceModels.cs|{type}: {name} is an rms noise density ({(name == 
 src/RfCore/Export/NpyReader.cs|'{t}' is not a number.
 src/RfCore/Export/NpyReader.cs|The file's metadata is not valid JSON ({e.Message}).
+
+# DPD core (src/RfCore/Dpd, brief DPD-1): internal invariants of the DSP library. User input reaches it only through
+# the dpd analysis card, which validates orders, records and files with coded Diagnostics first (Phase 2).
+src/RfCore/Dpd/DpdAlign.cs|alignment needs two records of the same length
+src/RfCore/Dpd/DpdAlign.cs|the record is too short to align
+src/RfCore/Dpd/DpdBasis.cs|DPD model orders cannot be negative
+src/RfCore/Dpd/DpdBasis.cs|a DPD model needs Ka >= 1 and La >= 1
+src/RfCore/Dpd/DpdBasis.cs|a memoryless polynomial has La = 1
+src/RfCore/Dpd/DpdBasis.cs|only the GMP has cross terms (Kb, Kc)
+src/RfCore/Dpd/DpdBasis.cs|the model has {Count} terms, not {coeffs.Length} coefficients
+src/RfCore/Dpd/DpdLearning.cs|the probe run gives no AM-AM curve
+src/RfCore/Dpd/DpdModel.cs|input and target records must have the same length
+src/RfCore/Dpd/DpdModel.cs|not a DPD model file
+src/RfCore/Dpd/DpdModel.cs|the file holds {dto.Re.Length} coefficients for a model of {m.CoeffCount} terms
+src/RfCore/Dpd/DpdModel.cs|the model has {Basis.Count} terms, not {c.Length}
+src/RfCore/Dpd/DpdModel.cs|the training rows run past the record
+src/RfCore/Dpd/DpdSolve.cs|every basis column must have the length of the target
+src/RfCore/Dpd/DpdSolve.cs|the model has no terms
+src/RfCore/Dpd/DpdSolve.cs|{n} training samples cannot fit {p} coefficients
+src/Core/Design/DpdAnalysis.cs|dpd has no key {key}
+src/Core/Design/DpdAnalysis.cs|dpd has no key {kv.Key}
+src/RfCore/Dpd/DpdLearning.cs|a correction bandwidth needs a periodic record and its sample rate
+src/RfCore/Dpd/DpdLearning.cs|the probe run does not reach {compressionDb:0.#} dB of compression: drive it harder
+src/RfCore/Dpd/DpdModel.cs|a band-limited fit needs a periodic record
+src/RfCore/Dpd/DpdSignal.cs|the band limit needs 0 < pass < stop
+src/RfCore/Dpd/DpdBasis.cs|term {j} is not in a model of {t.Count} terms
+src/RfCore/Dpd/DpdBasis.cs|the DDR dynamic order cannot be negative
+src/RfCore/Dpd/DpdSweep.cs|the sweep needs records of the same length
+src/RfCore/Dpd/DpdBasis.cs|the conjugate block needs both Kq and Lq, or neither
+src/RfCore/Dpd/DpdImpairments.cs|an empty phase-noise profile
+src/RfCore/Dpd/DpdImpairments.cs|phase-noise point '{part}' is not offset_Hz:dBc_per_Hz
+src/RfCore/Dpd/DpdPathCompensator.cs|source and node records must have the same length
+src/RfCore/Dpd/DpdPathCompensator.cs|the MP inverse is already fitted
+src/RfCore/Dpd/DpdMultiBand.cs|multi-band DPD takes 2 to 4 bands

@@ -338,7 +338,7 @@ public static class ParametricSweepEngine
                         $"Sweep '{sweep.Name}' at {at}: {ex.Summary} The point failed; the worker was restarted and the point run again.");
                     seed = null;
                 }
-                catch (Exception ex) when ((runOtherInner is not null || inner is OscillatorAnalysis
+                catch (Exception ex) when ((runOtherInner is not null || inner is OscillatorAnalysis or DpdAnalysis
                                             // a point whose own values the design refuses (a model outside its range there) is
                                             // the sweep's invalid portion: NaN, and the valid points are kept
                                             || ex is CircuitRF.Core.Devices.ParameterRefusalException) && !IsCancellation(ex))
@@ -370,6 +370,9 @@ public static class ParametricSweepEngine
             // Counted AFTER the point, so the numerator is work finished rather than work started.
             if (countsLeaves) control?.Tick();
         }
+
+        // docs/design/dpd.md §7 - each dpd point sets its own drive, rate and number of iterations: one set of axes for all of them
+        if (inner is DpdAnalysis) datasets = Dpd.DpdStack.Align(datasets);
 
         if (failedPoints.Count > 0)
         {
@@ -911,6 +914,17 @@ public static class ParametricSweepEngine
                 return ds;
             }
 
+            // docs/design/dpd.md §7 - the predistorter learned again at this point: every elaboration reads the testbench while it holds this
+            // point's value. Its notes go to the point's netlist, which is merged into the caller's.
+            case DpdAnalysis dpa:
+            {
+                object gate = new();
+                ElaboratedNetlist Fresh() { lock (gate) return new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(tb); }
+                string at = netlist.WireThermal?.Drive is { Length: > 0 } drive ? drive + ": " : "";
+                return Dpd.DpdRunner.Run(dpa, Dpd.DpdRunner.EnvelopeFor(dpa, tb), Fresh, control,
+                                         m => netlist.AddNoteOnce("dpd-note:" + at + m, at + m));
+            }
+
             case SParameterAnalysis spa:
                 return RunSParam(spa, lib, tb, netlist, settings, baseDirectory, control);
 
@@ -961,7 +975,7 @@ public static class ParametricSweepEngine
                     $"ParametricSweepEngine: inner analysis type " +
                     $"'{inner.GetType().Name}' is not supported. " +
                     $"Supported: HarmonicBalanceAnalysis, OscillatorAnalysis, SParameterAnalysis, DcAnalysis, " +
-                    $"ParametricSweepAnalysis, LoadpullAnalysis, LoadpullPursuitAnalysis.");
+                    $"ParametricSweepAnalysis, LoadpullAnalysis, LoadpullPursuitAnalysis, DpdAnalysis.");
         }
     }
 

@@ -75,7 +75,7 @@ public static class TimeDomainUse
 
     private static bool HasTime(Analysis a, Dictionary<string, Analysis> byName, int depth) => a switch
     {
-        TransientAnalysis or EnvelopeAnalysis => true,
+        TransientAnalysis or EnvelopeAnalysis or DpdAnalysis => true,
         ParametricSweepAnalysis sw => depth < 16 && byName.TryGetValue(sw.InnerAnalysisName, out var inner) && HasTime(inner, byName, depth + 1),
         _ => false,
     };

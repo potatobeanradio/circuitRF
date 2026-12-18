@@ -52,6 +52,7 @@
 <li><a href="#lp"><code>lp</code> — loadpull</a></li>
 <li><a href="#lpp"><code>lpp</code> — loadpull pursuit</a></li>
 <li><a href="#env"><code>env</code> — the circuit envelope</a></li>
+<li><a href="#dpd"><code>dpd</code> — digital predistortion</a></li>
 <li><a href="#fields"><code>fields</code> — far field, SAR and B1 from a schematic</a></li>
 <li><a href="#em"><code>em</code> — electromagnetic extraction</a></li>
 <li><a href="#convert"><code>convert</code> — layout interchange</a></li>
@@ -217,6 +218,12 @@ convention behind both.</p>
 <td><code>.cnl</code> or <code>.csch</code></td>
 <td>The circuit envelope: a modulated signal through the circuit</td>
 <td>Each IProbe's power, gain, efficiency and ACLR to stdout; <code>-o .mat/.npy/.txt</code> for the waveforms and spectra</td>
+</tr>
+<tr>
+<td><code>dpd</code></td>
+<td><code>.cnl</code> or <code>.csch</code></td>
+<td>Digital predistortion: learned through the circuit envelope</td>
+<td>Power, gain, efficiency, ACLR, EVM and NMSE without and with DPD to stdout; <code>-o .mat/.npy/.txt</code> for the spectra</td>
 </tr>
 <tr>
 <td><code>tran</code></td>
@@ -874,6 +881,16 @@ already in dBm/Hz, so it takes <code>y=real</code>:</p>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf env amp.csch --stop 100e-6 -o amp.npy
 <span class="prompt">$ </span>circuitrf plot amp.npy -o spectrum.svg --freq-unit MHz --ylabel "dBm/Hz" --legend inside \
     --trace 'cube=PSD["Iout",:],y=real,label=Iout' --trace 'cube=PSD["Iin",:],y=real,label=Iin'</code></pre>
+<p>Exit <strong>0</strong> when it ran, <strong>1</strong> refused or failed, <strong>130</strong> cancelled.</p>
+<h2 id="dpd"><code>dpd</code> — digital predistortion</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf dpd &lt;design.cnl|.csch&gt; [-a name] [--set var=expr] [--key Key=value]... [-o out.{mat,npy,txt}]</code></pre>
+<p>Runs the design's <code>type=dpd</code> analysis, and the whole sweep when a <code>parametric_sweep</code> wraps it. <code>--key</code> replaces one
+setting of the analysis for this run (<code>--key Model=GMP</code>, <code>--key K=7</code>). A numeric setting may be an expression of the design's
+variables, which is how a sweep changes it: write <code>K=order</code> and sweep <code>order</code>.</p>
+<p>With <code>Drive=pout</code> or <code>Drive=compression</code> the input power is found from a harmonic-balance power sweep at the carrier, which takes
+seconds. The run without DPD then checks the output power. If it is off by more than <code>PoutTol</code> (0.5 dB), the drive is corrected and that
+run is repeated once. The run prints the average gain; give it back as <code>KnownGain=</code> to skip the sweep next time. <code>DriveBy=signal</code> finds
+the drive from one full run with the signal instead.</p>
 <p>Exit <strong>0</strong> when it ran, <strong>1</strong> refused or failed, <strong>130</strong> cancelled.</p>
 <h2 id="fields"><code>fields</code> — far field, SAR and B1 from a schematic</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf fields &lt;bench.cnl|.csch&gt; [-a name]... [--set var=expr]... [-o out.{mat,npy,txt}]</code></pre>

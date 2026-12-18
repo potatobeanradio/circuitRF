@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — DPD</title>
+<link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: examples/DPD/README.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../../index.html"><img class="logo" src="../../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="../index.html">Examples</a>
+  <div class="doc-search" data-crf-search data-root="../../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../../index.html">Docs</a> › <a href="../index.html">Examples</a> › DPD</p>
+  </div>
+
+  <h1>DPD</h1>
+  <p class="lede">The GaN amplifier from the Envelope example linearised by digital predistortion: CFR, a memory-polynomial DPD learned by indirect learning through the envelope engine, the drive set from the 4 dB compression point backed off by the PAPR, and ACLR, EVM, spectrum, AM-AM/AM-PM and CCDF without and with DPD.</p>
+
+<div class="callout note">
+<span class="label">Open this example</span>
+<p><strong>File ▸ New ▸ Examples ▸ DPD (digital predistortion)</strong> copies this workspace to a folder you choose and opens it on this README. Every example is listed in <a href="../index.html">Example Workspaces</a>.</p>
+</div>
+<p>Digital predistortion of the 48 V GaN power amplifier from the Envelope example, driven by the same
+NR 20 MHz carrier (30 kHz subcarriers, 64QAM). The FET and the amplifier are the same sub-cells; the
+bench adds one <strong>DPD</strong> analysis (<code>DPD1</code>) next to the envelope analysis it measures with (<code>ENV1</code>,
+disabled here so Simulate runs only the DPD).</p>
+<h2 id="how-the-dpd-analysis-runs">How the DPD analysis runs</h2>
+<p><code>DPD1</code> reads the MOD_Source <code>SRC1</code> as the reference signal (node A) and the IProbe <code>Iout</code> as the
+output (node B). Each learning iteration is one run of <code>ENV1</code>'s envelope engine with the
+predistorted signal played by <code>SRC1</code>:</p>
+<ol>
+<li><strong>Reference.</strong> Crest-factor reduction to <code>Cfr = 8</code> dB PAPR (the Signal Designer's peak
+cancellation), then a smooth raised-cosine band limit just outside the occupied band, so the
+reference has no step at the band edge. The DPD runs at <code>Rate = auto</code> = 245.76 MS/s (12 x the bandwidth).</li>
+<li><strong>Drive.</strong> <code>Drive = compression</code>: a probe run reads the AM-AM, the output power at <code>Comp = 4</code> dB
+gain compression is found, and the drive is set to that power minus the signal's PAPR.
+<code>Drive = pin</code> uses a stated input power and <code>Drive = pout</code> lands near a target output power in one step.</li>
+<li><strong>Learning.</strong> <code>Learning = ILA</code> fits a memory polynomial (<code>Model = MP</code>, <code>K = 9</code>, <code>M = 4</code>) on the
+output and copies it in front, keeping the best iteration by validation NMSE. <code>ILC</code> finds the
+best input sample by sample: the bound any model can reach.</li>
+<li><strong>Correction bandwidth.</strong> <code>CorrectionBW = full</code> (default) corrects across the whole DPD rate and
+gives a smooth spectrum. A bandwidth (for example <code>60e6</code> for the channel and ACPR1, <code>100e6</code> for ACPR2)
+leaves the distortion outside it as the PA makes it.</li>
+</ol>
+<h2 id="dpd_nr20">DPD_NR20</h2>
+<table>
+<thead>
+<tr>
+<th>Cube</th>
+<th>Shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DPD1.PSD</code></td>
+<td>output spectrum, no DPD and DPD (<code>state</code> axis)</td>
+</tr>
+<tr>
+<td><code>DPD1.PSD_ref</code></td>
+<td>the reference x G and the predistorted input u G</td>
+</tr>
+<tr>
+<td><code>DPD1.ACLR</code>, <code>DPD1.EVM_pct</code></td>
+<td>channel power, ACPR1/2 L/U and EVM, both states</td>
+</tr>
+<tr>
+<td><code>DPD1.Pin_dBm</code>, <code>Pavg_dBm</code>, <code>Gt_dB</code>, <code>DE_pct</code>, <code>NMSE_dB</code></td>
+<td>power, gain, drain efficiency, NMSE</td>
+</tr>
+<tr>
+<td><code>DPD1.Const</code>, <code>DPD1.ConstRef</code></td>
+<td>the received constellation, both states, and the ideal points</td>
+</tr>
+<tr>
+<td><code>DPD1.ConstIn</code>, <code>DPD1.EVMin_pct</code></td>
+<td>the constellation and EVM against the input signal's own symbols (CFR error taken out)</td>
+</tr>
+<tr>
+<td><code>DPD1.EVM_all_pct</code>, <code>EVMin_all_pct</code>, <code>ACLR_all</code>, <code>Const_all</code>, <code>ConstRef_all</code>, <code>ConstIn_all</code></td>
+<td>the same for the whole signal: every carrier's symbols together, the total power and the worst carrier's ACPR</td>
+</tr>
+<tr>
+<td><code>DPD1.AMAM</code>, <code>DPD1.AMPM</code></td>
+<td>mean gain and phase vs instantaneous input power</td>
+</tr>
+<tr>
+<td><code>DPD1.AMAM_Gain_dB</code>, <code>AMPM_Phase_deg</code> over <code>AMAM_Pout_dBm</code></td>
+<td>gain and phase of single samples vs instantaneous output power</td>
+</tr>
+<tr>
+<td><code>DPD1.CCDF</code>, <code>PAPR_dB</code></td>
+<td>CCDF of x, u and the outputs</td>
+</tr>
+<tr>
+<td><code>DPD1.ACPR1_iter</code>, <code>NMSE_iter</code>, <code>EVM_iter</code>, <code>Pout_iter</code></td>
+<td>the learning per envelope run</td>
+</tr>
+<tr>
+<td><code>DPD1.Coeffs</code></td>
+<td>the model's coefficients</td>
+</tr>
+</tbody>
+</table>
+<p><code>DPD_NR20.cdd</code> shows this bench's result, or the result picked in its source list. Tab <em>Before and after DPD</em>: the spectrum, EVM, channel power and ACPR, the constellations with their EVM above (before, after, and after DPD normalized to the input signal), ACPR1 / NMSE / EVM
+against the learning iteration, and AM-AM / AM-PM sample by sample. Tab <em>Power and CCDF</em>: power, gain, efficiency, CCDF and the
+mean AM-AM / AM-PM.</p>
+<p>Headless:</p>
+<pre><code>circuitrf dpd DPD_NR20/schematic/DPD_NR20.csch -o DPD_NR20.npy
+circuitrf dpd DPD_NR20/schematic/DPD_NR20.csch --key Model=GMP --key CorrectionBW=100e6 -o gmp.npy
+</code></pre>
+<p>On this amplifier (P4dB about 39.5 dBm, drive about 29.7 dBm average) ACPR1 goes from about
+-25.5 dBc to about -85 dBc and EVM from about 10 % to about 2 % in three ILA iterations.</p>
+<h2 id="dpd_sweep">DPD_Sweep</h2>
+<p><code>DPD_NR20</code> with the target output power as a variable: <code>DPD1</code> uses <code>Drive = pout</code>, <code>Pout = Pset</code>, and the parametric sweep
+<code>DPD1_sweep_Pset</code> runs the whole DPD at <code>Pset</code> = 24, 26, 28, 30 and 32 dBm. Every result gets <code>Pset</code> as its first axis
+(<code>DPD1.ACLR</code>, <code>DPD1.PSD</code>, ...). Any numeric DPD setting can be swept this way: write a variable in its field, for example
+<code>K = order</code>, and sweep <code>order</code>.</p>
+<pre><code>circuitrf dpd DPD_Sweep/schematic/DPD_Sweep.csch -o DPD_Sweep.npy
+</code></pre>
+<p>Two carriers: see the example workspace <em>DPD Two Carriers</em>.</p>
+
+</main>
+
+<footer class="doc-footer">
+  <img src="../../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../../index.html">Documentation home</a>
+</footer>
+
+<script src="../../assets/js/search-index.js" defer></script>
+<script src="../../assets/js/docs-search.js" defer></script>
+</body>
+</html>

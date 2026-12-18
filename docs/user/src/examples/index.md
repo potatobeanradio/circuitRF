@@ -112,6 +112,18 @@ The Harmonic Balance example's 48 V GaN amplifier driven by an NR 20 MHz, 64QAM 
 
 *Folder:* `Envelope` · *Topics:* envelope simulation, modulated signal, NR, MOD_Source, Signal Designer, ACPR, ACLR, AM-AM, AM-PM, PAPR, power amplifier, two-carrier IMD
 
+### [DPD (digital predistortion)](dpd/index.html) {#ex-dpd}
+
+The Envelope example's 48 V GaN amplifier linearised by digital predistortion with the DPD analysis. The analysis takes the MOD_Source's NR 20 MHz signal as the reference, applies crest-factor reduction to 8 dB PAPR and a smooth band limit, and sets the drive from a probe run: the output power at 4 dB gain compression backed off by the signal's PAPR. A memory polynomial is learned by indirect learning, each iteration one run of the envelope engine with the predistorted signal, and the best iteration is kept. The correction bandwidth is the full DPD rate by default, or a stated bandwidth for the channel and ACPR1 or ACPR2. Its Data Display plots the output spectrum without and with DPD, AM-AM and AM-PM, ACPR1 and NMSE per iteration, the CCDF, and tables of power, gain, efficiency, EVM and ACLR; ACPR1 goes from about -25 dBc to about -85 dBc.
+
+*Folder:* `DPD` · *Topics:* digital predistortion, DPD, memory polynomial, GMP, indirect learning, ILA, ILC, CFR, crest-factor reduction, ACPR, ACLR, EVM, envelope simulation, power amplifier
+
+### [DPD, two carriers over 400 MHz](dpd-two-carriers/index.html) {#ex-dpd-two-carriers}
+
+The same GaN amplifier driven by two NR 20 MHz carriers at -190 and +190 MHz and linearised by a dual-band DPD: one predistorter per carrier, each seeing both carriers' envelopes, learned through the two-fundamental envelope engine. Its Data Display has the single-carrier layout with the EVM and constellation of the whole signal; ACPR1 goes from about -27 dBc to about -79 dBc. The intermodulation products between the carriers are outside both bands and stay.
+
+*Folder:* `DPD Two Carriers` · *Topics:* dual-band DPD, 2-D DPD, multi-band, concurrent dual-band, two carriers, lattice envelope, ACPR, EVM, intermodulation, power amplifier
+
 ### [Pulsed Radar (pulsed CW)](pulsed-radar/index.html) {#ex-pulsed-radar}
 
 A 48 V S-band GaN stage at 3 GHz driven by 100 µs pulses at 10 % duty from a pulsed-CW MOD_Source, solved with the Envelope analysis. The device is a synthetic 12 mm GaN HEMT built with Tools ▸ Model Composer…, with a three-pole thermal ladder and drain-lag trapping, in a matched, stabilised class-AB stage fed from a 470 µF storage capacitor that sags during each pulse. A harmonic-balance drive sweep gives the CW steady state: output power, gain, PAE and junction temperature rise. The 3 ms envelope run, three pulse periods, steps the thermal and trap states and the supply as memory, and gives what harmonic balance cannot: droop across each pulse top, phase droop, rise and fall times, and pulse-to-pulse spread from current collapse. Its Data Display plots output power and junction temperature over the run and a per-pulse table; at the design drive the first pulse droops 0.29 dB. Its README lists the settings traded away for speed and what is not modelled.

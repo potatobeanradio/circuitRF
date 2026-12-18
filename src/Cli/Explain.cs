@@ -68,6 +68,7 @@ internal static class Explain
         (a => a is TrlAnalysis,              "TRL",              "analysis <name> type=trl ...",               "trl"),
         (a => a is TransientAnalysis,        "transient",        "analysis <name> type=tran Stop=...",         "tran"),
         (a => a is OscillatorAnalysis,       "oscillator",       "analysis <name> type=osc ...",               "osc"),
+        (a => a is DpdAnalysis,              "DPD",              "analysis <name> type=dpd Envelope=...",      "dpd"),
     ];
 
     public static int Run(string[] args)
@@ -2522,6 +2523,7 @@ internal static class Explain
         ParametricSweepAnalysis  => "parametric-sweep",
         OscillatorAnalysis       => "osc",
         TransientAnalysis        => "tran",
+        DpdAnalysis              => "dpd",
         _                        => a.GetType().Name,
     };
 

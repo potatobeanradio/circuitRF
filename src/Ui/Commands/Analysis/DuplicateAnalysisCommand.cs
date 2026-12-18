@@ -105,6 +105,13 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
                 SeedFastBias = o.SeedFastBias, KickVExpr = o.KickVExpr,
             },
 
+        DpdAnalysis dp =>
+            new DpdAnalysis(newName)
+            {
+                Enabled = a.Enabled,
+                Values  = new System.Collections.Generic.Dictionary<string, string>(dp.Values, System.StringComparer.OrdinalIgnoreCase),
+            },
+
         SParameterAnalysis sp => sp.WithSweeps(newName, sp.Sweeps),
 
         EnvelopeAnalysis env =>

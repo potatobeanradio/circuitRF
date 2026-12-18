@@ -47,7 +47,9 @@ public sealed class ModSourceModel : ComponentModel, IDriveScalable
 
     public string InstanceName { get; }
     public Complex Z { get; }
-    public double PavgDbm { get; }
+    public double PavgDbm => _pavgOverride ?? _pavgDbm;
+    private readonly double _pavgDbm;
+    private double? _pavgOverride;
     public double FcHz { get; }
     public SignalSpec Spec { get; }
 
@@ -77,6 +79,18 @@ public sealed class ModSourceModel : ComponentModel, IDriveScalable
     /// <summary>The generated signal (cached by spec across instances and runs; generated on first use).</summary>
     public ModulatedSignal Signal => _signal ??= SignalCache.Get(Spec);
 
+    /// <summary>
+    /// Plays <paramref name="signal"/> instead of the one <see cref="Spec"/> generates, at <paramref name="pavgDbm"/> when
+    /// given (docs/design/dpd.md §7: a predistorter's record, built in memory every iteration, so nothing is written to a file or
+    /// added to the signal cache). The signal's records keep their own scale: a record of mean power p plays at Pavg + 10
+    /// log10 p. Set on a freshly elaborated netlist; nothing else changes.
+    /// </summary>
+    public void UseSignal(ModulatedSignal signal, double? pavgDbm = null)
+    {
+        _signal = signal;
+        _pavgOverride = pavgDbm;
+    }
+
     /// <summary>Starts background generation without waiting (the UI calls this when a design is opened).</summary>
     public Task<ModulatedSignal> SignalAsync() => SignalCache.GetAsync(Spec);
 
@@ -84,7 +98,7 @@ public sealed class ModSourceModel : ComponentModel, IDriveScalable
     {
         InstanceName = instanceName;
         Z = z;
-        PavgDbm = pavgDbm;
+        _pavgDbm = pavgDbm;
         FcHz = fcHz;
         Spec = spec;
     }

@@ -105,6 +105,19 @@ public static class FigureCatalog
           + "order, and the parametric sweep that wraps it. The dialog sizes to its content up to "
           + "650 px and scrolls past that, which is why the sweep rows run off the bottom."),
 
+        // The DPD analysis editor on the shipped DPD examples, one tab each (the dialog is 520 wide).
+        new("dpd-editor-setup", DocDpdFixtures.Setup, 520, 700,
+            WindowFrame.Titled("Edit Analysis"),
+            "A DPD analysis on the DPD_NR20 bench, Setup tab: the envelope analysis it runs, the output probe, the drive and the CFR."),
+
+        new("dpd-editor-bands", DocDpdFixtures.Bands, 520, 700,
+            WindowFrame.Titled("Edit Analysis"),
+            "The Bands tab on the DPD_2C400 bench: two NR 20 MHz carriers 400 MHz apart, one DPD per carrier."),
+
+        new("dpd-editor-advanced", DocDpdFixtures.Advanced, 520, 712,
+            WindowFrame.Titled("Edit Analysis"),
+            "The Advanced tab: the learning step and stop rules, the solver, how the drive is found, RF points and the model sweep."),
+
         // The panel form of the same view the Setup Analyses dialog hosts, carrying one row of every
         // type. Sized to the dock column an Analyses panel actually gets, not to a dialog.
         new("analyses-all-types", DocSchematicFixtures.AllAnalysisTypes, 430, 330, null,
