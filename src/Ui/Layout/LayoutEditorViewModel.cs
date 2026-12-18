@@ -4358,10 +4358,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             if (ctrlOrMeta && key == Key.A) { SelectAllCommand.Execute(null); return; }
 
             // W arms the wire tool — the same key the wBond editor has always used for it, so the
-            // gesture is one thing wherever the wires are being drawn. Gated on this session actually
-            // HAVING wires, so W is free on every ordinary layout; ctrlOrMeta is excluded so no
-            // Ctrl/Cmd+W (close) is ever stolen.
-            if (!ctrlOrMeta && key == Key.W && HasWireDesign) { WireDrawArmed = true; return; }
+            // gesture is one thing wherever the wires are being drawn. Any layout: arming gives one
+            // without wires its wire layer. ctrlOrMeta is excluded so no Ctrl/Cmd+W (close) is ever stolen.
+            if (!ctrlOrMeta && key == Key.W) { WireDrawArmed = true; return; }
 
             // ALT+R arms the ANGLE-WIRE tool — swing a wire about its far end (WB26a). Before plain
             // R, because Alt+R must not also fall through to the 90° rotate: the two are different

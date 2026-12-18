@@ -269,28 +269,21 @@ public partial class LayoutEditorView : UserControl
     // ── The two wBond panel buttons (wbond.md §10.1) ──────────────────────────
 
     /// <summary>
-    /// Shows the two wBond panel buttons only where they can do something: on a WIREBOND CELL, and only
-    /// with a workspace shell in reach.
-    ///
-    /// <para>The second half is what keeps them out of the standalone wBond app (owner, 2026-08-17): that
-    /// window hosts both panels inline and has no dock at all, so a button to show one has nothing to
-    /// show it in. It is the same "is a shell reachable" test <see cref="OnCheckDesignRules"/> and
-    /// <see cref="OnOpenEmSetup"/> already use for "can I open a document from here".</para>
+    /// The wire tools are always on the toolbar, so the row never shifts. Draw Wire works on any layout;
+    /// the tools that act on existing wires are disabled until the layout has a wire layer, and the two
+    /// panel buttons until a workspace shell is in reach to dock a panel in.
     /// </summary>
     private void UpdateWirePanelButtonStates()
     {
         var workspace = ResolveWorkspace();
-        bool show = (DataContext as LayoutDocument)?.ActiveViewModel.HasWireDesign == true
-                 && workspace is not null;
+        bool hasWires = (DataContext as LayoutDocument)?.ActiveViewModel.HasWireDesign == true;
 
-        WirePanelSeparator.IsVisible = show;
-        WireProfileBtn.IsVisible = show;
-        WireInductanceBtn.IsVisible = show;
-        WireDrawBtn.IsVisible = show;
-        WireRotateBtn.IsVisible = show;
-        WireTransformBtn.IsVisible = show;
-        WireExportTouchstoneBtn.IsVisible = show;
-        WireCompareModelBtn.IsVisible = show;
+        WireProfileBtn.IsEnabled = workspace is not null;
+        WireInductanceBtn.IsEnabled = workspace is not null;
+        WireRotateBtn.IsEnabled = hasWires;
+        WireTransformBtn.IsEnabled = hasWires;
+        WireExportTouchstoneBtn.IsEnabled = hasWires;
+        WireCompareModelBtn.IsEnabled = hasWires;
 
         SubscribeToPanelVisibility(workspace);
         UpdateWirePanelCheckedStates();
@@ -878,7 +871,7 @@ public partial class LayoutEditorView : UserControl
     private void OnWireLayerAdded()
     {
         UpdateWirePanelButtonStates();
-        ResolveWorkspace()?.ShowWBondPanels();
+        ResolveWorkspace()?.ShowWBondPanelsOnNewWires();
     }
 
     private void OnDrcZoomToRegion(Bbox region) => LayoutCanvasCtrl.ZoomToRegion(region);

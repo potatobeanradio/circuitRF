@@ -87,16 +87,15 @@ public sealed partial class LayoutEditorViewModel
     /// looks armed and silently never sees a click. Arming it selects the Select tool; arming a layout
     /// tool disarms it (<see cref="LayoutEditorViewModel.OnActiveToolChanged"/>).</para>
     ///
-    /// <para>Refused, rather than merely inert, on a layout with no wire design: there is nowhere to
-    /// put a wire, and a toggle that stays down having done nothing is worse than one that will not go
-    /// down. The toolbar button is hidden in that case anyway (it is gated exactly like the two panel
-    /// buttons), so this is the belt to that braces.</para>
+    /// <para>On a layout with no wire design, arming first gives it an empty wire layer
+    /// (<see cref="EnsureWireLayer"/>), so the toolbar button, the W key and Design ▸ Draw Wirebond all
+    /// work on every layout. Refused only when no layer can be made.</para>
     /// </summary>
     [ObservableProperty] private bool _wireDrawArmed;
 
     partial void OnWireDrawArmedChanged(bool value)
     {
-        if (value && WireOverlay is null) { WireDrawArmed = false; return; }
+        if (value && WireOverlay is null && EnsureWireLayer() is null) { WireDrawArmed = false; return; }
 
         if (value)
         {

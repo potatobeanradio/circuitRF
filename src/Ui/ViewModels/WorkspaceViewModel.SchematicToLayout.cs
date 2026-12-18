@@ -441,7 +441,7 @@ public partial class WorkspaceViewModel
         // ARRANGED, not merely opened, the first time this installation ever needs them (owner,
         // 2026-08-17) — see ShowWBondPanels, which transcribes the owner's own placement for the two
         // of them and leaves everything else in the workspace alone.
-        if (seeded.Outcome == WBondCellSeeding.Outcome.Created) ShowWBondPanels();
+        if (seeded.Outcome == WBondCellSeeding.Outcome.Created) ShowWBondPanelsOnNewWires();
 
         _factory.ProjectTreeTool?.Refresh();
     }

@@ -376,6 +376,10 @@
                                           Content="Create or update EM setup on Update Layout from Schematic" FontSize="12"
                                           IsCheckedChanged="OnEmSetupOnUpdateChanged"
                                           ToolTip.Tip="On: a layout with no EM setup gets one, with the schematic's port impedances and S-parameter sweep; a layout that has setups gets an impedance for each new port number. An impedance set in a setup by hand is never changed."/>
+                                <CheckBox  Name="ShowWirePanelsCheck"
+                                          Content="Show wire panels when wires are added" FontSize="12"
+                                          IsCheckedChanged="OnShowWirePanelsChanged"
+                                          ToolTip.Tip="On: Wire Profile and Array Inductance open when a layout gets its first wires. Off: open them from the layout toolbar."/>
                                 <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
                                     <TextBlock Text="Default Ruler Size Mode:" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox  Name="DefaultRulerSizeModeCombo" FontSize="12" MinWidth="100"

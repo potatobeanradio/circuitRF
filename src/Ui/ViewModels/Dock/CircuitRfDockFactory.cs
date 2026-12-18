@@ -1529,6 +1529,44 @@ public partial class CircuitRfDockFactory : Factory
     private int _sidePaneCount;
 
     /// <summary>
+    /// Opens <paramref name="tool"/> in a NEW tool column immediately LEFT of <paramref name="area"/>
+    /// (the document area), taking <paramref name="proportion"/> of their shared width. Returns false,
+    /// changing nothing, unless <paramref name="area"/> sits in a VERTICAL column.
+    ///
+    /// <para>The vertical owner is the condition for <c>SplitToDock</c> to WRAP the area in a new
+    /// horizontal split, which is the inboard shape <see cref="CreateLayoutFromState"/> rebuilds
+    /// (and the one a user's drag to the documents' left edge makes). Under a horizontal owner it
+    /// would instead insert the column into that row, which reads back as a different column.</para>
+    ///
+    /// <para>Only the document area is re-parented, so only its views are realised again; the rest
+    /// of the shell, and every floating window, is untouched.</para>
+    /// </summary>
+    public bool DockToolLeftOf(IDock area, ITool tool, double proportion)
+    {
+        if (area.Owner is not IProportionalDock { Orientation: Orientation.Vertical }) return false;
+
+        var toolDock = new ToolDock
+        {
+            Id               = "LeftInboardToolDock",
+            Title            = "LeftInboardToolDock",
+            ActiveDockable   = tool,
+            VisibleDockables = CreateList<IDockable>(tool),
+            Alignment        = Alignment.Left,
+            GripMode         = GripMode.Visible,
+        };
+
+        SplitToDock(area, toolDock, DockOperation.Left);
+        if (!ReferenceEquals(tool.Owner, toolDock)) return false;
+
+        // SplitToDock leaves both sides NaN; set after the call, as SplitDocumentRightOf does.
+        toolDock.Proportion = proportion;
+        area.Proportion     = 1.0 - proportion;
+
+        SetActiveDockable(tool);
+        return true;
+    }
+
+    /// <summary>
     /// Closes a dockable immediately, bypassing the async dirty-save confirm hook.
     /// Used by Remove-to-Trash so the tab closes without a "Save before closing?" dialog
     /// (the file is going away — saving would be wrong).

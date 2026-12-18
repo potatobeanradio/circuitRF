@@ -99,6 +99,7 @@ what they are: a wire flies *over* a layout, it does not replace it.
 
 **Design ▸ Draw Wirebond** (or **W**) arms the wire tool in any layout, including one with no wires yet. Click the start foot,
 then the end foot. Undo takes a wire back off, and undoing to where you started leaves the layout unchanged.
+The wire tools are always on the layout toolbar; those that act on existing wires are greyed until there are some.
 
 The wires follow the layout's own **snap pitch and display unit**. There is one Snap box and one Unit
 box in that editor and they govern the wires too — see [Units](units.html).

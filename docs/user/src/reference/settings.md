@@ -431,6 +431,9 @@ EM setup as well: a new one with the schematic's port impedances and S-parameter
 an impedance for each new port number in the ones it has. An impedance set in a setup by hand is never changed (see
 {{anchor: layout-editor.html#schematic-flow|Update Layout from Schematic}}).
 
+**Show wire panels when wires are added**, on by default, opens the Wire Profile and Array Inductance panels when a
+layout gets its first wires. Off, open them from the layout toolbar.
+
 **Default Ruler Size Mode**, Fixed by default, is the size mode a ruler starts in when it is placed. A Fixed
 ruler's readout is the same size on screen at every zoom; a Scaled one is a height in the layout and grows and
 shrinks with the artwork. Rulers already placed keep their own mode, which the Properties panel changes.

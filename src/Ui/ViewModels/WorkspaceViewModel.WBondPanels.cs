@@ -1,5 +1,8 @@
+using System;
 using System.Linq;
 using CircuitRF.Ui.Docking;
+using Dock.Model.Controls;
+using Dock.Model.Core;
 
 namespace CircuitRF.Ui.ViewModels;
 
@@ -63,8 +66,23 @@ public partial class WorkspaceViewModel
     /// Shows the Wire Profile and Array Inductance panels, placing either one this workspace has no
     /// home for.
     /// </summary>
+    /// <summary>
+    /// <see cref="ShowWBondPanels"/> when a layout has just gained wires, unless Settings ▸ Layout says not to.
+    /// </summary>
+    internal void ShowWBondPanelsOnNewWires()
+    {
+        if (CircuitRF.Ui.Theming.AppPreferencesIo.Load().ShowWirePanelsOnNewWires == false) return;
+        ShowWBondPanels();
+    }
+
     internal void ShowWBondPanels()
     {
+        // In the live tree first. Applying a captured arrangement rebuilds the whole shell, every
+        // panel, every document view and every floating window, and that is a visible flash the first
+        // time a layout gains wires (Design ▸ Draw Wirebond). The rebuild stays as the fallback for the
+        // shapes an insert cannot reach.
+        if (TryShowWBondPanelsInPlace()) return;
+
         // The fallback is for a workspace with no LIVE layout to insert into at all (a headless
         // workspace, a shell mid-rebuild). It floats them, which is all ShowToolPanel can do — but it
         // now runs only where there is genuinely no dock tree, rather than on every workspace after
@@ -74,6 +92,105 @@ public partial class WorkspaceViewModel
             ShowToolPanel(DockPanelIds.WBondProfile);
             ShowToolPanel(DockPanelIds.WBondInductance);
         }
+    }
+
+    /// <summary>
+    /// Shows both panels by inserting into the live dock tree, on the placement
+    /// <see cref="ArrangeWBondPanels"/> would choose, with no rebuild. False when either one could not
+    /// be placed that way. The caller then rebuilds, and that capture finds whatever was placed here
+    /// already in the tree, so it is opened rather than placed twice.
+    /// </summary>
+    private bool TryShowWBondPanelsInPlace()
+    {
+        if (Layout is not IRootDock) return false;
+
+        try
+        {
+            // Not short-circuited: when one fails, the other is still placed without a rebuild.
+            return ShowWBondPanelInPlace(DockPanelIds.WBondProfile, DockWBondProfileInPlace)
+                 & ShowWBondPanelInPlace(DockPanelIds.WBondInductance, DockWBondInductanceInPlace);
+        }
+        catch (Exception ex)
+        {
+            Messages.Warning($"Could not dock the wirebond panels in place: {ex.Message}");
+            return false;
+        }
+        finally { RaiseToolPanelVisibilityChanged(); }
+    }
+
+    private bool ShowWBondPanelInPlace(string panelId, Func<ITool, bool> placeFresh)
+    {
+        if (_factory.ToolById(panelId) is not { } tool) return false;
+
+        // Showing already: the tab in front, but NOT keyboard focus, which stays on the canvas the wire
+        // is about to be drawn on.
+        if (_factory.TryFindTool(tool, out var parent, out _))
+        {
+            if (parent is not null)
+            {
+                parent.ActiveDockable = tool;
+                _factory.SetActiveDockable(tool);
+            }
+            return true;
+        }
+
+        if (_factory.IsToolAutoHidden(tool))
+        {
+            if (!_factory.IsAutoHiddenToolShowing(tool)) _factory.ToggleAutoHiddenTool(tool);
+            return true;
+        }
+
+        // Put away earlier: back where it was, which ShowToolPanel does too.
+        if (RestorePanelToItsHome(panelId, tool)) return true;
+
+        return placeFresh(tool);
+    }
+
+    /// <summary><see cref="AddProfilePanel"/>'s host, tabbed into live: the left column's Properties group,
+    /// or else its lowest group.</summary>
+    private bool DockWBondProfileInPlace(ITool tool)
+    {
+        if (CaptureDockLayout() is not { } live) return false;
+
+        var leftOuter = live.Panels
+            .Where(p => p.Side == DockSide.Left && !p.Inboard && p.Open && !p.AutoHidden)
+            .ToList();
+
+        var host = leftOuter.FirstOrDefault(p => p.Id == DockPanelIds.Properties)
+                ?? leftOuter.OrderByDescending(p => p.Group).FirstOrDefault();
+
+        return host is not null && TabInFrontBeside(tool, host.Id);
+    }
+
+    /// <summary><see cref="AddInductancePanel"/>'s column between the tool columns and the documents: an
+    /// existing left inboard column takes it as a tab, otherwise the document area is split.</summary>
+    private bool DockWBondInductanceInPlace(ITool tool)
+    {
+        if (CaptureDockLayout() is not { } live || Layout is not IRootDock root) return false;
+
+        var inboard = live.Panels
+            .Where(p => p.Side == DockSide.Left && p.Inboard && p.Open && !p.AutoHidden)
+            .OrderBy(p => p.Group)
+            .FirstOrDefault();
+
+        if (inboard is not null) return TabInFrontBeside(tool, inboard.Id);
+
+        if (_factory.DocumentDock is not { } primary
+            || DockLayoutCapture.DocumentArea(root, primary) is not { } area) return false;
+        return _factory.DockToolLeftOf(area, tool, WBondInductanceWidth);
+    }
+
+    /// <summary>Tabs <paramref name="tool"/> in front in the docked group holding panel <paramref name="hostId"/>.</summary>
+    private bool TabInFrontBeside(ITool tool, string hostId)
+    {
+        if (_factory.ToolById(hostId) is not { } host) return false;
+        if (!_factory.TryFindTool(host, out var parent, out var window) || parent is null || window is not null)
+            return false;
+
+        _factory.InsertDockable(parent, tool, parent.VisibleDockables?.Count ?? 0);
+        parent.ActiveDockable = tool;
+        _factory.SetActiveDockable(tool);
+        return true;
     }
 
     /// <summary>

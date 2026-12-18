@@ -256,6 +256,12 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? EmSetupOnUpdateLayout { get; set; }
 
+    // Whether the Wire Profile and Array Inductance panels open when a layout first gets wires (a drawn wire, a palette
+    // drop, a paste, Update Layout from Schematic). Null means ON. OFF, they open only from the layout toolbar. Per USER.
+    [JsonPropertyName("show_wire_panels_on_new_wires")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ShowWirePanelsOnNewWires { get; set; }
+
     // brief-pcd-10 R-pcd10-3: whether the PCell Designer draws its parameters as dimensions on the canvas. Null means ON.
     [JsonPropertyName("pcell_designer_dimensions")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
