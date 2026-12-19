@@ -10,7 +10,7 @@ using CircuitRF.Ui.Theming;
 namespace CircuitRF.Ui.Views.Shared;
 
 /// <summary>
-/// The one size every document toolbar is drawn at, as a scale of its default height. Dragging any
+/// The one size the workspace toolbar and every document toolbar are drawn at, as a scale of its default height. Dragging any
 /// toolbar's bottom edge changes it for all of them at once; View ▸ Reset Toolbar Size (or a
 /// double-click on that edge) puts it back. Kept in <c>preferences.json</c>, not the
 /// <c>.cwsuser</c>: it is about the person's eyes and screen, the same in every workspace, and a
@@ -65,7 +65,7 @@ public static class ToolbarSize
 }
 
 /// <summary>
-/// Wraps a document toolbar's panel and draws it at <see cref="ToolbarSize.Scale"/> — icons, combo
+/// Wraps a toolbar's panel and draws it at <see cref="ToolbarSize.Scale"/> — icons, combo
 /// boxes, text and sliders together, so the row stays in proportion. Its PARENT (the bordered strip
 /// the toolbar sits in) becomes the grip: the bottom few pixels show an up/down cursor, dragging
 /// them resizes every toolbar, and a double-click there resets.

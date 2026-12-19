@@ -3,6 +3,7 @@
         xmlns:vm="using:CircuitRF.Ui.ViewModels"
         xmlns:s3="using:CircuitRF.Render.Scene3D"
         xmlns:v3="using:CircuitRF.Ui.Viewer3D"
+        xmlns:shared="using:CircuitRF.Ui.Views.Shared"
         xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         xmlns:ctl="using:CircuitRF.Ui.DataDisplay.Controls"
         xmlns:uictl="using:CircuitRF.Ui.Controls"
@@ -1842,10 +1843,10 @@
                           Command="{Binding ResetLayoutCommand}">
                     <MenuItem.Icon><mi:MaterialIcon Kind="ViewDashboardOutline" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
-                <!-- Every document toolbar's size, set by dragging a toolbar's bottom edge (ToolbarSize). -->
+                <!-- Every toolbar's size, the workspace's and the documents', set by dragging a toolbar's bottom edge (ToolbarSize). -->
                 <MenuItem Header="Reset _Toolbar Size"
                           Command="{Binding ResetToolbarSizeCommand}"
-                          ToolTip.Tip="Put the document toolbars back to their normal size.">
+                          ToolTip.Tip="Put the toolbars back to their normal size.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="ArrowCollapseVertical" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="{Binding DockersMenuHeader}"
@@ -2036,7 +2037,8 @@
                 BorderBrush="{DynamicResource SystemBaseLowColor}"
                 BorderThickness="0,0,0,1"
                 Padding="2,2">
-            <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center"
+            <!-- Sized with the document toolbars, and dragged the same way (Views/Shared/ToolbarSize.cs). -->
+            <shared:ToolbarScaleBox><WrapPanel Orientation="Horizontal" ItemSpacing="1" LineSpacing="1" VerticalAlignment="Center"
                         Classes="Toolbar">
 
                 <!-- Start Page / New -->
@@ -2178,7 +2180,7 @@
                     <mi:MaterialIcon Kind="History" Width="18" Height="18"/>
                 </ToggleButton>
 
-            </StackPanel>
+            </WrapPanel></shared:ToolbarScaleBox>
         </Border>
 
         <!-- ── Recording indicator (RC-6 R-rc6-9, R-rc6-10) ───────────────

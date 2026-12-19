@@ -451,8 +451,8 @@ Three commands cover the rest:
 
 ### Toolbar size {#toolbar-size}
 
-To make the toolbar buttons bigger, drag the line under a document's toolbar downwards. The cursor
-becomes an up/down arrow over it. Every document's toolbar follows, up to twice the normal size.
+To make the toolbar buttons bigger, drag the line under the workspace toolbar or a document's toolbar
+downwards. The cursor becomes an up/down arrow over it. All of them follow, up to twice the normal size.
 **View ▸ Reset Toolbar Size**, or a double-click on that line, puts them back. The size is kept for
 you, in every workspace.
 

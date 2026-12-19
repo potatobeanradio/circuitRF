@@ -43790,4 +43790,6 @@ Gates: `SelectAllMovePreviewTests.MovingEverything_…` and `MovingAnObject_…`
 - **A `Border` with no `Background` does not hit-test, so the grip received no pointer events.** The grip is mostly
   the strip's own padding and border line, and the pointer fell through to whatever was behind it. The box gives a
   background-less parent strip `Brushes.Transparent`.
+- **The workspace toolbar takes the same size and the same drag.** It was left out at first, and looked small above a
+  document toolbar that had been made bigger. It is a `WrapPanel` now too.
 - Doc figures are unaffected: DocGen redirects `AppDataRoot`, so they always render at 1×.
