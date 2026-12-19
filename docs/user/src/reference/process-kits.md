@@ -470,12 +470,84 @@ low impedance is a different circuit.
   generator. A fitted model is valid only for the option its data had, so leave the option off that part or say so in
   its `Description`.
 
+<h3 id="accuracy-placed">Match the placed part, not only its layout cell</h3>
+
+A part placed from a schematic can draw more than the layout cell behind it. Code that runs when the part is placed
+may work out some of the cell's values, exchange or limit others, and add shapes. A generator that calls the cell with the
+part's parameters as typed then draws something else.
+
+- **Generate the reference from a schematic.** Where the kit's own design tool is available, place the part there, set
+  its parameters and let that tool generate the layout, as a designer would. A cell drawn by itself, or a stored
+  layout, proves only the cell.
+- **Read the parameters back after placing.** Compare them with the ones asked for. Each one that changed is a rule the
+  generator needs: a derived width, a limit, a rounding, a width and length exchanged.
+- **Give the generator every drawing setting the part has.** A contact width, an underpass width or a lead length may
+  follow the size by default and still be open to the designer. Working it out inside the generator hides it, and a design
+  that sets it can no longer be drawn. Offer the same setting, with 0 meaning *follow the size*, and
+  compare drawings with it at 0, below, at and above the default.
+- **A result that fits no rule is often a setting.** A part may keep a width worked out from the size first asked for, after
+  the size itself was corrected. Read all of the placed part's parameters, the hidden ones too, before
+  calling a size an exception.
+- **Find where the drawing changes form.** A contact appears, a strip splits in two, a lead moves to another metal.
+  Sweep each dimension in small steps, and keep a test size on both sides of every change.
+- **Vary one parameter at a time, then two.** A gap that follows the width and one that follows the spacing look the
+  same while width and spacing are equal.
+- **Measure the drawing of a fixed-size part.** A generator is given its own defaults for every parameter the part does not
+  carry, so a part with no size parameters can draw the default size and pass every other check. Give the part its
+  size, or let the generator read it from the device, and compare the outline with the size in the name.
+- **Refuse a size the part does not allow.** Name the allowed range in the message. Changing the size silently
+  leaves the schematic, the model and the drawing describing different parts.
+- **Leave out layers that only serve a solver.** Some cells copy via or air regions onto helper layers for
+  electromagnetic simulation. They are not masks. Say in the kit's notes that they are not drawn.
+- **Judge curved edges by width, not by area or count.** Two tools place the points of an arc differently, which leaves
+  many thin slivers. Shrink what is left by half of a small width: what vanishes is rounding, and what stays is a
+  real difference. Report the width at which a layer comes out empty.
+- **Check the flats of a polygon drawn as a circle.** A width may be measured across the flats or across the corners, and
+  the two differ by the cosine of half the angle between corners.
+
+A round spiral inductor needs the most care, since each of its rings is such a polygon:
+
+- **Compare in the ring's own coordinates.** Find the ring's centre in both drawings first. Lining up the outlines hides an
+  error in the leads as a shift of the whole coil.
+- **Read the widening factor from the drawing.** A part may use a rounded constant instead of the exact cosine. The difference
+  is a few nanometres on one strip and adds up with every turn.
+- **Apply the factor to every inset too.** A second metal or a via drawn inside the strip sits further in at the corners
+  by the same factor. The leads and the outline around the coil may use the plain width.
+- **Test every fraction of a turn the part allows.** Each fraction ends in its own lead arrangement.
+- **Test the smallest opening and the widest strip together.** The bridge, the first via and the first quarter turn change
+  form there. Refuse an opening the part does not allow.
+- **Allow for rounding when looking for a corner.** A corner that lies exactly on a cut line can fall on either side of it
+  once it is rounded to the grid. A strict comparison then loses a piece of the lead at some sizes only.
+- **Expect short edges to be left out.** Where a cut lands just past a corner, a part may end the ring on the neighbouring
+  side instead, so the short edge between them is never drawn. The shortest edge kept can differ between metal and via,
+  and between the inner and outer edge of a ring. A lead that starts there can change width with it.
+- **Tabulate a leftover corner before calling it rounding.** List the length of the short edge for every size, split by layer
+  and by inner and outer edge, and mark where the drawings differ. A clean split between short and long is a rule.
+- **Confirm a rule on sizes that were not used to find it.** A limit read from a set of drawings always fits that set.
+- **Run the comparison on the installed kit's own output.** A separate test script may clip polygons differently and miss
+  such a notch.
+
+<h3 id="accuracy-power">Compare a power sweep as a designer reads it</h3>
+
+- **Plot gain, drain efficiency, PAE, AM-PM and both parts of the input impedance against drive.** Output power alone can
+  agree while the drain current or the input match does not.
+- **Use small drive steps.** A coarse sweep steps over the knee, where models differ most.
+- **Compare input impedances as a VSWR too.** An error of a few ohms is small on a high impedance and large on a low one.
+- **Repeat the sweep cold and hot.** Run it at the lowest and highest temperatures the kit is meant for as well as at room temperature.
+  A size law or a bias shift that is right at one temperature can be wrong at another.
+- **Include self-heating.** Check that the device's own heat path is active by reading its temperature rise against the power
+  it dissipates. To add a package, set each point's device temperature to the base temperature plus the added thermal
+  resistance times the dissipated power, and repeat until it settles. Do this separately in each simulator.
+- **Name the reference.** Say whether a part is compared with measurements or with another model, at which sizes, biases
+  and frequencies. A part fitted to measurements also differs from a model that itself misses them.
+
 <h3 id="accuracy-tools">When a check itself misleads</h3>
 
 - **Bias the bench as the model expects.** A missing gate resistor, a swapped pair of ports or a sweep returned in
   another order looks like a model error. Check one point by hand first.
 - **A power sweep that stops early may be the solver.** Near hard overdrive a missing point says nothing about the
-  model. Compare the points both sides solved, and report the rest as not solved.
+  model. Compare the points both sides solved, and report the rest as not solved. Compare the error
+  left with the currents in the circuit before loosening the tolerance: an error of milliamperes is not a solution.
 - **Correct the source as well as the part.** When parts are generated by a script, or a step follows the fit, change
   the script or record the step beside the fit. The next export otherwise brings the error back.
 - **Every copy of a model must change together**: the one in `models/` and the one in the published part's folder. Then

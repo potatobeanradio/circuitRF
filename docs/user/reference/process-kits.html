@@ -687,12 +687,83 @@ inductance and the drawing. Declare it once on the part, under one name, and rea
 generator. A fitted model is valid only for the option its data had, so leave the option off that part or say so in
 its <code>Description</code>.</li>
 </ul>
+<h3 id="accuracy-placed">Match the placed part, not only its layout cell</h3>
+<p>A part placed from a schematic can draw more than the layout cell behind it. Code that runs when the part is placed
+may work out some of the cell's values, exchange or limit others, and add shapes. A generator that calls the cell with the
+part's parameters as typed then draws something else.</p>
+<ul>
+<li><strong>Generate the reference from a schematic.</strong> Where the kit's own design tool is available, place the part there, set
+its parameters and let that tool generate the layout, as a designer would. A cell drawn by itself, or a stored
+layout, proves only the cell.</li>
+<li><strong>Read the parameters back after placing.</strong> Compare them with the ones asked for. Each one that changed is a rule the
+generator needs: a derived width, a limit, a rounding, a width and length exchanged.</li>
+<li><strong>Give the generator every drawing setting the part has.</strong> A contact width, an underpass width or a lead length may
+follow the size by default and still be open to the designer. Working it out inside the generator hides it, and a design
+that sets it can no longer be drawn. Offer the same setting, with 0 meaning <em>follow the size</em>, and
+compare drawings with it at 0, below, at and above the default.</li>
+<li><strong>A result that fits no rule is often a setting.</strong> A part may keep a width worked out from the size first asked for, after
+the size itself was corrected. Read all of the placed part's parameters, the hidden ones too, before
+calling a size an exception.</li>
+<li><strong>Find where the drawing changes form.</strong> A contact appears, a strip splits in two, a lead moves to another metal.
+Sweep each dimension in small steps, and keep a test size on both sides of every change.</li>
+<li><strong>Vary one parameter at a time, then two.</strong> A gap that follows the width and one that follows the spacing look the
+same while width and spacing are equal.</li>
+<li><strong>Measure the drawing of a fixed-size part.</strong> A generator is given its own defaults for every parameter the part does not
+carry, so a part with no size parameters can draw the default size and pass every other check. Give the part its
+size, or let the generator read it from the device, and compare the outline with the size in the name.</li>
+<li><strong>Refuse a size the part does not allow.</strong> Name the allowed range in the message. Changing the size silently
+leaves the schematic, the model and the drawing describing different parts.</li>
+<li><strong>Leave out layers that only serve a solver.</strong> Some cells copy via or air regions onto helper layers for
+electromagnetic simulation. They are not masks. Say in the kit's notes that they are not drawn.</li>
+<li><strong>Judge curved edges by width, not by area or count.</strong> Two tools place the points of an arc differently, which leaves
+many thin slivers. Shrink what is left by half of a small width: what vanishes is rounding, and what stays is a
+real difference. Report the width at which a layer comes out empty.</li>
+<li><strong>Check the flats of a polygon drawn as a circle.</strong> A width may be measured across the flats or across the corners, and
+the two differ by the cosine of half the angle between corners.</li>
+</ul>
+<p>A round spiral inductor needs the most care, since each of its rings is such a polygon:</p>
+<ul>
+<li><strong>Compare in the ring's own coordinates.</strong> Find the ring's centre in both drawings first. Lining up the outlines hides an
+error in the leads as a shift of the whole coil.</li>
+<li><strong>Read the widening factor from the drawing.</strong> A part may use a rounded constant instead of the exact cosine. The difference
+is a few nanometres on one strip and adds up with every turn.</li>
+<li><strong>Apply the factor to every inset too.</strong> A second metal or a via drawn inside the strip sits further in at the corners
+by the same factor. The leads and the outline around the coil may use the plain width.</li>
+<li><strong>Test every fraction of a turn the part allows.</strong> Each fraction ends in its own lead arrangement.</li>
+<li><strong>Test the smallest opening and the widest strip together.</strong> The bridge, the first via and the first quarter turn change
+form there. Refuse an opening the part does not allow.</li>
+<li><strong>Allow for rounding when looking for a corner.</strong> A corner that lies exactly on a cut line can fall on either side of it
+once it is rounded to the grid. A strict comparison then loses a piece of the lead at some sizes only.</li>
+<li><strong>Expect short edges to be left out.</strong> Where a cut lands just past a corner, a part may end the ring on the neighbouring
+side instead, so the short edge between them is never drawn. The shortest edge kept can differ between metal and via,
+and between the inner and outer edge of a ring. A lead that starts there can change width with it.</li>
+<li><strong>Tabulate a leftover corner before calling it rounding.</strong> List the length of the short edge for every size, split by layer
+and by inner and outer edge, and mark where the drawings differ. A clean split between short and long is a rule.</li>
+<li><strong>Confirm a rule on sizes that were not used to find it.</strong> A limit read from a set of drawings always fits that set.</li>
+<li><strong>Run the comparison on the installed kit's own output.</strong> A separate test script may clip polygons differently and miss
+such a notch.</li>
+</ul>
+<h3 id="accuracy-power">Compare a power sweep as a designer reads it</h3>
+<ul>
+<li><strong>Plot gain, drain efficiency, PAE, AM-PM and both parts of the input impedance against drive.</strong> Output power alone can
+agree while the drain current or the input match does not.</li>
+<li><strong>Use small drive steps.</strong> A coarse sweep steps over the knee, where models differ most.</li>
+<li><strong>Compare input impedances as a VSWR too.</strong> An error of a few ohms is small on a high impedance and large on a low one.</li>
+<li><strong>Repeat the sweep cold and hot.</strong> Run it at the lowest and highest temperatures the kit is meant for as well as at room temperature.
+A size law or a bias shift that is right at one temperature can be wrong at another.</li>
+<li><strong>Include self-heating.</strong> Check that the device's own heat path is active by reading its temperature rise against the power
+it dissipates. To add a package, set each point's device temperature to the base temperature plus the added thermal
+resistance times the dissipated power, and repeat until it settles. Do this separately in each simulator.</li>
+<li><strong>Name the reference.</strong> Say whether a part is compared with measurements or with another model, at which sizes, biases
+and frequencies. A part fitted to measurements also differs from a model that itself misses them.</li>
+</ul>
 <h3 id="accuracy-tools">When a check itself misleads</h3>
 <ul>
 <li><strong>Bias the bench as the model expects.</strong> A missing gate resistor, a swapped pair of ports or a sweep returned in
 another order looks like a model error. Check one point by hand first.</li>
 <li><strong>A power sweep that stops early may be the solver.</strong> Near hard overdrive a missing point says nothing about the
-model. Compare the points both sides solved, and report the rest as not solved.</li>
+model. Compare the points both sides solved, and report the rest as not solved. Compare the error
+left with the currents in the circuit before loosening the tolerance: an error of milliamperes is not a solution.</li>
 <li><strong>Correct the source as well as the part.</strong> When parts are generated by a script, or a step follows the fit, change
 the script or record the step beside the fit. The next export otherwise brings the error back.</li>
 <li><strong>Every copy of a model must change together</strong>: the one in <code>models/</code> and the one in the published part's folder. Then
