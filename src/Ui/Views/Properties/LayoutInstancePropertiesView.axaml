@@ -160,7 +160,7 @@
                 <TextBlock Grid.Column="0" Text="Position" VerticalAlignment="Center" FontSize="11"
                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                 <CheckBox Grid.Column="1" Content="Locked" FontSize="11" IsChecked="{Binding InstanceLockedValue, Mode=TwoWay}"
-                          ToolTip.Tip="Update Layout from Schematic never moves a locked part. When the schematic changes the length of something between parts, the side holding a locked part stays and the other side moves."/>
+                          ToolTip.Tip="Stays put when the rest of the selection moves, with any shapes selected too. Update Layout from Schematic never moves a locked part; when the schematic changes the length of something between parts, the side holding a locked part stays and the other side moves."/>
             </Grid>
 
             <!-- brief-footprint-4b: the reference designator this placement draws on

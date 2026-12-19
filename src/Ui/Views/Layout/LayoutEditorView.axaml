@@ -186,7 +186,7 @@
                         <Border Width="1" VerticalAlignment="Stretch" Margin="2,3"
                                 Background="{DynamicResource SystemControlForegroundBaseLowBrush}"/>
 
-                        <Button Classes.ToolActive="{Binding ActiveViewModel.ActiveTool, Converter={StaticResource EnumEqualsBool}, ConverterParameter=Select}"
+                        <Button Classes.ToolActive="{Binding ActiveViewModel.IsSelectToolLit}"
                                 Click="OnToolButtonClick" Command="{Binding ActiveViewModel.SetActiveToolCommand}" CommandParameter="Select"
                                 ToolTip.Tip="Select" Padding="6,3">
                             <mi:MaterialIcon Kind="CursorDefault" Width="16" Height="16"/>

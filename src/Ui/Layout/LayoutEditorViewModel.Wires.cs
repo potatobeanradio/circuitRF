@@ -91,7 +91,7 @@ public sealed partial class LayoutEditorViewModel
     /// (<see cref="EnsureWireLayer"/>), so the toolbar button, the W key and Design ▸ Draw Wirebond all
     /// work on every layout. Refused only when no layer can be made.</para>
     /// </summary>
-    [ObservableProperty] private bool _wireDrawArmed;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSelectToolLit))] private bool _wireDrawArmed;
 
     partial void OnWireDrawArmedChanged(bool value)
     {
@@ -183,7 +183,7 @@ public sealed partial class LayoutEditorViewModel
     /// turns a rectangle. This is the one that makes an ANGLED wire: the pivot is the end further from
     /// the grab, so the gesture needs no mode switch beyond being armed.</para>
     /// </summary>
-    [ObservableProperty] private bool _wireRotateArmed;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSelectToolLit))] private bool _wireRotateArmed;
 
     partial void OnWireRotateArmedChanged(bool value)
     {

@@ -298,7 +298,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// carry nets once L5 lands. Nothing is lost by hiding this row for an instance.</summary>
     /// <para>Also false for a RULER (§9B.11: "not net-aware" — no <c>Net</c>, no connectivity, nothing
     /// in hierarchical net extraction). A ruler is a statement ABOUT the artwork, not a conductor.</para>
-    public bool ShowNet => !ShowBitmap && !IsInstanceContext && !IsRulerContext;
+    public bool ShowNet => !ShowBitmap && !IsInstanceContext && !IsRulerContext && !IsMixedContext;
 
     /// <summary>False for an instance selection — brief-L3a-followups.md §3: an instance paints on
     /// whatever layers its SUB-CELL uses (it has no <c>Layer</c> field of its own, and never did),
@@ -311,7 +311,22 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// not obey layer visibility, never takes a layer colour, and always paints above every layer. A
     /// Layer combo here would be a control with nothing behind it, which is the same trap R-rul-1
     /// avoided in the model by refusing to declare the field in the first place.</para></summary>
-    public bool ShowLayer => !IsInstanceContext && !IsRulerContext;
+    public bool ShowLayer => !IsInstanceContext && !IsRulerContext && !IsMixedContext;
+
+    /// <summary>The Locked row: shapes, and a selection mixing shapes and instances, where it is the one field that applies
+    /// to everything. An instance alone has its own Position Locked box.</summary>
+    public bool ShowLocked => !IsInstanceContext && !IsRulerContext;
+
+    /// <summary>
+    /// A selection holding instances AND shapes: only what applies to all of it is shown — a count and Locked. One
+    /// item's fields (an instance's X and Y, a shape's layer) would read as the whole selection's.
+    /// </summary>
+    [ObservableProperty] private bool _isMixedContext;
+    partial void OnIsMixedContextChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowNet));
+        OnPropertyChanged(nameof(ShowLayer));
+    }
 
     partial void OnSelectedLayerItemChanged(LayerPickerItem? value)
     {
@@ -1208,7 +1223,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     [ObservableProperty] private string? _bitmapOpacityError;
     public bool HasBitmapOpacityError => BitmapOpacityError is not null;
 
-    [ObservableProperty] private bool? _bitmapLockedValue;
+    [ObservableProperty] private bool? _shapeLockedValue;
 
     public void CommitBitmapPathText(string text)
     {
@@ -1313,11 +1328,11 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         RefreshFromVm();
     }
 
-    partial void OnBitmapLockedValueChanged(bool? oldValue, bool? newValue)
+    partial void OnShapeLockedValueChanged(bool? oldValue, bool? newValue)
     {
-        if (_isRefreshing || newValue is null || oldValue == newValue) return;
+        if (_isRefreshing || newValue is null || oldValue == newValue || _vm is null) return;
         if (DragBlocksEdits()) return;
-        ApplyToEach<bool>("Locked", s => ((BitmapShape)s).Locked, (s, v) => ((BitmapShape)s).Locked = v, newValue.Value, s => s is BitmapShape);
+        _vm.SetSelectionLocked(newValue.Value);
         RefreshFromVm();
     }
 
@@ -1342,6 +1357,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ShowNet));
         OnPropertyChanged(nameof(ShowLayer));
+        OnPropertyChanged(nameof(ShowLocked));
     }
 
     [ObservableProperty] private bool _isSingleInstanceSelected;
@@ -1675,7 +1691,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     {
         if (_isRefreshing || newValue is null || oldValue == newValue || _vm is null) return;
         SelectPinned();
-        _vm.SetSelectedInstancesLocked(newValue.Value);
+        _vm.SetSelectionLocked(newValue.Value);
         RefreshFromVm();
     }
 
@@ -1786,6 +1802,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         _selected = [];
         _isRefreshing = true;
         IsEmptyState = false;
+        IsMixedContext = false;
         IsInstanceContext = true;
         IsEditingEnabled = !DragBlocksEdits();
 
@@ -1887,6 +1904,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             _instanceFootprintHasCurrentRow = false;
             ShowInstanceFootprintRow = true;
         }
+
 
         _isRefreshing = false;
     }
@@ -2941,6 +2959,9 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
 
         IsRulerContext = false;
 
+        if (_vm.SelectedInstanceIndices.Count > 0 && _vm.SelectedIndices.Count > 0) { RefreshMixedContext(); return; }
+        IsMixedContext = false;
+
         if (_vm.SelectedInstanceIndices.Count > 0) { RefreshInstanceContext(); return; }
 
         _selected = _vm.EffectiveSelectedShapes().ToList(); // R-L1j-1: drag-override-aware
@@ -2962,6 +2983,9 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         var sharedLayer = _selected[0].Layer;
         bool layerSame = _selected.All(s => s.Layer == sharedLayer);
         SelectedLayerItem = layerSame ? AvailableLayers.FirstOrDefault(l => l.Key == sharedLayer) : null;
+
+        var shapeLocks = _selected.Select(s => s.Locked).Distinct().ToList();
+        ShapeLockedValue = shapeLocks.Count == 1 ? shapeLocks[0] : null;
 
         var sharedNet = _selected[0].Net;
         bool netSame = _selected.All(s => s.Net == sharedNet);
@@ -3071,8 +3095,6 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             SetTextIfNotFocused("BitmapOpacity", opacities.Count == 1 ? FormatOpacityPercent(opacities[0]) : "",
                 () => BitmapOpacityText, v => BitmapOpacityText = v);
 
-            var lockedVals = bmps.Select(b => b.Locked).Distinct().ToList();
-            BitmapLockedValue = lockedVals.Count == 1 ? lockedVals[0] : null;
         }
 
         ShowFlattenTol = _selected.All(IsCurvedPrimitive);
@@ -3098,6 +3120,21 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         _isRefreshing = false;
     }
 
+    /// <summary>Instances and shapes together: a count and the Locked box, nothing that belongs to one of them.</summary>
+    private void RefreshMixedContext()
+    {
+        int instances = _vm!.SelectedInstanceIndices.Count, shapes = _vm.SelectedIndices.Count;
+        SetEmpty("");
+        _isRefreshing = true;
+        IsEmptyState = false;
+        IsMixedContext = true;
+        IsEditingEnabled = !DragBlocksEdits();
+        SelectionSummaryText = $"{instances} {(instances == 1 ? "instance" : "instances")}, " +
+                               $"{shapes} {(shapes == 1 ? "shape" : "shapes")}";
+        ShapeLockedValue = _vm.SelectionLockedState;
+        _isRefreshing = false;
+    }
+
     private void SetEmpty(string message)
     {
         _selected = [];
@@ -3108,6 +3145,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         IsEditingEnabled = true;
         IsInstanceContext = false;
         IsRulerContext = false;
+        IsMixedContext = false;
         ShowRoundedRect = ShowCircle = ShowVia = ShowPath = ShowLabel = ShowFlattenTol = ShowRectSize = ShowVertexList = ShowBitmap = ShowPortDirection = false;
         ShowPortReturn = false;
         PortWidthText = PortWidthStatedText = PortReturnText = "";
@@ -3118,7 +3156,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         _pcellEntryModeSelectionIndex = null;
         FlattenTolPlaceholder = "";
         BitmapIsBroken = false;
-        BitmapLockedValue = null;
+        ShapeLockedValue = null;
         VertexRows = null;
         _vertexRingPlan = null;
         _isRefreshing = false;
@@ -3325,6 +3363,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ShowLayer));
         OnPropertyChanged(nameof(ShowNet));
+        OnPropertyChanged(nameof(ShowLocked));
     }
 
     [ObservableProperty] private string _rulerX1Text = "";
@@ -3633,6 +3672,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         _isRefreshing = true;
         IsEmptyState = false;
         IsInstanceContext = false;
+        IsMixedContext = false;
         IsRulerContext = true;
         ShowRoundedRect = ShowCircle = ShowVia = ShowPath = ShowLabel = ShowFlattenTol = ShowRectSize
             = ShowVertexList = ShowBitmap = ShowPortDirection = ShowPortReturn = false;

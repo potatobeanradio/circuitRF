@@ -1382,7 +1382,8 @@ public partial class LayoutEditorView : UserControl
         // brief-sdl-4 R-sdl4-2: on a selection of placements — the lock Update Layout from Schematic respects, and
         // Re-snap, which re-joins the selected linked parts to their neighbours by the schematic's chain rule.
         // brief-sdl-5 D3: a port label the run placed is a linked part too — Re-snap puts it back on its pin.
-        if (Vm is { } selVm && (selVm.SelectedInstanceIndices.Count > 0 || selVm.SelectionHasLinkedPort))
+        // Lock/Unlock is on any selection, shapes too; Re-snap only where there are placements or port labels.
+        if (Vm is { } selVm && (selVm.SelectedInstanceIndices.Count > 0 || selVm.SelectedIndices.Count > 0))
             items = [.. items, new Separator(), .. BuildHandEditItems(selVm)];
 
         // brief-pcd-6 R-pcd6-1: Edit in PCell Designer, on a selected placement of a designed cell.
@@ -1423,17 +1424,18 @@ public partial class LayoutEditorView : UserControl
             if (vm.CanLockSelection)
             {
                 var lockItem = new MenuItem { Header = "Lock Position" };
-                ToolTip.SetTip(lockItem, "Update Layout from Schematic never moves a locked part, and the side of a change " +
-                                         "that holds one stays where it is.");
-                lockItem.Click += (_, _) => { vm.SetSelectedInstancesLocked(true); LayoutCanvasCtrl.InvalidateVisual(); };
+                ToolTip.SetTip(lockItem, "Stays put when the rest of the selection moves. Update Layout from Schematic " +
+                                         "never moves a locked part.");
+                lockItem.Click += (_, _) => { vm.SetSelectionLocked(true); LayoutCanvasCtrl.InvalidateVisual(); };
                 list.Add(lockItem);
             }
             if (vm.CanUnlockSelection)
             {
                 var unlock = new MenuItem { Header = "Unlock Position" };
-                unlock.Click += (_, _) => { vm.SetSelectedInstancesLocked(false); LayoutCanvasCtrl.InvalidateVisual(); };
+                unlock.Click += (_, _) => { vm.SetSelectionLocked(false); LayoutCanvasCtrl.InvalidateVisual(); };
                 list.Add(unlock);
             }
+            if (vm.SelectedInstanceIndices.Count == 0 && !vm.SelectionHasLinkedPort) return list;
             var ids = vm.SelectedSchematicIds;
             bool can = ids.Count > 0 && DataContext is LayoutDocument { Hierarchy: not null, FilePath.Length: > 0 };
             var resnap = new MenuItem { Header = "Re-snap", IsEnabled = can };

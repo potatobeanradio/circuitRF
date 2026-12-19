@@ -573,7 +573,12 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
         SetActiveToolCommand = new RelayCommand<string>(name =>
         {
-            if (name is not null && Enum.TryParse<Tool>(name, out var t)) ActiveTool = t;
+            if (name is null || !Enum.TryParse<Tool>(name, out var t)) return;
+
+            // Select while a wire tool is armed: ActiveTool is already Select, so its change handler
+            // would not run and the wire tool would stay armed.
+            if (t == Tool.Select) { WireDrawArmed = false; WireRotateArmed = false; }
+            ActiveTool = t;
         });
 
         // Bug (owner-reported, post-L5): this used to call SetSelection(shapes only), so instances —
@@ -885,7 +890,14 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     /// <see cref="LayoutView.Rulers"/>, never to <c>Shapes</c> — see <see cref="RulerAnnotation"/>.</summary>
     public enum Tool { Select, Rect, RoundedRect, Circle, Polygon, Path, Label, Instance, Via, Port, Ruler }
 
-    [ObservableProperty] private Tool _activeTool = Tool.Select;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSelectToolLit))] private Tool _activeTool = Tool.Select;
+
+    /// <summary>
+    /// Whether the toolbar's Select button shows as the armed tool. Arming a wire tool sets
+    /// <see cref="ActiveTool"/> to Select (the two tool sets must not both take clicks), so Select
+    /// alone would light both buttons at once.
+    /// </summary>
+    public bool IsSelectToolLit => ActiveTool == Tool.Select && !WireDrawArmed && !WireRotateArmed;
 
     public IRelayCommand<string> SetActiveToolCommand { get; private set; } = null!;
 
@@ -1634,8 +1646,12 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
     // MoveInstance is gone (brief-L3a-followups.md §2/R-fix-2) — Move now covers whichever of
     // shapes/instances are selected, together, since a mixed selection can contain both.
-    private enum SelectDragKind { None, Move, Marquee }
+    /// <summary><c>LockedPress</c>: a press on a LOCKED item, which cannot move. It selected the item; a drag from it
+    /// becomes a marquee once it leaves the pick tolerance, and a release before that is just the click.</summary>
+    private enum SelectDragKind { None, Move, Marquee, LockedPress }
     private SelectDragKind _selectDragKind = SelectDragKind.None;
+    private long _lockedPressX, _lockedPressY;
+    private bool _lockedPressShift, _lockedPressCtrl;
 
     private long _selectPressWX, _selectPressWY;   // world press point (rounded to DBU)
     private long _marqueeCurX, _marqueeCurY;       // live marquee far corner
@@ -1813,7 +1829,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             var advanced = _cycleCache.Advance(px, py);
             ApplyPickSelection(advanced, shift, ctrl);
             UpdateSelectionStatusFromCycle();
-            if (!shift && !ctrl) BeginMoveDrag(px, py);
+            BeginDragFromPick(advanced, px, py, shift, ctrl);
             return;
         }
 
@@ -1829,6 +1845,29 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         var hit = _cycleCache.Rebuild(px, py, picks);
         ApplyPickSelection(hit, shift, ctrl);
         UpdateSelectionStatusFromCycle();
+
+        BeginDragFromPick(hit, px, py, shift, ctrl);
+    }
+
+    /// <summary>After a press picked <paramref name="pick"/>: a move of the selection, or, when the item pressed is
+    /// LOCKED, a marquee once the drag leaves the pick tolerance — a locked item cannot move, so the drag would
+    /// otherwise do nothing at all.</summary>
+    private void BeginDragFromPick(LayoutPick pick, long px, long py, bool shift, bool ctrl)
+    {
+        bool locked = pick.Kind switch
+        {
+            LayoutPickKind.Instance => pick.Index >= 0 && pick.Index < Model.Instances.Count && Model.Instances[pick.Index].Locked,
+            LayoutPickKind.Ruler    => false,
+            _                       => pick.Index >= 0 && pick.Index < Model.Shapes.Count && Model.Shapes[pick.Index].Locked,
+        };
+
+        if (locked)
+        {
+            _selectDragKind = SelectDragKind.LockedPress;
+            _lockedPressX = px; _lockedPressY = py;
+            _lockedPressShift = shift; _lockedPressCtrl = ctrl;
+            return;
+        }
 
         if (!shift && !ctrl) BeginMoveDrag(px, py);
     }
@@ -1968,6 +2007,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     {
         if (shapeIndex < 0 || shapeIndex >= Model.Shapes.Count) return false;
         var shape = Model.Shapes[shapeIndex];
+
+        // Locked: no reshape either. The press falls through to the body move, which leaves it in place.
+        if (shape.Locked) return false;
 
         if (ctrl && LayoutShapeEditing.IsVertexListShape(shape))
         {
@@ -2955,6 +2997,15 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             UpdateShapeHandleHover(px, py, tolDbu);
             RebuildOverlay();
             return;
+        }
+
+        // A press on a locked item becomes a marquee from the press point once it is a drag, not a click — the same
+        // marquee empty canvas starts, so it replaces the selection unless Shift or Ctrl was held.
+        if (_selectDragKind == SelectDragKind.LockedPress)
+        {
+            if (Math.Abs(px - _lockedPressX) <= tolDbu && Math.Abs(py - _lockedPressY) <= tolDbu) return;
+            if (!_lockedPressShift && !_lockedPressCtrl) SetSelection([]);
+            BeginMarquee(_lockedPressX, _lockedPressY, _lockedPressShift, _lockedPressCtrl);
         }
 
         switch (_selectDragKind)

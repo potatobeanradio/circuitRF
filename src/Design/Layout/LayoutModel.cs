@@ -128,6 +128,14 @@ public abstract class LayoutShape
     /// so every existing <c>.clay</c> re-serializes byte-for-byte.
     /// </summary>
     public string? Generated { get; set; }
+
+    /// <summary>
+    /// When locked, a drag, nudge, rotate, mirror, flip, scale or handle does not move or reshape the shape; it can
+    /// still be selected, deleted and edited in Properties. Written only when true, so an unlocked shape's
+    /// <c>.clay</c> is unchanged.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Locked { get; set; }
 }
 
 /// <summary>Axis-aligned rectangle. Normalized so X1&lt;X2, Y1&lt;Y2.</summary>
@@ -822,10 +830,6 @@ public sealed class BitmapShape : LayoutShape
     public long H { get; set; }
 
     public double Opacity { get; set; } = 1.0;
-
-    /// <summary>When locked, accidental click/drag does not move or scale the bitmap — exactly right
-    /// for a tracing underlay the user does not want to disturb while drawing on top of it.</summary>
-    public bool Locked { get; set; }
 }
 
 // ── Placement record ────────────────────────────────────────────────────────

@@ -86,6 +86,15 @@
                                   FontSize="11" Padding="4,2"/>
                     </Grid>
 
+                    <!-- ── Locked: shapes, and shapes mixed with instances (the one field that applies to all of
+                         them). An instance alone has its own Position Locked box. ── -->
+                    <Grid IsVisible="{Binding ShowLocked}" ColumnDefinitions="56,*">
+                        <TextBlock Grid.Column="0" Text="Locked" VerticalAlignment="Center" FontSize="11"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                        <CheckBox Grid.Column="1" IsThreeState="True" IsChecked="{Binding ShapeLockedValue, Mode=TwoWay}"
+                                  ToolTip.Tip="Stays selectable, but does not move, scale or reshape."/>
+                    </Grid>
+
                     <!-- ── Rect / RoundedRect size + position (L1j §2) ─────────────────────── -->
                     <StackPanel IsVisible="{Binding ShowRectSize}" Spacing="2">
                         <Grid ColumnDefinitions="56,*,56,*" RowDefinitions="Auto,Auto" ColumnSpacing="4" RowSpacing="2">
@@ -435,12 +444,6 @@
                                 <TextBlock Grid.Column="1" Text="%" VerticalAlignment="Center" FontSize="11" Margin="4,0,0,0"
                                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             </Grid>
-                        </Grid>
-                        <Grid ColumnDefinitions="56,*">
-                            <TextBlock Grid.Column="0" Text="Locked" VerticalAlignment="Center" FontSize="11"
-                                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
-                            <CheckBox Grid.Column="1" IsThreeState="True" IsChecked="{Binding BitmapLockedValue, Mode=TwoWay}"
-                                      ToolTip.Tip="Locked bitmaps stay selectable but cannot be moved or scaled."/>
                         </Grid>
                     </StackPanel>
 

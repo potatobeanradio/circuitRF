@@ -394,6 +394,91 @@ public class LayoutBitmapTests : IDisposable
         Assert.Contains(1, vm.SelectedIndices);
     }
 
+    /// <summary>Any shape locks now, not only a bitmap: Lock Position on a selection stays put when the rest moves.</summary>
+    [Fact]
+    public void Move_LockedRectInMultiSelection_StaysPut_OthersMove()
+    {
+        var model = FreshModel();
+        var free = new RectShape { Layer = LayerA, X1 = 0, Y1 = 0, X2 = 1000, Y2 = 1000 };
+        var held = new RectShape { Layer = LayerA, X1 = 5000, Y1 = 5000, X2 = 6000, Y2 = 6000 };
+        model.Shapes.Add(free); model.Shapes.Add(held);
+
+        var vm = new LayoutEditorViewModel(model) { ActiveTool = LayoutEditorViewModel.Tool.Select };
+        Click(vm, 5500, 5500);
+        vm.SetSelectionLocked(true);
+        Assert.True(held.Locked);
+
+        Click(vm, 500, 500, KeyModifiers.Shift);
+        Assert.Equal(2, vm.SelectedIndices.Count);
+
+        vm.OnPointerPressed(500, 500, KeyModifiers.None, 1, 40);
+        vm.OnPointerMoved(2500, 500, leftDown: true, KeyModifiers.None, 40);
+        vm.OnPointerReleased(2500, 500, KeyModifiers.None);
+
+        Assert.Equal(2000, free.X1);
+        Assert.Equal(5000, held.X1);
+        Assert.Contains(1, vm.SelectedIndices);
+
+        vm.UndoRedo.Undo();   // the move
+        vm.UndoRedo.Undo();   // the lock, one step
+        Assert.False(held.Locked);
+    }
+
+    /// <summary>A drag that starts on a locked shape draws a marquee (it cannot move the shape); a click on it selects it.</summary>
+    [Fact]
+    public void DragFromLockedShape_DrawsAMarquee_ClickStillSelects()
+    {
+        var model = FreshModel();
+        var held = new RectShape { Layer = LayerA, X1 = 0, Y1 = 0, X2 = 10_000, Y2 = 10_000, Locked = true };
+        var inner = new RectShape { Layer = LayerA, X1 = 4000, Y1 = 4000, X2 = 6000, Y2 = 6000 };
+        model.Shapes.Add(held); model.Shapes.Add(inner);
+        var vm = new LayoutEditorViewModel(model) { ActiveTool = LayoutEditorViewModel.Tool.Select };
+
+        Click(vm, 1000, 1000);
+        Assert.Equal([0], vm.SelectedIndices);
+
+        vm.OnPointerPressed(1000, 1000, KeyModifiers.None, 1, 40);
+        vm.OnPointerMoved(8000, 8000, leftDown: true, KeyModifiers.None, 40);
+        vm.OnPointerReleased(8000, 8000, KeyModifiers.None);
+
+        Assert.Equal([1], vm.SelectedIndices);   // the marquee's contents, not the locked shape under the press
+        Assert.Equal(0, held.X1);
+        Assert.Equal(4000, inner.X1);
+    }
+
+    /// <summary>A placed layout sub-cell locks with the shapes it is selected with, in the same undo step; the
+    /// Properties panel shows such a selection as a count and Locked only, never one item's fields.</summary>
+    [Fact]
+    public void Lock_MixedSelection_LocksShapesAndSubCellInstances_InOneStep()
+    {
+        var model = FreshModel();
+        var rect = new RectShape { Layer = LayerA, X1 = 0, Y1 = 0, X2 = 1000, Y2 = 1000 };
+        var sub = new LayoutInstance { CellRef = "../Leaf", X = 5000, Y = 5000, Mag = 1.0 };
+        model.Shapes.Add(rect);
+        model.Instances.Add(sub);
+
+        var vm = new LayoutEditorViewModel(model);
+        var props = new CircuitRF.Ui.ViewModels.LayoutShapePropertiesViewModel();
+        props.SetContext(vm);
+        vm.SelectAllCommand.Execute(null);
+        Assert.True(vm.CanLockSelection);
+
+        Assert.True(props.IsMixedContext);
+        Assert.False(props.IsInstanceContext);
+        Assert.False(props.ShowLayer);
+        Assert.True(props.ShowLocked);
+        Assert.Equal("1 instance, 1 shape", props.SelectionSummaryText);
+
+        props.ShapeLockedValue = true;
+        Assert.True(rect.Locked);
+        Assert.True(model.Instances[0].Locked);
+        Assert.Equal(true, vm.SelectionLockedState);
+
+        vm.UndoRedo.Undo();
+        Assert.False(rect.Locked);
+        Assert.False(model.Instances[0].Locked);
+    }
+
     [Fact]
     public void Scale_LoneLockedBitmapSelection_HandlesShow_ButDragNeverCommits()
     {

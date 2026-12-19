@@ -1056,6 +1056,24 @@ public class WBondRound6Tests
     }
 
     /// <summary>
+    /// An armed wire tool keeps ActiveTool at Select, so the Select button must not also light; and
+    /// pressing Select disarms the wire tool even though ActiveTool does not change.
+    /// </summary>
+    [Fact]
+    public void AnArmedWireTool_UnlightsSelect_AndSelectDisarmsIt()
+    {
+        var vm = WirebondCell();
+        Assert.True(vm.IsSelectToolLit);
+
+        vm.WireDrawArmed = true;
+        Assert.False(vm.IsSelectToolLit);
+
+        vm.SetActiveToolCommand.Execute("Select");
+        Assert.False(vm.WireDrawArmed);
+        Assert.True(vm.IsSelectToolLit);
+    }
+
+    /// <summary>
     /// …and on an ordinary layout too: the wire tools are layout tools, so arming gives a layout with
     /// no wires its (empty) wire layer rather than being refused.
     /// </summary>

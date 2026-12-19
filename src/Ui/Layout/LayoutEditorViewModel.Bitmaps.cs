@@ -117,15 +117,13 @@ public sealed partial class LayoutEditorViewModel
     /// workspace, installed where the session is built; null where there is none, and the rows are absent.</summary>
     public Recognition.IImageDialogHost? ImageDialogHost { get; set; }
 
-    // ── R-bmp: Locked blocks move and scale, never selection ─────────────────────────────────────
-
-    private static bool IsLockedBitmap(LayoutShape s) => s is BitmapShape { Locked: true };
+    // ── R-bmp: Locked blocks move and scale, never selection (every shape, not only a bitmap) ────
 
     /// <summary>The subset of <paramref name="indices"/> a move or scale operation should actually
-    /// act on — a locked bitmap stays selected (and its outline still renders) but is excluded here,
+    /// act on — a locked shape stays selected (and its outline still renders) but is excluded here,
     /// so it simply doesn't move/scale while the rest of a multi-selection does.</summary>
     private IReadOnlyList<int> MovableSelectedIndices(IEnumerable<int> indices) =>
-        indices.Where(i => i >= 0 && i < Model.Shapes.Count && !IsLockedBitmap(Model.Shapes[i])).ToList();
+        indices.Where(i => i >= 0 && i < Model.Shapes.Count && !Model.Shapes[i].Locked).ToList();
 
     /// <summary>The selected placements a move, nudge, rotate, mirror or flip may carry: a LOCKED one (Lock Position, the
     /// Properties panel's Locked box) stays where it is, as a locked bitmap does. Its Properties fields stay editable —

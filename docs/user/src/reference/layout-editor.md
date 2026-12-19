@@ -611,7 +611,8 @@ one holding, in this order:
 4. otherwise, the side nearest port 1.
 
 A locked part also stays put while you edit: a drag, an arrow-key nudge, Rotate, Mirror and Flip leave it where it
-is and move the rest of the selection. Its fields in the Properties panel still take a typed value, and Alt-drag still
+is and move the rest of the selection. Shapes lock too: **Lock Position** locks the whole selection, shapes and placed
+cells together, and a locked shape cannot be scaled or reshaped by its handles either. Its fields in the Properties panel still take a typed value, and Alt-drag still
 makes a copy.
 
 If both sides are held, nothing moves and Messages warns with the gap left, for example *TL2 is 1000 µm
