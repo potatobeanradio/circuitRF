@@ -586,6 +586,12 @@ public static class TechValidation
         public const string DeviceParameterRange      = "tech.process.device-parameter-range";
         /// <summary>A device's .cmodel missing or not loading (error).</summary>
         public const string DeviceModelMissing        = "tech.process.device-model-missing";
+        /// <summary>A device whose Layout names a generator no kit offers (error; <see cref="PCells.DeviceDrawingCheck"/>).</summary>
+        public const string DeviceLayoutMissing       = "tech.process.device-layout-missing";
+        /// <summary>Generators not looked for, because a kit was not allowed to run (info) or did not start (warning).</summary>
+        public const string DeviceLayoutUnchecked     = "tech.process.device-layout-unchecked";
+        /// <summary>A PartLayouts entry whose generator no kit offers (warning).</summary>
+        public const string PartLayoutMissing         = "tech.part-layout-missing";
         /// <summary>A PartLayouts entry naming no built-in part, or no generator (warning).</summary>
         public const string PartLayoutInvalid         = "tech.part-layout-invalid";
         /// <summary>A device's terminal count differing from its .cmodel's (error).</summary>

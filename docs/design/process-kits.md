@@ -87,9 +87,15 @@ prose). Paths are relative to the `.ctech`'s folder.
 | `tech.process.device-invalid` | error | an unknown kind, no terminals, or a parameter declared twice |
 | `tech.process.device-parameter-range` | error | a range, default or step inconsistent, or a validated size outside it |
 | `tech.process.device-model-missing` | error | the `.cmodel` is missing or does not load |
+| `tech.process.device-layout-missing` | error | no kit offers the generator `Layout` names (`DeviceDrawingCheck`) |
+| `tech.process.device-layout-unchecked` | info / warning | a generator was not looked for: the kit is not allowed to run (info) or did not start (warning) |
+| `tech.part-layout-missing` | warning | no kit offers the generator a `PartLayouts` entry names |
 | `tech.process.device-model-terminals` | error | the device's terminal count differs from its model's |
 | `tech.process.device-data-missing` | warning | a fit or validation file is missing on this machine (data is referenced, so another machine may lack it) |
-| `tech.process.summary` | info | one line: rules checked and not checked by reason, devices with a model, and *S of V process values have a source* |
+| `tech.process.summary` | info | one line: rules checked and not checked by reason, devices with a model and with a layout, and *S of V process values have a source* |
+
+The generator rules are `DeviceDrawingCheck.Run`, not `TechValidation.Analyze`: only the kit's own script can say what it
+offers, and `Analyze` runs on every edit in the Technology editor, where nothing should be started.
 
 Beyond the technology, `check` on a schematic reports a placed kit device whose plain-number parameter is outside its
 range or step (`check.process-device.range`); an expression is left to elaboration. `explain <file.ctech> --sources`

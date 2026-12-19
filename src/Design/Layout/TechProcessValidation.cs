@@ -473,7 +473,8 @@ internal static class TechProcessValidation
             ? $"{checkedRules} design rules checked, none kept unchecked"
             : $"{checkedRules} design rules checked, {unchecked_.Count} NOT checked ({string.Join(", ", byReason)})";
         return P(TechProblemArea.Stackup, TechValidation.Ids.ProcessSummary, DiagnosticSeverity.Info,
-            $"Process: {rules}; {devices.Count} devices, {devices.Count(d => d.Model is { Length: > 0 })} with a model; " +
+            $"Process: {rules}; {devices.Count} devices, {devices.Count(d => d.Model is { Length: > 0 })} with a model, " +
+            $"{devices.Count(d => d.Layout is { Length: > 0 })} with a layout; " +
             $"{sourced} of {values.Count} process values have a source (explain --sources lists the rest).");
     }
 }

@@ -100,12 +100,12 @@ exactly as before.</p>
 <tr>
 <td><code>Devices</code></td>
 <td>The transistors and diodes: terminals, parameters with validated ranges, validated sizes, the model, the measurements behind it</td>
-<td>Ranges are consistent; the model exists, loads and has the declared terminals</td>
+<td>Ranges are consistent; the model exists, loads and has the declared terminals; the kit offers the generator <code>Layout</code> names</td>
 </tr>
 <tr>
 <td><code>PartLayouts</code></td>
 <td>circuitRF's own parts the process draws with its own cells: a part's generator id (<code>MIMCAP</code>, <code>TFR</code>, <code>VIAGND</code>, ...) and the generator that replaces it</td>
-<td>Each key is a built-in part</td>
+<td>Each key is a built-in part; the kit offers the generator</td>
 </tr>
 </tbody>
 </table>
@@ -269,7 +269,7 @@ transistors and diodes to <code>DeviceRules</code> so <code>lvs</code> reads the
 </tr>
 </tbody>
 </table>
-<p>The summary line <code>check</code> ends with - <em>&quot;Process: … ; D devices, K with a model; S of V process values have a
+<p>The summary line <code>check</code> ends with - <em>&quot;Process: … ; D devices, K with a model, L with a layout; S of V process values have a
 source&quot;</em> - is the progress meter for the whole kit.</p>
 <h3 id="step-7">7. Devices</h3>
 <p>Declare each device from the handbook in <code>Devices</code>: kind, terminals, parameters with their validated ranges
@@ -624,6 +624,8 @@ were the whole problem and the device needs no new fit.</p>
 <li><p><strong>Compare with measurements at every size before and after</strong>, and keep the change only where it is better overall.</p>
 </li>
 </ol>
+<p>After a size law changes, score everything the network touches again, noise as well as S-parameters. A law that improves
+S can leave the minimum noise figure better and the noise resistance worse, and refitting the noise alone may not recover it.</p>
 <h3 id="accuracy-structure">Check the network's structure</h3>
 <ul>
 <li><strong>Order matters.</strong> Finger lines, the bus that joins them and the pad line are in series in a definite order. Swapping
@@ -657,6 +659,33 @@ size has is the sample's.</li>
 elements, and say so in the part's <code>Description</code>.</li>
 <li><strong>The leak is in the S-parameters too.</strong> Below turn-on it adds a conductance, and a supply at its current limit holds
 the junction away from the stated voltage. Leave those biases out by name.</li>
+</ul>
+<h3 id="accuracy-artwork">Check what every device draws</h3>
+<ul>
+<li><strong>Place every device and run Update Layout.</strong> Use a schematic with one of each, native parts included, at several finger
+counts, widths and lengths. Repeat after any change to the generator script, above all one that rewrites it.</li>
+<li><strong>Read what <code>check</code> says about the generators.</strong> <code>check &lt;file.ctech&gt;</code> asks the kit's script which generators it offers and
+reports a device whose <code>Layout</code> is not one of them (<code>tech.process.device-layout-missing</code>, an error): Update Layout would
+draw nothing for it. A kit's script runs only once the kit is allowed on the machine, so a note that the generators were
+<em>not checked</em> is not a pass. Allow the kit, or pass <code>--trust-kit &lt;kit&gt;</code>. The summary line counts the devices with a
+layout; the rest draw nothing. The check proves that a generator exists, not that it draws the right shapes.</li>
+<li><strong>Give a part of another name its <code>Device</code>.</strong> A native part draws with the device its <code>part.cpart</code> names in <code>&quot;Device&quot;</code>, or the
+device of its own name. With neither it draws nothing, which only Update Layout reports.</li>
+<li><strong>Compare sizes as well as parts.</strong> See the points below.</li>
+<li><strong>Carry the marker layers.</strong> Add every layer the process's own cells draw on, not only the layers that are
+fabricated: the recognition layers over pads, diodes, switches, capacitors and inductors. A rule deck reads them to
+tell one device from another, so artwork without them can fail a check it should pass, or skip one it should have had.
+A generator can only draw on a layer the technology has. Have it name each shape it leaves out in its
+<code>diagnostics</code>, and treat that message as a missing layer.</li>
+<li><strong>Compare by layer, not by eye.</strong> Export the device to GDSII, subtract it from a drawing known to be right, then
+subtract the other way. Each layer should leave nothing in either direction. Align the two on the gates, since pads and
+vias may differ on purpose.</li>
+<li><strong>Test sizes that are not symmetric.</strong> A helper that mirrors or shifts a row gives the right answer on a two-finger
+device and a wrong one with more rows. Check that every via lies inside its pad and that sources and drains alternate.</li>
+<li><strong>Give one option to both halves.</strong> An option such as how many fingers share a source via changes the model's
+inductance and the drawing. Declare it once on the part, under one name, and read it in the network and in the
+generator. A fitted model is valid only for the option its data had, so leave the option off that part or say so in
+its <code>Description</code>.</li>
 </ul>
 <h3 id="accuracy-tools">When a check itself misleads</h3>
 <ul>

@@ -13,6 +13,7 @@ using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Design.Layout.Interchange;
 using CircuitRF.Design.Layout.Interchange.Gdstk;
+using CircuitRF.Design.Layout.PCells;
 using CircuitRF.Design.Modeling;
 using CircuitRF.Design.Optimization;
 using CircuitRF.Design.RailRf;
@@ -1222,8 +1223,11 @@ internal static class Check
         }
         raw.LibraryMaterials = tech.LibraryMaterials;
 
-        foreach (var p in TechValidation.Analyze(tech, path).Concat(TechValidation.AnalyzeRaw(raw)))
+        var drawings = DeviceDrawingCheck.Run(tech, path, GeneratedCells.Trust(), GeneratedCells.InterpreterFor);
+        foreach (var p in TechValidation.Analyze(tech, path).Concat(TechValidation.AnalyzeRaw(raw)).Concat(drawings.Problems))
             f.Add(CliDiagnostics.CheckTechProblem(path, p.Area.ToString(), p.Message, p.Severity, p.Id));
+        foreach (var kit in drawings.KitsNotAllowed)
+            f.Add(CliDiagnostics.CheckGeneratedCellKitNotAllowed(path, GeneratedCells.KitSentence(kit)));
     }
 
     /// <summary>

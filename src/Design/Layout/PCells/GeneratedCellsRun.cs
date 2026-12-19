@@ -314,7 +314,7 @@ public sealed class GeneratedCellsRun : IDisposable
         if (!_notes.Contains(message)) _notes.Add(message);
     }
 
-    private static string? RecordedInterpreter(string workspaceRoot)
+    internal static string? RecordedInterpreter(string workspaceRoot)
     {
         try
         {

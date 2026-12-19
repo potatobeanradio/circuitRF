@@ -55,8 +55,8 @@ exactly as before.
 | `Sources` | Where each value came from: a value's path, and the document, page and table it was read from | Every path names a value |
 | `Stated` | Values a document states that circuitRF can also derive: a capacitance density, a sheet resistance, a thickness | The derived value agrees within the tolerance |
 | `UncheckedRules` | Design rules no DRC rule kind expresses, kept as text with a reason | The reason is known; the layers exist |
-| `Devices` | The transistors and diodes: terminals, parameters with validated ranges, validated sizes, the model, the measurements behind it | Ranges are consistent; the model exists, loads and has the declared terminals |
-| `PartLayouts` | circuitRF's own parts the process draws with its own cells: a part's generator id (`MIMCAP`, `TFR`, `VIAGND`, ...) and the generator that replaces it | Each key is a built-in part |
+| `Devices` | The transistors and diodes: terminals, parameters with validated ranges, validated sizes, the model, the measurements behind it | Ranges are consistent; the model exists, loads and has the declared terminals; the kit offers the generator `Layout` names |
+| `PartLayouts` | circuitRF's own parts the process draws with its own cells: a part's generator id (`MIMCAP`, `TFR`, `VIAGND`, ...) and the generator that replaces it | Each key is a built-in part; the kit offers the generator |
 
 **A path** names properties by their JSON names, separated by dots, and selects a list element by its
 `Name` in brackets - never by its position, so reordering a list does not move a source onto a different
@@ -185,7 +185,7 @@ transistors and diodes to `DeviceRules` so `lvs` reads them out of hand-drawn ar
 |---|---|
 | `check path=<kit>/<process>.ctech`; `explain path=<kit>/<process>.ctech sources=true` | `check` exits with no errors; every warning left is one you can explain; `explain` lists nothing important under the values with no source |
 
-The summary line `check` ends with - *"Process: … ; D devices, K with a model; S of V process values have a
+The summary line `check` ends with - *"Process: … ; D devices, K with a model, L with a layout; S of V process values have a
 source"* - is the progress meter for the whole kit.
 
 <h3 id="step-7">7. Devices</h3>
@@ -403,6 +403,9 @@ One size cannot choose a scaling rule: it fits equally well under all of them. M
    [law](model-composer.html#network-laws) when a value is plainly a fixed part plus a scaled one.
 5. **Compare with measurements at every size before and after**, and keep the change only where it is better overall.
 
+After a size law changes, score everything the network touches again, noise as well as S-parameters. A law that improves
+S can leave the minimum noise figure better and the noise resistance worse, and refitting the noise alone may not recover it.
+
 <h3 id="accuracy-structure">Check the network's structure</h3>
 
 - **Order matters.** Finger lines, the bus that joins them and the pad line are in series in a definite order. Swapping
@@ -439,6 +442,33 @@ low impedance is a different circuit.
   elements, and say so in the part's `Description`.
 - **The leak is in the S-parameters too.** Below turn-on it adds a conductance, and a supply at its current limit holds
   the junction away from the stated voltage. Leave those biases out by name.
+
+<h3 id="accuracy-artwork">Check what every device draws</h3>
+
+- **Place every device and run Update Layout.** Use a schematic with one of each, native parts included, at several finger
+  counts, widths and lengths. Repeat after any change to the generator script, above all one that rewrites it.
+- **Read what `check` says about the generators.** `check <file.ctech>` asks the kit's script which generators it offers and
+  reports a device whose `Layout` is not one of them (`tech.process.device-layout-missing`, an error): Update Layout would
+  draw nothing for it. A kit's script runs only once the kit is allowed on the machine, so a note that the generators were
+  *not checked* is not a pass. Allow the kit, or pass `--trust-kit <kit>`. The summary line counts the devices with a
+  layout; the rest draw nothing. The check proves that a generator exists, not that it draws the right shapes.
+- **Give a part of another name its `Device`.** A native part draws with the device its `part.cpart` names in `"Device"`, or the
+  device of its own name. With neither it draws nothing, which only Update Layout reports.
+- **Compare sizes as well as parts.** See the points below.
+- **Carry the marker layers.** Add every layer the process's own cells draw on, not only the layers that are
+  fabricated: the recognition layers over pads, diodes, switches, capacitors and inductors. A rule deck reads them to
+  tell one device from another, so artwork without them can fail a check it should pass, or skip one it should have had.
+  A generator can only draw on a layer the technology has. Have it name each shape it leaves out in its
+  `diagnostics`, and treat that message as a missing layer.
+- **Compare by layer, not by eye.** Export the device to GDSII, subtract it from a drawing known to be right, then
+  subtract the other way. Each layer should leave nothing in either direction. Align the two on the gates, since pads and
+  vias may differ on purpose.
+- **Test sizes that are not symmetric.** A helper that mirrors or shifts a row gives the right answer on a two-finger
+  device and a wrong one with more rows. Check that every via lies inside its pad and that sources and drains alternate.
+- **Give one option to both halves.** An option such as how many fingers share a source via changes the model's
+  inductance and the drawing. Declare it once on the part, under one name, and read it in the network and in the
+  generator. A fitted model is valid only for the option its data had, so leave the option off that part or say so in
+  its `Description`.
 
 <h3 id="accuracy-tools">When a check itself misleads</h3>
 

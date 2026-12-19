@@ -1168,6 +1168,7 @@ rather than missing; what `src/Cli/Check.cs` adds is the WALK and the reporting,
 | `LayoutPersistence` (`LayoutView.LoadFindings`, built by `LayoutLoadAudit`) | `src/Design/Layout` | what reading a `.clay` IGNORED — a key the reader does not know (a warning: a newer file carries some) — and a `Poly`/`Path`/`Curve` with too few vertices to be a shape (an error). The GUI posts the same findings on a fresh load |
 | `NameValidator` | `src/Design/Cells` | a cell name the GUI would reject |
 | `TechValidation.Analyze` | `src/Design/Layout` | a `.ctech`'s problems, already typed as `TechProblem` |
+| `DeviceDrawingCheck.Run` | `src/Design/Layout/PCells` | whether the generators a `.ctech`'s `Devices` and `PartLayouts` name exist — asked of the kit's own script, under §23.3's trust |
 | `TechnologyResolver.ResolveForDocument` | `src/Design/Layout` | the technology walk-up |
 | `EmSetupResolver.Resolve` | `src/Design/Layout/Em` | a `.cem`'s layout and technology, and its refusals |
 | `EmRunService.Preflight` | `src/Design/Layout/Em` | a `.cem`'s EXTRACTION and MESH — everything wrong with a run that is knowable before the first frequency point is solved |

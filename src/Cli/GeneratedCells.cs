@@ -345,7 +345,7 @@ internal static class GeneratedCells
         return 1;
     }
 
-    private static string KitSentence(KitNotAllowed kit)
+    internal static string KitSentence(KitNotAllowed kit)
     {
         if (_answered.TryGetValue(kit.Directory, out bool allowed) && !allowed)
             return $"The kit '{kit.Directory}' was not allowed to run when circuitRF asked in this session.";

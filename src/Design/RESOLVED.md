@@ -35267,3 +35267,15 @@ moved by the feet's own height change shared along the span, so the loop height 
   still the one it hid in). The solid comes back re-shaped when the moved scene is adopted.
 - **The Passivated Pad example's pad is a BONDPAD now.** Its 3D results match the hand-drawn pad's to 1e-10 (same mesh,
   13,434 and 28,476 tetrahedra), and its `PAD_OPEN` opening is the same 32,400 µm².
+
+## A process device whose drawing routine does not exist
+
+A `Devices` entry whose `Layout` names a generator the kit's script does not register checked clean: only Update Layout said so, one
+placed part at a time. `DeviceDrawingCheck.Run` finds it from the technology, and `check` reports it.
+
+- **It starts the kit's script**, because a manifest deliberately lists no generators. So it is not in `TechValidation.Analyze`, which
+  the Technology editor runs on every edit, and it obeys the same trust as any other run.
+- **A kit that was not asked is never evidence.** Not allowed to run is a note, not starting is a warning, and in neither case is any
+  device called missing.
+- **A missing device generator is an error, a missing `PartLayouts` one a warning**: the part still draws with its own generator.
+- A device with no `Layout` at all is legitimate, so it is only counted, in the process summary line.
