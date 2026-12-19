@@ -175,6 +175,37 @@ public sealed class GeneratedCellsHeadlessTests(ITestOutputHelper output) : IDis
         Assert.Equal(written, Snapshot(fx.CellDir));
     }
 
+    /// <summary>
+    /// <c>new layout --from-schematic</c> draws a component whose cell a kit's generator draws: named with the flag when
+    /// the kit may not run, and placed when it may.
+    /// </summary>
+    [PythonFact]
+    public void LayoutFromSchematic_PlacesAKitsCell_OnceTheKitIsAllowed()
+    {
+        string ws = Path.Combine(_root, "Board");
+        Directory.CreateDirectory(Path.Combine(ws, "tech"));
+        TechPersistence.SaveToFile(Path.Combine(ws, "tech", "Board.ctech"), Tech());
+        WorkspacePersistence.SaveToFile(Path.Combine(ws, ".cws"), new CwsFile { DefaultTechRef = "tech/Board.ctech" });
+        string kitDir = WriteKit(ws);
+
+        string pad = CircuitRF.Design.Cells.CellFolder.CreateCellFolder(ws, "Pad");
+        File.WriteAllText(Path.Combine(pad, ".ccell"), """{ "FormatVersion": 1, "Parameters": [], "LayoutGenerator": "PADCELL" }""");
+        string top = CircuitRF.Design.Cells.CellFolder.CreateCellFolder(ws, "Top");
+        string schematicDir = Path.Combine(top, "schematic");
+        var model = new SchematicEditModel { SchematicDirectory = schematicDir };
+        model.Components.Add(new EditableComponent { InstanceName = "X1", Symbol = SymbolKind.Generic, CellRef = "../../Pad" });
+        SchematicPersistence.SaveToFile(Path.Combine(schematicDir, "Top.csch"), model, "Top");
+
+        var refused = RunCli("new", "layout", top, "--from-schematic");
+        Assert.Contains("--trust-kit", refused.StdErr, StringComparison.Ordinal);
+        if (Directory.Exists(Path.Combine(top, "layout"))) Directory.Delete(Path.Combine(top, "layout"), true);
+
+        var placed = RunCli("new", "layout", top, "--from-schematic", "--trust-kit", kitDir);
+        Assert.True(placed.ExitCode == 0, placed.StdErr);
+        var view = LayoutPersistence.LoadFromFile(Path.Combine(top, "layout", "Top.clay"));
+        Assert.Contains("PADCELL", Assert.Single(view.Instances).CellRef, StringComparison.Ordinal);
+    }
+
     // ══ serve asks the PERSON, through MCP elicitation ═════════════════════════════════════════════
 
     /// <summary>

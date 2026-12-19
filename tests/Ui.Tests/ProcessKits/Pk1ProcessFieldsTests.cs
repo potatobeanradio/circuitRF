@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text.Json;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Reference;
+using CircuitRF.Design.VendorLibraries.ModelLibrary;
 using CircuitRF.Diagnostics;
 using Xunit;
 
@@ -72,6 +73,28 @@ public sealed class Pk1ProcessFieldsTests : IDisposable
         tech.Devices!.Add(new() { Name = "SPIRAL-A", Kind = "Passive", Terminals = ["1", "2"], Layout = "INVENTED_SPIRAL" });
         Assert.DoesNotContain(Analyze(tech), p => p.Message.Contains("SPIRAL-A", StringComparison.Ordinal)
                                                   && p.Severity != DiagnosticSeverity.Info);
+    }
+
+    /// <summary>A kit part with its own netlist is the device's model though the entry names no .cmodel, under the
+    /// device's name or through its part.cpart's Device.</summary>
+    [Fact]
+    public void ADeviceWhoseModelIsAKitPart_CountsAsHavingAModel()
+    {
+        string kit = Directory.CreateTempSubdirectory("crf-kit-part").FullName;
+        try
+        {
+            foreach (var (part, device) in new[] { ("FET-N", ""), ("FET-M2", "FET-M"), ("FET-X", "") })
+            {
+                string dir = Directory.CreateDirectory(Path.Combine(kit, "Devices", part)).FullName;
+                ModelPartManifest.Write(Path.Combine(dir, ModelFolder.PartFileName), new()
+                    { Part = part, Cell = part, Kind = "Active", Pins = ["g", "d", "s"], Device = device.Length > 0 ? device : null });
+                if (part != "FET-X") File.WriteAllText(Path.Combine(dir, part + ".cnl"), $"define {part} (g d s)\nend {part}\n");
+            }
+            var tech = new Technology { Devices = [.. new[] { "FET-N", "FET-M", "FET-X" }.Select(n => new ProcessDevice { Name = n, Kind = "FET", Terminals = ["g", "d", "s"] })] };
+            var summary = Assert.Single(TechValidation.Analyze(tech, Path.Combine(kit, "kit.ctech")), p => p.Id == TechValidation.Ids.ProcessSummary);
+            Assert.Contains("3 devices, 2 with a model", summary.Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(kit, true); }
     }
 
     public static TheoryData<string, string> Mutations => new()

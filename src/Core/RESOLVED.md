@@ -5712,3 +5712,53 @@ Two errors in the shared static line and loss, both largest where W/h is small, 
 Every part synthesizing a width from Z₀ (the plans, MKLOPF) draws slightly different copper; fingerprints and the PCell golden
 file were re-recorded. The internal reactance still goes into γ alone, not Z₀ (below 3 % on the narrowest strips tried).
 `TransientRealization.LineTolerance` is 1.5e-3: 25 mm of 0.8 mm FR-4 costs 1.1e-3 at 20 GHz from holding one Zc, whatever its value.
+
+## MCROSS: the negative inductance joins the two lines' midpoints (2026-12-19)
+
+The cross had `L3` in series with arm 4 alone. A cross of four equal widths was then not symmetric, and opposite arms
+differed. Each line has its own midpoint and `L3` sits between the two. Gate: `MicrostripJunctionModelTests`.
+
+## Trace temperature no longer follows the line's electrical thickness terms (2026-12-19)
+
+`TraceTemperature.ThermalConductancePerM` took the board's conductance from √εeff/Z0 of a line at a very high permittivity.
+When the thickness correction was put right, εeff came to carry the side walls' share through air, where no heat leaves in
+this model, and the rise grew by 5 %. It now takes the board-only capacitance, ε(uR)/Z01(uR). For the fixed-heat line the 3D
+thermal solver was run on, the model reads 5 % hotter than the solver's peak (2 % before).
+
+## Z_Port takes Noise=no (2026-12-19)
+
+The elaborator honours `Noise=` on every part, but the `Z_Port` line has its own parser, which refused it. A block with a
+positive real part is thermal at the ambient by default, so a kit's noiseless via or feed could not be written.
+
+## MTEE: the through arms start at the branch's centre line, and the junction's capacitance is negative (2026-12-19)
+
+Two errors in one part. Against the planar EM solver, six tees on 0.635 mm of εr 9.9 (through 0.35 to 1.2 mm, branch 0.6 to
+2 mm, 3 mm arms) were off by up to 0.60 in S at 8 GHz; they are now within 0.01 at 2 GHz and 0.08 at 8 GHz. Plain lines on the
+same board agree to 0.03, so the junction was the difference.
+
+- **Reference plane.** The star network is what the junction adds to lines that meet at the branch's centre line, which is
+  why its `L1` is negative. The arms stopped at the branch's edge, so half a branch width was missing from each side. `W3/2`
+  of line now belongs to each through arm, declared length or not: a tee with no `L` still has its pins at the copper's edges.
+  The branch keeps its plane at the through line's edge.
+- **Sign of `CT`.** The closed form gives the size of a capacitance the junction takes away, where the branch covers the
+  through line's fringing edge. Extracted from the EM results it is negative for all six shapes.
+- **MCROSS is different and was right.** Its `L1` and `L2` are positive: they include the copper from the edge to the centre.
+  Three crosses agree with the EM solver within 0.03 at 8 GHz.
+- **A tee is no longer a fixed lumped network**, since its through arms always hold some line. A SPICE deck writes it through
+  `SpiceFit=yes`.
+- **Open: the planned parts.** Dividers, hybrids and ladders measure λg/4 between the copper's edges, so their arms now run a
+  little long electrically. They still work at F (a mitred divider reads |S11| −37 dB, a three-section branch line −32 dB, a
+  single-stub matcher −25 dB). Taking the junctions' length out of the arms, as their corners' already is, would centre them.
+
+Gate: `JunctionArmTests.Tee_AgreesWithThePlanarSolver`.
+
+## A value stated on an instance read differently from the same value as the default (2026-12-19)
+
+A cell's expressions ask whether a name carries a unit. The cell's own parameter said so from its declared default; a value
+given on the instance said nothing, so `L=40 um` on the instance and `L=40 um` in the cell gave different answers inside one
+expression. The cell's declaration now decides in both cases.
+
+- **A library part's microstrip line with no substrate runs on the default board**, since the part carries no technology.
+  That was silent; the run now names the line and what to write on it.
+- **Equations on a line of their own were skipped**, leaving a device that carries no current in a run that reports success.
+  The reader refuses them and says how to continue a line. A `Z_Port` line checks a stated port count against its nets.

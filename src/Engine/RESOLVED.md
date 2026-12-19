@@ -5948,3 +5948,29 @@ halved and tried again, up to `MaxRefusals` (40) times, without counting toward 
 refusal raised. A refusal at the starting point, and a device worker that has exited, still end the solve. Gate:
 `HbLineSearchTests.ARefusedTrial_IsAShorterStep_NotTheEndOfTheSolve`. A very deep overdrive point can still fail to
 converge; it is then reported as not converged and the sweep goes on.
+
+## Noise: an ideal choke added more noise than the circuit (2026-12-19)
+
+`SParameterNoise.Bosma` gets every passive part's noise from its terminated impedances, which leaves a lossless part a
+round-off conductance near 1e-16/R of either sign. Across an ideal 0.1 H choke at 10 GHz (6 GΩ) that is a noise voltage
+far above the circuit's own: noise figures of +8 dB and of -0.75 dB on one sweep, the second impossible. A stamp with no
+branch unknown, or one that can be eliminated, now takes `2kT(Y + Yᴴ)` from its own admittance, which is exactly zero for
+an ideal L or C. Shorts, ideal transformers and parts with several branches keep the old route. Gate:
+`SParamNoiseTests.LosslessPart_IsNoiseless`.
+
+## DC: a transistor read as off because one node was not settled (2026-12-19)
+
+The DC solve stopped as soon as the residual was under 1e-6 A. A node joined to the rest through 1e12 Ω leaves 1e-12 A per
+volt of error, so it passed wherever the last step had left it, and when that node also steers a device the device's
+current was wrong: zero instead of milliamperes, with no warning.
+
+- **The residual cannot see it; the size of the next Newton step can.** At full bias the solve now keeps stepping until no
+  unknown moves by more than 1e-6 + 1e-9·|x|. An ordinary circuit pays one factorisation.
+- **More Newton steps are not always the cure.** Where the node turns the device off as it moves away, its residual falls
+  while its error grows: full steps circle for ever, and damped steps circle more slowly. `FollowInTime` gives every node
+  the same capacitance and steps time forward with growing steps, so the node goes where its current pushes it. It runs
+  only when plain steps do not settle.
+- A point that does not settle is returned as it was, so nothing that converged before now fails.
+
+Gate: `DcHighImpedanceNodeTests`. Nine test netlists wrote an SDD's equations on lines of their own, which the reader used
+to skip: their transistor carried no current. They now join the lines with a backslash, and the reader refuses a stray one.

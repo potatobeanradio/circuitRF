@@ -118,8 +118,10 @@ public static class TraceTemperature
     /// <summary>The conductance per length from the strip to the baseplate, W/(m·K).</summary>
     public static double ThermalConductancePerM(double wM, double hM, double tM, double kWPerMK)
     {
-        var (z0, eeff) = HammerstadJensen.Compute(wM, hM, tM, ConductionEpsR, Quiet);
-        return kWPerMK * Eta0 * Math.Sqrt(eeff) / (z0 * ConductionEpsR);
+        // The line's capacitance with the field all in the board, at the width the board sees. Not √εeff/Z0 of the finished
+        // line: its εeff carries the side walls' share through air, and no heat leaves that way here.
+        HammerstadJensen.ThicknessCorrectedWidths(wM / hM, tM / hM, ConductionEpsR, out _, out double uR);
+        return kWPerMK * Eta0 * HammerstadJensen.StaticEeff(uR, ConductionEpsR) / (HammerstadJensen.StaticZ0Air(uR) * ConductionEpsR);
     }
 
     /// <summary>The strip's DC resistance per length at conductivity <paramref name="sigma"/>, Ω/m.</summary>

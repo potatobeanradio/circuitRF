@@ -2752,6 +2752,19 @@ internal static class ToolCatalog
 
     // ── advertisement ────────────────────────────────────────────────────────
 
+    /// <summary>A positional's description: the one its modes share, or each mode's own, named, where they differ.
+    /// The first mode's alone sent a caller of another mode to the wrong path.</summary>
+    private static string PositionalText(ToolSpec spec, string json)
+    {
+        var texts = spec.Modes
+            .SelectMany(m => m.Positionals.Where(p => p.Json == json).Select(p => (m.Selector, p.Description)))
+            .GroupBy(t => t.Description)
+            .ToList();
+        return texts.Count == 1
+            ? texts[0].Key
+            : string.Join(" ", texts.Select(g => $"{string.Join(", ", g.Select(t => t.Selector))}: {g.Key}"));
+    }
+
     /// <summary>The <c>tools/list</c> payload, built from the same table the translation reads.</summary>
     public static JsonArray Advertise()
     {
@@ -2780,7 +2793,7 @@ internal static class ToolCatalog
             foreach (var mode in spec.Modes)
             {
                 foreach (var p in mode.Positionals)
-                    properties[p.Json] ??= new JsonObject { ["type"] = "string", ["description"] = p.Description };
+                    properties[p.Json] ??= new JsonObject { ["type"] = "string", ["description"] = PositionalText(spec, p.Json) };
 
                 foreach (var o in mode.Options)
                     properties[o.Json] ??= Describe(o);

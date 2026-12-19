@@ -300,7 +300,8 @@ system blocks are thermal by their loss.</li>
 <code>flicker_noise</code>). They are evaluated at the DC operating point the run linearises the device about, and
 multiplied by the instance's multiplicity.</li>
 <li><strong>A <code>Z_Port</code></strong> whose impedance has a real part that is positive semidefinite at every swept frequency is
-passive, and thermal like any passive part. One with a negative real part anywhere is noiseless.</li>
+passive, and thermal like any passive part. One with a negative real part anywhere is noiseless, and
+<code>Noise=no</code> on the line makes any of them noiseless.</li>
 <li><strong>An SnP block's temperature</strong> is its own <code>Temp</code> or <code>Dtemp</code>, as on any part. It matters only for a passive
 block with no noise data, whose noise is thermal. Noise data from a file is absolute and does not change
 with it.</li>

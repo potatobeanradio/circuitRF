@@ -1274,8 +1274,130 @@ public sealed class NonlinearDcEngine
     /// <summary>The iterate the report above reads its values from — set alongside every call.</summary>
     private double[] _lastX = [];
 
+    /// <summary>
+    /// One point solved to the residual tolerance and, at full bias, then settled (<see cref="Settle"/>).
+    /// </summary>
     private (bool OK, int Iters, double[] X, List<IterationRecord> Trace)
         NewtonAtFrac(double[] xStart, double frac)
+    {
+        var solved = NewtonToResidual(xStart, frac);
+        if (!solved.OK || frac < 1.0) return solved;
+        var (x, extra) = Settle(solved.X, frac);
+        return (true, solved.Iters + extra, x, solved.Trace);
+    }
+
+    /// <summary>The largest change another Newton step may still make, as volts (or amperes, or °C) plus a share of the value.</summary>
+    private const double SettledAbs = 1e-6, SettledRel = 1e-9;
+    private const int MaxSettleSteps = 8;
+
+    /// <summary>
+    /// Newton steps from a point whose residual already passes, until a step no longer moves any unknown.
+    ///
+    /// <para><b>Why the residual is not enough.</b> It is a current. A node joined to the rest only through 1e12 Ω leaves
+    /// 1e-12 A for each volt it is wrong by, far under any tolerance, so the solve stopped with the node wherever the last
+    /// step had put it. When that node also steers a device, the device's current is then simply wrong: a transistor read
+    /// as off that conducts milliamperes. The size of the next step sees what the residual cannot.</para>
+    ///
+    /// <para>Plain steps settle an ordinary circuit in one. When they do not, <see cref="FollowInTime"/> takes over. Only a
+    /// point that settles with its residual still passing replaces the one given; anything else leaves it as it was.</para>
+    /// </summary>
+    private (double[] X, int Steps) Settle(double[] solved, double frac)
+    {
+        double[] x = solved;
+        int[]? perm = null;
+        for (int step = 0; step < MaxSettleSteps; step++)
+        {
+            if (!TryBuildResidualAndJacobian(x, frac, out var f, out var j)) break;
+            if (step > 0 && L2(f) >= _settings.NonlinearAbsTol) break;
+            if (NewtonStep(f, j, ref perm) is not { } dx) return (solved, step);   // singular: nothing more to learn
+            if (IsSettled(x, dx)) return (x, step);
+            x = Advance(x, dx, 1.0);
+        }
+        var (followed, builds) = FollowInTime(solved, frac);
+        return (followed ?? solved, MaxSettleSteps + builds);
+    }
+
+    private static bool IsSettled(double[] x, double[] dx)
+    {
+        for (int i = 0; i < dx.Length; i++)
+            if (!(Math.Abs(dx[i]) <= SettledAbs + SettledRel * Math.Abs(x[i]))) return false;
+        return true;
+    }
+
+    /// <summary>The Newton step of a residual and its Jacobian, or null where the matrix is singular.</summary>
+    private double[]? NewtonStep(double[] f, List<(int, int, double)> j, ref int[]? perm)
+    {
+        try
+        {
+            var csc = AssembleCsc(j, _systemSize);
+            perm ??= AMD.Generate(csc, ColumnOrdering.MinimumDegreeAtA);
+            if (SparseLU.Create(csc, perm, 1.0) is not { } lu) return null;
+            var rhs = new double[_systemSize];
+            for (int i = 0; i < _systemSize; i++) rhs[i] = -f[i];
+            var dx = new double[_systemSize];
+            lu.Solve(rhs, dx);
+            return Array.TrueForAll(dx, double.IsFinite) ? dx : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Residual-and-Jacobian builds <see cref="FollowInTime"/> may spend on one point.</summary>
+    private const int MaxFollowBuilds = 400;
+
+    /// <summary>
+    /// The operating point a circuit drifts to from <paramref name="start"/>, or null when it is not reached.
+    ///
+    /// <para>Every node is given the same capacitance to ground and time is stepped forward, each step implicit and longer
+    /// than the last, until the capacitance no longer matters. It is for the node Newton's method walks the wrong way on:
+    /// one that turns a device off as it moves away from its answer, so that its residual falls while its error grows. In
+    /// time such a node goes where its current pushes it.</para>
+    /// </summary>
+    private (double[]? X, int Builds) FollowInTime(double[] start, double frac)
+    {
+        const int MaxInner = 12;
+        double[] held = start;
+        double g = 1e-3;   // the capacitance over the time step, in siemens
+        int builds = 0;
+        int[]? perm = null;
+
+        while (builds < MaxFollowBuilds)
+        {
+            double[]? next = null;
+            int inner = 0;
+            var y = held;
+            for (; inner < MaxInner && builds < MaxFollowBuilds; inner++)
+            {
+                builds++;
+                if (!TryBuildResidualAndJacobian(y, frac, out var f, out var j)) break;
+                if (g > 0)
+                    for (int i = 0; i < _nodeCount; i++)
+                    {
+                        f[i] += g * (y[i] - held[i]);
+                        j.Add((i, i, g));
+                    }
+                if (NewtonStep(f, j, ref perm) is not { } dx) break;
+                if (IsSettled(y, dx)) { next = y; break; }
+                y = Advance(y, dx, 1.0);
+            }
+
+            if (next is null)
+            {
+                g = g > 0 ? g * 4 : 1e-15;
+                if (g > 1e3) return (null, builds);
+                continue;
+            }
+            held = next;
+            if (g <= 0) return (L2OfResidual(held, frac) < _settings.NonlinearAbsTol ? held : null, builds);
+            g = g < 1e-15 ? 0 : g * (inner <= 4 ? 0.1 : 0.5);
+        }
+        return (null, builds);
+    }
+
+    private double L2OfResidual(double[] x, double frac)
+        => SafeResidualVector(x, frac) is { } f ? L2(f) : double.PositiveInfinity;
+
+    private (bool OK, int Iters, double[] X, List<IterationRecord> Trace)
+        NewtonToResidual(double[] xStart, double frac)
     {
         double[] x        = (double[])xStart.Clone();
         int[]?   perm     = null;

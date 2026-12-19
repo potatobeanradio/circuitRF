@@ -84,6 +84,17 @@ public sealed class GeneratedCellsRun : IDisposable
         return run;
     }
 
+    /// <summary>A workspace's kits made available for a run that will PLACE their cells rather than rebuild placed ones -
+    /// Update Layout from Schematic headless - asking about a kit nobody has decided on as a rebuild does. Dispose it when
+    /// the run is done.</summary>
+    public static GeneratedCellsRun ForPlacing(string workspaceRoot, GeneratedCellRunOptions? options = null)
+    {
+        var run = new GeneratedCellsRun(options ?? new GeneratedCellRunOptions());
+        run.EnsureKitResolver(workspaceRoot);
+        run.AskForTrust(workspaceRoot);
+        return run;
+    }
+
     /// <summary><see cref="Prepare(LayoutView, string, GeneratedCellRunOptions?)"/> for a caller that
     /// has not read the layout itself. An unreadable file prepares nothing: the caller's own read
     /// reports it.</summary>

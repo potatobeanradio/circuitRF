@@ -51,6 +51,8 @@ public sealed partial class DrcRuleRowViewModel : ObservableObject
     [ObservableProperty] private string _stagedMinRatioText = "";
     [ObservableProperty] private string _stagedMaxRatioText = "";
     [ObservableProperty] private DrcNetScope _stagedNetScope;
+    [ObservableProperty] private bool _stagedParallelEdgesOnly;
+    partial void OnStagedParallelEdgesOnlyChanged(bool value) => CommitParallelEdgesOnly();
 
     /// <summary>Every kind, for the Kind combo — grown from two to eight in v2.</summary>
     public static IReadOnlyList<DrcRuleKind> AllKinds { get; } = Enum.GetValues<DrcRuleKind>();
@@ -68,6 +70,7 @@ public sealed partial class DrcRuleRowViewModel : ObservableObject
     public bool ShowDensity   => StagedKind is DrcRuleKind.Density;
     public bool ShowMaxRatio  => StagedKind is DrcRuleKind.Density or DrcRuleKind.AntennaRatio;
     public bool ShowNetScope  => StagedKind is DrcRuleKind.MinSpacing or DrcRuleKind.MinSeparation;
+    public bool ShowParallelEdgesOnly => StagedKind is DrcRuleKind.MinWidth or DrcRuleKind.MinOverlap;
 
     /// <summary>What the Value box means for the current kind — a length for most, an AREA for one.</summary>
     public string ValueLabel => StagedKind == DrcRuleKind.MinArea ? "Area:" : "Value:";
@@ -88,6 +91,7 @@ public sealed partial class DrcRuleRowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowDensity));
         OnPropertyChanged(nameof(ShowMaxRatio));
         OnPropertyChanged(nameof(ShowNetScope));
+        OnPropertyChanged(nameof(ShowParallelEdgesOnly));
         OnPropertyChanged(nameof(ValueLabel));
     }
 
@@ -121,6 +125,7 @@ public sealed partial class DrcRuleRowViewModel : ObservableObject
         StagedMinRatioText = Rule.MinRatio?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? "";
         StagedMaxRatioText = Rule.MaxRatio?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? "";
         StagedNetScope     = Rule.NetScope;
+        StagedParallelEdgesOnly = Rule.ParallelEdgesOnly;
 
         LayerOptions.Clear();
         foreach (var l in _owner.Working.Layers)
@@ -144,6 +149,7 @@ public sealed partial class DrcRuleRowViewModel : ObservableObject
         if (_isRefreshing || StagedKind == Rule.Kind) return;
         var before = _owner.SnapshotJson();
         Rule.Kind = StagedKind;
+        if (!ShowParallelEdgesOnly) Rule.ParallelEdgesOnly = StagedParallelEdgesOnly = false;
         _owner.CommitEdit(before, $"Set kind of {Rule.Name}");
     }
 
@@ -268,6 +274,14 @@ public sealed partial class DrcRuleRowViewModel : ObservableObject
         var before = _owner.SnapshotJson();
         Rule.NetScope = StagedNetScope;
         _owner.CommitEdit(before, $"Set net scope of {Rule.Name}");
+    }
+
+    private void CommitParallelEdgesOnly()
+    {
+        if (_isRefreshing || StagedParallelEdgesOnly == Rule.ParallelEdgesOnly) return;
+        var before = _owner.SnapshotJson();
+        Rule.ParallelEdgesOnly = StagedParallelEdgesOnly;
+        _owner.CommitEdit(before, $"Set edges of {Rule.Name}");
     }
 
     public void CommitSeverity()

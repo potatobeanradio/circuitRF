@@ -944,6 +944,14 @@ internal static class CliDiagnostics
     public static Diagnostic NewProcessKitNote(string text) => Diagnostic.Create(
         "new.process-kit.note", DiagnosticSeverity.Info, "{text}", ("text", text));
 
+    /// <summary>The kit was started from another process kit: what came across with the layers.</summary>
+    public static Diagnostic NewProcessKitFromKit(string id, int rules, int devices) => Diagnostic.Create(
+        "new.process-kit.from-kit", DiagnosticSeverity.Warning,
+        "'{id}' is itself a process kit added on this computer. Its technology was copied whole: {rules} design rules, "
+      + "{devices} devices and their sources. If this is a different process, delete the new kit and start from a "
+      + "technology whose origin is shipped.",
+        ("id", id), ("rules", rules), ("devices", devices));
+
     /// <summary><c>new example</c> without its two arguments.</summary>
     public static Diagnostic NewExampleArgsRequired() => new(
         "new.args.example-args-required", DiagnosticSeverity.Error,
@@ -2148,6 +2156,11 @@ internal static class CliDiagnostics
 
     private static Diagnostic CheckLayoutDegenerateShape(string path, string text) => Diagnostic.Create(
         "check.layout.degenerate-shape", DiagnosticSeverity.Error,
+        "{path}: {text}", ("path", path), ("text", text));
+
+    /// <summary>A key of a <c>.csym</c> the reader ignored; the sentence is <c>SymbolPersistence.UnknownFields</c>'.</summary>
+    public static Diagnostic CheckSymbolUnknownField(string path, string text) => Diagnostic.Create(
+        "check.symbol.unknown-field", DiagnosticSeverity.Warning,
         "{path}: {text}", ("path", path), ("text", text));
 
     private static Diagnostic CheckLayoutUnknownField(string path, string text) => Diagnostic.Create(

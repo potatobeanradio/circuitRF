@@ -468,6 +468,10 @@ public static class TechValidation
                     $"DRC rule \"{rule.Name}\" states a net scope, which only a spacing or " +
                     "separation rule can use."));
 
+            if (rule.ParallelEdgesOnly && rule.Kind is not (DrcRuleKind.MinWidth or DrcRuleKind.MinOverlap))
+                problems.Add(new(TechProblemArea.Drc,
+                    $"DRC rule \"{rule.Name}\" states ParallelEdgesOnly, which only a MinWidth or MinOverlap rule can use."));
+
             if (rule.NeedsSecondRegion && string.IsNullOrWhiteSpace(rule.RegionB))
                 problems.Add(new(TechProblemArea.Drc,
                     $"DRC rule \"{rule.Name}\" is a {rule.Kind} rule but states no second region."));

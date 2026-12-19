@@ -195,7 +195,8 @@ figure from port 1 to port 3 of a three-port. Gain and stability circles to draw
   `flicker_noise`). They are evaluated at the DC operating point the run linearises the device about, and
   multiplied by the instance's multiplicity.
 - **A `Z_Port`** whose impedance has a real part that is positive semidefinite at every swept frequency is
-  passive, and thermal like any passive part. One with a negative real part anywhere is noiseless.
+  passive, and thermal like any passive part. One with a negative real part anywhere is noiseless, and
+  `Noise=no` on the line makes any of them noiseless.
 - **An SnP block's temperature** is its own `Temp` or `Dtemp`, as on any part. It matters only for a passive
   block with no noise data, whose noise is thermal. Noise data from a file is absolute and does not change
   with it.

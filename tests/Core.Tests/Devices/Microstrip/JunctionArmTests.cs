@@ -35,8 +35,23 @@ public class JunctionArmTests
     public void Tee_WithARealBranch_IsItsJunctionBehindTheArmLines()
     {
         var tee = (MicrostripTeeModel)Component("T2").Model;
-        Assert.Equal([3.25e-3, 5.25e-3, 3.5e-3], tee.ArmSectionLengths.Select(l => Math.Round(l, 12)));
+        Assert.Equal([4e-3, 6e-3, 3.5e-3], tee.ArmSectionLengths.Select(l => Math.Round(l, 12)));
         AssertSameS(["t2a", "t2b", "t2c"], ["T2"], ["h2a", "h2b", "h2c"], ["TA", "TB", "TC", "TJ"]);
+    }
+
+    /// <summary>S at 5 GHz of a 0.6 / 0.6 / 1.2 mm tee with 3 mm arms on 0.635 mm of εr 9.9, against the planar EM solver's. It sees
+    /// where the through arms meet (the branch's centre line) and the sign of the junction's capacitance: with the arms
+    /// stopped at the branch's edge the worst entry is 0.20 off, with the capacitance positive 0.09.</summary>
+    [Fact]
+    public void Tee_AgreesWithThePlanarSolver()
+    {
+        var s = SAt(["e5a", "e5b", "e5c"], ["T5"], 5e9);
+        foreach (var (r, c, em) in new (int, int, Complex)[]
+                 {
+                     (0, 0, new(-0.09377, 0.38687)), (1, 0, new(-0.09192, -0.60921)),
+                     (2, 0, new(0.10504, -0.66724)), (2, 2, new(-0.24512, 0.15247)),
+                 })
+            Assert.True((s[r, c] - em).Magnitude < 0.03, $"S{r + 1}{c + 1} {s[r, c]} vs {em}");
     }
 
     [Fact]

@@ -2571,14 +2571,14 @@ designed break, not an open.</p>
 </span><figcaption>MTEE</figcaption></figure>
 <p>A three-port microstrip T-junction. <code>W1</code>, <code>W2</code> and <code>W3</code> are the widths of the three arms, and <code>L1</code>,
 <code>L2</code> and <code>L3</code> their lengths from the junction's centre to each pin — the shape the layout draws.</p>
-<p>The arms are simulated as microstrip lines, with the junction model between them. A through arm carries
-<code>L1 − W3/2</code> (or <code>L2 − W3/2</code>) of line, the branch <code>L3 − max(W1, W2)/2</code>: the junction model starts where
-the crossing arm's edge is. When the branch reaches no further than the through line's edge, the tee is
+<p>The arms are simulated as microstrip lines, with the junction model between them. The through arms carry
+all of <code>L1</code> and <code>L2</code> and meet at the branch's centre line; the branch carries <code>L3 − max(W1, W2)/2</code> and
+starts at the through line's edge. When the branch reaches no further than the through line's edge, the tee is
 a straight line with pin 3 on it, and it simulates as exactly that — two lines of <code>L1</code> and <code>L2</code> meeting
 at pin 3 — so with pin 3 open it gives the same answer as an MLIN of <code>L1 + L2</code>. Any longer branch
 brings the junction model in.</p>
-<p>A tee with no <code>L</code> values (from a file saved before they existed) simulates the junction alone, and the
-run says its arms are not simulated.</p>
+<p>A tee with no <code>L</code> values (from a file saved before they existed) has its pins at the edges of the copper
+the arms share, and the run says its arms are not simulated.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>

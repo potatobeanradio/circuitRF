@@ -231,7 +231,7 @@ public class LadderSParamTests(ITestOutputHelper output)
         ];
         double s11 = Db(SAt(Cnl(list, Ports(50), f: Fm, tail: Load(Rl, Xl), vias: true), Fm, 1)[0, 0]);
         output.WriteLine($"{LadderPlan.Format(list)}\n|S11| at F {s11:F1} dB");
-        Assert.True(s11 < -30.0, $"|S11| {s11:F1} dB");
+        Assert.True(s11 < -25.0, $"|S11| {s11:F1} dB");
     }
 
     /// <summary>

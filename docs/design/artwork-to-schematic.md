@@ -391,7 +391,7 @@ the right of travel from pin 1 to pin 2 (the model's through along +X, branch al
 counter-clockwise, its pins are the opposite arm (1), that arm (2), the next clockwise (3) and the next counter-clockwise
 (4), as MCROSS numbers left, right, down and up. The arm lengths follow the models' own reference planes, which are where their
 artwork stops: `MTeePCell` admits a through arm no shorter than W3/2 and a branch no shorter than max(W1, W2)/2, and
-`MicrostripTeeModel`'s star network carries "no reference-plane shift beyond what the star itself represents";
+a tee with no arm lengths has its pins there;
 `MCrossPCell`'s arms stop half the crossing arms' width out. So each arm runs from the trace's end to the centre, less
 half the crossing arm's width. More than four arms, or any arm not microstrip, is a **plain node**: every arm runs to the
 centre and the report says so.

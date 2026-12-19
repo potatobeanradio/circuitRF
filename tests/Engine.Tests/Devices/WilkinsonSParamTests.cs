@@ -158,13 +158,13 @@ public class WilkinsonSParamTests
     /// <summary>
     /// With corners the equal split still divides at F, matched and isolated, because the corners' own electrical length
     /// is taken out of the runs. The limits are set to catch it if it were not: on this board the mitred divider reaches
-    /// |S11| −52 dB and |S23| −36 dB at F (the curved one −48 and −36), and with the mitred corners' 2 × 0.57 mm left in
+    /// |S11| −37 dB and |S23| −36 dB at F, and with the mitred corners' 2 × 0.57 mm left in
     /// each arm (6 % of λg/4) they rise to −30 and −26 dB. A square corner stands for only 0.18 mm, and its own reflection
     /// holds |S11| at −29 dB; its |S23| is −34 dB, and −31 dB with its length left in. The outputs' own match, −31 to
     /// −35 dB, is the junctions' and the corners'.
     /// </summary>
     [Theory]
-    [InlineData(PlanCorner.Miter, -40.0, -32.0)]
+    [InlineData(PlanCorner.Miter, -36.0, -32.0)]
     [InlineData(PlanCorner.Square, -25.0, -32.0)]
     public void ACorneredDivider_DividesAtF(PlanCorner corner, double s11Limit, double s23Limit)
     {

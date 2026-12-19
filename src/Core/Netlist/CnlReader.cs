@@ -55,6 +55,13 @@ public sealed class CnlReader
             {
                 if (!TryParseLine(trimmed))
                 {
+                    // A device equation on a line of its own. Skipping it leaves a device that carries no current
+                    // and a run that reports success.
+                    if (StrayEquation.IsMatch(trimmed))
+                        throw new CnlReadException(_lineNumber, trimmed,
+                            "this equation is not on a device's line. Write it on the SDD: or Z_Port: line itself, "
+                          + "or end each line before it with a backslash.");
+
                     // Skipped, as before — an imported netlist may carry header lines — but SAID: a
                     // misspelled or invented statement (`technologies "x.ctech"`) used to vanish and
                     // the run went ahead without it, which `check` then called clean.
@@ -80,6 +87,9 @@ public sealed class CnlReader
     }
 
     // ── Line dispatch ─────────────────────────────────────────────────────────
+
+    private static readonly Regex StrayEquation = new(
+        @"^(?:[IFQZ]\[\d+(?:\s*,\s*\d+)?\]|(?:H|C|Cport)\[\d+\])\s*=", RegexOptions.Compiled);
 
     private bool TryParseLine(string line)
     {
@@ -775,6 +785,13 @@ public sealed class CnlReader
     private static readonly Regex ZPortAssignmentHeader = new(
         @"Z\[\d+,\d+\]\s*=", RegexOptions.Compiled);
 
+    private static readonly Regex ZPortCountToken = new(
+        @"^(?:NumPorts|ZPortCount)\s*=\s*(\d{1,4})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    // The noise switch, the one named key a Z_Port line takes beside its count. Never "Noise==…" inside an equation.
+    private static readonly Regex ZPortNoiseToken = new(
+        @"(?<=^|\s)Noise\s*=\s*(""?\w+""?)(?=\s|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     private void ParseZPortLine(string rawLine)
     {
         int firstSpace = rawLine.IndexOfAny([' ', '\t']);
@@ -785,6 +802,9 @@ public sealed class CnlReader
         var instanceName = typeAndName[(colon + 1)..];
         var rest         = rawLine[(firstSpace + 1)..].TrimStart();
 
+        var noise = ZPortNoiseToken.Match(rest);
+        if (noise.Success) rest = rest.Remove(noise.Index, noise.Length).Trim();
+
         // Find first Z[i,j]= at paren-depth 0.
         int eqStart = FindFirstZPortEquation(rest);
         var netSection = eqStart >= 0 ? rest[..eqStart].Trim() : rest;
@@ -792,9 +812,26 @@ public sealed class CnlReader
             ? netSection.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).ToList()
             : new List<string>();
 
+        // The count follows from the nets, so a stated one is a check, not a net.
+        int stated = nets.FindIndex(t => t.Contains('='));
+        if (stated >= 0)
+        {
+            var m = ZPortCountToken.Match(string.Join(' ', nets.Skip(stated)));
+            if (!m.Success)
+                throw new CnlReadException(_lineNumber, "",
+                    $"Z_Port '{instanceName}': '{string.Join(' ', nets.Skip(stated))}' is not a Z[i,j]= equation. "
+                  + "The line is its nets, two per port, then Z[i,j]=….");
+            nets = nets.Take(stated).ToList();
+            if (nets.Count != 2 * int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
+                throw new CnlReadException(_lineNumber, "",
+                    $"Z_Port '{instanceName}': {m.Value} needs {2 * int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)} nets "
+                  + $"(+,− per port); got {nets.Count}.");
+        }
+
         var overrides = new List<ParameterAssignment>();
         if (eqStart >= 0)
             overrides = ParseZPortEquations(rest[eqStart..]);
+        if (noise.Success) overrides.Add(new ParameterAssignment(Elaboration.Elaborator.NoiseParamName, noise.Groups[1].Value));
 
         // 2N nets: port1+, port1−, port2+, port2−, … Arity validated in the Elaborator.
         var inst = new Instance(instanceName, "Z_Port", nets, overrides);

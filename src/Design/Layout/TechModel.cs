@@ -727,6 +727,15 @@ public sealed class DrcRule
     /// </summary>
     public DrcNetScope NetScope { get; set; } = DrcNetScope.Any;
 
+    /// <summary>
+    /// For <see cref="DrcRuleKind.MinWidth"/> and <see cref="DrcRuleKind.MinOverlap"/>: measure only
+    /// between opposite edges that are nearly parallel and run side by side. Without it a corner
+    /// sharper than 90° is reported too, because the shape narrows to nothing at its tip. A rule
+    /// table often says which it means ("parallel check only"); false is the stricter reading.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ParallelEdgesOnly { get; set; }
+
     public DrcSeverity Severity { get; set; } = DrcSeverity.Error;
 
     /// <summary>

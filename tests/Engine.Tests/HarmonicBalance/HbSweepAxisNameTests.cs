@@ -28,8 +28,8 @@ Vdd = 28
 Vdrive = 0.1
 Vs_mag = Vdrive
 
-SDD:M1  n_gate 0  n_drain 0  Ports=2
-  I[1,0]=0
+SDD:M1  n_gate 0  n_drain 0  Ports=2 \
+  I[1,0]=0 \
   I[2,0]=if(_v1+TV0>0, B*(_v1+TV0)^2*tanh(Sc*_v2), 0)
 
 V_1Tone:Vgate  n_gbias 0  Vdc=Vgg  Freq=2e9  V=Vs_mag  Phase=0
@@ -55,8 +55,8 @@ Vdd = 28
 Vdrive = 0.1
 Vs_mag = Vdrive
 
-SDD:M1  n_gate 0  n_drain 0  Ports=2
-  I[1,0]=0
+SDD:M1  n_gate 0  n_drain 0  Ports=2 \
+  I[1,0]=0 \
   I[2,0]=if(_v1+TV0>0, B*(_v1+TV0)^2*tanh(Sc*_v2), 0)
 
 V_1Tone:Vgate  n_gbias 0  Vdc=Vgg  Freq=1.995e9  V=Vs_mag  Phase=0

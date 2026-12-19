@@ -296,6 +296,26 @@ internal static class DocumentSchema
         A DrcRule with RegionA measures that region; its Layer is still required, as the layer its
         violations are marked on: set it to one of the region's layers.
 
+        A layer expression (a rule's RegionA and RegionB, a DeviceRules Body) is text: a layer written
+        layer/datatype, or an operation on expressions. Distances are DBU and areas square DBU, both
+        whole numbers. A range is two slots, either of which may be empty: `with_area(1/0, 100, )` is
+        "at least 100".
+
+          and(A, B)  or(A, B)  xor(A, B)   intersection, union, covered by exactly one
+          not(A, B)                        A with B removed; there is no complement
+          sized(A, d)                      grown by d on every side, shrunk when d is negative; mitred corners
+          merged(A)                        touching shapes joined into one polygon
+          holes(A)                         the holes of A, as solid shapes
+        These keep whole polygons of A, never a part of one:
+          interacting(A, B)                those touching or overlapping B; interacting(A, B, min, max)
+                                           counts the distinct B polygons each one touches
+          not_interacting(A, B)            those touching no B
+          inside(A, B)  outside(A, B)      those wholly inside B; those that neither overlap nor touch B
+          covering(A, B)  not_covering(A, B)  those that wholly contain a polygon of B, or none
+          near(A, B, d)                    those within d of B; near(A, B, d, min, max) counts them
+          with_area(A, min, max)  with_perimeter(A, min, max)  by size, bounds included
+          same_net(A, B)  on_ground(A)     those on a net B is also on; those on the ground net
+
         Every field the reader understands follows, with its default.
         """;
 

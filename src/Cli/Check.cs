@@ -602,6 +602,9 @@ internal static class Check
             f.Add(CliDiagnostics.CheckViewDefect(path, CellFolder.SubFolderName(view), defect));
             return false;
         }
+        if (view == ViewType.Symbol)
+            foreach (string text in CircuitRF.Design.Symbol.SymbolPersistence.UnknownFields(File.ReadAllText(path)))
+                f.Add(CliDiagnostics.CheckSymbolUnknownField(path, text));
         return true;
     }
 

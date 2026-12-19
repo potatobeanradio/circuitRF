@@ -1365,15 +1365,15 @@ designed break, not an open.
 A three-port microstrip T-junction. `W1`, `W2` and `W3` are the widths of the three arms, and `L1`,
 `L2` and `L3` their lengths from the junction's centre to each pin — the shape the layout draws.
 
-The arms are simulated as microstrip lines, with the junction model between them. A through arm carries
-`L1 − W3/2` (or `L2 − W3/2`) of line, the branch `L3 − max(W1, W2)/2`: the junction model starts where
-the crossing arm's edge is. When the branch reaches no further than the through line's edge, the tee is
+The arms are simulated as microstrip lines, with the junction model between them. The through arms carry
+all of `L1` and `L2` and meet at the branch's centre line; the branch carries `L3 − max(W1, W2)/2` and
+starts at the through line's edge. When the branch reaches no further than the through line's edge, the tee is
 a straight line with pin 3 on it, and it simulates as exactly that — two lines of `L1` and `L2` meeting
 at pin 3 — so with pin 3 open it gives the same answer as an MLIN of `L1 + L2`. Any longer branch
 brings the junction model in.
 
-A tee with no `L` values (from a file saved before they existed) simulates the junction alone, and the
-run says its arms are not simulated.
+A tee with no `L` values (from a file saved before they existed) has its pins at the edges of the copper
+the arms share, and the run says its arms are not simulated.
 
 {{table: components/MTee}}
 

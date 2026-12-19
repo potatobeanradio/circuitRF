@@ -92,6 +92,10 @@ packages** — a cell author should need nothing but an interpreter to get start
 | Warnings | `Result(diagnostics=[…])` |
 | Refusing | `raise` — circuitRF reports it, naming the cell |
 
+`Polygon(layer, xy, holes=None, net=None)` takes one flat list, `x0, y0, x1, y1, …`, in database units, and each hole the
+same way. `clip` and `offset` return polygons whose `outer` and `holes` are `(x, y)` pairs; flatten each ring first:
+`Polygon(layer, [c for p in poly.outer for c in p])`.
+
 `tech.signal_layer` and `tech.ground_layer` are the **resolved** answer, worked out by circuitRF before
 the request was sent. Do not re-derive them from the stackup: a second implementation of that rule fails
 silently, putting geometry on a plausible but wrong layer. They can be `None` — a layout with no

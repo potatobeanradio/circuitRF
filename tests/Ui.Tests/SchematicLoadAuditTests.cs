@@ -142,4 +142,19 @@ public sealed class SchematicLoadAuditTests
         Assert.NotNull(dir);
         return dir!.FullName;
     }
+
+    /// <summary>The symbol half: a pin placed with X and Y is read at the origin, and the keys are named.</summary>
+    [Fact]
+    public void ASymbolsUnknownKeys_AreNamed_WithWhereTheyAre()
+    {
+        var found = CircuitRF.Design.Symbol.SymbolPersistence.UnknownFields("""
+            { "FormatVersion": 6, "Pins": [ { "Name": "g", "X": -200, "LocalY": 0 } ],
+              "Primitives": [ { "$type": "Line", "X1": 0, "y1": 0, "X2": 5, "Y2": 0 }, { "$type": "Circle", "Cx": 0, "Radius": 5 } ] }
+            """);
+        Assert.Equal(2, found.Count);
+        Assert.Contains("'X' is not a field of a pin", found[0]);
+        Assert.Contains("LocalX", found[0]);
+        Assert.Contains("'Radius' is not a field of a Circle primitive", found[1]);
+        Assert.Contains("Primitives[1]", found[1]);
+    }
 }

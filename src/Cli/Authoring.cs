@@ -278,6 +278,11 @@ public static class Authoring
             JsonRun.AddOutput("ctech", kit.CtechPath);
             JsonRun.AddOutput("models", kit.ModelsDir);
             JsonRun.AddOutput("fits", kit.FitsDir);
+            if (from is not null && TechnologyCatalog.Find(from) is { IsProcessKit: true } source)
+            {
+                var copied = TechPersistence.LoadOwnFromFile(kit.CtechPath);
+                JsonRun.Report(CliDiagnostics.NewProcessKitFromKit(source.Id, copied.DrcRules.Count, copied.Devices?.Count ?? 0));
+            }
             Console.Error.WriteLine($"[circuitRF] process kit '{name}' — next: fill in the technology, then 'reference process-kits' for the method.");
             return 0;
         }
@@ -575,6 +580,7 @@ public static class Authoring
         }
         else return JsonRun.Fail(CliDiagnostics.NewLayoutArgs($"'{input}' is neither a cell folder nor a .csch."));
 
+        using var kits = GeneratedCells.ForPlacing(schematic);
         LayoutFromSchematic.Outcome made;
         try { made = LayoutFromSchematic.Run(schematic, connect, emSetup, place); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException

@@ -215,15 +215,18 @@ public sealed class SParamNoiseTests(ITestOutputHelper output) : IDisposable
         Assert.True(d < 1e-10, $"{line}: {d:E2}");
     }
 
-    /// <summary>A lossless part comes out at round-off, with no special case.</summary>
-    [Fact]
-    public void LosslessPart_IsNoiseless()
+    /// <summary>A lossless part adds exactly nothing. A remainder of rounding would not do: across a choke of gigohms it
+    /// is a larger noise voltage than the circuit's own.</summary>
+    [Theory]
+    [InlineData("C:X a b C=1 pF")]
+    [InlineData("L:X a b L=0.1")]
+    public void LosslessPart_IsNoiseless(string line)
     {
-        var nc = SParameterNoise.Bosma(EnvelopeTangentCheck.Stamped(Part("C:X a b C=1 pF"), 2 * Math.PI * 1e9), 300);
-        double scale = 4 * K * 300 / EnvelopeTangentCheck.NodeSReference;
+        var nc = SParameterNoise.Bosma(EnvelopeTangentCheck.Stamped(Part(line), 2 * Math.PI * 10e9), 300);
+        Assert.Equal(2, nc.C.RowCount);
         for (int i = 0; i < nc.C.RowCount; i++)
             for (int j = 0; j < nc.C.ColCount; j++)
-                Assert.True(nc.C[i, j].Magnitude < 1e-12 * scale, $"C[{i},{j}] = {nc.C[i, j]}");
+                Assert.Equal(Complex.Zero, nc.C[i, j]);
     }
 
     /// <summary>

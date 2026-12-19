@@ -331,6 +331,16 @@ internal static class GeneratedCells
         ModuleInterpreter = InterpreterFor,
     };
 
+    /// <summary>The kits of the workspace <paramref name="documentPath"/> is in, for a verb that places their cells; a kit that
+    /// may not run is named, with how to allow it. Null outside a workspace.</summary>
+    public static GeneratedCellsRun? ForPlacing(string documentPath)
+    {
+        if (CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(Path.GetFullPath(documentPath))!) is not { } cws) return null;
+        var run = GeneratedCellsRun.ForPlacing(Path.GetDirectoryName(Path.GetFullPath(cws))!, Options(mayWrite: true));
+        foreach (var kit in run.KitsNotAllowed) JsonRun.Report(CliDiagnostics.GeneratedCellKitNotAllowed(KitSentence(kit)));
+        return run;
+    }
+
     private static int? Report(GeneratedCellsRun run)
     {
         foreach (string note in run.Notes) JsonRun.Report(CliDiagnostics.GeneratedCellNote(note));

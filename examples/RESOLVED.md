@@ -1317,3 +1317,18 @@ Process Kit…, Model Composer, Export to Library and Update Layout from Schemat
 - **`check` reports 9 warnings**, each explained in the README (unchecked rules, the 25 °C benches, sub-cells checked at
   the nominal temperature, cells that are not benches). Running one analysis of `Amp Bench` alone (`circuitrf dc`) also
   reports the measures of the analyses not run, as the CLI does by design.
+
+## Open: the divider and hybrid pages' circuit figures predate two model changes (2026-12-19)
+
+The microstrip line's loss and the tee's junction (`src/Core/RESOLVED.md`) both changed, so the **Circuit** column and curves
+in `Dividers and Couplers` are the older model's. At 2.4 GHz the present one reads, against Planar's unchanged figures:
+
+| | Page | Now | Planar |
+|---|---|---|---|
+| Wilkinson \|S11\|, \|S21\|, \|S23\| | −47.5, −3.149, −36.4 dB | −36.4, −3.104, −35.5 dB | −28.2, −3.113, −29.2 dB |
+| Gysel \|S11\|, \|S21\|, \|S23\| | −49.8, −3.18, −45.2 dB | −35.1, −3.14, −42.0 dB | −20.3, −3.16, −29.3 dB |
+| Bagley \|S11\|, \|S21\| | −46.4, −4.92 dB | −30.2, −4.89 dB | −29.8, −4.76 dB |
+| Tee \|S11\|, \|S21\| | −29.3, −4.89 dB | −32.3, −4.84 dB | −33.4, −5.06 dB |
+
+Re-recording the pages needs their Planar, EMerge and Palace results again, since each picture holds all of them.
+`MMIC Wilkinson` and `RFIC Branch-Line` are to be checked with them.

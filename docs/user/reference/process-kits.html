@@ -46,6 +46,7 @@
 <li><a href="#fields">The four process fields</a></li>
 <li><a href="#method">The method</a></li>
 <li><a href="#native">Native parts: the foundry's compiled model</a></li>
+<li><a href="#netlist-models">Native parts: models delivered as readable text</a></li>
 <li><a href="#accuracy">Making a kit accurate at every size</a></li>
 <li><a href="#rules">Design rules from a manual</a></li>
 <li><a href="#families">Transistor families and their layout</a></li>
@@ -149,6 +150,8 @@ it with your own file tools and let <code>check</code> read it after every chang
 <h3 id="step-1">1. Inventory the delivery</h3>
 <p>List what was delivered and sort it three ways:</p>
 <ul>
+<li><strong>Markings first</strong>: read each document's cover and footer before its content. Export-control or distribution markings
+can rule out handing it to a tool or a service. Stop and ask the kit's owner about any that are marked.</li>
 <li><strong>Documents</strong>: the design manual (layer table, thicknesses, sheet resistances, capacitance density,
 design-rule tables), the model handbook (device list, instance parameters, validated sizes, fit plots), and
 any technology summary.</li>
@@ -195,6 +198,8 @@ library you are licensed to run can still be offered, unmodified, as a <a href="
 </table>
 <p>The folder must be empty or not exist. The technology starts as a copy of the one named, renamed to the
 process; everything after this step replaces what it inherited.</p>
+<p>Start from a technology <code>reference technologies</code> lists as shipped. One listed from another kit on the same machine
+belongs to that kit's licence.</p>
 <h3 id="step-3">3. Layers, stackup, materials and films</h3>
 <p>From the manual's layer table: each drawing layer's name and its stream number (<code>Key</code>). From the manual and
 the handbook: substrate, dielectric films, metals, vias, resistive films, their materials. Source each value
@@ -277,6 +282,8 @@ source&quot;</em> - is the progress meter for the whole kit.</p>
 time. The measurements import as delivered: multi-bias DC and S-parameter files in MDIF (<code>.mdf</code>, <code>.mdif</code>),
 Touchstone sets, and scalar loadpull power sweeps (<code>.sat</code>, one file per load, a folder as a set of loads).
 Keep the <code>.cmc</code> in <code>fits/</code> and export the model to <code>models/</code>.</p>
+<p>Skip the fit for a device whose model is delivered as readable text (equations, a netlist, parameter tables): write it
+as a <a href="#netlist-models">netlist part</a>.</p>
 <ol>
 <li><code>model noun=new path=fits/fet.cmc kind=active network=classic-shell fingers=&lt;N0&gt; unitWidth=&quot;&lt;W0&gt; um&quot;</code> -
 N0 and W0 of the measured device.</li>
@@ -554,6 +561,67 @@ asks for a licence feature, stop and ask the licensee.</p>
 <p>A device whose element uses a model built into the foundry's simulator, such as a diode whose junction
 capacitance comes from a built-in transistor model, cannot be native: the library does not contain that model.
 Keep the fitted part.</p>
+<h2 id="netlist-models">Native parts: models delivered as readable text</h2>
+<p>A delivery may hold the models themselves: subcircuit netlists, tables of parameters per bias or size, S-parameter
+files. Write them as a part whose <code>.cnl</code> is a <code>define</code>. No <code>.cmodel</code> is needed, and <code>fits/</code> stays empty. The folder is
+the one a <a href="#kit-passives">kit passive</a> uses, with <code>Kind</code> <code>Active</code>:</p>
+<pre><code>Devices/&lt;device&gt;/
+  part.cpart       Pins, Parameters (the names and defaults on the define's parameters line)
+  &lt;device&gt;.cnl     the define block
+  symbol/          optional, when part.cpart names no glyph
+</code></pre>
+<p>Give the device its <code>Devices</code> entry in the <code>.ctech</code> under the same name, with its <code>Layout</code>. <code>check</code>'s summary then
+counts it as a device with a model.</p>
+<pre><code class="language-cnl">define FET1 (g d s)
+  parameters W=200 um  Temp=25
+  r = W/200e-6
+  dT = Temp - 25
+  L:Lg g g1 L=20e-12
+  R:Rg g1 gi R=2*r Temp=Temp
+  R:Rd d di R=2/r Temp=Temp
+  R:Rs si s R=1/r Temp=Temp
+  SDD:X1 gi si di si I[1,0]=0 I[1,1]=0.2e-12*r*_v1 I[2,0]=0.05*r*(1-0.001*dT)*(1+tanh(2*(_v1+1)))*tanh(2*_v2)
+  Inoise:Nd di si I=40e-12*sqrt(r)
+end FET1
+</code></pre>
+<p><strong>Writing it</strong></p>
+<ul>
+<li><strong>Write values in bare SI</strong> (<code>20e-12</code>, not <code>20 pH</code>) wherever an expression is involved.</li>
+<li><strong>A part file holds <code>define</code> blocks only.</strong> A function defined with a name of its own is top-level, so write the
+equation out in the block, or generate the block with a script and keep the script.</li>
+<li><strong>State the substrate on every line element</strong>: <code>H</code>, <code>T</code>, <code>Er</code>, <code>TanD</code>, <code>Sigma</code>. A part carries no technology, and a
+line without them runs on a default board. circuitRF warns when it does.</li>
+<li><strong>Quote a layer name</strong> inside a <code>define</code>: <code>SignalLayer=&quot;MET1&quot;</code>.</li>
+<li><strong>A table with one row per bias or size</strong> becomes a parameter and nested <code>if()</code>. Use only the rows delivered; say in
+the parameter's description that values between them are not interpolated.</li>
+<li><strong>An SnP <code>File</code> is a literal name.</strong> For a set of files, make one part per file, or place them all in one part and
+join the chosen one with <code>R=if(n==3,1e-6,1e9) Noise=no</code>.</li>
+<li><strong>Let the delivery's own tool write the calls</strong>, if you are licensed to run it: place one of every part in a single
+schematic and save its netlist. It holds what the model files do not: the substrate heights and metal thicknesses, the
+growth added to each drawn width, and the arguments each part passes down. Take these over values in an EM stack file,
+which can be adjusted ones.</li>
+<li><strong>Leave the arm lengths out of a junction</strong> (<code>MTEE</code>, <code>MCROSS</code>) when the part models the junction alone and lines carry
+the lengths. Its reference planes are then the edges of the crossing lines.</li>
+<li><strong>Keep every size law the delivery's netlist applies</strong>, with its fixed terms. A capacitance often scales only in part
+with the gate width, the rest being per finger.</li>
+</ul>
+<p><strong>An equation the delivery names but does not print</strong></p>
+<p>A netlist may call a device built into the simulator it was written for. Write the published law as an
+<a href="sdd.html">SDD</a> and check it against that simulator, if you are licensed to run it:</p>
+<ol>
+<li>One transistor with plain parameters, most terms zero. Compare DC, then S-parameters, then a power sweep.</li>
+<li>Turn on one term at a time. A difference then has one cause.</li>
+<li>Check where each parasitic connects: inside or outside the access resistances. DC does not show it.</li>
+<li>Check how the delay is applied: to the control voltage or to the current, and as a pure delay or a filter. The phase
+of S21 at the top of the band shows it.</li>
+<li>Check the charges with a large drive, not only at small signal.</li>
+<li>Check the temperature terms on both sides of the nominal temperature, for a fixed temperature and for self-heating.
+A law can act on the size of the difference, so the hot side agrees and the cold side is far off.</li>
+<li>Read which parameters the law ignores in the form the netlist selects. A table can list values that do nothing.</li>
+</ol>
+<p>Then compare the whole part, with its vias and at several widths and table rows, before drawing anything.</p>
+<p><strong>What cannot be done.</strong> A model delivered only encrypted has no native part. Say so in the kit's <code>README</code>, and build the
+rest of the kit.</p>
 <h2 id="accuracy">Making a kit accurate at every size</h2>
 <p>A device can match its data at the size it was fitted at and be wrong at every other. Check a family over the whole
 range its parameters allow, and settle each question below before publishing.</p>
@@ -757,6 +825,44 @@ resistance times the dissipated power, and repeat until it settles. Do this sepa
 <li><strong>Name the reference.</strong> Say whether a part is compared with measurements or with another model, at which sizes, biases
 and frequencies. A part fitted to measurements also differs from a model that itself misses them.</li>
 </ul>
+<h3 id="accuracy-noise">Compare noise, cold and hot</h3>
+<p>A part can match in DC, S-parameters and power and still have the wrong noise. Run S-parameters with <code>Noise=yes</code> at two
+or more sizes and at the lowest, nominal and highest temperatures. Compare <code>NFmin</code>, <code>Rn</code> and <code>Sopt</code> together:</p>
+<ul>
+<li><strong>NFmin alone hides errors.</strong> <code>Rn</code> and the optimum source can be far off at a correct NFmin. Compare <code>Sopt</code> as a VSWR.</li>
+<li><strong>Silence every helper element.</strong> A resistor that only carries an internal quantity (a delay, a control voltage, a
+thermal node) makes thermal noise like any other. Give each <code>Noise=no</code>: one left noisy can swamp everything else.
+If the delivered netlist leaves one of its own noisy, and it sits on a node that steers the device, it can
+be all the noise the model reports. Silence the helpers one at a time to find out. Carry it if the part must match,
+and write in the <code>Description</code> that this noise is not the transistor's.</li>
+<li><strong>Give each resistor the noise temperature the delivery states.</strong> Some models fix it, so their noise does not follow the
+ambient. A resistor with no <code>Temp</code> follows it.</li>
+<li><strong>Look for a resistance inside a source element.</strong> An output resistance written as a parameter of a controlled source is
+usually noiseless. As a separate resistor it needs <code>Noise=no</code>.</li>
+<li><strong>A model can state no noise at all.</strong> Its NFmin is then a ratio of two near-zero numbers and means nothing: compare <code>NF</code>
+in 50 ohm, and write in the part's <code>Description</code> that it carries no noise. Use the small-signal part for noise.</li>
+<li><strong>An impedance block is noisy in circuitRF by default.</strong> A <code>Z_Port</code> with a positive real part makes thermal noise.
+Delivered models often leave such a block (a via, a feed) noiseless: write <code>Noise=no</code> on it. An <code>Rn</code> error that scales
+with absolute temperature points here.</li>
+<li><strong>An equation-defined device is noiseless.</strong> Add its noise with <code>Inoise</code> and <code>Vnoise</code>; the run names each noiseless part.</li>
+<li><strong>A constant error in <code>Rn</code></strong> over frequency points to a noise voltage in the source lead. One growing with frequency
+points to a gate current or a capacitor's branch.</li>
+<li><strong>Carry every noise source the delivered model has</strong>, in the core and in the network around it. A noise voltage is a
+short and a noise current is an open to DC, S-parameters and a power sweep, so a missing one shows in no other check.
+List them from the netlist first, and do not merge the two nodes a noise voltage joins.</li>
+<li><strong>Follow the delivered model by default, even where measurements disagree.</strong> A designer who moves a circuit with the
+same parameters expects the same noise. If measurements favour more or less noise, offer it as a parameter whose
+default is the delivered model's.</li>
+<li><strong>Let the difference name its cause.</strong> Turn <code>NFmin</code>, <code>Rn</code> and <code>Sopt</code> into the 2 × 2 noise correlation matrix on each
+side and subtract. One non-zero eigenvalue is one missing source; two are two. A negative eigenvalue means the part has
+noise the model lacks, or the model subtracts some. Then add one trial source at a time: the right place leaves
+nothing over at every frequency with one value.</li>
+<li><strong>Check the units of a source.</strong> A density may be stated in volts or amperes per √Hz, in their squares per Hz, or with
+a nano or pico implied. Settle it at one size, then confirm it at another.</li>
+<li><strong>Plot each source against size.</strong> A formula can pass through zero or a pole inside the range its parameters accept,
+and a resistance that turns negative gives negative noise power. Find that size, keep the part's <code>Min</code> and <code>Max</code> inside
+the sizes the process offers, and compare there.</li>
+</ul>
 <h3 id="accuracy-tools">When a check itself misleads</h3>
 <ul>
 <li><strong>Bias the bench as the model expects.</strong> A missing gate resistor, a swapped pair of ports or a sweep returned in
@@ -764,6 +870,13 @@ another order looks like a model error. Check one point by hand first.</li>
 <li><strong>A power sweep that stops early may be the solver.</strong> Near hard overdrive a missing point says nothing about the
 model. Compare the points both sides solved, and report the rest as not solved. Compare the error
 left with the currents in the circuit before loosening the tolerance: an error of milliamperes is not a solution.</li>
+<li><strong>A simulator can write values for a point that did not converge.</strong> Read its log, leave those points out, and say how
+many. A sweep with a smooth curve through such a point proves nothing.</li>
+<li><strong>An ideal element far out of scale can be the whole error.</strong> A huge &quot;open&quot; resistance, a tiny short or a choke of
+many henries can leave rounding that reads as noise or current, on either side. Change its value by a thousand: a
+real result does not move.</li>
+<li><strong>An unexplained number is not a result.</strong> A negative noise figure, a gain that jumps at one point or a part that differs
+from itself at its default size is a defect in the model, the bench or the simulator. Find which before comparing more.</li>
 <li><strong>Correct the source as well as the part.</strong> When parts are generated by a script, or a step follows the fit, change
 the script or record the step beside the fit. The next export otherwise brings the error back.</li>
 <li><strong>Every copy of a model must change together</strong>: the one in <code>models/</code> and the one in the published part's folder. Then
@@ -784,7 +897,7 @@ Every row becomes one of three things.</p>
 <tbody>
 <tr>
 <td>width <em>min</em> / <em>max</em></td>
-<td><code>MinWidth</code> / <code>MaxWidth</code></td>
+<td><code>MinWidth</code> / <code>MaxWidth</code> (<code>ParallelEdgesOnly</code> for &quot;parallel check only&quot;: sharp corners are then not reported)</td>
 </tr>
 <tr>
 <td>length <em>min</em> / <em>max</em></td>
@@ -1082,6 +1195,10 @@ the largest size.</li>
 <li><strong>Rebuild only the part that cannot run.</strong> Where a helper is encrypted or calls into its own tool's
 library, rebuild that helper alone, from the readable code that calls it, and check the result against the
 kit's stored layouts. Never decrypt it.</li>
+<li><strong>When no drawing code can be read, ask for a few drawings.</strong> Compiled drawing code and binary cell libraries leave only
+the manual's figures and the design rules. A cell drawn from those can pass the rules and still differ from the
+process's on every layer: say in the kit's <code>README</code> that the artwork is approximate and not for tape-out. Ask the
+licensee for one GDSII export of each cell at several sizes and <a href="#kit-cells-drawn">draw from those</a>.</li>
 <li><strong>Write a new routine only for a cell the kit does not draw.</strong> Fall back to the <code>FET</code> generator only when
 the kit has no transistor cell at all.</li>
 </ol>
@@ -1106,6 +1223,23 @@ along that edge, merged, never the first one found (<a href="#traps-8">trap</a>)
 <li><strong>Check every validated size.</strong> <code>check</code> on a layout holding the cell runs the design rules, and <code>lvs</code>
 on a cell placed by Update Layout compares it with its schematic. A rule the foundry's own cell breaks
 was transcribed too broadly: narrow the rule, not the cell.</li>
+</ol>
+<h4 id="kit-cells-drawn">Cells from exported drawings</h4>
+<p>A handful of exported drawings gives a cell that is exact at every size, with no drawing code:</p>
+<ol>
+<li><strong>Ask for the right sizes.</strong> For a cell with <em>n</em> size parameters, <em>n</em> + 3 drawings where the parameters change
+independently, none of them multiples of each other. Ask for the pin positions too, and for the parameter values the
+tool kept: it may have snapped or ignored the one typed.</li>
+<li><strong>Match the outlines.</strong> When every drawing has the same polygons in the same order with the same corner counts, each
+corner's coordinate is usually a constant plus a factor times each parameter. Fit those by least squares. The largest
+error over all drawings should be 0 nm: there are more drawings than unknowns, so an error means a missed rule.</li>
+<li><strong>Where the outline changes</strong> with a count (turns, fingers), fit each count on its own.</li>
+<li><strong>Where it changes with a continuous size</strong>, as a transistor's can when a strap or via no longer fits, ask for every
+size the step allows and keep only those that a straight line between neighbours does not give.</li>
+<li><strong>Store the numbers in a data file</strong> beside the generator script and name it in <code>dataFiles</code>. Refuse a size outside the
+drawn range.</li>
+<li><strong>Compare through circuitRF</strong>: place each size, export GDSII and take the exclusive-or against the drawing on every
+mask layer, at sizes the fit did not use as well.</li>
 </ol>
 <p><strong>What a ported routine maps onto.</strong> The generator API covers the drawing operations a foundry routine
 uses, so a port keeps them rather than approximating:</p>
@@ -1222,6 +1356,7 @@ layer each table is about before treating it as a disagreement.</li>
 </ul>
 <h3 id="traps-5">Design rules (step 5)</h3>
 <ul>
+<li><strong><code>MinArea</code>'s <code>ValueDbu</code> is in square database units.</strong> At 1 nm per unit, 1 um² is 1000000.</li>
 <li><strong><em>min</em>, <em>max</em> and <em>fixed</em> share one column.</strong> The column decides the rule's kind, not the wording of its
 description. A <em>fixed</em> dimension is a minimum and a maximum at one value.</li>
 <li><strong>Prose rules</strong> (&quot;must overlap&quot;, &quot;forbidden without&quot;, &quot;fingers are fed from one side&quot;) are either a
@@ -1248,6 +1383,8 @@ manual's tables and use the deck to catch a misread value.</li>
 <h3 id="traps-7">Devices (step 7)</h3>
 <p><em>Before fitting</em></p>
 <ul>
+<li><strong><code>check</code> passing does not mean every part runs.</strong> It reads a kit's models; it does not simulate each. Run each part once
+at its defaults, and once with a size stated equal to its default: the two answers must agree.</li>
 <li><strong>Validated sizes are a range, not a suggestion.</strong> A fitted model used outside them is an extrapolation;
 record the range in the device's parameters so <code>check</code> flags an instance outside it.</li>
 <li><strong>Bias at the instrument is not bias at the device.</strong> Measurement files may record the bias at the source,
@@ -1340,6 +1477,15 @@ larger miss only where the kit's own model misses by as much.</li>
 </ul>
 <h3 id="traps-8">Publishing and designing (steps 8 and 9)</h3>
 <ul>
+<li><strong>Ask <code>find</code> how a part is placed.</strong> <code>find path=&lt;workspace&gt; parts=&lt;word&gt;</code> gives the <code>CellRef</code> and glyph to write on
+the schematic's component.</li>
+<li><strong>Draw every device once, in a design.</strong> Put all of the kit's parts on one schematic, create its layout from it
+(<code>new layout --from-schematic</code>), run DRC, and look at a picture. Headless, a kit's cells draw only when the kit is
+allowed: <code>--trust-kit &lt;kit&gt;</code> on the command, or on <code>serve</code> when the MCP server starts.</li>
+<li><strong>Wrong keys in a <code>.csym</code> are ignored.</strong> A pin is <code>Name</code>, <code>LocalX</code> and <code>LocalY</code>. Pins with other keys all land at the
+origin. <code>check</code> names the keys it does not know.</li>
+<li><strong>A report's load-pull impedance may be at the probe, not the device.</strong> Add the feed lines the report states. Judge
+output power and current first, gain last.</li>
 <li><strong>The validated sizes of the layout generator are the model's.</strong> The generator draws any <code>N</code> and <code>W</code>;
 outside the device's parameter range <code>check</code> reports the placed instance, and the model there is an
 extrapolation.</li>
@@ -1348,6 +1494,11 @@ with several shapes, the shape that comes first can be a pad at one size and a f
 arm reaches the same outer edge, so a pin placed on it faces the right way but sits off-centre and is too
 narrow. A small cell gives no sign of it. Check every pin against its pad at the smallest, a middle and the
 largest validated finger count: the pin's centre and width match the pad's edge.</li>
+<li><strong>A rule that fails the process's own cell is usually transcribed too broadly.</strong> Run <code>check</code> on a layout holding every
+device and passive at several sizes, then count the errors by rule. Read that rule again: an exception for the inside
+of a device or a capacitor belongs in its region, and &quot;parallel check only&quot; is <code>ParallelEdgesOnly</code>. When the cells use a
+smaller value than the table states, give them a second rule with their value. Errors at an unconnected pin edge clear
+once metal meets it: leave those.</li>
 <li><strong>Run DRC on each generated device in a design on the kit.</strong> The generators read the <code>MinWidth</code>,
 <code>MinLength</code> and <code>MinEnclosure</code> rules between their own layers; a process's region rules about a device (what
 a backside via must sit under, what a gate must not cross) are not read, and a device that breaks one is

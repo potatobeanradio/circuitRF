@@ -875,8 +875,11 @@ public sealed partial class Elaborator
                 continue;
             }
 
+            // The cell's own declaration decides whether the name carries a unit in the cell's expressions, so a value
+            // stated on the instance reads exactly as the same value left at its default.
+            string? declaredUnit = Evaluator.BaseUnitStandIn(ov.Name, cellScope);
             var resolved = _evaluator.EvalParameter(ov.Expression, parentScope, ov.Unit, $"{instanceName}.{ov.Name}");
-            cellScope.Bind(ov.Name, "__resolved__");
+            cellScope.Bind(ov.Name, "__resolved__", declaredUnit);
             _evaluator.InjectResolved(scopeName, ov.Name, resolved);
         }
 
@@ -1125,6 +1128,13 @@ public sealed partial class Elaborator
                         $"{Temperature.DeltaParamName} (a rise above ambient). " +
                         $"{Temperature.AbsoluteParamName} is used and " +
                         $"{Temperature.DeltaParamName} is ignored.");
+
+                if (childPath.Contains('.') && SubstrateLines.Contains(inst.Reference)
+                    && !resolvedParams.ContainsKey("H") && !resolvedParams.ContainsKey("Er"))
+                    netlist.AddWarningOnce($"default-substrate:{childPath}",
+                        $"{inst.Reference} '{childPath}' states no substrate, so it runs on the default board " +
+                        $"({ComponentModelFactory.DefaultSubstrateHMeters * 1e3:G3} mm, Er {ComponentModelFactory.DefaultSubstrateEpsR:G3}): " +
+                        "a library part carries no technology. Write H, T, Er, Sigma and TanD on its line.");
 
                 ComponentModel? created;
                 try { created = ComponentModelFactory.TryCreate(inst.Reference, resolvedParams, _functions, _ambientC); }
@@ -1490,6 +1500,10 @@ public sealed partial class Elaborator
             }
         }
     }
+
+    /// <summary>The microstrip lines and discontinuities whose substrate defaults to the factory's own board when unstated.</summary>
+    private static readonly HashSet<string> SubstrateLines = new(StringComparer.OrdinalIgnoreCase)
+        { "MLIN", "MCLIN", "MBEND", "MCURVE", "MMITER", "MGAP", "MTEE", "MCROSS", "MTAPER", "MKLOPF", "MRADIAL" };
 
     // ── Device limits ─────────────────────────────────────────────────────────
 

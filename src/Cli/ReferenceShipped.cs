@@ -84,7 +84,8 @@ internal static partial class Reference
 
     private static int Technologies(string? id)
     {
-        var all = TechnologyCatalog.All;
+        // Shipped first: a caller taking the first row that fits must not land on somebody's process kit.
+        var all = ShippedFirst(TechnologyCatalog.All);
         var chosen = id is null
             ? all
             : [.. all.Where(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase))];
@@ -99,7 +100,10 @@ internal static partial class Reference
     }
 
     /// <summary>The technologies' own text — what the topic list and the resource listing measure.</summary>
-    public static string TechnologiesText() => RenderTechnologies(TechnologyRows(TechnologyCatalog.All));
+    public static string TechnologiesText() => RenderTechnologies(TechnologyRows(ShippedFirst(TechnologyCatalog.All)));
+
+    private static IReadOnlyList<TechnologyCatalogEntry> ShippedFirst(IReadOnlyList<TechnologyCatalogEntry> all) =>
+        [.. all.OrderBy(e => e.Origin == TechnologyOrigin.Shipped ? 0 : 1)];
 
     /// <summary>
     /// Every technology <c>new workspace --tech</c> accepts — the catalog, not only what ships: a <c>.ctech</c> or a process

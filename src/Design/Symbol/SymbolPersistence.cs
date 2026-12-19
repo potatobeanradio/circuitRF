@@ -105,6 +105,40 @@ public static class SymbolPersistence
         return FromFileModel(file);
     }
 
+    /// <summary>One sentence for every key of a <c>.csym</c> the reader does not know, and so ignored: a pin written
+    /// with <c>X</c>/<c>Y</c> otherwise lands at the origin without a word. Matching is the reader's own,
+    /// case-insensitive; a primitive is judged by the type its <c>$type</c> names.</summary>
+    public static IReadOnlyList<string> UnknownFields(string json)
+    {
+        if (System.Text.Json.Nodes.JsonNode.Parse(json) is not System.Text.Json.Nodes.JsonObject root) return [];
+        var found = new List<string>();
+        Keys(root, typeof(CsymFile), "the symbol file", "the top level");
+        Each("Pins", _ => typeof(CsymPin), "pin");
+        Each("Primitives", o => _primitives.GetValueOrDefault(o["$type"]?.ToString() ?? ""), "primitive");
+        return found;
+
+        void Each(string list, Func<System.Text.Json.Nodes.JsonObject, Type?> typeOf, string what)
+        {
+            var node = root.FirstOrDefault(p => string.Equals(p.Key, list, StringComparison.OrdinalIgnoreCase)).Value;
+            if (node is not System.Text.Json.Nodes.JsonArray items) return;
+            for (int i = 0; i < items.Count; i++)
+                if (items[i] is System.Text.Json.Nodes.JsonObject o && typeOf(o) is { } t)
+                    Keys(o, t, o["$type"] is { } tag ? $"a {tag} primitive" : $"a {what}", $"{list}[{i}]");
+        }
+
+        void Keys(System.Text.Json.Nodes.JsonObject o, Type type, string owner, string place)
+        {
+            var known = type.GetProperties().Select(p => p.Name).ToList();
+            foreach (var (key, _) in o)
+                if (key != "$type" && !known.Contains(key, StringComparer.OrdinalIgnoreCase))
+                    found.Add($"'{key}' is not a field of {owner} and was ignored, at {place}. Its fields: {string.Join(", ", known)}.");
+        }
+    }
+
+    private static readonly Dictionary<string, Type> _primitives =
+        typeof(SymbolPrimitive).GetCustomAttributes(typeof(JsonDerivedTypeAttribute), false)
+            .Cast<JsonDerivedTypeAttribute>().ToDictionary(a => a.TypeDiscriminator?.ToString() ?? "", a => a.DerivedType);
+
     public static Symbol LoadFromFile(string path)
     {
         var symbol = Deserialize(File.ReadAllText(path));

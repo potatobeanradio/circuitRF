@@ -35279,3 +35279,18 @@ placed part at a time. `DeviceDrawingCheck.Run` finds it from the technology, an
   device called missing.
 - **A missing device generator is an error, a missing `PartLayouts` one a warning**: the part still draws with its own generator.
 - A device with no `Layout` at all is legitimate, so it is only counted, in the process summary line.
+
+## DRC: a width rule can be limited to parallel edges (2026-12-19)
+
+`MinWidth` and `MinOverlap` report a corner sharper than 90°, because the shape narrows to nothing at its tip. Rule tables
+often say "parallel check only", and every chamfered or faceted cell then failed a rule it keeps.
+`DrcRule.ParallelEdgesOnly` counts only opposite edges within 15° of parallel that overlap along their length. The
+allowance is for curved lines drawn with facets, whose two sides are rarely exactly parallel. False is not written to the
+`.ctech`.
+
+## A symbol file's unknown fields, and the count of devices with a model (2026-12-19)
+
+- A `.csym` pin written with `X`/`Y` landed at the origin without a word, as any unknown JSON key does. `check` now names
+  each key the reader ignored and lists the fields there are (`SymbolPersistence.UnknownFields`).
+- The process summary counted a device as having a model only when its entry named a `.cmodel`. A part in the kit's own
+  library, whose model is a netlist, counts too.

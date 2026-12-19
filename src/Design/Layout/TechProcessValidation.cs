@@ -1,3 +1,4 @@
+using CircuitRF.Design.VendorLibraries.ModelLibrary;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using CircuitRF.Core.Devices.Composed;
@@ -169,7 +170,7 @@ internal static class TechProcessValidation
         ValidateStated(tech, problems);
         ValidateUncheckedRules(tech, problems);
         ValidateDevices(tech, ctechPath, problems);
-        problems.Add(Summary(tech));
+        problems.Add(Summary(tech, ctechPath));
     }
 
     private static TechProblem P(TechProblemArea area, string id, DiagnosticSeverity severity, string message)
@@ -460,8 +461,23 @@ internal static class TechProcessValidation
 
     // ── The summary (S3) ────────────────────────────────────────────────────────────────────
 
-    private static TechProblem Summary(Technology tech)
+    /// <summary>The devices the kit's own library holds a runnable part for: a model folder with its netlist, named
+    /// after the device or naming it in <c>Device</c>. Such a part is the device's model, fitted or written as a
+    /// netlist, whether or not the entry also names a <c>.cmodel</c>.</summary>
+    private static HashSet<string> DevicesWithAPart(string? ctechPath)
     {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        if (ctechPath is null || Path.GetDirectoryName(Path.GetFullPath(ctechPath)) is not { } kit) return names;
+        foreach (string dir in ModelFolder.Under(kit))
+            if (ModelPartManifest.Read(Path.Combine(dir, ModelFolder.PartFileName)).Manifest is { } part
+                && File.Exists(ModelFolder.NetlistPath(dir, part.Part)))
+                names.Add(part.Device is { Length: > 0 } d ? d : part.Part);
+        return names;
+    }
+
+    private static TechProblem Summary(Technology tech, string? ctechPath)
+    {
+        var parts = DevicesWithAPart(ctechPath);
         var unchecked_ = tech.UncheckedRules ?? [];
         var byReason = unchecked_.GroupBy(r => r.Reason).Select(g => $"{g.Count()} {g.Key}");
         var devices = tech.Devices ?? [];
@@ -473,7 +489,7 @@ internal static class TechProcessValidation
             ? $"{checkedRules} design rules checked, none kept unchecked"
             : $"{checkedRules} design rules checked, {unchecked_.Count} NOT checked ({string.Join(", ", byReason)})";
         return P(TechProblemArea.Stackup, TechValidation.Ids.ProcessSummary, DiagnosticSeverity.Info,
-            $"Process: {rules}; {devices.Count} devices, {devices.Count(d => d.Model is { Length: > 0 })} with a model, " +
+            $"Process: {rules}; {devices.Count} devices, {devices.Count(d => d.Model is { Length: > 0 } || parts.Contains(d.Name))} with a model, " +
             $"{devices.Count(d => d.Layout is { Length: > 0 })} with a layout; " +
             $"{sourced} of {values.Count} process values have a source (explain --sources lists the rest).");
     }

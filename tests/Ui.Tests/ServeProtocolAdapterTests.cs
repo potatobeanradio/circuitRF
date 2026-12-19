@@ -1007,6 +1007,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["create/filter"]     = [],                // filter synthesis: a spec, no positional
             ["create/lcFilter"]   = [],                // `filter lc`: a spec, no positional
             ["create/layout"]     = ["cell"],          // `new layout --from-schematic`
+            ["create/schematic"]  = ["cell"],          // `new schematic --from-layout`
             ["create/libraryPart"] = ["cell"],         // brief vendorlib-10 R-vl10-4 — `export part`
             // `import` and `convert` were one tool with a `what` selector until an export was found
             // filed under "import"; `convert` stays single-mode. brief-sar-11 gave `import` its CLI nouns

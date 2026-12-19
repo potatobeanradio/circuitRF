@@ -569,6 +569,6 @@ public static class TechnologyMerge
         RegionA = r.RegionA, RegionB = r.RegionB,
         ValueDbu = r.ValueDbu, WindowDbu = r.WindowDbu,
         MinRatio = r.MinRatio, MaxRatio = r.MaxRatio,
-        NetScope = r.NetScope, Severity = r.Severity,
+        NetScope = r.NetScope, ParallelEdgesOnly = r.ParallelEdgesOnly, Severity = r.Severity,
     };
 }

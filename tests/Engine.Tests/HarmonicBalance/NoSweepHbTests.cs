@@ -23,7 +23,7 @@ public class NoSweepHbTests(ITestOutputHelper output)
     private const string SinglePointCnl = @"
 define lib hero2_nosweep
   define cell hero2_ns (
-    SDD:M1   n_gate n_gate_neg n_drain n_drain_neg  Ports=2
+    SDD:M1   n_gate n_gate_neg n_drain n_drain_neg  Ports=2 \
              I[1,0]=0  I[2,0]=-B*tanh(Sc*(Vd-Id*Rd))*(1-tanh((Vg+TV0)^2)^2)
 
     V:Vgg    n_gate_neg 0  V=-3.05

@@ -164,6 +164,9 @@ packages</strong> — a cell author should need nothing but an interpreter to ge
 </tr>
 </tbody>
 </table>
+<p><code>Polygon(layer, xy, holes=None, net=None)</code> takes one flat list, <code>x0, y0, x1, y1, …</code>, in database units, and each hole the
+same way. <code>clip</code> and <code>offset</code> return polygons whose <code>outer</code> and <code>holes</code> are <code>(x, y)</code> pairs; flatten each ring first:
+<code>Polygon(layer, [c for p in poly.outer for c in p])</code>.</p>
 <p><code>tech.signal_layer</code> and <code>tech.ground_layer</code> are the <strong>resolved</strong> answer, worked out by circuitRF before
 the request was sent. Do not re-derive them from the stackup: a second implementation of that rule fails
 silently, putting geometry on a plausible but wrong layer. They can be <code>None</code> — a layout with no

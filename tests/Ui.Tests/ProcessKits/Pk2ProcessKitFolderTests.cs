@@ -148,7 +148,7 @@ public sealed class Pk2ProcessKitFolderTests : IDisposable
                              + "MIMCAP:C1 a b W=50um L=50um\nSPIRAL:L1 b 0 N=2.5 W=10um S=10um Din=100um\n");
 
         var (lib, tb) = CnlTechnologyBinding.ReadFile(cnl);
-        Assert.Equal("7.5", tb.Instances.Single(i => i.Reference == "MIMCAP").Overrides.Single(o => o.Name == "Er").Expression);
+        Assert.Equal("6.8", tb.Instances.Single(i => i.Reference == "MIMCAP").Overrides.Single(o => o.Name == "Er").Expression);
         var s = SParameterEngine.Run(new Elaborator(lib).Elaborate(tb), [1e9, 5e9]).Cubes["S"].ComplexValues;
         Assert.All(s, v => Assert.True(double.IsFinite(v.Real) && double.IsFinite(v.Imaginary)));
         Assert.Contains(s, v => v.Magnitude > 1e-3 && v.Magnitude < 1 - 1e-3);

@@ -3866,3 +3866,12 @@ The `dpd` verb arrived with neither half of a remote run: `HostVerb.Verbs` did n
 had drifted elsewhere too: `env`, `yield mc` and `yield estimate` took `--host` on the command line while the tool modes offered no
 `host`. `ToolCatalogAgreesWithTheParserTests.TheVerbsOfferingAHost_AreTheVerbsHostSends` now holds the two together, `em`
 excepted (it has its own).
+
+## Process kits from the command line (2026-12-19)
+
+- **Update Layout from Schematic placed none of a kit's cells headlessly**: only the rebuild of placed cells loaded the
+  workspace's kits. `GeneratedCells.ForPlacing` loads them first, and names a kit that may not run.
+- **A new kit started from another added kit copied its rules and devices silently.** It now says what came across, and the
+  technology list puts shipped ones first, since a caller takes the first row that fits.
+- **A server tool whose modes share a parameter showed the first mode's description for all of them.** Where they differ,
+  each is listed with its mode.

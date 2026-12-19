@@ -11,40 +11,23 @@ namespace CircuitRF.Core.Devices;
 ///
 /// <b>Gap closed (2026-07-29): the C/L1/L2/L3 closed forms were located and confirmed.</b> Source:
 /// Gupta, Garg &amp; Chadha, <i>Computer-Aided Design of Microwave Circuits</i>, Artech House, 1981,
-/// §6.2.7 "Cross-Junction", eqs (6.44)-(6.45) (<c>docs/sonnet-briefs/extract.pdf</c>, image-only
-/// scan, transcribed directly from the page images at up to 1200 DPI per R1/R19 — the circuit
-/// topology in particular (below) was re-verified against three independent high-resolution crops
-/// of Fig. 6.3(e) before being trusted, specifically because it turned out to be asymmetric in a
-/// way that is easy to misread). The earlier "ideal junction" stamp (Garg-Bahl's own cross-junction
-/// paper being unobtainable at the time) is retired.
+/// §6.2.7 "Cross-Junction", eqs (6.44)-(6.45). The earlier "ideal junction" stamp is retired.
 ///
-/// <b>Topology (Fig. 6.3(e) — CONFIRMED ASYMMETRIC, not a misreading):</b> a single internal star
-/// node (the junction centre) plus ONE extra internal node on the arm4 (up) side only:
+/// <b>Topology:</b> each line has its own midpoint, and <c>L3</c> joins the two midpoints.
 /// <list type="bullet">
-/// <item>arm1 (through) — shunt <c>C</c> at the port, series <c>L1</c> to the centre.</item>
-/// <item>arm2 (through) — shunt <c>C</c> at the port, series <c>L1</c> (the SAME value) to the
-/// centre.</item>
-/// <item>arm3 (stub, down) — shunt <c>C</c> at the port, series <c>L2</c> DIRECTLY to the centre.</item>
-/// <item>arm4 (stub, up) — shunt <c>C</c> at the port, series <c>L2</c> (the SAME value as arm3's) to
-/// an extra internal node, then series <c>L3</c> from there to the centre.</item>
+/// <item>arms 1 and 2 (through) — shunt <c>C</c> at the port, series <c>L1</c> to the through line's midpoint.</item>
+/// <item>arms 3 and 4 (stubs) — shunt <c>C</c> at the port, series <c>L2</c> to the stubs' midpoint.</item>
+/// <item><c>L3</c> (negative) — between the two midpoints, so turning a corner is electrically shorter than
+/// crossing straight over.</item>
 /// </list>
-/// The source draws <c>L3</c> once, on one stub only — confirmed by two independent
-/// high-resolution crops of the figure (one stub's path shows exactly one coil between the centre and
-/// the port; the other's shows two, with the shunt <c>C</c> at the port in both cases). This asymmetry
-/// is the source's own equivalent-circuit choice (a reference-plane/fitting convenience), not
-/// something this implementation introduces or could "correct" toward apparent symmetry without
-/// fabricating data — that it is the UP arm is this component's own arbitrary-but-fixed mapping of that
-/// choice onto ±Y, kept through the renumbering so a drawn cross simulates as it did, and recorded here so
-/// it is never silently re-derived differently later.
+/// Opposite arms are therefore alike, and a cross of four equal widths is the same from every arm. An earlier
+/// version put <c>L3</c> in arm 4 alone, which broke both (src/Core/RESOLVED.md).
 ///
-/// <b>Y-matrix derivation (own algebra, not transcribed — only C/L1/L2/L3 are from the source):</b>
-/// with a1=1/(jωL1), a2=1/(jωL2), a3=1/(jωL3), yc=jωC, sum23=a2+a3,
-/// E = 2·a1·sum23 + a2·(a2+2·a3), k1=a1·sum23/E, k2=a2·a3/E, k4=a2·sum23/E, the reduced 4×4 port
-/// admittance block (eliminating both internal nodes via KCL) is:
-/// (through arms t, t'; the L3 stub s; the direct stub d)
-/// Ytt=Yt't'=yc+a1·(1−k1); Ytt'=−a1·k1; Yts=Yt's=−a1·a2·a3/E;
-/// Ytd=Yt'd=−a1·a2·sum23/E; Yss=yc+a2·a3·(1−k2)/sum23; Ydd=yc+a2·(1−k4);
-/// Ysd=−a2²·a3/E. Confirmed reciprocal (every off-diagonal pair equal) before use.
+/// <b>Y-matrix derivation (own algebra — only C/L1/L2/L3 are from the source):</b> with a1=1/(jωL1),
+/// a2=1/(jωL2), a3=1/(jωL3), yc=jωC and D = 4·a1·a2 + 2·a3·(a1+a2), eliminating the two midpoints gives
+/// (t, t' the through arms; s, s' the stubs)
+/// Ytt=yc+a1−a1²(2a2+a3)/D; Ytt'=−a1²(2a2+a3)/D; Yss=yc+a2−a2²(2a1+a3)/D; Yss'=−a2²(2a1+a3)/D;
+/// Yts=−a1·a2·a3/D for all four corners.
 ///
 /// <b>R11/R22 (microstrip-models.md): the source's own model is parameterised by exactly TWO
 /// widths</b> — a uniform through-line width and a uniform stub width (its own "W1"/"W2",
@@ -202,42 +185,41 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
 
         if (_arms.All(x => x is null))
         {
-            StampJunction(mna, n1, n4, n2, n3, omega);
+            StampJunction(mna, n1, n2, n3, n4, omega);
             return;
         }
 
         JunctionArms.Stamp(mna, [n1, n2, n3, n4], _arms, omega,
-            (block, ports) => StampJunction(block, ports[0], ports[3], ports[1], ports[2], omega));
+            (block, ports) => StampJunction(block, ports[0], ports[1], ports[2], ports[3], omega));
     }
 
     /// <summary>brief TRN-6 R-trn6-10 — the cross network alone, when the instance has no arm lines: C from each pin to ground,
-    /// L1 from pins 1 and 2 to the centre, L2 from pin 3 to the centre and from pin 4 to an inner node, L3 from there to the
-    /// centre (Fig. 6.3(e)). Null with any arm.</summary>
+    /// L1 from pins 1 and 2 to the through line's midpoint, L2 from pins 3 and 4 to the stubs' midpoint, L3 between the
+    /// midpoints. Null with any arm.</summary>
     public LumpedNetwork? Lumped
     {
         get
         {
             if (StraightLinePair != 0 || _arms.Any(a => a is not null)) return null;
             var (cCap, l1, l2, l3) = JunctionValues();
-            const int centre = 4, inner = 5;
+            const int through = 4, stubs = 5;
             return new LumpedNetwork(4, 2,
             [
                 new LumpedElement('C', 0, LumpedNetwork.Ground, cCap),
                 new LumpedElement('C', 1, LumpedNetwork.Ground, cCap),
                 new LumpedElement('C', 2, LumpedNetwork.Ground, cCap),
                 new LumpedElement('C', 3, LumpedNetwork.Ground, cCap),
-                new LumpedElement('L', 0, centre, l1),
-                new LumpedElement('L', 1, centre, l1),
-                new LumpedElement('L', 2, centre, l2),
-                new LumpedElement('L', 3, inner, l2),
-                new LumpedElement('L', inner, centre, l3),
+                new LumpedElement('L', 0, through, l1),
+                new LumpedElement('L', 1, through, l1),
+                new LumpedElement('L', 2, stubs, l2),
+                new LumpedElement('L', 3, stubs, l2),
+                new LumpedElement('L', through, stubs, l3),
             ]);
         }
     }
 
-    /// <summary>The Gupta-Garg-Chadha cross network on its four reference-plane nodes, in the source's order: the two
-    /// through arms are <paramref name="n1"/> and <paramref name="n3"/>, <paramref name="n2"/> is the stub carrying L3 (arm 4,
-    /// up) and <paramref name="n4"/> the direct stub (arm 3, down).</summary>
+    /// <summary>The cross network on its four reference-plane nodes: <paramref name="n1"/> and <paramref name="n2"/> the
+    /// through arms, <paramref name="n3"/> and <paramref name="n4"/> the stubs.</summary>
     private void StampJunction(IMnaContext mna, int n1, int n2, int n3, int n4, double omega)
     {
         var (cCap, l1, l2, l3) = JunctionValues();
@@ -246,42 +228,28 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
         var a2 = 1.0 / (Complex.ImaginaryOne * omega * l2);
         var a3 = 1.0 / (Complex.ImaginaryOne * omega * l3);
         var yc = new Complex(0.0, omega * cCap);
-        var sum23 = a2 + a3;
-        var e = 2.0 * a1 * sum23 + a2 * (a2 + 2.0 * a3);
-        var k1 = a1 * sum23 / e;
-        var k2 = a2 * a3 / e;
-        var k4 = a2 * sum23 / e;
+        var d = 4.0 * a1 * a2 + 2.0 * a3 * (a1 + a2);
 
-        var yThroughThrough = yc + a1 * (1.0 - k1);      // Y11 = Y33
-        var yThroughAcross = -a1 * k1;                    // Y13 = Y31
-        var yThroughStub2 = -(a1 * a2 * a3) / e;           // Y12=Y21=Y23=Y32 (n2, the L3-bearing stub)
-        var yThroughStub4 = -(a1 * a2 * sum23) / e;        // Y14=Y41=Y34=Y43 (n4, the direct stub)
-        var y22 = yc + a2 * a3 * (1.0 - k2) / sum23;       // Y22
-        var y44 = yc + a2 * (1.0 - k4);                    // Y44
-        var y24 = -(a2 * a2 * a3) / e;                     // Y24 = Y42
+        var through = -a1 * a1 * (2.0 * a2 + a3) / d;
+        var across = -a2 * a2 * (2.0 * a1 + a3) / d;
+        var corner = -a1 * a2 * a3 / d;
 
-        // Diagonal.
-        mna.AddBlockAdmittance(n1, n1, yThroughThrough);
-        mna.AddBlockAdmittance(n3, n3, yThroughThrough);
-        mna.AddBlockAdmittance(n2, n2, y22);
-        mna.AddBlockAdmittance(n4, n4, y44);
+        mna.AddBlockAdmittance(n1, n1, yc + a1 + through);
+        mna.AddBlockAdmittance(n2, n2, yc + a1 + through);
+        mna.AddBlockAdmittance(n3, n3, yc + a2 + across);
+        mna.AddBlockAdmittance(n4, n4, yc + a2 + across);
 
-        // Off-diagonal, both directions (reciprocal).
-        mna.AddBlockAdmittance(n1, n3, yThroughAcross);
-        mna.AddBlockAdmittance(n3, n1, yThroughAcross);
-
-        mna.AddBlockAdmittance(n1, n2, yThroughStub2);
-        mna.AddBlockAdmittance(n2, n1, yThroughStub2);
-        mna.AddBlockAdmittance(n3, n2, yThroughStub2);
-        mna.AddBlockAdmittance(n2, n3, yThroughStub2);
-
-        mna.AddBlockAdmittance(n1, n4, yThroughStub4);
-        mna.AddBlockAdmittance(n4, n1, yThroughStub4);
-        mna.AddBlockAdmittance(n3, n4, yThroughStub4);
-        mna.AddBlockAdmittance(n4, n3, yThroughStub4);
-
-        mna.AddBlockAdmittance(n2, n4, y24);
-        mna.AddBlockAdmittance(n4, n2, y24);
+        void Both(int a, int b, Complex y)
+        {
+            mna.AddBlockAdmittance(a, b, y);
+            mna.AddBlockAdmittance(b, a, y);
+        }
+        Both(n1, n2, through);
+        Both(n3, n4, across);
+        Both(n1, n3, corner);
+        Both(n1, n4, corner);
+        Both(n2, n3, corner);
+        Both(n2, n4, corner);
     }
 
     /// <summary>C, L1, L2 and L3 (F, H, H, H): eqs 6.44-6.45, of the widths and h alone.</summary>

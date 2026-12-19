@@ -13,8 +13,8 @@
 //
 // Reference planes are the models' own: an MTEE's through arms start half the BRANCH's width from the centre and
 // its branch half the THROUGH line's width (the shortest arm MTeePCell admits — ClampArmLength(stub, W3/2) on
-// L1/L2 and (max(W1, W2))/2 on L3 — which is where its artwork ends and where MicrostripTeeModel's star network,
-// with "no reference-plane shift beyond what the star itself represents", is referred); an MCROSS's ±X arms start
+// L1/L2 and (max(W1, W2))/2 on L3 — which is where its artwork ends, and where the pins of an MTEE with no arm
+// lengths are); an MCROSS's ±X arms start
 // half the ±Y arms' width out and the other way round (MCrossPCell's halfCrossX / halfCrossY). A plain node owns
 // nothing: every arm runs to the centre.
 

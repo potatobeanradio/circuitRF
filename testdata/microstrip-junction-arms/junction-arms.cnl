@@ -7,8 +7,8 @@
 MTEE:T1   s1a  s1b  s1c  W1=3 mm  W2=3 mm  W3=1.5 mm  L1=4 mm  L2=6 mm  L3=1.5 mm
 MLIN:TL1  s1x  s1y  W=3 mm  L=10 mm
 
-; 2. A tee with a real branch is its junction behind arm lines of L1 - W3/2, L2 - W3/2 and
-;    L3 - max(W1, W2)/2, built here by hand from the junction alone (no L) and three MLINs.
+; 2. A tee with a real branch is a tee with no L (its pins at the edges of the shared copper) behind arm
+;    lines of L1 - W3/2, L2 - W3/2 and L3 - max(W1, W2)/2, built here by hand with three MLINs.
 MTEE:T2   t2a  t2b  t2c  W1=3 mm  W2=3 mm  W3=1.5 mm  L1=4 mm  L2=6 mm  L3=5 mm
 MLIN:TA   h2a  j2a  W=3 mm  L=3.25 mm
 MLIN:TB   h2b  j2b  W=3 mm  L=5.25 mm
@@ -27,3 +27,6 @@ MLIN:XB   h4b  j4b  W=1.5 mm  L=3.5 mm
 MLIN:XC   h4c  j4c  W=3 mm  L=5.25 mm
 MLIN:XD   h4d  j4d  W=1.5 mm  L=1.5 mm
 MCROSS:XJ j4c  j4a  j4d  j4b  W1=3 mm  W2=3 mm  W3=1.5 mm  W4=1.5 mm
+
+; 5. A tee on a ceramic substrate, compared with the planar EM solver's S-parameters at 5 GHz.
+MTEE:T5   e5a  e5b  e5c  W1=0.6 mm  W2=0.6 mm  W3=1.2 mm  L1=3 mm  L2=3 mm  L3=3 mm  H=0.635 mm T=5 um Er=9.9 Sigma=5.8e7 TanD=0.0001

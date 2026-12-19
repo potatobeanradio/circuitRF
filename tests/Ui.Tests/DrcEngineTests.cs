@@ -112,6 +112,23 @@ public class DrcEngineTests
         Assert.Empty(result.Violations);
     }
 
+    [Fact]
+    public void MinWidth_ParallelEdgesOnly_SkipsASharpCorner_AndStillReportsANarrowTrace()
+    {
+        // A triangle whose corners are sharper than 90 degrees, well away from a 60-wide trace.
+        LayoutShape[] shapes =
+        [
+            new PolygonShape { Layer = M1, Xy = [0, 2000, 4000, 2000, 2000, 5000] },
+            Rect(0, 0, 1000, 60),
+        ];
+        var tech = Tech(minWidth: 100, minSpacing: 0);
+        Assert.True(DrcEngine.Run(shapes, tech).Violations.Count > 1);
+
+        tech.DrcRules[0].ParallelEdgesOnly = true;
+        var v = Assert.Single(DrcEngine.Run(shapes, tech).Violations);
+        Assert.True(v.Marker.MaxY <= 100);
+    }
+
     /// <summary>The opposite half of the same boundary: a gap exactly at the rule must pass too.</summary>
     [Fact]
     public void MinSpacing_GapExactlyAtTheLimit_Passes()
