@@ -143,7 +143,7 @@ public sealed class MicrostripPlanModel : ComponentModel, IReportsWarnings, IDcS
 /// conductor-A strip and its mirror image in conductor B carry equal shares, so each such pair stamps as a symmetric
 /// coupled pair of those modal impedances (<see cref="CLineModel.StampModalPair"/>). Joined at their ends by ideal
 /// jumpers the shares add back to Ou's Ze,N and Zo,N exactly; a real jumper carries its strip's share of the current.
-/// Loss: each mode's conductor loss is Wheeler's Rs/(Z·W) over the conductor's N/2 strips.</para>
+/// Loss: each mode's conductor loss is MLIN's Wheeler rule over the conductor's N/2 strips.</para>
 /// </summary>
 internal sealed class InterdigitatedLineModel : ComponentModel, IReportsWarnings, IDcShortedTerminals
 {

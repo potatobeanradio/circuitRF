@@ -169,6 +169,10 @@ say which rules the data cannot separate. A tie is detected from the factors at 
 cannot tell `perFinger` from `perPeriphery`), not from equal errors. A value that is the sum of a fixed and a
 per-finger part is still not expressible.
 
+**Accuracy over size.** How to find and check the size laws, the network's structure, a switch's capacitance to ground and
+a damaged sample is in the user reference, `docs/user/src/reference/process-kits.md` `#accuracy` (`reference
+process-kits`). Read it before building or repairing a kit, and add general lessons there.
+
 **Artwork.** The `FET` generator (`FetPCell`) reads a device's `Artwork` and takes every other dimension from the DRC
 rules through `MmicArt` and `MmicStackResolver`, the resolution the MMIC passives use. A placed kit device is drawn by
 the generator its `Devices` entry names (`SchematicLayoutPlanner`) and typed as that generator's part in LVS

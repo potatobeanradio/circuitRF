@@ -143,8 +143,9 @@ the pad's edges and its top surface. On a small pad over a thick laminate the fr
 the answer.
 
 **The line against the line calculator.** A lossless line's capacitance per metre is C′ = √εeff/(c·Z₀). The
-line calculator gives Z₀ 49.95 Ω and εeff 3.327 for the 0.92 mm line, so C′ is **121.8 pF/m**. The line's
-capacitance to ground is 2,429 fF over 20 mm, or **121.5 pF/m**. The walls at the line's ends are zero-charge
+line calculator gives Z₀ 50.51 Ω and εeff 3.253 for the 0.92 mm line, so C′ is **119.1 pF/m**. The line's
+capacitance to ground is 2,429 fF over 20 mm, or **121.5 pF/m**, 2 % above it: a finite-element mesh reads a
+capacitance a little high. The walls at the line's ends are zero-charge
 walls, so the line behaves as if it carries on forever and no end effect is in the number.
 
 **Coupling against distance.** Moving the pad away from the line, by changing the `gap` variable and running

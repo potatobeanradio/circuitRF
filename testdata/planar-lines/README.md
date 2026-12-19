@@ -47,9 +47,9 @@ row's own `dZ`/`dE` is the size of its extrapolation; all are ≤ 1.2e-6 except 
 | CPWG | 0.3 mm, 0.5 mm, 1.6 mm, 35 µm, 4.4 | +0.59 % | +0.07 % | coplanar |
 | CPWG | 2.0 mm, 0.25 mm, 0.8 mm, 35 µm, 4.4 | −0.35 % | −0.57 % | coplanar |
 | CPWG | 70 µm, 50 µm, 100 µm, 3 µm, 12.9 | +0.28 % | +0.21 % | coplanar |
-| CPWG | 0.4 mm, 0.4 mm, 0.2 mm, 18 µm, 10.2 | −1.99 % | +3.27 % | microstrip |
-| CPWG | 1.0 mm, 1.5 mm, 1.0 mm, 35 µm, 4.4 | +0.32 % | +3.62 % | microstrip |
-| CPWG | 1.0 mm, 6.0 mm, 1.0 mm, 35 µm, 4.4 | −1.12 % | +1.53 % | microstrip |
+| CPWG | 0.4 mm, 0.4 mm, 0.2 mm, 18 µm, 10.2 | −0.32 % | −0.16 % | microstrip |
+| CPWG | 1.0 mm, 1.5 mm, 1.0 mm, 35 µm, 4.4 | +1.28 % | +1.67 % | microstrip |
+| CPWG | 1.0 mm, 6.0 mm, 1.0 mm, 35 µm, 4.4 | −0.17 % | −0.39 % | microstrip |
 | SLIN | 0.3 mm, 0.3 mm, 0.3 mm, 17 µm, 3.5 | −0.01 % | exact | centred |
 | SLIN | 1.2 mm, 0.5 mm, 0.5 mm, 35 µm, 2.2 | −0.03 % | exact | centred |
 | SLIN | 0.1 mm, 0.2 mm, 0.2 mm, 17 µm, 4.2 | −0.03 % | exact | centred |
@@ -57,7 +57,6 @@ row's own `dZ`/`dE` is the size of its extrapolation; all are ≤ 1.2e-6 except 
 | SLIN | 0.25 mm, 0.1 mm, 0.4 mm, 35 µm, 3.5 | +3.38 % | exact | offset 4:1 — outside the stated range, and warned |
 | SLIN | 0.5 mm, 0.4 mm, 0.4 mm, 0, 10.2 | 0.00 % | exact | centred, zero thickness (Cohn exact) |
 
-The microstrip-branch εeff error is MLIN's own: Hammerstad–Jensen's thickness correction on 35 µm copper
-is as far off at G/H = 6, where the coplanar ground no longer matters. Dispersion and loss have no
+The microstrip branch is MLIN's own static line. Dispersion and loss have no
 physics reference here — a quasi-static solve has neither — and are covered by the implementation table
 and the published forms they come from.

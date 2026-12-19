@@ -16,7 +16,7 @@ namespace CircuitRF.Core.Devices;
 /// Z₀e/o(f) and εeff,e/o(f) from <see cref="KirschningJansenCoupled"/> (static Kirschning-Jansen
 /// with the thickness corrections, then their dispersion); β = 2πf·√εeff/c with the mode's OWN εeff,
 /// so the odd mode runs faster than the even one and the pair shows microstrip's finite directivity;
-/// conductor loss by MLIN's Wheeler form Rs/(Z_mode·W) with Hammerstad-Bekkadal roughness, and
+/// conductor loss R/(2·Z_mode), R the strip's own by MLIN's Wheeler rule, with Hammerstad-Bekkadal roughness, and
 /// dielectric loss by MLIN's filling-factor form at the mode's εeff
 /// (<see cref="MicrostripLoss"/>).</para>
 ///
@@ -110,7 +110,7 @@ public sealed class MicrostripCoupledLineModel : ComponentModel, IReportsWarning
         if (!(freqHz > 0.0)) return (Complex.Zero, Complex.Zero);
         Complex One(double z, double eeff)
         {
-            double alpha = MicrostripLoss.ConductorLossNpPerM(freqHz, _sigma, _w, z, _rough)
+            double alpha = MicrostripLoss.ConductorLossNpPerM(freqHz, _sigma, _w, _h, _t, z, _rough)
                          + (_er > 1.0 ? MicrostripLoss.DielectricLossNpPerM(freqHz, _er, eeff, _tanD) : 0.0);
             return new Complex(alpha, 2.0 * Math.PI * freqHz / MicrostripLoss.SpeedOfLight * Math.Sqrt(eeff));
         }

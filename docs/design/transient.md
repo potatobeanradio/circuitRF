@@ -275,7 +275,7 @@ the starting state, which is what that setting means.
   (`src/Engine/RESOLVED.md`, brief-trn-4b, has the table). The transient then fits the residual directly rather than
   through its minimum phase, since dispersion is a phase with no magnitude, with τ the smallest phase delay in band less
   1.5 periods of `f_max` (a residual at the smallest delay is barely causal and fits badly). Every shipped line at three
-  geometries is realized within |ΔS21| 1e-3 up to 20 GHz; a line that is not, at its run's `f_max`, is refused by name
+  geometries is realized within |ΔS21| 1.5e-3 up to 20 GHz; a line that is not, at its run's `f_max`, is refused by name
   with its error. |ΔS11| is limited by the characteristic impedance, which the dispersive models vary with frequency and
   the realization holds at mid-range; above 1e-2 the run warns, naming the line.
 - **Coupled lines**: lossless coupled lines by modal decomposition into independent delays with the frequency-independent

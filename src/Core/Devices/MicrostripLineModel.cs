@@ -111,9 +111,9 @@ public sealed class MicrostripLineModel : ComponentModel, IPlanarLineModel, IDcS
         double alphaC = 0.0, alphaD = 0.0, lossPhase = 0.0;
         if (freqHz > 0.0)
         {
-            alphaC = MicrostripLoss.ConductorLossNpPerM(freqHz, sigmaSPerM, wMeters, z0, roughnessMeters);
+            alphaC = MicrostripLoss.ConductorLossNpPerM(freqHz, sigmaSPerM, wMeters, hMeters, tMeters, z0, roughnessMeters);
             alphaD = MicrostripLoss.DielectricLossNpPerM(freqHz, epsR, eeff, tanD);
-            double alphaC0 = MicrostripLoss.ConductorLossNpPerM(CausalLoss.ConductorFloorHz, sigmaSPerM, wMeters, z0Static, roughnessMeters);
+            double alphaC0 = MicrostripLoss.ConductorLossNpPerM(CausalLoss.ConductorFloorHz, sigmaSPerM, wMeters, hMeters, tMeters, z0Static, roughnessMeters);
             lossPhase = CausalLoss.Phase(freqHz, alphaC, alphaC0, alphaD);
         }
 

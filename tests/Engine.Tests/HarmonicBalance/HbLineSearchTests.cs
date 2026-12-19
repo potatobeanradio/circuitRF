@@ -16,6 +16,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using CircuitRF.Core.Design;
+using CircuitRF.Core.Devices.External;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Netlist;
 using CircuitRF.Engine.HarmonicBalance;
@@ -282,5 +283,19 @@ public sealed class HbLineSearchTests(ITestOutputHelper output)
 
         Assert.True(sp.Converged);
         Assert.Equal(sp.Iterations + backtracks, evals);
+    }
+
+    /// <summary>A trial a device cannot be evaluated at is a rejected step: it is halved past, and never counts toward the
+    /// trial that is kept whatever it reads. A device that refuses every step is the solve's failure.</summary>
+    [Fact]
+    public void ARefusedTrial_IsAShorterStep_NotTheEndOfTheSolve()
+    {
+        static double Trial(double lam, double refuseAbove) => lam > refuseAbove
+            ? throw new ExternalDeviceException("refused") : 1 - lam;
+
+        var step = HbNewton.Backtrack(1.0, 1.0, lam => Trial(lam, 1e-4));
+        Assert.Equal(Math.Pow(2, -14), step.Lambda);
+        Assert.Equal((0, false), (step.Backtracks, step.Stalled));
+        Assert.Throws<ExternalDeviceException>(() => HbNewton.Backtrack(1.0, 1.0, lam => Trial(lam, 0)));
     }
 }

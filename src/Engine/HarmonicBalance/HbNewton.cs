@@ -459,6 +459,16 @@ public static class HbNewton
     /// </summary>
     public const double ArmijoC = 1e-4;
 
+    /// <summary>How many trials of one line search a device may refuse before its refusal is the solve's answer: 2⁻⁴⁰ of a
+    /// step is no step, so the iterate itself is refused.</summary>
+    public const int MaxRefusals = 40;
+
+    /// <summary>A device that could not be evaluated at a TRIAL point (a compiled model overflows past its range), which a
+    /// shorter step answers. A worker that exited is not one: every later evaluation fails with it.</summary>
+    private static bool IsRefusal(Exception ex) =>
+        ex is CircuitRF.Core.Devices.External.ExternalDeviceException and not CircuitRF.Core.Devices.External.DeviceWorkerExitedException
+            or CircuitRF.Core.Devices.Composed.ComposedEvaluationException;
+
     /// <summary>The outcome of one line search: the residual reached, and how it got there.</summary>
     public readonly record struct LineSearchStep(
         double Residual, double Lambda, int Backtracks, bool Stalled);
@@ -500,9 +510,19 @@ public static class HbNewton
         ArgumentNullException.ThrowIfNull(trialAt);
 
         double lam = lambdaStart;
+        int refused = 0;
         for (int rejected = 0; ; rejected++)
         {
-            double fT = trialAt(lam);
+            double fT;
+            try { fT = trialAt(lam); }
+            catch (Exception ex) when (IsRefusal(ex) && refused < MaxRefusals)
+            {
+                // The caller's state is half-written, so this trial can never be the one kept: it is halved without
+                // counting toward MaxBacktracks, whose last trial is kept whatever it reads.
+                refused++; rejected--;
+                lam *= 0.5;
+                continue;
+            }
             if (fT <= (1.0 - ArmijoC * lam) * f0 || stillConverged?.Invoke() == true)
                 return new LineSearchStep(fT, lam, rejected, false);
             if (rejected == MaxBacktracks)

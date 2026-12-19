@@ -62,10 +62,13 @@ def hammerstad_jensen(w, h, t, er):
         return 1 + math.log((x ** 4 + (x / 52) ** 2) / (x ** 4 + 0.432)) / 49 + math.log(1 + (x / 18.1) ** 3) / 18.7
 
     b = 0.564 * ((er - 0.9) / (er + 3)) ** 0.053
-    eeff = (er + 1) / 2 + (er - 1) / 2 * (1 + 10 / ur) ** (-a(ur) * b)
-    f = 6 + (2 * math.pi - 6) * math.exp(-(30.666 / u1) ** 0.7528)
-    z_air = 60 * math.log(f / u1 + math.sqrt(1 + (2 / u1) ** 2))
-    return z_air / math.sqrt(eeff), eeff
+    def z01(x):
+        f = 6 + (2 * math.pi - 6) * math.exp(-(30.666 / x) ** 0.7528)
+        return 60 * math.log(f / x + math.sqrt(1 + (2 / x) ** 2))
+
+    # Z0 = Z01(ur) / sqrt(e(ur)); eeff = e(ur) * (Z01(u1) / Z01(ur))^2: the air line's inductance is u1's.
+    e = (er + 1) / 2 + (er - 1) / 2 * (1 + 10 / ur) ** (-a(ur) * b)
+    return z01(ur) / math.sqrt(e), e * (z01(u1) / z01(ur)) ** 2
 
 
 def cpwg_caps(w, g, h, t, er):

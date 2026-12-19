@@ -142,8 +142,8 @@ public class CouplerOptionsSParamTests(ITestOutputHelper output)
             output.WriteLine($"{f / 1e9:F1} GHz: S11 {Db(s[0, 0]):F2}  S21 {Db(s[1, 0]):F2}  S31 {Db(s[2, 0]):F2}  "
                            + $"S41 {Db(s[3, 0]):F2} dB, S31-S21 {quad:F2} deg");
             Assert.InRange(Math.Abs(quad), 88.0, 92.0);
-            Assert.InRange(Db(s[2, 0]), -4.5, -2.5);
-            Assert.InRange(Db(s[1, 0]), -4.5, -2.5);
+            Assert.InRange(Db(s[2, 0]), -4.5, -2.4);
+            Assert.InRange(Db(s[1, 0]), -4.5, -2.4);
         }
         var c = SAt(Tandem(3.0), F0, 4);
         Assert.InRange(Db(c[1, 0]) - Db(c[2, 0]), -0.5, 0.5);

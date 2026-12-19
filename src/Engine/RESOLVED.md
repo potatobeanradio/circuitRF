@@ -5938,3 +5938,13 @@ DC shorts in order). A recomputed MLIN pin current at DC must use the stamp's ow
   product's 2×2 record correlation is factored and handed over as one drive per column (`EnvelopeTraceTemperature`),
   exactly as wire currents are. A coupled line records every pin's voltage and factors their 2N×2N correlation.
 - A two-tone loadpull reads no line: `TraceTemp` is NaN there, with a warning, as `WireTemp` is.
+
+## HB: a device that refuses a trial point shortens the step (2026-12-19)
+
+At deep overdrive a Newton trial step can put a device far outside its range, where an external or composed model refuses
+to evaluate (NaN, or a stated limit). `HbNewton.Backtrack` let that refusal end the solve, and with it the whole power
+sweep, including the points already solved. A refusal at a trial point is now a step that is too long: the step is
+halved and tried again, up to `MaxRefusals` (40) times, without counting toward `MaxBacktracks`, and only then is the
+refusal raised. A refusal at the starting point, and a device worker that has exited, still end the solve. Gate:
+`HbLineSearchTests.ARefusedTrial_IsAShorterStep_NotTheEndOfTheSolve`. A very deep overdrive point can still fail to
+converge; it is then reported as not converged and the sweep goes on.

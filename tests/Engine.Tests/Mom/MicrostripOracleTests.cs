@@ -17,15 +17,10 @@ namespace CircuitRF.Engine.Tests.Mom;
 /// <para><b>The strip-thickness finding, which is why this file has two gates rather than one.</b>
 /// H-J's zero-thickness formulas and this kernel agree to <b>better than 1.3% on ε_eff and 0.6% on
 /// Z₀ across the whole 0.1 ≤ W/h ≤ 10 range on both starter stackups</b> — far inside the ±2%
-/// requirement. H-J models a <i>thick</i> strip by widening W (its ΔW correction), which raises
-/// ε_eff slightly. A boundary-element solve of the actual rectangle sees something different: the
-/// strip's two side faces are in <b>air</b>, so a thicker strip pulls field out of the substrate
-/// and ε_eff <b>falls</b>. The two models therefore diverge in opposite directions, and the
-/// divergence scales with t/W (measured: ≈ −1.4% at t/W = 0.02, −2.7% at 0.07, −4.7% at 0.22 on
-/// FR-4; roughly 1.8× that on GaAs, where the larger ε_r makes the substrate/air split matter
-/// more). At t/W ≈ 0.2 — 35 µm copper on a 160 µm strip — H-J's ΔW correction is far outside any
-/// regime it was fitted for, and <see cref="T3_6_TheDivergenceFromHammerstadJensen_IsEntirelyStripThickness"/>
-/// demonstrates that the whole disagreement vanishes as t → 0.</para>
+/// requirement. A <i>thick</i> strip's side faces are in <b>air</b>, so thicker metal pulls field out of
+/// the substrate and ε_eff <b>falls</b>; H-J's two effective widths carry that (the air line's width for the
+/// inductance, a dielectric-weighted one for the filled line), and
+/// <see cref="T3_6_ThickMetal_LowersEeff_AsHammerstadJensen"/> holds the two together from t/W = 0.2 down.</para>
 ///
 /// <para>Two further independent checks confirm the kernel rather than the oracle: Z₀,air (no
 /// dielectric in the problem at all) matches H-J to 0.3% at <i>every</i> thickness, and replacing
@@ -113,37 +108,23 @@ public class MicrostripOracleTests
         AssertWithin(want.Eeff, eeff, 0.02, $"GaAs (3 µm Au) W/h={wOverH:G3} εeff");
     }
 
-    /// <summary>
-    /// The finding, pinned so that nobody later "corrects" the solver toward H-J: the entire
-    /// thick-metal disagreement is the strip-thickness model and it vanishes as t → 0. At
-    /// W/h = 0.1 the two differ by nearly 5% with 35 µm copper; thinning the metal collapses the
-    /// difference monotonically to under 0.5% while H-J's own answer barely moves.
-    /// </summary>
+    /// <summary>Thick metal on a narrow strip (W/h = 0.1, t/W from 0.22 down): the boundary-element solve and H-J's
+    /// thickness correction agree, and both put ε_eff below the thin strip's.</summary>
     [Fact]
-    public void T3_6_TheDivergenceFromHammerstadJensen_IsEntirelyStripThickness()
+    public void T3_6_ThickMetal_LowersEeff_AsHammerstadJensen()
     {
         const double h = 1.6e-3, epsR = 4.4;
         double w = 0.1 * h;
-
-        double prevAbs = double.MaxValue;
-        var trace = new List<string>();
-        foreach (double t in new[] { 35e-6, 8e-6, 0.8e-6, 0.08e-6 })
+        double thinner = 0;
+        foreach (double t in new[] { 35e-6, 8e-6, 0.8e-6 })
         {
-            var (_, eeff) = Solve(EmProblemBuilders.Microstrip(w, h, t, epsR));
-            double want = HammerstadJensen.Compute(w, h, t, epsR, Quiet).Eeff;
-            double rel = (eeff - want) / want;
-            trace.Add($"t/W={t / w:F4} → {rel:P2}");
-
-            // The sign only means anything while the disagreement is still bigger than the
-            // solver's own residual; by the thinnest strip it has collapsed into the noise, which
-            // is the point of the test.
-            if (Math.Abs(rel) > 0.005)
-                Assert.True(rel < 0, $"a thicker strip must pull ε_eff BELOW H-J, not above ({rel:P2})");
-            Assert.True(Math.Abs(rel) < prevAbs,
-                $"thinning the metal must shrink the disagreement — [{string.Join(", ", trace)}]");
-            prevAbs = Math.Abs(rel);
+            var (z0, eeff) = Solve(EmProblemBuilders.Microstrip(w, h, t, epsR));
+            var want = HammerstadJensen.Compute(w, h, t, epsR, Quiet);
+            AssertWithin(want.Eeff, eeff, 0.005, $"t/W={t / w:F4} εeff");
+            AssertWithin(want.Z0, z0, 0.01, $"t/W={t / w:F4} Z₀");
+            Assert.True(eeff > thinner, $"thicker metal must lower εeff: {eeff} at t/W={t / w:F4} after {thinner}");
+            thinner = eeff;
         }
-        Assert.True(prevAbs < 0.005, $"the thinnest strip still disagrees by {prevAbs:P2} — [{string.Join(", ", trace)}]");
     }
 
     // ── R-mom-10 and mesh convergence ─────────────────────────────────────────────────────────

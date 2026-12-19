@@ -453,12 +453,14 @@ public sealed class MicrostripKlopfModel : ComponentModel, IReportsWarnings, ITr
             var (z0, eeff) = KirschningJansen.Compute(
                 freqHz, sec.WidthMeters / k.HMeters, k.EpsR, k.HMeters, sec.Z0Static, sec.Eeff0, reporter);
 
-            double alphaC = MicrostripLoss.ConductorLossNpPerM(freqHz, k.SigmaSPerM, sec.WidthMeters, z0);
+            double alphaC = MicrostripLoss.ConductorLossNpPerM(freqHz, k.SigmaSPerM, sec.WidthMeters, k.HMeters, k.TMeters, z0);
+            double alphaC0 = MicrostripLoss.ConductorLossNpPerM(
+                Planar.CausalLoss.ConductorFloorHz, k.SigmaSPerM, sec.WidthMeters, k.HMeters, k.TMeters, sec.Z0Static);
             double alphaD = MicrostripLoss.DielectricLossNpPerM(freqHz, k.EpsR, eeff, k.TanD);
             double alphaNpPerM = alphaC + alphaD;
-            // brief-trn-4b: the phase the losses come with (a √f conductor law has no DC floor)
+            // brief-trn-4b: the phase the losses come with, the conductor's above its DC floor
             double betaRadPerM = 2.0 * Math.PI * freqHz / MicrostripLoss.SpeedOfLight * Math.Sqrt(eeff)
-                + Planar.CausalLoss.Phase(freqHz, alphaC, 0, alphaD);
+                + Planar.CausalLoss.Phase(freqHz, alphaC, alphaC0, alphaD);
             var gammaLength = new Complex(alphaNpPerM * sec.ArcLengthMeters, betaRadPerM * sec.ArcLengthMeters);
 
             var section = MicrostripAbcd.UniformSection(new Complex(z0, 0.0), gammaLength);

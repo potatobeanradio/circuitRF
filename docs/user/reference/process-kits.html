@@ -46,6 +46,7 @@
 <li><a href="#fields">The four process fields</a></li>
 <li><a href="#method">The method</a></li>
 <li><a href="#native">Native parts: the foundry's compiled model</a></li>
+<li><a href="#accuracy">Making a kit accurate at every size</a></li>
 <li><a href="#rules">Design rules from a manual</a></li>
 <li><a href="#families">Transistor families and their layout</a></li>
 <li><a href="#traps">Traps</a></li>
@@ -512,7 +513,8 @@ which pin is which. <code>CRF_WORKER_LOG</code> and the worker's refusals name t
 explicit agreement, never decrypt anything, and never answer a licence check the library makes. When a library
 asks for a licence feature, stop and ask the licensee.</p>
 <h3 id="native-check">Checking a native part</h3>
-<p>Before grading a native part, check that it runs the device you meant:</p>
+<p>Before grading a native part, check that it runs the device you meant. Then check it over a grid of sizes
+(<a href="#accuracy">Making a kit accurate at every size</a>):</p>
 <table>
 <thead>
 <tr>
@@ -552,6 +554,121 @@ asks for a licence feature, stop and ask the licensee.</p>
 <p>A device whose element uses a model built into the foundry's simulator, such as a diode whose junction
 capacitance comes from a built-in transistor model, cannot be native: the library does not contain that model.
 Keep the fitted part.</p>
+<h2 id="accuracy">Making a kit accurate at every size</h2>
+<p>A device can match its data at the size it was fitted at and be wrong at every other. Check a family over the whole
+range its parameters allow, and settle each question below before publishing.</p>
+<h3 id="accuracy-grid">Check a grid of sizes, not one</h3>
+<ul>
+<li><strong>Cover the corners.</strong> Run at least the smallest, a middle and the largest finger count, each at the smallest, a
+middle and the largest unit width. Check both sides of any step in a formula, such as a value that changes above some
+finger count.</li>
+<li><strong>Write the error as a table of size.</strong> An error that is the same everywhere is in the core or at the base size. An
+error that grows with <code>N</code> or <code>W</code> is a scaling rule.</li>
+<li><strong>Run DC, S-parameters and a power sweep.</strong> DC sees the current and the resistances, S-parameters see the network,
+and the harmonics of a power sweep see the charges and the gate diode. A network error leaves DC perfect.</li>
+<li><strong>Report two numbers for S.</strong> Give the complex VSWR between the two reflections and |ΔS| beside it. Use |ΔS| alone
+where |Γ| is near 1, and always for S21 and S12.</li>
+</ul>
+<h3 id="accuracy-network">Find each element's size law</h3>
+<p>One size cannot choose a scaling rule: it fits equally well under all of them. Measure the laws instead:</p>
+<ol>
+<li><p><strong>Extract the network at each size from cold data</strong> (<code>Vds</code> = 0), where the core is simplest. The pinched-off points
+give the capacitances and the conducting ones the resistances and inductances.</p>
+</li>
+<li><p><strong>Plot each value against <code>N</code> and <code>W</code>, then choose the rule.</strong> The shape to expect:</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>With more fingers</th>
+<th>With wider fingers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gate and drain inductance</td>
+<td>Falls</td>
+<td>Rises slowly or stays level</td>
+</tr>
+<tr>
+<td>Source inductance</td>
+<td>Falls or stays level</td>
+<td>Nearly level</td>
+</tr>
+<tr>
+<td>Pad and bus capacitance</td>
+<td>Rises</td>
+<td>Nearly level</td>
+</tr>
+<tr>
+<td>Gate resistance</td>
+<td>Falls</td>
+<td>Rises</td>
+</tr>
+<tr>
+<td>Source and drain resistance</td>
+<td>Falls</td>
+<td>Falls</td>
+</tr>
+</tbody>
+</table>
+<p>A negative value, an inductance near zero, or a source inductance that grows with periphery is a wrong rule or a
+poorly determined fit, whatever its cost.</p>
+</li>
+<li><p><strong>Keep the base values and change only the rules.</strong> If that removes the growth of the error with size, the rules
+were the whole problem and the device needs no new fit.</p>
+</li>
+<li><p><strong>Prefer a named rule.</strong> A free exponent for each value follows the noise of the sizes it was fitted to. Use a
+<a href="model-composer.html#network-laws">law</a> when a value is plainly a fixed part plus a scaled one.</p>
+</li>
+<li><p><strong>Compare with measurements at every size before and after</strong>, and keep the change only where it is better overall.</p>
+</li>
+</ol>
+<h3 id="accuracy-structure">Check the network's structure</h3>
+<ul>
+<li><strong>Order matters.</strong> Finger lines, the bus that joins them and the pad line are in series in a definite order. Swapping
+two of them, or drawing a bus as an open stub when the current flows through it, changes the output reflection at
+the top of the band and leaves DC unchanged. When only S22 drifts with frequency, try the other orders.</li>
+<li><strong>A leftover that equals an element is a wiring error.</strong> When the error behaves like one inductance or capacitance,
+compare its value with the elements already in the network. An exact match means that element is missing, doubled
+or on the wrong node.</li>
+<li><strong>Zero every outside element before extracting the core's own.</strong> One forgotten capacitor reads as a frequency
+dependence that no size law explains.</li>
+<li><strong>Confirm the pin order by swapping.</strong> Exchange drain and source and run again. A symmetric device hides the
+mistake at <code>Vds</code> = 0 and shows it only in its feed lines.</li>
+<li><strong>Lines inside a device are short, narrow and thick.</strong> Give each its own width and metal thickness rather than a
+standard 50 Ω line's, and check its loss and effective permittivity where the metal is as thick as the line is wide.</li>
+</ul>
+<h3 id="accuracy-switch">Switches need a capacitance to the wafer ground</h3>
+<p>A switch measured with its gate as the common terminal is fitted with the gate as the reference, so the fit has no node
+for the wafer ground. The capacitance from drain and source to that ground comes out as zero. It loads the signal path
+of a series switch, so the model's insertion loss is wrong at high frequency while its channel resistance is right.</p>
+<p>After the fit, add a capacitor from the drain pin and from the source pin to node <code>0</code> in the model's
+<a href="cmodel.html#network">network</a>, each a fixed part plus a <code>perPeriphery</code> part. Fit the four values to the on and off
+S-parameters of all the sizes together. Judge a switch with the gate resistor it was measured with: a gate held at a
+low impedance is a different circuit.</p>
+<h3 id="accuracy-diode">Compare siblings before trusting one sample</h3>
+<ul>
+<li><strong>Divide each size's current by its area</strong> and lay the sizes over each other. One that stands apart below turn-on is
+usually a leaking sample, not a different device. The other temperatures of the same size show which it is.</li>
+<li><strong>Read the fitted values across the sizes.</strong> An ideality, a breakdown voltage or a recombination current that only one
+size has is the sample's.</li>
+<li><strong>Repair from a healthy sibling.</strong> Scale its currents and junction charge by area, keep the damaged size's own lead
+elements, and say so in the part's <code>Description</code>.</li>
+<li><strong>The leak is in the S-parameters too.</strong> Below turn-on it adds a conductance, and a supply at its current limit holds
+the junction away from the stated voltage. Leave those biases out by name.</li>
+</ul>
+<h3 id="accuracy-tools">When a check itself misleads</h3>
+<ul>
+<li><strong>Bias the bench as the model expects.</strong> A missing gate resistor, a swapped pair of ports or a sweep returned in
+another order looks like a model error. Check one point by hand first.</li>
+<li><strong>A power sweep that stops early may be the solver.</strong> Near hard overdrive a missing point says nothing about the
+model. Compare the points both sides solved, and report the rest as not solved.</li>
+<li><strong>Correct the source as well as the part.</strong> When parts are generated by a script, or a step follows the fit, change
+the script or record the step beside the fit. The next export otherwise brings the error back.</li>
+<li><strong>Every copy of a model must change together</strong>: the one in <code>models/</code> and the one in the published part's folder. Then
+run <code>check</code> on the kit.</li>
+</ul>
 <h2 id="rules">Design rules from a manual</h2>
 <p>A manual states its rules as numbered rows: a description, a value, and a column saying <em>min</em>, <em>max</em> or
 <em>fixed</em>. Keep the manual's rule number as the rule's <code>Name</code>, so a DRC report and the manual use one name.
@@ -754,7 +871,8 @@ network value gets the rule that carries the base value to every other size with
 these. Draw it as a <a href="model-composer.html#network-laws">law</a> in the network's cell, <code>Ld = Lfix + Lf*N0/N</code>, and fit the sizes
 in one document: <code>model scale</code> leaves a law and the values it reads alone.</p>
 <p>Run it with <code>dryRun=true</code> first and read each line: the rule, its RMS error across the sizes, the next
-best, and any rules the sizes cannot tell apart. Then export the base size again.</p>
+best, and any rules the sizes cannot tell apart. Then export the base size again. Check the result at every
+size: <a href="#accuracy-network">Find each element's size law</a>.</p>
 </li>
 <li><p><strong>Validate the family at every other size:</strong> <code>model noun=validate path=fits/fet-2x50.cmc model=models/fet.cmodel</code> places the family model at that document's size and compares it with that size's
 DC, S-parameters and loadpull. The core's currents and charges scale with <code>N·W</code> by construction; this is

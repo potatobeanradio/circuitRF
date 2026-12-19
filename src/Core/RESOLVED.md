@@ -5695,3 +5695,20 @@ device multiplier, and a mistyped case would silently multiply the package.
 parallel to ground. The comparison test against MLIN stubs lengthened by the open end's Δl runs on a LOSSLESS substrate:
 the end capacitance is lossless by construction and a Δl of line is not, so on a lossy one the two differ by ~1e-3 in
 S11 for that reason alone.
+
+## The microstrip line on thick, narrow metal (2026-12-19)
+
+Two errors in the shared static line and loss, both largest where W/h is small, so on thin-substrate lines more than on boards:
+
+- **Thickness.** `HammerstadJensen.Compute` took the air line's impedance at u₁ and the permittivity at u_r, which multiplies
+  the side walls' air capacitance by the substrate's permittivity: thicker metal RAISED εeff. The published form is
+  Z₀ = Z₀₁(u_r)/√ε(u_r), εeff = ε(u_r)·[Z₀₁(u₁)/Z₀₁(u_r)]². Against the boundary-element solve at W/h = 0.1, t/W = 0.22 the
+  εeff difference went from 4.7 % to 0.02 %, and on the microstrip branch of CPWG from 3.6 % to 1.7 % at worst.
+- **Conductor loss.** `MicrostripLoss.ConductorLossNpPerM` was the wide-strip limit Rs/(Z₀·W) under the name of Wheeler's rule:
+  3.5 times too high for a 12 µm strip, 3 µm thick, on 100 µm. `CausalLoss` turns conductor loss into phase, so εeff at 11 GHz
+  was another 10 % high. It now takes h and t and goes through `PlanarLineLoss`, as CPWG and SLIN do; its floor at DC is the
+  sheet resistance, which MTAPER and MKLOPF now subtract as MLIN did.
+
+Every part synthesizing a width from Z₀ (the plans, MKLOPF) draws slightly different copper; fingerprints and the PCell golden
+file were re-recorded. The internal reactance still goes into γ alone, not Z₀ (below 3 % on the narrowest strips tried).
+`TransientRealization.LineTolerance` is 1.5e-3: 25 mm of 0.8 mm FR-4 costs 1.1e-3 at 20 GHz from holding one Zc, whatever its value.

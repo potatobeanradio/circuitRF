@@ -4,7 +4,7 @@ slug: reference/process-kits.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Process Kits
 lede: A semiconductor process described in a technology file, built from the foundry's own documents and measurements - where each value came from, what the documents state about it, the rules that cannot be checked yet, and the devices with their fitted models, and the foundry's compiled model beside them as a native part - with the method step by step and the traps on the way.
-keywords: process kit, PDK, family, scaling, unit width, model scale, FET layout, airbridge, substrate via, Artwork, foundry, design manual, model handbook, technology, .ctech, Sources, Stated, UncheckedRules, Devices, capacitance density, sheet resistance, design rules, DRC, MaxWidth, MinLength, MaxLength, MaxEnclosure, fixed rule, unchecked rules, LVS, fingers, unit gate width, transistor, pHEMT, HEMT, FET, fitting, measurement data, explain --sources, check, agent, MCP, native part, native model, compiled model, worker, centry_worker, ExtDevice, model compare
+keywords: process kit, PDK, family, scaling, unit width, model scale, FET layout, airbridge, substrate via, Artwork, foundry, design manual, model handbook, technology, .ctech, Sources, Stated, UncheckedRules, Devices, capacitance density, sheet resistance, design rules, DRC, MaxWidth, MinLength, MaxLength, MaxEnclosure, fixed rule, unchecked rules, LVS, fingers, unit gate width, transistor, pHEMT, HEMT, FET, fitting, measurement data, explain --sources, check, agent, MCP, accuracy, size law, extrinsic network, switch, leakage, native part, native model, compiled model, worker, centry_worker, ExtDevice, model compare
 ---
 
 <nav class="toc">
@@ -14,6 +14,7 @@ keywords: process kit, PDK, family, scaling, unit width, model scale, FET layout
 <li><a href="#fields">The four process fields</a></li>
 <li><a href="#method">The method</a></li>
 <li><a href="#native">Native parts: the foundry's compiled model</a></li>
+<li><a href="#accuracy">Making a kit accurate at every size</a></li>
 <li><a href="#rules">Design rules from a manual</a></li>
 <li><a href="#families">Transistor families and their layout</a></li>
 <li><a href="#traps">Traps</a></li>
@@ -346,7 +347,8 @@ asks for a licence feature, stop and ask the licensee.
 
 <h3 id="native-check">Checking a native part</h3>
 
-Before grading a native part, check that it runs the device you meant:
+Before grading a native part, check that it runs the device you meant. Then check it over a grid of sizes
+([Making a kit accurate at every size](#accuracy)):
 
 | Check | How | What a failure looks like |
 |---|---|---|
@@ -359,6 +361,95 @@ Before grading a native part, check that it runs the device you meant:
 A device whose element uses a model built into the foundry's simulator, such as a diode whose junction
 capacitance comes from a built-in transistor model, cannot be native: the library does not contain that model.
 Keep the fitted part.
+
+<h2 id="accuracy">Making a kit accurate at every size</h2>
+
+A device can match its data at the size it was fitted at and be wrong at every other. Check a family over the whole
+range its parameters allow, and settle each question below before publishing.
+
+<h3 id="accuracy-grid">Check a grid of sizes, not one</h3>
+
+- **Cover the corners.** Run at least the smallest, a middle and the largest finger count, each at the smallest, a
+  middle and the largest unit width. Check both sides of any step in a formula, such as a value that changes above some
+  finger count.
+- **Write the error as a table of size.** An error that is the same everywhere is in the core or at the base size. An
+  error that grows with `N` or `W` is a scaling rule.
+- **Run DC, S-parameters and a power sweep.** DC sees the current and the resistances, S-parameters see the network,
+  and the harmonics of a power sweep see the charges and the gate diode. A network error leaves DC perfect.
+- **Report two numbers for S.** Give the complex VSWR between the two reflections and |ΔS| beside it. Use |ΔS| alone
+  where |Γ| is near 1, and always for S21 and S12.
+
+<h3 id="accuracy-network">Find each element's size law</h3>
+
+One size cannot choose a scaling rule: it fits equally well under all of them. Measure the laws instead:
+
+1. **Extract the network at each size from cold data** (`Vds` = 0), where the core is simplest. The pinched-off points
+   give the capacitances and the conducting ones the resistances and inductances.
+2. **Plot each value against `N` and `W`, then choose the rule.** The shape to expect:
+
+   | Element | With more fingers | With wider fingers |
+   |---|---|---|
+   | Gate and drain inductance | Falls | Rises slowly or stays level |
+   | Source inductance | Falls or stays level | Nearly level |
+   | Pad and bus capacitance | Rises | Nearly level |
+   | Gate resistance | Falls | Rises |
+   | Source and drain resistance | Falls | Falls |
+
+   A negative value, an inductance near zero, or a source inductance that grows with periphery is a wrong rule or a
+   poorly determined fit, whatever its cost.
+3. **Keep the base values and change only the rules.** If that removes the growth of the error with size, the rules
+   were the whole problem and the device needs no new fit.
+4. **Prefer a named rule.** A free exponent for each value follows the noise of the sizes it was fitted to. Use a
+   [law](model-composer.html#network-laws) when a value is plainly a fixed part plus a scaled one.
+5. **Compare with measurements at every size before and after**, and keep the change only where it is better overall.
+
+<h3 id="accuracy-structure">Check the network's structure</h3>
+
+- **Order matters.** Finger lines, the bus that joins them and the pad line are in series in a definite order. Swapping
+  two of them, or drawing a bus as an open stub when the current flows through it, changes the output reflection at
+  the top of the band and leaves DC unchanged. When only S22 drifts with frequency, try the other orders.
+- **A leftover that equals an element is a wiring error.** When the error behaves like one inductance or capacitance,
+  compare its value with the elements already in the network. An exact match means that element is missing, doubled
+  or on the wrong node.
+- **Zero every outside element before extracting the core's own.** One forgotten capacitor reads as a frequency
+  dependence that no size law explains.
+- **Confirm the pin order by swapping.** Exchange drain and source and run again. A symmetric device hides the
+  mistake at `Vds` = 0 and shows it only in its feed lines.
+- **Lines inside a device are short, narrow and thick.** Give each its own width and metal thickness rather than a
+  standard 50 Ω line's, and check its loss and effective permittivity where the metal is as thick as the line is wide.
+
+<h3 id="accuracy-switch">Switches need a capacitance to the wafer ground</h3>
+
+A switch measured with its gate as the common terminal is fitted with the gate as the reference, so the fit has no node
+for the wafer ground. The capacitance from drain and source to that ground comes out as zero. It loads the signal path
+of a series switch, so the model's insertion loss is wrong at high frequency while its channel resistance is right.
+
+After the fit, add a capacitor from the drain pin and from the source pin to node `0` in the model's
+[network](cmodel.html#network), each a fixed part plus a `perPeriphery` part. Fit the four values to the on and off
+S-parameters of all the sizes together. Judge a switch with the gate resistor it was measured with: a gate held at a
+low impedance is a different circuit.
+
+<h3 id="accuracy-diode">Compare siblings before trusting one sample</h3>
+
+- **Divide each size's current by its area** and lay the sizes over each other. One that stands apart below turn-on is
+  usually a leaking sample, not a different device. The other temperatures of the same size show which it is.
+- **Read the fitted values across the sizes.** An ideality, a breakdown voltage or a recombination current that only one
+  size has is the sample's.
+- **Repair from a healthy sibling.** Scale its currents and junction charge by area, keep the damaged size's own lead
+  elements, and say so in the part's `Description`.
+- **The leak is in the S-parameters too.** Below turn-on it adds a conductance, and a supply at its current limit holds
+  the junction away from the stated voltage. Leave those biases out by name.
+
+<h3 id="accuracy-tools">When a check itself misleads</h3>
+
+- **Bias the bench as the model expects.** A missing gate resistor, a swapped pair of ports or a sweep returned in
+  another order looks like a model error. Check one point by hand first.
+- **A power sweep that stops early may be the solver.** Near hard overdrive a missing point says nothing about the
+  model. Compare the points both sides solved, and report the rest as not solved.
+- **Correct the source as well as the part.** When parts are generated by a script, or a step follows the fit, change
+  the script or record the step beside the fit. The next export otherwise brings the error back.
+- **Every copy of a model must change together**: the one in `models/` and the one in the published part's folder. Then
+  run `check` on the kit.
 
 <h2 id="rules">Design rules from a manual</h2>
 
@@ -463,7 +554,8 @@ it at a few sizes. A family is one model, fitted at one size and scaled to the r
    in one document: `model scale` leaves a law and the values it reads alone.
 
    Run it with `dryRun=true` first and read each line: the rule, its RMS error across the sizes, the next
-   best, and any rules the sizes cannot tell apart. Then export the base size again.
+   best, and any rules the sizes cannot tell apart. Then export the base size again. Check the result at every
+   size: [Find each element's size law](#accuracy-network).
 3. **Validate the family at every other size:** `model noun=validate path=fits/fet-2x50.cmc
    model=models/fet.cmodel` places the family model at that document's size and compares it with that size's
    DC, S-parameters and loadpull. The core's currents and charges scale with `N·W` by construction; this is

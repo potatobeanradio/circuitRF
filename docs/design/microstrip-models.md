@@ -93,9 +93,9 @@ future reader can re-derive it.
 | Layer | Model | Notes |
 |---|---|---|
 | **1. Static Z₀ and εeff** | **Hammerstad & Jensen**, *Accurate Models for Microstrip Computer-Aided Design*, IEEE MTT-S 1980 | The accuracy-improved successor to Hammerstad's 1975 synthesis formulas. **Cite which**, because both circulate as "Hammerstad." |
-| **2. Finite conductor thickness** | An effective-width correction `W → W_e` for non-zero `t` | The stackup supplies `t` (§10.4), so ignoring it would discard data we already have. State the correction's source. |
+| **2. Finite conductor thickness** | Hammerstad & Jensen's two effective widths for non-zero `t`: Z₀ = Z₀₁(u_r)/√ε(u_r) and εeff = ε(u_r)·[Z₀₁(u₁)/Z₀₁(u_r)]², so thicker metal lowers εeff | The stackup supplies `t` (§10.4), so ignoring it would discard data we already have. State the correction's source. |
 | **3. Dispersion — Z₀(f), εeff(f)** | **Kirschning & Jansen**, 1982 | The standard accurate choice. Getsinger's earlier model is simpler and less accurate; if it is used instead, say so and why. |
-| **4. Conductor loss** | Wheeler's incremental-inductance rule, with skin effect from the stackup's σ | Surface roughness (Hammerstad-Bekkadal correction) is **optional** — decide and record, since it materially changes loss at high frequency and PCB copper is not smooth. |
+| **4. Conductor loss** | Wheeler's incremental-inductance rule on this model's own air line, t included (`PlanarLineLoss`, shared with CPWG and SLIN); Rs/(Z₀·W) is only its wide-strip limit, about three times too high at W/h = 0.1 | Surface roughness (Hammerstad-Bekkadal correction) is **optional** — decide and record, since it materially changes loss at high frequency and PCB copper is not smooth. |
 | **5. Dielectric loss** | From the stackup's `tanδ`, weighted by the filling factor `q = (εeff − 1)/(εr − 1)` | Microstrip is partly air-filled, so unweighted `tanδ` overstates loss. |
 
 **R2. Record the variant decision for every one of the five**, in the code and in §8's user-facing summary.

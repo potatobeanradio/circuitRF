@@ -2,6 +2,7 @@ using System.Diagnostics;
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.Coupled;
 using CircuitRF.Core.Devices.Microstrip;
+using CircuitRF.Core.Devices.Planar;
 using CircuitRF.Core.Expressions;
 using Xunit;
 using Xunit.Abstractions;
@@ -193,5 +194,30 @@ public class BclinFieldSolverTests(ITestOutputHelper output)
         var a = new StriplineBroadsideCoupledModel(333 * Um, 50 * Um, 1e-3, 70 * Um, 80 * Um, 90 * Um, 17 * Um, 17 * Um, 3.3, 5.8e7, 0, "A");
         var b = new StriplineBroadsideCoupledModel(333 * Um, 50 * Um, 2e-3, 70 * Um, 80 * Um, 90 * Um, 17 * Um, 17 * Um, 3.3, 5.8e7, 0, "B");
         Assert.Same(a.Modes, b.Modes);
+    }
+
+    /// <summary>MLIN's static Z0 and εeff with thick metal, and its conductor loss, against the 2D field solver. The strips
+    /// are narrow against the substrate, where the side walls' capacitance and the current on every face of the strip
+    /// matter most. The loss reference recedes the solver's own conductors (Wheeler's rule), not the closed form's.</summary>
+    [Theory]
+    [InlineData(12, 100, 3)]
+    [InlineData(35, 50, 3)]
+    [InlineData(75, 100, 5)]
+    public void ThickNarrowMicrostrip_MatchesTheFieldSolver(double wUm, double hUm, double tUm)
+    {
+        const double er = 12.9, sigma = 4.1e7, f = 20e9;
+        double w = wUm * Um, h = hUm * Um, t = tUm * Um;
+        static double Cap(double w, double h, double t, double er) => QuasiStaticSolver2D.Solve(
+            new LayeredCrossSection([new DielectricLayer(0.0, h, er)], null, [new StripRect(0, w, h, h + t)]), airOnly: er == 1.0).C[0, 0];
+        double c = Cap(w, h, t, er), c0 = Cap(w, h, t, 1.0);
+        double z = 1.0 / (C0 * Math.Sqrt(c * c0)), eeff = c / c0;
+        double dn = 0.02 * t;
+        double dZ = (1.0 / Cap(w - 2 * dn, h + 2 * dn, t - 2 * dn, 1.0) - 1.0 / Cap(w + 2 * dn, h - 2 * dn, t + 2 * dn, 1.0)) / C0 / (2 * dn);
+        double alpha = MicrostripLoss.SurfaceResistance(f, sigma) * dZ / (2 * z * PlanarLineLoss.Eta0);
+
+        var (zm, em) = HammerstadJensen.Compute(w, h, t, er, new MicrostripValidityReporter("test"));
+        Assert.Equal(1.0, zm / z, 0.02);
+        Assert.Equal(1.0, em / eeff, 0.02);
+        Assert.Equal(1.0, MicrostripLoss.ConductorLossNpPerM(f, sigma, w, h, t, z) / alpha, 0.10);
     }
 }

@@ -39,7 +39,7 @@ public sealed record MultiLineSection(Mat<double> C, Mat<double> C0, Mat<double>
 /// <a href="https://doi.org/10.1109/9780470547212">10.1109/9780470547212</a>). The cross-section — the strips at H to
 /// H + T over a ground plane, the substrate below them, air above — is solved by circuitRF's own 2D field solver
 /// (<see cref="QuasiStaticSolver2D"/>) twice, with the dielectric (C) and without (C₀); L = μ₀ε₀·C₀⁻¹. Conductor loss is
-/// MLIN's Wheeler form per strip, R_kk = 2·Rs·Kr/W_k (<see cref="MicrostripLoss.ConductorLossNpPerM"/> is Rs·Kr/(Z·W) = R/(2Z)),
+/// MLIN's Wheeler rule per strip, each strip's own R_kk (<see cref="MicrostripLoss.ConductorLossNpPerM"/> is R/(2Z)),
 /// so a symmetric pair's modes carry exactly MCLIN's conductor loss; G = ω·tanδ·εr/(εr − 1)·(C − C₀), MLIN's
 /// filling-factor form (<see cref="MultiLineSection.CComplex"/>). The 2N-port is
 /// the modal one (<see cref="MulticonductorLine"/>, shared with the MoM quasi-static kernel): the modes of L·C from the
@@ -216,7 +216,7 @@ public sealed class MicrostripMultiLineModel : ComponentModel, IReportsWarnings,
         var r = new Mat<double>(_n, _n);
         if (_sub.SigmaSPerM > 0 && !double.IsPositiveInfinity(_sub.SigmaSPerM))
             for (int k = 0; k < _n; k++)
-                r[k, k] = 2.0 * MicrostripLoss.ConductorLossNpPerM(freqHz, _sub.SigmaSPerM, _w[k], 1.0, _sub.RoughnessMeters);
+                r[k, k] = 2.0 * MicrostripLoss.ConductorLossNpPerM(freqHz, _sub.SigmaSPerM, _w[k], _sub.HMeters, _sub.TMeters, 1.0, _sub.RoughnessMeters);
         return r;
     }
 

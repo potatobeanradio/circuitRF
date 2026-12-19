@@ -40,16 +40,25 @@ public static class MicrostripLoss
     }
 
     /// <summary>
-    /// Conductor attenuation αc (Np/m), Wheeler's incremental-inductance rule in its common
-    /// per-unit-length surface-resistance form: αc = Rs/(Z₀·W) · Kr. <paramref name="z0Ohms"/> is
-    /// the (frequency-dependent) characteristic impedance at this frequency.
+    /// Conductor attenuation αc (Np/m) by Wheeler's incremental-inductance rule, αc = R/(2·Z₀) with
+    /// R = (Rs/µ₀)·∂L/∂n, evaluated on this model's own air line (Hammerstad-Jensen with its thickness
+    /// correction) by <see cref="Planar.PlanarLineLoss"/>: every conductor surface recedes by dn — W − 2dn, h + 2dn,
+    /// t − 2dn. It tends to Rs/(Z₀·W) for a wide strip; on a narrow one the current also uses the strip's other
+    /// faces and spreads in the ground, and the wide-strip form is several times too high. The surface resistance
+    /// levels off at the DC sheet resistance when the metal is thin against the skin depth.
+    /// <paramref name="z0Ohms"/> is the line's (or the mode's) impedance at this frequency.
     /// </summary>
-    public static double ConductorLossNpPerM(double freqHz, double sigmaSPerM, double wMeters, double z0Ohms,
-        double roughnessRmsMeters = 0.0)
+    public static double ConductorLossNpPerM(double freqHz, double sigmaSPerM, double wMeters, double hMeters,
+        double tMeters, double z0Ohms, double roughnessRmsMeters = 0.0)
     {
-        double rs = SurfaceResistance(freqHz, sigmaSPerM);
-        double kr = roughnessRmsMeters > 0 ? RoughnessFactor(roughnessRmsMeters, SkinDepth(freqHz, sigmaSPerM)) : 1.0;
-        return rs / (z0Ohms * wMeters) * kr;
+        double smallest = Math.Min(wMeters, hMeters);
+        if (tMeters > 0) smallest = Math.Min(smallest, tMeters);
+        return Planar.PlanarLineLoss.ConductorLossNpPerM(freqHz, sigmaSPerM, tMeters, roughnessRmsMeters, z0Ohms, d =>
+        {
+            double h = hMeters + 2 * d, t = tMeters > 0 ? tMeters - 2 * d : 0.0;
+            HammerstadJensen.ThicknessCorrectedWidths((wMeters - 2 * d) / h, t / h, 1.0, out double u1, out _);
+            return HammerstadJensen.StaticZ0Air(u1);
+        }, Planar.PlanarLineLoss.RecessionFraction * smallest);
     }
 
     /// <summary>
