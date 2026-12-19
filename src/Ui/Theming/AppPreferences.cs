@@ -87,6 +87,12 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? RecentlyPlaced { get; set; }
 
+    // The document toolbars' size, as a scale of their default height — one value for every
+    // document, set by dragging a toolbar's bottom edge (Views.Shared.ToolbarSize). Null is 1.
+    [JsonPropertyName("toolbar_scale")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ToolbarScale { get; set; }
+
     // Clipboard render policy — null means use the default (FollowSystem / transparent).
     [JsonPropertyName("copy_color_mode")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

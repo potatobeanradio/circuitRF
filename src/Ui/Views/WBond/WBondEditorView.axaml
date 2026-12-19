@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shared="using:CircuitRF.Ui.Views.Shared"
              xmlns:wb="using:CircuitRF.Ui.WBond"
              xmlns:wbc="using:CircuitRF.WBond"
              xmlns:lay="using:CircuitRF.Ui.Layout"
@@ -130,7 +131,7 @@
                      a degenerate size until something forces a relayout. -->
                 <!-- x:Name="DocsToolbar" - see SchematicView.axaml for why the docs factory needs
                      a stable handle on this panel. -->
-                <WrapPanel x:Name="DocsToolbar" Orientation="Horizontal" ItemSpacing="4" LineSpacing="4" Margin="6,4">
+                <shared:ToolbarScaleBox><WrapPanel x:Name="DocsToolbar" Orientation="Horizontal" ItemSpacing="4" LineSpacing="4" Margin="6,4">
 
                     <!-- ── Zoom — the Layout Editor's own four, in the Layout Editor's own place:
                          far left, so a user moving between the schematic, layout and wBond editors
@@ -363,7 +364,7 @@
 
                     <TextBlock x:Name="QualityText" VerticalAlignment="Center" FontSize="11" Opacity="0.7"
                                Margin="8,0,0,0"/>
-                </WrapPanel>
+                </WrapPanel></shared:ToolbarScaleBox>
 
             </Border>
 

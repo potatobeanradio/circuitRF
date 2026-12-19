@@ -449,6 +449,13 @@ Three commands cover the rest:
   what the figure above shows.
 - **Fit Windows to Frame** on the toolbar pulls every floating window back into the workspace.
 
+### Toolbar size {#toolbar-size}
+
+To make the toolbar buttons bigger, drag the line under a document's toolbar downwards. The cursor
+becomes an up/down arrow over it. Every document's toolbar follows, up to twice the normal size.
+**View ▸ Reset Toolbar Size**, or a double-click on that line, puts them back. The size is kept for
+you, in every workspace.
+
 ## Switching workspaces, and working without one {#several}
 
 **File ▸ New Workspace…** (<kbd>Ctrl/⌘+N</kbd>) and **File ▸ Open Workspace…**

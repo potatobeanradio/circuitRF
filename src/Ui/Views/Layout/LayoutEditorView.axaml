@@ -166,7 +166,7 @@
                  actual width, and does not need a ScrollViewer at all. -->
             <!-- x:Name="DocsToolbar" - see SchematicView.axaml for why the docs factory needs a
                  stable handle on this panel. -->
-            <WrapPanel x:Name="DocsToolbar" Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
+            <shared:ToolbarScaleBox><WrapPanel x:Name="DocsToolbar" Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
                         <Button Click="OnZoomToFit" ToolTip.Tip="Zoom to Fit  (F)" Padding="6,3">
                             <mi:MaterialIcon Kind="FitToPage" Width="16" Height="16"/>
                         </Button>
@@ -688,7 +688,7 @@
 
                         <TextBlock Text="{Binding ActiveViewModel.DrawReadoutText}" VerticalAlignment="Center" FontSize="11"
                                    FontWeight="SemiBold" Margin="8,0,0,0"/>
-            </WrapPanel>
+            </WrapPanel></shared:ToolbarScaleBox>
         </Border>
 
         <!-- ── Breadcrumb bar (L3b) — visible only when pushed in (CanPopOut) ────────────────── -->

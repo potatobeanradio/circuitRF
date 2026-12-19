@@ -93,7 +93,7 @@
         <!-- ── Toolbar ─────────────────────────────────────────────────────────── -->
         <Border DockPanel.Dock="Top" Padding="4,2" BorderThickness="0,0,0,1"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-            <WrapPanel x:Name="Toolbar" Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
+            <shared:ToolbarScaleBox><WrapPanel x:Name="Toolbar" Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
                 <!-- 3D icons round — the Box tool took CubeOutline, so Object mode is that cube with its corners marked. -->
                 <ToggleButton IsChecked="{Binding ViewModel.Viewer.IsObjectMode}" ToolTip.Tip="Object mode: select whole solids, sheets and instances  (O)">
                     <v3:Viewer3DPathGlyph Data="{x:Static v3:Viewer3DPathGlyph.ObjectMode}"/>
@@ -536,7 +536,7 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-            </WrapPanel>
+            </WrapPanel></shared:ToolbarScaleBox>
         </Border>
 
         <!-- ── brief-em3d-48: the push-in breadcrumb (hier4's shape); a click pops out to that level ── -->

@@ -608,6 +608,7 @@
                 <NativeMenuItem.Menu>
                     <NativeMenu>
                         <NativeMenuItem Header="Reset Layout"     Command="{Binding ResetLayoutCommand}"/>
+                        <NativeMenuItem Header="Reset Toolbar Size" Command="{Binding ResetToolbarSizeCommand}"/>
                         <!-- Header is relabelled at runtime from DockersMenuHeader by
                              WorkspaceWindow.axaml.cs — a NativeMenuItem is an AvaloniaObject with no
                              DataContext, so it cannot bind. -->
@@ -1840,6 +1841,12 @@
                 <MenuItem Header="Reset _Layout"
                           Command="{Binding ResetLayoutCommand}">
                     <MenuItem.Icon><mi:MaterialIcon Kind="ViewDashboardOutline" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <!-- Every document toolbar's size, set by dragging a toolbar's bottom edge (ToolbarSize). -->
+                <MenuItem Header="Reset _Toolbar Size"
+                          Command="{Binding ResetToolbarSizeCommand}"
+                          ToolTip.Tip="Put the document toolbars back to their normal size.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ArrowCollapseVertical" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="{Binding DockersMenuHeader}"
                           Command="{Binding HideShowDockersCommand}"

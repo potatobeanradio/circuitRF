@@ -3858,6 +3858,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     [RelayCommand]
     private void ResetLayout() => PerformLayoutReset("Layout reset to default.");
 
+    /// <summary>View ▸ Reset Toolbar Size — every document toolbar back to its default height.</summary>
+    [RelayCommand]
+    private void ResetToolbarSize() => CircuitRF.Ui.Views.Shared.ToolbarSize.Reset();
+
     // Per ui-design.md's own definition: "Fit Windows to Frame — reset/fit the dock layout to the
     // frame." Shares ResetLayout's mechanism (re-host the existing panels into a fresh proportional
     // skeleton, documents preserved) — the two toolbar affordances describe the same operation.

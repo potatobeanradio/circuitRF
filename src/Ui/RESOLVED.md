@@ -43778,3 +43778,16 @@ Gates: `SelectAllMovePreviewTests.MovingEverything_…` and `MovingAnObject_…`
   drops the lock with the process, so its folder is still offered. A build without the lock writes none, so its live
   folder is still offered until it too is updated. Gates: `RecoverySessionLifecycleTests.ASessionAnotherProcessHolds_IsNotOffered_UntilItsLockIsGone`,
   `TheSessionLock_IsReleasedWithTheFolder`.
+
+## Document toolbars: one size, dragged from the bottom edge (2026-12-18)
+
+- **One size for every document toolbar, kept in `preferences.json` (`toolbar_scale`), not the `.cwsuser`.** It
+  belongs to the person, not the project, and a document opened with no workspace has no `.cwsuser`.
+  `Views/Shared/ToolbarSize.cs`: `ToolbarSize` holds the scale (1 to 2×, with a drag ending near 1 snapping to 1),
+  and `ToolbarScaleBox` (a `LayoutTransformControl`) wraps each toolbar panel and turns the bottom 5 px of its
+  parent strip into the grip. Wrapped: Schematic, Symbol, Layout, Data Display, 3D, wBond. Schematic and Symbol
+  became `WrapPanel`s, since a scaled single row ran off a narrow window.
+- **A `Border` with no `Background` does not hit-test, so the grip received no pointer events.** The grip is mostly
+  the strip's own padding and border line, and the pointer fell through to whatever was behind it. The box gives a
+  background-less parent strip `Brushes.Transparent`.
+- Doc figures are unaffected: DocGen redirects `AppDataRoot`, so they always render at 1×.
