@@ -1334,9 +1334,9 @@ public class WBondRound6Tests
         Assert.Contains("IsChecked=\"{Binding ActiveViewModel.WireRotateArmed}\"", xaml, StringComparison.Ordinal);
 
         var code = Read("src", "Ui", "Views", "Layout", "LayoutEditorView.axaml.cs");
-        int at = code.IndexOf("private void UpdateWirePanelButtonStates", StringComparison.Ordinal);
-        Assert.Contains("WireRotateBtn.IsEnabled = hasWires;", code[at..(at + 1000)], StringComparison.Ordinal);
-        Assert.Contains("WireTransformBtn.IsEnabled = hasWires;", code[at..(at + 1000)], StringComparison.Ordinal);
+        int at = code.IndexOf("private void UpdateWireToolStates", StringComparison.Ordinal);
+        Assert.Contains("WireRotateBtn.IsEnabled = hasWires;", code[at..(at + 600)], StringComparison.Ordinal);
+        Assert.Contains("WireTransformBtn.IsEnabled = hasWires && !editor!.Selection.IsEmpty;", code[at..(at + 600)], StringComparison.Ordinal);
 
         // The dialog is the wBond editor's, called the same way — never a second set of arithmetic.
         Assert.Contains("WBondTransformDialog.ShowAsync(", code, StringComparison.Ordinal);

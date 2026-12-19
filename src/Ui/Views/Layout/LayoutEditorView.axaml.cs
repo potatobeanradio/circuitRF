@@ -270,23 +270,58 @@ public partial class LayoutEditorView : UserControl
 
     /// <summary>
     /// The wire tools are always on the toolbar, so the row never shifts. Draw Wire works on any layout;
-    /// the tools that act on existing wires are disabled until the layout has a wire layer, and the two
+    /// the tools that act on existing wires are disabled until the layout has a wire (an empty wire layer is
+    /// not enough — arming Draw Wire makes one), Transform Wires until a wire is selected, and the two
     /// panel buttons until a workspace shell is in reach to dock a panel in.
     /// </summary>
     private void UpdateWirePanelButtonStates()
     {
         var workspace = ResolveWorkspace();
-        bool hasWires = (DataContext as LayoutDocument)?.ActiveViewModel.HasWireDesign == true;
 
         WireProfileBtn.IsEnabled = workspace is not null;
         WireInductanceBtn.IsEnabled = workspace is not null;
-        WireRotateBtn.IsEnabled = hasWires;
-        WireTransformBtn.IsEnabled = hasWires;
-        WireExportTouchstoneBtn.IsEnabled = hasWires;
-        WireCompareModelBtn.IsEnabled = hasWires;
+
+        RebindWireEditor(Vm?.WireEditor);
+        UpdateWireToolStates();
 
         SubscribeToPanelVisibility(workspace);
         UpdateWirePanelCheckedStates();
+    }
+
+    private void UpdateWireToolStates()
+    {
+        var editor = Vm?.WireEditor;
+        bool hasWires = editor is { Design.WireCount: > 0 };
+
+        WireRotateBtn.IsEnabled = hasWires;
+        WireTransformBtn.IsEnabled = hasWires && !editor!.Selection.IsEmpty;
+        WireExportTouchstoneBtn.IsEnabled = hasWires;
+        WireCompareModelBtn.IsEnabled = hasWires;
+    }
+
+    // The active frame's wire editor: every edit (undo and redo included) raises DirtyChanged, and a selection change
+    // raises PropertyChanged — the two things the wire tools' enabled states follow.
+    private CircuitRF.Ui.WBond.WBondViewModel? _wireToolsEditor;
+
+    private void RebindWireEditor(CircuitRF.Ui.WBond.WBondViewModel? editor)
+    {
+        if (ReferenceEquals(editor, _wireToolsEditor)) return;
+        if (_wireToolsEditor is { } old)
+        {
+            old.DirtyChanged -= UpdateWireToolStates;
+            old.PropertyChanged -= OnWireEditorPropertyChanged;
+        }
+        _wireToolsEditor = editor;
+        if (editor is not null)
+        {
+            editor.DirtyChanged += UpdateWireToolStates;
+            editor.PropertyChanged += OnWireEditorPropertyChanged;
+        }
+    }
+
+    private void OnWireEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(CircuitRF.Ui.WBond.WBondViewModel.Selection)) UpdateWireToolStates();
     }
 
     /// <summary>
@@ -317,7 +352,12 @@ public partial class LayoutEditorView : UserControl
         base.OnDetachedFromVisualTree(e);
         SubscribeToPanelVisibility(null);
         ThemeService.ThemeChanged -= OnActiveThemeChanged;
+        LockedSelection.Changed -= OnLockedSelectionChanged;
+        RebindWireEditor(null);
     }
+
+    // Select Locked Items changed from the menu or another layout: this toolbar's padlock re-reads it.
+    private void OnLockedSelectionChanged() => Vm?.NotifySelectLockedItemsChanged();
 
     /// <summary>
     /// A different THEME was selected (not a light/dark flip) — re-resolve the wire palette and
@@ -343,6 +383,9 @@ public partial class LayoutEditorView : UserControl
         // Unsubscribe first: a re-attach must not stack a second handler on a static event.
         ThemeService.ThemeChanged -= OnActiveThemeChanged;
         ThemeService.ThemeChanged += OnActiveThemeChanged;
+        LockedSelection.Changed -= OnLockedSelectionChanged;
+        LockedSelection.Changed += OnLockedSelectionChanged;
+        Vm?.NotifySelectLockedItemsChanged();
         ApplyCanvasOverlay();   // the theme may have moved while this view was out of the tree
     }
 

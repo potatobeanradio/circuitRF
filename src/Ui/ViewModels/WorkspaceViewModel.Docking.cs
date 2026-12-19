@@ -302,6 +302,9 @@ public partial class WorkspaceViewModel
         if (!_factory.TryFindTool(tool, out var parent, out var window) || parent is null)
         {
             var companions = CompanionsOf(panelId);
+            // The wirebond panels go back without rebuilding the shell, which flashes every window; only when that
+            // finds no place do they take the general route below.
+            if (ShowWBondPanelWithoutRebuild(panelId)) { RestoreCompanions(tool, companions); return; }
             if (!RestorePanelToItsHome(panelId, tool)) ShowToolPanel(panelId);
             RestoreCompanions(tool, companions);
             return;
@@ -643,7 +646,7 @@ public partial class WorkspaceViewModel
     /// Puts a closed panel back where it was. Returns false when nothing is remembered, so the caller can
     /// fall back to opening it in a new window.
     /// </summary>
-    private bool RestorePanelToItsHome(string panelId, ITool tool)
+    private bool RestorePanelToItsHome(string panelId, ITool tool, bool rebuild = true)
     {
         // ── The library's own path: it is HIDDEN, so it knows where it goes ──
         // The one that costs nothing and LOOKS like nothing — the same operation as dragging the panel
@@ -730,6 +733,21 @@ public partial class WorkspaceViewModel
             {
                 Messages.Warning($"Could not restore the {tool.Title} panel in place: {ex.Message}");
             }
+        }
+
+        // ── Without a rebuild: tabbed into its remembered group, if that group is on screen ─
+        // The caller (the wirebond panels' toggle) places the panel itself when this is false — a rebuild
+        // re-creates every view in the shell, and the whole window flashes.
+        if (!rebuild)
+        {
+            if (CaptureDockLayout() is not { } now) return false;
+            var where = home.Docked ?? now.Panels.FirstOrDefault(p => p.Id == panelId && !p.Open);
+            var sibling = where is null ? null : now.Panels.FirstOrDefault(p =>
+                p.Id != panelId && p.Open && !p.AutoHidden
+                && p.Side == where.Side && p.Group == where.Group && p.Inboard == where.Inboard);
+            if (sibling is null || !TabInFrontBeside(tool, sibling.Id)) return false;
+            _panelHomes.Remove(panelId);
+            return true;
         }
 
         // ── The exact path: rebuild around its remembered placement ───────────

@@ -601,8 +601,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         // artwork lives on the layers of the cell it places, which is the sub-cell's business.
         SelectAllCommand = new RelayCommand(() =>
         {
-            ReplaceMixedSelection(SelectableShapeIndices(),
-                                  Enumerable.Range(0, Model.Instances.Count),
+            ReplaceMixedSelection(SelectableShapeIndices().Where(i => LockedSelection.Selectable || !Model.Shapes[i].Locked),
+                                  Enumerable.Range(0, Model.Instances.Count)
+                                            .Where(i => LockedSelection.Selectable || !Model.Instances[i].Locked),
                                   Enumerable.Range(0, Model.Rulers.Count));
             _cycleCache.Clear();
         });
@@ -1854,14 +1855,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     /// otherwise do nothing at all.</summary>
     private void BeginDragFromPick(LayoutPick pick, long px, long py, bool shift, bool ctrl)
     {
-        bool locked = pick.Kind switch
-        {
-            LayoutPickKind.Instance => pick.Index >= 0 && pick.Index < Model.Instances.Count && Model.Instances[pick.Index].Locked,
-            LayoutPickKind.Ruler    => false,
-            _                       => pick.Index >= 0 && pick.Index < Model.Shapes.Count && Model.Shapes[pick.Index].Locked,
-        };
-
-        if (locked)
+        if (IsLockedPick(pick))
         {
             _selectDragKind = SelectDragKind.LockedPress;
             _lockedPressX = px; _lockedPressY = py;
@@ -1949,8 +1943,31 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         }
         foreach (int inst in after) picks.Add(new LayoutPick(LayoutPickKind.Instance, inst));
 
+        if (!LockedSelection.Selectable) picks.RemoveAll(IsLockedPick);   // Select Locked Items off: a press goes through them
         return picks;
     }
+
+    private bool IsLockedPick(LayoutPick pick) => pick.Kind switch
+    {
+        LayoutPickKind.Instance => pick.Index >= 0 && pick.Index < Model.Instances.Count && Model.Instances[pick.Index].Locked,
+        LayoutPickKind.Ruler    => false,
+        _                       => pick.Index >= 0 && pick.Index < Model.Shapes.Count && Model.Shapes[pick.Index].Locked,
+    };
+
+    /// <summary>Edit ▸ Select Locked Items (<see cref="LockedSelection"/>) — one value for every layout.</summary>
+    public bool SelectLockedItems
+    {
+        get => LockedSelection.Selectable;
+        set
+        {
+            if (LockedSelection.Selectable == value) return;
+            LockedSelection.Selectable = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Raised by a view when the value was changed somewhere else (the menu, another layout).</summary>
+    public void NotifySelectLockedItemsChanged() => OnPropertyChanged(nameof(SelectLockedItems));
 
     /// <summary>
     /// Whether the topmost thing under a press is a PORT — the one artwork pick that outranks the
@@ -2814,6 +2831,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
                 var def = ResolveLayerDef(shape.Layer);
                 if (!def.Visible || !def.Selectable) continue; // gate 8: hidden/non-selectable never previewed
                 if (!PortRowAllowsPick(shape)) continue;       // R-dfr33-1-1: the Ports row, off
+                if (shape.Locked && !LockedSelection.Selectable) continue;
 
                 var bb = LayoutGeometry.BboxOf(shape);
                 if (bb.IsEmpty) continue;
@@ -2826,6 +2844,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             else
             {
                 if (entry.Index < 0 || entry.Index >= Model.Instances.Count) continue;
+                if (Model.Instances[entry.Index].Locked && !LockedSelection.Selectable) continue;
                 var bb = InstanceBboxFor(Model.Instances[entry.Index]);
                 if (bb.IsEmpty) continue;
 

@@ -191,6 +191,11 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] private int _selectedGroupCount;
 
+    /// <summary>Whether the selected wires are locked in place; null when some are and some are not.</summary>
+    [ObservableProperty] private bool? _wiresLocked;
+
+    public bool HasSelectedWires => SelectedWireCount > 0;
+
     /// <summary>
     /// Whether the regroup button is shown — <b>only for a selection of TWO OR MORE</b> (owner,
     /// 2026-08-17).
@@ -202,7 +207,11 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
     /// </summary>
     public bool CanGroupWires => SelectedWireCount > 1;
 
-    partial void OnSelectedWireCountChanged(int value) => OnPropertyChanged(nameof(CanGroupWires));
+    partial void OnSelectedWireCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(CanGroupWires));
+        OnPropertyChanged(nameof(HasSelectedWires));
+    }
 
     /// <summary>Re-reads everything from the model. Cheap, and safe to call per drag frame.</summary>
     public void Refresh()
@@ -216,6 +225,9 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
         var touched = _vm.Selection.TouchedWires();
         SelectedWireCount = touched.Count;
         SelectedGroupCount = touched.Select(i => GroupOf(i) ?? "").Distinct(StringComparer.Ordinal).Count();
+        var allWires = _vm.Design.AllWires().ToList();
+        var locks = touched.Where(i => i >= 0 && i < allWires.Count).Select(i => allWires[i].Locked).Distinct().ToList();
+        WiresLocked = locks.Count == 1 ? locks[0] : (bool?)null;
 
         // Nothing selected is the RESTING state of this panel, not a near-miss, so it says what to do
         // rather than what is missing (owner, 2026-08-16). "Select a single wire" is kept for the one
@@ -482,6 +494,13 @@ public sealed partial class WBondWirePropertiesViewModel : ObservableObject
         if (_vm is null || _wireIndex < 0) return;
         _vm.SetGroupFollowPads(_wireIndex, follow);
         Refresh();
+    }
+
+    /// <summary>Locks or unlocks every selected wire, as one undo step.</summary>
+    public void CommitLocked(bool locked)
+    {
+        if (_vm is null) return;
+        if (_vm.SetWiresLocked(_vm.Selection.TouchedWires(), locked) > 0) Refresh();
     }
 
     public void CommitCrossSection(string? name)

@@ -1080,11 +1080,22 @@ public static partial class LayoutRenderer
                     DrawSelectionOutlines(canvas, view, selected, dragOverrides, theme, ps, scaleUm,
                                           conductorAt, tech, CarriedPortLookups(view, opts.Overlay, conductorAt));
 
+                    // A locked shape carries the same padlock a locked part does, at its outline's top-right corner.
+                    foreach (int i in selected)
+                    {
+                        if (i < 0 || i >= view.Shapes.Count || !view.Shapes[i].Locked) continue;
+                        var bb = LayoutGeometry.BboxOf(view.Shapes[i]);
+                        if (bb.IsEmpty) continue;
+                        var r = NormalizedRect(ps.X(bb.MinX), ps.Y(bb.MinY), ps.X(bb.MaxX), ps.Y(bb.MaxY));
+                        DrawLockMark(canvas, r.Right, r.Top, theme, scaleUm);
+                    }
+
                     // L1h R-L1h-5: bbox scale handles replace L1d's single-shape handles when showing
-                    // (always for a 2+ selection; for a single shape, only while Scale mode is on).
+                    // (always for a 2+ selection; for a single shape, only while Scale mode is on). A locked shape
+                    // shows none: its handles do not reshape it.
                     if (opts.Overlay?.ShowScaleHandles == true)
                         DrawScaleHandles(canvas, view, selected, dragOverrides, theme, ps, scaleUm);
-                    else if (selected.Count == 1)
+                    else if (selected.Count == 1 && !(selected[0] >= 0 && selected[0] < view.Shapes.Count && view.Shapes[selected[0]].Locked))
                         DrawHandles(canvas, view, selected[0], dragOverrides, theme, ps, scaleUm);
                 }
 

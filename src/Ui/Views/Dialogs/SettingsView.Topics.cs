@@ -33,8 +33,8 @@ public partial class SettingsView
 
     /// <summary>A wirebond on a 16 × 16 grid: a ball on the left pad, the loop rising steeply from it and
     /// sloping down to the stitch on the right pad. The pads are <see cref="WirebondPadsGlyph"/>.</summary>
-    internal const string WirebondGlyph = "M3.5,11.5 C3.5,4.5 5.5,2.5 8,3 C10.5,3.5 11.5,7.5 12.5,11.5";
-    internal const string WirebondPadsGlyph = "M1,13.5 L6,13.5 M10,13.5 L15,13.5";
+    internal const string WirebondGlyph = CircuitRF.Ui.Controls.WireToolGlyph.WirebondLoop;
+    internal const string WirebondPadsGlyph = CircuitRF.Ui.Controls.WireToolGlyph.WirebondPads;
 
     /// <summary>The topics, in list order, which is the TabItems' order.</summary>
     // Adding a setting? Search finds it by its text and its tooltip, so an icon-only control needs a tooltip.
@@ -96,29 +96,8 @@ public partial class SettingsView
     /// saved (owner, 2026-12-13).</summary>
     internal static int LastTopic { get; private set; }
 
-    /// <summary>The <see cref="WirebondGlyph"/> drawn in the list's text colour, as the Material icons are.</summary>
-    private static Control GlyphIcon()
-    {
-        Avalonia.Controls.Shapes.Path Stroke(string data, double width) => new()
-        {
-            Data = Geometry.Parse(data), StrokeThickness = width, StrokeLineCap = PenLineCap.Round,
-            [!Shape.StrokeProperty] = new Binding("Foreground")
-            {
-                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor) { AncestorType = typeof(ListBoxItem) },
-            },
-        };
-        var canvas = new Canvas { Width = 16, Height = 16 };
-        canvas.Children.Add(Stroke(WirebondPadsGlyph, 2));
-        canvas.Children.Add(Stroke(WirebondGlyph, 1.4));
-        var ball = new Ellipse { Width = 3.2, Height = 3.2, [!Shape.FillProperty] = new Binding("Foreground")
-        {
-            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor) { AncestorType = typeof(ListBoxItem) },
-        } };
-        Canvas.SetLeft(ball, 1.9);
-        Canvas.SetTop(ball, 10.4);
-        canvas.Children.Add(ball);
-        return canvas;
-    }
+    /// <summary>The wirebond icon, drawn by the control the layout toolbar's Draw Wire uses, in the list's text colour.</summary>
+    private static Control GlyphIcon() => new CircuitRF.Ui.Controls.WireToolGlyph { Kind = CircuitRF.Ui.Controls.WireGlyph.Wirebond };
 
     private void OnTopicSelected(object? sender, SelectionChangedEventArgs e)
     {

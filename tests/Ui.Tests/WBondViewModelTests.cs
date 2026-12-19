@@ -88,6 +88,35 @@ public class WBondViewModelTests
             $"A taller loop must read higher: {before:F1} pH -> {vm.Readout.Rows[0].SelfPicoHenries:F1} pH.");
     }
 
+    /// <summary>A locked wire stays put while the rest of its selection is nudged and mirrored; locking is one undo step and
+    /// the Properties box reads a mixed selection as indeterminate.</summary>
+    [Fact]
+    public void LockedWire_StaysPut_WhileTheSelectionMoves()
+    {
+        var vm = new WBondViewModel(Design(wires: 2));
+        var wires = vm.Design.AllWires().ToList();
+        var props = new WBondWirePropertiesViewModel();
+        props.SetContext(vm);
+
+        vm.Selection = new WireSelection { Wires = { 0 } };
+        props.CommitLocked(true);
+        Assert.True(wires[0].Locked);
+
+        vm.Selection = new WireSelection { Wires = { 0, 1 } };
+        props.Refresh();
+        Assert.Null(props.WiresLocked);
+
+        var held = wires[0].Points.ToList();
+        var free = wires[1].Points[0];
+        vm.NudgeSelection(1, 0, coarse: true, EditorView.Layout);
+        vm.MirrorSelection('x', 0);
+        Assert.Equal(held, wires[0].Points);
+        Assert.NotEqual(free, wires[1].Points[0]);
+
+        vm.Undo(); vm.Undo(); vm.Undo();
+        Assert.False(wires[0].Locked);
+    }
+
     /// <summary>The readout event fires on every edit, so the panel and canvas stay in step.</summary>
     [Fact]
     public void EveryEdit_RaisesReadoutChangedAndDirty()

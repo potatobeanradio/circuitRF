@@ -1564,30 +1564,9 @@ public static partial class LayoutRenderer
         }
     }
 
-    /// <summary>
-    /// brief-sdl-4 R-sdl4-2: a small padlock at the top-right corner of a locked part's selection outline — on the
-    /// outline only, so a picture of the layout (which draws no selection) is unchanged. A fixed size on screen.
-    /// </summary>
-    private static void DrawLockMark(SKCanvas canvas, float cornerX, float cornerY, LayoutRenderTheme theme, double scaleUm)
-    {
-        float Px(double device) => (float)DevicePixelsToPathSpace(scaleUm, device);
-        float w = Px(9), h = Px(7), r = Px(3), gap = Px(3);
-        // Body just outside the corner, shackle above it.
-        float left = cornerX + gap, top = cornerY - gap - h;
-        using var fill = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = theme.Selection };
-        using var stroke = new SKPaint
-        {
-            IsAntialias = true, Style = SKPaintStyle.Stroke, Color = theme.Selection, StrokeWidth = Px(1.5),
-        };
-        canvas.DrawRoundRect(new SKRect(left, top, left + w, top + h), Px(1), Px(1), fill);
-        float cx = left + w / 2;
-        using var shackle = new SKPath();
-        shackle.MoveTo(cx - r, top);
-        shackle.LineTo(cx - r, top - r);
-        shackle.ArcTo(new SKRect(cx - r, top - 2 * r, cx + r, top), 180, 180, false);
-        shackle.LineTo(cx + r, top);
-        canvas.DrawPath(shackle, stroke);
-    }
+    /// <summary>brief-sdl-4 R-sdl4-2: the padlock on a locked item's selection outline (<see cref="LockMark"/>).</summary>
+    private static void DrawLockMark(SKCanvas canvas, float cornerX, float cornerY, LayoutRenderTheme theme, double scaleUm) =>
+        LockMark.Draw(canvas, cornerX, cornerY, theme.Selection, (float)DevicePixelsToPathSpace(scaleUm, 1));
 
     /// <summary>The Instance-place tool's live ghost (§6), widened by brief-L3a-followups.md
     /// §4/R-fix-5 for the project-tree drag-and-drop entry point: when <paramref name="pending"/>'s

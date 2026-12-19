@@ -200,6 +200,9 @@
                         <NativeMenuItem Header="Flip to Other Side" Command="{Binding FlipLayoutSelectionCommand}" ToolTip="B. The selected parts, and the shapes with them, to the other face of the board. Requires an active layout document."/>
                         <NativeMenuItem Header="Bring to Front" Command="{Binding BringLayoutSelectionToFrontCommand}" ToolTip="Over the other placed cells. Where parts overlap inside a package, the front one stands on the other in 3D. Requires an active layout document."/>
                         <NativeMenuItem Header="Send to Back" Command="{Binding SendLayoutSelectionToBackCommand}" ToolTip="Under the other placed cells. Where parts overlap inside a package, the back one is the lower one in 3D. Requires an active layout document."/>
+                        <NativeMenuItemSeparator/>
+                        <NativeMenuItem Header="Select Locked Items" Command="{Binding ToggleSelectLockedItemsCommand}" ToggleType="CheckBox" IsChecked="{Binding IsSelectLockedItems, Mode=OneWay}"
+                                        ToolTip="Off: clicks and drag boxes in a layout skip locked shapes, parts and wires."/>
                         <!-- Paste Image as Schematic / Layout are hidden until the image reader improves; the commands
                              (PasteImageAsSchematicCommand / PasteImageAsLayoutCommand) are kept. Uncomment to restore.
                         <NativeMenuItem Header="Paste Image as Schematic" Command="{Binding PasteImageAsSchematicCommand}" ToolTip="Read the picture on the clipboard as a schematic and paste it, selected, into the schematic in focus, with the picture under it. Enabled when a schematic is in focus and the clipboard holds a picture. Design > Create > Schematic from Image has the options."/>
@@ -1260,6 +1263,13 @@
                           ToolTip.Tip="Under the other placed cells. Where parts overlap inside a package, the back one is the lower one in 3D. Requires an active layout document.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="ArrangeSendToBack" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
+                <Separator/>
+                <!-- Mirrored in the NativeMenu above; the layout toolbar's padlock is the same setting. -->
+                <MenuItem Header="Select _Locked Items"
+                          Command="{Binding ToggleSelectLockedItemsCommand}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding IsSelectLockedItems, Mode=OneWay}"
+                          ToolTip.Tip="Off: clicks and drag boxes in a layout skip locked shapes, parts and wires."/>
                 <!-- Paste Image as Schematic / Layout are hidden until the image reader improves; the commands
                      (PasteImageAsSchematicCommand / PasteImageAsLayoutCommand) are kept. Uncomment to restore.
                 brief-img-6 R-im6-2: enabled only when the clipboard holds a picture, asked when this menu opens

@@ -446,6 +446,23 @@ public class LayoutBitmapTests : IDisposable
         Assert.Equal(4000, inner.X1);
     }
 
+    /// <summary>No Locked box is three-state: a click on a checked three-state box goes to indeterminate, which commits nothing,
+    /// so a locked shape could not be unlocked from Properties. A mixed selection still SHOWS indeterminate (the value is null).</summary>
+    [Fact]
+    public void LockedBoxes_AreTwoState()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "circuitRF.slnx"))) dir = Path.GetDirectoryName(dir);
+        Assert.NotNull(dir);
+
+        foreach (var view in new[] { "LayoutShapePropertiesView.axaml", "LayoutInstancePropertiesView.axaml", "WBondWirePropertiesView.axaml" })
+        {
+            string xaml = File.ReadAllText(Path.Combine(dir!, "src", "Ui", "Views", "Properties", view));
+            foreach (var line in xaml.Split('\n').Where(l => l.Contains("Locked") && l.Contains("IsChecked")))
+                Assert.DoesNotContain("IsThreeState=\"True\"", line);
+        }
+    }
+
     /// <summary>A placed layout sub-cell locks with the shapes it is selected with, in the same undo step; the
     /// Properties panel shows such a selection as a count and Locked only, never one item's fields.</summary>
     [Fact]

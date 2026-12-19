@@ -93,6 +93,7 @@ public sealed partial class WBondLayoutOverlay
         };
 
         items.Add(BuildGroupItem(host, worldX, worldY, tolDbu));
+        items.AddRange(BuildLockItems(layout));
 
         // Add Vertex sits between the group commands and the deletes, with a separator of its own
         // above it (owner, 2026-08-17): it is the one command here that ADDS something, and grouping
@@ -127,6 +128,36 @@ public sealed partial class WBondLayoutOverlay
     /// user was actually pointing at, and the label says which it is — <c>Group Wire As…</c> for one,
     /// <c>Group N Wires As…</c> for many.</para>
     /// </summary>
+    /// <summary>Lock Position / Unlock Position for the selected wires — through the layout's own command when there is one,
+    /// so shapes and placements selected with them lock in the same step.</summary>
+    private IEnumerable<object> BuildLockItems(LayoutEditorViewModel? layout)
+    {
+        var wires = _vm.Design.AllWires().ToList();
+        var locks = _vm.Selection.TouchedWires().Where(i => i >= 0 && i < wires.Count).Select(i => wires[i].Locked).ToList();
+        bool canLock = layout?.CanLockSelection ?? locks.Any(l => !l);
+        bool canUnlock = layout?.CanUnlockSelection ?? locks.Any(l => l);
+
+        if (canLock)
+        {
+            var mi = new MenuItem { Header = "Lock Position" };
+            mi.Click += (_, _) => SetLocked(true);
+            yield return mi;
+        }
+        if (canUnlock)
+        {
+            var mi = new MenuItem { Header = "Unlock Position" };
+            mi.Click += (_, _) => SetLocked(false);
+            yield return mi;
+        }
+
+        void SetLocked(bool locked)
+        {
+            if (layout is not null) layout.SetSelectionLocked(locked);
+            else _vm.SetWiresLocked(_vm.Selection.TouchedWires(), locked);
+            OverlayChanged?.Invoke();
+        }
+    }
+
     private MenuItem BuildGroupItem(Visual host, double worldX, double worldY, long tolDbu)
     {
         var selected = _vm.Selection.TouchedWires();

@@ -495,6 +495,17 @@ public partial class WorkspaceViewModel
         OnPropertyChanged(nameof(IsRatsnestShown));
     }
 
+    /// <summary>Edit ▸ Select Locked Items: whether clicks, drag boxes and Select All pick up locked shapes, parts and
+    /// wires. One value for every layout this session (<see cref="LockedSelection"/>); the toolbar padlock is the same.</summary>
+    [RelayCommand]
+    private void ToggleSelectLockedItems() => LockedSelection.Selectable = !LockedSelection.Selectable;
+
+    /// <summary>The menu item's check.</summary>
+    public bool IsSelectLockedItems => LockedSelection.Selectable;
+
+    /// <summary>Called by the window when the value changed anywhere (the menu, a layout's toolbar).</summary>
+    public void RaiseSelectLockedItems() => OnPropertyChanged(nameof(IsSelectLockedItems));
+
     /// <summary>Whether the active layout shows its ratsnest — the menu item's check.</summary>
     public bool IsRatsnestShown => ActiveLayoutDocument?.ActiveViewModel.ShowRatsnest == true;
 

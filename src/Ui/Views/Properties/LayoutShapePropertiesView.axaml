@@ -91,7 +91,7 @@
                     <Grid IsVisible="{Binding ShowLocked}" ColumnDefinitions="56,*">
                         <TextBlock Grid.Column="0" Text="Locked" VerticalAlignment="Center" FontSize="11"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
-                        <CheckBox Grid.Column="1" IsThreeState="True" IsChecked="{Binding ShapeLockedValue, Mode=TwoWay}"
+                        <CheckBox Grid.Column="1" IsChecked="{Binding ShapeLockedValue, Mode=TwoWay}"
                                   ToolTip.Tip="Stays selectable, but does not move, scale or reshape."/>
                     </Grid>
 

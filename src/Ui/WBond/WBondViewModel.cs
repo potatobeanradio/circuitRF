@@ -810,9 +810,28 @@ public sealed partial class WBondViewModel : ObservableObject
     /// <returns>The number of wires selected.</returns>
     public int SelectAllWires()
     {
-        int n = _design.WireCount;
-        Selection = new WireSelection { Wires = [.. Enumerable.Range(0, n)] };
-        return n;
+        var all = SelectableOnly(new WireSelection { Wires = [.. Enumerable.Range(0, _design.WireCount)] });
+        Selection = all;
+        return all.Wires.Count;
+    }
+
+    /// <summary>Whether wire <paramref name="wire"/> can be selected now: always, unless it is locked and Edit ▸ Select
+    /// Locked Items is off (<see cref="CircuitRF.Ui.Layout.LockedSelection"/>).</summary>
+    public bool IsWireSelectable(int wire) =>
+        CircuitRF.Ui.Layout.LockedSelection.Selectable || _design.AllWires().ElementAtOrDefault(wire) is not { Locked: true };
+
+    /// <summary><paramref name="selection"/> without the wires <see cref="IsWireSelectable"/> refuses — itself when none is.</summary>
+    public WireSelection SelectableOnly(WireSelection selection)
+    {
+        if (CircuitRF.Ui.Layout.LockedSelection.Selectable) return selection;
+        var locked = _design.AllWires().Select((w, i) => (w, i)).Where(t => t.w.Locked).Select(t => t.i).ToHashSet();
+        if (locked.Count == 0 || !selection.TouchedWires().Any(locked.Contains)) return selection;
+        return new WireSelection
+        {
+            Wires = [.. selection.Wires.Where(w => !locked.Contains(w))],
+            Points = [.. selection.Points.Where(p => !locked.Contains(p.Wire))],
+            Segments = [.. selection.Segments.Where(s => !locked.Contains(s.Wire))],
+        };
     }
 
     /// <summary>
@@ -832,7 +851,7 @@ public sealed partial class WBondViewModel : ObservableObject
         var inverted = new HashSet<int>();
 
         for (int i = 0; i < _design.WireCount; i++)
-            if (!touched.Contains(i))
+            if (!touched.Contains(i) && IsWireSelectable(i))
                 inverted.Add(i);
 
         Selection = new WireSelection { Wires = inverted };
@@ -1036,7 +1055,7 @@ public sealed partial class WBondViewModel : ObservableObject
         PushUndo();
         var wires = _design.AllWires().ToList();
         foreach (int index in touched)
-            WireEdits.RotateAboutEndPoint(wires[index], pivotOnInputFoot, radians, view);
+            if (!wires[index].Locked) WireEdits.RotateAboutEndPoint(wires[index], pivotOnInputFoot, radians, view);
 
         CommitPointMove(touched);
         return touched.Count;
@@ -1141,7 +1160,8 @@ public sealed partial class WBondViewModel : ObservableObject
 
         PushUndo();
         var wires = _design.AllWires().ToList();
-        foreach (int index in touched) WireEdits.Mirror(wires[index], axis, aboutNm, reverseTraversal);
+        foreach (int index in touched)
+            if (!wires[index].Locked) WireEdits.Mirror(wires[index], axis, aboutNm, reverseTraversal);
 
         CommitPointMove(touched);
         return touched.Count;
@@ -1540,16 +1560,16 @@ public sealed partial class WBondViewModel : ObservableObject
     /// </summary>
     private sealed record WireProps(long DiameterNm, string Material, WireCrossSection? CrossSection,
                                     BondStyle? StartBond, BondStyle? EndBond, long? FootLengthNm,
-                                    PadBond? StartPad, PadBond? EndPad)
+                                    PadBond? StartPad, PadBond? EndPad, bool Locked)
     {
         public static WireProps Of(Wire w) => new(w.DiameterNm, w.Material, w.CrossSection, w.StartBond, w.EndBond, w.FootLengthNm,
-                                                  w.StartPad, w.EndPad);
+                                                  w.StartPad, w.EndPad, w.Locked);
 
         public void ApplyTo(Wire w)
         {
             w.DiameterNm = DiameterNm; w.Material = Material; w.CrossSection = CrossSection;
             w.StartBond = StartBond; w.EndBond = EndBond; w.FootLengthNm = FootLengthNm;
-            w.StartPad = StartPad; w.EndPad = EndPad;
+            w.StartPad = StartPad; w.EndPad = EndPad; w.Locked = Locked;
         }
     }
 

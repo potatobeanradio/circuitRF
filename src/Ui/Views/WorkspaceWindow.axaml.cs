@@ -293,11 +293,16 @@ public partial class WorkspaceWindow : Window
             _vm.RunOnChanged += FillRunOn;
             CircuitRF.Ui.Layout.Em.EmRunHost.Changed -= OnRunHostChanged;
             CircuitRF.Ui.Layout.Em.EmRunHost.Changed += OnRunHostChanged;
+            CircuitRF.Ui.Layout.LockedSelection.Changed -= OnLockedSelectionChanged;
+            CircuitRF.Ui.Layout.LockedSelection.Changed += OnLockedSelectionChanged;
             FillRunOn();
         }
     }
 
     private void OnRunHostChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(() => _vm?.RaiseRunOn());
+
+    // Edit ▸ Select Locked Items follows the layout toolbar's padlock, which sets the same value.
+    private void OnLockedSelectionChanged() => _vm?.RaiseSelectLockedItems();
 
     /// <summary>brief-em3d-146 R-em3d146-17 — Simulate ▸ Run On, on both surfaces.</summary>
     private void FillRunOn()
@@ -540,6 +545,7 @@ public partial class WorkspaceWindow : Window
     {
         base.OnClosed(e);
         CircuitRF.Ui.Layout.Em.EmRunHost.Changed -= OnRunHostChanged;
+        CircuitRF.Ui.Layout.LockedSelection.Changed -= OnLockedSelectionChanged;
         CircuitRF.Ui.ThreeD.GeometryKernelAvailability.Changed -= OnKernelCapabilityChanged;
 
         // This window's floating TOOL panels go with it. Nothing closed them on any per-window path —

@@ -334,6 +334,12 @@
                                       ToolTip.Tip="Snap to intersections" Padding="6,3">
                             <mi:MaterialIcon Kind="VectorIntersection" Width="16" Height="16"/>
                         </ToggleButton>
+                        <!-- Edit ▸ Select Locked Items: one value for the session (LockedSelection); off, clicks and drag
+                             boxes go through locked shapes, parts and wires. -->
+                        <ToggleButton IsChecked="{Binding ActiveViewModel.SelectLockedItems}"
+                                      ToolTip.Tip="Select locked items. Off: locked items can't be selected." Padding="6,3">
+                            <mi:MaterialIcon Kind="LockOutline" Width="16" Height="16"/>
+                        </ToggleButton>
 
                         <Border Width="1" VerticalAlignment="Stretch" Margin="2,3"
                                 Background="{DynamicResource SystemControlForegroundBaseLowBrush}"/>
@@ -391,14 +397,14 @@
                                       Click="OnToggleWireProfilePanel"
                                       ToolTip.Tip="Wire Profile panel  (P)"
                                       Padding="6,3">
-                            <mi:MaterialIcon Kind="ChartBellCurve" Width="16" Height="16"/>
+                            <ctrl:WireToolGlyph Kind="Profile"/>
                         </ToggleButton>
 
                         <ToggleButton x:Name="WireInductanceBtn"
                                       Click="OnToggleWireInductancePanel"
                                       ToolTip.Tip="Array Inductance panel  (A)"
                                       Padding="6,3">
-                            <mi:MaterialIcon Kind="TableLarge" Width="16" Height="16"/>
+                            <ctrl:WireToolGlyph Kind="Matrix"/>
                         </ToggleButton>
 
                         <!-- Draw Wire (owner, 2026-08-17) — enabled on every layout.
@@ -411,7 +417,7 @@
                                       IsChecked="{Binding ActiveViewModel.WireDrawArmed}"
                                       ToolTip.Tip="Draw Wire  (W) — click the start foot, then the end foot; Escape disarms"
                                       Padding="6,3">
-                            <mi:MaterialIcon Kind="VectorPolyline" Width="16" Height="16"/>
+                            <ctrl:WireToolGlyph Kind="Wirebond"/>
                         </ToggleButton>
 
                         <!-- Angle Wire (owner, 2026-08-17). NOT the toolbar's Rotate button, which
@@ -424,7 +430,7 @@
                                       IsChecked="{Binding ActiveViewModel.WireRotateArmed}"
                                       ToolTip.Tip="Angle Wire  (Alt+R) — swing a wire about its far end; Shift snaps to 45°, Escape disarms"
                                       Padding="6,3">
-                            <mi:MaterialIcon Kind="AngleAcute" Width="16" Height="16"/>
+                            <ctrl:WireToolGlyph Kind="Angle"/>
                         </ToggleButton>
 
                         <!-- Transform… — the wBond editor's own dialog (rotate/scale/translate the
@@ -435,7 +441,7 @@
                                 Click="OnWireTransform"
                                 ToolTip.Tip="Transform Wires…  (T) — rotate, scale or move the selected wires by typed values"
                                 Padding="6,3">
-                            <mi:MaterialIcon Kind="AxisArrow" Width="16" Height="16"/>
+                            <ctrl:WireToolGlyph Kind="Transform"/>
                         </Button>
 
                         <!-- Publish (owner, 2026-08-18: "the export UI can't be accessed from circuitRF
@@ -458,14 +464,14 @@
                                 Click="OnWireExportTouchstone"
                                 ToolTip.Tip="Export wBond to Touchstone (.sNp)… Choose the model, reference impedance, frequency sweep and port basis in the dialog."
                                 Padding="6,3">
-                            <mi:MaterialIcon Kind="SineWave" Width="16" Height="16"/>
+                            <ctrl:WireToolGlyph Kind="Export"/>
                         </Button>
 
                         <Button x:Name="WireCompareModelBtn"
                                 Click="OnWireCompareDistributedModel"
                                 ToolTip.Tip="wBond Comparison… — run the distributed (MoM) model next to the lumped one on a frequency grid."
                                 Padding="6,3">
-                            <mi:MaterialIcon Kind="ScaleBalance" Width="16" Height="16"/>
+                            <ctrl:WireToolGlyph Kind="Compare"/>
                         </Button>
 
                         <Border Width="1" VerticalAlignment="Stretch" Margin="2,3"

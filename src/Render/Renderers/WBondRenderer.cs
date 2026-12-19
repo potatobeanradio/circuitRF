@@ -286,6 +286,18 @@ public static class WBondRenderer
                 dots++;
             }
 
+            // A selected locked wire carries the padlock a locked shape or part does, beyond its top-right corner.
+            if (wire.Locked && (wholeSelected || Touches(selection, index)))
+            {
+                float right = float.MinValue, top = float.MaxValue;
+                foreach (var p in wire.Points)
+                {
+                    var (sx, sy) = Screen(p);
+                    right = Math.Max(right, sx); top = Math.Min(top, sy);
+                }
+                LockMark.Draw(canvas, right + VertexRadiusPx(linePaint.StrokeWidth, thickness), top, Fade(theme.Selected, opacity), 1f);
+            }
+
             wires++;
         }
 

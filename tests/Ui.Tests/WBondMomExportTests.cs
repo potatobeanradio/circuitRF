@@ -277,12 +277,14 @@ public class WBondMomExportTests : IDisposable
             ReadRepoFile("src", "Ui", "Views", "Layout", "LayoutEditorView.axaml.cs"),
             @"//.*?$|/\*.*?\*/", "", RegexOptions.Multiline | RegexOptions.Singleline);
 
-        int start = code.IndexOf("private void UpdateWirePanelButtonStates()", StringComparison.Ordinal);
-        Assert.True(start > 0, "UpdateWirePanelButtonStates is gone — the wire group's gate moved.");
-        string body = code[start..code.IndexOf("SubscribeToPanelVisibility", start, StringComparison.Ordinal)];
+        int start = code.IndexOf("private void UpdateWireToolStates()", StringComparison.Ordinal);
+        Assert.True(start > 0, "UpdateWireToolStates is gone — the wire group's gate moved.");
+        string body = code[start..code.IndexOf("RebindWireEditor", start, StringComparison.Ordinal)];
 
-        foreach (string name in new[] { "WireTransformBtn", "WireExportTouchstoneBtn", "WireCompareModelBtn" })
+        Assert.Contains("hasWires = editor is { Design.WireCount: > 0 }", body, StringComparison.Ordinal);
+        foreach (string name in new[] { "WireExportTouchstoneBtn", "WireCompareModelBtn" })
             Assert.Contains($"{name}.IsEnabled = hasWires;", body, StringComparison.Ordinal);
+        Assert.Contains("WireTransformBtn.IsEnabled = hasWires && !editor!.Selection.IsEmpty;", body, StringComparison.Ordinal);
     }
 
     /// <summary>

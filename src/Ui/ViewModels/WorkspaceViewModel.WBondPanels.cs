@@ -141,9 +141,31 @@ public partial class WorkspaceViewModel
         }
 
         // Put away earlier: back where it was, which ShowToolPanel does too.
-        if (RestorePanelToItsHome(panelId, tool)) return true;
+        if (RestorePanelToItsHome(panelId, tool, rebuild: false)) return true;
 
         return placeFresh(tool);
+    }
+
+    /// <summary>The Wire Profile or Array Inductance panel shown by its toolbar button (or P / A) — into the live dock tree,
+    /// never by rebuilding the shell: in its remembered group if that is on screen, else where the first wire puts it.
+    /// False for any other panel, or when neither finds a place.</summary>
+    private bool ShowWBondPanelWithoutRebuild(string panelId)
+    {
+        if (Layout is not IRootDock) return false;
+        Func<ITool, bool>? placeFresh = panelId switch
+        {
+            DockPanelIds.WBondProfile    => DockWBondProfileInPlace,
+            DockPanelIds.WBondInductance => DockWBondInductanceInPlace,
+            _                            => null,
+        };
+        if (placeFresh is null) return false;
+
+        try { return ShowWBondPanelInPlace(panelId, placeFresh); }
+        catch (Exception ex)
+        {
+            Messages.Warning($"Could not dock the wirebond panel in place: {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary><see cref="AddProfilePanel"/>'s host, tabbed into live: the left column's Properties group,

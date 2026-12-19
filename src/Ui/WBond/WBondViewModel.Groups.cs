@@ -625,6 +625,20 @@ public sealed partial class WBondViewModel
         return true;
     }
 
+    /// <summary>Locks or unlocks wires (<see cref="Wire.Locked"/>): a locked wire is not moved, rotated or mirrored with a
+    /// selection, nor carried by a bond pad it lands on. One undo step; returns how many wires changed.</summary>
+    public int SetWiresLocked(IEnumerable<int> wireIndices, bool locked)
+    {
+        var wires = _design.AllWires().ToList();
+        var change = wireIndices.Where(i => i >= 0 && i < wires.Count && wires[i].Locked != locked).Distinct().ToList();
+        if (change.Count == 0) return 0;
+
+        PushUndo();
+        foreach (int i in change) wires[i].Locked = locked;
+        CommitStructuralChange();
+        return change.Count;
+    }
+
     private bool EditWire3D(int wireIndex, Func<Wire, bool> unchanged, Action<Wire> edit)
     {
         if (_design.AllWires().ElementAtOrDefault(wireIndex) is not { } wire) return false;

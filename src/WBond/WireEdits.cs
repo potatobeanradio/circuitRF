@@ -457,6 +457,7 @@ public static class WireEdits
         {
             if (index < 0 || index >= wires.Count) continue;
             var wire = wires[index];
+            if (wire.Locked) continue;   // Lock Position: a locked wire stays put while the rest of a selection moves
 
             long stepX = dxNm, stepY = lateral;
             if (profile && dxNm != 0)

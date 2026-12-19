@@ -99,13 +99,32 @@ what they are: a wire flies *over* a layout, it does not replace it.
 
 **Design ▸ Draw Wirebond** (or **W**) arms the wire tool in any layout, including one with no wires yet. Click the start foot,
 then the end foot. Undo takes a wire back off, and undoing to where you started leaves the layout unchanged.
-The wire tools are always on the layout toolbar; those that act on existing wires are greyed until there are some.
+The wire tools are always on the layout toolbar. Angle Wire, Export and Comparison are greyed until the layout has a
+wire, and Transform Wires until a wire is selected.
 
 The wires follow the layout's own **snap pitch and display unit**. There is one Snap box and one Unit
 box in that editor and they govern the wires too — see [Units](units.html).
 
 **Over a [package](components.html#package)**, the leads and the pad show thin outlines. A foot near one snaps to it and takes its
 height, and the status bar names the pin. With geometry snap off, or away from the outlines, a foot goes where you put it.
+
+### Editing wires without moving the pads {#lock-artwork}
+
+Lock the artwork, then select only the wires:
+
+1. Select the pads, the die and any shapes around them, and choose **Lock Position** (right-click).
+2. Turn off the **padlock button** on the layout toolbar (**Edit ▸ Select Locked Items**).
+3. Drag a box over everything. Only the wires are selected; the locked artwork is left out.
+
+<div class="callout warn">
+<span class="label">Turn the padlock back on when you finish</span>
+<p>While the padlock is off, nothing locked can be selected, in any layout, until you click it again or restart
+circuitRF. If a pad or shape will not select, the padlock is the first thing to check. See
+<a href="layout-editor.html#locking">Locking</a>.</p>
+</div>
+
+A wire locks too: its **Locked** box in Properties, or **Lock Position** on its right-click menu. A locked wire is
+not moved by a drag, a nudge or a transform, nor by a bond pad that moves under it.
 
 ### Wires that stay on a bond pad {#bond-pads}
 

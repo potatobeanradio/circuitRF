@@ -1343,7 +1343,7 @@ public class WBondRound5Tests
         Assert.True(at >= 0);
 
         string body = code[at..(at + 1000)];
-        Assert.Contains("HasWireDesign == true", body, StringComparison.Ordinal);
+        Assert.Contains("UpdateWireToolStates();", body, StringComparison.Ordinal);
         Assert.DoesNotContain(".IsVisible", body, StringComparison.Ordinal);
         foreach (var name in new[] { "WireProfileBtn", "WireInductanceBtn" })
             Assert.Contains($"{name}.IsEnabled = workspace is not null;", body, StringComparison.Ordinal);

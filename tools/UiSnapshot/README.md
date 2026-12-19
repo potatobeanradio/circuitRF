@@ -442,7 +442,7 @@ visible items; the Open and Create Schematic View / Symbol View / Layout View / 
 EM Setup entries, answer from the file's cell (and the `.cws` above it) as on a real tab.
 
 **The wBond wire panel**: `--wbond-wire -o out.png [--size WxH]` — the Properties panel of a wire in a layout's wBond, one
-wire selected, its start bonded to a pad.
+wire selected, its start bonded to a pad. `--wbond-wire-multi` selects two wires instead, one of them locked.
 
 **A 3D view's Look panel**: `--c3d-look <file.c3d> -o out.png [--size WxH]` — the panel over that document's Look (its Show
 rows, lighting and field-plot settings), as the flyout beside the Realistic toggle shows it.

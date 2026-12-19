@@ -346,6 +346,27 @@ public sealed class MultiWorkspaceShellTests
 
     private static void PressMessages(WorkspaceViewModel ws) => ws.ToggleToolPanelCommand.Execute(DockPanelIds.Messages);
 
+    /// <summary>The Wire Profile and Array Inductance buttons show and hide their panels in the live dock tree: the shell is
+    /// never rebuilt, which re-creates every view and flashes the whole window.</summary>
+    [Theory]
+    [InlineData(DockPanelIds.WBondProfile)]
+    [InlineData(DockPanelIds.WBondInductance)]
+    public void AWirePanelToggle_NeverRebuildsTheShell(string panelId)
+    {
+        var ws = Shell(DockLayoutDefaults.ProjectTreeAndLibrary());
+        var root = ws.Layout;
+        var documents = ws.Factory.DocumentDock;
+
+        foreach (bool showing in new[] { true, false, true })
+        {
+            ws.ToggleToolPanelCommand.Execute(panelId);
+            Assert.Equal(showing, ws.IsToolPanelShowing(panelId));
+            Assert.Same(root, ws.Layout);
+            Assert.Same(documents, ws.Factory.DocumentDock);
+        }
+        Assert.Single(ws.CaptureDockLayout()!.Panels, p => p.Id == panelId && p.Open);
+    }
+
     /// <summary>A press empties the whole lower section, so the documents get its room, and the next brings the same tabs back.</summary>
     [Fact]
     public void Messages_HidesAndRestoresEveryPanelTabbedWithIt()

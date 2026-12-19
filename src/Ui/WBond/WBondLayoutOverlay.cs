@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia.Input;
 using CircuitRF.Ui.Controls;
 using CircuitRF.Ui.Layout;
@@ -566,6 +567,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
         // "does this gesture belong to the overlay at all" — a miss must reach the layout editor so
         // its own marquee and tools keep working in this same view.
         var hit = WireHitTest.HitTestLayout(_vm.Mesh, xNm, yNm, tolNm);
+        if (hit.Found && !_vm.IsWireSelectable(hit.Wire)) hit = WireHitTest.Hit.None;   // Select Locked Items off: pressed through
 
         // Captured at PRESS, because that is when the user's hand committed to add-or-replace; a
         // marquee that read the modifiers again at release would change meaning if Shift was let go
@@ -836,7 +838,11 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
     {
         if (ReferenceLayout is not { } view) return false;
 
-        if (LayoutHitTest.HitStack(view, ReferenceTechnology, worldX, worldY, tolDbu).Count > 0)
+        // Select Locked Items off: a locked shape or placement is not something here — the press is empty space.
+        bool all = LockedSelection.Selectable;
+
+        if (LayoutHitTest.HitStack(view, ReferenceTechnology, worldX, worldY, tolDbu)
+                .Any(i => all || i < 0 || i >= view.Shapes.Count || !view.Shapes[i].Locked))
             return true;
 
         if (LayoutRulerHitTest.Hit(view, worldX, worldY, tolDbu, _lastZoomPxPerDbu) is not null)
@@ -844,7 +850,7 @@ public sealed partial class WBondLayoutOverlay : ILayoutCanvasOverlay
 
         return LayoutHitTest.HitInstanceStack(
             view, ReferenceTechnology, ReferenceBaseDir ?? string.Empty,
-            worldX, worldY, tolDbu).Count > 0;
+            worldX, worldY, tolDbu).Any(i => all || i < 0 || i >= view.Instances.Count || !view.Instances[i].Locked);
     }
 
     /// <summary>

@@ -253,6 +253,7 @@ bool filterOpen = false, filterAllOff = false;
 // HZN-3: --tree-expand <row> (repeatable) and --tree-menu <row> on --project-tree; --hzn-open <file.hzn> --hzn-design <name>.
 var treeExpand = new List<string>();
 bool wbondWire = false;   // --wbond-wire: the wBond wire panel on one wire bonded to a pad, its group following pads
+bool wbondWireMulti = false;   // --wbond-wire-multi: the same panel on two selected wires, one of them locked
 string? c3dLook = null;   // --c3d-look <file.c3d>: that view's Look panel (the realistic view's Show rows, lighting, fields)
 bool hznLook = false;   // --hzn-look: the opened design's Look panel instead of the editor (what a .hzn design opens showing)
 string? treeMenu = null, hznOpen = null, hznDesign = null, hznSaveDialog = null;   // HZN-5: --hzn-save-dialog changed|refused
@@ -473,6 +474,7 @@ for (int i = 0; i < args.Length; i++)
         case "--hzn-look": hznLook = true; break;
         case "--c3d-look" when i + 1 < args.Length: c3dLook = Path.GetFullPath(args[++i]); break;
         case "--wbond-wire": wbondWire = true; break;
+        case "--wbond-wire-multi": wbondWire = true; wbondWireMulti = true; break;
         case "--hzn-save-dialog" when i + 1 < args.Length: hznSaveDialog = args[++i]; break;
         case "--filter-all-off": filterAllOff = true; break;
         case "--add-vendor-library" when i + 1 < args.Length: addVendorLibrary = Path.GetFullPath(args[++i]); break;
@@ -1028,7 +1030,17 @@ else if (wbondWire)
                                                           diameterNm: mil, material: "Gold", loopHeightNm: 10 * mil);
     wbWire.StartPad = new CircuitRF.WBond.PadBond("U1/BP1", 0, 0);
     wbDesign.Arrays.Add(new CircuitRF.WBond.WireArray { Name = "RF", Wires = [wbWire] });
-    var wbVm = new CircuitRF.Ui.WBond.WBondViewModel(wbDesign) { Selection = new CircuitRF.WBond.WireSelection { Wires = [0] } };
+    if (wbondWireMulti)
+    {
+        var second = CircuitRF.WBond.LoopShape.CreateSeedWire(new CircuitRF.WBond.Point3(0, 8 * mil, 0), new CircuitRF.WBond.Point3(60 * mil, 8 * mil, 4 * mil),
+                                                              diameterNm: mil, material: "Gold", loopHeightNm: 10 * mil);
+        second.Locked = true;
+        wbDesign.Arrays[0].Wires.Add(second);
+    }
+    var wbVm = new CircuitRF.Ui.WBond.WBondViewModel(wbDesign)
+    {
+        Selection = new CircuitRF.WBond.WireSelection { Wires = wbondWireMulti ? [0, 1] : [0] },
+    };
     var wbPanel = new CircuitRF.Ui.WBond.WBondWirePropertiesViewModel();
     wbPanel.SetContext(wbVm);
     host = new Window
