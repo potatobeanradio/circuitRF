@@ -74,6 +74,9 @@ needs a newer circuitRF, or plugins are turned off. <strong>Manage Plugins…</s
 <p>A panel opens as a tool window, as Match Designer does, and remembers its size and layout per plugin. While the plugin
 works the panel shows a busy bar; <strong>Stop</strong> asks it to stop, and restarts it if it does not. If the plugin fails, the
 panel says so, keeps the last views, and shows the plugin's own log under its messages.</p>
+<p><strong>A plugin with its own documents</strong> has New, Open…, Save, Save As…, Undo and Redo along its top. What you do in it is
+a file (<code>design.ccascade</code>, say), opened again from the Project Tree; the title shows a dot until it is saved, and
+closing it asks first. A document can build on another of its kind; if one changes, the plugin is told.</p>
 <p>A window plugin runs one instance at a time: choosing it again while it is open says it is already running (circuitRF
 cannot bring another program's window forward). When you quit circuitRF, its plugin windows are asked to close.</p>
 <h2 id="permission">Allowing a plugin, and what that means</h2>
@@ -209,9 +212,11 @@ Settings ▸ Plugins then says which one is in force.</p>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitRF plugin list
 <span class="prompt">$ </span>circuitRF plugin describe example.single-stub
 <span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --set rl="75 Ohm" --workspace ws -o out
-<span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --place ws</code></pre>
+<span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --place ws
+<span class="prompt">$ </span>circuitRF plugin run ws/design.ccascade --set "sections[2].z0=60 Ohm"</code></pre>
 <p><code>run</code> writes every view as a file (a plot as its data and a <code>.cdd</code>, a layout as a <code>.clay</code>, a table as CSV, the readouts
-as <code>readouts.json</code>); <code>--place</code> places the cell exactly as the panel's button does. <code>install</code>, <code>uninstall</code>, <code>update</code>,
+as <code>readouts.json</code>); <code>--place</code> places the cell exactly as the panel's button does. Naming a plugin document runs its plugin on it and saves
+it back (<code>--save-as</code> writes another file); <code>name[row].column=value</code> sets one cell of a table. <code>install</code>, <code>uninstall</code>, <code>update</code>,
 <code>rollback</code> and <code>deny</code> manage plugins; there is no <code>allow</code>. The <a href="cli.html#plugin">CLI reference</a> has every option, and
 the <a href="mcp-server.html#tools">MCP server</a>'s <code>plugin</code> tool offers <code>list</code>, <code>describe</code>, <code>run</code>, <code>install</code> and <code>uninstall</code> to an
 agent. A plugin you have not allowed is refused with a message saying that only you can allow it, in circuitRF.</p>

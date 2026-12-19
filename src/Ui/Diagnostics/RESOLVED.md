@@ -843,3 +843,18 @@ in an installed font, and the application's fonts are not installed.
 air box, in both variants. It is `Viewer3DVectorExport.Picture`, the same call as Copy as Vector, and the outline
 drawing does include sheets. The likely cause is `HiddenNames` reading the view's visibility flags, which the
 headless host never fills because its frame pipeline never runs. This is not yet checked in the application.
+
+## Field pictures in the docs as banded vectors (2026-12-18)
+
+The pictures in `docs/user/assets/fixed/` are Copy as Vector's, made with `UiSnapshot --vector`; the commands are in that
+folder's README. What making them turned up:
+
+- **32 bands is enough.** The Eight Fingers top view is 2.3 MB at 64 bands framed on the whole die, 3.1 MB at 64 framed on the
+  fingers, 1.3 MB at 32 and 0.7 MB at 16.
+- **A half model's clip-plane temperature plot IS mirrored in the 3D view, but a solid can hide the mirrored half.** With the
+  substrate and carrier shown, a cut under the surface drew the solved half only. Hide them for the picture.
+- **An SVG with no `viewBox` is clipped on a page, not scaled.** `--vector` now writes one.
+- **A page that links to `docs/images` shows no picture in the installed help**, which ships `docs/user` alone. The Filter
+  Designer, PCell Designer and derived-metrics pages did. Their pictures are catalogue figures now, drawn from shipped examples.
+- **An example ships without the generated cells its layouts place.** A fixture that draws one rebuilds them first
+  (`GeneratedCellsLifecycle.Regenerate`), inside `DesignedPCellResolver.Register` when a placed cell is a designed one.

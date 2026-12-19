@@ -1296,6 +1296,8 @@ public sealed class EditableComponent
         SymbolKind.PhasedArray => BuiltInSymbols.PrimitivesForPhasedArray(ArrayGlyph()),
         // the sector at the instance's Angle, one or two of them by Sides; the pin never moves
         SymbolKind.MRadial => BuiltInSymbols.PrimitivesForRadialStub(RadialStubGlyph.Of(Parameters, Nominal)),
+        // the pad at the instance's own W to L ratio, about its pin
+        SymbolKind.BondPad => BuiltInSymbols.PrimitivesForBondPad(BondPadGlyph.Of(Parameters, Nominal)),
         // brief-pch-8 — only the pins the channel has
         SymbolKind.PropagationChannel => BuiltInSymbols.PrimitivesForPropagationChannel(PortCount),
         // The model's own terminal names where the file has been read, numbers otherwise. The

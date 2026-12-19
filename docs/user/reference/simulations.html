@@ -31,7 +31,7 @@
   <div class="page-top">
     <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Simulations</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
-      <a class="prev" href="lc-filter-designer.html" title="Previous: The LC Filter Designer"><span class="arrow">‹</span><span class="name">The LC Filter Designer</span></a>
+      <a class="prev" href="doherty-designer.html" title="Previous: The Doherty Designer"><span class="arrow">‹</span><span class="name">The Doherty Designer</span></a>
       <a class="next" href="dpd.html" title="Next: Digital Predistortion"><span class="name">Digital Predistortion</span><span class="arrow">›</span></a>
     </nav>
   </div>
@@ -1132,7 +1132,8 @@ no RF, such as a supply or bias probe, is blank in the output rows (<code>Gt_dB<
 drive, or, past a Propagation Channel, of the drive less the channel's own power gain (each channel's |H|² at the
 carrier), so a receiver at the end of a long path is read. Its <code>Pprobe_W</code> still reads its DC power.</p>
 <p>A design with a <a href="wbond.html">wBond</a> also gets <code>WireTemp</code> and <code>WireTempState</code> (axis <code>wire array</code>): each array's
-hottest wire under the record's average heat (<a href="wbond.html#wt-envelope">wBond ▸ In a circuit envelope run</a>).</p>
+hottest wire under the record's average heat (<a href="wbond.html#wt-envelope">wBond ▸ In a circuit envelope run</a>).
+A microstrip line on a board whose conductivity is known gets <code>TraceTemp</code> and <code>TraceTempAt</code> the same way (<a href="components.html#mlin">MLIN</a>).</p>
 <p>A <a href="#parametric-sweep">Parametric Sweep</a> around an envelope analysis (sweeping the source's <code>Pavg</code>, say)
 gives ACPR against output power in one run. A sweep point that fails is NaN and named in the Messages
 pane; the other points are kept. A Data Display trace pins a net or a probe by its name, so it keeps
@@ -2416,7 +2417,7 @@ the two paths share the elaborator, the engines and the measurement evaluator.</
   <a href="cli.html">The command line</a>.</p>
 
 <nav class="page-nav">
-  <a class="prev" href="lc-filter-designer.html"><span class="dir">Previous</span><span class="name">The LC Filter Designer</span></a>
+  <a class="prev" href="doherty-designer.html"><span class="dir">Previous</span><span class="name">The Doherty Designer</span></a>
   <a class="next" href="dpd.html"><span class="dir">Next</span><span class="name">Digital Predistortion</span></a>
 </nav>
 </main>

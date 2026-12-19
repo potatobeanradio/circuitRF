@@ -243,7 +243,12 @@ internal static class Snapshot3D
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                         $"Grid: normal ({g.Normal.X},{g.Normal.Y},{g.Normal.Z}) at {g.Offset * 1e3:0.####} mm, minor {g.Minor * 1e3:0.####} mm, major every {g.MajorEvery}, {g.MinorPixels:0.#} px"));
                 if (vector.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) File.WriteAllBytes(vector, lines.Pdf());
-                else File.WriteAllText(vector, lines.Svg());
+                else
+                {
+                    // with a viewBox, as the user docs need: a page clips a picture that has none instead of scaling it
+                    File.WriteAllText(vector, System.Text.RegularExpressions.Regex.Replace(lines.Svg(),
+                        @"(<svg\b(?![^>]*\bviewBox=)[^>]*?) width=""([\d.]+)"" height=""([\d.]+)""", "$1 width=\"$2\" height=\"$3\" viewBox=\"0 0 $2 $3\""));
+                }
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Vector: {lines.Scene.Lines.Count:N0} lines, {lines.Scene.Fills.Count} fills, {lines.Scene.Grid.Count:N0} grid pieces, {lines.Scene.PortFills.Select(f => f.Port).Distinct().Count()} port(s), {lines.Scene.Fields.Count} field plot(s) ({lines.Scene.Fields.Sum(f => f.Bands.Count)} bands), " +
                     $"{new FileInfo(vector).Length / 1024.0:N0} kB, {watch.Elapsed.TotalSeconds:N1} s{(lines.Note is { } n ? " — " + n : "")}"));

@@ -6209,3 +6209,13 @@ took Top Copper's colour, its metal 2 Bottom Copper's and its resistor Soldermas
 technology's layer table (`ChipCells.OwnTechnologyOfChip`, cached with the view like `IsChip`), its fill patterns too. A module of
 the board's own technology, and every generated cell, still draws in the board's. Its layers' visibility is its own technology's:
 the board's layer list does not hide a chip's layers.
+
+## A shaded stability circle lost its shade in every SVG (2026-12-18)
+
+`TraceRenderer.ShadeUnstableCircles` drew each frequency's region opaque into one `SaveLayer` at 14 % opacity, so overlaps did
+not darken. Skia's SVG canvas draws nothing for such a layer, so Copy Window and a rendered `.svg` showed the circles with no
+shade, and no error. The regions are now joined with `SKPath.Op` (each cut to the chart, then united) and filled once with a
+translucent color. Against the old drawing over 1,500 random two-ports, one to four frequencies each, only edge smoothing
+differs: no 3×3 block of pixels. `SmithOverlaysTests.TheShade_IsInAnSvgToo` holds it. Both shades nudge
+pure black one bit, as the contour bands do: an SVG fill of pure black loses its opacity. `ControlRenderer.Button` and the dimmed
+traces in `PlotRenderer` still draw through a layer; those were not checked in an SVG.

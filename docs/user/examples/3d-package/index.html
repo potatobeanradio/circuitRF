@@ -33,22 +33,119 @@
   </div>
 
   <h1>3D Package</h1>
-  <p class="lede">An MMIC die placed from its layout into a lidded ceramic package drawn in circuitRF&#39;s 3D editor, with bond wires, ports and a driven sweep and the lid&#39;s resonance for Palace. Drawing needs no solver; the README lists the gestures that drew it.</p>
+  <p class="lede">A GaAs die in a DFN package on a PCB with a via farm, carried as one cell from schematic to layout to 3D, with S21 from the circuit model and from EMerge side by side. Beside it, a lidded ceramic package drawn in circuitRF&#39;s 3D editor and solved with Palace.</p>
 
 <div class="callout note">
 <span class="label">Open this example</span>
 <p><strong>File ▸ New ▸ Examples ▸ 3D Package (the 3D editor)</strong> copies this workspace to a folder you choose and opens it on this README. Every example is listed in <a href="../index.html">Example Workspaces</a>.</p>
 </div>
+<p>Two dies in two packages, in one workspace:</p>
+<ul>
+<li><strong>DFN Thru</strong> — the recommended way. A GaAs die in a <strong>DFN-3x4-12</strong> from the <strong>Package</strong> component, on a
+20 mil RO4350B board with a via farm under the exposed pad. One cell carries it from <strong>schematic</strong> to
+<strong>layout</strong> to <strong>3D view</strong>, and <strong>Bench</strong> plots S21 from the circuit model and from an <strong>EMerge</strong> solve side
+by side.</li>
+<li><strong>Package</strong> — a lidded ceramic package drawn by hand in the 3D editor and solved with <strong>Palace</strong>. The Help
+chapter <strong>The 3D Editor</strong> (<strong>Help ▸ circuitRF Documentation</strong>) teaches the editor through it and quotes the
+same numbers as this file.</li>
+</ul>
+<h2 id="dfn-thru-one-cell-from-schematic-to-3d">DFN Thru: one cell from schematic to 3D</h2>
+<p><strong>The schematic</strong> (<code>DFN Thru/schematic</code>) is the design: a 44 mil, 300 mil long 50 Ω line and a 40 mil taper down
+to 0.22 mm on each side, the <strong>Package</strong> <code>PKG1</code> (<em>DFN-3x4-12</em>, Density <em>Nominal</em>, Flange <em>Typical</em>), its exposed
+pad (pin 13) to ground, and the die <strong>Thru die</strong> <code>U1</code> bonded to the inside of leads 3 and 10. Every other step
+starts from it:</p>
+<ol>
+<li><strong>Layout ▸ Update Layout from Schematic</strong> draws the lines, the package's land pattern, the ground pour on the
+bottom copper and a ground via under the exposed pad.</li>
+<li><strong>The die</strong>, moved onto the package's exposed pad: it now stands inside the package. <strong>The via farm</strong>: eight
+more 24/12 mil vias drawn under the pad.</li>
+<li><strong>The bond wires</strong>, drawn on the layout from each lead's bond spot to the die's pad: 1 mil gold.</li>
+<li><strong>Layout ▸ Update Schematic from Layout</strong> adds the wires to the schematic as <code>W1</code>.</li>
+<li><strong>LVS</strong> compares the two. Recognition must be on (<strong>Recognize</strong> in the LVS panel, <code>--recognize</code> on the
+command line) so the die's line is read as its transmission line: <code>tech/mmic-gaas.ctech</code> recognises Metal1
+under its <em>Line Marker</em> layer.</li>
+<li><strong>Layout ▸ New 3D View from Layout</strong> makes <code>DFN Thru/3d</code>: the board with the package in the solve, mould
+compound, leads and the die inside it, and a lumped port at each line's end. Its setup <strong>EMerge</strong> sweeps
+0.5–10 GHz.</li>
+<li><strong>Bench</strong> places the cell twice: <code>U1</code> with <em>Model</em> <strong>Circuit</strong> (P1, P2) and <code>U2</code> with <em>Model</em> <strong>EM</strong> (P3, P4),
+which runs the cell's 3D view. Its measurements give each instance an S matrix of its own with a port range,
+<code>S_circuit = SP1.S(1:2, 1:2)</code> and <code>S_em = SP1.S(3:4, 3:4)</code>, so <strong>S21_circuit</strong> and <strong>S21_em</strong> are both an
+S21: <code>dB(S_circuit(2,1))</code> and <code>dB(S_em(2,1))</code>. <strong>S11_circuit</strong> and <strong>S11_em</strong> read the same way.</li>
+</ol>
+<p>The die is a <code>TLIN</code> in its schematic rather than a microstrip on GaAs, because the line is short and its
+substrate is the die's own. The board's technology is the workspace default; the die keeps its GaAs process.
+LVS and the 3D view read each in its own technology.</p>
+<p><strong>Circuit and EM, side by side</strong> (Bench, 0.5–10 GHz). The EM solve took 25 s on the machine below, about 4 GB:
+40,613 tetrahedra, 284,714 unknowns, 13 solves for the 20 points.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>1 GHz</th>
+<th>3 GHz</th>
+<th>5 GHz</th>
+<th>8 GHz</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S21, circuit</td>
+<td>−0.08 dB</td>
+<td>−0.31 dB</td>
+<td>−0.73 dB</td>
+<td>−0.92 dB</td>
+</tr>
+<tr>
+<td>S21, EM</td>
+<td>−0.06 dB</td>
+<td>−0.33 dB</td>
+<td>−0.62 dB</td>
+<td>−0.29 dB</td>
+</tr>
+<tr>
+<td>S11, circuit</td>
+<td>−24.0 dB</td>
+<td>−13.6 dB</td>
+<td>−9.1 dB</td>
+<td>−8.2 dB</td>
+</tr>
+<tr>
+<td>S11, EM</td>
+<td>−24.6 dB</td>
+<td>−12.7 dB</td>
+<td>−9.8 dB</td>
+<td>−35.2 dB</td>
+</tr>
+<tr>
+<td>VSWR between the two S11</td>
+<td>1.01</td>
+<td>1.16</td>
+<td>1.48</td>
+<td>2.20</td>
+</tr>
+</tbody>
+</table>
+<p>To 5 GHz the two agree within 0.1 dB in S21. EM's S21 lags by about 6° per GHz, though, and above 5 GHz the two
+part: EM finds a match near 8 GHz that the circuit model does not have. <strong>The Package's leads are an estimate
+from typical dimensions</strong> (0.106 nH and 0.015 pF here). The EM solve sees the real land, lead and mould
+compound. This is what EM is for: replace an estimate where it matters.</p>
+<p>Two settings keep the circuit honest against EM:</p>
+<ul>
+<li>The wires' <strong>er = 3.9</strong> on <code>W1</code>, the mould compound's permittivity, because a DFN's wires sit in its moulded body.
+With er = 1 (air) the circuit's S21 at 5 GHz read −1.0 dB.</li>
+<li>The wires carry the <code>.wBond</code>'s operating temperature, 125 °C. The 3D solve evaluates gold at 20 °C, which
+changes the wires' loss and nothing visible at this scale.</li>
+</ul>
+<hr />
+<h2 id="package-a-ceramic-package-drawn-in-the-3d-editor">Package: a ceramic package drawn in the 3D editor</h2>
 <p>An MMIC die in a ceramic package with a lid on, <strong>drawn in circuitRF's 3D editor</strong>: the package in mil, the die's
 layout in µm, placed inside it, and bond wires from the die to the package's leads. Two setups solve it with
 <strong>Palace</strong>: the S-parameters through the package, and the resonances of the cavity under the lid.</p>
-<p>The chapter that teaches the editor through this workspace is <strong>The 3D Editor</strong>, in <strong>Help ▸ circuitRF
-Documentation</strong>. It quotes the same numbers as this file.</p>
 <h2 id="you-can-draw-without-a-solver">You can draw without a solver</h2>
 <p>The 3D editor is circuitRF's own. <strong>Opening this workspace, orbiting, selecting, editing, placing cells, drawing
-wires and ports, <code>check</code> and <code>explain</code> all work with no solver installed.</strong> Only <strong>Run</strong> needs Palace. The first
-time you press it without Palace, the run is refused with <strong>Install Palace …</strong> — the expected first step, not a
-fault. Palace is built from source, which took 52 minutes on the reference machine below.</p>
+wires and ports, <code>check</code> and <code>explain</code> all work with no solver installed.</strong> Only <strong>Run</strong> needs a solver: Palace
+for <strong>Package</strong>, EMerge for <strong>DFN Thru</strong> and <strong>Bench</strong>. The first time you press it without one, the run is refused
+with <strong>Install …</strong> — the expected first step, not a fault. Palace is built from source, which took 52 minutes on the reference machine below.</p>
 <h2 id="what-is-here">What is here</h2>
 <table>
 <thead>
@@ -61,8 +158,18 @@ fault. Palace is built from source, which took 52 minutes on the reference machi
 <tbody>
 <tr>
 <td><strong>Thru die</strong></td>
-<td>layout, µm, <code>tech/mmic-gaas.ctech</code></td>
-<td>A 1000 × 600 µm GaAs die, 100 µm thick with a gold back side: a 75 µm line between two 100 µm pads</td>
+<td>schematic, symbol and layout, µm, <code>tech/mmic-gaas.ctech</code></td>
+<td>A 1000 × 600 µm GaAs die, 100 µm thick with a gold back side: a 75 µm line between two 100 µm pads. Both packages place it</td>
+</tr>
+<tr>
+<td><strong>DFN Thru</strong></td>
+<td>schematic, symbol, layout and 3D view, <code>tech/pcb-2layer_RO4350B_20mil_1oz.ctech</code></td>
+<td>The DFN board above</td>
+</tr>
+<tr>
+<td><strong>Bench</strong></td>
+<td>schematic</td>
+<td>The circuit-against-EM comparison</td>
 </tr>
 <tr>
 <td><strong>Package</strong></td>

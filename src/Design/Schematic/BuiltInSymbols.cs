@@ -124,7 +124,6 @@ public static class BuiltInSymbols
     private static readonly Symbol _viaGnd        = BuildViaGnd();
     private static readonly Symbol _testPad       = BuildTestPad();
     private static readonly Symbol _gsgPad        = BuildGsgPad();
-    private static readonly Symbol _bondPad       = BuildBondPad();
     private static readonly Symbol _mwpd          = BuildMwpd();
     private static readonly Symbol _mblc          = BuildMblc();
     private static readonly Symbol _mrrc          = BuildMrrc();
@@ -199,6 +198,7 @@ public static class BuiltInSymbols
         _lumpedCache = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<PhasedArrayGlyph, Symbol> _phasedArrayCache = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<RadialStubGlyph, Symbol> _radialStubCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<BondPadGlyph, Symbol> _bondPadCache = new();
     // Tuner-family cache key: (kind, showBias) — per-instance bias-branch variant.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(SymbolKind, bool), Symbol> _tunerCache = new();
     // Match cache key: (form, bandCount) — per-instance glyph variant (match.md §8.4).
@@ -308,7 +308,7 @@ public static class BuiltInSymbols
             case SymbolKind.ViaGnd:     return _viaGnd;
             case SymbolKind.TestPad:    return _testPad;
             case SymbolKind.GsgPad:     return _gsgPad;
-            case SymbolKind.BondPad:    return _bondPad;
+            case SymbolKind.BondPad:    return PrimitivesForBondPad(BondPadGlyph.Default);
             case SymbolKind.Package:    return PrimitivesForPackage(PackageTypes.Default);
             case SymbolKind.Mwpd:
             {
@@ -3018,21 +3018,30 @@ public static class BuiltInSymbols
         L(  40,    0,  100,    0),
     ], SymbolKind.GsgPad);
 
-    // BONDPAD — the pad seen from above: the metal's square, the passivation over its rim hatched, and the opening the
-    // wire bonds through left bare. The pin is the centre, where the wire lands.
-    private static Symbol BuildBondPad()
+    // BONDPAD — the pad seen from above: the metal's outline at the pad's own W to L ratio, the passivation over its rim hatched, and
+    // the opening the wire bonds through left bare. The pin is the centre, where the wire lands. VARIANT on BondPadGlyph, cached per
+    // variant.
+
+    /// <summary>The BONDPAD symbol of one variant, cached per variant.</summary>
+    public static Symbol PrimitivesForBondPad(BondPadGlyph glyph) => _bondPadCache.GetOrAdd(glyph, BuildBondPad);
+
+    private static Symbol BuildBondPad(BondPadGlyph g)
     {
-        const double outer = 80, inner = 55, step = 20;
+        const double step = 20;
+        double ox = g.HalfX, oy = g.HalfY;
+        // 25 wide on a square pad; on a pad drawn narrower, less, so the opening keeps at least half of it
+        double rim = Math.Min(25, Math.Min(ox, oy) / 2);
+        double ix = ox - rim, iy = oy - rim;
         var prims = new List<SymbolPrimitive>
         {
-            RRect(0, 0, 2 * outer, 2 * outer, 4),
-            RRect(0, 0, 2 * inner, 2 * inner, 2),
+            RRect(0, 0, 2 * ox, 2 * oy, 4),
+            RRect(0, 0, 2 * ix, 2 * iy, 2),
         };
-        // The rim's hatch: lines at 45° (x − y = c), the part inside the outer square and outside the opening.
-        for (double c = -2 * outer + step; c < 2 * outer; c += step)
+        // The rim's hatch: lines at 45° (x − y = c), the part inside the outline and outside the opening, spaced from the centre line.
+        for (double c = -step * Math.Ceiling((ox + oy) / step) + step; c < ox + oy; c += step)
         {
-            double t0 = Math.Max(-outer, -outer - c), t1 = Math.Min(outer, outer - c);
-            double i0 = Math.Max(-inner, -inner - c), i1 = Math.Min(inner, inner - c);
+            double t0 = Math.Max(-oy, -ox - c), t1 = Math.Min(oy, ox - c);
+            double i0 = Math.Max(-iy, -ix - c), i1 = Math.Min(iy, ix - c);
             void Seg(double a, double b)
             {
                 if (b - a < 4) return;

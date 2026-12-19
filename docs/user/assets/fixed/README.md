@@ -2,24 +2,23 @@
 
 The pictures in this folder are **fixed**: DocGen links to them and never draws, writes or deletes them, and they do not
 change when the example workspaces change. Every other figure under `assets/` is generated. It is also the only folder that
-may hold raster images (`DocsFactoryTests.NoDocumentationImageIsABitmap` exempts it alone): the two Eight Fingers pictures are
-PNG. The four Output Wires pictures are SVG — `render` writes a clip-plane field as one flat-shaded path per mesh triangle,
-275–615 KB each, no larger than the PNGs they replaced.
+may hold raster images (`DocsFactoryTests.NoDocumentationImageIsABitmap` exempts it alone); today every picture in it is SVG.
 
-Each is **one `circuitrf render --field` command** on a run of its example (brief-em3d-88). DocGen does not run them,
-because each needs a thermal solve first (Gmsh), and the Eight Fingers solve is about 9 minutes. To re-make one: copy
-the example somewhere writable, run its setup with `circuitrf em <view>.c3d --setup <setup>`, then run the command
-below from the example's folder.
+Each is a field plot drawn as the 3D view's *Copy as Vector* draws it, in **32 color bands**: 0.4–1.3 MB each, against 2–3 MB at
+64 and no smoother to the eye. DocGen does not run them, because each needs a thermal solve first (Gmsh). To re-make one:
 
-| File | What it is | Made from |
-|---|---|---|
-| `eight-fingers-temperature-top.png` | *Eight Fingers*' steady temperature, an XY cut 1 µm under the surface | `examples/Thermal Channel vs Surface`, setup `Array`: `circuitrf render "Eight Fingers/3d/Eight Fingers.c3d" -o eight-fingers-temperature-top.png --field "Top — 1 µm under the surface" --tight --margin 0.04 --axes --scale-bar` |
-| `eight-fingers-temperature-section.png` | the same run, an XZ cut across the fingers at y = 1 µm | as above, with `-o eight-fingers-temperature-section.png --field "Across the fingers — y = 1 µm"` |
-| `output-wires-dc-along-wire.svg` | *Thermal Output Wires* at 14 A DC, an XZ cut along wire 4 (y = 75 µm) | `examples/Thermal Output Wires`, setup `DcSweep`: `circuitrf render Output/3d/Output.c3d -o output-wires-dc-along-wire.svg --field "DC 14 A — along wire 4" --labels --tight --axes --scale-bar` |
-| `output-wires-dc-across.svg` | the same run, a YZ cut across the six wires at x = 820 µm | as above, with `-o output-wires-dc-across.svg --field "DC 14 A — across the six wires"` |
-| `output-wires-rf-across.svg` | the `RfHarmonics` run at 8 A peak, 2 GHz, the same YZ cut: the edge wires hottest | setup `RfHarmonics`, with `-o output-wires-rf-across.svg --field "RF 8 A peak — across the six wires"` |
-| `output-wires-rf-plan.svg` | the same run, an XY cut through the wires' loops at z = 330 µm | as above, with `-o output-wires-rf-plan.svg --field "RF 8 A peak — plan through the loops"` |
+1. Copy the example somewhere writable and run its setup: `circuitrf em <view>.c3d --setup <setup>`.
+2. In the copy's `.c3d`, set `Hidden` on every field plot but the wanted one: the snapshot draws those that show.
+3. From the example's folder, with `tools/UiSnapshot`:
+   `UiSnapshot --c3d <view>.c3d -o gpu.png --vector <file>.svg --bands 32 --fit --ortho --size 1600x1000` and the options below.
 
-The plots are the documents' own field plots. The two Eight Fingers ones are kept hidden, so that 3D view still opens
-on its Surface plot. Each picture is `render`'s own page: the labels give each solid's material ("Mould compound (generic)"),
-and the axis indicator and scale bar are the 3D view's.
+| File | What it is | Example, setup and field plot | Options |
+|---|---|---|---|
+| `eight-fingers-temperature-top.svg` | *Eight Fingers* from above, a cut 1 µm under the surface, the eight fingers in the middle | `Thermal Channel vs Surface`, `Eight Fingers/3d/Eight Fingers.c3d`, `Array`: "Top — 1 µm under the surface" | `--yaw -90 --pitch 90 --target 0,-0.25,0 --distance 0.56 --hide substrate+carrier --dark` |
+| `eight-fingers-temperature-section.svg` | the same run cut across the fingers at y = 1 µm | "Across the fingers — y = 1 µm" | `--yaw -90 --pitch 0 --target 0,0,0.265 --distance 0.45 --dark` |
+| `output-wires-dc-along-wire.svg` | *Thermal Output Wires* at 14 A DC, a cut along wire 4 | `Thermal Output Wires`, `Output/3d/Output.c3d`, `DcSweep`: "DC 14 A — along wire 4" | `--yaw -90 --pitch 0 --target 0.0865,0,0.235 --distance 0.863 --only wire/Out/4` |
+| `output-wires-dc-across.svg` | the same run, the six wires end-on over a cut across them | "DC 14 A — across the six wires" | `--yaw 0 --pitch 0 --target 0,0,0.235 --distance 0.80 --only wire/Out` |
+| `output-wires-rf-across.svg` | the same view at 8 A peak, 2 GHz: the edge wires hottest | `RfHarmonics`: "RF 8 A peak — across the six wires" | as above |
+| `output-wires-rf-plan.svg` | the same run from above, the wires at full length | `RfHarmonics`: "RF 8 A peak — plan through the loops", with its `Offset` set to 160000 and its `Name` to "RF 8 A peak — plan above the pads" | `--yaw -90 --pitch 90 --target 0.0865,0,0 --distance 1.29 --only wire/Out` |
+
+The plan is cut lower than the example's own plot, which crosses the loops and so shows only the top of each wire.

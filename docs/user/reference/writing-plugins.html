@@ -147,7 +147,7 @@ contains. The same plugin runs headless with <code>circuitRF plugin run example.
 <tr>
 <td><code>apiVersion</code></td>
 <td>yes</td>
-<td>The message set you wrote against: <code>1</code>. A whole number</td>
+<td>The message set you wrote against: <code>1</code>, or <code>2</code> for documents, tables, step lists and cursors. A whole number</td>
 </tr>
 <tr>
 <td><code>id</code></td>
@@ -208,6 +208,11 @@ contains. The same plugin runs headless with <code>circuitRF plugin run example.
 <td><code>ui</code></td>
 <td></td>
 <td>The panel's layout tree, for <code>kind: panel</code>. Leave it out for the default panel</td>
+</tr>
+<tr>
+<td><code>document</code></td>
+<td></td>
+<td>A file type for what the user makes, <code>{&quot;extension&quot;: &quot;.ccascade&quot;, &quot;name&quot;: &quot;Line cascade&quot;}</code> — <code>panel</code>, version 2 (<a href="#documents">Documents</a>)</td>
 </tr>
 <tr>
 <td><code>timeouts</code></td>
@@ -332,6 +337,18 @@ with no panel. Each is <code>{&quot;name&quot;, &quot;kind&quot;, …}</code>; a
 <td><code>{path}</code>, plus <code>ports</code>, <code>fmin</code>, <code>fmax</code> for a Touchstone file</td>
 </tr>
 <tr>
+<td><code>table</code></td>
+<td><code>columns</code> (required), <code>minRows</code>, <code>maxRows</code>, <code>default</code></td>
+<td>Rows, with Add, Remove, ↑, ↓ and Copy</td>
+<td>A list of row objects keyed by column name</td>
+</tr>
+<tr>
+<td><code>document</code></td>
+<td></td>
+<td>Another document of your type (<code>…</code> picks one)</td>
+<td><code>{path, name, params, state}</code>, or <code>null</code></td>
+</tr>
+<tr>
 <td><code>readout</code></td>
 <td><code>unit</code> (optional)</td>
 <td>Nothing: your reply fills it</td>
@@ -353,6 +370,14 @@ number takes the declared unit: <code>200</code> for an <code>Ohm</code> quantit
 its choices starts on its first choice, so the panel never shows a value it is not sending.</li>
 <li><strong><code>chars</code></strong> is a size hint: about how many characters the box should hold (<code>4</code> for an order, <code>12</code> for a frequency,
 <code>40</code> for a path). circuitRF turns it into a width from its theme's font and clamps it to 2–80.</li>
+<li><strong>A slider</strong> (version 2): a <code>quantity</code> or <code>real</code> with <code>min</code> and <code>max</code> may say <code>&quot;control&quot;: &quot;slider&quot;</code> and <code>&quot;step&quot;</code>
+(base SI). Its value is sent while it moves; a slow reply is never cancelled by the next value, only the newest waits.</li>
+<li><strong>A table</strong> (version 2): each of <code>columns</code> is a parameter of kind <code>quantity</code>, <code>int</code>, <code>real</code>, <code>bool</code>, <code>string</code> or
+<code>choice</code>, with its own fields. <code>default</code> is a list of rows in column order:
+<code>&quot;default&quot;: [[&quot;T1&quot;, &quot;70.7 Ohm&quot;, 90, true]]</code>. A cell circuitRF refuses is marked and its row says why.</li>
+<li><strong>A document</strong> parameter (version 2) refers to another document of your type, relative to the one being edited. You
+receive its content; a loop is refused naming every document in it; when the file changes you are sent
+<code>event {kind: &quot;reference&quot;, path}</code> once.</li>
 </ul>
 <p><strong>The substrate object</strong> — what a <code>substrate</code> parameter delivers, and what <code>resolve substrate</code> returns:</p>
 <table>
@@ -443,6 +468,10 @@ its choices starts on its first choice, so the panel never shows a value it is n
 <td><code>{&quot;split&quot;: &quot;horizontal&quot; \| &quot;vertical&quot;, &quot;sizes&quot;: [1, 3], &quot;children&quot;: [...]}</code></td>
 <td>A resizable split; one size per child, as proportions</td>
 </tr>
+<tr>
+<td><code>{&quot;steps&quot;: [{&quot;id&quot;: &quot;load&quot;, &quot;title&quot;: &quot;Load&quot;, …a leaf or a container}]}</code></td>
+<td>A step list (version 2): titles down the left with a state each, the selected step beside them. Your reply's <code>steps</code> sets the states</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Leaves</strong></p>
@@ -484,6 +513,18 @@ its choices starts on its first choice, so the panel never shows a value it is n
 not refused. <strong>circuitRF holds the panel's rules, so you cannot break them:</strong> controls never shift (a widget you
 disable is greyed, never hidden; an empty view draws an empty frame with the reason), colours and fonts are the theme's,
 and the panel remembers its size and split positions per plugin.</p>
+<h2 id="documents">Documents</h2>
+<p>With <code>&quot;document&quot;</code> in the manifest (version 2), what the user does in your panel is a file of your type. circuitRF gives
+the panel New, Open…, Save, Save As…, Undo and Redo, marks it unsaved, asks before closing it, and opens it from the
+Project Tree. You never read or write the file. It holds the parameters as typed, and your <code>state</code>:</p>
+<ul>
+<li>Every <code>update</code>, <code>action</code>, <code>event</code> and <code>commit</code> carries <code>state</code> beside <code>params</code> — what you last returned, or <code>null</code>.</li>
+<li>A reply's <code>state</code> replaces it, and is saved and undone with the parameters. Leave the field out to keep it.</li>
+<li>Keep what the user cannot type in <code>state</code>: points they kept, a choice they made in a view.</li>
+</ul>
+<p><code>circuitRF plugin run design.ccascade --set f0=2.4GHz</code> opens a document headlessly, runs once and writes it back (or to
+<code>--save-as</code>). A table cell is <code>--set 'sections[2].z0=60 Ohm'</code>; row one past the last adds a row.
+<code>tools/plugin-examples/cascade</code> is the worked example.</p>
 <h2 id="units">Units: base SI, and DBU for shapes</h2>
 <p><strong>Physical values cross in base SI</strong>: hertz, ohms, metres, farads, seconds. A <code>quantity</code> arrives as base SI, a readout
 number is read as base SI in its parameter's unit, a table cell is base SI in its column's unit, a plot axis is base SI.
@@ -583,7 +624,7 @@ is the workspace folder, or null; <code>context</code> is where you were opened 
 <tbody>
 <tr>
 <td><code>reply</code></td>
-<td><code>id</code>, and any of: <code>readouts</code> <code>{name: value}</code>, <code>views</code> <code>{name: view or null}</code>, <code>messages</code> <code>[{severity, text}]</code>, <code>enabled</code> <code>{name: false}</code>, <code>set</code> <code>{param: value}</code></td>
+<td><code>id</code>, and any of: <code>readouts</code> <code>{name: value}</code>, <code>views</code> <code>{name: view or null}</code>, <code>messages</code> <code>[{severity, text, param?, row?, column?}]</code>, <code>enabled</code> <code>{name: false}</code>, <code>set</code> <code>{param: value}</code>, and in version 2 <code>state</code> (any JSON) and <code>steps</code> <code>{id: &quot;notStarted&quot; \| &quot;inProgress&quot; \| &quot;done&quot; \| &quot;attention&quot;}</code></td>
 </tr>
 <tr>
 <td><code>placed</code></td>
@@ -655,6 +696,9 @@ Touchstone file or <code>.npy</code> in your staging folder).</li>
 <code>&quot;bind&quot;: &quot;f0&quot;</code> — the user drags it and the parameter follows, as if typed. The bound parameter's unit must be the
 plot's x unit. A marker sits on a sample of its trace, so put round values on your axis if you want it to land on
 round values.</li>
+<li><strong>A cursor</strong> (version 2), <code>&quot;cursors&quot;: [{&quot;bind&quot;: &quot;f&quot;, &quot;label&quot;: &quot;f&quot;}]</code>, is a vertical line at a parameter's value. List
+the same one on several plots and they share it. Dragging it changes the parameter, as a slider does. A bound marker
+also sends its parameter while it is dragged.</li>
 <li><strong>A line</strong> is a limit area: <code>y</code>, <code>side</code> (<code>above</code> hatches above it: the curve must stay below; <code>below</code> the reverse),
 optional <code>xStart</code>/<code>xEnd</code> in base SI.</li>
 <li><strong><code>smith</code></strong> is the same object on a Smith chart: cubes are reflection coefficients or impedances; a bound marker is
@@ -786,6 +830,11 @@ Results land in your staging folder, never in the workspace.</p>
 <td><code>expr</code>; optional <code>unit</code> (a base unit); optional <code>path</code> (a document whose variables are in scope)</td>
 <td><code>{value, unit}</code></td>
 </tr>
+<tr>
+<td><code>temperature</code></td>
+<td><code>wires</code>: <code>[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]</code>, currents per array; <code>traces</code>: <code>[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]</code> (a <code>substrate</code> object may stand for <code>h</code> to <code>roughness</code>), currents at the hottest place; base SI</td>
+<td><code>{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}</code> — the wBond's and the microstrip parts' own temperature solves. <code>tempC</code> is null past thermal runaway</td>
+</tr>
 </tbody>
 </table>
 <ul>
@@ -793,6 +842,7 @@ Results land in your staging folder, never in the workspace.</p>
 <li><code>cpw</code> is refused: circuitRF's coplanar line is <code>cpwg</code>, with a ground plane below.</li>
 <li><strong><code>simulate</code> refuses EM, loadpull and pursuit</strong>: a plugin update must not start a run measured in minutes. It is given
 nine tenths of its request's deadline; a slow sweep belongs behind a button.</li>
+<li>Try one without a plugin: <code>circuitRF plugin host call.json</code> answers it from the command line.</li>
 <li>Use them. <code>lineModel</code> and <code>simulate</code> make your plugin agree with what the user gets after placement, instead of
 computing a private approximation that disagrees with circuitRF's own models.</li>
 </ul>
@@ -1023,6 +1073,10 @@ plugin.run()
 <tr>
 <td><code>ctx.line_model(line, substrate, width, freq, gap=None)</code></td>
 <td><code>lineModel</code></td>
+</tr>
+<tr>
+<td><code>ctx.temperature(wires=None, traces=None)</code></td>
+<td><code>temperature</code></td>
 </tr>
 <tr>
 <td><code>ctx.simulate(cnl, analysis=None)</code>, <code>ctx.resolve(what, name=None, ref=None, from_=None)</code>, <code>ctx.evaluate(expr, unit=None, path=None)</code></td>

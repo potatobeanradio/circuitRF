@@ -1589,7 +1589,8 @@ are the probe's, so no technology changes them.
 
 {{symbol: bondpad}}
 
-A rectangle of metal, `W` × `L`, for a bond wire to land on. Its one terminal is the pad's centre, in the schematic
+A rectangle of metal, `W` × `L`, for a bond wire to land on. The symbol follows its shape: `L` runs across, `W` up, and one
+side is drawn at most three times a square pad's. Its one terminal is the pad's centre, in the schematic
 and in the layout.
 
 **Opening.** With `Opening = Yes` the layout also draws the opening that cuts the covers away over the pad, `Inset`

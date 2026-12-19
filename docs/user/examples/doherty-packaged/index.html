@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — Doherty, a packaged device on a board</title>
+<link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: examples/Doherty Packaged/README.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../../index.html"><img class="logo" src="../../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="../index.html">Examples</a>
+  <div class="doc-search" data-crf-search data-root="../../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../../index.html">Docs</a> › <a href="../index.html">Examples</a> › Doherty, a packaged device on a board</p>
+  </div>
+
+  <h1>Doherty, a packaged device on a board</h1>
+  <p class="lede">A two-way Doherty for bands 3 and 1, placed by the Doherty Designer in a four-lead cutout package with shunt wires and a baseband network: dies, capacitors, wires, package and board lines in schematic, layout and 3D, and a drive-up bench in harmonic balance. It reaches at most about 27 W at the band centre where the design asked for 540 W, and the README says why.</p>
+
+<div class="callout note">
+<span class="label">Open this example</span>
+<p><strong>File ▸ New ▸ Examples ▸ Doherty, a packaged device on a board</strong> copies this workspace to a folder you choose and opens it on this README. Every example is listed in <a href="../index.html">Example Workspaces</a>.</p>
+</div>
+<p>A two-way Doherty for bands 3 and 1 (1805 to 2170 MHz), 100 W average at 8 dB back-off on 48 V GaN, built in a
+four-lead cutout package with shunt wires and a baseband network on the video leads. Every cell here was written by the
+Doherty Designer's own <strong>Place</strong> button, from <code>Doherty.cdoherty</code>; nothing was drawn by hand.</p>
+<p><strong>What it shows:</strong> what the package does to a Doherty the evaluator says reaches about 540 W. Placed in the package, the
+same design reaches <strong>at most about 27 W at the band centre</strong> (27.3 W, 29 % drain efficiency, at 0.8 of full drive at
+1987.5 MHz), because the wire inductances the network wants cannot be built in this package.</p>
+<h2 id="how-it-was-made">How it was made</h2>
+<p>In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:</p>
+<ol>
+<li><strong>1 Target:</strong> Package <code>CER-780S-4-2</code>. Baseband stays <em>on with shunt wires</em>.</li>
+<li><strong>4 Networks:</strong> wire counts 24, 2, 36, 2 (main series, main shunt, peaking series, peaking shunt), then
+<strong>Make physical, simulate</strong>.</li>
+<li><strong>Input:</strong> <strong>Design input</strong>, which matches each gate through the package.</li>
+<li><strong>5 Circuit:</strong> <strong>Place</strong>.</li>
+</ol>
+<p>The same from the command line:</p>
+<pre><code>circuitrf plugin run circuitrf.doherty-designer --set package=CER-780S-4-2 --set &quot;wires[1].count=24&quot; --set &quot;wires[2].count=2&quot; --set &quot;wires[3].count=36&quot; --set &quot;wires[4].count=2&quot; --workspace . --save-as Doherty.cdoherty
+circuitrf plugin run Doherty.cdoherty --action physical --workspace .
+circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
+circuitrf plugin run Doherty.cdoherty --place .
+</code></pre>
+<h2 id="what-is-here">What is here</h2>
+<table>
+<thead>
+<tr>
+<th>Cell</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Doherty_pkg</code></td>
+<td>The packaged product: two dies per device, Cshunt and decoupling capacitors, the package, one wire design of 16 arrays, board lines to its six pins. Schematic, layout and 3D view</td>
+</tr>
+<tr>
+<td><code>Doherty_pkgamp</code></td>
+<td>The product with its input matches, gate bias, the rest of each output path, the combiner and the splitter</td>
+</tr>
+<tr>
+<td><code>Doherty_pkg_driveup</code></td>
+<td><strong>The bench to run.</strong> Harmonic balance over 10 drive levels at 5 frequencies</td>
+</tr>
+<tr>
+<td><code>Doherty</code>, <code>Doherty_driveup</code> and the other benches</td>
+<td>The same amplifier without the package (see below)</td>
+</tr>
+<tr>
+<td><code>Doherty_in_*</code>, <code>Doherty_out_*</code>, <code>Doherty_comb</code>, <code>Doherty_split</code>, <code>Doherty_bias</code>, <code>Doherty_lines_*</code>, <code>Doherty_die_*</code>, <code>Doherty_dev_*</code></td>
+<td>The blocks</td>
+</tr>
+</tbody>
+</table>
+<p>Devices are level 1: each die is an equation-defined current source with its capacitances (no device model file).
+Nothing here needs a solver beyond harmonic balance. The 3D view of <code>Doherty_pkg</code> has an EMerge setup that is not
+needed for any number below.</p>
+<h2 id="results">Results</h2>
+<p>Simulate <code>Doherty_pkg_driveup</code> (about 20 s). The highest output over the drive sweep, and what full drive gives:</p>
+<table>
+<thead>
+<tr>
+<th>Frequency</th>
+<th>Highest output</th>
+<th>Drain efficiency there</th>
+<th>At full drive</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1805 MHz</td>
+<td>136 W</td>
+<td>41 %</td>
+<td>136 W, 41 %</td>
+</tr>
+<tr>
+<td>1896 MHz</td>
+<td>90.6 W</td>
+<td>36 %</td>
+<td>90.6 W, 36 %</td>
+</tr>
+<tr>
+<td>1987.5 MHz</td>
+<td><strong>27.3 W</strong> (0.8 of full drive)</td>
+<td><strong>29 %</strong></td>
+<td>5.9 W, 5 %</td>
+</tr>
+<tr>
+<td>2079 MHz</td>
+<td>44.7 W</td>
+<td>48 %</td>
+<td>44.7 W, 48 %</td>
+</tr>
+<tr>
+<td>2170 MHz</td>
+<td>37.6 W</td>
+<td>57 %</td>
+<td>37.6 W, 57 %</td>
+</tr>
+</tbody>
+</table>
+<p>The design asked for 57.3 dBm (540 W) peak and 62 % at 8 dB back-off, which the evaluator reaches with the network's
+own values.</p>
+<h2 id="what-limits-it">What limits it</h2>
+<ul>
+<li><strong>The wires.</strong> Make physical reports what the package can hold against what the network wants: main series 0.29 nH
+against 0.05 nH, peaking series 0.22 against 0.05 nH, peaking shunt 1.19 against 2.12 nH. Only the main shunt array
+(0.88 nH) is met.</li>
+<li><strong>More series wires do not fit.</strong> 28 or 32 main series wires put the outermost feet off the die's pad, and LVS reports
+them as touching no copper. 24 and 36 are the most that pass.</li>
+<li><strong>The wires overheat.</strong> The run reports thermal runaway in four wire arrays at 1805 MHz, from half drive.</li>
+<li><strong>The input.</strong> With the package, the evaluator and HB agree on peak power to within 10 % at four of the five
+frequencies, but by up to twice apart at some drives: the coupling between each die's gate and drain inside the
+package is not in the evaluator.</li>
+<li><strong>At the band centre the output falls past 0.8 of full drive</strong>, from 27 W to 6 W at full drive.</li>
+<li><strong>The tool's own Packaged run reads close to, not exactly, these numbers</strong> (176 / 91 / 12 / 44 / 37 W at full drive):
+the Designer simulates its own wires, and the drawn cell carries the wires as the layout seats them.</li>
+<li><strong><code>Doherty_driveup</code> gives about 9 W.</strong> The bare amplifier carries the input match designed through the package, without
+the package. Read the packaged bench.</li>
+</ul>
+<p><code>circuitrf check .</code> reports no errors; each block warns that it has no analysis, as a block does. <code>circuitrf lvs Doherty_pkg</code>
+reports no errors and one warning: the flange, which carries no pin.</p>
+
+</main>
+
+<footer class="doc-footer">
+  <img src="../../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../../index.html">Documentation home</a>
+</footer>
+
+<script src="../../assets/js/search-index.js" defer></script>
+<script src="../../assets/js/docs-search.js" defer></script>
+</body>
+</html>

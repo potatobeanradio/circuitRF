@@ -118,6 +118,16 @@ public sealed class SmithOverlaysTests : IDisposable
         return t;
     }
 
+    /// <summary>An SVG canvas draws nothing for a translucent layer, so the shade is a fill with its own opacity there too.</summary>
+    [Fact]
+    public void TheShade_IsInAnSvgToo()
+    {
+        using var ms = new MemoryStream();
+        using (var canvas = SKSvgCanvas.Create(new SKRect(0, 0, 400, 400), ms))
+            TraceRenderer.ShadeUnstableCircles(canvas, Circle(PotentiallyUnstable, source: false), Tf, RenderTheme.Light);
+        Assert.Contains("fill-opacity", System.Text.Encoding.UTF8.GetString(ms.ToArray()));
+    }
+
     /// <summary>The shade alone, on a clear canvas: alpha is the shade's coverage.</summary>
     private static SKBitmap Shade(Trace t)
     {

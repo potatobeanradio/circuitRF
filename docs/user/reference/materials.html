@@ -753,6 +753,9 @@ Renaming a material to or from <em>Air</em> changes its role, and the editor say
 <p>A thermal run needs a <strong>thermal conductivity k</strong> for every solid it meshes, and refuses one whose material states
 neither k nor a k(T) table — the card says so while it is missing. <strong>Density</strong> and <strong>specific heat</strong> are what a thermal
 impedance Z_th(jω) reads; a steady-state run does not need them.</p>
+<p>A line's <strong>trace temperature</strong> reads k too: the dielectric between a microstrip and its ground gives the board's k, from the
+material its stackup entry names (see <a href="components.html#mlin">MLIN</a>). An entry that names no material, or one with no k, reports
+no trace temperature. The built-in technologies name one for every dielectric.</p>
 <p>Thermal conductivity usually falls as a material heats, and for a substrate under a hot device that matters. Open
 <strong>k(T) table</strong> to state it point by point: <strong>＋ Add point</strong> adds 20 °C at the constant k on an empty table, then one
 25 °C above the last point. Each point is a temperature and a value; the table keeps itself in order of temperature and

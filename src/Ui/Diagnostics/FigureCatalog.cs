@@ -1189,6 +1189,72 @@ public static class FigureCatalog
             "The LC Filter Designer's toolbar, opened on a placed Filter: Design; Apply to Filter, Place "
           + "filter, Place component and Replace this Filter."),
 
+        // ── The Filter Designer: one filter, designed, placed and laid out ────────
+        new("filter-designer", DocFilterFixtures.Designer, 1240, 860,
+            WindowFrame.Titled("Filter Designer"),
+            "A three-pole 0.1 dB Chebyshev bandpass from 2.3 to 2.5 GHz on the shipped board. The tapped "
+          + "hairpin (MCRC) is selected and polished; its realised response is overlaid on the ideal one, "
+          + "with the metrics read from it below."),
+
+        new("filter-placed-schematic", DocFilterFixtures.PlacedSchematic, 900, 460, null,
+            "The same filter after Place: one MCRC, its widths, gaps and lengths filled in."),
+
+        new("filter-placed-layout", DocFilterFixtures.PlacedLayout, 900, 620, null,
+            "Its copper after Update Layout from Schematic: three hairpins, fed by taps on the outer two."),
+
+        // ── The PCell Designer, on the shipped example's cells ───────────────────
+        new("pcell-designer", DocPCellDesignerFixtures.PadTee, 1200, 800,
+            WindowFrame.Titled("PCell Designer — PadTee"),
+            "The PadTee cell of the PCell Designer example: a 50 Ω line with a bend and a tee, the tee's "
+          + "stub ending in a drawn pad whose length is the parameter Lpad."),
+
+        new("pcell-designer-dimensions", DocPCellDesignerFixtures.PadTeeDimensions, 1200, 800,
+            WindowFrame.Titled("PCell Designer — PadTee"),
+            "The PadTee cell with Dimensions on: each parameter drawn where it acts on the copper."),
+
+        new("pcell-designer-subtract", DocPCellDesignerFixtures.PadTeeSubtract, 1200, 800,
+            WindowFrame.Titled("PCell Designer — PadTee"),
+            "A Subtract in the history: a square tool cut out of TL3."),
+
+        new("pcell-designer-wilkinson3", DocPCellDesignerFixtures.Wilkinson3, 1200, 800,
+            WindowFrame.Titled("PCell Designer — Wilkinson3"),
+            "Wilkinson3 in the designer. The first ring W1 divides one third to two thirds, the second W2 "
+          + "halves the two thirds, and D1-D3 carry port 2 past it. The response shows the three outputs "
+          + "near −5 dB and the input match at 2.45 GHz."),
+
+        new("pcell-designer-wilkinson3-sym", DocPCellDesignerFixtures.Wilkinson3Sym, 1200, 800,
+            WindowFrame.Titled("PCell Designer — Wilkinson3Sym"),
+            "Wilkinson3Sym in the designer. R23 and R34 join neighbouring outputs at the arm ends; R24 "
+          + "joins ports 2 and 4 across the middle line O3. Lm, the serpentine's leg, trims the middle "
+          + "arm."),
+
+        new("pcell-designer-spurline", DocPCellDesignerFixtures.Spurline, 1200, 800,
+            WindowFrame.Titled("PCell Designer — Spurline"),
+            "Spurline: one drawn polygon between two feed lines. The slit's far end is tied to Ls."),
+
+        new("pcell-designer-dual-mode-patch", DocPCellDesignerFixtures.DualModePatch, 1200, 800,
+            WindowFrame.Titled("PCell Designer — DualModePatch"),
+            "DualModePatch. The patch and the second feed are placed by offset, the gap s from the feeds."),
+
+        new("pcell-designer-slotline", DocPCellDesignerFixtures.Slotline, 1200, 800,
+            WindowFrame.Titled("PCell Designer — Slotline"),
+            "Slotline. The slot runs across the drawn ground SH1; each microstrip runs on past it to an "
+          + "open end."),
+
+        new("pcell-designer-bench", DocPCellDesignerFixtures.BenchLayout, 900, 620, null,
+            "The example's Bench after Update Layout from Schematic: X1 with Lpad = 200 um and X2 with "
+          + "Lpad = 400 um, each its own copper."),
+
+        // ── The Smith chart overlays, on two examples' amplifiers ────────────────
+        new("smith-stability-shade", DocSmithOverlayFixtures.StabilityShade, 620, 660, null,
+            "The load stability circles of a potentially unstable amplifier at 1, 2, 3 and 4 GHz, with Shade "
+          + "unstable side on. The centre of the chart is on the clear, stable side of every circle; a load in the "
+          + "shade makes the amplifier unstable at one or more of the four."),
+
+        new("smith-gain-map", DocSmithOverlayFixtures.GainMap, 620, 660, null,
+            "Ga over Γs of a low-noise amplifier at 2.5 GHz: a heat map of the available gain, with a labelled "
+          + "line every dB, closing around the source reflection that gives the most gain."),
+
         new("filter-form-glyphs", DocMatchFixtures.FilterFormGlyphs, 625, 150, null,
             "The four Filter glyphs, one per Form. A slash across a wave means that part of the "
           + "spectrum is blocked: the top two for a lowpass, the bottom two for a highpass, the outer "
