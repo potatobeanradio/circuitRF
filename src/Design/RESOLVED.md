@@ -31229,6 +31229,18 @@ pad's case) warned forever. The check exists to catch a change to the LAYOUT aft
 - The "106 µm" in the warning was the sheet's HEIGHT (the die's 100 µm GaAs plus the stack): `Width` is the rectangle's
   longer side, which for a YZ sheet on a thick die can be the vertical one.
 
+## Update Ports from Layout replaced a port set by hand with the label's own sheet (2026-12-18)
+
+- `C3dHierarchy.UpdatePorts` gave every linked record the label's sheet and kind. On the Passivated Pad example that turned
+  the wave port over the box face into a 95 × 106 µm lumped sheet that misses the floor by 3 µm, even with the layout
+  unchanged; the setup still runs it as a wave port, so it was refused both ways. An EM evaluation of a 3D cell makes the
+  same call, so it lost such ports too.
+- `C3dPortSource.Taken` is what tells the two apart: a record that still equals it takes the label's sheet as before, and one
+  that does not keeps its kind, and each side set here, and moves as far as the label's centre did (`Followed`). A label that
+  has not changed changes nothing.
+- The stale-port message says how far the label moved and how to move the instance back. When a whole layout slides away from
+  the floor, carrier and box drawn round it, no port position is right, so updating the port cannot be the only advice.
+
 ## RF Chain Budget diagram: IN/OUT Port wires jogged (2026-11-12)
 
 - The chain diagram is auto-routed (`ExactPlacement.AutoRoute`). `NetlistSchematic.KeepOut` walls every glyph in one grid

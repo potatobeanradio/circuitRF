@@ -66,8 +66,11 @@ came from. When a placed layout's port changes afterwards (its **Width** or **Us
 opening the 3D view, or saving the layout while it is open, posts one message per port that no longer matches; nothing
 is rewritten. A port whose label has moved is usually refused, drawn only as a red outline that cannot be clicked.
 **Update Ports from Layout** — on the port's row in the object tree, on the placed layout's row, and on the view's own
-right-click menu while any port is out of step — replaces those ports with what the
-layouts build now and brings in any label no port stands for yet, as one step you can undo. Two placed layouts often
+right-click menu while any port is out of step — updates those ports to what the
+layouts build now and brings in any label no port stands for yet, as one step you can undo. A port you resized, moved or
+gave another type in the 3D view keeps that and only moves with its label; to take the layout's own sheet instead, delete
+the port and update again. When the whole layout has moved away from what the 3D view draws around it, move the placed
+layout back instead: the message says by how much. Two placed layouts often
 both number a port 1: the later one's comes in at the next free number, and the Messages panel says which became
 which. Ports the layouts do not state are left alone.
 

@@ -111,7 +111,10 @@ public sealed record C3dLayoutPorts(IReadOnlyList<C3dLayoutPort> Ports, IReadOnl
 /// <summary>R-pw1-4 — one <c>.c3d</c> port whose rectangle differs from what its layout's port label now translates to.</summary>
 /// <param name="SinceTaken">True: the record's link remembers the label's sheet and the LABEL has changed since, so the widths are
 /// the label's then and now; false: a link without that memory, so the widths are the record's own and the label's now.</param>
-public sealed record C3dStalePort(int Number, long OldWidthDbu, long NewWidthDbu, C3dLayoutPort Translated, bool SinceTaken = false);
+/// <param name="Moved">How far the label's sheet has moved since the record was taken from it, centre to centre, in the view's axes;
+/// zero when the link has no memory of it.</param>
+public sealed record C3dStalePort(int Number, long OldWidthDbu, long NewWidthDbu, C3dLayoutPort Translated, bool SinceTaken = false,
+                                  C3dPoint3 Moved = default);
 
 /// <summary>brief-lcp-5 R-lcp5-1 — a layout's 3D view for one setup, in memory: the document, the path it would have had, or why
 /// none can be made; and what translating its ports noted.</summary>
@@ -126,6 +129,10 @@ public sealed record C3dSetupView(C3dDocument? Document, string Path, string? Re
 /// each with the number it got (different from the label's own when that number was taken).</summary>
 public sealed record C3dPortUpdate(IReadOnlyList<int> Updated, IReadOnlyList<(C3dLayoutPort From, int Number)> Added)
 {
+    /// <summary>Those of <see cref="Updated"/> that had been resized, moved or given another kind here: they moved with their label and
+    /// kept that, so they are not the sheet the layout's own run would build.</summary>
+    public IReadOnlyList<int> Kept { get; init; } = [];
+
     public bool Changed => Updated.Count + Added.Count > 0;
 
     /// <summary>One sentence for the status line and the Messages panel.</summary>
@@ -133,7 +140,9 @@ public sealed record C3dPortUpdate(IReadOnlyList<int> Updated, IReadOnlyList<(C3
     {
         if (!Changed) return "Every port the placed layouts state already matches.";
         var parts = new List<string>();
-        if (Updated.Count > 0) parts.Add($"updated port(s) {string.Join(", ", Updated)}");
+        var taken = Updated.Except(Kept).ToList();
+        if (taken.Count > 0) parts.Add($"updated port(s) {string.Join(", ", taken)}");
+        if (Kept.Count > 0) parts.Add($"moved port(s) {string.Join(", ", Kept)} with the layout, keeping the size and type set here");
         if (Added.Count > 0)
             parts.Add("added " + string.Join(", ", Added.Select(a => a.Number == a.From.LayoutNumber
                 ? $"{a.From.Instance}'s port {a.Number}"
@@ -1362,7 +1371,8 @@ public static class C3dHierarchy
             if (port.FromLayout?.Taken is { } taken)
             {
                 if (!taken.SameAs(now.Port))
-                    stale.Add(new C3dStalePort(port.Number, Width(taken.Size), Width(now.Port.Rect.Size), now, SinceTaken: true));
+                    stale.Add(new C3dStalePort(port.Number, Width(taken.Size), Width(now.Port.Rect.Size), now, SinceTaken: true,
+                                               MovedSince(taken, now.Port)));
             }
             else if (!SamePlace(port, now.Port))
                 stale.Add(new C3dStalePort(port.Number, Width(port.Rect.Size), Width(now.Port.Rect.Size), now));
@@ -1370,10 +1380,56 @@ public static class C3dHierarchy
         return stale;
     }
 
+    /// <summary>How far a label's sheet has moved, centre to centre, in world axes; zero when it changed plane.</summary>
+    private static C3dPoint3 MovedSince(C3dPortSheet taken, C3dPort now)
+    {
+        if (taken.Plane != now.Plane) return default;
+        long u = Shift(taken.Min.U, taken.Size.U, now.Rect.Min.U, now.Rect.Size.U);
+        long v = Shift(taken.Min.V, taken.Size.V, now.Rect.Min.V, now.Rect.Size.V);
+        long n = now.Offset - taken.Offset;
+        return now.Plane switch
+        {
+            C3dPlane.XY => new C3dPoint3(u, v, n),
+            C3dPlane.YZ => new C3dPoint3(n, u, v),
+            _           => new C3dPoint3(u, n, v),
+        };
+    }
+
+    private static long Shift(long min0, long size0, long min1, long size1) => min1 - min0 + (size1 - size0) / 2;
+
+    /// <summary>
+    /// A record resized or moved in this view, following its label: along each axis of its plane, a side still as the label made it
+    /// takes the label's side, and one set here keeps its size and moves as far as the label's centre did. Its kind is kept.
+    /// Null when the label is on another plane now, or the record is: there is nothing to follow along.
+    /// </summary>
+    private static (long Offset, C3dRect Rect)? Followed(C3dPort record, C3dPortSheet taken, C3dPort now)
+    {
+        if (record.Plane != taken.Plane || now.Plane != taken.Plane) return null;
+        static (long Min, long Size) Axis(long min, long size, long min0, long size0, long min1, long size1) =>
+            min == min0 && size == size0 ? (min1, size1) : (min + Shift(min0, size0, min1, size1), size);
+        var (r, t, n) = (record.Rect, taken, now.Rect);
+        var u = Axis(r.Min.U, r.Size.U, t.Min.U, t.Size.U, n.Min.U, n.Size.U);
+        var v = Axis(r.Min.V, r.Size.V, t.Min.V, t.Size.V, n.Min.V, n.Size.V);
+        // An expression stays on a coordinate that did not change; on one that did, it would put the port back.
+        Dictionary<string, C3dExpr?[]>? exprs = null;
+        void Keep(string name, bool keepU, bool keepV)
+        {
+            if (r.Exprs?.GetValueOrDefault(name) is not { Length: 2 } was) return;
+            C3dExpr?[] slots = [keepU ? was[0] : null, keepV ? was[1] : null];
+            if (slots.Any(x => x is not null)) (exprs ??= [])[name] = slots;
+        }
+        Keep(nameof(C3dRect.Min), u.Min == r.Min.U, v.Min == r.Min.V);
+        Keep(nameof(C3dRect.Size), u.Size == r.Size.U, v.Size == r.Size.V);
+        return (record.Offset + now.Offset - taken.Offset,
+                new C3dRect { Min = new C3dPoint2(u.Min, v.Min), Size = new C3dPoint2(u.Size, v.Size), Exprs = exprs });
+    }
+
     /// <summary>
     /// R-pw1-5 — Update Ports from Layout, on <paramref name="doc"/>. Every record that stands for a label
     /// (<see cref="MatchOf"/>) takes the label's sheet and kind — its number, name, Z0, stated conductors and Model flag
-    /// are kept — and is linked to it. Every label no record stands for is added: at its own number when that is free,
+    /// are kept — and is linked to it. A record resized, moved or given another kind here keeps that and moves with its label
+    /// (<see cref="Followed"/>), and one whose label has not changed is left alone: a wave port drawn over the box face must not
+    /// become the lumped sheet the label alone makes. Every label no record stands for is added: at its own number when that is free,
     /// else at the smallest free one (a terminal's number counts as taken), which is how a second placed layout's port 1
     /// comes in. Records no label stands for are left alone.
     /// </summary>
@@ -1381,12 +1437,33 @@ public static class C3dHierarchy
     {
         var claimed = new HashSet<C3dLayoutPort>();
         var updated = new List<int>();
+        var kept = new List<int>();
         foreach (var record in doc.Ports)
         {
             if (MatchOf(record, translated, claimed) is not { } now) continue;
             claimed.Add(now);
+            var taken = record.FromLayout?.Taken;
             record.FromLayout = C3dPortSource.Of(now.Instance, now.LayoutNumber, now.Port);
             if (record.Angle != 0 || (SamePlace(record, now.Port) && record.Kind == now.Port.Kind)) continue;
+            if (taken is not null)
+            {
+                if (taken.SameAs(now.Port)) continue;
+                // A kind that differs while the label's size has not changed was chosen here.
+                bool setHere = !taken.SameAs(record) || (record.Kind != now.Port.Kind && taken.Size == now.Port.Rect.Size);
+                if (setHere && Followed(record, taken, now.Port) is { } to)
+                {
+                    if (record.VoltagePath is { } path)
+                    {
+                        long du = to.Rect.Min.U - record.Rect.Min.U, dv = to.Rect.Min.V - record.Rect.Min.V;
+                        path.From = new C3dPoint2(path.From.U + du, path.From.V + dv);
+                        path.To = new C3dPoint2(path.To.U + du, path.To.V + dv);
+                    }
+                    (record.Offset, record.Rect) = to;
+                    updated.Add(record.Number);
+                    kept.Add(record.Number);
+                    continue;
+                }
+            }
             record.Plane = now.Port.Plane; record.Offset = now.Port.Offset; record.Kind = now.Port.Kind;
             record.Rect = new C3dRect { Min = now.Port.Rect.Min, Size = now.Port.Rect.Size };
             updated.Add(record.Number);
@@ -1409,7 +1486,7 @@ public static class C3dHierarchy
             added.Add((label, n));
         }
         if (updated.Count + added.Count > 0) doc.Ports = [.. doc.Ports.OrderBy(p => C3dPorts.Numbers(p).DefaultIfEmpty(0).Min())];
-        return new C3dPortUpdate(updated, added);
+        return new C3dPortUpdate(updated, added) { Kept = kept };
     }
 
     /// <summary>The setup's generated ports as brief 49's parent-level records (one per number, the first setup's wins),
