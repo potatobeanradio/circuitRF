@@ -5988,3 +5988,43 @@ current was wrong: zero instead of milliamperes, with no warning.
 
 Gate: `DcHighImpedanceNodeTests`. Nine test netlists wrote an SDD's equations on lines of their own, which the reader used
 to skip: their transistor carried no current. They now join the lines with a backslash, and the reader refuses a stray one.
+
+## HB: a sweep point no longer crawls from its neighbour's answer (2026-12-20)
+
+**Symptom.** A power sweep over a transistor with slow internal states (traps, self-heating) spent most of its points
+taking a small fraction of each Newton step until the iteration limit, then ramped the drive up from DC. The Jacobian was exact (finite differences agree);
+the STEPS were refused.
+
+**Why.** A warm start's residual is only the drive's change at the device's ports, which is tiny when the port sits behind
+a soft impedance. The answer can still be kelvin and volts away, and the Newton step to it passes through residuals many
+times the start. Armijo against that tiny start cut every step. The same circuit with the port behind a stiff path started
+from a larger residual, took the same full steps, and converged in a handful.
+
+**Three changes, each only where the old path failed:**
+- **Watchdog** (`HbNewton.WatchdogSteps`, in the single-tone `SolveJudged`). When the FULL step fails sufficient decrease
+  with a finite residual, up to 6 full steps are taken unjudged. They are kept when one lands below the excursion's start
+  (by the same norm the search judges); otherwise the iterate goes back to the start and backtracks as before, and that
+  solve does not try again. A solve whose full steps pass is the same evaluations as before. The way back is one extra
+  evaluation and is counted as a backtrack, so `EvaluationsPerSolve_EqualIterationsPlusBacktracks` still holds.
+- **Prediction** (`ParametricSweepEngine.Predict`, `HbEngine.WarmStartCandidate`). The next point is extrapolated along the
+  line through the last two converged points (refused when the step turns back or more than doubles) and solved from on a
+  20-iteration budget; the neighbour's answer is the fallback. Which start is nearer cannot be read off the residual — the
+  warm start's is small however far the answer moved — hence the budget, not a residual comparison. Without the watchdog,
+  the prediction alone made things much worse: it overshoots a junction into forward conduction.
+- **Walk from the warm start** (`HbEngine.ContinueFromWarmStart`, before the drive ramp). F(V₀) at the warm start is taken
+  off the sources and put back a fraction s at a time; at s = 0 the warm start is exact. In a drive sweep F(V₀) is exactly
+  the change in source current, so the rungs are intermediate drives between the two points, which is what halving the
+  sweep step would do, without knowing what was swept. The drive ramp it precedes restarts from DC and re-crosses every
+  sharp change below the point.
+
+**A loadpull test bench moved.** `LoadpullParallelTests.EnergyBench` relies on some loads landing on a nonphysical root
+(PAE above 100 %) to raise a warning at several loads. With MaxIter=10 the watchdog's path no longer reaches it in
+time and those loads report non-convergence instead; at MaxIter=15 the same root and warning return. The tests are about
+warning order across workers, not that root.
+
+**Still open: the scaled line-search norm can hide a stiff node.** The norm weights each row by 1/|Y_self|. A node joined
+to its neighbour by a very large conductance, or one whose junction is far into forward conduction, gets a weight so
+small that its residual sinks below the second-order change a 1/256 step makes elsewhere, and the search stalls while the
+plain norm would see progress. Judging by either norm, globally or only after a stalled search, was tried: it fixes some
+such stalls but lets other sweeps wander to a NaN iterate that ends the run, so neither was adopted. A device model
+should not put a near-zero resistance between two unknowns; merge the nodes or floor it at something the circuit cannot see.

@@ -298,4 +298,35 @@ public sealed class HbLineSearchTests(ITestOutputHelper output)
         Assert.Equal((0, false), (step.Backtracks, step.Stalled));
         Assert.Throws<ExternalDeviceException>(() => HbNewton.Backtrack(1.0, 1.0, lam => Trial(lam, 0)));
     }
+
+    /// <summary>The watchdog keeps a rejected FULL step only when asked, and is never asked about a shorter one, a passing
+    /// one or a non-finite one; a step that passes is the same single trial either way.</summary>
+    [Fact]
+    public void TheWatchdog_KeepsOnlyARejectedFiniteFullStep()
+    {
+        int asked = 0;
+        bool Keep() { asked++; return true; }
+        var kept = HbNewton.Backtrack(1.0, 1.0, lam => 50.0, keepFullStep: Keep);
+        Assert.Equal((1.0, 0, true, 1), (kept.Lambda, kept.Backtracks, kept.Watched, asked));
+
+        var passed = HbNewton.Backtrack(1.0, 1.0, lam => 0.5, keepFullStep: Keep);
+        Assert.Equal((1.0, false, 1), (passed.Lambda, passed.Watched, asked));
+
+        var nan = HbNewton.Backtrack(1.0, 1.0, lam => lam == 1.0 ? double.NaN : 0.5, keepFullStep: Keep);
+        Assert.Equal((0.5, false, 1), (nan.Lambda, nan.Watched, asked));
+    }
+
+    /// <summary>A sweep point's prediction lies on the line through the two converged points before it, and is the last
+    /// point alone when there is no earlier one or the next step turns back or more than doubles.</summary>
+    [Fact]
+    public void ASweepPrediction_ExtrapolatesTheLastTwoPoints_WithinTwiceTheirStep()
+    {
+        var a = new Complex[,] { { new(1, 0), new(0, 1) } };
+        var b = new Complex[,] { { new(2, 0), new(0, 3) } };
+        var p = ParametricSweepEngine.Predict(b, 2.0, a, 1.0, 3.0)!;
+        Assert.Equal((new Complex(3, 0), new Complex(0, 5)), (p[0, 0], p[0, 1]));
+        Assert.Same(b, ParametricSweepEngine.Predict(b, 2.0, null, double.NaN, 3.0));
+        Assert.Same(b, ParametricSweepEngine.Predict(b, 2.0, a, 1.0, 1.5));
+        Assert.Same(b, ParametricSweepEngine.Predict(b, 2.0, a, 1.0, 4.5));
+    }
 }

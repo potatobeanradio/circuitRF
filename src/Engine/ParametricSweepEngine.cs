@@ -241,6 +241,9 @@ public static class ParametricSweepEngine
         // whenever a point does not converge (or the inner is non-HB) so a bad seed never propagates.
         bool warmStart = settings?.HbSweepWarmStart ?? true;
         Complex[,]? seed = null;
+        // The point before the seed's, and both points' values, for the predictor (Predict).
+        Complex[,]? seedBefore = null;
+        double seedAt = double.NaN, seedBeforeAt = double.NaN;
 
         // A nested sweep is handed the FULL control so the innermost level is the one that counts leaf
         // points; anything else — an inner HB/DC/S-param/loadpull — gets a cancellation-only child, or
@@ -321,8 +324,12 @@ public static class ParametricSweepEngine
                     thermal.Drive = DriveText(sweep.SweepVarName, val, effUnit, baseUnit, outerDrive);
                     netlist.WireThermal = thermal;
                     datasets.Add(RunInner(inner, lib, tb, netlist, settings, baseDirectory, writeState,
-                        warmStart ? seed : null, out var nextSeed, innerControl, wspCache, runOtherInner));
-                    seed = warmStart ? nextSeed : null;
+                        warmStart ? seed : null, out var nextSeed, innerControl, wspCache, runOtherInner,
+                        warmStart ? Predict(seed, seedAt, seedBefore, seedBeforeAt, val) : null));
+                    seedBefore   = warmStart && nextSeed is not null ? seed : null;
+                    seedBeforeAt = seedAt;
+                    seed   = warmStart ? nextSeed : null;
+                    seedAt = val;
 
                     // Before this netlist goes away with everything the run wrote on it.
                     diagnosticsInto?.MergeDiagnosticsFrom(netlist);
@@ -851,6 +858,26 @@ public static class ParametricSweepEngine
 
     // ── Inner dispatch ────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// The start for the next HB point of a sweep: the last converged spectrum moved along the line through the last two
+    /// (a secant predictor), or the last one alone when there is only one, or when the next step goes the other way or is
+    /// more than twice as long. The answer moves smoothly along a sweep, so the extrapolated spectrum is much nearer it than
+    /// its neighbour is, most of all where the answer moves fastest, such as the onset of gate conduction in a power sweep.
+    /// Where it is the worse start the solve's own line search and drive stepping still apply.
+    /// </summary>
+    internal static Complex[,]? Predict(Complex[,]? seed, double seedAt, Complex[,]? before, double beforeAt, double at)
+    {
+        if (seed is null || before is null || before.GetLength(0) != seed.GetLength(0) || before.GetLength(1) != seed.GetLength(1))
+            return seed;
+        double r = (at - seedAt) / (seedAt - beforeAt);
+        if (!double.IsFinite(r) || r <= 0 || r > 2) return seed;
+        var v = new Complex[seed.GetLength(0), seed.GetLength(1)];
+        for (int n = 0; n < v.GetLength(0); n++)
+            for (int k = 0; k < v.GetLength(1); k++)
+                v[n, k] = seed[n, k] + r * (seed[n, k] - before[n, k]);
+        return v;
+    }
+
     private static DataSet RunInner(
         Analysis inner,
         Library lib,
@@ -863,7 +890,8 @@ public static class ParametricSweepEngine
         out Complex[,]? hbConvergedSeed,
         RunControl? control = null,
         HarmonicBalance.HbSmallSignalCache? wspCache = null,
-        Func<Analysis, ElaboratedNetlist, RunControl?, DataSet>? runOtherInner = null)
+        Func<Analysis, ElaboratedNetlist, RunControl?, DataSet>? runOtherInner = null,
+        Complex[,]? hbPredicted = null)
     {
         // Only an HB inner produces a chainable seed — at ANY tone count since HB-P3 M3; every other
         // inner leaves it null so the sweep does not warm-start across it (continuation is
@@ -878,6 +906,7 @@ public static class ParametricSweepEngine
             {
                 var p  = HbEngine.Resolve(hba, netlist.ResolvedGlobals, netlist.GlobalsWithExplicitUnit);
                 var rr = new HbEngine(netlist, tb, settings, wspCache, lib, baseDirectory, control)
+                         { WarmStartCandidate = ReferenceEquals(hbPredicted, hbWarmStart) ? null : hbPredicted }
                          .Run(p, hbWarmStart);
                 // Chain this point's converged spectrum into the next point's seed. A non-converged
                 // point resets the chain — design §11.1's rule, kept for every tone count: with the
