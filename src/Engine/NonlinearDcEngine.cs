@@ -1040,10 +1040,39 @@ public sealed class NonlinearDcEngine
     private DcResult SolveIfNecessary()
     {
         var direct = SolveDirect(throwOnFailure: false);
-        if (direct.Converged) return direct;
+        if (direct.Converged) return _unsettled is null ? direct : SolveSettledRamp(direct);
         // Direct failed — fall back to ramped continuation.
         return SolveRamped();
     }
+
+    /// <summary>
+    /// For a direct solve that met the residual tolerance at a point Newton's next step still leaves: the ramp, settled at
+    /// every step, so a node held by a very large resistance never gets far from its answer. When that does not settle
+    /// either, the direct point is returned as before, with a warning naming the unknown that is still moving.
+    /// </summary>
+    private DcResult SolveSettledRamp(DcResult direct)
+    {
+        string moving = _unsettled!;
+        bool deferred = _deferFailureReport;
+        string? held = _deferredFailureReport;
+        _deferFailureReport = _settleEveryStep = true;
+        var ramped = SolveRamped();
+        _settleEveryStep = false;
+        _deferFailureReport = deferred;
+        _deferredFailureReport = held;
+        if (ramped.Converged && _unsettled is null) return ramped;
+        CaptureControlBias(_unsettledX);
+        _nl.AddWarningOnce("dc-unsettled", $"DC: the currents balance, but {moving}. The operating point may be wrong: a node " +
+            "held only by a very large resistance settles better with a smaller one to the node it should follow.");
+        return direct;
+    }
+
+    /// <summary>The unknown the last full-bias solve left moving, or null when it settled.</summary>
+    private string? _unsettled;
+    private double[] _unsettledX = [];
+
+    /// <summary>Settle each step of the ramp, not only full bias.</summary>
+    private bool _settleEveryStep;
 
     /// <summary>
     /// Direct cold-start Newton solve (sources at full bias, single-step attempt).
@@ -1281,7 +1310,8 @@ public sealed class NonlinearDcEngine
         NewtonAtFrac(double[] xStart, double frac)
     {
         var solved = NewtonToResidual(xStart, frac);
-        if (!solved.OK || frac < 1.0) return solved;
+        _unsettled = null;
+        if (!solved.OK || (frac < 1.0 && !_settleEveryStep)) return solved;
         var (x, extra) = Settle(solved.X, frac);
         return (true, solved.Iters + extra, x, solved.Trace);
     }
@@ -1305,16 +1335,32 @@ public sealed class NonlinearDcEngine
     {
         double[] x = solved;
         int[]? perm = null;
+        int worst = -1;
+        double move = 0;
         for (int step = 0; step < MaxSettleSteps; step++)
         {
             if (!TryBuildResidualAndJacobian(x, frac, out var f, out var j)) break;
             if (step > 0 && L2(f) >= _settings.NonlinearAbsTol) break;
             if (NewtonStep(f, j, ref perm) is not { } dx) return (solved, step);   // singular: nothing more to learn
             if (IsSettled(x, dx)) return (x, step);
+            worst = IndexOfLargest(dx);
+            move = dx[worst];
             x = Advance(x, dx, 1.0);
         }
         var (followed, builds) = FollowInTime(solved, frac);
+        if (followed is null && worst >= 0)
+        {
+            _unsettled = $"{(worst < _nodeCount ? $"node '{NodeName(worst)}'" : "a branch current")} still moves by {Math.Abs(move):G3} a step";
+            _unsettledX = solved;
+        }
         return (followed ?? solved, MaxSettleSteps + builds);
+    }
+
+    private static int IndexOfLargest(double[] dx)
+    {
+        int at = 0;
+        for (int i = 1; i < dx.Length; i++) if (Math.Abs(dx[i]) > Math.Abs(dx[at])) at = i;
+        return at;
     }
 
     private static bool IsSettled(double[] x, double[] dx)

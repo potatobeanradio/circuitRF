@@ -761,6 +761,27 @@ public sealed class SParamNoiseTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>
+    /// A nearly lossless block whose data is a few parts in 10⁵ over passive in one direction, as an EM solver's or a rounded
+    /// file's is, is still thermal: its noise is that of the direction that does lose power, and the other has none. S has
+    /// eigenvalues 1.00005 and −0.98, so <c>Cs22 = kT·(1 − 0.98²)/2</c>.
+    /// </summary>
+    [Fact]
+    public void BlockAHairOverPassive_IsThermal()
+    {
+        string file = Path.Combine(_dir, "over.s2p");
+        File.WriteAllText(file, "# GHz S RI R 50\n1 0.010025 0 0.990025 0 0.990025 0 0.010025 0\n3 0.010025 0 0.990025 0 0.990025 0 0.010025 0\n");
+        var r = RunCnl($"""
+            Port:P1  p1  0  Num=1 Z=50
+            Port:P2  p2  0  Num=2 Z=50
+            SnP:X1  p1  p2  NumPorts=2 File="{file}" Temp=16.85
+            analysis SP1 type=sparam start=1 stop=3 step=1 Unit=GHz Noise=yes
+            """);
+        Assert.Empty(r.Nl.Warnings);
+        double f = 1 + (1 - 0.98 * 0.98) / 2 / (0.990025 * 0.990025);
+        Assert.All(r.Ds["NF"].RealValues, nf => Assert.Equal(10 * Math.Log10(f), nf, 1e-9));
+    }
+
+    /// <summary>
     /// A passive block whose noise data is its own thermal noise at T0, on a floating reference through a resistor, the
     /// whole bench at T0: the data path (C_A to C_Y, and the reference node carrying minus the port currents) must give
     /// Bosma's <c>kT0(I − S·Sᴴ)</c> for the whole network.

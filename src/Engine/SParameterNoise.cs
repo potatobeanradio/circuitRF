@@ -147,7 +147,13 @@ public static class SParameterNoise
                         var bias   = SParameterEngine.BuildBias(coreEc, dcNodeVoltages);
                         kelvin = row.AtGateTemperature ? core.GateNoiseKelvin(bias)!.Value : core.DeviceKelvin(bias);
                     }
-                    sources.Add(new(row.Label, w => Bosma(EnvelopeTangentCheck.Recorded(r => { foreach (var ec in seq) StampLinear(ec, r, w); }), kelvin)));
+                    // A file a hair over passive has a direction of slightly negative noise power: none, in truth.
+                    bool rounded = seq is [{ Model: SnpModel } one] && one.ActivityFor(freqsHz) != Activity.Passive;
+                    sources.Add(new(row.Label, w =>
+                    {
+                        var c = Bosma(EnvelopeTangentCheck.Recorded(r => { foreach (var ec in seq) StampLinear(ec, r, w); }), kelvin);
+                        return rounded && c.Nodes is { Length: > 0 } ? c with { C = NonNegative(c.C) } : c;
+                    }));
                     break;
                 case NoiseModelKind.Noiseless when !row.ByDefinition:
                     silent.AddRange(parts.Select(ec => $"{ec.ComponentType}:{ec.InstancePath}"));
@@ -370,11 +376,12 @@ public static class SParameterNoise
         || ec.Model is PropagationChannelModel { RxPin: < 0 };
 
     /// <summary>A linear part with no dependent source: thermal noise at its own temperature. A passive S-parameter block
-    /// with no noise data is one (its activity is measured on its file), and so is a passive system block carrying a
+    /// with no noise data is one (its activity is measured on its file, with room for its rounding), and so is a passive system block carrying a
     /// passive intermod: the overlay is a nonlinearity and adds no noise, so the block is thermal on its linear S.</summary>
     private static bool IsThermal(ElaboratedComponent ec, double[] freqsHz) =>
         (ec.Model.Kind == ModelKind.Linear || ec.Model is IdealSBlockModel)
-        && (ec.ActivityFor(freqsHz) == Activity.Passive || ec.Model is ZPortModel z && z.IsPassiveOver(freqsHz));
+        && (ec.ActivityFor(freqsHz) == Activity.Passive || ec.Model is ZPortModel z && z.IsPassiveOver(freqsHz)
+            || ec.Model is SnpModel f && f.IsThermalOver(ec, freqsHz));
 
     /// <summary>The linear stamp a thermal part's noise is recorded from: the part's own, or a system block's linear S when
     /// a passive intermod makes it nonlinear (its <c>Stamp</c> then stands down). A system block allocates branch unknowns,
@@ -621,6 +628,32 @@ public static class SParameterNoise
             for (int j = 0; j < m; j++)
                 y[i, j] = ids.Count > m ? Of(i, j) - Of(i, m) * (Of(m, j) / d) : Of(i, j);
         return y;
+    }
+
+    /// <summary>The Hermitian <paramref name="c"/> with its negative eigenvalues set to zero. They are read off the SVD of
+    /// <c>C + tI</c>, positive definite at t = its Frobenius norm, where singular and eigenvalues are the same.</summary>
+    private static Mat<Complex> NonNegative(Mat<Complex> c)
+    {
+        int n = c.RowCount;
+        double t = 0;
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++) t += c[i, j].Real * c[i, j].Real + c[i, j].Imaginary * c[i, j].Imaginary;
+        if (!(t > 0)) return c;
+        t = Math.Sqrt(t);
+        var a = new Mat<Complex>(n, n);
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++) a[i, j] = i == j ? c[i, j] + t : c[i, j];
+        var svd = a.Svd();
+        var r = new Mat<Complex>(n, n);
+        for (int k = 0; k < n; k++)
+        {
+            double d = svd.S[k] - t;
+            if (!(d > 0)) continue;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                    r[i, j] += d * svd.U[i, k] * Complex.Conjugate(svd.U[j, k]);
+        }
+        return r;
     }
 
     /// <summary>Moore–Penrose inverse through the SVD, singular values below <see cref="TieCut"/> of the largest dropped.</summary>

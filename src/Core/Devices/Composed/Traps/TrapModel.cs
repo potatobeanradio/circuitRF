@@ -38,6 +38,14 @@ public sealed record ModelTraps
     /// <summary>A <c>Custom</c> model's expressions, keyed <c>&lt;state&gt;.Dynamics</c> and <c>&lt;state&gt;.Dc</c>.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> Expressions { get; init; } = [];
 
+    /// <summary>Per state, the power of the instance's periphery ratio its effect follows: <c>Id</c> and <c>Qd</c> read the
+    /// state times <c>(N·W/(N0·W0))^e</c>, while the state itself stays in volts. Absent: no size dependence.</summary>
+    public IReadOnlyList<KeyValuePair<string, double>> SizeExponents { get; init; } = [];
+
+    /// <summary>A state's size exponent, 0 when none is stated.</summary>
+    public double SizeExponentOf(string state)
+        => SizeExponents.FirstOrDefault(e => e.Key == state) is { Key: not null } kv ? kv.Value : 0.0;
+
     /// <summary>A parameter by name, or null.</summary>
     public double? Parameter(string name)
         => Parameters.FirstOrDefault(p => p.Key == name) is { Key: not null } kv ? kv.Value : null;

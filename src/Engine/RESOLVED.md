@@ -5,6 +5,16 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## A feed line a hair over passive lost all of its noise (2026-12-19)
+
+An S-parameter block is thermal in the noise analysis when it is passive, and "passive" was the NDF passivation test:
+σ_max ≤ 1 + 1e-6 over the file. EM-solved data of a short, nearly lossless line exceeds that at some frequencies by parts in
+10⁵ to 10⁴, so the block was classed as one with gain and no noise data and made noiseless, with the warning that says so. In
+front of a low-noise transistor that is a few hundredths of a dB of NFmin and 0.03 Ω of Rn, for one feed and not its
+neighbour. The two questions are different: for the NDF a wrong "passive" changes the answer, for noise a wrong "active"
+drops the whole loss. `SnpModel.IsThermalOver` takes σ_max ≤ 1.001 (0.009 dB), and `SParameterNoise.NonNegative` drops the
+tiny negative noise power Bosma's formula gives the over-passive direction. `ActivityFor` is unchanged.
+
 ## `LinearDcEngine` — the ω = 0 linear solve, and why it is not `NonlinearDcEngine` (2026-09-18)
 
 Added for railRF brief 5; the full record is in `src/Design/RESOLVED.md` under that brief, and the
@@ -5970,7 +5980,11 @@ current was wrong: zero instead of milliamperes, with no warning.
   while its error grows: full steps circle for ever, and damped steps circle more slowly. `FollowInTime` gives every node
   the same capacitance and steps time forward with growing steps, so the node goes where its current pushes it. It runs
   only when plain steps do not settle.
-- A point that does not settle is returned as it was, so nothing that converged before now fails.
+- **Steps in time can fail too**, where the resistance that returns the node follows an unknown of its own: the direct
+  solve ended with the channel closed at 0 A and reported it as converged. A point that passes its residual but does not
+  settle now sends the solve up the source ramp, settled at every step, which keeps the node near its answer throughout.
+- A point that still does not settle is returned as it was, so nothing that converged before now fails, with a warning
+  (`dc-unsettled`) naming the unknown that is still moving.
 
 Gate: `DcHighImpedanceNodeTests`. Nine test netlists wrote an SDD's equations on lines of their own, which the reader used
 to skip: their transistor carried no current. They now join the lines with a backslash, and the reader refuses a stray one.

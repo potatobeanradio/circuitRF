@@ -5,6 +5,24 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## A spiral is a network of its sides (2026-12-19)
+
+`SPIRAL` and `OSPIRAL` used to be one series R-L with a capacitor at each end, which has one resonance where a coil of
+several turns has many, so the part was wrong at every frequency above the first. `SpiralNetwork` now makes every side a
+section of its own (R, L, mutual inductance to every other side and to the images, capacitance to ground, to the turns
+beside it and to the escape where it crosses) and reduces them to the two terminals at each frequency. `RSPIRAL` is the
+same network for a rectangular coil stated by its side lengths.
+
+- **The inductance at low frequency is still the sum over the drawn path.** `SpiralNetworkTests` holds it, together with
+  passivity and a second resonance.
+- **`Ks` matters as much as `Kg`.** A turn between two others has far less capacitance to ground than a lone line. Summing
+  lone-line capacitances puts the first resonance too low, and no single scale on the total serves one turn and seven.
+- **The current is on both faces of the strip.** With the skin depth well under the thickness, the resistance uses two
+  skin layers; one layer reads nearly twice the loss.
+- **The corrections (`Kg Ks Km Ma Mb Lc Lx`) are for one set over many sizes.** Fitted with the band widened in steps, the
+  set converges. Started at full bandwidth it settles on a wrong resonance.
+- **Its limit** is the next resonances of a coil with many turns, where the answer depends on small capacitances.
+
 ## Decimal comma accepted in every input field (2026-09-21)
 
 Owner report: circuitRF refuses `1,5` in its editable numeric fields, and much of the world writes

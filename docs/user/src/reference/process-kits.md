@@ -421,6 +421,22 @@ end FET1
   the lengths. Its reference planes are then the edges of the crossing lines.
 - **Keep every size law the delivery's netlist applies**, with its fixed terms. A capacitance often scales only in part
   with the gate width, the rest being per finger.
+- **Look for a second netlist.** A delivery can choose another one by finger count, by connection or by variant, with an
+  element the first does not have. Read what makes the choice, and compare one size of each.
+- **Settle whether a table's rows count from 0 or 1**, by the operating point each row states.
+
+**Delivered tables have mistakes.** Check every row before building on it:
+
+- Work out each row's current per millimetre from the model and compare it with the bias the row names. A row that
+  belongs to another size or bias shows at once.
+- Lay the rows and sizes beside each other. Look for a value out of line with its neighbours, text in a number's place, a
+  heading over the wrong column, and the same noise values repeated for every device.
+- Repair only what the neighbouring rows make certain, and list it in the kit's `README`. Leave the row or the part out
+  otherwise, and say which.
+
+**A feed or pad given as an S-parameter file** must also be right at DC. Where the file has no 0 Hz row, circuitRF answers DC
+with its lowest row and says so. Compare the device's DC current through the file: a file made for high frequencies can
+hold a small negative resistance there, which moves the forward current of a diode.
 
 **An equation the delivery names but does not print**
 
@@ -436,6 +452,11 @@ A netlist may call a device built into the simulator it was written for. Write t
 6. Check the temperature terms on both sides of the nominal temperature, for a fixed temperature and for self-heating.
    A law can act on the size of the difference, so the hot side agrees and the cold side is far off.
 7. Read which parameters the law ignores in the form the netlist selects. A table can list values that do nothing.
+8. Look for limits the netlist does not show. A built-in junction can become linear above a stated current, hold its
+   forward-bias coefficient just below 1 and keep its potential above a floor. Compare current and capacitance of the bare
+   junction against voltage, from reverse to full conduction, at three temperatures.
+9. Change each parameter once and see the answer move. One that does nothing may be spelled differently here: a
+   `Diode`'s zero-bias capacitance is `Cj0`.
 
 Then compare the whole part, with its vias and at several widths and table rows, before drawing anything.
 
@@ -634,6 +655,11 @@ or more sizes and at the lowest, nominal and highest temperatures. Compare `NFmi
   and write in the `Description` that this noise is not the transistor's.
 - **Give each resistor the noise temperature the delivery states.** Some models fix it, so their noise does not follow the
   ambient. A resistor with no `Temp` follows it.
+- **Resistances inside one built-in device can differ.** One may keep the nominal temperature for its noise while the others
+  follow the ambient. It shows only away from nominal, and only on devices where that resistance is not near zero, so
+  compare one that has it.
+- **Compare the delivered models with each other.** A small-signal model with measured noise and a large-signal model
+  with a default noise law can be decibels apart. Say in the kit's `README` which one to use for noise.
 - **Look for a resistance inside a source element.** An output resistance written as a parameter of a controlled source is
   usually noiseless. As a separate resistor it needs `Noise=no`.
 - **A model can state no noise at all.** Its NFmin is then a ratio of two near-zero numbers and means nothing: compare `NF`
@@ -660,8 +686,114 @@ or more sizes and at the lowest, nominal and highest temperatures. Compare `NFmi
   and a resistance that turns negative gives negative noise power. Find that size, keep the part's `Min` and `Max` inside
   the sizes the process offers, and compare there.
 
+<h3 id="accuracy-trapping">Trapping and dispersion</h3>
+
+A comparison of S-parameters in the operating band and of DC curves can agree everywhere and still miss how the model goes
+from one to the other.
+
+- **Compare gm and output conductance from 10 Hz to 1 GHz at every bias the model has.** Take the real parts of Y21 and Y22.
+  Trapping and self-heating show as steps. A step at the wrong frequency is a wrong time constant, and a step that only one
+  side has is a missing branch.
+- **A low-frequency branch hides a wrong law when its capacitor is small.** The resistance in series with it then changes
+  nothing that can be measured. Compare the device whose capacitor is largest, at a low drain current. Versions of one
+  published law write this resistance differently, so measure it: make the capacitor very large, and the extra output
+  conductance at 1 Hz is one over the resistance.
+- **Look for leaks from your own helper circuits.** An averaging filter on a noise source or a bias sense has a corner
+  frequency, and below it the helper adds to the signal current. Check that gm near 10 Hz equals the slope of the DC curve.
+- **Give a bias-averaging helper the right speed.** An element that follows the bias and not the RF swing needs a small
+  averaging circuit. Its time constant must be long against an RF period and short against the trap's own recovery. One as slow
+  as the trap leaves S-parameters, power and noise correct and spoils the recovery. Only the step test shows this.
+- **Compare the recovery after a step, once for the drain and once for the gate.** Rest at the bias and step the drain;
+  then hold the drain and step the gate up from pinch-off. Follow the current over about ten time constants. A model can lag
+  on one terminal and not on the other. A model with a frequency-domain delay is refused by the transient analysis: run a
+  copy without the delay when the recovery is thousands of times slower, and say so.
+- **Use the same integration rule on both sides.** The trapezoidal rule can ring after a steep edge, and two simulators
+  ring differently. A second-order Gear rule on both removes it.
+- **Find which side is wrong before changing the model.** Tighten the tolerance and halve the step on one side, then on the
+  other. If neither answer moves, the difference is in the model. If you run one side again, keep the same time window.
+- **Carry the same sweep up to 100 GHz.** It costs little and shows a wrong delay or a missing lead. It proves that the two
+  models agree there, not that either one describes the transistor.
+- **Report it.** If the reference model has trapping, the kit's comparison report shows both tests.
+
+<h3 id="accuracy-blackbox">A transistor you can run but not read</h3>
+
+Some models are delivered encrypted. Under a licence that lets you run the model, its currents and S-parameters can
+be recorded and stored as tables in a [composed model](cmodel.html). Say in the `README` that such a part reproduces the
+foundry's model, with its error, and is not the foundry's model. Never decrypt or decompile a delivery.
+
+1. **Hold the channel temperature.** If the part has a thermal pin, switch its own thermal network off and put a voltage
+   source on the pin. The source's voltage is the temperature and its current is the dissipated power. Where that power is
+   less than Id·Vd by Id²·R, the model has a resistance R that it does not heat, and that R belongs outside the current table.
+   Repeat at two other ambient temperatures: R can follow the ambient and not the channel.
+2. **Find the trap states one at a time.** A DC curve mixes the bias with the charge the bias has trapped. Rest the part at a
+   quiet point, step to the target within nanoseconds, and read the current at the edge. Change only the resting gate voltage,
+   then only the resting drain voltage. The states are separate when the effect of one is the same at every value of the
+   other.
+3. **Time both directions.** Filling is often far faster than emptying. Step the rest voltage both ways and
+   check whether the time constant depends on the size of the step.
+4. **Rest where no current flows.** A step that starts from a conducting point often does not converge. Resting at zero
+   drain voltage, or below pinch-off, reaches the same trap states.
+5. **Tabulate the current against the gate and drain voltages, each trap state and the temperature.** Put the nodes where the
+   circuit works: an amplifier holds its traps near the most negative gate and the highest drain voltage of the swing. Leave
+   one node out and interpolate it to see whether the spacing is fine enough.
+   Do this for temperature too. The strength of a trap can fall exponentially with temperature, and four temperatures may
+   then be too few.
+6. **Test each width law on its own.** The current per millimetre, the gate resistance and the trap strength can follow
+   different powers of the width. [`SizeExponents`](cmodel.html#fields) gives a trap state its own power.
+   Measure the thermal resistance the same way: it often falls more slowly than one over the width.
+7. **Check with data the tables did not use:** rest points between the nodes, other sizes, other temperatures, and a power
+   sweep, where the traps settle by themselves.
+
+For the S-parameters, find the network from the outside in:
+
+- **Start below pinch-off.** With no channel current, the leads, the access resistances and the capacitances are all that is
+  left. Fit several drain voltages together, with one set of leads and separate capacitances for each voltage.
+- **Then fit the inner elements at each bias, with the leads fixed.** Leave out the frequencies where a trap still moves. A
+  residual that is largest at the lowest frequency is the trap and not a missing element.
+- **An access resistance can exist only at RF.** Compare the on-state output resistance at DC with its value at 100 MHz. If it
+  steps up in between, an inductor lies across part of it. The frequency of the step gives the inductor, and that part must
+  be left out when the DC current is tabulated against the inner voltage.
+- **Ask which voltage a capacitance or a trap follows.** It can be the voltage at the terminals and not the one inside the
+  access resistances. The two differ most at the knee, and a small error there at high current is the sign of it.
+- **Test what the delay acts on.** A delay may apply to the whole drain current and not only to the gate's part of it. The
+  two differ most at a high drain voltage.
+- **Plot each capacitance before choosing a formula.** Many laws separate into a part that depends on the gate voltage and a
+  part that depends on the drain voltage, and each is then one tanh.
+- **Check whether the capacitances come from one charge.** They do if the change of Cgs + Cgd with the drain voltage equals
+  minus the change of Cgd with the gate voltage. If not, the model multiplies a capacitance by the rate of change of a
+  voltage, and a charge law cannot reproduce it under a large signal.
+
+Useful details: a pulse source's value may add to the dc value of the same source, so state one of them. A fixed time step
+is often faster than an adaptive one that stalls at the edge. Extrapolate back to the edge from a few microseconds of
+record when the fast trap moves during the pulse.
+
+<h3 id="accuracy-inductor">Inductors above their first resonance</h3>
+
+An inductor model can have the right inductance and still be wrong over half the band. Compare S-parameters well past the
+first resonance, and at the largest turn count the part allows, where the first resonance is lowest.
+
+- **One inductance with a capacitor at each end resonates once.** A coil of several turns resonates again and again. Use a
+  part that calculates each side, such as `SPIRAL`, `OSPIRAL` or `RSPIRAL` ([Components](components.html#spiral)).
+- **Check the inductance at the lowest frequency first, for every size.** If it is off by a different amount at each size,
+  the sizes are being translated wrongly: sides counted as turns, an inner opening taken for an outer one, or half a turn
+  left out. Nothing at higher frequency can be fitted until that is right.
+- **Then compare the capacitance at each end against frequency.** Work it out from Y11 + Y12 and from Y22 + Y12. A coil's own
+  capacitance changes as the resonance is approached. A part that stays flat does not belong to the coil: give
+  it a capacitor of its own at that end.
+- **See whether the underpass width moves the resonance.** If it does, the capacitance where the way out crosses the turns
+  matters, and its gap and permittivity must be right.
+- **Fit one set of corrections over all sizes together.** A set that fits one coil perfectly can be wrong for the next. Start
+  with low frequencies and widen the band in steps, or the fit settles on the wrong resonance.
+- **Check that the reference is passive.** At each port the power reflected plus the power transmitted must not be more than
+  the power sent in. A closed-form inductor model can break this near a high resonance. Leave those points out of the
+  comparison and say so in the report.
+
 <h3 id="accuracy-tools">When a check itself misleads</h3>
 
+- **State the temperature on both sides.** Simulators start from different room temperatures, and two degrees is enough to
+  look like a capacitance error in a junction. Write `temp=25` in the bench.
+- **An efficiency above 100 % can be the delivered model's.** A model written as capacitances instead of charges need not
+  conserve energy under large drive. Confirm it in the reference simulator, then say so in the `README`.
 - **Bias the bench as the model expects.** A missing gate resistor, a swapped pair of ports or a sweep returned in
   another order looks like a model error. Check one point by hand first.
 - **A power sweep that stops early may be the solver.** Near hard overdrive a missing point says nothing about the
@@ -1146,6 +1278,9 @@ What goes wrong, how it shows, and what to do, grouped by the step of [the metho
 
 <h3 id="traps-8">Publishing and designing (steps 8 and 9)</h3>
 
+- **Open the kit's `README` with whose it is.** Give the full name and revision of the original kit, the confidentiality
+  marking its manual carries, in the manual's own words, and that a user must be licensed for the original kit to use
+  this one. Put it in the kit's own folder, so it goes wherever the kit does.
 - **Ask `find` how a part is placed.** `find path=<workspace> parts=<word>` gives the `CellRef` and glyph to write on
   the schematic's component.
 - **Draw every device once, in a design.** Put all of the kit's parts on one schematic, create its layout from it

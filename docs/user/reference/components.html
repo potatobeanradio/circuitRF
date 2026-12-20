@@ -5724,6 +5724,54 @@ coil and use the result in its place:</p>
 <tr><td>S</td><td><code>10</code></td><td>&#181;m</td><td>&mdash;</td><td>Spacing between turns.</td></tr>
 <tr><td>Din</td><td><code>100</code></td><td>&#181;m</td><td>&mdash;</td><td>Inner clear opening across the first pair of sides.</td></tr>
 </tbody></table>
+<p>Each side of the coil is calculated on its own: its inductance, its coupling to every other side, its capacitance to
+ground and to the turns beside it, and the capacitance where the way out crosses a turn. So the part follows the coil
+through its first resonance and the ones after it. It is least certain above the first resonance of a coil with many
+turns, where a small error in capacitance moves the next resonance. Keep the longest side under a tenth of a wavelength.</p>
+<p><strong>A rectangular coil given by its sides: <code>RSPIRAL</code>.</strong> This netlist-only part is for process kits and for coils that are not
+square. <code>Sides</code> is the number of sides (3 or more), <code>Len1</code>, <code>Len2</code> and <code>Len3</code> the first three lengths along the middle of the line,
+and <code>LenN</code> the last one. Every other side is one pitch shorter than the side two before it. <code>We</code>, <code>Te</code> and <code>SigmaE</code> are the
+width, thickness and conductivity of the way out, <code>Le</code> how far it runs past the coil's edge, and <code>Hb</code> and <code>Erb</code> the gap
+under it. <code>T</code>, <code>Sigma</code>, <code>H</code> and <code>ErSub</code> are the line's thickness and conductivity and the substrate's height and
+permittivity:</p>
+<pre><code>RSPIRAL:L1 a b Sides=11 Len1=90um Len2=180um Len3=180um LenN=50um W=10um S=10um We=10um Le=10um T=3um H=100um ErSub=12.9 Hb=3um Erb=1
+</code></pre>
+<p><strong>Matching a measured or extracted coil.</strong> <code>SPIRAL</code>, <code>OSPIRAL</code> and <code>RSPIRAL</code> all take these corrections in a netlist. They
+do nothing at the values in brackets. Fit one set over coils of several sizes at once, not one set per coil:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Name</th>
+<th style="text-align: left;">What it changes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>Kg</code> (1)</td>
+<td style="text-align: left;">Capacitance of a side to ground.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Ks</code> (1)</td>
+<td style="text-align: left;">How much the turns beside it take off that capacitance.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Km</code> (1)</td>
+<td style="text-align: left;">Capacitance between turns.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Ma</code>, <code>Mb</code> (0, 0)</td>
+<td style="text-align: left;">Coupling of two neighbouring turns: <code>Ma + Mb·ln(S/W)</code> is added to the logarithm of the mutual inductance.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Lc</code> (0)</td>
+<td style="text-align: left;">Inductance added to every side, in henries.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Lx</code> (0)</td>
+<td style="text-align: left;">Inductance added to the way out, in henries.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="octspiral">Octagonal Spiral Inductor (OSPIRAL)</h3>
 <figure class="symbol"><span class="frame">
 <span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M27.69 78.69L80.77 78.69" /><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M80.77 78.69L80.77 64.85L102.92 42.69L132.46 42.69L152.31 63L152.31 89.77L134.31 107.31L110.31 107.31L94.62 91.62L94.62 70.85L108.46 57L126.46 57L138.46 68.54L138.46 83.77L128.77 93.46L116.31 93.46L108.46 86.08L108.46 78.69" /><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M108.46 78.69L212.31 78.69" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="24" y="75" width="7.38" height="7.38" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="208.62" y="75" width="7.38" height="7.38" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="88.17, 98.85, 108.02, 117.63, 123.98, 133.94, 144.01" y="172.32">
@@ -5879,7 +5927,8 @@ System Filter, a Duplexer and EM cells run with <code>model=em</code> are fitted
 <p><strong>Noise.</strong> In an S-parameter run with <a href="simulations.html#sp-noise"><code>Noise=yes</code></a>, a two-port file's Touchstone noise
 block makes the block noisy by that data. The data is linear between rows, and the end rows are held outside them, with
 a warning. A passive file with no noise block is thermal at the block's own <code>Temp</code> (°C), or <code>Dtemp</code> above the ambient,
-or else the design's ambient. A file with gain and no noise block is taken as noiseless and named in the run's warning,
+or else the design's ambient, and so is one over passive by no more than the rounding of its data (σ_max up to 1.001). A
+file with gain and no noise block is taken as noiseless and named in the run's warning,
 and so is every <a href="#deembed">Deembed</a>. <code>Noise=no</code> makes the block noiseless whatever its file says
 (<a href="simulations.html#sp-noise">Switching a part's noise off</a>).</p>
 <p>When the file's header names its ports (<code>! Port[1] = P1</code>, which every EM result circuitRF writes carries), each lead

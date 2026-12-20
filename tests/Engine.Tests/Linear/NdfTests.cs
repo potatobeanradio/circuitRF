@@ -943,6 +943,7 @@ public sealed class NdfTests(ITestOutputHelper output)
         ["ViaGroundModel"]        = Activity.Passive,
         // TESTPAD (brief-dfr26-7): a via's L split by its barrel and pad C to ground — lossless and passive.
         ["TestPadModel"]          = Activity.Passive,
+        ["BondPadModel"]          = Activity.Passive,
         // GSGPAD (brief REV-6): MLIN twice, the pad's half and the line, cascaded — passive as MLIN is.
         ["GsgPadModel"]           = Activity.Passive,
         ["PackageModel"]          = Activity.Passive,
@@ -966,6 +967,8 @@ public sealed class NdfTests(ITestOutputHelper output)
 
         // Sources: off in this assembly already; the two that carry an impedance stamp it.
         ["VdcModel"]              = Activity.Passive,
+        ["NoiseCurrentModel"]     = Activity.Passive,   // an open circuit
+        ["NoiseVoltageModel"]     = Activity.Passive,   // a short circuit
         ["ToneSourceModel"]       = Activity.Passive,
         ["CurrentToneSourceModel"] = Activity.Passive,
         ["PnToneModel"]           = Activity.Passive,

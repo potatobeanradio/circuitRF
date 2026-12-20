@@ -80,6 +80,34 @@ public static class SpiralWalk
         path.Add(new(ix, yE, ix, yE - w / 2 - 2 * w, 0));
         return path;
     }
+
+    /// <summary>
+    /// A rectangular coil by its side lengths, outer end first: <paramref name="l1"/>, <paramref name="l2"/>,
+    /// <paramref name="l3"/>, each next side a <paramref name="pitch"/> shorter than the one two before it, and the last
+    /// <paramref name="ln"/> long. The way out leaves the inner end square to the last side, on the bridge metal, and runs
+    /// <paramref name="beyond"/> past the outermost turn's centreline.
+    /// </summary>
+    public static List<PartialInductance.Segment> Rectangular(int sides, double l1, double l2, double l3, double ln,
+                                                              double pitch, double beyond, double bridgeHeight)
+    {
+        (int Dx, int Dy)[] dirs = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+        var len = new double[sides];
+        for (int i = 0; i < sides; i++)
+            len[i] = i == sides - 1 && i > 0 ? ln : i switch { 0 => l1, 1 => l2, 2 => l3, _ => Math.Max(len[i - 2] - pitch, 0) };
+        var path = new List<PartialInductance.Segment>(sides + 1);
+        double x = 0, y = 0;
+        for (int i = 0; i < sides; i++)
+        {
+            double nx = x + dirs[i % 4].Dx * len[i], ny = y + dirs[i % 4].Dy * len[i];
+            path.Add(new(x, y, nx, ny, 0));
+            (x, y) = (nx, ny);
+        }
+        // The turn is to the left, so outward is to the right of the last side.
+        var (dx, dy) = dirs[(sides - 1) % 4];
+        double reach = (sides - 1) / 4 * pitch + beyond;
+        path.Add(new(x, y, x + dy * reach, y - dx * reach, bridgeHeight));
+        return path;
+    }
 }
 
 /// <summary>

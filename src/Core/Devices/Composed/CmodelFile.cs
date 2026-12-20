@@ -332,7 +332,7 @@ public static class CmodelFile
         };
     }
 
-    private static readonly string[] TrapKeys = ["Model", "Coupling", "States", "Parameters", "Levels", "Expressions"];
+    private static readonly string[] TrapKeys = ["Model", "Coupling", "States", "Parameters", "Levels", "Expressions", "SizeExponents"];
 
     /// <summary><c>Traps</c> (MC-10): the model by name — refused by name when unknown — and its states, parameters, levels
     /// and expressions. A block naming <c>None</c> is no traps. The model's own rules are the validator's.</summary>
@@ -377,12 +377,18 @@ public static class CmodelFile
                     expressions.Add(new($"{st.Name}.{e.Name}", Str(st.Value, e.Name, $"Traps.Expressions.{st.Name}.{e.Name}")));
             }
         }
+        var exponents = new List<KeyValuePair<string, double>>();
+        if (t.TryGetProperty("SizeExponents", out var se))
+        {
+            if (se.ValueKind != JsonValueKind.Object) throw new CmodelFormatException("Traps.SizeExponents", "it is not an object of state → exponent.");
+            foreach (var p in se.EnumerateObject()) exponents.Add(new(p.Name, Num(se, p.Name, $"Traps.SizeExponents.{p.Name}")));
+        }
         return new ModelTraps
         {
             Model = model,
             Coupling = t.TryGetProperty("Coupling", out _) ? Str(t, "Coupling", "Traps.Coupling") : ModelTraps.Trained,
             States = t.TryGetProperty("States", out _) ? Strings(t, "States", "Traps.States") : [],
-            Parameters = parameters, Levels = levels, Expressions = expressions,
+            Parameters = parameters, Levels = levels, Expressions = expressions, SizeExponents = exponents,
         };
     }
 
@@ -896,6 +902,15 @@ public static class CmodelFile
         if (traps.Model == ModelTraps.None)
             throw new CmodelFormatException("Traps.Model", "a model without traps carries no Traps block.");
         TrapModels.Build(traps, "validation");
+        foreach (var (state, exponent) in traps.SizeExponents)
+        {
+            if (!traps.States.Contains(state))
+                throw new CmodelFormatException($"Traps.SizeExponents.{state}", $"it is not one of the model's states ({string.Join(", ", traps.States)}).");
+            if (!double.IsFinite(exponent)) throw new CmodelFormatException($"Traps.SizeExponents.{state}", "it is not a finite number.");
+            if (traps.Shifted)
+                throw new CmodelFormatException($"Traps.SizeExponents.{state}",
+                    $"a {ModelTraps.Shift} coupling takes none: its shift must be zero at every DC bias, at every size.");
+        }
         if (m.Core.Dispersion is not null || m.Core.IdRF is not null)
             throw new CmodelFormatException("Core.Dispersion",
                 "dispersion and traps are not combined: with traps the DC/RF difference follows from the trap states.");
@@ -1185,6 +1200,12 @@ public static class CmodelFile
                 foreach (double l in levels) w.WriteNumberValue(l);
                 w.WriteEndArray();
             }
+            w.WriteEndObject();
+        }
+        if (t.SizeExponents.Count > 0)
+        {
+            w.WriteStartObject("SizeExponents");
+            foreach (var (state, exponent) in t.SizeExponents) w.WriteNumber(state, exponent);
             w.WriteEndObject();
         }
         if (t.Expressions.Count > 0)

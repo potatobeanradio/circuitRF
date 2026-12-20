@@ -3039,6 +3039,34 @@ coil and use the result in its place:</p>
 
 {{table: components/Spiral}}
 
+Each side of the coil is calculated on its own: its inductance, its coupling to every other side, its capacitance to
+ground and to the turns beside it, and the capacitance where the way out crosses a turn. So the part follows the coil
+through its first resonance and the ones after it. It is least certain above the first resonance of a coil with many
+turns, where a small error in capacitance moves the next resonance. Keep the longest side under a tenth of a wavelength.
+
+**A rectangular coil given by its sides: `RSPIRAL`.** This netlist-only part is for process kits and for coils that are not
+square. `Sides` is the number of sides (3 or more), `Len1`, `Len2` and `Len3` the first three lengths along the middle of the line,
+and `LenN` the last one. Every other side is one pitch shorter than the side two before it. `We`, `Te` and `SigmaE` are the
+width, thickness and conductivity of the way out, `Le` how far it runs past the coil's edge, and `Hb` and `Erb` the gap
+under it. `T`, `Sigma`, `H` and `ErSub` are the line's thickness and conductivity and the substrate's height and
+permittivity:
+
+```
+RSPIRAL:L1 a b Sides=11 Len1=90um Len2=180um Len3=180um LenN=50um W=10um S=10um We=10um Le=10um T=3um H=100um ErSub=12.9 Hb=3um Erb=1
+```
+
+**Matching a measured or extracted coil.** `SPIRAL`, `OSPIRAL` and `RSPIRAL` all take these corrections in a netlist. They
+do nothing at the values in brackets. Fit one set over coils of several sizes at once, not one set per coil:
+
+| Name | What it changes |
+| :--- | :--- |
+| `Kg` (1) | Capacitance of a side to ground. |
+| `Ks` (1) | How much the turns beside it take off that capacitance. |
+| `Km` (1) | Capacitance between turns. |
+| `Ma`, `Mb` (0, 0) | Coupling of two neighbouring turns: `Ma + Mb·ln(S/W)` is added to the logarithm of the mutual inductance. |
+| `Lc` (0) | Inductance added to every side, in henries. |
+| `Lx` (0) | Inductance added to the way out, in henries. |
+
 ### Octagonal Spiral Inductor (OSPIRAL) {#octspiral}
 
 {{symbol: ospiral}}
@@ -3141,7 +3169,8 @@ System Filter, a Duplexer and EM cells run with `model=em` are fitted the same w
 **Noise.** In an S-parameter run with [`Noise=yes`](simulations.html#sp-noise), a two-port file's Touchstone noise
 block makes the block noisy by that data. The data is linear between rows, and the end rows are held outside them, with
 a warning. A passive file with no noise block is thermal at the block's own `Temp` (°C), or `Dtemp` above the ambient,
-or else the design's ambient. A file with gain and no noise block is taken as noiseless and named in the run's warning,
+or else the design's ambient, and so is one over passive by no more than the rounding of its data (σ_max up to 1.001). A
+file with gain and no noise block is taken as noiseless and named in the run's warning,
 and so is every [Deembed](#deembed). `Noise=no` makes the block noiseless whatever its file says
 ([Switching a part's noise off](simulations.html#sp-noise)).
 

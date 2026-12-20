@@ -130,7 +130,7 @@ public static class ComponentModelFactory
             PackageModel.TypeName,
             // The four MMIC passives (brief-agent-authoring-overview.md AA-1), each bound to the
             // technology's stackup at extraction as MLIN is.
-            "MIMCAP", "SPIRAL", "OSPIRAL", "TFR", "AIRBRIDGE",
+            "MIMCAP", "SPIRAL", "OSPIRAL", "RSPIRAL", "TFR", "AIRBRIDGE",
             "ExtDevice", "wBond", "Match", "Mixer",
             // The ideal system blocks (brief-sys-2, brief-sys-3). One IdealSBlockModel subclass
             // each; "Switch" serves both switch tiles, with the throw count a parameter, and
@@ -354,6 +354,8 @@ public static class ComponentModelFactory
             return CreateSpiralModel(parameters);
         if (typeName.Equals("OSPIRAL", StringComparison.OrdinalIgnoreCase))
             return CreateSpiralModel(parameters, octagonal: true);
+        if (typeName.Equals("RSPIRAL", StringComparison.OrdinalIgnoreCase))
+            return CreateRectangularSpiralModel(parameters);
         if (typeName.Equals("TFR", StringComparison.OrdinalIgnoreCase))
             return CreateThinFilmResistorModel(parameters);
         if (typeName.Equals("AIRBRIDGE", StringComparison.OrdinalIgnoreCase))
@@ -2980,7 +2982,26 @@ public static class ComponentModelFactory
         => new(GetReal(p, "N", 2.5), GetReal(p, "W", 10e-6), GetReal(p, "S", 10e-6), GetReal(p, "Din", 100e-6),
                GetReal(p, "Sigma", DefaultMmicSigma), GetReal(p, "T", DefaultMmicMetalThickness),
                GetReal(p, "H", DefaultMmicSubstrateH), GetReal(p, "ErSub", DefaultMmicSubstrateEpsR),
-               GetReal(p, "Hb", DefaultBridgeHeight), GetReal(p, "Erb", 1.0), octagonal);
+               GetReal(p, "Hb", DefaultBridgeHeight), GetReal(p, "Erb", 1.0), octagonal, SpiralCorrectionsOf(p));
+
+    /// <summary>The corrections any of the three spirals may state (SpiralCorrections): none is neutral.</summary>
+    private static SpiralCorrections SpiralCorrectionsOf(IReadOnlyDictionary<string, Value> p)
+        => new(GetReal(p, "Kg", 1.0), GetReal(p, "Ks", 1.0), GetReal(p, "Km", 1.0), GetReal(p, "Ma", 0.0),
+               GetReal(p, "Mb", 0.0), GetReal(p, "Lc", 0.0), GetReal(p, "Lx", 0.0));
+
+    /// <summary>RSPIRAL, at least three sides. The bridge's width, thickness and conductivity follow the coil's when absent.</summary>
+    private static SpiralInductorModel CreateRectangularSpiralModel(IReadOnlyDictionary<string, Value> p)
+    {
+        double w = GetReal(p, "W", 10e-6), t = GetReal(p, "T", DefaultMmicMetalThickness), sigma = GetReal(p, "Sigma", DefaultMmicSigma);
+        double l2 = GetReal(p, "Len2", 100e-6);
+        return new(Math.Max((int)Math.Round(GetReal(p, "Sides", 7.0), MidpointRounding.AwayFromZero), 3),
+                   GetReal(p, "Len1", l2), l2, GetReal(p, "Len3", l2), GetReal(p, "LenN", l2 / 2), w, GetReal(p, "S", 10e-6),
+                   GetReal(p, "Le", 10e-6), sigma, t,
+                   GetReal(p, "H", DefaultMmicSubstrateH), GetReal(p, "ErSub", DefaultMmicSubstrateEpsR),
+                   new SpiralBridge(GetReal(p, "We", w), GetReal(p, "Te", t), GetReal(p, "SigmaE", sigma),
+                                    GetReal(p, "Hb", DefaultBridgeHeight), GetReal(p, "Erb", 1.0)),
+                   SpiralCorrectionsOf(p));
+    }
 
     private static ThinFilmResistorModel CreateThinFilmResistorModel(IReadOnlyDictionary<string, Value> p)
         => new(GetReal(p, "W", 10e-6), GetReal(p, "L", 20e-6), GetReal(p, "Rs", DefaultSheetResistance),

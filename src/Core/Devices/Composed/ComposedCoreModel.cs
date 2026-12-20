@@ -83,6 +83,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     private readonly int    _trapCount;   // the states this instance keeps as nodes
     private readonly int[]  _kept;        // node j holds state _kept[j]
     private readonly int[]  _nodeOf;      // state k's node, or −1 when its lag is switched off
+    private readonly double[] _stateScale;  // state k as Id and Qd read it, over the node's volts: the model's size exponent
     private readonly bool   _dcGradient;  // the dynamics supply DcValue's gradient overload
     private readonly ChargeBranches _branches;   // the branches held at the bias point, none under LinearC
     private Frozen? _frozen;
@@ -135,6 +136,9 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         _allTraps = _traps?.States.Count ?? 0;
 
         _nodeOf = new int[_allTraps];
+        _stateScale = new double[_allTraps];
+        for (int k = 0; k < _allTraps; k++)
+            _stateScale[k] = Math.Pow(_scale, loaded.Model.Traps!.SizeExponentOf(_traps!.States[k]));
         var kept = new List<int>(_allTraps);
         for (int k = 0; k < _allTraps; k++)
         {
@@ -504,6 +508,14 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
             drift.Evaluate(s[0], s[1], idD, gD, _p.Width, out qg, gQg, out qd, gQd);
         }
 
+        // A state the model gives a size exponent is read scaled (Inputs), so each gradient by it carries the factor.
+        for (int k = 0; k < _allTraps; k++)
+            if (_stateScale[k] is not 1.0 and var ss)
+            {
+                int lane = trapLane + k;
+                gId[lane] *= ss; gGs[lane] *= ss; gGd[lane] *= ss; gQg[lane] *= ss; gQd[lane] *= ss;
+            }
+
         if (_trapCount < _allTraps)
             for (int k = 0; k < _allTraps; k++)
                 if (_nodeOf[k] < 0)
@@ -654,7 +666,8 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         if (_hasT) seeds[2] = temperature;
         int trapLane = _p.TrapLane;
         for (int k = 0; k < _allTraps; k++)
-            seeds[trapLane + k] = _nodeOf[k] >= 0 ? state[_nodeOf[k]] : DcState(k, vgs, vds, temperature, dcGrad.Slice(3 * k, 3));
+            seeds[trapLane + k] = _stateScale[k]
+                * (_nodeOf[k] >= 0 ? state[_nodeOf[k]] : DcState(k, vgs, vds, temperature, dcGrad.Slice(3 * k, 3)));
         return temperature;
     }
 

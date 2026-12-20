@@ -76,4 +76,27 @@ public sealed class TrapInputsTests
             Assert.Equal(gQg[2], r.Dc[0, 2], 1e-12 * Math.Abs(chain));
         }
     }
+
+    /// <summary>A state with a size exponent: the node keeps its volts, the drain current and its gradient read it times the
+    /// periphery ratio to that power, and the block round-trips. A state the model does not enable is refused.</summary>
+    [Fact]
+    public void ASizeExponent_ScalesWhatTheCurrentReads_AndNotTheState()
+    {
+        var m = DrainLag();
+        var sized = m with { Traps = m.Traps! with { SizeExponents = [new("phi2", 0.5)] } };
+        var loaded = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(sized));
+        Assert.Equal(0.5, loaded.Model.Traps!.SizeExponentOf("phi2"));
+        var plain = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(m));
+
+        var four = new ComposedCoreModel(loaded, 4 * loaded.N0, 25).Evaluate(new PortVoltages([-0.5, 5.0, 4.0]));
+        var want = new ComposedCoreModel(plain, 4 * plain.N0, 25).Evaluate(new PortVoltages([-0.5, 5.0, 8.0]));
+        Assert.Equal(want.I[1], four.I[1], 1e-14);
+        Assert.Equal(2 * want.Dg[1, 2], four.Dg[1, 2], 1e-14);
+        Assert.NotEqual(0, want.Dg[1, 2]);
+        // The state's own node is at 4 V: its rate is the unscaled model's there.
+        Assert.Equal(new ComposedCoreModel(plain, 4 * plain.N0, 25).Evaluate(new PortVoltages([-0.5, 5.0, 4.0])).I[2], four.I[2], 1e-14);
+
+        var e = Assert.Throws<CmodelFormatException>(() => CmodelFile.Validate(m with { Traps = m.Traps! with { SizeExponents = [new("phi1", 0.5)] } }));
+        Assert.Equal("Traps.SizeExponents.phi1", e.Field);
+    }
 }
