@@ -19780,3 +19780,29 @@ The round spiral that prompted the brief has no 1/f term with the fix.
   substrate heights is hundreds of cells long. The answer itself is sound. Filling the middle at a pitch set by the line
   rather than by the DUT's feed, graded from the end run, would take this to a few thousand unknowns; it changes every
   standard's discretisation, so it needs its own measurement before it ships.
+
+## A standard's long middle grows to the line's own cell (2026-12-20)
+
+Closes the "still open" item above.
+
+- **The fault.** `LongitudinalPartition` filled every standard's middle with uniform cells of `PlanarPortResolution.BulkCellM`, the
+  largest cell of the DUT's own feed run. On a chip-scale layout that cell is the chip's finest grid (a few µm), so a
+  long standard was several hundred gridlines, a dozen gigabytes a point. That was several times the DUT's unknowns and
+  nearly all of the run's memory, for a section of uniform line that needs only what its wavelength and width ask for.
+- **The change.** `PlanarCalibration.GradedFill` grows the middle out of the end run's innermost cell by
+  `FillGrowthRatio` (1.5). It grows up to `FillCellCapM`, which is the mesher's own cap for a line of the port's width at
+  the top of the band: λ_g/`CellsPerWavelength`, and no more than `MaxCellAspect` times its across pitch. The middle
+  then shrinks back down symmetrically. The end runs are reproduced gridline for gridline as before, and each standard's
+  length is unchanged, so the separations Δℓ the plan asked for are the same.
+- **Where it applies.** It applies only where the uniform middle would be more than `FillGradingMinCells` (48) cells
+  and the cap is at least twice the bulk cell. Every shipped board example's middle is 6–29 cells, so their standards,
+  and their results, are bit-identical to before. All four builders take it (plain, neighbour, coplanar, group). The
+  memory pricing in `PlanarRunMemory` builds the same graded set, so a dry run's estimate falls with it.
+- **Measured both ways** on a chip-scale two-port, one run each with graded and uniform standards. The de-embedded S
+  agreed far inside the solver's own refinement change (VSWR 1.0000 at every point), and run time and peak memory both
+  fell by about a third. On a small capacitor that a uniform set priced at many times the machine's memory, the graded
+  set fits.
+- `PlanarCalibrationSettings.GradedFill` (init-only, default on) turns grading off. `EmDeembedCeilingTests` sets it off,
+  because those tests are about a standard past the dense ceiling, and grading takes that fixture's long standard from
+  11,044 unknowns to 3,829.
+- Gate: `EmDeembedCeilingTests.GrownToTheLinesOwnCell_TheWidePortsStandardsFitTheDenseCeiling_AndKeepTheirEndRuns`.

@@ -718,7 +718,7 @@ public sealed class PlanarPortCalibrator
         var set = standards is null
                 ? PlanarCalibration.BuildSet(port, slab, _plan,
                                              PlanarCalibration.SuggestLengths(slab, fLoHz, fHiHz, calibration).Short,
-                                             calibration, standardLayerName)
+                                             calibration, standardLayerName, fHiHz)
                 : [.. standards];
         Standards = set;
 
@@ -3019,7 +3019,7 @@ public static class PlanarSolve
                     var stdSet  = PlanarCalibration.BuildSet(
                         ports[i], slab, stdPlan,
                         PlanarCalibration.SuggestLengths(slab, fLo, fHi, st.Calibration).Short,
-                        st.Calibration, stdLayerName);
+                        st.Calibration, stdLayerName, fHi);
 
                     for (int si = 0; si < stdSet.Length; si++)
                     {

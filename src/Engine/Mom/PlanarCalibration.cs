@@ -207,6 +207,12 @@ public sealed record PlanarCalibrationSettings(
 {
     public static readonly PlanarCalibrationSettings Default = new();
 
+    /// <summary>
+    /// Whether a standard's long middle grows to the line's own cell (<see cref="PlanarCalibration.FillCellCapM"/>)
+    /// rather than repeating the port's bulk cell. On by default; off, every standard is the uniform one.
+    /// </summary>
+    public bool GradedFill { get; init; } = true;
+
     /// <summary>TRL's own usable interval, and the interval where D6's denominator is well away
     /// from its zero at βΔℓ = nπ. R-prt-6 flags every frequency outside it.</summary>
     public const double UsableLoDegrees = LineCalibration.UsableLoDegrees;
@@ -360,7 +366,7 @@ public static class PlanarCalibration
     /// single-conductor standard's coordinates are bit-identical to what it built before RP-2c.</para>
     /// </summary>
     private static double[] LongitudinalPartition(PlanarPortResolution port, double targetLengthM,
-                                                  int endRunCells)
+                                                  int endRunCells, double fillCellCapM = 0)
     {
         if (endRunCells < 1)
             throw new ArgumentOutOfRangeException(nameof(endRunCells),
@@ -386,12 +392,68 @@ public static class PlanarCalibration
         // "line between the planes" the algebra assumes does not exist.
         fill = Math.Max(fill, 4 - 2 * endRunCells);
 
-        for (int k = 0; k < fill; k++) sizes.Add(bulk);
+        // Only a long middle of cells well under what the line asks for: a chip-scale grid. A board's middle is a few
+        // dozen cells at most and costs little, so its standard is the one it always was.
+        if (fill > FillGradingMinCells && fillCellCapM >= FillGradingThreshold * bulk)
+            sizes.AddRange(GradedFill(port.LongitudinalRunM[endRunCells - 1], fillCellCapM, fill * bulk));
+        else
+            for (int k = 0; k < fill; k++) sizes.Add(bulk);
         for (int k = endRunCells - 1; k >= 0; k--) sizes.Add(port.LongitudinalRunM[k]);
 
         var gLong = new double[sizes.Count + 1];
         for (int i = 0; i < sizes.Count; i++) gLong[i + 1] = gLong[i] + sizes[i];
         return gLong;
+    }
+
+    /// <summary>How many times the port's bulk cell the line's own cap must be before a standard's middle is graded.</summary>
+    public const double FillGradingThreshold = 2.0;
+
+    /// <summary>How many uniform cells a standard's middle must take before it is graded instead.</summary>
+    public const int FillGradingMinCells = 48;
+
+    /// <summary>The ratio from one fill cell to the next where a standard's middle grows out of its end runs.</summary>
+    public const double FillGrowthRatio = 1.5;
+
+    /// <summary>
+    /// The largest cell a standard's middle may take along its line: the cap the mesher puts on a line of the port's width at
+    /// the top of the band — λ_g/<see cref="PlanarMeshSettings.CellsPerWavelength"/>, and no more than
+    /// <see cref="PlanarMeshSettings.MaxCellAspect"/> times its across pitch. Zero (no grading) when no band is given.
+    /// </summary>
+    internal static double FillCellCapM(PlanarPortResolution port, GroundedSlab slab, double fHiHz)
+    {
+        if (!(fHiHz > 0) || !(port.WidthM > 0)) return 0;
+        var mesh = PlanarMeshSettings.Default;
+        double lambda = 299_792_458.0 / (fHiHz * Math.Sqrt(EpsEffEstimate(slab)));
+        return Math.Min(lambda / mesh.CellsPerWavelength,
+                        PlanarMeshSettings.MaxCellAspect * port.WidthM / mesh.MinCellsAcrossConductor);
+    }
+
+    /// <summary>
+    /// A standard's middle, <paramref name="length"/> long: cells growing by <see cref="FillGrowthRatio"/> from the end run's
+    /// innermost cell <paramref name="start"/> up to <paramref name="cap"/>, the same back down, and the rest at one size.
+    /// The middle of a uniform line needs only what the line's wavelength and width ask for; filled at the port's own
+    /// bulk cell, which on a chip-scale layout is the whole chip's finest grid, a standard reached several times the
+    /// structure's unknowns and nearly all of a run's memory.
+    /// </summary>
+    private static List<double> GradedFill(double start, double cap, double length)
+    {
+        var ramp = new List<double>();
+        double sum = 0, s = start;
+        while (true)
+        {
+            s = Math.Min(cap, s * FillGrowthRatio);
+            if (2 * (sum + s) + s > length) break;   // leave at least one middle cell
+            ramp.Add(s);
+            sum += s;
+            if (s >= cap) break;
+        }
+        double middle = length - 2 * sum;
+        double next = ramp.Count > 0 ? Math.Min(cap, ramp[^1] * FillGrowthRatio) : Math.Min(cap, start * FillGrowthRatio);
+        int n = Math.Max(1, (int)Math.Ceiling(middle / next - 1e-9));
+        var cells = new List<double>(ramp);
+        for (int i = 0; i < n; i++) cells.Add(middle / n);
+        for (int i = ramp.Count - 1; i >= 0; i--) cells.Add(ramp[i]);
+        return cells;
     }
 
     /// <summary>
@@ -413,7 +475,8 @@ public static class PlanarCalibration
     /// not in the DUT, and the check that says so already exists.</para>
     /// </summary>
     public static PlanarStandard BuildCoplanarLine(PlanarPortResolution port, double targetLengthM,
-                                                   int endRunCells, string layerName = DefaultLayerName)
+                                                   int endRunCells, string layerName = DefaultLayerName,
+                                                   double fillCellCapM = 0)
     {
         ArgumentNullException.ThrowIfNull(port);
         var xs = port.CrossSection
@@ -421,7 +484,7 @@ public static class PlanarCalibration
                       $"Port {port.Number} has no cross-section, so it is not a conductor-referenced " +
                       "edge port and BuildLine is what builds its standard.");
 
-        var gLong = LongitudinalPartition(port, targetLengthM, endRunCells);
+        var gLong = LongitudinalPartition(port, targetLengthM, endRunCells, fillCellCapM);
         var gTran = xs.Lines.ToArray();
 
         bool alongX = port.Direction == PlanarBasisDirection.X;
@@ -481,7 +544,7 @@ public static class PlanarCalibration
     /// </summary>
     public static PlanarStandard BuildLine(PlanarPortResolution port, double targetLengthM,
                                            int endRunCells, string layerName = DefaultLayerName,
-                                           PlanarCalibrationSettings? settings = null)
+                                           PlanarCalibrationSettings? settings = null, double fillCellCapM = 0)
     {
         ArgumentNullException.ThrowIfNull(port);
 
@@ -492,7 +555,7 @@ public static class PlanarCalibration
         // resolution. Null on every port that is not in a multi-conductor group, so this branch is
         // not taken on any run that passes today.
         if (port.Group is not null)
-            return BuildGroupLine(port, targetLengthM, endRunCells, layerName);
+            return BuildGroupLine(port, targetLengthM, endRunCells, layerName, fillCellCapM);
 
         // ── PCAL3 — A FEED WITH A PASSIVE NEIGHBOUR GETS THE NEIGHBOUR IN ITS STANDARD ───────────
         //
@@ -501,7 +564,7 @@ public static class PlanarCalibration
         // the resolution. Null on every port whose feed is clear, so this branch is not taken on any
         // run that passes today.
         if (port.Neighbourhood is not null)
-            return BuildNeighbourLine(port, targetLengthM, endRunCells, layerName, settings);
+            return BuildNeighbourLine(port, targetLengthM, endRunCells, layerName, settings, fillCellCapM);
 
         // ── RP-2c — A CONDUCTOR-REFERENCED PORT'S STANDARD IS A COPLANAR LINE ────────────────────
         //
@@ -510,9 +573,9 @@ public static class PlanarCalibration
         // referenced to nothing (RP-2's R-rp2-4). The LONGITUDINAL half of D4 is the same either
         // way and is shared below; what differs is the cross-section and the standard's own ports.
         if (port.CrossSection is not null)
-            return BuildCoplanarLine(port, targetLengthM, endRunCells, layerName);
+            return BuildCoplanarLine(port, targetLengthM, endRunCells, layerName, fillCellCapM);
 
-        var gLong = LongitudinalPartition(port, targetLengthM, endRunCells);
+        var gLong = LongitudinalPartition(port, targetLengthM, endRunCells, fillCellCapM);
         var gTran = port.TransverseLines.ToArray();
 
         bool alongX = port.Direction == PlanarBasisDirection.X;
@@ -581,7 +644,7 @@ public static class PlanarCalibration
     /// </summary>
     public static PlanarStandard BuildNeighbourLine(PlanarPortResolution port, double targetLengthM,
                                                     int endRunCells, string layerName = DefaultLayerName,
-                                                    PlanarCalibrationSettings? settings = null)
+                                                    PlanarCalibrationSettings? settings = null, double fillCellCapM = 0)
     {
         ArgumentNullException.ThrowIfNull(port);
         var nb = port.Neighbourhood
@@ -591,7 +654,7 @@ public static class PlanarCalibration
 
         var s     = settings ?? PlanarCalibrationSettings.Default;
         int ext   = Math.Max(0, s.NeighbourExtensionCells);
-        var gCore = LongitudinalPartition(port, targetLengthM, endRunCells);
+        var gCore = LongitudinalPartition(port, targetLengthM, endRunCells, fillCellCapM);
 
         // The neighbour's own ends, when they are asked to run past the port plane, are bulk cells of
         // the port's own line — the same cell size D4 fills the standard's middle with, so nothing
@@ -669,7 +732,8 @@ public static class PlanarCalibration
     /// all.</para>
     /// </summary>
     public static PlanarStandard BuildGroupLine(PlanarPortResolution port, double targetLengthM,
-                                                int endRunCells, string layerName = DefaultLayerName)
+                                                int endRunCells, string layerName = DefaultLayerName,
+                                                double fillCellCapM = 0)
     {
         ArgumentNullException.ThrowIfNull(port);
         var g = port.Group
@@ -677,7 +741,7 @@ public static class PlanarCalibration
                     $"Port {port.Number} is not in a calibration group, so BuildLine is what builds " +
                     "its standard.");
 
-        var gLong = LongitudinalPartition(port, targetLengthM, endRunCells);
+        var gLong = LongitudinalPartition(port, targetLengthM, endRunCells, fillCellCapM);
         int n = g.ConductorCount;
 
         var (mesh, cells) = BuildProfileMesh(port.Direction, gLong, g.Lines,
@@ -1095,7 +1159,7 @@ public static class PlanarCalibration
         // frequency-independent separation for the part below it. Above the crossover throughout,
         // this IS SuggestDeltas' own array and the set built is the one that shipped.
         return BuildSet(port, slab, SeparationPlan(slab, fLoHz, fHiHz, port, settings, betaAt),
-                        SuggestLengths(slab, fLoHz, fHiHz, settings).Short, settings, layerName);
+                        SuggestLengths(slab, fLoHz, fHiHz, settings).Short, settings, layerName, fHiHz);
     }
 
     /// <summary>
@@ -1110,15 +1174,16 @@ public static class PlanarCalibration
     public static PlanarStandard[] BuildSet(
         PlanarPortResolution port, GroundedSlab slab, LineSeparationPlan plan,
         double shortTargetM, PlanarCalibrationSettings? settings = null,
-        string layerName = DefaultLayerName)
+        string layerName = DefaultLayerName, double fHiHz = 0)
     {
         int k = EndRunCellsFor(port, slab, settings);
         var deltas = plan.DeltaLM;
+        double cap = (settings ?? PlanarCalibrationSettings.Default).GradedFill ? FillCellCapM(port, slab, fHiHz) : 0;
 
         var set = new PlanarStandard[deltas.Length + 1];
-        set[0] = BuildLine(port, shortTargetM, k, layerName, settings);
+        set[0] = BuildLine(port, shortTargetM, k, layerName, settings, cap);
         for (int i = 0; i < deltas.Length; i++)
-            set[i + 1] = BuildLine(port, set[0].LengthM + deltas[i], k, layerName, settings);
+            set[i + 1] = BuildLine(port, set[0].LengthM + deltas[i], k, layerName, settings, cap);
 
         return set;
     }
