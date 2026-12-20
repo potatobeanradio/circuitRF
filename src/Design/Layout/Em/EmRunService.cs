@@ -1412,6 +1412,7 @@ public static class EmRunService
             if (setup.WallDerivativeTable)  fill = fill with { TabulateWallDerivative = true };
             if (setup.ReuseViaWeights)      fill = fill with { ReuseViaWeights = true };
             if (setup.ShareShallowImages)   fill = fill with { ShareShallowImages = true };
+            fill = fill with { ReducedNearMixed = true };   // the same integral as the direct rule's, ~100× fewer samples
 
             var solveSettings = PlanarSolveSettings.Default with
             {

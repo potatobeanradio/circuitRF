@@ -19806,3 +19806,32 @@ Closes the "still open" item above.
   because those tests are about a standard past the dense ceiling, and grading takes that fixture's long standard from
   11,044 unknowns to 3,829.
 - Gate: `EmDeembedCeilingTests.GrownToTheLinesOwnCell_TheWidePortsStandardsFitTheDenseCeiling_AndKeepTheirEndRuns`.
+
+## A via's near entries are one integral over the cells' offset (2026-12-20)
+
+- **Where a stacked line's time went.** A wall-clock profile of one frequency point of a via-joined two-level spiral put
+  about two thirds of the point in the fill, and about half of the point's wall time in `MixedEntry`: the via × rooftop
+  (ẑû) block. The images between the two closely spaced levels (`ShallowImageCore`) were about a tenth, the geometric
+  cores and the factorisation each under a sixth. On a stacked line the via footprint runs under the whole line, so
+  nearly every via cell is NEAR a row of rooftops on both levels. A near half took the graded four-dimensional rule,
+  (TouchPanels·NearNodes)² nodes on EACH cell: 810,000 samples per half at the defaults, against 625 for a mid-range one.
+- **The change.** `PlanarFillSettings.ReducedNearMixed`, in `PlanarMixedReduced.cs`. The integrand depends on the two
+  points only through their offset Δ, and the rooftop's weight is a function of one axis. So for two whole rectangles
+  the entry is exactly ∫ j dG(|Δ|) Δu/|Δ| · K_x(Δx) K_y(Δy) dΔ, where each K is the overlap of two intervals, or the
+  integral of |x′ − E| over that overlap, over the two lengths: closed form, and a polynomial of degree ≤ 2 between known
+  breakpoints. The two-dimensional integral is taken on the rectangles those breakpoints and Δ = 0 cut out.
+  - Where the origin is a corner, a Duffy rule removes the 1/ρ. A long corner rectangle first gives up its corner square.
+  - Any other rectangle is halved until it is no nearer the origin than its own diameter, then takes NearNodes² Gauss
+    points.
+  - It is a few thousand samples instead of 810,000, through the same `IMixedSink`, so `ReuseViaWeights` collects its
+    weights from it unchanged. A cut half (strips) keeps the four-dimensional rule.
+- **Measured.** On a stacked-line fixture, the via block agrees with the direct rule to 1.4e-9 of its largest entry at 4
+  near nodes (the gate), and to 6.6e-10 at 10 on a longer line; no other entry moves. Raising either rule's own node count moves BOTH by the same
+  2e-5, so that residue is common to the two and not the rewrite's. A full-size stacked spiral point, solved both ways
+  through the whole product path, gave |ΔS| 7.4e-10 (VSWR 1.0000000015) in about a third of the wall time. The baseline
+  was taken under a stack sampler, so the ratio is approximate.
+- **Defaults.** Engine default OFF, so every pinned fill digest is unchanged. `EmRunService` turns it on for every run,
+  with no `.cem` key: it changes no answer beyond round-off of the integral.
+- **What is left on a stacked line**: the geometric cores, the factorisation, and the cross-level shallow images, each
+  of the same order. Merging the middle of a narrow stacked turn would remove vias outright and compound with this.
+- Gate: `ReducedNearMixedTests.OnAStackedLine_TheViaBlockIsTheDirectRulesIntegral` (3 s).

@@ -593,6 +593,14 @@ public sealed record PlanarFillSettings(
     public bool ReuseViaWeights { get; init; }
 
     /// <summary>
+    /// <b>A grid via's NEAR entries against a whole horizontal half are integrated over the cells' OFFSET</b>, a
+    /// two-dimensional rule against the closed-form overlap of the two cells, instead of the graded four-dimensional one
+    /// (<c>PlanarMixedReduced.cs</c>). The same integral, about a hundred times fewer samples. Off by default, and then the
+    /// fill is bit-identical; the product turns it on.
+    /// </summary>
+    public bool ReducedNearMixed { get; init; }
+
+    /// <summary>
     /// <b>The multi-level P's shallow images are integrated once per translation class and depth</b>
     /// (<see cref="PlanarFillCores.ShallowClassMean"/>) instead of once per cell pair. The integral depends on the pair's
     /// shape and offset and on the depth only, so a class shares it, and a depth that recurs at the next frequency (a thin
@@ -3378,6 +3386,11 @@ public static partial class PlanarFill
     {
         var c = mesh.Cells[half.CellIndex];
         double tau = SeparationRatio(v, c);
+        if (st.ReducedNearMixed && tau < st.NearRatio && half.Strips is null)
+        {
+            ReducedMixedHalf(v, c, half, alongX, floor, st.NearNodes, ref sink);
+            return;
+        }
         int nodes = tau < st.NearRatio ? st.NearNodes
                   : tau < st.FarRatio  ? st.MidNodes : st.FarNodes;
         int panels = tau < st.NearRatio ? st.TouchPanels : 1;
