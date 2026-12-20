@@ -87,6 +87,40 @@ public class JunctionArmTests
         }
     }
 
+    /// <summary>A 42 mil line meeting a 500 mil one at 2 GHz, against the planar EM solver's S. The elaborator's step
+    /// takes the worst entry from 0.134 off to 0.028; the lines alone account for most of the rest.</summary>
+    [Fact]
+    public void Step_AgreesWithThePlanarSolver()
+    {
+        var withStep = SAt(["e6a", "e6b"], ["SN6", "SW6", "SN6|SW6"], 2e9);
+        var without = SAt(["e7a", "e7b"], ["SN7", "SW7"], 2e9);
+        double worstWith = 0, worstWithout = 0;
+        foreach (var (r, c, em) in new (int, int, Complex)[]
+                 {
+                     (0, 0, new(-0.25225, 0.88426)), (1, 0, new(-0.18126, -0.33009)), (1, 1, new(-0.88879, -0.25421)),
+                 })
+        {
+            worstWith = Math.Max(worstWith, (withStep[r, c] - em).Magnitude);
+            worstWithout = Math.Max(worstWithout, (without[r, c] - em).Magnitude);
+        }
+        Assert.True(worstWith < 0.035 && worstWithout > 0.1, $"worst |ΔS| with the step {worstWith:F3}, without {worstWithout:F3}");
+    }
+
+    /// <summary>A step goes in where two microstrip pins of different widths meet and both parts leave Step on: between two
+    /// lines (at both ends of one, each its own size) and between a tee's arm and a line, not where either says Step=no and
+    /// not where three parts meet. Two lines on
+    /// different substrates get none and a warning.</summary>
+    [Fact]
+    public void Step_GoesInOnlyWhereTwoPartsOfDifferentWidthsMeet()
+    {
+        var steps = Netlist.Value.Components.Where(c => c.Model is MicrostripStepModel).Select(c => c.InstancePath).Order();
+        Assert.Equal(["SN6|SW6", "T8|TL8", "TL15|TL14", "TL15|TL16"], steps);
+        Assert.True(((MicrostripStepModel)Component("TL15|TL16").Model).C > ((MicrostripStepModel)Component("TL15|TL14").Model).C);
+        Assert.Equal(Component("SN6").Nodes[1], Component("SN6|SW6").Nodes[0]);
+        Assert.Equal(Component("SW6").Nodes[0], Component("SN6|SW6").Nodes[1]);
+        Assert.Single(Netlist.Value.Warnings, w => w.Contains("TL12 and TL13 are joined but on different substrates"));
+    }
+
     // ── harness ─────────────────────────────────────────────────────────────────────────────────
 
     private static ElaboratedComponent Component(string name)

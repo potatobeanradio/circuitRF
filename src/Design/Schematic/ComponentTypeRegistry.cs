@@ -1827,6 +1827,20 @@ public static class ComponentTypeRegistry
         or SymbolKind.P1Tone or SymbolKind.PnTone or SymbolKind.ModSource;
 
     /// <summary>
+    /// The parameter a microstrip part's width-step switch is written as: <c>Step=no</c> leaves out the step where it meets a
+    /// microstrip part of another width (<see cref="CircuitRF.Core.Elaboration.MicrostripStepInsertion"/>); absent, it is in,
+    /// when the other part leaves its own on too. The elaborator's own spelling.
+    /// </summary>
+    public const string StepParameter = CircuitRF.Core.Elaboration.MicrostripStepInsertion.StepParamName;
+
+    /// <summary>Whether the parameter editor offers <see cref="StepParameter"/> as a check box on this kind: the parts with a
+    /// strip's width at their pins, which the elaborator puts steps between.</summary>
+    public static bool HasStepSwitch(SymbolKind kind) => kind is
+        SymbolKind.Mlin or SymbolKind.MBend or SymbolKind.MCurve or SymbolKind.MMiter or SymbolKind.MGap or SymbolKind.MTee
+        or SymbolKind.MCross or SymbolKind.Mtaper or SymbolKind.Mklopf or SymbolKind.MCLine or SymbolKind.MCLineN
+        or SymbolKind.MRadial or SymbolKind.GsgPad;
+
+    /// <summary>
     /// What the Noise row means when the part says nothing: noisy (true) for every part the noise analysis can make noisy,
     /// noiseless (false) for a source with an impedance, whose box writes <c>Noise=yes</c> when ticked and makes that
     /// impedance thermal in an envelope run. The elaborator's own default either way.
@@ -2407,7 +2421,7 @@ public static class ComponentTypeRegistry
             "MCLIN, the pair the layout draws: Kirschning-Jansen even and odd modes (0.1 <= W/H, S/H <= 10, er <= 18), "
           + "each mode at its own velocity. W and S are synthesised for Coupling and Z0 at F, L is a quarter wave in the "
           + "modes' mean permittivity. Microstrip's odd mode is faster, so directivity is finite (about 11 dB at 10 dB "
-          + "coupling on 20 mil RO4350B). Sections: one MCLIN per section, the width steps between them not modelled. "
+          + "coupling on 20 mil RO4350B). Sections: one MCLIN per section, with the width steps between them. "
           + "Broadside: BCLIN or MBCLIN, their quasi-static solve. Tandem: two MCLINs and MLIN/MMITER leads. "
           + "Compensation: the end capacitors or series MLIN sections are exact in the circuit; Wiggly's teeth are only "
           + "a longer odd-mode path.",
@@ -2420,7 +2434,7 @@ public static class ComponentTypeRegistry
             "The plan's MCLIN pairs, MLIN lines, MMITER corners, MCURVEs, MTEE taps and MGAPs stamped together, with "
           + "each free end's open-end capacitance. Each strip couples only to the neighbour it is placed against: a "
           + "hairpin's own arms, strips further over and the corners are uncoupled (an EM run of the artwork has them). "
-          + "Kirschning-Jansen's range applies to every coupled pair; a width step has no step model. Coupling = Full "
+          + "Kirschning-Jansen's range applies to every coupled pair; the width steps are included. Coupling = Full "
           + "stamps each coupled region through the N-line model instead (quasi-static, no dispersion): pairs of any "
           + "widths, and a hairpin's arms all coupled to one another.",
         SymbolKind.Msps =>
@@ -2443,8 +2457,8 @@ public static class ComponentTypeRegistry
           + "interconnect alone (MTEE and MLIN); the inductors and capacitors are the parts on its sites.",
         SymbolKind.Mlad =>
             "MLIN, MGAP, MTAPER, MTEE and MCROSS, the pieces the layout draws, with each one's validity, stamped together "
-          + "and reduced to the pins; an open stub's end is Kirschning-Jansen-Koster's extension. The step between two "
-          + "widths is not modelled, nor the coupling between neighbouring stubs. MTEE's and MCROSS's closed forms are "
+          + "and reduced to the pins; an open stub's end is Kirschning-Jansen-Koster's extension. The steps between "
+          + "widths are included; the coupling between neighbouring stubs is not. MTEE's and MCROSS's closed forms are "
           + "calibrated at er 9.9 and say so on any other board. A radial or butterfly end is MRADIAL. A site is open in "
           + "the model: its part, a via or an R, L or C on the G pins, is an ordinary one.",
         SymbolKind.MShape =>

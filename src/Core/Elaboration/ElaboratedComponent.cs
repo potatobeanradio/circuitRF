@@ -46,6 +46,12 @@ public sealed class ElaboratedComponent(
     public bool NoiseOff { get; init; }
 
     /// <summary>
+    /// A microstrip part's own <c>Step=no</c>: no width step goes in at any of its pins
+    /// (<see cref="MicrostripStepInsertion"/>). Taken off the instance line at elaboration, as <c>Noise</c> is.
+    /// </summary>
+    public bool StepOff { get; init; }
+
+    /// <summary>
     /// The part's own <c>Noise=yes</c>, stated. Every noisy part is noisy without it; it matters on a source with an
     /// impedance (P1Tone, PnTone, MOD_Source), which is noiseless by default and with it has a thermal impedance in an
     /// envelope run (brief NZ-7 follow-up).

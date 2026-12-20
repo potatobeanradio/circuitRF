@@ -1142,6 +1142,18 @@ It ignores heat carried along the copper and lost to air, so it reads high (safe
 via. Use a [3D thermal run](thermal.html) when the line is shorter than a few millimetres, sits near a
 die, a via fence or another hot line, or when the board is not uniform under it.
 
+**Width steps.** Where two microstrip parts of different widths meet end to end, a run adds the step between
+them: a series inductance on the narrow side and a capacitance to ground at the step. Two MLINs, an MLIN and an
+MTEE's arm, an MTAPER's end and an MCROSS all get one, and a line between two others of other widths gets one at
+each end. There is no step part to place. Untick **Step** on either part (`Step=no`) to leave that step out. Three
+or more microstrip parts on one node are a junction and get no step; use an MTEE or MCROSS there. Two joined parts
+on different substrates get no step, and a warning names them. The planned parts (MLAD, the couplers, the
+resonators) include the steps between their own sections.
+
+The step's capacitance is the wide line's open end less the narrow line's, and its inductance is fitted to the
+planar EM solver over steps of 2:1 to 12:1 on four boards. For a 42 mil line meeting a 500 mil one on a 20 mil
+board of εr 3.66, the step moves S by up to 0.13 below 2.5 GHz, and with it the lines agree with EM to about 0.01.
+
 {{table: components/Mlin}}
 
 ### Grounded Coplanar Waveguide (CPWG) {#cpwg}
@@ -2349,8 +2361,8 @@ They are one at a time: the coupler refuses two together by name.
 **Sections.** With Ze·Zo = Z0² in every section, a coupler of TEM lines is matched and isolated at every frequency, and
 its coupled wave is the reflection of the chain of even-mode impedances. circuitRF designs that chain for an equal
 ripple of the coupling over the band, the optimum Cristal and Young tabulate, then finds each section's pair as for one
-section. The sections are drawn in a row about one gap centre line; where they meet, the strips step in width, and the
-step itself is not modelled. On 20 mil RO4350B a 15 dB coupler of three sections, designed for ±0.03 dB over 2:1,
+section. The sections are drawn in a row about one gap centre line; where they meet, the strips step in width, and each
+strip's step is modelled as a single line's, without the coupling across the gap. On 20 mil RO4350B a 15 dB coupler of three sections, designed for ±0.03 dB over 2:1,
 keeps its coupling within 0.23 dB from 1.6 to 3.2 GHz, where one section varies by 1.3 dB. The tightest section is the
 middle one, so a tight coupling over a wide band soon needs a gap the board cannot build.
 
@@ -2843,7 +2855,8 @@ length (an open stub's end extension beside it, and a radial end's reactance), a
 length, a gap's series and end capacitances, and each site's part. Then it lists the sites with their terminals, values
 and spans, which is what Place Site Parts fills them with.
 
-**Limits.** The step between two widths is not modelled, and neither is coupling between neighbouring stubs. The pads a
+**Limits.** The steps between widths are modelled, and the stepped-impedance lowpass is drawn short by what they add;
+coupling between neighbouring stubs is not modelled. The pads a
 lumped ladder stands on are in the model, and their own inductance and capacitance are not in a lumped design's values:
 on 20 mil RO4350B they lower a 1 GHz LC lowpass's cutoff about 5 %, and a 200 MHz one's about 1 %. MTEE's and
 MCROSS's junction formulas are calibrated on alumina (εr 9.9) and say so in Messages on any other board. A closed-form

@@ -286,7 +286,7 @@ public static class CoupledLineCouplerPlan
     }
 
     /// <summary>n pairs in a row along +x, each λg/4 at its own mean εeff, centred on one gap centre line, so a section's
-    /// strips step in width and position where it meets the next (the step itself is not modelled).</summary>
+    /// strips step in width and position where it meets the next (each strip's step is a single line's, in the part's model).</summary>
     private static CoupledLineCouplerDesign MultiSection(double couplingDb, double z0, double fHz, MicrostripSubstrate s,
         int n, double band)
     {

@@ -278,20 +278,31 @@ the source R12 forbids taking mathematics from.** It will be the first thing any
 complete, well-organised and free, which is exactly why this needs saying. Use it *only* to confirm which
 papers to obtain.
 
-## 4A. The step — the one discontinuity deliberately not built
+## 4A. The step — synthesized, never placed
 
-**MStep is not a component and is not modelled in L5a.** It is the one junction that carries no information
-the schematic does not already have — it is fully determined by the two widths — which is why it would have
-to be *synthesized from connectivity* rather than placed. That is a different question from §4's, and it was
-settled separately: a per-component flag double-counts, since a junction has two sides and any tie-break
-between them is arbitrary, so if it is ever built it belongs in the **elaborator**, behind a single switch on
-the analysis, with junctions classified by arm count (2 = step, 3 = tee, 4 = cross).
+**There is no step part.** A step carries no information the schematic does not already have — it is fully
+determined by the two widths — so it is *synthesized from connectivity* (`MicrostripStepInsertion`, after flattening):
+where exactly two microstrip pins meet on a net with different widths on one substrate, the wide part's pin moves
+to a node of its own and a `MicrostripStepModel` joins the two. Anything else on the net stays on the narrow side.
+Three or more microstrip pins on a net are a junction (MTEE/MCROSS), and get nothing.
 
-When built, the model is a series inductance plus shunt capacitance with reference-plane offsets — **Garg &
-Bahl 1978** covers the step in width alongside the other four — validated the same way as §4's.
+**The switch is per part, and a step needs both.** Each microstrip part carries `Step`, on unless it says
+`Step=no` (a check box in the parameter editor, taken off the instance line as `Noise` is). A step goes in only
+where both parts leave it on, so a junction's two sides never count it twice and either can opt out. Two parts
+joined on different substrates (H, εr or T differ) get no step and a warning naming both.
 
-**State the omission where a user meets it** — component documentation and the analysis report: *"Width-step
-discontinuities are not modelled; use EM simulation where the transition matters."*
+**The planned parts do the same inside** (`MicrostripPlanModel.AddSteps`, on the plan's own sections; an open-end
+section does not count, as a capacitor on a net does not), and GSGPAD between its pad and its line. The
+stepped-impedance lowpass is drawn short by what its steps add.
+
+**The model** (`MicrostripStep`): series L on the narrow side, then shunt C at the step's plane.
+C = Coe(W1) − Coe(W2), each the KJK open-end capacitance (§4), no fit. L = L′(W2)·(W1 − W2)·(0.06 + 0.1·W2/W1),
+fitted to the planar EM solver: 15 steps of 2:1 to 12:1 on 0.51 mm/εr 3.66, 0.635 mm/εr 9.9, 1.52 mm/εr 4.4 and
+0.1 mm/εr 12.9, the narrow line 0.3 to 2.1 H wide. Each step's network was taken from its EM run by removing that
+run's own lines of each width, so the solver's line error cancels; the commonly published single-width curve fit
+for this inductance is up to 3× off on the thick board, and the published curve fit for the capacitance 2–5× high.
+In S of the structure, EM's lines either side, the model is within 0.011 of EM to 2.5 GHz on the first two boards
+(the step alone moves S up to 0.13), 0.022 on the thick one, and 0.005 to 10 GHz on the last.
 
 ## 5. Relationship to the MoM validation oracle
 
@@ -313,7 +324,6 @@ State these plainly, because their absence is invisible in the output:
 
 - **Radiation and surface-wave loss** — significant on thick or high-εr substrates at high frequency.
 - **Enclosure and cover effects** — the models assume an open half-space above the line.
-- **Width-step discontinuities** (§4A).
 - **Coupled lines** — no MCLIN in this phase.
 - **Anisotropic substrates** — εr is scalar.
 

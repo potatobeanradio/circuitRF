@@ -125,6 +125,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNotEmptyState));
         OnPropertyChanged(nameof(ShowFootprintRow));
         OnPropertyChanged(nameof(ShowNoiseRow));
+        OnPropertyChanged(nameof(ShowStepRow));
     }
 
     // ── Noise switch (brief NZ-1) ─────────────────────────────────────────────
@@ -196,6 +197,53 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         _isRefreshing = true;
         PartNoise = NoiseDefault ? !off : on;
         ShowNoiseLabel = param?.ShowOnSchematic ?? false;
+        _isRefreshing = was;
+    }
+
+    // ── Width-step switch ─────────────────────────────────────────────────────
+
+    /// <summary>The Step row: a check box on the microstrip parts the elaborator puts width steps between
+    /// (<see cref="ComponentTypeRegistry.HasStepSwitch"/>).</summary>
+    public bool ShowStepRow => IsNotEmptyState && _target is not null && ComponentTypeRegistry.HasStepSwitch(_target.Symbol);
+
+    /// <summary>Ticked: the default, a step where this part meets a microstrip part of another width that leaves its own
+    /// ticked too. Unticked: <c>Step=no</c>.</summary>
+    [ObservableProperty] private bool _partStep = true;
+
+    /// <summary>The row's display box: draw <c>Step = no</c> on the symbol. Off by default, as on any row.</summary>
+    [ObservableProperty] private bool _showStepLabel;
+
+    partial void OnPartStepChanged(bool oldValue, bool newValue) => WriteStepParameter();
+    partial void OnShowStepLabelChanged(bool oldValue, bool newValue) => WriteStepParameter();
+
+    /// <summary>The two boxes as the instance's <c>Step</c> parameter: nothing while ticked and not displayed, so a part
+    /// nobody touched carries no key; otherwise <c>Step=yes|no</c> with the display box as its show-on-schematic flag.</summary>
+    private void WriteStepParameter()
+    {
+        if (_isRefreshing || _target is null || _schematicVm is null) return;
+        var updated = _target.Parameters.Select(p => p.Clone())
+                             .Where(p => !p.Name.Equals(ComponentTypeRegistry.StepParameter, StringComparison.OrdinalIgnoreCase))
+                             .ToList();
+        if (!PartStep || ShowStepLabel)
+            updated.Add(new EditableParameter
+            {
+                Name = ComponentTypeRegistry.StepParameter, Expression = PartStep ? "yes" : "no", ShowOnSchematic = ShowStepLabel,
+            });
+        _schematicVm.Execute(new SetParametersCommand(_schematicVm.EditModel, _target, updated));
+    }
+
+    /// <summary>The box from the instance, the elaborator's own reading: unticked only on a recognisable no.</summary>
+    private void RefreshStepRow()
+    {
+        OnPropertyChanged(nameof(ShowStepRow));
+        if (_target is null) return;
+        var param = _target.Parameters
+                           .FirstOrDefault(p => p.Name.Equals(ComponentTypeRegistry.StepParameter, StringComparison.OrdinalIgnoreCase));
+        string raw = (param?.Expression ?? "").Trim().Trim('"');
+        bool was = _isRefreshing;
+        _isRefreshing = true;
+        PartStep = !BooleanParameter.FalseSpellings.Contains(raw, StringComparer.OrdinalIgnoreCase);
+        ShowStepLabel = param?.ShowOnSchematic ?? false;
         _isRefreshing = was;
     }
 
@@ -627,6 +675,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     private void RefreshFootprintPanel()
     {
         RefreshNoiseRow();
+        RefreshStepRow();
         if (_target is null) return;
         OnPropertyChanged(nameof(ShowFootprintRow));   // a type change can move a part into or out of the line kinds
 
@@ -1378,6 +1427,9 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
                 // The Noise row owns `Noise` (brief NZ-1), on every kind that has one.
                 if (HasNoiseRow(comp) &&
                     param.Name.Equals(ComponentTypeRegistry.NoiseParameter, StringComparison.OrdinalIgnoreCase)) continue;
+                // The Step row owns `Step` on the microstrip parts.
+                if (ComponentTypeRegistry.HasStepSwitch(comp.Symbol) &&
+                    param.Name.Equals(ComponentTypeRegistry.StepParameter, StringComparison.OrdinalIgnoreCase)) continue;
                 // …and its symbol picker owns `Symbol` and `Terminals` (brief-vendorlib-7).
                 if (comp.Symbol == SymbolKind.VerilogA && IsVerilogASymbolPanelParameter(param.Name)) continue;
 

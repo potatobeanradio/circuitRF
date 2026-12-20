@@ -234,6 +234,9 @@ public sealed partial class Elaborator
         // Post-flatten (brief-pch-6): a channel stating Reverse= becomes the other channel's realization, transposed.
         BindReverseChannels(netlist);
 
+        // Post-flatten: the width steps where two microstrip parts of different widths meet, now that every net has its node.
+        MicrostripStepInsertion.Insert(netlist);
+
         // Post-flatten: resolve mutual inductance references now that all inductors exist.
         foreach (var ec in netlist.Components)
             if (ec.Model is MutualInductanceModel m)
@@ -980,15 +983,6 @@ public sealed partial class Elaborator
         Scope globalScope,
         ElaboratedNetlist netlist)
     {
-        // MStep reservation (brief-L5a-pcell-contract-and-microstrip.md R-pc-14 / microstrip-
-        // models.md §4A): the microstrip width-step discontinuity is deliberately NOT modeled.
-        // Unlike MBend/MTee/MCross, it carries no information the schematic doesn't already have
-        // (fully determined by the two adjacent line widths), so it must be SYNTHESIZED from net
-        // connectivity rather than placed as its own component — a per-component flag would
-        // double-count, since a junction has two sides and any tie-break between them is
-        // arbitrary. If ever built, this is the hook: a single switch on the analysis (not a
-        // per-component flag), classifying junctions by arm count as this per-instance walk
-        // already visits every net binding — 2 = step, 3 = tee, 4 = cross. Revisit after L8.
         foreach (var declaredInstance in instances)
         {
             // R-fp2-6a: artwork-only overrides are dropped HERE, once, before anything reads them —
@@ -1109,6 +1103,7 @@ public sealed partial class Elaborator
                 // Primitive — resolve nodes and parameters first; model creation may need params (e.g. SnP).
                 // Noise= is the analysis's switch, not the model's parameter: taken off here, before any model sees it.
                 inst = TakeNoiseSwitch(inst, childPath, out bool noiseOff, out bool noiseOn);
+                inst = TakeStepSwitch(inst, childPath, out bool stepOff);
                 var resolvedNodes  = inst.NetBindings.Select(n => netlist.Nodes.GetOrAssign(ResolveNet(n))).ToArray();
                 var resolvedParams = ResolveParameters(inst, currentScope);
                 if (RiseAt(childPath) is double rise)
@@ -1456,7 +1451,7 @@ public sealed partial class Elaborator
 
                 var ec = new ElaboratedComponent(inst.Reference, childPath, resolvedNodes, resolvedParams, model)
                          { ReferenceNode = refNode, Multiplicity = ResolveMultiplicity(resolvedParams, childPath), NoiseOff = noiseOff || _noiseOffDepth > 0,
-                           NoiseOn = noiseOn };
+                           NoiseOn = noiseOn, StepOff = stepOff };
                 netlist.AddComponent(ec);
                 if (model is PhasedArrayModel received)
                     ConfigureReceive(received, inst, childPath, currentScope, resolvedParams, arraySources!, netlist);
@@ -1698,6 +1693,29 @@ public sealed partial class Elaborator
             throw new InvalidOperationException(NoiseSwitchDiagnostics.NotYesOrNo(childPath, v).Render());
 
         var rest = inst.Overrides.Where((_, i) => !inst.Overrides[i].Name.Equals(NoiseParamName, StringComparison.OrdinalIgnoreCase));
+        return new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, rest) { RefNetBinding = inst.RefNetBinding };
+    }
+
+    /// <summary>
+    /// <paramref name="inst"/> without its <c>Step</c> override (<see cref="MicrostripStepInsertion"/>), and whether it said no.
+    /// Only on a part with a strip width at its pins; anywhere else the key is left for the model, which refuses it by name.
+    /// A closed list of spellings for <see cref="TakeNoiseSwitch"/>'s reason.
+    /// </summary>
+    internal static Instance TakeStepSwitch(Instance inst, string childPath, out bool stepOff)
+    {
+        stepOff = false;
+        if (!MicrostripStepInsertion.HasStepSwitch(inst.Reference)) return inst;
+        int at = -1;
+        for (int i = 0; i < inst.Overrides.Count; i++)
+            if (inst.Overrides[i].Name.Equals(MicrostripStepInsertion.StepParamName, StringComparison.OrdinalIgnoreCase)) at = i;
+        if (at < 0) return inst;
+
+        string v = Unquote(inst.Overrides[at].Expression.Trim()).Trim();
+        if (BooleanParameter.FalseSpellings.Contains(v, StringComparer.OrdinalIgnoreCase)) stepOff = true;
+        else if (!BooleanParameter.TrueSpellings.Contains(v, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException(StepSwitchDiagnostics.NotYesOrNo(childPath, v).Render());
+
+        var rest = inst.Overrides.Where((_, i) => i != at);
         return new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, rest) { RefNetBinding = inst.RefNetBinding };
     }
 

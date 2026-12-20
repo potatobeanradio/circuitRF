@@ -30,3 +30,29 @@ MCROSS:XJ j4c  j4a  j4d  j4b  W1=3 mm  W2=3 mm  W3=1.5 mm  W4=1.5 mm
 
 ; 5. A tee on a ceramic substrate, compared with the planar EM solver's S-parameters at 5 GHz.
 MTEE:T5   e5a  e5b  e5c  W1=0.6 mm  W2=0.6 mm  W3=1.2 mm  L1=3 mm  L2=3 mm  L3=3 mm  H=0.635 mm T=5 um Er=9.9 Sigma=5.8e7 TanD=0.0001
+
+; 6. A 42 mil line meeting a 500 mil one on 20 mil of er 3.66, compared with the planar EM solver's S-parameters at
+;    2 GHz. No step is placed: the elaborator puts one between the two lines. The lengths run from the EM run's
+;    reference planes to the step.
+MLIN:SN6  e6a  e6j  W=1.0668 mm  L=10.1284 mm  H=0.508 mm T=35 um Er=3.66 Sigma=5.8e7 TanD=0.0037
+MLIN:SW6  e6j  e6b  W=12.7 mm  L=9.86 mm  H=0.508 mm T=35 um Er=3.66 Sigma=5.8e7 TanD=0.0037
+
+; 7. The same, with Step=no on the wide line: the two lines meet with nothing between them.
+MLIN:SN7  e7a  e7j  W=1.0668 mm  L=10.1284 mm  H=0.508 mm T=35 um Er=3.66 Sigma=5.8e7 TanD=0.0037
+MLIN:SW7  e7j  e7b  W=12.7 mm  L=9.86 mm  H=0.508 mm T=35 um Er=3.66 Sigma=5.8e7 TanD=0.0037  Step=no
+
+; 8. A tee's 1.5 mm arm meeting a 3 mm line gets a step too; a third part on the net makes it a junction, which gets none.
+MTEE:T8   g8a  g8b  g8c  W1=3 mm  W2=3 mm  W3=1.5 mm
+MLIN:TL8  g8x  g8c  W=3 mm  L=5 mm
+MLIN:TL9  g9a  g9j  W=1.5 mm  L=5 mm
+MLIN:TL10 g9j  g9b  W=3 mm  L=5 mm
+MLIN:TL11 g9j  g9c  W=0.5 mm  L=5 mm
+
+; 9. Two lines joined on different substrates: no step, and a warning naming both.
+MLIN:TL12 g12a g12j  W=1 mm  L=5 mm  H=0.508 mm Er=3.66
+MLIN:TL13 g12j g12b  W=2 mm  L=5 mm  H=0.762 mm Er=3.66
+
+; 10. A 1 mm line between a 2 mm one and a 4 mm one: a step at each end, each of its own size.
+MLIN:TL14 g14a g14j  W=2 mm  L=5 mm
+MLIN:TL15 g14j g14k  W=1 mm  L=5 mm
+MLIN:TL16 g14k g14b  W=4 mm  L=5 mm

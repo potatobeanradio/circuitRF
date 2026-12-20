@@ -9,8 +9,9 @@ namespace CircuitRF.Core.Synthesis.Filters;
 /// <summary>
 /// The ladder's closed-form designs (docs/design/filter-synthesis.md §3): a lowpass prototype's g0 … g(N+1) in, MLAD
 /// sections on one substrate out, every line and stub sized by its MLIN impedance and phase at the design frequency
-/// (<see cref="LadderPlan.Width"/>). Pure. The closed forms place each element at a point; the junctions, the steps
-/// between widths and the coupling between stubs are left to the part's model, as rf-passives.md §3.16 says.
+/// (<see cref="LadderPlan.Width"/>). Pure. The closed forms place each element at a point; the junctions and the coupling
+/// between stubs are left to the part's model, as rf-passives.md §3.16 says. The stepped-impedance lowpass is drawn short
+/// by its width steps, which the part's model includes.
 /// </summary>
 public static class LadderSynthesis
 {
@@ -63,12 +64,31 @@ public static class LadderSynthesis
     /// <summary>
     /// The stepped-impedance lowpass (D. M. Pozar, <i>Microwave Engineering</i>, 4th ed., §8.6; a book, no DOI): shunt
     /// element first, each shunt C a <paramref name="zLow"/> line of βl = g·zLow/R0 and each series L a
-    /// <paramref name="zHigh"/> line of βl = g·R0/zHigh, at fc.
+    /// <paramref name="zHigh"/> line of βl = g·R0/zHigh, at fc. MLAD's model has the width steps between them
+    /// (<see cref="MicrostripStep"/>), each a shunt C on its wide side and a series L on its narrow one, which add to the
+    /// low line's capacitance and the high line's inductance: each line is drawn short by the length that holds what its
+    /// steps add. Uncorrected, an N = 6 filter on a 20 mil board of εr 3.66 cuts off about 10 % low.
     /// </summary>
     public static LadderSection[] SteppedImpedance(double[] g, double fc, double r0, double zLow, double zHigh, MicrostripSubstrate s)
-        => [.. Enumerable.Range(1, g.Length - 2).Select(k => k % 2 == 1
-               ? Line(zLow, g[k] * zLow / r0, fc, s)
-               : Line(zHigh, g[k] * r0 / zHigh, fc, s))];
+    {
+        LadderLine[] lines = [.. Enumerable.Range(1, g.Length - 2).Select(k => k % 2 == 1
+            ? Line(zLow, g[k] * zLow / r0, fc, s)
+            : Line(zHigh, g[k] * r0 / zHigh, fc, s))];
+        var shorter = new double[lines.Length];
+        var reporter = new MicrostripValidityReporter("ladder");
+        for (int i = 0; i + 1 < lines.Length; i++)
+        {
+            var (a, b) = (lines[i].W, lines[i + 1].W);
+            if (!MicrostripStep.IsStep(a, b)) continue;
+            var (l, c) = MicrostripStep.Compute(Math.Min(a, b), Math.Max(a, b), s.HMeters, s.TMeters, s.EpsR, reporter);
+            int wide = a > b ? i : i + 1, narrow = wide == i ? i + 1 : i;
+            var pw = BranchLinePlan.Line(lines[wide].W, s).LineParameters(fc);
+            var pn = BranchLinePlan.Line(lines[narrow].W, s).LineParameters(fc);
+            shorter[wide] += c * pw.Z0 * MicrostripLoss.SpeedOfLight / Math.Sqrt(pw.Eeff);
+            shorter[narrow] += l * MicrostripLoss.SpeedOfLight / (pn.Z0 * Math.Sqrt(pn.Eeff));
+        }
+        return [.. lines.Select((x, i) => (LadderSection)new LadderLine(x.W, Math.Max(x.L - shorter[i], 0.0)))];
+    }
 
     /// <summary>
     /// The open-stub lowpass: Richards' transform (P. I. Richards,

@@ -5790,3 +5790,25 @@ only once a gain other than 1 was meant. `ComponentModelFactory.RefuseTheOtherCo
 now refuses the crossed key by name. It is deliberately not a refusal of every unread key: schematic
 extraction and importers carry keys a model does not read, and listing every one is a separate job.
 Gate: `DelayTests.TheOtherSourcesGainKey_IsRefusedByName`.
+
+## Microstrip width steps, inserted where parts of two widths meet (2026-12-20)
+
+There is no step part: `MicrostripStepInsertion` adds one after flattening wherever exactly two microstrip pins
+meet on a net with different widths, both parts leaving `Step` on. `MicrostripPlanModel` does the same between its
+own sections and GSGPAD between pad and line. Design and EM data: `docs/design/microstrip-models.md` §4A.
+
+- **Published closed forms disagree with EM, in opposite ways.** The common curve fit for the step capacitance is 2-5×
+  high (and negative below a 1.5:1 ratio); the wide line's open-end capacitance less the narrow one's is within 0-16 %
+  at 10:1 with no fit. The common inductance fit, made at one narrow width, is up to 3× low on a thick board; the
+  inductance is fitted here (two coefficients, 15 steps on four boards).
+- **Extract the junction with the solver's own lines.** The planar solver's line error (~0.03 in S) is as large as a
+  2:1 step's whole effect, so comparing whole structures says nothing. Each step run was de-embedded with EM runs of
+  its two widths, Zc and γ from each line run's own reference planes (the log's "reference plane at x =", one cell in
+  from the metal edge, not the drawn edge).
+- **A plan's section nodes are shared with LVS and the layout.** `MicrostripPlanModel.Build` now copies them before
+  `AddSteps` moves a wide section's pin; mutating `section.Nodes` would have rewired the drawn part.
+- **An open-end section is not a strip meeting another,** in the plan as on a net (a capacitor does not count), or a
+  hand-wired check that writes the end as a C disagrees with the plan.
+- **Synthesis that assumed ideal junctions moves.** The stepped-impedance lowpass cut off 9.5 % low once its steps
+  were modelled; `LadderSynthesis.SteppedImpedance` now draws each line short by the C or L its steps add (−2.8 %).
+Gates: `JunctionArmTests.Step_AgreesWithThePlanarSolver`, `Step_GoesInOnlyWhereTwoPartsOfDifferentWidthsMeet`.

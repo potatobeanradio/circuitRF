@@ -1578,6 +1578,27 @@
                               VerticalAlignment="Center"/>
                 </Grid>
 
+                <!-- The width-step switch on microstrip parts: unticked writes Step=no, and no step goes in where this part
+                     meets a part of another width. A step needs both parts ticked. -->
+                <Grid IsVisible="{Binding ShowStepRow}" Margin="4,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition SharedSizeGroup="ParamName"    Width="Auto" MinWidth="40"/>
+                        <ColumnDefinition Width="*"                                   MinWidth="50"/>
+                        <ColumnDefinition SharedSizeGroup="ParamUnit"    Width="Auto" MinWidth="60"/>
+                        <ColumnDefinition SharedSizeGroup="ParamPreview" Width="Auto"/>
+                        <ColumnDefinition SharedSizeGroup="ParamDisplay" Width="Auto"/>
+                        <ColumnDefinition SharedSizeGroup="ParamRemove"  Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Step" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <CheckBox Grid.Column="1" IsChecked="{Binding PartStep}" FontSize="11" VerticalAlignment="Center"
+                              ToolTip.Tip="Models the step where this part meets a wider or narrower line. Both parts must be ticked."/>
+                    <CheckBox Grid.Column="4"
+                              IsChecked="{Binding ShowStepLabel}"
+                              ToolTip.Tip="Show on schematic"
+                              Margin="6,0,2,0"
+                              VerticalAlignment="Center"/>
+                </Grid>
+
                 <Grid IsVisible="{Binding ShowFootprintRow}" Margin="4,2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition SharedSizeGroup="ParamName"    Width="Auto" MinWidth="40"/>

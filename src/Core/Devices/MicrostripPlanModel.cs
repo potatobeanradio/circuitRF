@@ -33,6 +33,7 @@ public sealed class MicrostripPlanModel : ComponentModel, IReportsWarnings, IDcS
     private readonly PassivePlan _plan;
     private readonly (ComponentModel Model, ElaboratedComponent At)[] _sections;
     private readonly MicrostripValidityReporter _reporter;
+    private readonly int _blockSize;
 
     /// <summary>The plan this model stamps, its sites included: what LVS and Place site parts read a placed part's sites from.</summary>
     public PassivePlan Plan => _plan;
@@ -45,7 +46,9 @@ public sealed class MicrostripPlanModel : ComponentModel, IReportsWarnings, IDcS
     public MicrostripPlanModel(PassivePlan plan, MicrostripSubstrate s, string instancePath)
     {
         _plan = plan;
-        _sections = [.. plan.Sections.Select(section => Build(section, s, instancePath))];
+        var sections = plan.Sections.Select(section => Build(section, s, instancePath)).ToList();
+        _blockSize = plan.NodeCount + AddSteps(plan, sections, s, instancePath);
+        _sections = [.. sections];
         _reporter = new MicrostripValidityReporter(instancePath);
         foreach (var warning in plan.Warnings) _reporter.ReportOnce(warning.Id, warning.Render());
         DcShortedTerminals = Islands(plan);
@@ -108,9 +111,62 @@ public sealed class MicrostripPlanModel : ComponentModel, IReportsWarnings, IDcS
             PlanRadialStub r => new MicrostripRadialStubModel(r.W, r.Ro, r.AngleDeg, r.Sides, s, path),
             _ => throw new NotSupportedException(section.GetType().Name),
         };
+        // The nodes are a copy: a step moves a section's pin (AddSteps), and the plan's own sections are what LVS and the
+        // layout read.
         return (model, new ElaboratedComponent(model.GetType().Name, path,
-            section is PlanCoupledStrips strips ? strips.ModelNodes : section.Nodes, new Dictionary<string, Value>(), model));
+            section is PlanCoupledStrips strips ? strips.ModelNodes : [.. section.Nodes], new Dictionary<string, Value>(), model));
     }
+
+    /// <summary>
+    /// The width steps inside the plan, by the rule the elaborator applies between parts (<see cref="MicrostripStepInsertion"/>):
+    /// where exactly two sections' pins meet on a node with different widths, the wide section's pin moves to a node of its
+    /// own after the plan's and a <see cref="MicrostripStepModel"/> joins the two. Returns how many nodes that added.
+    /// </summary>
+    private static int AddSteps(PassivePlan plan, List<(ComponentModel Model, ElaboratedComponent At)> sections,
+        MicrostripSubstrate s, string path)
+    {
+        var byNode = new Dictionary<int, List<(ElaboratedComponent At, int Pin, double W)>>();
+        foreach (var (section, (_, at)) in plan.Sections.Zip(sections))
+        {
+            double[] widths = PinWidths(section);
+            for (int k = 0; k < widths.Length && k < at.Nodes.Length; k++)
+            {
+                if (at.Nodes[k] == 0 || widths[k] <= 0) continue;
+                if (!byNode.TryGetValue(at.Nodes[k], out var pins)) byNode[at.Nodes[k]] = pins = [];
+                pins.Add((at, k, widths[k]));
+            }
+        }
+        int added = 0;
+        foreach (var (node, pins) in byNode.OrderBy(kv => kv.Key))
+        {
+            if (pins.Count != 2 || ReferenceEquals(pins[0].At, pins[1].At) || !MicrostripStep.IsStep(pins[0].W, pins[1].W)) continue;
+            var (narrow, wide) = pins[0].W < pins[1].W ? (pins[0], pins[1]) : (pins[1], pins[0]);
+            int wideNode = plan.NodeCount + ++added;
+            wide.At.Nodes[wide.Pin] = wideNode;
+            var model = new MicrostripStepModel(narrow.W, wide.W, s.HMeters, s.TMeters, s.EpsR, path);
+            sections.Add((model, new ElaboratedComponent(MicrostripStepModel.TypeName, path, [node, wideNode],
+                new Dictionary<string, Value>(), model)));
+        }
+        return added;
+    }
+
+    /// <summary>A section's strip width at each of its stamping pins, in its <see cref="ElaboratedComponent.Nodes"/> order; none
+    /// for a broadside pair, whose two strips are on different conductors, nor for an open end, which ends a strip rather
+    /// than meeting one (a capacitor on the node, as the elaborator counts one).</summary>
+    private static double[] PinWidths(PlanSection section) => section switch
+    {
+        PlanLine l => [l.W, l.W],
+        PlanBend b => [b.W, b.W],
+        PlanCurve c => [c.W, c.W],
+        PlanGap g => [g.W, g.W],
+        PlanTaper t => [t.W1, t.W2],
+        PlanTee t => [t.W1, t.W2, t.W3],
+        PlanCross x => [x.W1, x.W2, x.W3, x.W4],
+        PlanRadialStub r => [r.W],
+        PlanCoupledLine c => [.. Enumerable.Repeat(c.W, c.Nodes.Length)],
+        PlanCoupledStrips m => [.. m.W, .. m.W],
+        _ => [],
+    };
 
     public IReadOnlyList<(string Key, string Message)> DrainWarnings()
         => [.. _sections.Select(x => x.Model).OfType<IReportsWarnings>().SelectMany(m => m.DrainWarnings())
@@ -124,7 +180,7 @@ public sealed class MicrostripPlanModel : ComponentModel, IReportsWarnings, IDcS
             foreach (var (a, b) in DcShortedTerminals) mna.AddAdmittance(c.Nodes[a], c.Nodes[b], g);
             return;
         }
-        var block = new LocalAdmittanceBlock(_plan.NodeCount);
+        var block = new LocalAdmittanceBlock(_blockSize);
         foreach (var (model, at) in _sections) model.Stamp(block, at, omega);
         block.ReduceOnto(mna, c.Nodes);
     }
