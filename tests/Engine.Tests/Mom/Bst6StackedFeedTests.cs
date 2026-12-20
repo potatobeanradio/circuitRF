@@ -47,6 +47,21 @@ public sealed class Bst6StackedFeedTests
         Assert.DoesNotContain(r.Findings, f => f.Text.StartsWith("Edge ports are ground-referenced below", StringComparison.Ordinal));
     }
 
+    /// <summary>The same 2 µm overhang, when it is only the thickness correction's: Metal2 grown 2 µm per side more than
+    /// Metal1 from one drawn width. That is not metal anyone drew, so the clearance scan does not see a breach.</summary>
+    [Fact]
+    public void AStackedFeedWiderOnlyByItsLevelsGrowth_IsNoBreach()
+    {
+        var p = Stacked(200, m2HalfWidthUm: 12);
+        var (mesh, ports) = Meshed(p, 200);
+        PlanarFeedClearance? Scan(double[]? growth) => PlanarPorts.MeasureFeedClearance(
+            mesh, ports[0], ports, endRunM: 300e-6, drivenRequiredM: 500e-6, passiveRequiredM: 200e-6,
+            slabHeightM: 100e-6, conductors: PlanarConductors.Of(mesh), growthPerSideM: growth);
+
+        Assert.True(Scan(null)!.StackedFeed);
+        Assert.False(Scan([1e-6, 3e-6])!.StackedFeed);
+    }
+
     [Fact]
     public void AStackedFeedWhoseOtherLevelIsWiderThanThePort_IsRefusedWithTheStackedFeedSentence()
     {

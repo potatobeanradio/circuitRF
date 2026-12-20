@@ -4,6 +4,9 @@
 
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Drc;
+using CircuitRF.Design.Layout.Em;
+using CircuitRF.Design.Layout.Em3d;
+using CircuitRF.Engine.Em3d;
 using CircuitRF.Design.Layout.PCells;
 
 namespace CircuitRF.Ui.Tests.ProcessKits;
@@ -68,6 +71,53 @@ public sealed class TwoMetalCapacitorProcessTests
         Assert.True(stack.TopPlateIsBridge);
         Assert.Equal(("Metal1", "Metal2", "Post", "Lift"), (stack.BaseMetal?.Name, stack.BridgeMetal?.Name, stack.BridgeVia?.Name, stack.BridgeLift?.Name));
         Assert.Equal((1.5e-6, 1.0), (stack.BridgeHeightMeters, stack.BridgeEpsR));
+    }
+
+    /// <summary>A planar EM run lifts the upper metal where the lift is drawn: onto a level of its own at the stated clear
+    /// height above the lower metal, joined to the rest by a post each side, so a crossing is an air bridge rather than a
+    /// film capacitor.</summary>
+    [Fact]
+    public void APlanarRun_LiftsTheUpperMetalOverTheLift_ToItsStatedHeight()
+    {
+        RectShape R(LayerKey l, double x1, double y1, double x2, double y2) =>
+            new() { Layer = l, X1 = Um(x1), Y1 = Um(y1), X2 = Um(x2), Y2 = Um(y2) };
+        LabelShape P(LayerKey l, double x, double y, string t) =>
+            new() { Layer = l, X = Um(x), Y = Um(y), Text = t, Height = Um(2), IsPort = true };
+        LayoutShape[] shapes =
+        [
+            R(M1, -150, -5, 150, 5), R(M2, -5, -150, 5, 150), R(Lift, -10, -8, 10, 8),
+            P(M1, -150, 0, "1"), P(M2, 0, -150, "2"),
+        ];
+        var r = PlanarExtractor.Extract(shapes, Process(), (int)LayoutUnits.DefaultDbuPerMicron, 10e9);
+        Assert.True(r.Ok, r.Refusal);
+        var layers = r.Problem!.Layers;
+        Assert.Equal(["Metal1", "Metal2", "Metal2" + PlanarExtractor.BridgeLevelSuffix], layers.Select(l => l.Name));
+        Assert.Equal(1.5e-6, layers[2].ZM - layers[0].ZM, 9);                  // Metal1 sheets on its top
+        Assert.Single(r.Problem.ViaList, v => v.LowerLayerIndex == 1 && v.UpperLayerIndex == 2);
+    }
+
+    /// <summary>The 3D view lifts the same metal: the crossing is a span at the stated clear height over Metal1, a post
+    /// standing on Metal2 each side of the lift, and no nitride under the span.</summary>
+    [Fact]
+    public void A3dView_LiftsTheUpperMetalOverTheLift_ToItsStatedHeight()
+    {
+        RectShape R(LayerKey l, double x1, double y1, double x2, double y2) =>
+            new() { Layer = l, X1 = Um(x1), Y1 = Um(y1), X2 = Um(x2), Y2 = Um(y2) };
+        var tech = Process();
+        var view = new LayoutView { DbuPerMicron = (int)LayoutUnits.DefaultDbuPerMicron };
+        view.Shapes.AddRange([R(M1, -150, -5, 150, 5), R(M2, -5, -150, 5, 150), R(Lift, -10, -8, 10, 8)]);
+        var r = Em3dLayoutSolids.From(new EmLayoutSource("/nowhere/x.clay", view, tech, (int)LayoutUnits.DefaultDbuPerMicron),
+                                      tech, null, new Em3dLayoutSolidsOptions(10e9, 20, Instance: true));
+        Assert.True(r.Ok, r.Refusal);
+        double Bottom(string name) => r.Solids.Where(s => s.Name == name).Select(s => ((Em3dExtrudedPolygon)s.Primitive).ZBottom)
+                                     .Concat(r.Sheets.Where(s => s.Name == name).Select(s => s.Z)).Single();
+        double m1Top = r.Solids.Where(s => s.Name.StartsWith("Metal1/", StringComparison.Ordinal))
+                               .Select(s => ((Em3dExtrudedPolygon)s.Primitive).ZTop)
+                               .Concat(r.Sheets.Where(s => s.Name.StartsWith("Metal1/", StringComparison.Ordinal)).Select(s => s.Z)).Max();
+        Assert.Equal(1.5e-6, Bottom("Metal2/bridge/1") - m1Top, 9);
+        Assert.Equal(2, r.Solids.Count(s => s.Name.StartsWith("Metal2/bridge post/", StringComparison.Ordinal)));
+        Assert.DoesNotContain(r.Solids, s => s.Name.Contains("Nitride", StringComparison.Ordinal) &&
+                                             s.Primitive is Em3dExtrudedPolygon e && e.Outline.Any(q => Math.Abs(q.Y) < 7e-6));
     }
 
     /// <summary>The capacitor leaves its top plate on the lift from the plate's own edge, so the capacitor the rules see is

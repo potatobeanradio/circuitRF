@@ -35310,3 +35310,43 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   was not enough**: a scratch schematic can be opened before the workspace it ends up in. `SchematicViewModel.RebuildRenderModel`
   now copies the live window root onto an unsaved schematic before every rebuild, and a workspace change rebuilds every scratch
   schematic (and re-points a scratch layout's `FallbackWorkspaceTechDir`, the layout's copy of the same thing).
+
+## A bridge metal is lifted in a planar EM run and in a 3D view, and its feet are not grown (2026-12-20)
+
+- **A planar EM run ignored `BridgeWithLayer`.** The stackup states where a top metal bridges over the metal below it (a
+  mask and a clear height), the MMIC generators and the bridge models read it, and the planar extractor did not: the top
+  metal sat at its band everywhere, so a crossing was a film capacitor at the film's spacing, about ten times the
+  bridge's own capacitance, and a coil's underpass loaded every turn it crossed with that. `PlanarExtractor.SplitBridges`
+  moves the metal under the mask onto a level of its own (`<name> (bridge)`) at the stated clear height above the
+  conductor below, in air, joined to the rest by a post beyond each end of the span: a lip as wide as the clearance (at
+  least 1 µm), drawn on both levels and carried as a via. Nothing changes on a technology without `BridgeWithLayer`, or a
+  layout that draws no mask; a flipped stack is left as it was. The space under a bridge is air and raises no "not
+  covered by a dielectric" note.
+- **The lip is OUTSIDE the mask.** With the lip just inside it the lowered metal reached toward the metal under the bridge
+  and the crossing read well above the bridge's capacitance. A bridge lands beyond its span.
+- **The thickness correction holds a bridge's feet where they are drawn**, as it holds a port's end. Those edges are where
+  the metal climbs, not sidewalls; grown, they reached over the lower metal at the film's spacing and nearly tripled the
+  crossing's capacitance.
+- **A bridge lands on any metal of its level outside the mask**, not only on what is left of its own shape: a cell may draw
+  its bridge as a shape of its own, wholly under the mask, butting onto separate metal at the mask's edge, and landing on
+  its own remainder alone left it floating. A piece that lands nowhere is solved as floating metal, with a warning.
+- **A 3D view lifts the same metal.** `PlanarExtractor.CutAtBridgeMask` is the one cut both extractors call, so the
+  planar run and `Em3dLayoutSolids` lift identical pieces and land them on identical lips. In 3D a lifted piece is a
+  `Piece` with `IsBridge`, at `lift … lift + t` over air, and each lip is a post from the band's floor to the span's top,
+  overlapping the landing metal and the span whether either is a sheet or a volume. `IsBridge` pieces are left out of
+  what reads "the band's metal": a film tied to the conductor (so no film under a span), a conformal coat, and a via's
+  landing height. The planar and 3D answers on one bridged coil agree to a VSWR under 1.05.
+- The bridge mask is no longer reported as "not in this run" by the planar extractor: it is read, as a film or opening
+  mask is.
+- **Open: a port on a stacked pin lands on the pin's own layer**, which may be the narrower level of the stack; the stacked
+  feed is then refused, and moving the port (`PortLayer`) to the wider level calibrates. Whether the planner or the
+  extractor should choose the widest level of a stacked pin is a decision, not a fix.
+- **Open: EMerge's presets size a chip-scale part's mesh from the wavelength.** The conductor edge size is a fraction of
+  the smallest per-material maximum, so on a part a few hundred µm across the edges are as large as the part and the
+  answer is meaningless until `EMerge.EdgeRefinement` is set to a few µm's worth. The preset ignores the conductors' own
+  widths.
+- **Stacked leads are not a wall port's end run** when the upper level (or a film tied to it) starts a little in from the
+  lower one's end: the 3D wall port's uniform-end-run check refuses them however long they are drawn. A plain single-level
+  line of three substrate heights or more beyond the pins calibrates in both solvers.
+- Gates: `TwoMetalCapacitorProcessTests.APlanarRun_LiftsTheUpperMetalOverTheLift_ToItsStatedHeight` and
+  `TwoMetalCapacitorProcessTests.A3dView_LiftsTheUpperMetalOverTheLift_ToItsStatedHeight`.

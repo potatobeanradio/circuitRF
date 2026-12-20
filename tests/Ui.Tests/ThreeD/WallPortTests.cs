@@ -98,6 +98,34 @@ public sealed class WallPortTests : IDisposable
         Assert.Contains(built.Notes, n => n.Contains("calibrated out by line standards", StringComparison.Ordinal));
     }
 
+    /// <summary>A microstrip's section with a PEC side wall (another wall port's face): the wall stands on the ground plane,
+    /// which the 2D solve takes by images, and a conductor touching its own image read NaN — every standard after the
+    /// first was then NaN millimetres long. The wall starts a hair above the plane and C′ is the line's.</summary>
+    [Fact]
+    public void AMicrostripSectionBesideAPecSideWall_HasAFiniteCapacitance()
+    {
+        const double u = 1e-6;
+        var sub = new Em3dMaterial("Sub", 10, null, 0.001, 1, 0);
+        var box = new Em3dAirBox(new Point3(0, -80 * u, 0), new Point3(200 * u, 60 * u, 70 * u),
+                                 new Em3dFaces(Em3dBoundaryKind.Pec, Em3dBoundaryKind.Absorbing, Em3dBoundaryKind.Pec,
+                                               Em3dBoundaryKind.Absorbing, Em3dBoundaryKind.Pec, Em3dBoundaryKind.Absorbing));
+        var port = new Em3dPort(1, "P1", "line", "airbox/xmin", new Point3(0, -5 * u, 0), new Point3(0, 5 * u, 30 * u),
+                                new Point3(1, 0, 0), 50, new Em3dReferencePlane(default, new Point3(1, 0, 0), 0));
+        var section = new CircuitRF.Design.Em3d.Em3dWallCalibration.Section
+        {
+            Face = "xmin", Axis = 0, Inward = 1, At = 0, Gap = 2 * u, Box = box, Ports = [port], Materials = [sub],
+            Pieces =
+            [
+                new("sub", "Sub", Em3dRole.Dielectric, 1, -80 * u, 60 * u, 0, 30 * u, false, 0, 0, -1),
+                new("line", "Gold", Em3dRole.Conductor, 2, -5 * u, 5 * u, 30 * u, 32 * u, false, 0, 0, 0),
+            ],
+        };
+        var medium = section.Medium(5e9);
+        Assert.NotNull(medium);
+        double eEff = medium!.Lambda[0] / (4e-7 * Math.PI * 8.8541878128e-12);
+        Assert.InRange(eEff, 4.5, 7);
+    }
+
     /// <summary>R-pwl3-7 — the standards are the face's own cross-section, extruded wall to wall: the short one 6 heights long,
     /// the strip keeping its gap at both ends, both walls PEC, and the far port the near one mirrored.</summary>
     [Fact]

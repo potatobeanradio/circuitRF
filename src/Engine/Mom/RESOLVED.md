@@ -19756,3 +19756,27 @@ The round spiral that prompted the brief has no 1/f term with the fix.
   not measured.
 - `testdata/bst`'s `.gitignore` had no line for an EMerge run folder: a workspace made before that solver keeps the
   ignore list it was made with. Added by hand there.
+
+## A stacked feed drawn to one width was refused for its thickness growth (2026-12-20)
+
+- A via-stacked line whose two levels are drawn to the SAME width was refused by BST-6's stacked-feed rule ("other level's
+  metal lies outside the port's own width") whenever the two metals were of different thickness: the extractor's
+  thickness correction grows each level by its own ΔW/2, so the thicker
+  level came out wider than the port. `PlanarConductorLayer.ThicknessGrowthPerSideM` now carries each level's growth and
+  `PlanarPorts.MeasureFeedClearance` forgives exactly the difference of the two levels' growths on the port's own stacked
+  conductor; an overhang wider than that is still refused. The line then calibrates, and reads lower series L than
+  either level alone, as a stacked line should.
+- Gate: `Bst6StackedFeedTests.AStackedFeedWiderOnlyByItsLevelsGrowth_IsNoBreach`.
+
+## The quasi-static calibration's static solve ran on one core (2026-12-20)
+
+- `PlanarDeembed.StaticChargeComplex` and `StaticCapacitanceMatrixComplex` factored the dense static potential P with
+  NumFlat's general LU, on ONE core. P is complex-symmetric by construction (one triangle filled, then mirrored), so both now
+  take `SymmetricFactorization.Factor(p, st)` — the dense solve's own parallel LDLᵀ under the run's one core cap. A small
+  capacitor's quasi-static calibration had sat in that LU for over 20 minutes at 100 % of one core; it now uses every core.
+- **Still open — the standards are the cost, not the structure.** Beside a small part the standards can reach ten times
+  the DUT's unknowns, nearly all of the run's memory. A standard's middle is filled at `PlanarPortResolution.BulkCellM`,
+  the largest cell of the DUT's OWN feed run, which beside a small plate is a few µm, so the quasi-static separation of 6
+  substrate heights is hundreds of cells long. The answer itself is sound. Filling the middle at a pitch set by the line
+  rather than by the DUT's feed, graded from the end run, would take this to a few thousand unknowns; it changes every
+  standard's discretisation, so it needs its own measurement before it ships.

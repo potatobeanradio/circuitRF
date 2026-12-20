@@ -473,3 +473,13 @@ both tests failed; the test covered macOS only. `SolverStatus.Update` now holds 
 distribution's architecture), and the Settings row and `solver list` both read it. With Location on Automatic the install went to the DEFAULT
 distribution even when the older Palace was in another, where discovery could go on finding the old one; `SolverInstallPlan.SubsystemLocation`
 now sends it beside the older one. Seen in the real Settings page over a fake `wsl.exe`; not run on Windows.
+
+## A wall port beside another wall-port face planned standards NaN mm long (2026-12-20)
+
+- A microstrip wall port whose section has a PEC side wall — the face of another wall port, as on any two-port with ports
+  on two adjacent faces — planned its line standards as `0.3, NaN, NaN mm`; the run solved the first and then refused the
+  second for a zero-length solid. The section's C′ was NaN because the side wall, a 1 µm conductor from the floor to the
+  box top, touched the ground plane at y = 0, which kernel A takes by images: a conductor touching its own image is
+  singular. Crossing the substrate/air interface is fine. `Section.Solve` now starts any conductor that stands on the plane
+  a hair (1/1000 of the box height, at most 0.1 µm) above it; it is grounded either way.
+- Gate: `WallPortTests.AMicrostripSectionBesideAPecSideWall_HasAFiniteCapacitance` (fails without the fix).

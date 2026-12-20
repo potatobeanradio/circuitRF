@@ -908,6 +908,16 @@ as the trap leaves S-parameters, power and noise correct and spoils the recovery
 then hold the drain and step the gate up from pinch-off. Follow the current over about ten time constants. A model can lag
 on one terminal and not on the other. A model with a frequency-domain delay is refused by the transient analysis: run a
 copy without the delay when the recovery is thousands of times slower, and say so.</li>
+<li><strong>Check whether a trap holds back the gate's forward current.</strong> In some models the trap's state shifts the gate
+junction as well as the drain current. A large RF swing keeps the trap filled from its negative peaks, so the gate
+conducts only at a much higher peak voltage than the DC curve shows. A part that follows the DC curve then clamps the
+swing too early: DC and S-parameters agree, but gain, efficiency and gate current at saturation do not. To find it,
+drive the gate alone, from well below the trap's recovery frequency up to the band, and compare the average gate
+current with what the DC curve gives at the same peak. Then rest the gate at several reverse voltages, step it
+forward, and turn the current at the edge into a voltage shift against the DC curve. The shift against rest voltage
+and the recovery times give the model: trap states filled by the negative gate voltage, shifting the junction by
+D(state) − D(−v), so that DC is unchanged. Self-heating looks similar, but if the forward current falls with
+temperature and still rises after the step, the cause is not heat.</li>
 <li><strong>Use the same integration rule on both sides.</strong> The trapezoidal rule can ring after a steep edge, and two simulators
 ring differently. A second-order Gear rule on both removes it.</li>
 <li><strong>Find which side is wrong before changing the model.</strong> Tighten the tolerance and halve the step on one side, then on the

@@ -273,6 +273,9 @@ public static class PlanarExtractor
         // the 3D routes would cut away, which the planar medium cannot.
         var openingLayers = OpeningMaskLayers(tech);
         var openingShapes = new List<(LayoutShape Shape, string Mask)>();
+        var bridgeMaskLayers = tech.Stackup.Layers.Where(l => BridgeClearM(l, 1) is not null)
+                                   .SelectMany(l => tech.Layers.Where(d => d.Name == l.BridgeWithLayer).Select(d => d.Key))
+                                   .ToHashSet();
 
         foreach (var s in WithViaPads(shapes, binding.ContainsKey))
         {
@@ -357,6 +360,8 @@ public static class PlanarExtractor
             // MIM-11 — read, not ignored. It bound to no conductor and no via because a mask is
             // neither; it still decided whether a layer of the medium is present.
             if (onAMask || onAnOpening) continue;
+            // BRG — a bridge mask is read the same way: it says where a conductor is lifted (SplitBridges).
+            if (bridgeMaskLayers.Contains(s.Layer)) continue;
 
             ignoredOther++;
             ignoredLayers[s.Layer] = ignoredLayers.GetValueOrDefault(s.Layer) || s is not PathShape { Width: <= 0 };
@@ -1121,6 +1126,21 @@ public static class PlanarExtractor
         // narrowest metal on the part and set the whole mesh's pitch from it. A shared edge between
         // two drawn pieces is not a feature of the metal, so this deliberately moves planar answers on
         // artwork drawn that way. Artwork whose shapes neither overlap nor touch is bit-identical.
+        // ── BRG — a conductor LIFTED into an air bridge where its bridge mask is drawn ───────────
+        //
+        // A technology whose top metal bridges over the metal below it (`BridgeWithLayer`) states it
+        // with a mask and a clear height. Without this the extractor put that metal at its band
+        // everywhere, so every crossing was a film capacitor between the two metals — about ten times
+        // what the bridge carries — and a coil's underpass loaded every turn it crossed. Where the mask is drawn the metal is moved onto a level of its own at the
+        // stated height, joined to the rest by a post at each place the bridge comes down. Before the
+        // merge below, so a post's lip merges into the metal it lands on.
+        var bridgeFeet = new List<EmPoint>();
+        if (!flipped)
+        {
+            (conductorShapes, levels) = SplitBridges(conductorShapes, shapes, tech, stack, levels, regionViaShapes,
+                                                     bridgeFeet, perDbu, notes);
+        }
+
         conductorShapes = MergeOverlappingCopper(conductorShapes, tech, out int mergedShapes, out int mergedInto);
         if (mergedShapes > 0)
             notes.Add($"{mergedShapes} overlapping or touching conductor shape(s) were merged into {mergedInto} before meshing — " +
@@ -1551,8 +1571,10 @@ public static class PlanarExtractor
         // ── CONDUCTOR THICKNESS — the sheet-equivalent width (opt-in: .cem ConductorThicknessCorrection).
         // After the vias, because a via that spans a level appends that level's metal above, and that
         // copper is as thick as the rest of the level. See PlanarThicknessCorrection.
+        var growthByLevel = new double[levels.Count];
         if (settings.ConductorThicknessCorrection)
-            ApplyThicknessCorrection(shapes, stack, levels, polysByLevel, filmsByLevel, groundTopM, perDbu, notes);
+            ApplyThicknessCorrection(shapes, stack, levels, polysByLevel, filmsByLevel, growthByLevel, bridgeFeet, groundTopM,
+                                     perDbu, notes);
 
         // The conductor levels are built AFTER the vias, because a via that spans a level builds
         // that level's metal: see BuildVias' chain-through block, which appends the barrel's own
@@ -1572,6 +1594,7 @@ public static class PlanarExtractor
                 levels[i].Layer.RoughnessRmsM ?? 0.0)
             {
                 Films = filmsByLevel[i] is { } films ? films : [],
+                ThicknessGrowthPerSideM = growthByLevel[i],
             };
 
         // MIM-4 — a STRATIFIED medium turns the general kernel on even at one level. Before this
@@ -1892,7 +1915,8 @@ public static class PlanarExtractor
     /// </summary>
     private static void ApplyThicknessCorrection(
         IReadOnlyList<LayoutShape> shapes, List<Band> stack, List<Band> levels,
-        List<PlanarPolygon>[] polysByLevel, List<PlanarFilmRegion>?[] filmsByLevel, double groundTopM, double perDbu, List<EmFinding> notes)
+        List<PlanarPolygon>[] polysByLevel, List<PlanarFilmRegion>?[] filmsByLevel, double[] growthByLevel, IReadOnlyList<EmPoint> bridgeFeet, double groundTopM,
+        double perDbu, List<EmFinding> notes)
     {
         // Edge ports only: an internal (delta-gap) port names a point mid-conductor, not an edge.
         var portPoints = shapes.OfType<LabelShape>()
@@ -1952,7 +1976,10 @@ public static class PlanarExtractor
                 continue;
             }
 
-            var (grown, decline, held) = PlanarThicknessCorrection.Grow(polysByLevel[i], cal.DeltaWM, portPoints);
+            // BRG — where a bridge comes down, the metal is cut at the foot rather than ending: the edge is where it
+            // climbs, not a sidewall, and grown it reaches over the metal it bridges at the film's spacing.
+            var (grown, decline, held) = PlanarThicknessCorrection.Grow(
+                polysByLevel[i], cal.DeltaWM, bridgeFeet.Count == 0 ? portPoints : [.. portPoints, .. bridgeFeet]);
             if (grown is null)
             {
                 notes.Add(EmFinding.Warn(
@@ -1961,11 +1988,12 @@ public static class PlanarExtractor
                 continue;
             }
             polysByLevel[i] = [.. grown];
+            growthByLevel[i] = 0.5 * cal.DeltaWM;
 
             notes.Add(
                 $"Conductor thickness on '{name}' ({t * 1e6:G4} µm): the planar kernel's metal is a " +
                 $"zero-thickness sheet, so every outline on this level was grown by {cal.DeltaWM * 0.5e6:G4} µm " +
-                $"per side (ΔW = {cal.DeltaWM * 1e6:G4} µm){(held > 0 ? $", with the {held} port edge(s) held where drawn" : "")}. " +
+                $"per side (ΔW = {cal.DeltaWM * 1e6:G4} µm){(held > 0 ? $", with the {held} {(bridgeFeet.Count == 0 ? "port" : "port or bridge-foot")} edge(s) held where drawn" : "")}. " +
                 $"ΔW is the width at which a sheet has the same Z0 as the real strip, solved with the 2-D " +
                 $"cross-section kernel at W = {w * 1e6:G5} µm ({(fromPorts ? "the port width" : "a typical width of the artwork")}): " +
                 $"the {t * 1e6:G4} µm strip reads {cal.Z0Thick:F2} Ω (ε_eff {cal.EeffThick:F3}), a sheet of the drawn " +
@@ -2134,7 +2162,8 @@ public static class PlanarExtractor
                 // Above the topmost level a gap is free space by the same token as the termination
                 // over it, and the sentence below — about the space BETWEEN the levels — is not
                 // about it.
-                if (hi <= topOfInterest + 1e-15)
+                if (hi <= topOfInterest + 1e-15 &&
+                    !levels.Any(l => Math.Abs(l.SheetM - hi) <= 1e-15 && l.Layer.Name.EndsWith(BridgeLevelSuffix, StringComparison.Ordinal)))
                     note = "Part of the space between the analysis levels is not covered by a dielectric " +
                            "stackup entry and was taken as free space. Add the encapsulation or spacer to " +
                            "the stackup so the medium is stated rather than assumed.";
@@ -3061,6 +3090,181 @@ public static class PlanarExtractor
     internal static string FilmsCoveredNote(int covered)
         => $"{covered} resistive film shape(s) lie entirely under metal on their own level, so they carry no " +
            "current and are not in this run: where a film and metal overlap, the cell is metal.";
+
+    /// <summary>The suffix a lifted bridge level carries after its conductor's name.</summary>
+    internal const string BridgeLevelSuffix = " (bridge)";
+
+    /// <summary>
+    /// BRG. Moves the parts of a bridging conductor that lie under its bridge mask onto a level of their own at the
+    /// stated clear height above the conductor below, and returns the posts that join each lifted piece to the metal
+    /// it comes down onto: a lip as wide as the clearance, just OUTSIDE the mask (a bridge lands beyond its span, so
+    /// nothing lowered reaches toward the metal under it), drawn on both levels and carried as a via between them. A conductor with no mask drawn, or no height stated, is untouched.
+    /// </summary>
+    private static (List<(LayoutShape Shape, Band Band)> Shapes, List<Band> Levels) SplitBridges(
+        List<(LayoutShape Shape, Band Band)> conductorShapes, IReadOnlyList<LayoutShape> allShapes, Technology tech,
+        List<Band> stack, List<Band> levels, List<(LayoutShape Shape, StackupLayer Entry)> posts,
+        List<EmPoint> feet, double perDbu, List<EmFinding> notes)
+    {
+        foreach (var lvl in levels.ToList())
+        {
+            var layer = lvl.Layer;
+            if (BridgeClearM(layer, perDbu) is not { } clearM) continue;
+            var below = stack.Where(b => b.Layer.Kind == StackupKind.Conductor && b.TopM <= lvl.BottomM + 1e-15)
+                             .OrderByDescending(b => b.TopM).FirstOrDefault();
+            if (below is null) continue;
+            double sheetM = below.TopM + clearM;
+            if (sheetM <= lvl.SheetM + 1e-12) continue;          // stated no higher than where it already sits
+
+            var onLevel = conductorShapes.Where(c => c.Band.Index == lvl.Index).Select(c => c.Shape).ToList();
+            if (CutAtBridgeMask(layer, onLevel, allShapes, tech, perDbu) is not { } cut) continue;
+
+            var bridgeLayer = new StackupLayer
+            {
+                Kind = StackupKind.Conductor, Name = layer.Name + BridgeLevelSuffix, ThicknessDbu = layer.ThicknessDbu,
+                Material = layer.Material, Epsr = layer.Epsr, TanD = layer.TanD, Mur = layer.Mur, SigmaSm = layer.SigmaSm,
+                RoughnessRmsM = layer.RoughnessRmsM, SheetAt = ConductorSheetSurface.Bottom,
+            };
+            var bridge = new Band(bridgeLayer, sheetM, sheetM + (lvl.TopM - lvl.BottomM), 100_000 + lvl.Index, sheetM);
+            var postEntry = new StackupLayer
+            {
+                Kind = StackupKind.Via, Name = layer.Name + " bridge post", Material = layer.Material,
+                SigmaSm = layer.SigmaSm, Fill = ViaFillKind.Solid, SpanFromLayer = layer.Name,
+                SpanToLayer = bridgeLayer.Name,
+            };
+
+            var next = new List<(LayoutShape Shape, Band Band)>();
+            int j = 0;
+            foreach (var (shape, band) in conductorShapes)
+            {
+                if (band.Index != lvl.Index) { next.Add((shape, band)); continue; }
+                foreach (var o in cut.OutsideOf[j++]) next.Add((o, band));
+            }
+            for (int k = 0; k < cut.Inside.Count; k++)
+            {
+                next.Add((cut.Inside[k], bridge));
+                foreach (var (lip, landing, _) in cut.Lips.Where(l => l.Piece == k))
+                {
+                    AddFeet(lip, landing);
+                    next.Add((lip, bridge));
+                    posts.Add((lip, postEntry));
+                }
+            }
+            conductorShapes = next;
+
+            // A lip's two edges across the line — on the mask's edge, where the metal below ends and the bridge climbs,
+            // and a lip's width outside it, where the bridge ends — are held; its sides lie on the landing metal's own
+            // outline away from the mask and are grown like any sidewall.
+            void AddFeet(LayoutShape lip, LayoutShape landing)
+            {
+                var outline = LayoutFlattener.Flatten(landing, LayoutFlattener.ResolveTolDbu(landing, tech));
+                foreach (var ring in LayoutFlattener.Flatten(lip, LayoutFlattener.ResolveTolDbu(lip, tech)).Take(1))
+                    for (int k = 0, n = ring.Length / 2; k < n; k++)
+                    {
+                        int k1 = (k + 1) % n;
+                        double mx = 0.5 * (ring[2 * k] + ring[2 * k1]), my = 0.5 * (ring[2 * k + 1] + ring[2 * k1 + 1]);
+                        if (cut.MaskOutline.Any(r => OnRing(r, mx, my)) || !outline.Any(r => OnRing(r, mx, my)))
+                            feet.Add(new EmPoint(mx * perDbu, my * perDbu));
+                    }
+            }
+            levels = [.. levels.Append(bridge).OrderBy(b => b.SheetM)];
+            notes.Add(BridgeNote(layer, cut, below.Layer.Name));
+            if (BridgeFloatingWarning(layer, cut) is { } floating) notes.Add(EmFinding.Warn(floating));
+        }
+        return (conductorShapes, levels);
+    }
+
+    /// <summary>BRG — a conductor's bridge clearance in metres, when it names a bridge mask and a positive height.</summary>
+    internal static double? BridgeClearM(StackupLayer layer, double perDbu)
+        => layer is { Kind: StackupKind.Conductor, BridgeWithLayer: { Length: > 0 }, BridgeHeightDbu: { } h } && h > 0 ? h * perDbu : null;
+
+    /// <summary>
+    /// BRG — one bridging conductor's shapes cut at its mask: what stays on the level (<see cref="OutsideOf"/>, aligned
+    /// with the shapes given), the pieces lifted (<see cref="Inside"/>), and each lifted piece's lips — a strip as wide as
+    /// the clearance (at least 1 µm) just outside the mask, on whichever of the level's metal it comes down onto. Every
+    /// shape is cut before any lip is formed, so a piece lands on ANY metal of the level outside the mask, not only on
+    /// what is left of its own shape: a cell may draw the bridge as its own shape, wholly under the mask, butting onto
+    /// separate turns at the mask's edge. Shared by the planar and the 3D extractors, so both lift the same metal.
+    /// </summary>
+    internal sealed record BridgeCut(string MaskName, double ClearM, List<LayoutShape>[] OutsideOf, List<LayoutShape> Inside,
+                                     List<(LayoutShape Lip, LayoutShape Landing, int Piece)> Lips, int Lifted, int Floating,
+                                     List<long[]> MaskOutline);
+
+    /// <inheritdoc cref="BridgeCut"/>
+    internal static BridgeCut? CutAtBridgeMask(StackupLayer layer, IReadOnlyList<LayoutShape> levelShapes,
+                                               IReadOnlyList<LayoutShape> allShapes, Technology tech, double perDbu)
+    {
+        if (BridgeClearM(layer, perDbu) is not { } clearM) return null;
+        string maskName = layer.BridgeWithLayer!;
+        var maskKeys = tech.Layers.Where(l => string.Equals(l.Name, maskName, StringComparison.Ordinal))
+                                  .Select(l => l.Key).ToHashSet();
+        var masks = allShapes.Where(s => maskKeys.Contains(s.Layer) && LayoutBooleans.IsClipperOperand(s)).ToList();
+        if (masks.Count == 0) return null;
+        var maskUnion = LayoutBooleans.Union(masks, tech).Shapes;
+        long lipDbu = Math.Max(1, (long)Math.Round(Math.Max(clearM, 1e-6) / perDbu));
+
+        var outsideOf = new List<LayoutShape>[levelShapes.Count];
+        var outsideAll = new List<LayoutShape>();
+        var inside = new List<LayoutShape>();
+        int lifted = 0;
+        for (int i = 0; i < levelShapes.Count; i++)
+        {
+            var shape = levelShapes[i];
+            if (!LayoutBooleans.IsClipperOperand(shape)) { outsideOf[i] = [shape]; continue; }
+            var ins = maskUnion.SelectMany(m => LayoutBooleans.Intersect([shape, m], tech).Shapes).ToList();
+            if (ins.Count == 0) { outsideOf[i] = [shape]; outsideAll.Add(shape); continue; }
+            lifted++;
+            var outs = LayoutBooleans.Difference([shape, .. maskUnion], tech).Shapes.ToList();
+            foreach (var piece in ins.Concat(outs)) piece.Net = shape.Net;   // the mask carries no net
+            outsideOf[i] = outs;
+            outsideAll.AddRange(outs);
+            inside.AddRange(ins);
+        }
+        if (lifted == 0) return null;
+
+        var lips = new List<(LayoutShape Lip, LayoutShape Landing, int Piece)>();
+        int floating = 0;
+        for (int k = 0; k < inside.Count; k++)
+        {
+            bool anyFoot = false;
+            foreach (var grown in LayoutBooleans.Offset(inside[k], lipDbu, tech).Shapes)
+                foreach (var o in outsideAll)
+                    foreach (var lip in LayoutBooleans.Intersect([o, grown], tech).Shapes)
+                    {
+                        lip.Net = o.Net ?? inside[k].Net;
+                        lips.Add((lip, o, k));
+                        anyFoot = true;
+                    }
+            if (!anyFoot) floating++;
+        }
+        var maskOutline = maskUnion.SelectMany(m => LayoutFlattener.Flatten(m, LayoutFlattener.ResolveTolDbu(m, tech))).ToList();
+        return new BridgeCut(maskName, clearM, outsideOf, inside, lips, lifted, floating, maskOutline);
+    }
+
+    internal static string BridgeNote(StackupLayer layer, BridgeCut cut, string below)
+        => $"{cut.Lifted} shape(s) on '{layer.Name}' cross '{cut.MaskName}' and were lifted there into an air bridge " +
+           $"{cut.ClearM * 1e6:G4} µm clear of '{below}', joined to the rest of '{layer.Name}' by {cut.Lips.Count} post(s) " +
+           "where the bridge comes down. The space under a bridge is air.";
+
+    internal static string? BridgeFloatingWarning(StackupLayer layer, BridgeCut cut)
+        => cut.Floating == 0 ? null :
+           $"{cut.Floating} bridge piece(s) on '{layer.Name}' lie wholly under '{cut.MaskName}' and touch no " +
+           $"'{layer.Name}' metal outside it, so nothing holds them up: they are solved as floating metal.";
+
+    private static bool OnRing(long[] ring, double x, double y)
+    {
+        for (int k = 0, n = ring.Length / 2; k < n; k++)
+        {
+            int k1 = (k + 1) % n;
+            double ax = ring[2 * k], ay = ring[2 * k + 1], bx = ring[2 * k1], by = ring[2 * k1 + 1];
+            double dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+            if (len2 == 0) continue;
+            double t = ((x - ax) * dx + (y - ay) * dy) / len2;
+            if (t < -1e-9 || t > 1 + 1e-9) continue;
+            double ex = ax + t * dx - x, ey = ay + t * dy - y;
+            if (ex * ex + ey * ey <= 1.0) return true;      // within one DBU
+        }
+        return false;
+    }
 
     private static List<(LayoutShape Shape, Band Band)> MergeOverlappingCopper(
         List<(LayoutShape Shape, Band Band)> shapes, Technology tech, out int mergedShapes, out int mergedInto)

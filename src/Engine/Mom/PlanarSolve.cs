@@ -2539,7 +2539,8 @@ public static class PlanarSolve
                     drivenRequiredM:  drivenM,
                     passiveRequiredM: passiveM,
                     slabHeightM:      slab.HeightM,
-                    conductors:       conductors);
+                    conductors:       conductors,
+                    growthPerSideM:   [.. problem.Layers.Select(l => l.ThicknessGrowthPerSideM)]);
 
             // ── PCAL4/R-pcal4-1 — A DRIVEN BREACH IS A CALIBRATION GROUP, NOT A RUN TO REFUSE ────
             //

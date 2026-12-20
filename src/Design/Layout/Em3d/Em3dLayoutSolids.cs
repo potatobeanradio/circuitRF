@@ -207,9 +207,11 @@ public static class Em3dLayoutSolids
 
         /// <summary>One merged conductor piece: its polygon, its name and what it became.</summary>
         /// <param name="IsFilm">EM-TFR — a resistive film: always a sheet, and not metal a port can sit on.</param>
+        /// <param name="IsBridge">BRG — lifted metal (or its post) of a bridging conductor: in the air at its own height, so not
+        /// the band's metal that a film tied to the band, a conformal coat or a via's landing height reads.</param>
         internal sealed record Piece(PlanarPolygon Poly, string Name, string Material, bool IsSheet,
                                      double ZBottom, double ZTop, double SheetZ, LayerKey Layer,
-                                     string? SheetReason, string? Net = null, bool IsFilm = false);
+                                     string? SheetReason, string? Net = null, bool IsFilm = false, bool IsBridge = false);
 
         private const double StackPerDbu = 1.0 / (LayoutUnits.DefaultDbuPerMicron * 1e6);
         private const double Mu0 = 4e-7 * Math.PI;
@@ -273,6 +275,8 @@ public static class Em3dLayoutSolids
         public double ZHigh { get; private set; } = double.NegativeInfinity;
 
         private Dictionary<int, PlanarExtractor.StackBand> _bandByIndex = [];
+        /// <summary>BRG — each bridging conductor band's lifted height (the bridge's underside) and its cut at the mask.</summary>
+        private readonly Dictionary<int, (double LiftM, PlanarExtractor.BridgeCut Cut)> _bridges = [];
         private List<PlanarExtractor.StackBand> _inProblem = [];
         private readonly Dictionary<int, (double Bottom, double Top)> _dielZ = [];
         private readonly Dictionary<int, List<PlanarPolygon>> _filmPolys = [];
@@ -416,6 +420,27 @@ public static class Em3dLayoutSolids
             // A via on a drawing layer several entries share spans only to the first metal under it (ViaLanding), as in the planar run.
             viaShapes = ViaLanding.Rebind(viaShapes, conductorShapes.Select(c => (c.Shape, _bandByIndex[c.Level].Layer)), tech,
                                           l => l.Plated != false);
+
+            // BRG — a bridging conductor is lifted where its mask is drawn, by the planar extractor's own cut, so the two
+            // solvers see the same metal in the air.
+            foreach (var b in bands)
+            {
+                if (PlanarExtractor.BridgeClearM(b.Layer, _perDbu) is not { } clearM) continue;
+                var below = bands.Where(x => x.Layer.Kind == StackupKind.Conductor && x.TopM <= b.BottomM + 1e-15)
+                                 .OrderByDescending(x => x.TopM).FirstOrDefault();
+                if (below is null || below.TopM + clearM <= b.BottomM + 1e-12) continue;
+                var onLevel = conductorShapes.Where(c => c.Level == b.Index).Select(c => c.Shape).ToList();
+                if (PlanarExtractor.CutAtBridgeMask(b.Layer, onLevel, geometry.Shapes, tech, _perDbu) is not { } cut) continue;
+                var next = new List<(LayoutShape Shape, int Level)>(conductorShapes.Count);
+                int j = 0;
+                foreach (var c in conductorShapes)
+                    if (c.Level != b.Index) next.Add(c);
+                    else foreach (var o in cut.OutsideOf[j++]) next.Add((o, c.Level));
+                conductorShapes = next;
+                _bridges[b.Index] = (below.TopM + clearM, cut);
+                Notes.Add(PlanarExtractor.BridgeNote(b.Layer, cut, below.Layer.Name));
+                if (PlanarExtractor.BridgeFloatingWarning(b.Layer, cut) is { } floating) WarningList.Add(floating);
+            }
 
             if (nonPlated > 0)
                 Notes.Add($"{nonPlated} via stackup entr(y/ies) are marked NON-PLATED: their holes are drilled through " +
@@ -637,6 +662,7 @@ public static class Em3dLayoutSolids
                 }
                 Pieces[band.Index] = made;
             }
+            AddBridgePieces(bands);
             AddFilmPieces(bands, filmPieces);
 
             // ── Board outline (R-em3d3-5c) ────────────────────────────────────────────────────
@@ -712,7 +738,7 @@ public static class Em3dLayoutSolids
                 }
                 var polys = new List<PlanarPolygon>();
                 if (bands.FirstOrDefault(x => x.Layer.Kind == StackupKind.Conductor && x.Layer.Name == tie) is { } plate)
-                    polys.AddRange(Pieces.TryGetValue(plate.Index, out var pl) ? pl.Select(p => p.Poly) : []);
+                    polys.AddRange(Pieces.TryGetValue(plate.Index, out var pl) ? pl.Where(p => !p.IsBridge).Select(p => p.Poly) : []);
                 else if (tech.Layers.FirstOrDefault(l => l.Name == tie) is { } mask &&
                          byLayer.TryGetValue(mask.Key, out var maskShapes))
                     foreach (var (shape, _) in PlanarExtractor.MergeOverlapping(
@@ -1028,7 +1054,7 @@ public static class Em3dLayoutSolids
         /// <summary>PSV-4 — every piece of metal on a conductor band, as drawn. A resistive film's sheet on the band is not metal the coat climbs over: it is tens of nanometres thick, so
         /// the coat lies on the band's floor across it.</summary>
         private List<PlanarPolygon> MetalOf(int band) =>
-            Pieces.TryGetValue(band, out var ps) ? [.. ps.Where(p => !p.IsFilm).Select(p => p.Poly)] : [];
+            Pieces.TryGetValue(band, out var ps) ? [.. ps.Where(p => !p.IsFilm && !p.IsBridge).Select(p => p.Poly)] : [];
 
         /// <summary>
         /// PSV-4 — a conformal cover of thickness <paramref name="t"/> over the metal of <paramref name="band"/>, inside
@@ -1615,13 +1641,47 @@ public static class Em3dLayoutSolids
         private double ViaBottomZ(PlanarExtractor.StackBand band) => SheetZIfAllSheets(band) ?? band.BottomM;
 
         private double? SheetZIfAllSheets(PlanarExtractor.StackBand band)
-            => Pieces.TryGetValue(band.Index, out var list) && list.Count > 0 && list.All(p => p.IsSheet) ? list[0].SheetZ : null;
+            => Pieces.TryGetValue(band.Index, out var all) && all.Where(p => !p.IsBridge).ToList() is { Count: > 0 } list &&
+               list.All(p => p.IsSheet) ? list[0].SheetZ : null;
 
         /// <summary>
         /// EM-TFR — every film piece as a sheet on its level: σ = 1/(R_s·t), for which only the product is physical. The z
         /// is the metal's own sheet where the level is a sheet, and the face <see cref="LayerDef.FilmAt"/> names where the
         /// metal is a solid, so the film joins the clipped metal along the contact edges.
         /// </summary>
+        /// <summary>
+        /// BRG — the metal a bridging conductor lifts, at its own height: the span from <c>lift</c> to <c>lift + t</c> over
+        /// air, and at each end a post — the lip outside the mask the planar run carries as a via — standing from the band's
+        /// floor to the bridge's top, so it overlaps the landing metal and the span alike whether either is a sheet or a
+        /// volume.
+        /// </summary>
+        private void AddBridgePieces(IReadOnlyList<PlanarExtractor.StackBand> bands)
+        {
+            foreach (var (index, (lift, cut)) in _bridges)
+            {
+                var band = _bandByIndex[index];
+                string material = ConductorMaterial(band.Layer);
+                var mat = _materialByName[material];
+                double t = band.TopM - band.BottomM;
+                double delta = mat.SigmaSm > 0 && options.FMaxHz is { } fMax
+                    ? 1.0 / Math.Sqrt(Math.PI * fMax * Mu0 * mat.Mur * mat.SigmaSm) : 0;
+                var made = Pieces.TryGetValue(index, out var have) ? have : Pieces[index] = [];
+                int k = 0;
+                foreach (var (shape, _) in PlanarExtractor.MergeOverlapping([.. cut.Inside.Select(x => (x, 0))], tech, out _, out _, touching: true))
+                    foreach (var poly in PlanarExtractor.ToPolygons(shape, tech, _perDbu))
+                    {
+                        var (sheet, reason) = SheetRule(band, t, delta, CharacteristicWidth(poly));
+                        made.Add(new Piece(poly, $"{band.Layer.Name}/bridge/{++k}", material, sheet, lift, lift + t, lift, shape.Layer,
+                                           reason, shape.Net is { Length: > 0 } n ? n : null, IsBridge: true));
+                    }
+                k = 0;
+                foreach (var (lip, _, _) in cut.Lips)
+                    foreach (var poly in PlanarExtractor.ToPolygons(lip, tech, _perDbu))
+                        made.Add(new Piece(poly, $"{band.Layer.Name}/bridge post/{++k}", material, false, band.BottomM, lift + t,
+                                           band.BottomM, lip.Layer, null, lip.Net is { Length: > 0 } n ? n : null, IsBridge: true));
+            }
+        }
+
         private void AddFilmPieces(IReadOnlyList<PlanarExtractor.StackBand> bands, List<(LayoutShape Shape, int Level)> films)
         {
             if (films.Count == 0) return;

@@ -851,10 +851,18 @@ public sealed class Em3dWallCalibration
             // Conductors: the group's lines first, in port order, then every other metal (grounded by the walls), the lid and the side walls.
             var lines = Enumerable.Range(0, Ports.Count).Select(i => metal.First(p => p.Line == i)).ToList();
             var conductors = new List<EmConductor>();
-            EmConductor Rect(string n, double x0, double x1, double y0, double y1) => new(n, [new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1)], 5.8e7);
+            double t = 1e-6, height = Box.Max.Z - zGround;
+            // Kernel A takes the plane at y = 0 by images, so a conductor that touches it meets its own image and the solve reads
+            // NaN: a PEC side wall stood on the floor did, which every wall-port microstrip with a second wall-port face has.
+            // What stands on the plane starts a hair above it instead; it is grounded either way.
+            double clear = Math.Min(1e-3 * height, 0.1 * t);
+            EmConductor Rect(string n, double x0, double x1, double y0, double y1)
+            {
+                if (y0 < clear && y1 > 2 * clear) y0 = clear;
+                return new(n, [new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1)], 5.8e7);
+            }
             foreach (var l in lines) conductors.Add(Rect(l.Name, l.Lo, l.Hi, l.Z0 - zGround, l.Z1 - zGround));
             foreach (var o in metal.Where(p => p.Line < 0)) conductors.Add(Rect(o.Name, o.Lo, o.Hi, o.Z0 - zGround, o.Z1 - zGround));
-            double t = 1e-6, height = Box.Max.Z - zGround;
             if (Box.Faces.ZMax == Em3dBoundaryKind.Pec) conductors.Add(Rect("lid", latLo, latHi, height, height + t));
             var (sideLo, sideHi) = lat == 0 ? (Box.Faces.XMin, Box.Faces.XMax) : (Box.Faces.YMin, Box.Faces.YMax);
             // brief-emi-13 — a PEC side wall is a 1 µm conductor the box's height tall, and kernel A's mesher sizes a conductor's cells

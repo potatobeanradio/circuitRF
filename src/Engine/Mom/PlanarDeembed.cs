@@ -249,7 +249,10 @@ public static class PlanarDeembed
         if (potential is null) for (int i = 0; i < m; i++) rhs[i] = EmConstants.Eps0;
         else                   for (int i = 0; i < m; i++) rhs[i] = EmConstants.Eps0 * potential[i];
 
-        var lu = p.Lu();
+        // P is complex-symmetric by construction (filled as one triangle and mirrored), so it takes the dense solve's own
+        // parallel LDLᵀ rather than NumFlat's general LU, which ran on ONE core: a quasi-static calibration on a fine
+        // standard sat in it for tens of minutes beside a structure that had solved in seconds.
+        var lu = SymmetricFactorization.Factor(p, st);
         var q  = lu.Solve(rhs);
 
         // PCAL3 — the floating conductor's own potential is the unknown, so a SECOND right-hand side
@@ -347,7 +350,7 @@ public static class PlanarDeembed
         GuardCapacitanceCeiling(mesh, accelerated: false, st.MemoryLimitBytes);
 
         var p = DensePotential(mesh, st, cores, staticScalar);
-        var lu = p.Lu();
+        var lu = SymmetricFactorization.Factor(p, st);       // complex-symmetric P: see StaticChargeComplex
 
         for (int k = 0; k < conductorCount; k++)
         {
