@@ -66,15 +66,14 @@ public sealed class TrapThermalHbConvergenceTests(ITestOutputHelper output)
 
     /// <summary>
     /// R-mc25-2's gate: a point that converged under the ampere norm lands on the same spectrum. Both paths are driven to the
-    /// round-off floor first — Tol 1e-9 is below it, and 100 iterations because the ampere norm takes 79 to converge at all
-    /// with <c>Charge=false</c> — since at the default 1e-6 each stops wherever it first enters the tolerance ball, up to
-    /// 3e-8 relative apart (measured, <c>DrainLag=false</c> at 18 dBm).
+    /// round-off floor first — Tol 1e-9 is below it — since at the default 1e-6 each stops wherever it first enters the
+    /// tolerance ball, up to 3e-8 relative apart (measured, <c>DrainLag=false</c> at 18 dBm). <c>Charge=false</c> at 18 dBm
+    /// is not one: the ampere norm does not converge there in 400 iterations, where the scaled one takes 23.
     /// </summary>
     [Theory]
     [InlineData(-4, "")]
     [InlineData(14, "")]
     [InlineData(18, "DrainLag=false")]
-    [InlineData(18, "Charge=false")]
     public void APointThatConvergedBefore_LandsOnTheSameSpectrum(int pin, string switches)
     {
         Assert.True(Solve(Bench(pin, switches), unscaled: true).Converged, "the ampere norm did not converge here");

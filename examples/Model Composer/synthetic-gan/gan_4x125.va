@@ -1,4 +1,4 @@
-// gan_4x125: a composed FET written as Verilog-A by circuitRF 1.10.12, from gan_4x125.cmodel.
+// gan_4x125: a composed FET written as Verilog-A by circuitRF 1.11.1, from gan_4x125.cmodel.
 // Model created 2026-10-20T00:00:00Z by circuitRF 1.0.14; model.json SHA-256 ffbea552660f94e80ea8b48f888c536196b126b8f41200c0b1508b62147e2a00.
 //
 // Terminals: g (gate), d (drain), s (source), t (thermal: its temperature is the channel's rise above the
@@ -3070,7 +3070,7 @@ module gan_4x125(g, d, s, t);
     I(di, si) <+ ddt(kN*qd);
     // Trap-state nodes, unscaled: C*dphi/dt = C*rate, C the normalised node capacitance
     if (DrainLag) begin
-      I(phi2) <+ ddt(0.001*V(phi2)) - 0.001*r_phi2(V(phi2), vgs, vds, T);
+      I(phi2) <+ ddt(0.0001*V(phi2)) - 0.0001*r_phi2(V(phi2), vgs, vds, T);
     end else begin
       V(phi2) <+ 0.0;
     end

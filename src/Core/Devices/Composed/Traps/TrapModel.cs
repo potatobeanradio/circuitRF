@@ -150,13 +150,16 @@ public abstract class TrapDynamics(IReadOnlyList<string> states)
 /// A model written as a rate, <c>dphi/dt = D(phi, vgs, vds, T)</c>: the node carries <c>q = C·phi</c> and
 /// <c>i = −C·D</c> with one normalised <see cref="NodeCapacitance"/>, so the node voltage IS the state in volts. Newton is
 /// invariant to the scaling of a row, so <c>C</c> trades two floors, both measured on the gate device: the DC engine's
-/// <c>gmin</c> moves a DC state by <c>gmin·phi·τ_emit/C</c> (1e-12 of it at 1 mF and τ_emit = 1 ms), and in HB the
+/// <c>gmin</c> moves a DC state by <c>gmin·phi·τ_emit/C</c> (1e-11 of it at 0.1 mF and τ_emit = 1 ms), and in HB the
 /// round-off of the charge's DC part, times <c>kω</c>, floors the residual at about <c>6e-5·C</c> amps at 2 GHz with
-/// eight harmonics (6e-8 A at 1 mF, against the 1e-6 A default tolerance; at 1 F it stalled at 1.6e-7 A).
+/// eight harmonics and a state of a few volts. That floor grows with the frequency, the harmonic count and the state's
+/// own voltage: at 1 mF a drain-lag state of tens of volts at a few GHz with ten or so harmonics floored above the 1e-6 A
+/// default tolerance, and Newton spent most of a solve taking steps too small to change anything until one happened to
+/// pass. 0.1 mF puts such a case an order of magnitude below the tolerance.
 /// </summary>
 public abstract class RateTrapDynamics(IReadOnlyList<string> states) : TrapDynamics(states)
 {
-    public const double NodeCapacitance = 1e-3;
+    public const double NodeCapacitance = 1e-4;
 
     /// <summary><c>dphi/dt</c>, V/s, and its derivatives by <c>(phi, vgs, vds, T)</c> into <paramref name="grad"/>.</summary>
     public abstract double Rate(int state, double phi, double vgs, double vds, double t, Span<double> grad);

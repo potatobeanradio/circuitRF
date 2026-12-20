@@ -5839,3 +5839,28 @@ the way: a `stackalloc` of the partial sums is zeroed by .NET on every call, whi
 again, so the scratch is a per-thread array that is never cleared (every entry a contraction reads was written by an
 earlier one); and the reference is the plain tensor sum, which `TableEvaluatorTests` checks on a five-input table
 for value, gradient and Hessian-vector product.
+
+## A trap state's node is scaled to 0.1 mF, not 1 mF (2026-12-20)
+
+`RateTrapDynamics.NodeCapacitance` sets the capacitance a trap state's node carries, so that the node voltage is the state
+in volts. Newton does not care about a row's scale, but two round-off floors do. In DC, the engine's `gmin` pulls a state
+by `gmin·phi·τ_emit/C`. In HB, the round-off of the charge's DC part, multiplied by `kω`, floors the residual at about
+`6e-5·C` amps for a few-volt state at 2 GHz and eight harmonics, and that floor grows with frequency, harmonic count and the
+state's own voltage. At 1 mF, a drain-lag state of tens of volts, driven at a few GHz with ten or so harmonics, floored
+just above the 1e-6 A default tolerance. Newton then took steps of 1e-14 V for most of a solve until one happened to pass,
+so a composed model that converges in a few iterations spent some points near the iteration limit, and a power sweep
+took several times as long.
+At 0.1 mF the floor sits an order of magnitude below the tolerance, while the `gmin` pull on a DC state, 1e-11 of the
+state at τ_emit = 1 ms, is still far below anything measured.
+
+Two things follow from it. The Verilog-A writer prints the constant into `ddt(C·V(phi))`, so a shipped `.va` has to be
+exported again whenever the constant changes (`ModelComposerExampleShippedTests`). And a point at the edge of the ampere-norm
+line search's reach (MC-25) can fall out of it: the synthetic GaN stage with `Charge=false` at 18 dBm converged under that
+norm in 79 iterations and now does not, while the scaled norm a run actually uses converges there in 23.
+
+Two things that look like the same trouble are not, so they were measured and left alone. The cold start's 1 mV seed on
+every harmonic is about 2.4e4 A on a state node's row at RF, yet leaving state nodes unseeded saved about one iteration.
+And a trap whose fill is far faster than its emptying has a kink in its cycle-averaged rate near the drain's peak: a full
+Newton step from there overshoots by tens of volts and the line search crawls. The Jacobian matched finite differences to
+1e-9 there, so the overshoot is the model's own curvature, not a wrong derivative. A network wrapped around the composed
+core that adds stiff junctions of its own makes that crawl much worse, and the cure for that is in the network.
