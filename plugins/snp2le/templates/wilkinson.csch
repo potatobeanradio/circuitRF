@@ -1,0 +1,686 @@
+{
+  "FormatVersion": 2,
+  "CellName": "wilkinson.csch",
+  "GridSize": 100,
+  "GridSnap": true,
+  "AuthorGridDivisor": 20,
+  "Components": [
+    {
+      "InstanceName": "L1",
+      "Symbol": "Inductor",
+      "X": 1700,
+      "Y": -700,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "L",
+          "Expression": "L1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "IC",
+          "Expression": "",
+          "Unit": "A",
+          "ShowOnSchematic": false,
+          "Dimension": "Current"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          276,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "C1t",
+      "Symbol": "Capacitor",
+      "X": 2900,
+      "Y": -1900,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "C1t",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "IC",
+          "Expression": "",
+          "Unit": "V",
+          "ShowOnSchematic": false,
+          "Dimension": "Voltage"
+        }
+      ]
+    },
+    {
+      "InstanceName": "C1b",
+      "Symbol": "Capacitor",
+      "X": 3000,
+      "Y": -0,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "C1b",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "Rint",
+      "Symbol": "Resistor",
+      "X": 3400,
+      "Y": -1200,
+      "Rotation": "R0",
+      "MirrorX": true,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "Rint",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "Lint",
+      "Symbol": "Inductor",
+      "X": 3400,
+      "Y": -600,
+      "Rotation": "R0",
+      "MirrorX": true,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "L",
+          "Expression": "Lint",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        },
+        {
+          "Name": "IC",
+          "Expression": "",
+          "Unit": "A",
+          "ShowOnSchematic": false,
+          "Dimension": "Current"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          276,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "C2a",
+      "Symbol": "Capacitor",
+      "X": 3800,
+      "Y": -1900,
+      "Rotation": "R270",
+      "MirrorX": true,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "C2a",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "L2",
+      "Symbol": "Inductor",
+      "X": 4400,
+      "Y": -1400,
+      "Rotation": "R0",
+      "MirrorX": true,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "L",
+          "Expression": "L2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          276,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "C2b",
+      "Symbol": "Capacitor",
+      "X": 4900,
+      "Y": -1900,
+      "Rotation": "R270",
+      "MirrorX": true,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "C2b",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "IC",
+          "Expression": "",
+          "Unit": "V",
+          "ShowOnSchematic": false,
+          "Dimension": "Voltage"
+        }
+      ]
+    },
+    {
+      "InstanceName": "C3a",
+      "Symbol": "Capacitor",
+      "X": 3800,
+      "Y": 400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "C3a",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "IC",
+          "Expression": "",
+          "Unit": "V",
+          "ShowOnSchematic": false,
+          "Dimension": "Voltage"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          280,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "L3",
+      "Symbol": "Inductor",
+      "X": 4400,
+      "Y": 0,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "L",
+          "Expression": "L3",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "C3b",
+      "Symbol": "Capacitor",
+      "X": 4900,
+      "Y": 400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "C3b",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        },
+        {
+          "Name": "IC",
+          "Expression": "",
+          "Unit": "V",
+          "ShowOnSchematic": false,
+          "Dimension": "Voltage"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          280,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GND1",
+      "Symbol": "Ground",
+      "X": 4400,
+      "Y": -1200,
+      "Rotation": "R0",
+      "MirrorX": true,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND2",
+      "Symbol": "Ground",
+      "X": 4900,
+      "Y": 600,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND3",
+      "Symbol": "Ground",
+      "X": 1700,
+      "Y": -500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND4",
+      "Symbol": "Ground",
+      "X": 3800,
+      "Y": 600,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "VAR1",
+      "Symbol": "Var",
+      "X": -2100,
+      "Y": -1500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "L1",
+          "Expression": "1e-09",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "C1t",
+          "Expression": "1e-13",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "C1b",
+          "Expression": "1e-13",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Rint",
+          "Expression": "50",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Lint",
+          "Expression": "1e-09",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "C2a",
+          "Expression": "1e-13",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "L2",
+          "Expression": "1e-09",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "C2b",
+          "Expression": "1e-13",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "C3a",
+          "Expression": "1e-13",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "L3",
+          "Expression": "1e-09",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "C3b",
+          "Expression": "1e-13",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN1",
+      "Symbol": "Pin",
+      "X": 1100,
+      "Y": -900,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "p1",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN2",
+      "Symbol": "Pin",
+      "X": 5500,
+      "Y": -1900,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "p2",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN3",
+      "Symbol": "Pin",
+      "X": 5500,
+      "Y": 0,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "3",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "p3",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    }
+  ],
+  "Wires": [
+    {
+      "Points": [
+        [
+          3400,
+          -1000
+        ],
+        [
+          3400,
+          -800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4600,
+          0
+        ],
+        [
+          4900,
+          0
+        ],
+        [
+          4900,
+          200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4000,
+          -1900
+        ],
+        [
+          4400,
+          -1900
+        ],
+        [
+          4400,
+          -1600
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4400,
+          -1900
+        ],
+        [
+          4700,
+          -1900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          2800,
+          -0
+        ],
+        [
+          2400,
+          -0
+        ],
+        [
+          2400,
+          -1900
+        ],
+        [
+          2700,
+          -1900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1200,
+          -900
+        ],
+        [
+          2400,
+          -900
+        ],
+        [
+          2400,
+          -0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3200,
+          -0
+        ],
+        [
+          4200,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3800,
+          0
+        ],
+        [
+          3800,
+          200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3400,
+          -0
+        ],
+        [
+          3400,
+          -400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          4900,
+          0
+        ],
+        [
+          5400,
+          0
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3600,
+          -1900
+        ],
+        [
+          3400,
+          -1900
+        ],
+        [
+          3400,
+          -1400
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          5100,
+          -1900
+        ],
+        [
+          5400,
+          -1900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          3100,
+          -1900
+        ],
+        [
+          3400,
+          -1900
+        ]
+      ]
+    }
+  ],
+  "NetLabels": [],
+  "Dots": [],
+  "CanvasObjects": [],
+  "View": {
+    "PanX": 0,
+    "PanY": 0,
+    "Zoom": 1
+  }
+}
