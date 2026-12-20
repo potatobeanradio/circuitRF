@@ -296,13 +296,18 @@ section does not count, as a capacitor on a net does not), and GSGPAD between it
 stepped-impedance lowpass is drawn short by what its steps add.
 
 **The model** (`MicrostripStep`): series L on the narrow side, then shunt C at the step's plane.
-C = Coe(W1) − Coe(W2), each the KJK open-end capacitance (§4), no fit. L = L′(W2)·(W1 − W2)·(0.06 + 0.1·W2/W1),
+C = Coe(W1) − Coe(W2), each the KJK open-end capacitance (§4), no fit. L = L′(W2)·(W1 − W2)·(0.0555 + 0.1125·W2/W1),
 fitted to the planar EM solver: 15 steps of 2:1 to 12:1 on 0.51 mm/εr 3.66, 0.635 mm/εr 9.9, 1.52 mm/εr 4.4 and
 0.1 mm/εr 12.9, the narrow line 0.3 to 2.1 H wide. Each step's network was taken from its EM run by removing that
 run's own lines of each width, so the solver's line error cancels; the commonly published single-width curve fit
 for this inductance is up to 3× off on the thick board, and the published curve fit for the capacitance 2–5× high.
-In S of the structure, EM's lines either side, the model is within 0.011 of EM to 2.5 GHz on the first two boards
-(the step alone moves S up to 0.13), 0.022 on the thick one, and 0.005 to 10 GHz on the last.
+The two coefficients minimise the squared worst |ΔS| of each step, not the error in L: on a narrow line EM leaves
+L loosely determined (any of 0–130 pH fits a 3:1 step from 0.2 mm on 0.635 mm alumina within 0.005), so an L read off
+the de-embedded network chases noise there. In S of the structure, EM's lines either side, the model is within 0.007
+of EM to 2.5 GHz on the first two boards (the step alone moves S up to 0.13), 0.022 on the thick one, where that is
+EM's own floor (no L or C does better than 0.014), and 0.006 to 10 GHz on the last. A book closed form that puts
+L = (π/4)·μ0·h·(1 − L′(W1)/L′(W2))² in a T was scored on the same 15 steps: its L is 2–4× EM's, and it is further
+from EM than no step at all on 9 of them.
 
 ### The open end, also synthesized
 

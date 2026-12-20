@@ -1150,9 +1150,21 @@ or more microstrip parts on one node are a junction and get no step; use an MTEE
 on different substrates get no step, and a warning names them. The planned parts (MLAD, the couplers, the
 resonators) include the steps between their own sections.
 
-The step's capacitance is the wide line's open end less the narrow line's, and its inductance is fitted to the
-planar EM solver over steps of 2:1 to 12:1 on four boards. For a 42 mil line meeting a 500 mil one on a 20 mil
-board of εr 3.66, the step moves S by up to 0.13 below 2.5 GHz, and with it the lines agree with EM to about 0.01.
+The step from a narrow line `W2` to a wide line `W1` is a series inductance on the narrow side, then a capacitance
+to ground at the step:
+
+```text
+C = Coe(W1) − Coe(W2)                            Coe(W) = Δl(W)·√εeff(W) / (c·Z0(W))
+L = L′(W2)·(W1 − W2)·(0.0555 + 0.1125·W2/W1)     L′(W)  = Z0(W)·√εeff(W) / c
+```
+
+Z0 and εeff are each line's static values from the MLIN model, and Δl(W) is the open-end length below. `C` is the
+wide line's open end less the part of it the narrow line covers; it has no fitted constants. `L` is circuitRF's own
+fit to its planar EM solver: 15 steps of 2:1 to 12:1 on four boards (0.51 mm εr 3.66, 0.635 mm εr 9.9, 1.52 mm εr
+4.4, 0.1 mm εr 12.9), with the narrow line 0.3 to 2.1 substrate heights wide. Each step was taken out of its EM run by
+removing EM runs of its two lines, so the solver's own line error cancels. With EM's lines either side, the model
+agrees with EM to 0.007 in S to 2.5 GHz on the first two boards (the step alone moves S by up to 0.13 there), 0.022
+on the thick one, and 0.006 to 10 GHz on the last. Above 12:1 it is evaluated the same way and the run says so.
 
 **Open ends.** A microstrip part's pin with nothing connected to it is an open end, and a run adds the fringing
 capacitance past the strip's end there. Draw an open stub at its physical length; the end is not part of `L`. Untick
@@ -1160,10 +1172,30 @@ capacitance past the strip's end there. Draw an open stub at its physical length
 MCROSS's free pin gets one only where its arm has line past the junction. For a shorted stub, end the line on a
 [VIAGND](#viagnd), which adds the via's inductance, or on a ground for an ideal short.
 
-The open-end capacitance needs no fit: against the planar EM solver it is within about 6 % on four boards, and an
-open 42 mil stub on the board above agrees with EM to 0.014 in S11 with it, 0.029 without.
+The open end is the capacitance `Coe(W)` above: the charge on a length Δl of the line, where Δl is the Kirschning,
+Jansen and Koster closed form, with u = `W`/`H` and the line's static εeff:
+
+```text
+Δl/H = ξ1·ξ3·ξ5 / ξ4
+ξ1 = 0.434907 · (εeff^0.81 + 0.26)/(εeff^0.81 − 0.189) · (u^0.8544 + 0.236)/(u^0.8544 + 0.87)
+ξ2 = 1 + u^0.371 / (2.358·εr + 1)
+ξ3 = 1 + 0.5274·atan(0.084·u^(1.9413/ξ2)) / εeff^0.9236
+ξ4 = 1 + 0.0377·atan(0.067·u^1.456)·(6 − 5·exp(0.036·(1 − εr)))
+ξ5 = 1 − 0.218·exp(−7.5·u)
+```
+
+It holds for 0.01 ≤ u ≤ 100 and εr ≤ 128; outside that the run says so. It needs no fit: against the planar EM
+solver it is within about 6 % on four boards, and an open 42 mil stub on the board above agrees with EM to 0.014 in
+S11 with it, 0.029 without.
 
 {{table: components/Mlin}}
+
+**References**
+
+> M. Kirschning, R. H. Jansen and N. H. L. Koster, "Accurate model for open end effect of microstrip lines,"
+> *Electronics Letters*, vol. 17, no. 3, pp. 123–125, February 1981.
+> DOI [10.1049/el:19810088](https://doi.org/10.1049/el:19810088). The open-end length Δl, used for open ends and
+> for the width step's capacitance.
 
 ### Grounded Coplanar Waveguide (CPWG) {#cpwg}
 

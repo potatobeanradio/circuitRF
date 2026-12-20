@@ -6,7 +6,7 @@ namespace CircuitRF.Core.Devices.Microstrip;
 /// up to the plane; this is what the junction adds to them.
 /// <code>
 ///   C = Coe(W1) − Coe(W2)                              Coe(W) = Δl(W)·√εeff(W) / (c·Z0(W)), Δl the open-end extension
-///   L = L′(W2)·(W1 − W2)·(0.06 + 0.1·W2/W1)            L′(W) = Z0(W)·√εeff(W) / c, the narrow line's inductance per metre
+///   L = L′(W2)·(W1 − W2)·(0.0555 + 0.1125·W2/W1)      L′(W) = Z0(W)·√εeff(W) / c, the narrow line's inductance per metre
 /// </code>
 /// <para><b>C</b> is the wide line's open end with the narrow line's taken out of it: the fringing field the wide
 /// strip's end face holds, less the part of that face the narrow strip covers. It needs no fit — against the planar
@@ -14,9 +14,9 @@ namespace CircuitRF.Core.Devices.Microstrip;
 /// <para><b>L</b> is fitted to the planar EM solver: 15 steps of 2:1 to 12:1 on 0.51 mm of εr 3.66, 0.635 mm of
 /// εr 9.9, 1.52 mm of εr 4.4 and 0.1 mm of εr 12.9, the narrow line 0.3 to 2.1 substrate heights wide. Each step's own
 /// network was taken from the EM result by removing that run's own lines of each width, so the solver's line error
-/// cancels. In S of the whole structure the model and EM agree within 0.011 to 2.5 GHz on the first two boards (the
-/// step alone moves S by up to 0.13 there), within 0.022 on the thick one, and within 0.005 to 10 GHz on the
-/// last. The commonly published curve fit for this inductance, made at one narrow width, is up to 3× off on the
+/// cancels. The two coefficients minimise the squared worst |ΔS| of each step to 2.5 GHz (10 GHz on the last board). In S
+/// of the whole structure the model and EM agree within 0.007 to 2.5 GHz on the first two boards (the step alone moves S
+/// by up to 0.13 there), within 0.022 on the thick one, and within 0.006 to 10 GHz on the last. The commonly published curve fit for this inductance, made at one narrow width, is up to 3× off on the
 /// thick board.</para>
 /// <para>Static Z0 and εeff throughout: the junction is geometry and does not move with frequency.</para>
 /// </summary>
@@ -44,7 +44,7 @@ public static class MicrostripStep
         var (z1, e1) = HammerstadJensen.Compute(wWideMeters, hMeters, tMeters, epsR, reporter);
         double c = OpenEnd(wWideMeters, hMeters, epsR, z1, e1, reporter) - OpenEnd(wNarrowMeters, hMeters, epsR, z2, e2, reporter);
         double lPerMetre = z2 * Math.Sqrt(e2) / MicrostripLoss.SpeedOfLight;
-        double l = lPerMetre * (wWideMeters - wNarrowMeters) * (0.06 + 0.1 * wNarrowMeters / wWideMeters);
+        double l = lPerMetre * (wWideMeters - wNarrowMeters) * (0.0555 + 0.1125 * wNarrowMeters / wWideMeters);
         return (l, Math.Max(c, 0.0));
     }
 
