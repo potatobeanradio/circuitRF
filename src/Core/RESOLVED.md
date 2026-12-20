@@ -5826,3 +5826,16 @@ unless the part says `OpenEnd=no`; `MicrostripPlanModel.AddOpenEnds` does it ins
 - **A plan's free end was an ideal open before**; a stub with a `PlanOpen` and one without now null within 0.05 MHz
   of each other (`PlanSectionsSParamTests.AFreeEnd_IsTheStatedOpenEnd`).
 Gates: `JunctionArmTests.OpenEnd_AgreesWithThePlanarSolver`, `OpenEnd_GoesOnlyOnFreeEnds`.
+
+## A table's spline is contracted one axis at a time (2026-12-20)
+
+`TableEvaluator.Evaluate` summed the 4^d live coefficients term by term and rebuilt each term's basis product for the
+value, every gradient entry and every Hessian-vector entry. For a five-input table (two voltages, two trap states and
+temperature) that is tens of thousands of multiplications a sample, and a profile of a harmonic-balance power sweep put
+most of the run inside it. It now contracts the last axis first (its four coefficients are contiguous) and then each
+remaining axis, carrying a small jet per partial sum (value, gradient, the directional derivative along `w` and its
+gradient), which is the same sum in a different order: several times less work for the same answer. Two traps found on
+the way: a `stackalloc` of the partial sums is zeroed by .NET on every call, which on a sweep cost a third of the run
+again, so the scratch is a per-thread array that is never cleared (every entry a contraction reads was written by an
+earlier one); and the reference is the plain tensor sum, which `TableEvaluatorTests` checks on a five-input table
+for value, gradient and Hessian-vector product.

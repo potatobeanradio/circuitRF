@@ -100,6 +100,7 @@ public sealed class TableEvaluator : RuntimeEvaluator
     private readonly double[] _lo, _hi;
     private readonly int[] _strides;
     private readonly double[] _coefficients;
+    [ThreadStatic] private static double[]? _scratch;
 
     /// <summary>The grid sites of each axis, in input order.</summary>
     public IReadOnlyList<double[]> Sites { get; }
@@ -149,50 +150,73 @@ public sealed class TableEvaluator : RuntimeEvaluator
             CubicBSpline.BasisDerivatives(_knots[k], span, xk, basis.Slice(k * 12, 12));
         }
 
-        grad[..d].Clear();
-        if (wantH) hw[..d].Clear();
+        // The 4^d live coefficients are contracted one axis at a time, last axis first (it is contiguous), rather
+        // than summed term by term: a term-by-term sum repeats each basis product for the value, every gradient
+        // entry and every Hessian entry, which for a five-input table is tens of thousands of multiplications a
+        // sample and dominated a whole harmonic-balance run. Each partial sum carries a jet: the value v, the
+        // directional derivative s = Σ w_l ∂_l v over the axes contracted so far, and their gradients g and sg.
+        // Contracting axis m with basis b, b', b'':  v = Σ b v_i;  g_k = Σ b g_ik, g_m = Σ b' v_i;
+        // s = Σ b s_i + w_m Σ b' v_i;  sg_k = Σ b sg_ik + w_m Σ b' g_ik;  sg_m = Σ b' s_i + w_m Σ b'' v_i.
+        int jet = wantH ? 2 + 2 * d : 1 + d;     // [v, g_0..g_{d-1}] then, with w, [s, sg_0..sg_{d-1}]
+        int n = 1 << (2 * (d - 1));              // partial sums left after the last axis: 4^(d-1)
+        // A per-thread scratch, never cleared: every entry a contraction reads was written by an earlier one. A zeroed
+        // stackalloc of this size on every call was itself a third of a sweep's time.
+        int need = n * jet;
+        if (_scratch is null || _scratch.Length < need) _scratch = new double[Math.Max(need, 1024)];
+        Span<double> a = _scratch.AsSpan(0, need);
 
-        double value = 0.0;
-        Span<int> j = stackalloc int[MaxInputs];
-        j[..d].Clear();
-        int terms = 1 << (2 * d);
-        for (int term = 0; term < terms; term++)
+        int last = d - 1, sAt = 1 + d;
+        double wl = wantH ? w[last] : 0.0;
+        ReadOnlySpan<double> bl = basis.Slice(last * 12, 12);
+        for (int t = 0; t < n; t++)
         {
-            int idx = 0;
-            for (int k = 0; k < d; k++) idx += (first[k] + j[k]) * _strides[k];
-            double c = _coefficients[idx];
-
-            if (c != 0.0)
-            {
-                value += c * Product(basis, j, d, -1, -1);
-                for (int k = 0; k < d; k++)
-                {
-                    double b1k = basis[k * 12 + 4 + j[k]];
-                    grad[k] += c * b1k * Product(basis, j, d, k, -1);
-                    if (!wantH) continue;
-                    double h = basis[k * 12 + 8 + j[k]] * Product(basis, j, d, k, -1) * w[k];
-                    for (int l = 0; l < d; l++)
-                        if (l != k) h += b1k * basis[l * 12 + 4 + j[l]] * Product(basis, j, d, k, l) * w[l];
-                    hw[k] += c * h;
-                }
-            }
-
-            for (int k = d - 1; k >= 0; k--)
-            {
-                if (++j[k] < 4) break;
-                j[k] = 0;
-            }
+            // t enumerates axes 0..d-2, axis d-2 fastest; axis d-1's four coefficients are contiguous.
+            int idx = first[last] * _strides[last], rest = t;
+            for (int k = d - 2; k >= 0; k--) { idx += (first[k] + (rest & 3)) * _strides[k]; rest >>= 2; }
+            double c0 = _coefficients[idx], c1 = _coefficients[idx + 1], c2 = _coefficients[idx + 2], c3 = _coefficients[idx + 3];
+            Span<double> e = a.Slice(t * jet, jet);
+            e[0] = bl[0] * c0 + bl[1] * c1 + bl[2] * c2 + bl[3] * c3;
+            double d1 = bl[4] * c0 + bl[5] * c1 + bl[6] * c2 + bl[7] * c3;
+            e[1 + last] = d1;
+            if (!wantH) continue;
+            e[sAt] = wl * d1;
+            e[sAt + 1 + last] = wl * (bl[8] * c0 + bl[9] * c1 + bl[10] * c2 + bl[11] * c3);
         }
-        return value;
-    }
 
-    /// <summary>The product of the basis VALUES over every axis but <paramref name="skipA"/> and <paramref name="skipB"/>.</summary>
-    private static double Product(ReadOnlySpan<double> basis, ReadOnlySpan<int> j, int d, int skipA, int skipB)
-    {
-        double p = 1.0;
-        for (int m = 0; m < d; m++)
-            if (m != skipA && m != skipB) p *= basis[m * 12 + j[m]];
-        return p;
+        Span<double> o = stackalloc double[2 + 2 * MaxInputs];
+        for (int m = d - 2; m >= 0; m--)
+        {
+            ReadOnlySpan<double> b = basis.Slice(m * 12, 12);
+            double wm = wantH ? w[m] : 0.0;
+            int groups = n >> 2;
+            for (int t = 0; t < groups; t++)
+            {
+                // the four partial sums of this group differ only in axis m, the fastest digit left
+                ReadOnlySpan<double> i0 = a.Slice((4 * t) * jet, jet), i1 = a.Slice((4 * t + 1) * jet, jet),
+                                     i2 = a.Slice((4 * t + 2) * jet, jet), i3 = a.Slice((4 * t + 3) * jet, jet);
+                o[0] = b[0] * i0[0] + b[1] * i1[0] + b[2] * i2[0] + b[3] * i3[0];
+                for (int k = m + 1; k < d; k++)
+                    o[1 + k] = b[0] * i0[1 + k] + b[1] * i1[1 + k] + b[2] * i2[1 + k] + b[3] * i3[1 + k];
+                o[1 + m] = b[4] * i0[0] + b[5] * i1[0] + b[6] * i2[0] + b[7] * i3[0];
+                if (wantH)
+                {
+                    double dv = o[1 + m];
+                    o[sAt] = b[0] * i0[sAt] + b[1] * i1[sAt] + b[2] * i2[sAt] + b[3] * i3[sAt] + wm * dv;
+                    for (int k = m + 1; k < d; k++)
+                        o[sAt + 1 + k] = b[0] * i0[sAt + 1 + k] + b[1] * i1[sAt + 1 + k] + b[2] * i2[sAt + 1 + k] + b[3] * i3[sAt + 1 + k]
+                                       + wm * (b[4] * i0[1 + k] + b[5] * i1[1 + k] + b[6] * i2[1 + k] + b[7] * i3[1 + k]);
+                    o[sAt + 1 + m] = b[4] * i0[sAt] + b[5] * i1[sAt] + b[6] * i2[sAt] + b[7] * i3[sAt]
+                                   + wm * (b[8] * i0[0] + b[9] * i1[0] + b[10] * i2[0] + b[11] * i3[0]);
+                }
+                o[..jet].CopyTo(a.Slice(t * jet, jet));   // group t's slot lies at or before the four it was read from
+            }
+            n = groups;
+        }
+
+        double value = a[0];
+        for (int k = 0; k < d; k++) grad[k] = a[1 + k];
+        if (wantH) for (int k = 0; k < d; k++) hw[k] = a[sAt + 1 + k];
+        return value;
     }
 }
 
