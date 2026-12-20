@@ -621,6 +621,11 @@ public sealed partial class SchematicViewModel : ObservableObject
 
     private void RebuildRenderModel()
     {
+        // An unsaved schematic has no folder to walk up from: its kit and library parts resolve against the window's
+        // workspace, read live here as placement reads it (KitWorkspaceRoot). A copy taken when the schematic opened goes
+        // stale when a workspace is opened or made after it, and its parts drew as Not Found. RegisterSession answers
+        // this for a saved one.
+        if (EditModel.SchematicDirectory is null && WorkspaceRoot is { } root) EditModel.HostWorkspaceRoot = root;
         var (model, index) = EditModel.BuildRenderModel();
         RenderModel  = model;
         SpatialIndex = index;

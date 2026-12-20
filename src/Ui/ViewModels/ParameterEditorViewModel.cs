@@ -338,7 +338,28 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     /// still holds for everything else).
     /// </summary>
     public bool ShowFootprintRow => IsNotEmptyState && !IsWBond && _target?.Symbol != SymbolKind.Package   // its Package row names it
+        && !TargetDrawsKitArtwork
         && (_target is null || FootprintDefaults.IsOffered(_target.Symbol) || IsSiteFootprintTarget);
+
+    /// <summary>A process kit's device whose kit draws its artwork (its Devices entry names a layout generator): Update
+    /// Layout places that artwork, so there is no footprint to choose. Asked once per reference — it reads the kit's technology.</summary>
+    private bool TargetDrawsKitArtwork
+    {
+        get
+        {
+            string? cellRef = _target?.CellRef, root = _schematicVm?.KitWorkspaceRoot;
+            string key = cellRef + "|" + root;
+            if (!string.Equals(key, _kitArtworkRef, StringComparison.Ordinal))
+            {
+                _kitArtworkRef = key;
+                _kitArtwork = cellRef is { Length: > 0 }
+                    && CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf(cellRef, root) is { Layout.Length: > 0 };
+            }
+            return _kitArtwork;
+        }
+    }
+    private string? _kitArtworkRef;
+    private bool _kitArtwork;
 
     /// <summary>A planned passive whose <c>Footprint</c> names the part on its sites and sets their span
     /// (<see cref="MicrostripSubstrateInjection.HasSiteFootprint"/>): the row offers two-pad lands, and None keeps Gap.</summary>

@@ -43793,3 +43793,14 @@ Gates: `SelectAllMovePreviewTests.MovingEverything_…` and `MovingAnObject_…`
 - **The workspace toolbar takes the same size and the same drag.** It was left out at first, and looked small above a
   document toolbar that had been made bigger. It is a `WrapPanel` now too.
 - Doc figures are unaffected: DocGen redirects `AppDataRoot`, so they always render at 1×.
+
+## Library palette sort headers, and Footprint on a kit-drawn device (2026-12-19)
+
+- **The Library palette's sort headers (Part, Value, Description, Range) are off by default.** A sort-icon toggle beside the
+  Help button shows them; the choice is kept in `preferences.json` (`show_library_sort_headers`, absent = off). They sit on
+  the toggle's own line, so showing them moves nothing below.
+- **The Properties Inspector offers no Footprint for a process-kit device whose kit draws its artwork** (its `Devices` entry
+  names a `Layout` generator; `ProcessKits.DeviceOf`). Update Layout places the kit's artwork, so a footprint had nothing to
+  choose. **Cache trap:** the answer is cached per reference because it reads the kit's technology, and the first ask can come
+  before the inspector has a schematic — no workspace, so `DeviceOf` says no. Keyed on reference alone, that "no" stuck and
+  the row still showed; the key includes the workspace root.

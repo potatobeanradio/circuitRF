@@ -382,6 +382,54 @@ public static class ProcessKits
         return device;
     }
 
+    /// <summary>
+    /// The part a process kit's device drawn by <paramref name="generatorId"/> is placed as — <see cref="DeviceOf(string?, string?)"/>
+    /// read in reverse: the <c>vendormodel://</c> reference of a model part in one of the workspace's part libraries that is a kit
+    /// whose <c>Devices</c> entry names this generator as its <c>Layout</c>. The part named after the device wins over a second model
+    /// of it. Null when no kit of the workspace draws the generator, or the device has no part.
+    /// <para>Read by Update Schematic from Layout: a device placed in a layout first carries only its generator id, and, for a
+    /// generator several devices share (the transistor cell), the <paramref name="deviceName"/> its parameters name. A shared
+    /// generator with no device named is ambiguous and answers null.</para>
+    /// </summary>
+    public static string? PartRefForLayout(string? generatorId, string? deviceName, string? workspaceRoot)
+    {
+        if (string.IsNullOrEmpty(generatorId) || workspaceRoot is null) return null;
+        CwsFile cws;
+        try { cws = WorkspacePersistence.LoadFromFile(Path.Combine(workspaceRoot, WorkspacePersistence.FileName)); }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { return null; }
+
+        foreach (var lib in cws.VendorLibraries ?? [])
+        {
+            if (lib.Name is not { Length: > 0 } library
+                || VendorLibraryRefs.ResolveLibraryRoot(workspaceRoot, library, out _) is not { } root || !IsKit(root)) continue;
+            Technology tech;
+            try { tech = TechPersistence.LoadFromFile(TechnologyPath(root)!); }
+            catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException) { continue; }
+            var drawn = (tech.Devices ?? []).Where(d => string.Equals(d.Layout, generatorId, StringComparison.Ordinal)
+                && (deviceName is not { Length: > 0 } || string.Equals(d.Name, deviceName, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (drawn.Count != 1) continue;
+            var device = drawn[0];
+
+            List<string> parts;
+            try
+            {
+                parts = Directory.EnumerateFiles(root, ModelFolder.PartFileName, SearchOption.AllDirectories)
+                                 .Select(f => Path.GetRelativePath(root, Path.GetDirectoryName(f)!).Replace('\\', '/'))
+                                 .Order(StringComparer.Ordinal).ToList();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+
+            // Each candidate is checked through DeviceOf, so the answer is exactly a part that resolves back to this device.
+            foreach (string rel in parts.OrderBy(r => string.Equals(r.Split('/')[^1], device.Name, StringComparison.OrdinalIgnoreCase) ? 0 : 1))
+            {
+                string cellRef = VendorModelRefs.RefFor(library, rel);
+                if (DeviceOf(cellRef, workspaceRoot) is { } back && string.Equals(back.Name, device.Name, StringComparison.OrdinalIgnoreCase))
+                    return cellRef;
+            }
+        }
+        return null;
+    }
+
     private static string Range(ProcessDeviceParameter p)
     {
         static string F(double x) => x.ToString("G6", CultureInfo.InvariantCulture);

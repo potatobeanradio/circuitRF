@@ -35294,3 +35294,19 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   each key the reader ignored and lists the fields there are (`SymbolPersistence.UnknownFields`).
 - The process summary counted a device as having a model only when its entry named a `.cmodel`. A part in the kit's own
   library, whose model is a netlist, counts too.
+
+## Process-kit parts placed layout-first, and on an unsaved schematic (2026-12-19)
+
+- **Update Schematic from Layout created nothing for a process device placed in the layout first.** The generated cell
+  carries only its generator id; a process kit's generators are deliberately left out of the palette's generator→part map,
+  and the one process-device route needed an existing linked component. The instance fell to the land-pattern branch and was
+  counted as artwork. `ProcessKits.PartRefForLayout` now reads `DeviceOf` in reverse: the kit device whose `Layout` is the
+  generator, and the model part that resolves back to it (the part named after the device wins over a second model of it).
+  **A generator several devices share (the transistor cell) is matched by its `Device` parameter too**, and with no device
+  named it answers null rather than picking the first transistor.
+- **An unsaved schematic drew a process-kit part as not found** although it placed. Placement resolved through the window's
+  workspace (`KitWorkspaceRoot`); drawing (and Tuning's netlist) resolves through the model's `HostWorkspaceRoot`, which only
+  `RegisterSession` set — and a scratch schematic is never registered until it is saved. **Setting it when the scratch opens
+  was not enough**: a scratch schematic can be opened before the workspace it ends up in. `SchematicViewModel.RebuildRenderModel`
+  now copies the live window root onto an unsaved schematic before every rebuild, and a workspace change rebuilds every scratch
+  schematic (and re-points a scratch layout's `FallbackWorkspaceTechDir`, the layout's copy of the same thing).

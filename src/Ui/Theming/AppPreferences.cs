@@ -138,6 +138,12 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ShowDockersOnLaunch { get; set; }
 
+    // Whether the Library palette shows its part-list sort headers (Part, Value, Description, Range). Null means
+    // the default, which is OFF: the palette is narrow and the list sorts by value without them.
+    [JsonPropertyName("show_library_sort_headers")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ShowLibrarySortHeaders { get; set; }
+
     // Which kits' PCell generator scripts this installation has agreed to run, keyed by the kit's
     // absolute directory. DELIBERATELY here and not in .cws: a decision recorded inside a shared
     // workspace could be written by whoever sent you the workspace, which would defeat the prompt

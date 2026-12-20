@@ -419,6 +419,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // cell resolving to the wrong kit's script — is silent.
         ResetPCellGenerators(dir);
 
+        // An unsaved document belongs to whichever workspace is open, and one can outlive the workspace change. A
+        // schematic re-reads the root on its rebuild (SchematicViewModel.RebuildRenderModel); a layout holds a copy.
+        foreach (var scratch in _scratchDocs) scratch.ViewModel.TriggerRebuild();
+        foreach (var scratch in _scratchLayouts)
+            scratch.ViewModel.FallbackWorkspaceTechDir = dir is null ? null : Path.Combine(dir, "tech");
+
         // A workspace's `.cws`/`.cwsuser` are dot-named, so macOS gives them no type and Finder opened them in a text editor;
         // marking them on open reaches every workspace that existed before the mark did (WorkspaceOpenWith). Not on a
         // read-only workspace, which writes nothing (SL2).

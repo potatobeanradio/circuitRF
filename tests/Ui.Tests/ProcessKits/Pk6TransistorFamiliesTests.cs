@@ -296,6 +296,16 @@ public sealed class Pk6TransistorFamiliesTests : IDisposable
         pushed.Command!.Execute();
         Assert.Equal(("4", "75"), (back.Parameters.Single(p => p.Name == "N").Expression, back.Parameters.Single(p => p.Name == "W").Expression));
 
+        // Placed in the layout first, linked to nothing: Update Schematic from Layout creates the part named after the device.
+        placed.SchematicId = null;
+        var empty = new SchematicEditModel { SchematicDirectory = schDir };
+        var created = CircuitRF.Ui.Layout.LayoutToSchematicGenerator.Run(target, empty, layoutDir, kitTech);
+        Assert.Equal(1, created.CreatedCount);
+        created.Command!.Execute();
+        var made1 = Assert.Single(empty.Components);
+        Assert.Equal(VendorModelRefs.RefFor("Invented", CircuitRF.Design.ProcessKits.ProcessKits.DevicesCategory + "/FET-A"), made1.CellRef);
+        Assert.Equal("4", made1.Parameters.Single(p => p.Name == "N").Expression);
+
         ModelPartManifest.Write(cpart, manifest with { Part = "FET-A-2", PublishedHash = "", Device = null });
         Assert.Contains("draws no artwork", Assert.Single(PlanWith("FET-A-2").NoLayoutWarnings), StringComparison.Ordinal);
     }

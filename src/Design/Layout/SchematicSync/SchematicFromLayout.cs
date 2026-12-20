@@ -251,6 +251,7 @@ public static partial class SchematicFromLayout
             StringComparer.Ordinal);
 
         int newSlot = 0;
+        var processParts = new Dictionary<string, string?>(StringComparer.Ordinal);   // generator|device → process kit part, per run
         foreach (var inst in source.Instances)
         {
             if (fromArtwork.Count > 0
@@ -317,6 +318,17 @@ public static partial class SchematicFromLayout
                 && CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf(deviceComp.CellRef, wsRoot) is { Layout: { Length: > 0 } deviceGenerator }
                 && string.Equals(deviceGenerator, origin.GeneratorId, StringComparison.Ordinal))
                 cellRef = deviceComp.CellRef;
+            // A process device placed in the layout first carries only its generator: its part is the kit part whose device
+            // that generator draws. Without this it fell to the land-pattern branch and nothing was created.
+            if (!builtIn && cellRef is null)
+            {
+                string? deviceName = origin.Parameters.TryGetValue(FetPCell.DeviceParam, out var dv) ? dv.AsText() : null;
+                string key = origin.GeneratorId + "|" + deviceName;
+                if (!processParts.TryGetValue(key, out string? processRef))
+                    processParts[key] = processRef =
+                        CircuitRF.Design.ProcessKits.ProcessKits.PartRefForLayout(origin.GeneratorId, deviceName, wsRoot);
+                cellRef = processRef;
+            }
 
             // brief-footprint-6 §2/§4. A generated cell that neither a built-in nor a kit claims is
             // one of three things, and the three answers are genuinely different:
