@@ -1186,6 +1186,10 @@ Wrote amp/results/line_em.npy
 </code></pre>
 <p>You do not have to get the extension right — the port count decides it, so a <code>.s2p</code> you typed for a
 structure that turned out to have four ports is written <code>.s4p</code>.</p>
+<p>A planar sweep writes each frequency point to <code>&lt;name&gt;.partial.sNp</code> beside the Touchstone as soon as
+it is solved, and removes that file when the run finishes. A run that is killed part way (a
+timeout, a closed terminal) keeps the points it solved there. The run also says how long its first
+point took, and the time per point after the second.</p>
 <p>With no workspace above the <code>.cem</code>, <code>results/</code> is created beside the <code>.cem</code> itself.</p>
 <h3 id="em-compare">Comparing solvers: <code>--solver</code> and <code>--reference</code></h3>
 <p>A 3D setup's solver can be changed for one run without editing the file: <code>--solver palace</code>, <code>openems</code> or

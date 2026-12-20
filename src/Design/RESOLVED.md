@@ -35341,12 +35341,33 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
 - **Open: a port on a stacked pin lands on the pin's own layer**, which may be the narrower level of the stack; the stacked
   feed is then refused, and moving the port (`PortLayer`) to the wider level calibrates. Whether the planner or the
   extractor should choose the widest level of a stacked pin is a decision, not a fix.
-- **Open: EMerge's presets size a chip-scale part's mesh from the wavelength.** The conductor edge size is a fraction of
-  the smallest per-material maximum, so on a part a few hundred µm across the edges are as large as the part and the
-  answer is meaningless until `EMerge.EdgeRefinement` is set to a few µm's worth. The preset ignores the conductors' own
-  widths.
+- **EMerge's presets size a chip-scale part's mesh from the wavelength.** The conductor edge size is a fraction of the
+  smallest per-material maximum, so on a part a few hundred µm across the edges are as large as the part and the answer
+  is meaningless until `EMerge.EdgeRefinement` is set to a few µm's worth. The preset is left as it is (it is right for a
+  board); `EmergeMeshScale` warns, in the run, the 3D view and `check`, when the edge size is wider than the narrowest port
+  line, and names the `EdgeRefinement` that puts two elements across it. A setup with EMerge's own mesh refinement on is
+  not warned.
 - **Stacked leads are not a wall port's end run** when the upper level (or a film tied to it) starts a little in from the
   lower one's end: the 3D wall port's uniform-end-run check refuses them however long they are drawn. A plain single-level
   line of three substrate heights or more beyond the pins calibrates in both solvers.
 - Gates: `TwoMetalCapacitorProcessTests.APlanarRun_LiftsTheUpperMetalOverTheLift_ToItsStatedHeight` and
   `TwoMetalCapacitorProcessTests.A3dView_LiftsTheUpperMetalOverTheLift_ToItsStatedHeight`.
+
+## A planar sweep keeps its solved points on disk, and says how long a point takes from the first (2026-12-20)
+
+- A run killed part way (a timeout, a closed terminal) kept nothing: the result was written once, at the end. Each solved
+  point is now handed to `PlanarSolveSettings.SolvedSoFar`, de-embedded as it would be published, and `EmPartialPoints`
+  rewrites `<name>.partial.sNp` beside the Touchstone; the file is removed once the result is published, so one found later
+  is always an unfinished run. On an adaptive sweep the hook replays the calibration over the solved points after each
+  solve (cached standards, the branch state restarted as every replay restarts it), so the sweep's own replays compute
+  the same answer. The interpolant is never written there.
+- The run said its time per point only after the SECOND point, which on a mesh whose fill takes most of an hour a point
+  was two hours of silence. It now says the first point's time too, with the one-time cores in it.
+- A planar run did not register in `ActiveSolves`, so several started side by side each took every core and none said
+  the others were there, and a 3D run started beside one did not count its memory. It now registers with this process's
+  working set (`ActiveSolves.RegisterHere`), and warns as it starts when other solves are running; the warning is streamed
+  only, not kept with the result, since it is about the machine at that moment.
+- **Still open: the dry run's time estimate is the factor's alone.** The fill, nearly all of a point on a layered medium,
+  depends on the geometry far more than on N, so no total is given before the run.
+- Gates: `PlanarSolveProgressTests.AnAdaptiveSweep_HandsOverEverySolvedPointAsItGoes`,
+  `WallPortTests.AnEmergeMeshCoarserThanThePortLine_IsWarnedWithTheRefinementThatResolvesIt`.

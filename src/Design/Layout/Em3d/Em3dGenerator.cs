@@ -594,6 +594,7 @@ public static class Em3dGenerator
             if (!displaySlabs)
             {
                 _g.WarningList.AddRange(Em3dThinMetalLoss.ForRun(problem, setup));
+                _g.WarningList.AddRange(CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(problem, setup));
                 _notes.AddRange(Em3dThinMetalLoss.NotesForRun(problem, setup));
             }
             return new Em3dGenerationResult(problem, null, _notes)

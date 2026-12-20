@@ -373,6 +373,9 @@ public static partial class EmergeScriptWriter
     /// at the sizing frequency (EMerge's own rule, from the material's index); the edge size is the section's fraction of
     /// the smallest of those, as Palace's EdgeRefinement is. Conductors are not meshed for the answer and do not count.
     /// </summary>
+    /// <summary>The element size EMerge's mesh takes at conductor and sheet edges for these settings, metres.</summary>
+    public static double EdgeSizeM(Em3dProblem problem, EmergeSettings settings) => Sizes(problem, settings, new Materials(problem)).Edge;
+
     private static (double Edge, double Largest) Sizes(Em3dProblem problem, EmergeSettings settings, Materials materials)
     {
         double f = GmshGeoWriter.SizingFrequencyHz(problem);

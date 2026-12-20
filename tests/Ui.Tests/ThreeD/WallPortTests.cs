@@ -126,6 +126,37 @@ public sealed class WallPortTests : IDisposable
         Assert.InRange(eEff, 4.5, 7);
     }
 
+    /// <summary>The 2D solve's layers must tile the height: a gap between two slabs was not read as air, so a 25 nm film with air
+    /// below and above it, under a line held up off the substrate, raised ε_eff by half. Every gap is air now, and the film moves
+    /// the line by a fraction of a percent.</summary>
+    [Fact]
+    public void AGapBetweenTwoDielectricsIsAir_SoAThinFilmBarelyMovesTheLine()
+    {
+        const double u = 1e-6;
+        double EEff(bool film)
+        {
+            var sub = new Em3dMaterial("Sub", 12, null, 0.0, 1, 0);
+            var thin = new Em3dMaterial("Thin", 9, null, 0.0, 1, 0);
+            var box = new Em3dAirBox(new Point3(0, -80 * u, 0), new Point3(200 * u, 80 * u, 150 * u),
+                                     new Em3dFaces(Em3dBoundaryKind.Pec, Em3dBoundaryKind.Absorbing, Em3dBoundaryKind.Absorbing,
+                                                   Em3dBoundaryKind.Absorbing, Em3dBoundaryKind.Pec, Em3dBoundaryKind.Absorbing));
+            var port = new Em3dPort(1, "P1", "line", "airbox/xmin", new Point3(0, -5 * u, 0), new Point3(0, 5 * u, 37 * u),
+                                    new Point3(1, 0, 0), 50, new Em3dReferencePlane(default, new Point3(1, 0, 0), 0));
+            List<CircuitRF.Design.Em3d.Em3dWallCalibration.Section.Piece> pieces =
+            [
+                new("sub", "Sub", Em3dRole.Dielectric, 1, -80 * u, 80 * u, 0, 30 * u, false, 0, 0, -1),
+                new("line", "Gold", Em3dRole.Conductor, 3, -5 * u, 5 * u, 34 * u, 37 * u, false, 0, 0, 0),
+            ];
+            if (film) pieces.Add(new("thin", "Thin", Em3dRole.Dielectric, 2, -80 * u, 80 * u, 31.5 * u, 31.525 * u, false, 0, 0, -1));
+            var section = new CircuitRF.Design.Em3d.Em3dWallCalibration.Section
+            {
+                Face = "xmin", Axis = 0, Inward = 1, At = 0, Gap = 2 * u, Box = box, Ports = [port], Materials = [sub, thin], Pieces = pieces,
+            };
+            return section.Medium(5e9)!.Lambda[0] / (4e-7 * Math.PI * 8.8541878128e-12);
+        }
+        Assert.InRange(EEff(true) / EEff(false), 1.0, 1.01);
+    }
+
     /// <summary>R-pwl3-7 — the standards are the face's own cross-section, extruded wall to wall: the short one 6 heights long,
     /// the strip keeping its gap at both ends, both walls PEC, and the far port the near one mirrored.</summary>
     [Fact]
@@ -309,6 +340,29 @@ public sealed class WallPortTests : IDisposable
         setup["Solver3D"] = "Emerge";
         setup.Remove("Palace");
         setup["Emerge"] = new JsonObject { ["MaxElementWavelengths"] = 0.05, ["EdgeRefinement"] = 0.1 };
+    }
+
+    /// <summary>An EMerge mesh whose conductor elements are wider than the strip is said before the run, with the edge
+    /// refinement that puts two elements across it; the stripline's own setup is fine enough and says nothing.</summary>
+    [Fact]
+    public void AnEmergeMeshCoarserThanThePortLine_IsWarnedWithTheRefinementThatResolvesIt()
+    {
+        string Warning(double maxWavelengths, double edgeRefinement)
+        {
+            var (doc, path) = Stripline(d =>
+            {
+                OnEmerge(d);
+                d["Setups"]![0]!["Emerge"]!["MaxElementWavelengths"] = maxWavelengths;
+                d["Setups"]![0]!["Emerge"]!["EdgeRefinement"] = edgeRefinement;
+            });
+            var r = Assemble(doc, path, "EMerge");
+            return string.Join(" ", CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(r.Problem!,
+                C3dSetups.Read(doc).Single(s => s.Name == "EMerge").Setup!));
+        }
+        Assert.Equal("", Warning(0.05, 0.1));
+        string coarse = Warning(0.5, 1.0);
+        Assert.Contains("wider than port", coarse, StringComparison.Ordinal);
+        Assert.Contains("Edge refinement to", coarse, StringComparison.Ordinal);
     }
 
     /// <summary>PWL-5 gate 1 — overview gate 3 on EMerge: the stripline (about 30 s with its three standards).</summary>

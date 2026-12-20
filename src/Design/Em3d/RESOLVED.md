@@ -483,3 +483,14 @@ now sends it beside the older one. Seen in the real Settings page over a fake `w
   singular. Crossing the substrate/air interface is fine. `Section.Solve` now starts any conductor that stands on the plane
   a hair (1/1000 of the box height, at most 0.1 µm) above it; it is grounded either way.
 - Gate: `WallPortTests.AMicrostripSectionBesideAPecSideWall_HasAFiniteCapacitance` (fails without the fix).
+
+## A wall port's C′ read up to twice the line's where the section's slabs left a gap (2026-12-20)
+
+- Kernel A's dielectric regions must tile the height with no gap (`EmDielectricRegion`'s contract); `Section.Solve` passed the
+  section's slabs as they stood. A gap appears wherever a film is drawn only somewhere else (a patterned film absent under
+  the line, the air under a line held up by a film it does not have). It was not read as air: a 25 nm film between two gaps
+  raised ε_eff by half, and dielectric added ABOVE a line lowered it. On a line over such a stack the wall calibration's Z_c
+  came out half the line's, which split a series part's shunt capacitance very unevenly between two identical leads and gave
+  it a negative resistance. Every gap is air now, and the 2D ε_eff is close to what the 3D standards measure.
+- The planar cross-section and thickness-correction builders already tiled their regions; only the wall section did not.
+- Gate: `WallPortTests.AGapBetweenTwoDielectricsIsAir_SoAThinFilmBarelyMovesTheLine` (fails without the fix, ratio 1.51).

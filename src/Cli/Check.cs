@@ -968,6 +968,8 @@ internal static class Check
                               : s.Solver3D.Runs(CircuitRF.Design.Em3d.PalaceSolver.Id) ? "Palace" : "EMerge";
                 foreach (string warning in CircuitRF.Design.Layout.Em3d.Em3dThinMetalLoss.ForRun(problem, run))
                     f.Add(CliDiagnostics.CheckThreeDFidelity(path, embedded.Name, solver, warning, true));
+                foreach (string warning in CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(problem, run))
+                    f.Add(CliDiagnostics.CheckThreeDFidelity(path, embedded.Name, solver, warning, true));
                 foreach (string note in CircuitRF.Design.Layout.Em3d.Em3dThinMetalLoss.NotesForRun(problem, run))
                     f.Add(CliDiagnostics.CheckThreeDFidelity(path, embedded.Name, solver, note, false));
             }

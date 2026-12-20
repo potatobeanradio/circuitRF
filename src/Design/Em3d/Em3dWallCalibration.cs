@@ -831,8 +831,11 @@ public sealed class Em3dWallCalibration
             { zGround = floor.Z1; metal.Remove(floor); }
             else { MediumRefusal = $"The {Face} face's cross-section has no ground plane beneath it (a PEC floor, or metal across its whole width); its C′ is taken from a layered cross-section over one."; return null; }
 
-            // Layers: every dielectric spans the whole width, or the section is not layered.
+            // Layers: every dielectric spans the whole width, or the section is not layered. Kernel A's regions must tile the
+            // height with no gap: a gap was not read as air, so the air under a line held up by a film drawn only elsewhere, or
+            // a few nm of film between two gaps, moved C′ by a factor of two. Every gap is air.
             var layers = new List<EmDielectricRegion>();
+            double reached = 0;
             foreach (var d in Pieces.Where(p => p.Role == Em3dRole.Dielectric).OrderBy(p => p.Z0))
             {
                 if (d.Lo > latLo + tol || d.Hi < latHi - tol)
@@ -843,9 +846,13 @@ public sealed class Em3dWallCalibration
                 }
                 var mat = Mat(d.Material)!;
                 double tan = mat.TanD + (mat.SigmaSm > 0 ? mat.SigmaSm / (w * Eps0 * mat.Epsr) : 0);
-                layers.Add(new EmDielectricRegion(d.Z0 - zGround, d.Z1 - zGround, new EmMaterial(mat.Epsr, tan)));
+                double z0 = Math.Max(d.Z0 - zGround, reached), z1 = d.Z1 - zGround;
+                if (z1 <= z0) continue;
+                if (z0 > reached) layers.Add(new EmDielectricRegion(reached, z0, EmMaterial.Air));
+                layers.Add(new EmDielectricRegion(z0, z1, new EmMaterial(mat.Epsr, tan)));
+                reached = z1;
             }
-            double top = layers.Count > 0 ? layers.Max(l => l.YTop) : 0;
+            double top = reached;
             layers.Add(new EmDielectricRegion(top, Math.Max(1.0, 100 * (Box.Max.Z - zGround)), EmMaterial.Air));
 
             // Conductors: the group's lines first, in port order, then every other metal (grounded by the walls), the lid and the side walls.

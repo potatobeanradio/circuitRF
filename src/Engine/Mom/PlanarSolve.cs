@@ -1741,6 +1741,14 @@ public sealed record PlanarSolveSettings(
     /// no provenance hash: it decides whether a run starts, never what it computes.
     /// </summary>
     public Func<PlanarRunSize, string?>? Admit { get; init; }
+
+    /// <summary>
+    /// Called after each full-wave point is solved, with every point solved so far as it would be published (de-embedded,
+    /// ascending frequency), so a caller can keep them on disk while the sweep goes on: a run killed part way keeps what it
+    /// solved. On an adaptive sweep these are the solved points only, never the interpolant. Null asks nothing. Outside the
+    /// positional list and in no provenance hash: it changes no answer.
+    /// </summary>
+    public Action<IReadOnlyList<(double FrequencyHz, Mat<Complex> S)>>? SolvedSoFar { get; init; }
 }
 
 /// <summary>What <see cref="PlanarSolveSettings.Admit"/> is asked about: the structure's own mesh.</summary>
@@ -3581,7 +3589,9 @@ public static class PlanarSolve
             foreach (var w in pending) w.Commit();
 
             var r = PlanarExcitation.RawScattering(sol!.Y, z0);
-            if (++pointsSolved == 2 && freqs.Length > 2)
+            if (++pointsSolved == 1 && freqs.Length > 1)
+                control?.Notes?.Invoke(new RunNote(false, FirstPointTimeNote(pointClock.Elapsed.TotalSeconds)));
+            else if (pointsSolved == 2 && freqs.Length > 2)
                 control?.Notes?.Invoke(new RunNote(false, PointTimeNote(pointClock.Elapsed.TotalSeconds, freqs.Length - 2, st.Adaptive is not null)));
             return (k, r, sol.Currents.ToArray(), sol.Y, kMs, dMs, sMs);
         }
@@ -3849,6 +3859,7 @@ public static class PlanarSolve
 
                 points.Add(new PlanarFrequencyPoint(
                     f, s, raw, cals, kernelMs, dutMs, standardsMs + calMs));
+                st.SolvedSoFar?.Invoke([.. points.Select(q => (q.FrequencyHz, q.S))]);
                 control?.Tick();
             }
         }
@@ -3899,13 +3910,20 @@ public static class PlanarSolve
                 timeByIndex[i]     = (r.KernelMs, r.DutMs, r.StandardsMs);
                 currentsByIndex[i] = r.Currents;
                 yByIndex[i]        = r.Y;
+                // The solved points as a replay publishes them. Replay starts every calibrator's branch state afresh,
+                // so this extra one changes nothing the sweep's own replays compute; its standards come from the cache.
+                if (st.SolvedSoFar is { } report)
+                {
+                    var soFar = Replay(stage: false);
+                    report([.. solved.Select(k => (freqs[k], soFar[k].S))]);
+                }
             }
 
             // R-adf-3 — the calibration is REPLAYED in ascending frequency order from a fresh branch
             // state after every insertion, so the answer never depends on the order the adaptive
             // scheme happened to discover the points in. No solve is repeated: the calibrator's own
             // cache serves every replayed frequency.
-            Dictionary<int, (Mat<Complex> S, List<PlanarPortCalibration> Cals, double CalMs)> Replay()
+            Dictionary<int, (Mat<Complex> S, List<PlanarPortCalibration> Cals, double CalMs)> Replay(bool stage = true)
             {
                 foreach (var c in calibrators) c.RestartBranchContinuation();
                 flaggedBand.Clear();
@@ -3913,11 +3931,11 @@ public static class PlanarSolve
                 var outp = new Dictionary<int, (Mat<Complex>, List<PlanarPortCalibration>, double)>();
                 // One stage for the whole replay — most of it is cache hits, so per-point stages here
                 // would flicker through every frequency for no information.
-                control?.BeginStage("replaying calibration", solved.Count, "point(s)");
+                if (stage) control?.BeginStage("replaying calibration", solved.Count, "point(s)");
                 foreach (int i in solved)
                 {
                     outp[i] = DeembedAt(freqs[i], rawByIndex[i], () => kernelByIndex[i], ownStage: false);
-                    control?.TickStage();
+                    if (stage) control?.TickStage();
                 }
                 return outp;
             }
@@ -5767,6 +5785,12 @@ public static class PlanarSolve
     /// most meshes the fill, the calibration standards and the kernel fit are the larger part of a point (on a two-level
     /// stacked spiral, the factor was a fiftieth of it). Taken from the SECOND point, because the first also builds the
     /// frequency-independent cores, once.</summary>
+    /// <summary>The first point's time, said as soon as it is known: on a mesh whose fill takes most of an hour a point, waiting for
+    /// the second left a run silent for two. It includes the frequency-independent cores, built once, so it is an upper bound.</summary>
+    internal static string FirstPointTimeNote(double seconds) =>
+        $"The first frequency point took {Seconds(seconds)}, including the parts built once for the whole sweep; " +
+        "the time per point follows after the second.";
+
     internal static string PointTimeNote(double secondsPerPoint, int remaining, bool adaptive) =>
         $"A frequency point takes about {Seconds(secondsPerPoint)}; " +
         (adaptive

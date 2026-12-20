@@ -862,6 +862,11 @@ Wrote amp/results/line_em.npy
 You do not have to get the extension right — the port count decides it, so a `.s2p` you typed for a
 structure that turned out to have four ports is written `.s4p`.
 
+A planar sweep writes each frequency point to `<name>.partial.sNp` beside the Touchstone as soon as
+it is solved, and removes that file when the run finishes. A run that is killed part way (a
+timeout, a closed terminal) keeps the points it solved there. The run also says how long its first
+point took, and the time per point after the second.
+
 With no workspace above the `.cem`, `results/` is created beside the `.cem` itself.
 
 ### Comparing solvers: `--solver` and `--reference` {#em-compare}

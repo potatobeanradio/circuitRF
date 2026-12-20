@@ -177,6 +177,33 @@ public class PlanarSolveProgressTests
             "cancellation must abandon the sweep, not let it run to the end");
     }
 
+    /// <summary>An adaptive sweep hands over its solved points after every solve, one more each time, and the last hand-over
+    /// is what the sweep published at those frequencies.</summary>
+    [Fact]
+    public void AnAdaptiveSweep_HandsOverEverySolvedPointAsItGoes()
+    {
+        var (problem, meshSettings) = Fixture();
+        var counts = new List<int>();
+        IReadOnlyList<(double FrequencyHz, NumFlat.Mat<System.Numerics.Complex> S)> last = [];
+        var settings = PlanarSolveSettings.Default with
+        {
+            Deembed = false,
+            Adaptive = PlanarAdaptiveSettings.Default,
+            SolvedSoFar = pts => { counts.Add(pts.Count); last = pts; },
+        };
+        double[] freqs = [.. Enumerable.Range(0, 9).Select(i => 1e9 + i * 0.5e9)];
+        var r = new PlanarKernel().Solve(problem, meshSettings, Ports(problem), freqs, settings);
+
+        Assert.Equal(Enumerable.Range(1, counts.Count), counts);
+        Assert.True(counts.Count >= 2);
+        foreach (var (f, sm) in last)
+        {
+            var published = r.Solve.Points.Single(p => p.FrequencyHz == f).S;
+            Assert.Equal(published[1, 0].Real, sm[1, 0].Real, 12);
+            Assert.Equal(published[1, 0].Imaginary, sm[1, 0].Imaginary, 12);
+        }
+    }
+
     [Fact]
     public void ANullControl_ChangesNothing()
     {

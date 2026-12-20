@@ -1369,6 +1369,15 @@ public static class EmRunService
                 KernelName: choice.KernelName, Diagnostic: d);
         }
 
+        string partialPath = EmPartialPoints.PathFor(paths, ports.Ports.Count);
+        // Other solves on this machine share its cores and memory: said before the sweep starts, and this run registered so
+        // the next one started here says so too.
+        // Streamed rather than kept with the result: it is about this machine at this moment, not about the answer.
+        if (control?.Notes is { } say && control.MeshOnly != true
+            && CircuitRF.Design.Em3d.ActiveSolves.RunningWarning(CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes) is { } busy)
+            say(new RunNote(true, busy));
+        using var running = control?.MeshOnly == true ? null
+            : CircuitRF.Design.Em3d.ActiveSolves.RegisterHere("planar", Path.GetDirectoryName(Path.GetFullPath(paths.SnpBase))!);
         var verdict = kernel.CanSolve(problem, lengthFmt);
         if (!verdict.Ok)
         {
@@ -1484,6 +1493,13 @@ public static class EmRunService
                                                machineLimit: memoryCeilingBytes is not null, firm: CircuitRF.Design.Em3d.Em3dMemoryScope.Hosted is not null),
                     memoryCeilingBytes ?? CircuitRF.Design.Em3d.Em3dMemoryScope.Physical, memoryCeilingBytes is not null),
             };
+            // A sweep of several points keeps each solved one on disk as it goes, so a run killed part way keeps them.
+            if (freqs.Length > 1 && control?.MeshOnly != true)
+            {
+                EmPartialPoints.Remove(partialPath);
+                solveSettings = solveSettings with { SolvedSoFar = EmPartialPoints.Writer(partialPath, ports.Ports[0].Z0) };
+                control?.Notes?.Invoke(new RunNote(false, EmPartialPoints.Note(partialPath)));
+            }
             // ANT-9 — the one combination the panel can express and the engine cannot honour. The
             // search bisects toward a zero crossing of Im(Z_in) that it finds in the interpolant
             // adaptive refinement builds; with adaptive sampling off there is no interpolant and
@@ -1676,6 +1692,8 @@ public static class EmRunService
                 solved.MeshReport.Mesh.Bases.Any(b => b.Direction == PlanarBasisDirection.Z || b.AttachesToGround))
                 notes.Add(PlanarCoSimNoPatternNote);
         }
+
+        if (published.Snp is not null) EmPartialPoints.Remove(partialPath);
 
         return new EmRunResult(EmRunStatus.Ok, solved.Data, null, null, published.Npy, published.Snp, null,
                                warnings, Notes: notes, Errors: errors,
