@@ -74,7 +74,8 @@ as a capacitor; the stub below), `PlanSectionsPCellTests` (each draws its own ge
 - **`PlanTaper`, a linear taper.** W1 to W2 over L: `MicrostripTaperModel`'s cascade of MLIN sections and
   `MTaperPCell`'s trapezoid.
 - **`PlanOpen`, an open end.** A line end with nothing attached holds charge in the field fringing past it, and without
-  it every stub and resonator in a plan would resonate high. No term for it existed. MGAP's shunt capacitance levels off
+  it every stub and resonator in a plan would resonate high. (A section's pin left free with no `PlanOpen` now takes
+  the same open end, at static Z0 and εeff, as a placed part's free pin does: `MicrostripPlanModel.AddOpenEnds`.) No term for it existed. MGAP's shunt capacitance levels off
   past S/W = 1, but as a clamp of its even-mode fit rather than an open end: 8.9 fF at W = h = 508 µm on εr 3.66, where
   the gap's own electrostatic reference (`testdata/microstrip-gap`) puts 13.4 fF in one open end, and only for W/h 0.5
   to 2. So `MicrostripOpenEnd` is Kirschning, Jansen and Koster's end extension Δl

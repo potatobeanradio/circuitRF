@@ -48,6 +48,15 @@ public static class MicrostripStep
         return (l, Math.Max(c, 0.0));
     }
 
+    /// <summary>The capacitance (F) of the open end of a strip <paramref name="wMeters"/> wide: the fringing field past its
+    /// end, at the line's static Z0 and εeff. The same open end the step's capacitance is the difference of.</summary>
+    public static double OpenEndCapacitance(double wMeters, double hMeters, double tMeters, double epsR,
+        MicrostripValidityReporter reporter)
+    {
+        var (z, e) = HammerstadJensen.Compute(wMeters, hMeters, tMeters, epsR, reporter);
+        return OpenEnd(wMeters, hMeters, epsR, z, e, reporter);
+    }
+
     private static double OpenEnd(double w, double h, double epsR, double z0, double eeff, MicrostripValidityReporter? reporter)
         => MicrostripOpenEnd.Capacitance(MicrostripOpenEnd.Extension(w, h, epsR, eeff, reporter), eeff, z0);
 

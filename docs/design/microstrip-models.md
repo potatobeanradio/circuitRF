@@ -304,6 +304,16 @@ for this inductance is up to 3× off on the thick board, and the published curve
 In S of the structure, EM's lines either side, the model is within 0.011 of EM to 2.5 GHz on the first two boards
 (the step alone moves S up to 0.13), 0.022 on the thick one, and 0.005 to 10 GHz on the last.
 
+### The open end, also synthesized
+
+A microstrip pin that nothing else is connected to is a strip's open end, and the same pass puts a
+`MicrostripOpenModel` on it: the KJK open-end capacitance (§4) at static Z0 and εeff, to ground. The part's own
+`OpenEnd=no` leaves it out. A tee's or cross's free pin takes one only where its arm draws line past the junction;
+MGAP, MRADIAL and GSGPAD take none. Inside a planned part, a section's pin alone on an internal node takes one too,
+unless a `PlanOpen` is already there. Against the planar EM solver (9 open stubs on the four boards above, each
+de-embedded with that board's own line runs) the capacitance is within about 6 % at low frequency, and it takes the
+worst |ΔS11| from 0.03-0.36 without it to 0.003-0.027.
+
 ## 5. Relationship to the MoM validation oracle
 
 §10.9 uses closed-form microstrip as the reference for L7's ±2% agreement on Z₀ and εeff.

@@ -47,6 +47,7 @@ public sealed class MicrostripPlanModel : ComponentModel, IReportsWarnings, IDcS
     {
         _plan = plan;
         var sections = plan.Sections.Select(section => Build(section, s, instancePath)).ToList();
+        AddOpenEnds(plan, sections, s, instancePath);
         _blockSize = plan.NodeCount + AddSteps(plan, sections, s, instancePath);
         _sections = [.. sections];
         _reporter = new MicrostripValidityReporter(instancePath);
@@ -148,6 +149,34 @@ public sealed class MicrostripPlanModel : ComponentModel, IReportsWarnings, IDcS
                 new Dictionary<string, Value>(), model)));
         }
         return added;
+    }
+
+    /// <summary>
+    /// The open ends inside the plan, by the rule the elaborator applies to parts (<see cref="MicrostripStepInsertion"/>): a
+    /// section's pin alone on an internal node (not one of the passive's pins, no other section on it, no
+    /// <see cref="PlanOpen"/> already there) is a strip's open end, and a <see cref="MicrostripOpenModel"/> goes on it.
+    /// </summary>
+    private static void AddOpenEnds(PassivePlan plan, List<(ComponentModel Model, ElaboratedComponent At)> sections,
+        MicrostripSubstrate s, string path)
+    {
+        var pinsOn = new Dictionary<int, int>();
+        foreach (var (_, at) in sections)
+            foreach (int n in at.Nodes) pinsOn[n] = pinsOn.GetValueOrDefault(n) + 1;
+        var opens = new List<(ComponentModel, ElaboratedComponent)>();
+        foreach (var (section, (model, at)) in plan.Sections.Zip(sections))
+        {
+            if (section is PlanOpen or PlanGap or PlanRadialStub) continue;
+            double[] widths = PinWidths(section);
+            for (int k = 0; k < widths.Length && k < at.Nodes.Length; k++)
+            {
+                int node = at.Nodes[k];
+                if (node <= plan.Pins.Count || widths[k] <= 0 || pinsOn.GetValueOrDefault(node) != 1
+                    || !MicrostripStepInsertion.ArmDrawn(model, k)) continue;
+                var open = new MicrostripOpenModel(widths[k], s.HMeters, s.TMeters, s.EpsR, path);
+                opens.Add((open, new ElaboratedComponent(MicrostripOpenModel.TypeName, path, [node], new Dictionary<string, Value>(), open)));
+            }
+        }
+        sections.AddRange(opens);
     }
 
     /// <summary>A section's strip width at each of its stamping pins, in its <see cref="ElaboratedComponent.Nodes"/> order; none

@@ -13,11 +13,28 @@ namespace CircuitRF.Core.Elaboration;
 /// says. Each microstrip part carries a <c>Step</c> switch, on unless it says <c>Step=no</c>, and a step goes in only where
 /// BOTH parts leave it on — a junction has two sides, and either may opt out of it without the other knowing.</para>
 /// <para>Three or more microstrip pins on one net are a tee or a cross, which is its own part; nothing goes in there.</para>
+/// <para>The open ends nobody places, too. A microstrip part's pin that nothing else is connected to is the strip's open
+/// end: a <see cref="MicrostripOpenModel"/> goes on it, the fringing field past the end as a capacitance to ground. The
+/// part's own <c>OpenEnd=no</c> leaves it out. A tee's or cross's free pin takes one only where its arm draws line past the
+/// junction; with no arm there, the pin is the edge of the line it crosses.</para>
 /// </summary>
 public static class MicrostripStepInsertion
 {
     /// <summary>The part's switch, taken off the instance line by the elaborator before any model sees it.</summary>
     public const string StepParamName = "Step";
+
+    /// <summary>The part's open-end switch, taken off the instance line as <see cref="StepParamName"/> is.</summary>
+    public const string OpenEndParamName = "OpenEnd";
+
+    /// <summary>The parts whose free pins are a strip's open end. Not MGAP (its gap is its own model), MRADIAL (its one pin
+    /// is the feed) or GSGPAD (a probe pad).</summary>
+    private static readonly HashSet<string> OpenEndTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "MLIN", "MBEND", "MCURVE", "MMITER", "MCLIN", "MTEE", "MCROSS", "MTAPER", "MKLOPF", MicrostripMultiLineModel.TypeName,
+    };
+
+    /// <summary>Whether a part of this type has the <c>OpenEnd</c> switch.</summary>
+    public static bool HasOpenEndSwitch(string componentType) => OpenEndTypes.Contains(componentType);
 
     /// <summary>Each microstrip part's strip width at each pin, by the parameter that holds it.</summary>
     private static readonly Dictionary<string, string[]> PinWidths = new(StringComparer.OrdinalIgnoreCase)
@@ -60,7 +77,14 @@ public static class MicrostripStepInsertion
     /// <summary>Inserts every step <paramref name="netlist"/> has, after flattening and before anything reads node indices.</summary>
     internal static void Insert(ElaboratedNetlist netlist)
     {
+        // How many pins sit on each node, every part counted: a microstrip pin alone on its node is an open end.
+        var pinsOn = new Dictionary<int, int>();
+        foreach (var part in netlist.Components)
+            foreach (int n in part.Nodes)
+                pinsOn[n] = pinsOn.GetValueOrDefault(n) + 1;
+
         var byNode = new Dictionary<int, List<Pin>>();
+        var added = new List<ElaboratedComponent>();
         foreach (var part in netlist.Components)
         {
             double[] widths = WidthsAt(part);
@@ -74,12 +98,22 @@ public static class MicrostripStepInsertion
                 int node = part.Nodes[k];
                 double w = widths[k];
                 if (node == 0 || w <= 0) continue;
+                if (pinsOn.GetValueOrDefault(node) == 1)
+                {
+                    if (!part.OpenEndOff && OpenEndTypes.Contains(part.ComponentType) && ArmDrawn(part.Model, k))
+                    {
+                        string path = $"{part.InstancePath}|open{k + 1}";
+                        added.Add(new ElaboratedComponent(MicrostripOpenModel.TypeName, path, [node],
+                            new Dictionary<string, Value> { ["W"] = new(w), ["H"] = new(h), ["T"] = new(t), ["Er"] = new(er) },
+                            new MicrostripOpenModel(w, h, t, er, path)));
+                    }
+                    continue;
+                }
                 if (!byNode.TryGetValue(node, out var pins)) byNode[node] = pins = [];
                 pins.Add(new Pin(part, k, w, h, t, er));
             }
         }
 
-        var added = new List<ElaboratedComponent>();
         foreach (var (node, pins) in byNode)
         {
             if (pins.Count != 2) continue;
@@ -106,12 +140,21 @@ public static class MicrostripStepInsertion
             };
             added.Add(new ElaboratedComponent(MicrostripStepModel.TypeName, path, [node, wideNode], parameters, model));
         }
-        foreach (var step in added)
+        foreach (var c in added)
         {
-            netlist.AddComponent(step);
-            netlist.DrainModelWarnings(step.Model);
+            netlist.AddComponent(c);
+            netlist.DrainModelWarnings(c.Model);
         }
     }
+
+    /// <summary>Whether pin <paramref name="k"/> of a tee or cross ends a drawn arm: one with line past the junction. Every
+    /// other part's pins are a strip's end.</summary>
+    internal static bool ArmDrawn(ComponentModel model, int k) => model switch
+    {
+        MicrostripTeeModel tee => k < tee.ArmSectionLengths.Count && tee.ArmSectionLengths[k] > 0,
+        MicrostripCrossModel cross => k < cross.ArmSectionLengths.Count && cross.ArmSectionLengths[k] > 0,
+        _ => true,
+    };
 
     /// <summary>The step's name: the two parts' names under the narrow one's cell, <c>X1.TL1|TL2</c>.</summary>
     private static string StepPath(string narrowPath, string widePath)

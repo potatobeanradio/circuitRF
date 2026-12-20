@@ -56,3 +56,13 @@ MLIN:TL13 g12j g12b  W=2 mm  L=5 mm  H=0.762 mm Er=3.66
 MLIN:TL14 g14a g14j  W=2 mm  L=5 mm
 MLIN:TL15 g14j g14k  W=1 mm  L=5 mm
 MLIN:TL16 g14k g14b  W=4 mm  L=5 mm
+
+; 11. A 42 mil line on 20 mil of er 3.66, open at its far end, compared with the planar EM solver's S11 from 0.5 to
+;     2.5 GHz. Nothing is placed at the end: the elaborator puts the open end on pin 2, which nothing else is on. The
+;     length runs from the EM run's reference plane to the drawn end.
+MLIN:OS11  o11a  o11b  W=1.0668 mm  L=10.12808 mm  H=0.508 mm T=35 um Er=3.66 Sigma=5.8e7 TanD=0.0037
+
+; 12. Open ends that do not go in: OpenEnd=no on the line, and a line end with a capacitor on it (not free).
+MLIN:OS12  o12a  o12b  W=1 mm  L=5 mm  OpenEnd=no
+MLIN:OS13  o13a  o13b  W=1 mm  L=5 mm
+C:C13      o13b  0     C=1p

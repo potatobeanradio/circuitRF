@@ -106,6 +106,42 @@ public class JunctionArmTests
         Assert.True(worstWith < 0.035 && worstWithout > 0.1, $"worst |ΔS| with the step {worstWith:F3}, without {worstWithout:F3}");
     }
 
+    /// <summary>Case 11: an open stub against the planar EM solver's S11, 0.5 to 2.5 GHz. The open end the elaborator puts on
+    /// the free pin is what brings the line to EM.</summary>
+    [Fact]
+    public void OpenEnd_AgreesWithThePlanarSolver()
+    {
+        (double F, Complex S11)[] em =
+        [
+            (0.5e9, new(0.93667, -0.3482)), (1.0e9, new(0.755, -0.65325)), (1.5e9, new(0.47573, -0.87627)),
+            (2.0e9, new(0.13233, -0.98646)), (2.5e9, new(-0.23146, -0.9657)),
+        ];
+        double worstWith = 0, worstWithout = 0;
+        foreach (var (f, s11) in em)
+        {
+            worstWith = Math.Max(worstWith, (SAt(["o11a"], ["OS11", "OS11|open2"], f)[0, 0] - s11).Magnitude);
+            worstWithout = Math.Max(worstWithout, (SAt(["o11a"], ["OS11"], f)[0, 0] - s11).Magnitude);
+        }
+        Assert.True(worstWith < 0.02 && worstWithout > 0.025,
+            $"worst |ΔS11| with the open end {worstWith:F4}, without {worstWithout:F4}");
+    }
+
+    /// <summary>An open end goes on a microstrip pin nothing else is on, unless the part says OpenEnd=no; on a tee's or
+    /// cross's pin only where its arm draws line past the junction.</summary>
+    [Fact]
+    public void OpenEnd_GoesOnlyOnFreeEnds()
+    {
+        var opens = Netlist.Value.Components.Where(c => c.Model is MicrostripOpenModel).Select(c => c.InstancePath).ToHashSet();
+        Assert.Contains("OS11|open2", opens);
+        Assert.Contains("T2|open3", opens);          // a branch of line, open
+        Assert.DoesNotContain("T1|open3", opens);    // no branch past the through line
+        Assert.DoesNotContain("X3|open3", opens);
+        Assert.DoesNotContain("OS12|open2", opens);  // OpenEnd=no
+        Assert.Contains("OS13|open1", opens);
+        Assert.DoesNotContain("OS13|open2", opens);  // a capacitor is on it
+        Assert.Equal(Component("OS11").Nodes[1], Component("OS11|open2").Nodes[0]);
+    }
+
     /// <summary>A step goes in where two microstrip pins of different widths meet and both parts leave Step on: between two
     /// lines (at both ends of one, each its own size) and between a tee's arm and a line, not where either says Step=no and
     /// not where three parts meet. Two lines on

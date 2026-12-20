@@ -1599,6 +1599,27 @@
                               VerticalAlignment="Center"/>
                 </Grid>
 
+                <!-- The open-end switch on microstrip parts: unticked writes OpenEnd=no, and the part's unconnected ends
+                     take no open-end capacitance. -->
+                <Grid IsVisible="{Binding ShowOpenEndRow}" Margin="4,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition SharedSizeGroup="ParamName"    Width="Auto" MinWidth="40"/>
+                        <ColumnDefinition Width="*"                                   MinWidth="50"/>
+                        <ColumnDefinition SharedSizeGroup="ParamUnit"    Width="Auto" MinWidth="60"/>
+                        <ColumnDefinition SharedSizeGroup="ParamPreview" Width="Auto"/>
+                        <ColumnDefinition SharedSizeGroup="ParamDisplay" Width="Auto"/>
+                        <ColumnDefinition SharedSizeGroup="ParamRemove"  Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Open end" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <CheckBox Grid.Column="1" IsChecked="{Binding PartOpenEnd}" FontSize="11" VerticalAlignment="Center"
+                              ToolTip.Tip="Adds the fringing capacitance at this part's unconnected ends."/>
+                    <CheckBox Grid.Column="4"
+                              IsChecked="{Binding ShowOpenEndLabel}"
+                              ToolTip.Tip="Show on schematic"
+                              Margin="6,0,2,0"
+                              VerticalAlignment="Center"/>
+                </Grid>
+
                 <Grid IsVisible="{Binding ShowFootprintRow}" Margin="4,2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition SharedSizeGroup="ParamName"    Width="Auto" MinWidth="40"/>

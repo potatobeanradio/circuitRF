@@ -1265,6 +1265,7 @@ branch at all.
 | `Vdc`, `V_1Tone`/`V_nTone`, `I_1Tone`/`I_nTone`, `P1Tone`, `PnTone`, `Tuner` | Passive | sources are off in this assembly already; `P1Tone` and `Tuner` stamp their impedances |
 | `Atten`, `Switch`, `Circulator`, `Coupler`, `Combiner`, `Balun`, `Filter`, `Duplexer`, `Delay` | Passive | as-is. **The circulator is non-reciprocal and passive** — Platzker zeroes dependent sources, not non-reciprocity, and a `σ_max` of 1 can no more hold a right-half-plane pole than a length of line can |
 | `MWPD`, `MBLC`, `MRRC`, `MCLC`, `MIDC`, `MCBL` and the other planned passives, `MCLINN`, `MRADIAL` | Passive | as-is — lines, gaps and open ends; a planned passive is its sections' ordinary stamps |
+| `MSTEP`, `MOPEN` (the width steps and open ends the elaborator inserts) | Passive | as-is — a lossless L and C |
 | `PhaseShifter`, `PropagationChannel` (system) | Passive | as-is, like the other system blocks |
 | `V_Pulse` … `I_Expr`, `Idc`, the phased array's incident wave | Passive | sources are off in this assembly already |
 | `PhasedArray` | BlackBox | its feed and element models are data it has not read at type level; its feed reports Passive itself when its gain is at most 1 |

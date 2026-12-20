@@ -126,6 +126,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowFootprintRow));
         OnPropertyChanged(nameof(ShowNoiseRow));
         OnPropertyChanged(nameof(ShowStepRow));
+        OnPropertyChanged(nameof(ShowOpenEndRow));
     }
 
     // ── Noise switch (brief NZ-1) ─────────────────────────────────────────────
@@ -216,19 +217,35 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     partial void OnPartStepChanged(bool oldValue, bool newValue) => WriteStepParameter();
     partial void OnShowStepLabelChanged(bool oldValue, bool newValue) => WriteStepParameter();
 
+    /// <summary>The Open end row: a check box on the microstrip parts whose free ends take an open end
+    /// (<see cref="ComponentTypeRegistry.HasOpenEndSwitch"/>).</summary>
+    public bool ShowOpenEndRow => IsNotEmptyState && _target is not null && ComponentTypeRegistry.HasOpenEndSwitch(_target.Symbol);
+
+    /// <summary>Ticked: the default, an open end on each of this part's unconnected pins. Unticked: <c>OpenEnd=no</c>.</summary>
+    [ObservableProperty] private bool _partOpenEnd = true;
+
+    /// <summary>The row's display box: draw <c>OpenEnd = no</c> on the symbol.</summary>
+    [ObservableProperty] private bool _showOpenEndLabel;
+
+    partial void OnPartOpenEndChanged(bool oldValue, bool newValue)
+        => WriteMicrostripSwitch(ComponentTypeRegistry.OpenEndParameter, PartOpenEnd, ShowOpenEndLabel);
+    partial void OnShowOpenEndLabelChanged(bool oldValue, bool newValue)
+        => WriteMicrostripSwitch(ComponentTypeRegistry.OpenEndParameter, PartOpenEnd, ShowOpenEndLabel);
+
     /// <summary>The two boxes as the instance's <c>Step</c> parameter: nothing while ticked and not displayed, so a part
     /// nobody touched carries no key; otherwise <c>Step=yes|no</c> with the display box as its show-on-schematic flag.</summary>
-    private void WriteStepParameter()
+    private void WriteStepParameter() => WriteMicrostripSwitch(ComponentTypeRegistry.StepParameter, PartStep, ShowStepLabel);
+
+    /// <summary>A yes/no switch row as the instance's parameter <paramref name="name"/>: nothing while on and not displayed,
+    /// otherwise <c>name=yes|no</c> with the display box as its show-on-schematic flag.</summary>
+    private void WriteMicrostripSwitch(string name, bool on, bool show)
     {
         if (_isRefreshing || _target is null || _schematicVm is null) return;
         var updated = _target.Parameters.Select(p => p.Clone())
-                             .Where(p => !p.Name.Equals(ComponentTypeRegistry.StepParameter, StringComparison.OrdinalIgnoreCase))
+                             .Where(p => !p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                              .ToList();
-        if (!PartStep || ShowStepLabel)
-            updated.Add(new EditableParameter
-            {
-                Name = ComponentTypeRegistry.StepParameter, Expression = PartStep ? "yes" : "no", ShowOnSchematic = ShowStepLabel,
-            });
+        if (!on || show)
+            updated.Add(new EditableParameter { Name = name, Expression = on ? "yes" : "no", ShowOnSchematic = show });
         _schematicVm.Execute(new SetParametersCommand(_schematicVm.EditModel, _target, updated));
     }
 
@@ -236,15 +253,20 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     private void RefreshStepRow()
     {
         OnPropertyChanged(nameof(ShowStepRow));
+        OnPropertyChanged(nameof(ShowOpenEndRow));
         if (_target is null) return;
-        var param = _target.Parameters
-                           .FirstOrDefault(p => p.Name.Equals(ComponentTypeRegistry.StepParameter, StringComparison.OrdinalIgnoreCase));
-        string raw = (param?.Expression ?? "").Trim().Trim('"');
         bool was = _isRefreshing;
         _isRefreshing = true;
-        PartStep = !BooleanParameter.FalseSpellings.Contains(raw, StringComparer.OrdinalIgnoreCase);
-        ShowStepLabel = param?.ShowOnSchematic ?? false;
+        (PartStep, ShowStepLabel) = ReadMicrostripSwitch(ComponentTypeRegistry.StepParameter);
+        (PartOpenEnd, ShowOpenEndLabel) = ReadMicrostripSwitch(ComponentTypeRegistry.OpenEndParameter);
         _isRefreshing = was;
+    }
+
+    private (bool On, bool Show) ReadMicrostripSwitch(string name)
+    {
+        var param = _target!.Parameters.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        string raw = (param?.Expression ?? "").Trim().Trim('"');
+        return (!BooleanParameter.FalseSpellings.Contains(raw, StringComparer.OrdinalIgnoreCase), param?.ShowOnSchematic ?? false);
     }
 
     // ── Header ────────────────────────────────────────────────────────────────
@@ -1430,6 +1452,8 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
                 // The Step row owns `Step` on the microstrip parts.
                 if (ComponentTypeRegistry.HasStepSwitch(comp.Symbol) &&
                     param.Name.Equals(ComponentTypeRegistry.StepParameter, StringComparison.OrdinalIgnoreCase)) continue;
+                if (ComponentTypeRegistry.HasOpenEndSwitch(comp.Symbol) &&
+                    param.Name.Equals(ComponentTypeRegistry.OpenEndParameter, StringComparison.OrdinalIgnoreCase)) continue;
                 // …and its symbol picker owns `Symbol` and `Terminals` (brief-vendorlib-7).
                 if (comp.Symbol == SymbolKind.VerilogA && IsVerilogASymbolPanelParameter(param.Name)) continue;
 

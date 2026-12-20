@@ -379,7 +379,8 @@ public static class LineCalculator
         try
         {
             netlist = new Elaborator(new Library("line")).Elaborate(tb);
-            if (netlist.Components.Single().Model is not IPlanarLineModel lineModel)
+            // The line alone: its free ends take open ends (MicrostripStepInsertion), which are not the line.
+            if (netlist.Components.Single(c => c.InstancePath == "TL1").Model is not IPlanarLineModel lineModel)
             {
                 netlist.Dispose();
                 return (null, $"{component} did not elaborate to a line model");

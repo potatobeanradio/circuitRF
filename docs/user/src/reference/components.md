@@ -1154,6 +1154,15 @@ The step's capacitance is the wide line's open end less the narrow line's, and i
 planar EM solver over steps of 2:1 to 12:1 on four boards. For a 42 mil line meeting a 500 mil one on a 20 mil
 board of εr 3.66, the step moves S by up to 0.13 below 2.5 GHz, and with it the lines agree with EM to about 0.01.
 
+**Open ends.** A microstrip part's pin with nothing connected to it is an open end, and a run adds the fringing
+capacitance past the strip's end there. Draw an open stub at its physical length; the end is not part of `L`. Untick
+**Open end** on the part (`OpenEnd=no`) to leave it out, for example on a stub already lengthened by hand. An MTEE's or
+MCROSS's free pin gets one only where its arm has line past the junction. For a shorted stub, end the line on a
+[VIAGND](#viagnd), which adds the via's inductance, or on a ground for an ideal short.
+
+The open-end capacitance needs no fit: against the planar EM solver it is within about 6 % on four boards, and an
+open 42 mil stub on the board above agrees with EM to 0.014 in S11 with it, 0.029 without.
+
 {{table: components/Mlin}}
 
 ### Grounded Coplanar Waveguide (CPWG) {#cpwg}

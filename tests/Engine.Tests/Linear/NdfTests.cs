@@ -939,6 +939,9 @@ public sealed class NdfTests(ITestOutputHelper output)
         ["MicrostripGapModel"]    = Activity.Passive,
         ["MicrostripTaperModel"]  = Activity.Passive,
         ["MicrostripKlopfModel"]  = Activity.Passive,
+        // The width steps and open ends the elaborator inserts: a lossless L and C.
+        ["MicrostripStepModel"]   = Activity.Passive,
+        ["MicrostripOpenModel"]   = Activity.Passive,
         ["ViaModel"]              = Activity.Passive,
         ["ViaGroundModel"]        = Activity.Passive,
         // TESTPAD (brief-dfr26-7): a via's L split by its barrel and pad C to ground — lossless and passive.

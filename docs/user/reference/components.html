@@ -2124,6 +2124,13 @@ resonators) include the steps between their own sections.</p>
 <p>The step's capacitance is the wide line's open end less the narrow line's, and its inductance is fitted to the
 planar EM solver over steps of 2:1 to 12:1 on four boards. For a 42 mil line meeting a 500 mil one on a 20 mil
 board of εr 3.66, the step moves S by up to 0.13 below 2.5 GHz, and with it the lines agree with EM to about 0.01.</p>
+<p><strong>Open ends.</strong> A microstrip part's pin with nothing connected to it is an open end, and a run adds the fringing
+capacitance past the strip's end there. Draw an open stub at its physical length; the end is not part of <code>L</code>. Untick
+<strong>Open end</strong> on the part (<code>OpenEnd=no</code>) to leave it out, for example on a stub already lengthened by hand. An MTEE's or
+MCROSS's free pin gets one only where its arm has line past the junction. For a shorted stub, end the line on a
+<a href="#viagnd">VIAGND</a>, which adds the via's inductance, or on a ground for an ideal short.</p>
+<p>The open-end capacitance needs no fit: against the planar EM solver it is within about 6 % on four boards, and an
+open 42 mil stub on the board above agrees with EM to 0.014 in S11 with it, 0.029 without.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>

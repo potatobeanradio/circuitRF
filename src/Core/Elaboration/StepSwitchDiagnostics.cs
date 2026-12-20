@@ -14,6 +14,12 @@ public static class StepSwitchDiagnostics
         "part of another width; yes, or no Step at all, keeps it.",
         ("instance", instance), ("got", got));
 
+    public static Diagnostic OpenEndNotYesOrNo(string instance, string got) => Diagnostic.Create(
+        "elaborate.openend.switch", DiagnosticSeverity.Error,
+        "'{instance}': OpenEnd={got} is not yes or no. OpenEnd=no leaves out the open-end capacitance on this part's " +
+        "unconnected ends; yes, or no OpenEnd at all, keeps it.",
+        ("instance", instance), ("got", got));
+
     public static Diagnostic DifferentSubstrates(string a, string b, string substrateA, string substrateB) => Diagnostic.Create(
         "elaborate.step.substrates", DiagnosticSeverity.Warning,
         "{a} and {b} are joined but on different substrates ({substrateA} and {substrateB}): no width step between them. " +

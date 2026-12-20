@@ -40,8 +40,8 @@ public class BondPadSParamTests
             """, f);
         var hand = S11($"""
             Port:P1 a 0 Num=1 Z=50 Ohm
-            MLIN:H1 a e1 W={F(w)} L={F(l / 2 + dl)} {sub}
-            MLIN:H2 a e2 W={F(w)} L={F(l / 2 + dl)} {sub}
+            MLIN:H1 a e1 W={F(w)} L={F(l / 2 + dl)} {sub} OpenEnd=no
+            MLIN:H2 a e2 W={F(w)} L={F(l / 2 + dl)} {sub} OpenEnd=no
             """, f);
 
         Assert.True((pad - hand).Magnitude < 1e-3, $"S11 at {f / 1e9} GHz: {pad} vs {hand}");

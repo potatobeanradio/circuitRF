@@ -1104,6 +1104,7 @@ public sealed partial class Elaborator
                 // Noise= is the analysis's switch, not the model's parameter: taken off here, before any model sees it.
                 inst = TakeNoiseSwitch(inst, childPath, out bool noiseOff, out bool noiseOn);
                 inst = TakeStepSwitch(inst, childPath, out bool stepOff);
+                inst = TakeOpenEndSwitch(inst, childPath, out bool openEndOff);
                 var resolvedNodes  = inst.NetBindings.Select(n => netlist.Nodes.GetOrAssign(ResolveNet(n))).ToArray();
                 var resolvedParams = ResolveParameters(inst, currentScope);
                 if (RiseAt(childPath) is double rise)
@@ -1451,7 +1452,7 @@ public sealed partial class Elaborator
 
                 var ec = new ElaboratedComponent(inst.Reference, childPath, resolvedNodes, resolvedParams, model)
                          { ReferenceNode = refNode, Multiplicity = ResolveMultiplicity(resolvedParams, childPath), NoiseOff = noiseOff || _noiseOffDepth > 0,
-                           NoiseOn = noiseOn, StepOff = stepOff };
+                           NoiseOn = noiseOn, StepOff = stepOff, OpenEndOff = openEndOff };
                 netlist.AddComponent(ec);
                 if (model is PhasedArrayModel received)
                     ConfigureReceive(received, inst, childPath, currentScope, resolvedParams, arraySources!, netlist);
@@ -1702,18 +1703,31 @@ public sealed partial class Elaborator
     /// A closed list of spellings for <see cref="TakeNoiseSwitch"/>'s reason.
     /// </summary>
     internal static Instance TakeStepSwitch(Instance inst, string childPath, out bool stepOff)
+        => TakeMicrostripSwitch(inst, childPath, MicrostripStepInsertion.StepParamName,
+            MicrostripStepInsertion.HasStepSwitch(inst.Reference), out stepOff);
+
+    /// <summary>
+    /// <paramref name="inst"/> without its <c>OpenEnd</c> override (<see cref="MicrostripStepInsertion"/>), and whether it
+    /// said no, on the parts whose free ends take an open end; anywhere else the key is left for the model.
+    /// </summary>
+    internal static Instance TakeOpenEndSwitch(Instance inst, string childPath, out bool openEndOff)
+        => TakeMicrostripSwitch(inst, childPath, MicrostripStepInsertion.OpenEndParamName,
+            MicrostripStepInsertion.HasOpenEndSwitch(inst.Reference), out openEndOff);
+
+    private static Instance TakeMicrostripSwitch(Instance inst, string childPath, string key, bool applies, out bool off)
     {
-        stepOff = false;
-        if (!MicrostripStepInsertion.HasStepSwitch(inst.Reference)) return inst;
+        off = false;
+        if (!applies) return inst;
         int at = -1;
         for (int i = 0; i < inst.Overrides.Count; i++)
-            if (inst.Overrides[i].Name.Equals(MicrostripStepInsertion.StepParamName, StringComparison.OrdinalIgnoreCase)) at = i;
+            if (inst.Overrides[i].Name.Equals(key, StringComparison.OrdinalIgnoreCase)) at = i;
         if (at < 0) return inst;
 
         string v = Unquote(inst.Overrides[at].Expression.Trim()).Trim();
-        if (BooleanParameter.FalseSpellings.Contains(v, StringComparer.OrdinalIgnoreCase)) stepOff = true;
+        if (BooleanParameter.FalseSpellings.Contains(v, StringComparer.OrdinalIgnoreCase)) off = true;
         else if (!BooleanParameter.TrueSpellings.Contains(v, StringComparer.OrdinalIgnoreCase))
-            throw new InvalidOperationException(StepSwitchDiagnostics.NotYesOrNo(childPath, v).Render());
+            throw new InvalidOperationException((key == MicrostripStepInsertion.StepParamName
+                ? StepSwitchDiagnostics.NotYesOrNo(childPath, v) : StepSwitchDiagnostics.OpenEndNotYesOrNo(childPath, v)).Render());
 
         var rest = inst.Overrides.Where((_, i) => i != at);
         return new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, rest) { RefNetBinding = inst.RefNetBinding };

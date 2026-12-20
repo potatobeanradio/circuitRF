@@ -1840,6 +1840,16 @@ public static class ComponentTypeRegistry
         or SymbolKind.MCross or SymbolKind.Mtaper or SymbolKind.Mklopf or SymbolKind.MCLine or SymbolKind.MCLineN
         or SymbolKind.MRadial or SymbolKind.GsgPad;
 
+    /// <summary>The parameter a microstrip part's open-end switch is written as: <c>OpenEnd=no</c> leaves out the open-end
+    /// capacitance on the part's unconnected ends. The elaborator's own spelling.</summary>
+    public const string OpenEndParameter = CircuitRF.Core.Elaboration.MicrostripStepInsertion.OpenEndParamName;
+
+    /// <summary>Whether the parameter editor offers <see cref="OpenEndParameter"/> as a check box on this kind: the parts
+    /// whose free ends are a strip's open end.</summary>
+    public static bool HasOpenEndSwitch(SymbolKind kind) => kind is
+        SymbolKind.Mlin or SymbolKind.MBend or SymbolKind.MCurve or SymbolKind.MMiter or SymbolKind.MTee or SymbolKind.MCross
+        or SymbolKind.Mtaper or SymbolKind.Mklopf or SymbolKind.MCLine or SymbolKind.MCLineN;
+
     /// <summary>
     /// What the Noise row means when the part says nothing: noisy (true) for every part the noise analysis can make noisy,
     /// noiseless (false) for a source with an impedance, whose box writes <c>Noise=yes</c> when ticked and makes that

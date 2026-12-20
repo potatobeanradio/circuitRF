@@ -5812,3 +5812,17 @@ own sections and GSGPAD between pad and line. Design and EM data: `docs/design/m
 - **Synthesis that assumed ideal junctions moves.** The stepped-impedance lowpass cut off 9.5 % low once its steps
   were modelled; `LadderSynthesis.SteppedImpedance` now draws each line short by the C or L its steps add (−2.8 %).
 Gates: `JunctionArmTests.Step_AgreesWithThePlanarSolver`, `Step_GoesInOnlyWhereTwoPartsOfDifferentWidthsMeet`.
+
+## Microstrip open ends, inserted on free pins (2026-12-20)
+
+The same pass puts `MicrostripOpenModel` (the open-end capacitance, static) on a microstrip pin nothing else is on,
+unless the part says `OpenEnd=no`; `MicrostripPlanModel.AddOpenEnds` does it inside a plan. Detail:
+`docs/design/microstrip-models.md` §4A.
+
+- **No fit was needed.** The open-end closed form is within ~6 % of the planar EM solver on all four boards (9 stubs).
+- **A one-part elaboration is no longer one component.** A line elaborated alone has two free ends, so it comes back
+  with two `MOPEN`s; `LineCalculator` took `Components.Single()` and broke. Look the part up by its path.
+- **A hand-wired check that lengthens a stub by Δl now counts the end twice** — such a copy says `OpenEnd=no`.
+- **A plan's free end was an ideal open before**; a stub with a `PlanOpen` and one without now null within 0.05 MHz
+  of each other (`PlanSectionsSParamTests.AFreeEnd_IsTheStatedOpenEnd`).
+Gates: `JunctionArmTests.OpenEnd_AgreesWithThePlanarSolver`, `OpenEnd_GoesOnlyOnFreeEnds`.

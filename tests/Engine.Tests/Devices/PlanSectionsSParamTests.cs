@@ -159,16 +159,15 @@ public class PlanSectionsSParamTests(ITestOutputHelper output)
                 Assert.True((a[i, j] - b[i, j]).Magnitude < 1e-9, $"S{i + 1}{j + 1} at {f / 1e9} GHz: {a[i, j]} vs {b[i, j]}");
     }
 
-    /// <summary>The open end is the line run on by Δl: the stub with it nulls the through line where the bare stub
-    /// Δl longer does, and so lower than the bare stub of the same length.</summary>
+    /// <summary>A stub's free end is its open end: with nothing on it, the plan puts the same open end there that a stated
+    /// one is (static against dispersive Z0 and εeff, which differ by far less than the end itself moves the null).</summary>
     [Fact]
-    public void TheOpenEnd_LowersAQuarterWaveStubByItsExtension()
+    public void AFreeEnd_IsTheStatedOpenEnd()
     {
-        double bare = Null(Stub_(Stub, open: false)), open = Null(Stub_(Stub, open: true));
+        double free = Null(Stub_(Stub, open: false)), stated = Null(Stub_(Stub, open: true));
         double longer = Null(Stub_(Stub + Extension(W), open: false));
-        output.WriteLine($"Δl {Extension(W) * 1e3:F4} mm; nulls: bare {bare / 1e9:F5}, open {open / 1e9:F5}, Δl longer {longer / 1e9:F5} GHz");
-        Assert.True(open < bare, $"open {open / 1e9} GHz, bare {bare / 1e9} GHz");
-        Assert.InRange((bare - open) / (bare - longer), 0.99, 1.01);
+        output.WriteLine($"Δl {Extension(W) * 1e3:F4} mm; nulls: free {free / 1e9:F5}, stated {stated / 1e9:F5}, Δl longer {longer / 1e9:F5} GHz");
+        Assert.True(Math.Abs(free - stated) < 0.02 * (free - longer), $"free {free / 1e9} GHz, stated {stated / 1e9} GHz");
     }
 
     /// <summary>The frequency of the through line's |S21| null, by golden section over the first quarter-wave band.</summary>
