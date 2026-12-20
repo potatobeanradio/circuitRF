@@ -78,6 +78,23 @@ Port:P2   nout 0   Num=2  Z=50 Ohm
         Assert.Contains("complex", ex.Message, StringComparison.Ordinal);
     }
 
+    // Each controlled source reads only its own gain key; the other's was accepted and ignored.
+    [Theory]
+    [InlineData("VCVS:E1   nout 0 nin 0   G=2",    "E (or Gain)")]
+    [InlineData("VCCS:G1   nout 0 nin 0   Gain=2", "G")]
+    public void TheOtherSourcesGainKey_IsRefusedByName(string line, string right)
+    {
+        var (lib, tb) = new CnlReader().Read($@"
+Port:P1   nin  0   Num=1  Z=50 Ohm
+{line}
+R:RL      nout 0   R=50 Ohm
+Port:P2   nout 0   Num=2  Z=50 Ohm
+");
+        var ex = Assert.ThrowsAny<Exception>(
+            () => SParameterEngine.Run(new Elaborator(lib).Elaborate(tb), Freqs));
+        Assert.Contains("its gain is " + right, ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Vcvs_T_MultipliesTheGainByTheDelayPhase()
     {

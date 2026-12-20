@@ -192,6 +192,7 @@ public static class ComponentModelFactory
     {
         RefusePimWhereItCannotLive(typeName, parameters);
         RefuseComplexWhereOnlyRealFits(typeName, parameters);
+        RefuseTheOtherControlledSourcesGain(typeName, parameters);
 
         if (typeName.Equals("SnP",    StringComparison.OrdinalIgnoreCase))
             return CreateSnpModel(parameters);
@@ -2092,6 +2093,31 @@ public static class ComponentModelFactory
                     + $"throughout. Put the complex impedance on what terminates it (a Term, a "
                     + $"Z_Port) instead."));
         }
+    }
+
+    /// <summary>
+    /// Refuses a controlled source given the OTHER controlled source's gain key: <c>G</c> on a
+    /// VCVS, <c>E</c> or <c>Gain</c> on a VCCS. Each reads only its own key, so the other one was
+    /// accepted, never read, and the source ran at its default gain (1 for a VCVS, 0 for a VCCS)
+    /// with nothing to say so.
+    /// </summary>
+    private static void RefuseTheOtherControlledSourcesGain(
+        string typeName, IReadOnlyDictionary<string, Value> parameters)
+    {
+        string? wrong = null, right = null;
+        if (typeName.Equals("VCVS", StringComparison.OrdinalIgnoreCase))
+        {
+            if (parameters.ContainsKey("G")) { wrong = "G"; right = "E (or Gain)"; }
+        }
+        else if (typeName.Equals("VCCS", StringComparison.OrdinalIgnoreCase))
+        {
+            if (parameters.ContainsKey("E")) wrong = "E";
+            else if (parameters.ContainsKey("Gain")) wrong = "Gain";
+            right = "G";
+        }
+        if (wrong is null) return;
+        throw new InvalidOperationException(
+            $"{typeName}: '{wrong}' is not one of its parameters; its gain is {right}.");
     }
 
     private static void RefusePimWhereItCannotLive(

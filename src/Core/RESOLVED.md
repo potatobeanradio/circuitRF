@@ -5780,3 +5780,13 @@ expression. The cell's declaration now decides in both cases.
   That was silent; the run now names the line and what to write on it.
 - **Equations on a line of their own were skipped**, leaving a device that carries no current in a run that reports success.
   The reader refuses them and says how to continue a line. A `Z_Port` line checks a stated port count against its nets.
+
+## A controlled source given the other one's gain key ran at its default gain
+
+A VCVS reads its gain from `E` (or `Gain`), a VCCS from `G`. Writing `G=1` on a VCVS was accepted,
+never read, and the source ran at gain 1 — right by accident here, wrong for any other value — and a
+VCCS given `E`/`Gain` ran at 0. Found in a thermal network whose sensed copy read the wrong value
+only once a gain other than 1 was meant. `ComponentModelFactory.RefuseTheOtherControlledSourcesGain`
+now refuses the crossed key by name. It is deliberately not a refusal of every unread key: schematic
+extraction and importers carry keys a model does not read, and listing every one is a separate job.
+Gate: `DelayTests.TheOtherSourcesGainKey_IsRefusedByName`.
