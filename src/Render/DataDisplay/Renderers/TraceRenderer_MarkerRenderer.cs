@@ -279,7 +279,7 @@ namespace CircuitRF.Render.DataDisplay
             using var strokePaint = new SKPaint
             {
                 Color       = new SKColor(0, 0, 0, 200),
-                StrokeWidth = lw / 2f,
+                StrokeWidth = MarkerGlyph.OutlineWidth(lw, ms),
                 Style       = SKPaintStyle.Stroke,
                 IsAntialias = true
             };

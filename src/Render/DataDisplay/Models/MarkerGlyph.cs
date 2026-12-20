@@ -136,6 +136,10 @@ namespace CircuitRF.Render.DataDisplay
 
         // ---- Skia ------------------------------------------------------------
 
+        /// <summary>The dark outline's width for a symbol of radius <paramref name="r"/>: half the plot's line unit
+        /// <paramref name="lw"/>, or the radius when that is less, so a very small symbol keeps its colour.</summary>
+        public static float OutlineWidth(float lw, float r) => Math.Min(lw / 2f, r);
+
         /// <summary>
         /// The glyph as a Skia path centred on the ORIGIN at pixel radius <paramref name="r"/>.
         /// Build it once per trace and translate the canvas per point — the outline does not
