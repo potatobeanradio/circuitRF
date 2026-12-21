@@ -405,10 +405,12 @@
                         <ItemsControl ItemsSource="{Binding TrapStates}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="mc:TrapStateRow">
-                                    <Grid ColumnDefinitions="*,Auto">
+                                    <Grid ColumnDefinitions="*,Auto,Auto">
                                         <CheckBox Content="{Binding Label}" IsChecked="{Binding IsOn}" IsVisible="{Binding Supported}"/>
                                         <TextBlock Classes="warn" FontSize="11" Text="{Binding Reason}" IsVisible="{Binding !Supported}"/>
-                                        <TextBlock Grid.Column="1" Classes="lbl" FontSize="11" Text="{Binding Level}"/>
+                                        <CheckBox Grid.Column="1" Content="Ig" IsChecked="{Binding GateReads}" IsEnabled="{Binding GateAvailable}"
+                                                  Margin="8,0,0,0" ToolTip.Tip="The gate current reads this state"/>
+                                        <TextBlock Grid.Column="2" Classes="lbl" FontSize="11" Text="{Binding Level}" Margin="8,0,0,0"/>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

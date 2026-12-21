@@ -357,6 +357,50 @@ public static class CurrentFit
         return new CurrentFitResult(settings, record, arrays);
     }
 
+    /// <summary>
+    /// The gate current's points when it takes trap states (<see cref="CurrentFitSettings.GateStates"/>): each point with a
+    /// gate current and a trap state, the named states appended in the model's order. A gate trap that holds back forward
+    /// conduction makes the pulsed gate current depend on the quiescent gate voltage, which only the state can tell apart.
+    /// </summary>
+    private static IvPoints GateWithStates(CurrentFitSettings settings, TrapMapping traps, IvPoints gate, int[] gateIdx,
+                                           List<double[]?> phi, int first, List<KeyValuePair<string, (double, double)>> box,
+                                           double[] gs, double[] gd, List<double?> ig)
+    {
+        foreach (string name in settings.GateStates)
+            if (!traps.States.Contains(name))
+                throw new ModelingException("Current",
+                    $"GateStates names '{name}', which is not a trained trap state; the states are {string.Join(", ", traps.States)}.");
+        if (settings.Ig.Method == CurrentMethod.Equation)
+            throw new ModelingException("Current", "GateStates needs an ANN or Table Ig: an equation's form has no trap state in it.");
+        if (settings.Symmetry == DrainSourceSymmetry.Exchange)
+            throw new ModelingException("Current", "GateStates and Symmetry Exchange cannot be combined: the image maps the voltages, not a gate trap.");
+        var states = traps.States.Where(settings.GateStates.Contains).ToArray();
+        int[] column = [.. states.Select(n => first + traps.States.ToList().IndexOf(n))];
+        var keep = gateIdx.Where(k => phi[k] is not null).ToArray();
+        if (keep.Length < 4) throw new ModelingException("Current", $"{keep.Length} gate-current point(s) with a trap state; a fit needs at least 4.");
+        double[][] xg = [.. keep.Select(k => (double[])[.. phi[k]!.Take(first), .. column.Select(c => phi[k]![c])])];
+        var gateBox = box.Where(b => b.Key == ComposedCoreProgram.T || states.Contains(b.Key)).ToList();
+        return new IvPoints
+        {
+            X = xg, Id = [], Ig = [.. keep.Select(k => ig[k]!.Value)], IgGs = [.. keep.Select(k => gs[k])],
+            IgGd = [.. keep.Select(k => gd[k])], ForGate = null!, Domain = Hull(xg) with { Box = gateBox },
+            TemperatureC = gate.TemperatureC, Inputs = [.. gate.Inputs, .. states], HasT = gate.HasT,
+            Ambient = [.. keep.Select(k => gate.Ambient[Array.IndexOf(gateIdx, k)])], SelfHeated = gate.SelfHeated,
+        };
+    }
+
+    /// <summary>The gate current's points without a trap input: every point with a gate current, as before. Pulsed sets at
+    /// several trap levels then reach one Ig, which is right when the gate current does not depend on the traps; the report
+    /// says so, since a gate trap makes it an average.</summary>
+    private static IvPoints GateWithoutStates(IvPoints gate, int[] gateIdx, List<double[]?> phi, List<CmcDataSet> chosen,
+                                              List<string> report)
+    {
+        if (chosen.Count(s => s.Kind == DataSetKind.PulsedIv) >= 2 && gateIdx.Any(k => phi[k] is not null))
+            report.Add("Ig takes no trap state and trains on every pulsed set's gate current; if it depends on the quiescent gate " +
+                       "voltage, name the gate-lag state in GateStates.");
+        return gate;
+    }
+
     private static double Weight(double y, double floor)
     {
         double m = Math.Max(Math.Abs(y), floor);
@@ -427,7 +471,8 @@ public static class CurrentFit
     /// The training points. With traps modelled (MC-10 R-mc10-4) and <paramref name="withTraps"/>, every point is mapped to
     /// its trap state, which <c>Id</c> takes as further inputs: a pulsed point beyond its trap-setting bias under TrapState
     /// auto is left out of Id, and so are the DC points when the DC I–V is held out as validation. The gate current takes
-    /// no trap input (D10), so it trains on every usable point.
+    /// no trap input (D10) unless GateStates names one, and then trains on the points with a trap state; without, it
+    /// trains on every usable point.
     /// </summary>
     /// <param name="temperatures">The temperatures the fit saw, for a caller gathering fewer sets than it did — the window's
     /// plots gather one set at a time, and a set at one ambient would otherwise make <c>T</c> no input and leave every DC
@@ -561,6 +606,10 @@ public static class CurrentFit
             ForGate = null!, Domain = domain, TemperatureC = t, Inputs = inputs, HasT = hasT,
             Ambient = [.. gateIdx.Select(k => ambient[k])], SelfHeated = selfHeating,
         };
+        if (settings.GateStates.Count > 0 && withTraps && traps is null)
+            throw new ModelingException("Current",
+                "GateStates gives the gate current trap states, which needs trained traps (Traps: CaptureEmission or Custom, " +
+                "the Trained coupling); remove GateStates or train the traps.");
         if (traps is null)
             return new IvPoints
             {
@@ -583,9 +632,11 @@ public static class CurrentFit
             if (!(hi > lo)) (lo, hi) = (lo - 0.5, hi + 0.5);
             box.Add(new(traps.States[j], (lo, hi)));
         }
+        var forGate = settings.GateStates.Count > 0 ? GateWithStates(settings, traps, gate, gateIdx, phi, first, box, gs, gd, ig)
+                                                    : GateWithoutStates(gate, gateIdx, phi, chosen, report);
         return new IvPoints
         {
-            X = xTrap, Id = [.. train.Select(k => channel[k])], Ig = gate.Ig, IgGs = gate.IgGs, IgGd = gate.IgGd, ForGate = gate,
+            X = xTrap, Id = [.. train.Select(k => channel[k])], Ig = forGate.Ig, IgGs = forGate.IgGs, IgGd = forGate.IgGd, ForGate = forGate,
             Domain = Hull(xTrap) with { Box = box }, TemperatureC = t, Inputs = [.. inputs, .. traps.States], HasT = hasT,
             Ambient = [.. train.Select(k => ambient[k])], SelfHeated = selfHeating, Traps = traps, DcX = [.. dcX], DcId = [.. dcAt.Select(k => channel[k])],
             Origin = [.. train.Select(k => origin[k])],

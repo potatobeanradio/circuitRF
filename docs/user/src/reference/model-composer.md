@@ -865,6 +865,11 @@ the setting's state exactly, because only slow emission acted. A point **beyond*
 pulse. The set's `TrapState` decides what happens to it: `auto` keeps it for validation only, `setting` takes the
 setting's state, and `extreme` takes the pulse's own voltage as the state.
 
+**The gate current.** A gate trap can hold back forward gate conduction after the gate has swung negative. Pulsed I–V
+shows it as a forward gate current that depends on the quiescent gate voltage. Name the gate-lag state in the current
+step's `GateStates` and `Ig` takes it as an input, trained on the pulsed sets as `Id` is. Without it, `Ig` is fitted to
+the gate currents of every pulsed set at once.
+
 DC/RF dispersion is the simpler alternative to traps. It fits a second drain current, `IdRF`, to the RF transconductance
 and output conductance, and the model follows `Id` at DC and `IdRF` above the corner set by τ. Dispersion and traps are
 not combined, in either coupling.

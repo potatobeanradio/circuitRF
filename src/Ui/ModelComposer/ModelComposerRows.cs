@@ -285,12 +285,17 @@ public sealed partial class MethodChoice(string name) : ObservableObject
 
 /// <summary>One trap state's row (R-mc15-5): its toggle — or, when the data cannot support it, the one-line reason in its
 /// place — and the trap-setting level it was trained from when there was only one.</summary>
-public sealed partial class TrapStateRow(string state, string label, Action<TrapStateRow, bool> toggle) : ObservableObject
+public sealed partial class TrapStateRow(string state, string label, Action<TrapStateRow, bool> toggle,
+                                         Action<TrapStateRow, bool>? gate = null) : ObservableObject
 {
     public string State { get; } = state;
     public string Label { get; } = label;
 
     [ObservableProperty] private bool _isOn;
+    /// <summary>Whether the gate current takes this state as an input (the current step's GateStates).</summary>
+    [ObservableProperty] private bool _gateReads;
+    /// <summary>Whether the gate current may read it: the state is on and the coupling is Trained.</summary>
+    [ObservableProperty] private bool _gateAvailable;
     /// <summary>Why the data cannot support the state; empty when it can.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Supported))]
@@ -301,14 +306,15 @@ public sealed partial class TrapStateRow(string state, string label, Action<Trap
     public bool Supported => Reason.Length == 0;
     private bool _loading;
 
-    public void Load(bool on, string reason, string level)
+    public void Load(bool on, string reason, string level, bool gateReads = false, bool gateAvailable = false)
     {
         _loading = true;
-        try { IsOn = on; Reason = reason; Level = level; }
+        try { IsOn = on; Reason = reason; Level = level; GateReads = gateReads; GateAvailable = gateAvailable; }
         finally { _loading = false; }
     }
 
     partial void OnIsOnChanged(bool value) { if (!_loading) toggle(this, value); }
+    partial void OnGateReadsChanged(bool value) { if (!_loading) gate?.Invoke(this, value); }
 }
 
 /// <summary>

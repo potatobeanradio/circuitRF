@@ -510,6 +510,10 @@ digest of the network values the fit was made through (a later network fit makes
 <td><code>true</code>, the default, holds an ANN <code>Id</code>'s gds, and at <code>vds ≥ 0</code> its gm, at or above zero at points spread through the data's domain, where the device dissipates under a tenth of the data's largest power — between the measured lines as well as on them. <code>false</code> trains without it, and the step reports where the trained current has a negative gm or gds.</td>
 </tr>
 <tr>
+<td><code>GateStates</code></td>
+<td>The trap states <code>Ig</code> takes as inputs, e.g. <code>[&quot;phi1&quot;]</code>. Absent: none. Needs trained traps and an <code>ANN</code> or <code>Table</code> <code>Ig</code>; a gate trap that holds back forward conduction shows in pulsed I–V as a forward gate current that depends on the quiescent gate voltage.</td>
+</tr>
+<tr>
 <td><code>Dispersion</code></td>
 <td>Present to fit <code>IdRF</code>: <code>Tau</code> (1e-6 s), <code>DataSets</code> (absent: every S-parameter set), <code>Reference</code> (<code>[vgs, vds]</code> where <code>IdRF</code> equals <code>Id</code>; absent: the S point nearest the middle) and <code>Hidden</code>.</td>
 </tr>

@@ -35406,3 +35406,22 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   depends on the geometry far more than on N, so no total is given before the run.
 - Gates: `PlanarSolveProgressTests.AnAdaptiveSweep_HandsOverEverySolvedPointAsItGoes`,
   `WallPortTests.AnEmergeMeshCoarserThanThePortLine_IsWarnedWithTheRefinementThatResolvesIt`.
+
+## The gate current may read a trap state: `GateStates` (2026-12-20)
+
+- **Symptom.** A model fitted from pulsed I–V of a device with a gate trap turned its gate on too early in a power sweep,
+  drew too much rectified gate current, and fell short in saturated power and PAE. The pulsed data held the cause: at one
+  forward bias the gate current after a deep negative gate rest was far below the one after a rest at 0 V.
+- **Why.** The `.cmodel` allowed trap states as inputs of `Id` and `Qd` only, and with trained traps `CurrentFit.Gather`
+  trained `Ig` on every pulsed point with no state input, so it fitted one average of gate currents taken at different
+  trap states.
+- **Change.** `Ig` may take trap states (`CmodelFile.Validate`; refused still under a Shift coupling, and `Qg` never). The
+  runtime needed nothing: `ComposedCoreModel.Core` already evaluates the gate current over every lane and stamps its state
+  derivatives into the trap ports' columns, and the Verilog-A writer is generic over a constituent's inputs. The current
+  step's `GateStates` names the states `Ig` reads; its points are the points with a trap state, the named states appended
+  (`CurrentFit.GateWithStates`). Refused with untrained traps, with an `Equation` `Ig`, and with `Symmetry: Exchange`.
+  Without `GateStates` nothing changes, and the step says that `Ig` trains on every pulsed set's gate current when there
+  are two or more. The Traps step has an `Ig` box per state.
+- **Data.** A state input is only as good as the data across it: pulsed sets from a deep gate rest must reach as far into
+  forward gate drive as the circuit does, or the held-back gate current is continued flat beyond the data and the model
+  under-predicts the rectified current at full drive.

@@ -616,13 +616,14 @@ public sealed partial class ModelComposerViewModel
         var def = TrapModels.Find(s.Model);
         var states = s.Model == CustomTraps.ModelName ? s.Expressions.Keys.ToList() : def?.States.ToList() ?? [];
         var on = block?.States ?? s.States;
+        var gateStates = CurrentFit.Settings(Document).GateStates;
         foreach (string state in states)
         {
-            var row = new TrapStateRow(state, TrapFit.Label(s.Model, state), ToggleTrapState);
+            var row = new TrapStateRow(state, TrapFit.Label(s.Model, state), ToggleTrapState, ToggleGateState);
             var levels = record?.Levels.GetValueOrDefault(state);
             string reason = record is not null && on.Contains(state) && levels is { Count: 0 } ? "no pulsed set reaches its trap-setting level" : "";
             string level = levels is { Count: 1 } ? $"from {ModelValueFormat.G(levels[0])} V" : "";
-            row.Load(on.Contains(state), reason, level);
+            row.Load(on.Contains(state), reason, level, gateStates.Contains(state), on.Contains(state) && !s.Shifted && pulsed);
             TrapStates.Add(row);
         }
         foreach (var p in def?.Parameters ?? [])
@@ -708,6 +709,14 @@ public sealed partial class ModelComposerViewModel
         var s = TrapFit.Settings(Document);
         var current = TrapStates.Where(r => r.IsOn).Select(r => r.State).ToList();
         EditPart($"Traps: {row.Label} {(on ? "on" : "off")}", TrapFit.Settings, TrapFit.WithSettings, s with { States = current });
+    }
+
+    private void ToggleGateState(TrapStateRow row, bool on)
+    {
+        if (_loadingSteps) return;
+        var s = CurrentFit.Settings(Document);
+        IReadOnlyList<string> next = on ? [.. s.GateStates.Where(n => n != row.State), row.State] : [.. s.GateStates.Where(n => n != row.State)];
+        EditPart($"Ig: {row.Label} {(on ? "on" : "off")}", CurrentFit.Settings, CurrentFit.WithSettings, s with { GateStates = next });
     }
 
     private void CommitTrapParameter(ParameterRow row, string text)

@@ -102,6 +102,24 @@ public sealed class TrappedModelFitTests(ITestOutputHelper output)
         Assert.True(PulsedError(Evaluator(fit), 10) < 0.01, "pulsed from 10 V");
     }
 
+    // GateStates: the gate current takes the named state as an input, which an equation's form cannot.
+    [Fact]
+    public void GateStates_GiveTheGateCurrentTheState_AndRefuseAnEquation()
+    {
+        var (doc, data, intrinsic) = Document(DrainLag(), Dc(), Pulsed("q5", 5), Pulsed("q20", 20));
+        var ann = new CurrentConstituentSettings { MaxIterations = 200 };
+        var fit = CurrentFit.Run(doc, data, intrinsic, Fit with { Id = ann, Ig = ann, GateStates = ["phi2"] });
+        Assert.Equal(["vgs", "vds", "phi2"], fit.Record.Ig.Inputs);
+        CmodelFile.Validate(ComposedTestModels.Model() with
+        {
+            Traps = fit.Record.Traps, Network = new ExtrinsicNetwork(ChargeFit.IntrinsicNetwork, []),
+            Core = ComposedTestModels.Model().Core with { Id = fit.Record.Id, Ig = fit.Record.Ig },
+            Extrapolation = new ModelExtrapolation(fit.Record.Gx), Arrays = fit.Arrays,
+        });
+        var e = Assert.Throws<ModelingException>(() => CurrentFit.Run(doc, data, intrinsic, Fit with { GateStates = ["phi2"] }));
+        Assert.Contains("ANN or Table Ig", e.Message);
+    }
+
     // Choosing no traps is choosing the DC model: pulsed sets beside DC are left out, and said so, not a refusal.
     [Fact]
     public void WithNoTraps_PulsedSetsBesideDc_AreLeftOut()

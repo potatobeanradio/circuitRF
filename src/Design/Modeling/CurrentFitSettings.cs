@@ -296,12 +296,19 @@ public sealed record CurrentFitSettings
     /// step reports where the trained current has a negative conductance (src/Design/RESOLVED.md).
     /// </summary>
     public bool ConductanceFloor { get; init; } = true;
+    /// <summary>
+    /// The trained trap states the gate current takes as inputs, besides the voltages and T; empty (the default) gives Ig
+    /// none. A gate trap that holds back the forward gate current after the gate has swung negative shows in pulsed I–V as
+    /// a forward gate current that depends on the quiescent gate voltage; without the state, Ig is fitted to an average of
+    /// the pulsed sets' currents at their different trap states. Needs trained traps and an ANN or Table Ig.
+    /// </summary>
+    public IReadOnlyList<string> GateStates { get; init; } = [];
 
     public static CurrentFitSettings Default { get; } = new();
 
     private static readonly string[] Keys =
         ["DataSets", "Id", "Ig", "IdFloor", "IgFloor", "GateSplit", "Symmetry", "SmallestSwing", "Seed", "Restarts",
-         "HeldOutFraction", "Dispersion", "Extrapolation", "SConductance", "ConductanceFloor"];
+         "HeldOutFraction", "Dispersion", "Extrapolation", "SConductance", "ConductanceFloor", "GateStates"];
 
     public static CurrentFitSettings Parse(JsonNode node, string f)
     {
@@ -324,6 +331,10 @@ public sealed record CurrentFitSettings
             Extrapolation = CurrentConstituentSettings.Enum<ExtrapolationMode>(o, "Extrapolation", f) ?? ExtrapolationMode.Local,
             SConductance = Bool(o, "SConductance", $"{f}.SConductance"),
             ConductanceFloor = o["ConductanceFloor"] is null || Bool(o, "ConductanceFloor", $"{f}.ConductanceFloor"),
+            GateStates = o["GateStates"] is JsonArray gsa
+                ? [.. gsa.Select((x, i) => x is JsonValue v && v.TryGetValue<string>(out var n) ? n
+                                           : throw new CmcFormatException($"{f}.GateStates[{i}]", "it is not a trap state's name."))]
+                : o["GateStates"] is null ? [] : throw new CmcFormatException($"{f}.GateStates", "it is not a list of trap state names."),
         };
         if (s.Extrapolation == ExtrapolationMode.Global)
             throw new CmcFormatException($"{f}.Extrapolation", "'Global' is the law of models written before the local one; a fit is Local or Tangent.");
@@ -353,6 +364,7 @@ public sealed record CurrentFitSettings
         if (Extrapolation != ExtrapolationMode.Local) o["Extrapolation"] = Extrapolation.ToString();
         if (SConductance) o["SConductance"] = true;
         if (!ConductanceFloor) o["ConductanceFloor"] = false;
+        if (GateStates.Count > 0) o["GateStates"] = new JsonArray([.. GateStates.Select(n => (JsonNode)n)]);
         return o;
     }
 

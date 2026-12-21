@@ -1245,6 +1245,10 @@ bias for a double pulse, and its quiescent bias otherwise.</p>
 the setting's state exactly, because only slow emission acted. A point <strong>beyond</strong> it was partly captured during the
 pulse. The set's <code>TrapState</code> decides what happens to it: <code>auto</code> keeps it for validation only, <code>setting</code> takes the
 setting's state, and <code>extreme</code> takes the pulse's own voltage as the state.</p>
+<p><strong>The gate current.</strong> A gate trap can hold back forward gate conduction after the gate has swung negative. Pulsed I–V
+shows it as a forward gate current that depends on the quiescent gate voltage. Name the gate-lag state in the current
+step's <code>GateStates</code> and <code>Ig</code> takes it as an input, trained on the pulsed sets as <code>Id</code> is. Without it, <code>Ig</code> is fitted to
+the gate currents of every pulsed set at once.</p>
 <p>DC/RF dispersion is the simpler alternative to traps. It fits a second drain current, <code>IdRF</code>, to the RF transconductance
 and output conductance, and the model follows <code>Id</code> at DC and <code>IdRF</code> above the corner set by τ. Dispersion and traps are
 not combined, in either coupling.</p>

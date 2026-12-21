@@ -6,26 +6,30 @@ using static CircuitRF.Engine.Tests.Composed.TrapTestModels;
 namespace CircuitRF.Engine.Tests.Composed;
 
 /// <summary>
-/// brief-modelcomposer-10 R-mc10-1 (D10, [X10] eq. 1.5): the trap states are inputs of <c>Id</c> and <c>Qd</c> only. A gate
-/// current or gate charge that names one is refused; and with MC-8's drift charge the gate charge still depends on them —
-/// through the channel current alone, <c>∂Qg/∂phi2 = ∂Qdrift/∂Id · ∂Id/∂phi2</c>.
+/// brief-modelcomposer-10 R-mc10-1 (D10, [X10] eq. 1.5): the trap states are inputs of <c>Id</c> and <c>Qd</c>, and of the
+/// gate current where a gate trap holds back forward conduction; a gate charge that names one is refused. With MC-8's drift
+/// charge the gate charge still depends on them — through the channel current alone,
+/// <c>∂Qg/∂phi2 = ∂Qdrift/∂Id · ∂Id/∂phi2</c>.
 /// </summary>
 public sealed class TrapInputsTests
 {
     private static readonly string[] Trapped = ["vgs", "vds", "phi2"];
 
     [Fact]
-    public void TheGateCurrentAndTheGateCharge_TakeNoTrapInput()
+    public void TheGateCurrentMayTakeATrapInput_AndTheGateChargeNone()
     {
         var m = DrainLag();
-        var ig = m with { Core = m.Core with { Ig = Constituent.GateEquations("0*phi2", "0", Trapped) } };
-        var e1 = Assert.Throws<CmodelFormatException>(() => CmodelFile.Validate(ig));
-        Assert.Equal("Core.Constituents.Ig.Inputs", e1.Field);
-        Assert.Contains("never of the gate current or charge", e1.Message);
+        var ig = m with { Core = m.Core with { Ig = Constituent.GateEquations("1e-3*phi2", "0", Trapped) } };
+        CmodelFile.Validate(ig);
+        // The core carries the gate current's state derivative into the state port's column of the gate row.
+        var loaded = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(ig));
+        var r = new ComposedCoreModel(loaded, loaded.N0, 25).Evaluate(new PortVoltages([-0.5, 5.0, 8.0]));
+        Assert.Equal(1e-3, r.Dg[0, 2], 1e-12);
 
         var qg = m with { Core = m.Core with { Qg = Constituent.Equation("1e-12*vgs+0*phi2", Trapped) } };
         var e2 = Assert.Throws<CmodelFormatException>(() => CmodelFile.Validate(qg));
         Assert.Equal("Core.Constituents.Qg.Inputs", e2.Field);
+        Assert.Contains("never of the gate charge", e2.Message);
 
         // Qd may take one.
         CmodelFile.Validate(m with { Core = m.Core with { Qd = Constituent.Equation("1e-13*vds+1e-15*phi2", Trapped) } });
