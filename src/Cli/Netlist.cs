@@ -50,7 +50,7 @@ internal static class Netlist
 {
     public static int Run(string[] args)
     {
-        string? path = null, output = null, cell = null, analysis = null;
+        string? path = null, output = null, cell = null, analysis = null, dialect = null;
         string? ipc = null, placement = null, bom = null;
         bool toSchematic = false, flatten = false;
 
@@ -61,6 +61,7 @@ internal static class Netlist
                 case "-o" or "--output" when i + 1 < args.Length: output    = args[++i]; continue;
                 case "--cell" when i + 1 < args.Length:           cell      = args[++i]; continue;
                 case "-a" or "--analysis" when i + 1 < args.Length: analysis = args[++i]; continue;
+                case "--dialect" when i + 1 < args.Length:        dialect   = args[++i]; continue;
                 case "--ipc" when i + 1 < args.Length:            ipc       = args[++i]; continue;
                 case "--placement" when i + 1 < args.Length:      placement = args[++i]; continue;
                 case "--bom" when i + 1 < args.Length:            bom       = args[++i]; continue;
@@ -113,16 +114,38 @@ internal static class Netlist
             return JsonRun.Fail(CliDiagnostics.NetlistBoardFlagsOnNonBoard(
                 path, DocumentKinds.Name(kind)));
 
-        // brief TRN-6 R-trn6-11 — `-o x.cir` is the SPICE deck of the bench's transient analysis. A netlist is a bench here,
-        // not something to re-emit, so a .cnl is taken as well as everything a schematic resolves through.
-        if (output is not null && string.Equals(Path.GetExtension(output), SpiceDeckWriter.Extension, StringComparison.OrdinalIgnoreCase))
+        // brief TRN-6 R-trn6-11 and VCK-2 R-vck2-4 — `-o x.cir` is the SPICE deck of the bench's transient analysis and `-o x.sim`
+        // a VACASK deck of every analysis it can run; `--dialect` says which outright and overrides the extension. A netlist is a
+        // bench here, not something to re-emit, so a .cnl is taken as well as everything a schematic resolves through.
+        string? deckDialect = null;
+        if (dialect is not null)
         {
-            if (kind == DocumentKind.Netlist) return SpiceDeckVerb.Run(path, kind, null, analysis, output);
-            var (deckCsch, deckRefusal) = Resolve(path, cell, kind);
-            if (deckRefusal is { } dr) return dr;
-            return SpiceDeckVerb.Run(path, DocumentKind.Schematic, deckCsch, analysis, output);
+            deckDialect = dialect.Trim().ToLowerInvariant();
+            if (deckDialect is not ("vacask" or "ngspice")) return JsonRun.Fail(CliDiagnostics.NetlistDialectUnknown(dialect));
+            if (output is null) return JsonRun.Fail(CliDiagnostics.NetlistDialectNeedsOutput());
         }
-        if (analysis is not null) return JsonRun.Fail(CliDiagnostics.NetlistUnknownOption("--analysis (only with -o out.cir)"));
+        else if (output is not null)
+        {
+            string ext = Path.GetExtension(output);
+            if (string.Equals(ext, SpiceDeckWriter.Extension, StringComparison.OrdinalIgnoreCase)) deckDialect = "ngspice";
+            else if (string.Equals(ext, CircuitRF.Core.Netlist.Vacask.VacaskDeckWriter.Extension, StringComparison.OrdinalIgnoreCase)) deckDialect = "vacask";
+        }
+        if (deckDialect is not null)
+        {
+            string? deckCsch = null;
+            var deckKind = DocumentKind.Netlist;
+            if (kind != DocumentKind.Netlist)
+            {
+                var (dc, deckRefusal) = Resolve(path, cell, kind);
+                if (deckRefusal is { } dr) return dr;
+                deckCsch = dc;
+                deckKind = DocumentKind.Schematic;
+            }
+            return deckDialect == "vacask"
+                ? VacaskDeckVerb.Run(path, deckKind, deckCsch, analysis, output!)
+                : SpiceDeckVerb.Run(path, deckKind, deckCsch, analysis, output!);
+        }
+        if (analysis is not null) return JsonRun.Fail(CliDiagnostics.NetlistUnknownOption("--analysis (only with -o out.cir or out.sim)"));
 
         // The extension decides the format everywhere else on this surface, so it decides here too:
         // `-o plot.svg` is a caller that meant a different verb, and writing netlist text into it
@@ -172,6 +195,8 @@ internal static class Netlist
             "Usage: circuitrf netlist <path.csch | cell-folder | workspace --cell N> [-o out.cnl]");
         Console.Error.WriteLine(
             "       circuitrf netlist <path.csch | path.cnl | cell-folder | workspace --cell N> -o out.cir [--analysis TRAN]");
+        Console.Error.WriteLine(
+            "       circuitrf netlist <path.csch | path.cnl | cell-folder | workspace --cell N> -o out.sim [--dialect vacask|ngspice] [--analysis A1,A2]");
         Console.Error.WriteLine(
             "       circuitrf netlist <path.clay | cell-folder> "
           + "[--ipc out.ipc] [--placement out.csv] [--bom out.csv]");

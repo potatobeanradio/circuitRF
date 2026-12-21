@@ -1,0 +1,27 @@
+circuitRF deck: bench bjt
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net c = c
+//   net b = b
+//   instance V1 = V1
+//   instance R1 = R1
+//   instance V2 = V2
+//   instance Q1 = Q1
+
+load "resistor.osdi"
+load "spice/bjt.osdi"
+model vsource vsource
+model resistor resistor
+
+V1 (a 0) vsource dc=3.0 // V1
+R1 (a c) resistor r=1000.0 // R1
+V2 (b 0) vsource dc=0.7 // V2
+model m_Q1 sp_bjt type=1 is=1E-16 bf=100.0 nf=1.0 vaf=71.02 ikf=0.09745 ise=1.618E-15 ne=1.692 br=3.287 nr=0.959 var=4.081 ikr=0.07617 isc=5.969E-15 nc=1.974 rb=9.72444 irb=3.017E-06 rbm=6.94667 re=0.7979 rc=2.089 cje=8.287E-14 vje=0.8281 mje=0.7138 cjc=8.781E-14 vjc=0.7715 mjc=0.7552 xcjc=0.6209 fc=0.6275 tf=1.72653E-11 xtf=0.07 vtf=0.00381019 itf=0.027024 tr=1.71536E-08 tnom=26.85 xti=6.548 xtb=1.303 eg=1.11 kf=0.0 af=1.0 // Q1 (model)
+Q1 (c b 0) m_Q1 area=1.0 temp=26.85 // Q1
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

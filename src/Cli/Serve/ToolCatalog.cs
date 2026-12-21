@@ -1580,7 +1580,10 @@ internal static class ToolCatalog
           + "toSchematic it runs the other way: a .cnl you wrote becomes a readable drawn .csch. With an output ending .cir it "
           + "writes the bench's transient analysis as a SPICE deck for ngspice — exact or refused: every element with no exact "
           + "translation is listed at once and nothing is written (SpiceLines=rlgc and SpiceFit=yes on the tran line ask for the "
-          + "approximate ones, each reported).",
+          + "approximate ones, each reported). With an output ending .sim, or dialect=vacask, it writes the bench as a VACASK deck "
+          + "instead: every analysis of the bench that VACASK can run (DC operating point, S-parameters, transient), with the Verilog-A "
+          + "sources it loads and a README beside it; an analysis it cannot run is listed as skipped, and an element with no exact "
+          + "translation refuses the deck by name.",
             null, null,
             [
                 new("", [ "netlist" ],
@@ -1590,11 +1593,15 @@ internal static class ToolCatalog
                     [
                         HostWorkspace,
                         new("output", "-o", OptKind.Path,
-                            "Where the .cnl is written, or a .cir for the SPICE deck of the bench's transient analysis (a .cnl "
-                          + "bench is taken too). Without it the .cnl text comes back in the result."),
+                            "Where the .cnl is written, a .cir for the SPICE deck of the bench's transient analysis, or a .sim for a VACASK "
+                          + "deck (a .cnl bench is taken too). Without it the .cnl text comes back in the result."),
                         new("cell", "--cell", OptKind.Str, "Which cell, when the path is a workspace."),
                         new("analysis", "--analysis", OptKind.Str,
-                            "With a .cir output: which transient analysis the deck is for, when the bench has several."),
+                            "With a .cir output: which transient analysis the deck is for, when the bench has several. With a .sim "
+                          + "output (or dialect=vacask): the analyses to write, comma-separated; by default every one VACASK can run."),
+                        new("dialect", "--dialect", OptKind.Str,
+                            "The deck's dialect, vacask or ngspice; it overrides the output's extension (.sim is vacask, .cir ngspice). "
+                          + "Needs output."),
                         new("toSchematic", "--to-schematic", OptKind.Flag,
                             "The other direction: path is a .cnl, and the result is a DRAWN schematic (.csch) — "
                           + "the signal path left to right with the ports at its ends, shunt elements dropped "

@@ -12,8 +12,15 @@ namespace CircuitRF.Core.Netlist.Spice;
 /// dialect's default configuration, so a circuitRF net called <c>gnd</c> that is not ground would silently be shorted to it.
 /// Both are taken before any net is named.</para>
 /// </summary>
-public sealed class SpiceNameMap
+public sealed class SpiceNameMap(DeckDialect dialect = DeckDialect.Ngspice)
 {
+    /// <summary>The words VACASK reads at the start of a line as its own (docs: reserved words); no deck name is one of them.</summary>
+    private static readonly HashSet<string> VacaskReserved = new(StringComparer.Ordinal)
+    {
+        "include", "section", "endsection", "load", "model", "global", "ground", "subckt", "ends", "parameters", "control",
+        "endc", "analysis", "embed", "save", "sweep",
+    };
+
     private readonly Dictionary<string, string> _netToDeck = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _deckToNet = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _pathToDeck = new(StringComparer.Ordinal);
@@ -27,7 +34,7 @@ public sealed class SpiceNameMap
     {
         if (net.Length == 0 || net == "0") return "0";
         if (_netToDeck.TryGetValue(net, out var d)) return d;
-        d = Unique(Sanitize(net, null));
+        d = Unique(dialect == DeckDialect.Vacask ? VacaskIdentifier(Sanitize(net, null)) : Sanitize(net, null));
         _netToDeck[net] = d;
         _deckToNet[d] = net;
         _order.Add((net, d, true));
@@ -42,7 +49,11 @@ public sealed class SpiceNameMap
     {
         string key = suffix is null ? path : path + "\u0001" + suffix + "\u0001" + letter;
         if (_pathToDeck.TryGetValue(key, out var d)) return d;
-        d = Unique(Sanitize(suffix is null ? path : path + "_" + suffix, letter));
+        string raw = Sanitize(suffix is null ? path : path + "_" + suffix, letter);
+        // VACASK builds a behavioural source's module from its instance name and looks the module up in lower case, so such a
+        // source is named in lower case (measured on VACASK 0.3.4: B_VX is "not found", b_vx runs)
+        if (dialect == DeckDialect.Vacask && char.ToUpperInvariant(letter) == 'B') raw = raw.ToLowerInvariant();
+        d = Unique(raw);
         _pathToDeck[key] = d;
         // the first line an element is written as names it in the map, whether or not it carries a suffix (an SDD is only
         // ever suffixed lines, one per equation)
@@ -59,6 +70,10 @@ public sealed class SpiceNameMap
     /// <c>X1_D1</c>, would otherwise write two <c>.model</c> cards of one name, and the dialect run one device on the other's
     /// card.</summary>
     public string Model(string prefix, string path) => Unique(prefix + Sanitize(path, null));
+
+    /// <summary>VACASK reads an unquoted identifier that starts with a digit as a number, so a net named <c>1</c> is written
+    /// <c>n1</c> (circuitRF's own name stays in the map).</summary>
+    private static string VacaskIdentifier(string name) => name.Length > 0 && char.IsAsciiDigit(name[0]) ? "n" + name : name;
 
     /// <summary>A fresh internal node name derived from <paramref name="hint"/>, used only inside the deck.</summary>
     public string Internal(string hint)
@@ -81,6 +96,7 @@ public sealed class SpiceNameMap
 
     private string Unique(string name)
     {
+        if (dialect == DeckDialect.Vacask && VacaskReserved.Contains(name)) name += "_";
         if (_taken.Add(name)) return name;
         for (int k = 2; ; k++)
         {

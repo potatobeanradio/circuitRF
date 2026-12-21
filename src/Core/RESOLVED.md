@@ -5864,3 +5864,62 @@ And a trap whose fill is far faster than its emptying has a kink in its cycle-av
 Newton step from there overshoots by tens of volts and the line search crawls. The Jacobian matched finite differences to
 1e-9 there, so the overshoot is the model's own curvature, not a wrong derivative. A network wrapped around the composed
 core that adds stiff junctions of its own makes that crawl much worse, and the cure for that is in the network.
+
+## VACASK's dialect, as the deck writer relies on it (VCK-2, 2026-12-20)
+
+Each point below was confirmed against VACASK 0.3.4's own documentation and device sources, and then **by running the goldens
+under VACASK 0.3.4 built by `circuitrf solver install vacask`** (`Live_EveryGoldenDeck_RunsUnderVacask`). The live run found four things
+the documentation did not say, listed first. A lumped two-port's `acsp` S11 at 1, 2 and 3 GHz, with 50 Ω and 75 Ω ports, matches an
+independent calculation to 1e-15 (VSWR 1.000), and a transformer, a tone's phase and a capacitor's IC read as written.
+
+- **VACASK exits 0 on an analysis it aborted** ("Timestep too small. Transient analysis aborted."), so the live gate reads its output
+  for `abort`, `error`, `not found` and `failed` as well as its exit code.
+- **A behavioural source's instance name must be lower case.** VACASK names its generated module after the instance and looks the module
+  up in lower case: `B_VX` is "Device '__behavioral_B_VX' not found", `b_vx` runs. `SpiceNameMap` lower-cases an element named with
+  the letter `B` for this dialect.
+- **VACASK's integers are 32 bits.** `values=[3000000000]` read as −1294967296 and S-parameters were silently computed at −1.29 GHz. A
+  whole number is written with a decimal point (`3000000000.0`).
+- **A Delay with no Ramp on a tone is refused.** As a behavioural source it is a step in time with no breakpoint, and the integrator
+  aborts at it; VACASK's own sine holds its value at the delay before it, which circuitRF's tone does not. With a Ramp the source is
+  continuous and runs.
+
+- **Built in:** `vsource`, `isource`, `vccs`, `vcvs`, `cccs`, `ccvs`, `mutual`, and a behavioural source line (`name (p n) v=expr`, `i=expr`).
+  Everything else is a loaded model: `resistor.osdi`, `capacitor.osdi`, `inductor.osdi`, `tline_ideal.osdi`, and `spice/diode.osdi`,
+  `bjt.osdi`, `mos1.osdi`, `mos3.osdi` (modules `sp_diode`, `sp_bjt`, `sp_mos1`, `sp_mos3`). `resistor` has `noisy`.
+- **Parameter names are the SPICE3 ones, lower case** (VACASK lower-cases every name it reads from a model), so the device table's
+  names map by `ToLowerInvariant`. **The defaults are not ngspice's** (`tnom`, `eg`, `nbv`, `area` default 0 or differently), so
+  VACASK writes **every** mapped parameter and omits none at a default. The multiplier is `$mfactor`, the BJT's and MOS's polarity is
+  `type=1|-1`, and a MOS level 3 card gets `tox=1e6` as ngspice's does.
+- **A source's sine phase is `tdphase`**, in degrees: the documentation's table says `phase`, but `phase` is the AC small-signal phase
+  (`devvisrc.cpp` reads `tdphase` into the waveform). A cosine tone is `tdphase = arg + 90`. Damping is `theta`. Before its `delay` a
+  sine holds its value at the delay, as SPICE's does, so a delayed or ramped tone is a behavioural source on `$abstime`, as for ngspice.
+- **Pulse:** `delay`, `rise` (must be > 0), `fall` (≤ 0 means *no fall*, the pulse stays at its top), `width`, `period` (0 = single).
+  So a zero rise or fall is refused, and an infinite width is `fall=0 width=0 period=0`. **Exp:** `td2` is the *length* of the rising
+  phase from `delay`, not an absolute time (ngspice's TD2 is): `td2 = Delay2 − Delay1`. **SFFM** is `type="fm"`. **PWL** takes
+  `wave=[x1, y1, …]`, strictly increasing x, and a `period` only when the waveform's first and last values meet.
+- **An independent current source** drives from `p` to `n` through the device, as SPICE's does, so circuitRF's sources are written
+  on swapped nets as for ngspice. `vccs` is `I(p→n) = gain·V(cp,cn)`, the same orientation as SPICE's G.
+- **Behavioural expressions** translate to Verilog-A: time is `$abstime`, `exp` and `pow` are the mathematical ones (so none of the
+  workarounds `SpiceExpressionWriter` makes for ngspice apply, and it takes a `DeckDialect`), `ddt()` is available — so an SDD's charge
+  is `ddt` of its expression on the same current source and needs none of ngspice's 1 F capacitor idiom. A node in `v()` that starts
+  with a digit would read as a number, so a net `1` is written `n1`; a net named like a reserved word (`model`, `load`, …) gets a
+  trailing underscore (`SpiceNameMap` takes the dialect).
+- **Initial conditions:** the transient's `ic={"node", v, "n2", "n3", v2}` takes single and differential entries. A capacitor's `IC=` is
+  one such entry on any pair of nets; **an inductor takes none** and is refused. `icmode="uic"` is `InitialState=zero`.
+- **`acsp` takes each port as a `vsource` and the series resistor whose terminals meet at the source's `p`**; the Port/Term/P1Tone
+  Num orders them. The frequencies are written as `values=[…]`, which is exact for any union of circuitRF's segments.
+- **What VACASK cannot express** and is therefore refused by name: a placed SPICE file; TXL and CPL (`SpiceLines=rlgc`, its device set has
+  the lossless `tline_ideal` only); a coupled pair; a P1Tone with `Z[k]` other than `Z[1]`; a negative coupling; IC on an inductor.
+- **Verilog-A devices** are loaded by `load "x.va"`, which VACASK compiles with its own Verilog-A compiler, so the deck's folder carries the
+  source. circuitRF's reference is the compiled `.osdi`, so the `.va` is looked for beside it (the platform-neutral path, then the
+  platform folder's), and a model with only a build is refused by device. A device at a temperature other than the ambient is refused:
+  a Verilog-A model has no instance temperature in the dialect.
+- **The first line of a VACASK deck is its title**, not a comment; comments are `//`.
+- **A sweep stays circuitRF's.** The brief asks for a DC sweep "as VACASK's sweep", but circuitRF has no DC sweep analysis of its own: a
+  sweep is a `parametric_sweep` over a *global variable* around an analysis, and the elaborated netlist the writer reads holds the
+  variable's resolved values, not the expressions. There is nothing for `sweep` to vary without keeping the design's expressions in the
+  deck. The design note (§2.6) and VCK-3's *Not here* both put VACASK's own `sweep` in a later brief, so the writer writes the inner
+  analysis at the bench's values and says so; running a sweep is one VACASK process per point.
+- **`SpiceFit=yes` and `SpiceLines=rlgc`:** the brief asks for both "exactly as for ngspice". The fit is written as behavioural sources,
+  capacitors and a `tline_ideal` delay, with the same notes; `rlgc` cannot be, for the reason above, and refuses by name.
+

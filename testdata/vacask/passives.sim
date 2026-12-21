@@ -1,0 +1,31 @@
+circuitRF deck: bench passives
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net b = b
+//   net c = c
+//   instance V1 = V1
+//   instance R1 = R1
+//   instance L1 = L1
+//   instance C1 = C1
+
+load "resistor.osdi"
+load "inductor.osdi"
+load "capacitor.osdi"
+model vsource vsource
+model resistor resistor
+model inductor inductor
+model capacitor capacitor
+
+V1 (a 0) vsource dc=1.0 // V1
+R1 (a b) resistor r=50.0 // R1
+L1 (b _L1_l) inductor l=1E-09 // L1
+R_L1_r (_L1_l _L1_r) resistor r=0.1 // L1 (series R)
+C_L1_c (_L1_r c) capacitor c=1E-15 // L1 (series C)
+C1 (c 0) capacitor c=1E-12 // C1
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op" ic={"c", 0.2}
+endc

@@ -1,0 +1,5 @@
+Port:P1 a 0 Num=1 Z=50
+Term:P2 b 0 Num=2 Z=75
+L:L1 a b L=2n
+C:C1 b 0 C=1p
+analysis SP1 type=sparam start=1 stop=3 npts=3 Unit=GHz

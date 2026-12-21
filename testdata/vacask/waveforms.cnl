@@ -1,0 +1,7 @@
+V_PWL:VW w 0 Points="0 0, 1n 1, 2n 0.5"
+R:Rw w 0 R=1k
+V_Exp:VE x 0 V1=0 V2=1 Delay1=1n Tau1=2n Delay2=5n Tau2=3n
+R:Rx x 0 R=1k
+V_SFFM:VS y 0 Offset=0 Amplitude=1 Carrier=1 GHz ModIndex=2 Signal=10 MHz
+R:Ry y 0 R=1k
+analysis TR1 type=tran Stop=1n Step=1p

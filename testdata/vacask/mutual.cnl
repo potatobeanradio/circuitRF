@@ -1,0 +1,7 @@
+Vdc:V1 a 0 Vdc=1
+R:R1 a b R=50
+L:L1 b 0 L=1n
+L:L2 c 0 L=4n
+R:R2 c 0 R=10
+Mutual:M1 Inductor1="L1" Inductor2="L2" M=1n
+analysis TR1 type=tran Stop=1n Step=1p

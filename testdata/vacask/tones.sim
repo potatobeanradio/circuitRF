@@ -1,0 +1,30 @@
+circuitRF deck: bench tones
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net f = f
+//   net g = g
+//   net s = s
+//   instance V2 = V2
+//   instance R1 = R1
+//   instance b_v3 = V3
+//   instance R2 = R2
+//   instance V_P1 = P1
+//   instance Rs = Rs
+
+load "resistor.osdi"
+model vsource vsource
+model resistor resistor
+
+V2 (f 0) vsource type="sine" sinedc=0.5 ampl=1.0 freq=1000000000.0 tdphase=90.0 theta=10000000.0 // V2
+R1 (f 0) resistor r=50.0 // R1
+b_v3 (g 0) v=(0.0)+(($abstime<(3E-10)) ? 0 : ((($abstime-(3E-10))<(1.0000000000000002E-10)) ? (0.5*(1-cos(31415926535.897926*($abstime-(3E-10))))) : 1))*((1.0)*cos(6283185307.179586*($abstime-(3E-10))+(0.0))) // V3
+R2 (g 0) resistor r=50.0 // R2
+V_P1 (_P1_drv 0) vsource type="sine" sinedc=0.0 ampl=0.6324555320336759 freq=1000000000.0 tdphase=90.0 theta=0.0 // P1
+R_P1_z (s _P1_drv) resistor r=50.0 // P1 (Z)
+Rs (s 0) resistor r=50.0 // Rs
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

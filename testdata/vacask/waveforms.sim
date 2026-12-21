@@ -1,0 +1,29 @@
+circuitRF deck: bench waveforms
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net w = w
+//   net x = x
+//   net y = y
+//   instance VW = VW
+//   instance Rw = Rw
+//   instance VE = VE
+//   instance Rx = Rx
+//   instance VS = VS
+//   instance Ry = Ry
+
+load "resistor.osdi"
+model vsource vsource
+model resistor resistor
+
+VW (w 0) vsource type="pwl" wave=[0.0, 0.0, 1E-09, 1.0, 2E-09, 0.5] // VW
+Rw (w 0) resistor r=1000.0 // Rw
+VE (x 0) vsource type="exp" val0=0.0 val1=1.0 delay=1E-09 td2=4E-09 tau1=2E-09 tau2=3.0000000000000004E-09 // VE
+Rx (x 0) resistor r=1000.0 // Rx
+VS (y 0) vsource type="fm" sinedc=0.0 ampl=1.0 freq=1000000000.0 modfreq=10000000.0 modindex=2.0 // VS
+Ry (y 0) resistor r=1000.0 // Ry
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

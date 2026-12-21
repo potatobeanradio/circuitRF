@@ -1,0 +1,25 @@
+circuitRF deck: bench pulse
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net p = p
+//   net q = q
+//   instance VP1 = VP1
+//   instance Rp = Rp
+//   instance IP2 = IP2
+//   instance Rq = Rq
+
+load "resistor.osdi"
+model vsource vsource
+model resistor resistor
+model isource isource
+
+VP1 (p 0) vsource type="pulse" val0=0.0 val1=1.0 delay=1E-09 rise=1E-09 fall=2E-09 width=3.0000000000000004E-09 period=2E-08 // VP1
+Rp (p 0) resistor r=1000.0 // Rp
+IP2 (0 q) isource type="pulse" val0=0.0 val1=0.001 delay=0.0 rise=1E-09 fall=1E-09 width=5E-09 period=0.0 // IP2
+Rq (q 0) resistor r=1000.0 // Rq
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

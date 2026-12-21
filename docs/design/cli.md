@@ -5411,6 +5411,38 @@ Gate: `tests/Ui.Tests/Transient/SpiceDeckWriterTests.cs` (the verb as a process 
 and writes nothing; the round trip through circuitRF's own reader; the refusals; names; the TXL/CPL extraction; the discontinuity table;
 a comment-stripped scan finding the dialect written only by `SpiceDeckWriter`).
 
+### 46a. `netlist -o out.sim` — the bench as a VACASK deck (brief-vck-2)
+
+`circuitrf netlist <bench> -o out.sim [--dialect vacask|ngspice] [--analysis A1,A2]` writes the bench as one flat deck in VACASK's
+netlist dialect (`docs/design/vacask-and-snp2le.md` §2.5, §2.8). `.sim` picks VACASK and `.cir` picks ngspice; **`--dialect` says it
+outright and overrides the extension** (and needs `-o`). `VacaskDeckVerb` is argument handling and reporting; every byte is
+`VacaskDeckWriter.Write`'s, on the bench elaborated as `check` elaborates it, and **Generate Netlist writes the same bytes**
+(`ExternalDecks.WriteBeside`, in `src/Design`, which the GUI command calls and which holds the one rule for which analysis belongs to
+which solver).
+
+- **Every analysis VACASK can run is written by default, whatever its card's solver** — a user exporting a deck wants the deck:
+  DC as `op`, S-parameters as `acsp` (each top-level Port, Term or P1Tone a 0 V `vsource` plus its series resistor; a complex or
+  frequency-dependent Z is refused), transient as `tran`. One `control` block holds them all, each writing `<analysis>.raw`.
+  `--analysis` limits them. An analysis the dialect cannot run is **listed on stderr as skipped**; a bench with none is a refusal
+  (`netlist.deck.vacask-no-analysis`).
+- **A `parametric_sweep` is written as its inner analysis at the bench's own values**, with a stderr note: the sweep re-elaborates the
+  bench at each point and the deck holds resolved values, so there is nothing for VACASK's own `sweep` to vary. circuitRF runs a sweep
+  one VACASK process per point (VCK-3), which is why this is not a limitation of the run.
+- **Beside the deck:** the Verilog-A sources it loads (a circuitRF Verilog-A device is loaded from its `.va`, found beside the
+  compiled model; one with no source is refused by device) and a one-line `README` naming the bench and circuitRF's version. An existing
+  `README` that is not circuitRF's is left alone.
+- **Exact or refused (D7), every refusal at once, nothing written** (`netlist.deck.vacask-untranslatable`). A placed SPICE file is
+  refused (VACASK reads its own dialect), as is IC on an inductor, a negative coupling, a zero rise or fall on a pulse, a repeating
+  PWL that does not start at 0 and return to its first value, a coupled line, and — because VACASK has no TXL or CPL —
+  `SpiceLines=rlgc`. `SpiceFit=yes` is written for VACASK as it is for ngspice, with the same notes.
+- **`check`** reports the same refusals as `check.vacask.untranslatable` for each analysis whose `Solver` is `vacask`.
+- MCP: `netlist` takes `dialect` and `analysis` (comma-separated for `.sim`); `output` may end `.sim`.
+
+Gate: `tests/Ui.Tests/Vacask/VacaskDeckWriterTests.cs` (a golden deck per element-table row under `testdata/vacask/`; the refusals; the
+verb as a process; Generate Netlist's extra file) and, unchanged, `SpiceDeckWriterTests` for ngspice. Regenerate the goldens with
+`CRF_REGEN_VACASK=1`, and read the diff: the decks are the contract. The live gate runs every golden under VACASK and skips when none is
+found (`CRF_VACASK` names one).
+
 ## 47. `pcell` — the PCell Designer, headless (brief-pcd-7)
 
 `circuitrf pcell new | check | render | export | import` is the PCell Designer with no window

@@ -33,7 +33,18 @@ public sealed record SpiceDeviceParameter(
 /// <param name="Level">The card's LEVEL, or null.</param>
 public sealed record SpiceDeviceModel(
     string Model, IReadOnlyList<string> Types, char Letter, int Terminals, Func<string, string> CardType, int? Level,
-    IReadOnlyList<SpiceDeviceParameter> Parameters);
+    IReadOnlyList<SpiceDeviceParameter> Parameters, string VacaskOsdi = "", string VacaskModule = "")
+{
+    /// <summary>The parameter's name in VACASK's SPICE-family model: the same SPICE3 name, lower case, as VACASK reads every
+    /// parameter name of a loaded model.</summary>
+    public static string VacaskName(SpiceDeviceParameter p) => (p.Dialect ?? p.CircuitRf).ToLowerInvariant();
+
+    /// <summary>VACASK's value of its <c>type</c> parameter for <paramref name="componentType"/>: 1 for an n-channel or NPN
+    /// device, −1 for a p-channel or PNP one. Null for the diode, which has none.</summary>
+    public int? VacaskType(string componentType) => VacaskModule is "sp_bjt" or "sp_mos1" or "sp_mos3"
+        ? (componentType.EndsWith("_P", StringComparison.OrdinalIgnoreCase) || componentType.EndsWith("_PNP", StringComparison.OrdinalIgnoreCase) ? -1 : 1)
+        : null;
+}
 
 /// <summary>
 /// The four device models the dialect and circuitRF both name (docs/design/transient.md §9.2.1; spice-models.md §15):
@@ -84,7 +95,7 @@ public static class SpiceDeviceTable
         M("Eg", "EG", Devices.Temperature.SiliconBandgapEv, 1.11),
         M("Kf", "KF", 0, 0),
         M("Af", "AF", 1, 1),
-    ]);
+    ], "spice/diode.osdi", "sp_diode");
 
     private static readonly SpiceDeviceParameter[] BjtRows =
     [
@@ -129,7 +140,8 @@ public static class SpiceDeviceTable
     ];
 
     public static readonly SpiceDeviceModel Bjt = new("bipolar transistor (Gummel-Poon)", ["BJT_NPN", "BJT_PNP"], 'Q', 3,
-        t => t.Equals("BJT_PNP", StringComparison.OrdinalIgnoreCase) ? "PNP" : "NPN", null, BjtRows);
+        t => t.Equals("BJT_PNP", StringComparison.OrdinalIgnoreCase) ? "PNP" : "NPN", null, BjtRows,
+        "spice/bjt.osdi", "sp_bjt");
 
     private static SpiceDeviceParameter[] MosRows(int level) =>
     [
@@ -188,8 +200,8 @@ public static class SpiceDeviceTable
     private static string MosCard(string type) =>
         type.EndsWith("_P", StringComparison.OrdinalIgnoreCase) ? "PMOS" : "NMOS";
 
-    public static readonly SpiceDeviceModel Mos1 = new("MOS level 1", ["MOS1_N", "MOS1_P"], 'M', 4, MosCard, 1, MosRows(1));
-    public static readonly SpiceDeviceModel Mos3 = new("MOS level 3", ["MOS3_N", "MOS3_P"], 'M', 4, MosCard, 3, MosRows(3));
+    public static readonly SpiceDeviceModel Mos1 = new("MOS level 1", ["MOS1_N", "MOS1_P"], 'M', 4, MosCard, 1, MosRows(1), "spice/mos1.osdi", "sp_mos1");
+    public static readonly SpiceDeviceModel Mos3 = new("MOS level 3", ["MOS3_N", "MOS3_P"], 'M', 4, MosCard, 3, MosRows(3), "spice/mos3.osdi", "sp_mos3");
 
     /// <summary>The four models, in the order of spice-models.md §15.</summary>
     public static readonly IReadOnlyList<SpiceDeviceModel> All = [Diode, Bjt, Mos1, Mos3];

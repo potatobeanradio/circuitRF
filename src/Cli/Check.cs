@@ -2154,6 +2154,23 @@ internal static class Check
                 foreach (var r in deck.Refusals) f.Add(CliDiagnostics.CheckTranUntranslatable(path, tran.Name, r.Message));
                 foreach (var l in deck.Lines) f.Add(CliDiagnostics.CheckTranLineFit(path, tran.Name, l.Sentence));
             }
+            // brief-vck-2 R-vck2-4 — under Solver=vacask, every element the VACASK deck writer would refuse, said first, by name.
+            var onVacask = tb.Analyses.Where(a => a.Enabled && CircuitRF.Design.Circuit.ExternalDecks.SolverOf(a) == CircuitRF.Design.Circuit.ExternalDecks.VacaskSolver)
+                                      .Select(a => a.Name).ToList();
+            if (onVacask.Count > 0)
+            {
+                var vplan = CircuitRF.Core.Netlist.Vacask.VacaskDeckWriter.Plan(tb, onVacask);
+                foreach (var (name, why) in vplan.Skipped) f.Add(CliDiagnostics.CheckVacaskUntranslatable(path, name, $"the analysis itself: {why}"));
+                if (vplan.Analyses.Count > 0)
+                {
+                    var vdeck = CircuitRF.Core.Netlist.Vacask.VacaskDeckWriter.Write(new CircuitRF.Core.Netlist.Vacask.VacaskDeckRequest
+                    {
+                        Netlist = nl, Analyses = vplan.Analyses, Bench = tb, Library = lib,
+                        Fits = new CircuitRF.Engine.Transient.TransientSpiceFits(),
+                    });
+                    foreach (var r in vdeck.Refusals) f.Add(CliDiagnostics.CheckVacaskUntranslatable(path, string.Join(", ", vplan.Analyses.Select(a => a.Name)), r.Message));
+                }
+            }
             foreach (var m in CircuitRF.Core.Expressions.TimeDomainUse.Find(tb))
                 f.Add(CliDiagnostics.CheckTimeFunctionNoTime(path, m.Measurement, m.Function, m.Analysis, m.AnalysisKind));
 

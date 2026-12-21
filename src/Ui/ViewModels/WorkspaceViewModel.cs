@@ -4569,6 +4569,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             foreach (var conflict in conflicts)
                 Messages.Warning($"Extraction: {conflict}");
             Messages.Success("Wrote netlist", netlistPath);
+            // brief VCK-2 R-vck2-5: a deck for each external solver the bench's analyses name, beside the .cnl
+            foreach (var deck in ExternalDecks.WriteBeside(netlistPath, ExternalDecks.StemOf(testBenchName), AppVersion.Display))
+            {
+                string solver = deck.Solver == ExternalDecks.VacaskSolver ? "VACASK" : "ngspice";
+                if (deck.Path is { } written) Messages.Success($"Wrote {solver} deck", written);
+                else foreach (var why in deck.Refusals) Messages.Warning($"No {solver} deck: {why}");
+                foreach (var note in deck.Notes) Messages.Info($"{solver} deck: {note}");
+            }
         }
         catch (Exception ex)
         {

@@ -1,0 +1,28 @@
+circuitRF deck: bench mos3
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net d = d
+//   net g = g
+//   instance V1 = V1
+//   instance R1 = R1
+//   instance V2 = V2
+//   instance M1 = M1
+
+load "resistor.osdi"
+load "spice/mos3.osdi"
+model vsource vsource
+model resistor resistor
+
+V1 (a 0) vsource dc=3.0 // V1
+R1 (a d) resistor r=1000.0 // R1
+V2 (g 0) vsource dc=2.0 // V2
+// M1: tox=1e6 — circuitRF's card states no oxide, so it has no gate charge; the model's default would be 100 nm.
+model m_M1 sp_mos3 type=-1 vto=-0.7 kp=0.0001 gamma=0.0 phi=0.6 theta=0.0 kappa=0.2 xj=0.0 ld=0.0 cgso=0.0 cgdo=0.0 cgbo=0.0 is=1E-14 js=0.0 cbd=0.0 cbs=0.0 cj=0.0 cjsw=0.0 pb=0.8 mj=0.5 mjsw=0.33 fc=0.5 rd=0.0 rs=0.0 rsh=0.0 tnom=26.85 kf=0.0 af=1.0 tox=1e6 // M1 (model)
+M1 (d g 0 0) m_M1 w=1E-05 l=1E-06 ad=0.0 as=0.0 pd=0.0 ps=0.0 nrd=0.0 nrs=0.0 temp=26.85 // M1
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

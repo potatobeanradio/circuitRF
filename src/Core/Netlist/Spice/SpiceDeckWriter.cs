@@ -168,6 +168,68 @@ public static class SpiceDeckWriter
         _ => hz.ToString("0.###", Inv) + " Hz",
     };
 
+internal static double Real(ElaboratedComponent ec, string key, double def)
+        {
+            if (!ec.Parameters.TryGetValue(key, out var v)) return def;
+            return v.Kind switch
+            {
+                ValueKind.Real => v.AsReal(),
+                ValueKind.Complex when v.AsComplex().Imaginary == 0 => v.AsComplex().Real,
+                ValueKind.Bool => v.AsBool() ? 1 : 0,
+                _ => v.AsReal(),   // a string or a complex value where a number belongs: Value's own refusal, caught as the element's
+            };
+        }
+
+internal static bool Has(ElaboratedComponent ec, string key) => ec.Parameters.ContainsKey(key);
+
+internal static (double Delay, double Ramp, double Damping) Shape(ElaboratedComponent ec) =>
+            (Real(ec, "Delay", 0), Real(ec, "Ramp", 0), Real(ec, "Damping", 0));
+
+internal static int[] DrawnTerminals(ElaboratedComponent ec)
+        {
+            var n = ec.Nodes;
+            switch (ec.Model)
+            {
+                case DiodeModel { HasSeriesResistance: true } when n.Length == 4:
+                    return [n[0], n[3]];
+                case BjtModel bjt when n.Length >= 8:
+                {
+                    int k = 8;
+                    int c = bjt.HasCollectorResistance ? n[(k += 2) - 2] : n[4];
+                    int b = n[6];
+                    if (bjt.HasBaseResistance) k += 2;
+                    int e = bjt.HasEmitterResistance ? n[k] : n[1];
+                    return [c, b, e];
+                }
+                case Devices.Mos.MosfetModelBase mos when n.Length >= 12:
+                {
+                    int d = mos.HasDrainResistance ? n[12] : n[0];
+                    int src = mos.HasSourceResistance ? n[mos.HasDrainResistance ? 14 : 12] : n[1];
+                    return [d, n[6], src, n[2]];
+                }
+                default:
+                    return n;
+            }
+        }
+
+internal static bool Lossless(IUniformLine line, double f1, double f2, out double z0, out double tau)
+        {
+            var (za, ga) = line.LineAt(f1);
+            var (zb, gb) = line.LineAt(f2);
+            z0 = za;
+            tau = ga.Imaginary / (2 * Math.PI * f1);
+            double tb = gb.Imaginary / (2 * Math.PI * f2);
+            return ga.Real == 0 && gb.Real == 0 && za == zb && Math.Abs(tau - tb) <= 1e-12 * Math.Abs(tau) && tau >= 0;
+        }
+
+internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
+        {
+            IProbeModel or VdcModel => true,
+            ToneSourceModel => Real(src, "Ramp", 0) == 0,
+            WaveformSourceModel w => !w.IsCurrent && w.Waveform != WaveformKind.Expr,
+            _ => false,
+        };
+
     /// <summary>Writes the deck, or refuses every element that cannot be written.</summary>
     public static SpiceDeck Write(SpiceDeckRequest request) => new Writer(request).Run();
 
@@ -447,19 +509,9 @@ public static class SpiceDeckWriter
 
         // ── one element ──────────────────────────────────────────────────
 
-        private static double Real(ElaboratedComponent ec, string key, double def)
-        {
-            if (!ec.Parameters.TryGetValue(key, out var v)) return def;
-            return v.Kind switch
-            {
-                ValueKind.Real => v.AsReal(),
-                ValueKind.Complex when v.AsComplex().Imaginary == 0 => v.AsComplex().Real,
-                ValueKind.Bool => v.AsBool() ? 1 : 0,
-                _ => v.AsReal(),   // a string or a complex value where a number belongs: Value's own refusal, caught as the element's
-            };
-        }
+        
 
-        private static bool Has(ElaboratedComponent ec, string key) => ec.Parameters.ContainsKey(key);
+        
 
         private void One(ElaboratedComponent ec)
         {
@@ -745,8 +797,7 @@ public static class SpiceDeckWriter
         }
 
         /// <summary>The shaping keys of a tone source (note §6.2): Delay, Ramp, Damping.</summary>
-        private static (double Delay, double Ramp, double Damping) Shape(ElaboratedComponent ec) =>
-            (Real(ec, "Delay", 0), Real(ec, "Ramp", 0), Real(ec, "Damping", 0));
+        
 
         /// <summary>One tone as the dialect's SIN: offset, amplitude, frequency, delay, damping and the SINE's phase in degrees
         /// (a tone's phasor is a cosine's: cos(x + φ) = sin(x + φ + 90°)).</summary>
@@ -940,13 +991,7 @@ public static class SpiceDeckWriter
         }
 
         /// <summary>Whether an element is written as a V line of its own name, whose current the dialect's i() reads.</summary>
-        private static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
-        {
-            IProbeModel or VdcModel => true,
-            ToneSourceModel => Real(src, "Ramp", 0) == 0,
-            WaveformSourceModel w => !w.IsCurrent && w.Waveform != WaveformKind.Expr,
-            _ => false,
-        };
+        
 
         // ── Verilog-A (R-trn6-5) ─────────────────────────────────────────
 
@@ -1063,44 +1108,11 @@ public static class SpiceDeckWriter
         /// MOS's six branches come first, its ohmic resistors' pairs after), so the first nets of <see cref="ElaboratedComponent.Nodes"/>
         /// are internal pins, not terminals. The dialect's card carries RS/RB/RE/RC/RD itself and makes its own internal nodes.
         /// </summary>
-        private static int[] DrawnTerminals(ElaboratedComponent ec)
-        {
-            var n = ec.Nodes;
-            switch (ec.Model)
-            {
-                case DiodeModel { HasSeriesResistance: true } when n.Length == 4:
-                    return [n[0], n[3]];
-                case BjtModel bjt when n.Length >= 8:
-                {
-                    int k = 8;
-                    int c = bjt.HasCollectorResistance ? n[(k += 2) - 2] : n[4];
-                    int b = n[6];
-                    if (bjt.HasBaseResistance) k += 2;
-                    int e = bjt.HasEmitterResistance ? n[k] : n[1];
-                    return [c, b, e];
-                }
-                case Devices.Mos.MosfetModelBase mos when n.Length >= 12:
-                {
-                    int d = mos.HasDrainResistance ? n[12] : n[0];
-                    int src = mos.HasSourceResistance ? n[mos.HasDrainResistance ? 14 : 12] : n[1];
-                    return [d, n[6], src, n[2]];
-                }
-                default:
-                    return n;
-            }
-        }
+        
 
         // ── lines (R-trn6-9) and fits (R-trn6-8) ─────────────────────────
 
-        private static bool Lossless(IUniformLine line, double f1, double f2, out double z0, out double tau)
-        {
-            var (za, ga) = line.LineAt(f1);
-            var (zb, gb) = line.LineAt(f2);
-            z0 = za;
-            tau = ga.Imaginary / (2 * Math.PI * f1);
-            double tb = gb.Imaginary / (2 * Math.PI * f2);
-            return ga.Real == 0 && gb.Real == 0 && za == zb && Math.Abs(tau - tb) <= 1e-12 * Math.Abs(tau) && tau >= 0;
-        }
+        
 
         private void UniformLine(ElaboratedComponent ec, IUniformLine line)
         {

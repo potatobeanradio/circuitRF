@@ -1,0 +1,5 @@
+V_Pulse:VP1 p 0 V1=0 V2=1 Delay=1n Rise=1n Fall=2n Width=3n Period=20n
+R:Rp p 0 R=1k
+I_Pulse:IP2 q 0 I1=0 I2=1m Delay=0 Rise=1n Fall=1n Width=5n
+R:Rq q 0 R=1k
+analysis TR1 type=tran Stop=1n Step=1p

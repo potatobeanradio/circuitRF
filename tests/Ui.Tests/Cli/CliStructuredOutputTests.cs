@@ -566,6 +566,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "check.tran.keys",   // the TRN review: the transient's own key resolution
         "check.tran.line-fit",
         "check.tran.untranslatable",
+        "check.vacask.untranslatable",   // brief VCK-2
         "check.view.defect",
         "check.wasm.rule-invalid",
         "check.workspace.ref-unresolved",
@@ -952,6 +953,8 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "lvs.path.not-found",
         // AUT-11 R-aut11-1: `netlist`, the extraction the GUI's own Simulate performs, as a
         // document. Without it nothing headless could simulate a design anyone had drawn.
+        "netlist.args.dialect",   // brief VCK-2
+        "netlist.args.dialect-output",
         "netlist.args.multiple-paths",
         "netlist.args.path-required",
         "netlist.args.unknown-option",
@@ -969,6 +972,9 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "netlist.deck.failed",
         "netlist.deck.no-analysis",
         "netlist.deck.untranslatable",
+        "netlist.deck.vacask-failed",
+        "netlist.deck.vacask-no-analysis",
+        "netlist.deck.vacask-untranslatable",
         "netlist.extract.failed",
         "netlist.flatten.nested",
         "netlist.flatten.no-match",

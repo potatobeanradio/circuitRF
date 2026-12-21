@@ -1,0 +1,26 @@
+circuitRF deck: bench transformer
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net n = n
+//   instance V1 = V1
+//   instance E_T1 = T1
+//   instance Rn = Rn
+
+load "resistor.osdi"
+model vsource vsource
+model vcvs vcvs
+model cccs cccs
+model resistor resistor
+
+V1 (a 0) vsource dc=1.0 // V1
+E_T1 (a _T1_p n 0) vcvs gain=2.0 // T1
+V_T1_ip (_T1_p 0) vsource dc=0 // T1 (primary current)
+F_T1_s (0 n) cccs gain=2.0 ctlinst="V_T1_ip" // T1 (secondary)
+Rn (n 0) resistor r=50.0 // Rn
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc
