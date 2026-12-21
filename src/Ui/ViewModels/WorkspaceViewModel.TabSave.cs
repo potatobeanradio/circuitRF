@@ -152,9 +152,9 @@ public partial class WorkspaceViewModel
     /// it has no file yet, so its first Save is the one that creates it.</summary>
     private static bool HasUnsavedWork(IDockable dockable) => dockable switch
     {
-        SchematicDocument d     => d.IsDirty,
+        SchematicDocument d     => d.IsDirty || d.HasOwnUnsavedWork,
         SymbolEditorDocument d  => d.IsDirty,
-        LayoutDocument d        => d.IsDirty,
+        LayoutDocument d        => d.IsDirty || d.HasOwnUnsavedWork,
         TechDocument d          => d.IsDirty,
         EmSetupDocument d       => d.IsDirty,
         PartLibraryDocument d   => d.IsDirty,

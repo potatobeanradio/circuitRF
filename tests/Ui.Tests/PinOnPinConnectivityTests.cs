@@ -81,4 +81,29 @@ public class PinOnPinConnectivityTests
         var rComp = render.Components.First(c => c.Id == comp.Id);
         Assert.Equal(PortConnectionState.Connected, rComp.Ports[1].State);
     }
+
+    /// <summary>A part with a virtual symbol reference (a part library's, say) draws its pins on a schematic
+    /// never saved, so its pins connect there too: dragging it off another part's pin grows the wire.</summary>
+    [Fact]
+    public void AVirtualReferencePartOnAnUnsavedSchematic_GrowsAWireWhenDraggedOffAPin()
+    {
+        var model = new SchematicEditModel();   // SchematicDirectory null: never saved
+        var fet = new EditableComponent
+        {
+            InstanceName = "Q1", Symbol = SymbolKind.Generic,
+            CellRef = CircuitRF.Design.Schematic.ComposedFetSymbolProvider.RefFor("", ""),
+        };
+        model.Components.Add(fet);
+        var pins = model.PortDefsOf(fet);
+        Assert.NotEmpty(pins);
+        Assert.NotNull(model.EffectivePrimitivesOf(fet));
+
+        var (px, py) = model.PortWorldOf(fet, pins[0]);
+        model.Components.Add(MakeResistor(px, py + 200));   // its port 1 on the FET's first pin
+
+        var vm = new CircuitRF.Ui.ViewModels.SchematicViewModel(model);
+        vm.Selection.SelectOne(fet.Id);
+        vm.SimulateDragCommit(dx: -600, dy: 0);
+        Assert.Single(model.Wires);
+    }
 }

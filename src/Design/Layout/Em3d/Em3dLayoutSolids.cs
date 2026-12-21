@@ -1650,10 +1650,12 @@ public static class Em3dLayoutSolids
         /// metal is a solid, so the film joins the clipped metal along the contact edges.
         /// </summary>
         /// <summary>
-        /// BRG — the metal a bridging conductor lifts, at its own height: the span from <c>lift</c> to <c>lift + t</c> over
-        /// air, and at each end a post — the lip outside the mask the planar run carries as a via — standing from the band's
-        /// floor to the bridge's top, so it overlaps the landing metal and the span alike whether either is a sheet or a
-        /// volume.
+        /// BRG — the metal a bridging conductor lifts, at its own height over air, and what joins it to the metal it lands on:
+        /// the lip outside the mask, which the planar run carries as a via. Lips of neighbouring bridges that overlap are one post.
+        /// <para>Between solids nothing shares a volume, because two flush solids in one place are coincident faces: a bridge
+        /// whose underside is at the landing metal's top reaches out over the lips as ONE piece, and one higher or lower is met
+        /// at the mask by a post standing on that metal, up to the bridge's top. Where the landing metal or the span is a sheet, a post
+        /// stands from the band's floor to the bridge's top, so it meets both.</para>
         /// </summary>
         private void AddBridgePieces(IReadOnlyList<PlanarExtractor.StackBand> bands)
         {
@@ -1666,19 +1668,33 @@ public static class Em3dLayoutSolids
                 double delta = mat.SigmaSm > 0 && options.FMaxHz is { } fMax
                     ? 1.0 / Math.Sqrt(Math.PI * fMax * Mu0 * mat.Mur * mat.SigmaSm) : 0;
                 var made = Pieces.TryGetValue(index, out var have) ? have : Pieces[index] = [];
+                List<LayoutShape> Merged(IEnumerable<LayoutShape> shapes) =>
+                    [.. PlanarExtractor.MergeOverlapping([.. shapes.Select(x => (x, 0))], tech, out _, out _, touching: true).Select(x => x.Shape)];
+                var spans = cut.Inside;
+                var lips = Merged(cut.Lips.Select(l => l.Lip));
+
+                const double Eps = 1e-12;
+                bool solids = made.All(p => !p.IsSheet) &&
+                              !spans.SelectMany(s => PlanarExtractor.ToPolygons(s, tech, _perDbu))
+                                    .Any(poly => SheetRule(band, t, delta, CharacteristicWidth(poly)).Sheet);
+                bool onePiece = solids && Math.Abs(lift - band.TopM) <= Eps;
+                if (onePiece) spans = Merged([.. spans, .. lips]);
+                double postBottom = solids ? band.TopM : band.BottomM, postTop = lift + t;
+
                 int k = 0;
-                foreach (var (shape, _) in PlanarExtractor.MergeOverlapping([.. cut.Inside.Select(x => (x, 0))], tech, out _, out _, touching: true))
+                foreach (var shape in spans)
                     foreach (var poly in PlanarExtractor.ToPolygons(shape, tech, _perDbu))
                     {
-                        var (sheet, reason) = SheetRule(band, t, delta, CharacteristicWidth(poly));
+                        var (sheet, reason) = solids ? (false, null) : SheetRule(band, t, delta, CharacteristicWidth(poly));
                         made.Add(new Piece(poly, $"{band.Layer.Name}/bridge/{++k}", material, sheet, lift, lift + t, lift, shape.Layer,
                                            reason, shape.Net is { Length: > 0 } n ? n : null, IsBridge: true));
                     }
+                if (onePiece || postTop <= postBottom + Eps) continue;
                 k = 0;
-                foreach (var (lip, _, _) in cut.Lips)
+                foreach (var lip in lips)
                     foreach (var poly in PlanarExtractor.ToPolygons(lip, tech, _perDbu))
-                        made.Add(new Piece(poly, $"{band.Layer.Name}/bridge post/{++k}", material, false, band.BottomM, lift + t,
-                                           band.BottomM, lip.Layer, null, lip.Net is { Length: > 0 } n ? n : null, IsBridge: true));
+                        made.Add(new Piece(poly, $"{band.Layer.Name}/bridge post/{++k}", material, false, postBottom, postTop,
+                                           postBottom, lip.Layer, null, lip.Net is { Length: > 0 } n ? n : null, IsBridge: true));
             }
         }
 

@@ -120,6 +120,40 @@ public sealed class TwoMetalCapacitorProcessTests
                                              s.Primitive is Em3dExtrudedPolygon e && e.Outline.Any(q => Math.Abs(q.Y) < 7e-6));
     }
 
+    /// <summary>A bridge drawn as several overlapping shapes is one bridge, and no two of its solids, nor one of them and the
+    /// metal it lands on, share a volume. One whose underside is at the landing metal's top is a single piece reaching over
+    /// both landings; one higher or lower is met by a post on each.</summary>
+    [Theory]
+    [InlineData(1.5, 2)]
+    [InlineData(2.2, 0)]   // the landing metal's top is 2.2 um over Metal1
+    [InlineData(3.0, 2)]
+    public void ABridgeDrawnInOverlappingShapes_IsOnePieceSharingNoVolume(double heightUm, int posts)
+    {
+        RectShape R(LayerKey l, double x1, double y1, double x2, double y2) =>
+            new() { Layer = l, X1 = Um(x1), Y1 = Um(y1), X2 = Um(x2), Y2 = Um(y2) };
+        var tech = Process();
+        tech.Stackup.Layers[0].BridgeHeightDbu = Um(heightUm);
+        var view = new LayoutView { DbuPerMicron = (int)LayoutUnits.DefaultDbuPerMicron };
+        view.Shapes.AddRange([R(M1, -150, -5, 150, 5), R(Lift, -10, -8, 10, 8),
+                              R(M2, -5, -150, 5, 150), R(M2, -5, -60, 5, 60), R(M2, -4, -150, 4, -2)]);
+        var r = Em3dLayoutSolids.From(new EmLayoutSource("/nowhere/x.clay", view, tech, (int)LayoutUnits.DefaultDbuPerMicron),
+                                      tech, null, new Em3dLayoutSolidsOptions(null, 20, Instance: true));
+        Assert.True(r.Ok, r.Refusal);
+        var metal = r.Solids.Where(s => s.Name.StartsWith("Metal2/", StringComparison.Ordinal))
+                            .Select(s => (s.Name, E: (Em3dExtrudedPolygon)s.Primitive)).ToList();
+        Assert.Single(metal, m => m.Name.StartsWith("Metal2/bridge/", StringComparison.Ordinal));
+        Assert.Equal(posts, metal.Count(m => m.Name.StartsWith("Metal2/bridge post/", StringComparison.Ordinal)));
+        Assert.Equal(3 + posts, metal.Count);
+        for (int i = 0; i < metal.Count; i++)
+            for (int j = i + 1; j < metal.Count; j++)
+            {
+                var (a, b) = (metal[i].E, metal[j].E);
+                double y = Math.Min(a.Outline.Max(q => q.Y), b.Outline.Max(q => q.Y)) - Math.Max(a.Outline.Min(q => q.Y), b.Outline.Min(q => q.Y));
+                double z = Math.Min(a.ZTop, b.ZTop) - Math.Max(a.ZBottom, b.ZBottom);
+                Assert.False(y > 1e-10 && z > 1e-10, $"{metal[i].Name} and {metal[j].Name} overlap");
+            }
+    }
+
     /// <summary>The capacitor leaves its top plate on the lift from the plate's own edge, so the capacitor the rules see is
     /// exactly the drawn W×L, and no via lands inside it.</summary>
     [Fact]

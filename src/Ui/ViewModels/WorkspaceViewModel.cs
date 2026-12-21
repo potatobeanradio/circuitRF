@@ -534,7 +534,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         _factory.IsDirtyForClose       = IsDockableDirtyForClose; // a floating document window's close box
         WireDockArrangementPersistence();
         WireDirtyWindowTitle();
-        _factory.DockableClosed += (_, args) => { if (args.Dockable is not null) OnDockableClosed(args.Dockable); };
+        _factory.DockableClosed += (_, args) =>
+        {
+            if (args.Dockable is not null) OnDockableClosed(args.Dockable);
+            RefreshWindowTitle();   // after the closed document has been forgotten: before, its declined work still counts
+        };
 
         // Owner report, 2026-08-14: "Document tabs did not update/render when a document was
         // docked." Docking (e.g. dragging a torn-off document's tab back into a tab strip) moves a
@@ -12728,7 +12732,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         catch { return null; }
     }
 
-    private void OpenOrActivateSchematic(string absolutePath)
+    internal void OpenOrActivateSchematic(string absolutePath)
     {
         if (ActivateIfOpen(absolutePath)) return;
 
@@ -13542,6 +13546,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     {
         foreach (string path in captured.Schematic) DiscardSessionIfUnreferenced(path);
         foreach (string path in captured.Layout)    DiscardLayoutSessionIfUnreferenced(path);
+        RefreshWindowTitle();
     }
 
     /// <summary>
@@ -13709,6 +13714,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     {
         if (CellDirOfView(absNormalizedClayPath) is { } cellDir)
             RefreshCellDirty(cellDir);
+        RefreshWindowTitle();   // a session with no open tab has no title change to announce it
     }
 
     // ── ILayoutHierarchyHost implementation (L3b) — mirrors IHierarchyHost above exactly ─────────
@@ -14019,6 +14025,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     {
         if (CellDirOfView(absNormalizedCschPath) is { } cellDir)
             RefreshCellDirty(cellDir);
+        RefreshWindowTitle();   // a session with no open tab has no title change to announce it
     }
 
     /// <summary>
@@ -14856,7 +14863,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                      .ToList())
             await SaveMaterializedSymbolDoc(doc, owner);
         foreach (var doc in _openDocsByPath.Values.OfType<LayoutDocument>()
-                     .Where(d => d.IsDirty && d.FilePath is { } lp && IsViewInCell(lp, cellDir))
+                     .Where(d => d.HasOwnUnsavedWork && d.FilePath is { } lp && IsViewInCell(lp, cellDir))
                      .ToList())
             await SaveMaterializedLayoutDoc(doc, owner);
         RefreshCellDirty(cellDir);
@@ -18429,11 +18436,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     // others either closes silently or never prompts; keep them side by side.
 
     /// <summary>True when closing this dockable would lose unsaved work.</summary>
-    private static bool IsDockableDirtyForClose(IDockable dockable) => dockable switch
+    private bool IsDockableDirtyForClose(IDockable dockable) => UnsavedSubCellsOf(dockable).Count > 0 || dockable switch
     {
-        SchematicDocument d              => d.IsDirty,
+        SchematicDocument d              => d.HasOwnUnsavedWork,
         SymbolEditorDocument d           => d.IsDirty,
-        LayoutDocument d                 => d.IsDirty,
+        LayoutDocument d                 => d.HasOwnUnsavedWork,
         // An EM setup, a technology, a part library and a material library are always materialized.
         EmSetupDocument d                => d.IsDirty,
         TechDocument d                   => d.IsDirty,
@@ -18468,13 +18475,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         switch (dockable)
         {
             case SchematicDocument d:
-                return await SaveSingleDocument(d, window);
+                if (d.HasOwnUnsavedWork && !await SaveSingleDocument(d, window)) return false;
+                return await SaveSubCellsForClose(d, window);
             case SymbolEditorDocument d:
                 await SaveSingleSymbolDocument(d, window);
                 return !d.IsDirty;
             case LayoutDocument d:
-                await SaveSingleLayoutDocument(d, window);
-                return !d.IsDirty;
+                if (d.HasOwnUnsavedWork) await SaveSingleLayoutDocument(d, window);
+                return !d.HasOwnUnsavedWork && await SaveSubCellsForClose(d, window);
             case EmSetupDocument d:
                 d.ViewModel.SaveCommand.Execute(null);
                 return !d.IsDirty;
@@ -18505,16 +18513,16 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <summary>What Don't Save has to undo beyond dropping the tab.</summary>
-    /// <summary>Layout tabs closed with Don't Save: their session (and the wires drawn on it) is dropped once the tab has
-    /// gone. While the tab is open the session is still referenced, so it cannot be dropped at the prompt.</summary>
+    /// <summary>Schematic and layout tabs closed with Don't Save: their sessions (and the wires drawn on a layout's) are dropped
+    /// once the tab has gone. While the tab is open a session is still referenced, so it cannot be dropped at the prompt.</summary>
     private readonly HashSet<IDockable> _discardOnClose = new(ReferenceEqualityComparer.Instance);
 
-    private void DiscardDockableForClose(IDockable dockable)
+    internal void DiscardDockableForClose(IDockable dockable)
     {
         switch (dockable)
         {
             // Not kept for the next open: reopening it would show the edits just declined, still dirty.
-            case LayoutDocument d:    _discardOnClose.Add(d); break;
+            case SchematicDocument or LayoutDocument: _discardOnClose.Add(dockable); break;
             // Open layouts revert to the on-disk technology.
             case TechDocument d:      _techCache.ClearLive(d.FilePath); break;
             // brief-em3d-53 — every technology naming this library re-resolves against the file.
@@ -18533,7 +18541,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         if (!IsDockableDirtyForClose(dockable)) return true; // clean doc — no prompt needed
 
         var dlg = new Views.Dialogs.SaveChangesDialog(
-            $"Save '{CloseLabelOf(dockable)}' before closing?",
+            ClosePromptMessage(CloseLabelOf(dockable), IsOwnWorkUnsaved(dockable), UnsavedSubCellsOf(dockable)),
             title: "Unsaved Changes");
         await dlg.ShowDialog(window);
 
@@ -18560,6 +18568,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private async Task<IReadOnlyCollection<IDockable>> ConfirmCloseDockables(IReadOnlyList<IDockable> targets)
     {
         foreach (var closing in targets.OfType<SchematicDocument>()) StoreLastTuned(closing);
+        // Tabs closing together hold nothing for each other: a sub-cell only they have edited is asked about here.
+        _closingTogether = targets;
+        try { return await ConfirmCloseDockablesCore(targets); }
+        finally { _closingTogether = []; }
+    }
+
+    private async Task<IReadOnlyCollection<IDockable>> ConfirmCloseDockablesCore(IReadOnlyList<IDockable> targets)
+    {
         var dirty = targets.Where(IsDockableDirtyForClose).ToList();
         if (dirty.Count == 0) return targets;
 
@@ -18570,7 +18586,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             return await ConfirmCloseDockable(dirty[0]) ? targets : [];
 
         var dlg = new Views.Dialogs.SaveChangesDialog(
-            BulkCloseMessage(dirty.Select(CloseLabelOf).ToList()),
+            BulkCloseMessage(UnsavedNamesOf(dirty)),
             saveLabel: "Save All",
             title: "Unsaved Changes");
         await dlg.ShowDialog(window);
@@ -18686,8 +18702,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // After removing the doc from _openDocsByPath, retire its session if clean + unreferenced.
         if (dockable is SchematicDocument closedSchDoc && closedSchDoc.FilePath is { } closedPath)
             RetireSessionIfUnreferenced(closedPath);
-        if (_discardOnClose.Remove(dockable) && dockable is LayoutDocument declined && declined.FilePath is { } declinedPath)
-            DiscardLayoutSessionIfUnreferenced(declinedPath);
+        if (_discardOnClose.Remove(dockable)) DiscardDeclinedSessions(dockable);
 
         // The Instances panel must not go on listing a document that has gone — a torn-off window's
         // close in particular changes no shell dock's ActiveDockable, so nothing else would clear it.
@@ -18750,9 +18765,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         return active switch
         {
             DataDisplayDocument dd   => dd.ViewModel.Window.HasUnsavedChanges(),
-            SchematicDocument sd     => sd.IsDirty,
+            SchematicDocument sd     => sd.IsDirty || sd.HasOwnUnsavedWork,
             SymbolEditorDocument syd => syd.IsDirty,
-            LayoutDocument ld        => ld.IsDirty,
+            LayoutDocument ld        => ld.IsDirty || ld.HasOwnUnsavedWork,
             TechDocument td          => td.IsDirty,
             EmSetupDocument emd   => emd.IsDirty,
             ThreeD.C3dEditorDocument c3d => c3d.IsDirty,
@@ -18967,18 +18982,18 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             return kept;
         }
 
-        var dirtyScratch = _scratchDocs.Where(d => d.IsDirty).ToList();
+        var dirtyScratch = _scratchDocs.Where(d => d.HasOwnUnsavedWork).ToList();
         var dirtyMaterialized = Writable(_openDocsByPath.Values
             .OfType<SchematicDocument>()
-            .Where(d => d.IsDirty && !d.IsScratch));
+            .Where(d => d.HasOwnUnsavedWork && !d.IsScratch));
         var dirtyScratchSymbols = _scratchSymbols.Where(d => d.IsDirty).ToList();
         var dirtyMaterializedSymbols = Writable(_openDocsByPath.Values
             .OfType<SymbolEditorDocument>()
             .Where(d => d.IsDirty && !d.IsScratch));
-        var dirtyScratchLayouts = _scratchLayouts.Where(d => d.IsDirty).ToList();
+        var dirtyScratchLayouts = _scratchLayouts.Where(d => d.HasOwnUnsavedWork).ToList();
         var dirtyMaterializedLayouts = Writable(_openDocsByPath.Values
             .OfType<LayoutDocument>()
-            .Where(d => d.IsDirty && !d.IsScratch));
+            .Where(d => d.HasOwnUnsavedWork && !d.IsScratch));
         var dirtyTechDocs = Writable(_openDocsByPath.Values
             .OfType<TechDocument>()
             .Where(d => d.IsDirty));
@@ -19265,12 +19280,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // see the note above. Only a foreign float (which survives) is skipped.
         bool Keep(IDockable d) => includeFloated || IsDockableDocked(d) || FloatedDocumentClosesWithWorkspace(d);
 
-        return _scratchDocs.Any(d => d.IsDirty && Keep(d))
-            || _openDocsByPath.Values.OfType<SchematicDocument>().Any(d => d.IsDirty && Keep(d))
+        return _scratchDocs.Any(d => d.HasOwnUnsavedWork && Keep(d))
+            || _openDocsByPath.Values.OfType<SchematicDocument>().Any(d => d.HasOwnUnsavedWork && Keep(d))
             || _scratchSymbols.Any(d => d.IsDirty && Keep(d))
             || _openDocsByPath.Values.OfType<SymbolEditorDocument>().Any(d => d.IsDirty && Keep(d))
-            || _scratchLayouts.Any(d => d.IsDirty && Keep(d))
-            || _openDocsByPath.Values.OfType<LayoutDocument>().Any(d => d.IsDirty && Keep(d))
+            || _scratchLayouts.Any(d => d.HasOwnUnsavedWork && Keep(d))
+            || _openDocsByPath.Values.OfType<LayoutDocument>().Any(d => d.HasOwnUnsavedWork && Keep(d))
             || _openDocsByPath.Values.OfType<TechDocument>().Any(d => d.IsDirty && Keep(d))
             || _openDocsByPath.Values.OfType<EmSetupDocument>().Any(d => d.IsDirty && Keep(d))
             || _openDocsByPath.Values.OfType<ThreeD.C3dEditorDocument>().Any(d => d.IsDirty && Keep(d))
@@ -19301,10 +19316,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // see the note above. Only a foreign float (which survives) is skipped.
         bool Keep(IDockable d) => includeFloated || IsDockableDocked(d) || FloatedDocumentClosesWithWorkspace(d);
 
-        var dirtyScratch = _scratchDocs.Where(d => d.IsDirty && Keep(d)).ToList();
+        var dirtyScratch = _scratchDocs.Where(d => d.HasOwnUnsavedWork && Keep(d)).ToList();
         var dirtyMat     = _openDocsByPath.Values
             .OfType<SchematicDocument>()
-            .Where(d => d.IsDirty && !d.IsScratch && Keep(d))
+            .Where(d => d.HasOwnUnsavedWork && !d.IsScratch && Keep(d))
             .ToList();
         var dirtyScratchSymbols = _scratchSymbols.Where(d => d.IsDirty && Keep(d)).ToList();
         var dirtyMatSymbols     = _openDocsByPath.Values
@@ -19316,10 +19331,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var dirtyMatDisplays = _openDocsByPath.Values
             .OfType<DataDisplayDocument>()
             .Where(d => d.ViewModel.Window.HasUnsavedChanges() && Keep(d)).ToList();
-        var dirtyScratchLayouts = _scratchLayouts.Where(d => d.IsDirty && Keep(d)).ToList();
+        var dirtyScratchLayouts = _scratchLayouts.Where(d => d.HasOwnUnsavedWork && Keep(d)).ToList();
         var dirtyMatLayouts     = _openDocsByPath.Values
             .OfType<LayoutDocument>()
-            .Where(d => d.IsDirty && !d.IsScratch && Keep(d))
+            .Where(d => d.HasOwnUnsavedWork && !d.IsScratch && Keep(d))
             .ToList();
         var dirtyTechDocs = _openDocsByPath.Values
             .OfType<TechDocument>()
@@ -19675,7 +19690,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
     private void AutoSaveAll()
     {
-        foreach (var doc in _scratchDocs.Where(d => d.IsDirty))
+        foreach (var doc in _scratchDocs.Where(d => d.HasOwnUnsavedWork))
             _recovery.AutoSave(doc);
     }
 
@@ -19767,7 +19782,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // all; it used to run whenever the active document merely wasn't scratch, which silently
         // re-targeted a Save As on a materialized schematic at some other, unrelated scratch tab.
         var doc = ResolveActiveDocumentForCommands() as SchematicDocument
-                  ?? _scratchDocs.FirstOrDefault(d => d.IsDirty);
+                  ?? _scratchDocs.FirstOrDefault(d => d.HasOwnUnsavedWork);
 
         if (doc is null)
         {
@@ -19883,7 +19898,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         switch (offerDialog.Result)
         {
             case SaveChangesResult.Save: // "Create Workspace…" → full plan dialog
-                var dirtyScratch = _scratchDocs.Where(d => d.IsDirty).ToList();
+                var dirtyScratch = _scratchDocs.Where(d => d.HasOwnUnsavedWork).ToList();
                 var builder      = new SavePlanBuilder(null, _lastWorkspaceParentDir,
                                                        dirtyScratch.AsReadOnly());
                 var initialPlan  = builder.Build();

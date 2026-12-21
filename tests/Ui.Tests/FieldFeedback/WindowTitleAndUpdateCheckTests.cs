@@ -50,6 +50,22 @@ public sealed class WindowTitleAndUpdateCheckTests : IDisposable
         Assert.Equal("circuitRF", vm.WindowTitle);
     }
 
+    /// <summary>A dirty document closed without saving is no longer unsaved work. The title was re-read before the closed
+    /// document had been forgotten, and nothing re-read it after.</summary>
+    [Fact]
+    public async Task ClosingADirtyScratchSchematic_TakesTheMarkOffTheWindowTitle()
+    {
+        var vm = new WorkspaceViewModel();
+        await vm.NewScratchSchematicCommand.ExecuteAsync(null);
+        var doc = vm.ActiveSchematicDocument!;
+        doc.UndoRedo.Execute(new NoopEdit());
+        Assert.Equal(WorkspaceViewModel.DirtyMark + "circuitRF", vm.WindowTitle);
+
+        doc.Factory!.CloseDockable(doc);
+        Assert.False(vm.HasAnyDirtyWork());
+        Assert.Equal("circuitRF", vm.WindowTitle);
+    }
+
     [Fact]
     public void AManualCheckAnswersInADialog_ExceptForCancelAndAFinishedDownload()
     {

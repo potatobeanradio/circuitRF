@@ -3221,6 +3221,13 @@ public static class PlanarExtractor
         }
         if (lifted == 0) return null;
 
+        // One bridge, or the metal it lands on, may be drawn as several overlapping or butting shapes. Merged before a lip
+        // is formed, or every pair of them stands a post of its own in the same place.
+        List<LayoutShape> Merged(List<LayoutShape> shapes) =>
+            [.. MergeOverlapping([.. shapes.Select(s => (s, 0))], tech, out _, out _, touching: true).Select(x => x.Shape)];
+        inside = Merged(inside);
+        outsideAll = Merged(outsideAll);
+
         var lips = new List<(LayoutShape Lip, LayoutShape Landing, int Piece)>();
         int floating = 0;
         for (int k = 0; k < inside.Count; k++)

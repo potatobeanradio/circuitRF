@@ -2248,16 +2248,24 @@ public sealed class SchematicEditModel
         foreach (var comp in Components)
         {
             if (comp.ExternalSymbolRef is not { } symRef) continue;
-            // A cell reference is relative to the schematic's own directory, so an unsaved schematic
-            // has no base for it. A VIRTUAL reference carries its own resolution rule and needs
-            // none — which is what lets one dropped into a scratch schematic still draw its real
-            // pins. Which forms those are is the resolver's own question, never re-derived here.
-            if (SchematicDirectory is null && !CellSymbolResolver.NeedsNoBaseDirectory(symRef)) continue;
+            if (ResolveSymbolRef(symRef) is not { } resolution) continue;
             result ??= new Dictionary<string, CellSymbolResolution>(StringComparer.Ordinal);
-            result[comp.Id] = CellSymbolResolver.Resolve(symRef, SchematicDirectory, HostWorkspaceRoot);
+            result[comp.Id] = resolution;
         }
         return result;
     }
+
+    /// <summary>
+    /// One reference resolved, or null when it has nothing to be relative to. A cell reference is relative to the
+    /// schematic's own directory, so an unsaved schematic has no base for it; a VIRTUAL reference (a part
+    /// library's, say) carries its own resolution rule and needs none. Which forms those are is the resolver's own
+    /// question. Drawing, pin geometry and hit-testing all ask here, so a part cannot draw pins that a drag or a wire
+    /// does not see.
+    /// </summary>
+    private CellSymbolResolution? ResolveSymbolRef(string symRef)
+        => SchematicDirectory is null && !CellSymbolResolver.NeedsNoBaseDirectory(symRef)
+            ? null
+            : CellSymbolResolver.Resolve(symRef, SchematicDirectory, HostWorkspaceRoot);
 
     // ── Cell-ref-aware pin-geometry accessor (single source of truth) ────────────
 
@@ -2278,8 +2286,8 @@ public sealed class SchematicEditModel
             CellSymbolResolution? res = null;
             if (cellRefResolutions is not null)
                 cellRefResolutions.TryGetValue(comp.Id, out res);
-            else if (SchematicDirectory is not null)
-                res = CellSymbolResolver.Resolve(symRef, SchematicDirectory, HostWorkspaceRoot);
+            else
+                res = ResolveSymbolRef(symRef);
 
             if (res is { Symbol: { } sym })
             {
@@ -2334,8 +2342,8 @@ public sealed class SchematicEditModel
         CellSymbolResolution? res = null;
         if (cellRefResolutions is not null)
             cellRefResolutions.TryGetValue(comp.Id, out res);
-        else if (SchematicDirectory is not null)
-            res = CellSymbolResolver.Resolve(symRef, SchematicDirectory, HostWorkspaceRoot);
+        else
+            res = ResolveSymbolRef(symRef);
 
         return res is { Symbol: { } sym } ? sym.Primitives : null;
     }

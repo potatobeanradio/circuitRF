@@ -35554,3 +35554,29 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   warns when the element is more than 1.5 times the line's width.
 - **Make Plugin suggested a file name with its extension**, which the save picker then doubled.
 - **MCROSS's renumbered pins** (#131) needed the PCD-9 test's netlists remapped to the same arms.
+
+## A 3D air bridge is one solid, and shares no volume with what it lands on (2026-12-21)
+
+- **A bridge drawn as several overlapping shapes stood a post per pair of shapes.** `CutAtBridgeMask` formed lips for every
+  lifted shape against every landing shape, so overlapping shapes got several posts in
+  one place: speckle and a different object at each hover in the 3D view, and in Palace a refused mesh (a post
+  that selected nothing). Lifted and landing metal are now merged before a lip is formed. The planar run reads the
+  same cut, so its posts (vias) and the count in its note are no longer repeated either; a bridge drawn as one shape is cut
+  as before.
+- **A post no longer overlaps the landing metal.** It stood from the band's floor, inside metal it was flush with, so their
+  sides were coincident. Between solids it now stands on that metal's top. Where the bridge's underside is at that height
+  there is no post: the span reaches over the lips as one piece. Where the metal or the span is a sheet, the post still
+  starts at the band's floor, so it meets both. This replaces the overlap described under 2026-12-20.
+- **At most two flush solids stack in a lip.** Carrying a higher bridge as post + full-length span (landing, post, span: three
+  coplanar sides) meshed with zero-volume elements at one width in Gmsh. A post up to the bridge's top beside the span does not.
+- Checked by meshing only (`em --mesh-only`, Palace and EMerge) with the bridge below, at and above the landing metal's top;
+  no S-parameters were compared.
+- Gate: `TwoMetalCapacitorProcessTests.ABridgeDrawnInOverlappingShapes_IsOnePieceSharingNoVolume`.
+
+## A part with a virtual symbol reference had no pins to a drag on an unsaved schematic (2026-12-21)
+
+- `PortDefsOf` and `EffectivePrimitivesOf` resolved a symbol reference only when the schematic had a directory, while the
+  render path exempted references that need none (`NeedsNoBaseDirectory`). The part drew its
+  pins, but a drag, a wire and a hit-test saw none, so dragging it off another part's pin grew no wire. All three now go
+  through `SchematicEditModel.ResolveSymbolRef`.
+- Gate: `PinOnPinConnectivityTests.AVirtualReferencePartOnAnUnsavedSchematic_GrowsAWireWhenDraggedOffAPin`.

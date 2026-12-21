@@ -43804,3 +43804,25 @@ Gates: `SelectAllMovePreviewTests.MovingEverything_…` and `MovingAnObject_…`
   choose. **Cache trap:** the answer is cached per reference because it reads the kit's technology, and the first ask can come
   before the inspector has a schematic — no workspace, so `DeviceOf` says no. Keyed on reference alone, that "no" stuck and
   the row still showed; the key includes the workspace root.
+
+## The window title kept its unsaved mark after a dirty document was closed (2026-12-21)
+
+- The title was re-read by a `DockableClosed` handler subscribed before the one that forgets the closed document, so a
+  scratch document closed with Don't Save still counted, and nothing re-read it after. It is re-read after now.
+- A schematic or layout session with no open tab has no tab title to announce a change, so saving or discarding one left the
+  mark too; both now re-read the title.
+- Gate: `WindowTitleAndUpdateCheckTests.ClosingADirtyScratchSchematic_TakesTheMarkOffTheWindowTitle`.
+
+## Closing a tab: Don't Save drops its edits, and its unsaved sub-cells are asked about (2026-12-21)
+
+- A schematic with a file kept its declined edits in its shared session, so reopening showed them. They are dropped now, as a
+  layout's were.
+- `IsDirty` on a schematic or layout document is the level ON SCREEN. A tab with edits of its own, pushed into a clean
+  sub-cell, closed and quit without asking. `HasOwnUnsavedWork` is the document's own cell at any level; the close and quit
+  prompts, Save All and recovery read it.
+- Unsaved sub-cells were not named by the close prompt when pushed into, and not asked about at all once popped out of. Each
+  document now remembers the sub-cells popped out of with unsaved edits (`SubCellSessions`); the prompt names them, Save writes
+  them and Don't Save drops them (`WorkspaceViewModel.SubCellClose.cs`). One that another open tab holds is that tab's to ask
+  about, and is kept.
+- A `.c3d` needed nothing: Pop Out asks about a changed child there and then, and its Save writes every level.
+- Gate: `CloseTabDeclinedEditsTests`.
