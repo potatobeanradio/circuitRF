@@ -92,6 +92,8 @@ public static class CnlWriter
                                 (analysis.EmSetup is { Length: > 0 } es ? " emSetup=" + (es.Contains(' ') ? $"\"{es}\"" : es) : "");
                 text = string.Join("\n", text.Split('\n').Select(l => l + suffix));
             }
+            if (analysis.SnpAs.Trim() is { Length: > 0 } snpAs)
+                text = string.Join("\n", text.Split('\n').Select(l => l + " SnpAs=" + snpAs));
             sb.AppendLine(text);
         }
 

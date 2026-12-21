@@ -1206,7 +1206,8 @@ name beginning with its letter. `SpiceNameMap` maps both ways.
 | Diode, BJT, MOS 1/3 | `D`, `Q`, `M` and a card | §15.2-15.5 |
 | discontinuities | `L`, `C` | §15.6 |
 | lines | `TXL` / `CPL` with `SpiceLines=rlgc` | §15.7 |
-| SnP, Filter, Duplexer, other frequency-defined | a subcircuit of circuitRF's fit with `SpiceFit=yes` | §15.8 |
+| SnP | snp2le's model or circuitRF's fit, by `SnpAs` | `vacask-and-snp2le.md` §5 |
+| Filter, Duplexer, other frequency-defined | a subcircuit of circuitRF's fit with `SpiceFit=yes` | §15.8 |
 | everything else | refused by name | |
 
 **Expressions** (`SpiceExpressionWriter`): the dialect's behavioural-source `exp` grows linearly past 14 and its `pow`/`^` take

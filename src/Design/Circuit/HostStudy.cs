@@ -125,7 +125,8 @@ public sealed class HostStudy(RemoteRunRequest request, HostCircuit what, RunCon
                 Needs = "job pause", Estimates = false, Called = what.SourcePath,
                 Ask = new(optimizer ? "optimizer" : "yield", kind, circuit.Tb?.Analyses.Count ?? 0, 1, 0),
                 Outputs = writes is null ? new Dictionary<string, string>() : new Dictionary<string, string> { [HostServe.Own + "/" + Path.GetFileName(writes)] = Path.GetFullPath(writes) },
-                Skip = f => f == StudyFile.Picture || f.StartsWith(StudyFile.Picture, StringComparison.Ordinal) || ("/" + f).Contains("/em-cache/", StringComparison.Ordinal),
+                Skip = f => f == StudyFile.Picture || f.StartsWith(StudyFile.Picture, StringComparison.Ordinal) || ("/" + f).Contains("/em-cache/", StringComparison.Ordinal)
+                            || ("/" + f).Contains($"/{Snp2leModels.CacheFolder}/", StringComparison.Ordinal),
                 OnStarted = run => { lock (waiting) { there = run; while (waiting.TryDequeue(out string? order)) run.Tell(order); } },
                 OnProgress = data =>
                 {

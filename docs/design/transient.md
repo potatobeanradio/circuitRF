@@ -522,7 +522,8 @@ lose differently is refused.
 | Microstrip, stripline and coplanar lines; lossy ideal lines | `TXL` (lossy line, per-unit-length R, L, G, C) | no: refused by name unless `SpiceLines=rlgc` (§9.2.3) |
 | Coupled lines of those families | `CPL` (coupled lossy lines, per-unit-length matrices) | no: refused by name unless `SpiceLines=rlgc` (§9.2.3) |
 | Discontinuities (bends, tees, gaps, steps, crosses, opens) | `L`, `C`, `R` | yes where circuitRF's model is a fixed lumped network whose values depend only on geometry; otherwise refused by name unless `SpiceFit=yes` (§9.2.3) |
-| SnP, filters, EM cells, other frequency-defined elements | — | refused by name unless `SpiceFit=yes` (§9.2.3) |
+| SnP, EM cells | a subcircuit of snp2le's model or circuitRF's fit | by `SnpAs` (`vacask-and-snp2le.md` §5) |
+| Filters, other frequency-defined elements | — | refused by name unless `SpiceFit=yes` (§9.2.3) |
 | System blocks, Phased Array, Propagation Channel, Tuner, probes other than `IProbe` | — | refused by name |
 
 #### 9.2.2 Names

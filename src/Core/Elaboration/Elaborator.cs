@@ -167,7 +167,7 @@ public sealed partial class Elaborator
         // it draws the same values; one set on this elaborator wins.
         _evaluator.Statistics ??= tb.StatisticalDraws;
 
-        var netlist     = new ElaboratedNetlist();
+        var netlist     = new ElaboratedNetlist { BaseDirectory = BaseDirectory };
         _evaluator.Warn = m => netlist.AddWarningOnce("validrange:" + m, m);
 
         // What reading the netlist decided (TestBench.ReadWarnings) — reported by the run like

@@ -100,7 +100,7 @@ internal static class Tran
                 bool native = solver is not null && solver.Trim().Equals(TransientAnalysis.SolverNative, StringComparison.OrdinalIgnoreCase);
                 tb.Analyses[i] = new TransientAnalysis(t.Name)
                 {
-                    Enabled = t.Enabled, Model = t.Model, EmSetup = t.EmSetup,
+                    Enabled = t.Enabled, Model = t.Model, EmSetup = t.EmSetup, SnpAs = native ? "" : t.SnpAs,
                     StopExpr = stop ?? t.StopExpr, StepExpr = step ?? t.StepExpr, StartExpr = t.StartExpr, MaxStepExpr = t.MaxStepExpr,
                     Method = method ?? t.Method, RelTolExpr = t.RelTolExpr, VTolExpr = t.VTolExpr, ITolExpr = t.ITolExpr,
                     InitialState = t.InitialState, IcExpr = t.IcExpr, Solver = solver ?? t.Solver, SaveSteps = t.SaveSteps,

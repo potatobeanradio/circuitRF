@@ -4552,7 +4552,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// in the OS default editor. Enabled only when a schematic document is active. Not undoable.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanGenerateNetlist))]
-    private void GenerateNetlist()
+    private async Task GenerateNetlist()
     {
         if (_factory.DocumentDock?.ActiveDockable is not SchematicDocument activeDoc)
             return; // CanExecute guards this; defensive.
@@ -4570,7 +4570,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 Messages.Warning($"Extraction: {conflict}");
             Messages.Success("Wrote netlist", netlistPath);
             // brief VCK-2 R-vck2-5: a deck for each external solver the bench's analyses name, beside the .cnl
-            foreach (var deck in ExternalDecks.WriteBeside(netlistPath, ExternalDecks.StemOf(testBenchName), AppVersion.Display))
+            // (brief VCK-7) off the UI thread: a deck may convert an S-parameter file, which takes seconds
+            foreach (var deck in await Task.Run(() => ExternalDecks.WriteBeside(netlistPath, ExternalDecks.StemOf(testBenchName), AppVersion.Display)))
             {
                 string solver = deck.Solver == ExternalDecks.VacaskSolver ? "VACASK" : "ngspice";
                 if (deck.Path is { } written) Messages.Success($"Wrote {solver} deck", written);

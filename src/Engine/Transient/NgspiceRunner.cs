@@ -11,6 +11,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using CircuitRF.Core.Netlist;
 using CircuitRF.Core.Design;
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Elaboration;
@@ -81,6 +82,7 @@ public static class NgspiceRunner
         var deck = SpiceDeckWriter.Write(new SpiceDeckRequest
         {
             Netlist = nl, Analysis = a, BenchName = benchName, Version = version, Fits = new TransientSpiceFits(),
+            SnpModels = SnpModelSource.Current, Cancel = control?.Token ?? default,
         });
         if (deck.Text is not { } text)
             throw new TransientRefusedException(
@@ -93,6 +95,7 @@ public static class NgspiceRunner
         string rawPath = Path.Combine(dir, "out.raw");
         string logPath = Path.Combine(dir, "ngspice.log");
         File.WriteAllText(deckPath, text, new UTF8Encoding(false));
+        foreach (var i in deck.Includes) File.WriteAllText(Path.Combine(dir, i.FileName), i.Text, new UTF8Encoding(false));
         File.WriteAllText(mapPath, MapText(deck), new UTF8Encoding(false));
 
         string tag = $"ngspice {program.Version}";
@@ -120,8 +123,7 @@ public static class NgspiceRunner
         }
 
         var ds = Pack(p, nl, deck, plot, who, tag, Last);
-        ds.Add(ProvenanceCube, new DataCube([new Axis("field", [0, 1], "", [$"Ngspice.Version = {program.Version}", $"Ngspice.Deck = {deckPath}"])],
-                                            [0.0, 1.0]));
+        AddProvenance(ds, program, deckPath, deck);
         nl.AddNoteOnce($"ngspice-ran:{p.Name}", $"{who} was solved by {tag} ({program.Path}); its deck: {deckPath}");
         // the approximate translations, each labelled (R-trn7-6)
         foreach (var (_, sentence) in deck.Fits) nl.AddNoteOnce($"ngspice-fit:{sentence}", sentence);
@@ -143,7 +145,8 @@ public static class NgspiceRunner
         if (LimitCheck.For(nl) is not null)
             nl.AddWarningOnce("limits.not-checked:ngspice", LimitCheck.NotChecked(who, "a run by the external solver is not read for them").Render());
 
-        var deck = SpiceDeckWriter.Write(SpiceDeckRequest.ForAc(nl, a, benchName, version));
+        var deck = SpiceDeckWriter.Write(SpiceDeckRequest.ForAc(nl, a, benchName, version)
+            with { Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current, Cancel = control?.Token ?? default });
         if (deck.Text is not { } text)
             throw new InvalidOperationException(
                 $"{who}: the SPICE dialect has no exact translation of {deck.Refusals.Count} element{(deck.Refusals.Count == 1 ? "" : "s")}, " +
@@ -153,6 +156,7 @@ public static class NgspiceRunner
         string deckPath = Path.Combine(dir, "deck" + SpiceDeckWriter.Extension);
         string rawPath = Path.Combine(dir, "out.raw");
         File.WriteAllText(deckPath, text, new UTF8Encoding(false));
+        foreach (var i in deck.Includes) File.WriteAllText(Path.Combine(dir, i.FileName), i.Text, new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "names.txt"), MapText(deck), new UTF8Encoding(false));
 
         string tag = $"ngspice {program.Version}";
@@ -216,10 +220,18 @@ public static class NgspiceRunner
         }
 
         var ds = SParameterEngine.PackAc(nl, freq, [.. rec.Select(r => r.name)], v, [.. probes.Select(c => c.InstancePath)], iv, op);
-        ds.Add(ProvenanceCube, new DataCube([new Axis("field", [0, 1], "", [$"Ngspice.Version = {program.Version}", $"Ngspice.Deck = {deckPath}"])],
-                                            [0.0, 1.0]));
+        AddProvenance(ds, program, deckPath, deck);
         nl.AddNoteOnce($"ngspice-ran:{a.Name}", $"{who} was solved by {tag} ({program.Path}); its deck: {deckPath}");
+        foreach (var (_, sentence) in deck.Fits) nl.AddNoteOnce($"ngspice-fit:{sentence}", sentence);
         return ds;
+    }
+
+    /// <summary>The run's record: the program, the deck, and how each S-parameter block was written into it.</summary>
+    private static void AddProvenance(DataSet ds, NgspiceProgram program, string deckPath, SpiceDeck deck)
+    {
+        string[] lines = [$"Ngspice.Version = {program.Version}", $"Ngspice.Deck = {deckPath}", .. deck.Touchstone.Select(u => $"Ngspice.Touchstone = {u.Record}")];
+        ds.Add(ProvenanceCube, new DataCube([new Axis("field", [.. Enumerable.Range(0, lines.Length).Select(i => (double)i)], "", lines)],
+                                            [.. Enumerable.Range(0, lines.Length).Select(i => (double)i)]));
     }
 
     /// <summary>The DataSet of the run: the native run's cubes from ngspice's points.</summary>

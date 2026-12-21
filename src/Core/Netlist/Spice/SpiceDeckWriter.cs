@@ -24,8 +24,13 @@ public sealed record SpiceDeckRequest
     /// null writes every element from the netlist.</summary>
     public TestBench? Bench { get; init; }
     public Library? Library { get; init; }
-    /// <summary>The transient engine's fits, for <c>SpiceFit=yes</c>.</summary>
+    /// <summary>The transient engine's fits, for <c>SpiceFit=yes</c> and <c>SnpAs=fit</c>.</summary>
     public ISpiceFitSource? Fits { get; init; }
+    /// <summary>What converts an S-parameter block's file for <c>SnpAs=snp2le</c> (brief VCK-7).</summary>
+    public ISnpModelSource? SnpModels { get; init; }
+    /// <summary>A check: no file is converted, and <see cref="SpiceDeck.Touchstone"/> says which would be. The text is not a deck to run.</summary>
+    public bool LookOnly { get; init; }
+    public CancellationToken Cancel { get; init; }
     /// <summary>Compile a placed Verilog-A source to find its <c>.osdi</c>; false (a check) names the source and writes no
     /// path.</summary>
     public bool CompileVerilogA { get; init; } = true;
@@ -70,6 +75,11 @@ public sealed class SpiceDeck
     public IReadOnlyList<SpiceLineReport> Lines { get; init; } = [];
     /// <summary>Elements written as circuitRF's fit (<c>SpiceFit=yes</c>), each with its note — the run's notes.</summary>
     public IReadOnlyList<(string Instance, string Sentence)> Fits { get; init; } = [];
+    /// <summary>snp2le's models the deck includes, which go beside it.</summary>
+    public IReadOnlyList<DeckInclude> Includes { get; init; } = [];
+    /// <summary>How each S-parameter block was written, a refused deck's included.</summary>
+    public IReadOnlyList<SnpUse> Touchstone { get; init; } = [];
+    public IReadOnlyList<string> Warnings { get; init; } = [];
     /// <summary>Every vector the deck saves, as the dialect names it, and the circuitRF net or probe it is.</summary>
     public IReadOnlyList<(string Vector, string CircuitRf)> Saved { get; init; } = [];
     /// <summary>True when the deck was written.</summary>
@@ -266,6 +276,10 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
         /// <summary>The placed SPICE subcircuits' paths: their internal nets live inside an X line, not in the flat deck.</summary>
         private List<string> _under = [];
         private SpiceFitSet? _fitSet;
+        /// <summary>circuitRF's fits of the S-parameter blocks, for <c>SnpAs=fit</c>.</summary>
+        private SpiceFitSet? _snpFits;
+        private SnpRoute _snp = null!;
+        private readonly List<(ElaboratedComponent, SnpModel)> _snpBlocks = [];
 
         private void Refuse(string path, string type, string reason) => _refusals.Add(new SpiceRefusal(path, type, reason));
         private void Refuse(ElaboratedComponent ec, string reason) => Refuse(ec.InstancePath, ec.ComponentType, reason);
@@ -286,6 +300,10 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 if (req.Fits is null) Refuse(req.Analysis.Name, "tran", "SpiceFit=yes writes circuitRF's own fits, and none were supplied.");
                 else _fitSet = req.Fits.Realize(_nl, _fMax);
             }
+            // ngspice computes no noise for circuitRF: neither of the analyses it runs here has any
+            _snp = new SnpRoute(_nl, DeckDialect.Ngspice, [req.Ac is { } on ? on : req.Analysis], req.SnpModels, noise: false, req.Cancel) { LookOnly = req.LookOnly };
+            if (_snp.As == Analysis.SnpAsFit && _refusals.Count == 0 && _nl.Components.Any(c => c.Model is SnpModel))
+                _snpFits = _fitSet ?? req.Fits?.Realize(_nl, TopHz());
 
             foreach (var ec in _nl.Components)
             {
@@ -298,13 +316,16 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             }
 
             if (req.Ac is { } ac) _acLine = AcLine(ac);
+            // last, so that a deck refused for another reason converts nothing
+            foreach (var (ec, snp) in _snpBlocks) Touchstone(ec, snp);
 
             if (_refusals.Count > 0)
-                return new SpiceDeck { Names = _names, Refusals = _refusals };
+                return new SpiceDeck { Names = _names, Refusals = _refusals, Touchstone = _snp.Uses };
 
             return new SpiceDeck
             {
                 Text = Assemble(out var saved), Names = _names, Lines = _lines, Fits = _fits, Saved = saved,
+                Includes = _snp.Includes, Touchstone = _snp.Uses, Warnings = _snp.Warnings,
             };
         }
 
@@ -609,10 +630,35 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 case IUniformLine line: UniformLine(ec, line); return;
                 case ICoupledPair pair: CoupledPair(ec, pair); return;
                 case ILumpedNetwork ln: Lumped(ec, ln); return;
+                case SnpModel snp: _snpBlocks.Add((ec, snp)); return;
             }
             if (SpiceDeviceTable.For(t) is { } device) { Device(ec, device); return; }
             if (_fitSet is not null && _fitSet.Blocks.TryGetValue(ec.InstancePath, out var block)) { FitBlock(ec, block); return; }
             Refuse(ec, WhyNot(ec));
+        }
+
+        private double TopHz()
+        {
+            if (req.Ac is not { } ac) return _fMax;
+            try { return ac.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit).Max(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return SnpRoute.FilesTopHz(_nl); }     // refused where its line is written
+        }
+
+        /// <summary>One S-parameter block, as <c>SnpAs</c> says (brief VCK-7).</summary>
+        private void Touchstone(ElaboratedComponent ec, SnpModel snp)
+        {
+            if (_snp.Refused(ec, snp) is { } refused) { Refuse(ec, refused); return; }
+            if (_snp.As == Analysis.SnpAsFit)
+            {
+                if (_snpFits is not null && _snpFits.Blocks.TryGetValue(ec.InstancePath, out var block)) { FitBlock(ec, block); _snp.Fitted(ec, snp); }
+                else Refuse(ec, SnpRoute.NoFit(_snpFits, ec.InstancePath));
+                return;
+            }
+            var (include, why) = _snp.Model(ec, snp, convert: _refusals.Count == 0);
+            if (why is not null) { Refuse(ec, why); return; }
+            if (include is null) return;
+            Line($"{_names.Instance(ec.InstancePath, 'X')} {string.Join(' ', ec.Nodes.Take(snp.PortCount).Select(Node))} {include.Subckt}", ec.InstancePath);
+            _fits.Add((ec.InstancePath, _snp.Sentence(ec.InstancePath, include)));
         }
 
         private string WhyNot(ElaboratedComponent ec)
@@ -620,7 +666,7 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             string t = ec.ComponentType;
             if (_fitSet is not null && _fitSet.Refusals.TryGetValue(ec.InstancePath, out var why))
                 return $"SpiceFit=yes could not realize it: {why}";
-            string? fitHint = t is "SnP" or "Filter" or "Duplexer" || t.StartsWith("EM", StringComparison.Ordinal)
+            string? fitHint = t is "Filter" or "Duplexer"
                 ? " SpiceFit=yes writes circuitRF's rational fit of it as a subcircuit." : null;
             if (t.StartsWith("FET_", StringComparison.OrdinalIgnoreCase) || t.StartsWith("PFET_", StringComparison.OrdinalIgnoreCase) ||
                 t is "ComposedFET" or "ComposedCore" or "JFET_N" or "JFET_P" or "IGBT_N" or "IGBT_P" or "VDMOS_N" or "VDMOS_P"
@@ -1386,11 +1432,11 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                     if (fit.D[i * n + j] != 0) terms.Add($"({N(fit.D[i * n + j])})*{u[j]}");
                 terms.AddRange(stateSum[i]);
                 string mid = _names.Internal($"{ec.InstancePath}_w{i + 1}");
-                Line($"{_names.Instance(ec.InstancePath, 'R', $"z{i + 1}")} {tail[i]} {mid} {N(fit.Z0)}", $"{ec.InstancePath} (port {i + 1} Z0)");
+                Line($"{_names.Instance(ec.InstancePath, 'R', $"z{i + 1}")} {tail[i]} {mid} {N(fit.Z0)} noisy=0", $"{ec.InstancePath} (port {i + 1} Z0)");
                 Line($"{_names.Instance(ec.InstancePath, 'B', $"w{i + 1}")} {mid} {rf} V={(terms.Count == 0 ? "0" : string.Join("+", terms))}",
                      $"{ec.InstancePath} (port {i + 1} wave)");
             }
-            _fits.Add((ec.InstancePath, $"ngspice ran circuitRF's fit of {ec.InstancePath}, not the element itself"));
+            _fits.Add((ec.InstancePath, SnpRoute.FitSentence("ngspice", ec.InstancePath)));
         }
 
         /// <summary>A lossy line as its delay and causal residual (brief TRN-4b): at each end V − Zc·I = H~ * W_far(t − τ), the
@@ -1441,6 +1487,7 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             foreach (var (_, s) in _fits) sb.Append("* ").AppendLine(s);
             sb.AppendLine();
             foreach (var inc in _includes) sb.Append(".include \"").Append(inc).AppendLine("\"");
+            foreach (var inc in _snp.Includes) sb.Append(".include \"").Append(inc.FileName).AppendLine("\"");
             sb.Append(".temp ").AppendLine(N(_nl.AmbientC));
             if (req.Ac is null)
                 sb.Append(".options TNOM=").Append(N(Temperature.NominalC))

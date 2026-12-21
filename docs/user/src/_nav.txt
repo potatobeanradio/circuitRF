@@ -49,6 +49,7 @@ reference/veriloga.html            | Running a compact model you supply, from Ve
 reference/match.html               | Direct synthesis of a bandpass matching network that absorbs both terminations.
 reference/filter-designer.html     | A filter from its specification: the realisers that can build it, its response, and the part placed with its site parts.
 reference/plugins.html             | Tools other people write that circuitRF draws: opening one, allowing it, installing, updating and removing them.
+reference/snp2le.html             | An S-parameter block turned into a cell of lumped elements with the snp2le plugin.
 reference/writing-plugins.html     | Writing a plugin: the manifest, the panel, every message, view and host call, in Python or a compiled language.
 reference/chain-budget.html        | A receive chain's budget stage by stage, an array included, and its transfer to test benches that check every number.
 reference/propagation-channel.html | The radio link between two antennas: which propagation model to pick, fading and drops, the far end's errors, beams, satellites.
@@ -59,6 +60,7 @@ reference/doherty-designer.html       | A Doherty amplifier from its specificati
 reference/simulations.html  | DC, S-parameters, harmonic balance, parametric sweeps, loadpull and pursuit.
 reference/dpd.html          | Digital predistortion of the amplifier in a schematic: models, learning, several carriers and impairments, with ACPR and EVM before and after.
 reference/transient.html    | The circuit in time: pulses, start-up and settling, ngspice as a second solver, and harmonic balance started from a transient run.
+reference/vacask.html       | VACASK as a second solver: installing it, what it runs, S-parameter blocks on it, and exporting its deck.
 reference/measurements.html | Post-processing a run into named quantities.
 reference/netlist.html      | The .cnl elaborated-netlist format.
 reference/data-display.html | Plots, tables, trace cards and markers.

@@ -92,7 +92,7 @@ change where runs go. *This computer* under **Run on** brings everything back.
 
 | Kind of work | What the host needs | What this computer does |
 |---|---|---|
-| Circuit simulation, Optimizer, Yield | circuitRF | Writes the netlist, as for a run here |
+| Circuit simulation, Optimizer, Yield | circuitRF, and [VACASK](vacask.html#remote) or ngspice for an analysis that names it | Writes the netlist, as for a run here |
 | Planar EM | circuitRF | |
 | Thermal | circuitRF | Makes the mesh when the host has no [Gmsh](em-setup.html#install-3d-solvers) |
 | 3D EM with EMerge or openEMS | The solver | Builds the model |

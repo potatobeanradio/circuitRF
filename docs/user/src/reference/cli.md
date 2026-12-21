@@ -16,6 +16,7 @@ keywords: CLI, CL, command line, command-line, terminal, shell, console, headles
 <li><a href="#common">Options every verb takes</a></li>
 <li><a href="#sparam"><code>sparam</code> — S-parameters</a></li>
 <li><a href="#dc"><code>dc</code> — the operating point</a></li>
+<li><a href="#ac"><code>ac</code> — the small-signal response</a></li>
 <li><a href="#hb"><code>hb</code> — harmonic balance</a></li>
 <li><a href="#lp"><code>lp</code> — loadpull</a></li>
 <li><a href="#lpp"><code>lpp</code> — loadpull pursuit</a></li>
@@ -126,15 +127,16 @@ convention behind both.</p>
 | `simulate` | `.cnl` or `.csch` | Every enabled analysis of the bench, as **Simulate** does in the window | `results/<name>.npy`, or `-o` |
 | `sparam` | `.cnl` or `.csch` | The linear S-parameter engine over a frequency sweep | A Touchstone `.sNp`, always |
 | `dc` | `.cnl` or `.csch` | The nonlinear DC engine, or the sweep that wraps it | Node voltages, probe currents and measurements, to stdout; the cubes with `-o` |
+| `ac` | `.cnl` or `.csch` | An [AC](simulations.html#ac) analysis, native, on ngspice or on VACASK | Each net and probe at the first and last frequency and at its peak, to stdout; `-o .mat/.npy/.txt` for the sweep |
 | `hb` | `.cnl` or `.csch` | Harmonic balance, single- or multi-tone | Spectra tables to stdout; `-o .mat/.npy/.txt` |
 | `lp` | `.cnl` or `.csch` | Loadpull over the directive's Γ grid | A per-Γ-point table; `-o .mat/.npy/.txt/.spl/.lpcwave` |
 | `lpp` | `.cnl` or `.csch` | Loadpull **pursuit** — searches for the optima | Optima + the follow-on grid; `-o` as `hb`; `--out-grid` writes a `.gam` |
 | `env` | `.cnl` or `.csch` | The circuit envelope: a modulated signal through the circuit | Each IProbe's power, gain, efficiency and ACLR to stdout; `-o .mat/.npy/.txt` for the waveforms and spectra |
 | `dpd` | `.cnl` or `.csch` | Digital predistortion: learned through the circuit envelope | Power, gain, efficiency, ACLR, EVM and NMSE without and with DPD to stdout; `-o .mat/.npy/.txt` for the spectra |
-| `tran` | `.cnl` or `.csch` | A [transient](transient.html) analysis, native or on ngspice | Each recorded voltage and current at Stop with its least and most, the counters and the measurements, to stdout; `-o .mat/.npy/.txt` for the waveforms |
+| `tran` | `.cnl` or `.csch` | A [transient](transient.html) analysis, native, on ngspice or on VACASK | Each recorded voltage and current at Stop with its least and most, the counters and the measurements, to stdout; `-o .mat/.npy/.txt` for the waveforms |
 | `fields` | `.cnl` or `.csch` | A `fields` analysis: an EM Field Data block's saved results recombined by the circuit, with no EM run | The far field's metrics, or SAR and B1, to stdout; `-o .mat/.npy/.txt` for the pattern |
 | `em` | `.cem`, or a `.c3d` with `--setup` | The EM kernel or 3D solver the setup resolves to | A Touchstone `.sNp`, a grouped `.npy` **and** a `.cemr` result record, where **Simulate** writes them |
-| `solver list`, `install`, `remove` | **nothing** — a tool name | The install assistant **Settings ▸ Solvers** runs | What each 3D solver's row shows, to stdout; an install or a removal, only with `--yes` |
+| `solver list`, `install`, `remove` | **nothing** — a tool name | The install assistant **Settings ▸ Solvers** runs | What each solver's row shows, to stdout; an install or a removal, only with `--yes` |
 | `opt` | `.csch` or `.cnl` | The schematic's saved optimization — the [Optimizer](optimization.html)'s own run | The best values and each goal's result to stdout; **nothing** in the design (`--save-preset` adds a preset) |
 | `yield mc`, `yield estimate`, `yield trial` | `.csch` or `.cnl` | A Monte Carlo or yield run over the tolerances on the tune lines, the kit's statistics and the `statistics` line | The yield, each goal's result and the spread to stdout; the trials to `<design>.yield.npy`; **nothing** in the design (`--save-preset`, `--save-corner` with `--trial`) |
 | `yield corners` | `.csch` or `.cnl` | The design at every enabled corner, or a Monte Carlo at each (`--mc`) | A corner × goal margin table to stdout; the corners to `<design>.corners.npy`; **nothing** in the design (`--generate … --write` on a `.csch`) |
@@ -361,9 +363,18 @@ analysis SWD type=parametric_sweep Var=Vds Start=0 Stop=20 Step=1 Inner=SWG
 measure Id = DC1.I("ID")
 ```
 
+## `ac` — the small-signal response {#ac}
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf ac &lt;file.cnl|.csch&gt; [-a name]... [--set var=expr]... [--start f] [--stop f] [--points n] [--log|--linear] [--solver native|ngspice|vacask] [--all] [-o out.{mat,npy,txt}]</code></pre>
+
+Runs the design's [AC analyses](simulations.html#ac). `--start`, `--stop`, `--points`, `--log`, `--linear` and `--solver` replace the directive's keys. A bench
+whose sources all have `AcMag=0` is refused.
+
 ## `hb` — harmonic balance {#hb}
 
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf hb &lt;file.cnl|.csch&gt; [-a name] [--set var=expr] [-o out.npy]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf hb &lt;file.cnl|.csch&gt; [-a name] [--set var=expr] [--solver native|vacask] [--method hb|shooting] [--tstab t] [-o out.npy]</code></pre>
+
+`--solver`, `--method` and `--tstab` replace the directive's `Solver`, `Method` and `TStab` ([VACASK](vacask.html#choose)).
 
 The same verb runs **single- and multi-tone** — which it is comes from the netlist's directive, not
 from a flag.
@@ -595,7 +606,7 @@ Exit **0** when it ran, a usable-band warning included, **1** refused or failed,
 
 ## `osc` — a free-running oscillator {#osc}
 
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf osc &lt;design.cnl|.csch&gt; [-a name] [--set var=expr]... [--fguess f] [--maxharm k] [--tol t] [--aguess a] [--probe OP1] [--phase-noise] [-o out.{mat,npy,txt}]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf osc &lt;design.cnl|.csch&gt; [-a name] [--set var=expr]... [--fguess f] [--maxharm k] [--tol t] [--aguess a] [--probe OP1] [--phase-noise] [--solver native|vacask] [--tstab t] [-o out.{mat,npy,txt}]</code></pre>
 
 Runs the design's [oscillator analysis](simulations.html#oscillator), or the one `-a` names: the start-up search, then
 harmonic balance with the frequency as an unknown. A parametric sweep wrapping it runs the whole sweep, so a tuning curve
@@ -609,7 +620,7 @@ Exit **0** when the oscillation was found, **1** refused (the circuit does not s
 
 ## `tran` — a transient analysis {#tran}
 
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf tran &lt;design.cnl|.csch&gt; [-a name]... [--set var=expr]... [--stop t] [--step t] [--method trap|gear2] [--solver native|ngspice] [--all] [-o out.{mat,npy,txt}]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf tran &lt;design.cnl|.csch&gt; [-a name]... [--set var=expr]... [--stop t] [--step t] [--method trap|gear2] [--solver native|ngspice|vacask] [--all] [-o out.{mat,npy,txt}]</code></pre>
 
 Runs every enabled [transient analysis](transient.html) of the design, or the ones `-a` names, and the whole sweep when a
 `parametric_sweep` wraps one. `--stop`, `--step`, `--method` and `--solver` replace the directive's `Stop`, `Step`, `Method` and
@@ -627,10 +638,9 @@ measurements:
 ```
 
 `-o` writes every waveform. Under `--json` a cube of more than 10,000 values is left out of the document, its shape still
-listed, unless `--all` asks for every cube. With `--solver ngspice` the run says which ngspice solved it and where the deck it ran is; with
-no ngspice discovered it is refused with the way to install one (`circuitrf solver install ngspice`), never run natively.
-`circuitrf netlist <design> -o deck.cir` writes the deck an ngspice run would use without running it, and exits 1 writing
-nothing when an element has no exact translation, listing every one ([ngspice](transient.html#ngspice)).
+listed, unless `--all` asks for every cube. With `--solver ngspice` or `vacask` the run says which version solved it and where the deck it ran is; with
+none found it is refused with the way to install one (`circuitrf solver install ngspice`), never run natively.
+[`netlist`](#netlist-deck) writes that deck without running it.
 
 Exit **0** when every run reached its `Stop`, **1** refused or failed, **2** when one stopped before it, **130** cancelled. A run
 that [stops early](transient.html) still prints and writes everything up to that time. `Tran.StoppedAt_s`, which only such a
@@ -955,11 +965,11 @@ analyse. Point this EM setup at a layout that exists.
 | **Engine error** | The solve failed | 1 |
 | **Cancelled** | Stopped at a work boundary | 130 |
 
-## `solver` — installing, listing and removing the 3D solvers {#solver}
+## `solver` — installing, listing and removing solvers {#solver}
 
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf solver list [--capability gpu]
-<span class="prompt">$ </span>circuitrf solver install &lt;palace|gmsh|openems|emerge&gt; [--version &lt;v&gt;] [--gpu] [--yes]
-<span class="prompt">$ </span>circuitrf solver remove &lt;palace|gmsh|openems|emerge&gt; [--version &lt;v&gt;] [--yes]
+<span class="prompt">$ </span>circuitrf solver install &lt;palace|gmsh|openems|emerge|ngspice|vacask&gt; [--version &lt;v&gt;] [--gpu] [--yes]
+<span class="prompt">$ </span>circuitrf solver remove &lt;palace|gmsh|openems|emerge|ngspice|vacask&gt; [--version &lt;v&gt;] [--yes]
 <span class="prompt">$ </span>circuitrf solver remove --all [--yes]
 <span class="prompt">$ </span>circuitrf solver list --host &lt;host&gt;</code></pre>
 
@@ -980,6 +990,7 @@ same removal. A build machine installs a solver this way.
   installs EMerge into a Python of its own, with its sparse solvers. **`--gpu`** adds nothing to the install, since EMerge's GPU
   sparse solver comes with it, and says at the end whether this computer solves on a GPU. See
   [Getting the most speed from EMerge](em-solvers.html#emerge-speed).
+- `install vacask` on macOS builds it from source, and first lists each Homebrew package it needs that is missing ([Installing it](vacask.html#install)).
 - While it installs it prints a line per step with the time so far, and never stays quiet for more than 30 seconds.
   It says first how long to expect. **Ctrl-C** cancels.
 - **`remove <tool>`** removes a copy circuitRF installed, after printing the space it frees; `--all` removes every
@@ -3608,7 +3619,8 @@ With `--json`, `--only` and `--group` narrow what comes back — which matters, 
 ## `netlist` — the netlist a schematic runs as {#netlist}
 
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist &lt;path.csch | cell-folder | workspace --cell N&gt; [-o out.cnl]
-<span class="prompt">$ </span>circuitrf netlist &lt;path.cnl&gt; --to-schematic [-o out.csch]</code></pre>
+<span class="prompt">$ </span>circuitrf netlist &lt;path.cnl&gt; --to-schematic [-o out.csch]
+<span class="prompt">$ </span>circuitrf netlist &lt;path.csch | path.cnl&gt; -o out.sim|out.cir [--dialect vacask|ngspice] [--analysis A1,A2]</code></pre>
 
 The extraction **Simulate** performs, as a file you can read. It takes a `.csch`, a cell folder, or a
 workspace with `--cell` — the same three inputs [`render`](#render) takes, resolved the same way.
@@ -3635,10 +3647,19 @@ Both go through one function, so the file here is not merely equivalent to what 
 byte for byte the same text.</p>
 </div>
 
-`-o` takes a `.cnl` and refuses any other extension — there is one format here. A `.cnl` input is
-refused too, unless you ask for [a drawing of it](#netlist-to-schematic): passing it through the
+`-o` takes a `.cnl`, or a [deck](#netlist-deck) for another simulator. A `.cnl` input written as a `.cnl` is
+refused, unless you ask for [a drawing of it](#netlist-to-schematic): passing it through the
 reader and the writer would hand back a file that is not the one you gave (comments gone, directives
 reordered) and call it an extraction.
+
+### A deck for another simulator {#netlist-deck}
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist bench.csch -o bench.sim
+<span class="prompt">$ </span>vacask bench.sim</code></pre>
+
+`.sim` is a [VACASK](vacask.html) deck and `.cir` an [ngspice](transient.html#ngspice) one; `--dialect` says which whatever the extension. A VACASK deck holds every analysis VACASK
+can run, whatever its `Solver`, or the ones `--analysis` names; an ngspice deck holds one, a transient or an AC. The models of its S-parameter blocks
+([Touchstone](vacask.html#touchstone)) are written beside it. When a part has no exact translation every one is listed, nothing is written and the exit is **1**.
 
 ### Drawing a netlist: `--to-schematic` {#netlist-to-schematic}
 

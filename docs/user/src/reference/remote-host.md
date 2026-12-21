@@ -182,6 +182,8 @@ Also, where they are used:
 - **process kits**, in a folder named by `kits_folder` in the [limits](#limits). Senders are asked before a kit's files are copied here, so one that is already
   here saves the question.
 
+- **[VACASK](vacask.html#remote)**, for analyses that name it: `circuitrf solver install vacask --yes`, on a Linux x64 host.
+
 Check: `circuitrf --version` in a terminal on the host. `circuitrf remote check` goes further and solves a one-resistor circuit.
 
 ## Limits: host.conf {#limits}

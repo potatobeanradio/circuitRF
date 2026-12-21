@@ -3713,6 +3713,11 @@ internal static class CliDiagnostics
         "{path}: '{analysis}' runs on VACASK, and VACASK's dialect has no exact translation of {refusal}",
         ("path", path), ("analysis", analysis), ("refusal", refusal));
 
+    /// <summary>brief VCK-7 R-vck7-8 — how an external solver's deck will write an S-parameter block.</summary>
+    public static Diagnostic CheckTouchstone(string path, string analysis, string outlook) => Diagnostic.Create(
+        "check.touchstone", DiagnosticSeverity.Info,
+        "{path}: '{analysis}': {outlook}.", ("path", path), ("analysis", analysis), ("outlook", outlook));
+
     /// <summary>brief TRN-6 R-trn6-9 — under Solver=ngspice with SpiceLines=rlgc, how far a fitted line drifts.</summary>
     public static Diagnostic CheckTranLineFit(string path, string analysis, string sentence) => Diagnostic.Create(
         "check.tran.line-fit", DiagnosticSeverity.Info,

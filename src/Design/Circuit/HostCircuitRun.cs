@@ -88,7 +88,7 @@ public static class HostCircuitRun
                 WorkspaceCws = what.WorkspaceCws, DocumentText = what.NetlistText, ResultsRoot = Path.GetDirectoryName(Path.GetFullPath(what.NetlistPath))!,
                 Options = new Dictionary<string, string>(r.Options) { ["label"] = what.Title, ["results"] = what.ResultsKey, ["file"] = what.ResultsFile ?? "" },
             },
-            Skip = f => ("/" + f).Contains("/em-cache/", StringComparison.Ordinal),
+            Skip = f => ("/" + f).Contains("/em-cache/", StringComparison.Ordinal) || ("/" + f).Contains($"/{Snp2leModels.CacheFolder}/", StringComparison.Ordinal),
         }, control, control?.Token ?? CancellationToken.None);
         request.NotRun = answer is { Refusal: not null, Started: false };
         return Result(answer);

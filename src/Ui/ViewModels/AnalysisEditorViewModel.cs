@@ -151,6 +151,13 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
     /// <summary>The DC card's one key, the Solver row (brief VCK-3 R-vck3-2): native, or VACASK's <c>op</c> while it is discovered.</summary>
     public SolverRowViewModel DcSolver { get; } = new(Analysis.SolverVacask);
 
+    /// <summary>The Solver row of the type shown, or null for a type only circuitRF runs.</summary>
+    private SolverRowViewModel? SolverRow => Type switch
+    {
+        AnalysisKind.DC => DcSolver, AnalysisKind.SP => SpBody.SolverRow, AnalysisKind.HB => HbBody.SolverRow, AnalysisKind.AC => AcBody.SolverRow,
+        AnalysisKind.OSC => OscBody.SolverRow, AnalysisKind.TRAN => TranBody.SolverRow, _ => null,
+    };
+
     /// <summary>S-Parameter body (Layer 2 enriches this stub with segment editing).</summary>
     public SpBodyViewModel SpBody { get; }
 
@@ -219,6 +226,8 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
         TrlBody        = new TrlBodyViewModel(model, workspaceRoot);
         TrlBody.UseName(_name);
         OscBody        = new OscBodyViewModel(model);
+        AcBody         = new AcBodyViewModel(model, null);
+        foreach (var row in new[] { DcSolver, SpBody.SolverRow, HbBody.SolverRow, AcBody.SolverRow, OscBody.SolverRow, TranBody.SolverRow }) row.IsNew = true;
         TranBody.UseSchematic(model);   // brief MTR-3: the RF-rate warning reads the schematic's MOD_Sources
         DpdBody.UseSchematic(model);    // docs/design/dpd.md §7: the Envelope hint names the bench's envelope analyses
         LoadEmSetups(null);
@@ -372,6 +381,8 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
                 LppBody = SeededLpp(model, workspaceRoot);
                 break;
         }
+
+        if (SolverRow is { } solverRow) solverRow.SnpAs = inner.SnpAs;
 
         // Load existing sweep chain into the rows list (innermost first).
         foreach (var psa in sweepChain)
@@ -557,6 +568,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
         };
         if (inner is null) return null;
         ApplyModel(inner);
+        inner.SnpAs = SolverRow?.SnpAsKey ?? "";
 
         if (!hasSweeps)
             return [inner];

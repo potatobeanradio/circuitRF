@@ -56,6 +56,15 @@ vacask` converts (or uses the cache) and writes the includes beside the deck, so
    at.
 5. **Export**: `netlist --dialect vacask` on that bench writes a deck plus include that runs with `vacask` alone.
 
+## Status (2026-12-21)
+
+Done. Gates in `tests/Ui.Tests/Vacask/TouchstoneConversionTests.cs`. Findings in `src/Design/RESOLVED.md`. Choices the text left open:
+
+- An unstated `SnpAs` is `snp2le`, but a transient with `SpiceFit=yes` and no `SnpAs` keeps meaning `fit`.
+- Noise on and noise off are two conversions of one file.
+- A host converts with the plugin installed and allowed there. Permission is given in the window only, so a host with no display needs `SnpAs=fit` or a converted cell.
+- ngspice takes the same route, its AC analysis included.
+
 ## Not here
 
 Per-instance conversion options (convert the instance with Convert to Lumped Element instead).

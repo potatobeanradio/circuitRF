@@ -4,6 +4,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:CircuitRF.Ui.ViewModels"
+             xmlns:local="using:CircuitRF.Ui.Views.Analyses"
              x:Class="CircuitRF.Ui.Views.Analyses.TranBodyView"
              x:DataType="vm:TranBodyViewModel">
     <UserControl.Styles>
@@ -74,7 +75,7 @@
         </Grid>
 
         <Expander Header="More" IsExpanded="{Binding MoreExpanded, Mode=TwoWay}" FontSize="11" HorizontalAlignment="Stretch">
-            <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" Margin="0,8,0,0">
+            <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" Margin="0,8,0,0">
                 <TextBlock Classes="lbl" Text="Start (s)"/>
                 <TextBox Grid.Column="1" Text="{Binding Start}" ToolTip.Tip="First reported time; the run still starts at 0"/>
                 <TextBlock Grid.Column="2" Classes="lbl" Text="Max step (s)" Margin="12,0,8,0"/>
@@ -136,6 +137,7 @@
                 <TextBlock Grid.Row="13" Classes="lbl" Text="Noise to (Hz)"/>
                 <TextBox Grid.Row="13" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding NoiseFMax}" IsEnabled="{Binding IsVacask}" PlaceholderText="auto"
                          ToolTip.Tip="Highest noise frequency, Hz; blank is the highest the output grid resolves"/>
+                <local:TouchstoneRowView Grid.Row="14" Grid.ColumnSpan="4" DataContext="{Binding SolverRow}"/>
             </Grid>
         </Expander>
     </StackPanel>

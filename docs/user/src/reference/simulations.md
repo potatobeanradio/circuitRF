@@ -13,6 +13,7 @@ keywords: analysis, sweep, DC, S-parameters, transient, time domain, noise, nois
       <li><a href="#noise">Noise: which analysis answers what</a></li>
       <li><a href="#dc">DC (operating point)</a></li>
       <li><a href="#s-parameters">S-Parameters</a></li>
+      <li><a href="#ac">AC</a></li>
       <li><a href="#harmonic-balance">Harmonic Balance</a></li>
       <li><a href="#oscillator">Oscillator</a></li>
       <li><a href="#parametric-sweep">Parametric Sweep</a></li>
@@ -25,6 +26,8 @@ keywords: analysis, sweep, DC, S-parameters, transient, time domain, noise, nois
       <li><a href="#cli">Running an analysis from the command line</a></li>
     </ol>
   </nav>
+
+Some of these can also run on another program: see [What each solver runs](vacask.html#analyses).
 
 <div class="callout note">
 <span class="label">How results are stored</span>
@@ -300,6 +303,30 @@ that opens when it is simulated. A matched 6 dB pad is swept over its temperatur
 A noise-matched LNA shows NF against NFmin, Te against Tmin, its Sopt and two `ns_circle` circles on a
 Smith chart, and Zopt.
 
+## AC {#ac}
+
+**Computes:** every net voltage and IProbe current against frequency, for the small signals you put on the sources.
+
+**Method:** the DC operating point, then a linear solve with each nonlinear device linearised there.
+
+Give at least one source an `AcMag` (V or A) and, if needed, an `AcPhase` (degrees). In an AC run a source plays only these: its DC value sets the bias, and
+its tone or waveform is ignored. No other analysis reads them.
+
+```
+Vdc:V1 in 0 Vdc=0.8 AcMag=1
+analysis AC1 type=ac start=1k stop=10G Points=201 Log=yes
+```
+
+| Key | Default | |
+|---|---|---|
+| `start`, `stop` | required | The band; `Unit` or a unit on each value |
+| `Points`, or `step` | `step=1e8` | How many points, or their spacing |
+| `Log` | `no` | `yes` spaces the points logarithmically |
+| `Solver` | `native` | `ngspice` or [`vacask`](vacask.html) |
+| `SnpAs` | `snp2le` | Another solver only: [Touchstone](vacask.html#touchstone) |
+
+The result is `V[freq, node]` and `I[freq, branch]`, complex. For gain and match between ports, use S-parameters.
+
 ## Harmonic Balance {#harmonic-balance}
 
 **Computes:** the steady-state response of a nonlinear circuit driven by one or more tones (up to
@@ -340,6 +367,7 @@ compression and IM3, and passive intermodulation on the blocks that carry it. Tw
       <tr><td>NoiseSideband</td><td>The input sideband that carries the signal: the input frequency is f_out + k·f0.</td><td>0</td></tr>
       <tr><td>NoiseContrib</td><td><code>yes</code> adds each part's share of the noise.</td><td>no</td></tr>
       <tr><td>SParams</td><td><code>yes</code> adds the ports' S-parameters under drive over the small-signal frequencies. See <a href="#hb-sparams">S-parameters under drive</a>.</td><td>no</td></tr>
+      <tr><td>Solver / Method / TStab / SnpAs</td><td>Run it on <a href="vacask.html#choose">VACASK</a>, by harmonic balance or shooting.</td><td>native</td></tr>
       <tr><td>ThermalDevices / Rth</td><td>Close the electrothermal loop: the devices heated by each other's dissipation, and the thermal-resistance matrix (°C/W) or a thermal result. See <a href="#hb-electrothermal">Electrothermal</a>.</td><td>off</td></tr>
       <tr><td>ThermalTol / ThermalMaxIter / ThermalDamping</td><td>The loop's tolerance (K), its most iterations, and its damping α in (0, 1].</td><td>0.1 / 20 / 1</td></tr>
     </tbody>
@@ -528,6 +556,7 @@ negative resistance runs out, which brackets the oscillation, and Newton's metho
 | Key | Default | |
 |---|---|---|
 | `Probe` | the only OscProbe | Which OscProbe, when there are several |
+| `Solver`, `TStab`, `SnpAs` | `native` | Run it on [VACASK](vacask.html#choose), by shooting. Phase noise needs `native` |
 | `Fguess` | (required unless `InitialGuess=transient`) | Where the start-up search is centred, in `Unit` |
 | `Fstart`, `Fstop` | Fguess/2, 1.5·Fguess | The start-up search's span |
 | `Unit` | GHz | Unit of the three frequencies |
@@ -1137,14 +1166,14 @@ source playing its waveform: a pulse's edges, a reflection, a converter's start-
 **Method:** the elaborated netlist is integrated in time (trapezoidal or second-order backward difference) with an
 adaptive step and a Newton solve per step, on the same component models every other analysis uses. Lossless lines are
 exact delays; lossy lines and frequency-defined blocks are rational fits checked against their models. `Solver=ngspice`
-runs the bench on ngspice instead.
+or `Solver=vacask` runs the bench on that program instead.
 
 ```
 analysis TR1 type=tran Stop=10n Step=5p
 ```
 
 A steady-state RF answer belongs to harmonic balance and a modulated one to the envelope; transient is for the questions
-in between. Everything about it, the keys, initial conditions, the measurements, ngspice and starting harmonic balance
+in between. Everything about it, the keys, initial conditions, the measurements, the other solvers and starting harmonic balance
 from a transient run, is on its own page: [Transient](transient.html).
 
 ## Fields (pattern, B1 and SAR from a circuit) {#fields}
@@ -1224,7 +1253,7 @@ How each analysis takes the peak:
   be read low.
 - **Transient**: every accepted step, not the output grid, which could step over the peak. The window is from
   `MeasureFrom` to `Stop`, or the whole run when `MeasureFrom` is unset. `Pdiss` is a time-weighted mean. A run by the
-  external solver (`Solver=ngspice`) is not checked, and says so.
+  external solver (`Solver=ngspice` or `vacask`) is not checked, and says so.
 - **Envelope**: every recorded step after the settle skip the record's averages use, each step's products put on a
   carrier period (or on the lattice's samples with two fundamentals).
 
@@ -1813,6 +1842,7 @@ one analysis:
 ```text
 circuitrf sparam <file.cnl> [--freq start:stop:step] [-o out.sNp]
 circuitrf dc     <file.cnl>
+circuitrf ac     <file.cnl>
 circuitrf hb     <file.cnl>       harmonic balance; runs the sweep if one wraps it
 circuitrf lp     <file.cnl>       loadpull over the directive's Gamma grid
 circuitrf lpp    <file.cnl>       loadpull pursuit: searches for MXP / MXE

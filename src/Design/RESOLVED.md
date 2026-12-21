@@ -1,5 +1,17 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A Touchstone file converted for the run (brief VCK-7, 2026-12-21)
+
+- **Two calls, one rule.** `ISnpModelSource.Look` answers from the cache and converts nothing (`check`, `explain`); `Get` converts. Both go through `SnpRoute`, so a
+  check cannot say one thing and the run do another.
+- **The plugin's `mode` is a choice whose value is its whole label**, so it is left at its default; passing the short word is refused.
+- **`ground GND` alone in a VACASK deck makes `0` an ordinary node** and the answers are wrong with no message. `ground 0 GND` names both.
+- **The cache folder is skipped when a run is sent to a host** and its results come back: a conversion belongs to the computer that made it.
+- **A unit after a number was dropped on seven directive kinds** (hb, loadpull, loadpull_pursuit, parametric_sweep, env, trl, fields): `Tone=2 GHz` ran at 2 Hz. The
+  reader puts it in the key's own unit now, and refuses two that disagree.
+- **Clearing a bound `ObservableCollection` and refilling it with the same objects leaves a ComboBox blank**: the selection does not come back, and announcing the
+  unchanged value is not enough while the box writes `null` between. The Solver row changes its list in place.
+
 ## VACASK: discovery and install (brief VCK-1, 2026-12-20)
 
 `SolverTool.Vacask` (appended), the Circuit group beside ngspice, six recipes for release 0.3.4, and `VacaskLocator` in `Circuit/`.
@@ -35486,7 +35498,7 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   happened to have them. The window now makes a `.venv` in the folder (`PluginPythonEnvironment.PrepareLinkedAsync`). The stamp is written empty
   before the environment is made, so one left half made is not taken for the author's own.
 - **The plugin is in a repository of its own,** `circuitrf-snp2le`, so its releases do not stand among circuitRF's. Its tests stay here, since they
-  place and simulate its result: `Snp2lePluginTests` finds it beside this repository or by `CRF_SNP2LE_PLUGIN`, and skips where it is not. Run them,
+  place and simulate its result: `Snp2lePluginTests` and `Snp2leTemplateTests` find it beside this repository or by `CRF_SNP2LE_PLUGIN`, and skip where it is not. Run them,
   the Benchmark one included, before adding a plugin version to `plugins/index.json`.
 - **A Python plugin's exit was a crash report on macOS.** The helper read its frames through `sys.stdin.buffer` on a daemon thread. After `bye` the
   main thread returned while that thread still held the buffer's lock in a read, and CPython aborts (SIGABRT) when it cannot take a standard stream's
@@ -35507,8 +35519,12 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   structure model and noiseless in a macromodel. The plugin writes `Noise=off` for the explicit no and for the unset one of a macromodel.
 - **An element's value in a macromodel is written with every digit** (`repr`); its coefficients cancel, and rounding them changes the response. A structure's
   values are twelve digits with a unit, which the placed cell shows as a person would write them.
-- **A template is used only when its variables are exactly the fit's elements and couplings;** any other fit is drawn from its netlist and says so.
-  Removing optional elements from a template is S2L-5.
+- **A template is drawn with every element its structure can have, and the plugin takes out what a fit lacks** (S2L-5, `template.py`). A series part
+  becomes a wire between its pins, a shunt one is deleted, then every wire is cut back to where it still joins something, on the graph of wire
+  corners and pins, so parallel wires drawn over each other are cut together. Any other difference between drawing and fit refuses the placement by
+  the element's name. Only a fit with more segments or stages than the drawing is drawn from its netlist. Gates: `Snp2leTemplateTests`.
+- **A lossless branch-line coupler could not be placed.** Its loop resistor is 1e-6 ohm, which the plugin wrote as `1 uOhm`, a unit the expression
+  engine does not read; below milli the value stays in ohms now. The template also left out the resistor's `Noise=off`, which only the netlist had.
 - **`requirements upgrade` records its pin beside `requirements.txt`,** not in it: every later install of any sharing plugin resolves
   `RequirementsOf`, so installing another plugin does not take the package back, and the shipped file stays what was reviewed.
 - **`minCircuitRF` is absent from the manifest:** `apiVersion` 3 already refuses every released circuitRF that lacks these features.

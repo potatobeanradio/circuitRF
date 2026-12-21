@@ -107,7 +107,7 @@ public sealed class VacaskDeckWriterTests : IDisposable
         {
             if (row.TranslationIn(DeckDialect.Vacask) == SpiceTranslation.Refused) continue;
             if (row.Types.Any(t => covered.Contains(t + ":", StringComparison.Ordinal))) continue;
-            Assert.True(row.Types.Any(t => t is "VerilogA" or "SnP" or "MLIN" or "MBEND" or "MCLIN" or "SpiceModel"),
+            Assert.True(row.Types.Any(t => t is "VerilogA" or "SnP" or "Filter" or "MLIN" or "MBEND" or "MCLIN" or "SpiceModel"),
                 $"no golden bench writes the row {string.Join(", ", row.Types)}");
         }
     }
@@ -121,7 +121,7 @@ public sealed class VacaskDeckWriterTests : IDisposable
         {
             ("Vdc:V1 a 0 Vdc=1\nL:L1 a 0 L=1n IC=1m\n" + Tran, "L1", "IC= on an inductor"),
             ("Vdc:V1 a 0 Vdc=1\nR:R1 a b R=50\nMLIN:ML1 b c W=400e-6 L=5e-3 H=200e-6 T=35e-6 Er=3.66 TanD=0.004 Sigma=5.8e7\nR:R2 c 0 R=50\n" + Tran, "ML1", "lossy"),
-            ("Vdc:V1 a 0 Vdc=1\nR:R1 a b R=50\nSnP:X1 b c NumPorts=2 File=\"two.s2p\"\nR:R2 c 0 R=50\n" + Tran, "X1", "frequency-defined"),
+            ("Vdc:V1 a 0 Vdc=1\nR:R1 a b R=50\nSnP:X1 b c NumPorts=2 File=\"two.s2p\"\nR:R2 c 0 R=50\n" + Tran, "X1", "cannot be read"),
             ("Port:P1 a 0 Num=1 Z=50+j10\nR:R1 a 0 R=50\nanalysis SP1 type=sparam start=1 stop=2 npts=2 Unit=GHz\n", "P1", "positive resistance"),
             ("P1Tone:P1 s 0 Pavl=0 dBm Z=50 Freq=1 GHz\nR:Rs s 0 R=50\n" + Tran + "\n", "", ""),   // control: writes
             ("V_1Tone:V3 g 0 Freq=1 GHz V=1 Delay=0.3n\nR:R2 g 0 R=50\n" + Tran, "V3", "step in time"),

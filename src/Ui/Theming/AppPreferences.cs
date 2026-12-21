@@ -706,6 +706,11 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? VacaskPath { get; set; }
 
+    /// <summary>brief VCK-7 R-vck7-2 — whether an analysis newly set to an external solver converts its S-parameter files with the snp2le
+    /// plugin, or states <c>SnpAs=refuse</c>. A saved bench is never changed by it.</summary>
+    [JsonPropertyName("auto_convert_touchstone")]
+    public bool AutoConvertTouchstone { get; set; } = true;
+
     /// <summary>HZN-8 — Hertzon's <c>hertzon-cli</c>: the program, or the folder Hertzon is installed in. Null means search
     /// (CIRCUITRF_HERTZON, CIRCUITRF_HERTZON_HOME, PATH, then the installer's own folders).</summary>
     [JsonPropertyName("hertzon_cli")]

@@ -5,6 +5,12 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## A fit that would not become passive by one part in a million (2026-12-21)
+
+A filter that reflects everything at DC has two singular values at 1 there. Each step of `RationalPassivity.Enforce` lowers the larger and raises the other, and 40 steps ended
+at σmax = 1.000001, refused. What is left after the steps, up to 1e-4, is taken out by scaling S by a constant below 1, which is passive wherever S was within
+it. The reported perturbation includes it.
+
 ## Harmonic balance, shooting and the oscillator on VACASK: four things that cost time (2026-12-21, VCK-5)
 
 - **`bv=0` made VACASK's harmonic balance fail to converge, on a diode that simulated fine in transient.** circuitRF's `Bv=0` is "no

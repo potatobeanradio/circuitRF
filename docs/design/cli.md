@@ -5441,6 +5441,9 @@ which solver).
   refused (VACASK reads its own dialect), as is IC on an inductor, a negative coupling, a zero rise or fall on a pulse, a repeating
   PWL that does not start at 0 and return to its first value, a coupled line, and — because VACASK has no TXL or CPL —
   `SpiceLines=rlgc`. `SpiceFit=yes` is written for VACASK as it is for ngspice, with the same notes.
+- **S-parameter blocks follow `SnpAs`** (`snp2le`, `fit`, `refuse`; `vacask-and-snp2le.md` §5) in both dialects: the include of each converted
+  file is written beside the deck. `check` says `check.touchstone` per block (converted when it runs, already converted, or the refusal) and converts
+  nothing; `explain --analysis` names each block's route.
 - **`check`** reports the same refusals as `check.vacask.untranslatable` for each analysis whose `Solver` is `vacask`.
 - MCP: `netlist` takes `dialect` and `analysis` (comma-separated for `.sim`); `output` may end `.sim`.
 

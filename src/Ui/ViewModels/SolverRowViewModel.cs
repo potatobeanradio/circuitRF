@@ -27,8 +27,8 @@ public sealed partial class SolverChoice(string key, string label, string toolti
 /// keeps <c>transient.md</c> D2's behaviour: the row shown, the value kept (never rewritten to native) and greyed, the note beneath
 /// saying where to install it, and its run refused.</para>
 ///
-/// <para>The choices list is rebuilt when discovery answers, and the selection re-assigned after it in the same code path: the
-/// box clears a selection its new items do not contain, and writes <c>null</c> back, which is ignored here.</para>
+/// <para>The choices list is changed in place when discovery answers, and the selection re-assigned after it in the same code path: the
+/// box clears a selection its items no longer contain, and writes <c>null</c> back, which is ignored here.</para>
 /// </summary>
 public sealed partial class SolverRowViewModel : ObservableObject
 {
@@ -113,13 +113,62 @@ public sealed partial class SolverRowViewModel : ObservableObject
           + $"Until then a run with Solver={Selected} is refused, never run natively."
         : null;
 
-    partial void OnSelectedChanged(string value)
+    partial void OnSelectedChanged(string? oldValue, string newValue)
     {
         Rebuild();
+        if (IsNew && oldValue == Analysis.SolverNative) SnpAs = AutoConvertTouchstone() ? "" : Analysis.SnpAsRefuse;
+        OnPropertyChanged(nameof(IsExternal));
         OnPropertyChanged(nameof(IsVisible));
         OnPropertyChanged(nameof(Greyed));
         OnPropertyChanged(nameof(Note));
         OnPropertyChanged(nameof(NoteTip));
+    }
+
+    // ── Touchstone (brief VCK-7) ─────────────────────────────────────────
+
+    /// <summary>What Settings ▸ Solvers ▸ Auto Convert Touchstone says. A test gives its own.</summary>
+    public Func<bool> AutoConvertTouchstone { get; set; } = () => Theming.AppPreferencesIo.Load().AutoConvertTouchstone;
+
+    /// <summary>A card being added, not one opened from a bench: only then does Auto Convert Touchstone decide what it starts with.</summary>
+    public bool IsNew { get; set; }
+
+    /// <summary>An external solver is chosen: the Touchstone row applies.</summary>
+    public bool IsExternal => Selected != Analysis.SolverNative;
+
+    /// <summary>The values <c>SnpAs</c> takes, in the row's order.</summary>
+    public static IReadOnlyList<string> SnpAsValues { get; } = [Analysis.SnpAsSnp2le, Analysis.SnpAsFit, Analysis.SnpAsRefuse];
+    public IReadOnlyList<string> TouchstoneChoices => SnpAsValues;
+
+    /// <summary>The bench's <c>SnpAs</c>, verbatim; blank when it does not state one.</summary>
+    [ObservableProperty] private string _snpAs = "";
+
+    /// <summary>What an unstated <c>SnpAs</c> means here: fit on a transient whose Fit is yes, else snp2le.</summary>
+    [ObservableProperty] private string _snpAsUnstated = Analysis.SnpAsSnp2le;
+
+    /// <summary>The <c>SnpAs</c> the card writes: none with the native solver, which refuses one.</summary>
+    public string SnpAsKey => IsExternal ? SnpAs.Trim() : "";
+
+    /// <summary>The row's value: the one stated, else what unstated means.</summary>
+    public string? Touchstone
+    {
+        get => SnpAs.Trim() is { Length: > 0 } stated ? SnpAsValues.FirstOrDefault(v => v.Equals(stated, StringComparison.OrdinalIgnoreCase)) : SnpAsUnstated;
+        set { if (value is not null && value != Touchstone) SnpAs = value == SnpAsUnstated ? "" : value; }
+    }
+
+    public string TouchstoneNote => Touchstone switch
+    {
+        Analysis.SnpAsSnp2le => "A lumped model of each file, noise included. Needs the snp2le plugin.",
+        Analysis.SnpAsFit => "circuitRF's own fit of each file. It makes no noise.",
+        Analysis.SnpAsRefuse => "The run stops and names the S-parameter blocks.",
+        _ => $"'{SnpAs}' is not a value the run takes.",
+    };
+
+    partial void OnSnpAsChanged(string value) => TouchstoneChanged();
+    partial void OnSnpAsUnstatedChanged(string value) => TouchstoneChanged();
+    private void TouchstoneChanged()
+    {
+        OnPropertyChanged(nameof(Touchstone));
+        OnPropertyChanged(nameof(TouchstoneNote));
     }
 
     private void Refresh()
@@ -147,11 +196,9 @@ public sealed partial class SolverRowViewModel : ObservableObject
         foreach (var s in _external) if (Available(s) || Selected == s) want.Add(_choices[s]);
         // a value the card does not know (hand-written) is shown as written, so saving the card does not rewrite it
         if (!_choices.ContainsKey(Selected)) want.Add(_choices[Selected] = new SolverChoice(Selected, Selected, "", false));
-        if (!Choices.SequenceEqual(want))
-        {
-            Choices.Clear();
-            foreach (var c in want) Choices.Add(c);
-        }
+        // in place: the box loses its selection when the selected item is taken out, and putting the same one back does not restore it
+        for (int i = Choices.Count - 1; i >= 0; i--) if (!want.Contains(Choices[i])) Choices.RemoveAt(i);
+        for (int i = 0; i < want.Count; i++) if (i >= Choices.Count || !ReferenceEquals(Choices[i], want[i])) Choices.Insert(i, want[i]);
         // the selection goes in AFTER the items, in this same code path
         var pick = _choices.TryGetValue(Selected, out var sel) ? sel : _choices[Analysis.SolverNative];
         if (!ReferenceEquals(_selectedChoice, pick)) { _selectedChoice = pick; OnPropertyChanged(nameof(SelectedChoice)); }

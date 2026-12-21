@@ -420,7 +420,7 @@
           <SelectableTextBlock Text="VACASK (Solver=vacask)" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
           <StackPanel Name="VacaskBadge" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"/>
         </StackPanel>
-        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
           <TextBox Grid.Row="0" Grid.Column="0" Name="VacaskBox" FontSize="12"
                    PlaceholderText="Leave blank to search (CIRCUITRF_VACASK, the copy circuitRF installed, PATH, the usual folders)"
                    LostFocus="OnPathCommitted">
@@ -447,6 +447,8 @@
                   Margin="0,6,0,0" HorizontalAlignment="Left" IsVisible="False" Tag="Vacask" Click="OnInstall"
                   ToolTip.Tip="Download VACASK's own published build for this computer, or on a Mac build it from source. Shows what it will fetch, where it will go and what it costs before anything is downloaded."/>
           <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Name="VacaskRemovals" Spacing="4"/>
+          <CheckBox Grid.Row="5" Grid.ColumnSpan="2" Name="AutoConvertTouchstone" Content="Auto Convert Touchstone" FontSize="12"
+                    Margin="0,6,0,0" ToolTip.ShowOnDisabled="True" IsCheckedChanged="OnAutoConvertTouchstone"/>
         </Grid>
       </StackPanel>
     </Border>

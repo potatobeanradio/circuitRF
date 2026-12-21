@@ -168,6 +168,7 @@ public sealed class CnlReader
                     merged.Enabled = existing.Enabled;
                     merged.Model   = existing.Model;
                     merged.EmSetup = existing.EmSetup;
+                    merged.SnpAs   = existing.SnpAs;
                     tb.Analyses[idx] = merged;
                 }
                 else
@@ -1147,6 +1148,7 @@ public sealed class CnlReader
                 {
                     if (spec.BareWords.Any(b => b.Equals(tok, StringComparison.OrdinalIgnoreCase)))
                         supplied.Add(tok);
+                    else if (DropsUnits.Contains(spec.Type) && GiveUnit(spec, rebuilt, tok, tokens, wholeLine)) continue;
                     rebuilt.Add(tok);
                     continue;
                 }
@@ -1218,6 +1220,36 @@ public sealed class CnlReader
         }
     }
 
+    /// <summary>The types whose own parsers read no unit standing after a number.</summary>
+    private static readonly HashSet<string> DropsUnits = new(["hb", "loadpull", "loadpull_pursuit", "parametric_sweep", "env", "trl", "fields"], StringComparer.Ordinal);
+
+    /// <summary>
+    /// "Tone=2 GHz" on a type whose parser reads the unit from a key of its own: the unit is put there. Passed on as a bare word it was
+    /// dropped without a message, and the run was at 2 Hz. False leaves the word where it is: it scales nothing (V, dBm), or follows no number.
+    /// </summary>
+    private bool GiveUnit(AnalysisDirectiveSpec spec, List<string> rebuilt, string unit, IReadOnlyList<string> tokens, string wholeLine)
+    {
+        string last = rebuilt[^1];
+        int eq = last.IndexOf('=');
+        if (Units.Scale(unit) is null or 1.0 || eq <= 0
+            || !double.TryParse(last[(eq + 1)..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+            return false;
+        string key = last[..eq];
+        int bracket = key.IndexOf('[');
+        string own = bracket > 0 ? key[..bracket] + "Unit" + key[bracket..] : key + "Unit";
+        // a key of its own, else the one its sweep shares (SSStart and SSUnit; Start and Unit)
+        string? unitKey = AnalysisDirectiveSchema.ResolveKey(spec, own)
+                          ?? (key.StartsWith("SS", StringComparison.Ordinal) ? AnalysisDirectiveSchema.ResolveKey(spec, "SSUnit")
+                              : key is "Start" or "Stop" or "Step" ? AnalysisDirectiveSchema.ResolveKey(spec, "Unit") : null);
+        if (unitKey is null) { rebuilt[^1] = last + unit; return true; }      // read as "10us" is, or refused by name
+        string? stated = rebuilt.Concat(tokens).Where(t => t.StartsWith(unitKey + "=", StringComparison.OrdinalIgnoreCase))
+                                .Select(t => Unquote(t[(unitKey.Length + 1)..])).FirstOrDefault();
+        if (stated is null) rebuilt.Insert(rebuilt.Count - 1, unitKey + "=" + unit);
+        else if (!stated.Equals(unit, StringComparison.OrdinalIgnoreCase))
+            throw new CnlReadException(_lineNumber, wholeLine, $"analysis '{tokens[0]}' gives {key} in {unit} and {unitKey}={stated}. Write one unit.");
+        return true;
+    }
+
     private static string Unquote(string s)
         => s.Length >= 2 && s[0] == '"' && s[^1] == '"' ? s[1..^1] : s;
 
@@ -1249,7 +1281,7 @@ public sealed class CnlReader
     {
         var tokens = TokeniseLine(rawLine);
         if (tokens.Count < 2) return;
-        string? model = null, emSetup = null;
+        string? model = null, emSetup = null, snpAs = null;
         foreach (var t in tokens)
         {
             int eq = t.IndexOf('=');
@@ -1257,8 +1289,9 @@ public sealed class CnlReader
             string key = t[..eq];
             if (key.Equals("model", StringComparison.OrdinalIgnoreCase)) model = t[(eq + 1)..];
             else if (key.Equals("emSetup", StringComparison.OrdinalIgnoreCase)) emSetup = Unquote(t[(eq + 1)..]);
+            else if (key.Equals("SnpAs", StringComparison.OrdinalIgnoreCase)) snpAs = Unquote(t[(eq + 1)..]);
         }
-        if (model is null && emSetup is null) return;
+        if (model is null && emSetup is null && snpAs is null) return;
         if (tb.Analyses.LastOrDefault(a => a.Name == tokens[0]) is not { } analysis) return;
         // A value that is neither spelling still runs by circuit models (a mistyped switch must not start EM solves), but
         // it is said: EM is never left out without a word.
@@ -1267,6 +1300,7 @@ public sealed class CnlReader
             tb.ReadWarnings.Add($"analysis '{analysis.Name}': model={spelled} is neither circuit nor em; it runs by circuit models.");
         if (model is not null) analysis.Model = Analysis.ParseModel(model);
         if (emSetup is { Length: > 0 }) analysis.EmSetup = emSetup;
+        if (snpAs is not null) analysis.SnpAs = snpAs.Trim();
     }
 
     // ── Loadpull analysis directive parser ────────────────────────────────────

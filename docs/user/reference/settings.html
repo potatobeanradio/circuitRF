@@ -1011,16 +1011,19 @@ program a panel of its own, and each says what circuitRF found: the version, whe
 it is one circuitRF has tested, where the program is, and how it was found.
 Beside each program's name, a green check and <strong>Installed</strong> means a run would find it; a grey <strong>Not Installed</strong>
 means it would not. The MPI launcher is part of Palace, so it sits inside Palace's panel.</p>
-<p><strong>Circuit</strong> comes last, below the 3D solvers, with one program: <strong>ngspice</strong>, the second solver of a transient analysis
-(<code>Solver=ngspice</code>). Its row works like the others. Blank searches <code>CIRCUITRF_NGSPICE</code>, then a copy circuitRF installed, then
+<p><strong>Circuit</strong> comes last, below the 3D solvers, with two programs: <strong>ngspice</strong>, for transient and AC analyses
+(<code>Solver=ngspice</code>), and <strong>VACASK</strong>, below. The ngspice row works like the others. Blank searches <code>CIRCUITRF_NGSPICE</code>, then a copy circuitRF installed, then
 <code>PATH</code>, then the usual folders (Homebrew's on macOS, <code>/usr/bin</code> on Linux, <code>C:\Spice64\bin</code> on Windows), then conda environments.
 The version is what <code>ngspice -v</code> prints. On Windows the program is ngspice's console build, <code>ngspice_con.exe</code>.
 <strong>Install ngspice …</strong> fetches upstream's own build: on Windows the official archive (on Windows arm64 that is the x64
 build, which Windows runs under emulation, and the row says so), and on macOS and Linux x64 the conda-forge package, put
 into a folder of circuitRF's own. conda-forge builds no ngspice for macOS or Linux on arm64, so there the row says how to
-get one; an ngspice from the system's package manager is found with nothing to set. The transient analysis's ngspice
+get one; an ngspice from the system's package manager is found with nothing to set. An analysis card's ngspice
 choice is enabled only while this row finds one, and follows it as soon as an install finishes, a path is set here, or
 an uninstall completes.</p>
+<p><strong>VACASK</strong> is a second engine for DC, AC, S-parameter, transient, harmonic-balance and oscillator analyses. Blank searches <code>CIRCUITRF_VACASK</code>, then a copy
+circuitRF installed, then <code>PATH</code>, then the usual folders. <strong>Install VACASK …</strong> fetches its package on Windows and Linux x64, and builds it on macOS, where each
+Homebrew package it needs is listed with a <strong>Copy</strong> button. <a href="vacask.html#install">Installing it</a> has each platform.</p>
 <table>
 <thead>
 <tr>
@@ -1051,6 +1054,11 @@ an uninstall completes.</p>
 <td>Where Gmsh makes a mesh before it is moved into the run's folder, and where a 3D view that has never been saved runs. A mesh can take several GB while it is being made. <strong>Choose…</strong> picks a folder, for example on an external drive when the startup disk is short of space; <strong>Default</strong> goes back to the system temp folder. If the folder you chose is not there when a run starts (its drive is not connected), the run is refused rather than written to the startup disk. A saved design's results are still written to its workspace's <code>results</code> folder. The command line's <code>em</code> uses the same folder and says which in its output. It belongs to this computer, not to a setup.</td>
 </tr>
 <tr>
+<td><strong>Auto Convert Touchstone</strong> (VACASK)</td>
+<td>on</td>
+<td>Whether a <strong>new</strong> VACASK or ngspice analysis converts its S-parameter blocks to lumped elements. Saved analyses do not change. Greyed until the <a href="snp2le.html">snp2le plugin</a> is installed. See <a href="vacask.html#touchstone">Touchstone</a>.</td>
+</tr>
+<tr>
 <td><strong>Path</strong> (one per program)</td>
 <td>blank</td>
 <td>The program to run. <strong>Browse…</strong> opens at the folder of the program the row found. <strong>Blank means search</strong>: the environment variable (<code>CIRCUITRF_PALACE</code>, <code>CIRCUITRF_GMSH</code>, <code>CIRCUITRF_OPENEMS</code>), then a copy circuitRF installed, then <code>PATH</code>, then the usual install folders (<code>~/.local/bin</code>, <code>/opt/homebrew/bin</code>, <code>/usr/local/bin</code>, and <code>~/opt/openEMS/bin</code> for openEMS), then Spack's install record, which is where a Palace built with Palace's own recipe is found, then conda environments. A path you name here always wins, and if it does not work circuitRF says so rather than using a different one it found somewhere else. EMerge's row searches less, below.</td>
@@ -1073,7 +1081,7 @@ an uninstall completes.</p>
 <tr>
 <td><strong>Remove all solvers …</strong></td>
 <td>shown when there is one</td>
-<td>Removes every solver circuitRF installed for you, ngspice included, after one confirmation. Nothing is removed if one of them is in use. On macOS and with a Linux <code>.deb</code>, removing circuitRF leaves the solvers behind, so use this first to get the space back (<a href="em-setup.html#uninstall-circuitrf">Uninstalling circuitRF</a>).</td>
+<td>Removes every solver circuitRF installed for you, ngspice and VACASK included, after one confirmation. Nothing is removed if one of them is in use. On macOS and with a Linux <code>.deb</code>, removing circuitRF leaves the solvers behind, so use this first to get the space back (<a href="em-setup.html#uninstall-circuitrf">Uninstalling circuitRF</a>).</td>
 </tr>
 <tr>
 <td><strong>…</strong> (one per program)</td>

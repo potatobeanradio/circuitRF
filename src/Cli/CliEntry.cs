@@ -2812,6 +2812,7 @@ internal static Analysis ApplyHbOverrides(TestBench tb, Analysis top,
             TStab             = tstab ?? h.TStab,
             Model             = h.Model,
             EmSetup           = h.EmSetup,
+            SnpAs             = IsNative(solver) ? "" : h.SnpAs,
             Enabled           = h.Enabled,
             SweepVarName      = h.SweepVarName,
             SweepStartExpr    = h.SweepStartExpr,
@@ -2823,6 +2824,9 @@ internal static Analysis ApplyHbOverrides(TestBench tb, Analysis top,
 
     return tb.Analyses.First(a => a.Name == top.Name);
 }
+
+/// <summary>Whether <c>--solver</c> asks for the native one, which reads none of the keys a deck is written by.</summary>
+internal static bool IsNative(string? solver) => solver?.Trim().Equals(Analysis.SolverNative, StringComparison.OrdinalIgnoreCase) == true;
 
 static AnalysisSettings SolverSettingsFrom(int? maxIter, bool diag) => HbCircuitRun.Settings(maxIter, diag);
 

@@ -366,6 +366,18 @@ public class NetlistContractTests
 
     // ── R-aut8-7. Diagnostics carry the line ─────────────────────────────────
 
+    /// <summary>A unit after a number was dropped by every type whose parser keeps units in a key of their own: hb ran at 2 Hz.</summary>
+    [Fact]
+    public void AUnitAfterANumber_IsReadByEveryAnalysisType_AndTwoUnitsForOneKeyAreRefused()
+    {
+        var hb = Assert.IsType<HarmonicBalanceAnalysis>(Read("analysis HB1 type=hb Tone=2 GHz MaxHarm=3 SSStart=1 MHz SSStop=2 MHz\n").Item2.Analyses[0]);
+        Assert.Equal(("2", "GHz"), (hb.ToneExpr, hb.ToneUnit));
+        Assert.Equal("MHz", hb.SsUnit);
+        Assert.Equal("10us", Assert.IsType<EnvelopeAnalysis>(Read("analysis E1 type=env Stop=10 us\n").Item2.Analyses[0]).StopExpr);
+        Assert.Contains("Write one unit", Assert.Throws<CnlReadException>(() =>
+            Read("analysis S1 type=parametric_sweep Var=F Start=1 MHz Stop=2 GHz Npts=3 Inner=X\n")).Message);
+    }
+
     /// <summary>
     /// `Parse error at position 6: Unexpected token 'V'` gave a column into a string the caller
     /// cannot see. Every diagnostic off this path now carries the line number and the line's text.

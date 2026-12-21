@@ -153,9 +153,13 @@ It needs no administrator and leaves the host's own installation alone. The two 
 <p><strong>The version may differ</strong> from the sender's. <a href="remote-runs.html#versions">What happens then</a>.</p>
 <p>Also, where they are used:</p>
 <ul>
-<li><strong>a C compiler</strong>, for designs with Verilog-A models that come as source;</li>
-<li><strong>process kits</strong>, in a folder named by <code>kits_folder</code> in the <a href="#limits">limits</a>. Senders are asked before a kit's files are copied here, so one that is already
-here saves the question.</li>
+<li><p><strong>a C compiler</strong>, for designs with Verilog-A models that come as source;</p>
+</li>
+<li><p><strong>process kits</strong>, in a folder named by <code>kits_folder</code> in the <a href="#limits">limits</a>. Senders are asked before a kit's files are copied here, so one that is already
+here saves the question.</p>
+</li>
+<li><p><strong><a href="vacask.html#remote">VACASK</a></strong>, for analyses that name it: <code>circuitrf solver install vacask --yes</code>, on a Linux x64 host.</p>
+</li>
 </ul>
 <p>Check: <code>circuitrf --version</code> in a terminal on the host. <code>circuitrf remote check</code> goes further and solves a one-resistor circuit.</p>
 <h2 id="limits">Limits: host.conf</h2>

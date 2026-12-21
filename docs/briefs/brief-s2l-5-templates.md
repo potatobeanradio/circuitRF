@@ -45,3 +45,9 @@ checks. `tools/make_template_netlists.py` is kept for checking a template or add
 ## Not here
 
 Drawing the templates by hand (the owner's).
+
+## Status (2026-12-21)
+
+Done, in the plugin's repository: R-s2l5-1 to R-s2l5-4 (`template.py`; the optional elements are its `OPTIONAL` table) and R-s2l5-5 (the redrawn sheets are
+the ones in use, held by the gates). Gates 1 to 4 are `tests/Ui.Tests/Plugins/Snp2leTemplateTests.cs`, over 23 drawn fits and 3 past their template, from
+the plugin's `tools/template_cases.py`. Detail: `src/Design/RESOLVED.md`.

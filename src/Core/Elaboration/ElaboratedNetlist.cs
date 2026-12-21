@@ -23,7 +23,7 @@ public sealed class ElaboratedNetlist : IDisposable
     /// </summary>
     public ElaboratedNetlist Copy(Func<ElaboratedComponent, ElaboratedComponent?>? replace = null, Func<string, bool>? skipKey = null)
     {
-        var copy = new ElaboratedNetlist { Nodes = Nodes.Copy(), AmbientC = AmbientC, StatisticalCalls = StatisticalCalls,
+        var copy = new ElaboratedNetlist { Nodes = Nodes.Copy(), AmbientC = AmbientC, BaseDirectory = BaseDirectory, StatisticalCalls = StatisticalCalls,
                                            StatisticalProblems = StatisticalProblems };
         foreach (var c in Components) copy.AddComponent(replace?.Invoke(c) ?? c);
         copy.Limited.AddRange(Limited);
@@ -58,6 +58,10 @@ public sealed class ElaboratedNetlist : IDisposable
     /// the engine has to be able to see.</para>
     /// </summary>
     public double AmbientC { get; internal set; } = Devices.Temperature.NominalC;
+
+    /// <summary>What the bench's relative file references were resolved against (<see cref="Elaborator.BaseDirectory"/>): the workspace, when it
+    /// has one. Null when none was given.</summary>
+    public string? BaseDirectory { get; internal set; }
 
     /// <summary>
     /// Every distribution call (<c>agauss</c>, <c>gauss</c>, …) the elaboration evaluated, once per stream, with

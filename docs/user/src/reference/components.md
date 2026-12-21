@@ -3192,9 +3192,9 @@ two ends on opposite sides, and an even `N` on the same side.
 Its resistance is the film's sheet resistance times its squares: the straight film between the bends, plus 0.559 of a square for
 each corner. The contacts are not included.
 
-`Film` chooses among the technology's [resistive films](stackup.md#film), and it decides both the sheet resistance and the contact.
+`Film` chooses among the technology's [resistive films](stackup.html#film), and it decides both the sheet resistance and the contact.
 Each row of the combobox says what it gives. On a level with metal the part draws contacts lapping the film's ends, and `L` runs
-between their edges. On a [film level](stackup.md#film-level) it draws a head on the metal at the contact via's far end with a via
+between their edges. On a [film level](stackup.html#film-level) it draws a head on the metal at the contact via's far end with a via
 inside it, and `L` runs between the vias' inner edges. Left at its default it is the first film in the stackup. A name that matches no
 film is a refusal listing the real ones, in the dialog, in `check` and in a run.
 
@@ -3248,6 +3248,9 @@ circuit and interpolated onto the analysis sweep.
   and only the lower entries (`SdB_3_1`, never `SdB_1_3`) are offered; untied, every entry has its own.
   `auto` ties a file whose S(i,j) and S(j,i) agree (every passive file does) and unties one that does
   not (an amplifier).
+
+**As lumped elements.** Right-click it ▸ **Convert to Lumped Element…** puts a cell of ordinary parts in its place
+([Convert to Lumped Element](snp2le.html)). On VACASK or ngspice a run converts the file itself ([Touchstone](vacask.html#touchstone)).
 
 **A missing file.** When a run cannot find the file, it says what in the workspace writes it: an EM setup (a `.cem`),
 a 3D view's setup and its solver, or a TRL bench. The Messages row has an **Open** button for that document; run it,

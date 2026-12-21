@@ -58,6 +58,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
         var copy = CloneAnalysisCore(a, newName, newInnerName);
         copy.Model   = a.Model;
         copy.EmSetup = a.EmSetup;
+        copy.SnpAs   = a.SnpAs;
         return copy;
     }
 

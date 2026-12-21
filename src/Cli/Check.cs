@@ -2149,12 +2149,9 @@ internal static class Check
             foreach (var tran in tb.Analyses.OfType<TransientAnalysis>().Where(t => t.Enabled &&
                          t.Solver.Trim().Equals(TransientAnalysis.SolverNgspice, StringComparison.OrdinalIgnoreCase)))
             {
-                var deck = CircuitRF.Core.Netlist.Spice.SpiceDeckWriter.Write(new CircuitRF.Core.Netlist.Spice.SpiceDeckRequest
-                {
-                    Netlist = nl, Analysis = tran, Bench = tb, Library = lib, CompileVerilogA = false,
-                    Fits = new CircuitRF.Engine.Transient.TransientSpiceFits(),
-                });
-                foreach (var r in deck.Refusals) f.Add(CliDiagnostics.CheckTranUntranslatable(path, tran.Name, r.Message));
+                var deck = CircuitRF.Design.Circuit.ExternalDecks.Look(nl, tran, tb, lib);
+                foreach (string r in deck.Refusals) f.Add(CliDiagnostics.CheckTranUntranslatable(path, tran.Name, r));
+                foreach (var u in deck.Touchstone.Where(u => u.Refusal is null)) f.Add(CliDiagnostics.CheckTouchstone(path, tran.Name, u.Outlook));
                 foreach (var l in deck.Lines) f.Add(CliDiagnostics.CheckTranLineFit(path, tran.Name, l.Sentence));
             }
             // brief VCK-4 — an AC analysis the run would refuse, said first: no source states an AcMag, or an external solver's deck
@@ -2163,13 +2160,10 @@ internal static class Check
             {
                 if (!CircuitRF.Engine.SParameterEngine.HasAcStimulus(nl))
                 { f.Add(CliDiagnostics.CheckAcRefused(path, ac.Name, "no source states a stimulus; give a voltage or current source AcMag (a source with AcMag=0 is not one).")); continue; }
-                string solver = Analysis.SolverOf(ac);
-                IEnumerable<string> refusals = solver == Analysis.SolverNgspice
-                    ? CircuitRF.Core.Netlist.Spice.SpiceDeckWriter.Write(CircuitRF.Core.Netlist.Spice.SpiceDeckRequest.ForAc(nl, ac)).Refusals.Select(r => r.Message)
-                    : solver == Analysis.SolverVacask
-                        ? CircuitRF.Core.Netlist.Vacask.VacaskDeckWriter.Write(new CircuitRF.Core.Netlist.Vacask.VacaskDeckRequest { Netlist = nl, Analyses = [ac] }).Refusals.Select(r => r.Message)
-                        : [];
-                foreach (string r in refusals) f.Add(CliDiagnostics.CheckAcRefused(path, ac.Name, r));
+                if (Analysis.SolverOf(ac) != Analysis.SolverNgspice) continue;     // VACASK's are said below, with its other analyses
+                var deck = CircuitRF.Design.Circuit.ExternalDecks.Look(nl, ac, tb, lib);
+                foreach (string r in deck.Refusals) f.Add(CliDiagnostics.CheckAcRefused(path, ac.Name, r));
+                foreach (var u in deck.Touchstone.Where(u => u.Refusal is null)) f.Add(CliDiagnostics.CheckTouchstone(path, ac.Name, u.Outlook));
             }
             // brief-vck-2 R-vck2-4 — under Solver=vacask, every element the VACASK deck writer would refuse, said first, by name.
             var onVacask = tb.Analyses.Where(a => a.Enabled && CircuitRF.Design.Circuit.ExternalDecks.SolverOf(a) == CircuitRF.Design.Circuit.ExternalDecks.VacaskSolver)
@@ -2187,15 +2181,12 @@ internal static class Check
                     f.Add(CliDiagnostics.CheckVacaskNotFound(path, string.Join(", ", onVacask), CircuitRF.Engine.Vacask.VacaskRunner.InstallVerb));
                 var vplan = CircuitRF.Core.Netlist.Vacask.VacaskDeckWriter.Plan(tb, onVacask);
                 foreach (var (name, why) in vplan.Skipped) f.Add(CliDiagnostics.CheckVacaskUntranslatable(path, name, $"the analysis itself: {why}"));
-                if (vplan.Analyses.Count > 0)
-                {
-                    var vdeck = CircuitRF.Core.Netlist.Vacask.VacaskDeckWriter.Write(new CircuitRF.Core.Netlist.Vacask.VacaskDeckRequest
-                    {
-                        Netlist = nl, Analyses = vplan.Analyses, Bench = tb, Library = lib,
-                        Fits = new CircuitRF.Engine.Transient.TransientSpiceFits(),
-                    });
-                    foreach (var r in vdeck.Refusals) f.Add(CliDiagnostics.CheckVacaskUntranslatable(path, string.Join(", ", vplan.Analyses.Select(a => a.Name)), r.Message));
-                }
+                // each analysis is a deck of its own, as a run writes it; a finding several share is said once, naming them
+                var decks = vplan.Analyses.Select(a => (a.Name, Deck: CircuitRF.Design.Circuit.ExternalDecks.Look(nl, a, tb, lib))).ToList();
+                foreach (var g in decks.SelectMany(d => d.Deck.Refusals.Select(r => (d.Name, Text: r))).GroupBy(x => x.Text, x => x.Name))
+                    f.Add(CliDiagnostics.CheckVacaskUntranslatable(path, string.Join(", ", g), g.Key));
+                foreach (var g in decks.SelectMany(d => d.Deck.Touchstone.Where(u => u.Refusal is null).Select(u => (d.Name, Text: u.Outlook))).GroupBy(x => x.Text, x => x.Name))
+                    f.Add(CliDiagnostics.CheckTouchstone(path, string.Join(", ", g), g.Key));
             }
             foreach (var m in CircuitRF.Core.Expressions.TimeDomainUse.Find(tb))
                 f.Add(CliDiagnostics.CheckTimeFunctionNoTime(path, m.Measurement, m.Function, m.Analysis, m.AnalysisKind));

@@ -1606,10 +1606,10 @@ internal static class ToolCatalog
           + ".clay it PROJECTS the board instead: a board netlist, a placement table and a bill of "
           + "materials, from one reading of the artwork, so the three cannot disagree. With "
           + "toSchematic it runs the other way: a .cnl you wrote becomes a readable drawn .csch. With an output ending .cir it "
-          + "writes the bench's transient analysis as a SPICE deck for ngspice — exact or refused: every element with no exact "
+          + "writes the bench's transient or AC analysis as a SPICE deck for ngspice — exact or refused: every element with no exact "
           + "translation is listed at once and nothing is written (SpiceLines=rlgc and SpiceFit=yes on the tran line ask for the "
-          + "approximate ones, each reported). With an output ending .sim, or dialect=vacask, it writes the bench as a VACASK deck "
-          + "instead: every analysis of the bench that VACASK can run (DC operating point, S-parameters, transient), with the Verilog-A "
+          + "approximate ones, each reported; an S-parameter block follows SnpAs=snp2le|fit|refuse, its model written beside the deck). With an output ending .sim, or dialect=vacask, it writes the bench as a VACASK deck "
+          + "instead: every analysis of the bench that VACASK can run (DC operating point, AC, S-parameters, transient, harmonic balance, oscillator), with the Verilog-A "
           + "sources it loads and a README beside it; an analysis it cannot run is listed as skipped, and an element with no exact "
           + "translation refuses the deck by name.",
             null, null,
@@ -1621,7 +1621,7 @@ internal static class ToolCatalog
                     [
                         HostWorkspace,
                         new("output", "-o", OptKind.Path,
-                            "Where the .cnl is written, a .cir for the SPICE deck of the bench's transient analysis, or a .sim for a VACASK "
+                            "Where the .cnl is written, a .cir for the SPICE deck of the bench's transient or AC analysis, or a .sim for a VACASK "
                           + "deck (a .cnl bench is taken too). Without it the .cnl text comes back in the result."),
                         new("cell", "--cell", OptKind.Str, "Which cell, when the path is a workspace."),
                         new("analysis", "--analysis", OptKind.Str,

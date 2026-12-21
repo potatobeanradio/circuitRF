@@ -12,6 +12,9 @@
         <ctl:FrequencyPlanEditor Segments="{Binding Segments}" ShowAddSegment="False"/>
         <TextBlock FontSize="11" Margin="8,0,8,0" TextWrapping="Wrap" Opacity="0.7"
                    Text="Excited by the sources' AcMag and AcPhase, about the DC operating point."/>
+        <Expander Header="More" FontSize="11" HorizontalAlignment="Stretch" Margin="8,4,8,0" IsVisible="{Binding SolverRow.IsExternal}">
+            <local:TouchstoneRowView DataContext="{Binding SolverRow}" Margin="0,8,0,0"/>
+        </Expander>
     </StackPanel>
 
 </UserControl>

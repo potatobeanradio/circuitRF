@@ -1895,7 +1895,7 @@ internal static class Explain
                 Transient: transients.GetValueOrDefault(a.Name),
                 Seed: seeds.GetValueOrDefault(a.Name),
                 Tones: hbTones.GetValueOrDefault(a.Name),
-                Solver: SolverLinesOf(a)));
+                Solver: SolverLinesOf(a, tb, lib, sourcePath)));
         }
 
         return (rows, exit);
@@ -1905,7 +1905,7 @@ internal static class Explain
     /// brief VCK-3 R-vck3-6 — the external solver an analysis names, the program it would run and where it is, or that none is found
     /// and the verb that installs one; a refusal when the analysis type cannot use the value. Null for a native analysis.
     /// </summary>
-    private static IReadOnlyList<string>? SolverLinesOf(Analysis a)
+    private static IReadOnlyList<string>? SolverLinesOf(Analysis a, TestBench tb, Library lib, string? sourcePath)
     {
         string solver = Analysis.SolverOf(a);
         if (solver == Analysis.SolverNative) return null;
@@ -1928,6 +1928,14 @@ internal static class Explain
             lines.Add(n is { } p ? $"{solver} {p.Version} at {p.Path}, method {method}"
                 : $"{solver}: NOT FOUND — a run is refused, never run natively; install it: {CircuitRF.Engine.Transient.NgspiceRunner.InstallVerb}");
         }
+        // brief VCK-7 R-vck7-8 — each S-parameter block's route into the deck
+        try
+        {
+            using var nl = Check.ElaborateReadOnly(lib, tb, sourcePath);
+            if (nl.Components.Any(c => c.Model is CircuitRF.Core.Devices.SnpModel))
+                foreach (var use in CircuitRF.Design.Circuit.ExternalDecks.Look(nl, a, tb, lib).Touchstone) lines.Add("Touchstone " + use.Outlook);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* a design that does not elaborate is check's to report */ }
         return lines;
     }
 

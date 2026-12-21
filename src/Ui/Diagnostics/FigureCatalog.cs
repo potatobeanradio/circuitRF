@@ -973,6 +973,17 @@ public static class FigureCatalog
         new("transient-analysis-card", DocTransientFixtures.AnalysisCard, 520, 560, null,
             "The transient analysis card with ngspice chosen and More open: the run's settings, then the keys only ngspice reads."),
 
+        // ── VACASK and snp2le (brief VCK-8) ──────────────────────────────────────
+        new("vacask-hb-card", DocVacaskFixtures.HbCard, 520, 250, null,
+            "The harmonic balance card with VACASK chosen: Solver, Method and, for shooting, TStab."),
+
+        new("vacask-ac-card", DocVacaskFixtures.AcCard, 520, 330, null,
+            "The AC card with VACASK chosen and More open on Touchstone."),
+
+        new("snp2le-panel", DocSnp2leFixtures.Panel, 1280, 760, WindowFrame.Titled("snp2le"),
+            "The snp2le panel on a spiral inductor's file: the options, the fit's figures, the element values and the schematic the cell will have.",
+            Static: true),
+
         // ── The yield display (brief-yield-16 follow-up) ─────────────────────────
         // Each is one plot of the one-click yield display over the shipped Yield example's bandpass,
         // 500 trials at its own seed — the run the Yield page's example table quotes.

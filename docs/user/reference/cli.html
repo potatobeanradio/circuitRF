@@ -48,6 +48,7 @@
 <li><a href="#common">Options every verb takes</a></li>
 <li><a href="#sparam"><code>sparam</code> — S-parameters</a></li>
 <li><a href="#dc"><code>dc</code> — the operating point</a></li>
+<li><a href="#ac"><code>ac</code> — the small-signal response</a></li>
 <li><a href="#hb"><code>hb</code> — harmonic balance</a></li>
 <li><a href="#lp"><code>lp</code> — loadpull</a></li>
 <li><a href="#lpp"><code>lpp</code> — loadpull pursuit</a></li>
@@ -196,6 +197,12 @@ convention behind both.</p>
 <td>Node voltages, probe currents and measurements, to stdout; the cubes with <code>-o</code></td>
 </tr>
 <tr>
+<td><code>ac</code></td>
+<td><code>.cnl</code> or <code>.csch</code></td>
+<td>An <a href="simulations.html#ac">AC</a> analysis, native, on ngspice or on VACASK</td>
+<td>Each net and probe at the first and last frequency and at its peak, to stdout; <code>-o .mat/.npy/.txt</code> for the sweep</td>
+</tr>
+<tr>
 <td><code>hb</code></td>
 <td><code>.cnl</code> or <code>.csch</code></td>
 <td>Harmonic balance, single- or multi-tone</td>
@@ -228,7 +235,7 @@ convention behind both.</p>
 <tr>
 <td><code>tran</code></td>
 <td><code>.cnl</code> or <code>.csch</code></td>
-<td>A <a href="transient.html">transient</a> analysis, native or on ngspice</td>
+<td>A <a href="transient.html">transient</a> analysis, native, on ngspice or on VACASK</td>
 <td>Each recorded voltage and current at Stop with its least and most, the counters and the measurements, to stdout; <code>-o .mat/.npy/.txt</code> for the waveforms</td>
 </tr>
 <tr>
@@ -247,7 +254,7 @@ convention behind both.</p>
 <td><code>solver list</code>, <code>install</code>, <code>remove</code></td>
 <td><strong>nothing</strong> — a tool name</td>
 <td>The install assistant <strong>Settings ▸ Solvers</strong> runs</td>
-<td>What each 3D solver's row shows, to stdout; an install or a removal, only with <code>--yes</code></td>
+<td>What each solver's row shows, to stdout; an install or a removal, only with <code>--yes</code></td>
 </tr>
 <tr>
 <td><code>opt</code></td>
@@ -665,8 +672,13 @@ analysis SWG type=parametric_sweep Var=Vgs Start=-5 Stop=0.75 Step=0.25 Inner=DC
 analysis SWD type=parametric_sweep Var=Vds Start=0 Stop=20 Step=1 Inner=SWG
 measure Id = DC1.I(&quot;ID&quot;)
 </code></pre>
+<h2 id="ac"><code>ac</code> — the small-signal response</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf ac &lt;file.cnl|.csch&gt; [-a name]... [--set var=expr]... [--start f] [--stop f] [--points n] [--log|--linear] [--solver native|ngspice|vacask] [--all] [-o out.{mat,npy,txt}]</code></pre>
+<p>Runs the design's <a href="simulations.html#ac">AC analyses</a>. <code>--start</code>, <code>--stop</code>, <code>--points</code>, <code>--log</code>, <code>--linear</code> and <code>--solver</code> replace the directive's keys. A bench
+whose sources all have <code>AcMag=0</code> is refused.</p>
 <h2 id="hb"><code>hb</code> — harmonic balance</h2>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf hb &lt;file.cnl|.csch&gt; [-a name] [--set var=expr] [-o out.npy]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf hb &lt;file.cnl|.csch&gt; [-a name] [--set var=expr] [--solver native|vacask] [--method hb|shooting] [--tstab t] [-o out.npy]</code></pre>
+<p><code>--solver</code>, <code>--method</code> and <code>--tstab</code> replace the directive's <code>Solver</code>, <code>Method</code> and <code>TStab</code> (<a href="vacask.html#choose">VACASK</a>).</p>
 <p>The same verb runs <strong>single- and multi-tone</strong> — which it is comes from the netlist's directive, not
 from a flag.</p>
 <pre><code class="language-text">$ circuitrf hb hero2.cnl --rows 6
@@ -914,7 +926,7 @@ the fixtures. Under <code>--json</code>
 both fixture files are listed in <code>outputs</code>.</p>
 <p>Exit <strong>0</strong> when it ran, a usable-band warning included, <strong>1</strong> refused or failed, <strong>130</strong> cancelled.</p>
 <h2 id="osc"><code>osc</code> — a free-running oscillator</h2>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf osc &lt;design.cnl|.csch&gt; [-a name] [--set var=expr]... [--fguess f] [--maxharm k] [--tol t] [--aguess a] [--probe OP1] [--phase-noise] [-o out.{mat,npy,txt}]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf osc &lt;design.cnl|.csch&gt; [-a name] [--set var=expr]... [--fguess f] [--maxharm k] [--tol t] [--aguess a] [--probe OP1] [--phase-noise] [--solver native|vacask] [--tstab t] [-o out.{mat,npy,txt}]</code></pre>
 <p>Runs the design's <a href="simulations.html#oscillator">oscillator analysis</a>, or the one <code>-a</code> names: the start-up search, then
 harmonic balance with the frequency as an unknown. A parametric sweep wrapping it runs the whole sweep, so a tuning curve
 is one command. <code>--fguess</code> (in the directive's <code>Unit</code>), <code>--maxharm</code>, <code>--tol</code>, <code>--aguess</code> and <code>--probe</code> replace the
@@ -924,7 +936,7 @@ and <code>PN</code>, <code>AN</code>, <code>PNc</code>, <code>PNpct</code> and <
 <p>Exit <strong>0</strong> when the oscillation was found, <strong>1</strong> refused (the circuit does not start, or has no OscProbe) or failed,
 <strong>130</strong> cancelled.</p>
 <h2 id="tran"><code>tran</code> — a transient analysis</h2>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf tran &lt;design.cnl|.csch&gt; [-a name]... [--set var=expr]... [--stop t] [--step t] [--method trap|gear2] [--solver native|ngspice] [--all] [-o out.{mat,npy,txt}]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf tran &lt;design.cnl|.csch&gt; [-a name]... [--set var=expr]... [--stop t] [--step t] [--method trap|gear2] [--solver native|ngspice|vacask] [--all] [-o out.{mat,npy,txt}]</code></pre>
 <p>Runs every enabled <a href="transient.html">transient analysis</a> of the design, or the ones <code>-a</code> names, and the whole sweep when a
 <code>parametric_sweep</code> wraps one. <code>--stop</code>, <code>--step</code>, <code>--method</code> and <code>--solver</code> replace the directive's <code>Stop</code>, <code>Step</code>, <code>Method</code> and
 <code>Solver</code>. For each recorded net and IProbe, stdout has its value at <code>Stop</code>, its least and its most, then the run's counters
@@ -938,10 +950,9 @@ measurements:
   Vfinal = 0.5
 </code></pre>
 <p><code>-o</code> writes every waveform. Under <code>--json</code> a cube of more than 10,000 values is left out of the document, its shape still
-listed, unless <code>--all</code> asks for every cube. With <code>--solver ngspice</code> the run says which ngspice solved it and where the deck it ran is; with
-no ngspice discovered it is refused with the way to install one (<code>circuitrf solver install ngspice</code>), never run natively.
-<code>circuitrf netlist &lt;design&gt; -o deck.cir</code> writes the deck an ngspice run would use without running it, and exits 1 writing
-nothing when an element has no exact translation, listing every one (<a href="transient.html#ngspice">ngspice</a>).</p>
+listed, unless <code>--all</code> asks for every cube. With <code>--solver ngspice</code> or <code>vacask</code> the run says which version solved it and where the deck it ran is; with
+none found it is refused with the way to install one (<code>circuitrf solver install ngspice</code>), never run natively.
+<a href="#netlist-deck"><code>netlist</code></a> writes that deck without running it.</p>
 <p>Exit <strong>0</strong> when every run reached its <code>Stop</code>, <strong>1</strong> refused or failed, <strong>2</strong> when one stopped before it, <strong>130</strong> cancelled. A run
 that <a href="transient.html">stops early</a> still prints and writes everything up to that time. <code>Tran.StoppedAt_s</code>, which only such a
 run has, is the time it stopped at in seconds.</p>
@@ -1297,10 +1308,10 @@ analyse. Point this EM setup at a layout that exists.
 </tr>
 </tbody>
 </table>
-<h2 id="solver"><code>solver</code> — installing, listing and removing the 3D solvers</h2>
+<h2 id="solver"><code>solver</code> — installing, listing and removing solvers</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf solver list [--capability gpu]
-<span class="prompt">$ </span>circuitrf solver install &lt;palace|gmsh|openems|emerge&gt; [--version &lt;v&gt;] [--gpu] [--yes]
-<span class="prompt">$ </span>circuitrf solver remove &lt;palace|gmsh|openems|emerge&gt; [--version &lt;v&gt;] [--yes]
+<span class="prompt">$ </span>circuitrf solver install &lt;palace|gmsh|openems|emerge|ngspice|vacask&gt; [--version &lt;v&gt;] [--gpu] [--yes]
+<span class="prompt">$ </span>circuitrf solver remove &lt;palace|gmsh|openems|emerge|ngspice|vacask&gt; [--version &lt;v&gt;] [--yes]
 <span class="prompt">$ </span>circuitrf solver remove --all [--yes]
 <span class="prompt">$ </span>circuitrf solver list --host &lt;host&gt;</code></pre>
 <p>The install assistant of <strong>Settings ▸ Solvers</strong>, with no window: the same recipes, the same install record, the
@@ -1323,6 +1334,8 @@ and exits <strong>1</strong> having fetched nothing. <strong><code>--yes</code><
 installs EMerge into a Python of its own, with its sparse solvers. <strong><code>--gpu</code></strong> adds nothing to the install, since EMerge's GPU
 sparse solver comes with it, and says at the end whether this computer solves on a GPU. See
 <a href="em-solvers.html#emerge-speed">Getting the most speed from EMerge</a>.</p>
+</li>
+<li><p><code>install vacask</code> on macOS builds it from source, and first lists each Homebrew package it needs that is missing (<a href="vacask.html#install">Installing it</a>).</p>
 </li>
 <li><p>While it installs it prints a line per step with the time so far, and never stays quiet for more than 30 seconds.
 It says first how long to expect. <strong>Ctrl-C</strong> cancels.</p>
@@ -4378,7 +4391,8 @@ A file that is not a full grid is refused with the reader's own sentence.</p>
 <hr />
 <h2 id="netlist"><code>netlist</code> — the netlist a schematic runs as</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist &lt;path.csch | cell-folder | workspace --cell N&gt; [-o out.cnl]
-<span class="prompt">$ </span>circuitrf netlist &lt;path.cnl&gt; --to-schematic [-o out.csch]</code></pre>
+<span class="prompt">$ </span>circuitrf netlist &lt;path.cnl&gt; --to-schematic [-o out.csch]
+<span class="prompt">$ </span>circuitrf netlist &lt;path.csch | path.cnl&gt; -o out.sim|out.cir [--dialect vacask|ngspice] [--analysis A1,A2]</code></pre>
 <p>The extraction <strong>Simulate</strong> performs, as a file you can read. It takes a <code>.csch</code>, a cell folder, or a
 workspace with <code>--cell</code> — the same three inputs <a href="#render"><code>render</code></a> takes, resolved the same way.</p>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist Example_SParam_LC.csch
@@ -4400,10 +4414,16 @@ extracts it in memory. What this verb is for is <b>seeing</b> that extraction �
 Both go through one function, so the file here is not merely equivalent to what a run reads, it is
 byte for byte the same text.</p>
 </div>
-<p><code>-o</code> takes a <code>.cnl</code> and refuses any other extension — there is one format here. A <code>.cnl</code> input is
-refused too, unless you ask for <a href="#netlist-to-schematic">a drawing of it</a>: passing it through the
+<p><code>-o</code> takes a <code>.cnl</code>, or a <a href="#netlist-deck">deck</a> for another simulator. A <code>.cnl</code> input written as a <code>.cnl</code> is
+refused, unless you ask for <a href="#netlist-to-schematic">a drawing of it</a>: passing it through the
 reader and the writer would hand back a file that is not the one you gave (comments gone, directives
 reordered) and call it an extraction.</p>
+<h3 id="netlist-deck">A deck for another simulator</h3>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist bench.csch -o bench.sim
+<span class="prompt">$ </span>vacask bench.sim</code></pre>
+<p><code>.sim</code> is a <a href="vacask.html">VACASK</a> deck and <code>.cir</code> an <a href="transient.html#ngspice">ngspice</a> one; <code>--dialect</code> says which whatever the extension. A VACASK deck holds every analysis VACASK
+can run, whatever its <code>Solver</code>, or the ones <code>--analysis</code> names; an ngspice deck holds one, a transient or an AC. The models of its S-parameter blocks
+(<a href="vacask.html#touchstone">Touchstone</a>) are written beside it. When a part has no exact translation every one is listed, nothing is written and the exit is <strong>1</strong>.</p>
 <h3 id="netlist-to-schematic">Drawing a netlist: <code>--to-schematic</code></h3>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist filter.cnl --to-schematic -o filter.csch
 <span class="output">filter.csch</span></code></pre>

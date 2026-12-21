@@ -1,0 +1,15 @@
+<!-- brief VCK-7 R-vck7-7 — what stands for each S-parameter block on an external solver. Shown only with one; the card puts it under More. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:CircuitRF.Ui.ViewModels"
+             x:Class="CircuitRF.Ui.Views.Analyses.TouchstoneRowView"
+             x:DataType="vm:SolverRowViewModel"
+             IsVisible="{Binding IsExternal}">
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="2">
+        <TextBlock Text="Touchstone" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <ComboBox Grid.Column="1" ItemsSource="{Binding TouchstoneChoices}" SelectedItem="{Binding Touchstone}"
+                  FontSize="11" HorizontalAlignment="Stretch" ToolTip.Tip="What the external solver runs for each S-parameter file"/>
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding TouchstoneNote}" FontSize="10" TextWrapping="NoWrap"
+                   TextTrimming="CharacterEllipsis" MinHeight="14" Foreground="{DynamicResource SystemBaseMediumColor}"/>
+    </Grid>
+</UserControl>

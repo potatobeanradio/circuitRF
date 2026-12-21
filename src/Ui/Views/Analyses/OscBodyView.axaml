@@ -70,8 +70,9 @@
                    ToolTip.Tip="The Port or Term (by Num) the noise is read at. The first row reads it across a shunt OscProbe, or at the circuit's one port when the OscProbe is in series."/>
         <!-- brief TRN-8: the transient seed's keys, enabled when InitialGuess asks for a seed -->
         <Expander  Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="4" Header="More" FontSize="11" IsExpanded="{Binding MoreExpanded}">
+            <StackPanel Spacing="6" Margin="0,6,0,0">
             <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8"
-                  Margin="0,6,0,0" IsEnabled="{Binding SeedKeysEnabled}">
+                  IsEnabled="{Binding SeedKeysEnabled}">
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Seed tol:" FontSize="12" VerticalAlignment="Center"/>
                 <TextBox   Grid.Row="0" Grid.Column="1" FontSize="12" Text="{Binding SeedTol}"
                            ToolTip.Tip="Consecutive cycles' period and amplitude must agree within this, relative."/>
@@ -84,6 +85,8 @@
                 <CheckBox  Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="4" FontSize="12" IsChecked="{Binding SeedFastBias, Mode=TwoWay}"
                            Content="Fast bias (scale RF chokes and blocks in the seed run)"/>
             </Grid>
+            <local:TouchstoneRowView DataContext="{Binding SolverRow}"/>
+            </StackPanel>
         </Expander>
         <TextBlock Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="4" FontSize="11" Foreground="{DynamicResource CrfWarningBrush}"
                    Text="{Binding Problem}" TextTrimming="CharacterEllipsis" MinHeight="15"/>

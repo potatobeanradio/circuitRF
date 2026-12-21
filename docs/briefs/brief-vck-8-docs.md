@@ -26,7 +26,7 @@ exported deck.
 **R-vck8-4 — Remote.** Running VACASK on a remote Linux host.
 
 **R-vck8-5 — Convert to Lumped Element.** The snp2le plugin: installing it, the command, the panel, Place Result as Cell,
-Convert Again, Revert to S-Parameters, Open in snp2le, Check for Updates.
+Convert Again, Revert to S-Parameters, Open in snp2le, Check for Updates.  Include a link to the public repo where the plug-in is stored: https://github.com/potatobeanradio/circuitrf-snp2le and also a link to the tool itself: https://github.com/iic-jku/snp2le 
 
 **R-vck8-6 — CLI reference.** `ac`, `solver install vacask`, `netlist --dialect`, the new keys.
 
@@ -37,6 +37,15 @@ UI text and docs extremely brief; screenshots from UiSnapshot where a page shows
 1. The pages regenerate with DocGen and every new link resolves.
 2. Every key named in the docs exists in the code (the existing doc-key check, if any covers them; otherwise listed by
    hand in the brief's completion note).
+
+## Status (2026-12-21)
+
+Done: `reference/vacask.md` and `reference/snp2le.md` (new), and the Settings, Simulations, Transient, CLI, components and remote pages. VACASK 0.3.4 has no small-signal
+shooting, harmonic-balance noise or oscillator phase noise, so the pages say those run on circuitRF's engine only.
+
+Gate 1: the pages regenerate and every link on the edited pages resolves. Gate 2, keys named and found in
+`AnalysisDirectiveSchema` or the source parameters: `Solver`, `Method`, `TStab`, `SnpAs`, `Noise`, `NoiseFMax`, `NoiseSeed`, `SpiceFit`, `SpiceLines`,
+`SpiceLineFreq`, `SpiceOptions`, `start`, `stop`, `step`, `Points`, `Log`, `Unit`, `AcMag`, `AcPhase`.
 
 ## Not here
 

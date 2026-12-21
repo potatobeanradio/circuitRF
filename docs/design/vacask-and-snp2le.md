@@ -425,6 +425,9 @@ run from its Touchstone — is written as snp2le's model for that dialect:
   (order n, RMS error e, σ_max s)", and the same line in the run's messages, as `SpiceFit` labels its fits.
 - **`SnpAs=fit`** writes circuitRF's own rational fit instead (today's `SpiceFit` realisation), noiseless and labelled
   so. **`SnpAs=refuse`** refuses the run naming each S-parameter instance, with the two other values in the message.
+- **Key and precedence.** The cache is `results/touchstone-cache/<key>/` (the user's own folder for a bench in no workspace), keyed by the file's bytes, the
+  plugin's and snp2le's versions, the dialect and whether noise is on. An unstated `SnpAs` is `snp2le`, except on a transient with `SpiceFit=yes`, where it is
+  `fit`. Two analyses of one deck that disagree are refused by name. `mode` is not passed: universal is the plugin's default.
 - **Without the plugin,** `SnpAs=snp2le` refuses the run with "Install the snp2le plugin, or set Touchstone to fit or
   refuse", never a silent fallback.
 

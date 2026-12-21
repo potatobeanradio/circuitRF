@@ -98,7 +98,7 @@ internal static class Osc
             int i = tb.Analyses.IndexOf(o);
             tb.Analyses[i] = new OscillatorAnalysis(o.Name)
             {
-                Enabled = o.Enabled, Model = o.Model, EmSetup = o.EmSetup,
+                Enabled = o.Enabled, Model = o.Model, EmSetup = o.EmSetup, SnpAs = CliEntry.IsNative(solverName) ? "" : o.SnpAs,
                 Probe = probe ?? o.Probe, FguessExpr = fguess ?? o.FguessExpr, FstartExpr = o.FstartExpr, FstopExpr = o.FstopExpr,
                 Unit = o.Unit, MaxHarmonicExpr = maxHarm ?? o.MaxHarmonicExpr, FFTOverSampleExpr = o.FFTOverSampleExpr,
                 TolExpr = tol ?? o.TolExpr, AguessExpr = aguess ?? o.AguessExpr,

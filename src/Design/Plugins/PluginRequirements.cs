@@ -93,7 +93,7 @@ public static partial class PluginPythonEnvironment
             : $"{plugin.Name}'s {RequirementsFile} names no package {package}.";
     }
 
-    private static async Task<string?> InstalledAsync(PluginIdentity plugin, string package, CancellationToken ct)
+    internal static async Task<string?> InstalledAsync(PluginIdentity plugin, string package, CancellationToken ct)
     {
         var r = await RunAsync(plugin.Python, [.. plugin.PythonArguments, "-c", "import importlib.metadata, sys; print(importlib.metadata.version(sys.argv[1]))", package],
             plugin.Directory, _ => { }, ct);

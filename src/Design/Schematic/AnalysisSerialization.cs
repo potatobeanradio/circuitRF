@@ -173,6 +173,8 @@ public sealed class CschAnalysis
     public string?   TranSpiceLines    { get; set; }
     public string?   TranSpiceLineFreq { get; set; }
     public string?   TranSpiceFit      { get; set; }
+    /// <summary><c>SnpAs=</c>, on any analysis with an external solver (brief VCK-7).</summary>
+    public string?   SnpAs             { get; set; }
     public string?   TranNoise         { get; set; }   // brief VCK-6
     public string?   TranNoiseFMax     { get; set; }
     public string?   TranNoiseSeed     { get; set; }
@@ -438,6 +440,7 @@ public static class AnalysisSerialization
         var dto = ToDtoCore(a);
         dto.Model   = a.Model == AnalysisModel.Em ? "em" : null;
         dto.EmSetup = NullIfBlank(a.EmSetup);
+        dto.SnpAs   = NullIfBlank(a.SnpAs);
         return dto;
     }
 
@@ -724,6 +727,7 @@ public static class AnalysisSerialization
         if (a is null) return null;
         a.Model   = Analysis.ParseModel(dto.Model);
         a.EmSetup = NullIfBlank(dto.EmSetup);
+        a.SnpAs   = dto.SnpAs ?? "";
         return a;
     }
 

@@ -317,11 +317,11 @@ public sealed class SpiceDeckWriterTests : IDisposable
         File.WriteAllText(System.IO.Path.Combine(_dir, "two.s2p"), "# GHz S RI R 50\n1 0.1 0 0.9 0 0.9 0 0.1 0\n2 0.1 0 0.9 0 0.9 0 0.1 0\n");
         var refused = Deck(ThreeUntranslatable + "analysis TR1 type=tran Stop=10n\n");
         Assert.Null(refused.Deck.Text);
-        Assert.Equal(["ML1", "X1", "Q1"], refused.Deck.Refusals.Select(r => r.Instance));
+        Assert.Equal(["ML1", "Q1", "X1"], refused.Deck.Refusals.Select(r => r.Instance));
 
         var rlgc = Deck(ThreeUntranslatable + "analysis TR1 type=tran Stop=10n SpiceLines=rlgc\n", "rlgc.cnl");
         Assert.Null(rlgc.Deck.Text);
-        Assert.Equal(["X1", "Q1"], rlgc.Deck.Refusals.Select(r => r.Instance));
+        Assert.Equal(["Q1", "X1"], rlgc.Deck.Refusals.Select(r => r.Instance));
     }
 
     // ── gate 4 ───────────────────────────────────────────────────────────
@@ -518,7 +518,7 @@ public sealed class SpiceDeckWriterTests : IDisposable
             analysis TR1 type=tran Stop=10n SpiceFit=yes
             """);
         Assert.True(w.Deck.Ok, string.Join("\n", w.Deck.Refusals));
-        Assert.Contains(w.Deck.Fits, f => f.Instance == "X1" && f.Sentence.Contains("circuitRF's fit of X1"));
+        Assert.Contains(w.Deck.Fits, f => f.Instance == "X1" && f.Sentence.Contains("circuitRF's noiseless fit of X1"));
         Assert.Contains("X1: circuitRF's rational fit, not the element itself", w.Deck.Text!);
     }
 

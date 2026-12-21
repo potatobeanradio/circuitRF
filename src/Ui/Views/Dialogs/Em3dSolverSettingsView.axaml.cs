@@ -112,6 +112,10 @@ public partial class Em3dSolverSettingsView : UserControl
             EmergeBox.Text  = p.Em3dEmergePath  ?? "";
             NgspiceBox.Text = p.NgspicePath     ?? "";
             VacaskBox.Text  = p.VacaskPath      ?? "";
+            AutoConvertTouchstone.IsChecked = p.AutoConvertTouchstone;
+            ShowAutoConvert(true);
+            _ = Task.Run(() => CircuitRF.Design.Circuit.Snp2leModels.PluginInstalled).ContinueWith(t =>
+                Dispatcher.UIThread.Post(() => ShowAutoConvert(t.Result)), TaskContinuationOptions.OnlyOnRanToCompletion);
             MpiBox.Text     = p.Em3dMpiLauncherPath ?? "";
             string device = CircuitRF.Ui.Layout.Em.EmEmergeDevicePreference.Preferred.Id();
             EmergeDeviceBox.SelectedItem = EmergeDeviceBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == device);
@@ -121,6 +125,24 @@ public partial class Em3dSolverSettingsView : UserControl
             ShowScratchFolder();
         }
         finally { _loading = false; }
+    }
+
+    // ── brief VCK-7 R-vck7-2: what a new analysis card on an external solver starts with ─────────────────────────────
+
+    /// <summary>Live with the plugin; without it greyed, its setting kept.</summary>
+    private void ShowAutoConvert(bool plugin)
+    {
+        AutoConvertTouchstone.IsEnabled = plugin;
+        ToolTip.SetTip(AutoConvertTouchstone, plugin
+            ? "Run each S-parameter file as snp2le's lumped model. Unticked, a new analysis refuses them."
+            : "Needs the snp2le plugin");
+    }
+
+    private void OnAutoConvertTouchstone(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        bool on = AutoConvertTouchstone.IsChecked == true;
+        AppPreferencesIo.Update(p => p.AutoConvertTouchstone = on);
     }
 
     // ── Owner request, 2026-11-08: the preferred solvers for new setups ─────────────────────────────────────────────────────

@@ -21,6 +21,9 @@
         <CheckBox FontSize="11" Margin="20,0,0,0" Content="Each part's share of Cs (NCs)"
                   IsChecked="{Binding NoiseContrib}" IsEnabled="{Binding NoiseContribEnabled}"
                   ToolTip.Tip="Adds NCs [freq, part, i, j]: each noisy part's share of Cs, labelled by instance path. Its size grows with parts x frequencies x ports squared."/>
+        <Expander Header="More" FontSize="11" HorizontalAlignment="Stretch" Margin="8,4,8,0" IsVisible="{Binding SolverRow.IsExternal}">
+            <local:TouchstoneRowView DataContext="{Binding SolverRow}" Margin="0,8,0,0"/>
+        </Expander>
     </StackPanel>
 
 </UserControl>

@@ -5953,9 +5953,9 @@ whose clear length between the segments is <code>Lc</code>. An <code>N</code> of
 two ends on opposite sides, and an even <code>N</code> on the same side.</p>
 <p>Its resistance is the film's sheet resistance times its squares: the straight film between the bends, plus 0.559 of a square for
 each corner. The contacts are not included.</p>
-<p><code>Film</code> chooses among the technology's <a href="stackup.md#film">resistive films</a>, and it decides both the sheet resistance and the contact.
+<p><code>Film</code> chooses among the technology's <a href="stackup.html#film">resistive films</a>, and it decides both the sheet resistance and the contact.
 Each row of the combobox says what it gives. On a level with metal the part draws contacts lapping the film's ends, and <code>L</code> runs
-between their edges. On a <a href="stackup.md#film-level">film level</a> it draws a head on the metal at the contact via's far end with a via
+between their edges. On a <a href="stackup.html#film-level">film level</a> it draws a head on the metal at the contact via's far end with a via
 inside it, and <code>L</code> runs between the vias' inner edges. Left at its default it is the first film in the stackup. A name that matches no
 film is a refusal listing the real ones, in the dialog, in <code>check</code> and in a run.</p>
 <table class="param-table">
@@ -6047,6 +6047,8 @@ and only the lower entries (<code>SdB_3_1</code>, never <code>SdB_1_3</code>) ar
 <code>auto</code> ties a file whose S(i,j) and S(j,i) agree (every passive file does) and unties one that does
 not (an amplifier).</li>
 </ul>
+<p><strong>As lumped elements.</strong> Right-click it ▸ <strong>Convert to Lumped Element…</strong> puts a cell of ordinary parts in its place
+(<a href="snp2le.html">Convert to Lumped Element</a>). On VACASK or ngspice a run converts the file itself (<a href="vacask.html#touchstone">Touchstone</a>).</p>
 <p><strong>A missing file.</strong> When a run cannot find the file, it says what in the workspace writes it: an EM setup (a <code>.cem</code>),
 a 3D view's setup and its solver, or a TRL bench. The Messages row has an <strong>Open</strong> button for that document; run it,
 then simulate again. When that document wrote the file with another port count, the run names that file instead. A

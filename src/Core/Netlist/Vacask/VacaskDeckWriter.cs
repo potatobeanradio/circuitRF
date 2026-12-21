@@ -25,8 +25,13 @@ public sealed record VacaskDeckRequest
     /// <summary>The design the netlist was elaborated from, to find placed SPICE files, which VACASK cannot read.</summary>
     public TestBench? Bench { get; init; }
     public Library? Library { get; init; }
-    /// <summary>The transient engine's fits, for <c>SpiceFit=yes</c>.</summary>
+    /// <summary>The transient engine's fits, for <c>SpiceFit=yes</c> and <c>SnpAs=fit</c>.</summary>
     public ISpiceFitSource? Fits { get; init; }
+    /// <summary>What converts an S-parameter block's file for <c>SnpAs=snp2le</c> (brief VCK-7).</summary>
+    public ISnpModelSource? SnpModels { get; init; }
+    /// <summary>A check: no file is converted, and <see cref="VacaskDeck.Touchstone"/> says which would be. The text is not a deck to run.</summary>
+    public bool LookOnly { get; init; }
+    public CancellationToken Cancel { get; init; }
 }
 
 /// <summary>A Verilog-A source the deck loads: its name beside the deck, and where it is now.</summary>
@@ -46,6 +51,11 @@ public sealed class VacaskDeck
     public IReadOnlyList<(string Instance, string Sentence)> Fits { get; init; } = [];
     /// <summary>The Verilog-A sources the deck loads, which go beside it.</summary>
     public IReadOnlyList<VacaskSource> Sources { get; init; } = [];
+    /// <summary>snp2le's models the deck includes, which go beside it.</summary>
+    public IReadOnlyList<DeckInclude> Includes { get; init; } = [];
+    /// <summary>How each S-parameter block was written, a refused deck's included.</summary>
+    public IReadOnlyList<SnpUse> Touchstone { get; init; } = [];
+    public IReadOnlyList<string> Warnings { get; init; } = [];
     /// <summary>The analyses written, each with the rawfile it writes (<c>&lt;name&gt;.raw</c>).</summary>
     public IReadOnlyList<(string Name, string Kind, string RawFile)> Written { get; init; } = [];
     /// <summary>For each AC analysis, the rawfile of the operating point written beside it (brief VCK-4).</summary>
@@ -178,6 +188,10 @@ public static class VacaskDeckWriter
         private readonly Dictionary<string, Value> _globalValues = new(StringComparer.Ordinal);
         private readonly List<TranPlan> _trans = [];
         private SpiceFitSet? _fitSet;
+        /// <summary>circuitRF's fits of the S-parameter blocks, for <c>SnpAs=fit</c>.</summary>
+        private SpiceFitSet? _snpFits;
+        private SnpRoute _snp = null!;
+        private readonly List<(ElaboratedComponent, SnpModel)> _snpBlocks = [];
         private bool _hasSparam, _allUic;
         private double _fMax;
 
@@ -220,6 +234,9 @@ public static class VacaskDeckWriter
                 if (req.Fits is null) Refuse(_trans.First(t => t.Fit).A.Name, "tran", "SpiceFit=yes writes circuitRF's own fits, and none were supplied.");
                 else _fitSet = req.Fits.Realize(_nl, _fMax);
             }
+            _snp = new SnpRoute(_nl, DeckDialect.Vacask, req.Analyses, req.SnpModels, _noiseSparam || _trans.Any(t => t.Noise), req.Cancel) { LookOnly = req.LookOnly };
+            if (_snp.As == Analysis.SnpAsFit && _refusals.Count == 0 && _nl.Components.Any(c => c.Model is SnpModel))
+                _snpFits = _fitSet ?? req.Fits?.Realize(_nl, TopHz());
 
             foreach (var ec in _nl.Components)
             {
@@ -231,12 +248,17 @@ public static class VacaskDeckWriter
                 }
             }
 
+            if (_snpBlocks.Count > 0 && _snp.Conflict is { } conflict) Refuse("SnpAs", "", conflict);
+            // last, so that a deck refused for another reason converts nothing
+            foreach (var (ec, snp) in _snpBlocks) Touchstone(ec, snp);
+
             if (_noiseSparam && _refusals.Count == 0) NoiseSensors();
             string control = Control();
-            if (_refusals.Count > 0) return new VacaskDeck { Names = _names, Refusals = _refusals };
+            if (_refusals.Count > 0) return new VacaskDeck { Names = _names, Refusals = _refusals, Touchstone = _snp.Uses };
             return new VacaskDeck
             {
                 Text = Assemble(control), Names = _names, Fits = _fits, Sources = _sources,
+                Includes = _snp.Includes, Touchstone = _snp.Uses, Warnings = _snp.Warnings,
                 Written = [.. req.Analyses.Select(a => (a.Name, KindOf(a), AnalysisId(a.Name) + ".raw"))],
                 AcOperatingPoints = [.. req.Analyses.OfType<AcAnalysis>().Select(a => (a.Name, OpId(a) + ".raw"))],
                 Periodic = _periodic,
@@ -461,10 +483,52 @@ public static class VacaskDeckWriter
                 case IUniformLine line: UniformLine(ec, line); return;
                 case ICoupledPair: Refuse(ec, "a coupled pair has no counterpart in VACASK's dialect."); return;
                 case ILumpedNetwork ln: Lumped(ec, ln); return;
+                case SnpModel snp: _snpBlocks.Add((ec, snp)); return;
             }
             if (SpiceDeviceTable.For(t) is { } device) { Device(ec, device); return; }
             if (_fitSet is not null && _fitSet.Blocks.TryGetValue(ec.InstancePath, out var block)) { FitBlock(ec, block); return; }
             Refuse(ec, WhyNot(ec));
+        }
+
+        /// <summary>The highest frequency the deck's analyses reach; with none (an operating point), the S-parameter files' own.</summary>
+        private double TopHz()
+        {
+            double top = _fMax;
+            foreach (var t in _trans) top = Math.Max(top, 1 / (2 * t.MaxStep));
+            foreach (var p in _periodic.Values)
+                top = Math.Max(top, p.Shooting ? p.FundamentalHz * p.Harmonics : p.ToneHz.DefaultIfEmpty(0).Max() * Math.Max(1, p.MaxHarm));
+            foreach (var a in req.Analyses)
+                try
+                {
+                    top = a switch
+                    {
+                        SParameterAnalysis s => Math.Max(top, s.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit).Max()),
+                        AcAnalysis s => Math.Max(top, s.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit).Max()),
+                        _ => top,
+                    };
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { /* refused where its line is written */ }
+            return top > 0 ? top : SnpRoute.FilesTopHz(_nl);
+        }
+
+        /// <summary>One S-parameter block, as <c>SnpAs</c> says (brief VCK-7).</summary>
+        private void Touchstone(ElaboratedComponent ec, SnpModel snp)
+        {
+            if (_snp.Refused(ec, snp) is { } refused) { Refuse(ec, refused); return; }
+            if (_snp.As == Analysis.SnpAsFit)
+            {
+                if (_snpFits is not null && _snpFits.Blocks.TryGetValue(ec.InstancePath, out var block)) { FitBlock(ec, block); _snp.Fitted(ec, snp); }
+                else Refuse(ec, SnpRoute.NoFit(_snpFits, ec.InstancePath));
+                return;
+            }
+            var (include, why) = _snp.Model(ec, snp, convert: _refusals.Count == 0);
+            if (why is not null) { Refuse(ec, why); return; }
+            if (include is null) return;
+            // snp2le writes the elements and leaves their models, and the ground it calls GND, to the deck
+            foreach (string module in SnpRoute.VacaskPrimitives(include.Text))
+                _ = module is "resistor" or "capacitor" or "inductor" ? Load(module + ".osdi", module) : Builtin(module);
+            Line($"{_names.Instance(ec.InstancePath, 'X')} {NodeList(ec.Nodes.Take(snp.PortCount))} {include.Subckt}", ec.InstancePath);
+            _fits.Add((ec.InstancePath, _snp.Sentence(ec.InstancePath, include)));
         }
 
         private string WhyNot(ElaboratedComponent ec)
@@ -472,7 +536,7 @@ public static class VacaskDeckWriter
             string t = ec.ComponentType;
             if (_fitSet is not null && _fitSet.Refusals.TryGetValue(ec.InstancePath, out var why))
                 return $"SpiceFit=yes could not realize it: {why}";
-            string? fitHint = t is "SnP" or "Filter" or "Duplexer" || t.StartsWith("EM", StringComparison.Ordinal)
+            string? fitHint = t is "Filter" or "Duplexer"
                 ? " SpiceFit=yes writes circuitRF's rational fit of it as behavioural sources." : null;
             if (t.StartsWith("FET_", StringComparison.OrdinalIgnoreCase) || t.StartsWith("PFET_", StringComparison.OrdinalIgnoreCase) ||
                 t is "ComposedFET" or "ComposedCore" or "JFET_N" or "JFET_P" or "IGBT_N" or "IGBT_P" or "VDMOS_N" or "VDMOS_P"
@@ -1229,11 +1293,11 @@ public static class VacaskDeckWriter
                     if (fit.D[i * n + j] != 0) terms.Add($"({N(fit.D[i * n + j])})*{u[j]}");
                 terms.AddRange(stateSum[i]);
                 string mid = _names.Internal($"{ec.InstancePath}_w{i + 1}");
-                Line($"{_names.Instance(ec.InstancePath, 'R', $"z{i + 1}")} ({tail[i]} {mid}) {mr} r={N(fit.Z0)}", $"{ec.InstancePath} (port {i + 1} Z0)");
+                Line($"{_names.Instance(ec.InstancePath, 'R', $"z{i + 1}")} ({tail[i]} {mid}) {mr} r={N(fit.Z0)} noisy=0", $"{ec.InstancePath} (port {i + 1} Z0)");
                 Line($"{_names.Instance(ec.InstancePath, 'B', $"w{i + 1}")} ({mid} {rf}) v={(terms.Count == 0 ? "0" : string.Join("+", terms))}",
                      $"{ec.InstancePath} (port {i + 1} wave)");
             }
-            _fits.Add((ec.InstancePath, $"VACASK ran circuitRF's fit of {ec.InstancePath}, not the element itself"));
+            _fits.Add((ec.InstancePath, SnpRoute.FitSentence("VACASK", ec.InstancePath)));
         }
 
         private void FitLine(ElaboratedComponent ec, SpiceLineResidual r)
@@ -1510,6 +1574,12 @@ public static class VacaskDeckWriter
             sb.AppendLine();
             foreach (var l in _loads) sb.Append("load ").AppendLine(Q(l));
             foreach (var m in _models) sb.AppendLine(m);
+            if (_snp.Includes.Count > 0)
+            {
+                // both names: with GND alone, circuitRF's 0 is an ordinary node (measured on VACASK 0.3.4)
+                sb.AppendLine("ground 0 GND");
+                foreach (var i in _snp.Includes) sb.Append("include ").AppendLine(Q(i.FileName));
+            }
             sb.AppendLine();
             sb.Append(_el);
             sb.AppendLine();

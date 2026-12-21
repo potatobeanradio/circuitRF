@@ -13,6 +13,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
+using CircuitRF.Core.Netlist;
 using CircuitRF.Core.Design;
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Elaboration;
@@ -320,6 +321,7 @@ public static partial class VacaskRunner
         var deck = VacaskDeckWriter.Write(new VacaskDeckRequest
         {
             Netlist = nl, Analyses = [a], BenchName = benchName, Version = version, Fits = new TransientSpiceFits(), KickDc = kickDc,
+            SnpModels = SnpModelSource.Current, Cancel = control?.Token ?? default,
         });
         if (deck.Text is not { } text)
             throw refuse($"{who}: VACASK's dialect has no exact translation of {deck.Refusals.Count} element{(deck.Refusals.Count == 1 ? "" : "s")}, " +
@@ -334,6 +336,7 @@ public static partial class VacaskRunner
         File.WriteAllText(deckPath, text, new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "names.txt"), MapText(deck), new UTF8Encoding(false));
         foreach (var s in deck.Sources) File.Copy(s.Path, Path.Combine(dir, s.FileName), overwrite: true);
+        foreach (var i in deck.Includes) File.WriteAllText(Path.Combine(dir, i.FileName), i.Text, new UTF8Encoding(false));
 
         string tag = $"VACASK {program.Version}";
         var (exit, stdout, stderr) = Execute(program.Path, [Path.GetFileName(deckPath)], dir, control, Path.Combine(dir, "vacask.log"), refuse);
@@ -350,6 +353,7 @@ public static partial class VacaskRunner
 
         nl.AddNoteOnce($"vacask-ran:{a.Name}", $"{who} was solved by {tag} ({program.Path}); its deck: {deckPath}");
         foreach (var (_, sentence) in deck.Fits) nl.AddNoteOnce($"vacask-fit:{sentence}", sentence);
+        foreach (string w in deck.Warnings) nl.AddWarningOnce($"vacask-touchstone:{w}", w);
         return run;
     }
 
@@ -367,6 +371,7 @@ public static partial class VacaskRunner
     {
         var lines = new List<string> { $"Vacask.Version = {run.Program.Version}", $"Vacask.Deck = {run.DeckPath}" };
         lines.AddRange(run.Deck.Fits.Select(f => f.Sentence));
+        lines.AddRange(run.Deck.Touchstone.Select(u => $"Vacask.Touchstone = {u.Record}"));
         return lines;
     }
 

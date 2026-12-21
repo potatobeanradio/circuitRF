@@ -424,6 +424,7 @@
                                      ToolTip.Tip="In (0, 1]: each iteration moves the temperatures this fraction of the way to the new estimate."/>
                         </StackPanel>
                     </Grid>
+                    <local:TouchstoneRowView DataContext="{Binding SolverRow}"/>
 
                 </StackPanel>
             </Expander>

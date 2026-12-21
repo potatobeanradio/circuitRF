@@ -83,6 +83,31 @@ public abstract class Analysis(string name)
         return s.Length == 0 ? SolverNative : s;
     }
 
+    // ── What stands for an S-parameter block on an external solver (brief VCK-7, V-6) ──────────
+
+    /// <summary>The values of <c>SnpAs=</c>: snp2le's model of the block's file (the default), circuitRF's own rational fit, or neither.</summary>
+    public const string SnpAsSnp2le = "snp2le", SnpAsFit = "fit", SnpAsRefuse = "refuse";
+
+    /// <summary><c>SnpAs=</c>, verbatim; blank when the directive does not state it. Read through <see cref="SnpAsOf"/>. Only an analysis with an
+    /// external solver reads it.</summary>
+    public string SnpAs { get; set; } = "";
+
+    /// <summary>The <c>SnpAs=</c> in force. Unstated it is <c>snp2le</c>, except on a transient with <c>SpiceFit=yes</c>, which already asks for
+    /// circuitRF's fit of every frequency-defined element.</summary>
+    public static string SnpAsOf(Analysis a)
+    {
+        string s = a.SnpAs.Trim().Trim('"').ToLowerInvariant();
+        return s.Length > 0 ? s : a is TransientAnalysis t && ParseNdf(t.SpiceFit) ? SnpAsFit : SnpAsSnp2le;
+    }
+
+    private static string? SnpAsRefusal(Analysis a)
+    {
+        if (a.SnpAs.Trim().Length == 0) return null;
+        if (SolverOf(a) == SolverNative)
+            return $"'{a.Name}': SnpAs is read by an external solver only; the native solver reads the file itself. Remove it, or set Solver.";
+        return SnpAsOf(a) is SnpAsSnp2le or SnpAsFit or SnpAsRefuse ? null : $"'{a.Name}': SnpAs must be snp2le, fit or refuse, not '{a.SnpAs.Trim()}'.";
+    }
+
     /// <summary>The solvers an analysis type can use: transient and AC take ngspice and VACASK, DC and S-parameters VACASK. Null for a type
     /// with no <c>Solver=</c> key.</summary>
     public static IReadOnlyList<string>? SolversFor(Analysis a) => a switch
@@ -99,7 +124,7 @@ public abstract class Analysis(string name)
         if (SolversFor(a) is not { } allowed) return null;
         string s = SolverOf(a);
         if (s == SolverNative && PeriodicKeysRefusal(a) is { } periodic) return periodic;
-        if (allowed.Contains(s)) return PeriodicKeysRefusal(a);
+        if (allowed.Contains(s)) return PeriodicKeysRefusal(a) ?? SnpAsRefusal(a);
         string kind = a switch { TransientAnalysis => "transient", DcAnalysis => "DC", AcAnalysis => "AC",
                                  HarmonicBalanceAnalysis => "harmonic balance", OscillatorAnalysis => "oscillator", _ => "S-parameter" };
         return $"{kind} '{a.Name}': Solver must be {string.Join(", ", allowed.Take(allowed.Count - 1))} or {allowed[^1]}, not '{s}'" +
@@ -229,6 +254,7 @@ public sealed class AcAnalysis : Analysis
     public AcAnalysis With(string name, FrequencySpec? freq = null, string? solver = null) => new(name, freq ?? Freq)
     {
         Enabled = Enabled, Model = Model, EmSetup = EmSetup, Solver = solver ?? Solver,
+        SnpAs = (solver ?? Solver).Trim().Equals(SolverNative, StringComparison.OrdinalIgnoreCase) ? "" : SnpAs,
     };
 }
 
@@ -509,6 +535,9 @@ public sealed class SParameterAnalysis : Analysis
                                          string? noiseContribExpr = null, string? solver = null) => new(name, sweeps)
     {
         Enabled             = Enabled,
+        Model               = Model,
+        EmSetup             = EmSetup,
+        SnpAs               = SnpAs,
         MarginThresholdExpr = MarginThresholdExpr,
         Solver              = solver ?? Solver,
         NdfExpr             = NdfExpr,

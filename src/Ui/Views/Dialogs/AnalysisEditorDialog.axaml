@@ -168,6 +168,9 @@
                                TextWrapping="Wrap"/>
                     <!-- brief VCK-3 R-vck3-2: shown only while VACASK is discovered or the bench names it; otherwise no space -->
                     <analyses:SolverRowView DataContext="{Binding DcSolver}"/>
+                    <Expander Header="More" FontSize="11" HorizontalAlignment="Stretch" IsVisible="{Binding DcSolver.IsExternal}">
+                        <analyses:TouchstoneRowView DataContext="{Binding DcSolver}" Margin="0,8,0,0"/>
+                    </Expander>
                 </StackPanel>
             </Border>
 

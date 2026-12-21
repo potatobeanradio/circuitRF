@@ -30,6 +30,7 @@ internal static class VacaskDeckVerb
             {
                 Netlist = nl, Analyses = plan.Analyses, BenchName = Path.GetFileNameWithoutExtension(sourcePath), Version = JsonRun.Version(),
                 Bench = tb, Library = lib, Fits = new TransientSpiceFits(),
+                SnpModels = CircuitRF.Core.Netlist.SnpModelSource.Current, Cancel = RunHost.Cancellation,
             }), plan, null);
     }
 
@@ -61,6 +62,7 @@ internal static class VacaskDeckVerb
         foreach (var (name, reason) in plan!.Skipped) Console.Error.WriteLine($"[circuitRF] skipped analysis {name}: {reason}");
         foreach (var n in plan.Notes) Console.Error.WriteLine($"[circuitRF] {n}");
         foreach (var (_, s) in deck.Fits) Console.Error.WriteLine($"[circuitRF] {s}");
+        foreach (string w in deck.Warnings) Console.Error.WriteLine($"[circuitRF] warning: {w}");
         JsonRun.AddOutput("sim", output);
         Console.WriteLine(output);
         Console.Error.WriteLine($"[circuitRF] wrote the VACASK deck of {Path.GetFileName(source)} -> {output}");

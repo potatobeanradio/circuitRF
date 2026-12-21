@@ -32,7 +32,7 @@
     <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Transient</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
       <a class="prev" href="dpd.html" title="Previous: Digital Predistortion"><span class="arrow">‹</span><span class="name">Digital Predistortion</span></a>
-      <a class="next" href="measurements.html" title="Next: Measurements"><span class="name">Measurements</span><span class="arrow">›</span></a>
+      <a class="next" href="vacask.html" title="Next: VACASK"><span class="name">VACASK</span><span class="arrow">›</span></a>
     </nav>
   </div>
 
@@ -301,7 +301,22 @@ expression.</p>
 <tr>
 <td><code>Solver</code></td>
 <td><code>native</code></td>
-<td><code>native</code>, circuitRF's own engine, or <code>ngspice</code> (<a href="#ngspice">below</a>)</td>
+<td><code>native</code>, circuitRF's own engine, <code>ngspice</code> (<a href="#ngspice">below</a>) or <a href="vacask.html"><code>vacask</code></a></td>
+</tr>
+<tr>
+<td><code>SnpAs</code></td>
+<td><code>snp2le</code></td>
+<td>ngspice and VACASK: what stands for an S-parameter block, <code>snp2le</code>, <code>fit</code> or <code>refuse</code> (<a href="vacask.html#touchstone">Touchstone</a>)</td>
+</tr>
+<tr>
+<td><code>SpiceFit</code></td>
+<td><code>no</code></td>
+<td>ngspice and VACASK: <code>yes</code> writes other frequency-defined elements as circuitRF's fit (<a href="#ngspice">below</a>)</td>
+</tr>
+<tr>
+<td><code>Noise</code>, <code>NoiseFMax</code>, <code>NoiseSeed</code></td>
+<td><code>no</code></td>
+<td>VACASK only: the devices' own noise in time, up to <code>NoiseFMax</code>. The same seed repeats the record</td>
 </tr>
 <tr>
 <td><code>SaveSteps</code></td>
@@ -314,7 +329,7 @@ expression.</p>
 <td>The run is refused before it starts when <code>Stop</code>/<code>MaxStep</code> exceeds it</td>
 </tr>
 <tr>
-<td><code>SpiceOptions</code>, <code>SpiceLines</code>, <code>SpiceLineFreq</code>, <code>SpiceFit</code></td>
+<td><code>SpiceOptions</code>, <code>SpiceLines</code>, <code>SpiceLineFreq</code></td>
 <td></td>
 <td>ngspice only (<a href="#ngspice">below</a>), enabled on the card only with that solver</td>
 </tr>
@@ -885,8 +900,8 @@ SPICE deck, runs ngspice on it as a separate program, and reads its waveforms ba
 cubes, the same measures, the same plots. It is useful as a check on the native engine, and for a circuit someone already
 trusts in ngspice.</p>
 <p><strong>The set of benches ngspice can run is smaller than the set the native engine runs</strong>, on purpose. Every element is
-translated exactly or refused by name, never approximated without being asked. A bench that uses a microstrip line, an
-S-parameter block or a FET law runs natively but not on ngspice unless one of the two approximations below is asked for.</p>
+translated exactly or refused by name, never approximated without being asked. A FET law runs natively but not on ngspice.
+A microstrip line needs one of the two approximations below, and an S-parameter block is <a href="vacask.html#touchstone">converted</a>.</p>
 <p><strong>Installing.</strong> <strong>Settings ▸ Solvers</strong> lists ngspice under <strong>Circuit</strong>, below the EM solvers. <strong>Install ngspice…</strong> fetches
 upstream's own build, or run <code>circuitrf solver install ngspice</code>. An ngspice from a package manager, on <code>PATH</code> or named by
 <code>CIRCUITRF_NGSPICE</code> is found with nothing to set. On Windows the program is ngspice's console build, <code>ngspice_con.exe</code>.
@@ -902,8 +917,8 @@ Discontinuities whose model is a fixed lumped network (a gap, a bend, an arm-les
 <p><strong>What is refused, and why.</strong> A device parameter with no counterpart in ngspice's model of the same name, a device away
 from its nominal temperature (the two temperature models differ), a MOS with <code>Tox</code> (its gate charge model differs), a
 pulse with a zero rise, fall or width (ngspice reads zero as its own default), a <code>P1Tone</code> with harmonic terminations
-<code>Z[k]</code>. Lossy lines, S-parameter blocks, filters, EM
-cells and frequency-dependent discontinuities have no exact counterpart. The FET laws and composed FETs, system blocks,
+<code>Z[k]</code>. Lossy lines, filters and
+frequency-dependent discontinuities have no exact counterpart. The FET laws and composed FETs, system blocks,
 tuners and probes other than the IProbe have none either. Every refused element is listed at once, with its reason;
 nothing is run. <code>circuitrf check</code> lists the same refusals before a run.</p>
 <p><strong><code>SpiceLines=rlgc</code>.</strong> ngspice has lossy lines described by per-unit-length R, L, G and C (<code>TXL</code>, and <code>CPL</code> for a coupled
@@ -915,10 +930,9 @@ between the ngspice line and circuitRF's model over the band the run resolves, a
 absolute difference of S-parameters; 1e-3 is negligible for most purposes, 1e-2 is visible in a reflection, and above
 that the ngspice result is a different line. <code>circuitrf check</code> reports the same number before a run. A coupled pair whose
 two modes lose differently is still refused, because <code>CPL</code> cannot represent it.</p>
-<p><strong><code>SpiceFit=yes</code>.</strong> Writes each frequency-defined element (an SnP, a filter, an EM cell, a frequency-dependent
-discontinuity) as a subcircuit of the rational fit the native engine runs, and each lossy line as a lossless line plus
+<p><strong><code>SpiceFit=yes</code>.</strong> Writes each frequency-defined element (a filter, a frequency-dependent discontinuity) as a subcircuit of the rational fit the native engine runs, and each lossy line as a lossless line plus
 the fit of its loss. Each carries a message saying ngspice ran circuitRF's fit of it, not the element itself. Where both
-apply to a line, <code>SpiceLines=rlgc</code> wins.</p>
+apply to a line, <code>SpiceLines=rlgc</code> wins. An SnP or an EM cell follows <code>SnpAs</code>; with no <code>SnpAs</code>, <code>SpiceFit=yes</code> fits it too.</p>
 <p><strong>The deck.</strong> Each ngspice run leaves the deck it ran, with a map of names, in <code>results/ngspice/&lt;analysis&gt;-&lt;time&gt;-&lt;id&gt;/</code>,
 and its message gives the path. It is an ordinary deck, every line ending with the circuitRF part it came from:
 <code>ngspice -b deck.cir</code> runs it by hand. <code>circuitrf netlist &lt;bench&gt; -o deck.cir</code> writes it without running anything, and
@@ -1207,7 +1221,7 @@ circuitrf hb classe.csch                        a harmonic-balance bench with In
 
 <nav class="page-nav">
   <a class="prev" href="dpd.html"><span class="dir">Previous</span><span class="name">Digital Predistortion</span></a>
-  <a class="next" href="measurements.html"><span class="dir">Next</span><span class="name">Measurements</span></a>
+  <a class="next" href="vacask.html"><span class="dir">Next</span><span class="name">VACASK</span></a>
 </nav>
 </main>
 

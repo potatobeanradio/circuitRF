@@ -66,7 +66,7 @@ public sealed partial class TranBodyViewModel : ObservableObject
     public static readonly string[] SpiceFitOptions = [TransientAnalysis.SpiceFitDefault, "yes"];
     public static readonly string[] SpiceFitHelp =
     [
-        "no — a frequency-defined element (an S-parameter file, a filter) is not written for ngspice; the run names it",
+        "no — a filter, or another frequency-defined element, is not written; the run names it",
         "yes — each written as a subcircuit of circuitRF's own rational fit, labelled in the result",
     ];
 
@@ -93,7 +93,11 @@ public sealed partial class TranBodyViewModel : ObservableObject
     partial void OnSpiceLinesChanged(string value) => OnPropertyChanged(nameof(SpiceLinesDescription));
 
     public string SpiceFitDescription => SpiceFitHelp[Math.Max(0, Array.IndexOf(SpiceFitOptions, SpiceFit))];
-    partial void OnSpiceFitChanged(string value) => OnPropertyChanged(nameof(SpiceFitDescription));
+    partial void OnSpiceFitChanged(string value)
+    {
+        OnPropertyChanged(nameof(SpiceFitDescription));
+        SolverRow.SnpAsUnstated = Analysis.SnpAsOf(new TransientAnalysis("") { SpiceFit = value });
+    }
 
 
     // ── brief MTR-2/MTR-3: what a modulated run keeps ──────────────────────

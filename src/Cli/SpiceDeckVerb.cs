@@ -6,7 +6,7 @@ using CircuitRF.Engine.Transient;
 namespace CircuitRF.Cli;
 
 /// <summary>
-/// <c>circuitrf netlist &lt;bench&gt; -o out.cir</c> — the bench's transient analysis written as a SPICE deck (brief TRN-6
+/// <c>circuitrf netlist &lt;bench&gt; -o out.cir</c> — the bench's transient or AC analysis written as a SPICE deck (brief TRN-6
 /// R-trn6-11; docs/design/transient.md §9.2, <c>cli.md</c> §46).
 ///
 /// <para><b>It owns no translation.</b> Every byte comes from <see cref="SpiceDeckWriter"/>, the only writer of the dialect
@@ -20,32 +20,32 @@ internal static class SpiceDeckVerb
         ? CircuitSource.PrepareSchematic(full)
         : PreparedCircuit.FromFile(full, Path.GetDirectoryName(full));
 
-    /// <summary>The deck for <paramref name="tb"/>'s transient analysis <paramref name="analysis"/> (null: its one enabled
-    /// transient analysis), or the sentence why there is none.</summary>
+    /// <summary>The deck for <paramref name="tb"/>'s transient or AC analysis <paramref name="analysis"/> (null: its one enabled
+    /// one), or the sentence why there is none.</summary>
     internal static (SpiceDeck? Deck, string? Why) Deck(Library lib, TestBench tb, string sourcePath, string? analysis)
     {
-        var trans = tb.Analyses.OfType<TransientAnalysis>().Where(t => t.Enabled).ToList();
-        TransientAnalysis? a;
+        // an AC analysis is one ngspice runs only when it names ngspice, so it is taken when named, or when there is no transient
+        var trans = tb.Analyses.Where(t => t.Enabled && t is TransientAnalysis).ToList();
+        var acs = tb.Analyses.Where(t => t.Enabled && t is AcAnalysis).ToList();
+        if (trans.Count == 0) trans = acs;
+        Analysis? a;
         if (analysis is not null)
         {
-            a = trans.FirstOrDefault(t => t.Name.Equals(analysis, StringComparison.OrdinalIgnoreCase));
+            a = trans.Concat(acs).FirstOrDefault(t => t.Name.Equals(analysis, StringComparison.OrdinalIgnoreCase));
             if (a is null)
-                return (null, $"'{analysis}' is not an enabled transient analysis of this bench" +
+                return (null, $"'{analysis}' is not an enabled transient or AC analysis of this bench" +
                               (trans.Count > 0 ? $" (it has {string.Join(", ", trans.Select(t => t.Name))})." : "."));
         }
         else if (trans.Count == 1) a = trans[0];
         else
             return (null, trans.Count == 0
-                ? "the bench declares no enabled transient analysis (analysis <name> type=tran Stop=...), and a deck is written for one."
-                : $"the bench declares {trans.Count} transient analyses ({string.Join(", ", trans.Select(t => t.Name))}); name one with --analysis.");
+                ? "the bench declares no enabled transient or AC analysis (analysis <name> type=tran Stop=...), and a deck is written for one."
+                : $"the bench declares {trans.Count} such analyses ({string.Join(", ", trans.Select(t => t.Name))}); name one with --analysis.");
 
         var nl = Check.ElaborateReadOnly(lib, tb, sourcePath);
         using (nl)
-            return (SpiceDeckWriter.Write(new SpiceDeckRequest
-            {
-                Netlist = nl, Analysis = a, BenchName = Path.GetFileNameWithoutExtension(sourcePath), Version = JsonRun.Version(),
-                Bench = tb, Library = lib, Fits = new TransientSpiceFits(),
-            }), null);
+            return (SpiceDeckWriter.Write(ExternalDecks.Ngspice(nl, a, tb, lib, Path.GetFileNameWithoutExtension(sourcePath), JsonRun.Version())!
+                                          with { Cancel = RunHost.Cancellation }), null);
     }
 
     public static int Run(string path, DocumentKind kind, string? csch, string? analysis, string output)
@@ -73,6 +73,7 @@ internal static class SpiceDeckVerb
             string? dir = Path.GetDirectoryName(Path.GetFullPath(output));
             if (dir is { Length: > 0 }) Directory.CreateDirectory(dir);
             File.WriteAllText(output, text, new System.Text.UTF8Encoding(false));
+            ExternalDecks.WriteIncludes(dir is { Length: > 0 } ? dir : ".", deck.Includes);
         }
         catch (Exception ex) { return JsonRun.Fail(CliDiagnostics.NetlistWriteFailed(output, ex.Message)); }
 
