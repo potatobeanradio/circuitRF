@@ -125,6 +125,16 @@ public sealed class PluginsSettingsView : UserControl
     private PluginInstalledRow? Selected => _installed.SelectedIndex is int i and >= 0 && i < _installedRows.Count ? _installedRows[i] : null;
     private PluginAvailableRow? SelectedAvailable => _available.SelectedIndex is int i and >= 0 && i < _availableRows.Count ? _availableRows[i] : null;
 
+    /// <summary>Selects the Available row of the vetted plugin <paramref name="id"/>, so the page opens on the entry an instance menu pointed at
+    /// (brief S2L-1 R-s2l1-4). Nothing happens when the list has no such row.</summary>
+    public void SelectAvailable(string id)
+    {
+        int at = _availableRows.ToList().FindIndex(r => r.Entry.Id == id);
+        if (at < 0) return;
+        _available.SelectedIndex = at;
+        _available.ScrollIntoView(_available.Items[at]!);
+    }
+
     /// <summary>Reads everything again — files only — and redraws both lists, keeping the selection by id.</summary>
     public void Reload()
     {

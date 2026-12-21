@@ -659,8 +659,51 @@ public partial class SchematicView : UserControl
                                 TopLevel.GetTopLevel(this) as Window);
     }
 
+    /// <summary>The rows a plugin adds to the component menu (brief S2L-1), removed and rebuilt at every opening.</summary>
+    private readonly List<Control> _pluginRows = [];
+
+    /// <summary>
+    /// After circuitRF's own items, one row per installed plugin that claims this instance's type; or, for a type only a vetted plugin
+    /// claims, its offer disabled with how to get it and a last row that opens Settings ▸ Plugins there (R-s2l1-3, R-s2l1-4). The
+    /// rows are <see cref="PluginInstanceMenu"/>'s; circuitRF's own refusals of the instance (<see cref="PluginInstanceTarget"/>) disable them.
+    /// </summary>
+    private void AddPluginRows(EditableComponent? comp)
+    {
+        if (comp is null || Vm is not { } vm || DataContext is not SchematicDocument { Hierarchy: CircuitRF.Ui.Plugins.IPluginInstanceHost host } doc) return;
+        if (CircuitRF.Design.Plugins.PluginInstanceTarget.TypeOf(vm.EditModel, comp.InstanceName) is not { } type) return;
+
+        var entries = CircuitRF.Ui.Plugins.PluginHost.Discover();
+        var index = CircuitRF.Ui.Plugins.PluginHost.Index();
+        bool claimed = entries.Any(en => en.Manifest?.InstanceContexts.Any(c => c.Claims(type)) == true);
+        // The check elaborates the design, so it is made only when an installed plugin could use its answer
+        CircuitRF.Design.Plugins.PluginInstanceTarget.Result? target = null;
+        string? refusal = null;
+        if (claimed)
+        {
+            if (doc.FilePath is not { } path) refusal = "Save the schematic first: the plugin is given its file.";
+            else
+            {
+                target = CircuitRF.Design.Plugins.PluginInstanceTarget.From(vm.EditModel, System.IO.Path.GetFullPath(path), comp.InstanceName, vm.EditModel.HostWorkspaceRoot);
+                refusal = target.Refusal;
+            }
+        }
+        var rows = CircuitRF.Design.Plugins.PluginInstanceMenu.Items(type, entries, index, refusal, CircuitRF.Ui.Plugins.PluginHost.UnavailableReason);
+        if (rows.Count == 0) return;
+
+        var context = target?.Context;
+        foreach (var control in CircuitRF.Ui.Plugins.PluginInstanceRows.Create(rows,
+                     entry => { if (context is not null) host.OpenPluginOnInstance(entry, (System.Text.Json.Nodes.JsonObject)context.DeepClone()); },
+                     host.OpenPluginSettingsAt))
+        {
+            ComponentContextMenu.Items.Add(control);
+            _pluginRows.Add(control);
+        }
+    }
+
     private void OnContextMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        foreach (var stale in _pluginRows) ComponentContextMenu.Items.Remove(stale);
+        _pluginRows.Clear();
         bool hasTarget = !string.IsNullOrEmpty(SchematicCanvasCtrl.ContextMenuTargetId);
 
         // One ContextMenu instance serves two menus: the COMPONENT menu (a right-click that hit
@@ -851,6 +894,8 @@ public partial class SchematicView : UserControl
         CtxShowPinNames.IsVisible = canPinNames;
         if (canPinNames)
             CtxShowPinNames.Icon = MakeEyeIcon(Vm!.PinNamesVisible(ctxId!));
+
+        AddPluginRows(comp);
     }
 
     private static Material.Icons.Avalonia.MaterialIcon MakeEyeIcon(bool visible) =>

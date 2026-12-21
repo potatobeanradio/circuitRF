@@ -2414,6 +2414,10 @@ internal static class ToolCatalog
                           + "Defaults to place's."),
                         new("context", "--context", OptKind.Path,
                             "What the plugin is opened on: a cell folder, a .clay, a .ctech or a result."),
+                        new("instance", "--instance", OptKind.Str,
+                            "A schematic instance the plugin is opened on, <schematic>#<instance>: the plugin is told its parameters and, for an "
+                          + "S-parameter instance, its file, ports, reference impedances and reference net. Refused for a de-embedding block, an "
+                          + "instance with S-parameter offsets, a file that cannot be read or one with gain."),
                         new("output", "-o", OptKind.Path, "A folder to write each view and readouts.json into."),
                         new("place", "--place", OptKind.Path,
                             "A workspace to place the plugin's cells in, as the panel's Place in workspace does. A "

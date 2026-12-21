@@ -17,12 +17,25 @@ namespace CircuitRF.Ui.ViewModels;
 // brief-plg-1 — Tools ▸ Plugins: ask once, open the parameter dialog, run the plugin, place what it staged. Every step
 // that is not drawing — the session, the parameters, the placement — is src/Design/Plugins, which the command line
 // calls too.
-public partial class WorkspaceViewModel
+public partial class WorkspaceViewModel : IPluginInstanceHost
 {
+    /// <summary>A schematic instance's right-click row: the plugin starts with <paramref name="context"/> in <c>hello</c> (brief S2L-1).</summary>
+    public void OpenPluginOnInstance(PluginEntry entry, JsonObject context) => _ = OpenPluginAsync(entry, null, context);
+
+    /// <summary>The instance menu's "get this plugin" row: Settings ▸ Plugins, on that listed plugin.</summary>
+    public void OpenPluginSettingsAt(string pluginId)
+    {
+        if (ResolveOwner(null) is not { } owner) return;
+        var settings = new SettingsView(CurrentWorkspacePath is { } ws ? Path.GetDirectoryName(ws) : null);
+        settings.SelectPlugin(pluginId);
+        settings.Show(owner);
+    }
+
     /// <summary>Opens <paramref name="entry"/> from the menu: refuses what cannot run here, asks permission the first
     /// time, then opens a <c>panel</c> plugin's window (brief-plg-2) or an <c>action</c> plugin's parameter dialog.</summary>
     /// <param name="documentPath">A plugin document to open in the panel (X1), or null.</param>
-    internal async Task OpenPluginAsync(PluginEntry entry, string? documentPath = null)
+    /// <param name="context">What <c>hello.context</c> carries when the plugin was offered from a schematic instance (brief S2L-1), or null.</param>
+    internal async Task OpenPluginAsync(PluginEntry entry, string? documentPath = null, JsonObject? context = null)
     {
         if (ResolveOwner(null) is not { } window) return;
         // Re-read, so a plugin edited in a linked folder starts as it now stands.
@@ -52,10 +65,10 @@ public partial class WorkspaceViewModel
         }
 
         string? workspaceDir = CurrentWorkspacePath is { } cws ? Path.GetDirectoryName(cws) : null;
-        if (entry.Manifest!.Kind == PluginKind.Panel) { OpenPluginPanel(window, entry, trust, workspaceDir, documentPath); return; }
-        if (entry.Manifest.Kind == PluginKind.Window) { await OpenWindowPluginAsync(window, entry, trust, workspaceDir); return; }
+        if (entry.Manifest!.Kind == PluginKind.Panel) { OpenPluginPanel(window, entry, trust, workspaceDir, documentPath, context); return; }
+        if (entry.Manifest.Kind == PluginKind.Window) { await OpenWindowPluginAsync(window, entry, trust, workspaceDir, context); return; }
         await PluginActionDialog.ShowAsync(window, entry, workspaceDir,
-            (values, keep, progress, cancel) => RunPluginAsync(window, entry, trust, workspaceDir, values, keep, progress, cancel));
+            (values, keep, progress, cancel) => RunPluginAsync(window, entry, trust, workspaceDir, values, keep, progress, cancel, context));
     }
 
     /// <summary>Tools ▸ Plugins ▸ Manage Plugins… — Settings, open on its Plugins tab (brief-plg-6 §4).</summary>
@@ -69,14 +82,14 @@ public partial class WorkspaceViewModel
 
     private async Task<PluginRunAnswer> RunPluginAsync(
         Window window, PluginEntry entry, PluginTrustStore trust, string? workspaceDir,
-        JsonObject values, bool keepStaging, Action<PluginProgress> progress, CancellationToken cancel)
+        JsonObject values, bool keepStaging, Action<PluginProgress> progress, CancellationToken cancel, JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
         using var log = PluginLog.Open(manifest.Id);
         var started = PluginSession.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, KeepStaging = keepStaging,
-            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance,
+            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context,
         });
         if (started.Failure is { } refused) return Failed(refused);
 
@@ -175,14 +188,14 @@ public partial class WorkspaceViewModel
     /// sends — <c>placed</c> places as a commit does, <c>open</c> opens a document, <c>host</c> calls are answered — until
     /// it exits. One at a time per plugin; a second start says it is running, since its window is not ours to raise.
     /// </summary>
-    private async Task OpenWindowPluginAsync(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir)
+    private async Task OpenWindowPluginAsync(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
         var log = PluginLog.Open(manifest.Id);
         var started = PluginWindows.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
-            Verbs = CircuitRF.Cli.PluginVerbs.Instance,
+            Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context,
             WindowPlaced = placed => Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 if (workspaceDir is null) return new PluginWindowAnswer([], "Open a workspace to place what this plugin makes.");
@@ -231,11 +244,13 @@ public partial class WorkspaceViewModel
     /// a crash by the controller. Its deadlines are the panel's, not the process host's — past one the panel says so
     /// and offers Stop rather than killing the plugin — so the session waits indefinitely for an update or action.
     /// </summary>
-    private void OpenPluginPanel(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, string? documentPath = null)
+    private void OpenPluginPanel(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, string? documentPath = null, JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
-        // One window per document, and one per plugin with no document type. An untitled document is a window of its own.
-        string key = manifest.Document is null ? manifest.Id
+        // One window per document, and one per plugin with no document type. An untitled document is a window of its own. A plugin
+        // opened on a schematic instance is one window per instance: the same plugin on another instance is not the window already open.
+        string key = context?["instance"] is JsonObject inst ? $"{manifest.Id}|instance|{inst["schematic"]}#{inst["name"]}"
+                   : manifest.Document is null ? manifest.Id
                    : documentPath is not null ? $"{manifest.Id}|{Path.GetFullPath(documentPath)}"
                    : $"{manifest.Id}|untitled-{++_untitledPluginDocuments}";
         if (_pluginWindows.TryGetValue(key, out var open)) { open.Activate(); return; }
@@ -271,7 +286,7 @@ public partial class WorkspaceViewModel
             {
                 Trust = PluginHost.Trust(), Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
                 Deadlines = new PluginDeadlines(Update: Timeout.InfiniteTimeSpan, Action: Timeout.InfiniteTimeSpan),
-                Verbs = CircuitRF.Cli.PluginVerbs.Instance,
+                Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context,
                 WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>
                     OpenDocumentByPath(path) ? null : $"circuitRF could not open {Path.GetFileName(path)}.").GetTask(),
             });
@@ -294,7 +309,7 @@ public partial class WorkspaceViewModel
         });
 
         PluginDocumentCommands? commands = manifest.Document is null ? null : new PluginDocumentCommands(
-            New: () => { OpenPluginPanel(owner, entry, trust, workspaceDir); return Task.CompletedTask; },
+            New: () => { OpenPluginPanel(owner, entry, trust, workspaceDir, null, context); return Task.CompletedTask; },
             Open: async () =>
             {
                 if (window is null || await PickPluginDocumentAsync(window, manifest, workspaceDir) is not { } path) return;

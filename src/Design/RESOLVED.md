@@ -35425,3 +35425,23 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
 - **Data.** A state input is only as good as the data across it: pulsed sets from a deep gate rest must reach as far into
   forward gate drive as the circuit does, or the held-back gate current is continued flat beyond the data and the model
   under-predicts the rectified current at full drive.
+
+## A plugin offered from a schematic instance (2026-12-21, S2L-1)
+
+- **`contexts` had no right-click anywhere before this.** The manifest read the strings and `plugin describe` listed them; no menu
+  offered a plugin from a cell, a layout, a result or a technology. Only the instance context is wired, in the schematic's component
+  menu; the others are still a manifest field.
+- **One function says what a plugin is told and whether it may start.** `PluginInstanceTarget` builds `hello.context` for the menu and for
+  `plugin run --instance`, and its refusals (a de-embedding block, S-parameter entry offsets, an unreadable file, an active file with its
+  σ_max) hold for every plugin claiming the type. It elaborates the schematic the way a run does (`SchematicCircuit`), because the
+  resolved file, the port count and the reference pin are the elaborator's answers, not the drawing's. The menu asks it only when an
+  installed plugin claims the type, since the elaboration is the cost.
+- **"Statistical or perturbation offset" is the `SdB_i_j` / `Sdeg_i_j` parameters.** They are how an SnP's S entries are offset, whether by hand
+  (sensitivity) or by a tolerance drawn on them, so any such parameter stated on the instance refuses it, even one stated as 0: a block
+  that is not its file's network cannot be converted as if it were.
+- **The reference net is the elaborated component's `ReferenceNode`**, null for node 0. A two-port with no reference pin is on global ground.
+- **The vetted-list row for a type only a vetted entry claims is two rows:** the offer, disabled, with the install tip; and a last row that opens
+  Settings ▸ Plugins on that entry. The tip's text is the label lower-cased with its ellipsis dropped, so a label of "Convert to Lumped
+  Elements…" reads "Install the snp2le plugin to convert to lumped elements"; the brief's example label was the singular.
+- **A plugin opened on an instance is one window per instance** (`OpenPluginPanel` keys on the schematic and instance), so the same plugin
+  on a second instance is not the window already open on the first.

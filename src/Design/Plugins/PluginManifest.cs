@@ -11,12 +11,51 @@ namespace CircuitRF.Design.Plugins;
 public static class PluginApi
 {
     public const int Min = 1;
-    public const int Max = 2;
+    public const int Max = 3;
 
     /// <summary>The contract version that adds a plugin document type, table and document parameters, the step list,
     /// plot cursors and the settled slider (DOH-3, X1 to X4). A manifest using any of them declares at least this, so an
     /// older circuitRF lists it dimmed rather than misreading it (<c>plugins.md</c> §12).</summary>
     public const int Documents = 2;
+
+    /// <summary>The contract version that lets <c>contexts</c> hold an instance context, <c>{"instance": "SnP", "label": "…"}</c>
+    /// (brief S2L-1), and gives <c>hello.context</c> the instance. A manifest using it declares at least this (<c>plugins.md</c> §12).</summary>
+    public const int Instance = 3;
+}
+
+/// <summary>A plugin's offer from a schematic instance (brief S2L-1 R-s2l1-1): the component type it claims, and the menu text.</summary>
+public sealed record PluginInstanceContext(string Type, string Label)
+{
+    /// <summary>Whether this claims <paramref name="componentType"/> (<c>SnP</c>, <c>Deembed</c>…), compared as the elaborator does: ignoring case.</summary>
+    public bool Claims(string componentType) => string.Equals(Type, componentType, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The instance contexts in a <c>contexts</c> array: the object entries, each needing <c>instance</c> and <c>label</c>. The
+    /// plain strings (a cell, a layout…) are not these and are skipped here. A manifest has to declare <paramref name="apiVersion"/>
+    /// of at least <see cref="PluginApi.Instance"/> to use one, which is reported against <paramref name="where"/>; a list entry
+    /// is read with <paramref name="apiVersion"/> 0 and takes no such check.</summary>
+    public static IReadOnlyList<PluginInstanceContext> Read(JsonElement contexts, string where, int apiVersion, List<PluginDiagnostic> d)
+    {
+        var list = new List<PluginInstanceContext>();
+        if (contexts.ValueKind != JsonValueKind.Array) return list;
+        int i = 0;
+        foreach (var c in contexts.EnumerateArray())
+        {
+            string at = $"{where}[{i++}]";
+            if (c.ValueKind == JsonValueKind.String) continue;
+            if (c.ValueKind != JsonValueKind.Object) { d.Add(new(at, "is a string or an object.")); continue; }
+            if (apiVersion is > 0 and < PluginApi.Instance)
+            {
+                d.Add(new(at, $"an instance context needs apiVersion {PluginApi.Instance}."));
+                continue;
+            }
+            string? type = c.TryGetProperty("instance", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()?.Trim() : null;
+            string? label = c.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString()?.Trim() : null;
+            if (string.IsNullOrEmpty(type)) d.Add(new($"{at}.instance", "is required: the component type it is offered from."));
+            if (string.IsNullOrEmpty(label)) d.Add(new($"{at}.label", "is required: the menu text."));
+            if (!string.IsNullOrEmpty(type) && !string.IsNullOrEmpty(label)) list.Add(new PluginInstanceContext(type, label));
+        }
+        return list;
+    }
 }
 
 /// <summary>What a plugin is shown as (<c>plugins.md</c> §3).</summary>
@@ -127,6 +166,8 @@ public sealed record PluginManifest
     public required PluginKind Kind { get; init; }
     public string? Menu { get; init; }
     public IReadOnlyList<string> Contexts { get; init; } = [];
+    /// <summary>The instance contexts among <c>contexts</c> (brief S2L-1); empty for a manifest that has none.</summary>
+    public IReadOnlyList<PluginInstanceContext> InstanceContexts { get; init; } = [];
     public IReadOnlyList<PluginParam> Params { get; init; } = [];
     public PluginTimeouts Timeouts { get; init; } = new(null, null, null);
     /// <summary>The panel's layout tree as written; <see cref="PluginLayoutReader"/> reads it.</summary>
@@ -263,9 +304,13 @@ public static partial class PluginManifestReader
             var document = ReadDocument(root, d, api, kind);
 
             var contexts = new List<string>();
+            IReadOnlyList<PluginInstanceContext> instanceContexts = [];
             if (root.TryGetProperty("contexts", out var ctx) && ctx.ValueKind == JsonValueKind.Array)
+            {
                 foreach (var c in ctx.EnumerateArray())
                     if (c.ValueKind == JsonValueKind.String && c.GetString() is { Length: > 0 } cs) contexts.Add(cs);
+                instanceContexts = PluginInstanceContext.Read(ctx, "contexts", api, d);
+            }
 
             var timeouts = new PluginTimeouts(null, null, null);
             if (root.TryGetProperty("timeouts", out var t) && t.ValueKind == JsonValueKind.Object)
@@ -288,6 +333,7 @@ public static partial class PluginManifestReader
                 Kind         = kind,
                 Menu         = Str(root, "menu"),
                 Contexts     = contexts,
+                InstanceContexts = instanceContexts,
                 Params       = parameters,
                 Timeouts     = timeouts,
                 UiJson       = ui,

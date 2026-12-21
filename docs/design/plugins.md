@@ -128,7 +128,10 @@ A plugin is a folder holding `plugin.json` and whatever the program needs.
 - **`kind`** is `panel` (circuitRF draws the panel from `ui`), `action` (a parameter dialog, then one run — no
   panel), or `window` (the plugin opens its own window, §8).
 - **`menu`** groups plugins under Tools ▸ Plugins. `contexts` (optional) also offers the plugin from a right-click:
-  `["cell", "layout", "result", "technology"]`.
+  `["cell", "layout", "result", "technology"]`. **An instance context** (S2L-1, `apiVersion` 3) is an object beside those
+  strings, `{"instance": "SnP", "label": "Convert to Lumped Element…"}`: the plugin is offered on the right-click of a
+  schematic instance of that component type, by `label`. A manifest with only strings reads as it always did; an object
+  with `apiVersion` below 3, or without both fields, is refused by name.
 - **`document`** (optional, `panel` only, `apiVersion` 2) gives the plugin a document type of its own:
   `{"extension": ".ccascade", "name": "Line cascade"}` — §3.2.
 
@@ -522,6 +525,18 @@ may answer it as it answers `update`.
   nothing it was told to cancel within 2 s is restarted (`hello` only — the next change asks again).
 - **`context`** in `hello` says where the plugin was opened from: the workspace, and the selected cell, layout
   selection or result when it came from a right-click.
+  **From a schematic instance** (S2L-1) it carries `path` (the schematic) and `instance`:
+  `{schematic, path, name, type, parameters, resolved}` — the instance's path in the design and its name, its component
+  type, its parameters as written (`"File": "part.s2p"`, a value and its unit as one text) and as resolved (numbers, and
+  `{re, im}` for a complex value) — and, for an S-parameter instance, `snp: {file, ports, z0, referenceNet}`: the
+  resolved file (absolute), its port count, each port's reference impedance as `{re, im}`, and the net on the reference pin
+  (`null` is global ground). It is built in one place (`PluginInstanceTarget`), so a right-click and
+  `circuitRF plugin run --instance` are told the same.
+- **circuitRF refuses an instance before the plugin starts** (S2L-1), for every plugin that claims its type: a
+  de-embedding block; an instance that states S-parameter entry offsets (`SdB_i_j`, `Sdeg_i_j`, which are also where a
+  statistical offset enters); a file that cannot be read; and an active file, with its measured σ_max
+  (`SnpModel.ActivityFor`). On the menu the row is disabled with the reason as its tooltip; headless it is a refusal. A file whose
+  noise rows say it is not thermal is allowed; the plugin's panel says so.
 - **Documents, tables and steps** (DOH-3, `apiVersion` 2). A plugin with a document type is sent `state` beside
   `params` in every `update`, `action`, `event` and `commit` — the document's state, or `null`. A reply's `state`
   (any JSON, `null` included) replaces it; a reply without the field leaves it. A reply's `steps` object sets the step
@@ -718,6 +733,9 @@ the user's permissions is the person's decision. The command line and MCP can ta
 }
 ```
 
+- **An entry may declare `contexts`** beside `summary`, in the manifest's object form (S2L-1): an instance type that no
+  installed plugin claims but a vetted entry does shows the offer disabled — "Install the snp2le plugin to convert to lumped
+  elements", the label lower-cased and without its ellipsis — and a last row that opens Settings ▸ Plugins at that entry.
 - **A version is vetted, not a plugin.** A new release goes on the list by a PR that adds its entry, and is
   reviewed like any other change.
 - **What a review checks** is in `docs/user/src/reference/plugins.md`'s "Getting a plugin on the list" section: the
@@ -737,6 +755,7 @@ circuitRF plugin list [--json]
 circuitRF plugin describe <id> [--json]                     # parameters, views, version, where it came from
 circuitRF plugin run <id> --set name=value … -o <dir>        # one update, writes views + readouts as files
 circuitRF plugin run <id> --set … --place <workspace> [--cell name] [--replace | --new-name name]
+circuitRF plugin run <id> --instance <schematic>#<instance> [--set …]    # opened on a schematic instance (S2L-1)
 circuitRF plugin run <file.ccascade> --set 'sections[2].z0=60 Ohm' [--save-as <file>]   # a plugin document (DOH-3)
 circuitRF plugin run <file.cdoherty> --set model=… --action extract                    # a button, headless (DOH-6)
 circuitRF plugin deny <id>                                    # there is no allow: §9.4
@@ -763,10 +782,11 @@ circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / 
 ## 12. Versioning
 
 - `apiVersion` is an integer. circuitRF supports a range; the `hello` exchange picks the plugin's. **This circuitRF
-  speaks 1 and 2.** Version 2 (DOH-3) adds the `document` type, the `table` and `document` parameter kinds, the
+  speaks 1, 2 and 3.** Version 2 (DOH-3) adds the `document` type, the `table` and `document` parameter kinds, the
   `steps` container, `state`/`steps` in replies, a message's `param`/`row`/`column`, the `reference` event, plot
   `cursors`, the slider without the experimental flag, and (DOH-6b) the `device` parameter kind. A version 1 manifest that uses any of them is refused by
-  name; a version 1 plugin is spoken to exactly as before.
+  name; a version 1 plugin is spoken to exactly as before. Version 3 (S2L-1) adds the instance context in `contexts` and
+  the instance in `hello.context`; a version 2 manifest that uses it is refused by name.
 - A plugin built for a newer `apiVersion` than this circuitRF supports is listed dimmed with "needs circuitRF
   x.y".
 - A new widget, view kind, message field or host call is a new `apiVersion` when an older circuitRF would

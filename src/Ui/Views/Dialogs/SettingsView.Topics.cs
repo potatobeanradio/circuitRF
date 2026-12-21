@@ -112,6 +112,13 @@ public partial class SettingsView
 
     /// <summary>brief-em3d-64 R-em3d64-5b — opens on the topic titled <paramref name="header"/> (the refusal on open's
     /// <i>Open Settings ▸ Solvers</i>); an unknown title leaves the selection as it is.</summary>
+    /// <summary>Settings ▸ Plugins, on the vetted entry <paramref name="pluginId"/> (brief S2L-1: an instance menu's "get this plugin" row).</summary>
+    public void SelectPlugin(string pluginId)
+    {
+        SelectTab("Plugins");
+        PluginsSettings.SelectAvailable(pluginId);
+    }
+
     public void SelectTab(string header)
     {
         int index = Array.FindIndex(Topics, t => t.Title == header);

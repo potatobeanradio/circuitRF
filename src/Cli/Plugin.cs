@@ -58,7 +58,7 @@ internal static class Plugin
             "Usage: circuitrf plugin list\n" +
             "       circuitrf plugin describe <id>\n" +
             "       circuitrf plugin run <id | document> [--set name=value]... [--set table[row].column=value]...\n" +
-            "                            [--document <file>] [--save-as <file>] [--action <name>] [--workspace <dir>] [--context <path>]\n" +
+            "                            [--document <file>] [--save-as <file>] [--action <name>] [--workspace <dir>] [--context <path>] [--instance <schematic>#<instance>]\n" +
             "                            [-o <dir>] [--place <workspace> [--cell <name>] [--replace | --new-name <name>]]\n" +
             "       circuitrf plugin host <call.json | -> [--workspace <dir>]   or   --call '<json>'\n" +
             "       circuitrf plugin deny <id>\n" +
@@ -193,7 +193,8 @@ internal static class Plugin
                 ["summary"] = m.Summary, ["author"] = m.Author, ["license"] = m.License, ["homepage"] = m.Homepage,
                 ["minCircuitRF"] = m.MinCircuitRF, ["kind"] = KindName(m), ["menu"] = m.Menu,
                 ["document"] = m.Document is { } dt ? new JsonObject { ["extension"] = dt.Extension, ["name"] = dt.Name } : null,
-                ["contexts"] = new JsonArray([.. m.Contexts.Select(c => (JsonNode)c)]),
+                ["contexts"] = new JsonArray([.. m.Contexts.Select(c => (JsonNode)c),
+                    .. m.InstanceContexts.Select(c => (JsonNode)new JsonObject { ["instance"] = c.Type, ["label"] = c.Label })]),
                 ["params"] = new JsonArray([.. m.Params.Select(p => (JsonNode)Param(p))]),
                 ["views"] = new JsonArray([.. (panel?.Views ?? []).Select(v => (JsonNode)new JsonObject { ["name"] = v.Name, ["kind"] = v.Kind })]),
                 ["run"] = platforms,
@@ -215,9 +216,9 @@ internal static class Plugin
 
     private static int RunPlugin(string[] args)
     {
-        const string takes = "--set name=value, --document, --save-as, --action, --workspace, --context, -o, --place, --cell, --replace and --new-name";
+        const string takes = "--set name=value, --document, --save-as, --action, --workspace, --context, --instance, -o, --place, --cell, --replace and --new-name";
         string? action = null;
-        string? id = null, outDir = null, place = null, cell = null, contextPath = null, document = null, saveAs = null;
+        string? id = null, outDir = null, place = null, cell = null, contextPath = null, document = null, saveAs = null, instance = null;
         bool replace = false, newName = false;
         var given = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int i = 0; i < args.Length; i++)
@@ -237,6 +238,7 @@ internal static class Plugin
                 case "--cell" when i + 1 < args.Length: cell = args[++i]; continue;
                 case "--new-name" when i + 1 < args.Length: cell = args[++i]; newName = true; continue;
                 case "--context" when i + 1 < args.Length: contextPath = args[++i]; continue;
+                case "--instance" when i + 1 < args.Length: instance = args[++i]; continue;
                 case "--document" when i + 1 < args.Length: document = args[++i]; continue;
                 case "--save-as" when i + 1 < args.Length: saveAs = args[++i]; continue;
                 case "--action" when i + 1 < args.Length: action = args[++i]; continue;
@@ -266,6 +268,10 @@ internal static class Plugin
         string? placeInto = place is null ? null : WorkspaceRoot(place);
         if (place is not null && placeInto is null)
             return JsonRun.Fail(CliDiagnostics.PluginUsage($"--place takes a workspace (a folder holding a .cws), and '{place}' is not one."));
+        if (instance is not null && contextPath is not null)
+            return JsonRun.Fail(CliDiagnostics.PluginUsage("--instance and --context are two answers to where the plugin is opened from; give one."));
+        if (instance is not null && !PluginInstanceTarget.TrySplit(instance, out _, out _))
+            return JsonRun.Fail(CliDiagnostics.PluginUsage($"--instance takes <schematic>#<instance>, and '{instance}' is not."));
         if (contextPath is not null && !File.Exists(contextPath) && !Directory.Exists(contextPath))
             return JsonRun.Fail(CliDiagnostics.PluginUsage($"--context names '{contextPath}', which does not exist."));
 
@@ -291,6 +297,7 @@ internal static class Plugin
             Starting = doc?.Texts,
             State = doc?.State,
             Action = action,
+            Instance = instance,
         };
 
         PluginHeadlessRun run;

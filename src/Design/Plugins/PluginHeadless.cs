@@ -158,6 +158,10 @@ public sealed record PluginHeadlessRequest(
     /// <summary>A plugin document the run opens (X1): its values are the starting ones, <see cref="Given"/> changes
     /// them, its state is sent, and a <c>document</c> parameter resolves beside it.</summary>
     public string? DocumentPath { get; init; }
+    /// <summary>The schematic instance the run is opened on, <c>&lt;schematic&gt;#&lt;instance&gt;</c> (brief S2L-1 R-s2l1-6): <c>hello.context</c>
+    /// carries it as a right-click on that instance would, after the same refusals (<see cref="PluginInstanceTarget"/>). The plugin has to
+    /// claim the instance's type.</summary>
+    public string? Instance { get; init; }
     /// <summary>The document's state, sent with the <c>update</c>.</summary>
     public JsonNode? State { get; init; }
     /// <summary>A button's action to send in place of the <c>update</c> (<c>--action</c>, DOH-6): what a panel's button
@@ -344,6 +348,19 @@ public static class PluginHeadless
         if (PluginSession.Refusal(entry, options) is { } refused0) return new PluginHeadlessRun(null) { Failure = refused0 };
         if (entry.Manifest is { } m && NoHeadlessForm(m) is { } windowOnly) return new PluginHeadlessRun(null) { Refusals = [windowOnly] };
 
+        // The instance, when the run is opened on one: circuitRF's own refusals come before the plugin has a process (R-s2l1-5)
+        JsonObject? instanceContext = null;
+        if (request.Instance is { } spec)
+        {
+            if (!PluginInstanceTarget.TrySplit(spec, out string csch, out string instanceName))
+                return new PluginHeadlessRun(null) { Refusals = [$"--instance takes <schematic>#<instance>, not '{spec}'."] };
+            var target = PluginInstanceTarget.FromFile(csch, instanceName, request.WorkspaceDir);
+            if (!target.Ok) return new PluginHeadlessRun(null) { Refusals = [target.Refusal!] };
+            if (entry.Manifest is { } claimant && !claimant.InstanceContexts.Any(c => c.Claims(target.ComponentType!)))
+                return new PluginHeadlessRun(null) { Refusals = [$"{claimant.Name} is not offered from a {target.ComponentType} instance: its manifest claims {(claimant.InstanceContexts.Count == 0 ? "no instance type" : string.Join(", ", claimant.InstanceContexts.Select(c => c.Type)))}."] };
+            instanceContext = target.Context;
+        }
+
         // Then the parameters: a value that does not resolve is refused before any process exists.
         JsonObject? values = null;
         IReadOnlyDictionary<string, string>? texts = null;
@@ -360,7 +377,7 @@ public static class PluginHeadless
         {
             Mode = "headless",
             WorkspaceDir = request.WorkspaceDir,
-            Context = request.ContextPath is null ? options.Context : Context(request.WorkspaceDir, request.ContextPath),
+            Context = instanceContext ?? (request.ContextPath is null ? options.Context : Context(request.WorkspaceDir, request.ContextPath)),
         });
         if (started.Failure is { } refused) return new PluginHeadlessRun(null) { Failure = refused };
         var session = started.Value!;

@@ -593,3 +593,14 @@ save refused with its reasons. Edits are made to a scratch copy; the given file 
 
 `--analysis-body lp|lpp -o out.png [--size WxH] [--dark]` hosts the loadpull or pursuit analysis body as the analysis
 dialog does, its Advanced section open and scrolled to, with *Grid points at once* set to 4.
+
+## Plugin rows of the instance menu
+
+```
+dotnet run --project tools/UiSnapshot --no-build -- --plugin-instance-menu none|vetted|installed|deembed -o out.png
+```
+
+The rows a right-click on an SnP instance adds after the schematic menu's own items, in one of four states: no plugin and no
+vetted entry (no rows), a vetted entry not installed (disabled, with its install tooltip, and the row that opens Settings ▸
+Plugins), an installed plugin (enabled), and an installed plugin on an instance circuitRF refuses (disabled, the reason as its
+tooltip). The tooltips are printed, since a headless frame cannot show one.

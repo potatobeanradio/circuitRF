@@ -32,6 +32,10 @@ public sealed record PluginIndexVersion(
 /// <summary>One plugin on the list, its versions newest first.</summary>
 public sealed record PluginIndexEntry(string Id, string Name, string? Summary, string? Repo, IReadOnlyList<PluginIndexVersion> Versions)
 {
+    /// <summary>The instance contexts the entry declares (brief S2L-1 R-s2l1-4), so a menu can offer a plugin that is not installed
+    /// yet, disabled, with the way to install it.</summary>
+    public IReadOnlyList<PluginInstanceContext> Contexts { get; init; } = [];
+
     /// <summary>The newest version, installable or not — what the Available list shows.</summary>
     public PluginIndexVersion? Latest => Versions.Count > 0 ? Versions[0] : null;
 
@@ -220,8 +224,12 @@ public sealed record PluginIndex(IReadOnlyList<PluginIndexEntry> Plugins, Plugin
                         versions.Add(new PluginIndexVersion(version, Str(v, "tag"), Str(v, "minCircuitRF"), api, assets, Str(v, "reviewed")));
                     }
 
+                var contextProblems = new List<PluginDiagnostic>();
+                var contexts = p.TryGetProperty("contexts", out var cx) ? PluginInstanceContext.Read(cx, $"{id}.contexts", 0, contextProblems) : [];
+                errors.AddRange(contextProblems.Select(c => $"{c.Field}: {c.Message}"));
                 entries.Add(new PluginIndexEntry(id, name ?? id, Str(p, "summary"), repo,
-                    versions.OrderByDescending(v => v.Version, PluginVersions.Comparer).ToList()));
+                    versions.OrderByDescending(v => v.Version, PluginVersions.Comparer).ToList())
+                { Contexts = contexts });
             }
             return errors.Count == 0 ? (new PluginIndex(entries), errors) : (null, errors);
         }

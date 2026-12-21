@@ -5267,7 +5267,10 @@ which the panel's Place in workspace calls too. A comment-stripped source scan o
   `commit` stages; an existing cell is `cli.plugin.cell-exists`, naming `--replace` and `--new-name <name>` (the question
   the window's dialog asks). `--workspace` is the workspace parameters resolve against (it defaults to `--place`'s), and
   `--context <path>` is `hello`'s `context` — a folder is a cell, a `.clay` a layout, a `.ctech` a technology, a Touchstone
-  file or `.npy` a result.
+  file or `.npy` a result. `--instance <schematic>#<instance>` opens the plugin on a schematic instance instead (S2L-1): `context` carries the
+  instance exactly as the schematic's right-click gives it (`plugins.md` §6.2), after circuitRF's own refusals of the instance (a de-embedding
+  block, S-parameter entry offsets, an unreadable file, an active file with its σ_max) and a refusal when the plugin does not claim the type.
+  It excludes `--context`.
 - **`--set name=value`** is the panel's text: a quantity with an SI prefix or an expression, a `choice` option, and a
   substrate, technology, cell or result by its picker text or its short name (a conductor, a folder) when that names one
   choice. An unknown name lists the parameters; a value out of range states the range; a picker value that names nothing
