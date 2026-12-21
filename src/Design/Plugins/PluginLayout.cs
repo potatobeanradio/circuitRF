@@ -11,7 +11,12 @@ namespace CircuitRF.Design.Plugins;
 public abstract record PluginLayoutNode(string Path);
 
 /// <summary>Children side by side (<c>row</c>) or stacked (<c>column</c>).</summary>
-public sealed record PluginStackNode(string Path, bool Horizontal, IReadOnlyList<PluginLayoutNode> Children) : PluginLayoutNode(Path);
+public sealed record PluginStackNode(string Path, bool Horizontal, IReadOnlyList<PluginLayoutNode> Children) : PluginLayoutNode(Path)
+{
+    /// <summary><c>"labels": "above"</c> on a row (brief S2L-4, <c>apiVersion</c> 3): a toolbar, each parameter's label above its
+    /// control and each control as wide as its widest value, so nothing beside it moves when one changes.</summary>
+    public bool LabelsAbove { get; init; }
+}
 
 /// <summary>A titled box, like the analysis editor's groups.</summary>
 public sealed record PluginGroupNode(string Path, string Title, IReadOnlyList<PluginLayoutNode> Children) : PluginLayoutNode(Path);
@@ -54,6 +59,12 @@ public sealed record PluginReadoutLeaf(string Path, PluginParam Param, PluginRea
 /// <summary>A button. <see cref="IsCommit"/> is the reserved placement action.</summary>
 public sealed record PluginButtonLeaf(string Path, string Label, string Action) : PluginLayoutNode(Path)
 {
+    /// <summary>What a button's <c>icon</c> may be (<c>apiVersion</c> 3): what it does, never a glyph's name, so the glyph is circuitRF's.</summary>
+    public static readonly string[] Icons = ["run", "place", "external", "update", "help", "copy", "save", "export", "import", "reset", "settings", "plot"];
+
+    /// <summary>One of <see cref="Icons"/>: the button is that toolbar glyph with <see cref="Label"/> as its tooltip. Null is a text button.</summary>
+    public string? Icon { get; init; }
+
     public const string CommitAction = "commit";
     public bool IsCommit => Action == CommitAction;
 }
@@ -84,6 +95,9 @@ public sealed record PluginUnknownNode(string Path, string What) : PluginLayoutN
 /// <param name="IsDefault">True when the manifest had no <c>ui</c> and this is the default panel.</param>
 public sealed record PluginPanelLayout(string Title, (double Width, double Height)? Size, PluginLayoutNode Root, bool IsDefault)
 {
+    /// <summary><c>ui.toolbar</c> (<c>apiVersion</c> 3): the plugin's buttons in the window's toolbar, beside circuitRF's own Stop.</summary>
+    public IReadOnlyList<PluginButtonLeaf> Toolbar { get; init; } = [];
+
     public const double DefaultWidth = 960;
     public const double DefaultHeight = 640;
 
@@ -170,7 +184,7 @@ public static class PluginLayoutReader
         if (body is not JsonObject o) return "image";
         if (o["kind"] is JsonValue k && k.TryGetValue<string>(out var kind)) return kind;
         if (o.ContainsKey("shapes")) return "layout";
-        if (o.ContainsKey("cnl")) return "schematic";
+        if (o.ContainsKey("cnl") || o.ContainsKey("csch")) return "schematic";
         if (o.ContainsKey("columns")) return "table";
         if (o.ContainsKey("plot") || o.ContainsKey("data")) return "plot";
         return "image";
@@ -207,13 +221,31 @@ public static class PluginLayoutReader
             var reader = new Reader(manifest, d);
             var root = reader.Node(layoutEl, "0", "ui.layout");
 
+            var toolbar = new List<PluginButtonLeaf>();
+            if (ui.TryGetProperty("toolbar", out var tools))
+            {
+                if (manifest.ApiVersion < PluginApi.Instance) d.Add(new("ui.toolbar", $"needs apiVersion {PluginApi.Instance}."));
+                else if (tools.ValueKind != JsonValueKind.Array) d.Add(new("ui.toolbar", "is a list of buttons."));
+                else
+                    foreach (var tool in tools.EnumerateArray())
+                    {
+                        string at = $"ui.toolbar[{toolbar.Count}]";
+                        if (tool.ValueKind == JsonValueKind.Object && tool.TryGetProperty("button", out _))
+                        {
+                            if (reader.Node(tool, $"t.{toolbar.Count}", at) is not PluginButtonLeaf leaf) break;
+                            toolbar.Add(leaf);
+                        }
+                        else { d.Add(new(at, "is not a button.")); break; }
+                    }
+            }
+
             var views = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var v in reader.ViewsSeen)
                 if (!views.TryAdd(v.Name, v.Where))
                     d.Add(new(v.Where, $"view '{v.Name}' is placed twice (also at {views[v.Name]}); each view has one name."));
 
             if (d.Any(x => x.IsError) || root is null) return (null, d);
-            return (new PluginPanelLayout(title, size, root, IsDefault: false), d);
+            return (new PluginPanelLayout(title, size, root, IsDefault: false) { Toolbar = toolbar }, d);
         }
     }
 
@@ -238,7 +270,15 @@ public static class PluginLayoutReader
             switch (key)
             {
                 case "row" or "column":
-                    return new PluginStackNode(path, key == "row", Children(v, path, $"{where}.{key}"));
+                {
+                    bool above = Str(e, "labels") == "above";
+                    if (e.TryGetProperty("labels", out _))
+                    {
+                        if (!above || key != "row") d.Add(new($"{where}.labels", "is \"above\", on a row."));
+                        else if (manifest.ApiVersion < PluginApi.Instance) d.Add(new($"{where}.labels", $"needs apiVersion {PluginApi.Instance}."));
+                    }
+                    return new PluginStackNode(path, key == "row", Children(v, path, $"{where}.{key}")) { LabelsAbove = above };
+                }
 
                 case "group":
                 {
@@ -346,8 +386,14 @@ public static class PluginLayoutReader
                 case "button":
                 {
                     if (v.ValueKind != JsonValueKind.String || v.GetString()!.Trim().Length == 0) { d.Add(new($"{where}.button", "is the button's label, a string.")); return null; }
-                    if (Str(e, "action") is not { Length: > 0 } action) { d.Add(new($"{where}.action", "is required: the action the button sends, or commit.")); return null; }
-                    return new PluginButtonLeaf(path, v.GetString()!.Trim(), action);
+                    // circuitRF answers a help button itself when the manifest states a homepage
+                    bool help = Str(e, "icon") == "help" && manifest.WebPage is not null;
+                    string action = Str(e, "action") ?? "";
+                    if (action.Length == 0 && !help) { d.Add(new($"{where}.action", "is required: the action the button sends, or commit.")); return null; }
+                    string? icon = Str(e, "icon");
+                    if (icon is not null && !PluginButtonLeaf.Icons.Contains(icon)) { d.Add(new($"{where}.icon", $"'{icon}' is not one of {string.Join(", ", PluginButtonLeaf.Icons)}.")); return null; }
+                    if (icon is not null && manifest.ApiVersion < PluginApi.Instance) { d.Add(new($"{where}.icon", $"needs apiVersion {PluginApi.Instance}.")); return null; }
+                    return new PluginButtonLeaf(path, v.GetString()!.Trim(), action) { Icon = icon };
                 }
 
                 case "messages":

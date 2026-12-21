@@ -34,6 +34,7 @@ A plugin is one of three kinds:
 
 - **A panel** — a tool window circuitRF builds from the plugin's description: its inputs on the left, its views in
   tabs, recalculated as you type. Markers on its plots and grips on its layout can be dragged, and change the inputs.
+  Double-click a trace to add a marker of your own, and step it with the arrow keys; double-click a plot for its properties; drag its legend anywhere.
 - **An action** — a dialog of inputs, then one run that places a cell.
 - **A window** — the plugin's own program window. circuitRF draws none of it. Its tooltip says "Opens its own window."
 
@@ -64,7 +65,9 @@ The first time you open a plugin, circuitRF asks:
 > A plugin runs with your permissions and can read and write your files. Allow it only if you trust where it came from.
 
 with its version, author, where it came from, whether it is on the vetted list, and exactly what will run (the program,
-or the Python interpreter and script). **Allow** or **Don't Allow**.
+or the Python interpreter and script). A plugin that states its website shows it as text you can select, with a **Copy**
+button to paste it into your browser; Settings ▸ Plugins shows it too. When the plugin comes with a license, its text is there to read,
+and allowing the plugin accepts it. **Allow** or **Don't Allow**.
 
 <div class="callout warn">
 <span class="label">A plugin runs as you</span>
@@ -107,7 +110,7 @@ GitLab link**: the repository's page, a clone address, or a link to a release or
 | Button | Does |
 |---|---|
 | **Install from Folder…** | Copies a plugin folder in |
-| **Link Folder…** | Runs a folder in place, for a plugin you are writing: circuitRF re-reads it every time the plugin starts, so an edit takes effect the next time you open it |
+| **Link Folder…** | Runs a folder in place, for a plugin you are writing: circuitRF re-reads it every time the plugin starts, so an edit takes effect the next time you open it. See [Testing a plugin](writing-plugins.html#testing) |
 | **Install from Address…** | The same as pasting a link, with the address typed in the dialog |
 
 **Installed** lists each installed or linked plugin: its version, where it came from, whether it is permitted (**Ask**,
@@ -141,6 +144,8 @@ activated virtual environment is used. circuitRF never installs another.
   fit together with every other plugin's in that environment, and changes it only if they do.
 - Only when they conflict does the plugin get an environment of its own; the install log says which requirement could
   not be shared.
+- A **linked folder** gets its packages in a `.venv` inside the folder, when it is allowed and after its
+  `requirements.txt` changes.
 
 Installing requirements is the one step that reaches the network for a Python plugin, and the install dialog says so.
 Kits keep their own environments: installing a plugin never changes a kit's packages.

@@ -22,7 +22,8 @@ public sealed class PluginTableViewControl : DockPanel, IPluginViewControl
 
     public PluginTableViewControl()
     {
-        var copy = new Button { Content = CopyText, FontSize = 11, Padding = new Thickness(8, 2), HorizontalAlignment = HorizontalAlignment.Right };
+        var copy = PluginUi.ToolButton(Material.Icons.MaterialIconKind.ContentCopy, CopyText, () => { }, 14);
+        copy.HorizontalAlignment = HorizontalAlignment.Right;
         copy.Click += async (_, _) =>
         {
             if (_table is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;

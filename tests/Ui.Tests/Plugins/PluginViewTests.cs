@@ -379,7 +379,7 @@ public class PluginViewTests
         await using var _ = session;
         var body = new PluginViewBody("circuit", reply.Views["circuit"]!, default, values, 1) { StagingDir = session.StagingDirectory };
         var view = Assert.IsType<PluginSchematicView>(PluginViews.Read(body, "schematic", new PluginViewContext(session.Manifest, ws)));
-        var direct = CircuitRF.Design.Schematic.NetlistSchematic.FromFile(view.CnlPath);
+        var direct = CircuitRF.Design.Schematic.NetlistSchematic.FromFile(view.SourcePath);
         Assert.Equal(CircuitRF.Design.Schematic.SchematicPersistence.Serialize(direct.Schematic!, "circuit"),
                      CircuitRF.Design.Schematic.SchematicPersistence.Serialize(view.Schematic, "circuit"));
     }

@@ -44,7 +44,10 @@ public static class PluginPlots
     private static readonly HashSet<string> PlotFields = new(StringComparer.Ordinal)
         { "title", "x", "y", "y2", "traces", "markers", "lines", "cursors", "freqUnit", "legend" };
 
-    public static PluginPlotComposition Compose(PluginPlotView view, PluginManifest manifest)
+    /// <param name="freqUnit">The frequency unit of a plot that names none; null is GHz.</param>
+    /// <param name="edits">The person's changes to the plot, put on its configuration before it is loaded.</param>
+    public static PluginPlotComposition Compose(PluginPlotView view, PluginManifest manifest, string? freqUnit = null,
+                                                Func<PlotContainerConfig, PlotContainerConfig>? edits = null)
     {
         // ── the data: inline, or the file read the way the Data Display reads one ──
         DataSet? data = view.Inline;
@@ -62,7 +65,13 @@ public static class PluginPlots
             if (!PlotFields.Contains(key)) return Fail($"'{key}' is not a plot field circuitRF reads ({string.Join(", ", PlotFields)}).");
 
         // ── the document, by the verb's own parse and composition ──
-        var (args, argsProblem) = Arguments(view, xScale: null);
+        (List<string> Args, string? Problem) ArgumentsAt(double? xScale)
+        {
+            var a = Arguments(view, xScale);
+            if (freqUnit is not null && Text(view.Plot["freqUnit"]) is null) a.Args.AddRange(["--freq-unit", freqUnit]);
+            return a;
+        }
+        var (args, argsProblem) = ArgumentsAt(null);
         if (argsProblem is not null) return Fail(argsProblem);
         var (config, refusal) = PlotVerb.ComposeArguments(args, data, source);
         if (refusal is not null) return Fail(refusal);
@@ -78,7 +87,7 @@ public static class PluginPlots
         if (view.Plot["x"] is JsonObject xo && (xo.ContainsKey("min") || xo.ContainsKey("max")))
         {
             double scale = xUnit == "Hz" ? plot.FreqUnits.Scale() : 1.0;
-            (args, argsProblem) = Arguments(view, scale);
+            (args, argsProblem) = ArgumentsAt(scale);
             if (argsProblem is not null) return Fail(argsProblem);
             (config, refusal) = PlotVerb.ComposeArguments(args, data, source);
             if (refusal is not null) return Fail(refusal);
@@ -95,6 +104,7 @@ public static class PluginPlots
                 Limit = l.Y, XStart = l.XStart * scale, XEnd = l.XEnd * scale,
             })];
         }
+        if (edits is not null) pc = edits(pc);
         plot = PlotConfigLoader.LoadPlot(pc, sources);
         if (plot.Traces.Count == 0) return Fail("none of its traces resolved against its data.");
 

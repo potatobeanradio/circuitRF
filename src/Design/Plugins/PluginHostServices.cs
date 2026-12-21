@@ -42,7 +42,16 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     public const string EnvelopeRefused = "Envelope runs are started from a button.";
     public const string DpdRefused = "DPD runs are started from a button.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "requirements"];
+
+    public const string RequirementsRefused = "A plugin's packages are checked and upgraded from a button.";
+
+    /// <summary>The plugin the calls are answered for, or null when none is named: <c>requirements</c> is about its own packages.</summary>
+    public PluginIdentity? Plugin { get; init; }
+    /// <summary>Asks the person before a call reaches the network; null refuses it.</summary>
+    public Func<PluginQuestion, CancellationToken, Task<bool>>? Ask { get; init; }
+    /// <summary>Where pip's output goes.</summary>
+    public Action<string>? Log { get; init; }
 
     /// <summary>The 20·log10(e) a neper is in decibels.</summary>
     private const double DbPerNeper = 8.685889638065035;
@@ -69,6 +78,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 "read"      => Read(call),
                 "package"   => Package(call),
                 "cell"      => Cell(call),
+                "requirements" => Requirements(call, ct, fromButton),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
             };
@@ -99,6 +109,34 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         var reply = new JsonObject { ["result"] = npy, ["cubes"] = new JsonArray([.. data.Cubes.Keys.Select(n => (JsonNode)JsonValue.Create(n)!)]) };
         if (RfCore.Loadpull.LoadpullFiles.StatedReferencePlane(data) is { } plane) reply["plane"] = plane;
         return reply;
+    }
+
+    // ── requirements ────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The plugin's own packages (brief S2L-4 R-s2l4-6): <c>check</c> says the installed version and the newest, <c>upgrade</c> installs the
+    /// newest where it breaks no other plugin (<see cref="PluginPythonEnvironment"/>). Both reach the network, so both need a button and
+    /// ask first; a no is <c>declined</c>, not an error.
+    /// </summary>
+    private JsonObject Requirements(JsonObject call, CancellationToken ct, bool fromButton)
+    {
+        if (!fromButton) return Error(RequirementsRefused);
+        if (Plugin is not { } plugin) return Error("requirements is answered for a Python plugin; this call names none.");
+        if (Text(call, "package") is not { } package) return Error("requirements names a package.");
+        bool upgrade = Text(call, "action") == "upgrade";
+        if (!upgrade && Text(call, "action") != "check") return Error("requirements takes action check or upgrade.");
+        if (Ask is null) return Error("There is nobody to ask before reaching the network. Use the plugin's window.");
+
+        var question = upgrade
+            ? new PluginQuestion($"Upgrade {package}?", $"The newest {package} is downloaded and installed for {plugin.Name}.", "Upgrade")
+            : new PluginQuestion($"Check for a newer {package}?", "This asks the package index, over the network.", "Check");
+        if (!Ask(question, ct).GetAwaiter().GetResult()) return new JsonObject { ["declined"] = true };
+
+        Action<string> log = Log ?? (_ => { });
+        var state = (upgrade ? PluginPythonEnvironment.UpgradeAsync(plugin, package, log, ct)
+                             : PluginPythonEnvironment.CheckAsync(plugin, package, log, ct)).GetAwaiter().GetResult();
+        if (state.Refusal is { } why) return Error(why);
+        return new JsonObject { ["installed"] = state.Installed, ["newest"] = state.Newest, ["newer"] = state.Newer };
     }
 
     // ── simulate ────────────────────────────────────────────────────────────────

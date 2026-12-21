@@ -72,8 +72,8 @@ and lives in the plugin's own Python environment.
 
 ### snp2le
 
-- **S-1 — snp2le is a plugin, never part of circuitRF.** It is a Python plugin (`plugins.md` §9.3) kept in circuitRF's
-  repository under `plugins/snp2le/` and on the vetted list. It carries none of snp2le's code: it that imports snp2le's GUI-free core in the plugin's environment. Installing the plugin installs
+- **S-1 — snp2le is a plugin, never part of circuitRF.** It is a Python plugin (`plugins.md` §9.3) kept in a
+  repository of its own, `circuitrf-snp2le`, and on circuitRF's vetted list. It carries none of snp2le's code: it that imports snp2le's GUI-free core in the plugin's environment. Installing the plugin installs
   snp2le; nothing in circuitRF's own code imports or runs snp2le.
 - **S-2 — circuitRF draws the panel; it does not host snp2le's window.** A foreign program's window cannot be placed
   inside circuitRF's on macOS at all, and on Windows and Linux only through platform-specific reparenting that breaks
@@ -374,7 +374,7 @@ option gives.
 
 ### 4.6 Structure templates
 
-A template is an ordinary `.csch` in `plugins/snp2le/templates/`, one per structure, drawn with every element the
+A template is an ordinary `.csch` in the plugin repository's `templates/`, one per structure, drawn with every element the
 structure can have; the plugin wires across a series element a fit lacks and deletes a shunt one (`inductor-pi.csch`,
 `inductor-ct.csch`, `mim-cap.csch`, `balun.csch`, …), drawn by hand:
 
@@ -386,9 +386,9 @@ structure can have; the plugin wires across a series element a fit lacks and del
   more than two stages) falls back to the drawn netlist.
 
 Ten drawings exist (one per structure, plus a lossless branch-line drawing, which wins for a lossless fit), drawn by
-circuitRF's netlist drawing from `plugins/snp2le/tools/make_template_netlists.py` and checked to extract back to the
+circuitRF's netlist drawing from that repository's `tools/make_template_netlists.py` and checked to extract back to the
 same elements, nets and variables; they are redrawn by hand from there. Their contract and the table of optional
-elements are in `plugins/snp2le/templates/README.md`.
+elements are in its `templates/README.md`.
 
 ### 4.7 Name, provenance, revert
 
@@ -503,8 +503,8 @@ built alongside the existing packages. That would make §2.1's `ByHand` rows ins
 
 Settled (owner, 2026-12-20): **Touchstone conversion is a setting on the analysis** (`SnpAs`, V-6); the Settings
 checkbox only chooses what a new card writes. **macOS gets a source-build recipe** (§2.1.1). **The structure templates are drawn first by
-circuitRF** and redrawn by hand (§4.6). **Open in snp2le stays** (§4.2). **The plugin lives in this repository**,
-`plugins/snp2le/`, with no snp2le code in it (S-1). **S-parameter noise and oscillator phase noise on VACASK are v1**
+circuitRF** and redrawn by hand (§4.6). **Open in snp2le stays** (§4.2). **The plugin lives in its own repository**,
+`circuitrf-snp2le` (2026-12-21; its releases would otherwise stand among circuitRF's), with no snp2le code in it (S-1). **S-parameter noise and oscillator phase noise on VACASK are v1**
 (§2.3, brief VCK-6). **Found 2026-12-21: VACASK 0.3.4 has no `pac`, `hbnoise` or `pnoise`**, so the shooting small-signal sweep, harmonic-balance noise and the oscillator's phase noise wait for a VACASK that has them; S-parameter noise, S-parameters under drive (`hbac`) and transient noise are written.
 
 ---

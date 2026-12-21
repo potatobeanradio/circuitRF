@@ -112,7 +112,13 @@ public sealed record PluginPlacedCell(string? Name, IReadOnlyList<string> Files)
     public PluginReplaces? Replaces { get; init; }
     /// <summary>What the plugin says the cell was made from (brief S2L-2 R-s2l2-3), which circuitRF writes into the <c>.ccell</c>, or null.</summary>
     public PluginDerivedFrom? DerivedFrom { get; init; }
+    /// <summary>A line of text written on the sheet circuitRF draws from the cell's <c>.cnl</c> (brief S2L-4), or null.</summary>
+    public string? Note { get; init; }
 }
+
+/// <summary>One file a <c>commit</c> made that is not a cell's (brief S2L-4 R-s2l4-7) — a netlist for another program — resolved to a full
+/// path in the staging folder. circuitRF writes it where the person asked; the plugin never does.</summary>
+public sealed record PluginExport(string File);
 
 /// <summary><c>placed.replaces</c>: the schematic (a workspace-relative or absolute path) and the instance in it that the placed cell replaces.</summary>
 public sealed record PluginReplaces(string Schematic, string Instance);
@@ -127,6 +133,10 @@ public sealed record PluginDerivedFrom(string? Kind, string? File, string? ToolV
 public sealed record PluginPlaced(IReadOnlyList<PluginPlacedCell> Cells, IReadOnlyList<PluginMessage> Messages)
 {
     public bool HasError => Messages.Any(m => m.IsError);
+    /// <summary><c>placed.exports</c> (brief S2L-4): the files it made that are not a cell's.</summary>
+    public IReadOnlyList<PluginExport> Exports { get; init; } = [];
+    /// <summary><c>placed.report</c>: what the plugin says of what it made (a fit's figures), passed on as it wrote it.</summary>
+    public JsonObject? Report { get; init; }
     /// <summary>DOH-12: a document plugin's state after placing (what it wrote, so it can update the cells later), as a
     /// reply's <c>state</c> is. <see cref="HasState"/> false leaves the document's state as it was.</summary>
     public bool HasState { get; init; }
@@ -149,6 +159,10 @@ public sealed record PluginDeadlines(TimeSpan? Hello = null, TimeSpan? Update = 
 
 /// <summary>What circuitRF did with a <c>window</c> plugin's <c>placed</c>: the cells it placed, or why not.</summary>
 public sealed record PluginWindowAnswer(IReadOnlyList<string> Cells, string? Error);
+
+/// <summary>A question a host call puts to the person before it goes on.</summary>
+/// <param name="Confirm">The button that says yes.</param>
+public sealed record PluginQuestion(string Heading, string Text, string Confirm);
 
 /// <summary>Everything <see cref="PluginSession.Start"/> needs. Preferences are arguments, never read here.</summary>
 public sealed record PluginStartOptions
@@ -176,6 +190,9 @@ public sealed record PluginStartOptions
     /// <summary>circuitRF's own verbs, which <c>simulate</c>, a <c>reference</c> and an expression in a document are
     /// answered with (<see cref="IPluginVerbs"/>); null refuses those calls.</summary>
     public IPluginVerbs? Verbs { get; init; }
+    /// <summary>Asks the person before a host call reaches the network (<c>requirements</c>, brief S2L-4). Null refuses such a call:
+    /// there is nobody to ask.</summary>
+    public Func<PluginQuestion, CancellationToken, Task<bool>>? Ask { get; init; }
     /// <summary>A <c>window</c> plugin's <c>placed</c> (brief-plg-4 §3): places the cells, as §6.3 places a commit's.
     /// Null refuses it.</summary>
     public Func<PluginPlaced, Task<PluginWindowAnswer>>? WindowPlaced { get; init; }
@@ -265,7 +282,7 @@ public sealed class PluginSession : IPluginPanelSession
     private sealed record Answer(JsonObject? Message, PluginFailure? Failure, ReadOnlyMemory<long> Payload = default);
     private sealed record Pending(string Type, string Expect, TaskCompletionSource<Answer> Done, DateTime Sent);
 
-    private PluginSession(Process process, PluginManifest manifest, string pluginDir, string staging, PluginStartOptions options)
+    private PluginSession(Process process, PluginManifest manifest, string pluginDir, string staging, PluginStartOptions options, PluginIdentity? identity)
     {
         _process = process;
         _manifest = manifest;
@@ -274,7 +291,7 @@ public sealed class PluginSession : IPluginPanelSession
         StagingDirectory = staging;
         _stdin = process.StandardInput.BaseStream;
         _stdout = new RecordingStream(process.StandardOutput.BaseStream, QuoteBytes);
-        _host = new PluginHostServices(staging, options.WorkspaceDir, options.Verbs);
+        _host = new PluginHostServices(staging, options.WorkspaceDir, options.Verbs) { Plugin = identity, Ask = options.Ask, Log = options.Log };
 
         process.ErrorDataReceived += (_, e) =>
         {
@@ -341,6 +358,24 @@ public sealed class PluginSession : IPluginPanelSession
     }
 
     /// <summary>
+    /// The Python a <c>python</c> plugin runs with, and the arguments before its own: the one the caller names, the environment its
+    /// requirements were installed into (brief-plg-6 §3) — the shared one or its own — or, with none, the shared Python itself, found as
+    /// PDK kits find it. Null with the reason when there is no Python.
+    /// </summary>
+    internal static (string? Command, IReadOnlyList<string> Arguments, string? Refusal) PythonFor(PluginEntry entry, PluginStartOptions options)
+    {
+        if (options.PythonCommand is { } named) return (named, options.PythonArguments, null);
+        if (entry.Source == PluginSource.Installed
+            && PluginPythonEnvironment.InterpreterFor(entry.Directory, PluginInstaller.RecordFor(entry.Directory)?.Environment) is { } env && File.Exists(env))
+            return (env, [], null);
+        if (File.Exists(PluginPythonEnvironment.Interpreter(entry.Directory))) return (PluginPythonEnvironment.Interpreter(entry.Directory), [], null);
+        var found = PythonInterpreterDiscovery.Find(null, null, out var rejected);
+        return found is null
+            ? (null, [], $"{entry.DisplayName} needs Python, and none was found: {PythonInterpreterDiscovery.DescribeFailure(rejected)}")
+            : (found.Command, found.Arguments, null);
+    }
+
+    /// <summary>
     /// Starts <paramref name="entry"/>'s program, or refuses — policy first, then permission, then the contract
     /// version, then a build for this machine — with no process started for any refusal. The staging folder is
     /// created before the process and named in <c>hello</c>.
@@ -354,22 +389,8 @@ public sealed class PluginSession : IPluginPanelSession
         ProcessStartInfo info;
         if (how.IsPython)
         {
-            string? command = options.PythonCommand;
-            IReadOnlyList<string> prefix = options.PythonArguments;
-            // The environment its requirements were installed into (brief-plg-6 §3): the shared one or its own. With none,
-            // the shared Python itself, found below as PDK kits find it.
-            if (command is null && entry.Source == PluginSource.Installed
-                && PluginPythonEnvironment.InterpreterFor(entry.Directory, PluginInstaller.RecordFor(entry.Directory)?.Environment) is { } env && File.Exists(env))
-                (command, prefix) = (env, []);
-            else if (command is null && File.Exists(PluginPythonEnvironment.Interpreter(entry.Directory)))
-                (command, prefix) = (PluginPythonEnvironment.Interpreter(entry.Directory), []);
-            if (command is null)
-            {
-                var found = PythonInterpreterDiscovery.Find(null, null, out var rejected);
-                if (found is null)
-                    return Refuse(PluginFailureKind.StartFailed, $"{manifest.Name} needs Python, and none was found: {PythonInterpreterDiscovery.DescribeFailure(rejected)}");
-                (command, prefix) = (found.Command, found.Arguments);
-            }
+            var (command, prefix, noPython) = PythonFor(entry, options);
+            if (command is null) return Refuse(PluginFailureKind.StartFailed, noPython!);
             info = new ProcessStartInfo(command);
             foreach (string a in prefix) info.ArgumentList.Add(a);
             info.ArgumentList.Add("-u");
@@ -415,7 +436,7 @@ public sealed class PluginSession : IPluginPanelSession
             return Refuse(PluginFailureKind.StartFailed, $"{manifest.Name} could not be started.");
         }
 
-        return PluginOutcome<PluginSession>.Of(new PluginSession(process, manifest, entry.Directory, staging, options));
+        return PluginOutcome<PluginSession>.Of(new PluginSession(process, manifest, entry.Directory, staging, options, PluginIdentity.Of(entry, options)));
 
         static PluginOutcome<PluginSession> Refuse(PluginFailureKind kind, string sentence)
             => PluginOutcome<PluginSession>.Fail(new PluginFailure(kind, sentence, []));
@@ -559,9 +580,21 @@ public sealed class PluginSession : IPluginPanelSession
                     string? Text(string key) => dobj[key] is JsonValue v && v.TryGetValue<string>(out var t) && t.Trim().Length > 0 ? t.Trim() : null;
                     derivedFrom = new PluginDerivedFrom(Text("kind"), Text("file"), Text("toolVersion"), dobj["options"]?.DeepClone(), dobj["fit"]?.DeepClone());
                 }
-                cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView, Derive = derive, Replaces = replaces, DerivedFrom = derivedFrom });
+                string? note = cell["note"] is JsonValue nt && nt.TryGetValue<string>(out var words) && words.Trim().Length > 0 ? words.Trim() : null;
+                cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView, Derive = derive, Replaces = replaces, DerivedFrom = derivedFrom, Note = note });
             }
-        var placed = new PluginPlaced(cells, Messages(msg)) { HasState = msg.ContainsKey("state"), State = msg["state"]?.DeepClone() };
+        var exports = new List<PluginExport>();
+        if (msg["exports"] is JsonArray made)
+            foreach (var e in made)
+            {
+                if (e is not JsonValue ev || !ev.TryGetValue<string>(out var named))
+                    return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer}'s placed lists an export that is not a path."));
+                var (full, refusal) = PluginStaging.Resolve(StagingDirectory, named);
+                if (refusal is not null) return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.OutsideStaging, Capital(refusal)));
+                if (!File.Exists(full)) return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer} named {named}, which is not in its staging folder."));
+                exports.Add(new PluginExport(full!));
+            }
+        var placed = new PluginPlaced(cells, Messages(msg)) { Exports = exports, Report = (msg["report"] as JsonObject)?.DeepClone().AsObject(), HasState = msg.ContainsKey("state"), State = msg["state"]?.DeepClone() };
         if (placed.HasState) { PlacedState = placed.State?.DeepClone(); HasPlacedState = true; }
         return PluginOutcome<PluginPlaced>.Of(placed);
     }
@@ -923,9 +956,10 @@ public sealed class PluginSession : IPluginPanelSession
             _fatal = failure = new PluginFailure(kind, sentence, StderrTail);
             waiting = [.. _pending.Values];
             _pending.Clear();
+            // Killed BEFORE anyone is answered, and while the gate is held: a request made just now reads the failure under it, and a caller
+            // told "it failed" may rightly assume nothing is left running.
+            KillTree();
         }
-        // Killed BEFORE anyone is answered: a caller told "it failed" may rightly assume nothing is left running.
-        KillTree();
         try { _life.Cancel(); } catch (ObjectDisposedException) { }   // and no host call it asked for runs on
         foreach (var p in waiting) p.Done.TrySetResult(new Answer(null, failure));
         if (Volatile.Read(ref _closed) == 0)
@@ -964,6 +998,9 @@ public sealed class PluginSession : IPluginPanelSession
             if (Fatal is null && !_process.HasExited)
             {
                 await WriteAsync(new JsonObject { ["type"] = "bye" });
+                // End of input too: a Python plugin whose reader still waits on it is aborted by the interpreter as it exits, a crash report
+                // each time. The helper no longer waits that way; a plugin carrying an older copy of it still does.
+                try { _stdin.Close(); } catch (IOException) { }
                 try { await _process.WaitForExitAsync(new CancellationTokenSource(2000).Token); } catch (OperationCanceledException) { }
             }
         }

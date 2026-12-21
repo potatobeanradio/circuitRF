@@ -2431,6 +2431,9 @@ internal static class ToolCatalog
                             "With place: write over an existing cell of that name. Without it or newName, an existing "
                           + "cell is a refusal."),
                         new("newName", "--new-name", OptKind.Str, "With place: place under this name instead."),
+                        new("export", "--export", OptKind.Path,
+                            "Write the file the plugin makes (a netlist for another program) here, and nothing else: a file, or a folder. "
+                          + "Its figures come back as report."),
                     ],
                     "Run a plugin once, with no display."),
                 new("host", ["plugin", "host"],
@@ -2442,7 +2445,8 @@ internal static class ToolCatalog
                     "Answer one plugin host call as a plugin's is ('reference plugins', host calls): the same JSON in and out. "
                   + "temperature takes wires [{diameter, length, count, material, startC, endC, dc, rf:[{freq, peak}]}] and traces "
                   + "[{width, h, t, er, tanD, sigma, roughness (or a substrate object), k, baseC, dc, rf:[{freq, peak, voltage}]}], "
-                  + "base SI, currents per array or trace, and returns each one's tempC."),
+                  + "base SI, currents per array or trace, and returns each one's tempC. requirements with action check says a plugin's "
+                  + "installed package and the newest: {\"call\":\"requirements\",\"plugin\":id,\"action\":\"check\",\"package\":name}; upgrading is the person's."),
                 new("install", ["plugin", "install"],
                     [new("source", false,
                         "Where the plugin is: a folder under the root, a GitHub or GitLab repository link (its page, a clone "

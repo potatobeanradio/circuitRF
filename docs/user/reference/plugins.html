@@ -62,7 +62,8 @@ what the plugin made as a cell in your workspace.</p>
 <p>A plugin is one of three kinds:</p>
 <ul>
 <li><strong>A panel</strong> — a tool window circuitRF builds from the plugin's description: its inputs on the left, its views in
-tabs, recalculated as you type. Markers on its plots and grips on its layout can be dragged, and change the inputs.</li>
+tabs, recalculated as you type. Markers on its plots and grips on its layout can be dragged, and change the inputs.
+Double-click a trace to add a marker of your own, and step it with the arrow keys; double-click a plot for its properties; drag its legend anywhere.</li>
 <li><strong>An action</strong> — a dialog of inputs, then one run that places a cell.</li>
 <li><strong>A window</strong> — the plugin's own program window. circuitRF draws none of it. Its tooltip says &quot;Opens its own window.&quot;</li>
 </ul>
@@ -86,7 +87,9 @@ cannot bring another program's window forward). When you quit circuitRF, its plu
 A plugin runs with your permissions and can read and write your files. Allow it only if you trust where it came from.</p>
 </blockquote>
 <p>with its version, author, where it came from, whether it is on the vetted list, and exactly what will run (the program,
-or the Python interpreter and script). <strong>Allow</strong> or <strong>Don't Allow</strong>.</p>
+or the Python interpreter and script). A plugin that states its website shows it as text you can select, with a <strong>Copy</strong>
+button to paste it into your browser; Settings ▸ Plugins shows it too. When the plugin comes with a license, its text is there to read,
+and allowing the plugin accepts it. <strong>Allow</strong> or <strong>Don't Allow</strong>.</p>
 <div class="callout warn">
 <span class="label">A plugin runs as you</span>
 <p>Running in a separate process protects circuitRF from a plugin that crashes; it does <b>not</b> protect your files
@@ -134,7 +137,7 @@ GitLab link</strong>: the repository's page, a clone address, or a link to a rel
 </tr>
 <tr>
 <td><strong>Link Folder…</strong></td>
-<td>Runs a folder in place, for a plugin you are writing: circuitRF re-reads it every time the plugin starts, so an edit takes effect the next time you open it</td>
+<td>Runs a folder in place, for a plugin you are writing: circuitRF re-reads it every time the plugin starts, so an edit takes effect the next time you open it. See <a href="writing-plugins.html#testing">Testing a plugin</a></td>
 </tr>
 <tr>
 <td><strong>Install from Address…</strong></td>
@@ -188,6 +191,8 @@ so two plugins that need the same package share one copy. circuitRF first checks
 fit together with every other plugin's in that environment, and changes it only if they do.</li>
 <li>Only when they conflict does the plugin get an environment of its own; the install log says which requirement could
 not be shared.</li>
+<li>A <strong>linked folder</strong> gets its packages in a <code>.venv</code> inside the folder, when it is allowed and after its
+<code>requirements.txt</code> changes.</li>
 </ul>
 <p>Installing requirements is the one step that reaches the network for a Python plugin, and the install dialog says so.
 Kits keep their own environments: installing a plugin never changes a kit's packages.</p>

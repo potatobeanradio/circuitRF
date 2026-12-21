@@ -167,7 +167,7 @@ public static class PluginParams
                 return p.Options.Contains(t) ? (JsonValue.Create(t), null) : (null, $"'{t}' is not one of {string.Join(", ", p.Options)}.");
             case PluginParamKind.File:
             {
-                if (t.Length == 0) return (null, "a file is required.");
+                if (t.Length == 0) return (null, p.Optional ? null : "a file is required.");
                 string full = Path.GetFullPath(t, ctx.WorkspaceDir ?? Directory.GetCurrentDirectory());
                 if (!File.Exists(full)) return (null, $"{full} does not exist.");
                 if (p.Extensions.Count > 0 && !p.Extensions.Any(e => full.EndsWith(e.StartsWith('.') ? e : "." + e, StringComparison.OrdinalIgnoreCase)))

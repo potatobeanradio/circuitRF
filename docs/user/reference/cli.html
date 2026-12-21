@@ -4494,6 +4494,10 @@ own folder, which is right for <code>circuitrf netlist filter.cnl --to-schematic
 <td><code>metric</code></td>
 <td>Which of the reference document's quantities — <code>H0</code>, <code>1/Y0</code>, <code>ZG</code>, <code>SM_Y0</code>, <code>LGa</code>, <code>SMenv</code>, … See <a href="wsprobe.html#metrics">The WSProbe</a>. Some take <code>with=</code>, <code>set=</code>, <code>z0=</code>, <code>side=</code>, <code>gi=</code> or the envelope's grid keys.</td>
 </tr>
+<tr>
+<td><code>line</code>, <code>color</code>, <code>width</code></td>
+<td><code>solid</code>, <code>dashed</code> or <code>dotted</code>; a colour's name (<code>blue</code>, <code>brown</code>, <code>cyan</code>, <code>gray</code>, <code>green</code>, <code>indigo</code>, <code>mint</code>, <code>orange</code>, <code>pink</code>, <code>purple</code>, <code>red</code>, <code>teal</code>, <code>cornflower</code>); the line's width, 0 to 10.</td>
+</tr>
 </tbody>
 </table>
 <pre><code class="language-text">circuitrf plot amp.npy -o margin.svg --trace cube=SP1.wsp,probe=GATE,metric=SM_Y0,y=db20
@@ -4884,6 +4888,8 @@ an image as itself, and the readouts as `readouts.json`. The readouts are also p
 stderr. **`--place <workspace>`** then sends `commit` and places the cell exactly as **Place in workspace** does —
 validated, behind a restore point. A cell name that is taken is a refusal naming `--replace` and `--new-name`.
 </li>
+<li><strong><code>--export &lt;file | folder/&gt;</code></strong> asks a plugin that makes files for another program for one: it is written there, its figures
+are printed (and are <code>report</code> in <code>--json</code>), and nothing is placed. It does not combine with <code>-o</code>, <code>--place</code> or <code>--action</code>.</li>
 <li><strong><code>--set name=value</code></strong> is what you would type in the panel: a quantity with an SI prefix or an expression
 (<code>--set f0=&quot;2.4 GHz&quot;</code>), a choice's option, a substrate, technology, cell or result by its picker text or a short name
 that picks one. A parameter you do not set starts where the panel starts it. An unknown name lists the parameters; a

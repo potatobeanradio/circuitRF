@@ -1,12 +1,12 @@
 # Brief S2L-5 — Structure templates in use
 
 **Series:** S2L-1 … S2L-6 · **Tag:** `R-s2l5-<n>` · **Depends on:** S2L-4 · **Design note:** `vacask-and-snp2le.md` §4.6
-**Area:** `plugins/snp2le/templates/` (one drawing per structure and its README, already written), `plugins/snp2le/tools/`, the
+**Area:** the plugin's own repository, `circuitrf-snp2le`, cloned beside this one: `templates/` (one drawing per structure and its README, already written), `tools/`, the
 plugin's placement code.
 
 ## The gap
 
-One drawing per structure exists, each with every element the structure can have (`plugins/snp2le/templates/README.md`),
+One drawing per structure exists, each with every element the structure can have (`templates/README.md`),
 but nothing picks one, removes what a fit lacks, fills it, or falls back when a fit has no template. A structure model would otherwise be drawn as an unordered netlist.
 
 ## Requirements

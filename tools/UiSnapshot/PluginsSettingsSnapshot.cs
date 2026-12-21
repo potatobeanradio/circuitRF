@@ -45,6 +45,8 @@ static class PluginsSettingsSnapshot
                 Path.Combine(examples, "calculator")).GetAwaiter().GetResult();
             if (scenario != "outside") trust[PluginTrustStore.Key(calc.Directory!)] = false;
             linked.Add(Path.Combine(examples, "stub"));
+            string snp2le = Path.GetFullPath(Path.Combine(examples, "..", "..", "..", "circuitrf-snp2le"));     // its own repository, where one is cloned beside this
+            if (Directory.Exists(snp2le)) linked.Add(snp2le);     // states a homepage
             // Installed from the list, so the list's newer version shows as Update available.
             RecordListSource(Path.Combine(root, "example.hello"));
         }

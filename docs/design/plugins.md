@@ -87,6 +87,7 @@ is something circuitRF supports from then on. Each one is added because a real p
 | A compiled `window` plugin with a headless form | `tools/plugin-examples/csharp-window/` | C#, NativeAOT, its own Avalonia window; not in the solution, empty `Directory.Build.*` so nothing of the repository's leaks in. Its `golden/` frames are decoded by circuitRF's readers and the Python helper's in the routine tests (`PluginFrameGoldenTests`) |
 | The user doc and the author's guide | `docs/user/src/reference/plugins.md`, `writing-plugins.md` | The guide is the contract an author (or an assistant) writes a plugin from |
 | The vetted list | `plugins/index.json` at the repo root | Data, reviewed by PR |
+| The snp2le plugin | Its own repository, `circuitrf-snp2le` | Its releases are its own. Its tests are here (`Snp2lePluginTests`) and run where it is cloned beside this repository |
 
 `.cws`, `.clay`, `.csch` and every other document format are unchanged by this design.
 
@@ -182,7 +183,7 @@ Parameters are declared once, separately from where they appear, because the CLI
 |---|---|---|
 | `quantity` | A value with an SI prefix, or an expression in the workspace's variables (`2*fc`) | `{"value": 2.4e9, "unit": "Hz", "text": "2.4 GHz"}` — base SI, evaluated by circuitRF's one expression engine |
 | `int`, `real`, `bool`, `string`, `choice` | The obvious control | The value |
-| `file` | A picker (`…`), with `extensions` | An absolute path |
+| `file` | A picker (`…`), with `extensions`. At `apiVersion` 3, `"optional": true` lets the box be empty | An absolute path, or null when optional and empty |
 | `substrate` | A picker over the workspace technology's dielectric/conductor stackups | The resolved stackup: layer names, thicknesses, εr, tan δ, conductivity, roughness — as `SubstrateResolver` resolves it |
 | `technology` | A picker over the workspace's technologies | The technology id, its `dbuPerMicron`, its layers and stackup |
 | `cell` | A picker over the workspace's cells | The cell folder path and its views |
@@ -288,13 +289,21 @@ fractional coordinate cannot be expressed.
 | `{"split": "horizontal"\|"vertical", "sizes": [..], "children": [..]}` | A resizable split; sizes are proportions |
 | `{"steps": [{"id", "title", …leaf or container}]}` | A step list (`apiVersion` 2): the titles down the left, each with its state, the selected step's content beside them. A reply's `steps` object sets each state by id — `notStarted`, `inProgress`, `done` or `attention` — and a step it leaves out is `notStarted`, so a reply always says the whole list. The selected step is remembered per plugin |
 
+At `apiVersion` 3 (S2L-4): a `row` with **`"labels": "above"`** is a strip of controls, each parameter's label over its control, that
+wraps when the window narrows; and a `column` whose last child is a split, tabs, steps or a view gives it the height that is left, so controls can
+run across the top of the panel with the views below.
+
+**`ui.toolbar`** (`apiVersion` 3) is a list of buttons beside `layout`. The window has one toolbar along its top: a document's commands, the
+plugin's buttons, **Stop** and the busy bar. It is drawn in `ToolbarScaleBox`, so it takes the toolbar height the person set for circuitRF, and
+dragging its bottom edge sets it.
+
 ### 4.2 Leaves
 
 | Node | Draws |
 |---|---|
 | `{"param": "f0"}` | The parameter's label and control, from its declaration. `"label"` overrides the label, `"chars"` the size hint (§3.1) |
 | `{"readout": "lengths", "as": "value"\|"table"\|"text"}` | A value the plugin fills in each reply |
-| `{"button": "Label", "action": "name"}` | Sends `action`; `"commit"` is the reserved placement action (§6) |
+| `{"button": "Label", "action": "name", "icon": "run"}` | Sends `action`; `"commit"` is the reserved placement action (§6). With `icon` (`apiVersion` 3) it is a square toolbar button and the label is its tooltip: `run`, `place`, `external`, `update`, `help`, `copy`, `save`, `export`, `import`, `reset`, `settings` or `plot`. The name says what the button does; the glyph is circuitRF's. A `help` button stands at the toolbar's far right and, when the manifest states a `homepage`, needs no `action`: circuitRF opens that page in the browser |
 | `{"messages": true}` | The plugin's errors, warnings and notes for the current parameters |
 | `{"view": "name", "kind": "plot"\|"smith"\|"layout"\|"schematic"\|"image"\|"table"}` | A view the plugin fills (§5) |
 | `{"note": "text"}` | Fixed text, one or two lines |
@@ -349,6 +358,11 @@ set to `null` is cleared.
   available; nothing new is invented for plugins.
 - **The user can do everything the Data Display allows** — zoom, add markers, read values, export the picture or
   the data, open it as a real Data Display. Those are circuitRF's, not the plugin's, and the plugin is not told.
+- **The user's changes stay across replies.** A legend starts inside a `plot`'s box, or in the top right corner beside a
+  `smith` disc, and can be dragged anywhere on the plot; Plot Properties sets the
+  legend, labels, colours and card. Each reply redraws the plugin's plot with those changes on it (`PlotEdits`), and the
+  user's markers with it. The arrow keys step a selected marker (a bound one sets its parameter), Escape lets it go and
+  Delete removes it. A plot starts on a card as a Data Display's does (Settings ▸ Appearance).
 - **A bound marker** (`"bind": "f0"`) sits at the parameter's value. Dragging it sends an `event` (§6) and changes
   the parameter, exactly as typing a new value would. A marker can be bound only to a `quantity` parameter whose
   unit is the plot's x unit. **While it is dragged** (DOH-3) each new sample it passes is sent as the parameter's value,
@@ -439,7 +453,9 @@ names (§3.1's `layers`), not GDS numbers. `"technology": "self"` is the technol
 ```
 
 The plugin writes a `.cnl` into the staging folder; circuitRF draws it as `netlist --to-schematic` draws one — both call
-`NetlistSchematic.FromFile` in `src/Design` — read-only, with pan, zoom and a double-click to fit.
+`NetlistSchematic.FromFile` in `src/Design` — read-only, with pan, zoom and a double-click to fit. A `.cnl` holding one `define` and nothing
+else is drawn as placing that cell would (`PlacedNetlist.DrawBlock`), a line of `"note"` text above it. At `apiVersion` 3 `{"csch": "cell.csch"}`
+shows a staged schematic as it is.
 
 ### 5.5 `image` — the escape hatch
 
@@ -594,6 +610,14 @@ symbol (DOH-12b).
 So a hierarchy is placed as cells leaves first, each file stating the definitions it uses; `placed` lists them in that
 order. The `.cnl` is kept beside the drawing, as before.
 
+**A cell may carry `note`** (S2L-4): a line of text put above the drawing made from its netlist. A staged `.csch` with Pins and no symbol, in a cell
+that has none, gets the box symbol a drawn netlist gets; one that replaces an instance takes its port names from its Pins. Replacing a cell's
+schematic removes the file of the other kind (`.cnl` or `.csch`) the cell had, which would otherwise describe the earlier circuit.
+
+**`placed` may carry `exports` and `report`** (S2L-4): staged files made for something other than this workspace (`["filter.inc"]`), and an object
+of figures about them. `plugin run --export <file | folder/>` sends `commit` alone, copies the exports there and prints the report; nothing is
+placed. In code it is `PluginHeadlessRequest.ExportTo`, and the answer is `PluginHeadlessRun.Exported` and `.Placed.Report`.
+
 **`placed` may carry `state`** (DOH-12), as a reply does: what the plugin wrote, so it can update the cells later
 (the `cell` call). The panel takes it into the document; `plugin run --place` writes it to the document.
 
@@ -625,6 +649,7 @@ process** through `src/Cli/PluginVerbs.cs`, with the isolation `serve` gives a t
 | `read` | `path`: a load-pull file (`.spl`, `.lpcwave`, `.satwave`, `.sat`, `.cst`), relative to the workspace | DOH-6b: read by the reader the Data Display opens it with (`LoadpullFiles.Read`) and staged as the `.npy` a run writes, so a plugin reads it with the same code as a result | `{result, cubes, plane?}`: the staged `.npy`, its cube names, and the reference plane the file states |
 | `package` | `name`: a package type (`circuitrf reference packages` lists them); `parts` (optional): `[{name, x, y, width, height}]` in metres, the package frame with its origin at the body's centre; `clearance` (m, optional, 0.1 mm by default) | DOH-10b: the Package component's leads (`PackageTypes`, with `PackageCorrections`' 3D factors where a solve exists) and its inside (`PackageInside`); with `parts`, `PackageInside.Room` | `{name, leads: [{name, side, inductance, capacitance, solved}], couplings: [{a, b, mutual, capacitance, solved}], pad, basis, maxFreq?, inside?: {outline, attach, attachArea, innerEnds, leadTop}, room?: {fits, attachArea, used, free, misfits: [{part, why}]}}`; `solved` false is the estimate alone |
 | `cell` | `cell`: a placed cell's name; `action`: `read` (with `names`, optional) or `update` with `changes: [{name, expected, value, force?}]` | X7 (DOH-12): the cell's named values are its schematic's VAR rows (`PlacedCellValues`). `update` changes a value only where the schematic still holds `expected`; any other value is a **conflict**, returned and kept (`force` overwrites it: the designer's "use the tool's"). The changes are one write after one restore point, so one restore undoes them; nothing else in the drawing moves | `read`: `{values: {name: text}}`; `update`: `{applied: [names], conflicts: [{name, expected, found, value}], checkpoint?}` (`found` null: no such row) |
+| `requirements` | `action`: `check` or `upgrade`; `package`: one its own `requirements.txt` names. From `plugin host`, also `plugin`: the plugin's id | S2L-4: `check` compares the version in the plugin's Python with the newest on its index (`pip index versions`, with the options its requirements give). `upgrade` installs the newest into the shared environment or the plugin's own, after a dry run with every sharing plugin's requirements: a conflict is refused and changes nothing. **From a button only**, and it asks the person first, since both reach the network; `plugin host` in a terminal is the asking, and MCP may only `check`. The upgraded pin is kept beside `requirements.txt` as `requirements.upgraded.txt` and used by every later install | `{installed, newest, newer}`; `{declined: true}` when the person said no |
 
 - **Every host call can be made from the command line** with `circuitRF plugin host <call.json | -> [--workspace <dir>]` (or
   `--call '<json>'`), and from MCP as the `plugin` tool's `host` action: the same JSON in, the same answer out.
@@ -713,6 +738,10 @@ the user choose for kits — and circuitRF never installs another. A plugin decl
 - **Conflicting requirements** — only then does the plugin get an environment of its own under its version folder, and
   the install log says which requirement could not share.
 
+- **A linked folder** has its requirements in a `.venv` inside it, made on Allow and brought up to date at the next open after
+  `requirements.txt` changes; never in the shared environment, which a plugin being written must not constrain. A stamp in
+  the `.venv` holds the requirements it was made from, and one without a stamp is the author's own and is left alone.
+
 PDK kits keep their own environments: a plugin's install must never be able to change a kit's packages. Installing
 requirements is the one step that reaches the network for a Python plugin, and the install dialog says so.
 
@@ -720,7 +749,8 @@ requirements is the one step that reaches the network for a Python plugin, and t
 
 Before a plugin first runs, circuitRF shows the prompt kit scripts get (`PCellTrustDialog`'s shape): name, version,
 author, where it came from, whether it is on the vetted list, what it will run (the executable or the interpreter
-and entry). **A plugin runs with the user's own permissions**: the prompt says that, and so does the user doc.
+and entry), its `homepage` as text to select with a Copy button (never a link; Settings ▸ Plugins has the same under each plugin), and its license, with the text of the folder's `LICENSE` file: allowing the plugin accepts it, so a plugin that installs
+someone else's program ships that program's license there. **A plugin runs with the user's own permissions**: the prompt says that, and so does the user doc.
 Nothing about a separate process is a sandbox. An update to a new version asks again unless the new version is on
 the vetted list and the old one was.
 
@@ -779,6 +809,7 @@ circuitRF plugin describe <id> [--json]                     # parameters, views,
 circuitRF plugin run <id> --set name=value … -o <dir>        # one update, writes views + readouts as files
 circuitRF plugin run <id> --set … --place <workspace> [--cell name] [--replace | --new-name name]
 circuitRF plugin run <id> --instance <schematic>#<instance> [--set …]    # opened on a schematic instance (S2L-1)
+circuitRF plugin run <id> --set … --export <file | dir/>      # the file it makes for another program (S2L-4)
 circuitRF plugin run <file.ccascade> --set 'sections[2].z0=60 Ohm' [--save-as <file>]   # a plugin document (DOH-3)
 circuitRF plugin run <file.cdoherty> --set model=… --action extract                    # a button, headless (DOH-6)
 circuitRF plugin deny <id>                                    # there is no allow: §9.4

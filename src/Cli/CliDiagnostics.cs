@@ -4079,6 +4079,10 @@ internal static class CliDiagnostics
         "plot.trace.style-unknown", DiagnosticSeverity.Error,
         "plot: in --trace '{trace}', style='{value}' is not line, bars or step.", ("trace", trace), ("value", value));
 
+    public static Diagnostic PlotTraceLineUnknown(string trace, string field, string value, string takes) => Diagnostic.Create(
+        "plot.trace.line-unknown", DiagnosticSeverity.Error,
+        "plot: in --trace '{trace}', {field}='{value}' is not {takes}.", ("trace", trace), ("field", field), ("value", value), ("takes", takes));
+
     public static Diagnostic PlotTraceStatUnknown(string trace, string value) => Diagnostic.Create(
         "plot.trace.stat-unknown", DiagnosticSeverity.Error,
         "plot: in --trace '{trace}', stat='{value}' is not histogram, cdf, quantile or yieldsens.",

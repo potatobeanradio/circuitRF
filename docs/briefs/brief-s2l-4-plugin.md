@@ -2,7 +2,7 @@
 
 **Series:** S2L-1 … S2L-6 · **Tag:** `R-s2l4-<n>` · **Depends on:** S2L-1, S2L-2, S2L-3 · **Design note:**
 `vacask-and-snp2le.md` S-1, S-2, S-6, §4.1–§4.5, §4.7; `plugins.md` §3–§9
-**Area:** `plugins/snp2le/` (the plugin: manifest, Python entry, `requirements.txt`, templates from S2L-5),
+**Area:** the plugin's own repository, `circuitrf-snp2le` (the plugin: manifest, Python entry, `requirements.txt`, templates from S2L-5),
 `plugins/index.json`, `src/Design/Plugins/PluginHostServices.cs` (the `requirements` call), `PluginPythonEnvironment.cs`,
 `docs/design/plugins.md` §7, `src/Design/RESOLVED.md`.
 
@@ -13,7 +13,7 @@ Touchstone (VCK-7) to call.
 
 ## Requirements
 
-**R-s2l4-1 — Where it lives.** `plugins/snp2le/` in this repository, a Python plugin (`run.python`), `kind: panel`,
+**R-s2l4-1 — Where it lives.** Its own repository, `circuitrf-snp2le`, so its releases are not among circuitRF's: a Python plugin (`run.python`), `kind: panel`,
 with the instance context of S2L-1 and a headless form. **No snp2le code is copied in**: `requirements.txt` pins one
 snp2le release from the package index, which installs into the plugin's environment through circuitRF's existing
 mechanism (`plugins.md` §9.3). The plugin's own code is MIT.
@@ -51,8 +51,8 @@ a commit. In `plugins.md` §7's table, and on the CLI as `plugin host`.
 options and an output path, and returns snp2le's include for that dialect (or the cell's `.cnl`), plus the fit figures.
 This is what VCK-7 calls.
 
-**R-s2l4-8 — On the vetted list.** `plugins/index.json` gains the plugin's entry, its asset a zip of `plugins/snp2le/`
-attached to a release of this repository tagged `snp2le-plugin-v<version>`, with its SHA-256; the entry declares the
+**R-s2l4-8 — On the vetted list.** `plugins/index.json` gains the plugin's entry, its asset a zip of the plugin's repository
+attached to a release there tagged `v<version>`, with its SHA-256; the entry declares the
 instance context so S2L-1's disabled item appears before install. A script beside the plugin builds the zip.
 
 ## Gates

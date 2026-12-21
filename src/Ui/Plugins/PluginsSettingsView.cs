@@ -332,11 +332,14 @@ public sealed class PluginsSettingsView : UserControl
         Put(grid, new TextBlock { Text = r.SourceText, VerticalAlignment = VerticalAlignment.Center }, 2);
         Put(grid, permitted, 3);
         Put(grid, new TextBlock { Text = r.UpdateVersion is { } u ? $"{u} available" : "", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 }, 4);
-        if (r.Note is null) return grid;
+        var item = new StackPanel { Children = { grid } };
+        if (r.Entry.Manifest?.Homepage is { Length: > 0 } home) item.Children.Add(PluginUi.Address(home));
+        if (r.Note is null) return item;
         var note = new TextBlock { Text = r.Note, FontSize = 11, Opacity = r.OutsideNotAllowed ? 0.9 : 0.65, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
         if (r.OutsideNotAllowed) note.Foreground = Brushes.DarkOrange;
         if (r.Record?.Source is { Length: > 0 } source) ToolTip.SetTip(note, source.StartsWith("folder ", StringComparison.Ordinal) ? source[7..] : source);
-        return new StackPanel { Children = { grid, note } };
+        item.Children.Add(note);
+        return item;
     }
 
     private static Control AvailableItem(PluginAvailableRow r)

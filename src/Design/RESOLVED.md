@@ -35473,3 +35473,54 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   refuse a dirty schematic by saying to save it first.
 - **Convert Again's context has no reference net.** The instance is a cell, not the part, so `instance.snp.hasReferencePin` says whether the part had
   one; the net is not recovered.
+
+## The snp2le plugin, and what it needed of the plugin contract (2026-12-21, S2L-4)
+
+- **A request made as a plugin failed could be answered before the plugin was killed.** `PluginSession.Fail` recorded the failure, released the gate and
+  then killed the process, so a request in between was told of the failure with the process still running; it showed as a test failing now and then
+  under load. The kill is inside the gate now.
+- **An SnP file that ran was refused as missing in the plugin menu.** `PluginInstanceTarget` elaborated with no `BaseDirectory` and the schematic's own
+  folder as the source folder, so a relative `File` missed whenever the schematic was in a cell folder. It takes `SchematicCircuit.ReferenceBaseOf`
+  now, the base a run takes. The first tests kept the schematic at the workspace root, where the two agree.
+- **A linked plugin's `requirements.txt` was never installed,** so Link Folder… worked only for a plugin with no packages, or on a Python that
+  happened to have them. The window now makes a `.venv` in the folder (`PluginPythonEnvironment.PrepareLinkedAsync`). The stamp is written empty
+  before the environment is made, so one left half made is not taken for the author's own.
+- **The plugin is in a repository of its own,** `circuitrf-snp2le`, so its releases do not stand among circuitRF's. Its tests stay here, since they
+  place and simulate its result: `Snp2lePluginTests` finds it beside this repository or by `CRF_SNP2LE_PLUGIN`, and skips where it is not. Run them,
+  the Benchmark one included, before adding a plugin version to `plugins/index.json`.
+- **A Python plugin's exit was a crash report on macOS.** The helper read its frames through `sys.stdin.buffer` on a daemon thread. After `bye` the
+  main thread returned while that thread still held the buffer's lock in a read, and CPython aborts (SIGABRT) when it cannot take a standard stream's
+  lock at finalization: one crash dialog per run, for every Python plugin, with the exit looking like any other to circuitRF. The helper now reads an
+  unbuffered `FileIO` on descriptor 0, which has no lock, and `ByeAsync` closes the plugin's input after `bye`, so a plugin carrying an older copy
+  of the helper gets its end of file. The helper's own tests start a process, say `bye` with the pipe open, and require exit code 0.
+- **snp2le runs in a worker process of the plugin's,** one file (`snp2le_api.py`) that is a client when imported and the worker when run. Its fit holds
+  the interpreter for seconds and calls no cancellation hook, so Stop is a kill, and an upgraded snp2le is in use at once because the next worker
+  imports it. A fit past the update's budget goes on in the worker; the Fit button's action waits for the same request.
+- **A netlist block placed under another name was blank.** `PlacedNetlist` matched the `define` by the cell's final name; a person who answered New name
+  got the circuit form of an empty top level. It now matches the name the plugin staged as well.
+- **Replacing a cell left the other half of a `.cnl`/`.csch` pair.** A `.cnl` placed over a cell that had a `.csch` was not redrawn over it, and the
+  reverse left the old netlist beside a new drawing. The kind not staged is removed under the same restore point.
+- **A `schematic` view refused a `.cnl` holding one `define`,** which is what a plugin stages for placement. It is drawn as the placement draws it.
+- **An empty `file` parameter was refused before the plugin saw it,** so a plugin opened on an instance could not say "the instance's file" headlessly.
+  `"optional": true` sends null.
+- **A resistor is silent by three different records.** snp2le marks an element's noise explicitly, or leaves it unset, where unset means noisy in a
+  structure model and noiseless in a macromodel. The plugin writes `Noise=off` for the explicit no and for the unset one of a macromodel.
+- **An element's value in a macromodel is written with every digit** (`repr`); its coefficients cancel, and rounding them changes the response. A structure's
+  values are twelve digits with a unit, which the placed cell shows as a person would write them.
+- **A template is used only when its variables are exactly the fit's elements and couplings;** any other fit is drawn from its netlist and says so.
+  Removing optional elements from a template is S2L-5.
+- **`requirements upgrade` records its pin beside `requirements.txt`,** not in it: every later install of any sharing plugin resolves
+  `RequirementsOf`, so installing another plugin does not take the package back, and the shipped file stays what was reviewed.
+- **`minCircuitRF` is absent from the manifest:** `apiVersion` 3 already refuses every released circuitRF that lacks these features.
+- **The permission prompt never showed a plugin's license,** though the documentation said so. It now shows the manifest's `license` and the text of the
+  folder's `LICENSE`. The snp2le plugin ships snp2le's license there, since that is the program a person installs; its own files stay MIT.
+- **A plugin plot's legend vanished when dragged, and its markers had no readouts.** The panel embeds the Data Display's plot control over a hidden display,
+  which made the floating legend, marker table and readout boxes; no layer drew them. `PluginPlotViewControl` now has those layers and keeps the
+  container on the control's corners. Plot Properties is on, and what the person changes is kept across replies as the difference between two saved plot
+  configurations (`PlotEdits`, in `src/Render`), so it needs no list of settings. The frame round the plot is its card (`PluginViewFrame.ShowCard`):
+  the plot control's own card is as wide as its labels need, and a row of them does not line up. A `smith` legend is floating from the start,
+  held in the corner until it is dragged.
+- **A plugin plot's frequency unit was fixed at its first reply,** and a plot with an x range lost a unit given from outside on its second composition.
+- **A frequency box held "120 GHz" with "Hz" beside it.** A quantity in hertz is now the number alone, in the frequency unit of Settings (GHz under
+  Automatic) shown beside the box. The text sent keeps a unit; an expression naming a variable is sent as it is, since the variable already is a
+  frequency. A plugin plot that names no `freqUnit` follows the same setting.

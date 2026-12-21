@@ -96,6 +96,10 @@ internal static class PlotVerb
         };
         // brief-yield-8 R-ya8-6 — the statistical pictures, rewritten through the trace card's own function.
         public TraceDrawStyle? Style;
+        // brief S2L-4: how the line is drawn, so a file and a model of it are told apart where one lies on the other.
+        public LineType? Line;
+        public int?    Color;    // an index of TraceProperties.ColorLUT
+        public double? Width;
         public TraceStatistic? Stat;
         public int?    Bins;
         public bool    Percent;
@@ -339,6 +343,7 @@ internal static class PlotVerb
             "  a trace spec is comma-separated key=value: cube=S i=2 j=1 y=db20 axis=left|right\n" +
             "  file=<result> on a trace reads that result instead of the command's, so two runs share one plot\n" +
             "                      label=\"As built\" names the trace in the legend, axis and marker box\n" +
+            "                      color=blue line=solid|dashed|dotted width=1.5\n" +
             "  an antenna pattern: cube=farfield.U (F1.farfield.U from a fields analysis) cut=<phi deg>|all [port=<n>] [freq=2.45G]; decibels unless y= says\n" +
             "                      cut=<deg> is the PLANE at that phi — theta swept, and the phi+180\n" +
             "                      branch drawn at -theta, on a --radial db polar plot\n" +
@@ -693,6 +698,25 @@ internal static class PlotVerb
                         case "step": spec.Style = TraceDrawStyle.Step; break;
                         default: return (null, JsonRun.Fail(CliDiagnostics.PlotTraceStyleUnknown(raw, value)));
                     }
+                    break;
+                case "line":
+                    switch (value.ToLowerInvariant())
+                    {
+                        case "solid":  spec.Line = LineType.Solid; break;
+                        case "dashed": spec.Line = LineType.Dashed; break;
+                        case "dotted": spec.Line = LineType.Dotted; break;
+                        default: return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "line", value, "solid, dashed or dotted")));
+                    }
+                    break;
+                case "color":
+                    if (!TraceColors.TryGetValue(value.ToLowerInvariant(), out int colour))
+                        return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "color", value, string.Join(", ", TraceColors.Keys))));
+                    spec.Color = colour;
+                    break;
+                case "width":
+                    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lw) || !(lw is > 0 and <= 10))
+                        return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "width", value, "a line width above 0 and up to 10")));
+                    spec.Width = lw;
                     break;
                 case "stat":
                     switch (value.ToLowerInvariant())
@@ -1377,6 +1401,13 @@ internal static class PlotVerb
     }
 
     /// <summary>The nth trace's colour, from the order the window rotates through.</summary>
+    /// <summary><c>color=</c>'s names: the trace card's own colours, less the ones a light or a dark plot hides.</summary>
+    private static readonly Dictionary<string, int> TraceColors = new(StringComparer.Ordinal)
+    {
+        ["blue"] = 1, ["brown"] = 2, ["cyan"] = 4, ["gray"] = 5, ["green"] = 6, ["indigo"] = 7, ["mint"] = 8, ["orange"] = 9,
+        ["pink"] = 10, ["purple"] = 11, ["red"] = 12, ["teal"] = 13, ["cornflower"] = 16,
+    };
+
     private static int WheelColor(int index)
         => TraceProperties.LineColorOrder[index % TraceProperties.LineColorOrder.Length];
 
@@ -1547,6 +1578,9 @@ internal static class PlotVerb
             var (tc, refusal) = BuildTrace(o.Traces[i], data, sourceName, i, o.Type);
             if (refusal is { } r) return (null, r);
             tc!.Label = o.Traces[i].Label;
+            if (o.Traces[i].Line is { } lineType) tc.Properties.LineType = lineType;
+            if (o.Traces[i].Color is { } chosen) tc.Properties.LineColorIndex = tc.Properties.MarkerColorIndex = chosen;
+            if (o.Traces[i].Width is { } width) tc.Properties.LineWidth = width;
             var (perCorner, cornerRefusal) = PinCorners(o.Traces[i], tc!, data, i);
             if (cornerRefusal is { } cr) return (null, cr);
             foreach (var one in perCorner!)

@@ -108,7 +108,7 @@ contains. The same plugin runs headless with `circuitRF plugin run example.quart
 | `kind` | yes | `panel`, `action` or `window` |
 | `run` | yes | How to start your program, per platform (below) |
 | `summary` | | One sentence: the menu tooltip and the list |
-| `author`, `license`, `homepage` | | Shown in the permission prompt and Settings |
+| `author`, `license`, `homepage` | | Shown in the permission prompt (the `homepage` with a Copy button, and in Settings ▸ Plugins too), with the text of a `LICENSE` file in the folder, and by `plugin describe`. When the plugin installs another program, `LICENSE` is that program's |
 | `minCircuitRF` | | The oldest circuitRF it needs, e.g. `1.8.0`. An older circuitRF lists the plugin dimmed and does not start it |
 | `menu` | | The submenu of Tools ▸ Plugins it appears under (`Filters`, `Calculators`) |
 | `contexts` | | Also offer it from a right-click: any of `cell`, `layout`, `result`, `technology` |
@@ -130,7 +130,7 @@ An unknown optional field is ignored, never refused, so a manifest written for a
 
 Paths are relative to the plugin folder and must stay inside it. The working directory is the plugin folder. A platform
 with no entry lists the plugin dimmed with the reason. A Python plugin may ship `requirements.txt` beside the manifest;
-circuitRF installs it at install time (see [Using Plugins](plugins.html#python)).
+circuitRF installs it at install time, or for a linked folder when it opens (see [Using Plugins](plugins.html#python)).
 
 ## Parameters {#params}
 
@@ -145,7 +145,7 @@ with no panel. Each is `{"name", "kind", …}`; a `name` is an identifier (`[A-Z
 | `bool` | `default` | A check box | `true` / `false` |
 | `string` | `default`, `chars` | Text | The text |
 | `choice` | `options` (required), `default` | A picker | The chosen option's text |
-| `file` | `extensions` (e.g. `[".s2p"]`), `chars` | A file picker | The absolute path |
+| `file` | `extensions` (e.g. `[".s2p"]`), `chars`, `optional` (version 3) | A file picker | The absolute path; `null` when optional and empty |
 | `substrate` | | A picker over the workspace technologies' conductors | The resolved substrate (below) |
 | `technology` | | A picker over the workspace's technologies | `{id, path, dbuPerMicron, layers: [{name, layer, datatype, purpose}], stackup}` — `stackup` as the substrate's, below |
 | `cell` | | A picker over the workspace's cells | `{path, name, views}` |
@@ -220,7 +220,7 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 
 | Node | Meaning |
 |---|---|
-| `{"row": [...]}` / `{"column": [...]}` | Children side by side / stacked |
+| `{"row": [...]}` / `{"column": [...]}` | Children side by side / stacked. A row with `"labels": "above"` (version 3) puts each label over its control and wraps. A column ending in a split, tabs or a view gives it the height left |
 | `{"group": "Title", "children": [...]}` | A titled box |
 | `{"tabs": [{"title": "…", …a leaf or a container}]}` | Tabs; each tab is a node with a `title` added |
 | `{"split": "horizontal" \| "vertical", "sizes": [1, 3], "children": [...]}` | A resizable split; one size per child, as proportions |
@@ -232,10 +232,13 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 |---|---|
 | `{"param": "f0"}` | The parameter's label and control. `"label"` and `"chars"` override the declaration's |
 | `{"readout": "lengths", "as": "value" \| "table" \| "text"}` | A `readout` parameter your reply fills; `as` defaults to `value`. `"label"` overrides |
-| `{"button": "Label", "action": "name"}` | Sends `action {name}`. `"commit"` is the reserved placement action |
+| `{"button": "Label", "action": "name", "icon": "run"}` | Sends `action {name}`. `"commit"` is the reserved placement action. `icon` (version 3) makes it a square toolbar button with the label as its tooltip: `run`, `place`, `external`, `update`, `help`, `copy`, `save`, `export`, `import`, `reset`, `settings`, `plot`. A `help` button goes to the far right; with a `homepage` in the manifest it needs no `action`, and opens that page in the browser |
 | `{"messages": true}` | Your messages for the current parameters |
 | `{"view": "name", "kind": "plot" \| "smith" \| "layout" \| "schematic" \| "image" \| "table"}` | A view your reply fills |
 | `{"note": "text"}` | Fixed text, one or two lines |
+
+**`"toolbar"`** (version 3), beside `"layout"`, is a list of buttons for the toolbar along the window's top, where circuitRF keeps **Stop**:
+`"toolbar": [ { "button": "Help", "icon": "help", "action": "help" } ]`.
 
 A view name is placed once. An element or view kind this circuitRF does not know is drawn as an empty frame and noted,
 not refused. **circuitRF holds the panel's rules, so you cannot break them:** controls never shift (a widget you
@@ -398,7 +401,8 @@ relies on it: the panel and `plugin run` must agree, and a test can call your pl
 - **`smith`** is the same object on a Smith chart: cubes are reflection coefficients or impedances; a bound marker is
   bound to a frequency parameter.
 
-The user can zoom, add markers, export, and **Open in Data Display**, which writes your data and a `.cdd` into the
+The user can zoom, add markers, drag the legend, change the look in Plot Properties (all kept when your next reply
+redraws the plot), export, and **Open in Data Display**, which writes your data and a `.cdd` into the
 staging folder and opens it as an ordinary document. None of that is your plugin's business, and you are not told.
 
 ### `table` {#table}
@@ -486,6 +490,7 @@ Results land in your staging folder, never in the workspace.
 | `resolve` | `what`: `technology`, `substrate`, `cell` or `reference`; `name` (a technology path; a substrate as `"conductor : technology path"`, the path absolute or relative to the workspace; a cell folder); for a reference, `ref` and `from` | `{resolved}`: the same object a parameter of that kind delivers. A `technology` with no `name` is the workspace's default |
 | `evaluate` | `expr`; optional `unit` (a base unit); optional `path` (a document whose variables are in scope) | `{value, unit}` |
 | `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`, currents per array; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]` (a `substrate` object may stand for `h` to `roughness`), currents at the hottest place; base SI | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}` — the wBond's and the microstrip parts' own temperature solves. `tempC` is null past thermal runaway |
+| `requirements` | `action`: `check` or `upgrade`; `package`: one your `requirements.txt` names | `{installed, newest, newer}`, or `{declined: true}`. From a button only, and circuitRF asks the user first. An upgrade another plugin's requirements conflict with is refused |
 
 - `line`, not `type`: every message's `type` is the message's own.
 - `cpw` is refused: circuitRF's coplanar line is `cpwg`, with a ground plane below.
@@ -518,6 +523,10 @@ folder and answer `placed {id, cells: [{name, files, layout?}]}`:
 - **A `.cem` may name that view as the file it will be beside it:** `"LayoutRef": "artwork.clay"` in a staged `.cem`
   is re-pointed at the placed layout. A `.cem`'s ports are the layout's port labels, so a placed cell opens ready for
   an EM run.
+
+- **`note`** on a cell is a line of text above the drawing made from its `.cnl`.
+- **`exports`**, beside `cells`, names staged files made for another program, and **`report`** is an object of figures about them.
+  `circuitRF plugin run <id> --export <file>` writes them there and places nothing.
 
 **To fail a placement**, answer `placed` with no cells and an `error` message saying why; nothing is placed and the
 message is shown. The placed cell is a folder named after the cell holding a `.ccell` and its view folders.
@@ -790,8 +799,20 @@ and shows your stderr.
 
 ## Testing a plugin {#testing}
 
-- **Link Folder…** (Settings ▸ Plugins) runs your folder in place and re-reads the manifest on every start: edit, close
-  the panel, open it again. Allow it once.
+You need no release, zip or repository to try your plugin: circuitRF runs it from the folder you edit.
+
+1. Settings ▸ Plugins ▸ **Link Folder…**, and choose the folder that holds `plugin.json`.
+2. Open it from **Tools ▸ Plugins** (or its right-click item) and choose **Allow**, once.
+3. Edit any file, close the plugin's window, and open it again: the manifest and the code are read at every start.
+
+**Python packages**: when the folder has a `requirements.txt`, circuitRF installs it into a `.venv` in the folder, and
+again at the next open after you change it. A `.venv` you made yourself is used as it is and never changed. The command
+line uses the `.venv` but does not make it, so open the plugin in the window first.
+
+**Uninstall** on a linked plugin only unlinks it. A linked folder is used in place of an installed copy with the same
+`id`, so you can work on a plugin you also have installed. Before you publish, try **Install from Folder…** too: it
+copies the plugin and installs its packages as a user's computer will.
+
 - **Keep staging** (a check box on an action plugin's dialog) keeps the staging folder after the run and names it in
   Messages, so you can read what your plugin wrote.
 - **`circuitRF check plugin.json`** (or the folder) reports every manifest error with the field it is in, including the

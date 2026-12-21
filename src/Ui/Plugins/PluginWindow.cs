@@ -144,24 +144,32 @@ public sealed class PluginWindow : Window
             Setters = { new Setter(Border.BorderBrushProperty, invalid), new Setter(Border.BorderThicknessProperty, new Thickness(1.5)) },
         });
 
-        // The busy bar: always laid out, along the top edge.
+        // The toolbar, sized and dragged with every other (ToolbarSize): a document's commands, the plugin's own, Stop, and the busy bar,
+        // always laid out.
         _busy = new ProgressBar { Height = 4, Minimum = 0, Maximum = 1, Opacity = 0, VerticalAlignment = VerticalAlignment.Center };
         _status = new TextBlock { FontSize = 11, Opacity = 0.7, MinHeight = 15, TextTrimming = TextTrimming.CharacterEllipsis };
-        _stop = new Button { Content = StopText, FontSize = 12, Width = 72, IsEnabled = false, HorizontalContentAlignment = HorizontalAlignment.Center };
-        _stop.Click += (_, _) => _controller.Stop();
-        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10, Margin = new Thickness(12, 6, 12, 4) };
-        var left = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { _busy, _status } };
-        Grid.SetColumn(_stop, 1);
-        bar.Children.Add(left);
-        bar.Children.Add(_stop);
+        _stop = PluginUi.ToolButton(MaterialIconKind.StopCircleOutline, StopText, () => _controller.Stop());
+        _stop.IsEnabled = false;
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        if (_history is not null) { tools.Children.AddRange(DocumentCommands()); tools.Children.Add(Divider()); }
+        // Help is at the far right, whatever its place in the list
+        var help = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var leaf in layout.Toolbar) (leaf.Icon == "help" ? help : tools).Children.Add(CommandButton(leaf));
+        if (layout.Toolbar.Count > help.Children.Count) tools.Children.Add(Divider());
+        tools.Children.Add(_stop);
+        var doing = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 6, 0), Children = { _busy, _status } };
+        Grid.SetColumn(doing, 1);
+        Grid.SetColumn(help, 2);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Children = { tools, doing, help } };
+        var bar = new Border { Padding = new Thickness(6, 2), BorderThickness = new Thickness(0, 0, 0, 1), Child = new CircuitRF.Ui.Views.Shared.ToolbarScaleBox { Child = row } };
+        bar.Bind(Border.BorderBrushProperty, bar.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
         DockPanel.SetDock(bar, Avalonia.Controls.Dock.Top);
 
         var body = Build(layout.Root, memory);
         Grid.SetIsSharedSizeScope(body, true);
         var root = new DockPanel();
-        if (_history is not null) root.Children.Add(DocumentBar());
         root.Children.Add(bar);
-        root.Children.Add(new Border { Margin = new Thickness(12, 4, 12, 12), Child = body });
+        root.Children.Add(new Border { Margin = new Thickness(12, 8, 12, 12), Child = body });
         Content = root;
 
         _controller.StateChanged += Apply;
@@ -200,33 +208,37 @@ public sealed class PluginWindow : Window
         if (_redo is not null) _redo.IsEnabled = _history.CanRedo;
     }
 
-    /// <summary>New, Open, Save, Save As, Undo and Redo (X1), always laid out along the top, with their keys.</summary>
-    private Control DocumentBar()
+    private static Control Divider()
     {
-        Button B(string label, string tip, Action click)
+        var line = new Border { Width = 1, Margin = new Thickness(3, 4) };
+        line.Bind(Border.BackgroundProperty, line.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
+        return line;
+    }
+
+    /// <summary>A button of the plugin's: its glyph, or its label where it names no icon.</summary>
+    private Button CommandButton(PluginButtonLeaf b)
+    {
+        // A help button opens the plugin's own page. It asks the plugin nothing, so it is never greyed by a reply or a running action.
+        if (b.Icon == "help" && _controller.Manifest.WebPage is { } page)
+            return PluginUi.ToolButton("help", b.Label, async () => await Launcher.LaunchUriAsync(page));
+        Button button;
+        if (b.Icon is { } icon) button = PluginUi.ToolButton(icon, b.Label, () => _controller.RunAction(b.Action));
+        else
         {
-            var b = new Button { Content = label, FontSize = 12, Padding = new Thickness(10, 3) };
-            ToolTip.SetTip(b, tip);
-            b.Click += (_, _) => click();
-            return b;
+            button = new Button { Content = b.Label, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4) };
+            button.Click += (_, _) => _controller.RunAction(b.Action);
         }
-        _undo = B("Undo", "Undo (⌘Z)", () => _history!.Undo());
-        _redo = B("Redo", "Redo (⇧⌘Z)", () => _history!.Redo());
-        _save = B("Save", "Save (⌘S)", () => _ = _documents!.Save());
-        var row = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(12, 8, 12, 0),
-            Children =
-            {
-                B("New", "New (⌘N)", () => _ = _documents!.New()),
-                B("Open…", "Open (⌘O)", () => _ = _documents!.Open()),
-                _save,
-                B("Save As…", "Save As (⇧⌘S)", () => _ = _documents!.SaveAs()),
-                new Border { Width = 12 },
-                _undo, _redo,
-            },
-        };
-        DockPanel.SetDock(row, Avalonia.Controls.Dock.Top);
+        _buttons.Add((b, button));
+        return button;
+    }
+
+    /// <summary>New, Open, Save, Save As, Undo and Redo (X1), at the start of the toolbar, with their keys.</summary>
+    private Control[] DocumentCommands()
+    {
+        Button B(MaterialIconKind icon, string tip, Action click) => PluginUi.ToolButton(icon, tip, click);
+        _undo = B(MaterialIconKind.Undo, "Undo (⌘Z)", () => _history!.Undo());
+        _redo = B(MaterialIconKind.Redo, "Redo (⇧⌘Z)", () => _history!.Redo());
+        _save = B(MaterialIconKind.ContentSave, "Save (⌘S)", () => _ = _documents!.Save());
         var cmd = Avalonia.Input.KeyModifiers.Meta;
         if (!OperatingSystem.IsMacOS()) cmd = Avalonia.Input.KeyModifiers.Control;
         void Key(Avalonia.Input.Key k, Avalonia.Input.KeyModifiers m, Action a)
@@ -238,7 +250,13 @@ public sealed class PluginWindow : Window
         Key(Avalonia.Input.Key.S, cmd | Avalonia.Input.KeyModifiers.Shift, () => _ = _documents!.SaveAs());
         Key(Avalonia.Input.Key.O, cmd, () => _ = _documents!.Open());
         Key(Avalonia.Input.Key.N, cmd, () => _ = _documents!.New());
-        return row;
+        return
+        [
+            B(MaterialIconKind.FilePlus, "New (⌘N)", () => _ = _documents!.New()),
+            B(MaterialIconKind.FolderOpenOutline, "Open (⌘O)", () => _ = _documents!.Open()),
+            _save, B(MaterialIconKind.ContentSaveEdit, "Save As (⇧⌘S)", () => _ = _documents!.SaveAs()),
+            Divider(), _undo, _redo,
+        ];
     }
 
     // ── Building the tree ───────────────────────────────────────────────────────
@@ -247,6 +265,31 @@ public sealed class PluginWindow : Window
     {
         switch (node)
         {
+            case PluginStackNode { LabelsAbove: true } bar:
+            {
+                // A toolbar: it wraps to a second line in a narrow window rather than losing its last controls.
+                var wrap = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 6 };
+                foreach (var c in bar.Children)
+                {
+                    var item = c is PluginParamLeaf p ? ParamAbove(p) : Build(c, memory);
+                    item.VerticalAlignment = VerticalAlignment.Bottom;
+                    wrap.Children.Add(item);
+                }
+                return wrap;
+            }
+            case PluginStackNode { Horizontal: false, Children: [.., PluginSplitNode or PluginTabsNode or PluginViewLeaf or PluginStepsNode] } s:
+            {
+                // What draws takes the height the controls above it leave; stacked, it would be as short as its minimum.
+                var grid = new Grid { RowSpacing = 8 };
+                for (int i = 0; i < s.Children.Count; i++)
+                {
+                    grid.RowDefinitions.Add(new RowDefinition(i == s.Children.Count - 1 ? GridLength.Star : GridLength.Auto));
+                    var child = Build(s.Children[i], memory);
+                    Grid.SetRow(child, i);
+                    grid.Children.Add(child);
+                }
+                return grid;
+            }
             case PluginStackNode s:
             {
                 var panel = new StackPanel { Orientation = s.Horizontal ? Orientation.Horizontal : Orientation.Vertical, Spacing = s.Horizontal ? 12 : 8 };
@@ -274,12 +317,7 @@ public sealed class PluginWindow : Window
             case PluginReadoutLeaf r:
                 return Readout(r);
             case PluginButtonLeaf b:
-            {
-                var button = new Button { Content = b.Label, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4) };
-                button.Click += (_, _) => _controller.RunAction(b.Action);
-                _buttons.Add((b, button));
-                return button;
-            }
+                return CommandButton(b);
             case PluginMessagesLeaf:
             {
                 var list = new StackPanel { Spacing = 3 };
@@ -311,7 +349,26 @@ public sealed class PluginWindow : Window
         }
     }
 
-    private Control ParamRow(PluginParamLeaf leaf)
+    /// <summary>A toolbar's parameter: its label above its control, a check box's beside it. Each is as wide as its widest
+    /// value, so choosing another moves nothing.</summary>
+    private Control ParamAbove(PluginParamLeaf leaf)
+    {
+        var control = ParamControl(leaf);
+        if (control.Editor is PluginTableEditor table) { _tables.Add(table); return Labelled(table); }
+        if (control.Editor is CheckBox check)
+        {
+            check.Content = new TextBlock { Text = leaf.DisplayLabel, FontSize = 12 };
+            return check;
+        }
+        if (control.Editor is ComboBox combo) combo.Width = PluginUi.PickerWidth(combo);
+        else if (control.Editor is TextBox box) box.Width = PluginUi.TypedWidth(box, control.Chars ?? 12);
+        return Labelled(control.Trailing is null ? control.Editor
+            : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { control.Editor, control.Trailing } });
+
+        Control Labelled(Control editor) => new StackPanel { Spacing = 2, Children = { new TextBlock { Text = leaf.DisplayLabel, FontSize = 11, Opacity = 0.75 }, editor } };
+    }
+
+    private PluginParamControl ParamControl(PluginParamLeaf leaf)
     {
         var control = PluginParamControls.Build(leaf.Param, _workspaceDir, _controller.Value(leaf.Param.Name), leaf.ClampedChars, () => this,
                                                 () => _controller.Context);
@@ -321,6 +378,12 @@ public sealed class PluginWindow : Window
             else _controller.SetValue(c.Param.Name, c.Read());
         };
         _params[leaf.Param.Name] = control;
+        return control;
+    }
+
+    private Control ParamRow(PluginParamLeaf leaf)
+    {
+        var control = ParamControl(leaf);
         if (control.Editor is PluginTableEditor table)
         {
             // A table is as wide as its columns: its label stands above it rather than in the label column.
@@ -607,8 +670,8 @@ public sealed class PluginWindow : Window
             Button? stop = null;
             if (host.OffersStop)
             {
-                stop = new Button { Content = StopText, FontSize = 11, Padding = new Thickness(8, 1), VerticalAlignment = VerticalAlignment.Top };
-                stop.Click += (_, _) => _controller.Stop();
+                stop = PluginUi.ToolButton(MaterialIconKind.StopCircleOutline, StopText, () => _controller.Stop(), 14);
+                stop.VerticalAlignment = VerticalAlignment.Top;
             }
             list.Children.Add(MessageRow(level, host.Text, stop));
             foreach (string detail in host.Details)

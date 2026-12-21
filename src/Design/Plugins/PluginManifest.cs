@@ -98,6 +98,10 @@ public sealed record PluginParam(
     int? MinRows = null,
     int? MaxRows = null)
 {
+    /// <summary><c>"optional": true</c> on a <c>file</c> (<c>apiVersion</c> 3): an empty box is sent as null rather than refused, for a
+    /// plugin that knows a file of its own, such as the one its instance reads.</summary>
+    public bool Optional { get; init; }
+
     /// <summary>The kinds a <c>table</c>'s column may be: one value typed or picked in a cell.</summary>
     public static readonly PluginParamKind[] ColumnKinds =
         [PluginParamKind.Quantity, PluginParamKind.Int, PluginParamKind.Real, PluginParamKind.Bool, PluginParamKind.String, PluginParamKind.Choice];
@@ -160,6 +164,8 @@ public sealed record PluginManifest
     public string? Author { get; init; }
     public string? License { get; init; }
     public string? Homepage { get; init; }
+    /// <summary><see cref="Homepage"/> as an address a browser may be sent to: http or https, or null.</summary>
+    public System.Uri? WebPage => System.Uri.TryCreate(Homepage, System.UriKind.Absolute, out var u) && u.Scheme is ("https" or "http") ? u : null;
     public string? MinCircuitRF { get; init; }
     /// <summary>RID (or <c>python</c>) → entry, as the manifest lists them.</summary>
     public required IReadOnlyDictionary<string, PluginRunEntry> Run { get; init; }
@@ -539,7 +545,11 @@ public static partial class PluginManifestReader
         if (kind == PluginParamKind.Document && def is { ValueKind: not JsonValueKind.String })
             d.Add(new($"{where}.default", "a document's default is a relative path, or empty."));
 
-        return new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep, columns, minRows, maxRows);
+        bool optional = p.TryGetProperty("optional", out var op) && op.ValueKind == JsonValueKind.True;
+        if (optional && kind != PluginParamKind.File) d.Add(new($"{where}.optional", "applies to a file."));
+        else if (optional && api < PluginApi.Instance) d.Add(new($"{where}.optional", $"needs apiVersion {PluginApi.Instance}."));
+
+        return new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep, columns, minRows, maxRows) { Optional = optional };
     }
 
     private static int? WholeAtLeast(JsonElement p, string key, int least, string where, List<PluginDiagnostic> d)

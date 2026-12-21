@@ -82,6 +82,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             Messages.Warning($"{entry.DisplayName} is not allowed to run on this machine. Settings ▸ Plugins changes that.");
             return;
         }
+        if (await PluginAllow.PrepareLinkedAsync(window, entry) is { } notReady) { Messages.Warning($"{entry.DisplayName} cannot start: {notReady}"); return; }
 
         string? workspaceDir = CurrentWorkspacePath is { } cws ? Path.GetDirectoryName(cws) : null;
         if (entry.Manifest!.Kind == PluginKind.Panel) { OpenPluginPanel(window, entry, trust, workspaceDir, documentPath, context); return; }
@@ -326,6 +327,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
                 Trust = PluginHost.Trust(), Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
                 Deadlines = new PluginDeadlines(Update: Timeout.InfiniteTimeSpan, Action: Timeout.InfiniteTimeSpan),
                 Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context,
+                Ask = (question, _) => Dispatcher.UIThread.InvokeAsync(() => window is null ? Task.FromResult(false)
+                    : CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(window, manifest.Name, question.Heading, question.Text, question.Confirm)),
                 WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>
                     OpenDocumentByPath(path) ? null : $"circuitRF could not open {Path.GetFileName(path)}.").GetTask(),
             });

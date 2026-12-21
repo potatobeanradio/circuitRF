@@ -257,6 +257,18 @@ class StrayPrintTests(unittest.TestCase):
         self.assertIn(b"a stray write to descriptor 1", run.stderr)
 
 
+class ExitTests(unittest.TestCase):
+    def test_a_plugin_told_bye_exits_cleanly_while_its_input_is_still_open(self):
+        """The reader is waiting for the next frame when the plugin ends; the interpreter must not abort over it."""
+        script = "import sys; sys.path.insert(0, %r)\nfrom circuitrf_plugin import Plugin\nPlugin().run()\n" % ROOT
+        for _ in range(3):
+            with subprocess.Popen([sys.executable, "-I", "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+                write_frame(p.stdin, json.dumps({"type": "hello", "apiVersion": 1, "mode": "headless"}))
+                read_frame(p.stdout)
+                write_frame(p.stdin, json.dumps({"type": "bye"}))
+                self.assertEqual(0, p.wait(20), p.stderr.read().decode())
+
+
 class GeometryTests(unittest.TestCase):
     def test_a_float_coordinate_is_refused_and_says_how_to_convert(self):
         art = Layout()

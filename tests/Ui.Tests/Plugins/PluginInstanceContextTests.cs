@@ -159,6 +159,19 @@ public sealed class PluginInstanceContextTests
         Assert.Null(snp["referenceNet"]);   // a two-port with no reference pin: global ground
     }
 
+    /// <summary>A File is stored against the workspace, and a cell's schematic is folders below it: the file a run reads is the one the plugin gets.</summary>
+    [Fact]
+    public void ARelativeFile_IsReadAgainstTheWorkspace_NotTheSchematicsFolder()
+    {
+        string outer = PluginTestKit.NewScratch(), ws = Path.Combine(outer, "ws"), views = Path.Combine(ws, "amp", "schematic");
+        Directory.CreateDirectory(views);
+        File.WriteAllText(Path.Combine(ws, ".cws"), """{ "FormatVersion": 2, "LibraryRefs": [], "KnownFiles": [] }""");
+        File.WriteAllText(Path.Combine(outer, "part.s2p"), Passive);
+        var r = PluginInstanceTarget.FromFile(Schematic(views, "SnP", "../part.s2p"), "S1", ws);
+        Assert.True(r.Ok, r.Refusal);
+        Assert.Equal(Path.Combine(outer, "part.s2p"), Path.GetFullPath((string)r.Context!["instance"]!["snp"]!["file"]!));
+    }
+
     [Theory]
     [InlineData("Deembed", "de-embedding block")]
     [InlineData("offset", "offsets")]

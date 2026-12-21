@@ -143,7 +143,7 @@ public static class PluginPlacement
             : cell.Files.FirstOrDefault(f => f.EndsWith(".cnl", StringComparison.OrdinalIgnoreCase));
         if (drawnCnl is not null)
         {
-            try { drawing = PlacedNetlist.Draw(drawnCnl, name, request.WorkspaceDir, Path.Combine(cellDir, CellFolder.SchematicSubFolder)); }
+            try { drawing = PlacedNetlist.Draw(drawnCnl, name, request.WorkspaceDir, Path.Combine(cellDir, CellFolder.SchematicSubFolder), cell.Name, cell.Note); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException
                                           or ArgumentException or InvalidOperationException or CircuitRF.Core.Netlist.CnlReadException)
             { drawing = null; }
@@ -207,6 +207,9 @@ public static class PluginPlacement
 
             if (exists)
                 foreach (string ext in cell.Files.Select(f => Path.GetExtension(f) ?? "").Concat(request.Layout is null ? [] : [".clay"])
+                                                 // a netlist and its drawing are one view: whichever is staged, neither of the old pair stays
+                                                 .Concat(drawing is not null ? [".csch"] : [])
+                                                 .Concat(cell.Files.Any(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) ? [".cnl"] : [])
                                                  .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     string home = Path.Combine(cellDir, Homes[ext]);
@@ -246,6 +249,9 @@ public static class PluginPlacement
                 {
                     // Through CellCreate's own writer, so the schematic records the cell it now belongs to.
                     written.Add(CellCreate.WriteSchematicView(cellDir, name, stem, SchematicPersistence.LoadFromFile(staged).model));
+                    // a sheet with Pins and no symbol anywhere gets the box a drawn netlist gets, or the cell could not be placed
+                    if (ports is not null && derivedSymbol is null && ExistingSymbol(cellDir) is null && !cell.Files.Any(f => f.EndsWith(".csym", StringComparison.OrdinalIgnoreCase)))
+                        written.Add(CellCreate.WriteSymbolView(cellDir, name, PlacedNetlist.BoxSymbol(name, ports)));
                     continue;
                 }
 
@@ -306,14 +312,30 @@ public static class PluginPlacement
         return (taken.Point ?? RestorePoints.Newest(git), null);
     }
 
-    /// <summary>The ports of a placed cell in order, as its drawing or staged symbol names them, or null when it states none.</summary>
+    /// <summary>The ports of a placed cell in order, as its drawing, its staged symbol or its staged schematic's Pins name them, or null when it states none.</summary>
     private static IReadOnlyList<string>? PortNames(PlacedNetlistDrawing? drawing, PluginPlacedCell cell)
     {
         if (drawing?.Symbol is { } drawn) return [.. drawn.Pins.OrderBy(p => p.PortIndex).Select(p => p.Name ?? "")];
         if (cell.Files.FirstOrDefault(f => f.EndsWith(".csym", StringComparison.OrdinalIgnoreCase)) is { } csym)
             try { return [.. SymbolPersistence.LoadFromFile(csym).Pins.OrderBy(p => p.PortIndex).Select(p => p.Name ?? "")]; }
             catch (Exception e) when (e is IOException or JsonException or InvalidDataException) { }
+        if (cell.Files.FirstOrDefault(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) is { } csch)
+            try { return SheetPorts(SchematicPersistence.LoadFromFile(csch).model); }
+            catch (Exception e) when (e is IOException or JsonException or InvalidDataException) { }
         return null;
+    }
+
+    /// <summary>A schematic's Pins by number, each by its name (its number when it has none), or null when it has no Pins or their numbers are
+    /// not 1, 2, 3… — which no port list can be read from.</summary>
+    private static IReadOnlyList<string>? SheetPorts(SchematicEditModel sheet)
+    {
+        var pins = sheet.Components.Where(c => c.Symbol == SymbolKind.Pin).Select(c =>
+        {
+            string Text(string name) => c.Parameters.FirstOrDefault(p => p.Name == name)?.Expression.Trim() ?? "";
+            return (Num: int.TryParse(Text("Num"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0, Name: Text("Name"));
+        }).OrderBy(p => p.Num).ToList();
+        if (pins.Count == 0 || pins.Where((p, i) => p.Num != i + 1).Any()) return null;
+        return [.. pins.Select(p => p.Name.Length > 0 ? p.Name : p.Num.ToString(System.Globalization.CultureInfo.InvariantCulture))];
     }
 
     /// <summary>The cell's current primary symbol, or null when it has none that reads.</summary>

@@ -96,8 +96,9 @@ public sealed record PluginLayoutView(
 }
 
 /// <summary>A <c>schematic</c> view: a staged <c>.cnl</c>, drawn by <see cref="NetlistSchematic.FromFile"/> exactly as
-/// <c>netlist --to-schematic</c> draws it.</summary>
-public sealed record PluginSchematicView(string Name, string CnlPath, SchematicEditModel Schematic) : PluginView(Name, "schematic");
+/// <c>netlist --to-schematic</c> draws it, or a staged <c>.csch</c> as it is (brief S2L-4).</summary>
+/// <param name="SourcePath">The staged file the view was read from.</param>
+public sealed record PluginSchematicView(string Name, string SourcePath, SchematicEditModel Schematic) : PluginView(Name, "schematic");
 
 /// <summary>An <c>image</c> view: a staged PNG or SVG; with <see cref="Clickable"/>, a click is an <c>event</c>.</summary>
 public sealed record PluginImageView(string Name, string Path, bool Clickable) : PluginView(Name, "image");
@@ -437,9 +438,18 @@ public static class PluginViews
 
     private static PluginView Schematic(PluginViewBody body, PluginViewContext ctx)
     {
-        if (Str(body.Body["cnl"]) is not { } named) return Unreadable(body.Name, "schematic", "it names no .cnl.");
+        if (Str(body.Body["csch"]) is { } sheet)
+        {
+            var (path, why) = Staged(body, sheet);
+            if (why is not null) return Unreadable(body.Name, "schematic", why);
+            return new PluginSchematicView(body.Name, path!, SchematicPersistence.LoadFromFile(path!).model);
+        }
+        if (Str(body.Body["cnl"]) is not { } named) return Unreadable(body.Name, "schematic", "it names no .cnl or .csch.");
         var (full, problem) = Staged(body, named);
         if (problem is not null) return Unreadable(body.Name, "schematic", problem);
+        // a block alone is a cell a plugin would place, so it is drawn as its placement draws it
+        if (PlacedNetlist.DrawBlock(full!, Str(body.Body["note"])) is { } block)
+            return block.Schematic is { } cell ? new PluginSchematicView(body.Name, full!, cell) : Unreadable(body.Name, "schematic", string.Join(" ", block.Refusals));
         var drawn = NetlistSchematic.FromFile(full!);
         if (drawn.Schematic is null) return Unreadable(body.Name, "schematic", string.Join(" ", drawn.Refusals));
         return new PluginSchematicView(body.Name, full!, drawn.Schematic) { Notes = drawn.Notes.Select(n => $"The {body.Name} view: {n}").ToList() };

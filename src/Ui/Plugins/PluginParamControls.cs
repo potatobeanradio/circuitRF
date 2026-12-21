@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
@@ -7,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using CircuitRF.Design.Plugins;
+using CircuitRF.Ui.ViewModels;
 
 namespace CircuitRF.Ui.Plugins;
 
@@ -85,6 +87,28 @@ public static class PluginParamControls
 {
     /// <summary>The class a control carries while its text cannot be sent.</summary>
     public const string InvalidClass = "plg-invalid";
+
+    /// <summary>A frequency's text as the number in <paramref name="unit"/>, where the text states a unit: "120 GHz" in MHz is 120000. Any
+    /// other text, such as an expression or something half typed, is shown as it is.</summary>
+    internal static string InUnit(string text, string unit)
+    {
+        var (number, typed) = CircuitRF.Core.Expressions.Units.SplitTrailingUnit(text.Trim(), includeIdentityUnits: true);
+        if (typed is null || !FreqUnitHelper.Units.Contains(typed) || !Number(number, out double v)) return text;
+        // fifteen digits: 120.3 GHz in MHz is 120300, not the last bit of a product
+        return (v * FreqUnitHelper.Multiplier(typed) / FreqUnitHelper.Multiplier(unit)).ToString("G15", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>What a frequency box sends: its number, or arithmetic on numbers, in <paramref name="unit"/>. Text that states a unit, or names a
+    /// variable (which already is a frequency), is sent as it is.</summary>
+    internal static string WithUnit(string text, string unit)
+    {
+        string t = text.Trim();
+        if (t.Length == 0 || CircuitRF.Core.Expressions.Units.SplitTrailingUnit(t, includeIdentityUnits: true).Item2 is not null) return t;
+        if (Number(t, out _)) return $"{t} {unit}";
+        return System.Text.RegularExpressions.Regex.IsMatch(t, @"(?<![\d.])[A-Za-z_]") ? t : $"({t}) {unit}";
+    }
+
+    private static bool Number(string t, out double v) => double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v);
 
     /// <param name="chars">The size hint in force here — a panel leaf's own, else the declaration's — or null.</param>
     /// <param name="host">The window a file picker opens from.</param>
@@ -256,6 +280,23 @@ public static class PluginParamControls
                 read = () => value.Text ?? "";
                 write = t => value.Text = t;
                 editor = value;
+                break;
+            }
+            case PluginParamKind.Quantity when p.Unit == "Hz":
+            {
+                // the number alone, in the unit Settings asks for, which stands beside the box
+                string unit = CircuitRF.Ui.Theming.PreferredUnits.Frequency ?? "GHz";
+                string given = initial, shown = InUnit(Stated(initial), unit);
+                // a bare number that circuitRF or a document gives is in hertz
+                static string Stated(string t) => Number(t.Trim(), out _) ? t.Trim() + " Hz" : t;
+                var box = new TextBox { Text = shown, FontSize = 12 };
+                box.TextChanged += (_, _) => Changed();
+                // "120 GHz" typed whole is taken as it says, and shown as the number once the box is left
+                box.LostFocus += (_, _) => { string t = box.Text ?? ""; if (InUnit(t, unit) is var n && n != t) { given = t; shown = n; box.Text = n; } };
+                read = () => box.Text is var t && t == shown ? given : WithUnit(t ?? "", unit);
+                write = t => { given = t; shown = InUnit(Stated(t), unit); box.Text = shown; };
+                editor = box;
+                trailing = new TextBlock { Text = unit, FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, MinWidth = 28 };
                 break;
             }
             default:

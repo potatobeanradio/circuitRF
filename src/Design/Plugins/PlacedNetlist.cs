@@ -31,10 +31,40 @@ public sealed record PlacedNetlistDrawing(
 /// </summary>
 public static class PlacedNetlist
 {
-    public static PlacedNetlistDrawing Draw(string cnlPath, string cellName, string workspaceDir, string schematicDir)
+    /// <param name="stagedName">The name the plugin gave the cell, which its <c>define</c> carries: the person may have placed it under
+    /// another, and the block is still that cell's.</param>
+    /// <param name="note">A line of text for the sheet, above the drawing, or null.</param>
+    public static PlacedNetlistDrawing Draw(string cnlPath, string cellName, string workspaceDir, string schematicDir, string? stagedName = null, string? note = null)
     {
         var (lib, tb) = CnlReader.ReadFile(Path.GetFullPath(cnlPath));
-        var own = lib.Cells.FirstOrDefault(c => c.Name.Equals(cellName, StringComparison.Ordinal));
+        var own = lib.Cells.FirstOrDefault(c => c.Name.Equals(cellName, StringComparison.Ordinal))
+                  ?? (stagedName is null ? null : lib.Cells.FirstOrDefault(c => c.Name.Equals(stagedName, StringComparison.Ordinal)));
+        return Noted(Draw(lib, tb, own, cellName, workspaceDir, schematicDir), note);
+    }
+
+    /// <summary>The one block a <c>.cnl</c> holds, drawn as placing it would, or null when the file is a circuit or several blocks: a
+    /// schematic view of a cell not placed yet.</summary>
+    public static PlacedNetlistDrawing? DrawBlock(string cnlPath, string? note)
+    {
+        string full = Path.GetFullPath(cnlPath), dir = Path.GetDirectoryName(full)!;
+        var (lib, tb) = CnlReader.ReadFile(full);
+        return tb.Instances.Count == 0 && lib.Cells.Count == 1 ? Noted(Draw(lib, tb, lib.Cells[0], lib.Cells[0].Name, dir, dir), note) : null;
+    }
+
+    private static PlacedNetlistDrawing Noted(PlacedNetlistDrawing drawing, string? note)
+    {
+        if (note is not null && drawing.Schematic is { Components.Count: > 0 } sheet)
+        {
+            double left = sheet.Components.Min(c => c.X), top = sheet.Components.Min(c => c.Y);
+            // readable with the whole sheet in view, whatever its size
+            double height = Math.Max(EditableText.DefaultFontSize, (sheet.Components.Max(c => c.X) - left) / 60);
+            sheet.CanvasObjects.Add(new EditableText { Text = note, X = left, Y = top - 600 - 1.5 * height, FontSize = height });
+        }
+        return drawing;
+    }
+
+    private static PlacedNetlistDrawing Draw(Library lib, TestBench tb, Cell? own, string cellName, string workspaceDir, string schematicDir)
+    {
         bool block = tb.Instances.Count == 0 && own is not null;
         if (!block) return Drawn(lib, tb, workspaceDir, schematicDir, null, []);
 
@@ -66,10 +96,15 @@ public static class PlacedNetlist
             model.Components.Add(pin);
             model.NetLabels.Add(new EditableNetLabel { X = x + dx, Y = y + dy, Name = ports[i] });
         }
-        // the box's pins are named as the ports, so a layout pin named as the Pin matches its symbol pin by name
-        var symbol = AutoSymbolGenerator.Generate(own.Name, ports.Count);
+        return new(model, BoxSymbol(tb.Name, ports), own.Parameters, []);
+    }
+
+    /// <summary>A box symbol whose pins are named as the ports, so a layout pin named as the Pin matches its symbol pin by name.</summary>
+    internal static CircuitRF.Design.Symbol.Symbol BoxSymbol(string name, IReadOnlyList<string> ports)
+    {
+        var symbol = AutoSymbolGenerator.Generate(name, ports.Count);
         foreach (var sp in symbol.Pins) if (sp.PortIndex >= 0 && sp.PortIndex < ports.Count) sp.Name = ports[sp.PortIndex];
-        return new(model, symbol, own.Parameters, []);
+        return symbol;
     }
 
     /// <summary>Writes a block's declared parameters into its cell's <c>.ccell</c>.</summary>

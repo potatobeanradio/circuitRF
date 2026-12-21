@@ -133,13 +133,18 @@ class Table:
 
 
 class Schematic:
-    """A ``schematic`` view: a staged ``.cnl``, drawn by circuitRF."""
+    """A ``schematic`` view: a staged ``.cnl``, drawn by circuitRF, or (``apiVersion`` 3) a staged ``.csch`` as it is.
+    A ``.cnl`` holding one block and nothing else is drawn as placing that cell would, ``note`` above it."""
 
-    def __init__(self, cnl: str):
-        self.cnl = cnl
+    def __init__(self, cnl: Optional[str] = None, csch: Optional[str] = None, note: Optional[str] = None):
+        if (cnl is None) == (csch is None):
+            raise TypeError("A schematic view is one staged .cnl or one staged .csch.")
+        self.cnl, self.csch, self.note = cnl, csch, note
 
     def to_json(self, payload: list[int]) -> dict:
-        return {"cnl": self.cnl}
+        if self.csch is not None:
+            return {"csch": self.csch}
+        return {"cnl": self.cnl} if self.note is None else {"cnl": self.cnl, "note": self.note}
 
 
 class Image:

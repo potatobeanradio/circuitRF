@@ -170,6 +170,10 @@ public sealed record PluginHeadlessRequest(
     /// <summary>A button's action to send in place of the <c>update</c> (<c>--action</c>, DOH-6): what a panel's button
     /// does, headless — a run the plugin keeps behind a button, such as an extraction, is reachable from the command line.</summary>
     public string? Action { get; init; }
+    /// <summary>Asks the plugin for the file it makes rather than a cell (brief S2L-4 R-s2l4-7): <c>commit</c> alone, with nothing placed,
+    /// and what its <c>exports</c> name written here. A folder, or a path ending in a separator, takes each under its own name; any other
+    /// path is the one file's.</summary>
+    public string? ExportTo { get; init; }
     /// <summary>Each parameter's starting text, before <see cref="Given"/> — the document's. Null starts where the panel
     /// starts.</summary>
     public IReadOnlyDictionary<string, string>? Starting { get; init; }
@@ -202,6 +206,8 @@ public sealed class PluginHeadlessRun : IAsyncDisposable
     public PluginPlaced? Placed { get; init; }
     /// <summary>Each staged cell's placement, in order; the run stops at the first that was not placed.</summary>
     public IReadOnlyList<PluginPlacementResult> Placements { get; init; } = [];
+    /// <summary>The files <see cref="PluginHeadlessRequest.ExportTo"/> wrote, in the plugin's order.</summary>
+    public IReadOnlyList<string> Exported { get; init; } = [];
     public string? StagingDirectory => _session?.StagingDirectory;
     public IReadOnlyList<string> StderrTail => _session?.StderrTail ?? Failure?.StderrTail ?? [];
 
@@ -209,7 +215,7 @@ public sealed class PluginHeadlessRun : IAsyncDisposable
     /// placement that did not happen.</summary>
     public bool Failed => Refusals.Count > 0 || Failure is not null || Reply?.HasError == true || Placed?.HasError == true
                           || Placements.Any(p => p.Outcome != PluginPlacementOutcome.Placed)
-                          || (Placed is { Cells.Count: 0 });
+                          || (Placed is { Cells.Count: 0 } && Exported.Count == 0);
 
     public async ValueTask DisposeAsync()
     {
@@ -350,6 +356,38 @@ public static class PluginHeadless
         => manifest.HasHeadlessForm ? null
          : $"{manifest.Name} is a window plugin with no headless form: it declares no parameters, so there is nothing to run without its own window.";
 
+    /// <summary>The commit whose files go where the caller said (<see cref="PluginHeadlessRequest.ExportTo"/>). The plugin writes only its
+    /// staging folder; circuitRF does the copying.</summary>
+    private static async Task<PluginHeadlessRun> ExportAsync(PluginSession session, JsonObject values, IReadOnlyDictionary<string, string>? texts,
+        PluginHeadlessRequest request, string to, CancellationToken ct)
+    {
+        var made = await session.CommitAsync(values, request.State, ct);
+        if (made.Failure is { } failure) return new PluginHeadlessRun(session) { Failure = failure, Values = values, Texts = texts };
+        var answer = made.Value!;
+        if (answer.HasError) return Done([], []);
+        if (answer.Exports.Count == 0) return Done([], [$"{session.Manifest.Name} made nothing to export."]);
+
+        bool folder = Directory.Exists(to) || Path.EndsInDirectorySeparator(to);
+        if (!folder && answer.Exports.Count > 1)
+            return Done([], [$"{session.Manifest.Name} made {answer.Exports.Count} files; name a folder to export them to."]);
+        var written = new List<string>();
+        try
+        {
+            foreach (var export in answer.Exports)
+            {
+                string target = Path.GetFullPath(folder ? Path.Combine(to, Path.GetFileName(export.File)) : to);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(export.File, target, overwrite: true);
+                written.Add(target);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Done(written, [$"The export could not be written: {e.Message}"]); }
+        return Done(written, []);
+
+        PluginHeadlessRun Done(IReadOnlyList<string> files, IReadOnlyList<string> refusals)
+            => new(session) { Values = values, Texts = texts, State = request.State, Placed = answer, Exported = files, Refusals = refusals };
+    }
+
     public static async Task<PluginHeadlessRun> RunAsync(PluginEntry entry, PluginHeadlessRequest request, PluginStartOptions options, CancellationToken ct = default)
     {
         // Policy and permission before anything else is judged, as the process host orders them.
@@ -392,6 +430,8 @@ public static class PluginHeadless
 
         var hello = await session.HelloAsync(ct);
         if (hello.Failure is { } hf) return new PluginHeadlessRun(session) { Failure = hf, Values = values };
+
+        if (request.ExportTo is { } to) return await ExportAsync(session, values!, texts, request, to, ct);
 
         var update = request.Action is { } act
             ? await session.ActionAsync(act, values!, request.State, ct)

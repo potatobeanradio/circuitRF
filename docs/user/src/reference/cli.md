@@ -3703,6 +3703,7 @@ One plot, one axis pair, without writing a data display first.
 | `freq` | Pins a `freq` axis to its nearest sample. Takes an SI suffix: `2.45G`. |
 | `probe` | A [WSProbe](wsprobe.html) label. Given, it turns a `cube=<analysis>.wsp` trace into a probe metric. |
 | `metric` | Which of the reference document's quantities — `H0`, `1/Y0`, `ZG`, `SM_Y0`, `LGa`, `SMenv`, … See [The WSProbe](wsprobe.html#metrics). Some take `with=`, `set=`, `z0=`, `side=`, `gi=` or the envelope's grid keys. |
+| `line`, `color`, `width` | `solid`, `dashed` or `dotted`; a colour's name (`blue`, `brown`, `cyan`, `gray`, `green`, `indigo`, `mint`, `orange`, `pink`, `purple`, `red`, `teal`, `cornflower`); the line's width, 0 to 10. |
 
 ```text
 circuitrf plot amp.npy -o margin.svg --trace cube=SP1.wsp,probe=GATE,metric=SM_Y0,y=db20
@@ -4047,6 +4048,8 @@ the same placement. It holds no plugin logic of its own.
   an image as itself, and the readouts as `readouts.json`. The readouts are also printed; the plugin's messages go to
   stderr. **`--place <workspace>`** then sends `commit` and places the cell exactly as **Place in workspace** does —
   validated, behind a restore point. A cell name that is taken is a refusal naming `--replace` and `--new-name`.
+- **`--export <file | folder/>`** asks a plugin that makes files for another program for one: it is written there, its figures
+  are printed (and are `report` in `--json`), and nothing is placed. It does not combine with `-o`, `--place` or `--action`.
 - **`--set name=value`** is what you would type in the panel: a quantity with an SI prefix or an expression
   (`--set f0="2.4 GHz"`), a choice's option, a substrate, technology, cell or result by its picker text or a short name
   that picks one. A parameter you do not set starts where the panel starts it. An unknown name lists the parameters; a

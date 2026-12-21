@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using CircuitRF.Design.Plugins;
 using CircuitRF.Ui.Plugins;
@@ -83,6 +84,59 @@ static class PluginPanelSnapshot
             foreach (var strip in window.GetVisualDescendants().OfType<TabControl>().Take(1)) strip.SelectedIndex = t;
         if (step is { } st && window.StepLists.Count > 0) window.StepLists[0].SelectedIndex = st;
         Settle(window);
+        if (state == "marked")
+        {
+            // S2L-4: the legend dragged off its corner, a marker and a renamed trace on the first plot shown, and a second reply drawn over them.
+            var view = window.Views.Select(v => v.ViewControl).OfType<PluginPlotViewControl>().First(v => v.PlotControl.Bounds.Width > 1 && TopLevel.GetTopLevel(v) is not null);
+            var c = view.Display.Plots[0];
+            var plot = view.Plot!;
+            if (plot.PlotType == CircuitRF.Render.DataDisplay.PlotType.Rect) { c.LiftLegend(40, 60, default); c.EndBoxDrag(); }      // a Smith legend starts in its corner
+            var trace = plot.Traces[^1];
+            var tf = CircuitRF.Render.DataDisplay.PlotRenderer.BuildTransforms(plot, (view.PlotControl.Bounds.Width, view.PlotControl.Bounds.Height));
+            var (px, py) = tf.PrimaryFromCanvas((float)view.PlotControl.Bounds.Width * 0.55f, (float)view.PlotControl.Bounds.Height * 0.5f);
+            var near = trace.FindNearestTraceData(new System.Numerics.Vector2((float)px, (float)py), tf.XLog, tf)!.Value.NearestPoint;
+            var spot = tf.ToCanvas(near.X, near.Y, false);
+            var bound = plot.Traces.SelectMany(t => t.Markers).FirstOrDefault();
+            view.PlotControl.HandleDoubleTapAt(new Point(spot.X, spot.Y));
+            Settle(window);
+            trace.Label = "renamed";
+            // Clicked with the pointer, then stepped and let go from the keyboard, as a person does.
+            var added = trace.Markers[^1];
+            string Said() => $"{CircuitRF.Cli.PluginPlots.XOf(trace, added):R}, {(view.Display.MarkerInfoBoxes.Any(b => b.IsSelected) ? "selected" : "not selected")}";
+            void Press(Key k) { window.KeyPress(k, RawInputModifiers.None, PhysicalKey.None, null); window.KeyRelease(k, RawInputModifiers.None, PhysicalKey.None, null); Settle(window); }
+            void Click(Point at)
+            {
+                var p = view.PlotControl.TranslatePoint(at, window)!.Value;
+                window.MouseMove(p, RawInputModifiers.None);
+                window.MouseDown(p, MouseButton.Left, RawInputModifiers.None);
+                window.MouseUp(p, MouseButton.Left, RawInputModifiers.None);
+                Settle(window);
+            }
+            Press(Key.Escape);
+            Click(new Point(spot.X, spot.Y - 6));
+            Console.Write($"keys: clicked {Said()}");
+            Press(Key.Right); Press(Key.Right); Console.Write($"; right twice {Said()}");
+            Press(Key.Left); Console.Write($"; left {Said()}");
+            Press(Key.Escape); Console.Write($"; escape {Said()}");
+            Press(Key.Right); Console.WriteLine($"; right again {Said()}");
+            if (bound is not null && c.FindMarkerInfoBoxVm(bound) is { } readout)
+            {
+                // The plugin's own marker, bound to a parameter: a step on the keyboard sets it.
+                var reply = controller.State.Reply;
+                string Params() => string.Join(", ", manifest.Params.Select(p => $"{p.Name}={controller.Value(p.Name)}"));
+                Console.WriteLine($"bound: {Params()}");
+                readout.SelectOnly(); view.PlotControl.Focus(); Settle(window);
+                Press(Key.Right);
+                Pump(window, () => !ReferenceEquals(controller.State.Reply, reply) && !controller.State.InFlight, "the reply to the key");
+                Console.WriteLine($"stepped: {Params()}");
+            }
+            Console.WriteLine($"before: legend {plot.Legend}, {view.Display.LegendBoxes.Count} legend box, {plot.Traces.Sum(t => t.Markers.Count)} markers, {view.Display.MarkerInfoBoxes.Count} readouts");
+            var sent = controller.State.Reply;
+            Change(window, controller, manifest);
+            Pump(window, () => !ReferenceEquals(controller.State.Reply, sent) && !controller.State.InFlight, "the second reply");
+            Settle(window);
+            Console.WriteLine($"after:  legend {plot.Legend}, {view.Display.LegendBoxes.Count} legend box, {plot.Traces.Sum(t => t.Markers.Count)} markers, {view.Display.MarkerInfoBoxes.Count} readouts, labels {string.Join(", ", plot.Traces.Select(t => t.Label))}");
+        }
         if (dragMarker is { } mx)
         {
             var plot = window.Views.Select(v => v.ViewControl).OfType<PluginPlotViewControl>().First();
@@ -140,7 +194,7 @@ static class PluginPanelSnapshot
                 break;
         }
         for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
-        window.CaptureRenderedFrame()!.Save(output);
+        SnapshotSave.Save(window, output);      // with --window-capture, as Copy Window copies it
         Console.WriteLine($"wrote {output}");
 
         int exit = 0;
@@ -230,7 +284,7 @@ static class PluginPanelSnapshot
             Pump(window, () => session.Events > 0 && !controller.State.InFlight, "the click's reply");
             Settle(window);
         }
-        window.CaptureRenderedFrame()!.Save(output);
+        SnapshotSave.Save(window, output);      // with --window-capture, as Copy Window copies it
         Console.WriteLine($"wrote {output}");
         _ = controller.CloseAsync();
         return 0;

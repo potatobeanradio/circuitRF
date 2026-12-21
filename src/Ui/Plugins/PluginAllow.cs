@@ -29,7 +29,21 @@ public static class PluginAllow
                 network ? "Its requirements are installed with pip, which reaches the network." : "It has no requirements, so nothing reaches the network.");
             if (!made.Ok) return made.Refusal ?? "Its Python environment could not be made.";
         }
+        if (await PrepareLinkedAsync(owner, entry) is { } linked) return linked;
         PluginHost.RecordPermission(entry.Directory, true);
         return null;
+    }
+
+    /// <summary>Installs what a linked folder's requirements state and its environment lacks, on allowing it and again on opening it once they
+    /// have changed. Returns why it could not, or null.</summary>
+    public static async Task<string?> PrepareLinkedAsync(Window owner, PluginEntry entry)
+    {
+        if (entry.Source != PluginSource.Linked || entry.Manifest is not { } manifest || manifest.ResolveRun().Entry is not { IsPython: true }
+            || !PluginPythonEnvironment.LinkedNeedsPreparing(entry.Directory)) return null;
+        var made = await PluginInstallDialog.RunAsync(owner, $"Preparing {entry.DisplayName}'s Python environment",
+            async (log, ct) => await PluginPythonEnvironment.PrepareLinkedAsync(entry.Directory, manifest, null, log, ct) is { } why
+                ? PluginInstallResult.Refused(why) : new PluginInstallResult(true, manifest.Id, manifest.Version, entry.Directory),
+            "Its requirements are installed in the folder's .venv with pip, which reaches the network.");
+        return made.Ok ? null : made.Refusal ?? "Its Python environment could not be made.";
     }
 }

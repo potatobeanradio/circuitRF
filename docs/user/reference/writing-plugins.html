@@ -182,7 +182,7 @@ contains. The same plugin runs headless with <code>circuitRF plugin run example.
 <tr>
 <td><code>author</code>, <code>license</code>, <code>homepage</code></td>
 <td></td>
-<td>Shown in the permission prompt and Settings</td>
+<td>Shown in the permission prompt (the <code>homepage</code> with a Copy button, and in Settings ▸ Plugins too), with the text of a <code>LICENSE</code> file in the folder, and by <code>plugin describe</code>. When the plugin installs another program, <code>LICENSE</code> is that program's</td>
 </tr>
 <tr>
 <td><code>minCircuitRF</code></td>
@@ -256,7 +256,7 @@ contains. The same plugin runs headless with <code>circuitRF plugin run example.
 </table>
 <p>Paths are relative to the plugin folder and must stay inside it. The working directory is the plugin folder. A platform
 with no entry lists the plugin dimmed with the reason. A Python plugin may ship <code>requirements.txt</code> beside the manifest;
-circuitRF installs it at install time (see <a href="plugins.html#python">Using Plugins</a>).</p>
+circuitRF installs it at install time, or for a linked folder when it opens (see <a href="plugins.html#python">Using Plugins</a>).</p>
 <h2 id="params">Parameters</h2>
 <p>Parameters are declared once, separately from where the panel shows them, because the command line and MCP need them
 with no panel. Each is <code>{&quot;name&quot;, &quot;kind&quot;, …}</code>; a <code>name</code> is an identifier (<code>[A-Za-z_][A-Za-z0-9_]*</code>) and unique.</p>
@@ -308,9 +308,9 @@ with no panel. Each is <code>{&quot;name&quot;, &quot;kind&quot;, …}</code>; a
 </tr>
 <tr>
 <td><code>file</code></td>
-<td><code>extensions</code> (e.g. <code>[&quot;.s2p&quot;]</code>), <code>chars</code></td>
+<td><code>extensions</code> (e.g. <code>[&quot;.s2p&quot;]</code>), <code>chars</code>, <code>optional</code> (version 3)</td>
 <td>A file picker</td>
-<td>The absolute path</td>
+<td>The absolute path; <code>null</code> when optional and empty</td>
 </tr>
 <tr>
 <td><code>substrate</code></td>
@@ -454,7 +454,7 @@ receive its content; a loop is refused naming every document in it; when the fil
 <tbody>
 <tr>
 <td><code>{&quot;row&quot;: [...]}</code> / <code>{&quot;column&quot;: [...]}</code></td>
-<td>Children side by side / stacked</td>
+<td>Children side by side / stacked. A row with <code>&quot;labels&quot;: &quot;above&quot;</code> (version 3) puts each label over its control and wraps. A column ending in a split, tabs or a view gives it the height left</td>
 </tr>
 <tr>
 <td><code>{&quot;group&quot;: &quot;Title&quot;, &quot;children&quot;: [...]}</code></td>
@@ -492,8 +492,8 @@ receive its content; a loop is refused naming every document in it; when the fil
 <td>A <code>readout</code> parameter your reply fills; <code>as</code> defaults to <code>value</code>. <code>&quot;label&quot;</code> overrides</td>
 </tr>
 <tr>
-<td><code>{&quot;button&quot;: &quot;Label&quot;, &quot;action&quot;: &quot;name&quot;}</code></td>
-<td>Sends <code>action {name}</code>. <code>&quot;commit&quot;</code> is the reserved placement action</td>
+<td><code>{&quot;button&quot;: &quot;Label&quot;, &quot;action&quot;: &quot;name&quot;, &quot;icon&quot;: &quot;run&quot;}</code></td>
+<td>Sends <code>action {name}</code>. <code>&quot;commit&quot;</code> is the reserved placement action. <code>icon</code> (version 3) makes it a square toolbar button with the label as its tooltip: <code>run</code>, <code>place</code>, <code>external</code>, <code>update</code>, <code>help</code>, <code>copy</code>, <code>save</code>, <code>export</code>, <code>import</code>, <code>reset</code>, <code>settings</code>, <code>plot</code>. A <code>help</code> button goes to the far right; with a <code>homepage</code> in the manifest it needs no <code>action</code>, and opens that page in the browser</td>
 </tr>
 <tr>
 <td><code>{&quot;messages&quot;: true}</code></td>
@@ -509,6 +509,8 @@ receive its content; a loop is refused naming every document in it; when the fil
 </tr>
 </tbody>
 </table>
+<p><strong><code>&quot;toolbar&quot;</code></strong> (version 3), beside <code>&quot;layout&quot;</code>, is a list of buttons for the toolbar along the window's top, where circuitRF keeps <strong>Stop</strong>:
+<code>&quot;toolbar&quot;: [ { &quot;button&quot;: &quot;Help&quot;, &quot;icon&quot;: &quot;help&quot;, &quot;action&quot;: &quot;help&quot; } ]</code>.</p>
 <p>A view name is placed once. An element or view kind this circuitRF does not know is drawn as an empty frame and noted,
 not refused. <strong>circuitRF holds the panel's rules, so you cannot break them:</strong> controls never shift (a widget you
 disable is greyed, never hidden; an empty view draws an empty frame with the reason), colours and fonts are the theme's,
@@ -704,7 +706,8 @@ optional <code>xStart</code>/<code>xEnd</code> in base SI.</li>
 <li><strong><code>smith</code></strong> is the same object on a Smith chart: cubes are reflection coefficients or impedances; a bound marker is
 bound to a frequency parameter.</li>
 </ul>
-<p>The user can zoom, add markers, export, and <strong>Open in Data Display</strong>, which writes your data and a <code>.cdd</code> into the
+<p>The user can zoom, add markers, drag the legend, change the look in Plot Properties (all kept when your next reply
+redraws the plot), export, and <strong>Open in Data Display</strong>, which writes your data and a <code>.cdd</code> into the
 staging folder and opens it as an ordinary document. None of that is your plugin's business, and you are not told.</p>
 <h3 id="table"><code>table</code></h3>
 <pre><code class="language-json">&quot;dims&quot;: { &quot;columns&quot;: [&quot;Section&quot;, &quot;Width&quot;, &quot;Length&quot;], &quot;units&quot;: [&quot;&quot;, &quot;metre&quot;, &quot;metre&quot;],
@@ -835,6 +838,11 @@ Results land in your staging folder, never in the workspace.</p>
 <td><code>wires</code>: <code>[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]</code>, currents per array; <code>traces</code>: <code>[{name, width, h, t, er, tanD, sigma, roughness, k, baseC, dc, rf: [{freq, peak, voltage}]}]</code> (a <code>substrate</code> object may stand for <code>h</code> to <code>roughness</code>), currents at the hottest place; base SI</td>
 <td><code>{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}</code> — the wBond's and the microstrip parts' own temperature solves. <code>tempC</code> is null past thermal runaway</td>
 </tr>
+<tr>
+<td><code>requirements</code></td>
+<td><code>action</code>: <code>check</code> or <code>upgrade</code>; <code>package</code>: one your <code>requirements.txt</code> names</td>
+<td><code>{installed, newest, newer}</code>, or <code>{declined: true}</code>. From a button only, and circuitRF asks the user first. An upgrade another plugin's requirements conflict with is refused</td>
+</tr>
 </tbody>
 </table>
 <ul>
@@ -901,6 +909,11 @@ is placed, and you never write <code>.clay</code> JSON. A cell has one layout: a
 <li><p><strong>A <code>.cem</code> may name that view as the file it will be beside it:</strong> <code>&quot;LayoutRef&quot;: &quot;artwork.clay&quot;</code> in a staged <code>.cem</code>
 is re-pointed at the placed layout. A <code>.cem</code>'s ports are the layout's port labels, so a placed cell opens ready for
 an EM run.</p>
+</li>
+<li><p><strong><code>note</code></strong> on a cell is a line of text above the drawing made from its <code>.cnl</code>.</p>
+</li>
+<li><p><strong><code>exports</code></strong>, beside <code>cells</code>, names staged files made for another program, and <strong><code>report</code></strong> is an object of figures about them.
+<code>circuitRF plugin run &lt;id&gt; --export &lt;file&gt;</code> writes them there and places nothing.</p>
 </li>
 </ul>
 <p><strong>To fail a placement</strong>, answer <code>placed</code> with no cells and an <code>error</code> message saying why; nothing is placed and the
@@ -1260,9 +1273,19 @@ only way into the workspace.</li>
 <p>A plugin that crashes, hangs, writes garbage or never answers leaves circuitRF responsive; the panel says what happened
 and shows your stderr.</p>
 <h2 id="testing">Testing a plugin</h2>
+<p>You need no release, zip or repository to try your plugin: circuitRF runs it from the folder you edit.</p>
+<ol>
+<li>Settings ▸ Plugins ▸ <strong>Link Folder…</strong>, and choose the folder that holds <code>plugin.json</code>.</li>
+<li>Open it from <strong>Tools ▸ Plugins</strong> (or its right-click item) and choose <strong>Allow</strong>, once.</li>
+<li>Edit any file, close the plugin's window, and open it again: the manifest and the code are read at every start.</li>
+</ol>
+<p><strong>Python packages</strong>: when the folder has a <code>requirements.txt</code>, circuitRF installs it into a <code>.venv</code> in the folder, and
+again at the next open after you change it. A <code>.venv</code> you made yourself is used as it is and never changed. The command
+line uses the <code>.venv</code> but does not make it, so open the plugin in the window first.</p>
+<p><strong>Uninstall</strong> on a linked plugin only unlinks it. A linked folder is used in place of an installed copy with the same
+<code>id</code>, so you can work on a plugin you also have installed. Before you publish, try <strong>Install from Folder…</strong> too: it
+copies the plugin and installs its packages as a user's computer will.</p>
 <ul>
-<li><strong>Link Folder…</strong> (Settings ▸ Plugins) runs your folder in place and re-reads the manifest on every start: edit, close
-the panel, open it again. Allow it once.</li>
 <li><strong>Keep staging</strong> (a check box on an action plugin's dialog) keeps the staging folder after the run and names it in
 Messages, so you can read what your plugin wrote.</li>
 <li><strong><code>circuitRF check plugin.json</code></strong> (or the folder) reports every manifest error with the field it is in, including the

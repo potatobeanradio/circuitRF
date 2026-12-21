@@ -80,8 +80,10 @@ public static class PluginInstanceTarget
         ElaboratedNetlist nl;
         try
         {
-            var (lib, tb) = SchematicCircuit.FromSchematic(model, Path.GetFileNameWithoutExtension(schematicPath), Path.GetDirectoryName(schematicPath));
-            nl = new Elaborator(lib).Elaborate(tb);
+            // A relative File is against the workspace, not the schematic's folder: the base a run gives it
+            string? refBase = SchematicCircuit.ReferenceBaseOf(schematicPath, workspaceDir);
+            var (lib, tb) = SchematicCircuit.FromSchematic(model, Path.GetFileNameWithoutExtension(schematicPath), refBase);
+            nl = new Elaborator(lib) { BaseDirectory = refBase }.Elaborate(tb);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { return new Result(null, $"{file} could not be elaborated, so {instanceName} cannot be resolved: {ex.Message}", type); }
