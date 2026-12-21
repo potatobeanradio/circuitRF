@@ -1269,7 +1269,19 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
     /// a display opened on an HB run shows the plain seeded trace (its spectrum) with no title of ours, because what a user
     /// wants plotted from a schematic cannot be guessed. The HB preset stays one click away on the toolbar.
     /// </summary>
-    public async Task<IReadOnlyList<PlotContainerViewModel>> AddRunPresetsAsync() => await AddTransientAsync();
+    public async Task<IReadOnlyList<PlotContainerViewModel>> AddRunPresetsAsync()
+        => Library?.SelectedEntry is { } e && AcPreset.Available(e.Data) ? await AddAcAsync() : await AddTransientAsync();
+
+    /// <summary>
+    /// brief VCK-4 R-vck4-4 — the <see cref="AcPreset"/> plots of the selected source's AC result: the magnitude (dB) and the phase of the
+    /// first labelled net against frequency. Empty, and nothing added, when the source has no AC result.
+    /// </summary>
+    public async Task<IReadOnlyList<PlotContainerViewModel>> AddAcAsync()
+    {
+        if (Library?.SelectedEntry is not { FilePath: not null } entry || !AcPreset.Available(entry.Data))
+            return [];
+        return await AddPresetGroupAsync(AcPreset.Build(entry.Data!, PresetSourceRef), AcPreset.Gap);
+    }
 
     /// <summary>
     /// R-rdh-1 — the plots of the selected source's run: its presets (<see cref="AddRunPresetsAsync"/>), or, for a run with

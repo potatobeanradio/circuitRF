@@ -37,6 +37,7 @@ public partial class AnalysisEditorDialog : Window
         TrlBodyViewControl.DataContext = vm.TrlBody;
         OscBodyViewControl.DataContext = vm.OscBody;
         TranBodyViewControl.DataContext = vm.TranBody;
+        AcBodyViewControl.DataContext = vm.AcBody;
         DpdBodyViewControl.DataContext = vm.DpdBody;
 
         var heading = isEdit ? "Edit Analysis" : "Add Analysis";
@@ -54,6 +55,7 @@ public partial class AnalysisEditorDialog : Window
         TrlRadio.IsChecked = vm.IsTrl;
         OscRadio.IsChecked = vm.IsOsc;
         TranRadio.IsChecked = vm.IsTran;
+        AcRadio.IsChecked = vm.IsAc;
         DpdRadio.IsChecked = vm.IsDpd;
         NameBox.Text           = vm.Name;
         EnabledCheck.IsChecked = vm.Enabled;
@@ -114,6 +116,7 @@ public partial class AnalysisEditorDialog : Window
             nameof(TrlRadio) => AnalysisEditorViewModel.AnalysisKind.TRL,
             nameof(OscRadio) => AnalysisEditorViewModel.AnalysisKind.OSC,
             nameof(TranRadio) => AnalysisEditorViewModel.AnalysisKind.TRAN,
+            nameof(AcRadio) => AnalysisEditorViewModel.AnalysisKind.AC,
             nameof(DpdRadio) => AnalysisEditorViewModel.AnalysisKind.DPD,
             _               => Vm.Type,
         };
@@ -133,6 +136,7 @@ public partial class AnalysisEditorDialog : Window
         TrlBodyPanel.IsVisible = kind == AnalysisEditorViewModel.AnalysisKind.TRL;
         OscBodyPanel.IsVisible = kind == AnalysisEditorViewModel.AnalysisKind.OSC;
         TranBodyPanel.IsVisible = kind == AnalysisEditorViewModel.AnalysisKind.TRAN;
+        AcBodyPanel.IsVisible = kind == AnalysisEditorViewModel.AnalysisKind.AC;
         DpdBodyPanel.IsVisible = kind == AnalysisEditorViewModel.AnalysisKind.DPD;
         // the DPD card's longest tab needs a little more than the other bodies; never more than the screen has
         bool dpd = kind == AnalysisEditorViewModel.AnalysisKind.DPD;

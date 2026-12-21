@@ -161,6 +161,55 @@ public static class VacaskRunner
         return ds;
     }
 
+    /// <summary>The small-signal response of <paramref name="nl"/> over <paramref name="a"/>'s frequencies, on VACASK's <c>ac</c>: the cubes the native
+    /// run fills — <c>V[freq, node]</c>, <c>I[freq, branch]</c> and <c>OP.V</c> (from the operating point the deck writes beside it).</summary>
+    public static DataSet RunAc(AcAnalysis a, ElaboratedNetlist nl, AnalysisSettings? settings, RunControl? control = null)
+    {
+        string who = $"AC '{a.Name}'";
+        var run = Execute(a, who, nl, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "",
+                          msg => new VacaskRefusedException(msg));
+        var plot = run.Plot("ac", who, msg => new VacaskRefusedException(msg));
+        var freq = plot.RealOf("frequency") ?? throw new VacaskRefusedException(AcDiagnostics.ExternalMissing(who, run.Tag, "a frequency vector", run.Last()).Render());
+        if (plot.Complex is null) throw new VacaskRefusedException(AcDiagnostics.ExternalMissing(who, run.Tag, "complex vectors", run.Last()).Render());
+
+        Complex[] Vector(string name, string what)
+            => plot.Find(name) is { } rv ? plot.Complex![rv.Index]
+             : throw new VacaskRefusedException(AcDiagnostics.ExternalMissing(who, run.Tag, $"the vector {name} ({what})", run.Last()).Render());
+
+        var rec = TransientEngine.RecordedNodes(nl);
+        int nf = freq.Length, nn = rec.Length;
+        var v = new Complex[nf * nn];
+        for (int k = 0; k < nn; k++)
+        {
+            var col = Vector(run.Deck.Names.Net(rec[k].name), $"net {rec[k].name}");
+            for (int f = 0; f < nf; f++) v[f * nn + k] = col[f];
+        }
+        var probes = nl.Components.Where(c => c.Model is IProbeModel && c.Nodes.Length >= 2).ToArray();
+        Complex[]? iv = null;
+        if (probes.Length > 0)
+        {
+            iv = new Complex[nf * probes.Length];
+            for (int k = 0; k < probes.Length; k++)
+            {
+                var col = Vector(run.Deck.Names.Instance(probes[k].InstancePath, 'V') + ":flow(br)", $"IProbe {probes[k].InstancePath}");
+                for (int f = 0; f < nf; f++) iv[f * probes.Length + k] = col[f];
+            }
+        }
+
+        // the operating point the deck wrote beside the analysis
+        double[]? op = null;
+        if (run.Deck.AcOperatingPoints.FirstOrDefault(o => o.Name == a.Name).RawFile is { Length: > 0 } opRaw)
+        {
+            var opPlot = run.Plot("operating", who, msg => new VacaskRefusedException(msg), opRaw);
+            op = new double[nn];
+            for (int k = 0; k < nn; k++)
+                if (opPlot.RealOf(run.Deck.Names.Net(rec[k].name)) is { Length: > 0 } r) op[k] = r[0];
+        }
+        var ds = SParameterEngine.PackAc(nl, freq, [.. rec.Select(r => r.name)], v, [.. probes.Select(c => c.InstancePath)], iv, op);
+        AddProvenance(ds, run);
+        return ds;
+    }
+
     private sealed record PortInfo(int Num, Complex Z0);
 
     /// <summary>The circuit's ports by number: the top-level Port, Term and P1Tone, with each one's reference impedance.</summary>
@@ -193,10 +242,10 @@ public static class VacaskRunner
                                  : stdout.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0)) ?? "it printed nothing";
 
         /// <summary>The plot the analysis wrote, or a refusal naming what is missing.</summary>
-        public RawPlot Plot(string what, string who, Func<string, Exception> refuse)
+        public RawPlot Plot(string what, string who, Func<string, Exception> refuse, string? rawName = null)
         {
-            string path = Path.Combine(dir, rawFile);
-            if (!File.Exists(path)) throw refuse($"{who}: {Tag} wrote no rawfile ({rawFile}): {Last()} (its deck and log: {dir})");
+            string path = Path.Combine(dir, rawName ?? rawFile);
+            if (!File.Exists(path)) throw refuse($"{who}: {Tag} wrote no rawfile ({rawName ?? rawFile}): {Last()} (its deck and log: {dir})");
             try
             {
                 var plots = RawFileReader.Read(path);

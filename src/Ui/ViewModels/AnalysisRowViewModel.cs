@@ -50,6 +50,7 @@ public sealed partial class AnalysisRowViewModel : ObservableObject
     {
         DcAnalysis               => "DC",
         SParameterAnalysis       => "SP",
+        AcAnalysis               => "AC",
         HarmonicBalanceAnalysis  => "HB",
         EnvelopeAnalysis         => "ENV",
         LoadpullPursuitAnalysis  => "LPP",
@@ -134,6 +135,8 @@ public sealed partial class AnalysisRowViewModel : ObservableObject
     {
         DcAnalysis                 => "Operating point",
         SParameterAnalysis sp      => FormatSpSummary(sp, model),
+        AcAnalysis ac              => (AnalysisPreviewHelper.ComputeFreqRangeSummary([ac.Freq], model) ?? UnresolvedRange(ac.Freq, model))
+                                      + (Analysis.SolverOf(ac).Equals(Analysis.SolverNative, StringComparison.OrdinalIgnoreCase) ? "" : $", {ac.Solver}"),
         HarmonicBalanceAnalysis hb => FormatHbSummary(hb, model),
         EnvelopeAnalysis env       => FormatEnvSummary(env),
         LoadpullPursuitAnalysis lpp => FormatLppSummary(lpp),

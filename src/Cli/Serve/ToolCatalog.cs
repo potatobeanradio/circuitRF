@@ -568,7 +568,9 @@ internal static class ToolCatalog
           + "point and its confirming simulation. "
           + "sensitivity steps each value + and - about the nominal and returns result.sensitivity — per goal, the values "
           + "that move it most, by how much per tolerance or per 1 %, and which respond nonlinearly. "
-          + "dc, sparam and tran run on the solver their directive names (Solver=native|vacask, and ngspice for tran): with VACASK the bench "
+          + "ac is the small-signal response to the sources' AcMag/AcPhase about the DC operating point: V[freq, node] and I[freq, branch] "
+          + "(complex; every labelled net, every IProbe) and OP.V; a bench with no stimulus is refused, naming AcMag. "
+          + "dc, sparam, ac and tran run on the solver their directive names (Solver=native|vacask, and ngspice for ac and tran): with VACASK the bench "
           + "is written as a deck (netlist -o x.sim shows it), run there and read back into the same cubes, and the run's notes name its "
           + "version and deck; with none found the run is refused and never falls back to native. host= runs it on a host that has VACASK.",
             "analysis",
@@ -686,6 +688,22 @@ internal static class ToolCatalog
                   + "run's counters. With Solver=ngspice (or solver=ngspice) the bench is written as a SPICE deck and solved by the ngspice "
                   + "'solver' lists, the same cubes on the same grid; an element the deck cannot write exactly is refused by name. The waveforms are in the shape and in -o's file; ask for "
                   + "them with all, only or group. Runs the parametric sweep when one wraps it. 'reference analyses' has the directive."),
+                // brief VCK-4: the `ac` verb — the native AC analysis (and ngspice's .ac, VACASK's ac, by Solver=).
+                new("ac", ["ac"],
+                    [new("path", true, "The .cnl or .csch whose AC (type=ac) analyses to run.")],
+                    [Analysis, Set, Output, All,
+                     new("start",  "--start",  OptKind.Str,  "First frequency, Hz, replacing the directive's Start (1k, 10MHz ...)."),
+                     new("stop",   "--stop",   OptKind.Str,  "Last frequency, Hz, replacing the directive's Stop."),
+                     new("points", "--points", OptKind.Str,  "Point count, replacing the directive's Points (or Step)."),
+                     new("log",    "--log",    OptKind.Flag, "Space the points logarithmically (the directive's Log=yes)."),
+                     new("linear", "--linear", OptKind.Flag, "Space the points linearly."),
+                     new("solver", "--solver", OptKind.Str,  "native, ngspice or vacask, replacing the directive's Solver. An external solver runs only where 'solver' finds one; with none the run is refused, never run native.")],
+                    "AC: the small-signal response of the circuit to the sources' AcMag (V or A) and AcPhase (degrees), about the DC operating "
+                  + "point, linearising every nonlinear device there; ports are their terminations. V[freq, node] and I[freq, branch] are "
+                  + "complex (every labelled net, every IProbe) and OP.V is the operating point. A bench with no stimulus is refused, naming "
+                  + "AcMag. With Solver=ngspice the bench is written as a SPICE deck (.op, .ac) and with Solver=vacask as a VACASK deck (ac); "
+                  + "ngspice's .ac takes a linear, per-decade or per-octave grid, so any other sweep is refused by name. Runs the parametric "
+                  + "sweep when one wraps it. 'reference analyses' has the directive."),
                 // docs/design/dpd.md §7: the `dpd` verb — digital predistortion learned through the circuit envelope plant.
                 new("dpd", ["dpd"],
                     [new("path", true, "The .cnl or .csch whose predistortion (type=dpd) analyses to run.")],

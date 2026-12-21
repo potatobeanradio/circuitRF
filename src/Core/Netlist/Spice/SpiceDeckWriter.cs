@@ -29,6 +29,16 @@ public sealed record SpiceDeckRequest
     /// <summary>Compile a placed Verilog-A source to find its <c>.osdi</c>; false (a check) names the source and writes no
     /// path.</summary>
     public bool CompileVerilogA { get; init; } = true;
+    /// <summary>brief VCK-4 — when set, the deck runs this AC analysis (<c>.op</c> then <c>.ac</c>) and <see cref="Analysis"/> only supplies the
+    /// transient defaults the shared element writing reads; build it with <see cref="ForAc"/>.</summary>
+    public AcAnalysis? Ac { get; init; }
+
+    /// <summary>A request for <paramref name="ac"/> on <paramref name="netlist"/>.</summary>
+    public static SpiceDeckRequest ForAc(ElaboratedNetlist netlist, AcAnalysis ac, string benchName = "", string version = "") => new()
+    {
+        Netlist = netlist, Analysis = new TransientAnalysis(ac.Name) { StopExpr = "1" }, Ac = ac, BenchName = benchName, Version = version,
+        CompileVerilogA = false,
+    };
 }
 
 /// <summary>One element the translation refused, with the reason.</summary>
@@ -287,6 +297,8 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 }
             }
 
+            if (req.Ac is { } ac) _acLine = AcLine(ac);
+
             if (_refusals.Count > 0)
                 return new SpiceDeck { Names = _names, Refusals = _refusals };
 
@@ -294,6 +306,58 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             {
                 Text = Assemble(out var saved), Names = _names, Lines = _lines, Fits = _fits, Saved = saved,
             };
+        }
+
+        // ── the AC analysis (brief VCK-4) ────────────────────────────────
+
+        private string _acLine = "";
+
+        /// <summary>The <c>.ac</c> line, or "" with a refusal. ngspice's sweep is linear, per-decade or per-octave and no list, so a grid is
+        /// written when one of the three reproduces it exactly, and refused (naming how to spell one that is) when none does: the deck
+        /// must not run a different band than the bench states (D7).</summary>
+        private string AcLine(AcAnalysis ac)
+        {
+            double[] f;
+            try { f = ac.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Refuse(ac.Name, "ac", $"its frequencies do not resolve ({ex.Message.TrimEnd('.')}).");
+                return "";
+            }
+            if (f.Length == 0 || f.Any(x => !(x > 0))) { Refuse(ac.Name, "ac", "its sweep holds no frequency above 0 Hz."); return ""; }
+            if (!_nl.Components.Any(c => c.AcStimulus is { } a && a != System.Numerics.Complex.Zero))
+            {
+                Refuse(ac.Name, "ac", "no source states a stimulus; give a voltage or current source AcMag (a source with AcMag=0 is not one).");
+                return "";
+            }
+            if (AcSweep(f) is not { } sweep)
+            {
+                Refuse(ac.Name, "ac", "ngspice's .ac takes a linear, a per-decade or a per-octave grid and no list, and this sweep is none of them. " +
+                                      "Space it linearly, or logarithmically with Points = N x decades + 1 (N whole), or use another solver.");
+                return "";
+            }
+            return sweep;
+        }
+
+        /// <summary>The <c>.ac</c> sweep that reproduces <paramref name="f"/> exactly (to 1e-9 relative), or null.</summary>
+        internal static string? AcSweep(double[] f)
+        {
+            int n = f.Length;
+            if (n == 1) return $"lin 1 {N(f[0])} {N(f[0])}";
+            bool Close(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(Math.Abs(a), Math.Abs(b));
+            double step = (f[^1] - f[0]) / (n - 1);
+            if (step > 0 && Enumerable.Range(0, n).All(i => Close(f[i], f[0] + i * step))) return $"lin {n} {N(f[0])} {N(f[^1])}";
+            if (!(f[^1] > f[0])) return null;
+            foreach (var (word, perUnit) in new[] { ("dec", 10.0), ("oct", 2.0) })
+            {
+                double units = Math.Log(f[^1] / f[0]) / Math.Log(perUnit);
+                double pts = (n - 1) / units;
+                int np = (int)Math.Round(pts);
+                if (np < 1 || Math.Abs(pts - np) > 1e-9 * np) continue;
+                double r = Math.Pow(perUnit, 1.0 / np);
+                if (Enumerable.Range(0, n).All(i => Close(f[i], f[0] * Math.Pow(r, i)))) return $"{word} {np} {N(f[0])} {N(f[^1])}";
+            }
+            return null;
         }
 
         // ── the analysis ─────────────────────────────────────────────────
@@ -532,10 +596,10 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 case VcvsModel: Controlled(ec, 'E', "E", 1); return;
                 case IProbeModel: Probe(ec); return;
                 case PortModel or TermModel: Termination(ec); return;
-                case VdcModel: DcSource(ec, current: false); return;
-                case IdcModel: DcSource(ec, current: true); return;
-                case WaveformSourceModel w: Waveform(ec, w); return;
-                case ToneSourceModelBase ts: Tone(ec, ts); return;
+                case VdcModel: DcSource(ec, current: false); AcStimulusElement(ec, false); return;
+                case IdcModel: DcSource(ec, current: true); AcStimulusElement(ec, true); return;
+                case WaveformSourceModel w: Waveform(ec, w); AcStimulusElement(ec, w.IsCurrent); return;
+                case ToneSourceModelBase ts: Tone(ec, ts); AcStimulusElement(ec, ts is CurrentToneSourceModel); return;
                 case P1ToneModel p1: P1Tone(ec, p1); return;
                 case VSwitchModel sw: Switch(ec, sw); return;
                 case SddModel: Sdd(ec); return;
@@ -710,9 +774,37 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
 
         /// <summary>A current source's nets, written swapped: the dialect's I sinks from its first node, circuitRF's delivers
         /// into it.</summary>
-        private (string A, string B) Nets(ElaboratedComponent ec, bool current) => current
-            ? (Node(ec.Nodes[1]), Node(ec.Nodes[0]))
-            : (Node(ec.Nodes[0]), Node(ec.Nodes[1]));
+        // brief VCK-4 — a VOLTAGE source with an AC stimulus ends on an internal net, and a second source carrying only the stimulus goes from
+        // there to its real second terminal: the two in series are the source's own value plus AcMag, whatever form its line takes. A
+        // current source's stimulus is a source beside it.
+        private readonly Dictionary<string, (string Mid, string To)> _acSplit = new(StringComparer.Ordinal);
+
+        private (string A, string B) Nets(ElaboratedComponent ec, bool current)
+        {
+            if (current) return (Node(ec.Nodes[1]), Node(ec.Nodes[0]));
+            string b = Node(ec.Nodes[1]);
+            if (req.Ac is not null && ec.AcStimulus is { } ac && ac != System.Numerics.Complex.Zero)
+            {
+                string mid = _names.Internal(ec.InstancePath + "_ac");
+                _acSplit[ec.InstancePath] = (mid, b);
+                b = mid;
+            }
+            return (Node(ec.Nodes[0]), b);
+        }
+
+        /// <summary>The element that states a source's AcMag and AcPhase (degrees), after the source's own line(s).</summary>
+        private void AcStimulusElement(ElaboratedComponent ec, bool current)
+        {
+            if (req.Ac is null || ec.AcStimulus is not { } ac || ac == System.Numerics.Complex.Zero) return;
+            string keys = $"DC 0 AC {N(ac.Magnitude)} {N(Math.Round(ac.Phase * 180 / Math.PI, 9))}";
+            if (current)
+            {
+                var (a, b) = Nets(ec, true);
+                Line($"{_names.Instance(ec.InstancePath, 'I', "ac")} {a} {b} {keys}", ec.InstancePath + " (AC stimulus)");
+            }
+            else if (_acSplit.TryGetValue(ec.InstancePath, out var m))
+                Line($"{_names.Instance(ec.InstancePath, 'V', "ac")} {m.Mid} {m.To} {keys}", ec.InstancePath + " (AC stimulus)");
+        }
 
         private void DcSource(ElaboratedComponent ec, bool current)
         {
@@ -1328,7 +1420,7 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
         {
             var a = req.Analysis;
             var sb = new StringBuilder();
-            sb.Append("* circuitRF transient deck: bench ").Append(req.BenchName.Length > 0 ? req.BenchName : "(unnamed)")
+            sb.Append(req.Ac is null ? "* circuitRF transient deck: bench " : "* circuitRF AC deck: bench ").Append(req.BenchName.Length > 0 ? req.BenchName : "(unnamed)")
               .Append(", analysis ").AppendLine(a.Name);
             sb.Append("* written by circuitRF ").AppendLine(req.Version.Length > 0 ? req.Version : "(unknown version)");
             sb.AppendLine("* names (deck = circuitRF):");
@@ -1339,16 +1431,23 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             sb.AppendLine();
             foreach (var inc in _includes) sb.Append(".include \"").Append(inc).AppendLine("\"");
             sb.Append(".temp ").AppendLine(N(_nl.AmbientC));
-            sb.Append(".options TNOM=").Append(N(Temperature.NominalC))
-              .Append(" RELTOL=").Append(N(_relTol)).Append(" VNTOL=").Append(N(_vTol)).Append(" ABSTOL=").Append(N(_iTol))
-              .AppendLine(_gear ? " METHOD=GEAR MAXORD=2" : " METHOD=TRAP");
+            if (req.Ac is null)
+                sb.Append(".options TNOM=").Append(N(Temperature.NominalC))
+                  .Append(" RELTOL=").Append(N(_relTol)).Append(" VNTOL=").Append(N(_vTol)).Append(" ABSTOL=").Append(N(_iTol))
+                  .AppendLine(_gear ? " METHOD=GEAR MAXORD=2" : " METHOD=TRAP");
+            else sb.Append(".options TNOM=").AppendLine(N(Temperature.NominalC));
             if (a.SpiceOptions.Trim().Length > 0) sb.Append(".options ").AppendLine(a.SpiceOptions.Trim());
             sb.Append(_el);
-            var ics = _ic.Where(kv => kv.Key != "0").ToList();
-            if (ics.Count > 0)
-                sb.Append(".ic ").AppendLine(string.Join(' ', ics.Select(kv => $"v({_names.Net(kv.Key)})={N(kv.Value)}")));
-            sb.Append(".tran ").Append(N(_step)).Append(' ').Append(N(_stop)).Append(' ').Append(N(_start)).Append(' ').Append(N(_maxStep))
-              .AppendLine(_uic ? " uic" : "");
+            if (req.Ac is not null)
+                sb.AppendLine(".op").Append(".ac ").AppendLine(_acLine);
+            else
+            {
+                var ics = _ic.Where(kv => kv.Key != "0").ToList();
+                if (ics.Count > 0)
+                    sb.Append(".ic ").AppendLine(string.Join(' ', ics.Select(kv => $"v({_names.Net(kv.Key)})={N(kv.Value)}")));
+                sb.Append(".tran ").Append(N(_step)).Append(' ').Append(N(_stop)).Append(' ').Append(N(_start)).Append(' ').Append(N(_maxStep))
+                  .AppendLine(_uic ? " uic" : "");
+            }
 
             saved = [];
             var (_, all) = _nl.Nodes.ResultRows(excludeInternal: true);

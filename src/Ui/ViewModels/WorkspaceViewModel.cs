@@ -17303,7 +17303,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             // A transient run: its waveforms, the output's spectrum and the measures (R-rdh-2). A harmonic-balance run is NOT
             // given its preset here — it falls through to the one plain seeded trace below (its spectrum, untitled); the HB
             // preset's time-domain waveforms are opt-in from the toolbar.
-            else if (TransientPreset.Available(entry.Data) && newVm.Window.DataDisplay is { } presetDisplay)
+            else if ((TransientPreset.Available(entry.Data) || AcPreset.Available(entry.Data)) && newVm.Window.DataDisplay is { } presetDisplay)
             {
                 populated = (await presetDisplay.AddRunPresetsAsync()).Count > 0;
             }

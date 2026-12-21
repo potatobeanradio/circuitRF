@@ -57,6 +57,12 @@
                                          GroupName="AnalysisType"
                                          FontSize="12"
                                          IsCheckedChanged="OnTypeRadioChanged"/>
+                            <RadioButton x:Name="AcRadio"
+                                         Content="AC"
+                                         GroupName="AnalysisType"
+                                         FontSize="12"
+                                         ToolTip.Tip="The small-signal response to the sources' AcMag and AcPhase, about the DC operating point: a filter's or an amplifier's transfer from a voltage at one net to another"
+                                         IsCheckedChanged="OnTypeRadioChanged"/>
                             <RadioButton x:Name="HbRadio"
                                          Content="Harmonic Balance"
                                          GroupName="AnalysisType"
@@ -172,6 +178,15 @@
                     Padding="0,10"
                     IsVisible="False">
                 <analyses:SpBodyView x:Name="SpBodyViewControl"/>
+            </Border>
+
+            <!-- ── AC body (brief VCK-4): one sweep, and the Solver row ─────────────────────────────── -->
+            <Border x:Name="AcBodyPanel"
+                    Background="{DynamicResource CrfCardBrush}"
+                    CornerRadius="6"
+                    Padding="0,10"
+                    IsVisible="False">
+                <analyses:AcBodyView x:Name="AcBodyViewControl"/>
             </Border>
 
             <!-- ── Harmonic Balance body ─────────────────────────────────────────── -->

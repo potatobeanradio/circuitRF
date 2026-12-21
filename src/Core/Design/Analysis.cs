@@ -66,7 +66,7 @@ public abstract class Analysis(string name)
     public const string SolverNative = "native", SolverNgspice = "ngspice", SolverVacask = "vacask";
 
     /// <summary>The <c>Solver=</c> an analysis names, lower case and trimmed: <c>native</c> when the key is absent or the analysis type
-    /// has none. <b>Only DC, S-parameters and transient carry it for now</b> (the others arrive with VCK-4 and VCK-5).</summary>
+    /// has none. <b>Only DC, S-parameters, AC and transient carry it for now</b> (the others arrive with VCK-5).</summary>
     public static string SolverOf(Analysis a)
     {
         string s = a switch
@@ -74,17 +74,19 @@ public abstract class Analysis(string name)
             TransientAnalysis t => t.Solver,
             DcAnalysis d => d.Solver,
             SParameterAnalysis sp => sp.Solver,
+            AcAnalysis ac => ac.Solver,
             _ => SolverNative,
         };
         s = s.Trim().ToLowerInvariant();
         return s.Length == 0 ? SolverNative : s;
     }
 
-    /// <summary>The solvers an analysis type can use: transient takes ngspice and VACASK, DC and S-parameters VACASK. Null for a type
+    /// <summary>The solvers an analysis type can use: transient and AC take ngspice and VACASK, DC and S-parameters VACASK. Null for a type
     /// with no <c>Solver=</c> key.</summary>
     public static IReadOnlyList<string>? SolversFor(Analysis a) => a switch
     {
         TransientAnalysis => [SolverNative, SolverNgspice, SolverVacask],
+        AcAnalysis => [SolverNative, SolverNgspice, SolverVacask],
         DcAnalysis or SParameterAnalysis => [SolverNative, SolverVacask],
         _ => null,
     };
@@ -95,9 +97,9 @@ public abstract class Analysis(string name)
         if (SolversFor(a) is not { } allowed) return null;
         string s = SolverOf(a);
         if (allowed.Contains(s)) return null;
-        string kind = a switch { TransientAnalysis => "transient", DcAnalysis => "DC", _ => "S-parameter" };
+        string kind = a switch { TransientAnalysis => "transient", DcAnalysis => "DC", AcAnalysis => "AC", _ => "S-parameter" };
         return $"{kind} '{a.Name}': Solver must be {string.Join(", ", allowed.Take(allowed.Count - 1))} or {allowed[^1]}, not '{s}'" +
-               (s is SolverNgspice ? " (ngspice runs a transient analysis only)." : ".");
+               (s is SolverNgspice ? " (ngspice runs a transient or AC analysis only)." : ".");
     }
 
     /// <summary>The spelling that turns the margin diagnostic off.</summary>
@@ -152,6 +154,32 @@ public abstract class Analysis(string name)
             ? db
             : double.Parse(MarginThresholdDefault, CultureInfo.InvariantCulture);
     }
+}
+
+/// <summary>
+/// brief VCK-4 — <c>analysis AC1 type=ac Start=… Stop=… Points=… [Log=yes]</c>: the small-signal response of every labelled net and
+/// every <c>IProbe</c> to the sources' <c>AcMag</c>/<c>AcPhase</c>, around the DC operating point. The frequency keys are the S-parameter
+/// directive's own (one segment), so the two read a band the same way.
+/// </summary>
+public sealed class AcAnalysis : Analysis
+{
+    public AcAnalysis(string name, FrequencySpec freq) : base(name) => Freq = freq;
+
+    /// <summary>The sweep, in the S-parameter directive's own terms.</summary>
+    public FrequencySpec Freq { get; }
+
+    /// <summary><c>Solver=</c>: <c>native</c> (the default), <c>ngspice</c> or <c>vacask</c>.</summary>
+    public string Solver { get; init; } = SolverNative;
+
+    /// <summary>The frequency points, in Hz: <see cref="Freq"/> resolved against the run's variables.</summary>
+    public double[] Expand(IReadOnlyDictionary<string, Value>? globals = null, IReadOnlyCollection<string>? globalsWithUnit = null)
+        => Freq.Expand(globals, globalsWithUnit);
+
+    /// <summary>This analysis under <paramref name="name"/>, every key carried across (a duplicate, and an edit of the sweep).</summary>
+    public AcAnalysis With(string name, FrequencySpec? freq = null, string? solver = null) => new(name, freq ?? Freq)
+    {
+        Enabled = Enabled, Model = Model, EmSetup = EmSetup, Solver = solver ?? Solver,
+    };
 }
 
 public sealed class DcAnalysis(string name) : Analysis(name)

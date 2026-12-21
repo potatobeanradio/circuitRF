@@ -3684,6 +3684,12 @@ internal static class CliDiagnostics
         "{path}: transient '{analysis}' runs on ngspice, and the SPICE dialect has no exact translation of {refusal}",
         ("path", path), ("analysis", analysis), ("refusal", refusal));
 
+    /// <summary>brief VCK-4 R-vck4-3/5 — an AC analysis a run would refuse: no source states an AcMag, or the external solver's deck
+    /// cannot say the bench or its sweep exactly.</summary>
+    public static Diagnostic CheckAcRefused(string path, string analysis, string refusal) => Diagnostic.Create(
+        "check.ac.refused", DiagnosticSeverity.Error,
+        "{path}: AC '{analysis}' would be refused: {refusal}", ("path", path), ("analysis", analysis), ("refusal", refusal));
+
     /// <summary>brief VCK-3 R-vck3-1 — a Solver value the analysis type cannot use.</summary>
     public static Diagnostic CheckSolverInvalid(string path, string analysis, string refusal) => Diagnostic.Create(
         "check.solver.invalid", DiagnosticSeverity.Error,

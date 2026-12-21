@@ -1285,7 +1285,8 @@ public static partial class SParameterEngine
         double            omega,
         bool              skipPorts      = false,
         double[]?         dcNodeVoltages = null,
-        bool              passive        = false)
+        bool              passive        = false,
+        bool              ac             = false)
     {
         mna.Reset();
         foreach (var ec in netlist.Components)
@@ -1312,6 +1313,9 @@ public static partial class SParameterEngine
                 if (!buried && !skipPorts) p1.StampAsSParamPort(mna, ec);
                 continue;
             }
+
+            // brief VCK-4 — an AC run: every independent source states its own AcMag/AcPhase and nothing else
+            if (ac && IsAcSource(ec.Model)) { StampAcSource(mna, ec, omega); continue; }
 
             // Buried Term/Port: inert even in S-param analysis.
             if (IsSParamPort(ec.Model) && ec.InstancePath.Contains('.')) continue;

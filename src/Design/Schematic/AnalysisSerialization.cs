@@ -509,6 +509,12 @@ public static class AnalysisSerialization
             Solver = Nd(sp.Solver, Analysis.SolverNative),
         },
 
+        // brief VCK-4 — the AC analysis: its one sweep rides the same list the S-parameter analysis keeps
+        AcAnalysis ac => new CschAnalysis
+        {
+            Type = "ac", Name = ac.Name, Enabled = ac.Enabled, Sweeps = [ToDto(ac.Freq)], Solver = Nd(ac.Solver, Analysis.SolverNative),
+        },
+
         EnvelopeAnalysis env => new CschAnalysis
         {
             Type = "env", Name = env.Name, Enabled = env.Enabled,
@@ -773,6 +779,9 @@ public static class AnalysisSerialization
                 NoiseContribExpr  = dto.NoiseContribExpr  ?? Analysis.NoiseContribDefault,
                 Solver            = dto.Solver            ?? Analysis.SolverNative,
             },
+
+        "ac" when dto.Sweeps is { Count: > 0 } =>
+            new AcAnalysis(dto.Name, FromDto(dto.Sweeps[0])) { Enabled = dto.Enabled, Solver = dto.Solver ?? Analysis.SolverNative },
 
         "env" => new EnvelopeAnalysis(dto.Name)
         {

@@ -408,6 +408,7 @@ public static class CnlWriter
         LoadpullPursuitAnalysis lpp   => FormatLoadpullPursuitAnalysis(lpp),
         ParametricSweepAnalysis ps    => FormatParametricSweepAnalysis(ps),
         SParameterAnalysis sp         => FormatSParameterAnalysis(sp),
+        AcAnalysis ac                 => FormatAcAnalysis(ac),
         DcAnalysis dc                 => $"analysis {dc.Name} type=dc" + (Analysis.SolverOf(dc) != Analysis.SolverNative ? $" Solver={dc.Solver.Trim()}" : ""),
         TransientAnalysis tr          => FormatTransientAnalysis(tr),
         DpdAnalysis dpd               => FormatDpdAnalysis(dpd),
@@ -665,6 +666,19 @@ public static class CnlWriter
         var values = string.Join(",", ps.SweepValues.Select(
             v => v.ToString(CultureInfo.InvariantCulture)));
         return $"analysis {ps.Name} type=parametric_sweep Var={ps.SweepVarName} Values={values} Inner={ps.InnerAnalysisName}";
+    }
+
+    /// <summary>brief VCK-4 — an ac directive: the sweep in an S-parameter directive's own spelling, Points for the count.</summary>
+    private static string FormatAcAnalysis(AcAnalysis ac)
+    {
+        var f = ac.Freq;
+        var line = new StringBuilder($"analysis {ac.Name} type=ac");
+        if (f.Kind == SweepKind.Log) line.Append(" log");
+        line.Append($" start=\"{f.StartExpr}\" startUnit={f.StartUnit} stop=\"{f.StopExpr}\" stopUnit={f.StopUnit}");
+        if (f.Mode == FreqSpecMode.PointCount) line.Append($" Points={f.NumPoints}");
+        else line.Append($" step=\"{f.StepExpr}\" stepUnit={f.StepUnit}");
+        if (Analysis.SolverOf(ac) != Analysis.SolverNative) line.Append($" Solver={ac.Solver.Trim()}");
+        return line.ToString();
     }
 
     private static string FormatSParameterAnalysis(SParameterAnalysis sp)

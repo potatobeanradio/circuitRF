@@ -428,6 +428,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "chain.option.unknown",
         "chain.path.not-a-chain",
         "chain.transfer.refused",
+        "check.ac.refused",
         "check.analysis.none",
         "check.args.multiple-paths",
         "check.args.path-required",

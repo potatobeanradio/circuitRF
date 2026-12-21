@@ -133,6 +133,21 @@ public static partial class AnalysisDirectiveSchema
             new("Solver", Default: "native", Summary: "native (circuitRF's own engine) or vacask (the bench written as a deck and run by VACASK's acsp)."),
         ], BareWords: ["log"]),
 
+        // brief VCK-4 — the native AC analysis (docs/design/vacask-and-snp2le.md §3); the frequency keys are sparam's own
+        new("ac", ["ac_analysis", "small_signal"],
+        [
+            new("start",     Required: true,  Summary: "First frequency. Bare number in Hz unless a unit follows or Unit=/startUnit= is given."),
+            new("stop",      Required: true,  Summary: "Last frequency, same spelling rules as start."),
+            new("Points",                     Summary: "Point count (spaced linearly, or logarithmically with log). Wins over step."),
+            new("step",      Default: "1e8",  Summary: "Step size of a linear sweep, used when Points is absent."),
+            new("Unit",                       Summary: "Sets startUnit, stopUnit and stepUnit at once. Any one of those given individually overrides it."),
+            new("startUnit", Default: "Hz",   Summary: "Unit for start, when it is not written inline."),
+            new("stopUnit",  Default: "Hz",   Summary: "Unit for stop."),
+            new("stepUnit",  Default: "Hz",   Summary: "Unit for step."),
+            new("log",       Default: "no",   Summary: "yes (or the bare word log) spaces the points logarithmically; Log=no is linear."),
+            new("Solver", Default: "native", Summary: "native (circuitRF's own engine: the DC operating point, then the linear solve with every source's AcMag/AcPhase as the excitation), ngspice (.ac) or vacask (ac)."),
+        ], BareWords: ["log"]),
+
         new("env", ["envelope", "circuit_envelope"],
         [
             new("Stop",      Default: "100e-6",  Summary: "Simulated time after the start point (s)."),

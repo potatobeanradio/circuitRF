@@ -261,6 +261,9 @@ return JsonRun.Finish(exit);
     // brief-trn-1: a bench's transient analyses. It owns no simulation: the run is CircuitEvaluation's, which dispatches the
     // transient engine as Simulate does.
     "tran" or "transient" => CircuitRF.Cli.Tran.Run,
+    // brief VCK-4: a bench's AC analyses — the small-signal response to the sources' AcMag/AcPhase. It owns no simulation: the run is
+    // CircuitEvaluation's, which dispatches the AC analysis as Simulate does.
+    "ac"     => CircuitRF.Cli.Ac.Run,
     // docs/design/dpd.md §7: a bench's predistortion analyses. It owns no simulation: the run is CircuitEvaluation's, which dispatches
     // the DPD runner (envelope plant + ILA/ILC learning) as Simulate does.
     "dpd" or "predistortion" => CircuitRF.Cli.Dpd.Run,

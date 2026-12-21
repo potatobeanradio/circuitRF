@@ -64,6 +64,13 @@ public sealed class ElaboratedComponent(
     /// </summary>
     public bool NoiseOn { get; init; }
 
+    /// <summary>
+    /// A source's own <c>AcMag</c>/<c>AcPhase</c> as a phasor (volts or amps), or null when it states none. Taken off the instance line at
+    /// elaboration (<see cref="Elaborator.TakeAcStimulus"/>) so no model sees it as a parameter, and read by the AC analysis alone (brief
+    /// VCK-4): every other analysis runs a source as it always did.
+    /// </summary>
+    public System.Numerics.Complex? AcStimulus { get; init; }
+
     private bool HasMultiplier => Multiplicity != 1.0;
 
     // ── the one seam ──────────────────────────────────────────────────────────

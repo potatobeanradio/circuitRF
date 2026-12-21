@@ -5463,6 +5463,33 @@ netlist. Cancelling exits 130 and leaves no process.
 Gate: `tests/Ui.Tests/Vacask/VacaskRunnerTests.cs`, whose live tests run against the VACASK discovery finds and skip with their reason
 when there is none.
 
+### 46c. `ac` — the small-signal response (brief-vck-4)
+
+`circuitrf ac <bench>` runs the bench's AC analyses (`analysis AC1 type=ac Start=1k Stop=10G Points=201 Log=yes`), on the five-step
+anatomy of a run verb. It owns no simulation: the run is `CircuitEvaluation`'s, as Simulate's. `-a`, `--set`, `-o`, `--all` are the
+other run verbs'; `--start`, `--stop`, `--points`, `--log`/`--linear` and `--solver` **replace the directive** (§5), so every point of a
+wrapping `parametric_sweep` re-resolves them. A sweep names its band as the S-parameter directive does (`Unit=`, `startUnit=`, inline
+units), because both read it through one function.
+
+- **The stimulus** is each independent source's `AcMag` (V or A, default 0) and `AcPhase` (degrees, default 0), on `Vdc`, `Idc`, the
+  tone sources and the waveform sources. They are taken off the instance line at elaboration (`ElaboratedComponent.AcStimulus`), so no
+  model reads them and **no other analysis changes**. In an AC run every source plays only its stimulus: its DC value, a tone or a
+  waveform is not excitation, so a source with `AcMag=0` is off (a short, or an open).
+- **Native**: the DC operating point (refused when it does not converge: the response is about it), then the S-parameter engine's
+  assembly with every nonlinear device linearised there, ports as their `1/Z0` terminations and the sources' AC values as the
+  right-hand side. Cubes `V[freq, node]` and `I[freq, branch]` (complex; every labelled net, every IProbe, as a transient records
+  them) and `OP.V[node]`. A bench with no stimulus is refused, naming `AcMag`; exit 1.
+- **`Solver=ngspice|vacask`**: the decks gain `.op` + `.ac` / `analysis ... op` + `analysis ... ac`, and each stimulus is a second source
+  in series (a current source's, beside it), so it holds whatever form the source's own line takes. **ngspice's `.ac` has no list**: a
+  grid is written when a linear, per-decade or per-octave sweep reproduces it to 1e-9, and refused by name otherwise (log sweeps:
+  `Points = N x decades + 1`). The cubes are the native run's.
+- **`check`** reports `check.ac.refused` (no stimulus, or the writer's refusal for the solver the directive names). **`explain
+  --analysis`** names the verb that dispatches it.
+
+Gates: `tests/Engine.Tests/AcAnalysisTests.cs` (closed forms to 1e-9; a BJT stage's gain against the S-parameter run's S21/2 to 1e-9) and
+`tests/Ui.Tests/Ac/` (the RLC against ngspice and VACASK to 1e-6, each skipped with its reason where not discovered; the decks; the verb
+as a process against Simulate's bytes).
+
 ## 47. `pcell` — the PCell Designer, headless (brief-pcd-7)
 
 `circuitrf pcell new | check | render | export | import` is the PCell Designer with no window

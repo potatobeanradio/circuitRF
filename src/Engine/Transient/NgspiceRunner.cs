@@ -129,6 +129,99 @@ public static class NgspiceRunner
         return ds;
     }
 
+    /// <summary>
+    /// brief VCK-4 — the AC analysis <paramref name="a"/> of <paramref name="nl"/>, on ngspice (<c>.op</c> then <c>.ac</c>): the cubes the native
+    /// run fills, <c>V[freq, node]</c>, <c>I[freq, branch]</c> and <c>OP.V</c>, from ngspice's own frequency vector. A sweep ngspice's
+    /// <c>.ac</c> cannot reproduce exactly (it has no list) is refused by the writer, naming how to spell one it can.
+    /// </summary>
+    public static DataSet RunAc(AcAnalysis a, ElaboratedNetlist nl, string? outputDirectory, RunControl? control = null,
+                                string benchName = "", string version = "")
+    {
+        string who = $"AC '{a.Name}'";
+        var program = Locate() ?? throw new InvalidOperationException($"{who}: {NotFound}");
+        control?.ThrowIfCancellationRequested();
+        if (LimitCheck.For(nl) is not null)
+            nl.AddWarningOnce("limits.not-checked:ngspice", LimitCheck.NotChecked(who, "a run by the external solver is not read for them").Render());
+
+        var deck = SpiceDeckWriter.Write(SpiceDeckRequest.ForAc(nl, a, benchName, version));
+        if (deck.Text is not { } text)
+            throw new InvalidOperationException(
+                $"{who}: the SPICE dialect has no exact translation of {deck.Refusals.Count} element{(deck.Refusals.Count == 1 ? "" : "s")}, " +
+                "so ngspice was not run: " + string.Join("; ", deck.Refusals.Select(r => r.Message)));
+
+        string dir = ScratchFolder(outputDirectory, a.Name);
+        string deckPath = Path.Combine(dir, "deck" + SpiceDeckWriter.Extension);
+        string rawPath = Path.Combine(dir, "out.raw");
+        File.WriteAllText(deckPath, text, new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "names.txt"), MapText(deck), new UTF8Encoding(false));
+
+        string tag = $"ngspice {program.Version}";
+        var (exit, stdout, stderr) = Execute(program.Path, ["-b", "-n", "-r", rawPath, deckPath], dir, control, Path.Combine(dir, "ngspice.log"));
+        var said = stderr.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
+        foreach (var line in said) nl.AddNoteOnce($"ngspice-msg:{line}", $"{tag}: {line}");
+        string Last() => (said.Count > 0 ? said[^1]
+                          : stdout.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0)) ?? "it printed nothing";
+        if (exit != 0) throw new InvalidOperationException($"{who}: {tag} stopped with exit code {exit}: {Last()} (its deck and log: {dir})");
+        if (!File.Exists(rawPath)) throw new InvalidOperationException($"{who}: {tag} wrote no rawfile: {Last()} (its deck and log: {dir})");
+
+        IReadOnlyList<RawPlot> plots;
+        try { plots = RawFileReader.Read(rawPath); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or FormatException or OverflowException)
+        {
+            throw new InvalidOperationException($"{who}: {tag}'s rawfile could not be read: {ex.Message} (its deck and log: {dir})");
+        }
+        var plot = plots.LastOrDefault(pl => pl.Plotname.Contains("ac", StringComparison.OrdinalIgnoreCase) && pl.IsComplex)
+                   ?? throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, tag, "an AC plot", $"{Last()} (its deck and log: {dir})").Render());
+        var opPlot = plots.LastOrDefault(pl => pl.Plotname.Contains("operating", StringComparison.OrdinalIgnoreCase));
+
+        // ngspice's frequency vector is complex, with the frequency in the real part
+        var fv = plot.Find("frequency") ?? throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, tag, "a frequency vector", Last()).Render());
+        double[] freq = plot.Complex![fv.Index].Select(c => c.Real).ToArray();
+
+        System.Numerics.Complex[] Vector(string deckVector, string what)
+            => plot.Find(deckVector) is { } rv ? plot.Complex![rv.Index]
+             : throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, tag, $"the vector {deckVector} ({what})", Last()).Render());
+
+        var rec = TransientEngine.RecordedNodes(nl);
+        var byNet = deck.Saved.Where(s => s.Vector.StartsWith("v(", StringComparison.OrdinalIgnoreCase))
+                              .GroupBy(s => s.CircuitRf, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Vector, StringComparer.Ordinal);
+        int nf = freq.Length, nn = rec.Length;
+        var v = new System.Numerics.Complex[nf * nn];
+        for (int k = 0; k < nn; k++)
+        {
+            var col = byNet.TryGetValue(rec[k].name, out var dv) ? Vector(dv, $"net {rec[k].name}")
+                      : throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, "the deck", $"a voltage of net {rec[k].name}", "it saves none").Render());
+            for (int f = 0; f < nf; f++) v[f * nn + k] = col[f];
+        }
+        var probes = nl.Components.Where(c => c.Model is IProbeModel && c.Nodes.Length >= 2).ToArray();
+        var byPath = deck.Saved.Where(s => s.Vector.StartsWith("i(", StringComparison.OrdinalIgnoreCase))
+                               .ToDictionary(s => s.CircuitRf, s => s.Vector, StringComparer.Ordinal);
+        System.Numerics.Complex[]? iv = null;
+        if (probes.Length > 0)
+        {
+            iv = new System.Numerics.Complex[nf * probes.Length];
+            for (int k = 0; k < probes.Length; k++)
+            {
+                var col = byPath.TryGetValue(probes[k].InstancePath, out var dv) ? Vector(dv, $"IProbe {probes[k].InstancePath}")
+                          : throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, "the deck", $"a current of {probes[k].InstancePath}", "it saves none").Render());
+                for (int f = 0; f < nf; f++) iv[f * probes.Length + k] = col[f];
+            }
+        }
+        double[]? op = null;
+        if (opPlot is not null)
+        {
+            op = new double[nn];
+            for (int k = 0; k < nn; k++)
+                if (byNet.TryGetValue(rec[k].name, out var dv) && opPlot.RealOf(dv) is { Length: > 0 } r) op[k] = r[0];
+        }
+
+        var ds = SParameterEngine.PackAc(nl, freq, [.. rec.Select(r => r.name)], v, [.. probes.Select(c => c.InstancePath)], iv, op);
+        ds.Add(ProvenanceCube, new DataCube([new Axis("field", [0, 1], "", [$"Ngspice.Version = {program.Version}", $"Ngspice.Deck = {deckPath}"])],
+                                            [0.0, 1.0]));
+        nl.AddNoteOnce($"ngspice-ran:{a.Name}", $"{who} was solved by {tag} ({program.Path}); its deck: {deckPath}");
+        return ds;
+    }
+
     /// <summary>The DataSet of the run: the native run's cubes from ngspice's points.</summary>
     private static DataSet Pack(TransientParams p, ElaboratedNetlist nl, SpiceDeck deck, RawPlot plot, string who, string tag, Func<string> last)
     {

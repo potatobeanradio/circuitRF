@@ -45,6 +45,8 @@ public sealed class VacaskDeck
     public IReadOnlyList<VacaskSource> Sources { get; init; } = [];
     /// <summary>The analyses written, each with the rawfile it writes (<c>&lt;name&gt;.raw</c>).</summary>
     public IReadOnlyList<(string Name, string Kind, string RawFile)> Written { get; init; } = [];
+    /// <summary>For each AC analysis, the rawfile of the operating point written beside it (brief VCK-4).</summary>
+    public IReadOnlyList<(string Name, string RawFile)> AcOperatingPoints { get; init; } = [];
     public bool Ok => Text is not null;
 }
 
@@ -109,7 +111,7 @@ public static class VacaskDeckWriter
             if (write.Any(w => w.Name == a.Name)) continue;
             switch (a)
             {
-                case DcAnalysis or SParameterAnalysis or TransientAnalysis: write.Add(a); break;
+                case DcAnalysis or SParameterAnalysis or TransientAnalysis or AcAnalysis: write.Add(a); break;
                 case LoadpullAnalysis or LoadpullPursuitAnalysis:
                     skipped.Add((a.Name, "the tuner presents impedances per harmonic, which VACASK's dialect has no element for")); break;
                 default:
@@ -198,10 +200,12 @@ public static class VacaskDeckWriter
             {
                 Text = Assemble(control), Names = _names, Fits = _fits, Sources = _sources,
                 Written = [.. req.Analyses.Select(a => (a.Name, KindOf(a), AnalysisId(a.Name) + ".raw"))],
+                AcOperatingPoints = [.. req.Analyses.OfType<AcAnalysis>().Select(a => (a.Name, OpId(a) + ".raw"))],
             };
         }
 
-        private static string KindOf(Analysis a) => a switch { DcAnalysis => "op", SParameterAnalysis => "acsp", _ => "tran" };
+        private static string KindOf(Analysis a) => a switch { DcAnalysis => "op", SParameterAnalysis => "acsp", AcAnalysis => "ac", _ => "tran" };
+        private static string OpId(AcAnalysis a) => AnalysisId(a.Name + "_op");
         private static bool Truthy(string? s) => Analysis.ParseNdf(s);
 
         // ── the analyses ─────────────────────────────────────────────────
@@ -376,10 +380,10 @@ public static class VacaskDeckWriter
                 case VcvsModel: Controlled(ec, "vcvs", "E", 1); return;
                 case IProbeModel: Probe(ec); return;
                 case PortModel or TermModel: Termination(ec); return;
-                case VdcModel: DcSource(ec, current: false); return;
-                case IdcModel: DcSource(ec, current: true); return;
-                case WaveformSourceModel w: Waveform(ec, w); return;
-                case ToneSourceModelBase ts: Tone(ec, ts); return;
+                case VdcModel: DcSource(ec, current: false); AcStimulusElement(ec, false); return;
+                case IdcModel: DcSource(ec, current: true); AcStimulusElement(ec, true); return;
+                case WaveformSourceModel w: Waveform(ec, w); AcStimulusElement(ec, w.IsCurrent); return;
+                case ToneSourceModelBase ts: Tone(ec, ts); AcStimulusElement(ec, ts is CurrentToneSourceModel); return;
                 case P1ToneModel p1: P1Tone(ec, p1); return;
                 case VSwitchModel sw: Switch(ec, sw); return;
                 case SddModel: Sdd(ec); return;
@@ -547,9 +551,37 @@ public static class VacaskDeckWriter
 
         // ── sources ──────────────────────────────────────────────────────
 
-        private (string A, string B) Nets(ElaboratedComponent ec, bool current) => current
-            ? (Node(ec.Nodes[1]), Node(ec.Nodes[0]))
-            : (Node(ec.Nodes[0]), Node(ec.Nodes[1]));
+        // brief VCK-4 — a VOLTAGE source with an AC stimulus ends on an internal net, and a second source carrying only the stimulus
+        // goes from there to its real second terminal: the two in series are the source's own value plus AcMag, whatever form its own
+        // line takes (DC, a waveform, a tone, a behavioural expression). A current source's stimulus is a source beside it.
+        private readonly Dictionary<string, (string Mid, string To)> _acSplit = [];
+
+        private (string A, string B) Nets(ElaboratedComponent ec, bool current)
+        {
+            if (current) return (Node(ec.Nodes[1]), Node(ec.Nodes[0]));
+            string b = Node(ec.Nodes[1]);
+            if (ec.AcStimulus is { } ac && ac != Complex.Zero)
+            {
+                string mid = _names.Internal(ec.InstancePath + "_ac");
+                _acSplit[ec.InstancePath] = (mid, b);
+                b = mid;
+            }
+            return (Node(ec.Nodes[0]), b);
+        }
+
+        /// <summary>The element that states a source's AcMag and AcPhase (degrees), after the source's own line(s).</summary>
+        private void AcStimulusElement(ElaboratedComponent ec, bool current)
+        {
+            if (ec.AcStimulus is not { } ac || ac == Complex.Zero) return;
+            string keys = $"dc=0 mag={N(ac.Magnitude)} phase={N(Math.Round(ac.Phase * 180 / Math.PI, 9))}";
+            if (current)
+            {
+                var (a, b) = Nets(ec, true);
+                Line($"{_names.Instance(ec.InstancePath, 'I', "ac")} ({a} {b}) {Builtin("isource")} {keys}", ec.InstancePath + " (AC stimulus)");
+            }
+            else if (_acSplit.TryGetValue(ec.InstancePath, out var m))
+                Line($"{_names.Instance(ec.InstancePath, 'V', "ac")} ({m.Mid} {m.To}) {Builtin("vsource")} {keys}", ec.InstancePath + " (AC stimulus)");
+        }
 
         private void DcSource(ElaboratedComponent ec, bool current)
         {
@@ -1182,6 +1214,9 @@ public static class VacaskDeckWriter
                     case SParameterAnalysis sp:
                         sb.Append(SParam(sp));
                         break;
+                    case AcAnalysis ac:
+                        sb.Append(Ac(ac));
+                        break;
                     case TransientAnalysis tr:
                     {
                         var t = _trans.FirstOrDefault(x => x.A == tr);
@@ -1199,6 +1234,25 @@ public static class VacaskDeckWriter
         }
 
         private static string AnalysisName(Analysis a) => AnalysisId(a.Name);
+
+        private string Ac(AcAnalysis ac)
+        {
+            double[] freqs;
+            try { freqs = ac.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Refuse(ac.Name, "ac", $"its frequencies do not resolve ({ex.Message.TrimEnd('.')}).");
+                return "";
+            }
+            if (freqs.Length == 0) { Refuse(ac.Name, "ac", "its sweep holds no frequency."); return ""; }
+            if (!_nl.Components.Any(c => c.AcStimulus is { } a && a != Complex.Zero))
+            {
+                Refuse(ac.Name, "ac", "no source states a stimulus; give a voltage or current source AcMag (a source with AcMag=0 is not one).");
+                return "";
+            }
+            // the operating point is its own analysis, so the run can report OP.V as the native one does
+            return $"  analysis {OpId(ac)} op\n  analysis {AnalysisName(ac)} ac values=[{string.Join(", ", freqs.Select(N))}]\n";
+        }
 
         private string SParam(SParameterAnalysis sp)
         {

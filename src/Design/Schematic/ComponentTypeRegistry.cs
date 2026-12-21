@@ -1942,6 +1942,7 @@ public static class ComponentTypeRegistry
          : TlineParameterDescription(kind, parameterName) is { Length: > 0 } tlDesc ? tlDesc
          : DeviceNoiseParameterDescription(kind, parameterName) is { Length: > 0 } nzDesc ? nzDesc
          : PhaseNoiseParameterDescription(kind, parameterName) is { Length: > 0 } pnDesc ? pnDesc
+         : AcParameterDescription(kind, parameterName) is { Length: > 0 } acDesc ? acDesc
          : WaveformParameterDescription(kind, parameterName) is { Length: > 0 } wfDesc ? wfDesc
          : InitialConditionDescription(kind, parameterName) is { Length: > 0 } icDesc ? icDesc
          : kind is SymbolKind.ComposedFET ? ComposedFetParameterDescription(parameterName)
@@ -3441,6 +3442,26 @@ public static class ComponentTypeRegistry
         new("PhaseNoiseFloor", "", "", false, UnitDimension.None),
     ];
 
+    /// <summary>
+    /// A source's AC stimulus rows (brief VCK-4), placed blank on a DC and a tone source: <c>AcMag</c> (volts or amps) and <c>AcPhase</c>
+    /// (degrees) are what an AC analysis excites the circuit with. Blank rows are dropped at extraction. Any other independent source
+    /// takes them as a parameter added by hand.
+    /// </summary>
+    private static DefaultParam[] AcRows(bool current) =>
+    [
+        new("AcMag",   "", current ? "mA" : "V", false, current ? UnitDimension.Current : UnitDimension.Voltage),
+        new("AcPhase", "", "deg", false, UnitDimension.Angle),
+    ];
+
+    private static string AcParameterDescription(SymbolKind kind, string parameterName) =>
+        kind is not (SymbolKind.Vdc or SymbolKind.Idc or SymbolKind.ToneSource or SymbolKind.CurrentToneSource) ? "" : parameterName switch
+        {
+            "AcMag" => "What an AC analysis excites the circuit with: this source's magnitude. 0 or blank: not a stimulus in the AC analysis. "
+                     + "No other analysis reads it.",
+            "AcPhase" => "The phase of the AC stimulus, degrees. Blank: 0.",
+            _ => "",
+        };
+
     public static IReadOnlyList<DefaultParam> DefaultParameters(SymbolKind kind, int portCount)
     {
         switch (kind)
@@ -3467,7 +3488,7 @@ public static class ComponentTypeRegistry
             case SymbolKind.Slc:
             case SymbolKind.Plc:       return [new("L",   "1", "nH",  true, UnitDimension.Inductance),
                                                new("C",   "1", "pF",  true, UnitDimension.Capacitance)];
-            case SymbolKind.Vdc:       return [new("Vdc", "0", "V",   true, UnitDimension.Voltage)];
+            case SymbolKind.Vdc:       return [new("Vdc", "0", "V",   true, UnitDimension.Voltage), .. AcRows(false)];
             // V and Freq match V_1Tone factory keys (V= amplitude, Freq= frequency in Hz).
             // Vdc (hidden) provides a DC bias offset on the tone source.
             //
@@ -3481,7 +3502,7 @@ public static class ComponentTypeRegistry
                                                 new("Freq",  "1", "GHz", true,  UnitDimension.Frequency),
                                                 new("Phase", "0", "deg", false, UnitDimension.Angle),
                                                 new("Vdc",   "0", "V",   false, UnitDimension.Voltage),
-                                                .. PhaseNoiseRows];
+                                                .. AcRows(false), .. PhaseNoiseRows];
             // ITone mirrors ToneSource exactly, with I/Idc for V/Vdc — I and Freq match the
             // I_1Tone factory keys, Idc (hidden) is the DC offset.
             case SymbolKind.CurrentToneSource:
@@ -3489,7 +3510,7 @@ public static class ComponentTypeRegistry
                                                 new("Freq",  "1", "GHz", true,  UnitDimension.Frequency),
                                                 new("Phase", "0", "deg", false, UnitDimension.Angle),
                                                 new("Idc",   "0", "mA",  false, UnitDimension.Current),
-                                                .. PhaseNoiseRows];
+                                                .. AcRows(true), .. PhaseNoiseRows];
             // brief-trn-2 — the waveform sources: each type's own keys (docs/design/transient.md §6.1), levels and timing shown.
             // Dc is not seeded: unset, every analysis but transient uses the waveform at t = 0.
             case SymbolKind.VPulse:     return [new("V1", "0", "V", true, UnitDimension.Voltage), new("V2", "1", "V", true, UnitDimension.Voltage),
@@ -3517,7 +3538,7 @@ public static class ComponentTypeRegistry
                                                 new("Signal", "1", "MHz", true, UnitDimension.Frequency)];
             case SymbolKind.VExpr:      return [new("Expr", "\"sin(2*pi*1e6*time)\"", "", true, UnitDimension.None)];
             case SymbolKind.IExpr:      return [new("Expr", "\"1e-3*sin(2*pi*1e6*time)\"", "", true, UnitDimension.None)];
-            case SymbolKind.Idc:        return [new("Idc", "1", "mA", true, UnitDimension.Current)];
+            case SymbolKind.Idc:        return [new("Idc", "1", "mA", true, UnitDimension.Current), .. AcRows(true)];
             case SymbolKind.Inoise:     return [new("I", "1", "pA", true, UnitDimension.Current)];
             case SymbolKind.Vnoise:     return [new("V", "1", "nV", true, UnitDimension.Voltage)];
             // brief-trn-3 — the switch's four; Hyst and TransitionPoints are added by hand when wanted.

@@ -88,6 +88,11 @@ public sealed class AnalysisClonePropertyParityTests
             PassiveParamsExpr = "X1.gmscale", NoiseExpr = "yes", NoiseContribExpr = "yes",
         },
 
+        [typeof(AcAnalysis)] = new AcAnalysis("AC1", new FrequencySpec("1", "2", 11, SweepKind.Log, "GHz", "GHz"))
+        {
+            Enabled = false, Solver = Analysis.SolverNgspice,
+        },
+
         [typeof(HarmonicBalanceAnalysis)] = new HarmonicBalanceAnalysis("HB1")
         {
             Enabled           = false,

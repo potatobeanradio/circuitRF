@@ -67,6 +67,7 @@ internal static class Explain
         (a => a is FieldsAnalysis,           "fields",           "analysis <name> type=fields ...",            "fields"),
         (a => a is TrlAnalysis,              "TRL",              "analysis <name> type=trl ...",               "trl"),
         (a => a is TransientAnalysis,        "transient",        "analysis <name> type=tran Stop=...",         "tran"),
+        (a => a is AcAnalysis,               "AC",               "analysis <name> type=ac Start=... Stop=... Points=...", "ac"),
         (a => a is OscillatorAnalysis,       "oscillator",       "analysis <name> type=osc ...",               "osc"),
         (a => a is DpdAnalysis,              "DPD",              "analysis <name> type=dpd Envelope=...",      "dpd"),
     ];
@@ -1911,7 +1912,7 @@ internal static class Explain
         var lines = new List<string>();
         if (Analysis.SolverRefusal(a) is { } refusal) { lines.Add("WOULD BE REFUSED — " + refusal); return lines; }
         string method = solver == Analysis.SolverVacask
-            ? a switch { DcAnalysis => "op", SParameterAnalysis => "acsp", _ => "tran" } : "tran";
+            ? a switch { DcAnalysis => "op", SParameterAnalysis => "acsp", AcAnalysis => "ac", _ => "tran" } : a is AcAnalysis ? ".ac" : "tran";
         if (solver == Analysis.SolverVacask)
         {
             CircuitRF.Design.Circuit.VacaskLocator.Ensure();
@@ -2552,6 +2553,7 @@ internal static class Explain
         ParametricSweepAnalysis  => "parametric-sweep",
         OscillatorAnalysis       => "osc",
         TransientAnalysis        => "tran",
+        AcAnalysis               => "ac",
         DpdAnalysis              => "dpd",
         _                        => a.GetType().Name,
     };

@@ -2154,6 +2154,20 @@ internal static class Check
                 foreach (var r in deck.Refusals) f.Add(CliDiagnostics.CheckTranUntranslatable(path, tran.Name, r.Message));
                 foreach (var l in deck.Lines) f.Add(CliDiagnostics.CheckTranLineFit(path, tran.Name, l.Sentence));
             }
+            // brief VCK-4 — an AC analysis the run would refuse, said first: no source states an AcMag, or an external solver's deck
+            // cannot say the bench or the sweep exactly (ngspice's .ac has no list). The writers' own refusals, as a finding.
+            foreach (var ac in tb.Analyses.OfType<AcAnalysis>().Where(a => a.Enabled))
+            {
+                if (!CircuitRF.Engine.SParameterEngine.HasAcStimulus(nl))
+                { f.Add(CliDiagnostics.CheckAcRefused(path, ac.Name, "no source states a stimulus; give a voltage or current source AcMag (a source with AcMag=0 is not one).")); continue; }
+                string solver = Analysis.SolverOf(ac);
+                IEnumerable<string> refusals = solver == Analysis.SolverNgspice
+                    ? CircuitRF.Core.Netlist.Spice.SpiceDeckWriter.Write(CircuitRF.Core.Netlist.Spice.SpiceDeckRequest.ForAc(nl, ac)).Refusals.Select(r => r.Message)
+                    : solver == Analysis.SolverVacask
+                        ? CircuitRF.Core.Netlist.Vacask.VacaskDeckWriter.Write(new CircuitRF.Core.Netlist.Vacask.VacaskDeckRequest { Netlist = nl, Analyses = [ac] }).Refusals.Select(r => r.Message)
+                        : [];
+                foreach (string r in refusals) f.Add(CliDiagnostics.CheckAcRefused(path, ac.Name, r));
+            }
             // brief-vck-2 R-vck2-4 — under Solver=vacask, every element the VACASK deck writer would refuse, said first, by name.
             var onVacask = tb.Analyses.Where(a => a.Enabled && CircuitRF.Design.Circuit.ExternalDecks.SolverOf(a) == CircuitRF.Design.Circuit.ExternalDecks.VacaskSolver)
                                       .Select(a => a.Name).ToList();

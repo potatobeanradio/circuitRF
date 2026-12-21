@@ -114,6 +114,8 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
 
         SParameterAnalysis sp => sp.WithSweeps(newName, sp.Sweeps),
 
+        AcAnalysis ac => ac.With(newName),
+
         EnvelopeAnalysis env =>
             new EnvelopeAnalysis(newName)
             {

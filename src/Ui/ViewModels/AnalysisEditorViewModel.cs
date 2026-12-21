@@ -21,7 +21,7 @@ namespace CircuitRF.Ui.ViewModels;
 /// </summary>
 public sealed partial class AnalysisEditorViewModel : ObservableObject
 {
-    public enum AnalysisKind { DC, SP, HB, LP, LPP, Fields, ENV, TRL, OSC, TRAN, DPD }
+    public enum AnalysisKind { DC, SP, HB, LP, LPP, Fields, ENV, TRL, OSC, TRAN, DPD, AC }
 
     private readonly SchematicEditModel _model;
     private readonly List<string>       _existingNames;
@@ -37,7 +37,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
     // ── Type selection ────────────────────────────────────────────────────────
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDc), nameof(IsSp), nameof(IsHb), nameof(IsLp), nameof(IsLpp), nameof(IsFields), nameof(IsEnv), nameof(IsTrl), nameof(IsOsc), nameof(IsTran), nameof(IsDpd),
+    [NotifyPropertyChangedFor(nameof(IsDc), nameof(IsSp), nameof(IsHb), nameof(IsLp), nameof(IsLpp), nameof(IsFields), nameof(IsEnv), nameof(IsTrl), nameof(IsOsc), nameof(IsTran), nameof(IsDpd), nameof(IsAc),
                               nameof(ShowSweeps), nameof(SimulateByChoosable))]
     private AnalysisKind _type = AnalysisKind.DC;
 
@@ -66,6 +66,12 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
 
     /// <summary>brief-trn-1 — a transient analysis.</summary>
     public bool IsTran => Type == AnalysisKind.TRAN;
+
+    /// <summary>brief VCK-4 — the AC analysis: the small-signal response to the sources' AcMag/AcPhase.</summary>
+    public bool IsAc => Type == AnalysisKind.AC;
+
+    /// <summary>brief VCK-4 — the AC analysis's body.</summary>
+    public AcBodyViewModel AcBody { get; private set; } = null!;
 
     /// <summary>brief-trn-1 — the transient analysis's body.</summary>
     public TranBodyViewModel TranBody { get; private set; } = new();
@@ -246,6 +252,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
         TrlBody = inner is TrlAnalysis trl0 ? TrlBodyViewModel.From(trl0, model, workspaceRoot) : new TrlBodyViewModel(model, workspaceRoot);
         TrlBody.UseName(_name);
         OscBody = inner is OscillatorAnalysis osc0 ? OscBodyViewModel.From(osc0, model) : new OscBodyViewModel(model);
+        AcBody = new AcBodyViewModel(model, inner as AcAnalysis);
         TranBody = (inner is TransientAnalysis tran0 ? TranBodyViewModel.FromAnalysis(tran0) : new TranBodyViewModel()).UseSchematic(model);
         DpdBody = inner is DpdAnalysis dpd0 ? DpdBodyViewModel.FromAnalysis(dpd0, model) : new DpdBodyViewModel().UseSchematic(model);
         switch (inner)
@@ -314,6 +321,14 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
 
             case DpdAnalysis:
                 _type   = AnalysisKind.DPD;
+                SpBody  = new SpBodyViewModel(model);
+                HbBody  = SeededHb(model);
+                LpBody  = SeededLp(model, workspaceRoot);
+                LppBody = SeededLpp(model, workspaceRoot);
+                break;
+
+            case AcAnalysis:
+                _type   = AnalysisKind.AC;
                 SpBody  = new SpBodyViewModel(model);
                 HbBody  = SeededHb(model);
                 LpBody  = SeededLp(model, workspaceRoot);
@@ -484,6 +499,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
             AnalysisKind.OSC => "OSC",
             AnalysisKind.TRAN => "TRAN",
             AnalysisKind.DPD => "DPD",
+            AnalysisKind.AC  => "AC",
             _                => "DC",
         };
         for (int n = 1; n <= 999; n++)
@@ -536,6 +552,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
             AnalysisKind.OSC => OscBody.IsValid ? OscBody.BuildAnalysis(name, Enabled) : null,
             AnalysisKind.TRAN => TranBody.IsValid ? TranBody.BuildAnalysis(name, Enabled) : null,
             AnalysisKind.DPD => DpdBody.IsValid ? DpdBody.BuildAnalysis(name, Enabled) : null,
+            AnalysisKind.AC  => AcBody.BuildAnalysis(name, Enabled),
             _                => null,
         };
         if (inner is null) return null;

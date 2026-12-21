@@ -266,7 +266,7 @@ instead of the ports, so it is small:
 
 - Sources gain `AcMag` and `AcPhase` (default 0: no AC stimulus), on every voltage and current source type.
 - Cubes: `V[net, freq]` and `I[probe, freq]`, complex; `OP.V[net]`. Recorded as transient records: every labelled net,
-  every `IProbe`.
+  every `IProbe`. (Written as `V[freq, node]` and `I[freq, branch]`, a transient's records with a frequency axis where its time axis is.)
 - The Solver row offers ngspice (`.ac`) and VACASK (`ac`) under V-4's rule.
 - A preset plot: magnitude in dB and phase of the first labelled output net.
 

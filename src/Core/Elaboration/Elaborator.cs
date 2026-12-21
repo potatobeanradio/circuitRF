@@ -1105,6 +1105,7 @@ public sealed partial class Elaborator
                 inst = TakeNoiseSwitch(inst, childPath, out bool noiseOff, out bool noiseOn);
                 inst = TakeStepSwitch(inst, childPath, out bool stepOff);
                 inst = TakeOpenEndSwitch(inst, childPath, out bool openEndOff);
+                inst = TakeAcStimulus(inst, childPath, currentScope, out var acStimulus);
                 var resolvedNodes  = inst.NetBindings.Select(n => netlist.Nodes.GetOrAssign(ResolveNet(n))).ToArray();
                 var resolvedParams = ResolveParameters(inst, currentScope);
                 if (RiseAt(childPath) is double rise)
@@ -1452,7 +1453,7 @@ public sealed partial class Elaborator
 
                 var ec = new ElaboratedComponent(inst.Reference, childPath, resolvedNodes, resolvedParams, model)
                          { ReferenceNode = refNode, Multiplicity = ResolveMultiplicity(resolvedParams, childPath), NoiseOff = noiseOff || _noiseOffDepth > 0,
-                           NoiseOn = noiseOn, StepOff = stepOff, OpenEndOff = openEndOff };
+                           NoiseOn = noiseOn, StepOff = stepOff, OpenEndOff = openEndOff, AcStimulus = acStimulus };
                 netlist.AddComponent(ec);
                 if (model is PhasedArrayModel received)
                     ConfigureReceive(received, inst, childPath, currentScope, resolvedParams, arraySources!, netlist);
@@ -1655,6 +1656,44 @@ public sealed partial class Elaborator
                 throw new InvalidOperationException(
                     $"'{childPath}' sets {ov.Name}, which cell '{cell.Name}' neither declares as a parameter or variable nor reads.");
         }
+    }
+
+    // ── A source's AC stimulus (brief VCK-4) ──────────────────────────────────
+
+    /// <summary>The instance keys that state a source's small-signal excitation: <c>AcMag</c> (V or A, default 0) and <c>AcPhase</c>
+    /// (degrees unless written with an angle unit, default 0).</summary>
+    public const string AcMagParamName = "AcMag", AcPhaseParamName = "AcPhase";
+
+    /// <summary>Whether <paramref name="reference"/> is an independent voltage or current source type, which is where the AC keys belong.</summary>
+    public static bool IsIndependentSourceType(string reference)
+        => reference.ToUpperInvariant() is "VDC" or "IDC" or "V_1TONE" or "V_NTONE" or "I_1TONE" or "I_NTONE"
+           || WaveformSourceModel.IsTypeName(reference);
+
+    /// <summary>
+    /// <paramref name="inst"/> without its <c>AcMag</c> and <c>AcPhase</c> overrides, and the phasor they state (null when neither is
+    /// there, and zero when <c>AcMag</c> is 0 — which is no stimulus). Evaluated in the parent scope like any override. On a type that is
+    /// not an independent source the keys are left for the model, which refuses them by name.
+    /// </summary>
+    internal Instance TakeAcStimulus(Instance inst, string childPath, Scope scope, out System.Numerics.Complex? stimulus)
+    {
+        stimulus = null;
+        if (!IsIndependentSourceType(inst.Reference)) return inst;
+        ParameterAssignment? mag = null, phase = null;
+        foreach (var ov in inst.Overrides)
+        {
+            if (ov.Name.Equals(AcMagParamName, StringComparison.OrdinalIgnoreCase)) mag = ov;
+            else if (ov.Name.Equals(AcPhaseParamName, StringComparison.OrdinalIgnoreCase)) phase = ov;
+        }
+        if (mag is null && phase is null) return inst;
+
+        static double Re(Value v) => v.Kind == ValueKind.Real ? v.AsReal() : v.AsComplex().Real;
+        double m = mag is null ? 0.0 : Re(EvalOverride(inst, mag, scope));
+        double ph = phase is null ? 0.0
+            : Re(_evaluator.EvalPhase(phase.Expression, scope, phase.Unit, $"{inst.InstanceName}.{phase.Name}"));
+        stimulus = System.Numerics.Complex.FromPolarCoordinates(Math.Abs(m), m < 0 ? ph + Math.PI : ph);
+
+        var rest = inst.Overrides.Where(o => !ReferenceEquals(o, mag) && !ReferenceEquals(o, phase));
+        return new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, rest) { RefNetBinding = inst.RefNetBinding };
     }
 
     // ── The part's noise switch ───────────────────────────────────────────────

@@ -695,6 +695,13 @@ public static class CircuitEvaluation
                         $"({spa.Sweeps.Count} segment(s))", freqs.Length, true);
             }
 
+            case AcAnalysis ac:
+            {
+                var freqs = ac.Expand(nl.ResolvedGlobals, nl.GlobalsWithExplicitUnit);
+                return ($"AC '{ac.Name}': {freqs.Length} pts, {freqs[0]:G4}–{freqs[^1]:G4} Hz" +
+                        (Analysis.SolverOf(ac) != Analysis.SolverNative ? $", solved by {Analysis.SolverOf(ac)}" : ""), freqs.Length, true);
+            }
+
             case EnvelopeAnalysis env:
             {
                 var plan = CircuitRF.Engine.Envelope.EnvelopeRunner.Resolve(env, nl.ResolvedGlobals);
@@ -876,12 +883,24 @@ public static class CircuitEvaluation
     {
         // A linear analysis has nothing to converge; a sweep and a loadpull carry convergence per point,
         // in their data. The two single solves below say for themselves.
-        converged = analysis is SParameterAnalysis ? true : null;
+        converged = analysis is SParameterAnalysis or AcAnalysis ? true : null;
         // brief VCK-3 R-vck3-1 — a Solver the analysis type cannot use is refused by name, never run native
         if (Analysis.SolverRefusal(analysis) is { } badSolver) throw new InvalidOperationException(badSolver);
         switch (analysis)
         {
             // brief VCK-3 — the bench written as a VACASK deck and run there; with no VACASK found the run is refused, never native
+            // brief VCK-4 — .op then .ac on ngspice; a sweep its .ac cannot reproduce exactly is refused, never run on another grid
+            case AcAnalysis nac when Analysis.SolverOf(nac) == Analysis.SolverNgspice:
+            {
+                var run = RunFiles(loadpullSettings ?? AnalysisSettings.Default, tb, baseDirectory);
+                var nds = CircuitRF.Engine.Transient.NgspiceRunner.RunAc(nac, nl, run.OutputDirectory, control, run.BenchName ?? "", run.ProgramVersion ?? "");
+                notes.Add($"AC '{nac.Name}': solved by ngspice");
+                return nds;
+            }
+
+            case AcAnalysis vac when Analysis.SolverOf(vac) == Analysis.SolverVacask:
+                return CircuitRF.Engine.Vacask.VacaskRunner.RunAc(vac, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
+
             case SParameterAnalysis vsp when Analysis.SolverOf(vsp) == Analysis.SolverVacask:
                 return CircuitRF.Engine.Vacask.VacaskRunner.RunSParam(vsp, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
 
@@ -891,6 +910,11 @@ public static class CircuitEvaluation
                 notes.Add($"DC '{vdc.Name}': solved by VACASK");
                 return vds;
             }
+
+            // brief VCK-4 — the native AC analysis: the operating point, then the linear solve with the sources' AcMag/AcPhase as the excitation
+            case AcAnalysis aca:
+                return SParameterEngine.RunAc(nl, aca.Expand(nl.ResolvedGlobals, nl.GlobalsWithExplicitUnit), aca.Name,
+                                              loadpullSettings, control);
 
             case SParameterAnalysis spa:
                 // The frequency-parallel overload (SP-P3): lib/tb/baseDirectory let it elaborate a

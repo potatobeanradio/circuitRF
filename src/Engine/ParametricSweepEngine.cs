@@ -958,11 +958,21 @@ public static class ParametricSweepEngine
 
             // brief VCK-3 R-vck3-5 — a point solved by VACASK is one VACASK process, this point's netlist (and so this point's
             // override of the sweep variable) written as its own deck
+            case AcAnalysis nac when Analysis.SolverOf(nac) == Analysis.SolverNgspice:
+                return Transient.NgspiceRunner.RunAc(nac, netlist, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "");
+
+            case AcAnalysis aca when Analysis.SolverOf(aca) == Analysis.SolverVacask:
+                return Vacask.VacaskRunner.RunAc(aca, netlist, settings, control);
+
             case SParameterAnalysis spa when Analysis.SolverOf(spa) == Analysis.SolverVacask:
                 return Vacask.VacaskRunner.RunSParam(spa, netlist, settings, control);
 
             case DcAnalysis dca when Analysis.SolverOf(dca) == Analysis.SolverVacask:
                 return Vacask.VacaskRunner.RunDc(dca, netlist, settings, control);
+
+            // brief VCK-4 — the AC analysis at this point's netlist
+            case AcAnalysis aca:
+                return SParameterEngine.RunAc(netlist, aca.Expand(netlist.ResolvedGlobals, netlist.GlobalsWithExplicitUnit), aca.Name, settings, control);
 
             case SParameterAnalysis spa:
                 return RunSParam(spa, lib, tb, netlist, settings, baseDirectory, control);
@@ -1013,7 +1023,7 @@ public static class ParametricSweepEngine
                 throw new NotSupportedException(
                     $"ParametricSweepEngine: inner analysis type " +
                     $"'{inner.GetType().Name}' is not supported. " +
-                    $"Supported: HarmonicBalanceAnalysis, OscillatorAnalysis, SParameterAnalysis, DcAnalysis, " +
+                    $"Supported: HarmonicBalanceAnalysis, OscillatorAnalysis, SParameterAnalysis, AcAnalysis, DcAnalysis, " +
                     $"ParametricSweepAnalysis, LoadpullAnalysis, LoadpullPursuitAnalysis, DpdAnalysis.");
         }
     }

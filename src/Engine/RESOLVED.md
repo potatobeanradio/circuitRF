@@ -5,6 +5,24 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## The AC analysis is the S-parameter engine's solve with a different right-hand side (2026-12-20, VCK-4)
+
+`SParameterEngine.RunAc` (a partial of that class, so it shares `StampAll`, the port terminations, the regularisation retry and the
+linearisation) differs in one thing: every independent source is stamped through `AcSourceMna`, which swallows what the source says about
+itself (`AddSourceValue`, `AddCurrentInjection`) and remembers the first branch it allocates, and the engine then states
+`AcMag·e^(jAcPhase)` there. Two things were worth knowing:
+
+- **Do not read the stimulus from the model.** A tone source answers `ExcitationAt(ω)` and plays its tone when the AC frequency equals
+  its own; a `Vdc` stamps its DC value below 1 rad/s. Both would have been an excitation nobody asked for. Swallowing the model's own
+  excitation and stating the AC one is what makes `AcMag=0` mean off in every source type.
+- **An external deck states the stimulus as a second source in series** (a current source's: beside it), not as `AC` keys on the
+  source's own line, because a waveform or a behavioural source has no such line. The source's first net is kept and its second becomes
+  an internal one; `Nets()` in both writers does it, so every form follows.
+
+ngspice's `.ac` has no frequency list (`.ac list` is refused: "Missing DEC, OCT, or LIN"), so its deck is written when a linear, per-decade
+or per-octave grid reproduces the bench's to 1e-9 and refused otherwise. `OP.V` on an external solver comes from an `op` analysis
+written beside the `ac` (VACASK: its own raw file, `VacaskDeck.AcOperatingPoints`; ngspice: the rawfile's first plot).
+
 ## A feed line a hair over passive lost all of its noise (2026-12-19)
 
 An S-parameter block is thermal in the noise analysis when it is passive, and "passive" was the NDF passivation test:

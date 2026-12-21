@@ -127,6 +127,8 @@ public sealed class CnlReader
                 tb.Analyses.Add(trlAnalysis!);
             else if (TryParseTranDirective(rawLine, out var tranAnalysis))
                 tb.Analyses.Add(tranAnalysis!);
+            else if (TryParseAcDirective(rawLine, out var acAnalysis))
+                tb.Analyses.Add(acAnalysis!);
             else if (TryParseDpdDirective(rawLine, out var dpdAnalysis))
                 tb.Analyses.Add(dpdAnalysis!);
             else if (TryParseOscDirective(rawLine, out var oscAnalysis))
@@ -1392,6 +1394,37 @@ public sealed class CnlReader
     }
 
     /// <summary>
+    /// brief VCK-4 — a "Name type=ac Start=… Stop=… (Points=… | Step=…) [Log=yes]" directive as an <see cref="AcAnalysis"/>; the sweep is
+    /// read as an S-parameter directive's is.
+    /// </summary>
+    private static bool TryParseAcDirective(string rawLine, out CircuitRF.Core.Design.AcAnalysis? result)
+    {
+        result = null;
+        var tokens = TokeniseLine(rawLine);
+        if (tokens.Count < 2) return false;
+        var kv   = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var bare = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 1; i < tokens.Count; i++)
+        {
+            int eq = tokens[i].IndexOf('=');
+            if (eq > 0)
+            {
+                string val = tokens[i][(eq + 1)..];
+                if (val.Length >= 2 && val[0] == '"' && val[^1] == '"') val = val[1..^1];
+                kv[tokens[i][..eq]] = val;
+            }
+            else bare.Add(tokens[i]);
+        }
+        if (!kv.TryGetValue("type", out var type) || AnalysisDirectiveSchema.Find(type)?.Type != "ac") return false;
+        result = new CircuitRF.Core.Design.AcAnalysis(tokens[0], ReadFrequencySpec(tokens, kv, bare, "Points"))
+        {
+            Enabled = ParseEnabledToken(tokens),
+            Solver  = kv.GetValueOrDefault("Solver", CircuitRF.Core.Design.Analysis.SolverNative),
+        };
+        return true;
+    }
+
+    /// <summary>
     /// docs/design/dpd.md §7 — a "Name type=dpd [Key=value …]" directive as a <see cref="DpdAnalysis"/>: every key of
     /// <see cref="DpdAnalysis.Keys"/> is kept as written and resolved at run time.
     /// </summary>
@@ -1714,6 +1747,30 @@ public sealed class CnlReader
             !typeVal.Equals("sparam", StringComparison.OrdinalIgnoreCase))
             return false;
 
+        var freqSpec = ReadFrequencySpec(tokens, kv, bare, "npts");
+
+        result = new CircuitRF.Core.Design.SParameterAnalysis(analysisName, freqSpec)
+        {
+            Enabled = ParseEnabledToken(tokens),
+            MarginThresholdExpr = kv.GetValueOrDefault(
+                "MarginThreshold", CircuitRF.Core.Design.Analysis.MarginThresholdDefault),
+            NdfExpr = kv.GetValueOrDefault("NDF", CircuitRF.Core.Design.Analysis.NdfDefault),
+            PassiveVarsExpr   = kv.GetValueOrDefault("PassiveVars", ""),
+            PassiveParamsExpr = kv.GetValueOrDefault("PassiveParams", ""),
+            NoiseExpr = kv.GetValueOrDefault("Noise", CircuitRF.Core.Design.Analysis.NoiseDefault),
+            NoiseContribExpr = kv.GetValueOrDefault("NoiseContrib", CircuitRF.Core.Design.Analysis.NoiseContribDefault),
+            Solver = kv.GetValueOrDefault("Solver", CircuitRF.Core.Design.Analysis.SolverNative),
+        };
+        return true;
+    }
+
+    /// <summary>
+    /// The frequency sweep of an <c>sparam</c> or <c>ac</c> directive — one reading, so the two spell a band identically (brief VCK-4
+    /// R-vck4-1: "the same units handling"). <paramref name="nptsKey"/> is the point-count key (<c>npts</c>, or <c>Points</c> on ac).
+    /// </summary>
+    private static FrequencySpec ReadFrequencySpec(IReadOnlyList<string> tokens, Dictionary<string, string> kv,
+                                                   HashSet<string> bare, string nptsKey)
+    {
         // Resolve optional frequency-unit suffix: "1 GHz" → "1e9"
         // When a key's value is a plain number and the NEXT token is a unit keyword, consume it.
         // (Not applicable here because TokeniseLine splits on whitespace — the unit is a separate
@@ -1753,12 +1810,12 @@ public sealed class CnlReader
         // Detect kind: bare "log" keyword OR log=true key.
         bool isLog = bare.Contains("log") ||
                      (kv.TryGetValue("log", out var logVal) &&
-                      logVal.Equals("true", StringComparison.OrdinalIgnoreCase));
+                      (logVal.Equals("true", StringComparison.OrdinalIgnoreCase) || logVal.Equals("yes", StringComparison.OrdinalIgnoreCase)));
         var kind = isLog ? SweepKind.Log : SweepKind.Linear;
 
         // Detect mode: npts → PointCount; step → StepSize; default → StepSize 1e8.
         FrequencySpec freqSpec;
-        if (kv.TryGetValue("npts", out var nptsStr) &&
+        if (kv.TryGetValue(nptsKey, out var nptsStr) &&
             int.TryParse(nptsStr, out int npts) && npts >= 1)
         {
             freqSpec = new FrequencySpec(startExpr, stopExpr, npts, kind, startUnit, stopUnit);
@@ -1773,19 +1830,7 @@ public sealed class CnlReader
             freqSpec = new FrequencySpec(startExpr, stopExpr, stepExpr, kind, startUnit, stopUnit, stepUnit);
         }
 
-        result = new CircuitRF.Core.Design.SParameterAnalysis(analysisName, freqSpec)
-        {
-            Enabled = ParseEnabledToken(tokens),
-            MarginThresholdExpr = kv.GetValueOrDefault(
-                "MarginThreshold", CircuitRF.Core.Design.Analysis.MarginThresholdDefault),
-            NdfExpr = kv.GetValueOrDefault("NDF", CircuitRF.Core.Design.Analysis.NdfDefault),
-            PassiveVarsExpr   = kv.GetValueOrDefault("PassiveVars", ""),
-            PassiveParamsExpr = kv.GetValueOrDefault("PassiveParams", ""),
-            NoiseExpr = kv.GetValueOrDefault("Noise", CircuitRF.Core.Design.Analysis.NoiseDefault),
-            NoiseContribExpr = kv.GetValueOrDefault("NoiseContrib", CircuitRF.Core.Design.Analysis.NoiseContribDefault),
-            Solver = kv.GetValueOrDefault("Solver", CircuitRF.Core.Design.Analysis.SolverNative),
-        };
-        return true;
+        return freqSpec;
     }
 
     /// <summary>
