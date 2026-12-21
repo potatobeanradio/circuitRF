@@ -552,6 +552,29 @@ may answer it as it answers `update`.
 3. takes a history checkpoint with the plugin's name and version as its intent;
 4. moves the files in through `CellCreate` / `ComponentImport`, and refreshes the Project Tree.
 
+**A cell may replace an instance** (S2L-2). `placed.cells[i].replaces: {schematic, instance}` (and `plugin run --place … --replace-instance
+<schematic>#<instance>`, which wins) makes the placement, inside the one restore point it already takes:
+1. give the cell a symbol **derived from the instance's own** (`InstanceSwap.DeriveSymbol`): the same outline, the pins at the same places in the
+   same order, each named as the cell's port it is. The cell stages no `.csym`; its ports come from its netlist block's `define`;
+2. put an instance of the cell at the instance's position, rotation and mirror, with its name;
+3. remove the old instance. A connection in a schematic is geometry, so pin k is on the net pin k was on.
+A cell with a different number of ports than the instance has pins is refused before anything is written. An instance with a reference pin
+gets a cell with one in the same place: the plugin writes the reference as the last port, and the cell's ground is that pin (circuitRF renames no
+net). The swap is `InstanceSwap`, in `src/Design/Schematic`, called by the window and the command alike.
+
+**The cell remembers its source** (S2L-2). A placement that replaces an instance, or that carries `derivedFrom: {kind, file, toolVersion, options,
+fit}`, has circuitRF write the `.ccell`'s `derivedFrom`: `{kind, file (relative to the workspace), sha256, plugin, pluginVersion, toolVersion,
+options, fit}` — `kind` and `file` default to the replaced instance's, `toolVersion`, `options` and `fit` are the plugin's, the rest circuitRF's —
+and the replaced part's type and parameters, so it can be put back. The plugin cannot write the `.ccell`. `check` warns `derived.stale` when
+the file's SHA-256 is no longer the recorded one, or the file is missing. A plugin that places over a cell with a `derivedFrom` keeps the cell's
+symbol (its instances are wired to its pins) and is refused when its port count differs.
+
+**Convert Again and Revert to S-Parameters** (S2L-2) are on the menu of an instance of such a cell. Convert Again opens the plugin that made it, its
+`hello.context` the instance as a cell instance (`instance.type` is `cell`, `instance.cell` the cell, `instance.derivedFrom` the recorded source with its
+file absolute, `instance.snp` the file's ports and reference impedances and whether the part had a reference pin, and `convertAgain.cell`), and what it
+places goes over the same cell. Revert puts an S-parameter instance on the recorded file back by the same swap run the other way, under its own restore
+point, and leaves the cell in the workspace. Both rewrite the schematic, so both need it saved; the window reads it again afterwards.
+
 A `.clay` from a plugin may carry its layout `ports` as layout port labels, and a `.cem` may reference them, so
 a placed filter opens ready to simulate.
 

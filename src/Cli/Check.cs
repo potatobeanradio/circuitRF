@@ -518,6 +518,9 @@ internal static class Check
         if (EmComponentKinds.Of(cellDir) is { Kind: not EmComponentKind.None } emKind)
             f.Add(CliDiagnostics.CheckEmKind(cellDir, emKind.Sentence));
 
+        // brief S2L-2 R-s2l2-4 — a cell a plugin derived from a file says when that file is no longer the one it was derived from
+        foreach (var d in DerivedCheck.Validate(cellDir)) f.Add(d);
+
         CheckTerminals(cellDir, f);
 
         f.End();

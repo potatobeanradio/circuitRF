@@ -22,6 +22,25 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     /// <summary>A schematic instance's right-click row: the plugin starts with <paramref name="context"/> in <c>hello</c> (brief S2L-1).</summary>
     public void OpenPluginOnInstance(PluginEntry entry, JsonObject context) => _ = OpenPluginAsync(entry, null, context);
 
+    /// <summary>
+    /// <b>Revert to S-Parameters</b> (brief S2L-2 R-s2l2-5): the instance goes back to the part its cell replaced, under its own restore point,
+    /// and the schematic's tab is read again. The cell stays in the workspace.
+    /// </summary>
+    public void RevertToSParameters(string schematicPath, string instanceName)
+    {
+        if (WorkspaceRootDir is not { } root) { Messages.Warning("Revert to S-Parameters needs an open workspace."); return; }
+        _ = Task.Run(async () =>
+        {
+            var result = PluginRevert.Revert(root, schematicPath, instanceName);
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                if (!result.Ok) { Messages.Warning($"{instanceName} was not reverted: {result.Refusal}"); return; }
+                Messages.Info($"{instanceName} is an S-parameter block again. The cell is still in the workspace." + (result.Checkpoint is null ? "" : " One restore undoes it."), schematicPath);
+                await ReloadDocumentsAt([Path.GetFullPath(schematicPath)]);
+            });
+        });
+    }
+
     /// <summary>The instance menu's "get this plugin" row: Settings ▸ Plugins, on that listed plugin.</summary>
     public void OpenPluginSettingsAt(string pluginId)
     {
@@ -104,7 +123,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         if (reply.Failure is { } uf) return Failed(uf);
         if (reply.Value!.HasError) return new PluginRunAnswer(false, reply.Value.Messages);
 
-        return await PlacePluginAsync(window, entry, workspaceDir, session, values, reply.Value.Messages, cancel);
+        return await PlacePluginAsync(window, entry, workspaceDir, session, values, reply.Value.Messages, cancel, null, context);
 
         PluginRunAnswer Failed(PluginFailure f) => PluginFailedAnswer(manifest, f);
     }
@@ -128,7 +147,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     /// <c>layout</c> names (brief-plg-3 §3). Null for an action plugin, which has no views.</param>
     private async Task<PluginRunAnswer> PlacePluginAsync(
         Window window, PluginEntry entry, string? workspaceDir, IPluginPanelSession session, JsonObject values,
-        IReadOnlyList<PluginMessage> replyMessages, CancellationToken cancel, Func<string, PluginLayoutView?>? layoutView = null)
+        IReadOnlyList<PluginMessage> replyMessages, CancellationToken cancel, Func<string, PluginLayoutView?>? layoutView = null,
+        JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
         if (workspaceDir is null)
@@ -136,24 +156,39 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
 
         var placed = await session.CommitAsync(values, cancel);
         if (placed.Failure is { } cf) return PluginFailedAnswer(manifest, cf);
-        return await PlaceStagedAsync(window, entry, workspaceDir, placed.Value!, layoutView);
+        return await PlaceStagedAsync(window, entry, workspaceDir, placed.Value!, layoutView, context);
     }
 
     /// <summary>§6.3's placement of cells a plugin staged — a commit's answer, or a <c>window</c> plugin's own
     /// <c>placed</c> (brief-plg-4 §3).</summary>
     private async Task<PluginRunAnswer> PlaceStagedAsync(
-        Window window, PluginEntry entry, string workspaceDir, PluginPlaced placed, Func<string, PluginLayoutView?>? layoutView)
+        Window window, PluginEntry entry, string workspaceDir, PluginPlaced placed, Func<string, PluginLayoutView?>? layoutView,
+        JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
         if (placed.HasError) return new PluginRunAnswer(false, placed.Messages);
         if (placed.Cells.Count == 0) return new PluginRunAnswer(false, [.. placed.Messages, new PluginMessage("warning", $"{manifest.Name} placed nothing.")]);
 
         var names = new List<string>();
+        var swapped = new List<string>();
         string? last = null;
+        // Convert Again (brief S2L-2 R-s2l2-5): the plugin was opened on a derived cell's instance, and what it places goes over that cell
+        string? placeOver = context?["convertAgain"]?["cell"]?.GetValue<string>();
         foreach (var cell in placed.Cells)
         {
+            // A cell that replaces an instance rewrites that schematic: an unsaved edit in its tab would be lost to the reload, so it is saved first.
+            if (cell.Replaces is { } replaces)
+            {
+                string target = Path.GetFullPath(Path.IsPathRooted(replaces.Schematic) ? replaces.Schematic : Path.Combine(workspaceDir, replaces.Schematic));
+                if (_openDocsByPath.FirstOrDefault(kv => string.Equals(Path.GetFullPath(kv.Key), target, StringComparison.OrdinalIgnoreCase)).Value
+                        is CircuitRF.Ui.Schematic.SchematicDocument { IsDirty: true })
+                    return new PluginRunAnswer(false, [new PluginMessage("error",
+                        $"Save {Path.GetFileName(target)} first: placing {cell.Name ?? manifest.IdTail} replaces {replaces.Instance} in it, and the file is read again afterwards.")]);
+            }
             var request = new PluginPlacementRequest(workspaceDir, manifest, cell, placed.Messages,
-                Layout: cell.LayoutView is { } lv ? layoutView?.Invoke(lv) : null);
+                Layout: cell.LayoutView is { } lv ? layoutView?.Invoke(lv) : null,
+                CellName: placeOver is not null && placed.Cells.Count == 1 ? placeOver : null,
+                Replace: placeOver is not null && placed.Cells.Count == 1);
             var result = await Task.Run(() => PluginPlacement.Place(request));
             while (result.Outcome == PluginPlacementOutcome.NameTaken)
             {
@@ -169,6 +204,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             if (result.Outcome == PluginPlacementOutcome.Refused)
                 return new PluginRunAnswer(false, [.. result.Refusals.Select(r => new PluginMessage("error", r))]);
             names.Add(result.CellName);
+            swapped.AddRange(result.Written.Where(w => w.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)
+                                                       && cell.Replaces is not null && w == Path.GetFullPath(Path.IsPathRooted(cell.Replaces.Schematic) ? cell.Replaces.Schematic : Path.Combine(workspaceDir, cell.Replaces.Schematic))));
             foreach (string note in result.Notes)
                 Messages.Post(CircuitRF.Ui.Messages.MessageLevel.Warning, $"{manifest.Name}, {result.CellName}: {note}");
             last = result.CellDir;
@@ -176,6 +213,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
 
         _factory.ProjectTreeTool?.Refresh();
         if (last is not null) _factory.ProjectTreeTool?.Reveal(last);
+        // the schematic the swap rewrote is read again, so its tab shows the cell where the part was
+        if (swapped.Count > 0) await ReloadDocumentsAt(swapped);
         foreach (var m in placed.Messages.Where(m => !m.IsError))
             Messages.Post(m.Severity == "warning" ? CircuitRF.Ui.Messages.MessageLevel.Warning : CircuitRF.Ui.Messages.MessageLevel.Info, $"{manifest.Name}: {m.Text}");
         string done = $"{manifest.Name} {manifest.Version} placed {(names.Count == 1 ? "cell" : "cells")} {string.Join(", ", names)}.";
@@ -199,7 +238,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             WindowPlaced = placed => Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 if (workspaceDir is null) return new PluginWindowAnswer([], "Open a workspace to place what this plugin makes.");
-                var answer = await PlaceStagedAsync(owner, entry, workspaceDir, placed, null);
+                var answer = await PlaceStagedAsync(owner, entry, workspaceDir, placed, null, context);
                 foreach (var m in answer.Messages.Where(m => m.IsError)) Messages.Error($"{manifest.Name}: {m.Text}");
                 return answer.Close
                     ? new PluginWindowAnswer(answer.Cells, null)
@@ -303,7 +342,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             {
                 if (window is null) return (IReadOnlyList<PluginMessage>)[];
                 var answer = await PlacePluginAsync(window, entry, workspaceDir, session, values, [], cancel, name =>
-                    PluginPlacement.LayoutViewFor(controller.State.ViewBodies.GetValueOrDefault(name), name, manifest, workspaceDir, values));
+                    PluginPlacement.LayoutViewFor(controller.State.ViewBodies.GetValueOrDefault(name), name, manifest, workspaceDir, values), context);
                 return answer.Messages;
             }),
         });

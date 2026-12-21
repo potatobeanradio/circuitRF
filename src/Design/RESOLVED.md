@@ -35454,3 +35454,22 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
 - **Why it matters.** On a large pulsed data set an ANN `Id` stopped at its iteration limit on every start, with training and
   held-out errors equal (underfitting, not overfitting). A larger network did not help; more iterations did. A longer
   `MaxIterations` with one start beat several short starts, and is affordable only with the training spread over the cores.
+
+## A placed cell that replaces an instance (2026-12-21, S2L-2)
+
+- **A swap keeps the nets by keeping the pins where they were.** A schematic's connection is geometry (a wire ends where a pin is), so
+  `InstanceSwap` does no rewiring: the cell's symbol is `DeriveSymbol` of the part's own glyph (`EditableComponent.DrawnSymbol`, the per-instance glyph
+  an SnP draws with its `PinConfig`, `Pitch` and `RefNode`), and the new instance takes position, rotation and mirror. The gate compares each pin's net
+  before and after by extraction (a 2-port, and a 3-port whose reference pin is on its own net).
+- **An SnP's reference pin is bound beside its ports, a cell's is its last port.** `Instance.RefNetBinding` against `NetBindings`; a comparison of the
+  two has to join them, and a placement whose netlist writes the reference as the last port is what makes the swap exact.
+- **Everything that can refuse does so before the restore point.** The schematic must read, the instance exist, the cell's ports come from the netlist
+  block (or a staged symbol, which a replacing cell may not have), and the port count equal the pin count. A cell placed over one derived before keeps
+  its symbol and is refused on a different port count, with the same sentence's reason: its instances are wired to the pins it has.
+- **The `.ccell` records the replaced part's parameters as written,** beside the plugin's own `options` and `fit`, because Revert has to rebuild the
+  part exactly (its `PinConfig`, `Pitch`, `RefNode`, interpolation) and only its `File` is made relative again, from the schematic to the recorded
+  workspace file. The file is trimmed of quotes when read back: a schematic drawn from a netlist stores it quoted.
+- **A window reads the rewritten schematic again** (`ReloadDocumentsAt`), so an unsaved edit in its tab would be lost: placement and both menu rows
+  refuse a dirty schematic by saying to save it first.
+- **Convert Again's context has no reference net.** The instance is a cell, not the part, so `instance.snp.hasReferencePin` says whether the part had
+  one; the net is not recovered.

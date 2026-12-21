@@ -1271,6 +1271,10 @@ public sealed class EditableComponent
     /// <see cref="ComputeGlyphBb"/> — the two used to repeat the same if-chain, and a kind added to
     /// one and not the other renders at one size and is hit-tested at another.
     /// </summary>
+    /// <summary>The symbol this instance is drawn with: its per-instance glyph, else its kind's. What a cell that replaces it takes its own symbol
+    /// from (brief S2L-2, <see cref="InstanceSwap.DeriveSymbol"/>), so the pins stay where the wires meet them.</summary>
+    internal Symbol? DrawnSymbol() => CellRef is not null ? null : InstanceGlyph() ?? BuiltInSymbols.Primitives(Symbol, PortCount);
+
     private Symbol? InstanceGlyph() => Symbol switch
     {
         SymbolKind.Snp when SnpGlyph.Of(this) is { } glyph => BuiltInSymbols.Primitives(glyph, PortCount),

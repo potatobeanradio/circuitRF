@@ -59,7 +59,7 @@ internal static class Plugin
             "       circuitrf plugin describe <id>\n" +
             "       circuitrf plugin run <id | document> [--set name=value]... [--set table[row].column=value]...\n" +
             "                            [--document <file>] [--save-as <file>] [--action <name>] [--workspace <dir>] [--context <path>] [--instance <schematic>#<instance>]\n" +
-            "                            [-o <dir>] [--place <workspace> [--cell <name>] [--replace | --new-name <name>]]\n" +
+            "                            [-o <dir>] [--place <workspace> [--cell <name>] [--replace | --new-name <name>] [--replace-instance <schematic>#<instance>]]\n" +
             "       circuitrf plugin host <call.json | -> [--workspace <dir>]   or   --call '<json>'\n" +
             "       circuitrf plugin deny <id>\n" +
             "       circuitrf plugin install <folder | github/gitlab link | id-from-the-list> [--tag <tag>] [--link]\n" +
@@ -216,9 +216,9 @@ internal static class Plugin
 
     private static int RunPlugin(string[] args)
     {
-        const string takes = "--set name=value, --document, --save-as, --action, --workspace, --context, --instance, -o, --place, --cell, --replace and --new-name";
+        const string takes = "--set name=value, --document, --save-as, --action, --workspace, --context, --instance, --replace-instance, -o, --place, --cell, --replace and --new-name";
         string? action = null;
-        string? id = null, outDir = null, place = null, cell = null, contextPath = null, document = null, saveAs = null, instance = null;
+        string? id = null, outDir = null, place = null, cell = null, contextPath = null, document = null, saveAs = null, instance = null, replaceInstance = null;
         bool replace = false, newName = false;
         var given = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int i = 0; i < args.Length; i++)
@@ -239,6 +239,7 @@ internal static class Plugin
                 case "--new-name" when i + 1 < args.Length: cell = args[++i]; newName = true; continue;
                 case "--context" when i + 1 < args.Length: contextPath = args[++i]; continue;
                 case "--instance" when i + 1 < args.Length: instance = args[++i]; continue;
+                case "--replace-instance" when i + 1 < args.Length: replaceInstance = args[++i]; continue;
                 case "--document" when i + 1 < args.Length: document = args[++i]; continue;
                 case "--save-as" when i + 1 < args.Length: saveAs = args[++i]; continue;
                 case "--action" when i + 1 < args.Length: action = args[++i]; continue;
@@ -262,6 +263,12 @@ internal static class Plugin
         }
         if (id is null) return Usage("run names a plugin, or a plugin document.");
         if (replace && newName) return JsonRun.Fail(CliDiagnostics.PluginUsage("--replace and --new-name are two answers to one question; give one."));
+        if (replaceInstance is not null && place is null)
+            return JsonRun.Fail(CliDiagnostics.PluginUsage("--replace-instance names the instance the placed cell takes the place of; give --place too."));
+        if (replaceInstance is not null && !PluginInstanceTarget.TrySplit(replaceInstance, out _, out _))
+            return JsonRun.Fail(CliDiagnostics.PluginUsage($"--replace-instance takes <schematic>#<instance>, and '{replaceInstance}' is not."));
+        // the instance it replaces is the one the plugin is opened on, unless another was named
+        if (replaceInstance is not null && instance is null && contextPath is null) instance = replaceInstance;
         if (place is null && (cell is not null || replace))
             return JsonRun.Fail(CliDiagnostics.PluginUsage("--cell, --replace and --new-name name where --place puts a cell; give --place too."));
 
@@ -298,6 +305,7 @@ internal static class Plugin
             State = doc?.State,
             Action = action,
             Instance = instance,
+            ReplaceInstance = replaceInstance,
         };
 
         PluginHeadlessRun run;

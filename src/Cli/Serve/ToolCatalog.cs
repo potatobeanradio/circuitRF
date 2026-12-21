@@ -2419,6 +2419,10 @@ internal static class ToolCatalog
                           + "S-parameter instance, its file, ports, reference impedances and reference net. Refused for a de-embedding block, an "
                           + "instance with S-parameter offsets, a file that cannot be read or one with gain."),
                         new("output", "-o", OptKind.Path, "A folder to write each view and readouts.json into."),
+                        new("replaceInstance", "--replace-instance", OptKind.Str,
+                            "With place: <schematic>#<instance>, the schematic instance the placed cell takes the place of, in the same restore point: "
+                          + "the cell's symbol is the instance's own, so every net stays. A port count that is not the instance's pin count is refused "
+                          + "and nothing is written."),
                         new("place", "--place", OptKind.Path,
                             "A workspace to place the plugin's cells in, as the panel's Place in workspace does. A "
                           + "restore point is taken first when the workspace keeps history."),

@@ -162,6 +162,9 @@ public sealed record PluginHeadlessRequest(
     /// carries it as a right-click on that instance would, after the same refusals (<see cref="PluginInstanceTarget"/>). The plugin has to
     /// claim the instance's type.</summary>
     public string? Instance { get; init; }
+    /// <summary>With <c>PlaceInto</c>: the schematic instance the placed cell takes the place of, <c>&lt;schematic&gt;#&lt;instance&gt;</c>
+    /// (brief S2L-2 R-s2l2-6), as <c>placed.replaces</c> says it; it wins over what the plugin names.</summary>
+    public string? ReplaceInstance { get; init; }
     /// <summary>The document's state, sent with the <c>update</c>.</summary>
     public JsonNode? State { get; init; }
     /// <summary>A button's action to send in place of the <c>update</c> (<c>--action</c>, DOH-6): what a panel's button
@@ -337,6 +340,11 @@ public static class PluginHeadless
         }
     }
 
+    /// <summary><c>&lt;schematic&gt;#&lt;instance&gt;</c> as the swap names it, or null.</summary>
+    private static PluginReplaces? ReplacesOf(string? spec)
+        => spec is not null && PluginInstanceTarget.TrySplit(spec, out string schematic, out string instance)
+            ? new PluginReplaces(Path.GetFullPath(schematic), instance) : null;
+
     /// <summary>Why <paramref name="manifest"/> cannot be run with no display, or null.</summary>
     public static string? NoHeadlessForm(PluginManifest manifest)
         => manifest.HasHeadlessForm ? null
@@ -413,6 +421,7 @@ public static class PluginHeadless
                 var result = PluginPlacement.Place(new PluginPlacementRequest(workspace, session.Manifest, cell, answer.Messages,
                     CellName: answer.Cells.Count == 1 ? request.CellName : null,
                     Replace: request.Replace,
+                    Replaces: ReplacesOf(request.ReplaceInstance),
                     Layout: cell.LayoutView is { } lv
                         ? PluginPlacement.LayoutViewFor(bodies.FirstOrDefault(b => b.Name == lv), lv, session.Manifest, request.WorkspaceDir ?? workspace, values)
                         : null));

@@ -108,7 +108,20 @@ public sealed record PluginPlacedCell(string? Name, IReadOnlyList<string> Files)
     /// <summary>DOH-12: what circuitRF makes from the placed schematic (<see cref="PlacedDerive"/>): layout, parts placed in a
     /// package's frame, wires carried onto it, 3D view. Null when the plugin asks for none.</summary>
     public PlacedDerive? Derive { get; init; }
+    /// <summary>The schematic instance this cell takes the place of (brief S2L-2 R-s2l2-1), as <c>placed.replaces</c> names it, or null.</summary>
+    public PluginReplaces? Replaces { get; init; }
+    /// <summary>What the plugin says the cell was made from (brief S2L-2 R-s2l2-3), which circuitRF writes into the <c>.ccell</c>, or null.</summary>
+    public PluginDerivedFrom? DerivedFrom { get; init; }
 }
+
+/// <summary><c>placed.replaces</c>: the schematic (a workspace-relative or absolute path) and the instance in it that the placed cell replaces.</summary>
+public sealed record PluginReplaces(string Schematic, string Instance);
+
+/// <summary>
+/// <c>placed.derivedFrom</c> (brief S2L-2 R-s2l2-3): what a plugin reports about how the cell was made. <c>kind</c> defaults to the replaced
+/// instance's type and <c>file</c> to its file; <c>toolVersion</c>, <c>options</c> and <c>fit</c> are the plugin's own, kept as it wrote them.
+/// </summary>
+public sealed record PluginDerivedFrom(string? Kind, string? File, string? ToolVersion, JsonNode? Options, JsonNode? Fit);
 
 /// <summary>A plugin's answer to <c>commit</c>.</summary>
 public sealed record PluginPlaced(IReadOnlyList<PluginPlacedCell> Cells, IReadOnlyList<PluginMessage> Messages)
@@ -529,7 +542,24 @@ public sealed class PluginSession : IPluginPanelSession
                 string? layoutView = cell["layout"] is JsonValue lv && lv.TryGetValue<string>(out var ln) && ln.Length > 0 ? ln : null;
                 var derive = PlacedDerive.Parse(cell["derive"], out string? deriveProblem);
                 if (deriveProblem is not null) return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer}'s placed {name}: {deriveProblem}"));
-                cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView, Derive = derive });
+                PluginReplaces? replaces = null;
+                if (cell["replaces"] is { } rep)
+                {
+                    if (rep is not JsonObject ro || ro["schematic"] is not JsonValue sv || !sv.TryGetValue<string>(out var rs) || rs.Trim().Length == 0
+                        || ro["instance"] is not JsonValue iv || !iv.TryGetValue<string>(out var ri) || ri.Trim().Length == 0)
+                        return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol,
+                            $"{Peer}'s placed {name}: replaces is {{\"schematic\": path, \"instance\": name}}."));
+                    replaces = new PluginReplaces(rs.Trim(), ri.Trim());
+                }
+                PluginDerivedFrom? derivedFrom = null;
+                if (cell["derivedFrom"] is { } df)
+                {
+                    if (df is not JsonObject dobj)
+                        return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer}'s placed {name}: derivedFrom is an object."));
+                    string? Text(string key) => dobj[key] is JsonValue v && v.TryGetValue<string>(out var t) && t.Trim().Length > 0 ? t.Trim() : null;
+                    derivedFrom = new PluginDerivedFrom(Text("kind"), Text("file"), Text("toolVersion"), dobj["options"]?.DeepClone(), dobj["fit"]?.DeepClone());
+                }
+                cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView, Derive = derive, Replaces = replaces, DerivedFrom = derivedFrom });
             }
         var placed = new PluginPlaced(cells, Messages(msg)) { HasState = msg.ContainsKey("state"), State = msg["state"]?.DeepClone() };
         if (placed.HasState) { PlacedState = placed.State?.DeepClone(); HasPlacedState = true; }

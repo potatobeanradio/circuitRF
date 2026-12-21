@@ -7,6 +7,7 @@ using CircuitRF.Core.Devices;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Expressions;
 using CircuitRF.Design.Schematic;
+using CircuitRF.Design.Workspace;
 using RfCore;
 
 namespace CircuitRF.Design.Plugins;
@@ -106,12 +107,7 @@ public static class PluginInstanceTarget
             // An S-parameter file with gain is not a network a lumped element can stand for. The test is the block's own passivity
             // contract; the number in the sentence is the measured one.
             if (snp.ActivityFor(ec, []) != Activity.Passive)
-            {
-                double[] sig = RFNetwork.Passivity(data);
-                int at = Array.IndexOf(sig, sig.Max());
-                return new Result(null, string.Create(CultureInfo.InvariantCulture,
-                    $"{FileLabel(snp.FilePath)} is active: σ_max = {sig[at]:G4} at {data.Frequencies[at] / 1e9:G6} GHz, and a lumped network of passive elements cannot stand for gain."), type);
-            }
+                return new Result(null, ActiveRefusal(snp.FilePath, data) ?? $"{FileLabel(snp.FilePath)} is active.", type);
 
             var z0 = data.Z0PerPort is { Length: > 0 } per ? per : Enumerable.Repeat(data.Z0, data.Ports).ToArray();
             instance["snp"] = new JsonObject
@@ -129,6 +125,65 @@ public static class PluginInstanceTarget
         context["path"] = schematicPath;
         context["instance"] = instance;
         return new Result(context, null, type);
+    }
+
+    /// <summary>
+    /// The context for <b>Convert Again</b> on an instance of a derived cell (brief S2L-2 R-s2l2-5): the instance as a cell instance, the file and
+    /// options the cell was derived from (<c>derivedFrom</c>, the file absolute), the file's own port count and reference impedances, and
+    /// <c>convertAgain.cell</c>, the cell a placement then goes over. The file is held to the same refusals as an instance's. The reference pin's net is
+    /// not given: the instance is a cell, not the part, so only <c>snp.hasReferencePin</c> says whether the part had one.
+    /// </summary>
+    public static Result ForDerivedCell(SchematicEditModel model, string schematicPath, string instanceName, string? workspaceDir)
+    {
+        var comp = model.Components.FirstOrDefault(c => c.InstanceName == instanceName && c.CellRef is not null);
+        if (comp is null) return new Result(null, $"{instanceName} is not an instance of a cell.", null);
+        string? cellDir = ExternalCellRef.ResolveCellDir(comp.CellRef!, Path.GetDirectoryName(Path.GetFullPath(schematicPath))!, out _, out bool exists);
+        if (cellDir is null || !exists) return new Result(null, $"{instanceName}'s cell is not in the workspace.", "cell");
+        if (CircuitRF.Design.Cells.DerivedCheck.Recorded(cellDir) is not { } derived)
+            return new Result(null, $"{Path.GetFileName(cellDir)} was not derived from a file by a plugin.", "cell");
+        if (CircuitRF.Design.Cells.DerivedCheck.FileOf(cellDir, derived) is not { } file || !File.Exists(file))
+            return new Result(null, $"{Path.GetFileName(cellDir)} is derived from {derived.File}, which is missing.", "cell");
+        SNP data;
+        try { data = TouchstoneCache.Get(file); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or UnauthorizedAccessException or ArgumentException)
+        { return new Result(null, $"{Path.GetFileName(file)} cannot be read: {ex.Message}", "cell"); }
+        if (ActiveRefusal(file, data) is { } active) return new Result(null, active, "cell");
+
+        var z0 = data.Z0PerPort is { Length: > 0 } per ? per : Enumerable.Repeat(data.Z0, data.Ports).ToArray();
+        bool refPin = derived.ReplacedParameters?.FirstOrDefault(p => p.Name == "RefNode")?.Expression.Equals("true", StringComparison.OrdinalIgnoreCase) == true;
+        var from = new JsonObject
+        {
+            ["kind"] = derived.Kind, ["file"] = file, ["sha256"] = derived.Sha256, ["plugin"] = derived.Plugin, ["pluginVersion"] = derived.PluginVersion,
+            ["toolVersion"] = derived.ToolVersion, ["options"] = derived.Options?.DeepClone(), ["fit"] = derived.Fit?.DeepClone(),
+        };
+        var instance = new JsonObject
+        {
+            ["schematic"] = Path.GetFullPath(schematicPath), ["path"] = instanceName, ["name"] = instanceName, ["type"] = "cell",
+            ["cell"] = Path.GetFileName(cellDir), ["derivedFrom"] = from,
+            ["snp"] = new JsonObject
+            {
+                ["file"] = file, ["ports"] = data.Ports,
+                ["z0"] = new JsonArray([.. z0.Select(z => (JsonNode)new JsonObject { ["re"] = z.Real, ["im"] = z.Imaginary })]),
+                ["referenceNet"] = null, ["hasReferencePin"] = refPin,
+            },
+        };
+        var context = new JsonObject();
+        if (workspaceDir is not null) context["workspace"] = workspaceDir;
+        context["path"] = Path.GetFullPath(schematicPath);
+        context["instance"] = instance;
+        context["convertAgain"] = new JsonObject { ["cell"] = Path.GetFileName(cellDir) };
+        return new Result(context, null, "cell");
+    }
+
+    /// <summary>The sentence refusing a file with gain, with its measured σ_max, or null when it is passive (to the passivity contract's 1e-6).</summary>
+    private static string? ActiveRefusal(string path, SNP data)
+    {
+        double[] sig = RFNetwork.Passivity(data);
+        if (sig.Length == 0) return null;
+        int at = Array.IndexOf(sig, sig.Max());
+        if (sig[at] <= 1.0 + 1e-6) return null;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{FileLabel(path)} is active: σ_max = {sig[at]:G4} at {data.Frequencies[at] / 1e9:G6} GHz, and a lumped network of passive elements cannot stand for gain.");
     }
 
     private static string FileLabel(string path) => string.IsNullOrWhiteSpace(path) ? "(no file)" : Path.GetFileName(path);

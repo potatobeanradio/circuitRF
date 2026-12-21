@@ -5270,7 +5270,9 @@ which the panel's Place in workspace calls too. A comment-stripped source scan o
   file or `.npy` a result. `--instance <schematic>#<instance>` opens the plugin on a schematic instance instead (S2L-1): `context` carries the
   instance exactly as the schematic's right-click gives it (`plugins.md` §6.2), after circuitRF's own refusals of the instance (a de-embedding
   block, S-parameter entry offsets, an unreadable file, an active file with its σ_max) and a refusal when the plugin does not claim the type.
-  It excludes `--context`.
+  It excludes `--context`. `--replace-instance <schematic>#<instance>` (with `--place`) makes the placed cell take that instance's place (S2L-2, `plugins.md`
+  §6.3): one restore point, a symbol derived from the instance's, every net kept, a port count that is not the instance's pin count refused with nothing
+  written. `circuitrf history` restores it like any placement. It implies `--instance` for the same instance unless one is given.
 - **`--set name=value`** is the panel's text: a quantity with an SI prefix or an expression, a `choice` option, and a
   substrate, technology, cell or result by its picker text or its short name (a conductor, a folder) when that names one
   choice. An unknown name lists the parameters; a value out of range states the range; a picker value that names nothing
