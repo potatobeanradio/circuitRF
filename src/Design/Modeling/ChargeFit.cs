@@ -884,10 +884,11 @@ public static class ChargeFit
         return (problem, inputs, data.Domain with { Box = box });
     }
 
+    /// <summary>The trainer's settings. Parallel: its blocks are summed in a fixed order, so the weights are the serial ones.</summary>
     private static AnnTrainingSettings AnnSettings(IReadOnlyList<int> hidden, AnnActivation activation, int iterations,
                                                    ChargeFitSettings s, double heldOut) =>
         new() { Hidden = hidden, Activation = activation, MaxIterations = iterations, Restarts = s.Restarts, Seed = s.Seed,
-                HeldOutFraction = heldOut };
+                HeldOutFraction = heldOut, Parallel = true };
 
     /// <summary>
     /// [P1] eqs. 6.30/6.31: each capacitance interpolated over the scattered points, both paths integrated onto the hull's

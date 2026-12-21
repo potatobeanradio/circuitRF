@@ -812,10 +812,11 @@ public static class CurrentFit
         return new PayloadFit(c, payloads);
     }
 
+    /// <summary>The trainer's settings. Parallel: its blocks are summed in a fixed order, so the weights are the serial ones.</summary>
     private static AnnTrainingSettings AnnSettings(IReadOnlyList<int> hidden, AnnActivation activation, int iterations,
                                                    CurrentFitSettings s, double heldOut) =>
         new() { Hidden = hidden, Activation = activation, MaxIterations = iterations, Restarts = s.Restarts, Seed = s.Seed,
-                HeldOutFraction = heldOut };
+                HeldOutFraction = heldOut, Parallel = true };
 
     /// <summary>The line a payload is zeroed along: its target's, for an ANN whose output is the current itself (a transformed
     /// output's difference is not linear in the network). Null otherwise.</summary>

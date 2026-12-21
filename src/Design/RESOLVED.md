@@ -35445,3 +35445,12 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   Elements…" reads "Install the snp2le plugin to convert to lumped elements"; the brief's example label was the singular.
 - **A plugin opened on an instance is one window per instance** (`OpenPluginPanel` keys on the schematic and instance), so the same plugin
   on a second instance is not the window already open on the first.
+
+## The current and charge fits train on every core (2026-12-21)
+
+- **Change.** `CurrentFit` and `ChargeFit` set `AnnTrainingSettings.Parallel`. `AnnObjective` sums the loss and gradient per
+  fixed block of points and adds the blocks in order on one thread or several, so the weights are the serial ones: a fit of
+  tens of thousands of pulsed points gave the same errors to every printed digit in a fifth of the time.
+- **Why it matters.** On a large pulsed data set an ANN `Id` stopped at its iteration limit on every start, with training and
+  held-out errors equal (underfitting, not overfitting). A larger network did not help; more iterations did. A longer
+  `MaxIterations` with one start beat several short starts, and is affordable only with the training spread over the cores.
