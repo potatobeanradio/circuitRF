@@ -2248,3 +2248,11 @@ src/Engine/Vacask/VacaskRunner.cs|{who}: {run.Tag}'s rawfile has no vector s({i 
 src/Engine/Vacask/VacaskRunner.cs|{who}: {tag}'s rawfile has no points: {run.Last()}
 src/Engine/Vacask/VacaskRunner.cs|{who}: {tag}'s rawfile has no time vector: {run.Last()}
 src/Engine/Vacask/VacaskRunner.cs|{who}: {tag}'s rawfile has no vector {name} ({what}): {run.Last()}
+# brief S2L-3: the current-controlled sources refuse a control that is missing or is not an IProbe
+src/Core/Devices/CccsModel.cs|CCCS '{c.InstancePath}': Resolve() was not called
+src/Core/Devices/CccsModel.cs|CCCS '{c.InstancePath}': expected 2 nets (out+, out−); got {c.Nodes.Length}.
+src/Core/Devices/CccsModel.cs|{type} '{self.InstancePath}': Probe names the IProbe whose current controls it, as Probe=\"IP1\".
+src/Core/Devices/CccsModel.cs|{type} '{self.InstancePath}': its control '{path}' is a {target.ComponentType}, not an IProbe. 
+src/Core/Devices/CccsModel.cs|{type} '{self.InstancePath}': its control '{path}' is not in the circuit. Probe names an IProbe beside it.
+src/Core/Devices/CcvsModel.cs|CCVS '{c.InstancePath}': Resolve() was not called
+src/Core/Devices/CcvsModel.cs|CCVS '{c.InstancePath}': expected 2 nets (out+, out−); got {c.Nodes.Length}.

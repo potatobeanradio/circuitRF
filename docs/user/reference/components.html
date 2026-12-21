@@ -572,9 +572,11 @@ before placing one — this entry is only the component's parameter table.</p>
 </tbody></table>
 <p class="small">The nets of an instance line, in this order. Vdc is the voltage at + relative to −.</p>
 <table class="param-table">
-<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th></tr></thead>
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td>Vdc</td><td><code>0</code></td><td>V</td><td>shown</td></tr>
+<tr><td>Vdc</td><td><code>0</code></td><td>V</td><td>shown</td><td>&mdash;</td></tr>
+<tr><td>AcMag</td><td>&mdash;</td><td>V</td><td>&mdash;</td><td>What an AC analysis excites the circuit with: this source&#39;s magnitude. 0 or blank: not a stimulus in the AC analysis. No other analysis reads it.</td></tr>
+<tr><td>AcPhase</td><td>&mdash;</td><td>deg</td><td>&mdash;</td><td>The phase of the AC stimulus, degrees. Blank: 0.</td></tr>
 </tbody></table>
 <h3 id="idc">DC Current Source (Idc)</h3>
 <figure class="symbol"><span class="frame">
@@ -598,6 +600,8 @@ circuit at every frequency other than DC.</p>
 <thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td>Idc</td><td><code>1</code></td><td>mA</td><td>shown</td><td>The DC current, A, delivered into +. Constant in every analysis; an open at every frequency but DC.</td></tr>
+<tr><td>AcMag</td><td>&mdash;</td><td>mA</td><td>&mdash;</td><td>What an AC analysis excites the circuit with: this source&#39;s magnitude. 0 or blank: not a stimulus in the AC analysis. No other analysis reads it.</td></tr>
+<tr><td>AcPhase</td><td>&mdash;</td><td>deg</td><td>&mdash;</td><td>The phase of the AC stimulus, degrees. Blank: 0.</td></tr>
 </tbody></table>
 <h3 id="inoise">Noise Current Source (Inoise)</h3>
 <figure class="symbol"><span class="frame">
@@ -712,6 +716,8 @@ impedance at that band's harmonic, and its note gives the realization's error.</
 <tr><td>Freq</td><td><code>1</code></td><td>GHz</td><td>shown</td><td>&mdash;</td></tr>
 <tr><td>Phase</td><td><code>0</code></td><td>deg</td><td>&mdash;</td><td>&mdash;</td></tr>
 <tr><td>Vdc</td><td><code>0</code></td><td>V</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>AcMag</td><td>&mdash;</td><td>V</td><td>&mdash;</td><td>What an AC analysis excites the circuit with: this source&#39;s magnitude. 0 or blank: not a stimulus in the AC analysis. No other analysis reads it.</td></tr>
+<tr><td>AcPhase</td><td>&mdash;</td><td>deg</td><td>&mdash;</td><td>The phase of the AC stimulus, degrees. Blank: 0.</td></tr>
 <tr><td>PhaseNoise</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The source&#39;s phase noise, single-sided L(f) in dBc/Hz at offsets from the carrier: offset:level pairs such as 1kHz:-80, 10kHz:-100, 1MHz:-140. Straight lines in dB against log-frequency between points; the first segment&#39;s slope continues below the first point. Only an envelope run simulates it, as a random phase drawn from the analysis&#39;s Seed; harmonic balance, loadpull and S-parameters run at steady state and ignore it. Blank: none.</td></tr>
 <tr><td>PhaseNoiseFloor</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The phase noise beyond the mask&#39;s last point, dBc/Hz. Blank: the last point&#39;s level.</td></tr>
 </tbody></table>
@@ -756,6 +762,8 @@ path and it solves.</p>
 <tr><td>Freq</td><td><code>1</code></td><td>GHz</td><td>shown</td><td>&mdash;</td></tr>
 <tr><td>Phase</td><td><code>0</code></td><td>deg</td><td>&mdash;</td><td>&mdash;</td></tr>
 <tr><td>Idc</td><td><code>0</code></td><td>mA</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>AcMag</td><td>&mdash;</td><td>mA</td><td>&mdash;</td><td>What an AC analysis excites the circuit with: this source&#39;s magnitude. 0 or blank: not a stimulus in the AC analysis. No other analysis reads it.</td></tr>
+<tr><td>AcPhase</td><td>&mdash;</td><td>deg</td><td>&mdash;</td><td>The phase of the AC stimulus, degrees. Blank: 0.</td></tr>
 <tr><td>PhaseNoise</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The source&#39;s phase noise, single-sided L(f) in dBc/Hz at offsets from the carrier: offset:level pairs such as 1kHz:-80, 10kHz:-100, 1MHz:-140. Straight lines in dB against log-frequency between points; the first segment&#39;s slope continues below the first point. Only an envelope run simulates it, as a random phase drawn from the analysis&#39;s Seed; harmonic balance, loadpull and S-parameters run at steady state and ignore it. Blank: none.</td></tr>
 <tr><td>PhaseNoiseFloor</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The phase noise beyond the mask&#39;s last point, dBc/Hz. Blank: the last point&#39;s level.</td></tr>
 </tbody></table>
@@ -1433,6 +1441,87 @@ nothing else attached to it has no DC path to ground and the matrix is singular.
 <tbody>
 <tr><td>E</td><td><code>1</code></td><td>&mdash;</td><td>shown</td><td>Voltage gain: the output voltage per volt across the control pair.</td></tr>
 <tr><td>T</td><td><code>0</code></td><td>ps</td><td>&mdash;</td><td>Delay applied to the gain, as a time: the transfer becomes gain x e^(-jwT), a phase that grows in proportion to frequency. 0 is no delay, and DC is unaffected.</td></tr>
+</tbody></table>
+<h3 id="cccs">Current-Controlled Current Source (CCCS)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 52.93" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 97.07L120 124.04" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 52.93L142.07 75L120 97.07L97.93 75L120 52.93Z" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 60.78L120 80.39" /><path fill="#2D14C3" d="M120 90.2L115.59 79.9L124.41 79.9L120 90.2Z" /><text fill="#2D14C3" transform="translate(83.22 75)" font-size="8.83" font-family="IBM Plex Sans" x="-1.77" y="3.31">
+			I
+	</text><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="100.97, 110.6, 120.23, 129.86" y="172.32">
+			CCCS
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 52.93" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 97.07L120 124.04" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 52.93L142.07 75L120 97.07L97.93 75L120 52.93Z" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 60.78L120 80.39" /><path fill="#9684FA" d="M120 90.2L115.59 79.9L124.41 79.9L120 90.2Z" /><text fill="#9684FA" transform="translate(83.22 75)" font-size="8.83" font-family="IBM Plex Sans" x="-1.77" y="3.31">
+			I
+	</text><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="100.97, 110.6, 120.23, 129.86" y="172.32">
+			CCCS
+	</text></svg></span>
+</span><figcaption>CCCS</figcaption></figure>
+<p>An ideal current gain, the SPICE <code>F</code> element: the current it delivers is <code>F</code> times the current through a named
+<a href="#iprobe">IProbe</a>.</p>
+<p><code>I = F · I(probe)</code></p>
+<p>Two terminals — the <strong>output</strong> pair, <code>out+</code> at the top and <code>out−</code> at the bottom — and a <code>Probe</code> parameter naming the
+IProbe whose current controls it, by instance name, as a <a href="#mutual">Mutual</a> names its inductors: <code>Probe=&quot;IP1&quot;</code>. The probe is
+placed in the branch the control is measured in; its current flows from its first net to its second, and a positive <code>F</code> with a
+positive probe current draws current <strong>in</strong> at <code>out+</code> and <strong>out</strong> at <code>out−</code>, the <a href="#vccs">VCCS</a>'s direction, so a CCCS across a
+grounded load is inverting too. <code>F</code> is a current ratio and carries no unit.</p>
+<p>A <code>Probe</code> that names nothing, or names a part that is not an IProbe, is refused when the circuit is built, with its name. The
+source and its probe stand in one place in the hierarchy: the probe is a sibling of the source.</p>
+<div class="callout note">
+<span class="label">It is linear, and noiseless</span>
+<p>Like the VCCS the CCCS is a <b>linear</b> device, stamped at every frequency the simulator solves at (DC, S-parameters, AC,
+harmonic balance, and transient), and carries no noise of its own. A source that is a constant times one branch current in a
+SPICE netlist you import — an <code>F</code> or <code>H</code> element, or a behavioural source of that form — is read as a
+CCCS or CCVS rather than an equation-defined device.</p>
+</div>
+<table class="param-table">
+<thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
+<tr><td>1</td><td>out+</td></tr>
+<tr><td>2</td><td>out-</td></tr>
+</tbody></table>
+<p class="small">The nets of an instance line, in this order.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>F</td><td><code>1</code></td><td>&mdash;</td><td>shown</td><td>Current gain: the output current per ampere through the probe. Positive draws current in at out+ and out at out-.</td></tr>
+<tr><td>Probe</td><td><code>&quot;IP1&quot;</code></td><td>&mdash;</td><td>shown</td><td>The IProbe whose current controls it, by instance name: an IProbe placed in the branch the control is measured in.</td></tr>
+</tbody></table>
+<h3 id="ccvs">Current-Controlled Voltage Source (CCVS)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 52.93" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 97.07L120 124.04" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 52.93L142.07 75L120 97.07L97.93 75L120 52.93Z" /><text fill="#D26328" transform="translate(120 65.19)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			+
+	</text><text fill="#2D14C3" transform="translate(120 84.81)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			−
+	</text><text fill="#2D14C3" transform="translate(83.22 75)" font-size="8.83" font-family="IBM Plex Sans" x="-1.77" y="3.31">
+			I
+	</text><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="101, 110.63, 120.26, 129.83" y="172.32">
+			CCVS
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 52.93" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 97.07L120 124.04" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 52.93L142.07 75L120 97.07L97.93 75L120 52.93Z" /><text fill="#F58C4B" transform="translate(120 65.19)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			+
+	</text><text fill="#9684FA" transform="translate(120 84.81)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			−
+	</text><text fill="#9684FA" transform="translate(83.22 75)" font-size="8.83" font-family="IBM Plex Sans" x="-1.77" y="3.31">
+			I
+	</text><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="101, 110.63, 120.26, 129.83" y="172.32">
+			CCVS
+	</text></svg></span>
+</span><figcaption>CCVS</figcaption></figure>
+<p>An ideal transresistance, the SPICE <code>H</code> element: the voltage it holds across its output pair is <code>H</code> ohms times the current
+through a named <a href="#iprobe">IProbe</a>.</p>
+<p><code>V(out+) − V(out−) = H · I(probe)</code></p>
+<p>The terminals and the <code>Probe</code> parameter are the <a href="#cccs">CCCS</a>'s. Like the <a href="#vcvs">VCVS</a> it carries a branch-current unknown of
+its own, since a relation between a voltage and a current is not something admittances can express; and its output impedance is
+zero. <code>H</code> is in ohms.</p>
+<table class="param-table">
+<thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
+<tr><td>1</td><td>out+</td></tr>
+<tr><td>2</td><td>out-</td></tr>
+</tbody></table>
+<p class="small">The nets of an instance line, in this order.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>H</td><td><code>1</code></td><td>Ω</td><td>shown</td><td>Transresistance: the output voltage, in ohms, per ampere through the probe.</td></tr>
+<tr><td>Probe</td><td><code>&quot;IP1&quot;</code></td><td>&mdash;</td><td>shown</td><td>The IProbe whose current controls it, by instance name: an IProbe placed in the branch the control is measured in.</td></tr>
 </tbody></table>
 <h3 id="opamp">Operational Amplifier (OpAmp)</h3>
 <figure class="symbol"><span class="frame">
@@ -9184,6 +9273,8 @@ itself: <a href="expressions.html#operators">operators</a>, <a href="expressions
 <tr><td><a href="#iexpr">I_Expr</a></td><td>IExpr</td><td>Sources</td></tr>
 <tr><td><a href="#vccs">VCCS</a></td><td>Vccs</td><td>Sources</td></tr>
 <tr><td><a href="#vcvs">VCVS</a></td><td>Vcvs</td><td>Sources</td></tr>
+<tr><td><a href="#cccs">CCCS</a></td><td>Cccs</td><td>Sources</td></tr>
+<tr><td><a href="#ccvs">CCVS</a></td><td>Ccvs</td><td>Sources</td></tr>
 <tr><td><a href="#opamp">OpAmp</a></td><td>OpAmp</td><td>Devices</td></tr>
 <tr><td><a href="#opamp5">OpAmp5</a></td><td>OpAmp5</td><td>Devices</td></tr>
 <tr><td><a href="#transformer">Transformer</a></td><td>Transformer</td><td>Lumped</td></tr>

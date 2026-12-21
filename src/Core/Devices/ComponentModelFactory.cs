@@ -58,6 +58,9 @@ public static class ComponentModelFactory
             // The E element's linear half. Group 2 where the VCCS is Group 1 — see VcvsModel for
             // why a controlled VOLTAGE source cannot be stamped as admittances.
             { "VCVS",  () => new VcvsModel()          },
+            // The current-controlled pair (brief S2L-3): F and H, controlled by the current through a named IProbe.
+            { CccsModel.TypeName, () => new CccsModel() },
+            { CcvsModel.TypeName, () => new CcvsModel() },
             // The ideal transformer, N:1. One branch current and a −N coupling at the secondary —
             // see IdealTransformerModel. N is read at stamp time, so nothing is needed to build one.
             { "Transformer", () => new IdealTransformerModel() },
@@ -2042,6 +2045,8 @@ public static class ComponentModelFactory
         // used to be read as zero by the VCCS and as its real part by the VCVS, both silently.
         ("VCCS",       _ => false,                             ""),
         ("VCVS",       _ => false,                             ""),
+        (CccsModel.TypeName, _ => false,                       ""),
+        (CcvsModel.TypeName, _ => false,                       ""),
         // The three terminations state a complex impedance PER HARMONIC. Their scalar `Z`/`Z0` is
         // the real reference the per-harmonic reflection coefficients G[k] convert against, which is
         // why it is not on the list and why the message points at Z[k].
@@ -2105,7 +2110,17 @@ public static class ComponentModelFactory
         string typeName, IReadOnlyDictionary<string, Value> parameters)
     {
         string? wrong = null, right = null;
-        if (typeName.Equals("VCVS", StringComparison.OrdinalIgnoreCase))
+        if (typeName.Equals(CccsModel.TypeName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (parameters.ContainsKey("H")) { wrong = "H"; right = "F"; }
+            else if (parameters.ContainsKey("G")) { wrong = "G"; right = "F"; }
+        }
+        else if (typeName.Equals(CcvsModel.TypeName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (parameters.ContainsKey("F")) { wrong = "F"; right = "H"; }
+            else if (parameters.ContainsKey("E")) { wrong = "E"; right = "H"; }
+        }
+        else if (typeName.Equals("VCVS", StringComparison.OrdinalIgnoreCase))
         {
             if (parameters.ContainsKey("G")) { wrong = "G"; right = "E (or Gain)"; }
         }

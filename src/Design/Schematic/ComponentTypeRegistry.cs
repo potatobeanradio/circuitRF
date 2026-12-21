@@ -296,6 +296,15 @@ public static class ComponentTypeRegistry
             Category: ComponentCategory.Sources,
             SearchTerms: ["VCVS", "E", "voltage gain", "controlled", "dependent", "amplifier", "vcvs"],
             IsCommon: false),
+        // The current-controlled pair (brief S2L-3): "F" and "H", the SPICE letters. The control is the IProbe the Probe parameter names.
+        [SymbolKind.Cccs]          = new("CCCS", "F",
+            Category: ComponentCategory.Sources,
+            SearchTerms: ["CCCS", "F", "current gain", "current-controlled", "controlled", "dependent", "cccs", "current mirror"],
+            IsCommon: false),
+        [SymbolKind.Ccvs]          = new("CCVS", "H",
+            Category: ComponentCategory.Sources,
+            SearchTerms: ["CCVS", "H", "transresistance", "current-controlled", "controlled", "dependent", "ccvs"],
+            IsCommon: false),
         // Op-amp / OpAmp5: ONE engine component ("OpAmp"), two tiles differing only in whether the
         // supply pins are drawn — the Mixer/MixerD arrangement. "U" is the prefix every drawing of
         // one uses; a schematic that swaps one tile for the other should not renumber.
@@ -1506,6 +1515,8 @@ public static class ComponentTypeRegistry
         SymbolKind.VSwitch       => VSwitchModel.TypeName,
         SymbolKind.Vccs          => "VCCS",
         SymbolKind.Vcvs          => "VCVS",
+        SymbolKind.Cccs          => CccsModel.TypeName,
+        SymbolKind.Ccvs          => CcvsModel.TypeName,
         SymbolKind.OpAmp         => "OpAmp",
         SymbolKind.OpAmp5        => "OpAmp",  // SAME engine component as OpAmp, Pins=5
         SymbolKind.Transformer   => "Transformer",
@@ -1976,6 +1987,12 @@ public static class ComponentTypeRegistry
             "Transconductance: the output current per volt across the control pair.",
         (SymbolKind.Vcvs, "E") =>
             "Voltage gain: the output voltage per volt across the control pair.",
+        (SymbolKind.Cccs, "F") =>
+            "Current gain: the output current per ampere through the probe. Positive draws current in at out+ and out at out-.",
+        (SymbolKind.Ccvs, "H") =>
+            "Transresistance: the output voltage, in ohms, per ampere through the probe.",
+        (SymbolKind.Cccs or SymbolKind.Ccvs, "Probe") =>
+            "The IProbe whose current controls it, by instance name: an IProbe placed in the branch the control is measured in.",
         (SymbolKind.Vccs or SymbolKind.Vcvs, "T") =>
             "Delay applied to the gain, as a time: the transfer becomes gain x e^(-jwT), a phase that "
           + "grows in proportion to frequency. 0 is no delay, and DC is unaffected.",
@@ -3555,6 +3572,11 @@ public static class ComponentTypeRegistry
             // Dimensionless, so it carries no unit at all rather than a blank one.
             case SymbolKind.Vcvs:       return [new("E", "1", "",   true,  UnitDimension.None),
                                                 new("T", "0", "ps", false, UnitDimension.Time)];
+            // CCCS and CCVS (brief S2L-3): the gain, and the IProbe it senses, by instance name as a Mutual names its inductors.
+            case SymbolKind.Cccs:       return [new("F", "1", "",  true,  UnitDimension.None),
+                                                new("Probe", "\"IP1\"", "", true, UnitDimension.None)];
+            case SymbolKind.Ccvs:       return [new("H", "1", "Ω", true,  UnitDimension.Resistance),
+                                                new("Probe", "\"IP1\"", "", true, UnitDimension.None)];
             // Op-amp / OpAmp5: A=0 is the ideal op-amp (infinite gain — see OpAmpModel for why zero
             // spells it), Rout the output resistance, and Pins the tile's own fixed count.
             case SymbolKind.OpAmp:      return [new("A",    "0", "",  false, UnitDimension.None),
@@ -5266,6 +5288,8 @@ public static class ComponentTypeRegistry
             case "VNOISE": kind = SymbolKind.Vnoise;        return true;
             case "VCCS":
             case "G":      kind = SymbolKind.Vccs;          return true;
+            case "CCCS":   kind = SymbolKind.Cccs;          return true;
+            case "CCVS":   kind = SymbolKind.Ccvs;          return true;
             case "MIXER":
             case "MIX":    kind = SymbolKind.Mixer;         return true;
             case "MIXERD":

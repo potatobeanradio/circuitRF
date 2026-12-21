@@ -164,6 +164,22 @@ internal static class SpiceSourceTranslation
                 [], notes, null);
         }
 
+        // ── the ideal current-controlled source (brief S2L-3) ──────────────────
+        //
+        // One sensed BRANCH CURRENT, one coefficient, no offset: the dialect's F and H. circuitRF's CCCS and CCVS state exactly that, the control the IProbe the
+        // zero-volt V it names was read as, so the source stays linear rather than becoming an equation-defined device with a control-current reference.
+        if (charge is null && form.IsAffine && form.AffineIsCurrent && form.AffineOf >= 0 && form.AffineOf < form.ControlSources.Count
+            && form.Pairs.Count == 1)
+        {
+            var kind = isVoltage ? SymbolKind.Ccvs : SymbolKind.Cccs;
+            return new SubcircuitElement(
+                inst.InstanceName, inst.Reference, [inst.NetBindings[0], inst.NetBindings[1]],
+                kind, null,
+                [ModelCardCellBuilder.ImportedParameter(kind, isVoltage ? "H" : "F", form.AffineGain!),
+                 new EditableParameter { Name = "Probe", Expression = $"\"{form.ControlSources[form.AffineOf]}\"" }],
+                [], notes, null);
+        }
+
         // ── a source of time alone (brief TRN-6) ─────────────────────────────
         //
         // An expression that senses nothing — no node, no branch, only `time` and constants — is a waveform, and

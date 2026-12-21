@@ -80,6 +80,8 @@ public static class BuiltInSymbols
     private static readonly Symbol _vswitch      = BuildVSwitch();
     private static readonly Symbol _vccs         = BuildVccs();
     private static readonly Symbol _vcvs         = BuildVcvs();
+    private static readonly Symbol _cccs         = BuildCccs();
+    private static readonly Symbol _ccvs         = BuildCcvs();
     private static readonly Symbol _opAmp        = BuildOpAmp(supplies: false);
     private static readonly Symbol _opAmp5       = BuildOpAmp(supplies: true);
     private static readonly Symbol _transformer  = BuildTransformer();
@@ -349,6 +351,8 @@ public static class BuiltInSymbols
                 return _waveSrc[kind];
             case SymbolKind.Vccs:       return _vccs;
             case SymbolKind.Vcvs:       return _vcvs;
+            case SymbolKind.Cccs:       return _cccs;
+            case SymbolKind.Ccvs:       return _ccvs;
             case SymbolKind.OpAmp:      return _opAmp;
             case SymbolKind.OpAmp5:     return _opAmp5;
             case SymbolKind.Transformer: return _transformer;
@@ -1204,6 +1208,30 @@ public static class BuiltInSymbols
         Txt("+", -150, -100, fontSize: PolarityFontSize, colorRole: SymbolColorRole.SymbolPlus),
         Txt("−", -150, +100, fontSize: PolarityFontSize),
     ], SymbolKind.Vcvs);
+
+    // ── CCCS and CCVS (brief S2L-3) — the VCCS's and VCVS's diamond, with no control pins ──────────
+    //
+    // Pins: [0] out+ (0,-200), [1] out- (0,+200). The body, the leads and what sits inside the diamond are the voltage-controlled ones' exactly, so a reader who
+    // knows them knows these at a glance; what is missing is the control pair, because the control is not a pair of nets but the current through the IProbe
+    // the Probe parameter names. An "I" beside the diamond says the transfer is read off a current.
+
+    private static Symbol BuildCccs() => Sym([
+        L(   0, -200,    0,  -90),          // output lead, top (out+)
+        L(   0,   90,    0,  200),          // output lead, bottom (out-)
+        Poly(false, 0, -90,  90, 0,  0, 90,  -90, 0),   // diamond body (stroked, closed)
+        L(   0,  -58,    0,   22),          // arrow shaft, pointing down toward out−
+        Poly(true, 0,  62, -18,  20, 18,  20),          // arrowhead, tip toward out−
+        Txt("I", -150, 0, fontSize: PolarityFontSize),
+    ], SymbolKind.Cccs);
+
+    private static Symbol BuildCcvs() => Sym([
+        L(   0, -200,    0,  -90),          // output lead, top (out+)
+        L(   0,   90,    0,  200),          // output lead, bottom (out-)
+        Poly(false, 0, -90,  90, 0,  0, 90,  -90, 0),   // diamond body (stroked, closed)
+        Txt("+",   0,  -40, fontSize: PolarityFontSize, colorRole: SymbolColorRole.SymbolPlus),
+        Txt("−", 0,  40, fontSize: PolarityFontSize),
+        Txt("I", -150, 0, fontSize: PolarityFontSize),
+    ], SymbolKind.Ccvs);
 
     // ── Op-amp — the triangle, inverting input on top ─────────────────────────
     //

@@ -154,20 +154,41 @@ public class SpiceSourceImportTests
         Assert.DoesNotContain(e.Parameters, p => p.Name.StartsWith("I[", StringComparison.Ordinal));
     }
 
-    /// <summary>A sensed branch current becomes a control-current reference to the probe it names.</summary>
+    /// <summary>A sensed branch current in an expression that is not a plain gain becomes a control-current reference to the probe it names.</summary>
     [Fact]
     public void S7_ASensedBranchCurrentBecomesAControlReference()
     {
         var e = E(Only("""
             .subckt part out a b
             V_sense a b 0
-            E1 out 0 VALUE={-I(V_sense)}
+            E1 out 0 VALUE={-I(V_sense)*I(V_sense)}
             .ends part
             """), "E1");
 
         Assert.Equal("V_sense", P(e, "C[1]"));
-        Assert.Equal("(-_c1)", P(e, "V[1]"));
+        Assert.Equal("((-_c1)*_c1)", P(e, "V[1]"));
         Assert.Equal("1", P(e, "NumPorts"));
+    }
+
+    /// <summary>brief S2L-3: a source that is a constant times one branch current is the ideal current-controlled source, linear, on the probe it names.</summary>
+    [Theory]
+    [InlineData("E1 out 0 VALUE={-I(V_sense)}", SymbolKind.Ccvs, "H", "E1")]
+    [InlineData("H1 out 0 V_sense 2.5", SymbolKind.Ccvs, "H", "H1")]
+    [InlineData("F1 out 0 V_sense 2.5", SymbolKind.Cccs, "F", "F1")]
+    [InlineData("G1 out 0 VALUE={2.5*I(V_sense)}", SymbolKind.Cccs, "F", "G1")]
+    public void S7_AConstantTimesABranchCurrentIsACurrentControlledSource(string line, SymbolKind kind, string gain, string name)
+    {
+        var e = E(Only($"""
+            .subckt part out a b
+            V_sense a b 0
+            {line}
+            .ends part
+            """), name);
+
+        Assert.Equal(kind, e.Symbol);
+        Assert.Equal(["out", "0"], e.Nets);
+        Assert.Equal("\"V_sense\"", P(e, "Probe"));
+        Assert.Equal(line.Contains("-I(") ? -1.0 : 2.5, Eval(P(e, gain)), 12);
     }
 
     // ── .func ─────────────────────────────────────────────────────────────────

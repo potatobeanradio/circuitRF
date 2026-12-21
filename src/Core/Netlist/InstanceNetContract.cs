@@ -98,6 +98,7 @@ public static class InstanceNetContract
 
         // ── Controlled sources: an output pair and a control pair, two ports of two nets each ──
         VccsModel or VcvsModel or VSwitchModel                                                => 4,
+        CccsModel or CcvsModel                                                                => 2,
         // The ideal transformer: the primary pair, then the secondary pair.
         IdealTransformerModel                                                                 => 4,
         // The op-amp: in+, in−, out, and V+, V− with Pins=5 — the model's own resolved count.

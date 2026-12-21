@@ -391,6 +391,10 @@ public static class SymbolPortDefs
             case SymbolKind.Vcvs:
                 return [("out+", 0f, -200f), ("out-", 0f, 200f),
                         ("ctrl+", -300f, -100f), ("ctrl-", -300f, 100f)];
+            // CCCS and CCVS (brief S2L-3): the VCCS's output pair and nothing else — the control is the probe it names, not a pair of pins.
+            case SymbolKind.Cccs:
+            case SymbolKind.Ccvs:
+                return [("out+", 0f, -200f), ("out-", 0f, 200f)];
             // VSwitch (brief TRN-3): VCCS's layout and order — the switched pair vertical, the control pair on the left —
             // [0] p, [1] n, [2] ctrl+, [3] ctrl−, the order VSwitchModel reads its two ports in.
             case SymbolKind.VSwitch:

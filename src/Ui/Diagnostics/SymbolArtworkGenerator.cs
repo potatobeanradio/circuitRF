@@ -84,6 +84,8 @@ public static class SymbolArtworkGenerator
         (SymbolKind.IExpr,           "i-expr",            2),
         (SymbolKind.Vccs,            "vccs",              4),
         (SymbolKind.Vcvs,            "vcvs",              4),
+        (SymbolKind.Cccs,            "cccs",              2),
+        (SymbolKind.Ccvs,            "ccvs",              2),
         (SymbolKind.OpAmp,           "opamp",             3),
         (SymbolKind.OpAmp5,          "opamp5",            5),
         (SymbolKind.Transformer,     "transformer",       4),

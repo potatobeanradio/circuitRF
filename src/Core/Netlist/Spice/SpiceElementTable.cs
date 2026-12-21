@@ -119,7 +119,7 @@ public static class SpiceElementTable
         new(["R", "C", "L"], "R, C, L (IC= on C and L)", SpiceTranslation.Exact, null,
             "An inductor's series R and C become a resistor and a capacitor in series on an internal node. A resistor's TC1/TC2 "
           + "are resolved at its temperature before writing.",
-            Vacask: "resistor, capacitor, inductor: VACASK's own Verilog-A models, loaded by name", VacaskNote: "IC on a capacitor is an entry of the transient's ic list; IC on an inductor has no counterpart and is refused. A resistor with Noise=off is written noisy=0."),
+            Vacask: "resistor, capacitor, inductor: VACASK's own Verilog-A models, loaded by name", VacaskNote: "IC on a capacitor is an entry of the transient's ic list; IC on an inductor has no counterpart and is refused. A resistor with Noise=off is written noisy=0, as it is for ngspice."),
         new(["Mutual"], "K, the coupling coefficient M/√(L1·L2)", SpiceTranslation.Exact, "Mutual", "Reads back as M = k·√(L1·L2).",
             Vacask: "mutual, the coupling coefficient k, the inductors named by instance", VacaskNote: "A negative coupling is refused: VACASK takes k in [0, 1]."),
         new(["Transformer"], "a VCVS and a CCCS: E across the primary, F into the secondary", SpiceTranslation.Exact, null,
@@ -127,6 +127,9 @@ public static class SpiceElementTable
             Vacask: "a vcvs and a cccs: the vcvs across the primary, the cccs into the secondary"),
         new(["VCCS", "VCVS"], "G, E", SpiceTranslation.Exact, null, "The positional controlled sources.",
             Vacask: "vccs, vcvs"),
+        new(["CCCS", "CCVS"], "F, H", SpiceTranslation.Exact, null,
+            "The current-controlled sources, their control the zero-volt V an IProbe is written as. Read back as a CCCS or CCVS on that probe.",
+            Vacask: "cccs, ccvs: ctlinst names the vsource an IProbe is written as"),
         new(["IProbe"], "a zero-volt V, its current read back", SpiceTranslation.Exact, "IProbe", "",
             Vacask: "a vsource of 0 V, its current read back"),
         new(["Port", "Term"], "R of its Z", SpiceTranslation.Exact, "R",

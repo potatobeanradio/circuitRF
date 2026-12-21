@@ -71,6 +71,13 @@ public sealed class SpiceDeckWriterTests : IDisposable
         R:Rm m 0 R=1k
         IProbe:IP1 f g
         R:R2 g 0 R=1
+        Vdc:V3 u 0 Vdc=1
+        IProbe:IP3 u v
+        R:Rv v 0 R=20
+        CCCS:FA fa 0 F=2.5 Probe="IP3"
+        R:Rfa fa 0 R=1k
+        CCVS:HA ha 0 H=30 Probe="IP3"
+        R:Rha ha 0 R=1k
         Port:PT1 e 0 Num=1 Z=75
         TLIN:TL1 a e Z=50 E=90 deg F=1 GHz
         Idc:I1 k 0 Idc=1m
@@ -133,6 +140,9 @@ public sealed class SpiceDeckWriterTests : IDisposable
                     break;
                 case VccsModel: Near(P(o, "G"), P(b, "G"), o.InstancePath); break;
                 case VcvsModel: Near(P(o, "E"), P(b, "E"), o.InstancePath); break;
+                // brief S2L-3 R-s2l3-3: the current-controlled pair reads back as itself, on the probe its deck line names
+                case CccsModel: Near(P(o, "F"), P(b, "F"), o.InstancePath); Assert.Equal(deckOf["IP3"], b.Parameters["Probe"].AsString().Trim('"')); break;
+                case CcvsModel: Near(P(o, "H"), P(b, "H"), o.InstancePath); Assert.Equal(deckOf["IP3"], b.Parameters["Probe"].AsString().Trim('"')); break;
                 case VdcModel: Near(P(o, "Vdc"), P(b, "Vdc"), o.InstancePath); break;
                 case IdcModel: Near(P(o, "Idc"), P(b, "Idc"), o.InstancePath); break;
                 case WaveformSourceModel ow:
@@ -178,6 +188,26 @@ public sealed class SpiceDeckWriterTests : IDisposable
         Assert.Contains(back.Components, c => c.Model is ToneSourceModelBase && c.InstancePath == deckOf["P1"]);
         var sw = back.Components.Single(c => c.InstancePath == deckOf["S1"]);
         Assert.Equal("SDD", sw.ComponentType);
+    }
+
+    /// <summary>brief S2L-3 R-s2l3-2: a resistor with Noise=off is written noisy=0, so the solver reading the deck counts no thermal noise for it, and a deck
+    /// of it reads back as the same resistor with its noise off. One without the key is written as it always was.</summary>
+    [Fact]
+    public void ANoiseOffResistor_IsWrittenNoisy0_AndReadsBackOff()
+    {
+        var w = Deck("""
+            Vdc:V1 a 0 Vdc=1
+            R:Rq a b R=50 Noise=off
+            R:Rn b 0 R=50
+            analysis TR1 type=tran Stop=1n Step=10p
+            """);
+        Assert.True(w.Deck.Ok, string.Join("\n", w.Deck.Refusals));
+        var lines = w.Deck.Text!.Split('\n');
+        Assert.Contains("noisy=0", lines.Single(l => l.StartsWith(w.Deck.Names.Instances.Single(i => i.Path == "Rq").Deck + " ", StringComparison.Ordinal)));
+        Assert.DoesNotContain("noisy", lines.Single(l => l.StartsWith(w.Deck.Names.Instances.Single(i => i.Path == "Rn").Deck + " ", StringComparison.Ordinal)));
+        var back = ReadBack(w.Deck);
+        Assert.True(back.Components.Single(c => c.InstancePath == w.Deck.Names.Instances.Single(i => i.Path == "Rq").Deck).NoiseOff);
+        Assert.False(back.Components.Single(c => c.InstancePath == w.Deck.Names.Instances.Single(i => i.Path == "Rn").Deck).NoiseOff);
     }
 
     /// <summary>The TRN review: a delayed tone is the behavioural source (the dialect's SIN holds VO + VA·sin(PHASE) before its

@@ -5923,3 +5923,31 @@ independent calculation to 1e-15 (VSWR 1.000), and a transformer, a tone's phase
 - **`SpiceFit=yes` and `SpiceLines=rlgc`:** the brief asks for both "exactly as for ngspice". The fit is written as behavioural sources,
   capacitors and a `tline_ideal` delay, with the same notes; `rlgc` cannot be, for the reason above, and refuses by name.
 
+
+## Current-controlled sources, and Noise=off in the external decks (2026-12-21, S2L-3)
+
+- **`CCCS` and `CCVS` read the probe's branch as a `Mutual` reads an inductor's.** The control is a named `IProbe` (`Probe="IP1"`, a sibling of the source),
+  found once after flattening (`CccsModel.Resolve` / `ProbeLookup`, which refuses a missing control or one that is not an IProbe, by name, at elaboration)
+  and read at stamp time as the probe's `LastBranchIndex`. A stamp reads the index the probe set in the same pass, so `Elaborator.ResolveCurrentControlled`
+  moves the sources to the end of the component list (`MoveToEnd`, which PCH-8 added for a channel after its array); a netlist with neither is untouched.
+  The CCCS stamps `A[out+, b] += F` and `A[out−, b] −= F` (the VCCS's direction, in at `out+`); the CCVS takes a branch of its own with `−H` in the
+  off-diagonal block at the probe's column. Both are `ActiveExact`, noiseless like the voltage-controlled ones (the S-parameter noise analysis lists them
+  as a linear part with a dependent source).
+- **A stamp on its own cannot be checked, so the transient takes them as affine.** `TransientRealization` measures each linear element by stamping it alone
+  at two frequencies; a current-controlled source's control is another element's branch, so alone its matrix is singular ("singular port impedance matrix").
+  It joins `Mutual` in the cases that return before that check, which is exact: the gain is constant on a branch.
+- **The golden two-ports** (`CurrentControlledSourceTests`) short port 1 with the probe, so the control is the whole Norton current of an incident wave,
+  I = 2a/√Z0: the CCCS gives S11 = −1, S21 = −2F, S12 = 0, S22 = +1; the CCVS gives S21 = 2H/Z0, S22 = −1. To 1e-9, on both and in either netlist
+  order. DC and harmonic balance read the same closed forms to the DC engine's own gmin (1e-8, 1e-7).
+- **The reader turns a constant times one branch current into the sources.** `F`, `H`, and a behavioural `E`/`G` of that form were an equation-defined device
+  with a control-current reference; `SpiceSourceTranslation` now reads them as `CCCS`/`CCVS` on the probe the line names, and the writers write
+  `F`/`H` (the control the zero-volt `V` an IProbe is written as) and VACASK's `cccs`/`ccvs` with `ctlinst`. Anything else with a sensed current
+  (`-I(V)*I(V)`) is still the SDD. The transformer's `F` now reads back as a CCCS.
+- **`Noise=off` on a resistor was already the elaborator's switch for every part** (`Elaborator.TakeNoiseSwitch`, with a check box in the parameter
+  editor); the S-parameter noise analysis, harmonic-balance noise and the oscillator's phase noise all take their sources from the one list that skips a
+  switched-off part. What was missing was the external decks: the VACASK writer tested a `Noise` parameter that the elaborator had already removed from the
+  instance, so `noisy=0` was never written. Both decks now write it from `ElaboratedComponent.NoiseOff` (which a switched-off cell carries to its parts), and
+  the reader turns ngspice's `noisy=0` on a resistor back into `Noise=no`. A live VACASK noise run with one resistor off agrees with the native one.
+- **Found on the way: the ngspice route read the end of the record at a grid point on a source's breakpoint.** `NgspiceRunner.Resample` took any
+  point whose time was a rounding error above a recorded one (1.0000000000000002e-9 against 1e-9) as "past the last point" and returned the final
+  value, silently, so a pulse corner on the output grid gave a wrong sample. The test is now the same tolerance the search uses.

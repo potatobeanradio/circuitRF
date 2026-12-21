@@ -153,6 +153,7 @@ public sealed class TransientRealization : IDisposable
         switch (ec.Model)
         {
             case MutualInductanceModel: return;   // jωM between two inductor branches: affine by its stamp
+            case CccsModel or CcvsModel: return;   // a constant gain on a probe's branch: affine by its stamp, and not checkable alone, its control being the probe's
             case IUniformLine line when line.Ends(ec.Nodes) is { } ends:
                 RealizeLine(i, ec, line, ends.A, ends.B);
                 return;

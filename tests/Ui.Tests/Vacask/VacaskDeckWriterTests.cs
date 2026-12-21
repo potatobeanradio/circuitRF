@@ -57,6 +57,7 @@ public sealed class VacaskDeckWriterTests : IDisposable
         ("mutual", $"Vdc:V1 a 0 Vdc=1\nR:R1 a b R=50\nL:L1 b 0 L=1n\nL:L2 c 0 L=4n\nR:R2 c 0 R=10\nMutual:M1 Inductor1=\"L1\" Inductor2=\"L2\" M=1n\n{Tran}\n"),
         ("transformer", $"Vdc:V1 a 0 Vdc=1\nTransformer:T1 a 0 n 0 N=2\nR:Rn n 0 R=50\n{Tran}\n"),
         ("controlled", $"Vdc:V1 a 0 Vdc=1\nVCCS:G1 k 0 a 0 G=1m\nVCVS:E1 m 0 a 0 E=2\nR:Rk k 0 R=1k\nR:Rm m f R=1k\nIProbe:IP1 f g\nR:R2 g 0 R=1\n{Tran}\n"),
+        ("current-controlled", $"Vdc:V1 a 0 Vdc=1\nR:R1 a b R=100\nIProbe:IP1 b 0\nCCCS:F1 k 0 F=2 Probe=\"IP1\"\nR:Rk k 0 R=1k\nCCVS:H1 m 0 H=50 Probe=\"IP1\"\nR:Rm m 0 R=1k\n{Tran}\n"),
         ("dc", "Vdc:V1 a 0 Vdc=1\nIdc:I1 b 0 Idc=1m\nR:R1 a b R=1k\nR:R2 b 0 R=1k\nanalysis DC1 type=dc\n"),
         ("sparam", "Port:P1 a 0 Num=1 Z=50\nTerm:P2 b 0 Num=2 Z=75\nL:L1 a b L=2n\nC:C1 b 0 C=1p\nanalysis SP1 type=sparam start=1 stop=3 npts=3 Unit=GHz\n"),
         ("pulse", $"V_Pulse:VP1 p 0 V1=0 V2=1 Delay=1n Rise=1n Fall=2n Width=3n Period=20n\nR:Rp p 0 R=1k\nI_Pulse:IP2 q 0 I1=0 I2=1m Delay=0 Rise=1n Fall=1n Width=5n\nR:Rq q 0 R=1k\n{Tran}\n"),

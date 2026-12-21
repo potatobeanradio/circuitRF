@@ -261,4 +261,32 @@ public sealed class VacaskNoiseTests(ITestOutputHelper output)
             Assert.True(worstDs < dsMax, $"{pavl} dBm: |dS| {worstDs:E2}");
         }
     }
+
+    /// <summary>brief S2L-3 R-s2l3-2: a resistor with Noise=off is written noisy=0, and VACASK's noise analysis then counts none of it: the attenuator's
+    /// noise-wave correlation with one resistor off, native against VACASK, and the deck's line itself.</summary>
+    [VacaskFact]
+    public void ANoiseOffResistor_IsNoisy0_AndVacaskCountsNoneOfIt()
+    {
+        const string body = """
+            Port:P1 a 0 Num=1 Z=50
+            Port:P2 b 0 Num=2 Z=50
+            R:RA a b R=100
+            R:RB a 0 R=300 Noise=off
+            R:RC b 0 R=250
+            analysis SP1 type=sparam start=1 stop=3 npts=3 Unit=GHz
+            """;
+        var (native, vac) = Both(body);
+        var cn = C(native, "Cs"); var cv = C(vac, "Cs");
+        double scale = cn.Max(c => c.Magnitude);
+        double worst = cn.Zip(cv, (a, b) => (a - b).Magnitude).Max() / scale;
+        output.WriteLine($"Cs native vs VACASK with RB off: {worst:E2} of the noise");
+        Assert.True(worst < 1e-6, $"{worst:E2}");
+
+        var (_, nl, spV) = Read(body + " Noise=yes Solver=vacask\n");
+        var deck = CircuitRF.Core.Netlist.Vacask.VacaskDeckWriter.Write(new CircuitRF.Core.Netlist.Vacask.VacaskDeckRequest { Netlist = nl, Analyses = [spV], BenchName = "b", Version = "t" });
+        Assert.True(deck.Ok, string.Join("; ", deck.Refusals.Select(r => r.Message)));
+        string line(string path) => deck.Text!.Split('\n').Single(l => l.StartsWith(deck.Names.Instances.Single(i => i.Path == path).Deck + " "));
+        Assert.Contains("noisy=0", line("RB"));
+        Assert.DoesNotContain("noisy=0", line("RA"));
+    }
 }

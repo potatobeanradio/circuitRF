@@ -728,6 +728,49 @@ nothing else attached to it has no DC path to ground and the matrix is singular.
 
 {{table: components/Vcvs}}
 
+### Current-Controlled Current Source (CCCS) {#cccs}
+
+{{symbol: cccs}}
+
+An ideal current gain, the SPICE `F` element: the current it delivers is `F` times the current through a named
+[IProbe](#iprobe).
+
+`I = F · I(probe)`
+
+Two terminals — the **output** pair, `out+` at the top and `out−` at the bottom — and a `Probe` parameter naming the
+IProbe whose current controls it, by instance name, as a [Mutual](#mutual) names its inductors: `Probe="IP1"`. The probe is
+placed in the branch the control is measured in; its current flows from its first net to its second, and a positive `F` with a
+positive probe current draws current **in** at `out+` and **out** at `out−`, the [VCCS](#vccs)'s direction, so a CCCS across a
+grounded load is inverting too. `F` is a current ratio and carries no unit.
+
+A `Probe` that names nothing, or names a part that is not an IProbe, is refused when the circuit is built, with its name. The
+source and its probe stand in one place in the hierarchy: the probe is a sibling of the source.
+
+<div class="callout note">
+<span class="label">It is linear, and noiseless</span>
+<p>Like the VCCS the CCCS is a <b>linear</b> device, stamped at every frequency the simulator solves at (DC, S-parameters, AC,
+harmonic balance, and transient), and carries no noise of its own. A source that is a constant times one branch current in a
+SPICE netlist you import — an <code>F</code> or <code>H</code> element, or a behavioural source of that form — is read as a
+CCCS or CCVS rather than an equation-defined device.</p>
+</div>
+
+{{table: components/Cccs}}
+
+### Current-Controlled Voltage Source (CCVS) {#ccvs}
+
+{{symbol: ccvs}}
+
+An ideal transresistance, the SPICE `H` element: the voltage it holds across its output pair is `H` ohms times the current
+through a named [IProbe](#iprobe).
+
+`V(out+) − V(out−) = H · I(probe)`
+
+The terminals and the `Probe` parameter are the [CCCS](#cccs)'s. Like the [VCVS](#vcvs) it carries a branch-current unknown of
+its own, since a relation between a voltage and a current is not something admittances can express; and its output impedance is
+zero. `H` is in ohms.
+
+{{table: components/Ccvs}}
+
 ### Operational Amplifier (OpAmp) {#opamp}
 
 {{symbol: opamp}}

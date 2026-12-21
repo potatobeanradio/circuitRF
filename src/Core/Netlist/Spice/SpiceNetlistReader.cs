@@ -1479,6 +1479,13 @@ public static class SpiceNetlistReader
                     continue;
                 }
 
+                // brief S2L-3 R-s2l3-2: the solver's own switch for a resistor's thermal noise is circuitRF's Noise=no
+                if (letter == 'R' && reference == "R" && k.Equals("noisy", StringComparison.OrdinalIgnoreCase))
+                {
+                    overrides.Add(new ParameterAssignment("Noise", v.Trim() == "0" ? "no" : "yes"));
+                    continue;
+                }
+
                 string spelling = NormaliseInstanceParameter(k);
                 if (letter is 'R' or 'C' or 'L') spelling = NormalisePassiveParameter(letter, spelling);
 

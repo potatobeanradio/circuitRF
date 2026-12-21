@@ -242,6 +242,10 @@ public sealed partial class Elaborator
             if (ec.Model is MutualInductanceModel m)
                 m.Resolve(netlist, ec);
 
+        // Post-flatten (brief S2L-3): a current-controlled source finds the IProbe it names, refusing one that is missing or is not a probe; and is
+        // stamped after every part that is not one, so the probe's branch is numbered before the source reads it. Only a netlist with one is reordered.
+        ResolveCurrentControlled(netlist);
+
         // Propagate label provenance from TestBench (top-level names only; no path prefix needed).
         foreach (var name in tb.LabeledNets)
             netlist.Nodes.LabeledNames.Add(name);
@@ -1496,6 +1500,23 @@ public sealed partial class Elaborator
                 finally { if (cellNoiseOff) _noiseOffDepth--; }
             }
         }
+    }
+
+    /// <summary>
+    /// Brief S2L-3: resolves each <c>CCCS</c> and <c>CCVS</c> to its probe, then moves them to the end of the component list in their own order, so that
+    /// every engine — which stamps in list order — numbers a probe's branch before the source that senses it, whatever order the netlist was written in.
+    /// A netlist with neither is left exactly as it was.
+    /// </summary>
+    private static void ResolveCurrentControlled(ElaboratedNetlist netlist)
+    {
+        var sources = netlist.Components.Where(c => c.Model is CccsModel or CcvsModel).ToList();
+        if (sources.Count == 0) return;
+        foreach (var ec in sources)
+        {
+            if (ec.Model is CccsModel f) f.Resolve(netlist, ec); else ((CcvsModel)ec.Model).Resolve(netlist, ec);
+        }
+        if (netlist.Components.TakeLast(sources.Count).SequenceEqual(sources)) return;
+        netlist.MoveToEnd(sources);
     }
 
     /// <summary>The microstrip lines and discontinuities whose substrate defaults to the factory's own board when unstated.</summary>

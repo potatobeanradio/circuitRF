@@ -298,7 +298,9 @@ public static class NgspiceRunner
             double tj = tOut[j];
             while (k < t.Length - 1 && t[k] < tj * (1 - 1e-12) - 1e-300) k++;
             if (k == 0 || tj <= t[0]) { o[j] = point(0); continue; }
-            if (t[k] < tj) { o[j] = point(t.Length - 1); continue; }   // past the last point
+            // past the last point — by more than the tolerance the search above used: a grid point a rounding error above a recorded one (a source's
+            // breakpoint on the output grid, t = 1.0000000000000002e-9 against 1e-9) is that recorded point, not the end of the record
+            if (t[k] < tj * (1 - 1e-12) - 1e-300) { o[j] = point(t.Length - 1); continue; }
             double[]? s0 = k >= 2 && t[k - 2] < t[k - 1] ? point(k - 2) : null;
             o[j] = TransientEngine.Interpolate(tj, k >= 2 ? t[k - 2] : 0, s0, t[k - 1], point(k - 1), t[k], point(k));
         }

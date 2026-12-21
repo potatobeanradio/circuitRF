@@ -444,6 +444,8 @@ public static class VacaskDeckWriter
                 case IdealTransformerModel: Transformer(ec); return;
                 case VccsModel: Controlled(ec, "vccs", "G", 0); return;
                 case VcvsModel: Controlled(ec, "vcvs", "E", 1); return;
+                case CccsModel f: CurrentControlled(ec, "cccs", "F", 'F', f.ProbePath); return;
+                case CcvsModel h: CurrentControlled(ec, "ccvs", "H", 'H', h.ProbePath); return;
                 case IProbeModel: Probe(ec); return;
                 // the oscillator's marker: a short in series (a zero-volt source, whose current is the loop current) or an open in shunt
                 case OscProbeModel: if (!OscProbeModel.IsShunt(ec)) Probe(ec); return;
@@ -493,7 +495,7 @@ public static class VacaskDeckWriter
             if (r == 0) { Refuse(ec, "R=0 is stamped as a 1e12 S conductance, which VACASK's resistor has no spelling for; state the resistance."); return; }
             if (r < 0) { Refuse(ec, "a negative resistance is outside VACASK's resistor, which takes r in [0, inf]."); return; }
             string m = Load("resistor.osdi", "resistor");
-            Line($"{_names.Instance(ec.InstancePath, 'R')} {NodeList(ec.Nodes.Take(2))} {m} r={N(r)}{(Off(ec, "Noise") ? " noisy=0" : "")}", ec.InstancePath);
+            Line($"{_names.Instance(ec.InstancePath, 'R')} {NodeList(ec.Nodes.Take(2))} {m} r={N(r)}{(ec.NoiseOff || Off(ec, "Noise") ? " noisy=0" : "")}", ec.InstancePath);
         }
 
         private void Capacitor(ElaboratedComponent ec)
@@ -582,6 +584,14 @@ public static class VacaskDeckWriter
             if (Real(ec, "T", 0) != 0) { Refuse(ec, "its delay T has no counterpart on VACASK's controlled source."); return; }
             double g = module == "vcvs" && !Has(ec, "E") && Has(ec, "Gain") ? Real(ec, "Gain", def) : Real(ec, key, def);
             Line($"{_names.Instance(ec.InstancePath, module == "vcvs" ? 'E' : 'G')} {NodeList(ec.Nodes.Take(4))} {Builtin(module)} gain={N(g)}", ec.InstancePath);
+        }
+
+        /// <summary>The <c>cccs</c> and <c>ccvs</c> (brief S2L-3): the gain, and the zero-volt source an IProbe is written as, named by <c>ctlinst</c>.</summary>
+        private void CurrentControlled(ElaboratedComponent ec, string module, string key, char letter, string? probePath)
+        {
+            if (probePath is null) { Refuse(ec, "its control IProbe was not resolved."); return; }
+            Line($"{_names.Instance(ec.InstancePath, letter)} {NodeList(ec.Nodes.Take(2))} {Builtin(module)} gain={N(Real(ec, key, 1))} ctlinst={Q(_names.Instance(probePath, 'V'))}",
+                 ec.InstancePath);
         }
 
         private void Probe(ElaboratedComponent ec)

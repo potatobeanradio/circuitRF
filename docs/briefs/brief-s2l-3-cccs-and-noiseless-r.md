@@ -38,3 +38,10 @@ transient against its analytic answer.
 ## Not here
 
 A noiseless capacitor or inductor (they carry no noise already).
+
+## Status (2026-12-21)
+
+Done: R-s2l3-1 (`CCCS`, `CCVS`: models, factory, palette and symbols, the `.cnl`, the SPICE reader and writer, the VACASK writer), R-s2l3-2 (the switch was
+already the elaborator's for every part and every noise engine; the external decks now say `noisy=0`) and R-s2l3-3 (closed-form two-ports at 1e-9, a transient
+against its analytic answer, DC and harmonic balance). Gates 1 to 4 are `tests/Ui.Tests/CurrentControlledSourceTests.cs`, `NoiseOffResistorTests.cs`, the round trip
+in `Transient/SpiceDeckWriterTests.cs`, and the existing noise tests unchanged. Detail: `src/Core/RESOLVED.md`.

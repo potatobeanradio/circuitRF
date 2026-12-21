@@ -385,6 +385,14 @@ public enum SymbolKind
     /// unknown of its own.</summary>
     Vcvs,
 
+    /// <summary>Ideal current-controlled current source (engine "CCCS", brief S2L-3). Two pins — [0]=out+, [1]=out− — carrying I = F·I(probe), the
+    /// current through the <c>IProbe</c> named by <c>Probe</c>. Positive F draws current IN at out+ and OUT at out−, as the VCCS does. Noiseless.</summary>
+    Cccs,
+
+    /// <summary>Ideal current-controlled voltage source (engine "CCVS", brief S2L-3). Two pins — [0]=out+, [1]=out− — constraining
+    /// V(out+) − V(out−) = H·I(probe), the current through the <c>IProbe</c> named by <c>Probe</c>. Group 2: a branch unknown of its own. Noiseless.</summary>
+    Ccvs,
+
     /// <summary>Operational amplifier (engine "OpAmp"), three pins in net order — [0]=in+, [1]=in−,
     /// [2]=out — the output referenced to ground. Ideal by default (A=0: the inputs draw nothing and
     /// are held equal); a finite open-loop gain A and output resistance Rout when stated. See

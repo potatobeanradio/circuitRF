@@ -594,6 +594,8 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 case IdealTransformerModel: Transformer(ec); return;
                 case VccsModel: Controlled(ec, 'G', "G", 0); return;
                 case VcvsModel: Controlled(ec, 'E', "E", 1); return;
+                case CccsModel f: CurrentControlled(ec, 'F', "F", f.ProbePath); return;
+                case CcvsModel h: CurrentControlled(ec, 'H', "H", h.ProbePath); return;
                 case IProbeModel: Probe(ec); return;
                 case PortModel or TermModel: Termination(ec); return;
                 case VdcModel: DcSource(ec, current: false); AcStimulusElement(ec, false); return;
@@ -635,7 +637,8 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             double r = Real(ec, "R", double.NaN) * model.TemperatureFactor;
             if (!double.IsFinite(r)) { Refuse(ec, "it has no resistance."); return; }
             if (r == 0) { Refuse(ec, "R=0 is stamped as a 1e12 S conductance, which the SPICE dialect has no spelling for; state the resistance."); return; }
-            Line($"{_names.Instance(ec.InstancePath, 'R')} {Node(ec.Nodes[0])} {Node(ec.Nodes[1])} {N(r)}", ec.InstancePath);
+            // brief S2L-3 R-s2l3-2: a resistor whose thermal noise no analysis counts says so to the solver that would count it: ngspice's noisy=0
+            Line($"{_names.Instance(ec.InstancePath, 'R')} {Node(ec.Nodes[0])} {Node(ec.Nodes[1])} {N(r)}{(ec.NoiseOff ? " noisy=0" : "")}", ec.InstancePath);
         }
 
         /// <summary>IC= on a capacitor or inductor: the device's IC under InitialState=zero (the dialect's uic); under op, a
@@ -741,6 +744,14 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             if (Real(ec, "T", 0) != 0) { Refuse(ec, "its delay T has no counterpart on the SPICE dialect's controlled source."); return; }
             double g = letter == 'E' && !Has(ec, "E") && Has(ec, "Gain") ? Real(ec, "Gain", def) : Real(ec, key, def);
             Line($"{_names.Instance(ec.InstancePath, letter)} {Node(ec.Nodes[0])} {Node(ec.Nodes[1])} {Node(ec.Nodes[2])} {Node(ec.Nodes[3])} {N(g)}",
+                 ec.InstancePath);
+        }
+
+        /// <summary>The F and H elements (brief S2L-3): the controlling current is that of the zero-volt <c>V</c> an IProbe is written as, named in the line.</summary>
+        private void CurrentControlled(ElaboratedComponent ec, char letter, string key, string? probePath)
+        {
+            if (probePath is null) { Refuse(ec, "its control IProbe was not resolved."); return; }
+            Line($"{_names.Instance(ec.InstancePath, letter)} {Node(ec.Nodes[0])} {Node(ec.Nodes[1])} {_names.Instance(probePath, 'V')} {N(Real(ec, key, 1))}",
                  ec.InstancePath);
         }
 
