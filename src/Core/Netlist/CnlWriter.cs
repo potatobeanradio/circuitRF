@@ -427,6 +427,9 @@ public static class CnlWriter
                                          (osc.AguessExpr.Length > 0 ? $" Aguess=\"{osc.AguessExpr}\"" : "") +
                                          SeedKeys(osc.InitialGuess, osc.SeedTolExpr, osc.SeedPeriodsExpr, osc.SeedFastBias) +
                                          (osc.KickVExpr.Trim() != Analysis.KickVDefault && osc.KickVExpr.Trim().Length > 0 ? $" KickV=\"{osc.KickVExpr.Trim()}\"" : "") +
+                                         (Analysis.SolverOf(osc) != Analysis.SolverNative ? $" Solver={osc.Solver.Trim()}" : "") +
+                                         (osc.Method.Trim().Length > 0 ? $" Method={osc.Method.Trim()}" : "") +
+                                         (osc.TStab.Trim().Length > 0 ? $" TStab=\"{osc.TStab.Trim()}\"" : "") +
                                          // Brief NZ-10: written only when asked for, so an oscillator without it writes what it did before.
                                          (osc.PhaseNoise
                                              ? $" PhaseNoise=yes PnStart=\"{osc.PnStartExpr}\" PnStop=\"{osc.PnStopExpr}\" PnNpts=\"{osc.PnNptsExpr}\"" +
@@ -540,6 +543,9 @@ public static class CnlWriter
         if (hb.NoiseContribExpr != Analysis.NoiseContribDefault) sb.Append($" NoiseContrib={hb.NoiseContribExpr}");
         sb.Append(SeedKeys(hb.InitialGuess, hb.SeedTolExpr, hb.SeedPeriodsExpr, hb.SeedFastBias));
         if (hb.SParamsExpr != Analysis.NoiseDefault) sb.Append($" SParams={hb.SParamsExpr}");
+        if (Analysis.SolverOf(hb) != Analysis.SolverNative) sb.Append($" Solver={hb.Solver.Trim()}");
+        if (hb.Method.Trim().Length > 0) sb.Append($" Method={hb.Method.Trim()}");
+        if (hb.TStab.Trim().Length > 0) sb.Append($" TStab=\"{hb.TStab.Trim()}\"");
 
 #pragma warning disable CS0618
         if (hb.SweepVarName is not null)

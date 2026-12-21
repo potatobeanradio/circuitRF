@@ -988,6 +988,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["run/fields"]        = ["path"],
             ["run/trl"]           = ["path"],
             ["run/tran"]          = ["path"],
+            ["run/ac"]            = ["path"],
             ["run/osc"]           = ["path"],
             ["run/optimize"]      = ["path"],
             ["run/montecarlo"]    = ["path"],

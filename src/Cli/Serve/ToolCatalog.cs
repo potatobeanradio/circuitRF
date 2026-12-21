@@ -570,6 +570,8 @@ internal static class ToolCatalog
           + "that move it most, by how much per tolerance or per 1 %, and which respond nonlinearly. "
           + "ac is the small-signal response to the sources' AcMag/AcPhase about the DC operating point: V[freq, node] and I[freq, branch] "
           + "(complex; every labelled net, every IProbe) and OP.V; a bench with no stimulus is refused, naming AcMag. "
+          + "hb and osc run on VACASK too (Solver=vacask): hb by its harmonic balance, or with Method=hb|shooting by its shooting (TStab the stabilisation transient); "
+          + "an oscillator by shooting from a kick at its OscProbe; the same cubes, plus the period itself as Period.V and Period.I under shooting. "
           + "dc, sparam, ac and tran run on the solver their directive names (Solver=native|vacask, and ngspice for ac and tran): with VACASK the bench "
           + "is written as a deck (netlist -o x.sim shows it), run there and read back into the same cubes, and the run's notes name its "
           + "version and deck; with none found the run is refused and never falls back to native. host= runs it on a host that has VACASK.",
@@ -601,8 +603,11 @@ internal static class ToolCatalog
                     "DC operating point."),
                 new("hb", ["hb"],
                     [new("path", true, "The .cnl to run.")],
-                    [Analysis, Set, Output, All, .. Narrowing, .. SolverOptions, .. EmOptions, .. HostOptions],
-                    "Harmonic balance. Runs the parametric sweep when one wraps it."),
+                    [Analysis, Set, Output, All, .. Narrowing, .. SolverOptions, .. EmOptions, .. HostOptions,
+                     new("periodicSolver", "--solver", OptKind.Str, "native or vacask, replacing the directive's Solver (brief VCK-5). vacask runs only where 'solver' finds one; with none the run is refused, never run native."),
+                     new("method", "--method", OptKind.Str, "VACASK only: hb or shooting, replacing the directive's Method."),
+                     new("tstab", "--tstab", OptKind.Str, "VACASK shooting: the stabilisation transient, s, replacing the directive's TStab.")],
+                    "Harmonic balance. Runs the parametric sweep when one wraps it. Solver=vacask solves it on VACASK, by its harmonic balance or, with Method=shooting, by integrating one period in time."),
                 // The `env` verb: a MOD_Source's modulated signal through the circuit. Its waveforms and spectrum stay
                 // out of the default document (JsonRun.InlineCubeLimit); all, only or group bring them in.
                 new("env", ["env"],
@@ -719,6 +724,8 @@ internal static class ToolCatalog
                 new("osc", ["osc"],
                     [new("path", true, "The .cnl or .csch whose oscillator (type=osc) analysis to run.")],
                     [Analysis, Set, Output, .. HostOptions,
+                     new("solver", "--solver", OptKind.Str, "native or vacask, replacing the directive's Solver: VACASK's shooting of a free-running circuit, kicked at the OscProbe's net."),
+                     new("tstab", "--tstab", OptKind.Str, "VACASK: the stabilisation transient that lets the oscillation build up, s, replacing the directive's TStab."),
                      new("fguess", "--fguess", OptKind.Str, "Where the start-up search is centred, in the directive's Unit, replacing its Fguess."),
                      new("maxHarm", "--maxharm", OptKind.Str, "Harmonics of the oscillation, replacing the directive's MaxHarm."),
                      new("tol", "--tol", OptKind.Str, "Harmonic-balance tolerance in amperes, replacing the directive's Tol."),

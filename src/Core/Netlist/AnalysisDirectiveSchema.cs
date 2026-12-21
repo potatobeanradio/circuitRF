@@ -242,6 +242,9 @@ public static partial class AnalysisDirectiveSchema
             new("SeedPeriods",Default: "auto", Summary: "auto runs the seed until it settles, at most 200 periods; a number runs that many."),
             new("SeedFastBias",Default: "yes", Summary: "yes scales each RF choke whose |X| is more than 50x the impedance it sees at the fundamental (at the DC point), and each block whose |X| is less than 1/50 of it, in the seed run only, to exactly 50x (1/50), so it settles in about eight periods. Harmonic balance solves the unscaled circuit."),
             new("SParams",    Default: "no",  Summary: "yes adds S [ssfreq, i, j] and Z0 [port]: the ports' S-parameters under drive at each small-signal frequency (needs SSStart/SSStop), each port referred to the termination it presents there, every other port and sideband terminated as the run terminates it. K(), mu() and the other two-port metrics read it. Offset the grid from f0: at f0 the answer depends on the small wave's phase and is NaN."),
+            new("Solver",     Default: "native", Summary: "native (circuitRF's harmonic balance) or vacask (the bench written as a deck and solved by VACASK's hb or, with Method=shooting, its pss)."),
+            new("Method",     Default: "",       Summary: "VACASK only: hb (the default) or shooting, the periodic steady state found by integrating one period in time, which suits hard-switching circuits. Refused with Solver=native."),
+            new("TStab",      Default: "",       Summary: "VACASK, Method=shooting: the stabilisation transient's length, s. Blank is ten periods of the fundamental. Refused with Solver=native."),
         ], RequiredOneOf: [["Tone", "Tone[1]"]]),
 
         new("loadpull", ["lp"],
@@ -375,6 +378,9 @@ public static partial class AnalysisDirectiveSchema
             new("SeedPeriods",   Default: "auto", Summary: "As HB's: auto runs until steady, at most 200 periods after the oscillation has grown; a number runs that many periods in all."),
             new("SeedFastBias",  Default: "yes", Summary: "As HB's, at the small-signal start-up frequency."),
             new("KickV",         Default: "auto", Summary: "The kick at the OscProbe's node, held through the DC solve and released at t = 0+, volts. auto is 1 % of the largest DC supply."),
+            new("Solver",        Default: "native", Summary: "native (circuitRF's oscillator analysis) or vacask (the bench written as a deck and solved by VACASK's pss of a free-running circuit, kicked at the OscProbe's node by KickV)."),
+            new("Method",        Default: "",       Summary: "VACASK only, and only shooting: the one method VACASK has for a free-running circuit. Refused with Solver=native."),
+            new("TStab",         Default: "",       Summary: "VACASK only: the stabilisation transient that lets the oscillation build up, s. Blank is a hundred periods of Fguess. Refused with Solver=native."),
         ]),
     ];
 

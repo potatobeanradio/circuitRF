@@ -5490,6 +5490,33 @@ Gates: `tests/Engine.Tests/AcAnalysisTests.cs` (closed forms to 1e-9; a BJT stag
 `tests/Ui.Tests/Ac/` (the RLC against ngspice and VACASK to 1e-6, each skipped with its reason where not discovered; the decks; the verb
 as a process against Simulate's bytes).
 
+### 46d. `hb` and `osc` on VACASK (brief-vck-5)
+
+`circuitrf hb|osc <bench>` runs on the solver the directive names: `Solver=native|vacask` on both, `Method=hb|shooting` on `hb` and
+`TStab=` on both, with `--solver`, `--method` and `--tstab` replacing the directive (§5). **`Method` and `TStab` are VACASK's keys:
+with `Solver=native` they are refused by name**, and `Method=hb` with a `TStab` is refused (hb has no stabilisation). Shown by `check`
+(`check.solver.invalid`), by `explain --analysis` (`method hb`, `pss (shooting)` or `pss (shooting, free-running)`) and by a run.
+
+- **`Method=hb`** writes `hb` with the bench's tones, `MaxHarm` as `nharm` (one tone, `samplefac=1 shift=0`: the colocation points a plain
+  FFT has) or the diamond order `MaxMixOrder` as `immax` (several). Its phasors land in the native cubes by frequency: a frequency
+  the two grids do not share is a refusal naming it, never an interpolation.
+- **`Method=shooting`** writes `pss driven=1` with `tper` the fundamental's period and `tstab` (default ten periods). One period has
+  to contain the drive: tones must be whole multiples of one fundamental (the HB engine's own rule, 1 Hz), else it is refused; the
+  retained products may reach at most harmonic 1000 of it. The waveform's harmonics 0…K (K = `MaxHarm`, or the highest retained
+  product's for several tones) are taken by the trapezoid rule over VACASK's own points and written as `V[node, harmonic]`; several
+  commensurate tones are read onto the mixing indices as the native run reads such a set. The period itself is `Period.V` [time, node]
+  and `Period.I`.
+- **`osc`** writes `pss` with the period of `Fguess`, `TStab` (default a hundred periods) and an initial condition at the OscProbe's net
+  (`KickV`, as the native seed's). `Fosc` is the converged period's reciprocal, `Aosc` the fundamental across a shunt probe (the loop
+  current through a series one), and the phase reference is the probe's fundamental, as the native run's. A run that converges to the
+  circuit's own DC solution (no oscillation) is refused.
+- **Tolerances.** hb and pss decks carry `reltol=1e-6 vntol=1e-9 abstol=1e-12` and `pss_minpts` of at least 2000: under the transient's
+  1e-3 a shooting run's harmonics are good to 0.02 dB, under these to 0.002 dB.
+- **Not here**: the small-signal sweep, noise, S-parameters under drive and phase noise are refused by name (the noise brief); loadpull
+  and pursuit are native only. The result has no `INl` and no device-port currents: those are circuitRF's own internals.
+
+Gate: `tests/Ui.Tests/Vacask/VacaskPeriodicTests.cs`, live against VACASK where one is discovered (and skipped with its reason where not).
+
 ## 47. `pcell` — the PCell Designer, headless (brief-pcd-7)
 
 `circuitrf pcell new | check | render | export | import` is the PCell Designer with no window

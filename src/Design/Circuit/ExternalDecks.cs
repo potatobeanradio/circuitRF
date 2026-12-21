@@ -16,11 +16,9 @@ public static class ExternalDecks
 {
     public const string VacaskSolver = "vacask", NgspiceSolver = "ngspice";
 
-    /// <summary>The <c>Solver=</c> an analysis names, lower case, or null for none (native). Only the transient card has the key
-    /// until the solver row reaches the other cards (brief VCK-3).</summary>
-    public static string? SolverOf(Analysis a) =>
-        a is TransientAnalysis t && t.Solver.Trim().Length > 0 && !t.Solver.Trim().Equals(TransientAnalysis.SolverNative, StringComparison.OrdinalIgnoreCase)
-            ? t.Solver.Trim().ToLowerInvariant() : null;
+    /// <summary>The <c>Solver=</c> an analysis names, lower case, or null for none (native): every analysis type that carries the key
+    /// (<see cref="Analysis.SolverOf"/>).</summary>
+    public static string? SolverOf(Analysis a) => Analysis.SolverOf(a) is var s && s != Analysis.SolverNative ? s : null;
 
     /// <summary>A bench's name as a file stem: every character a file name cannot hold becomes an underscore.</summary>
     public static string StemOf(string name)

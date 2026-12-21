@@ -128,6 +128,10 @@ public sealed class CschAnalysis
     public string?   HbNoiseSidebandExpr { get; set; }
     public string?   HbNoiseContribExpr  { get; set; }
     public string?   HbSParamsExpr       { get; set; }
+    /// <summary><c>Method=</c> and <c>TStab=</c> of an HB or oscillator analysis (brief VCK-5, VACASK only); absent means blank. The solver
+    /// is <see cref="Solver"/>.</summary>
+    public string?   PeriodicMethod      { get; set; }
+    public string?   PeriodicTStab       { get; set; }
     // brief-sar-9 — a fields analysis ("fields"): the EM block, the frequency, the drive port, the normalisation, averaging.
     public string?   FieldsBlock       { get; set; }
     public string?   FieldsFreqExpr    { get; set; }
@@ -462,6 +466,7 @@ public static class AnalysisSerialization
             SeedInitialGuess = Analysis.IsDcStart(o.InitialGuess) ? null : o.InitialGuess.Trim(),
             SeedTol = NullIfDefault(o.SeedTolExpr, Analysis.SeedTolDefault), SeedPeriods = NullIfDefault(o.SeedPeriodsExpr, Analysis.SeedPeriodsDefault),
             SeedFastBias = NullIfDefault(o.SeedFastBias, Analysis.SeedFastBiasDefault), OscKickV = NullIfDefault(o.KickVExpr, Analysis.KickVDefault),
+            Solver = Nd(o.Solver, Analysis.SolverNative), PeriodicMethod = NullIfBlank(o.Method), PeriodicTStab = NullIfBlank(o.TStab),
         },
 
         TransientAnalysis tr => new CschAnalysis
@@ -576,6 +581,7 @@ public static class AnalysisSerialization
             HbNoiseSidebandExpr = hb.NoiseSidebandExpr != HarmonicBalanceAnalysis.NoiseSidebandDefault ? hb.NoiseSidebandExpr : null,
             HbNoiseContribExpr  = hb.NoiseContribExpr != Analysis.NoiseContribDefault ? hb.NoiseContribExpr : null,
             HbSParamsExpr       = hb.SParamsExpr != Analysis.NoiseDefault ? hb.SParamsExpr : null,
+            Solver = Nd(hb.Solver, Analysis.SolverNative), PeriodicMethod = NullIfBlank(hb.Method), PeriodicTStab = NullIfBlank(hb.TStab),
 #pragma warning disable CS0618
             SweepVarName      = hb.SweepVarName,
             SweepStartExpr    = hb.SweepStartExpr,
@@ -738,6 +744,7 @@ public static class AnalysisSerialization
             InitialGuess = dto.SeedInitialGuess ?? Analysis.InitialGuessDc, SeedTolExpr = dto.SeedTol ?? Analysis.SeedTolDefault,
             SeedPeriodsExpr = dto.SeedPeriods ?? Analysis.SeedPeriodsDefault, SeedFastBias = dto.SeedFastBias ?? Analysis.SeedFastBiasDefault,
             KickVExpr = dto.OscKickV ?? Analysis.KickVDefault,
+            Solver = dto.Solver ?? Analysis.SolverNative, Method = dto.PeriodicMethod ?? "", TStab = dto.PeriodicTStab ?? "",
         },
 
         "tran" => new TransientAnalysis(dto.Name)
@@ -841,6 +848,9 @@ public static class AnalysisSerialization
             NoiseSidebandExpr = dto.HbNoiseSidebandExpr ?? HarmonicBalanceAnalysis.NoiseSidebandDefault,
             NoiseContribExpr  = dto.HbNoiseContribExpr  ?? Analysis.NoiseContribDefault,
             SParamsExpr       = dto.HbSParamsExpr       ?? Analysis.NoiseDefault,
+            Solver            = dto.Solver              ?? Analysis.SolverNative,
+            Method            = dto.PeriodicMethod      ?? "",
+            TStab             = dto.PeriodicTStab       ?? "",
 #pragma warning disable CS0618
             SweepVarName      = dto.SweepVarName,
             SweepStartExpr    = dto.SweepStartExpr,

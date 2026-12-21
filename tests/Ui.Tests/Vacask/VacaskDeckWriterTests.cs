@@ -206,12 +206,12 @@ public sealed class VacaskDeckWriterTests : IDisposable
     {
         string path = Path.Combine(_dir, "s.cnl");
         File.WriteAllText(path, "Vdc:V1 a 0 Vdc=1\nR:R1 a b R=50\nR:R2 b 0 R=Rv\nRv = 50\nanalysis DC1 type=dc\n"
-                                + "analysis SW1 type=sweep Var=Rv Start=10 Stop=30 Step=10 Inner=DC1\nanalysis HB1 type=hb Tone=1 GHz\n");
+                                + "analysis SW1 type=sweep Var=Rv Start=10 Stop=30 Step=10 Inner=DC1\nanalysis EN1 type=env Stop=1u\n");
         var c = PreparedCircuit.FromFile(path, _dir);
         Assert.True(c.ReadError is null, c.ReadError);
         var plan = VacaskDeckWriter.Plan(c.Tb!, null);
         Assert.Equal(["DC1"], plan.Analyses.Select(a => a.Name).ToArray());
-        Assert.Contains(plan.Skipped, s => s.Name == "HB1");
+        Assert.Contains(plan.Skipped, s => s.Name == "EN1");
         Assert.Contains(plan.Notes, n => n.Contains("point by point"));
     }
 
@@ -219,7 +219,7 @@ public sealed class VacaskDeckWriterTests : IDisposable
     public void ADeckWithNoRunnableAnalysis_HasNoPlan()
     {
         string path = Path.Combine(_dir, "h.cnl");
-        File.WriteAllText(path, "Vdc:V1 a 0 Vdc=1\nR:R1 a 0 R=50\nanalysis HB1 type=hb Tone=1 GHz\n");
+        File.WriteAllText(path, "Vdc:V1 a 0 Vdc=1\nR:R1 a 0 R=50\nanalysis EN1 type=env Stop=1u\n");
         var c = PreparedCircuit.FromFile(path, _dir);
         Assert.Empty(VacaskDeckWriter.Plan(c.Tb!, null).Analyses);
     }
@@ -310,7 +310,7 @@ public sealed class VacaskDeckWriterTests : IDisposable
     public void TheVerb_WritesTheDeck_TheReadme_AndListsWhatItSkipped()
     {
         string bench = Path.Combine(_dir, "bench.cnl");
-        File.WriteAllText(bench, Benches.Single(b => b.Name == "analyses").Cnl + "analysis HB1 type=hb Tone=1 GHz\n");
+        File.WriteAllText(bench, Benches.Single(b => b.Name == "analyses").Cnl + "analysis EN1 type=env Stop=1u\n");
         string outDir = Path.Combine(_dir, "out");
         var (code, err) = Netlist(bench, "-o", Path.Combine(outDir, "bench.sim"));
         Assert.True(code == 0, err);
@@ -318,7 +318,7 @@ public sealed class VacaskDeckWriterTests : IDisposable
         Assert.Contains("analysis DC1 op", text);
         Assert.Contains("analysis SP1 acsp", text);
         Assert.Contains("analysis TR1 tran", text);
-        Assert.Contains("skipped analysis HB1", err);
+        Assert.Contains("skipped analysis EN1", err);
         Assert.StartsWith("circuitRF VACASK deck of bench bench", File.ReadAllText(Path.Combine(outDir, "README")));
 
         // --analysis limits them, and a name that is not one is skipped, by name
@@ -356,11 +356,11 @@ public sealed class VacaskDeckWriterTests : IDisposable
     public void ABenchWithNoAnalysisAVacaskDeckCanHold_IsRefused()
     {
         string bench = Path.Combine(_dir, "hb.cnl");
-        File.WriteAllText(bench, "Vdc:V1 a 0 Vdc=1\nR:R1 a 0 R=50\nanalysis HB1 type=hb Tone=1 GHz\n");
+        File.WriteAllText(bench, "Vdc:V1 a 0 Vdc=1\nR:R1 a 0 R=50\nanalysis EN1 type=env Stop=1u\n");
         var (code, err) = Netlist(bench, "-o", Path.Combine(_dir, "hb.sim"));
         Assert.Equal(1, code);
         Assert.False(File.Exists(Path.Combine(_dir, "hb.sim")));
-        Assert.Contains("HB1", err);
+        Assert.Contains("EN1", err);
     }
 
     // ── gate 1: ngspice is unchanged ─────────────────────────────────────

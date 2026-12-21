@@ -34,7 +34,7 @@ public sealed class VacaskRefusedException(string message) : InvalidOperationExc
 
 /// <summary>Runs DC, S-parameter and transient analyses on VACASK (brief VCK-3). The program comes from <see cref="Locate"/>; with
 /// none, the run is refused with <see cref="NotFound"/> and never runs native (<c>transient.md</c> D2).</summary>
-public static class VacaskRunner
+public static partial class VacaskRunner
 {
     /// <summary>The CLI verb that installs VACASK, which <see cref="NotFound"/> names.</summary>
     public const string InstallVerb = "circuitrf solver install vacask";
@@ -259,7 +259,8 @@ public static class VacaskRunner
     }
 
     private static Run Execute(Analysis a, string who, ElaboratedNetlist nl, string? outputDirectory, RunControl? control,
-                               string benchName, string version, Func<string, Exception> refuse)
+                               string benchName, string version, Func<string, Exception> refuse,
+                               IReadOnlyDictionary<string, double>? kickDc = null)
     {
         var program = Locate() ?? throw refuse($"{who}: {NotFound}");
         control?.ThrowIfCancellationRequested();
@@ -268,7 +269,7 @@ public static class VacaskRunner
 
         var deck = VacaskDeckWriter.Write(new VacaskDeckRequest
         {
-            Netlist = nl, Analyses = [a], BenchName = benchName, Version = version, Fits = new TransientSpiceFits(),
+            Netlist = nl, Analyses = [a], BenchName = benchName, Version = version, Fits = new TransientSpiceFits(), KickDc = kickDc,
         });
         if (deck.Text is not { } text)
             throw refuse($"{who}: VACASK's dialect has no exact translation of {deck.Refusals.Count} element{(deck.Refusals.Count == 1 ? "" : "s")}, " +
@@ -290,6 +291,7 @@ public static class VacaskRunner
         // VACASK's own messages, verbatim, prefixed with its name and version
         foreach (var line in said) nl.AddNoteOnce($"vacask-msg:{line}", $"{tag}: {line}");
         var run = new Run(program, deck, dir, deckPath, deck.Written[0].RawFile, said, stdout);
+        // a PSS or HB that did not converge writes a rawfile of its header only, or none: the refusals below name VACASK's last word
 
         if (exit != 0) throw refuse($"{who}: {tag} stopped with exit code {exit}: {run.Last()} (its deck and log: {dir})");
         // VACASK exits 0 on an analysis it aborted (measured on 0.3.4), so its own words are read too

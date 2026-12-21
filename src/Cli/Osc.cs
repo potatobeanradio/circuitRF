@@ -25,6 +25,7 @@ internal static class Osc
     public static int Run(string[] args)
     {
         string? input = null, output = null, name = null, fguess = null, maxHarm = null, tol = null, aguess = null, probe = null;
+        string? solverName = null, methodName = null, tstab = null;
         bool phaseNoise = false;
         var sets = new List<(string Name, string Expr)>();
         for (int i = 0; i < args.Length; i++)
@@ -40,6 +41,9 @@ internal static class Osc
                 case "--tol" when hasValue: tol = args[++i]; break;
                 case "--aguess" when hasValue: aguess = args[++i]; break;
                 case "--probe" when hasValue: probe = args[++i]; break;
+                case "--solver" when hasValue: solverName = args[++i]; break;
+                case "--method" when hasValue: methodName = args[++i]; break;
+                case "--tstab" when hasValue: tstab = args[++i]; break;
                 case "--phase-noise": phaseNoise = true; break;
                 case "--set" when hasValue:
                 {
@@ -61,6 +65,7 @@ internal static class Osc
             int code = JsonRun.Fail(CliDiagnostics.InputRequired(Verb, ".cnl or .csch"));
             Console.Error.WriteLine("Usage: circuitrf osc <file.cnl|.csch> [-a name] [--set var=expr]... [--fguess f] [--maxharm k] [--tol t]");
             Console.Error.WriteLine("                     [--aguess a] [--probe X1] [--phase-noise] [-o out.{mat,npy,txt}]");
+            Console.Error.WriteLine("                     [--solver native|vacask] [--tstab t]");
             Console.Error.WriteLine("  --fguess is in the directive's Unit (GHz unless it says otherwise).");
             return code;
         }
@@ -87,7 +92,7 @@ internal static class Osc
         if (sel.Selected is not { } top) return JsonRun.Fail(CliDiagnostics.NoAnalysis(Verb, sel.Why!));
 
         // §5: an override replaces the directive, so the run is the GUI's run of the edited bench.
-        if (((fguess ?? maxHarm ?? tol ?? aguess ?? probe) is not null || phaseNoise)
+        if (((fguess ?? maxHarm ?? tol ?? aguess ?? probe ?? solverName ?? methodName ?? tstab) is not null || phaseNoise)
             && ChainSelector.BaseOfChain(top, tb) is OscillatorAnalysis o)
         {
             int i = tb.Analyses.IndexOf(o);
@@ -102,6 +107,7 @@ internal static class Osc
                 // brief TRN-8's seed keys: dropped, an Fguess-free transient-seeded oscillator was refused for want of Fguess
                 InitialGuess = o.InitialGuess, SeedTolExpr = o.SeedTolExpr, SeedPeriodsExpr = o.SeedPeriodsExpr,
                 SeedFastBias = o.SeedFastBias, KickVExpr = o.KickVExpr,
+                Solver = solverName ?? o.Solver, Method = methodName ?? o.Method, TStab = tstab ?? o.TStab,
             };
             // Fstart/Fstop left blank follow the new Fguess; stated ones stay as written.
         }

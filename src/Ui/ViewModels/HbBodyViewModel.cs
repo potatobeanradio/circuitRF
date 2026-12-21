@@ -290,9 +290,38 @@ public sealed partial class HbBodyViewModel : ObservableObject
 
     // ── Constructor ───────────────────────────────────────────────────────────
 
+    // ── brief VCK-5: the Solver row, and under VACASK the Method row and, with shooting, TStab ──────────────────
+    // Neither exists with native: the Method and TStab keys are refused there, so the rows are not shown and write nothing.
+
+    /// <summary>The Solver row: native, or VACASK while it is discovered or the bench names it.</summary>
+    public SolverRowViewModel SolverRow { get; } = new(Analysis.SolverVacask);
+
+    /// <summary>The Method row's two choices, as it lists them.</summary>
+    public static readonly string[] MethodChoices = ["harmonic balance", "shooting"];
+
+    [ObservableProperty] private string _method = MethodChoices[0];
+    [ObservableProperty] private string _tStab = "";
+
+    /// <summary>Whether the solver is VACASK: the Method row is shown.</summary>
+    public bool IsVacask => SolverRow.Selected == Analysis.SolverVacask;
+    /// <summary>Whether VACASK's shooting is chosen: TStab is shown.</summary>
+    public bool ShowTStab => IsVacask && Method == MethodChoices[1];
+
+    partial void OnMethodChanged(string value) => OnPropertyChanged(nameof(ShowTStab));
+
+    private string SolverText => IsVacask ? Analysis.SolverVacask : Analysis.SolverNative;
+    private string MethodText => ShowTStab ? Analysis.MethodShooting : "";
+    private string TStabText => ShowTStab ? TStab.Trim() : "";
+
     public HbBodyViewModel(SchematicEditModel model)
     {
         _model = model;
+        SolverRow.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(SolverRowViewModel.Selected)) return;
+            OnPropertyChanged(nameof(IsVacask));
+            OnPropertyChanged(nameof(ShowTStab));
+        };
         PortChoices.AddRange(model.Components
             .Where(c => ComponentTypeRegistry.OwnsUniquePortNum(c.Symbol))
             .Select(c => c.Parameters.FirstOrDefault(p => p.Name == "Num")?.Expression?.Trim())
@@ -549,6 +578,9 @@ public sealed partial class HbBodyViewModel : ObservableObject
                 NoiseSidebandExpr = NoiseSidebandExpr,
                 NoiseContribExpr  = NoiseContribExpr,
                 SParamsExpr       = SParamsExpr,
+                Solver            = SolverText,
+                Method            = MethodText,
+                TStab             = TStabText,
             }
             : new HarmonicBalanceAnalysis(name)
             {
@@ -585,6 +617,9 @@ public sealed partial class HbBodyViewModel : ObservableObject
                 NoiseSidebandExpr = NoiseSidebandExpr,
                 NoiseContribExpr  = NoiseContribExpr,
                 SParamsExpr       = SParamsExpr,
+                Solver            = SolverText,
+                Method            = MethodText,
+                TStab             = TStabText,
             };
 
         analysis.Enabled = enabled;
@@ -682,6 +717,11 @@ public sealed partial class HbBodyViewModel : ObservableObject
         vm.NoiseOutExpr      = hb.NoiseOutExpr;
         vm.NoiseSidebandExpr = hb.NoiseSidebandExpr;
         vm.NoiseContrib      = hb.NoiseContrib;
+
+        // brief VCK-5: the solver the bench names (kept, greyed, when none is found), and its method
+        vm.SolverRow.Selected = Analysis.SolverOf(hb);
+        vm.Method = Analysis.PeriodicMethodOf(hb) == Analysis.MethodShooting ? MethodChoices[1] : MethodChoices[0];
+        vm.TStab  = hb.TStab;
 
         return vm;
     }

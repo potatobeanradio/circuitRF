@@ -217,7 +217,7 @@ later brief.
 
 - **`Method=hb`** writes VACASK's `hb` with the bench's tones (`freq`), `MaxHarm` (`nharm`) and the IM order
   (`immax`, `truncate`). Its phasors are the native HB's; they go into the same spectra.
-- **`Method=shooting`** writes `pss` with `tper` = 1/fundamental, `maxharm` = `MaxHarm`, `tstab` = `TStab`. Its result is
+- **`Method=shooting`** writes `pss driven=1` with `tper` = 1/fundamental, `maxacfreq` = `MaxHarm` times the fundamental (VACASK 0.3.4 has no `maxharm`), `tstab` = `TStab`. Its result is
   one period of waveform; circuitRF takes each recorded voltage and current through the FFT onto harmonics 0…`MaxHarm`
   and writes the spectra a native HB writes, plus the period's waveform itself (`V[net, time]`), which a shooting run
   has for free. More than one incommensurate tone is refused under shooting: one period has to contain the drive.

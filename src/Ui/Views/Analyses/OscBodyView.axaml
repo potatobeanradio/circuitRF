@@ -1,9 +1,18 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:CircuitRF.Ui.ViewModels"
+             xmlns:local="using:CircuitRF.Ui.Views.Analyses"
              x:Class="CircuitRF.Ui.Views.Analyses.OscBodyView"
              x:DataType="vm:OscBodyViewModel">
     <!-- Brief NZ-9: the OscProbe, the start-up search, and the harmonic-balance keys an oscillator shares with HB. -->
+    <StackPanel Spacing="6">
+    <!-- brief VCK-5: the Solver row only while VACASK is discovered or named, and with it TStab; with native, neither -->
+    <local:SolverRowView DataContext="{Binding SolverRow}"/>
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding IsVacask}">
+        <TextBlock Grid.Column="0" Text="TStab (s):" FontSize="12" VerticalAlignment="Center"/>
+        <TextBox   Grid.Column="1" FontSize="12" Text="{Binding TStab}" PlaceholderText="100 periods of Fguess"
+                   ToolTip.Tip="The stabilisation transient that lets the oscillation build up before shooting starts, seconds. Blank: a hundred periods of Fguess."/>
+    </Grid>
     <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
         <TextBlock Grid.Row="0" Grid.Column="0" Text="OscProbe:" FontSize="12" VerticalAlignment="Center"/>
         <ComboBox  Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" FontSize="12" HorizontalAlignment="Stretch"
@@ -79,4 +88,5 @@
         <TextBlock Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="4" FontSize="11" Foreground="{DynamicResource CrfWarningBrush}"
                    Text="{Binding Problem}" TextTrimming="CharacterEllipsis" MinHeight="15"/>
     </Grid>
+    </StackPanel>
 </UserControl>

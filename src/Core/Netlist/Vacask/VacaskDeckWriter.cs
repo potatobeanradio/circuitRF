@@ -17,6 +17,9 @@ public sealed record VacaskDeckRequest
     public required ElaboratedNetlist Netlist { get; init; }
     /// <summary>The analyses the deck runs, as <see cref="VacaskDeckWriter.Plan"/> chose them.</summary>
     public required IReadOnlyList<Analysis> Analyses { get; init; }
+    /// <summary>The operating-point voltage of each oscillator analysis's kick net (brief VCK-5), by analysis name: the kick is added to it.
+    /// Absent, the net's operating point is taken as 0 V, which is what a deck written for inspection (<c>netlist -o x.sim</c>) shows.</summary>
+    public IReadOnlyDictionary<string, double>? KickDc { get; init; }
     public string BenchName { get; init; } = "";
     public string Version { get; init; } = "";
     /// <summary>The design the netlist was elaborated from, to find placed SPICE files, which VACASK cannot read.</summary>
@@ -47,6 +50,8 @@ public sealed class VacaskDeck
     public IReadOnlyList<(string Name, string Kind, string RawFile)> Written { get; init; } = [];
     /// <summary>For each AC analysis, the rawfile of the operating point written beside it (brief VCK-4).</summary>
     public IReadOnlyList<(string Name, string RawFile)> AcOperatingPoints { get; init; } = [];
+    /// <summary>Each HB and oscillator analysis as it was written (brief VCK-5), by name: what the runner reads the result back by.</summary>
+    public IReadOnlyDictionary<string, VacaskPeriodic> Periodic { get; init; } = new Dictionary<string, VacaskPeriodic>();
     public bool Ok => Text is not null;
 }
 
@@ -111,7 +116,7 @@ public static class VacaskDeckWriter
             if (write.Any(w => w.Name == a.Name)) continue;
             switch (a)
             {
-                case DcAnalysis or SParameterAnalysis or TransientAnalysis or AcAnalysis: write.Add(a); break;
+                case DcAnalysis or SParameterAnalysis or TransientAnalysis or AcAnalysis or HarmonicBalanceAnalysis or OscillatorAnalysis: write.Add(a); break;
                 case LoadpullAnalysis or LoadpullPursuitAnalysis:
                     skipped.Add((a.Name, "the tuner presents impedances per harmonic, which VACASK's dialect has no element for")); break;
                 default:
@@ -173,6 +178,15 @@ public static class VacaskDeckWriter
             _hasSparam = req.Analyses.Any(a => a is SParameterAnalysis);
 
             foreach (var a in req.Analyses.OfType<TransientAnalysis>()) ResolveTran(a);
+            foreach (var a in req.Analyses)
+            {
+                try
+                {
+                    if (a is HarmonicBalanceAnalysis hb) _periodic[a.Name] = VacaskPeriodic.Resolve(hb, _nl);
+                    else if (a is OscillatorAnalysis osc) _periodic[a.Name] = VacaskPeriodic.Resolve(osc, _nl);
+                }
+                catch (InvalidOperationException ex) { Refuse(a.Name, a is HarmonicBalanceAnalysis ? "hb" : "osc", ex.Message); }
+            }
             _allUic = _trans.Count > 0 && _trans.Count == req.Analyses.Count && _trans.All(t => t.Uic);
             foreach (var a in req.Analyses.OfType<SParameterAnalysis>()) if (Truthy(a.NoiseExpr))
                 _refusals.Add(new SpiceRefusal(a.Name, "sparam", "Noise=yes asks for noise parameters, which are written by the noise brief (VCK-6)."));
@@ -201,10 +215,18 @@ public static class VacaskDeckWriter
                 Text = Assemble(control), Names = _names, Fits = _fits, Sources = _sources,
                 Written = [.. req.Analyses.Select(a => (a.Name, KindOf(a), AnalysisId(a.Name) + ".raw"))],
                 AcOperatingPoints = [.. req.Analyses.OfType<AcAnalysis>().Select(a => (a.Name, OpId(a) + ".raw"))],
+                Periodic = _periodic,
             };
         }
 
-        private static string KindOf(Analysis a) => a switch { DcAnalysis => "op", SParameterAnalysis => "acsp", AcAnalysis => "ac", _ => "tran" };
+        private readonly Dictionary<string, VacaskPeriodic> _periodic = new(StringComparer.Ordinal);
+
+        private static string KindOf(Analysis a) => a switch
+        {
+            DcAnalysis => "op", SParameterAnalysis => "acsp", AcAnalysis => "ac",
+            HarmonicBalanceAnalysis hb => Analysis.PeriodicMethodOf(hb) == Analysis.MethodShooting ? "pss" : "hb",
+            OscillatorAnalysis => "pss", _ => "tran",
+        };
         private static string OpId(AcAnalysis a) => AnalysisId(a.Name + "_op");
         private static bool Truthy(string? s) => Analysis.ParseNdf(s);
 
@@ -379,6 +401,8 @@ public static class VacaskDeckWriter
                 case VccsModel: Controlled(ec, "vccs", "G", 0); return;
                 case VcvsModel: Controlled(ec, "vcvs", "E", 1); return;
                 case IProbeModel: Probe(ec); return;
+                // the oscillator's marker: a short in series (a zero-volt source, whose current is the loop current) or an open in shunt
+                case OscProbeModel: if (!OscProbeModel.IsShunt(ec)) Probe(ec); return;
                 case PortModel or TermModel: Termination(ec); return;
                 case VdcModel: DcSource(ec, current: false); AcStimulusElement(ec, false); return;
                 case IdcModel: DcSource(ec, current: true); AcStimulusElement(ec, true); return;
@@ -1002,6 +1026,9 @@ public static class VacaskDeckWriter
                         }
                         continue;
                 }
+                // Bv = 0 is "breakdown not modelled" in circuitRF; VACASK's model reads a written bv=0 as a breakdown at 0 V, which its
+                // harmonic balance cannot converge on, and has no breakdown when bv is left out
+                if (row.CircuitRf == "Bv" && value == 0) continue;
                 // every mapped parameter is written: the two dialects' defaults differ, and an omitted one is the dialect's own
                 (row.OnInstance ? inst : card).Add($"{SpiceDeviceModel.VacaskName(row)}={N(value)}");
             }
@@ -1217,6 +1244,9 @@ public static class VacaskDeckWriter
                     case AcAnalysis ac:
                         sb.Append(Ac(ac));
                         break;
+                    case HarmonicBalanceAnalysis or OscillatorAnalysis:
+                        if (_periodic.TryGetValue(a.Name, out var per)) sb.Append(Periodic(per));
+                        break;
                     case TransientAnalysis tr:
                     {
                         var t = _trans.FirstOrDefault(x => x.A == tr);
@@ -1234,6 +1264,39 @@ public static class VacaskDeckWriter
         }
 
         private static string AnalysisName(Analysis a) => AnalysisId(a.Name);
+
+        /// <summary>
+        /// The <c>hb</c> or <c>pss</c> line of one periodic analysis (brief VCK-5). Tight tolerances go with it: the deck's own are a
+        /// transient's (reltol 1e-3), under which a shooting run's harmonics are good to about 0.02 dB, and the harmonic balance it is
+        /// compared against is good to 1e-6. A single tone is solved on <c>samplefac=1 shift=0</c>, the colocation points a plain
+        /// FFT has, which is what the native harmonic balance's spectrum is; several tones keep VACASK's own sampling, which
+        /// an almost-periodic transform needs.
+        /// </summary>
+        private string Periodic(VacaskPeriodic s)
+        {
+            string id = AnalysisId(s.Name);
+            var sb = new StringBuilder();
+            int minpts = Math.Max(2000, 100 * Math.Max(s.Harmonics, 1));
+            sb.Append("  options reltol=1e-6 vntol=1e-9 abstol=1e-12");
+            if (s.Shooting) sb.Append(" pss_minpts=").Append(minpts.ToString(Inv));
+            sb.AppendLine();
+            if (s.Oscillator)
+            {
+                double dc = req.KickDc is not null && req.KickDc.TryGetValue(s.Name, out double v) ? v : 0;
+                sb.Append("  analysis ").Append(id).Append(" pss tper=").Append(N(1 / s.FundamentalHz)).Append(" tstab=").Append(N(s.TStabS))
+                  .Append(" ic={").Append(Q(_names.Net(s.KickNet!))).Append(", ").Append(N(dc + s.KickV)).AppendLine("}");
+            }
+            else if (s.Shooting)
+                sb.Append("  analysis ").Append(id).Append(" pss driven=1 tper=").Append(N(1 / s.FundamentalHz)).Append(" tstab=").Append(N(s.TStabS))
+                  .Append(" maxacfreq=").Append(N(s.Harmonics * s.FundamentalHz)).AppendLine();
+            else if (s.ToneHz.Length == 1)
+                sb.Append("  analysis ").Append(id).Append(" hb freq=[").Append(N(s.ToneHz[0])).Append("] nharm=").Append(s.MaxHarm.ToString(Inv))
+                  .AppendLine(" truncate=\"box\" samplefac=1 shift=0");
+            else
+                sb.Append("  analysis ").Append(id).Append(" hb freq=[").Append(string.Join(", ", s.ToneHz.Select(N))).Append("] nharm=").Append(s.MaxMix.ToString(Inv))
+                  .Append(" immax=").Append(s.MaxMix.ToString(Inv)).AppendLine(" truncate=\"diamond\"");
+            return sb.ToString();
+        }
 
         private string Ac(AcAnalysis ac)
         {

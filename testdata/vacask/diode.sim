@@ -14,7 +14,7 @@ model resistor resistor
 
 V1 (a 0) vsource dc=1.0 // V1
 R1 (a b) resistor r=100.0 // R1
-model m_D1 sp_diode is=2E-14 n=1.1 rs=0.0 cjo=1E-12 vj=1.0 m=0.5 fc=0.5 tt=0.0 bv=0.0 ibv=0.001 nbv=1.0 tnom=26.85 xti=3.0 eg=1.16 kf=0.0 af=1.0 // D1 (model)
+model m_D1 sp_diode is=2E-14 n=1.1 rs=0.0 cjo=1E-12 vj=1.0 m=0.5 fc=0.5 tt=0.0 ibv=0.001 nbv=1.0 tnom=26.85 xti=3.0 eg=1.16 kf=0.0 af=1.0 // D1 (model)
 D1 (b 0) m_D1 area=1.0 temp=26.85 // D1
 
 control

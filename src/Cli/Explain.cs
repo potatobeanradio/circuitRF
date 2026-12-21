@@ -1912,7 +1912,9 @@ internal static class Explain
         var lines = new List<string>();
         if (Analysis.SolverRefusal(a) is { } refusal) { lines.Add("WOULD BE REFUSED — " + refusal); return lines; }
         string method = solver == Analysis.SolverVacask
-            ? a switch { DcAnalysis => "op", SParameterAnalysis => "acsp", AcAnalysis => "ac", _ => "tran" } : a is AcAnalysis ? ".ac" : "tran";
+            ? a switch { DcAnalysis => "op", SParameterAnalysis => "acsp", AcAnalysis => "ac",
+                         HarmonicBalanceAnalysis hbm => Analysis.PeriodicMethodOf(hbm) == Analysis.MethodShooting ? "pss (shooting)" : "hb",
+                         OscillatorAnalysis => "pss (shooting, free-running)", _ => "tran" } : a is AcAnalysis ? ".ac" : "tran";
         if (solver == Analysis.SolverVacask)
         {
             CircuitRF.Design.Circuit.VacaskLocator.Ensure();

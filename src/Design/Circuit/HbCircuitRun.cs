@@ -85,6 +85,18 @@ public static class HbCircuitRun
         else
         {
             var hba = (HarmonicBalanceAnalysis)top;
+            // brief VCK-5 — Solver=vacask: the bench written as a deck and solved there, into the cubes this run writes
+            if (Analysis.SolverRefusal(hba) is { } badSolver) throw new InvalidOperationException(badSolver);
+            if (Analysis.SolverOf(hba) == Analysis.SolverVacask)
+            {
+                CircuitRF.Design.Circuit.VacaskLocator.Ensure();
+                var setup = CircuitRF.Core.Netlist.Vacask.VacaskPeriodic.Resolve(hba, nl);
+                announce?.Invoke($"HB '{hba.Name}': VACASK {Analysis.PeriodicMethodOf(hba)}, " +
+                                 (setup.ToneHz.Length > 1 ? "tones " + string.Join(", ", setup.ToneHz.Select(f => $"{f / 1e9:G6} GHz")) : $"f0={setup.ToneHz[0] / 1e9:G6} GHz") +
+                                 $", MaxHarm={setup.MaxHarm}");
+                var vds = CircuitRF.Engine.Vacask.VacaskRunner.RunHb(hba, nl, settings, control);
+                return new HbCircuitSolve(vds, null, hba.Name);
+            }
             var p = HbEngine.Resolve(hba, nl.ResolvedGlobals, nl.GlobalsWithExplicitUnit);
             announce?.Invoke($"HB '{hba.Name}': {DescribeTones(p)}, MaxHarm={p.MaxHarmonic}" +
                              (p.IsMultiTone ? $", MaxMixOrder={p.MaxMixOrder}" : "") + $", tol={p.Tol:G3}");

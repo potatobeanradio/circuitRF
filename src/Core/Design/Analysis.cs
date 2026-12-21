@@ -75,6 +75,8 @@ public abstract class Analysis(string name)
             DcAnalysis d => d.Solver,
             SParameterAnalysis sp => sp.Solver,
             AcAnalysis ac => ac.Solver,
+            HarmonicBalanceAnalysis hb => hb.Solver,
+            OscillatorAnalysis osc => osc.Solver,
             _ => SolverNative,
         };
         s = s.Trim().ToLowerInvariant();
@@ -87,7 +89,7 @@ public abstract class Analysis(string name)
     {
         TransientAnalysis => [SolverNative, SolverNgspice, SolverVacask],
         AcAnalysis => [SolverNative, SolverNgspice, SolverVacask],
-        DcAnalysis or SParameterAnalysis => [SolverNative, SolverVacask],
+        DcAnalysis or SParameterAnalysis or HarmonicBalanceAnalysis or OscillatorAnalysis => [SolverNative, SolverVacask],
         _ => null,
     };
 
@@ -96,10 +98,58 @@ public abstract class Analysis(string name)
     {
         if (SolversFor(a) is not { } allowed) return null;
         string s = SolverOf(a);
-        if (allowed.Contains(s)) return null;
-        string kind = a switch { TransientAnalysis => "transient", DcAnalysis => "DC", AcAnalysis => "AC", _ => "S-parameter" };
+        if (s == SolverNative && PeriodicKeysRefusal(a) is { } periodic) return periodic;
+        if (allowed.Contains(s)) return PeriodicKeysRefusal(a);
+        string kind = a switch { TransientAnalysis => "transient", DcAnalysis => "DC", AcAnalysis => "AC",
+                                 HarmonicBalanceAnalysis => "harmonic balance", OscillatorAnalysis => "oscillator", _ => "S-parameter" };
         return $"{kind} '{a.Name}': Solver must be {string.Join(", ", allowed.Take(allowed.Count - 1))} or {allowed[^1]}, not '{s}'" +
                (s is SolverNgspice ? " (ngspice runs a transient or AC analysis only)." : ".");
+    }
+
+    // ── Harmonic balance and shooting on VACASK (brief VCK-5) ─────────────────────────────────────────────────
+
+    /// <summary>The values of <c>Method=</c> on an HB analysis: harmonic balance (the default) or shooting, VACASK's time-domain
+    /// periodic steady state.</summary>
+    public const string MethodHb = "hb", MethodShooting = "shooting";
+
+    /// <summary>The method an HB or oscillator analysis runs by when <c>Solver=vacask</c>: lower case, <see cref="MethodHb"/> when blank
+    /// on an HB analysis, and always <see cref="MethodShooting"/> on an oscillator (its only method). Null for any other analysis.</summary>
+    public static string? PeriodicMethodOf(Analysis a)
+    {
+        string m = a switch { HarmonicBalanceAnalysis hb => hb.Method, OscillatorAnalysis osc => osc.Method, _ => "" };
+        m = m.Trim().Trim('"').ToLowerInvariant();
+        return a switch
+        {
+            HarmonicBalanceAnalysis => m.Length == 0 ? MethodHb : m,
+            OscillatorAnalysis => m.Length == 0 ? MethodShooting : m,
+            _ => null,
+        };
+    }
+
+    /// <summary>The refusal for <c>Method=</c> and <c>TStab=</c> on an analysis that cannot read them, or for a <c>Method=</c> this type has
+    /// no such value of; null otherwise (brief VCK-5 R-vck5-1). The two keys are read by VACASK only: with <c>Solver=native</c> they are
+    /// refused rather than ignored, because a bench that says shooting and runs harmonic balance has answered another question.</summary>
+    public static string? PeriodicKeysRefusal(Analysis a)
+    {
+        if (a is not (HarmonicBalanceAnalysis or OscillatorAnalysis)) return null;
+        string kind = a is HarmonicBalanceAnalysis ? "harmonic balance" : "oscillator";
+        string method = a is HarmonicBalanceAnalysis hb ? hb.Method : ((OscillatorAnalysis)a).Method;
+        string tstab = a is HarmonicBalanceAnalysis hb2 ? hb2.TStab : ((OscillatorAnalysis)a).TStab;
+        if (SolverOf(a) == SolverNative)
+        {
+            if (method.Trim().Length > 0) return $"{kind} '{a.Name}': Method is read by VACASK only; with Solver=native it is refused. Remove it, or set Solver=vacask.";
+            if (tstab.Trim().Length > 0) return $"{kind} '{a.Name}': TStab is read by VACASK only; with Solver=native it is refused. Remove it, or set Solver=vacask.";
+            return null;
+        }
+        string m = method.Trim().Trim('"').ToLowerInvariant();
+        bool ok = a is HarmonicBalanceAnalysis ? m is "" or MethodHb or MethodShooting : m is "" or MethodShooting;
+        if (!ok)
+            return a is HarmonicBalanceAnalysis
+                ? $"{kind} '{a.Name}': Method must be hb or shooting, not '{method.Trim()}'."
+                : $"{kind} '{a.Name}': Method must be shooting, VACASK's only method for a free-running circuit, not '{method.Trim()}'.";
+        if (tstab.Trim().Length > 0 && PeriodicMethodOf(a) == MethodHb)
+            return $"{kind} '{a.Name}': TStab is the stabilisation transient of Method=shooting; Method=hb has none.";
+        return null;
     }
 
     /// <summary>The spelling that turns the margin diagnostic off.</summary>
@@ -331,6 +381,13 @@ public sealed class OscillatorAnalysis(string name) : Analysis(name)
     /// <summary><c>Aguess=</c>: the generator amplitude to start from (volts for a shunt probe, amperes for a series one);
     /// blank to ramp up from a small one.</summary>
     public string AguessExpr   { get; init; } = "";
+
+    /// <summary><c>Solver=</c>: <c>native</c> (the default) or <c>vacask</c> (brief VCK-5: its <c>pss</c> of a free-running circuit).</summary>
+    public string Solver { get; init; } = SolverNative;
+    /// <summary><c>Method=</c>: only <c>shooting</c> is possible, and only with VACASK; blank is it. Refused with <c>Solver=native</c>.</summary>
+    public string Method { get; init; } = "";
+    /// <summary><c>TStab=</c>, VACASK only: the stabilisation transient that lets the oscillation build up, s. Blank is a hundred periods of Fguess.</summary>
+    public string TStab { get; init; } = "";
 
     // ── brief TRN-8: transient-assisted harmonic balance (docs/design/transient.md §10) ─────────
 
@@ -697,6 +754,15 @@ public sealed class HarmonicBalanceAnalysis(string name) : Analysis(name)
     /// the round trip when that lands.
     /// </summary>
     public string MarginThresholdExpr { get; init; } = MarginThresholdDefault;
+
+    /// <summary><c>Solver=</c>: <c>native</c> (the default) or <c>vacask</c> (brief VCK-5).</summary>
+    public string Solver { get; init; } = SolverNative;
+    /// <summary><c>Method=</c>, VACASK only: <c>hb</c> (its harmonic balance) or <c>shooting</c> (its periodic steady state, one period in
+    /// time). Blank is hb. Refused with <c>Solver=native</c>. Read through <see cref="Analysis.PeriodicMethodOf"/>.</summary>
+    public string Method { get; init; } = "";
+    /// <summary><c>TStab=</c>, VACASK shooting only: the stabilisation transient's length, s. Blank is ten periods of the fundamental.
+    /// Refused with <c>Solver=native</c>.</summary>
+    public string TStab { get; init; } = "";
 
     // ── The small-signal (probe-tickle) sweep — WSP-5 R-wsp5-1 ────────────────
     //

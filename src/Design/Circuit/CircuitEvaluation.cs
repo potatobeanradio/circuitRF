@@ -898,6 +898,24 @@ public static class CircuitEvaluation
                 return nds;
             }
 
+            // brief VCK-5 — harmonic balance or shooting, and a free-running circuit's shooting, by VACASK; with none found, refused
+            case HarmonicBalanceAnalysis vhb when Analysis.SolverOf(vhb) == Analysis.SolverVacask:
+            {
+                var vds = CircuitRF.Engine.Vacask.VacaskRunner.RunHb(vhb, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
+                notes.Add($"HB '{vhb.Name}': solved by VACASK ({Analysis.PeriodicMethodOf(vhb)})");
+                return vds;
+            }
+
+            case OscillatorAnalysis vosc when Analysis.SolverOf(vosc) == Analysis.SolverVacask:
+            {
+                var vds = CircuitRF.Engine.Vacask.VacaskRunner.RunOsc(vosc, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
+                var fosc = vds["Fosc"].RealValues[0];
+                notes.Add($"Oscillator '{vosc.Name}': Fosc = {(fosc / 1e9).ToString("G7", System.Globalization.CultureInfo.InvariantCulture)} GHz, " +
+                          $"Aosc = {vds["Aosc"].RealValues[0].ToString("G6", System.Globalization.CultureInfo.InvariantCulture)} " +
+                          $"{(vds["Aosc"].Unit ?? "")} (solved by VACASK, shooting)");
+                return vds;
+            }
+
             case AcAnalysis vac when Analysis.SolverOf(vac) == Analysis.SolverVacask:
                 return CircuitRF.Engine.Vacask.VacaskRunner.RunAc(vac, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
 

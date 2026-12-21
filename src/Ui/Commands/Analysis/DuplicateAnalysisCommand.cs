@@ -103,6 +103,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
                 PnNptsExpr = o.PnNptsExpr, PnLog = o.PnLog, PnPortExpr = o.PnPortExpr,
                 InitialGuess = o.InitialGuess, SeedTolExpr = o.SeedTolExpr, SeedPeriodsExpr = o.SeedPeriodsExpr,
                 SeedFastBias = o.SeedFastBias, KickVExpr = o.KickVExpr,
+                Solver = o.Solver, Method = o.Method, TStab = o.TStab,
             },
 
         DpdAnalysis dp =>
@@ -169,6 +170,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
                 NoiseSidebandExpr = hb.NoiseSidebandExpr,
                 NoiseContribExpr  = hb.NoiseContribExpr,
                 SParamsExpr       = hb.SParamsExpr,
+                Solver            = hb.Solver, Method = hb.Method, TStab = hb.TStab,
 #pragma warning disable CS0618
                 SweepVarName      = hb.SweepVarName,
                 SweepStartExpr    = hb.SweepStartExpr,

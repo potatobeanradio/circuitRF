@@ -5,6 +5,21 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## Harmonic balance, shooting and the oscillator on VACASK: four things that cost time (2026-12-21, VCK-5)
+
+- **`bv=0` made VACASK's harmonic balance fail to converge, on a diode that simulated fine in transient.** circuitRF's `Bv=0` is "no
+  breakdown"; VACASK's model reads a written `bv=0` as a breakdown at 0 V. The writer leaves `bv` out when it is 0.
+- **The colocation points decide the accuracy of VACASK's `hb`.** Its defaults (`samplefac=5`, shifted points) gave a diode
+  multiplier's harmonics 0.1–0.3 dB off at 8–32 harmonics; `samplefac=1 shift=0` (exactly the FFT's points) agrees with the native
+  run to 0.002 dB at 32. A single tone takes that; several tones keep VACASK's sampling, which an almost-periodic transform needs.
+- **A shooting run's accuracy is its transient tolerance, not its Newton's.** At the deck's transient `reltol=1e-3` the harmonics were
+  0.02 dB off; the same run at 1e-5 agrees with the native HB to 1e-4 relative.
+- **An oscillator needs a kick that breaks its symmetry, and the node the kick goes on matters.** A kick on a differential pair's common
+  node converges to a spurious zero-differential "oscillation" at a slightly different frequency; a kick forced on a net tied by an ideal
+  inductor to a supply makes VACASK's stabilisation transient fail or hang (its initial state is then inconsistent). The runner refuses a
+  result with no oscillation. The gate oscillator takes its bias through resistors; with inductor-fed nets, kick a net the inductors
+  do not pin, or use `Solver=native`.
+
 ## The AC analysis is the S-parameter engine's solve with a different right-hand side (2026-12-20, VCK-4)
 
 `SParameterEngine.RunAc` (a partial of that class, so it shares `StampAll`, the port terminations, the regularisation retry and the

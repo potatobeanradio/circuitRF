@@ -1505,6 +1505,9 @@ public sealed class CnlReader
             SeedPeriodsExpr   = kv.GetValueOrDefault("SeedPeriods", CircuitRF.Core.Design.Analysis.SeedPeriodsDefault),
             SeedFastBias      = kv.GetValueOrDefault("SeedFastBias", CircuitRF.Core.Design.Analysis.SeedFastBiasDefault),
             KickVExpr         = kv.GetValueOrDefault("KickV", CircuitRF.Core.Design.Analysis.KickVDefault),
+            Solver            = kv.GetValueOrDefault("Solver", CircuitRF.Core.Design.Analysis.SolverNative),
+            Method            = kv.GetValueOrDefault("Method", ""),
+            TStab             = kv.GetValueOrDefault("TStab", ""),
             Enabled           = ParseEnabledToken(tokens),
         };
         return true;
@@ -2215,6 +2218,9 @@ public sealed class CnlReader
             SeedPeriodsExpr   = kv.GetValueOrDefault("SeedPeriods",   CircuitRF.Core.Design.Analysis.SeedPeriodsDefault),
             SeedFastBias      = kv.GetValueOrDefault("SeedFastBias",  CircuitRF.Core.Design.Analysis.SeedFastBiasDefault),
             SParamsExpr       = kv.GetValueOrDefault("SParams",       CircuitRF.Core.Design.Analysis.NoiseDefault),
+            Solver            = kv.GetValueOrDefault("Solver",        CircuitRF.Core.Design.Analysis.SolverNative),
+            Method            = kv.GetValueOrDefault("Method",        ""),
+            TStab             = kv.GetValueOrDefault("TStab",         ""),
             Enabled           = ParseEnabledToken(tokens),
 #pragma warning disable CS0618
             SweepVarName      = sweepVar,

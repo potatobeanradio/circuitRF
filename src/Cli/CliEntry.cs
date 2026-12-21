@@ -957,7 +957,7 @@ static void ApplySets(TestBench tb, List<(string Name, string Expr)> sets)
 /// </summary>
 static int RunHb(string[] args)
 {
-    string? input = null, exportPath = null, analysisName = null;
+    string? input = null, exportPath = null, analysisName = null, solverName = null, methodName = null, tstab = null;
     var     sets      = new List<(string Name, string Expr)>();
     var     em        = new EmModelRun();
     int?    maxHarm   = null, maxIter = null, maxMixOrder = null;
@@ -999,6 +999,9 @@ static int RunHb(string[] args)
             case "--rows" when i + 1 < args.Length && int.TryParse(args[i + 1], out int r):
                 maxRows = r; i++;
                 break;
+            case "--solver" when i + 1 < args.Length: solverName = args[++i]; break;
+            case "--method" when i + 1 < args.Length: methodName = args[++i]; break;
+            case "--tstab" when i + 1 < args.Length: tstab = args[++i]; break;
             case "--all":
                 allPoints = true;
                 break;
@@ -1021,6 +1024,8 @@ static int RunHb(string[] args)
             "Usage: circuitrf hb <file.cnl|.csch> [-a name] [--set var=expr] [--maxharm K] [--maxmix M]");
         Console.Error.WriteLine(
             "                    [--tol t] [--max-iter N] [--rows N] [--all] [--diag] [-o out.{mat,npy,txt}]");
+        Console.Error.WriteLine(
+            "                    [--solver native|vacask] [--method hb|shooting] [--tstab t]");
         return code;
     }
     JsonRun.InputPath = input;
@@ -1060,7 +1065,7 @@ static int RunHb(string[] args)
             return JsonRun.Fail(CliDiagnostics.NoAnalysis("hb", why!));
 
         var settings = SolverSettingsFrom(maxIter, diag);
-        top = ApplyHbOverrides(tb, top, maxHarm, maxMixOrder, tol, maxIter);
+        top = ApplyHbOverrides(tb, top, maxHarm, maxMixOrder, tol, maxIter, solverName, methodName, tstab);
 
         // brief-em3d-79: the dispatch is HbCircuitRun.Solve — the function a thermal setup driven from this circuit
         // calls too, so the two cannot run the chain differently. The announcement is the line this verb always printed.
@@ -2753,9 +2758,10 @@ static Analysis? BaseOfChain(Analysis top, TestBench tb) => ChainSelector.BaseOf
 /// object it named may have just been replaced).
 /// </summary>
 internal static Analysis ApplyHbOverrides(TestBench tb, Analysis top,
-                                 int? maxHarm, int? maxMixOrder, double? tol, int? maxIter)
+                                 int? maxHarm, int? maxMixOrder, double? tol, int? maxIter,
+                                 string? solver = null, string? method = null, string? tstab = null)
 {
-    if (maxHarm is null && maxMixOrder is null && tol is null && maxIter is null) return top;
+    if (maxHarm is null && maxMixOrder is null && tol is null && maxIter is null && solver is null && method is null && tstab is null) return top;
 
     for (int i = 0; i < tb.Analyses.Count; i++)
     {
@@ -2800,6 +2806,10 @@ internal static Analysis ApplyHbOverrides(TestBench tb, Analysis top,
             SeedPeriodsExpr   = h.SeedPeriodsExpr,
             SeedFastBias      = h.SeedFastBias,
             SParamsExpr       = h.SParamsExpr,
+            // brief VCK-5: the solver and its keys. --solver native with a Method left on the directive is refused, as the run refuses it.
+            Solver            = solver ?? h.Solver,
+            Method            = method ?? h.Method,
+            TStab             = tstab ?? h.TStab,
             Model             = h.Model,
             EmSetup           = h.EmSetup,
             Enabled           = h.Enabled,

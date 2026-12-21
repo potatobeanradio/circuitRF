@@ -904,6 +904,13 @@ public static class ParametricSweepEngine
 
         switch (inner)
         {
+            // brief VCK-5 — a point solved by VACASK is one VACASK process on this point's netlist; it chains no seed
+            case HarmonicBalanceAnalysis vhb when Analysis.SolverOf(vhb) == Analysis.SolverVacask:
+                return Vacask.VacaskRunner.RunHb(vhb, netlist, settings, control);
+
+            case OscillatorAnalysis vosc when Analysis.SolverOf(vosc) == Analysis.SolverVacask:
+                return Vacask.VacaskRunner.RunOsc(vosc, netlist, settings, control);
+
             case HarmonicBalanceAnalysis hba:
             {
                 var p  = HbEngine.Resolve(hba, netlist.ResolvedGlobals, netlist.GlobalsWithExplicitUnit);
