@@ -1075,7 +1075,8 @@ artifacts exist. Day to day it sits in your password manager and nowhere else.
 version added to the vetted list) is signed with `dotnet run --project tools/ReleaseSigner -- sign-index
 plugins/index.json <private-key.pem>`, and the `plugins/index.json.sig` it writes is committed in the same PR. Settings ▸
 Plugins ▸ Refresh List uses the list on `main` only when that signature verifies; an unsigned or stale `.sig` makes
-every client keep the list its release was built with.
+every client keep the list its release was built with. The snp2le plugin's own `tools/release.sh`, in its repository beside this one, does all of
+this with its release and commits both files here; push them, and release circuitRF, afterwards.
 
 **Letting someone else cut a release without giving them the key.** Signing is not part of the build:
 the thing that gets signed is `update-manifest.json`, a few kilobytes of file names and SHA-256s. So a

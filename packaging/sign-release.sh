@@ -25,6 +25,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${ROOT}/packaging/version.sh"
 source "${ROOT}/packaging/signing-status.sh"
+source "${ROOT}/packaging/github-release.sh"
 
 DIST="${ROOT}/dist"
 KEYS_CS="${ROOT}/src/Ui/Updates/ReleaseKeys.cs"
@@ -86,23 +87,7 @@ fi
 echo "Release key compiled into this build: ${#PUB} chars."
 
 # --- the private key ---------------------------------------------------------
-KEY="${CRF_RELEASE_KEY:-}"
-DEFAULT_KEY="${HOME}/keys/circuitrf-release.pem"
-
-if [ -z "$KEY" ]; then
-    if [ -t 0 ]; then
-        echo ""
-        printf 'Private key [%s, or "skip"]: ' "$DEFAULT_KEY"
-        # `|| KEY=skip` because `set -e` would otherwise make a Ctrl-D here exit the script silently,
-        # mid-run, with no line of output saying why.
-        read -r KEY || KEY="skip"
-        [ -n "$KEY" ] || KEY="$DEFAULT_KEY"
-    else
-        # Not a terminal and nothing in the environment: prompting would block a script forever.
-        KEY="skip"
-    fi
-fi
-KEY="${KEY/#\~/$HOME}"
+crf_ask_release_key
 
 # --- creating the release and uploading ---------------------------------------
 #
@@ -113,27 +98,10 @@ KEY="${KEY/#\~/$HOME}"
 #
 # Notes are left EMPTY on purpose: they are written by hand afterwards, and the publish is the
 # separate, deliberate act that ends the process.
-human_size() {
-    awk -v b="$1" 'BEGIN {
-        split("B KiB MiB GiB", u, " "); i = 1
-        while (b >= 1024 && i < 4) { b /= 1024; i++ }
-        printf (i == 1 ? "%d %s" : "%.1f %s"), b, u[i]
-    }'
-}
-
 publish_to_github() {
     if [ "${CRF_PUBLISH:-}" = "0" ]; then return 0; fi
 
-    if ! command -v gh >/dev/null 2>&1; then
-        echo ""
-        echo "  (The GitHub CLI 'gh' is not installed, so the release was not created.)"
-        return 0
-    fi
-    if ! gh auth status >/dev/null 2>&1; then
-        echo ""
-        echo "  ('gh' is installed but not logged in - run 'gh auth login'. Release not created.)"
-        return 0
-    fi
+    crf_gh_ready || return 0
 
     # `--target main` names a BRANCH, so GitHub creates the tag at whatever origin/main points at
     # when the draft is published - not at the tree these artifacts were built from. An unpushed
@@ -225,45 +193,7 @@ publish_to_github() {
         fi
     fi
 
-    echo ""
-    local i=0 failed=0 start
-    for f in "${files[@]}"; do
-        i=$((i + 1))
-        start=$SECONDS
-        printf '[%2d/%d] %-46s %10s  ' "$i" "$total" "$(basename "$f")" "$(human_size "$(wc -c < "$f")")"
-        if gh release upload "$CRF_VERSION" "$f" --clobber >/dev/null 2>&1; then
-            printf 'OK %ds\n' "$((SECONDS - start))"
-        else
-            printf 'FAILED\n'
-            failed=$((failed + 1))
-        fi
-    done
-
-    echo ""
-    echo "Uploaded $((total - failed))/${total}."
-
-    # Compare what is on the release against what is on disk, by name AND byte size. An upload that
-    # reported success and truncated is the one failure this catches and a count never would.
-    local bad=0
-    for f in "${files[@]}"; do
-        local n; n="$(basename "$f")"
-        local want; want="$(wc -c < "$f" | tr -d ' ')"
-        local got; got="$(gh release view "$CRF_VERSION" --json assets \
-                          -q ".assets[] | select(.name==\"${n}\") | .size" 2>/dev/null || true)"
-        if [ "$got" != "$want" ]; then
-            echo "  MISMATCH ${n}: local ${want} bytes, release '${got:-absent}'"
-            bad=$((bad + 1))
-        fi
-    done
-
-    if [ "$failed" -eq 0 ] && [ "$bad" -eq 0 ]; then
-        echo "  All ${total} verified on the release, name and byte size."
-    else
-        echo ""
-        echo "  ${failed} upload(s) failed and ${bad} did not match. Re-run to retry;"
-        echo "  --clobber replaces an asset rather than duplicating it. DO NOT publish until clean."
-        return 0
-    fi
+    crf_upload_assets potatobeanradio/circuitRF "$CRF_VERSION" "${files[@]}" || return 0
 
     echo ""
     echo "  The release is a DRAFT and no client can see it yet. Add the notes, then publish:"
