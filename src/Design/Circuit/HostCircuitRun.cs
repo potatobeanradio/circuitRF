@@ -78,6 +78,8 @@ public static class HostCircuitRun
         var answer = HostServe.Run(request, new HostCall(what.Key, what.Title, "circuit", rid => Inputs(what, plan?.HasEm == true, rid), call)
         {
             Needs = "run simulate",
+            // brief VCK-3 R-vck3-7: a run that names VACASK is refused before anything is sent to a host that has none
+            Check = plan?.NamesVacask == true ? (session, _, _) => VacaskMissing(session) : null,
             Ask = new("circuit", Words(plan), estimate?.Points ?? 0, 1, estimate?.MemoryBytes ?? 0),
             // The host's solved EM results are its own: they are kept there by geometry, as they are here.
             Called = what.SourcePath,
@@ -90,6 +92,15 @@ public static class HostCircuitRun
         }, control, control?.Token ?? CancellationToken.None);
         request.NotRun = answer is { Refusal: not null, Started: false };
         return Result(answer);
+    }
+
+    /// <summary>The sentence refusing a run that needs VACASK on <paramref name="session"/>'s host when it has none, found by the same
+    /// discovery as here; null when it has one.</summary>
+    public static string? VacaskMissing(CircuitRF.Design.Remote.SshSession session)
+    {
+        var ready = SolverDiscovery.Vacask.CheckOn(session, SolverDiscovery.CapabilitiesFor(SolverTool.Vacask));
+        return ready.Proceeds ? null
+            : $"Solver=vacask, and VACASK was not found on {session.Name}. {ready.Refusal} Install it there with circuitrf solver install vacask, or run this on this computer. Nothing was sent.";
     }
 
     /// <summary>R-em3d146-7: the result of a run sent earlier, as that run would have returned it.</summary>

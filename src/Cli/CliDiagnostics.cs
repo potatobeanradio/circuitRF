@@ -3684,6 +3684,23 @@ internal static class CliDiagnostics
         "{path}: transient '{analysis}' runs on ngspice, and the SPICE dialect has no exact translation of {refusal}",
         ("path", path), ("analysis", analysis), ("refusal", refusal));
 
+    /// <summary>brief VCK-3 R-vck3-1 — a Solver value the analysis type cannot use.</summary>
+    public static Diagnostic CheckSolverInvalid(string path, string analysis, string refusal) => Diagnostic.Create(
+        "check.solver.invalid", DiagnosticSeverity.Error,
+        "{path}: {refusal}", ("path", path), ("analysis", analysis), ("refusal", refusal));
+
+    /// <summary>brief VCK-3 R-vck3-6 — an analysis that runs on VACASK, and the VACASK a run would use.</summary>
+    public static Diagnostic CheckVacaskFound(string path, string analyses, string version, string program) => Diagnostic.Create(
+        "check.vacask.found", DiagnosticSeverity.Info,
+        "{path}: '{analyses}' runs on VACASK {version} ({program}).",
+        ("path", path), ("analyses", analyses), ("version", version), ("program", program));
+
+    /// <summary>brief VCK-3 R-vck3-6 — an analysis that runs on VACASK, with none found: a run is refused, never run natively.</summary>
+    public static Diagnostic CheckVacaskNotFound(string path, string analyses, string installVerb) => Diagnostic.Create(
+        "check.vacask.not-found", DiagnosticSeverity.Warning,
+        "{path}: '{analyses}' runs on VACASK, and none was found on this machine; a run is refused and never falls back to the native solver. Install it: {installVerb}",
+        ("path", path), ("analyses", analyses), ("installVerb", installVerb));
+
     /// <summary>brief VCK-2 R-vck2-4 — under Solver=vacask, an element the deck writer would refuse.</summary>
     public static Diagnostic CheckVacaskUntranslatable(string path, string analysis, string refusal) => Diagnostic.Create(
         "check.vacask.untranslatable", DiagnosticSeverity.Error,

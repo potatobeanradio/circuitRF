@@ -408,7 +408,7 @@ public static class CnlWriter
         LoadpullPursuitAnalysis lpp   => FormatLoadpullPursuitAnalysis(lpp),
         ParametricSweepAnalysis ps    => FormatParametricSweepAnalysis(ps),
         SParameterAnalysis sp         => FormatSParameterAnalysis(sp),
-        DcAnalysis dc                 => $"analysis {dc.Name} type=dc",
+        DcAnalysis dc                 => $"analysis {dc.Name} type=dc" + (Analysis.SolverOf(dc) != Analysis.SolverNative ? $" Solver={dc.Solver.Trim()}" : ""),
         TransientAnalysis tr          => FormatTransientAnalysis(tr),
         DpdAnalysis dpd               => FormatDpdAnalysis(dpd),
         FieldsAnalysis fa             => $"analysis {fa.Name} type=fields block={fa.Block} freq=\"{fa.FreqExpr}\" freqUnit={fa.FreqUnit} " +
@@ -697,6 +697,8 @@ public static class CnlWriter
                 line.Append($" Noise={sp.NoiseExpr}");
             if (lines.Length == 0 && sp.NoiseContribExpr != Analysis.NoiseContribDefault)
                 line.Append($" NoiseContrib={sp.NoiseContribExpr}");
+            if (lines.Length == 0 && Analysis.SolverOf(sp) != Analysis.SolverNative)
+                line.Append($" Solver={sp.Solver.Trim()}");
             if (lines.Length > 0) lines.Append('\n');
             lines.Append(line);
         }

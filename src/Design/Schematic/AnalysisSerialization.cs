@@ -161,6 +161,8 @@ public sealed class CschAnalysis
     public string?   TranInitialState  { get; set; }
     public string?   TranIc            { get; set; }
     public string?   TranSolver        { get; set; }
+    /// <summary><c>Solver=</c> of a DC or S-parameter analysis (brief VCK-3); absent means native.</summary>
+    public string?   Solver            { get; set; }
     public string?   TranSaveSteps     { get; set; }
     public string?   TranMaxSteps      { get; set; }
     public string?   TranSpiceOptions  { get; set; }
@@ -434,7 +436,7 @@ public static class AnalysisSerialization
 
     private static CschAnalysis ToDtoCore(Analysis a) => a switch
     {
-        DcAnalysis => new CschAnalysis { Type = "dc", Name = a.Name, Enabled = a.Enabled },
+        DcAnalysis dc => new CschAnalysis { Type = "dc", Name = a.Name, Enabled = a.Enabled, Solver = Nd(dc.Solver, Analysis.SolverNative) },
         FieldsAnalysis f => new CschAnalysis
         {
             Type = "fields", Name = a.Name, Enabled = a.Enabled, FieldsBlock = f.Block, FieldsFreqExpr = f.FreqExpr,
@@ -504,6 +506,7 @@ public static class AnalysisSerialization
             PassiveParamsExpr = sp.PassiveParamsExpr.Length > 0 ? sp.PassiveParamsExpr : null,
             NoiseExpr = sp.NoiseExpr != Analysis.NoiseDefault ? sp.NoiseExpr : null,
             NoiseContribExpr = sp.NoiseContribExpr != Analysis.NoiseContribDefault ? sp.NoiseContribExpr : null,
+            Solver = Nd(sp.Solver, Analysis.SolverNative),
         },
 
         EnvelopeAnalysis env => new CschAnalysis
@@ -709,7 +712,7 @@ public static class AnalysisSerialization
 
     private static Analysis? FromDtoCore(CschAnalysis dto) => dto.Type switch
     {
-        "dc" => new DcAnalysis(dto.Name) { Enabled = dto.Enabled },
+        "dc" => new DcAnalysis(dto.Name) { Enabled = dto.Enabled, Solver = dto.Solver ?? Analysis.SolverNative },
         "fields" => new FieldsAnalysis(dto.Name)
         {
             Enabled = dto.Enabled, Block = dto.FieldsBlock ?? "", FreqExpr = dto.FieldsFreqExpr ?? "", FreqUnit = dto.FieldsFreqUnit ?? "Hz",
@@ -768,6 +771,7 @@ public static class AnalysisSerialization
                 PassiveParamsExpr = dto.PassiveParamsExpr ?? "",
                 NoiseExpr         = dto.NoiseExpr         ?? Analysis.NoiseDefault,
                 NoiseContribExpr  = dto.NoiseContribExpr  ?? Analysis.NoiseContribDefault,
+                Solver            = dto.Solver            ?? Analysis.SolverNative,
             },
 
         "env" => new EnvelopeAnalysis(dto.Name)

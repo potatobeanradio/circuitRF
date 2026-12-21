@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using CircuitRF.Core.Design;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace CircuitRF.Ui.ViewModels;
+
+/// <summary>One choice of the Solver row: the key the directive carries, what the box shows, and whether it can be picked.</summary>
+public sealed partial class SolverChoice(string key, string label, string tooltip, bool enabled) : ObservableObject
+{
+    public string Key { get; } = key;
+    [ObservableProperty] private string _label = label;
+    [ObservableProperty] private string _tooltip = tooltip;
+    [ObservableProperty] private bool _isEnabled = enabled;
+    public override string ToString() => Label;
+}
+
+/// <summary>
+/// The Solver row of an analysis card (brief VCK-3 R-vck3-2; docs/design/vacask-and-snp2le.md V-4).
+///
+/// <para><b>The row appears only where it can mean something:</b> when at least one external solver that runs this analysis type
+/// is discovered, <b>or</b> the bench already names one. With neither there is no row and no space reserved for one — the card is
+/// exactly what it was before external solvers. Its choices are native and each discovered solver that runs the type, labelled with
+/// its version, the tooltip naming its program's path; it follows discovery live. A bench that names a solver that is not found
+/// keeps <c>transient.md</c> D2's behaviour: the row shown, the value kept (never rewritten to native) and greyed, the note beneath
+/// saying where to install it, and its run refused.</para>
+///
+/// <para>The choices list is rebuilt when discovery answers, and the selection re-assigned after it in the same code path: the
+/// box clears a selection its new items do not contain, and writes <c>null</c> back, which is ignored here.</para>
+/// </summary>
+public sealed partial class SolverRowViewModel : ObservableObject
+{
+    private readonly string[] _external;
+    private readonly Dictionary<string, SolverChoice> _choices = new(StringComparer.Ordinal);
+    private readonly Action _changed;
+
+    /// <param name="external">The external solvers this analysis type can use, in the order they are listed.</param>
+    public SolverRowViewModel(params string[] external)
+    {
+        _external = external;
+        _choices[Analysis.SolverNative] = new SolverChoice(Analysis.SolverNative, "native", "circuitRF's own engine", true);
+        foreach (var s in external) _choices[s] = new SolverChoice(s, s, "", false);
+        _changed = Refresh;
+        if (external.Contains(Analysis.SolverNgspice)) NgspiceAvailability.Subscribe(_changed);
+        if (external.Contains(Analysis.SolverVacask)) VacaskAvailability.Subscribe(_changed);
+        Rebuild();
+    }
+
+    /// <summary>The choices the box lists: native, each discovered solver, and a solver the bench names that is not found.</summary>
+    public ObservableCollection<SolverChoice> Choices { get; } = [];
+
+    /// <summary>The bench's value, kept verbatim: <c>native</c>, <c>ngspice</c> or <c>vacask</c> (anything else is shown as it is).</summary>
+    [ObservableProperty] private string _selected = Analysis.SolverNative;
+
+    private SolverChoice? _selectedChoice;
+    /// <summary>The box's selected item.</summary>
+    public SolverChoice? SelectedChoice
+    {
+        get => _selectedChoice;
+        set
+        {
+            if (value is null) return;   // the box clearing itself while its items are replaced
+            if (SetProperty(ref _selectedChoice, value)) Selected = value.Key;
+        }
+    }
+
+    /// <summary>Which of the solvers this row can name is discovered right now.</summary>
+    public bool Available(string solver) => solver switch
+    {
+        Analysis.SolverNgspice => NgspiceAvailability.Current is not null,
+        Analysis.SolverVacask => VacaskAvailability.Current is not null,
+        _ => true,
+    };
+
+    private bool Known(string solver) => solver switch
+    {
+        Analysis.SolverNgspice => NgspiceAvailability.Known,
+        Analysis.SolverVacask => VacaskAvailability.Known,
+        _ => true,
+    };
+
+    private string Path(string solver) => solver switch
+    {
+        Analysis.SolverNgspice => NgspiceAvailability.Current?.Path ?? "",
+        Analysis.SolverVacask => VacaskAvailability.Current?.Path ?? "",
+        _ => "",
+    };
+
+    private string Version(string solver) => solver switch
+    {
+        Analysis.SolverNgspice => NgspiceAvailability.Current?.Version ?? "",
+        Analysis.SolverVacask => VacaskAvailability.Current?.Version ?? "",
+        _ => "",
+    };
+
+    private static string Name(string solver) => solver == Analysis.SolverVacask ? "VACASK" : solver;
+
+    /// <summary>The row is shown: some solver is discovered, or the bench names one.</summary>
+    public bool IsVisible => Selected != Analysis.SolverNative || _external.Any(Available);
+
+    /// <summary>The bench names a solver that is not found: the box shows that value greyed.</summary>
+    public bool Greyed => Selected != Analysis.SolverNative && _external.Contains(Selected) && !Available(Selected) && Known(Selected);
+
+    /// <summary>The line under the box: empty unless the bench names a solver that is not found (its space kept, so nothing below
+    /// moves).</summary>
+    public string Note => Greyed ? $"No usable {Name(Selected)} was found: install it, or name yours, in Settings ▸ Solvers." : "";
+
+    /// <summary>The note's tooltip: the whole sentence with the install verb, or none.</summary>
+    public string? NoteTip => Greyed
+        ? $"No usable {Name(Selected)} was found. Install it, or name the one you have, in Settings ▸ Solvers; headless: circuitrf solver install {Selected}. "
+          + $"Until then a run with Solver={Selected} is refused, never run natively."
+        : null;
+
+    partial void OnSelectedChanged(string value)
+    {
+        Rebuild();
+        OnPropertyChanged(nameof(IsVisible));
+        OnPropertyChanged(nameof(Greyed));
+        OnPropertyChanged(nameof(Note));
+        OnPropertyChanged(nameof(NoteTip));
+    }
+
+    private void Refresh()
+    {
+        Rebuild();
+        OnPropertyChanged(nameof(IsVisible));
+        OnPropertyChanged(nameof(Greyed));
+        OnPropertyChanged(nameof(Note));
+        OnPropertyChanged(nameof(NoteTip));
+    }
+
+    private void Rebuild()
+    {
+        foreach (var s in _external)
+        {
+            var c = _choices[s];
+            bool found = Available(s);
+            c.IsEnabled = found;
+            c.Label = found ? $"{Name(s)} {Version(s)}" : Name(s);
+            c.Tooltip = found
+                ? $"{Name(s)} {Version(s)}, at {Path(s)}: the bench is written as a deck and solved by {Name(s)}"
+                : $"No usable {Name(s)} was found. Install it, or name the one you have, in Settings ▸ Solvers. Until then a run with Solver={s} is refused.";
+        }
+        var want = new List<SolverChoice> { _choices[Analysis.SolverNative] };
+        foreach (var s in _external) if (Available(s) || Selected == s) want.Add(_choices[s]);
+        // a value the card does not know (hand-written) is shown as written, so saving the card does not rewrite it
+        if (!_choices.ContainsKey(Selected)) want.Add(_choices[Selected] = new SolverChoice(Selected, Selected, "", false));
+        if (!Choices.SequenceEqual(want))
+        {
+            Choices.Clear();
+            foreach (var c in want) Choices.Add(c);
+        }
+        // the selection goes in AFTER the items, in this same code path
+        var pick = _choices.TryGetValue(Selected, out var sel) ? sel : _choices[Analysis.SolverNative];
+        if (!ReferenceEquals(_selectedChoice, pick)) { _selectedChoice = pick; OnPropertyChanged(nameof(SelectedChoice)); }
+    }
+}

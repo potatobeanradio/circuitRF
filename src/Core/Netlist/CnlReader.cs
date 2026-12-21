@@ -161,6 +161,7 @@ public sealed class CnlReader
                             ? spAnalysis.NoiseExpr : existing.NoiseExpr,
                         NoiseContribExpr = spAnalysis.NoiseContribExpr != Analysis.NoiseContribDefault
                             ? spAnalysis.NoiseContribExpr : existing.NoiseContribExpr,
+                        Solver = spAnalysis.Solver != Analysis.SolverNative ? spAnalysis.Solver : existing.Solver,
                     };
                     merged.Enabled = existing.Enabled;
                     merged.Model   = existing.Model;
@@ -1280,6 +1281,7 @@ public sealed class CnlReader
 
         string analysisName = tokens[0];
         bool isDc = false;
+        string solver = Analysis.SolverNative;
         for (int i = 1; i < tokens.Count; i++)
         {
             int eq = tokens[i].IndexOf('=');
@@ -1290,11 +1292,13 @@ public sealed class CnlReader
                 if (key.Equals("type", StringComparison.OrdinalIgnoreCase) &&
                     val.Equals("dc", StringComparison.OrdinalIgnoreCase))
                     isDc = true;
+                else if (key.Equals("Solver", StringComparison.OrdinalIgnoreCase))
+                    solver = val.Trim('"');
             }
         }
 
         if (!isDc) return false;
-        result = new DcAnalysis(analysisName) { Enabled = ParseEnabledToken(tokens) };
+        result = new DcAnalysis(analysisName) { Enabled = ParseEnabledToken(tokens), Solver = solver };
         return true;
     }
 
@@ -1779,6 +1783,7 @@ public sealed class CnlReader
             PassiveParamsExpr = kv.GetValueOrDefault("PassiveParams", ""),
             NoiseExpr = kv.GetValueOrDefault("Noise", CircuitRF.Core.Design.Analysis.NoiseDefault),
             NoiseContribExpr = kv.GetValueOrDefault("NoiseContrib", CircuitRF.Core.Design.Analysis.NoiseContribDefault),
+            Solver = kv.GetValueOrDefault("Solver", CircuitRF.Core.Design.Analysis.SolverNative),
         };
         return true;
     }

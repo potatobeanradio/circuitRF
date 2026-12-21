@@ -742,7 +742,7 @@ public partial class Em3dSolverSettingsView : UserControl
         else if (box == EmergeBox)  { AppPreferencesIo.Update(p => p.Em3dEmergePath  = typed); Refresh(SolverDiscovery.Emerge,  EmergeStatus,  EmergeInstall); }
         // brief TRN-7 R-trn7-7 — a path set here enables (or disables) the transient card's ngspice choice at once
         // brief VCK-1 R-vck1-4
-        else if (box == VacaskBox)  { AppPreferencesIo.Update(p => p.VacaskPath     = typed); Refresh(SolverDiscovery.Vacask,  VacaskStatus,  VacaskInstall); }
+        else if (box == VacaskBox)  { AppPreferencesIo.Update(p => p.VacaskPath     = typed); Refresh(SolverDiscovery.Vacask,  VacaskStatus,  VacaskInstall); _ = CircuitRF.Ui.ViewModels.VacaskAvailability.Refresh(); }
         else if (box == NgspiceBox) { AppPreferencesIo.Update(p => p.NgspicePath     = typed); Refresh(SolverDiscovery.Ngspice, NgspiceStatus, NgspiceInstall); _ = CircuitRF.Ui.ViewModels.NgspiceAvailability.Refresh(); }
     }
 

@@ -611,8 +611,12 @@ static int RunSparam(string[] args)
                 (pp.Length > 0 ? $", PassiveParams={string.Join(",", pp)}" : ""));
         }
 
-        var ds  = SParameterEngine.Run(nl, lib, tb, baseDirectory: refBase, freqs, settings,
-                                       control: RunHost.Control, ndf: ndfReq);
+        // brief VCK-3: Solver=vacask writes the bench as a deck and runs VACASK's acsp; none found is a refusal, never a native run
+        if (spa is not null && Analysis.SolverRefusal(spa) is { } spSolver) throw new InvalidOperationException(spSolver);
+        var ds  = spa is not null && Analysis.SolverOf(spa) == Analysis.SolverVacask && !freqExplicit
+            ? CircuitRF.Engine.Vacask.VacaskRunner.RunSParam(spa, nl, (settings ?? AnalysisSettings.Default).WithRunFiles(null, Path.GetFileNameWithoutExtension(input), JsonRun.Version()), RunHost.Control)
+            : SParameterEngine.Run(nl, lib, tb, baseDirectory: refBase, freqs, settings,
+                                   control: RunHost.Control, ndf: ndfReq);
 
         // AGAIN, AFTER THE RUN — the engine reports what it finds while assembling and solving, long
         // after the pass above. Without this a real problem is written to nl.Warnings and printed by
@@ -780,7 +784,18 @@ static int RunDc(string[] args)
                       out _) is ParametricSweepAnalysis sweep)
             return RunDcSweep(sweep, lib, tb, nl, shown, refBase, settings, output);
 
-        var result = NonlinearDcEngine.Run(nl, settings);
+        // brief VCK-3: Solver=vacask is VACASK's `op`; none found is a refusal, never a native run
+        var dcSpec = tb.Analyses.OfType<DcAnalysis>().FirstOrDefault(d => d.Enabled);
+        IReadOnlyList<string>? dcProvenance = null;
+        if (dcSpec is not null && Analysis.SolverRefusal(dcSpec) is { } dcSolver) throw new InvalidOperationException(dcSolver);
+        NonlinearDcEngine.DcResult result;
+        if (dcSpec is not null && Analysis.SolverOf(dcSpec) == Analysis.SolverVacask)
+        {
+            result = CircuitRF.Engine.Vacask.VacaskRunner.SolveDc(dcSpec, nl,
+                settings.WithRunFiles(null, Path.GetFileNameWithoutExtension(input), JsonRun.Version()), RunHost.Control, out var dcProv);
+            dcProvenance = dcProv;
+        }
+        else result = NonlinearDcEngine.Run(nl, settings);
 
         // The document's `result` is DcResultPacker's DataSet of THIS DcResult — the same packer the
         // GUI and the sweep engine use, so a `dc` cube read headlessly is the cube read anywhere
@@ -788,6 +803,7 @@ static int RunDc(string[] args)
         // number; what they cannot share is a selection step, because the table has none (it prints
         // every node and every probe).
         var dcDs = DcResultPacker.Pack(result, nl);
+        if (dcProvenance is not null) CircuitRF.Engine.Vacask.VacaskRunner.AddProvenance(dcDs, dcProvenance);
 
         // The bench's `measure` lines, through the evaluator every other run verb and the GUI use. A
         // measurement names its DC result by the analysis that declares it (DC1.V("mid")), as it does

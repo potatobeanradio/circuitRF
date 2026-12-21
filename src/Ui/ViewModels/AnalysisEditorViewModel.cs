@@ -142,6 +142,9 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
 
     // ── Per-type body VMs ─────────────────────────────────────────────────────
 
+    /// <summary>The DC card's one key, the Solver row (brief VCK-3 R-vck3-2): native, or VACASK's <c>op</c> while it is discovered.</summary>
+    public SolverRowViewModel DcSolver { get; } = new(Analysis.SolverVacask);
+
     /// <summary>S-Parameter body (Layer 2 enriches this stub with segment editing).</summary>
     public SpBodyViewModel SpBody { get; }
 
@@ -347,6 +350,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
 
             default: // DcAnalysis or unknown
                 _type  = AnalysisKind.DC;
+                if (inner is DcAnalysis dc0) DcSolver.Selected = Analysis.SolverOf(dc0);
                 SpBody = new SpBodyViewModel(model);
                 HbBody = SeededHb(model);
                 LpBody = SeededLp(model, workspaceRoot);
@@ -521,7 +525,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
         // the whole chain inert (Stage 2). Each sweep axis carries its own row's Enabled below.
         Analysis? inner = Type switch
         {
-            AnalysisKind.DC  => new DcAnalysis(name)            { Enabled = Enabled },
+            AnalysisKind.DC  => new DcAnalysis(name)            { Enabled = Enabled, Solver = DcSolver.Selected },
             AnalysisKind.SP  => BuildSp(name, Enabled),
             AnalysisKind.HB  => HbBody.BuildAnalysis(name,      Enabled),
             AnalysisKind.LP  => LpBody.IsValid  ? LpBody.BuildAnalysis(name, Enabled)  : null,
@@ -592,8 +596,8 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
         var sweeps = SpBody.BuildSweeps();
         // The keys this editor has no field for (MarginThreshold, NDF, …) are carried across from the analysis being
         // edited, or left at their defaults for a new one; Noise is the body's check box.
-        var sp = SpBody.Source?.WithSweeps(name, sweeps, SpBody.NoiseExpr, SpBody.NoiseContribExpr)
-              ?? new SParameterAnalysis(name, sweeps) { NoiseExpr = SpBody.NoiseExpr, NoiseContribExpr = SpBody.NoiseContribExpr };
+        var sp = SpBody.Source?.WithSweeps(name, sweeps, SpBody.NoiseExpr, SpBody.NoiseContribExpr, SpBody.SolverRow.Selected)
+              ?? new SParameterAnalysis(name, sweeps) { NoiseExpr = SpBody.NoiseExpr, NoiseContribExpr = SpBody.NoiseContribExpr, Solver = SpBody.SolverRow.Selected };
         sp.Enabled = enabled;
         return sp;
     }

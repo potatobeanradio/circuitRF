@@ -42,13 +42,21 @@ public static class Em3dHostSolvers
         var found = session is null ? CheckHere() : Check(session);
         bool any = found.Any(r => r.Proceeds && r.Tool != SolverTool.Gmsh);
         bool circuitRf = session is null || Remote.Hosted.HostedLine.Is(session.Host) || session.OnLoginPath("circuitrf") is not null || session.OnLoginPath("circuitRF") is not null;
+        // brief VCK-3 R-vck3-7: VACASK, for a circuit run with Solver=vacask. Reported, and required by no run that does not name it.
+        var vacask = session is null ? SolverDiscovery.Vacask.Check(SolverDiscovery.CapabilitiesFor(SolverTool.Vacask))
+                                     : SolverDiscovery.Vacask.CheckOn(session, SolverDiscovery.CapabilitiesFor(SolverTool.Vacask));
+        var vacaskItem = vacask.Proceeds
+            ? new RemoteCheckItem(RemoteCheck.Solver, vacask.Name, CheckState.Ok, $"{Line(vacask)} at {vacask.Installation!.Path}. A circuit run with Solver=vacask runs there.", Required: false)
+            : new RemoteCheckItem(RemoteCheck.Solver, vacask.Name, CheckState.Missing,
+                vacask.Installation is null ? "Not found. A circuit run with Solver=vacask is refused for this host." : vacask.Refusal ?? "It cannot be used.",
+                circuitRf ? "circuitrf solver install vacask --yes" : $"install it there by hand: {SolverDiscovery.ManualInstallPage}", Required: false);
         return [.. found.Select(r => r.Proceeds
             ? new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Ok, $"{Line(r)} at {r.Installation!.Path}.")
             : new RemoteCheckItem(RemoteCheck.Solver, r.Name, CheckState.Missing, r.Installation is null ? r.Tool == SolverTool.Gmsh ? windows ? "Not found. A Palace run needs it there. The mesh of a thermal run is made on the sender's computer without it, and sent."
                                                                : "Not found. Without it the mesh of a thermal or a Palace run is made on the sender's computer and sent."
                                                                : windows && r.Tool == SolverTool.Palace ? r.Refusal ?? "Not found." : "Not found." : r.Refusal ?? "It cannot be used.",
                                   circuitRf ? $"circuitrf solver install {Install.SolverHomes.ToolId(r.Tool)} --yes"
-                                            : $"install it there by hand: {SolverDiscovery.ManualInstallPage}", Required: !any && !windows && r.Tool != SolverTool.Gmsh))];
+                                            : $"install it there by hand: {SolverDiscovery.ManualInstallPage}", Required: !any && !windows && r.Tool != SolverTool.Gmsh)), vacaskItem];
     }
 
     /// <summary>R-em3d145-36 — everything setting up a host puts in place, for <paramref name="session"/>'s host or this computer.</summary>

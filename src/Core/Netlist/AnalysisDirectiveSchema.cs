@@ -107,9 +107,10 @@ public static partial class AnalysisDirectiveSchema
     [
         new("dc", ["operating_point", "op"],
         [
-            // DcAnalysis carries nothing but its name — the bias point is a property of the circuit,
-            // not of the directive. Listing no keys is the honest statement of that, and it is what
+            // DcAnalysis carries nothing but its name and its solver — the bias point is a property of the circuit,
+            // not of the directive. Listing no other keys is the honest statement of that, and it is what
             // makes `type=dc Start=0` a refusal rather than a silently ignored line.
+            new("Solver", Default: "native", Summary: "native (circuitRF's own engine) or vacask (the bench written as a deck and run by VACASK)."),
         ]),
 
         new("sparam", ["sp", "s_param", "sparameter", "s_parameters"],
@@ -129,6 +130,7 @@ public static partial class AnalysisDirectiveSchema
             new("PassiveParams", Summary: "Instance parameters, spelled <instance>.<parameter>, that the passive assembly re-elaborates at 0 — the only route into a compiled or external model."),
             new("Noise", Default: "no", Summary: "yes adds small-signal noise: the noise-wave correlation Cs (W/Hz) of the outgoing waves with every port in its own noiseless Z0, and for a two-port NF and NFmin (dB, at T0 = 290 K), Fn and Fmin (the same, linear), Te and Tmin (K), Rn (ohm), Sopt (on Re Z0 of port 1) and Zopt (ohm). Passive parts are thermal at their own temperature (Temp, Dtemp, else the ambient); a part with no noise model is noiseless and named in a warning, and a part with its own Noise=no is noiseless and not warned about. A two-port also gets NFc [freq, part] (each part's share of F - 1, so F - 1 is their sum) and NFpct (the same as a percentage of F - 1), the part axis labelled by instance path. Needs every port Z0 with a positive real part."),
             new("NoiseContrib", Default: "no", Summary: "yes adds NCs [freq, part, i, j] (W/Hz) to a Noise=yes run: each noisy part's share of Cs, labelled by instance path (a Mutual and its inductors are one entry, joined by '+'); the shares sum to Cs. Its size is parts x frequencies x ports^2 complex values, which explain --analysis states."),
+            new("Solver", Default: "native", Summary: "native (circuitRF's own engine) or vacask (the bench written as a deck and run by VACASK's acsp)."),
         ], BareWords: ["log"]),
 
         new("env", ["envelope", "circuit_envelope"],
@@ -169,7 +171,7 @@ public static partial class AnalysisDirectiveSchema
             new("ITol",         Default: "1e-12",Summary: "Absolute current tolerance (A)."),
             new("InitialState", Default: "op",   Summary: "op: start from the DC operating point, with every IC net held during the solve and released at t = 0. zero: every unknown starts at 0 except the IC nets, with no DC solve."),
             new("IC",           Default: "",     Summary: "Net voltages held during the operating-point solve, comma-separated: IC=\"out=0, bias=1.2\"."),
-            new("Solver",       Default: "native", Summary: "native (circuitRF's transient engine) or ngspice."),
+            new("Solver",       Default: "native", Summary: "native (circuitRF's transient engine), ngspice or vacask."),
             new("SaveSteps",    Default: "no",   Summary: "yes adds the engine's own accepted steps (Steps.time, Steps.V) beside the output grid."),
             new("MaxSteps",     Default: CircuitRF.Core.Design.TransientAnalysis.MaxStepsDefault, Summary: "A refusal before the run when Stop/MaxStep exceeds it."),
             new("SpiceOptions", Default: "",     Summary: "ngspice only: written verbatim as one .options line."),

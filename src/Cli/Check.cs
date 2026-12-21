@@ -2157,8 +2157,17 @@ internal static class Check
             // brief-vck-2 R-vck2-4 — under Solver=vacask, every element the VACASK deck writer would refuse, said first, by name.
             var onVacask = tb.Analyses.Where(a => a.Enabled && CircuitRF.Design.Circuit.ExternalDecks.SolverOf(a) == CircuitRF.Design.Circuit.ExternalDecks.VacaskSolver)
                                       .Select(a => a.Name).ToList();
+            // brief-vck-3 R-vck3-1 — a Solver the analysis type cannot use is refused by name (Solver=ngspice on sparam), said first
+            foreach (var bad in tb.Analyses.Where(a => a.Enabled && Analysis.SolverRefusal(a) is not null))
+                f.Add(CliDiagnostics.CheckSolverInvalid(path, bad.Name, Analysis.SolverRefusal(bad)!));
             if (onVacask.Count > 0)
             {
+                // brief-vck-3 R-vck3-6 — whether VACASK is found, as a run would find it
+                CircuitRF.Design.Circuit.VacaskLocator.Ensure();
+                if (CircuitRF.Engine.Vacask.VacaskRunner.Locate() is { } found)
+                    f.Add(CliDiagnostics.CheckVacaskFound(path, string.Join(", ", onVacask), found.Version, found.Path));
+                else
+                    f.Add(CliDiagnostics.CheckVacaskNotFound(path, string.Join(", ", onVacask), CircuitRF.Engine.Vacask.VacaskRunner.InstallVerb));
                 var vplan = CircuitRF.Core.Netlist.Vacask.VacaskDeckWriter.Plan(tb, onVacask);
                 foreach (var (name, why) in vplan.Skipped) f.Add(CliDiagnostics.CheckVacaskUntranslatable(path, name, $"the analysis itself: {why}"));
                 if (vplan.Analyses.Count > 0)

@@ -48,10 +48,11 @@ public static class TransientRunner
         }
 
         string solver = a.Solver.Trim().ToLowerInvariant();
-        if (solver is not (TransientAnalysis.SolverNative or TransientAnalysis.SolverNgspice or ""))
-            throw new TransientRefusedException($"{who}: Solver must be native or ngspice, not '{a.Solver}'.");
-        bool ngspice = solver == TransientAnalysis.SolverNgspice;
-        // the ngspice-only keys: refused with the native solver, which reads none of them; the deck writer reads them for ngspice
+        if (solver is not (TransientAnalysis.SolverNative or TransientAnalysis.SolverNgspice or TransientAnalysis.SolverVacask or ""))
+            throw new TransientRefusedException($"{who}: Solver must be native, ngspice or vacask, not '{a.Solver}'.");
+        bool vacask = solver == TransientAnalysis.SolverVacask;
+        bool ngspice = solver == TransientAnalysis.SolverNgspice || vacask;   // both external solvers write a deck from the directive
+        // the deck keys: refused with the native solver, which reads none of them; the deck writers read them for an external one
         if (!ngspice)
         foreach (var (key, value, def) in new[]
                  {
@@ -59,7 +60,7 @@ public static class TransientRunner
                      ("SpiceLineFreq", a.SpiceLineFreq, TransientAnalysis.SpiceLineFreqDefault), ("SpiceFit", a.SpiceFit, TransientAnalysis.SpiceFitDefault),
                  })
             if (!value.Trim().Equals(def, StringComparison.OrdinalIgnoreCase))
-                throw new TransientRefusedException($"{who}: {key} is read by the ngspice solver only; the native solver takes no {key}.");
+                throw new TransientRefusedException($"{who}: {key} is read by an external solver only; the native solver takes no {key}.");
 
         if (string.IsNullOrWhiteSpace(a.StopExpr)) throw new TransientRefusedException($"{who}: Stop is required.");
         double stop = Num("Stop", a.StopExpr, 0);
@@ -106,7 +107,7 @@ public static class TransientRunner
         double measureFrom = Num("MeasureFrom", a.MeasureFromExpr, double.NaN);
         if (measureFrom < 0) throw new TransientRefusedException($"{who}: MeasureFrom must not be negative.");
         if (ngspice && store == TransientStore.Baseband)
-            throw new TransientRefusedException($"{who}: Store=baseband is the native solver's; ngspice keeps the waveform (Store=rf).");
+            throw new TransientRefusedException($"{who}: Store=baseband is the native solver's; {(vacask ? "VACASK" : "ngspice")} keeps the waveform (Store=rf).");
         var ic = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var item in a.IcExpr.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -119,7 +120,7 @@ public static class TransientRunner
             Name = a.Name, StopS = stop, StepS = step, StartS = startS, MaxStepS = maxStep, Method = method,
             RelTol = relTol, VTol = vTol, ITol = iTol, Start = start, IcNets = ic, SaveSteps = a.SaveStepsOn,
             MaxSteps = (long)Math.Min(maxSteps, long.MaxValue / 2),
-            Solver = ngspice ? TransientSolver.Ngspice : TransientSolver.Native, Directive = a,
+            Solver = vacask ? TransientSolver.Vacask : ngspice ? TransientSolver.Ngspice : TransientSolver.Native, Directive = a,
             Store = store, StoreHarm = (int)storeHarm, MeasureFromS = measureFrom,
         };
     }
@@ -129,6 +130,8 @@ public static class TransientRunner
     /// <see cref="AnalysisSettings.OutputDirectory"/>; with no ngspice discovered that is a refusal, never a native run.</remarks>
     public static DataSet Run(TransientParams p, ElaboratedNetlist nl, AnalysisSettings? settings = null, RunControl? control = null)
     {
+        if (p.Solver == TransientSolver.Vacask)
+            return Vacask.VacaskRunner.RunTransient(p, nl, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "");
         if (p.Solver == TransientSolver.Ngspice)
             return NgspiceRunner.Run(p, nl, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "");
         p = p with { IcNets = WithInitC(p, nl) };
@@ -246,7 +249,7 @@ public static class TransientRunner
     public static string Describe(TransientParams p) => string.Format(CultureInfo.InvariantCulture,
         "transient {0}: Stop {1:G4} s, Step {2:G4} s, {3}, start {4}{5}", p.Name, p.StopS, p.StepS > 0 ? p.StepS : p.StopS / 1000,
         p.Method == TransientMethod.Trap ? "trap" : "gear2", p.Start == TransientStart.Op ? "op" : "zero",
-        p.Solver == TransientSolver.Ngspice ? ", solved by ngspice" : "");
+        p.Solver == TransientSolver.Ngspice ? ", solved by ngspice" : p.Solver == TransientSolver.Vacask ? ", solved by VACASK" : "");
 
     private static double[] Index(int n)
     {

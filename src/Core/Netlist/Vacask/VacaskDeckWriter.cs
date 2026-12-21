@@ -44,7 +44,7 @@ public sealed class VacaskDeck
     /// <summary>The Verilog-A sources the deck loads, which go beside it.</summary>
     public IReadOnlyList<VacaskSource> Sources { get; init; } = [];
     /// <summary>The analyses written, each with the rawfile it writes (<c>&lt;name&gt;.raw</c>).</summary>
-    public IReadOnlyList<(string Name, string Kind)> Written { get; init; } = [];
+    public IReadOnlyList<(string Name, string Kind, string RawFile)> Written { get; init; } = [];
     public bool Ok => Text is not null;
 }
 
@@ -118,6 +118,10 @@ public static class VacaskDeckWriter
         }
         return new VacaskPlan(write, skipped, notes);
     }
+
+    /// <summary>The name an analysis has in the deck, which is also the stem of the rawfile it writes (<c>&lt;name&gt;.raw</c>).</summary>
+    public static string AnalysisId(string analysisName) =>
+        SpiceNameMap.Sanitize(analysisName, null) is var n && n.Length > 0 && !char.IsAsciiDigit(n[0]) ? n : "a_" + n;
 
     /// <summary>Writes the deck, or refuses every element that cannot be written.</summary>
     public static VacaskDeck Write(VacaskDeckRequest request) => new Writer(request).Run();
@@ -193,7 +197,7 @@ public static class VacaskDeckWriter
             return new VacaskDeck
             {
                 Text = Assemble(control), Names = _names, Fits = _fits, Sources = _sources,
-                Written = [.. req.Analyses.Select(a => (a.Name, KindOf(a)))],
+                Written = [.. req.Analyses.Select(a => (a.Name, KindOf(a), AnalysisId(a.Name) + ".raw"))],
             };
         }
 
@@ -1194,7 +1198,7 @@ public static class VacaskDeckWriter
             return sb.ToString();
         }
 
-        private string AnalysisName(Analysis a) => SpiceNameMap.Sanitize(a.Name, null) is var n && n.Length > 0 && !char.IsAsciiDigit(n[0]) ? n : "a_" + n;
+        private static string AnalysisName(Analysis a) => AnalysisId(a.Name);
 
         private string SParam(SParameterAnalysis sp)
         {

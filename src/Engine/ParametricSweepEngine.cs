@@ -893,6 +893,8 @@ public static class ParametricSweepEngine
         Func<Analysis, ElaboratedNetlist, RunControl?, DataSet>? runOtherInner = null,
         Complex[,]? hbPredicted = null)
     {
+        // brief VCK-3 R-vck3-1 — a Solver the analysis type cannot use is refused by name, never run native
+        if (Analysis.SolverRefusal(inner) is { } badSolver) throw new InvalidOperationException(badSolver);
         // Only an HB inner produces a chainable seed — at ANY tone count since HB-P3 M3; every other
         // inner leaves it null so the sweep does not warm-start across it (continuation is
         // innermost-axis only — §11). The seed is whatever shape that run's interface has
@@ -953,6 +955,14 @@ public static class ParametricSweepEngine
                 return Dpd.DpdRunner.Run(dpa, Dpd.DpdRunner.EnvelopeFor(dpa, tb), Fresh, control,
                                          m => netlist.AddNoteOnce("dpd-note:" + at + m, at + m));
             }
+
+            // brief VCK-3 R-vck3-5 — a point solved by VACASK is one VACASK process, this point's netlist (and so this point's
+            // override of the sweep variable) written as its own deck
+            case SParameterAnalysis spa when Analysis.SolverOf(spa) == Analysis.SolverVacask:
+                return Vacask.VacaskRunner.RunSParam(spa, netlist, settings, control);
+
+            case DcAnalysis dca when Analysis.SolverOf(dca) == Analysis.SolverVacask:
+                return Vacask.VacaskRunner.RunDc(dca, netlist, settings, control);
 
             case SParameterAnalysis spa:
                 return RunSParam(spa, lib, tb, netlist, settings, baseDirectory, control);

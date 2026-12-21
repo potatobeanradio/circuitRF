@@ -35,24 +35,32 @@
             <TextBlock Grid.Row="3" Grid.ColumnSpan="4" Text="{Binding InitialDescription}" FontSize="10" TextWrapping="Wrap"
                        Foreground="{DynamicResource SystemBaseMediumColor}"/>
 
-            <TextBlock Grid.Row="4" Classes="lbl" Text="Solver"/>
-            <!-- brief TRN-7 R-trn7-7: ngspice is enabled only while discovery finds one; a bench that says ngspice with none found
-                 shows it greyed (Classes.greyed), and the note below says where to install it. -->
-            <ComboBox Grid.Row="4" Grid.Column="1" SelectedIndex="{Binding SolverIndex}" FontSize="11" HorizontalAlignment="Stretch"
-                      Classes.greyed="{Binding SolverGreyed}">
+            <!-- brief VCK-3 R-vck3-2: the row exists only while an external solver is discovered or the bench names one; with neither
+                 it takes no space. A bench naming a solver that is not found shows the value greyed, with the note beneath. -->
+            <TextBlock Grid.Row="4" Classes="lbl" Text="Solver" IsVisible="{Binding SolverRow.IsVisible}"/>
+            <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding SolverRow.Choices}" SelectedItem="{Binding SolverRow.SelectedChoice}"
+                      FontSize="11" HorizontalAlignment="Stretch" IsVisible="{Binding SolverRow.IsVisible}"
+                      Classes.greyed="{Binding SolverRow.Greyed}">
                 <ComboBox.Styles>
                     <Style Selector="ComboBox.greyed /template/ ContentControl#ContentPresenter">
                         <Setter Property="Opacity" Value="0.45"/>
                     </Style>
+                    <Style Selector="ComboBoxItem" x:DataType="vm:SolverChoice">
+                        <Setter Property="IsEnabled" Value="{Binding IsEnabled}"/>
+                        <Setter Property="ToolTip.Tip" Value="{Binding Tooltip}"/>
+                        <Setter Property="ToolTip.ShowOnDisabled" Value="True"/>
+                    </Style>
                 </ComboBox.Styles>
-                <ComboBoxItem Content="native" ToolTip.Tip="circuitRF's own transient engine"/>
-                <ComboBoxItem Content="{Binding NgspiceLabel}" IsEnabled="{Binding NgspiceAvailable}"
-                              ToolTip.Tip="{Binding NgspiceTooltip}" ToolTip.ShowOnDisabled="True"/>
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SolverChoice">
+                        <TextBlock Text="{Binding Label}"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
             </ComboBox>
-            <!-- one line, its space always reserved, so nothing below moves when it appears; the whole sentence is its tooltip -->
-            <TextBlock Grid.Row="5" Grid.ColumnSpan="4" Text="{Binding SolverNote}" FontSize="10" TextWrapping="NoWrap"
-                       TextTrimming="CharacterEllipsis" MinHeight="14" ToolTip.Tip="{Binding SolverNoteTip}"
-                       Foreground="{DynamicResource SystemBaseMediumColor}"/>
+            <!-- one line, its space reserved while the row is shown, so nothing below moves when it appears; the whole sentence is its tooltip -->
+            <TextBlock Grid.Row="5" Grid.ColumnSpan="4" Text="{Binding SolverRow.Note}" FontSize="10" TextWrapping="NoWrap"
+                       TextTrimming="CharacterEllipsis" MinHeight="14" ToolTip.Tip="{Binding SolverRow.NoteTip}"
+                       IsVisible="{Binding SolverRow.IsVisible}" Foreground="{DynamicResource SystemBaseMediumColor}"/>
 
             <!-- brief MTR-3: what the run keeps. The warning keeps its row whether shown or not, so nothing below moves. -->
             <TextBlock Grid.Row="6" Classes="lbl" Text="Store"/>
@@ -91,7 +99,7 @@
                           ToolTip.Tip="Adds Steps.time and Steps.V: the accepted steps as taken, beside the uniform output grid"/>
 
                 <!-- brief TRN-5 R-trn5-4 — the ngspice-only keys, enabled only with that solver (which reads them). -->
-                <TextBlock Grid.Row="5" Grid.ColumnSpan="4" Text="ngspice only" FontSize="11" FontWeight="SemiBold" Margin="0,6,0,0"
+                <TextBlock Grid.Row="5" Grid.ColumnSpan="4" Text="Deck keys (Lines, Options: ngspice only)" FontSize="11" FontWeight="SemiBold" Margin="0,6,0,0"
                            Foreground="{DynamicResource SystemBaseMediumColor}"/>
                 <TextBlock Grid.Row="6" Classes="lbl" Text="Lines"/>
                 <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{x:Static vm:TranBodyViewModel.SpiceLinesOptions}" SelectedItem="{Binding SpiceLines}"
@@ -103,7 +111,7 @@
                            Foreground="{DynamicResource SystemBaseMediumColor}"/>
                 <TextBlock Grid.Row="8" Classes="lbl" Text="Fit"/>
                 <ComboBox Grid.Row="8" Grid.Column="1" ItemsSource="{x:Static vm:TranBodyViewModel.SpiceFitOptions}" SelectedItem="{Binding SpiceFit}"
-                          IsEnabled="{Binding IsNgspice}" FontSize="11" HorizontalAlignment="Stretch"/>
+                          IsEnabled="{Binding IsExternal}" FontSize="11" HorizontalAlignment="Stretch"/>
                 <TextBlock Grid.Row="9" Grid.ColumnSpan="4" Text="{Binding SpiceFitDescription}" FontSize="10" TextWrapping="Wrap"
                            Foreground="{DynamicResource SystemBaseMediumColor}"/>
                 <TextBlock Grid.Row="10" Classes="lbl" Text="Options"/>

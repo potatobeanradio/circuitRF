@@ -6028,3 +6028,44 @@ small that its residual sinks below the second-order change a 1/256 step makes e
 plain norm would see progress. Judging by either norm, globally or only after a stalled search, was tried: it fixes some
 such stalls but lets other sweeps wander to a NaN iterate that ends the run, so neither was adopted. A device model
 should not put a near-zero resistance between two unknowns; merge the nodes or floor it at something the circuit cannot see.
+
+## VACASK as a solver: DC, S-parameters and transient (VCK-3, 2026-12-21)
+
+`VacaskRunner` (`src/Engine/Vacask`) writes one analysis's deck through `VacaskDeckWriter`, runs VACASK on it in a scratch folder
+under the run's output directory (`vacask/<analysis>-<time>-<pid>-<n>/`, holding `deck.sim`, `names.txt`, the Verilog-A sources and
+`vacask.log`), and reads the analysis's rawfile (`<analysis>.raw`) back into the cubes the native analysis fills: `V`, `I`, `OP.V`
+and the transient's others through `TransientRunner.Pack`; `V`, `I`, `Converged` through `DcResultPacker.Pack`; `S` and `Z0`,
+port numbers included, as `SParameterEngine` builds them. `Solver=native|ngspice|vacask` is on `dc`, `sparam` and `tran`; a value
+the type cannot use is refused by name (`Analysis.SolverRefusal`) in the run, in a sweep's inner analysis and in `check`.
+Measured against the native engine on this Mac (VACASK 0.3.4, built by `circuitrf solver install vacask`):
+
+- **S-parameters:** a lumped two-port with 50 and 75 ohm ports, seven points, 1–4 GHz: the reflections' complex VSWR is 1.000000000
+  and the largest |ΔS| over all four entries is 2.3e-15.
+- **Transient:** RC, 6e-5 V of a 0.99 V swing; RLC, 1.2e-3 V of a 1.35 V swing (two adaptive steppers about a 2 ns edge). Both are on
+  the output grid, which the rawfile's own steps are resampled onto through `NgspiceRunner.Resample`, as the ngspice route does.
+- **Operating point:** a diode's node differs by 2.4e-5 V (0.65838 against 0.65840 V), a BJT's by 2.5e-6 V. The two programs use
+  slightly different physical constants; the gate allows 1e-4 V.
+
+Things the runner depends on, each found by running it:
+
+- **A device's internal nodes are not VACASK's to report.** The elaborator mints `__bjt_Q1_ci` and its kin for a device's series
+  resistances; VACASK's model has them inside, so the rawfile has none. They read 0 in the `V` cube (the packer's row exists, the
+  value is not VACASK's), and the gate compares only the nets a deck has.
+- **Nothing is read from a failed run's output without checking for the words.** VACASK exits 0 on an aborted analysis, so `Run`
+  refuses on `abort`, `error`, `not found`, `failed`, `singular` or `too small` in its output as well as on a non-zero exit, carrying
+  that line as the last message. Its own messages are relayed as notes, prefixed with `VACASK <version>`, minus its banner and
+  progress lines.
+- **A module initializer fills `VacaskRunner.Locator`, and a verb that reaches the runner without touching `src/Design` has to ask.**
+  The `dc` and `sparam` verbs run the engine directly, so they call `VacaskLocator.Ensure()` first; without it the first run said
+  "no usable VACASK" on a machine that has one.
+- **A sweep is one process per point,** and writes a deck from the point's own netlist: `ParametricSweepEngine.RunInner` dispatches a
+  `Solver=vacask` DC or S-parameter inner analysis to the runner, so a swept variable changes each point's deck. A sweep's note is
+  keyed by analysis name, so it says "solved by VACASK" once, not per point.
+- **Cancelling kills VACASK's process tree** and returns nothing; the scratch folder stays, as ngspice's does.
+- **The Verilog-A compiler is checked before the run.** A deck that loads circuitRF's own `.va` sources needs the compiler beside
+  VACASK; a copy with none (`VacaskProgram.CompilerPath` null) refuses such a bench by device and runs every other.
+- **A run with `host=` and `Solver=vacask`** is refused before anything is sent when the host has no VACASK
+  (`HostCircuitRun.VacaskMissing`, through `HostCall.Check`, found by the same `SolverDiscovery.Vacask`); `remote action=check`
+  lists VACASK as a solver, required by no run that does not name it. The host runs its own `circuitrf simulate`, which writes the
+  deck there.
+

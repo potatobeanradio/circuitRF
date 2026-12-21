@@ -547,6 +547,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         // Recorded here late: the id shipped with brief 1 of the Smith series and this list was not
         // updated with it, which is exactly the omission this test exists to report.
         "check.smith.summary",
+        "check.solver.invalid",   // brief VCK-3
         "check.tech.problem",
         "check.technology.none",
         // Touchstone file health (2026-09-06). Data rather than a design, which is why passivity,
@@ -566,6 +567,8 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "check.tran.keys",   // the TRN review: the transient's own key resolution
         "check.tran.line-fit",
         "check.tran.untranslatable",
+        "check.vacask.found",
+        "check.vacask.not-found",
         "check.vacask.untranslatable",   // brief VCK-2
         "check.view.defect",
         "check.wasm.rule-invalid",

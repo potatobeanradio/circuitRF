@@ -155,10 +155,14 @@
                     Background="{DynamicResource CrfCardBrush}"
                     CornerRadius="6"
                     Padding="12,10">
-                <TextBlock Text="Operating point — no additional configuration required."
-                           FontSize="12"
-                           Foreground="{DynamicResource SystemBaseMediumColor}"
-                           TextWrapping="Wrap"/>
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Operating point — no additional configuration required."
+                               FontSize="12"
+                               Foreground="{DynamicResource SystemBaseMediumColor}"
+                               TextWrapping="Wrap"/>
+                    <!-- brief VCK-3 R-vck3-2: shown only while VACASK is discovered or the bench names it; otherwise no space -->
+                    <analyses:SolverRowView DataContext="{Binding DcSolver}"/>
+                </StackPanel>
             </Border>
 
             <!-- ── S-Parameter body ─────────────────────────────────────────────── -->

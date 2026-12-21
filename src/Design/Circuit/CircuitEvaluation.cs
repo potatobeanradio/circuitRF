@@ -844,6 +844,10 @@ public static class CircuitEvaluation
 
     /// <summary>brief TRN-7 R-trn7-4 — <paramref name="settings"/> with the run's own files placed: an ngspice deck goes under the
     /// design's results folder, its header naming the bench and circuitRF's version.</summary>
+    /// <summary>The settings a VACASK run takes: where its scratch folder goes and what its deck's header says (brief VCK-3).</summary>
+    private static AnalysisSettings VacaskSettings(AnalysisSettings? settings, TestBench tb, string? baseDirectory)
+        => RunFiles(settings ?? AnalysisSettings.Default, tb, baseDirectory);
+
     private static AnalysisSettings RunFiles(AnalysisSettings settings, TestBench tb, string? baseDirectory)
         => settings.WithRunFiles(baseDirectory is { Length: > 0 } ? CircuitRF.Design.Results.ResultsWriter.ResultsDirectory(baseDirectory) : null,
                                  tb.Name, NgspiceLocator.ProgramVersion);
@@ -873,8 +877,21 @@ public static class CircuitEvaluation
         // A linear analysis has nothing to converge; a sweep and a loadpull carry convergence per point,
         // in their data. The two single solves below say for themselves.
         converged = analysis is SParameterAnalysis ? true : null;
+        // brief VCK-3 R-vck3-1 — a Solver the analysis type cannot use is refused by name, never run native
+        if (Analysis.SolverRefusal(analysis) is { } badSolver) throw new InvalidOperationException(badSolver);
         switch (analysis)
         {
+            // brief VCK-3 — the bench written as a VACASK deck and run there; with no VACASK found the run is refused, never native
+            case SParameterAnalysis vsp when Analysis.SolverOf(vsp) == Analysis.SolverVacask:
+                return CircuitRF.Engine.Vacask.VacaskRunner.RunSParam(vsp, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
+
+            case DcAnalysis vdc when Analysis.SolverOf(vdc) == Analysis.SolverVacask:
+            {
+                var vds = CircuitRF.Engine.Vacask.VacaskRunner.RunDc(vdc, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
+                notes.Add($"DC '{vdc.Name}': solved by VACASK");
+                return vds;
+            }
+
             case SParameterAnalysis spa:
                 // The frequency-parallel overload (SP-P3): lib/tb/baseDirectory let it elaborate a
                 // netlist per worker, which is what makes splitting the grid safe. Short grids fall

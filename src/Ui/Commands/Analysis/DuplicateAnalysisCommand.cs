@@ -65,7 +65,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
         Core.Design.Analysis a, string newName, string? newInnerName) => a switch
     {
         DcAnalysis =>
-            new DcAnalysis(newName) { Enabled = a.Enabled },
+            new DcAnalysis(newName) { Enabled = a.Enabled, Solver = ((DcAnalysis)a).Solver },
 
         FieldsAnalysis f =>
             new FieldsAnalysis(newName)

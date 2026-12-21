@@ -22,6 +22,9 @@ public sealed partial class SpBodyViewModel : ObservableObject
     /// <summary>Ordered list of sweep segments. Always ≥ 1 entry.</summary>
     public ObservableCollection<FrequencySpecViewModel> Segments { get; } = [];
 
+    /// <summary>The Solver row: native, or VACASK's <c>acsp</c> while it is discovered (brief VCK-3 R-vck3-2).</summary>
+    public SolverRowViewModel SolverRow { get; } = new(Analysis.SolverVacask);
+
     public SpBodyViewModel(SchematicEditModel model)
     {
         _model = model;
@@ -101,6 +104,7 @@ public sealed partial class SpBodyViewModel : ObservableObject
     public static SpBodyViewModel FromAnalysis(SParameterAnalysis sp, SchematicEditModel model)
     {
         var vm = new SpBodyViewModel(model) { Source = sp, Noise = sp.Noise, NoiseContrib = sp.NoiseContrib };
+        vm.SolverRow.Selected = Analysis.SolverOf(sp);
         vm.Segments.Clear();
         foreach (var sweep in sp.Sweeps)
             vm.AddSegmentInternal(new FrequencySpecViewModel(model, sweep));

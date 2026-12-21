@@ -2565,7 +2565,11 @@ namespace RfCore.Export
         /// <summary>brief R-hbv-3 — a multi-tone hb whose tones are whole multiples of the lowest and still run as independent
         /// tones: the run's own warning, said before the run. Null otherwise.</summary>
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? Tones = null);
+        string? Tones = null,
+        /// <summary>brief VCK-3 R-vck3-6 — an analysis run by an external solver: which one, the program's version and path (or that none
+        /// is found, with the verb that installs it), and the method. Null for a native analysis.</summary>
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        IReadOnlyList<string>? Solver = null);
 
     /// <summary>brief-paa-3 — <c>explain --analysis</c>'s lines for a Phased Antenna Array: the level sentence, the coupling range, and each
     /// pattern the array takes with the elements (1-based, row-major) that take it — or the sentence the run refuses with.</summary>

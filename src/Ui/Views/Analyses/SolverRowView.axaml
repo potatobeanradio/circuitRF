@@ -1,0 +1,33 @@
+<!-- The Solver row of an analysis card (brief VCK-3 R-vck3-2): shown only while an external solver is discovered or the bench names one,
+     and then with the note's space kept, so nothing below it moves when the note appears. With neither it takes no space at all. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:CircuitRF.Ui.ViewModels"
+             x:Class="CircuitRF.Ui.Views.Analyses.SolverRowView"
+             x:DataType="vm:SolverRowViewModel"
+             IsVisible="{Binding IsVisible}">
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="2">
+        <TextBlock Text="Solver" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}"
+                  FontSize="11" HorizontalAlignment="Stretch" Classes.greyed="{Binding Greyed}">
+            <ComboBox.Styles>
+                <Style Selector="ComboBox.greyed /template/ ContentControl#ContentPresenter">
+                    <Setter Property="Opacity" Value="0.45"/>
+                </Style>
+                <Style Selector="ComboBoxItem" x:DataType="vm:SolverChoice">
+                    <Setter Property="IsEnabled" Value="{Binding IsEnabled}"/>
+                    <Setter Property="ToolTip.Tip" Value="{Binding Tooltip}"/>
+                    <Setter Property="ToolTip.ShowOnDisabled" Value="True"/>
+                </Style>
+            </ComboBox.Styles>
+            <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:SolverChoice">
+                    <TextBlock Text="{Binding Label}"/>
+                </DataTemplate>
+            </ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Note}" FontSize="10" TextWrapping="NoWrap"
+                   TextTrimming="CharacterEllipsis" MinHeight="14" ToolTip.Tip="{Binding NoteTip}"
+                   Foreground="{DynamicResource SystemBaseMediumColor}"/>
+    </Grid>
+</UserControl>

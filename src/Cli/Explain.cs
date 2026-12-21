@@ -1893,10 +1893,39 @@ internal static class Explain
                 Channels: channels.Count > 0 ? ChannelLines(channels, a, tb) : null,
                 Transient: transients.GetValueOrDefault(a.Name),
                 Seed: seeds.GetValueOrDefault(a.Name),
-                Tones: hbTones.GetValueOrDefault(a.Name)));
+                Tones: hbTones.GetValueOrDefault(a.Name),
+                Solver: SolverLinesOf(a)));
         }
 
         return (rows, exit);
+    }
+
+    /// <summary>
+    /// brief VCK-3 R-vck3-6 — the external solver an analysis names, the program it would run and where it is, or that none is found
+    /// and the verb that installs one; a refusal when the analysis type cannot use the value. Null for a native analysis.
+    /// </summary>
+    private static IReadOnlyList<string>? SolverLinesOf(Analysis a)
+    {
+        string solver = Analysis.SolverOf(a);
+        if (solver == Analysis.SolverNative) return null;
+        var lines = new List<string>();
+        if (Analysis.SolverRefusal(a) is { } refusal) { lines.Add("WOULD BE REFUSED — " + refusal); return lines; }
+        string method = solver == Analysis.SolverVacask
+            ? a switch { DcAnalysis => "op", SParameterAnalysis => "acsp", _ => "tran" } : "tran";
+        if (solver == Analysis.SolverVacask)
+        {
+            CircuitRF.Design.Circuit.VacaskLocator.Ensure();
+            lines.Add(CircuitRF.Engine.Vacask.VacaskRunner.Locate() is { } v
+                ? $"{solver} {v.Version} at {v.Path}, method {method}" + (v.CompilerPath is null ? " (no Verilog-A compiler: circuitRF's own Verilog-A devices are refused)" : "")
+                : $"{solver}: NOT FOUND — a run is refused, never run natively; install it: {CircuitRF.Engine.Vacask.VacaskRunner.InstallVerb}");
+        }
+        else
+        {
+            var n = CircuitRF.Engine.Transient.NgspiceRunner.Locate();
+            lines.Add(n is { } p ? $"{solver} {p.Version} at {p.Path}, method {method}"
+                : $"{solver}: NOT FOUND — a run is refused, never run natively; install it: {CircuitRF.Engine.Transient.NgspiceRunner.InstallVerb}");
+        }
+        return lines;
     }
 
     /// <summary>
@@ -2956,6 +2985,9 @@ internal static class Explain
 
                 // brief-trn-1: a transient analysis's solver, step bound and memory.
                 foreach (var line in a.Transient ?? []) Console.WriteLine($"      {line}");
+
+                // brief VCK-3: the external solver the analysis names, and where it is.
+                foreach (var line in a.Solver ?? []) Console.WriteLine($"      Solver: {line}");
 
                 // brief-trn-8: a harmonic balance or oscillator started from a transient seed.
                 foreach (var line in a.Seed ?? []) Console.WriteLine($"      Seed: {line}");

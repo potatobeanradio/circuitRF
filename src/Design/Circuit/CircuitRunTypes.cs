@@ -205,6 +205,11 @@ public sealed class RunPlan
     /// <summary>The planned analyses' types, as a netlist spells them, in run order.</summary>
     public IReadOnlyList<string> Kinds => [.. Analyses.Select(a => a.Typed?.GetType().Name.Replace("Analysis", "") ?? "other")];
 
+    /// <summary>Whether any planned analysis (a sweep's inner one included) names <c>Solver=vacask</c>: such a run, sent to a host, needs a
+    /// VACASK there (brief VCK-3 R-vck3-7).</summary>
+    public bool NamesVacask => Tb is { } tb && Analyses.Any(a => a.Typed is { } t
+        && (ChainSelector.BaseOfChain(t, tb) ?? t) is var b && Analysis.SolverOf(b) == Analysis.SolverVacask);
+
     /// <summary>The planned analyses' result names, in run order.</summary>
     public IReadOnlyList<string> ResultNames => [.. Analyses.Select(a => a.ResultName)];
 

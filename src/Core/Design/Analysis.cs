@@ -60,6 +60,46 @@ public abstract class Analysis(string name)
     public static bool SeedFastBiasOff(string? word)
         => (word ?? "").Trim().ToLowerInvariant() is "no" or "false" or "0" or "off";
 
+    // ── Which program solves it (brief VCK-3 R-vck3-1, docs/design/vacask-and-snp2le.md V-2) ──────────
+
+    /// <summary>The values of the <c>Solver=</c> key: circuitRF's own engine, or an external program that runs a deck.</summary>
+    public const string SolverNative = "native", SolverNgspice = "ngspice", SolverVacask = "vacask";
+
+    /// <summary>The <c>Solver=</c> an analysis names, lower case and trimmed: <c>native</c> when the key is absent or the analysis type
+    /// has none. <b>Only DC, S-parameters and transient carry it for now</b> (the others arrive with VCK-4 and VCK-5).</summary>
+    public static string SolverOf(Analysis a)
+    {
+        string s = a switch
+        {
+            TransientAnalysis t => t.Solver,
+            DcAnalysis d => d.Solver,
+            SParameterAnalysis sp => sp.Solver,
+            _ => SolverNative,
+        };
+        s = s.Trim().ToLowerInvariant();
+        return s.Length == 0 ? SolverNative : s;
+    }
+
+    /// <summary>The solvers an analysis type can use: transient takes ngspice and VACASK, DC and S-parameters VACASK. Null for a type
+    /// with no <c>Solver=</c> key.</summary>
+    public static IReadOnlyList<string>? SolversFor(Analysis a) => a switch
+    {
+        TransientAnalysis => [SolverNative, SolverNgspice, SolverVacask],
+        DcAnalysis or SParameterAnalysis => [SolverNative, SolverVacask],
+        _ => null,
+    };
+
+    /// <summary>The refusal for a <c>Solver=</c> value the analysis type cannot use, or null when it can (brief VCK-3 R-vck3-1).</summary>
+    public static string? SolverRefusal(Analysis a)
+    {
+        if (SolversFor(a) is not { } allowed) return null;
+        string s = SolverOf(a);
+        if (allowed.Contains(s)) return null;
+        string kind = a switch { TransientAnalysis => "transient", DcAnalysis => "DC", _ => "S-parameter" };
+        return $"{kind} '{a.Name}': Solver must be {string.Join(", ", allowed.Take(allowed.Count - 1))} or {allowed[^1]}, not '{s}'" +
+               (s is SolverNgspice ? " (ngspice runs a transient analysis only)." : ".");
+    }
+
     /// <summary>The spelling that turns the margin diagnostic off.</summary>
     public const string MarginThresholdNone = "none";
 
@@ -114,7 +154,12 @@ public abstract class Analysis(string name)
     }
 }
 
-public sealed class DcAnalysis(string name) : Analysis(name);
+public sealed class DcAnalysis(string name) : Analysis(name)
+{
+    /// <summary><c>Solver=</c>: <c>native</c> (the default) or <c>vacask</c> (brief VCK-3 R-vck3-1). Verbatim; read through
+    /// <see cref="Analysis.SolverOf"/>.</summary>
+    public string Solver { get; init; } = SolverNative;
+}
 
 /// <summary>
 /// brief-sar-9 R-sar9-3 — the field of an EM block in this circuit: the block's per-port fields (kept beside its <c>.sNp</c> by a
@@ -363,6 +408,9 @@ public sealed class SParameterAnalysis : Analysis
     /// </summary>
     public string NoiseContribExpr { get; init; } = NoiseContribDefault;
 
+    /// <summary><c>Solver=</c>: <c>native</c> (the default) or <c>vacask</c> (brief VCK-3 R-vck3-1).</summary>
+    public string Solver { get; init; } = SolverNative;
+
     /// <summary>Whether <see cref="NoiseContribExpr"/> asks for each part's share of <c>Cs</c>.</summary>
     public bool NoiseContrib => ParseNdf(NoiseContribExpr);
 
@@ -373,10 +421,11 @@ public sealed class SParameterAnalysis : Analysis
     /// <c>NoiseContrib=</c> (its per-part box).
     /// </summary>
     public SParameterAnalysis WithSweeps(string name, IReadOnlyList<FrequencySpec> sweeps, string? noiseExpr = null,
-                                         string? noiseContribExpr = null) => new(name, sweeps)
+                                         string? noiseContribExpr = null, string? solver = null) => new(name, sweeps)
     {
         Enabled             = Enabled,
         MarginThresholdExpr = MarginThresholdExpr,
+        Solver              = solver ?? Solver,
         NdfExpr             = NdfExpr,
         PassiveVarsExpr     = PassiveVarsExpr,
         PassiveParamsExpr   = PassiveParamsExpr,
@@ -488,7 +537,6 @@ public sealed class TransientAnalysis(string name) : Analysis(name)
 {
     public const string MethodTrap = "trap", MethodGear2 = "gear2";
     public const string InitialOp = "op", InitialZero = "zero";
-    public const string SolverNative = "native", SolverNgspice = "ngspice";
     public const string MaxStepsDefault = "10000000";
     public const string SpiceLinesDefault = "refuse", SpiceLineFreqDefault = "auto", SpiceFitDefault = "no";
 
@@ -511,7 +559,7 @@ public sealed class TransientAnalysis(string name) : Analysis(name)
     public string InitialState { get; init; } = InitialOp;
     /// <summary>Net voltages held through the operating-point solve and released at t = 0⁺: <c>out=0, bias=1.2</c>.</summary>
     public string IcExpr { get; init; } = "";
-    /// <summary><c>native</c> or <c>ngspice</c>.</summary>
+    /// <summary><c>native</c>, <c>ngspice</c> or <c>vacask</c>.</summary>
     public string Solver { get; init; } = SolverNative;
     /// <summary><c>yes</c> adds the accepted-step cubes beside the output grid.</summary>
     public string SaveSteps { get; init; } = NoiseDefault;

@@ -5443,6 +5443,26 @@ verb as a process; Generate Netlist's extra file) and, unchanged, `SpiceDeckWrit
 `CRF_REGEN_VACASK=1`, and read the diff: the decks are the contract. The live gate runs every golden under VACASK and skips when none is
 found (`CRF_VACASK` names one).
 
+### 46b. `dc`, `sparam` and `tran` on VACASK (brief-vck-3)
+
+`circuitrf dc|sparam|tran <bench>` runs each analysis on the solver its directive names: `Solver=native|vacask` on `dc` and `sparam`,
+`native|ngspice|vacask` on `tran`, absent meaning native. There is no flag: the key is the bench's, so a bench runs the same in the GUI,
+on the CLI and on another machine. With `Solver=vacask` the verb writes the deck `netlist -o x.sim` writes, runs VACASK on it and prints
+and exports the cubes it always does; stderr says `solved by VACASK 0.3.4 (<program>); its deck: <path>`. **With none found the run
+is refused, naming `circuitrf solver install vacask`, and is never run natively.** A value the type cannot use (`Solver=ngspice` on
+`sparam`) is refused by name. A `parametric_sweep` around a VACASK analysis runs one VACASK process per point, each on that point's own
+netlist. Cancelling exits 130 and leaves no process.
+
+- **`check`** reports `check.solver.invalid` for a value the type cannot use, `check.vacask.found` or `check.vacask.not-found` for
+  the VACASK a run would use, and `check.vacask.untranslatable` for each element the writer would refuse.
+- **`explain --analysis`** adds `Solver: vacask 0.3.4 at <path>, method acsp`, or that none is found with the install verb, or the
+  refusal. A native analysis adds no line.
+- **MCP `run`** takes the same benches; `host=` sends a bench that names VACASK to a host that has one, and refuses before anything is
+  sent to one that has none.
+
+Gate: `tests/Ui.Tests/Vacask/VacaskRunnerTests.cs`, whose live tests run against the VACASK discovery finds and skip with their reason
+when there is none.
+
 ## 47. `pcell` — the PCell Designer, headless (brief-pcd-7)
 
 `circuitrf pcell new | check | render | export | import` is the PCell Designer with no window

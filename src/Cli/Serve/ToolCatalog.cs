@@ -567,7 +567,10 @@ internal static class ToolCatalog
           + "response's effects, which are active, and what each is confounded with; optimum adds the fitted model's best "
           + "point and its confirming simulation. "
           + "sensitivity steps each value + and - about the nominal and returns result.sensitivity — per goal, the values "
-          + "that move it most, by how much per tolerance or per 1 %, and which respond nonlinearly.",
+          + "that move it most, by how much per tolerance or per 1 %, and which respond nonlinearly. "
+          + "dc, sparam and tran run on the solver their directive names (Solver=native|vacask, and ngspice for tran): with VACASK the bench "
+          + "is written as a deck (netlist -o x.sim shows it), run there and read back into the same cubes, and the run's notes name its "
+          + "version and deck; with none found the run is refused and never falls back to native. host= runs it on a host that has VACASK.",
             "analysis",
             "Which analysis to run.",
             [
