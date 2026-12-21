@@ -54,8 +54,10 @@ public class ClipboardVectorFormatTests
             .ToList();
         Assert.NotEmpty(writers);
         foreach (string f in writers)
-            Assert.True(File.ReadAllText(f).Contains("WindowsClipboard.SetClipboard(", StringComparison.Ordinal),
+            // SetWindowCapture is the window capture's own one-session writer: the metafile, then the bitmap.
+            Assert.True(File.ReadAllText(f) is var text && (text.Contains("WindowsClipboard.SetClipboard(", StringComparison.Ordinal)
+                                                            || text.Contains("WindowsClipboard.SetWindowCapture(", StringComparison.Ordinal)),
                 $"{Path.GetRelativePath(dir.FullName, f)} puts a vector picture on the clipboard but never calls "
-                + "WindowsClipboard.SetClipboard, so on Windows it carries no EMF and PowerPoint pastes a bitmap.");
+                + "WindowsClipboard, so on Windows it carries no EMF and PowerPoint pastes a bitmap.");
     }
 }

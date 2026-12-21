@@ -252,7 +252,9 @@ public sealed class SmithExampleTests(ITestOutputHelper output)
 
         Assert.NotEmpty(catalogued);
         Assert.DoesNotContain(cited.Except(catalogued, StringComparer.Ordinal), id => id.StartsWith("smith-", StringComparison.Ordinal));
-        Assert.Empty(catalogued.Except(cited, StringComparer.Ordinal));
+        // The Data Display's stability shading and gain map are Smith figures too, cited by the derived-metrics page.
+        string metrics = File.ReadAllText(Path.Combine(RepoRoot(), "docs", "user", "src", "reference", "derived-metrics.md"));
+        Assert.Empty(catalogued.Except(cited, StringComparer.Ordinal).Where(id => !metrics.Contains("{{ui: " + id + "}}", StringComparison.Ordinal)));
     }
 
     /// <summary>The chapter is in the reading order, which is what gives it a Previous/Next and a row

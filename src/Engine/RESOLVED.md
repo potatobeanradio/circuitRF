@@ -6152,3 +6152,11 @@ Things the runner depends on, each found by running it:
   reads them (`TransientRunner.Resolve`).
 - **The VACASK test classes are one xunit collection now.** `Live_CancelLeavesNoProcessAndNoResult` counts `vacask` processes before and
   after, and another class's run in the same moment is one; it failed in a filtered run of the three classes together and passed alone.
+
+## A sweep's prediction past a device's range failed the point (2026-12-21)
+
+The sweep predictor and the warm-start walk (both 1.11.2) solved without the refusal catch the plain solve has. A power sweep
+of a compiled model predicted a point where a constituent was NaN (`vds` of 1e223), and the run stopped with that error
+instead of falling back to the warm start. Both now treat an `ExternalDeviceException` (not a worker exit) or a
+`ComposedEvaluationException` as "did not converge": the prediction gives way to the warm start, and a walk rung is halved.
+Gate: `ModelValidationReportTests.LargeSignal_AtTheMeasuredOptimum…`.

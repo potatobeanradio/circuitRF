@@ -35540,3 +35540,17 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
 - **A frequency box held "120 GHz" with "Hz" beside it.** A quantity in hertz is now the number alone, in the frequency unit of Settings (GHz under
   Automatic) shown beside the box. The text sent keeps a unit; an expression naming a variable is sent as it is, since the variable already is a
   frequency. A plugin plot that names no `freqUnit` follows the same setting.
+
+## EM run fixes, generator versions and test drift (2026-12-21, before 1.11.2)
+
+- **An EM run warned that another solve was running, about itself.** The uncalibrated-port re-run calls `EmRunService.Run`
+  again inside the first run, which had registered its solve. The re-run no longer checks or registers.
+- **The partial-points note came before any point was solved.** It is now sent with the first point written.
+- **Ten generators changed their output at the same version** (MBLC, MBPD, MDLY, MGPD, MKLOPF, MRPAD, MRRC, MSPS, MTPD,
+  MWPD): the microstrip model now reads thick, narrow metal differently, which moves their planned lines. A cell cached on
+  disk under the old version kept the old geometry, so the 3D generator dumps passed here and would fail on a clean machine.
+  Each is bumped and the dumps are re-recorded.
+- **The EMerge mesh warning fired on examples that agree with other solvers** (an element 8 % wider than the line). It now
+  warns when the element is more than 1.5 times the line's width.
+- **Make Plugin suggested a file name with its extension**, which the save picker then doubled.
+- **MCROSS's renumbered pins** (#131) needed the PCD-9 test's netlists remapped to the same arms.

@@ -1372,11 +1372,12 @@ public static class EmRunService
         string partialPath = EmPartialPoints.PathFor(paths, ports.Ports.Count);
         // Other solves on this machine share its cores and memory: said before the sweep starts, and this run registered so
         // the next one started here says so too.
-        // Streamed rather than kept with the result: it is about this machine at this moment, not about the answer.
-        if (control?.Notes is { } say && control.MeshOnly != true
+        // Streamed rather than kept with the result: it is about this machine at this moment, not about the answer. A run
+        // started over with its ports uncalibrated is still inside the first one, which is registered: it is not another solve.
+        if (!drawnPortsUncalibrated && control?.Notes is { } say && control.MeshOnly != true
             && CircuitRF.Design.Em3d.ActiveSolves.RunningWarning(CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes) is { } busy)
             say(new RunNote(true, busy));
-        using var running = control?.MeshOnly == true ? null
+        using var running = control?.MeshOnly == true || drawnPortsUncalibrated ? null
             : CircuitRF.Design.Em3d.ActiveSolves.RegisterHere("planar", Path.GetDirectoryName(Path.GetFullPath(paths.SnpBase))!);
         var verdict = kernel.CanSolve(problem, lengthFmt);
         if (!verdict.Ok)
@@ -1498,8 +1499,19 @@ public static class EmRunService
             if (freqs.Length > 1 && control?.MeshOnly != true)
             {
                 EmPartialPoints.Remove(partialPath);
-                solveSettings = solveSettings with { SolvedSoFar = EmPartialPoints.Writer(partialPath, ports.Ports[0].Z0) };
-                control?.Notes?.Invoke(new RunNote(false, EmPartialPoints.Note(partialPath)));
+                // Said with the first point it holds, not before: a run declined for its size writes none.
+                var write = EmPartialPoints.Writer(partialPath, ports.Ports[0].Z0);
+                bool said = false;
+                solveSettings = solveSettings with
+                {
+                    SolvedSoFar = points =>
+                    {
+                        write(points);
+                        if (said || points.Count == 0) return;
+                        said = true;
+                        control?.Notes?.Invoke(new RunNote(false, EmPartialPoints.Note(partialPath)));
+                    },
+                };
             }
             // ANT-9 — the one combination the panel can express and the engine cannot honour. The
             // search bisects toward a zero crossing of Im(Z_in) that it finds in the interpolant

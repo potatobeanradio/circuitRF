@@ -210,6 +210,10 @@ public sealed class TechMaterialsTests(ITestOutputHelper output) : IDisposable
             // A thermal run's refusal for a body on a stack entry that names NO material record: whether the name is empty
             // decides which sentence is said, and no value is picked from it.
             "CircuitRF.Design.ThreeD.C3dThermal",
+            // A line's trace temperature: a layer has no resolved thermal conductivity of its own, so it is read from the material.
+            "CircuitRF.Design.Layout.PCells.SubstrateResolver",
+            // An air bridge's lifted copy of a conductor: every field of the layer is copied, the name among them.
+            "CircuitRF.Design.Layout.Em.PlanarExtractor::SplitBridges",
         ];
 
         var readers = new List<string>();

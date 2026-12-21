@@ -84,7 +84,8 @@ public sealed class Bst11F2BandMeshTests
 
             var old = Mesh(across, fixesOff: true);
             Assert.Equal(0, Throwing(old.Mesh));
-            Assert.Equal(fixedMesh.Mesh.Bases.Count, old.Mesh.Bases.Count);
+            // The same but for the faces a metal corner beside a removed cell now gets (2026-12-12, behind the same switch).
+            Assert.InRange(old.Mesh.Bases.Count, fixedMesh.Mesh.Bases.Count - 8, fixedMesh.Mesh.Bases.Count);
         }
     }
 }

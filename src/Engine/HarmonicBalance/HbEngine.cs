@@ -213,10 +213,18 @@ public sealed partial class HbEngine
                 for (int n = 0; n < N; n++)
                     iSrcAt[k][n] = next >= 1.0 ? iSrc[k][n] : iSrc[k][n] - (1.0 - next) * f0Spec[k][n];
             var v = (Complex[,])at.Clone();
-            var r = HbNewton.Solve(v, yNN, iSrcAt, f0, K, N, _netlist, ifNodes, gridN, rungSettings, p.Tol, p.Lambda,
+            HbNewton.SolveResult? r;
+            try
+            {
+                r = HbNewton.Solve(v, yNN, iSrcAt, f0, K, N, _netlist, ifNodes, gridN, rungSettings, p.Tol, p.Lambda,
                                    p.GuardHarmonic, cc);
-            trace.AddStep(new HbConvergenceTrace.StepRecord(0.0, r.Iterations, r.Converged, r.IterTrace));
-            if (r.Converged)
+                trace.AddStep(new HbConvergenceTrace.StepRecord(0.0, r.Iterations, r.Converged, r.IterTrace));
+            }
+            catch (Exception ex) when (ex is CircuitRF.Core.Devices.External.ExternalDeviceException
+                                           and not CircuitRF.Core.Devices.External.DeviceWorkerExitedException
+                                       or CircuitRF.Core.Devices.Composed.ComposedEvaluationException)
+            { r = null; }   // a rung that leaves a device's range fails as one that does not converge
+            if (r is { Converged: true })
             {
                 at = v; s = next; last = r;
                 if (r.Iterations <= ContinuationRungIterations / 4) ds = Math.Min(2 * ds, 0.5);
@@ -776,11 +784,22 @@ public sealed partial class HbEngine
                 && candidate.GetLength(0) == N && candidate.GetLength(1) == K + 1)
             {
                 var vc = (Complex[,])candidate.Clone();
-                var tried = HbNewton.Solve(vc, yNN, iSrc, f0, K, N, _netlist, ifNodes, gridN,
-                    effectiveSettings.WithMaxIter(Math.Min(effectiveSettings.HbMaxIter, CandidateIterations)), p.Tol,
-                    p.Lambda, p.GuardHarmonic, cc);
-                trace.AddStep(new HbConvergenceTrace.StepRecord(0.0, tried.Iterations, tried.Converged, tried.IterTrace));
-                if (tried.Converged)
+                HbNewton.SolveResult? tried;
+                // A prediction past a device's range (a compiled model's constituent not finite there) is no start: the warm
+                // start is solved from, as it is when the prediction does not converge.
+                try
+                {
+                    tried = HbNewton.Solve(vc, yNN, iSrc, f0, K, N, _netlist, ifNodes, gridN,
+                        effectiveSettings.WithMaxIter(Math.Min(effectiveSettings.HbMaxIter, CandidateIterations)), p.Tol,
+                        p.Lambda, p.GuardHarmonic, cc);
+                }
+                catch (Exception ex) when (ex is CircuitRF.Core.Devices.External.ExternalDeviceException
+                                               and not CircuitRF.Core.Devices.External.DeviceWorkerExitedException
+                                           or CircuitRF.Core.Devices.Composed.ComposedEvaluationException)
+                { tried = null; }
+                if (tried is not null)
+                    trace.AddStep(new HbConvergenceTrace.StepRecord(0.0, tried.Iterations, tried.Converged, tried.IterTrace));
+                if (tried is { Converged: true })
                 {
                     Array.Copy(vc, V, V.Length);
                     solveResult = tried;

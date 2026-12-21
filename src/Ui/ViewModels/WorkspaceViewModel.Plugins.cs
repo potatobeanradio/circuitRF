@@ -433,7 +433,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             var file = await window.StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
             {
                 SuggestedStartLocation = folder, DefaultExtension = type.Extension.TrimStart('.'),
-                SuggestedFileName = controller.DocumentPath is { } cur ? Path.GetFileName(cur) : manifest.IdTail + type.Extension,
+                SuggestedFileName = controller.DocumentPath is { } cur ? Path.GetFileNameWithoutExtension(cur) : manifest.IdTail,
                 FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType(type.Name) { Patterns = ["*" + type.Extension] }],
             });
             if (file?.TryGetLocalPath() is not { } picked) return false;

@@ -50,7 +50,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="2" IsVisible="{Binding ShowTStab}">
                     <TextBlock Text="TStab (s)" FontSize="10" Opacity="0.6"/>
-                    <TextBox FontSize="11" Text="{Binding TStab, Mode=TwoWay}" Watermark="10 periods"
+                    <TextBox FontSize="11" Text="{Binding TStab, Mode=TwoWay}" PlaceholderText="10 periods"
                              ToolTip.Tip="The stabilisation transient before shooting starts, seconds. Blank: ten periods of the fundamental."/>
                 </StackPanel>
             </Grid>

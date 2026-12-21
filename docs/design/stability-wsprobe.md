@@ -1275,6 +1275,8 @@ branch at all.
 | `VSwitch` | ActiveExact | the control pair's transconductance `∂I/∂v_c → 0`; the switch's own conductance `g` stays at bias, as a junction's does |
 | `VCCS` | ActiveExact | `G → 0` — no stamp, and it allocates no branch, so the numbering is unchanged |
 | `VCVS` | ActiveExact | `E → 0`; **the branch and its constraint row stay** (a zero-gain controlled voltage source is a short) |
+| `CCCS` | ActiveExact | `F → 0` — no stamp |
+| `CCVS` | ActiveExact | `H → 0`; the branch and its row stay, as a short (as for `VCVS`) |
 | `Amp` (system) | ActiveExact | forward gain → 0. What is left is what the other three entries already say — matched terminations and the reverse isolation, kept. With compression on it is nonlinear and the same term is `∂I_out/∂V_in` |
 | `OpAmp` | ActiveExact | open-loop gain `A → 0`; the output branch and its row stay, as 0 V behind `Rout` (a zero-gain controlled voltage source is a short, as for `VCVS`) |
 | `Mixer` (system) | ActiveExact | **every off-diagonal** of its linearised block → 0: the two conversion terms and the LO-to-RF leak alike. The brief names the conversion gain; the leak is a dependent source by the same argument, and passivating MORE is the safe direction |

@@ -70,7 +70,7 @@ public sealed class SchurReterminationTests(ITestOutputHelper output)
             {
                 ["I[1,0]"] = "_v1/50",
                 ["I[2,0]"] = "0.1*(tanh(0.5*_v2))*(_v1+3)*(_v1+3)",
-                ["Q[1,0]"] = "2e-12*_v1",
+                ["Q[1]"] = "2e-12*_v1",
             },
         },
         Embedding = new EmbeddingStack

@@ -549,12 +549,14 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         // updated with it, which is exactly the omission this test exists to report.
         "check.smith.summary",
         "check.solver.invalid",   // brief VCK-3
+        "check.symbol.unknown-field",
         "check.tech.problem",
         "check.technology.none",
         // Touchstone file health (2026-09-06). Data rather than a design, which is why passivity,
         // reciprocity and causality are warnings carrying a measured number rather than errors:
         // nothing in an `.sNp` says whether the part is meant to be passive or reciprocal.
         "check.technology.none-3d",
+        "check.touchstone",
         "check.touchstone.bad-z0",
         "check.touchstone.causality-skipped",
         "check.touchstone.frequency-order",
@@ -647,6 +649,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "cli.plugin.cell-exists",
         "cli.plugin.disabled",
         "cli.plugin.failed",
+        "cli.plugin.host-refused",
         "cli.plugin.install-cancelled",
         "cli.plugin.install-refused",
         "cli.plugin.not-found",
@@ -682,6 +685,13 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "cli.yield.trial-no-values",
         "cli.yield.trial-required",
         "cli.yield.vars-not-statistical",
+        "convert.abl.bad-map",
+        "convert.abl.flags",
+        "convert.abl.map",
+        "convert.abl.no-cell",
+        "convert.abl.not-matched",
+        "convert.abl.refused",
+        "convert.abl.target",
         "convert.args.arc-tolerance",
         "convert.args.drill-format",
         "convert.args.drill-units",
@@ -902,6 +912,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "impedance.tech.none",
         "impedance.tech.not-found",
         "impedance.tech.unreadable",
+        "import.abl.flags",
         // brief-sar-11 — `import voxels` / `import surfaces`: an argument missing or unparsable, the sentence whole.
         "import.anatomy.args",
         "import.args.into-required",
@@ -1007,6 +1018,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "new.args.multiple-directories",
         "new.args.noun-required",
         "new.args.process-kit-required",
+        "new.args.schematic",
         "new.args.unknown-noun",
         "new.args.unknown-option",
         // brief-emb-1 R-emb1-1: `new view3d <cell> --from-layout`.
@@ -1024,9 +1036,12 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "new.parent.created",
         "new.parent.not-created",
         "new.parent.not-found",
+        "new.process-kit.from-kit",
         "new.process-kit.note",
         "new.process-kit.with-tech",
         "new.refused",
+        "new.schematic.note",
+        "new.schematic.warning",
         "new.tech.unknown",
         // brief vendorlib-1 R-vl1-4c: `new workspace --vendor-library <name>=<folder>`.
         "new.vendor-library.malformed",
@@ -1091,6 +1106,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "plot.trace.db-ambiguous",
         "plot.trace.field-malformed",
         "plot.trace.freq-malformed",
+        "plot.trace.line-unknown",
         "plot.trace.no-port-axis",
         "plot.trace.no-such-cube",
         "plot.trace.port-malformed",
@@ -1220,9 +1236,14 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "reference.args.unknown-option",
         "reference.component.unknown",
         "reference.example.unknown",
+        "reference.package.unknown",
         "reference.resource.unknown",
         "reference.technology.unknown",
         "reference.topic.unknown",
+        "remote.args",
+        "remote.estimate",
+        "remote.failed",
+        "remote.host",
         // RND-4's `.cdd` half (brief-render-4-data-display.md), recorded here late: they were added
         // with the verb and this list was not, so the first change after them is what found it.
         "render.all-tabs.single-page",
@@ -1401,6 +1422,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         // means (src/Cli/RESOLVED.md, RND-5).
         "serve.image.too-large",
         "serve.image.unreadable",
+        "serve.job.cannot-hold",
         "serve.job.not-finished",   // EMB-5 R-emb5-1/R-emb5-2
         "serve.job.unknown",   // EMB-5 R-emb5-1/R-emb5-2
         "serve.path.outside-root",

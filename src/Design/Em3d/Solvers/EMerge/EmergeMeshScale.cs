@@ -14,8 +14,12 @@ public static class EmergeMeshScale
     /// <summary>Elements the suggested edge refinement puts across the narrowest port line.</summary>
     public const int CellsAcrossLine = 2;
 
+    /// <summary>How much wider than the line an element may be before the warning: one element across, of second order,
+    /// still carries a line (the 3D Eigenmode example's driven setups, 8 % wider, agree with Palace).</summary>
+    public const double WiderThanLine = 1.5;
+
     /// <summary>One warning when EMerge runs this setup with no mesh refinement of its own and its conductor elements are
-    /// wider than the narrowest port's line; none otherwise.</summary>
+    /// half as wide again as the narrowest port's line; none otherwise.</summary>
     public static IReadOnlyList<string> ForRun(Em3dProblem problem, EmSetup setup)
     {
         if (!setup.Solver3D.Runs(EmergeSolver.Id) || setup.IsThermal || problem.Ports.Count == 0) return [];
@@ -25,7 +29,7 @@ public static class EmergeMeshScale
         if (lines.Count == 0) return [];
         var (port, width) = lines.MinBy(x => x.Width);
         double edge = EmergeScriptWriter.EdgeSizeM(problem, settings);
-        if (edge <= width) return [];
+        if (edge <= WiderThanLine * width) return [];
         double want = settings.EdgeRefinement * width / CellsAcrossLine / edge;
         return [$"EMerge's elements at the conductors are {Um(edge)} µm, wider than port {port.Number}'s {Um(width)} µm line, so " +
                 "the line is not resolved across its width and the answer cannot be trusted. Set EMerge's Edge refinement to " +

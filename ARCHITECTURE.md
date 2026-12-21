@@ -107,9 +107,9 @@ hosts that surface and pumps input events. The rendering investment lives in the
 
 The circuitRF *engines* must be skinnable by any new UI with as little trouble as possible — so
 **`RfCore`, `src/Core`, `src/Engine`, `src/Design`, `src/Render`, `src/Thermal`, `src/Cli`,
-`src/Cli.Verbs`, `src/Diagnostics`, `src/Harmonica` and `src/WBond` reference no UI framework at all**
+`src/Cli.Verbs`, `src/Diagnostics`, `src/Harmonica`, `src/WBond` and `src/Doherty` reference no UI framework at all**
 (no Avalonia). This is **not** a hope; it's an **enforced invariant** —
-[`tests/Firewall.Tests`](tests/Firewall.Tests) loads each of those eleven assemblies and fails the
+[`tests/Firewall.Tests`](tests/Firewall.Tests) loads each of those twelve assemblies and fails the
 build if any references `Avalonia*`.
 
 That firewall is why `circuitrf em`, `circuitrf lvs` and `circuitrf render` work from a terminal at
@@ -160,6 +160,8 @@ circuitRF/
 │  │                factory's capture side, the updater, and the MVVM shell
 │  ├─ Diagnostics/ The coded-diagnostic leaf: an id, typed arguments, an English template
 │  ├─ Harmonica/   harmonicaRF's framework-free half — interactive harmonic loadpull (no UI)
+│  ├─ Doherty/     The Doherty Designer's framework-free half (no UI)
+│  ├─ Doherty.Plugin/  Its plugin: the panel circuitRF loads
 │  ├─ WBond/       wBond's framework-free half — bondwire geometry + its own 3D MoM (no UI)
 │  ├─ Cli/         Headless driver + the engines' test harness (no UI) — docs/design/cli.md
 │  └─ Cli.Verbs/   The verbs as a library, compiled from src/Cli in place, so the installed

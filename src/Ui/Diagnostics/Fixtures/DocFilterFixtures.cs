@@ -128,7 +128,7 @@ public static class DocFilterFixtures
             string techPath     = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "tech")).FullName, "board.ctech");
             var tech = Board();
             TechPersistence.SaveToFile(techPath, tech);
-            WorkspacePersistence.SaveToFile(Path.Combine(root, ".cws"), new CwsFile { DefaultTechRef = "tech/board.ctech" });
+            WorkspacePersistence.SaveToFileAtomic(Path.Combine(root, ".cws"), new CwsFile { DefaultTechRef = "tech/board.ctech" });
 
             var view = new LayoutView { DisplayUnit = tech.DefaultDisplayUnit, SnapDbu = tech.DefaultSnapDbu };
             var command = SchematicToLayoutGenerator.Run(Placed(schematicDir), view, schematicDir, root, layoutDir, tech,

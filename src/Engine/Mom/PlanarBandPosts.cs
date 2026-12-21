@@ -247,7 +247,8 @@ internal sealed partial class PlanarBandMesher
     /// Whether the chord a–b, both ends at row j's radius, IS that row's line: the row is re-flattened at the block's own
     /// cuts, so a chord of a polygon with other vertices (a round post drawn with its own facets) has both ends on the
     /// radius and still cuts inside the row line between them, across the columns' faces part-way along them. Every cut of
-    /// row j inside the chord's angular span must lie on the chord, and each end must lie on the row's line.
+    /// row j inside the chord's angular span must lie on the chord, and each end must lie on the row's line — unless the
+    /// chord is under half a column, when the row line is that outline re-flattened, as it is the drawn metal's.
     /// </summary>
     private static bool AlongRowLine(Block blk, int j, BandPt a, BandPt b, double tol)
     {
@@ -262,6 +263,7 @@ internal sealed partial class PlanarBandMesher
         if (ua > ub) (ua, ub, a, b) = (ub, ua, b, a);
         // a chord the long way round is not a row's: a block spans less than a turn
         if (ub - ua > Math.PI) return false;
+        if (ub - ua <= 0.5 * span / blk.N) return true;
         double angTol = 1e-9;
         for (int k = 0; k <= blk.N; k++)
         {

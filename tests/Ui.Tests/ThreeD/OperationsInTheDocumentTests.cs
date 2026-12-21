@@ -39,7 +39,8 @@ public sealed class OperationsInTheDocumentTests : IDisposable
         // of that launch, as does the 3D Wave Ports example (its flange unchanged, its launch's back end opened to a wave
         // port); every OTHER shipped 3D view holds no kernel object, and those are what this gate is about.
         string examples = Path.Combine(RepoRoot(), "examples");
-        var all = Directory.GetFiles(examples, "*.c3d", SearchOption.AllDirectories);
+        var all = Directory.GetFiles(examples, "*.c3d", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}results{Path.DirectorySeparatorChar}", StringComparison.Ordinal)).ToArray();   // a run's copy
         var usesKernel = all.Where(f => C3dKernelUse.Of(C3dPersistence.LoadFromFile(f)).Count > 0).ToList();
         // brief-cxp-5 — the Loop Sensor example's connector, flange, board cut-out and gap feed are built with the same
         // operations, so they use the kernel too, and so do the Port Types example's two coaxial lines.

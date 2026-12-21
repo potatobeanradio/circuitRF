@@ -1021,6 +1021,8 @@ public sealed class NdfTests(ITestOutputHelper output)
         ["ZPortModel"]            = Activity.ActiveExact,   // Re Z → |Re Z| on the diagonal
         ["VccsModel"]             = Activity.ActiveExact,   // G → 0
         ["VcvsModel"]             = Activity.ActiveExact,   // E → 0 (the branch stays: a short)
+        ["CccsModel"]             = Activity.ActiveExact,   // F → 0
+        ["CcvsModel"]             = Activity.ActiveExact,   // H → 0 (the branch stays: a short)
         ["AmplifierModel"]        = Activity.ActiveExact,   // forward gain → 0, isolation kept
         ["MixerModel"]            = Activity.ActiveExact,   // conversion → 0
         ["OpAmpModel"]            = Activity.ActiveExact,   // A → 0 (the output stays, 0 V behind Rout)

@@ -15,7 +15,7 @@ public static class EmPartialPoints
     /// <summary>Where a run's partial points go: the Touchstone's own name with <c>.partial</c> before its extension.</summary>
     public static string PathFor(EmResultPaths paths, int ports) => paths.SnpBase + $".partial.s{ports}p";
 
-    /// <summary>The note a run gives as its sweep starts.</summary>
+    /// <summary>The note a run gives with the first point it writes.</summary>
     public static string Note(string path) =>
         $"Each solved frequency point is written to {path} as the sweep goes on; it is removed when the run finishes.";
 

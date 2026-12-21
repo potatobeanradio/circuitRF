@@ -53,6 +53,8 @@ public sealed class InstalledCliTests
         int dispatchAt = body.IndexOf(dispatchIf, StringComparison.Ordinal);
         Assert.True(dispatchAt > 0, "the CLI dispatch is not an if on args[0]");
         var prelude = body[1..dispatchAt].Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        // …and one assignment that says where this copy is installed, which the verbs read and which runs nothing.
+        prelude.RemoveAll(l => l.StartsWith("CircuitRF.Design.Circuit.Snp2leModels.InstallRoot = () =>", StringComparison.Ordinal));
         Assert.All(prelude, l => Assert.Contains("VerilogALinkDriver", l, StringComparison.Ordinal));
 
         foreach (string later in new[]

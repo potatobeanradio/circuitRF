@@ -34,7 +34,9 @@ public sealed class PortTypesExampleTests(ITestOutputHelper output) : IDisposabl
         var errors = diags.Where(d => d.GetProperty("severity").GetString() == "error").Select(d => d.GetProperty("message").GetString()!).ToList();
         var warnings = diags.Where(d => d.GetProperty("severity").GetString() == "warning").Select(d => d.GetProperty("message").GetString()!).ToList();
         Assert.Empty(errors);
-        Assert.Empty(warnings);
+        // The one the README explains: EMerge's elements on the silicon line, coarser than the line.
+        Assert.All(warnings, w => Assert.Contains("Line over Silicon", w, StringComparison.Ordinal));
+        Assert.All(warnings, w => Assert.Contains("EMerge's elements at the conductors are", w, StringComparison.Ordinal));
     }
 
     /// <summary>R-pwl7-3 — the Choosing a port table is one guide in two places: the README's and the user docs' (EM Setup ▸

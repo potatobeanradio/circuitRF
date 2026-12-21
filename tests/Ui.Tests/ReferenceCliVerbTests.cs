@@ -390,7 +390,7 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The eight factory types no <c>EngineReference</c> maps to (the WSProbe's symbol is WSP-4's).
+    /// The nine factory types no <c>EngineReference</c> maps to (the WSProbe's symbol is WSP-4's).
     /// Placeable in a <c>.cnl</c>, drawn by nothing — and reported with their token and an explicit
     /// note, for the same reason.
     /// </summary>
@@ -399,7 +399,7 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
     {
         // "WSProbe" left this list on 2026-09-08: WSP-4 gave the probe a palette tile, so the engine
         // primitive is now drawn by a SymbolKind like every other placeable one.
-        string[] expected = ["Chain", "ComposedCore", "ExtDevice", "I_nTone", "SemiC", "Short", "Term", "V_nTone"];
+        string[] expected = ["Chain", "ComposedCore", "ExtDevice", "I_nTone", "RSPIRAL", "SemiC", "Short", "Term", "V_nTone"];
 
         var drawn = Enum.GetValues<SymbolKind>()
             .Where(k => !LibraryCatalog.InternalOnlyKinds.Contains(k))

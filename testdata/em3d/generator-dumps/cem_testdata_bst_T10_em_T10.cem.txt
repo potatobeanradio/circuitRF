@@ -1,0 +1,38 @@
+refusal (none)
+note Dielectric 'MIM Dielectric' exists only where 'Nitride' is drawn, and nothing is drawn there, so it is not in the 3D problem.
+note Port 1 ('1') at (61.469, -10 µm) was taken to be on the conductor's low-y (bottom) end (the port's own direction) of level 1 ('Metal2'), driving current in the +y direction, at 50 Ω. It is an Uncalibrated Port: driven against the ground plane at its cut and not de-embedded, so its launch is in the result.
+note Port 2 ('2') at (-61.469, -10 µm) was taken to be on the conductor's low-y (bottom) end (the port's own direction) of level 0 ('Metal1'), driving current in the +y direction, at 50 Ω. It is an Uncalibrated Port: driven against the ground plane at its cut and not de-embedded, so its launch is in the result.
+note Port 1's line on 'Metal2' is joined by vias to 'Metal1' below it, which also reaches the line's end: that metal is the line's own, so the port's sheet runs from 'Metal1'.
+note Port 1 at its line's end is a vertical lumped sheet 13.881 µm wide and 100 µm tall from 'Metal1' down to 'Backside Metal' (the air box's floor): the nearest ground-reference plane with metal under the port.
+note Port 2 at its line's end is a vertical lumped sheet 13.881 µm wide and 100 µm tall from 'Metal1' down to 'Backside Metal' (the air box's floor): the nearest ground-reference plane with metal under the port.
+note A port sheet reaches the undrawn ground floor, a column 109 µm from the floor to the top metal, so the air box's xmin, xmax, ymin, ymax padding is 109.456 / 109.774 µm — 1 × the port column, 109 µm from the floor a port sheet reaches to the top metal, to the nearest 5 % — rather than the height under the top metal. A padding the setup's AirBox states is used as stated.
+note The air box's floor is 'Backside Metal' as a PEC plane at 3 µm: it is the lowest ground-reference conductor, nothing is drawn on it and nothing is drawn below it.
+note 'Metal1/1' and 2 other conductor(s) are under 3 skin depths thick at 1 GHz, so Thin Metal Correction gives the faces that thickness (2.44 µm on 'Metal1/1'). Its resistance levels off at the DC value. Near two to three skin depths a line can still read up to 25 % low. A wide line close to ground can read high, because its faces carry unequal current: up to 20 % on a line 5 times wider than its height over ground, and 50 % at 50 times.
+solid GaAs GaAs Dielectric 1 box (-0.00017786600000000002,-0.000119774,3E-06) (0.00017786600000000002,0.00017818400000000001,0.000106)
+solid Air Air Dielectric 2 box (-0.00017786600000000002,-0.000119774,0.0001062) (0.00017786600000000002,0.00017818400000000001,0.000109)
+solid air Air Air 3 box (-0.00017786600000000002,-0.000119774,0.000109) (0.00017786600000000002,0.00017818400000000001,0.000221)
+solid Metal1/1 Gold Conductor 4 extrude 0.00010300000000000001 0.000106 [6.841E-05,-1E-05 6.841E-05,9.006E-06 6.3748E-05,2.6405000000000002E-05 5.4741E-05,4.2005E-05 4.2005E-05,5.4741E-05 2.6405000000000002E-05,6.3748E-05 9.006E-06,6.841E-05 -9.006E-06,6.841E-05 -2.6405000000000002E-05,6.3748E-05 -4.2005E-05,5.4741E-05 -5.4741E-05,4.2005E-05 -6.3748E-05,2.6405000000000002E-05 -6.841E-05,9.006E-06 -6.841E-05,-1E-05 -5.4529000000000006E-05,-1E-05 -5.4529000000000006E-05,7.179E-06 -5.0813E-05,2.1048000000000002E-05 -4.3634E-05,3.3482E-05 -3.3482E-05,4.3634E-05 -2.1048000000000002E-05,5.0813E-05 -7.179E-06,5.4529000000000006E-05 7.179E-06,5.4529000000000006E-05 2.1048000000000002E-05,5.0813E-05 3.3482E-05,4.3634E-05 4.3634E-05,3.3482E-05 5.0813E-05,2.1048000000000002E-05 5.4529000000000006E-05,7.179E-06 5.4529000000000006E-05,-1E-05]
+solid Metal2/1 Gold Conductor 5 extrude 0.000109 0.00011200000000000001 [6.841E-05,-1E-05 6.841E-05,9.006E-06 6.3748E-05,2.6405000000000002E-05 5.4741E-05,4.2005E-05 4.2005E-05,5.4741E-05 2.6405000000000002E-05,6.3748E-05 9.006E-06,6.841E-05 -9.006E-06,6.841E-05 -2.6405000000000002E-05,6.3748E-05 -4.2005E-05,5.4741E-05 -5.4741E-05,4.2005E-05 -6.3748E-05,2.6405000000000002E-05 -6.841E-05,9.006E-06 -6.841E-05,-1E-05 -5.4529000000000006E-05,-1E-05 -5.4529000000000006E-05,7.179E-06 -5.0813E-05,2.1048000000000002E-05 -4.3634E-05,3.3482E-05 -3.3482E-05,4.3634E-05 -2.1048000000000002E-05,5.0813E-05 -7.179E-06,5.4529000000000006E-05 7.179E-06,5.4529000000000006E-05 2.1048000000000002E-05,5.0813E-05 3.3482E-05,4.3634E-05 4.3634E-05,3.3482E-05 5.0813E-05,2.1048000000000002E-05 5.4529000000000006E-05,7.179E-06 5.4529000000000006E-05,-1E-05]
+solid via/1 Gold Conductor 6 extrude 0.00010300000000000001 0.00011200000000000001 [6.741800000000001E-05,-9E-06 6.741800000000001E-05,8.876000000000001E-06 6.282400000000001E-05,2.6022000000000003E-05 5.3948000000000006E-05,4.1396E-05 4.1396E-05,5.3948000000000006E-05 2.6022000000000003E-05,6.282400000000001E-05 8.876000000000001E-06,6.741800000000001E-05 -8.876000000000001E-06,6.741800000000001E-05 -2.6022000000000003E-05,6.282400000000001E-05 -4.1396E-05,5.3948000000000006E-05 -5.3948000000000006E-05,4.1396E-05 -6.282400000000001E-05,2.6022000000000003E-05 -6.741800000000001E-05,8.876000000000001E-06 -6.741800000000001E-05,-9E-06 -5.5521000000000006E-05,-9E-06 -5.5521000000000006E-05,7.309000000000001E-06 -5.1737E-05,2.143E-05 -4.4428E-05,3.4091E-05 -3.4091E-05,4.4428E-05 -2.143E-05,5.1737E-05 -7.309000000000001E-06,5.5521000000000006E-05 7.309000000000001E-06,5.5521000000000006E-05 2.143E-05,5.1737E-05 3.4091E-05,4.4428E-05 4.4428E-05,3.4091E-05 5.1737E-05,2.143E-05 5.5521000000000006E-05,7.309000000000001E-06 5.5521000000000006E-05,-9E-06]
+material Gold 1 - 0 1 41000000
+material GaAs 12.9 - 0.0006 1 0
+material MIM Dielectric 6.8 - 0.001 1 0
+material Air 1 - 0 1 0
+port 1 port/1 Lumped Metal1/1 airbox/zmin (5.4529000000000006E-05,-1E-05,3E-06) (6.841E-05,-1E-05,0.00010300000000000001) (0,0,1) 50 0 (6.146950000000001E-05,-1E-05,5.300000000000001E-05) (0,1,0) 0 - -
+port 2 port/2 Lumped Metal1/1 airbox/zmin (-6.841E-05,-1E-05,3E-06) (-5.4529000000000006E-05,-1E-05,0.00010300000000000001) (0,0,1) 50 0 (-6.146950000000001E-05,-1E-05,5.300000000000001E-05) (0,1,0) 0 - -
+box (-0.00017786600000000002,-0.000119774,3E-06) (0.00017786600000000002,0.00017818400000000001,0.000221) Em3dFaces { XMin = Absorbing, XMax = Absorbing, YMin = Absorbing, YMax = Absorbing, ZMin = Pec, ZMax = Absorbing }
+freq 1000000000 20000000000 20 Linear 20
+type Driven eigen 3 1000000000
+ground 
+origin Air Dielectric Air - -
+origin GaAs Dielectric GaAs - -
+origin Metal1/1 Conductor Metal1 LayerKey { Layer = 1, Datatype = 0 } -
+origin Metal2/1 Conductor Metal2 LayerKey { Layer = 2, Datatype = 0 } -
+origin air Air - - -
+origin via/1 Via Metal1-Metal2 Post LayerKey { Layer = 3, Datatype = 0 } -
+material-source Air stackup entry 'Air' (its own numbers)
+material-source GaAs stackup entry 'GaAs' (its own numbers)
+material-source Gold technology 'MMIC GaAs (2 Layer Metal + MIM, 100um)' Materials
+material-source MIM Dielectric stackup entry 'MIM Dielectric' (its own numbers)
+no-alpha 
+unknown-temperature 

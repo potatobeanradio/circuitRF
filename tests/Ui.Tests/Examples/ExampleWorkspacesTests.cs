@@ -725,6 +725,7 @@ public sealed class ExampleWorkspacesTests(ITestOutputHelper output) : IDisposab
                     continue;
                 // The PCell cache is rebuildable and deliberately not in the tree.
                 if (doc.Contains(GeneratedCellStore.ReservedFolderName, StringComparison.Ordinal)) continue;
+                if (IsARunsOutput(example.Directory, doc)) continue;
 
                 Assert.True(inTree.Contains(Path.GetFullPath(doc)),
                     $"'{example.Title}' ships {Path.GetRelativePath(example.Directory, doc)} and the "
@@ -742,6 +743,10 @@ public sealed class ExampleWorkspacesTests(ITestOutputHelper output) : IDisposab
             foreach (var c in n.Children) Collect(c, into);
         }
     }
+
+    /// <summary>What someone's run of the example left in its <c>results/</c> here: git-ignored, so not part of what ships.</summary>
+    private static bool IsARunsOutput(string example, string file)
+        => Path.GetRelativePath(example, file).Split(Path.DirectorySeparatorChar)[0] == "results";
 
     /// <summary>
     /// <b>Every design document an example ships is a view of a cell</b> — in the view folder of a
@@ -768,6 +773,7 @@ public sealed class ExampleWorkspacesTests(ITestOutputHelper output) : IDisposab
         {
             string where = Path.GetRelativePath(example.Directory, doc);
             if (doc.Contains(GeneratedCellStore.ReservedFolderName, StringComparison.Ordinal)) continue;
+            if (IsARunsOutput(example.Directory, doc)) continue;
             if (IsInALibrary(example.Directory, doc)) continue;
             Assert.False(Path.GetExtension(doc).Equals(".cnl", StringComparison.OrdinalIgnoreCase),
                 $"'{example.Title}' ships the netlist {where}: draw it as a test bench's schematic.");

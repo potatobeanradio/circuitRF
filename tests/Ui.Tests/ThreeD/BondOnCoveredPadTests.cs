@@ -6,6 +6,8 @@
 // opening taken out of the die's layout, the same wire lands under both covers.
 
 using System.Text.Json.Nodes;
+using CircuitRF.Design.Layout.PCells;
+using CircuitRF.Design.Layout.PCells.Wire;
 using CircuitRF.Design.ThreeD;
 using Xunit;
 
@@ -32,7 +34,7 @@ public sealed class BondOnCoveredPadTests : IDisposable
         foreach (string f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
         {
             string rel = Path.GetRelativePath(src, f);
-            if (rel.StartsWith("results", StringComparison.Ordinal)) continue;
+            if (rel.StartsWith("results", StringComparison.Ordinal) || rel.StartsWith(".generated-cells", StringComparison.Ordinal)) continue;
             string dst = Path.Combine(_tmp, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
             File.Copy(f, dst);
@@ -43,6 +45,9 @@ public sealed class BondOnCoveredPadTests : IDisposable
     private static List<string> Warnings(string ws)
     {
         string c3d = Path.Combine(ws, "4 Bonded Pad", "3d", "4 Bonded Pad.c3d");
+        // The pad is a BONDPAD PCell: its cell is built from the layout's snapshot, as opening the layout does.
+        using var cells = GeneratedCellsRun.Prepare(Path.Combine(ws, "2 Probe Pad", "layout", "2 Probe Pad.clay"),
+            new GeneratedCellRunOptions { Target = GeneratedCellTarget.Disk, Trust = _ => PCellTrustDecision.Allowed });
         var e = C3dElaborator.ElaborateOnce(C3dPersistence.LoadFromFile(c3d), c3d, null);
         Assert.True(e.Ok, string.Join(" | ", e.Refusals));
         return [.. e.Warnings];
@@ -54,12 +59,11 @@ public sealed class BondOnCoveredPadTests : IDisposable
         string ws = CopyExample();
         Assert.DoesNotContain(Warnings(ws), w => w.Contains("Wire 'w1'", StringComparison.Ordinal));
 
-        // Take the opening out of the die: the same wire now lands under the passivation and the polyimide.
+        // The die's BONDPAD drawn with no opening: the same wire now lands under the passivation and the polyimide.
         string clay = Path.Combine(ws, "2 Probe Pad", "layout", "2 Probe Pad.clay");
-        var doc = JsonNode.Parse(File.ReadAllText(clay))!.AsObject();
-        var shapes = doc["Shapes"]!.AsArray();
-        foreach (var s in shapes.Where(s => (int?)s!["Layer"]?["Layer"] == 30).ToList()) shapes.Remove(s);
-        File.WriteAllText(clay, doc.ToJsonString());
+        string placed = File.ReadAllText(clay);
+        Assert.Contains("\"Opening\": \"Yes\"", placed, StringComparison.Ordinal);
+        File.WriteAllText(clay, placed.Replace("\"Opening\": \"Yes\"", "\"Opening\": \"No\"", StringComparison.Ordinal));
 
         string warning = Assert.Single(Warnings(ws), w => w.Contains("Wire 'w1'", StringComparison.Ordinal));
         Assert.Contains("its start lands on 'U1/Metal2/1' under 'Passivation', 'Polyimide'", warning, StringComparison.Ordinal);

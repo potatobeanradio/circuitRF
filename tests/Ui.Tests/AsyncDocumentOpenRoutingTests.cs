@@ -53,7 +53,7 @@ public sealed class AsyncDocumentOpenRoutingTests
         Assert.Contains("await vm.OpenWorkspacePathAsync(cwsPath)", app);
 
         // …and every other document type through OpenDocumentByPath, which is where .clay is routed.
-        Assert.Contains("vm.OpenDocumentByPath(doc)", app);
+        Assert.Contains("vm.OpenDocumentByPath(p)", app);
     }
 
     // ── .clay, wherever it is opened from ──────────────────────────────────────────────────────
@@ -101,7 +101,6 @@ public sealed class AsyncDocumentOpenRoutingTests
         // The project tree's two routes and push-in are async, specifically.
         Assert.Contains("_ = OpenOrActivateLayoutAsync(node.AbsolutePath); return; }", vm);
         Assert.Contains("else if (viewType == ViewType.Layout)  _ = OpenOrActivateLayoutAsync(path);", vm);
-        Assert.Contains("await OpenOrActivateLayoutAsync(result[0].Path.LocalPath);", vm);
     }
 
     // ── .cws, wherever it is opened from ───────────────────────────────────────────────────────

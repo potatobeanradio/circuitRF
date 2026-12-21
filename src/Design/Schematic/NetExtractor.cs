@@ -3761,12 +3761,15 @@ public static class NetExtractor
             .Where(p => !(comp.Symbol is SymbolKind.Amp or SymbolKind.Mixer or SymbolKind.MixerD
                           or SymbolKind.FetCurtice or SymbolKind.FetCurticeCubic or SymbolKind.FetStatz
                           or SymbolKind.FetMaterka or SymbolKind.FetAngelov
+                          or SymbolKind.PFetCurtice or SymbolKind.PFetStatz or SymbolKind.PFetMaterka
                           && string.IsNullOrWhiteSpace(p.Expression)))
             // NFType qualifies an NF; with no NF it says nothing, and is dropped so a placed mixer's default adds no key.
             .Where(p => !(comp.Symbol is SymbolKind.Mixer or SymbolKind.MixerD && p.Name == "NFType"
                           && string.IsNullOrWhiteSpace(comp.Parameters.FirstOrDefault(q => q.Name == "NF")?.Expression)))
             // A source's phase-noise mask (brief NZ-7) is placed blank and dropped the same way.
             .Where(p => !(p.Name is "PhaseNoise" or "PhaseNoiseFloor" && string.IsNullOrWhiteSpace(p.Expression)))
+            // Its AC stimulus rows (brief VCK-4) are placed blank and dropped the same way.
+            .Where(p => !(p.Name is "AcMag" or "AcPhase" && string.IsNullOrWhiteSpace(p.Expression)))
             // A capacitor's or inductor's IC is offered blank (no starting value) and dropped likewise, as is an InitC's cleared V.
             .Where(p => !comp.IsBlankInitialCondition(p) && !(comp.Symbol == SymbolKind.InitC && string.IsNullOrWhiteSpace(p.Expression)))
             // A Phased Antenna Array's Level, Off and Z0 are placed blank (blank = follow the record, none off) and dropped likewise.

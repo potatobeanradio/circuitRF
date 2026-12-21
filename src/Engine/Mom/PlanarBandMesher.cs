@@ -1658,7 +1658,10 @@ internal sealed partial class PlanarBandMesher
         // beyond the first and last of them. An interior facet longer than the step rule's column is divided ALONG its chords,
         // at one fraction on every row: on concentric facets those points share a ray from the centre, so each column is
         // still a curved-row trapezoid and the post's chords are still its row lines.
-        if (!PostCutAnglesOffForTest && PostCutAngles(cU, a0, phi, skew0, phi - skewN, radii) is { Length: >= 2 } postCuts)
+        // Only a post with fewer facets than the step rule's columns: one drawn finer is the row line re-flattened, as the
+        // drawn metal is, and a cut at each of its vertices made a column of every facet (three times the unknowns).
+        if (!PostCutAnglesOffForTest && PostCutAngles(cU, a0, phi, skew0, phi - skewN, radii) is { Length: >= 2 } postCuts
+            && postCuts.Length < nRule)
         {
             double[] facet = [a0, .. postCuts, a0 + phi];
             double want = phi / nRule;

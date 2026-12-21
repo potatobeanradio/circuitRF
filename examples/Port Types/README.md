@@ -254,7 +254,7 @@ and worst |ΔS| of the transmission terms between them:
 
 A 10 µm copper line on 5 µm of oxide (εr 3.9) over 200 µm of 10 Ω·cm silicon (εr 11.9, σ 10 S/m) on a PEC floor, 2 mm long, swept 1–40 GHz. **Nothing here has a closed form, so nothing below is an accuracy figure**: the ports are compared with each other, and ε_eff is shown over the band from each. Over conducting silicon a line is slow at low frequency, its field reaching into the silicon, and approaches the oxide's at high frequency: that is the slow-wave mode, and a port that reads it wrongly says so in the agreement matrix.
 
-The view has **wave ports** on its end faces, run as drawn and as **wall ports**; **Line over Silicon Lumped** has lumped sheets from the floor to the line. Palace is not run on this cell (each of its line standards took about 15 minutes when this series measured one); EMerge's mesh is 0.1 λ here (its wall standards reached the machine's memory at 0.05).
+The view has **wave ports** on its end faces, run as drawn and as **wall ports**; **Line over Silicon Lumped** has lumped sheets from the floor to the line. Palace is not run on this cell (each of its line standards took about 15 minutes when this series measured one); EMerge's mesh is 0.1 λ here (its wall standards reached the machine's memory at 0.05), so `check` warns that its elements are wider than the line.
 
 ε_eff and |Z_c| (Ω) over the band, as each result reads them (from its own S: Z_c is √(B/C) of its ABCD, the port's own parasitic included):
 

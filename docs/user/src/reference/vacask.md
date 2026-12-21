@@ -4,7 +4,7 @@ slug: reference/vacask.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > VACASK
 lede: A second circuit solver for DC, AC, S-parameters, transient, harmonic balance and oscillators - installing it, choosing it on an analysis, S-parameter blocks on it, exporting its deck, and running it on another computer.
-keywords: VACASK, solver, second solver, shooting, periodic steady state, pss, transient noise, ngspice, SPICE, deck, export netlist, sim, Touchstone, SnpAs, snp2le, AC analysis, TStab, OpenVAF
+keywords: VACASK, solver, second solver, shooting, periodic steady state, pss, transient noise, ngspice, SPICE, deck, export netlist, sim, SnpAs, snp2le, AC analysis, TStab, OpenVAF
 ---
 
 <nav class="toc">
@@ -13,7 +13,7 @@ keywords: VACASK, solver, second solver, shooting, periodic steady state, pss, t
 <li><a href="#install">Installing it</a></li>
 <li><a href="#choose">Choosing it on an analysis</a></li>
 <li><a href="#analyses">What each solver runs</a></li>
-<li><a href="#touchstone">S-parameter blocks: Touchstone</a></li>
+<li><a href="#touchstone">S-parameter blocks</a></li>
 <li><a href="#results">What a result says</a></li>
 <li><a href="#refused">What is refused</a></li>
 <li><a href="#export">Exporting the deck</a></li>
@@ -82,7 +82,7 @@ If VACASK is not found, the run stops and says so. It never falls back to circui
 
 A parametric sweep runs any of them, one VACASK process per point.
 
-## S-parameter blocks: Touchstone {#touchstone}
+## S-parameter blocks {#touchstone}
 
 {{ui: vacask-ac-card}}
 

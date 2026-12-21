@@ -3353,8 +3353,8 @@ public static class PlanarSolve
                 // `Board()`, and gated by `TheBandAndTheEdgeMeshAreTheTwoLevERS`:
                 //
                 //     edge mesh OFF (N = 48):   200-400 MHz  0.405° REFUSED
-                //                               200-800 MHz  1.29°  publishes
-                //                               100 MHz-1 GHz 1.31° publishes
+                //                               200-800 MHz  1.30°  publishes
+                //                               100 MHz-1 GHz 1.30° publishes
                 //     edge mesh ON  (N = 424):  200-400 MHz  0.96°  publishes
                 //                               200-800 MHz  0.155° REFUSED
                 //
@@ -3392,7 +3392,7 @@ public static class PlanarSolve
                           "RULE — try it and read this figure back from the run. Measured on this " +
                           "series' own coupled pair, all at the same 200 MHz: with the edge mesh OFF " +
                           "a 200 MHz - 400 MHz band reads 0.405° and refuses while 200 MHz - 800 MHz " +
-                          "reads 1.29° and publishes; with the edge mesh ON the same two bands read " +
+                          "reads 1.30° and publishes; with the edge mesh ON the same two bands read " +
                           "0.96° (publishes) and 0.155° (refuses). Separating the feeds by at least " +
                           "the driven clearance also works, by removing the group altogether."
                         : "Separate the feeds by at " +

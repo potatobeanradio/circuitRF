@@ -68,7 +68,7 @@ internal static class Pcd9Cells
     public static readonly Pcd9Spec WilkinsonSym = new(
         "Wilkinson3Sym",
         """
-        MCROSS:X1  nm  nu  n1  nd  W1=0.338 mm  W2=0.338 mm  W3=1.1 mm  W4=0.338 mm  L1=0.6 mm  L2=0.55 mm  L3=0.6 mm  L4=0.55 mm
+        MCROSS:X1  n1  nm  nd  nu  W1=1.1 mm  W2=0.338 mm  W3=0.338 mm  W4=0.338 mm  L1=0.6 mm  L2=0.6 mm  L3=0.55 mm  L4=0.55 mm
         MLIN:V2  nu  u1  W=0.338 mm  L=2.781 mm
         MBEND:B2  u1  u2  W=0.338 mm  Angle=90 deg
         MLIN:E2  u2  u3  W=0.338 mm  L=3.445 mm
@@ -95,7 +95,7 @@ internal static class Pcd9Cells
         MLIN:M3  s9  s10  W=0.338 mm  L=Lm
         MBEND:S6  s10  s11  W=0.338 mm  Angle=90 deg
         MDLY:H3  s11  e3  Z0=86.6 Ohm  F=F  Theta=(90-38*F/2.45e9)*pi/180  Style=Straight
-        MCROSS:X3  o3  r3  e3  r5  W1=1.1 mm  W2=0.8 mm  W3=0.338 mm  W4=0.8 mm  L1=0.6 mm  L2=0.55 mm  L3=0.6 mm  L4=0.55 mm
+        MCROSS:X3  e3  o3  r5  r3  W1=0.338 mm  W2=1.1 mm  W3=0.8 mm  W4=0.8 mm  L1=0.6 mm  L2=0.6 mm  L3=0.55 mm  L4=0.55 mm
         MLIN:O3  o3  p3  W=1.1 mm  L=4.9 mm
         R:R23  r2  r3  R=Re  Footprint=smt:0603
         R:R34  r5  r4  R=Re  Footprint=smt:0603

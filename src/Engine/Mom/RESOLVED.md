@@ -19835,3 +19835,13 @@ Closes the "still open" item above.
 - **What is left on a stacked line**: the geometric cores, the factorisation, and the cross-level shallow images, each
   of the same order. Merging the middle of a narrow stacked turn would remove vias outright and compound with this.
 - Gate: `ReducedNearMixedTests.OnAStackedLine_TheViaBlockIsTheDirectRulesIntegral` (3 s).
+
+## A post's cut columns multiplied a round via's unknowns (2026-12-21)
+
+The round-turn fix of 2026-12-12 cut a column at every vertex of a post in the band. A via drawn finer than the step rule's columns
+(a 64-gon) then made a column of every facet: the stacked Wilkinson (F3) went from 20,556 unknowns to 63,653.
+- **Cuts only for a post with fewer facets than the rule's columns** (`PlanarBandMesher`, `postCuts.Length < nRule`). A finer
+  outline is the row line flattened again, as the drawn metal is.
+- **`AlongRowLine` accepts a chord under half a column** (`PlanarBandPosts`) as lying on the row line, for the same reason.
+- F3 is 21,195 now, 2.5 % over the staircase's 20,668: where a via's outline has facets longer than half a column, that
+  column is still dropped. The BST-14 gate allows 3 %. F2 is 6,403 and R45 4,721.

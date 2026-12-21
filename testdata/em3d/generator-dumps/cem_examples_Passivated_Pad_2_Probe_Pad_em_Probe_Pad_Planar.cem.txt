@@ -1,4 +1,5 @@
 refusal (none)
+note 4 shape(s) came from 1 placed instance(s), flattened into world coordinates for extraction.
 note 2 overlapping conductor shape(s) were merged into 1 — copper that overlaps on one level is one conductor, in 3D as in the planar model.
 note Port 1 ('1') at (0, 0 µm) was taken to be on the conductor's low-x (left) end (inferred from the nearest conductor boundary) of level 1 ('Metal2'), driving current in the +x direction, at 50 Ω.
 note Port 1 at its line's end is a vertical lumped sheet 95 µm wide and 106 µm tall from 'Metal2' down to 'Backside Metal' (the air box's floor): as this setup names.

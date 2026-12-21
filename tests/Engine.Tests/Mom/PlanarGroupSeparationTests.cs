@@ -100,28 +100,28 @@ public sealed class PlanarGroupSeparationTests(ITestOutputHelper output)
         // CL3 — the shipped default, real copper. Re-blessed from the PEC column beside it.
         (int Point, int I, double Re, double Im)[] lossy =
         [
-            (0, 0,  0.06391205616018335,   0.18747501662593496),
-            (0, 1,  0.9349078429968425,   -0.2207389474994221),
-            (0, 2,  0.059816170917528576,  0.13940222659014842),
-            (0, 3, -0.059250356141446664, -0.1277447743104419),
-            (3, 0,  0.2508735945679807,    0.28492634386881016),
-            (3, 1,  0.7145536009396143,   -0.5172432641453646),
-            (3, 2,  0.16870041214140055,   0.1294002224362011),
-            (3, 3, -0.1482320809491303,   -0.050820039971441286),
+            (0, 0, 0.06391205616018433, 0.1874750166259343),
+            (0, 1, 0.9349078429968416, -0.2207389474994215),
+            (0, 2, 0.05981617091752979, 0.1394022265901517),
+            (0, 3, -0.05925035614144799, -0.12774477431044512),
+            (3, 0, 0.2508735945679813, 0.2849263438688101),
+            (3, 1, 0.7145536009396136, -0.5172432641453645),
+            (3, 2, 0.16870041214140125, 0.1294002224362018),
+            (3, 3, -0.14823208094913104, -0.0508200399714419),
         ];
 
-        // Recorded at HEAD, before any PCAL6 change, from this same fixture and sweep — and still
-        // reproduced EXACTLY by the PEC oracle three briefs later.
+        // The PEC oracle. Both columns were re-recorded in 1.11.2, at the 14th digit: the calibration's static solve
+        // became a parallel symmetric factorisation, whose round-off differs from the LU it replaced.
         (int Point, int I, double Re, double Im)[] pre =
         [
-            (0, 0,  0.06347998547490756,  0.18730399232764747),
-            (0, 1,  0.93533999509545760, -0.22056785238784363),
-            (0, 2,  0.05980324010508564,  0.13954934362027435),
-            (0, 3, -0.05923747890684179, -0.12789193719963166),
-            (3, 0,  0.24991421902212263,  0.28509027866550040),
-            (3, 1,  0.71552607105961430, -0.51740058915066640),
-            (3, 2,  0.16901297308619603,  0.12970768367527550),
-            (3, 3, -0.14855289041339780, -0.05113086018271953),
+            (0, 0, 0.06347998547490816, 0.187303992327647),
+            (0, 1, 0.9353399950954568, -0.2205678523878432),
+            (0, 2, 0.05980324010508494, 0.13954934362027596),
+            (0, 3, -0.059237478906840946, -0.1278919371996333),
+            (3, 0, 0.24991421902212346, 0.2850902786655001),
+            (3, 1, 0.7155260710596133, -0.5174005891506663),
+            (3, 2, 0.1690129730861965, 0.12970768367527588),
+            (3, 3, -0.14855289041339825, -0.05113086018271985),
         ];
 
         for (int k = 0; k < lossy.Length; k++)
@@ -178,10 +178,10 @@ public sealed class PlanarGroupSeparationTests(ITestOutputHelper output)
     {
         var (problem, mesh, ports) = Board();
 
-        // 100 MHz - 1 GHz: separations 171.0 and 54.1 mm. 200 MHz reads 1.31° and publishes.
+        // 100 MHz - 1 GHz: separations 171.0 and 54.1 mm. 200 MHz reads 1.30° and publishes.
         var ok = PlanarSolve.Run(problem, mesh, ports, [100e6, 200e6, 1e9]);
         Assert.Contains(ok.Notes, n => n.Contains("200 MHz", StringComparison.Ordinal)
-                                    && n.Contains("separation 1.31°", StringComparison.Ordinal));
+                                    && n.Contains("separation 1.30°", StringComparison.Ordinal));
 
         // 200 - 400 MHz: a shorter pair of separations again. The SAME 200 MHz reads 0.405° and stops.
         var ex = Assert.Throws<PlanarFeedClearanceRefusedException>(
@@ -222,9 +222,9 @@ public sealed class PlanarGroupSeparationTests(ITestOutputHelper output)
         var ports   = PlanarPorts.ResolveAll(mesh, Ports());
         output.WriteLine($"edge mesh OFF: N = {mesh.Bases.Count}");
 
-        // 200 - 800 MHz publishes at 1.29°; 200 - 400 MHz refuses at 0.405°. Same metal, same ports.
+        // 200 - 800 MHz publishes at 1.30°; 200 - 400 MHz refuses at 0.405°. Same metal, same ports.
         var wide = PlanarSolve.Run(problem, mesh, ports, [200e6, 800e6]);
-        Assert.Contains(wide.Notes, n => n.Contains("Worst mode separation 1.29°", StringComparison.Ordinal));
+        Assert.Contains(wide.Notes, n => n.Contains("Worst mode separation 1.30°", StringComparison.Ordinal));
 
         var ex = Assert.Throws<PlanarFeedClearanceRefusedException>(
             () => PlanarSolve.Run(problem, mesh, ports, [200e6, 400e6]));
@@ -234,7 +234,7 @@ public sealed class PlanarGroupSeparationTests(ITestOutputHelper output)
 
         // …and the message quotes exactly the four figures the two halves measured, so it cannot
         // drift from the fixture the way PCAL7's did.
-        foreach (string n in new[] { "0.405°", "1.29°", "0.96°", "0.155°" })
+        foreach (string n in new[] { "0.405°", "1.30°", "0.96°", "0.155°" })
             Assert.Contains(n, ex.Message, StringComparison.Ordinal);
         Assert.Contains("NOT A RULE", ex.Message, StringComparison.Ordinal);
     }
@@ -242,7 +242,7 @@ public sealed class PlanarGroupSeparationTests(ITestOutputHelper output)
     /// <summary>
     /// <b>…and the edge mesh moves the same 200 MHz point the OTHER way, which is the half that
     /// makes the direction not a rule.</b> With it on, the 200 - 400 MHz band that refused at 0.405°
-    /// publishes at 0.96°, and the 200 - 800 MHz band that published at 1.29° refuses at 0.155°.
+    /// publishes at 0.96°, and the 200 - 800 MHz band that published at 1.30° refuses at 0.155°.
     ///
     /// <para>Tagged because the edge-meshed fixture is N = 424 and each band is a full grouped
     /// de-embedded calibration — ~2.5 min together, well past the routine tier's ~5 s. The cheap half
