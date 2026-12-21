@@ -274,6 +274,19 @@ public sealed class SolverInstaller
         static bool Builds(SolverRecipe r) => r.Steps.Any(s => s.Kind == RecipeStepKind.Run);
     }
 
+    /// <summary>brief VCK-1 R-vck1-3 — whether the recipe compiles its program on this computer (it runs a build tool) rather than
+    /// unpacking upstream's.</summary>
+    public static bool BuildsFromSource(SolverRecipe recipe) => recipe.Steps.Any(s => s.Kind == RecipeStepKind.Run);
+
+    /// <summary>brief VCK-1 R-vck1-3/4 — what the row says of a source build: that it is one, and its measured time and disk.</summary>
+    public static string BuildsFromSourceSentence(SolverRecipe recipe)
+    {
+        var m = recipe.Measured;
+        string cost = m.Minutes is { } min && m.DiskGB is { } gb ? $" It takes {TimeWords(min)} and {(gb < 1 ? $"{gb * 1024:0} MB" : $"{gb:0.#} GB")} of disk."
+                    : " Its time and disk have not been measured yet.";
+        return $"Upstream publishes no build for this computer, so circuitRF builds it from source here.{cost}";
+    }
+
     private static string TimeWords(double min)
         => min >= 90 ? $"about {min / 60:0.#} hours" : min < 1.5 ? "about a minute" : $"about {min:0} minutes";
 
@@ -620,9 +633,16 @@ public sealed class SolverInstaller
             {
                 run.KillRunning();
                 log.WriteLine("cancelled");
+                // brief VCK-1 R-vck1-3 — a source build is several GB and never resumed, so it goes now (the log, beside the homes, stays)
+                bool discarded = false;
+                if (recipe.DiscardOnCancel)
+                    try { Target.DeleteTree(build); discarded = true; }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log.WriteLine($"could not remove {build}: {e.Message}"); }
                 return new(InstallStatus.Cancelled,
-                           $"The install of {name} {recipe.Version} was cancelled. Nothing was published; what it left in " +
-                           $"{build} is removed at the next attempt. The log is {logPath}.", null, logPath);
+                           discarded
+                               ? $"The install of {name} {recipe.Version} was cancelled. Nothing was published, and what it had built was removed. The log is {logPath}."
+                               : $"The install of {name} {recipe.Version} was cancelled. Nothing was published; what it left in " +
+                                 $"{build} is removed at the next attempt. The log is {logPath}.", null, logPath);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
             {
@@ -878,7 +898,8 @@ public sealed class SolverInstaller
         sb.Append(recipe.Tool == SolverTool.Palace ? " and every capability probe." : ".");
         var found = discovery.Find(out _);
         // brief TRN-7 — ngspice is run by a transient analysis, not a 3D one
-        string run = recipe.Tool == SolverTool.Ngspice ? "A transient run with Solver=ngspice" : "A 3D run";
+        string run = recipe.Tool == SolverTool.Ngspice ? "A transient run with Solver=ngspice"
+                   : recipe.Tool == SolverTool.Vacask ? "A run with Solver=vacask" : "A 3D run";
         if (found is { HowFound: SolverHowFound.Installed } && found.Distribution == record.Distribution
             && (record.Distribution is null ? PathsEqual(found.Path, record.Program) : found.Path == record.Program))
             sb.Append($" {run} now finds it (installed by circuitRF).");

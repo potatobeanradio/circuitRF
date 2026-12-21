@@ -76,6 +76,7 @@ public static class SolverHomes
         SolverTool.Gmsh   => "gmsh",
         SolverTool.Emerge => "emerge",
         SolverTool.Ngspice => "ngspice",
+        SolverTool.Vacask => "vacask",
         _                 => "openems",
     };
 
@@ -87,6 +88,7 @@ public static class SolverHomes
         "openems" => SolverTool.OpenEms,
         "emerge"  => SolverTool.Emerge,
         "ngspice" => SolverTool.Ngspice,
+        "vacask"  => SolverTool.Vacask,
         _         => null,
     };
 

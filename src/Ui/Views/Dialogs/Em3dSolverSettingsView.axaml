@@ -347,7 +347,7 @@
     <!-- ── brief-em3d-25 R-em3d25-2: every circuitRF-installed solver, one confirmation ── -->
     <Button Name="RemoveAll" Content="Remove all solvers…" FontSize="11" Padding="8,3" Margin="0,4,0,0"
             HorizontalAlignment="Left" IsVisible="False" Click="OnRemoveAll"
-            ToolTip.Tip="Remove every solver circuitRF installed for this account: ngspice and the 3D solvers. Lists each with its size first; nothing is removed if any is in use. Your documents are not touched."/>
+            ToolTip.Tip="Remove every solver circuitRF installed for this account: ngspice, VACASK and the 3D solvers. Lists each with its size first; nothing is removed if any is in use. Your documents are not touched."/>
     <!-- Where removing circuitRF runs none of its code (the macOS Trash, a .deb), the solvers stay behind
          (em-3d.md §7.2 point 4); this is where that user gets the space back. Hidden on Windows, whose
          Apps-list uninstall removes them. -->
@@ -412,6 +412,41 @@
                   Margin="0,6,0,0" HorizontalAlignment="Left" IsVisible="False" Tag="Ngspice" Click="OnInstall"
                   ToolTip.Tip="Download ngspice's own published build for this computer. Shows what it will fetch and where it will go before anything is downloaded."/>
           <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Name="NgspiceRemovals" Spacing="4"/>
+        </Grid>
+
+        <!-- brief VCK-1 R-vck1-4: VACASK, the third circuit solver, under ngspice. Its row also says whether its Verilog-A compiler was
+             found, and on macOS (where it is built from source) lists what is missing with a Copy button per remedy. -->
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,14,0,4">
+          <SelectableTextBlock Text="VACASK (Solver=vacask)" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <StackPanel Name="VacaskBadge" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+          <TextBox Grid.Row="0" Grid.Column="0" Name="VacaskBox" FontSize="12"
+                   PlaceholderText="Leave blank to search (CIRCUITRF_VACASK, the copy circuitRF installed, PATH, the usual folders)"
+                   LostFocus="OnPathCommitted">
+            <ToolTip.Tip>
+              <TextBlock TextWrapping="Wrap" MaxWidth="360"
+                         Text="The vacask program. VACASK has no version option, so circuitRF starts it with -dp, which prints its version and where its Verilog-A compiler is. A program that does not start, or that needs a newer C library than this computer has, is reported as broken."/>
+            </ToolTip.Tip>
+          </TextBox>
+          <Button Grid.Row="0" Grid.Column="1" Content="…" FontSize="11" Padding="8,3" Margin="6,0,0,0"
+                  Tag="VacaskBox" Click="OnBrowse" ToolTip.Tip="Pick the vacask program from disk"/>
+          <Button Grid.Row="1" Grid.Column="1" Name="VacaskReveal" Classes="reveal" Tag="Vacask" Click="OnReveal"/>
+          <SelectableTextBlock Grid.Row="1" Grid.Column="0" Name="VacaskStatus" FontSize="11" Opacity="0.75"
+                     TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"
+                     Margin="0,4,0,0" Text="Not checked yet.">
+            <SelectableTextBlock.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Copy" Click="OnCopyStatusClick"/>
+                <MenuItem Header="Copy All" Click="OnCopyAllStatusClick"/>
+              </ContextMenu>
+            </SelectableTextBlock.ContextMenu>
+          </SelectableTextBlock>
+          <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Name="VacaskPrerequisites" Spacing="4" Margin="0,6,0,0" IsVisible="False"/>
+          <Button Grid.Row="3" Grid.ColumnSpan="2" Name="VacaskInstall" Content="Install VACASK…" FontSize="11" Padding="8,3"
+                  Margin="0,6,0,0" HorizontalAlignment="Left" IsVisible="False" Tag="Vacask" Click="OnInstall"
+                  ToolTip.Tip="Download VACASK's own published build for this computer, or on a Mac build it from source. Shows what it will fetch, where it will go and what it costs before anything is downloaded."/>
+          <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Name="VacaskRemovals" Spacing="4"/>
         </Grid>
       </StackPanel>
     </Border>

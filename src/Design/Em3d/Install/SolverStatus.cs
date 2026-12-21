@@ -51,6 +51,9 @@ public sealed record SolverStatus(
         bool foundEnough = found is { Validated: true } || (tool == SolverTool.Ngspice && found is not null);
         if (recipe is null && !SolverInstallPlan.HasRoute(tool) && !foundEnough && SolverRecipes.ByHand(tool) is { } byHand)
             summary += " " + byHand;
+        // brief VCK-1 R-vck1-4 — VACASK has no macOS build, so there circuitRF compiles it: the row says so, with what that cost when measured.
+        if (tool == SolverTool.Vacask && found is null && recipe is { } built && SolverInstaller.BuildsFromSource(built))
+            summary += " " + SolverInstaller.BuildsFromSourceSentence(built);
         // brief TRN-7 R-trn7-2 — an x64 build on arm64 Windows says that it runs under emulation.
         if (recipe?.EmulationNote is { } emulated && (found is null || found.HowFound == SolverHowFound.Installed))
             summary += " " + emulated;

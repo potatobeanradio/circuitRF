@@ -111,6 +111,7 @@ public partial class Em3dSolverSettingsView : UserControl
             OpenEmsBox.Text = p.Em3dOpenEmsPath ?? "";
             EmergeBox.Text  = p.Em3dEmergePath  ?? "";
             NgspiceBox.Text = p.NgspicePath     ?? "";
+            VacaskBox.Text  = p.VacaskPath      ?? "";
             MpiBox.Text     = p.Em3dMpiLauncherPath ?? "";
             string device = CircuitRF.Ui.Layout.Em.EmEmergeDevicePreference.Preferred.Id();
             EmergeDeviceBox.SelectedItem = EmergeDeviceBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == device);
@@ -214,6 +215,7 @@ public partial class Em3dSolverSettingsView : UserControl
         (SolverDiscovery.OpenEms, OpenEmsStatus, OpenEmsInstall, OpenEmsRemovals),
         (SolverDiscovery.Emerge,  EmergeStatus,  EmergeInstall,  EmergeRemovals),
         (SolverDiscovery.Ngspice, NgspiceStatus, NgspiceInstall, NgspiceRemovals),
+        (SolverDiscovery.Vacask,  VacaskStatus,  VacaskInstall,  VacaskRemovals),
     ];
 
     private void RefreshAll()
@@ -463,6 +465,7 @@ public partial class Em3dSolverSettingsView : UserControl
             (SolverRecipe, InstallRecord, RecipePrerequisite)? enableGpu = null;
             bool found = false;
             Located? located = null;
+            PrerequisiteCheck? unmet = null;
             try
             {
                 // brief-emi-3 R-emi3-3 — Settings being shown is one of the two points circuitRF finishes EMerge's faster
@@ -475,6 +478,10 @@ public partial class Em3dSolverSettingsView : UserControl
                 offer = row.OfferInstall;
                 updateTo = row.Update?.Version;
                 found = row.Found is not null;
+                // brief VCK-1 R-vck1-4 — what an install of VACASK would still need, asked now so the row can list it with each
+                // remedy: nothing is fetched by asking, and a prerequisite met later changes the row at the next refresh.
+                if (discovery.Tool == SolverTool.Vacask && row.Found is null && row.Recipe is { Prerequisites.Count: > 0 } recipe
+                    && new SolverInstaller().CheckPrerequisites(recipe) is { Ok: false } check) unmet = check;
                 located = Locate(row.Found?.Path, row.Found?.Distribution, discovery.Tool);
                 if (emerge) accelerate = EmergeAccelerator.InstallerFor(row.Found);
                 if (emerge) enableGpu = EmergeAccelerator.GpuEnableFor(row.Found);
@@ -484,6 +491,7 @@ public partial class Em3dSolverSettingsView : UserControl
             {
                 ShowStatus(status, text);
                 ShowFound(key, badge, reveal, located);
+                if (discovery.Tool == SolverTool.Vacask) ShowPrerequisites(VacaskPrerequisites, unmet);
                 if (emerge) ShowAccelerate(accelerate);
                 if (emerge)
                 {
@@ -511,6 +519,47 @@ public partial class Em3dSolverSettingsView : UserControl
                     : $"Installs {discovery.Name} {updateTo} beside the version you have. Shows what it will download first. If it fails, the version you have keeps working; when it succeeds, new runs use {updateTo} and you can remove the older one here.");
             });
         });
+    }
+
+    /// <summary>
+    /// brief VCK-1 R-vck1-4 — what an install still needs, one line each, and the command that supplies it with a Copy button
+    /// beside it. circuitRF runs none of them: a package manager is the user's. Hidden when nothing is missing.
+    /// </summary>
+    private static void ShowPrerequisites(StackPanel panel, PrerequisiteCheck? unmet)
+    {
+        panel.Children.Clear();
+        panel.IsVisible = unmet is not null;
+        if (unmet is null) return;
+        panel.Children.Add(new SelectableTextBlock
+        {
+            Text = "Before it can be installed, " + (unmet.Commands.Count == 1 ? "run this" : "run these, in order") +
+                   " in a terminal (circuitRF does not run " + (unmet.Commands.Count == 1 ? "it" : "them") + "):",
+            FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        });
+        foreach (string missing in unmet.Missing)
+            panel.Children.Add(new SelectableTextBlock
+            {
+                Text = "• " + missing, FontSize = 11, Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                Margin = new Avalonia.Thickness(8, 0, 0, 0),
+            });
+        foreach (string command in unmet.Commands)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            row.Children.Add(new SelectableTextBlock
+            {
+                Text = command, FontSize = 11, FontFamily = new Avalonia.Media.FontFamily("Menlo, Consolas, monospace"),
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            });
+            var copy = new Button { Content = "Copy", FontSize = 11, Padding = new Avalonia.Thickness(8, 2), Margin = new Avalonia.Thickness(6, 0, 0, 0) };
+            Grid.SetColumn(copy, 1);
+            copy.Click += (_, _) =>
+            {
+                if (TopLevel.GetTopLevel(copy)?.Clipboard is { } clipboard) _ = clipboard.SetTextAsync(command);
+            };
+            ToolTip.SetTip(copy, "Copy this command");
+            row.Children.Add(copy);
+            panel.Children.Add(row);
+        }
     }
 
     /// <summary>
@@ -559,7 +608,8 @@ public partial class Em3dSolverSettingsView : UserControl
                $"Gmsh: {StatusText(GmshStatus)}",
                $"openEMS: {StatusText(OpenEmsStatus)}",
                $"EMerge: {StatusText(EmergeStatus)}",
-               $"ngspice: {StatusText(NgspiceStatus)}"));
+               $"ngspice: {StatusText(NgspiceStatus)}",
+               $"VACASK: {StatusText(VacaskStatus)}"));
 
     private static string StatusText(TextBlock status) => status.Tag as string ?? status.Text ?? "";
 
@@ -691,6 +741,8 @@ public partial class Em3dSolverSettingsView : UserControl
         else if (box == OpenEmsBox) { AppPreferencesIo.Update(p => p.Em3dOpenEmsPath = typed); Refresh(SolverDiscovery.OpenEms, OpenEmsStatus, OpenEmsInstall); }
         else if (box == EmergeBox)  { AppPreferencesIo.Update(p => p.Em3dEmergePath  = typed); Refresh(SolverDiscovery.Emerge,  EmergeStatus,  EmergeInstall); }
         // brief TRN-7 R-trn7-7 — a path set here enables (or disables) the transient card's ngspice choice at once
+        // brief VCK-1 R-vck1-4
+        else if (box == VacaskBox)  { AppPreferencesIo.Update(p => p.VacaskPath     = typed); Refresh(SolverDiscovery.Vacask,  VacaskStatus,  VacaskInstall); }
         else if (box == NgspiceBox) { AppPreferencesIo.Update(p => p.NgspicePath     = typed); Refresh(SolverDiscovery.Ngspice, NgspiceStatus, NgspiceInstall); _ = CircuitRF.Ui.ViewModels.NgspiceAvailability.Refresh(); }
     }
 
@@ -759,6 +811,7 @@ public partial class Em3dSolverSettingsView : UserControl
         SolverTool.Gmsh    => (GmshBadge,    GmshReveal),
         SolverTool.OpenEms => (OpenEmsBadge, OpenEmsReveal),
         SolverTool.Ngspice => (NgspiceBadge, NgspiceReveal),
+        SolverTool.Vacask  => (VacaskBadge,  VacaskReveal),
         _                  => (EmergeBadge,  EmergeReveal),
     };
 

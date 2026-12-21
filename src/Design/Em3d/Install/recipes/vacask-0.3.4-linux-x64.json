@@ -1,0 +1,100 @@
+{
+  "$schema": "./recipe.schema.json",
+  "comment": "brief VCK-1 R-vck1-2. Upstream's own Linux x64 package, the .tar.gz (never the .deb, which needs root), unpacked into the solver home. It carries vacask and its Verilog-A compiler openvaf-r, built on Debian 13, so it needs glibc 2.39 (read from the program before it is started) and loads SuiteSparse's KLU, OpenBLAS and OpenMP from the system at run time, which the prerequisites check: the package does not carry them. Run end to end in an Ubuntu 24.04 x64 container on arm64 (2026-12-20): refused with the three libraries absent, installed with them, found with its compiler, and uninstalled; a 22.04 container (glibc 2.35) reported the floor.",
+  "id": "vacask-0.3.4-linux-x64",
+  "tool": "vacask",
+  "version": "0.3.4",
+  "platform": "linux",
+  "architecture": "x64",
+  "layout": "relocatable",
+  "layoutNote": "Upstream's binary package: one folder holding the program, its device models and the compiler, all found relative to the program, so the home is built in .partial and renamed into place.",
+  "sources": [
+    {
+      "id": "archive",
+      "url": "https://codeberg.org/arpadbuermen/VACASK/releases/download/_0.3.4/vacask_0.3.4_linux-x86_64.tar.gz",
+      "fetchedBy": "circuitRF",
+      "file": "vacask_0.3.4_linux-x86_64.tar.gz",
+      "sha256": "780949fc75181d5839cc8c8091e05c2ca2e70a73c9f920e88553228061c44027",
+      "checksumNote": "upstream publishes no checksum for its release files, so this one is pinned here, from the file as published for release 0.3.4 (tag _0.3.4)"
+    }
+  ],
+  "prerequisites": [
+    {
+      "kind": "file",
+      "name": "SuiteSparse's KLU library (libklu.so.2)",
+      "program": "libklu.so.2*",
+      "search": [
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/lib64",
+        "/usr/lib",
+        "/lib/x86_64-linux-gnu",
+        "/lib64"
+      ],
+      "remedy": {
+        "ubuntu": "sudo apt-get update && sudo apt-get install libklu2 libopenblas0 libgomp1",
+        "debian": "sudo apt-get update && sudo apt-get install libklu2 libopenblas0 libgomp1",
+        "fedora": "sudo dnf install suitesparse openblas libgomp",
+        "default": "install SuiteSparse's KLU library (libklu.so.2), OpenBLAS (libopenblas.so.0) and the OpenMP runtime (libgomp.so.1) with this system's package manager"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "OpenBLAS (libopenblas.so.0)",
+      "program": "libopenblas.so.0*",
+      "search": [
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/lib64",
+        "/usr/lib",
+        "/lib/x86_64-linux-gnu",
+        "/lib64"
+      ],
+      "remedy": {
+        "ubuntu": "sudo apt-get update && sudo apt-get install libklu2 libopenblas0 libgomp1",
+        "debian": "sudo apt-get update && sudo apt-get install libklu2 libopenblas0 libgomp1",
+        "fedora": "sudo dnf install suitesparse openblas libgomp",
+        "default": "install SuiteSparse's KLU library (libklu.so.2), OpenBLAS (libopenblas.so.0) and the OpenMP runtime (libgomp.so.1) with this system's package manager"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "the OpenMP runtime (libgomp.so.1)",
+      "program": "libgomp.so.1*",
+      "search": [
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/lib64",
+        "/usr/lib",
+        "/lib/x86_64-linux-gnu",
+        "/lib64"
+      ],
+      "remedy": {
+        "ubuntu": "sudo apt-get update && sudo apt-get install libklu2 libopenblas0 libgomp1",
+        "debian": "sudo apt-get update && sudo apt-get install libklu2 libopenblas0 libgomp1",
+        "fedora": "sudo dnf install suitesparse openblas libgomp",
+        "default": "install SuiteSparse's KLU library (libklu.so.2), OpenBLAS (libopenblas.so.0) and the OpenMP runtime (libgomp.so.1) with this system's package manager"
+      }
+    }
+  ],
+  "consentNotes": [
+    "VACASK is free software under the GNU Affero General Public License, version 3, and its packages carry a Verilog-A compiler (OpenVAF-Reloaded) under its own free licence; circuitRF starts them as separate programs and distributes nothing."
+  ],
+  "steps": [
+    {
+      "name": "Download VACASK 0.3.4",
+      "kind": "download",
+      "source": "archive"
+    },
+    {
+      "name": "Unpack VACASK",
+      "kind": "extract",
+      "source": "archive",
+      "into": "${home}"
+    }
+  ],
+  "program": "${home}/vacask_0.3.4_linux-x86_64/bin/vacask",
+  "measured": {
+    "minutes": 2,
+    "diskGB": 0.19,
+    "source": "Install VACASK on Ubuntu 24.04 x64 in a container on an Apple M4 (2026-12-20): 2 min, nearly all of it the 58 MB download from upstream's server; 0.19 GB installed"
+  },
+  "knownFailures": []
+}

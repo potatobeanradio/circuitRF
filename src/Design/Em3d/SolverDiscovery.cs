@@ -11,15 +11,16 @@ namespace CircuitRF.Design.Em3d;
 /// <summary>The programs a 3D EM run can need. circuitRF distributes none of them (em-3d.md §7.1). brief-emi-2 — EMerge is
 /// a Python interpreter with EMerge importable; appended, so no stored value changes. brief TRN-7 R-trn7-1 — ngspice, the
 /// transient analysis's second solver (transient.md §9.1), appended for the same reason; it is the one CIRCUIT program, listed
-/// by <see cref="CircuitSolvers.Tools"/> rather than by the 3D solver registry.</summary>
-public enum SolverTool { Palace, Gmsh, OpenEms, Emerge, Ngspice }
+/// by <see cref="CircuitSolvers.Tools"/> rather than by the 3D solver registry. brief VCK-1 R-vck1-1 — VACASK, the third circuit
+/// solver (vacask-and-snp2le.md §2.1), appended for the same reason.</summary>
+public enum SolverTool { Palace, Gmsh, OpenEms, Emerge, Ngspice, Vacask }
 
 /// <summary>brief TRN-7 R-trn7-3 — the programs a circuit analysis can run on: Settings ▸ Solvers' Circuit group and the last
 /// rows of <c>circuitrf solver list</c>, after the 3D solvers, which matter more (owner, 2026-11-15).</summary>
 public static class CircuitSolvers
 {
     /// <summary>The circuit programs, in the order they are listed.</summary>
-    public static IReadOnlyList<SolverTool> Tools { get; } = [SolverTool.Ngspice];
+    public static IReadOnlyList<SolverTool> Tools { get; } = [SolverTool.Ngspice, SolverTool.Vacask];
 
     /// <summary>Every program the install assistant knows, the 3D solvers first: what <c>solver list</c> lists and
     /// <c>solver install</c> takes.</summary>
@@ -109,6 +110,10 @@ public sealed record SolverInstallation(
 
     /// <summary>brief-em3d-145 — the remote host it is on; null: this computer.</summary>
     public Remote.RemoteHost? Host { get; init; }
+
+    /// <summary>brief VCK-1 R-vck1-1 — for VACASK, the Verilog-A compiler it would use (<see cref="VacaskCompiler"/>), or null when
+    /// there is none: a copy without it runs every netlist but circuitRF's own Verilog-A devices. Null for every other tool.</summary>
+    public VacaskCompiler? Compiler { get; init; }
 
     /// <summary>Whether this is a version circuitRF has validated (em-3d.md §5.3).</summary>
     public bool Validated => Release is not null;
@@ -251,6 +256,15 @@ public sealed partial class SolverDiscovery
     public static SolverDiscovery Ngspice { get; } = Create(SolverTool.Ngspice);
 
     /// <summary>
+    /// brief VCK-1 R-vck1-1 — VACASK, a third circuit solver (vacask-and-snp2le.md §2.1). <b>It has no <c>--version</c></b>
+    /// (0.3.4 answers <c>--version</c> and <c>-v</c> with "Unrecognized argument", exit 1): every start prints a banner whose
+    /// first line is <c>This is vacask 0.3.4.</c>, and <c>-dp</c> (dump paths) prints it and exits 0 without a netlist. <c>-dp</c>
+    /// is the probe because it ALSO names the Verilog-A compiler it would use (<c>OpenVAF-Reloaded compiler: …</c>), so one
+    /// short process answers both questions.
+    /// </summary>
+    public static SolverDiscovery Vacask { get; } = Create(SolverTool.Vacask);
+
+    /// <summary>
     /// A new instance for <paramref name="tool"/> with the shipped data and none of the shared
     /// instance's state — its own counters, no preference, the process's environment. Tests configure
     /// one of these rather than the shared instance, which every other test in the process also reads.
@@ -346,6 +360,23 @@ public sealed partial class SolverDiscovery
                                  Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Spice64", "bin")],
             spackPackage: "ngspice"),
 
+        // brief VCK-1 R-vck1-1 — see Vacask above for the probe. The default folders are where a distribution's package puts it
+        // (the .deb installs under /usr) and where an unpacked Windows archive is usually left; a macOS copy is built, and
+        // circuitRF's own build is found by the Installed route.
+        SolverTool.Vacask => new(
+            SolverTool.Vacask, "VACASK", "CIRCUITRF_VACASK", ["vacask"],
+            versionArguments: ["-dp"],
+            validated: [
+                new SolverValidatedVersion("0.3.4", "0.3.4", null),
+            ],
+            extraDirectories: OperatingSystem.IsLinux() ? ["/usr/bin", "/usr/local/bin"]
+                            : OperatingSystem.IsMacOS() ? ["/opt/homebrew/bin", "/usr/local/bin"] : [],
+            windowsDirectories: [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VACASK", "bin")])
+        {
+            // no Spack package and no conda-forge one: those routes are walked for programs that come that way
+            SpackRoots = [], CondaBases = [],
+        },
+
         _ => throw new ArgumentOutOfRangeException(nameof(tool), tool, "No such solver program."),
     };
 
@@ -356,6 +387,7 @@ public sealed partial class SolverDiscovery
         SolverTool.Gmsh   => Gmsh,
         SolverTool.Emerge => Emerge,
         SolverTool.Ngspice => Ngspice,
+        SolverTool.Vacask => Vacask,
         _                 => OpenEms,
     };
 
@@ -646,6 +678,14 @@ public sealed partial class SolverDiscovery
         }
         if (Tool == SolverTool.Emerge) return TryProbeEmerge(absolute, howFound, howFoundText, out installation, out why);
 
+        // brief VCK-1 R-vck1-1 — a Linux copy is asked its C-library floor BEFORE it is started: the loader's own refusal names one
+        // symbol's version, and says nothing of what the program needs.
+        if (Tool == SolverTool.Vacask && OperatingSystem.IsLinux() && LinuxLibc.Refusal(absolute) is { } floor)
+        {
+            why = floor;
+            return false;
+        }
+
         Interlocked.Increment(ref _versionProbes);
         var run = RunProbe(absolute, _versionArguments, workingDirectory: null, _versionTimeout);
         if (run.Failure is { } failure) { why = failure; return false; }
@@ -653,8 +693,12 @@ public sealed partial class SolverDiscovery
         if (ParseVersion(Tool, run.Output) is not { } parsed)
         {
             string first = FirstLine(run.Output);
+            // brief VCK-1 — a program that fails to START (a library it loads at run time is gone: Linux's "error while loading
+            // shared libraries", macOS's "Library not loaded") is a BROKEN install, which is not "something else is at this path".
             why = first.Length == 0
                 ? "it started but identified itself with nothing"
+                : Tool == SolverTool.Vacask && run.ExitCode != 0 && LoadFailure(run.Output) is { } load
+                ? $"it did not run: {load}"
                 : $"it identified itself as '{first}', which is not {Name}";
             return false;
         }
@@ -662,8 +706,22 @@ public sealed partial class SolverDiscovery
         string? release = ValidatedVersions.FirstOrDefault(v => v.Matches(parsed.Version, parsed.Companion))?.Release;
         installation = new SolverInstallation(Tool, absolute, parsed.Version, parsed.Companion, parsed.Banner,
                                               howFound, howFoundText, release);
+        if (Tool == SolverTool.Vacask)
+            installation = installation with
+            {
+                Compiler = VacaskCompiler.From(run.Output, c => RunProbe(c, ["--version"], null, _versionTimeout) is { Failure: null, ExitCode: 0 } r ? r.Output : null),
+            };
         return true;
     }
+
+    /// <summary>The line of a program's output that says a library it needs could not be loaded, or null.</summary>
+    private static string? LoadFailure(string output)
+        => output.Replace("\r", "").Split('\n').Select(l => l.Trim())
+                 .FirstOrDefault(l => l.Contains("error while loading shared libraries", StringComparison.Ordinal)
+                                   || l.Contains("Library not loaded", StringComparison.Ordinal)
+                                   || l.Contains("cannot open shared object file", StringComparison.Ordinal)
+                                   || l.Contains("was not found", StringComparison.Ordinal) && l.Contains(".dll", StringComparison.OrdinalIgnoreCase)
+                                   || l.Contains("version `GLIBC", StringComparison.Ordinal));
 
     /// <summary>
     /// brief-emi-2 R-emi2-3b/3c — EMerge's version question is its probe, about a second of Python start-up, so a
@@ -792,6 +850,8 @@ public sealed partial class SolverDiscovery
         var sb = new StringBuilder();
         sb.Append(Tool == SolverTool.Ngspice
             ? $"{Name} was not found, so a transient analysis with Solver=ngspice cannot run. "
+            : Tool == SolverTool.Vacask
+            ? $"{Name} was not found, so an analysis with Solver=vacask cannot run. "
             : $"{Name} was not found, so this 3D setup cannot run. ");
         if (InstalledOnly)
             // brief-emi-2 R-emi2-3a — EMerge is a Python environment, and circuitRF takes none from PATH.
@@ -802,7 +862,7 @@ public sealed partial class SolverDiscovery
         {
             sb.Append($"To use a {Name} that is already installed, name it in Settings ▸ Solvers, or set the " +
                       $"environment variable {EnvironmentVariable} to its full path. ");
-            if (Tool != SolverTool.Ngspice)
+            if (Tool is not (SolverTool.Ngspice or SolverTool.Vacask))
                 sb.Append($"To install it, follow “{ManualInstallSection}” in the EM Setup reference ({ManualInstallPage}).");
         }
         // brief-em3d-24 — the assistant, where this machine has a recipe; brief-em3d-26 — on Windows, Palace's
@@ -834,6 +894,8 @@ public sealed partial class SolverDiscovery
                  : InstalledOnly
                  ? $"Not found: circuitRF has not installed {Name} here, and neither Settings nor {EnvironmentVariable} names one. " +
                    $"circuitRF does not take a Python from PATH; name an environment with {Name} in it here to use your own."
+                 : Tool == SolverTool.Vacask   // brief VCK-1 — a Spack or conda copy is not a route VACASK has
+                 ? $"Not found: no {CandidateCommands[0]} installed by circuitRF, named in Settings or {EnvironmentVariable}, on PATH or in the default directories."
                  : $"Not found: nothing named {string.Join(" or ", CandidateCommands)} installed by circuitRF, on PATH, in " +
                    "the default directories, in a Spack installation or in a conda environment.";
 
@@ -854,8 +916,10 @@ public sealed partial class SolverDiscovery
 
         // brief-em3d-24 R-em3d24-5a — the row says which KIND each tool is: one circuitRF installed (and can
         // later remove, brief 25), or one it merely found, which it never offers to remove.
+        // brief VCK-1 R-vck1-4 — VACASK's row also says whether its Verilog-A compiler was found.
+        string compiler = found.Tool == SolverTool.Vacask ? " " + DescribeCompiler(found) : "";
         if (found.HowFound == SolverHowFound.Installed)
-            return $"Installed by circuitRF, {found.Where}, {found.DescribeVersion()}, {validity}.{untested}";
+            return $"Installed by circuitRF, {found.Where}, {found.DescribeVersion()}, {validity}.{compiler}{untested}";
 
         string how = found.HowFound switch
         {
@@ -867,8 +931,15 @@ public sealed partial class SolverDiscovery
             _                          => "in a default directory",
         };
         if (found.Distribution is not null) how += ", inside the Linux subsystem";
-        return $"{found.DescribeVersion()}, {validity}. Found at {found.Where} ({how}).{untested}";
+        return $"{found.DescribeVersion()}, {validity}. Found at {found.Where} ({how}).{compiler}{untested}";
     }
+
+    /// <summary>brief VCK-1 R-vck1-1/4 — what the row says of VACASK's Verilog-A compiler: found (where), found but not answering, or
+    /// missing — and what that costs, which is only circuitRF's own Verilog-A devices (brief VCK-2).</summary>
+    public static string DescribeCompiler(SolverInstallation found)
+        => found.Compiler is not { } c ? "Verilog-A compiler: not found, so circuitRF's own Verilog-A devices cannot run on it; everything else can."
+         : c.Runs ? $"Verilog-A compiler: found at {c.Path}."
+         : $"Verilog-A compiler: at {c.Path} but it did not answer, so circuitRF's own Verilog-A devices cannot run on it.";
 
     /// <summary>
     /// brief-em3d-135 R-em3d135-1c — the warning for a program a run uses although
@@ -1198,6 +1269,8 @@ public sealed partial class SolverDiscovery
     private static readonly Regex PalaceVersion  = new(@"^\s*Palace version:\s*(\S+)\s*$", RegexOptions.Multiline);
     private static readonly Regex PalaceSchema   = new(@"^\s*Schema version:\s*(\S+)\s*$", RegexOptions.Multiline);
     private static readonly Regex NgspiceVersion = new(@"^\*+\s*ngspice-(\S+)\s*:.*$", RegexOptions.Multiline);
+    // "This is vacask 0.3.4." — the sentence's own full stop follows the version, and a pre-release is "0.3.4.rc1."
+    private static readonly Regex VacaskVersion  = new(@"^This is vacask (\S+?)\.?\s*$", RegexOptions.Multiline);
     private static readonly Regex GmshVersion    = new(@"^\s*(\d+\.\d+(?:\.\d+)?)(\S*)\s*$", RegexOptions.Multiline);
     private static readonly Regex OpenEmsVersion = new(@"^.*\bopenEMS\b.*--\s*version\s+(\S+)\s*$", RegexOptions.Multiline);
     private static readonly Regex CsxcadVersion  = new(@"^\s*CSXCAD\s*--\s*Version:\s*(\S+)\s*$", RegexOptions.Multiline);
@@ -1230,6 +1303,12 @@ public sealed partial class SolverDiscovery
                 // with that shape is printed by anything else on a PATH.
                 var v = NgspiceVersion.Match(output);
                 return v.Success ? new ParsedVersion(v.Groups[1].Value, null, v.Value.Trim().TrimStart('*').Trim()) : null;
+            }
+            case SolverTool.Vacask:
+            {
+                // brief VCK-1 — the banner every start prints (see Vacask); nothing else on a PATH opens with this sentence.
+                var v = VacaskVersion.Match(output);
+                return v.Success ? new ParsedVersion(v.Groups[1].Value, null, v.Value.Trim()) : null;
             }
             case SolverTool.Gmsh:
             {

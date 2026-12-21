@@ -1,5 +1,40 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## VACASK: discovery and install (brief VCK-1, 2026-12-20)
+
+`SolverTool.Vacask` (appended), the Circuit group beside ngspice, six recipes for release 0.3.4, and `VacaskLocator` in `Circuit/`.
+
+- **0.3.4 has no `--version`.** `--version` and `-v` answer "Unrecognized argument" with exit 1. Every start prints a banner whose first line is
+  `This is vacask 0.3.4.`, and `-dp` (dump paths) prints it and exits 0 with no netlist. `-dp` is the probe because it also says
+  `OpenVAF-Reloaded compiler: <path>` or `OpenVAF-Reloaded compiler not found.`: one process answers both questions. The compiler answers
+  `--version` too (`OpenVAF-Reloaded osdi_0.5_20260820-7-gde9c640b`), and that string is where the macOS recipe's compiler revision comes from.
+- **The Linux package does not carry its libraries.** It loads KLU (`libklu.so.2`), OpenBLAS and the OpenMP runtime from the system, so the recipe checks
+  the three as prerequisites (each with the distribution's command) and discovery reports a copy missing one as broken (`did not run: …`), not as
+  something else. It also needs glibc 2.39 (the newest `GLIBC_x.y` its dynamic symbols name): `LinuxLibc` reads that from the file before starting it,
+  and says "it needs glibc 2.39 or newer, and this computer has 2.35". The Windows package is self-contained.
+- **A copy with no compiler is usable.** It runs every netlist except circuitRF's own Verilog-A devices (VCK-2); the row says so.
+- **macOS build** (`vacask-0.3.4-macos-*`): VACASK at tag `_0.3.4` (commit c1a1c84f…) and the compiler at the full hash of the revision the release was
+  built with (de9c640b…, on the fork upstream's README names; fetched by hash with `git fetch --depth=1`, since it is on no branch of its own),
+  both checked after fetching. Measured on an Apple M4: 2 min with 8 jobs (the compiler is 30 s of it), 1.24 GB at the peak, 0.04 GB left. The last step
+  deletes the sources, the build tree and the Cargo cache, all inside the home. Not run on an Intel Mac: that recipe is written for `/usr/local`
+  and says so.
+  - **Upstream's package list names no FFTW**; the recipe checks what upstream names (llvm@18, cmake, ninja, bison, flex, suite-sparse, openblas, boost,
+    tomlplusplus, Rust 1.85 or newer).
+  - **Homebrew's OpenBLAS is keg-only and 0.3.4's CMake adds its include directory on Windows only**, so `<cblas.h>` is not found. The recipe passes
+    `-DCMAKE_CXX_FLAGS=-I<prefix>/opt/openblas/include`. The build is without SuperLU_MT and the foreign-format parsers, both optional upstream; the
+    harmonic-balance analyses then use the KLU solver.
+  - Upstream's README names `LLVM_SYS_180_PREFIX`; the compiler's own `configure` reads `LLVM_SYS_181_PREFIX`, which the recipe sets.
+- **`discardOnCancel`** (recipe key): a cancelled install deletes what it built at once. Other recipes keep the earlier behaviour (a `.partial`, or a
+  home with no record, waits for the next attempt, which clears it). A build that FAILS is not discarded either.
+- **Gates run.** Linux x64 in an Ubuntu 24.04 x64 container: refused with the libraries absent (naming the command), installed, found with its compiler,
+  uninstalled; a 22.04 container (glibc 2.35) reported the floor. Windows arm64 and Windows x64 (the latter by the x64 build of circuitRF under the same
+  emulation, there being no x64 Windows computer) in the arm64 Windows VM: installed, found with its compiler, uninstalled; 3-4 min, almost all of it
+  the download. macOS arm64: built, found, ran a one-resistor divider (1 V, 0.5 V, -0.5 mA), uninstalled; cancelled mid-build with SIGINT: exit
+  130, no home, no record, no processes; with Homebrew's prefix absent the install refuses before fetching and names every command.
+- **A background shell job ignores SIGINT**, so `kill -INT` on a CLI started with `&` does nothing and the build finishes; drive a cancel test from
+  a process that is not itself a background job.
+- Gates: `VacaskInstallTests` (discovery with stub programs, the glibc floor, the recipes' pins, the Homebrew-absent refusal, cancel).
+
 ## Three leadless packages had a frame too thin (2026-12-17)
 
 DFN-7x10-10 was 0.25 mm and DFN-7x6.5-6 and QFN-6x6-20 were 0.2 mm; all three default to 20 mil (0.5 mm) now.

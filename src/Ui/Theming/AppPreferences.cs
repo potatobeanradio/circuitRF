@@ -700,6 +700,12 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NgspicePath { get; set; }
 
+    /// <summary>brief VCK-1 R-vck1-1 — the VACASK a run with Solver=vacask uses. Null means search (CIRCUITRF_VACASK, then the copy
+    /// circuitRF installed, PATH and the default directories).</summary>
+    [JsonPropertyName("vacask")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? VacaskPath { get; set; }
+
     /// <summary>HZN-8 — Hertzon's <c>hertzon-cli</c>: the program, or the folder Hertzon is installed in. Null means search
     /// (CIRCUITRF_HERTZON, CIRCUITRF_HERTZON_HOME, PATH, then the installer's own folders).</summary>
     [JsonPropertyName("hertzon_cli")]
