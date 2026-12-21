@@ -659,6 +659,19 @@ public sealed class TransientAnalysis(string name) : Analysis(name)
     /// <summary>ngspice only: <c>yes</c> writes frequency-defined elements as subcircuits of circuitRF's fit.</summary>
     public string SpiceFit { get; init; } = SpiceFitDefault;
 
+    // ── brief VCK-6: transient noise (VACASK only) ────────────────────────
+    /// <summary>The default <c>NoiseSeed=</c>: 0, so a run repeats.</summary>
+    public const string NoiseSeedDefault = "0";
+    /// <summary><c>Noise=</c>, VACASK only: <c>yes</c> injects the devices' own noise sources in the time domain. Refused with the native and ngspice solvers.</summary>
+    public string NoiseExpr { get; init; } = NoiseDefault;
+    /// <summary><c>NoiseFMax=</c>, VACASK only: the highest frequency of the generated noise, Hz. Blank is the highest frequency the output grid
+    /// resolves, 1/(2·Step).</summary>
+    public string NoiseFMaxExpr { get; init; } = "";
+    /// <summary><c>NoiseSeed=</c>, VACASK only: the random generator's seed; the same seed repeats the record.</summary>
+    public string NoiseSeedExpr { get; init; } = NoiseSeedDefault;
+    /// <summary>Whether <see cref="NoiseExpr"/> turns transient noise on.</summary>
+    public bool Noise => ParseNdf(NoiseExpr);
+
     // ── brief MTR-2: the results of a modulated transient ─────────────────
     public const string StoreAuto = "auto", StoreBaseband = "baseband", StoreRf = "rf";
     public const string StoreHarmDefault = "3", MeasureFromDefault = "auto";

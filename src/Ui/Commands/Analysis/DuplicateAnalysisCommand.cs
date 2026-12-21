@@ -91,6 +91,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
                 InitialState = tr.InitialState, IcExpr = tr.IcExpr, Solver = tr.Solver, SaveSteps = tr.SaveSteps,
                 MaxStepsExpr = tr.MaxStepsExpr, SpiceOptions = tr.SpiceOptions, SpiceLines = tr.SpiceLines,
                 SpiceLineFreq = tr.SpiceLineFreq, SpiceFit = tr.SpiceFit,
+                NoiseExpr = tr.NoiseExpr, NoiseFMaxExpr = tr.NoiseFMaxExpr, NoiseSeedExpr = tr.NoiseSeedExpr,
                 Store = tr.Store, StoreHarmExpr = tr.StoreHarmExpr, MeasureFromExpr = tr.MeasureFromExpr,
             },
 

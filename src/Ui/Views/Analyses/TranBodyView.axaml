@@ -74,7 +74,7 @@
         </Grid>
 
         <Expander Header="More" IsExpanded="{Binding MoreExpanded, Mode=TwoWay}" FontSize="11" HorizontalAlignment="Stretch">
-            <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" Margin="0,8,0,0">
+            <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" Margin="0,8,0,0">
                 <TextBlock Classes="lbl" Text="Start (s)"/>
                 <TextBox Grid.Column="1" Text="{Binding Start}" ToolTip.Tip="First reported time; the run still starts at 0"/>
                 <TextBlock Grid.Column="2" Classes="lbl" Text="Max step (s)" Margin="12,0,8,0"/>
@@ -126,6 +126,16 @@
                 <TextBlock Grid.Row="11" Grid.Column="2" Classes="lbl" Text="Measure from (s)" Margin="12,6,8,0"/>
                 <TextBox Grid.Row="11" Grid.Column="3" Text="{Binding MeasureFrom}" Margin="0,6,0,0"
                          ToolTip.Tip="Baseband storage: where the measurements start, or auto: after the largest MOD_Source Ramp"/>
+
+                <!-- brief VCK-6 — transient noise, VACASK only -->
+                <CheckBox Grid.Row="12" Grid.ColumnSpan="2" FontSize="11" Content="Noise" IsChecked="{Binding Noise}" IsEnabled="{Binding IsVacask}"
+                          ToolTip.Tip="VACASK only: the devices' own noise in the time domain"/>
+                <TextBlock Grid.Row="12" Grid.Column="2" Classes="lbl" Text="Seed" Margin="12,0,8,0"/>
+                <TextBox Grid.Row="12" Grid.Column="3" Text="{Binding NoiseSeed}" IsEnabled="{Binding IsVacask}"
+                         ToolTip.Tip="The noise generator's seed; the same seed repeats the record"/>
+                <TextBlock Grid.Row="13" Classes="lbl" Text="Noise to (Hz)"/>
+                <TextBox Grid.Row="13" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding NoiseFMax}" IsEnabled="{Binding IsVacask}" PlaceholderText="auto"
+                         ToolTip.Tip="Highest noise frequency, Hz; blank is the highest the output grid resolves"/>
             </Grid>
         </Expander>
     </StackPanel>

@@ -35,6 +35,7 @@ public sealed partial class TranBodyViewModel : ObservableObject
             if (e.PropertyName != nameof(SolverRowViewModel.Selected)) return;
             OnPropertyChanged(nameof(IsNgspice));
             OnPropertyChanged(nameof(IsExternal));
+            OnPropertyChanged(nameof(IsVacask));
         };
     }
 
@@ -76,6 +77,14 @@ public sealed partial class TranBodyViewModel : ObservableObject
 
     /// <summary>Whether the ngspice-only keys apply: the solver is ngspice.</summary>
     public bool IsNgspice => SolverRow.Selected == Analysis.SolverNgspice;
+
+    // brief VCK-6: transient noise, VACASK's alone — under More, enabled only with that solver.
+    [ObservableProperty] private bool _noise;
+    [ObservableProperty] private string _noiseFMax = "";
+    [ObservableProperty] private string _noiseSeed = TransientAnalysis.NoiseSeedDefault;
+
+    /// <summary>Whether the VACASK-only keys apply: the solver is VACASK.</summary>
+    public bool IsVacask => SolverRow.Selected == Analysis.SolverVacask;
 
     /// <summary>Whether an external solver runs it: the keys both decks read (the fit of a frequency-defined element) apply.</summary>
     public bool IsExternal => SolverRow.Selected != Analysis.SolverNative;
@@ -178,6 +187,7 @@ public sealed partial class TranBodyViewModel : ObservableObject
         SpiceFit = Array.IndexOf(SpiceFitOptions, a.SpiceFit.Trim().ToLowerInvariant()) >= 0 ? a.SpiceFit.Trim().ToLowerInvariant() : a.SpiceFit,
         Store = Array.IndexOf(StoreOptions, a.Store.Trim().ToLowerInvariant()) >= 0 ? a.Store.Trim().ToLowerInvariant() : a.Store,
         StoreHarm = a.StoreHarmExpr, MeasureFrom = a.MeasureFromExpr,
+        Noise = a.Noise, NoiseFMax = a.NoiseFMaxExpr, NoiseSeed = a.NoiseSeedExpr,
     }.WithSolver(a.Solver);
 
     private TranBodyViewModel WithSolver(string solver)
@@ -202,6 +212,10 @@ public sealed partial class TranBodyViewModel : ObservableObject
         SpiceFit = IsExternal ? Blank(SpiceFit, TransientAnalysis.SpiceFitDefault) : TransientAnalysis.SpiceFitDefault,
         Store = Blank(Store, TransientAnalysis.StoreAuto), StoreHarmExpr = Blank(StoreHarm, TransientAnalysis.StoreHarmDefault),
         MeasureFromExpr = Blank(MeasureFrom, TransientAnalysis.MeasureFromDefault),
+        // the noise keys are VACASK's; the other solvers refuse them, so switching away puts them back to their defaults
+        NoiseExpr = IsVacask && Noise ? "yes" : Analysis.NoiseDefault,
+        NoiseFMaxExpr = IsVacask && Noise ? NoiseFMax.Trim() : "",
+        NoiseSeedExpr = IsVacask && Noise ? Blank(NoiseSeed, TransientAnalysis.NoiseSeedDefault) : TransientAnalysis.NoiseSeedDefault,
     };
 
     private bool Ng => IsNgspice;

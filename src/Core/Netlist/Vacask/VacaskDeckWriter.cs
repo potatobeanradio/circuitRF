@@ -130,6 +130,22 @@ public static class VacaskDeckWriter
     public static string AnalysisId(string analysisName) =>
         SpiceNameMap.Sanitize(analysisName, null) is var n && n.Length > 0 && !char.IsAsciiDigit(n[0]) ? n : "a_" + n;
 
+    /// <summary>The name of one of an S-parameter noise run's <c>noise</c> analyses (brief VCK-6): <c>v1</c> is port 1's voltage, <c>p1_2</c> the sum of
+    /// ports 1 and 2, <c>q1_2</c> port 1 plus port 2 through the quadrature network. The rawfile it writes is <c>&lt;this&gt;.raw</c>.</summary>
+    public static string NoiseId(string analysisName, string tag) => AnalysisId(analysisName) + "__" + tag;
+
+    /// <summary>The frequency at which the quadrature network's scale is 1 (brief VCK-6): the geometric mean of the sweep's ends, so the
+    /// scale κ = f / f_ref stays near 1 across it. The deck and the runner both read it, so the scale the deck wrote is the one divided out.</summary>
+    public static double NoiseQuadratureRefHz(IReadOnlyList<double> freqs)
+    {
+        double lo = freqs.Where(f => f > 0).DefaultIfEmpty(1).Min(), hi = freqs.DefaultIfEmpty(1).Max();
+        return Math.Sqrt(lo * Math.Max(hi, lo));
+    }
+
+    /// <summary>The name of the <c>hbac</c> that excites port <paramref name="port"/> (1-based) of an HB analysis's S-parameters under drive (brief VCK-6);
+    /// the rawfile it writes is <c>&lt;this&gt;.raw</c>.</summary>
+    public static string SsId(string analysisName, int port) => AnalysisId(analysisName) + "__ss" + port.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>Writes the deck, or refuses every element that cannot be written.</summary>
     public static VacaskDeck Write(VacaskDeckRequest request) => new Writer(request).Run();
 
@@ -137,7 +153,10 @@ public static class VacaskDeckWriter
     {
         public required TransientAnalysis A;
         public double Stop, Step, Start, MaxStep, RelTol, VTol, ITol;
-        public bool Gear, Uic, Fit;
+        public bool Gear, Uic, Fit, Noise;
+        /// <summary>Transient noise (brief VCK-6): the highest frequency generated, Hz, and the seed.</summary>
+        public double NoiseFMax;
+        public long NoiseSeed;
         public readonly Dictionary<string, double> Ic = new(StringComparer.Ordinal);
     }
 
@@ -187,9 +206,13 @@ public static class VacaskDeckWriter
                 }
                 catch (InvalidOperationException ex) { Refuse(a.Name, a is HarmonicBalanceAnalysis ? "hb" : "osc", ex.Message); }
             }
+            _hbSs = _periodic.Values.Any(p => p.SsHz.Length > 0);
+            _hbSsTones = _periodic.Values.Where(p => p.SsHz.Length > 0).Select(p => p.ToneHz.Length).DefaultIfEmpty(1).Max();
             _allUic = _trans.Count > 0 && _trans.Count == req.Analyses.Count && _trans.All(t => t.Uic);
-            foreach (var a in req.Analyses.OfType<SParameterAnalysis>()) if (Truthy(a.NoiseExpr))
-                _refusals.Add(new SpiceRefusal(a.Name, "sparam", "Noise=yes asks for noise parameters, which are written by the noise brief (VCK-6)."));
+            _noiseSparam = req.Analyses.OfType<SParameterAnalysis>().Any(a => Truthy(a.NoiseExpr));
+            foreach (var a in req.Analyses.OfType<SParameterAnalysis>()) if (Truthy(a.NoiseExpr) && Truthy(a.NoiseContribExpr))
+                Refuse(a.Name, "sparam", "NoiseContrib=yes asks for each part's share of the noise, which VACASK's noise analysis reports per instance but not per port pair; "
+                                       + "remove NoiseContrib, or run it native.");
 
             var under = PlacedSpice();
             if (_trans.Any(t => t.Fit) && _refusals.Count == 0)
@@ -208,6 +231,7 @@ public static class VacaskDeckWriter
                 }
             }
 
+            if (_noiseSparam && _refusals.Count == 0) NoiseSensors();
             string control = Control();
             if (_refusals.Count > 0) return new VacaskDeck { Names = _names, Refusals = _refusals };
             return new VacaskDeck
@@ -220,6 +244,15 @@ public static class VacaskDeckWriter
         }
 
         private readonly Dictionary<string, VacaskPeriodic> _periodic = new(StringComparer.Ordinal);
+        private bool _noiseSparam;
+        /// <summary>True when an HB analysis asks for S-parameters under drive (brief VCK-6): every port is then a source in series with its resistor,
+        /// carrying a small-signal excitation (<c>spur</c>, <c>smag</c>) that each <c>hbac</c> switches on for one port.</summary>
+        private bool _hbSs;
+        private int _hbSsTones = 1;
+        private string SsSpur => " spur={[" + string.Join(',', Enumerable.Repeat("0", _hbSsTones)) + "]} smag=[0]";
+        private readonly Dictionary<int, double> _portZ0 = [];
+        /// <summary>Each port's two nets by number, for the noiseless sensing outputs of an S-parameter noise run (brief VCK-6).</summary>
+        private readonly Dictionary<int, (string A, string B)> _portNodes = [];
 
         private static string KindOf(Analysis a) => a switch
         {
@@ -330,6 +363,17 @@ public static class VacaskDeckWriter
                 && !fit.Equals("false", StringComparison.OrdinalIgnoreCase) && fit != "0")
                 Bad("SpiceFit", "yes or no", a.SpiceFit);
             if (t.Fit && _fMax == 0) _fMax = 1 / (2 * t.MaxStep);
+            t.Noise = a.Noise;
+            if (t.Noise)
+            {
+                // the highest frequency the output grid resolves, unless the directive names one
+                t.NoiseFMax = a.NoiseFMaxExpr.Trim().Length > 0 ? Eval(a.NoiseFMaxExpr, double.NaN) : 1 / (2 * t.Step);
+                if (!(t.NoiseFMax > 0) || !double.IsFinite(t.NoiseFMax)) Refuse(who, "tran", $"NoiseFMax must be a positive frequency, not '{a.NoiseFMaxExpr.Trim()}'.");
+                if (!long.TryParse(a.NoiseSeedExpr.Trim(), NumberStyles.Integer, Inv, out t.NoiseSeed) || t.NoiseSeed < 0 || t.NoiseSeed > int.MaxValue)
+                    Refuse(who, "tran", $"NoiseSeed must be a whole number from 0 to {int.MaxValue}, not '{a.NoiseSeedExpr.Trim()}'.");
+            }
+            else if (a.NoiseFMaxExpr.Trim().Length > 0 || !a.NoiseSeedExpr.Trim().Equals(TransientAnalysis.NoiseSeedDefault, StringComparison.OrdinalIgnoreCase))
+                Refuse(who, "tran", "NoiseFMax and NoiseSeed shape the noise, and Noise is off; set Noise=yes or remove them.");
             _trans.Add(t);
         }
 
@@ -561,16 +605,20 @@ public static class VacaskDeckWriter
             }
             string a = Node(ec.Nodes[0]), b = Node(ec.Nodes.Length > 1 ? ec.Nodes[1] : 0);
             string mr = Load("resistor.osdi", "resistor");
-            if (!_hasSparam)
+            if (!_hasSparam && !_hbSs)
             {
                 Line($"{_names.Instance(ec.InstancePath, 'R')} ({a} {b}) {mr} r={N(z.Real)}", ec.InstancePath);
                 return;
             }
             string drv = _names.Internal(ec.InstancePath + "_drv");
             string vname = _names.Instance(ec.InstancePath, 'V', "p"), rname = _names.Instance(ec.InstancePath, 'R');
-            Line($"{vname} ({drv} {b}) {Builtin("vsource")} dc=0", ec.InstancePath + " (port source)");
-            Line($"{rname} ({drv} {a}) {mr} r={N(z.Real)}", ec.InstancePath);
-            _ports[(int)Real(ec, "Num", _ports.Count + 1)] = (vname, rname);
+            Line($"{vname} ({drv} {b}) {Builtin("vsource")} dc=0{(_hbSs ? SsSpur : "")}", ec.InstancePath + " (port source)");
+            // a port's own termination adds no noise of its own: the S-parameter noise run counts the circuit's (brief VCK-6)
+            Line($"{rname} ({drv} {a}) {mr} r={N(z.Real)}{(_noiseSparam ? " noisy=0" : "")}", ec.InstancePath);
+            int num = (int)Real(ec, "Num", _ports.Count + 1);
+            _ports[num] = (vname, rname);
+            _portNodes[num] = (a, b);
+            _portZ0[num] = z.Real;
         }
 
         // ── sources ──────────────────────────────────────────────────────
@@ -823,9 +871,9 @@ public static class VacaskDeckWriter
             string vname;
             if (behavioural)
             {
-                if (_hasSparam)
+                if (_hasSparam || _hbSs)
                 {
-                    Refuse(ec, "with a Ramp or a Delay it is a behavioural source, which acsp cannot take as a port; remove them for the S-parameter analysis.");
+                    Refuse(ec, "with a Ramp or a Delay it is a behavioural source, which a small-signal analysis cannot take as a port; remove them for the S-parameter analysis.");
                     return;
                 }
                 vname = _names.Instance(ec.InstancePath, 'B');
@@ -834,11 +882,17 @@ public static class VacaskDeckWriter
             else
             {
                 vname = _names.Instance(ec.InstancePath, 'V');
-                Line($"{vname} ({drv} {rf}) {Builtin("vsource")} {Sine(0, p1.FreqHz, phasor, damping)}", ec.InstancePath);
+                Line($"{vname} ({drv} {rf}) {Builtin("vsource")} {Sine(0, p1.FreqHz, phasor, damping)}{(_hbSs ? SsSpur : "")}", ec.InstancePath);
             }
             string rname = _names.Instance(ec.InstancePath, 'R', "z");
-            Line($"{rname} ({ext} {drv}) {Load("resistor.osdi", "resistor")} r={N(z.Real)}", ec.InstancePath + " (Z)");
-            if (_hasSparam) _ports[(int)Real(ec, "Num", _ports.Count + 1)] = (vname, rname);
+            Line($"{rname} ({ext} {drv}) {Load("resistor.osdi", "resistor")} r={N(z.Real)}{(_noiseSparam ? " noisy=0" : "")}", ec.InstancePath + " (Z)");
+            if (_hasSparam || _hbSs)
+            {
+                int num = (int)Real(ec, "Num", _ports.Count + 1);
+                _ports[num] = (vname, rname);
+                _portNodes[num] = (ext, rf);
+                _portZ0[num] = z.Real;
+            }
         }
 
         // ── the switch, the SDD ──────────────────────────────────────────
@@ -1255,7 +1309,8 @@ public static class VacaskDeckWriter
                           .Append(" tran_method=").AppendLine(t.Gear ? "\"gear2\"" : "\"trap\"");
                         sb.Append("  analysis ").Append(AnalysisName(a)).Append(" tran stop=").Append(N(t.Stop)).Append(" step=").Append(N(t.Step))
                           .Append(" start=").Append(N(t.Start)).Append(" maxstep=").Append(N(t.MaxStep))
-                          .Append(" icmode=").Append(t.Uic ? "\"uic\"" : "\"op\"").AppendLine(IcList(t));
+                          .Append(" icmode=").Append(t.Uic ? "\"uic\"" : "\"op\"")
+                          .Append(t.Noise ? $" noisefmax={N(t.NoiseFMax)} noiseseed={t.NoiseSeed.ToString(Inv)}" : "").AppendLine(IcList(t));
                         break;
                     }
                 }
@@ -1289,12 +1344,31 @@ public static class VacaskDeckWriter
             else if (s.Shooting)
                 sb.Append("  analysis ").Append(id).Append(" pss driven=1 tper=").Append(N(1 / s.FundamentalHz)).Append(" tstab=").Append(N(s.TStabS))
                   .Append(" maxacfreq=").Append(N(s.Harmonics * s.FundamentalHz)).AppendLine();
-            else if (s.ToneHz.Length == 1)
-                sb.Append("  analysis ").Append(id).Append(" hb freq=[").Append(N(s.ToneHz[0])).Append("] nharm=").Append(s.MaxHarm.ToString(Inv))
-                  .AppendLine(" truncate=\"box\" samplefac=1 shift=0");
             else
-                sb.Append("  analysis ").Append(id).Append(" hb freq=[").Append(string.Join(", ", s.ToneHz.Select(N))).Append("] nharm=").Append(s.MaxMix.ToString(Inv))
-                  .Append(" immax=").Append(s.MaxMix.ToString(Inv)).AppendLine(" truncate=\"diamond\"");
+            {
+                string hbKeys = s.ToneHz.Length == 1
+                    ? $"freq=[{N(s.ToneHz[0])}] nharm={s.MaxHarm.ToString(Inv)} truncate=\"box\" samplefac=1 shift=0"
+                    : $"freq=[{string.Join(", ", s.ToneHz.Select(N))}] nharm={s.MaxMix.ToString(Inv)} immax={s.MaxMix.ToString(Inv)} truncate=\"diamond\"";
+                sb.Append("  analysis ").Append(id).Append(" hb ").AppendLine(hbKeys);
+                // S-parameters under drive (brief VCK-6): one hbac per port, that port's source the only one with a small-signal magnitude. The
+                // magnitude 2·√Z0 is a unit incident power wave, so the port voltages read back are the waves the native run reads.
+                if (s.SsHz.Length > 0 && _ports.Count > 0)
+                {
+                    string outspur = "[" + string.Join(',', Enumerable.Repeat("0", s.ToneHz.Length)) + "]";
+                    string values = string.Join(", ", s.SsHz.Select(N));
+                    string maxharm = s.SsMaxHarm >= 0 ? $" maxharm={s.SsMaxHarm.ToString(Inv)}" : "";
+                    var ordered = _ports.OrderBy(p => p.Key).ToArray();
+                    for (int k = 0; k < ordered.Length; k++)
+                    {
+                        string v = ordered[k].Value.V;
+                        double mag = 2 * Math.Sqrt(_portZ0[ordered[k].Key]);
+                        sb.Append("  alter instance(").Append(Q(v)).Append(") smag=[").Append(N(mag)).AppendLine("]");
+                        sb.Append("  analysis ").Append(SsId(s.Name, k + 1)).Append(" hbac ").Append(hbKeys).Append(" outspur=").Append(outspur)
+                          .Append(maxharm).Append(" values=[").Append(values).AppendLine("]");
+                        sb.Append("  alter instance(").Append(Q(v)).AppendLine(") smag=[0]");
+                    }
+                }
+            }
             return sb.ToString();
         }
 
@@ -1329,7 +1403,86 @@ public static class VacaskDeckWriter
             if (_ports.Count == 0) { Refuse(sp.Name, "sparam", "the bench has no top-level Port, Term or P1Tone, and acsp needs a port to excite."); return ""; }
             if (freqs.Length == 0) { Refuse(sp.Name, "sparam", "its sweep holds no frequency."); return ""; }
             var ports = string.Join(", ", _ports.OrderBy(p => p.Key).SelectMany(p => new[] { Q(p.Value.V), Q(p.Value.R) }));
-            return $"  analysis {AnalysisName(sp)} acsp ports=[{ports}] values=[{string.Join(", ", freqs.Select(N))}]\n";
+            string line = $"  analysis {AnalysisName(sp)} acsp ports=[{ports}] values=[{string.Join(", ", freqs.Select(N))}]\n";
+            if (!Truthy(sp.NoiseExpr) || _noiseNets.Count == 0) return line;
+
+            // Noise (brief VCK-6): one `noise` analysis per sensing output, the circuit's own noise at each. The ports' voltages give the
+            // diagonal of the noise correlation matrix, and each pair its sum (the real part of the cross density) and its quadrature
+            // combination (the imaginary part).
+            var sb = new StringBuilder(line);
+            var nums = _ports.Keys.OrderBy(k => k).ToArray();
+            string input = Q(_ports[nums[0]].V), values = string.Join(", ", freqs.Select(N));
+            void Noise(string tag, string outNet) =>
+                sb.Append("  analysis ").Append(NoiseId(sp.Name, tag)).Append(" noise out=").Append(Q(outNet)).Append(" in=").Append(input)
+                  .Append(" values=[").Append(values).AppendLine("]");
+            for (int i = 0; i < nums.Length; i++) Noise($"v{i + 1}", _noiseNets[$"v{i}"]);
+            for (int i = 0; i < nums.Length; i++)
+                for (int j = i + 1; j < nums.Length; j++)
+                {
+                    Noise($"p{i + 1}_{j + 1}", _noiseNets[$"p{i}_{j}"]);
+                    Noise($"q{i + 1}_{j + 1}", _noiseNets[$"q{i}_{j}"]);
+                }
+            return sb.ToString();
+        }
+
+        /// <summary>The net each sensing output sits on, by tag (<c>v0</c>, <c>p0_1</c>, <c>q0_1</c>; ports counted from 0).</summary>
+        private readonly Dictionary<string, string> _noiseNets = [];
+
+        /// <summary>
+        /// The noiseless sensing outputs of an S-parameter noise run (brief VCK-6): ideal voltage-controlled sources that read each port's
+        /// voltage (they draw no current and have no noise), their sums, and, for the imaginary part of a cross density, port i's voltage plus
+        /// port j's through a network whose output is jωL·g times it (a current source into an inductor), so that the output's density is
+        /// S_ii + κ²·S_jj + 2κ·Im S_ij with κ = ω·L·g = f / f_ref, known at every frequency and divided out by the runner.
+        /// </summary>
+        private void NoiseSensors()
+        {
+            var sp = req.Analyses.OfType<SParameterAnalysis>().First(a => Truthy(a.NoiseExpr));
+            double[] freqs;
+            try { freqs = sp.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit); } catch (Exception) { return; }
+            if (freqs.Length == 0 || _ports.Count == 0) return;
+            if (freqs.Any(f => !(f > 0)))
+            {
+                Refuse(sp.Name, "sparam", "Noise=yes needs every frequency above 0 Hz: the noise analysis has no operating-point answer at DC.");
+                return;
+            }
+            var nums = _ports.Keys.OrderBy(k => k).ToArray();
+            string vc = Builtin("vcvs"), cc = Builtin("vccs"), ind = Load("inductor.osdi", "inductor");
+            double l = 1 / (2 * Math.PI * NoiseQuadratureRefHz(freqs));
+            string E(string what) => _names.Instance("__noise_" + what, 'E');
+            void Sense(string net, string a, string b, string what) =>
+                Line($"{E(what)} ({net} 0 {a} {b}) {vc} gain=1", "(S-parameter noise sensor)");
+            // the port voltages
+            for (int i = 0; i < nums.Length; i++)
+            {
+                string net = _names.Internal($"noise_v{i + 1}");
+                _noiseNets[$"v{i}"] = net;
+                var (a, b) = _portNodes[nums[i]];
+                Sense(net, a, b, $"v{i + 1}");
+            }
+            // the quadrature network of each port j that is the second of a pair: an inductor fed the port's voltage as a current
+            var q = new Dictionary<int, string>();
+            for (int j = 1; j < nums.Length; j++)
+            {
+                string qn = _names.Internal($"noise_d{j + 1}");
+                var (a, b) = _portNodes[nums[j]];
+                Line($"{_names.Instance("__noise_g" + (j + 1), 'G')} (0 {qn} {a} {b}) {cc} gain=1", "(S-parameter noise sensor)");
+                Line($"{_names.Instance("__noise_l" + (j + 1), 'L')} ({qn} 0) {ind} l={N(l)}", "(S-parameter noise sensor)");
+                q[j] = qn;
+            }
+            for (int i = 0; i < nums.Length; i++)
+                for (int j = i + 1; j < nums.Length; j++)
+                {
+                    var (ai, bi) = _portNodes[nums[i]];
+                    var (aj, bj) = _portNodes[nums[j]];
+                    string mid = _names.Internal($"noise_pm{i + 1}_{j + 1}"), sum = _names.Internal($"noise_p{i + 1}_{j + 1}");
+                    Line($"{E($"pa{i + 1}_{j + 1}")} ({mid} 0 {ai} {bi}) {vc} gain=1", "(S-parameter noise sensor)");
+                    Line($"{E($"pb{i + 1}_{j + 1}")} ({sum} {mid} {aj} {bj}) {vc} gain=1", "(S-parameter noise sensor)");
+                    _noiseNets[$"p{i}_{j}"] = sum;
+                    string qmid = _names.Internal($"noise_qm{i + 1}_{j + 1}"), quad = _names.Internal($"noise_q{i + 1}_{j + 1}");
+                    Line($"{E($"qa{i + 1}_{j + 1}")} ({qmid} 0 {ai} {bi}) {vc} gain=1", "(S-parameter noise sensor)");
+                    Line($"{E($"qb{i + 1}_{j + 1}")} ({quad} {qmid} {q[j]} 0) {vc} gain=1", "(S-parameter noise sensor)");
+                    _noiseNets[$"q{i}_{j}"] = quad;
+                }
         }
 
         // ── the deck ─────────────────────────────────────────────────────

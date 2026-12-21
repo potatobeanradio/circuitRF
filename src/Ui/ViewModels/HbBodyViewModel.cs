@@ -304,6 +304,9 @@ public sealed partial class HbBodyViewModel : ObservableObject
 
     /// <summary>Whether the solver is VACASK: the Method row is shown.</summary>
     public bool IsVacask => SolverRow.Selected == Analysis.SolverVacask;
+
+    /// <summary>Noise around a periodic steady state needs VACASK's hbnoise or pnoise, which VACASK 0.3.4 does not have: the box is live with the native solver only.</summary>
+    public bool NoiseAvailable => !IsVacask;
     /// <summary>Whether VACASK's shooting is chosen: TStab is shown.</summary>
     public bool ShowTStab => IsVacask && Method == MethodChoices[1];
 
@@ -320,6 +323,7 @@ public sealed partial class HbBodyViewModel : ObservableObject
         {
             if (e.PropertyName != nameof(SolverRowViewModel.Selected)) return;
             OnPropertyChanged(nameof(IsVacask));
+            OnPropertyChanged(nameof(NoiseAvailable));
             OnPropertyChanged(nameof(ShowTStab));
         };
         PortChoices.AddRange(model.Components

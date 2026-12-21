@@ -173,6 +173,9 @@ public sealed class CschAnalysis
     public string?   TranSpiceLines    { get; set; }
     public string?   TranSpiceLineFreq { get; set; }
     public string?   TranSpiceFit      { get; set; }
+    public string?   TranNoise         { get; set; }   // brief VCK-6
+    public string?   TranNoiseFMax     { get; set; }
+    public string?   TranNoiseSeed     { get; set; }
     public string?   TranStore         { get; set; }   // brief MTR-2
     public string?   TranStoreHarm     { get; set; }
     public string?   TranMeasureFrom   { get; set; }
@@ -481,6 +484,8 @@ public static class AnalysisSerialization
             TranSpiceLines = Nd(tr.SpiceLines, TransientAnalysis.SpiceLinesDefault),
             TranSpiceLineFreq = Nd(tr.SpiceLineFreq, TransientAnalysis.SpiceLineFreqDefault),
             TranSpiceFit = Nd(tr.SpiceFit, TransientAnalysis.SpiceFitDefault),
+            TranNoise = Nd(tr.NoiseExpr, Analysis.NoiseDefault), TranNoiseFMax = Nd(tr.NoiseFMaxExpr, ""),
+            TranNoiseSeed = Nd(tr.NoiseSeedExpr, TransientAnalysis.NoiseSeedDefault),
             TranStore = Nd(tr.Store, TransientAnalysis.StoreAuto), TranStoreHarm = Nd(tr.StoreHarmExpr, TransientAnalysis.StoreHarmDefault),
             TranMeasureFrom = Nd(tr.MeasureFromExpr, TransientAnalysis.MeasureFromDefault),
         },
@@ -758,6 +763,8 @@ public static class AnalysisSerialization
             SpiceLines = dto.TranSpiceLines ?? TransientAnalysis.SpiceLinesDefault,
             SpiceLineFreq = dto.TranSpiceLineFreq ?? TransientAnalysis.SpiceLineFreqDefault,
             SpiceFit = dto.TranSpiceFit ?? TransientAnalysis.SpiceFitDefault,
+            NoiseExpr = dto.TranNoise ?? Analysis.NoiseDefault, NoiseFMaxExpr = dto.TranNoiseFMax ?? "",
+            NoiseSeedExpr = dto.TranNoiseSeed ?? TransientAnalysis.NoiseSeedDefault,
             Store = dto.TranStore ?? TransientAnalysis.StoreAuto, StoreHarmExpr = dto.TranStoreHarm ?? TransientAnalysis.StoreHarmDefault,
             MeasureFromExpr = dto.TranMeasureFrom ?? TransientAnalysis.MeasureFromDefault,
         },

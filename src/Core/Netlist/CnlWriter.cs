@@ -476,6 +476,9 @@ public static class CnlWriter
         Opt("SpiceLines", t.SpiceLines, TransientAnalysis.SpiceLinesDefault);
         Opt("SpiceLineFreq", t.SpiceLineFreq, TransientAnalysis.SpiceLineFreqDefault);
         Opt("SpiceFit", t.SpiceFit, TransientAnalysis.SpiceFitDefault);
+        Opt("Noise", t.NoiseExpr, Analysis.NoiseDefault);
+        Opt("NoiseFMax", t.NoiseFMaxExpr, "");
+        Opt("NoiseSeed", t.NoiseSeedExpr, TransientAnalysis.NoiseSeedDefault);
         Opt("Store", t.Store, TransientAnalysis.StoreAuto);
         Opt("StoreHarm", t.StoreHarmExpr, TransientAnalysis.StoreHarmDefault);
         Opt("MeasureFrom", t.MeasureFromExpr, TransientAnalysis.MeasureFromDefault);

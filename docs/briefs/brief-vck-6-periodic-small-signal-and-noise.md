@@ -64,3 +64,15 @@ where this brief supports them, and `NoiseFMax`/`NoiseSeed` appear under More on
 ## Not here
 
 AC noise; phase noise from a transient-noise record.
+
+## Status (2026-12-21)
+
+VACASK 0.3.4, the version the installer fetches, has no `pac`, `hbnoise` or `pnoise` (its analyses are `op`, `dcinc`, `dcxf`, `ac`,
+`acxf`, `acstb`, `acsp`, `noise`, `tran`, `pss`, `hb`, `hbac`). Owner decision: build what 0.3.4 supports and refuse the rest by name.
+
+- **Done:** R-vck6-1 under `Method=hb` as S-parameters under drive (`SParams=yes`, `hbac` per excited port); R-vck6-3; R-vck6-4;
+  R-vck6-6 (Noise, NoiseFMax and NoiseSeed on the transient card under More, enabled with VACASK; the HB card's Noise box and the
+  S-parameter card's per-part box are off with VACASK). Gates 1, 2 and 5, and an `hbac` gate, in `tests/Ui.Tests/Vacask/VacaskNoiseTests.cs`.
+- **Refused by name, waiting on a VACASK that has the analysis:** R-vck6-1 under shooting (`pac`), R-vck6-2 (`hbnoise`, `pnoise`),
+  R-vck6-5 (the oscillator's phase noise and its close-in completion), and with them gates 3 (the mixer) and 4.
+- Derivations and measured numbers: `src/Engine/RESOLVED.md`, "Noise, small-signal and the VACASK that is installed".

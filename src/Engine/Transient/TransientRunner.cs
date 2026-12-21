@@ -62,6 +62,11 @@ public static class TransientRunner
             if (!value.Trim().Equals(def, StringComparison.OrdinalIgnoreCase))
                 throw new TransientRefusedException($"{who}: {key} is read by an external solver only; the native solver takes no {key}.");
 
+        // transient noise is VACASK's alone: no other solver here writes the devices' noise into the time domain (brief VCK-6)
+        if (!vacask && (a.Noise || a.NoiseFMaxExpr.Trim().Length > 0 || !a.NoiseSeedExpr.Trim().Equals(TransientAnalysis.NoiseSeedDefault, StringComparison.OrdinalIgnoreCase)))
+            throw new TransientRefusedException($"{who}: Noise, NoiseFMax and NoiseSeed are read by VACASK's transient only; " +
+                                                $"the {(ngspice ? "ngspice" : "native")} solver writes no time-domain noise. Choose Solver=vacask, or remove them.");
+
         if (string.IsNullOrWhiteSpace(a.StopExpr)) throw new TransientRefusedException($"{who}: Stop is required.");
         double stop = Num("Stop", a.StopExpr, 0);
         if (!(stop > 0)) throw new TransientRefusedException($"{who}: Stop must be a positive time.");

@@ -2063,17 +2063,14 @@ src/Engine/Transient/TransientRunner.cs|{who}: MaxStep must be a positive time o
 src/Engine/Transient/TransientRunner.cs|{who}: MaxSteps must be at least 1.
 src/Engine/Transient/TransientRunner.cs|{who}: Method must be trap or gear2, not '{a.Method}'.
 src/Engine/Transient/TransientRunner.cs|{who}: RelTol, VTol and ITol must be positive.
-src/Engine/Transient/TransientRunner.cs|{who}: Solver must be native or ngspice, not '{a.Solver}'.
 src/Engine/Transient/TransientRunner.cs|{who}: Step must be a positive time.
 src/Engine/Transient/TransientRunner.cs|{who}: Stop is required.
 src/Engine/Transient/TransientRunner.cs|{who}: Stop must be a positive time.
-src/Engine/Transient/TransientRunner.cs|{who}: {key} is read by the ngspice solver only; the native solver takes no {key}.
 src/Engine/Transient/TransientRunner.cs|{who}: {key}={expr} cannot be evaluated: {ex.Message}
 src/Engine/Transient/TransientRunner.cs|{who}: MeasureFrom must not be negative.
 src/Engine/Transient/TransientRunner.cs|{who}: Start must be before Stop.
 src/Engine/Transient/TransientRunner.cs|{who}: Start must not be negative; the run starts at t = 0.
 src/Engine/Transient/TransientRunner.cs|{who}: Store must be auto, baseband or rf, not '{a.Store}'.
-src/Engine/Transient/TransientRunner.cs|{who}: Store=baseband is the native solver's; ngspice keeps the waveform (Store=rf).
 src/Engine/Transient/TransientRunner.cs|{who}: StoreHarm must be a whole number from 0 to 16.
 src/Engine/Transient/TransientBaseband.cs|{who}: Store=baseband reads every carrier from one place in its record, and {string.Join(
 src/Engine/Transient/TransientBaseband.cs|{who}: Store=baseband takes its envelopes about a MOD_Source's Fc, and this bench has none; Store=rf keeps the waveform.
@@ -2231,3 +2228,23 @@ src/Design/Plugins/PlacedCellValues.cs|cell needs an open workspace.
 src/Design/Plugins/PlacedCellValues.cs|cell's action is read or update.
 src/Design/Plugins/PlacedCellValues.cs|update lists its changes.
 src/Design/Plugins/PlacedCellValues.cs|{cell} has no schematic in this workspace.
+# brief VCK-6: refusals of the S-parameter noise, S-parameters under drive and transient noise runs on VACASK (the deck-side ones are coded diagnostics)
+src/Engine/Transient/TransientRunner.cs|{who}: Noise, NoiseFMax and NoiseSeed are read by VACASK's transient only; 
+src/Engine/Vacask/VacaskRunner.Periodic.cs|{who}: {run.Tag}'s {raw} has no frequency vector: {run.Last()}
+src/Engine/Vacask/VacaskRunner.Periodic.cs|{who}: {run.Tag}'s {raw} has no vector for net {net} at the zero sideband: {run.Last()}
+src/Engine/Vacask/VacaskRunner.Periodic.cs|{who}: {run.Tag}'s {raw} holds {freq.Length} small-signal frequencies, not the {nf} asked for: {run.Last()}
+src/Engine/Vacask/VacaskRunner.cs|{who}: Noise=yes on VACASK needs real, positive port impedances; the wave a complex Z0 defines is not the voltage over √Z0 the sensing outputs read.
+src/Engine/Vacask/VacaskRunner.cs|{who}: {run.Tag}'s noise rawfile {raw} has no onoise vector: {run.Last()}
+src/Engine/Vacask/VacaskRunner.cs|{who}: {run.Tag}'s noise rawfile {raw} holds {v.Length} frequencies, not the {nf} asked for: {run.Last()}
+# brief VCK-6: messages of the VACASK runner and the transient keys that the gate had not yet listed
+src/Core/Devices/ComponentModelFactory.cs|{typeName}: '{wrong}' is not one of its parameters; its gain is {right}.
+src/Engine/Transient/TransientRunner.cs|{who}: Solver must be native, ngspice or vacask, not '{a.Solver}'.
+src/Engine/Transient/TransientRunner.cs|{who}: Store=baseband is the native solver's; {(vacask ? 
+src/Engine/Transient/TransientRunner.cs|{who}: {key} is read by an external solver only; the native solver takes no {key}.
+src/Engine/Vacask/VacaskRunner.cs|the VACASK run was cancelled
+src/Engine/Vacask/VacaskRunner.cs|{who}: the VACASK solver needs the analysis directive.
+src/Engine/Vacask/VacaskRunner.cs|{who}: {run.Tag}'s rawfile has no frequency vector: {run.Last()}
+src/Engine/Vacask/VacaskRunner.cs|{who}: {run.Tag}'s rawfile has no vector s({i + 1},{j + 1}): {run.Last()}
+src/Engine/Vacask/VacaskRunner.cs|{who}: {tag}'s rawfile has no points: {run.Last()}
+src/Engine/Vacask/VacaskRunner.cs|{who}: {tag}'s rawfile has no time vector: {run.Last()}
+src/Engine/Vacask/VacaskRunner.cs|{who}: {tag}'s rawfile has no vector {name} ({what}): {run.Last()}

@@ -150,15 +150,65 @@ public static partial class VacaskRunner
         var snp = new SNP(freq, mats, MatrixType.S, MatrixFormat.RI, z0[0]);
         var ds = DataSetBuilder.FromSnp(snp);
         ds.Add("Z0", DataSetBuilder.BuildZ0Cube(z0));
+        if (a.Noise) AddNoise(a, run, ds, freq, mats, z0, who);
         int[] nums = [.. ports.Select(p => p.Num)];
         bool oneToN = nums.Select((x, k) => x == k + 1).All(b => b);
         if (!oneToN && nums.Distinct().Count() == nums.Length)
         {
             ds.Add("S", DataSetBuilder.WithPortNumbers(ds["S"], nums));
             ds.Add("Z0", DataSetBuilder.WithPortNumbers(ds["Z0"], nums));
+            if (ds.Contains("Cs")) ds.Add("Cs", DataSetBuilder.WithPortNumbers(ds["Cs"], nums));
         }
         AddProvenance(ds, run);
         return ds;
+    }
+
+    /// <summary>
+    /// The noise cubes of an S-parameter run (brief VCK-6), from the circuit's own noise as VACASK's <c>noise</c> reports it at the sensing
+    /// outputs the deck wrote. With the ports terminated in their noiseless Z0, port k's outgoing wave is b_k = V_k / √Z0_k, so the wave
+    /// correlation <c>Cs[k,l] = ⟨b_k·b_l*⟩ = S_kl / √(Z0_k·Z0_l)</c> where S_kl = ⟨V_k·V_l*⟩ is the voltage density: the diagonal is the port
+    /// voltage's own output density; for a pair, the density of the sum is S_kk + S_ll + 2·Re S_kl, and of V_k + jκ·V_l it is
+    /// S_kk + κ²·S_ll + 2κ·Im S_kl, with κ = f / f_ref the quadrature network's scale (<see cref="VacaskDeckWriter.NoiseQuadratureRefHz"/>).
+    /// The cubes are then the native ones (<c>SParameterNoise.AddCubes</c>), from the same formulas.
+    /// </summary>
+    private static void AddNoise(SParameterAnalysis a, Run run, DataSet ds, double[] freq, Mat<Complex>[] s, Complex[] z0, string who)
+    {
+        int n = z0.Length, nf = freq.Length;
+        if (z0.Any(z => z.Imaginary != 0 || !(z.Real > 0)))
+            throw new VacaskRefusedException($"{who}: Noise=yes on VACASK needs real, positive port impedances; the wave a complex Z0 defines is not the voltage over √Z0 the sensing outputs read.");
+        double[] Density(string tag)
+        {
+            string raw = VacaskDeckWriter.NoiseId(a.Name, tag) + ".raw";
+            var plot = run.Plot("noise", who, msg => new VacaskRefusedException(msg), raw);
+            var v = plot.RealOf("onoise") ?? throw new VacaskRefusedException($"{who}: {run.Tag}'s noise rawfile {raw} has no onoise vector: {run.Last()}");
+            if (v.Length != nf) throw new VacaskRefusedException($"{who}: {run.Tag}'s noise rawfile {raw} holds {v.Length} frequencies, not the {nf} asked for: {run.Last()}");
+            return v;
+        }
+        var diag = Enumerable.Range(0, n).Select(i => Density($"v{i + 1}")).ToArray();
+        var o = new NoiseOutput(nf, [], false, false);
+        var cross = new (double[] P, double[] Q)[n, n];
+        for (int i = 0; i < n; i++)
+            for (int j = i + 1; j < n; j++) cross[i, j] = (Density($"p{i + 1}_{j + 1}"), Density($"q{i + 1}_{j + 1}"));
+        double fRef = VacaskDeckWriter.NoiseQuadratureRefHz(freq);
+        for (int f = 0; f < nf; f++)
+        {
+            double kappa = freq[f] / fRef;
+            var c = new Mat<Complex>(n, n);
+            for (int i = 0; i < n; i++)
+            {
+                c[i, i] = diag[i][f] / z0[i].Real;
+                for (int j = i + 1; j < n; j++)
+                {
+                    double re = (cross[i, j].P[f] - diag[i][f] - diag[j][f]) / 2;
+                    double im = (cross[i, j].Q[f] - diag[i][f] - kappa * kappa * diag[j][f]) / (2 * kappa);
+                    double d = Math.Sqrt(z0[i].Real * z0[j].Real);
+                    c[i, j] = new Complex(re, im) / d;
+                    c[j, i] = Complex.Conjugate(c[i, j]);
+                }
+            }
+            o.Cs[f] = c;
+        }
+        SParameterNoise.AddCubes(ds, freq, s, o, z0);
     }
 
     /// <summary>The small-signal response of <paramref name="nl"/> over <paramref name="a"/>'s frequencies, on VACASK's <c>ac</c>: the cubes the native

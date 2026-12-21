@@ -271,7 +271,8 @@
 
                     <!-- Noise on the same conversion matrix (brief NZ-5): read at these frequencies, which are the
                          OUTPUT frequencies. Always laid out, enabled by the box, so nothing shifts when it is ticked. -->
-                    <CheckBox IsChecked="{Binding Noise, Mode=TwoWay}"
+                    <CheckBox IsChecked="{Binding Noise, Mode=TwoWay}" IsEnabled="{Binding NoiseAvailable}"
+                              ToolTip.Tip="Native only: VACASK 0.3.4 has no hbnoise or pnoise"
                               Content="Noise (NF, Gc, Te, Nout at these frequencies, the output ones)" FontSize="11"/>
                     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" IsEnabled="{Binding Noise}">
                         <StackPanel Spacing="2">

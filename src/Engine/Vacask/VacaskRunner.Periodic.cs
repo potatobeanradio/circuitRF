@@ -35,6 +35,7 @@ public static partial class VacaskRunner
                           msg => new VacaskRefusedException(msg));
         var plot = run.Plot(setup.Shooting ? "periodic steady state" : "harmonic balance", who, msg => new VacaskRefusedException(msg));
         var ds = PackPeriodic(nl, run, plot, setup, who, oscillator: false, out _);
+        if (setup.SsHz.Length > 0) AddPortS(a, nl, run, ds, setup, who);
         AddProvenance(ds, run);
         nl.AddNoteOnce($"vacask-method:{a.Name}", setup.Shooting
             ? $"{who}: solved by VACASK's shooting (pss) over one period of {(1e9 / setup.FundamentalHz):G6} ns, {setup.Harmonics} harmonics, stabilised for {setup.TStabS * 1e9:G6} ns."
@@ -63,6 +64,53 @@ public static partial class VacaskRunner
         nl.AddNoteOnce($"vacask-method:{a.Name}",
             $"{who}: solved by VACASK's shooting (pss, free-running), kicked at {setup.KickNet} by {setup.KickV:G4} V; period {1e9 / fosc:G8} ns.");
         return ds;
+    }
+
+    /// <summary>
+    /// S-parameters under drive from the <c>hbac</c> of each port (brief VCK-6): <c>S</c> [ssfreq, i, j] and <c>Z0</c> [port], the cubes the native
+    /// <c>SParams=yes</c> run writes, at the zero sideband. Port j is excited by an incident power wave of 1 (its source's EMF is 2·√Z0), so with the
+    /// other ports terminated in their own Z0 the outgoing wave of port k is <c>V_k/√Z0_k − δ_kj</c>.
+    /// </summary>
+    private static void AddPortS(HarmonicBalanceAnalysis a, ElaboratedNetlist nl, Run run, DataSet ds, VacaskPeriodic s, string who)
+    {
+        var ports = nl.Components.Where(c => !c.InstancePath.Contains('.') && c.Model is PortModel or TermModel or P1ToneModel)
+            .Select((c, k) => (C: c, Num: c.Parameters.TryGetValue("Num", out var nv) ? (int)nv.AsReal() : k + 1))
+            .OrderBy(x => x.Num).ToArray();
+        int n = ports.Length;
+        if (n == 0) throw new VacaskRefusedException(PeriodicDiagnostics.NoPorts(who).Render());
+        var z0 = ports.Select(p => p.C.Model is P1ToneModel p1 ? p1.GetDeclaredZ(1)
+            : p.C.Parameters.TryGetValue("Z", out var zv) ? (zv.Kind == Core.Expressions.ValueKind.Complex ? zv.AsComplex() : new Complex(zv.AsReal(), 0)) : new Complex(50, 0)).ToArray();
+        int nf = s.SsHz.Length;
+        var vals = new Complex[nf * n * n];
+        for (int j = 0; j < n; j++)
+        {
+            string raw = VacaskDeckWriter.SsId(a.Name, j + 1) + ".raw";
+            var plot = run.Plot("small-signal harmonic balance", who, msg => new VacaskRefusedException(msg), raw);
+            var freq = plot.RealOf("frequency") ?? throw new VacaskRefusedException($"{who}: {run.Tag}'s {raw} has no frequency vector: {run.Last()}");
+            if (freq.Length != nf || plot.Complex is null)
+                throw new VacaskRefusedException($"{who}: {run.Tag}'s {raw} holds {freq.Length} small-signal frequencies, not the {nf} asked for: {run.Last()}");
+            Complex[] Node(int idx)
+            {
+                if (idx <= 0) return new Complex[nf];
+                string net = run.Deck.Names.Net(nl.Nodes.NameOf(idx));
+                // the zero sideband: the variable named <net>;<weights> whose weights are all zero
+                var v = plot.Variables.FirstOrDefault(x => x.Name.StartsWith(net + ";", StringComparison.Ordinal)
+                    && x.Name[(net.Length + 1)..].Split(',').All(w => w.Trim() == "0"))
+                    ?? throw new VacaskRefusedException($"{who}: {run.Tag}'s {raw} has no vector for net {net} at the zero sideband: {run.Last()}");
+                return plot.Complex![v.Index];
+            }
+            for (int k = 0; k < n; k++)
+            {
+                var vp = Node(ports[k].C.Nodes[0]); var vm = Node(ports[k].C.Nodes.Length > 1 ? ports[k].C.Nodes[1] : 0);
+                double sq = Math.Sqrt(z0[k].Real);
+                for (int f = 0; f < nf; f++) vals[(f * n + k) * n + j] = (vp[f] - vm[f]) / sq - (k == j ? 1 : 0);
+            }
+        }
+        int[] nums = [.. ports.Select(p => p.Num)];
+        if (nums.Distinct().Count() != n) nums = [.. Enumerable.Range(1, n)];
+        var portAxis = nums.Select(x => (double)x).ToArray();
+        ds.Add("S", new DataCube([new Axis("ssfreq", (double[])s.SsHz.Clone(), "Hz"), new Axis("i", portAxis, "port"), new Axis("j", (double[])portAxis.Clone(), "port")], vals));
+        ds.Add("Z0", DataSetBuilder.WithPortNumbers(DataSetBuilder.BuildZ0Cube(z0), nums));
     }
 
     private static VacaskPeriodic Resolve(Func<VacaskPeriodic> resolve)

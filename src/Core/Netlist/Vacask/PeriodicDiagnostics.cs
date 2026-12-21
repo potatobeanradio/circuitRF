@@ -6,9 +6,29 @@ namespace CircuitRF.Core.Netlist.Vacask;
 /// deck writer and <c>check</c> say alike, and the runner's, for a result it will not make.</summary>
 public static class PeriodicDiagnostics
 {
-    public static Diagnostic SmallSignal(string who) => Diagnostic.Create("vacask.periodic.small-signal", DiagnosticSeverity.Error,
-        "{who}: the small-signal sweep, noise and S-parameters under drive are not written for VACASK yet (hbac, pac and the noise analyses come with the noise brief). " +
-        "Remove SSStart/SSStop, Noise and SParams, or run it native.", ("who", who));
+    public static Diagnostic SmallSignalShooting(string who) => Diagnostic.Create("vacask.periodic.small-signal-shooting", DiagnosticSeverity.Error,
+        "{who}: a small-signal sweep around a shooting solution is VACASK's pac, which VACASK 0.3.4 does not have (it has hbac, around harmonic balance). " +
+        "Use Method=hb, remove SSStart/SSStop and SParams, or run it native.", ("who", who));
+
+    public static Diagnostic NoiseMissing(string who, bool shooting) => Diagnostic.Create("vacask.periodic.noise-missing", DiagnosticSeverity.Error,
+        "{who}: noise around a periodic steady state is VACASK's {analysis}, which VACASK 0.3.4 does not have, and circuitRF does not estimate what it does not report. " +
+        "Remove Noise, or run it native.", ("who", who), ("analysis", shooting ? "pnoise" : "hbnoise"));
+
+    public static Diagnostic SweepNeedsSParams(string who) => Diagnostic.Create("vacask.periodic.sweep-needs-sparams", DiagnosticSeverity.Error,
+        "{who}: with VACASK the small-signal sweep gives the S-parameters under drive and nothing else; a WSProbe's stability read over it is circuitRF's own. " +
+        "Add SParams=yes, remove SSStart/SSStop, or run it native.", ("who", who));
+
+    public static Diagnostic SParamsNoSweep(string who) => Diagnostic.Create("vacask.periodic.sparams-no-sweep", DiagnosticSeverity.Error,
+        "{who}: SParams=yes needs the small-signal sweep (SSStart, SSStop and SSStep or SSNpts) to read them at.", ("who", who));
+
+    public static Diagnostic SmallSignalSweep(string who, string why) => Diagnostic.Create("vacask.periodic.small-signal-sweep", DiagnosticSeverity.Error,
+        "{who}: the small-signal sweep could not be resolved: {why}", ("who", who), ("why", why));
+
+    public static Diagnostic SmallSignalTones(string who) => Diagnostic.Create("vacask.periodic.small-signal-tones", DiagnosticSeverity.Error,
+        "{who}: S-parameters under drive are written for one or two tones, as the native run takes them.", ("who", who));
+
+    public static Diagnostic NoPorts(string who) => Diagnostic.Create("vacask.periodic.no-ports", DiagnosticSeverity.Error,
+        "{who}: SParams=yes needs at least one top-level Port, Term or P1Tone to excite; this design has none.", ("who", who));
 
     public static Diagnostic Thermal(string who) => Diagnostic.Create("vacask.periodic.thermal", DiagnosticSeverity.Error,
         "{who}: the electrothermal loop (ThermalDevices) is circuitRF's own and is not run by VACASK. Remove it, or run it native.", ("who", who));
@@ -29,7 +49,7 @@ public static class PeriodicDiagnostics
         "{who}: TStab must be a time of zero or more, in seconds; it is '{value}'.", ("who", who), ("value", value));
 
     public static Diagnostic PhaseNoise(string who) => Diagnostic.Create("vacask.periodic.phase-noise", DiagnosticSeverity.Error,
-        "{who}: phase noise on VACASK comes with the noise brief; remove PhaseNoise, or run it native.", ("who", who));
+        "{who}: phase noise on VACASK is its pnoise on the oscillator's orbit, which VACASK 0.3.4 does not have (circuitRF would complete it close to the carrier, but there is nothing to complete). Remove PhaseNoise, or run it native.", ("who", who));
 
     public static Diagnostic InitialGuess(string who) => Diagnostic.Create("vacask.periodic.initial-guess", DiagnosticSeverity.Error,
         "{who}: InitialGuess is circuitRF's harmonic-balance start and VACASK's shooting has no use for it; remove it.", ("who", who));

@@ -30,6 +30,10 @@ public sealed record VacaskPeriodic
     public int Harmonics { get; init; }
     /// <summary>The stabilisation transient, s (shooting only).</summary>
     public double TStabS { get; init; }
+    /// <summary>S-parameters under drive (brief VCK-6, <c>hbac</c> under <c>Method=hb</c>): the small-signal offset frequencies, Hz, and the highest
+    /// sideband kept (<c>maxharm</c>, or -1 for all). Empty <see cref="SsHz"/> is none.</summary>
+    public double[] SsHz { get; init; } = [];
+    public int SsMaxHarm { get; init; } = -1;
     /// <summary>An oscillator's kick: the net, the volts added to its operating point, and the sign to add them with.</summary>
     public string? KickNet { get; init; }
     public double KickV { get; init; }
@@ -61,8 +65,11 @@ public sealed record VacaskPeriodic
         string who = $"HB '{a.Name}'";
         var g = nl.ResolvedGlobals;
         if (Analysis.PeriodicKeysRefusal(a) is { } keys) throw new InvalidOperationException(keys);
-        if (a.HasSsSweep || a.Noise || a.SParams)
-            throw new InvalidOperationException(PeriodicDiagnostics.SmallSignal(who).Render());
+        bool shootingRun = Analysis.PeriodicMethodOf(a) == Analysis.MethodShooting;
+        if (a.Noise) throw new InvalidOperationException(PeriodicDiagnostics.NoiseMissing(who, shootingRun).Render());
+        if ((a.HasSsSweep || a.SParams) && shootingRun) throw new InvalidOperationException(PeriodicDiagnostics.SmallSignalShooting(who).Render());
+        if (a.HasSsSweep && !a.SParams) throw new InvalidOperationException(PeriodicDiagnostics.SweepNeedsSParams(who).Render());
+        if (a.SParams && !a.HasSsSweep) throw new InvalidOperationException(PeriodicDiagnostics.SParamsNoSweep(who).Render());
         if (a.ThermalDevices.Trim().Length > 0)
             throw new InvalidOperationException(PeriodicDiagnostics.Thermal(who).Render());
 
@@ -83,10 +90,22 @@ public sealed record VacaskPeriodic
             throw new InvalidOperationException(PeriodicDiagnostics.Tone(who).Render());
         int maxHarm = Math.Max(1, (int)Num(a.MaxHarmonicExpr, g, 7));
         int maxMix = Math.Max(1, (int)Num(a.MaxMixOrderExpr, g, 5));
-        bool shooting = Analysis.PeriodicMethodOf(a) == Analysis.MethodShooting;
+        bool shooting = shootingRun;
 
         if (!shooting)
-            return new VacaskPeriodic { Name = a.Name, ToneHz = tones, MaxHarm = maxHarm, MaxMix = maxMix, FundamentalHz = tones.Min() };
+        {
+            double[] ss = [];
+            int ssMax = -1;
+            if (a.SParams)
+            {
+                if (tones.Length >= 3) throw new InvalidOperationException(PeriodicDiagnostics.SmallSignalTones(who).Render());
+                try { ss = a.SsSweep()!.Expand(g, nl.GlobalsWithExplicitUnit); }
+                catch (ExpressionException ex) { throw new InvalidOperationException(PeriodicDiagnostics.SmallSignalSweep(who, ex.Message).Render(), ex); }
+                if (ss.Length == 0) throw new InvalidOperationException(PeriodicDiagnostics.SParamsNoSweep(who).Render());
+                if (a.SsMaxHarmExpr.Trim().Length > 0) ssMax = Math.Max(0, (int)Num(a.SsMaxHarmExpr, g, maxHarm));
+            }
+            return new VacaskPeriodic { Name = a.Name, ToneHz = tones, MaxHarm = maxHarm, MaxMix = maxMix, FundamentalHz = tones.Min(), SsHz = ss, SsMaxHarm = ssMax };
+        }
 
         // One period has to contain the drive: every tone a whole multiple of the common fundamental
         double f0 = tones.Length == 1 ? tones[0] : Fundamental(tones);

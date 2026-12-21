@@ -109,6 +109,7 @@ internal static class Tran
                     SpiceLines = native ? TransientAnalysis.SpiceLinesDefault : t.SpiceLines,
                     SpiceLineFreq = native ? TransientAnalysis.SpiceLineFreqDefault : t.SpiceLineFreq,
                     SpiceFit = native ? TransientAnalysis.SpiceFitDefault : t.SpiceFit,
+                    NoiseExpr = t.NoiseExpr, NoiseFMaxExpr = t.NoiseFMaxExpr, NoiseSeedExpr = t.NoiseSeedExpr,
                     Store = t.Store, StoreHarmExpr = t.StoreHarmExpr, MeasureFromExpr = t.MeasureFromExpr,
                 };
             }

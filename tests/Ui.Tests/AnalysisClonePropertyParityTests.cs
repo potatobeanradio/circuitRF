@@ -55,7 +55,7 @@ public sealed class AnalysisClonePropertyParityTests
             Enabled = false, StopExpr = "tstop", StepExpr = "1n", StartExpr = "2n", MaxStepExpr = "5n", Method = TransientAnalysis.MethodGear2,
             RelTolExpr = "1e-4", VTolExpr = "1e-7", ITolExpr = "1e-13", InitialState = TransientAnalysis.InitialZero, IcExpr = "out=0, b=1.2",
             Solver = TransientAnalysis.SolverNgspice, SaveSteps = "yes", MaxStepsExpr = "1000", SpiceOptions = "gmin=1e-15",
-            SpiceLines = "rlgc", SpiceLineFreq = "2e9", SpiceFit = "yes",
+            SpiceLines = "rlgc", SpiceLineFreq = "2e9", SpiceFit = "yes", NoiseExpr = "yes", NoiseFMaxExpr = "5e6", NoiseSeedExpr = "7",
             Store = TransientAnalysis.StoreRf, StoreHarmExpr = "5", MeasureFromExpr = "200n",
         },
 

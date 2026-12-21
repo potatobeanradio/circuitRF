@@ -28,6 +28,10 @@ public sealed partial class SpBodyViewModel : ObservableObject
     public SpBodyViewModel(SchematicEditModel model)
     {
         _model = model;
+        SolverRow.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SolverRowViewModel.Selected)) OnPropertyChanged(nameof(NoiseContribEnabled));
+        };
         Segments.CollectionChanged += OnSegmentsChanged;
         AddSegmentInternal(new FrequencySpecViewModel(model));
     }
@@ -91,6 +95,11 @@ public sealed partial class SpBodyViewModel : ObservableObject
     /// <summary>The per-part box under it: <c>NoiseContrib=yes</c>, each part's share of <c>Cs</c> as <c>NCs</c>. Only
     /// meaningful with <see cref="Noise"/> on, which is when the box is enabled.</summary>
     [ObservableProperty] private bool _noiseContrib;
+
+    /// <summary>Each part's share of Cs is live with Noise on and the native solver: VACASK's noise analysis reports its noise per instance
+    /// at one output, not per port pair (brief VCK-6).</summary>
+    public bool NoiseContribEnabled => Noise && SolverRow.Selected != Analysis.SolverVacask;
+    partial void OnNoiseChanged(bool value) => OnPropertyChanged(nameof(NoiseContribEnabled));
 
     /// <summary><c>NoiseContrib=</c> as the box has it, keeping the loaded spelling while the box is unchanged.</summary>
     public string NoiseContribExpr => Source is { } s && s.NoiseContrib == NoiseContrib

@@ -37,6 +37,7 @@ internal sealed class VacaskFactAttribute : FactAttribute
 /// brief VCK-3 gates: a bench solved by VACASK against the native engine (gate 1, live), a binary and an ASCII rawfile of one run
 /// read to the same cubes (gate 2), the Solver row on the cards (gate 3), a cancelled run (gate 4), and the key and its refusals.
 /// </summary>
+[Collection("VACASK live")]   // one at a time: the cancellation gate counts vacask processes, and another class's run would be one
 public sealed class VacaskRunnerTests(ITestOutputHelper output)
 {
     private static string Root()

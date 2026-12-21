@@ -162,11 +162,11 @@ is V-6's: it chooses what new cards write.
 | circuitRF analysis (card) | VACASK | Solver row shows VACASK | Notes |
 |---|---|---|---|
 | DC | `op`; a sweep through VACASK's `sweep` | yes | Operating point and DC sweeps. Cross-checks a kit's models. |
-| S-parameters | `acsp`, ports as source plus series resistor | yes | Complex or frequency-dependent port impedance refused by name. `Noise=yes`: `noise` per port, NF and noise parameters derived as the native run derives them (brief VCK-6). |
+| S-parameters | `acsp`, ports as source plus series resistor | yes | Complex or frequency-dependent port impedance refused by name. `Noise=yes`: `noise` at noiseless sensing outputs, from which the ports' noise-wave correlation and the native noise cubes follow (brief VCK-6, written; `src/Engine/RESOLVED.md`). |
 | AC (new, §3) | `ac` | yes | |
-| Transient | `tran`; `Noise=yes` adds VACASK's time-domain noise | yes | Same keys and cubes as the ngspice route. |
-| HB | `hb` (`Method=hb`) or `pss` (`Method=shooting`) | yes | Small-signal sweep → `hbac` / `pac`; `Noise=yes` → `hbnoise` / `pnoise` (§2.7). |
-| Oscillator | `pss oscillator=1` (shooting only: VACASK's `hb` has no free-running form) | yes | Phase noise from `pnoise` far from the carrier, completed close in by circuitRF (§2.7). |
+| Transient | `tran`; `Noise=yes` adds VACASK's time-domain noise (`NoiseFMax`, `NoiseSeed`; refused with native and ngspice) | yes | Same keys and cubes as the ngspice route. |
+| HB | `hb` (`Method=hb`) or `pss` (`Method=shooting`) | yes | `SParams=yes` with the small-signal sweep → `hbac` (written, `Method=hb`). VACASK 0.3.4 has no `pac`, `hbnoise` or `pnoise`: the shooting small-signal sweep and `Noise=yes` are refused by name (§2.7). |
+| Oscillator | `pss oscillator=1` (shooting only: VACASK's `hb` has no free-running form) | yes | Phase noise would be `pnoise` far from the carrier, completed close in by circuitRF (§2.7); VACASK 0.3.4 has no `pnoise`, so `PhaseNoise=yes` is refused by name. |
 | Loadpull, pursuit | — | no | The tuner presents impedances per harmonic, which the dialect has no element for. |
 | Envelope, DPD, TRL, Fields, EM | — | no | Native only. |
 
@@ -505,7 +505,7 @@ Settled (owner, 2026-12-20): **Touchstone conversion is a setting on the analysi
 checkbox only chooses what a new card writes. **macOS gets a source-build recipe** (§2.1.1). **The structure templates are drawn first by
 circuitRF** and redrawn by hand (§4.6). **Open in snp2le stays** (§4.2). **The plugin lives in this repository**,
 `plugins/snp2le/`, with no snp2le code in it (S-1). **S-parameter noise and oscillator phase noise on VACASK are v1**
-(§2.3, brief VCK-6).
+(§2.3, brief VCK-6). **Found 2026-12-21: VACASK 0.3.4 has no `pac`, `hbnoise` or `pnoise`**, so the shooting small-signal sweep, harmonic-balance noise and the oscillator's phase noise wait for a VACASK that has them; S-parameter noise, S-parameters under drive (`hbac`) and transient noise are written.
 
 ---
 

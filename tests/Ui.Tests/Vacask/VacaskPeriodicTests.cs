@@ -15,6 +15,7 @@ namespace CircuitRF.Ui.Tests.Vacask;
 /// brief VCK-5 gates: harmonic balance and shooting on VACASK against the native engine (diode multiplier, switched mixer, a cross-coupled
 /// oscillator), each skipped with its reason where VACASK is not discovered; the refusals; and the keys' round trips.
 /// </summary>
+[Collection("VACASK live")]   // one at a time: the cancellation gate counts vacask processes, and another class's run would be one
 public sealed class VacaskPeriodicTests(ITestOutputHelper output)
 {
     private const string Multiplier = """

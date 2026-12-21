@@ -6102,3 +6102,47 @@ Things the runner depends on, each found by running it:
   lists VACASK as a solver, required by no run that does not name it. The host runs its own `circuitrf simulate`, which writes the
   deck there.
 
+
+## Noise, small-signal and the VACASK that is installed (2026-12-21, VCK-6)
+
+- **VACASK 0.3.4 has no `pac`, `hbnoise` or `pnoise`.** Its analyses are `op`, `dcinc`, `dcxf`, `ac`, `acxf`, `acstb`, `acsp`, `noise`,
+  `tran` (with noise), `pss`, `hb` and `hbac`; the docs and the binary agree. So what the brief names as `pac`, `hbnoise`, `pnoise` and the
+  oscillator's phase noise is refused by name, saying the version (`PeriodicDiagnostics.SmallSignalShooting`, `NoiseMissing`,
+  `PhaseNoise`), and circuitRF estimates nothing in their place. What 0.3.4 can do is written: S-parameters under drive (`hbac`,
+  `Method=hb`), S-parameter noise (`noise`) and transient noise. Nothing in the deck or runner is specific to the version; a VACASK that has
+  the analyses needs the writer and runner extended, not reworked, and the join for phase noise (the brief's R-vck6-5) is still to write.
+- **S-parameter noise: one `noise` analysis per sensing output, assembled by the runner.** VACASK's `noise` gives one output's density.
+  With every port terminated in its own `noisy=0` resistor, port k's outgoing wave is `b_k = V_k/√Z0_k`, so the wave correlation
+  `Cs[k,l] = ⟨b_k·b_l*⟩ = S_kl/√(Z0_k·Z0_l)`, where `S_kl = ⟨V_k·V_l*⟩` is the voltage correlation (V²/Hz, single-sided, as `noise`
+  reports `onoise`; a 50 Ω pair of resistors read 4kT·25 exactly). The deck writes noiseless ideal controlled sources that read
+  `V_k = V(a_k) − V(b_k)` and combine them:
+  - `v_k`: output `V_k` gives `S_kk`.
+  - `p_kl`: output `V_k + V_l` has density `S_kk + S_ll + 2·Re S_kl`.
+  - `q_kl`: output `V_k + X_l`, with `X_l = jωL·g·V_l` from a current source `g·V_l` into an inductor `L` to ground, has density
+    `|V_k + jκV_l|² = S_kk + κ²·S_ll + 2·Re(−jκ·S_kl) = S_kk + κ²·S_ll + 2κ·Im S_kl`, with `κ = ω·L·g = f/f_ref` when `L·g = 1/(2π·f_ref)`.
+  So `Re S_kl = (S_p − S_kk − S_ll)/2` and `Im S_kl = (S_q − S_kk − κ²·S_ll)/(2κ)`. `f_ref` is the geometric mean of the sweep's ends
+  (`VacaskDeckWriter.NoiseQuadratureRefHz`, read by the deck and the runner alike) so κ stays near 1 across the sweep; the sign of the
+  imaginary part is fixed by the direction of the current source (`I_{p→n}` with `p` = ground, so the current enters the inductor's node),
+  and checked by a reactive two-port, whose Cs agrees with `kT(I − S·Sᴴ)` to 3e-7·kT, imaginary parts included. The cubes are then
+  `SParameterNoise.AddCubes`' own, from the same formulas as the native run (`Cs`, `NF`, `Fn`, `NFmin`, `Fmin`, `Te`, `Tmin`, `Rn`, `Sopt`,
+  `Zopt`). **Not written:** `NCs`, `NFc`, `NFpct` — VACASK reports its noise per instance at one output, not per port pair, so
+  `NoiseContrib=yes` is refused by name. Real, positive port impedances only (a complex Z0 is refused as `acsp` already refuses it), and every
+  frequency above 0 Hz. The cost is `N + N(N−1)` `noise` analyses for N ports (4 for a two-port), each a fast linear solve.
+- **S-parameters under drive: one `hbac` per excited port.** Every port source carries `spur={[0]} smag=[0]`; before port j's `hbac` an
+  `alter` sets its `smag` to `2·√Z0` (a unit incident power wave) and afterwards back to 0. The zero-sideband port voltages give
+  `S_kj = V_k/√Z0_k − δ_kj`, the native `HbPortS` read. A single `hbac` could not separate the ports: the small-signal sources share one
+  offset frequency, and a different spur per port only mixes the sidebands. `hbac` reads its large-signal state from the same `hb` line's
+  keys (`freq`, `nharm`, `truncate`, `samplefac=1`, `shift=0`), re-solved once per port. Measured against the native engine: 2e-7 in |ΔS| at
+  0 dBm drive; at 12 dBm into a diode 1.4e-3 (reflection VSWR 1.005), which is the two diode models' large-signal difference (DC 0.03 %,
+  third harmonic 0.1 %, the 50 dB-down fourth harmonic 13 %) carried through, not an hbac error: the linear port's S22 matches to the
+  last digit.
+- **Transient noise: `Noise=yes` on a `Solver=vacask` transient writes `noisefmax` and `noiseseed`.** `noisefmax` defaults to 1/(2·Step),
+  the highest frequency the output grid resolves; VACASK takes `noisefmin = noisefmax/1000`, so **a periodogram below noisefmax/1000 sees no
+  noise** (the 5-20 kHz band of the gate read 12 % low, as it should for a band with a dozen bins and 5 kHz as its floor). VACASK limits its
+  step to 1/(2·6·noisefmax), so a run at the default is six steps per output point. The same seed repeats a record exactly, and the gate
+  checks it. A 186-bin average over 80 kHz-1 MHz of a resistor and a capacitor reads 1.002 of 4kTR/(1+(f/fc)²) against a standard error near
+  2 %.
+- **Another solver is refused the keys by name:** `Noise`, `NoiseFMax` and `NoiseSeed` on a native or ngspice transient say VACASK's alone
+  reads them (`TransientRunner.Resolve`).
+- **The VACASK test classes are one xunit collection now.** `Live_CancelLeavesNoProcessAndNoResult` counts `vacask` processes before and
+  after, and another class's run in the same moment is one; it failed in a filtered run of the three classes together and passed alone.
