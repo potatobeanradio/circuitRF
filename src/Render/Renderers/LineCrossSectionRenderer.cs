@@ -66,11 +66,11 @@ public static class LineCrossSectionRenderer
         // leaves the board tall enough to read, including the Er label inside each dielectric.
         bool dims = opt.ShowDimensions;
         bool coat = parameters.C1 > 1e-9 || parameters.C2 > 1e-9;
-        float padLeft = dims ? (coat && parameters.C1 > 1e-9 ? 172f : 108f) : 28f;
-        float padRight = dims ? (parameters.C2 > 1e-9 || info.HasH2 ? 164f : 108f) : 28f;
+        float padLeft = dims ? 112f : 28f;
+        float padRight = dims ? 112f : 28f;
         if (opt.Field is not null) padRight += 36f;
-        float padTop = dims ? (info.HasCoplanarGround ? 64f : 46f) : 26f;
-        float padBottom = dims ? (info.IsDifferential || info.HasGroundStrips ? 64f : 46f) : 18f;
+        float padTop = dims ? 46f : 26f;
+        float padBottom = dims ? 46f : 18f;
         FitPadding(bounds, ref padLeft, ref padRight, ref padTop, ref padBottom);
         var plot = new SKRect(
             bounds.Left + padLeft,
@@ -543,14 +543,13 @@ public static class LineCrossSectionRenderer
             coatLift = Math.Max(coatLift, CoatLiftPx(Math.Abs(toY(bot) - toY(top))));
         }
 
-        // Dimension lines sit outside the board. Witness lines run in to the measured edge.
-        // Every label keeps its value, even when the text is wider than the span.
+        // Outside dimensions on one side share a single line. Guide lines run from the
+        // measured edge out to that line. Every label keeps its value.
         float coatScreenTop = toY(coatTop) - coatLift;
         float topEdge = coatScreenTop;
         if (problem.TopGround is not null)
             topEdge = Math.Min(topEdge, toY(problem.TopGround.Y) - 12f);
         float yTopLane = topEdge - 16f;
-        float yTopLane2 = yTopLane - 18f;
         double boardBot = yBot;
         foreach (var slab in problem.Slabs)
         {
@@ -562,20 +561,18 @@ public static class LineCrossSectionRenderer
         float structureBot = toY(boardBot);
         if (problem.BottomGround is not null) structureBot += 14f;
         float yBotLane = structureBot + 16f;
-        float yBotLane2 = yBotLane + 18f;
 
-        DrawHorizontalDim(canvas, toX(w2a), toX(w2b), yTopLane, toY(yTop),
-            DimLabel("W2", w2b - w2a, unit), linePaint, font, ink, labelBelow: false, labelOutsideLeft: true);
-        DrawHorizontalDim(canvas, toX(w1a), toX(w1b), yBotLane, toY(yBot),
-            DimLabel("W1", w1b - w1a, unit), linePaint, font, ink, labelBelow: true);
+        var topDims = new List<(float X0, float X1, float YFeature, string Text)>();
+        var botDims = new List<(float X0, float X1, float YFeature, string Text)>();
+        topDims.Add((toX(w2a), toX(w2b), toY(yTop), DimLabel("W2", w2b - w2a, unit)));
+        botDims.Add((toX(w1a), toX(w1b), toY(yBot), DimLabel("W1", w1b - w1a, unit)));
 
         if (info.IsDifferential && problem.SignalConductors.Count >= 2 && !info.HasBroadsideOffset
             && kind != LineStructureKind.BroadsideCoupledStripline)
         {
             var right = problem.SignalConductors.OrderBy(c => c.Outline.Average(pt => pt.X)).Last();
             EdgeSpan(right.Outline, top: false, out double r0, out _, out _);
-            DrawHorizontalDim(canvas, toX(w1b), toX(r0), yBotLane2, toY(yBot),
-                DimLabel("S1", r0 - w1b, unit), linePaint, font, ink, labelBelow: true);
+            botDims.Add((toX(w1b), toX(r0), toY(yBot), DimLabel("S1", r0 - w1b, unit)));
         }
 
         if (info.HasCoplanarGround && problem.GroundConductors.Count > 0)
@@ -586,46 +583,78 @@ public static class LineCrossSectionRenderer
                 .FirstOrDefault() ?? problem.GroundConductors[0];
             EdgeSpan(ground.Outline, top: true, out double g2a, out double g2b, out double gTop);
             EdgeSpan(ground.Outline, top: false, out double g1a, out double g1b, out double gBot);
-            DrawHorizontalDim(canvas, toX(w2b), toX(g2a), yTopLane2, toY(yTop),
-                DimLabel("D1", g2a - w2b, unit), linePaint, font, ink, labelBelow: false);
+            topDims.Add((toX(w2b), toX(g2a), toY(yTop), DimLabel("D1", g2a - w2b, unit)));
             if (info.HasGroundStrips)
             {
-                DrawHorizontalDim(canvas, toX(g2a), toX(g2b), yTopLane, toY(gTop),
-                    DimLabel("G2", g2b - g2a, unit), linePaint, font, ink, labelBelow: false);
-                DrawHorizontalDim(canvas, toX(g1a), toX(g1b), yBotLane2, toY(gBot),
-                    DimLabel("G1", g1b - g1a, unit), linePaint, font, ink, labelBelow: true);
+                topDims.Add((toX(g2a), toX(g2b), toY(gTop), DimLabel("G2", g2b - g2a, unit)));
+                botDims.Add((toX(g1a), toX(g1b), toY(gBot), DimLabel("G1", g1b - g1a, unit)));
             }
         }
 
-        double yFloor = problem.BottomGround?.Y ?? 0.0;
+        DrawHorizontalLane(canvas, topDims, yTopLane, labelBelow: false, linePaint, font, ink);
+        DrawHorizontalLane(canvas, botDims, yBotLane, labelBelow: true, linePaint, font, ink);
+
+        double yFloor = problem.BottomGround?.Y ?? boardBot;
         string hLabel = Math.Abs((yBot - yFloor) - p.H1) > 1e-9 ? "H" : "H1";
         bool hasC1 = p.C1 > 1e-9;
         bool hasC2 = p.C2 > 1e-9;
-        float xH = hasC1 ? slabLeft - 78f : slabLeft - 16f;
-        float xC1 = slabLeft - 16f;
-        float xT = slabRight + 16f;
-        float xOuterRight = slabRight + 78f;
-        DrawVerticalDim(canvas, xH, toY(yBot), toY(yFloor), $"{hLabel} {Fmt(yBot - yFloor, unit)}", leftSide: true, linePaint, font, ink);
-        DrawVerticalDim(canvas, xT, toY(yTop), toY(yBot), $"T1 {Fmt(yTop - yBot, unit)}", leftSide: false, linePaint, font, ink);
+        float xLeft = slabLeft - 18f;
+        float xRight = slabRight + 18f;
+
+        // Left chain: coating over the substrate, then the substrate height.
+        if (hasC1)
+            DrawVerticalDim(canvas, xLeft, coatScreenTop, toY(yBot), $"C1 {Fmt(p.C1, unit)}",
+                leftSide: true, slabLeft, linePaint, font, ink);
+        DrawVerticalDim(canvas, xLeft, toY(yBot), toY(yFloor), $"{hLabel} {Fmt(yBot - yFloor, unit)}",
+            leftSide: true, slabLeft, linePaint, font, ink);
+
+        // Right chain: coating over the trace, then the trace thickness.
+        if (hasC2)
+            DrawVerticalDim(canvas, xRight, coatScreenTop, toY(yTop), $"C2 {Fmt(p.C2, unit)}",
+                leftSide: false, slabRight, linePaint, font, ink);
+        DrawVerticalDim(canvas, xRight, toY(yTop), toY(yBot), $"T1 {Fmt(yTop - yBot, unit)}",
+            leftSide: false, slabRight, linePaint, font, ink);
 
         if (info.HasH2)
         {
             double yBase = yTop;
             double yCover = yBase + p.H2;
-            DrawVerticalDim(canvas, hasC2 ? xOuterRight : xT + 62f, toY(yCover), toY(yBase),
-                $"H2 {Fmt(p.H2, unit)}", leftSide: false, linePaint, font, ink);
+            DrawVerticalDim(canvas, xRight, toY(yCover), toY(yBase), $"H2 {Fmt(p.H2, unit)}",
+                leftSide: false, slabRight, linePaint, font, ink);
+        }
+    }
+
+    private static void DrawHorizontalLane(
+        SKCanvas canvas,
+        List<(float X0, float X1, float YFeature, string Text)> dims,
+        float y, bool labelBelow, SKPaint line, SKFont font, SKPaint ink)
+    {
+        dims.Sort((a, b) => Math.Min(a.X0, a.X1).CompareTo(Math.Min(b.X0, b.X1)));
+        var labels = new List<(float Left, float Right, float Center, string Text)>();
+        foreach (var dim in dims)
+        {
+            DrawHorizontalDim(canvas, dim.X0, dim.X1, y, dim.YFeature, line);
+            float l = Math.Min(dim.X0, dim.X1);
+            float r = Math.Max(dim.X0, dim.X1);
+            float tw = font.MeasureText(dim.Text);
+            float center = 0.5f * (l + r);
+            labels.Add((center - 0.5f * tw, center + 0.5f * tw, center, dim.Text));
         }
 
-        if (hasC1)
+        // Keep neighbouring values on the shared line from running into each other.
+        for (int i = 1; i < labels.Count; i++)
         {
-            DrawVerticalDim(canvas, xC1, coatScreenTop, toY(yBot),
-                $"C1 {Fmt(p.C1, unit)}", leftSide: true, linePaint, font, ink);
+            float overlap = labels[i - 1].Right + 6f - labels[i].Left;
+            if (overlap <= 0f) continue;
+            var prev = labels[i - 1];
+            var cur = labels[i];
+            labels[i - 1] = (prev.Left - 0.5f * overlap, prev.Right - 0.5f * overlap, prev.Center - 0.5f * overlap, prev.Text);
+            labels[i] = (cur.Left + 0.5f * overlap, cur.Right + 0.5f * overlap, cur.Center + 0.5f * overlap, cur.Text);
         }
-        if (hasC2)
-        {
-            DrawVerticalDim(canvas, xOuterRight, coatScreenTop, toY(yTop),
-                $"C2 {Fmt(p.C2, unit)}", leftSide: false, linePaint, font, ink);
-        }
+
+        float textY = labelBelow ? y + 12f : y - 4f;
+        foreach (var label in labels)
+            canvas.DrawText(label.Text, label.Center, textY, SKTextAlign.Center, font, ink);
     }
 
     /// <summary>Shrink margins only when the pane cannot otherwise keep a readable board.</summary>
@@ -698,17 +727,31 @@ public static class LineCrossSectionRenderer
     }
 
     private static void DrawVerticalDim(
-        SKCanvas canvas, float x, float y0, float y1, string text, bool leftSide,
+        SKCanvas canvas, float x, float y0, float y1, string text, bool leftSide, float xFeature,
         SKPaint line, SKFont font, SKPaint ink)
     {
         float top = Math.Min(y0, y1);
         float bot = Math.Max(y0, y1);
+        const float gap = 3f;
+        const float over = 4f;
+        if (leftSide)
+        {
+            canvas.DrawLine(x - over, top, xFeature - gap, top, line);
+            canvas.DrawLine(x - over, bot, xFeature - gap, bot, line);
+        }
+        else
+        {
+            canvas.DrawLine(xFeature + gap, top, x + over, top, line);
+            canvas.DrawLine(xFeature + gap, bot, x + over, bot, line);
+        }
+
         bool outside = bot - top < 16f;
         canvas.DrawLine(x, top, x, bot, line);
         DrawArrow(canvas, x, top, 0f, outside ? -1f : 1f, line);
         DrawArrow(canvas, x, bot, 0f, outside ? 1f : -1f, line);
 
-        float midY = 0.5f * (top + bot) + 3.5f;
+        // A short span, such as the coating, cannot hold the value between its arrows.
+        float midY = bot - top < 28f ? top - 4f : 0.5f * (top + bot) + 3.5f;
         if (leftSide)
             canvas.DrawText(text, x - 6f, midY, SKTextAlign.Right, font, ink);
         else
@@ -716,25 +759,26 @@ public static class LineCrossSectionRenderer
     }
 
     private static void DrawHorizontalDim(
-        SKCanvas canvas, float x0, float x1, float y, float yFeature, string text,
-        SKPaint line, SKFont font, SKPaint ink, bool labelBelow, bool labelOutsideLeft = false)
+        SKCanvas canvas, float x0, float x1, float y, float yFeature, SKPaint line)
     {
         float l = Math.Min(x0, x1);
         float r = Math.Max(x0, x1);
-        canvas.DrawLine(l, yFeature, l, y, line);
-        canvas.DrawLine(r, yFeature, r, y, line);
+        const float gap = 2f;
+        const float over = 4f;
+        if (y < yFeature)
+        {
+            canvas.DrawLine(l, yFeature - gap, l, y - over, line);
+            canvas.DrawLine(r, yFeature - gap, r, y - over, line);
+        }
+        else
+        {
+            canvas.DrawLine(l, yFeature + gap, l, y + over, line);
+            canvas.DrawLine(r, yFeature + gap, r, y + over, line);
+        }
         bool outside = r - l < 18f;
         canvas.DrawLine(outside ? l - 8f : l, y, outside ? r + 8f : r, y, line);
         DrawArrow(canvas, l, y, outside ? -1f : 1f, 0f, line);
         DrawArrow(canvas, r, y, outside ? 1f : -1f, 0f, line);
-        float textY = labelBelow ? y + 12f : y - 4f;
-        float tw = font.MeasureText(text);
-        if (tw + 10f <= r - l)
-            canvas.DrawText(text, 0.5f * (l + r), textY, SKTextAlign.Center, font, ink);
-        else if (labelOutsideLeft)
-            canvas.DrawText(text, l - 6f, textY, SKTextAlign.Right, font, ink);
-        else
-            canvas.DrawText(text, 0.5f * (l + r), textY, SKTextAlign.Center, font, ink);
     }
 
     private static void DrawArrow(SKCanvas canvas, float x, float y, float dx, float dy, SKPaint line)
