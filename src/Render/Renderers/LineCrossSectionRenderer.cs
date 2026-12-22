@@ -66,8 +66,8 @@ public static class LineCrossSectionRenderer
         // leaves the board tall enough to read, including the Er label inside each dielectric.
         bool dims = opt.ShowDimensions;
         bool coat = parameters.C1 > 1e-9 || parameters.C2 > 1e-9;
-        float padLeft = dims ? 112f : 28f;
-        float padRight = dims ? 112f : 28f;
+        float padLeft = dims ? 124f : 28f;
+        float padRight = dims ? 124f : 28f;
         if (opt.Field is not null) padRight += 36f;
         float padTop = dims ? 46f : 26f;
         float padBottom = dims ? 46f : 18f;
@@ -745,17 +745,21 @@ public static class LineCrossSectionRenderer
             canvas.DrawLine(xFeature + gap, bot, x + over, bot, line);
         }
 
-        bool outside = bot - top < 16f;
+        // Short stacked spans keep the arrows inside, but smaller, so neighbouring
+        // dimensions do not pile arrowheads onto the shared edge.
+        float span = bot - top;
+        bool outside = span < 16f;
+        float arrow = span < 36f ? 4.5f : 7f;
         canvas.DrawLine(x, top, x, bot, line);
-        DrawArrow(canvas, x, top, 0f, outside ? -1f : 1f, line);
-        DrawArrow(canvas, x, bot, 0f, outside ? 1f : -1f, line);
+        DrawArrow(canvas, x, top, 0f, outside ? -1f : 1f, line, arrow);
+        DrawArrow(canvas, x, bot, 0f, outside ? 1f : -1f, line, arrow);
 
-        // A short span, such as the coating, cannot hold the value between its arrows.
-        float midY = bot - top < 28f ? top - 4f : 0.5f * (top + bot) + 3.5f;
+        // The value stays beside its own span, clear of the arrows and the guide lines.
+        float midY = 0.5f * (top + bot) + 3.5f;
         if (leftSide)
-            canvas.DrawText(text, x - 6f, midY, SKTextAlign.Right, font, ink);
+            canvas.DrawText(text, x - 12f, midY, SKTextAlign.Right, font, ink);
         else
-            canvas.DrawText(text, x + 6f, midY, SKTextAlign.Left, font, ink);
+            canvas.DrawText(text, x + 12f, midY, SKTextAlign.Left, font, ink);
     }
 
     private static void DrawHorizontalDim(
@@ -781,14 +785,15 @@ public static class LineCrossSectionRenderer
         DrawArrow(canvas, r, y, outside ? 1f : -1f, 0f, line);
     }
 
-    private static void DrawArrow(SKCanvas canvas, float x, float y, float dx, float dy, SKPaint line)
+    private static void DrawArrow(SKCanvas canvas, float x, float y, float dx, float dy, SKPaint line, float length = 7f)
     {
         float px = -dy, py = dx;
+        float wing = length * 0.34f;
         using var fill = new SKPaint { Color = line.Color, Style = SKPaintStyle.Fill, IsAntialias = true };
         using var path = new SKPath();
         path.MoveTo(x, y);
-        path.LineTo(x + dx * 7f + px * 2.4f, y + dy * 7f + py * 2.4f);
-        path.LineTo(x + dx * 7f - px * 2.4f, y + dy * 7f - py * 2.4f);
+        path.LineTo(x + dx * length + px * wing, y + dy * length + py * wing);
+        path.LineTo(x + dx * length - px * wing, y + dy * length - py * wing);
         path.Close();
         canvas.DrawPath(path, fill);
     }

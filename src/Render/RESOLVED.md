@@ -4,6 +4,8 @@
 
 The line-solver cross-section had been dropping a dimension's numeric value whenever the span was narrower than the label, and a later margin large enough for outside arrows crushed the board until Er no longer fit. Dimension lanes now sit outside the dielectric, every label keeps its value, and the dielectric caption is Er alone. Dimensions on one side share a single line, and guide lines run from each measured edge out to that line. On a structure with no bottom plane, W1 sits below the substrate rather than inside it.
 
+A short vertical span, such as C2 over the trace, had been parking its value above the span, on the guide line, where it collided with the arrows of the dimension below. Every vertical value now sits beside its own span, and arrows on a span shorter than 36 px shrink so neighbouring arrowheads do not pile onto the shared edge.
+
 ## Lines through solid metal in the vector picture, and a via's face over the metal it ends flush with (2026-12-21)
 
 - **An edge ending just under another object was drawn over it.** The hidden-line pass sampled each edge and bisected between samples, so a hidden run shorter than a step was
