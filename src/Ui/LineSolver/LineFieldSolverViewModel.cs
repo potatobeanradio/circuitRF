@@ -78,10 +78,13 @@ public partial class LineFieldSolverViewModel : ObservableObject
 
     // ── Static option lists ───────────────────────────────────────────────────────────────────
 
-    /// <summary>The line list. A solder mask is the Coating switch, not a second line.</summary>
+    /// <summary>The line list. The original surface lines keep the coating switch; every library name is its own row.</summary>
     public static IReadOnlyList<LineStructureInfo> Structures { get; } =
         LineStructureCatalog.All.Where(i => i.Kind is not (
             LineStructureKind.CoatedMicrostrip or LineStructureKind.EdgeCoupledCoatedMicrostrip)).ToList();
+
+    public static IReadOnlyList<string> StructureGroups { get; } =
+        ["All", .. LineStructureCatalog.All.Select(i => i.CategoryName).Distinct()];
 
     public static IReadOnlyList<CrossSectionUnit> Units { get; } =
         [CrossSectionUnit.Microns, CrossSectionUnit.Mils, CrossSectionUnit.Millimeters];
@@ -168,8 +171,36 @@ public partial class LineFieldSolverViewModel : ObservableObject
     public bool HasSecondDielectric => SelectedStructure.HasSecondDielectric;
     public bool HasThirdDielectric  => SelectedStructure.HasThirdDielectric;
     public bool CanCoat => CanCoatKind(SelectedStructure.Kind);
-    public bool HasSolderMask => CanCoat && Coating;
-    public bool HasSpacing          => SelectedStructure.IsDifferential && SelectedStructure.Kind != LineStructureKind.BroadsideCoupledStripline;
+    public bool HasSolderMask => (CanCoat && Coating) || SelectedStructure.InherentCoat;
+    public bool HasSpacing          => SelectedStructure.IsDifferential && !SelectedStructure.HasBroadsideOffset
+        && SelectedStructure.Kind != LineStructureKind.BroadsideCoupledStripline;
+    public bool HasH4 => SelectedStructure.HasH4;
+    public bool HasFourthDielectric => SelectedStructure.HasFourthDielectric;
+    public bool HasGroundStrips => SelectedStructure.HasGroundStrips;
+    public bool HasBroadsideOffset => SelectedStructure.HasBroadsideOffset;
+    public bool HasCutout => SelectedStructure.HasCutout;
+    public bool HasGapDielectric => SelectedStructure.HasGapDielectric;
+    public bool HasSecondCoat => SelectedStructure.HasSecondCoat;
+    public bool HasCoatC4 => SelectedStructure.HasCoatC4;
+
+    [ObservableProperty] private string _structureGroup = "All";
+    [ObservableProperty] private string _structureFind = "";
+
+    public IReadOnlyList<LineStructureInfo> VisibleStructures
+    {
+        get
+        {
+            IEnumerable<LineStructureInfo> rows = Structures;
+            if (!string.IsNullOrWhiteSpace(StructureGroup) && StructureGroup != "All")
+                rows = rows.Where(i => i.CategoryName == StructureGroup);
+            if (!string.IsNullOrWhiteSpace(StructureFind))
+                rows = rows.Where(i => i.Name.Contains(StructureFind, StringComparison.OrdinalIgnoreCase));
+            return rows.ToList();
+        }
+    }
+
+    partial void OnStructureGroupChanged(string value) => OnPropertyChanged(nameof(VisibleStructures));
+    partial void OnStructureFindChanged(string value) => OnPropertyChanged(nameof(VisibleStructures));
 
     partial void OnSelectedStructureChanged(LineStructureInfo value)
     {
@@ -183,11 +214,19 @@ public partial class LineFieldSolverViewModel : ObservableObject
         OnPropertyChanged(nameof(CanCoat));
         OnPropertyChanged(nameof(HasSolderMask));
         OnPropertyChanged(nameof(HasSpacing));
+        OnPropertyChanged(nameof(HasH4));
+        OnPropertyChanged(nameof(HasFourthDielectric));
+        OnPropertyChanged(nameof(HasGroundStrips));
+        OnPropertyChanged(nameof(HasBroadsideOffset));
+        OnPropertyChanged(nameof(HasCutout));
+        OnPropertyChanged(nameof(HasGapDielectric));
+        OnPropertyChanged(nameof(HasSecondCoat));
+        OnPropertyChanged(nameof(HasCoatC4));
 
         if (_suppressAutoSolve) return;
         _suppressAutoSolve = true;
         ApplyParametersToInputs(LineStructureCatalog.DefaultParameters(value.Kind));
-        Coating = value.HasSolderMask && CanCoatKind(value.Kind);
+        Coating = value.InherentCoat || (value.HasSolderMask && CanCoatKind(value.Kind));
         GoalSeekTargetOhms = value.DefaultTargetOhms;
         _suppressAutoSolve = false;
         ScheduleSolve();
@@ -200,6 +239,15 @@ public partial class LineFieldSolverViewModel : ObservableObject
         H1Disp = RoundUnit(H1Disp * scale);
         H2Disp = RoundUnit(H2Disp * scale);
         H3Disp = RoundUnit(H3Disp * scale);
+        H4Disp = RoundUnit(H4Disp * scale);
+        G1Disp = RoundUnit(G1Disp * scale);
+        G2Disp = RoundUnit(G2Disp * scale);
+        O1Disp = RoundUnit(O1Disp * scale);
+        T2Disp = RoundUnit(T2Disp * scale);
+        CgsDisp = RoundUnit(CgsDisp * scale);
+        C4Disp = RoundUnit(C4Disp * scale);
+        Cs1Disp = RoundUnit(Cs1Disp * scale);
+        Cs2Disp = RoundUnit(Cs2Disp * scale);
         W1Disp = RoundUnit(W1Disp * scale);
         W2Disp = RoundUnit(W2Disp * scale);
         SDisp  = RoundUnit(SDisp  * scale);
@@ -222,6 +270,16 @@ public partial class LineFieldSolverViewModel : ObservableObject
     [ObservableProperty] private double _h1Disp = 127.0;
     [ObservableProperty] private double _h2Disp = 200.0;
     [ObservableProperty] private double _h3Disp = 150.0;
+    [ObservableProperty] private double _h4Disp = 150.0;
+    [ObservableProperty] private double _g1Disp = 800.0;
+    [ObservableProperty] private double _g2Disp = 780.0;
+    [ObservableProperty] private double _o1Disp;
+    [ObservableProperty] private double _t2Disp = 35.0;
+    [ObservableProperty] private double _cgsDisp = 400.0;
+    [ObservableProperty] private double _c4Disp = 20.0;
+    [ObservableProperty] private double _cs1Disp = 25.0;
+    [ObservableProperty] private double _cs2Disp = 18.0;
+    [ObservableProperty] private double _rEr = 3.66;
     [ObservableProperty] private double _w1Disp = 245.0;
     [ObservableProperty] private double _w2Disp = 225.0;
     [ObservableProperty] private double _sDisp  = 150.0;
@@ -239,6 +297,8 @@ public partial class LineFieldSolverViewModel : ObservableObject
     [ObservableProperty] private double _tanD2 = 0.004;
     [ObservableProperty] private double _er3   = 3.66;
     [ObservableProperty] private double _tanD3 = 0.004;
+    [ObservableProperty] private double _er4   = 3.66;
+    [ObservableProperty] private double _tanD4 = 0.004;
     [ObservableProperty] private double _cEr   = 3.40;
     [ObservableProperty] private double _cTanD = 0.022;
     [ObservableProperty] private DielectricDispersionKind _dispersion = DielectricDispersionKind.WidebandDebye;
@@ -264,6 +324,16 @@ public partial class LineFieldSolverViewModel : ObservableObject
     partial void OnH1DispChanged(double value) => OnInputChanged();
     partial void OnH2DispChanged(double value) => OnInputChanged();
     partial void OnH3DispChanged(double value) => OnInputChanged();
+    partial void OnH4DispChanged(double value) => OnInputChanged();
+    partial void OnG1DispChanged(double value) => OnInputChanged();
+    partial void OnG2DispChanged(double value) => OnInputChanged();
+    partial void OnO1DispChanged(double value) => OnInputChanged();
+    partial void OnT2DispChanged(double value) => OnInputChanged();
+    partial void OnCgsDispChanged(double value) => OnInputChanged();
+    partial void OnC4DispChanged(double value) => OnInputChanged();
+    partial void OnCs1DispChanged(double value) => OnInputChanged();
+    partial void OnCs2DispChanged(double value) => OnInputChanged();
+    partial void OnRErChanged(double value) => OnInputChanged();
     partial void OnW1DispChanged(double value) => OnInputChanged();
     partial void OnW2DispChanged(double value) => OnInputChanged();
     partial void OnSDispChanged(double value)  => OnInputChanged();
@@ -277,6 +347,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
     partial void OnEr2Changed(double value)    => OnInputChanged();
     partial void OnTanD2Changed(double value)  => OnInputChanged();
     partial void OnEr3Changed(double value)    => OnInputChanged();
+    partial void OnEr4Changed(double value)    => OnInputChanged();
     partial void OnTanD3Changed(double value)  => OnInputChanged();
     partial void OnCErChanged(double value)    => OnInputChanged();
     partial void OnCTanDChanged(double value)  => OnInputChanged();
@@ -824,20 +895,32 @@ public partial class LineFieldSolverViewModel : ObservableObject
             H1 = Math.Max(H1Disp * m, 1e-6),
             H2 = Math.Max(H2Disp * m, 1e-6),
             H3 = Math.Max(H3Disp * m, 1e-6),
+            H4 = Math.Max(H4Disp * m, 1e-6),
+            G1 = Math.Max(G1Disp * m, 2e-6),
+            G2 = Math.Max(G2Disp * m, 2e-6),
+            O1 = O1Disp * m,
+            T2 = Math.Max(T2Disp * m, 0.5e-6),
+            Cgs1 = Math.Max(CgsDisp * m, 2e-6),
+            C4 = HasSolderMask ? Math.Max(C4Disp * m, 0.0) : 0.0,
+            Cs1 = HasSecondCoat ? Math.Max(Cs1Disp * m, 0.0) : 0.0,
+            Cs2 = HasSecondCoat ? Math.Max(Cs2Disp * m, 0.0) : 0.0,
+            REr = Math.Max(REr, 1.0),
             W1 = Math.Max(W1Disp * m, 2e-6),
             W2 = Math.Max(W2Disp * m, 1e-6),
             S  = Math.Max(SDisp  * m, 2e-6),
             T  = Math.Max(TDisp  * m, 0.5e-6),
             D1 = Math.Max(D1Disp * m, 2e-6),
-            C1 = Coating ? Math.Max(C1Disp * m, 0.0) : 0.0,
-            C2 = Coating ? Math.Max(C2Disp * m, 0.0) : 0.0,
-            C3 = Coating ? Math.Max(C3Disp * m, 0.0) : 0.0,
+            C1 = HasSolderMask ? Math.Max(C1Disp * m, 0.0) : 0.0,
+            C2 = HasSolderMask ? Math.Max(C2Disp * m, 0.0) : 0.0,
+            C3 = HasSolderMask ? Math.Max(C3Disp * m, 0.0) : 0.0,
             Er1 = Math.Max(Er1, 1.0),
             TanD1 = Math.Max(TanD1, 0.0),
             Er2 = Math.Max(Er2, 1.0),
             TanD2 = Math.Max(TanD2, 0.0),
             Er3 = Math.Max(Er3, 1.0),
             TanD3 = Math.Max(TanD3, 0.0),
+            Er4 = Math.Max(Er4, 1.0),
+            TanD4 = Math.Max(TanD4, 0.0),
             CEr = Math.Max(CEr, 1.0),
             CTanD = Math.Max(CTanD, 0.0),
             Dispersion = Dispersion,
@@ -859,6 +942,16 @@ public partial class LineFieldSolverViewModel : ObservableObject
         H1Disp = RoundUnit(p.H1 * inv);
         H2Disp = RoundUnit(p.H2 * inv);
         H3Disp = RoundUnit(p.H3 * inv);
+        H4Disp = RoundUnit(p.H4 * inv);
+        G1Disp = RoundUnit(p.G1 * inv);
+        G2Disp = RoundUnit(p.G2 * inv);
+        O1Disp = RoundUnit(p.O1 * inv);
+        T2Disp = RoundUnit(p.T2 * inv);
+        CgsDisp = RoundUnit(p.Cgs1 * inv);
+        C4Disp = RoundUnit(p.C4 * inv);
+        Cs1Disp = RoundUnit(p.Cs1 * inv);
+        Cs2Disp = RoundUnit(p.Cs2 * inv);
+        REr = p.REr;
         W1Disp = RoundUnit(p.W1 * inv);
         W2Disp = RoundUnit(p.W2 * inv);
         SDisp  = RoundUnit(p.S  * inv);
@@ -870,6 +963,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
         Er1 = p.Er1; TanD1 = p.TanD1;
         Er2 = p.Er2; TanD2 = p.TanD2;
         Er3 = p.Er3; TanD3 = p.TanD3;
+        Er4 = p.Er4; TanD4 = p.TanD4;
         CEr = p.CEr; CTanD = p.CTanD;
         Dispersion = p.Dispersion;
         RefFreqGHz = p.RefFreqHz * 1e-9;

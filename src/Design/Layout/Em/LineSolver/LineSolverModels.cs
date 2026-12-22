@@ -12,6 +12,7 @@ public sealed record LineStructureParameters
     public double H1 { get; init; } = 127e-6;
     public double H2 { get; init; } = 200e-6;
     public double H3 { get; init; } = 150e-6;
+    public double H4 { get; init; } = 150e-6;
 
     public double Er1   { get; init; } = 3.66;
     public double TanD1 { get; init; } = 0.004;
@@ -19,6 +20,8 @@ public sealed record LineStructureParameters
     public double TanD2 { get; init; } = 0.004;
     public double Er3   { get; init; } = 3.66;
     public double TanD3 { get; init; } = 0.004;
+    public double Er4   { get; init; } = 3.66;
+    public double TanD4 { get; init; } = 0.004;
 
     /// <summary>Lower (core-facing) trace width W1 (m).</summary>
     public double W1 { get; init; } = 250e-6;
@@ -35,6 +38,25 @@ public sealed record LineStructureParameters
     /// <summary>Gap D1 from signal trace lower edge to coplanar ground pour (m).</summary>
     public double D1 { get; init; } = 150e-6;
 
+    /// <summary>Lower width of a coplanar ground strip (m).</summary>
+    public double G1 { get; init; } = 800e-6;
+
+    /// <summary>Upper width of a coplanar ground strip (m).</summary>
+    public double G2 { get; init; } = 780e-6;
+
+    /// <summary>Broadside trace offset O1 (m).</summary>
+    public double O1 { get; init; }
+
+    /// <summary>Lower-ground thickness on a cut-out structure (m).</summary>
+    public double T2 { get; init; } = 35e-6;
+
+    /// <summary>Cut-out width in the lower ground (m).</summary>
+    public double Cgs1 { get; init; } = 400e-6;
+
+    /// <summary>Dielectric of the gap between coupled traces, on a 1R structure.</summary>
+    public double REr { get; init; } = 3.66;
+    public double RTanD { get; init; } = 0.004;
+
     /// <summary>Conformal solder-mask thickness over bare substrate C1 (m).</summary>
     public double C1 { get; init; } = 25e-6;
 
@@ -46,6 +68,15 @@ public sealed record LineStructureParameters
 
     public double CEr   { get; init; } = 3.40;
     public double CTanD { get; init; } = 0.022;
+
+    /// <summary>Coating thickness between a trace and a coplanar ground, C4 (m).</summary>
+    public double C4 { get; init; } = 20e-6;
+
+    public double Cs1 { get; init; } = 25e-6;
+    public double Cs2 { get; init; } = 18e-6;
+    public double Cs3 { get; init; } = 20e-6;
+    public double CsEr { get; init; } = 3.40;
+    public double CsTanD { get; init; } = 0.022;
 
     public double ConductivitySm { get; init; } = 5.8e7;
 

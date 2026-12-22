@@ -207,13 +207,19 @@
                     <Border Classes="card">
                         <StackPanel Spacing="3">
                             <TextBlock Classes="cardhdr" Text="Structure"/>
-                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Line"/></StackPanel>
-                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:LineFieldSolverViewModel.Structures}"
+                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Find"/></StackPanel>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding StructureFind, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip.Tip="Filter the line list by name."/>
+                                <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Group"/></StackPanel>
+                                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:LineFieldSolverViewModel.StructureGroups}"
+                                          SelectedItem="{Binding StructureGroup}"/>
+                                <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="Line"/></StackPanel>
+                                <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding VisibleStructures}"
                                           SelectedItem="{Binding SelectedStructure}">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate x:DataType="dm:LineStructureInfo">
@@ -221,8 +227,8 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <StackPanel Grid.Row="1" Classes="lblrow" IsVisible="{Binding HasStackupPresets}"><TextBlock Classes="lbl" Text="Stackup"/></StackPanel>
-                                <ComboBox Grid.Row="1" Grid.Column="1" IsVisible="{Binding HasStackupPresets}"
+                                <StackPanel Grid.Row="3" Classes="lblrow" IsVisible="{Binding HasStackupPresets}"><TextBlock Classes="lbl" Text="Stackup"/></StackPanel>
+                                <ComboBox Grid.Row="3" Grid.Column="1" IsVisible="{Binding HasStackupPresets}"
                                           ItemsSource="{Binding StackupPresets}" SelectedItem="{Binding SelectedStackupPreset}"
                                           ToolTip.Tip="A signal layer from the open technology.">
                                     <ComboBox.ItemTemplate>
@@ -231,20 +237,20 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="Units"/></StackPanel>
-                                <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{x:Static vm:LineFieldSolverViewModel.Units}"
+                                <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="Units"/></StackPanel>
+                                <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{x:Static vm:LineFieldSolverViewModel.Units}"
                                           SelectedItem="{Binding DisplayUnit}"
                                           ToolTip.Tip="The unit every dimension below is typed in. Changing it rescales the boxes."/>
-                                <StackPanel Grid.Row="3" Classes="lblrow" IsVisible="{Binding CanCoat}"><TextBlock Classes="lbl" Text="Coating"/></StackPanel>
-                                <CheckBox Grid.Row="3" Grid.Column="1" IsVisible="{Binding CanCoat}"
+                                <StackPanel Grid.Row="5" Classes="lblrow" IsVisible="{Binding CanCoat}"><TextBlock Classes="lbl" Text="Coating"/></StackPanel>
+                                <CheckBox Grid.Row="5" Grid.Column="1" IsVisible="{Binding CanCoat}"
                                           IsChecked="{Binding Coating}" Content="Solder mask"
                                           ToolTip.Tip="A conformal coating over the trace and the dielectric. The same line, with or without it."/>
-                                <StackPanel Grid.Row="4" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask εr"/></StackPanel>
-                                <TextBox Grid.Row="4" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
+                                <StackPanel Grid.Row="6" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask εr"/></StackPanel>
+                                <TextBox Grid.Row="6" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
                                          Text="{Binding CEr, UpdateSourceTrigger=LostFocus}"
                                          ToolTip.Tip="Relative permittivity of the solder mask."/>
-                                <StackPanel Grid.Row="5" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask tan δ"/></StackPanel>
-                                <TextBox Grid.Row="5" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
+                                <StackPanel Grid.Row="7" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask tan δ"/></StackPanel>
+                                <TextBox Grid.Row="7" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
                                          Text="{Binding CTanD, UpdateSourceTrigger=LostFocus}"
                                          ToolTip.Tip="Loss tangent of the solder mask."/>
                             </Grid>
@@ -254,7 +260,7 @@
                     <Border Classes="card">
                         <StackPanel Spacing="3">
                             <TextBlock Classes="cardhdr" Text="Geometry"/>
-                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
@@ -348,6 +354,69 @@
                                         <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
                                     </TextBox.InnerRightContent>
                                 </TextBox>
+                                <StackPanel Grid.Row="13" Classes="lblrow" IsVisible="{Binding HasH4}"><TextBlock Classes="lbl" Text="H4"/></StackPanel>
+                                <TextBox Grid.Row="13" Grid.Column="1" Classes="num" IsVisible="{Binding HasH4}"
+                                         Text="{Binding H4Disp, UpdateSourceTrigger=LostFocus}">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
+                                <StackPanel Grid.Row="14" Classes="lblrow" IsVisible="{Binding HasGroundStrips}"><TextBlock Classes="lbl" Text="G1"/></StackPanel>
+                                <TextBox Grid.Row="14" Grid.Column="1" Classes="num" IsVisible="{Binding HasGroundStrips}"
+                                         Text="{Binding G1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Lower width of each coplanar ground strip.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
+                                <StackPanel Grid.Row="15" Classes="lblrow" IsVisible="{Binding HasGroundStrips}"><TextBlock Classes="lbl" Text="G2"/></StackPanel>
+                                <TextBox Grid.Row="15" Grid.Column="1" Classes="num" IsVisible="{Binding HasGroundStrips}"
+                                         Text="{Binding G2Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Upper width of each coplanar ground strip.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
+                                <StackPanel Grid.Row="16" Classes="lblrow" IsVisible="{Binding HasBroadsideOffset}"><TextBlock Classes="lbl" Text="O1"/></StackPanel>
+                                <TextBox Grid.Row="16" Grid.Column="1" Classes="num" IsVisible="{Binding HasBroadsideOffset}"
+                                         Text="{Binding O1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Sideways offset of the upper broadside trace.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
+                                <StackPanel Grid.Row="17" Classes="lblrow" IsVisible="{Binding HasCutout}"><TextBlock Classes="lbl" Text="T2"/></StackPanel>
+                                <TextBox Grid.Row="17" Grid.Column="1" Classes="num" IsVisible="{Binding HasCutout}"
+                                         Text="{Binding T2Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Thickness of the cut-out ground.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
+                                <StackPanel Grid.Row="18" Classes="lblrow" IsVisible="{Binding HasCutout}"><TextBlock Classes="lbl" Text="CGS"/></StackPanel>
+                                <TextBox Grid.Row="18" Grid.Column="1" Classes="num" IsVisible="{Binding HasCutout}"
+                                         Text="{Binding CgsDisp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Width of the cut-out in the lower ground.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
+                                <StackPanel Grid.Row="19" Classes="lblrow" IsVisible="{Binding HasCoatC4}"><TextBlock Classes="lbl" Text="Mask C4"/></StackPanel>
+                                <TextBox Grid.Row="19" Grid.Column="1" Classes="num" IsVisible="{Binding HasCoatC4}"
+                                         Text="{Binding C4Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Coating between the trace and the coplanar ground.">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
+                                <StackPanel Grid.Row="20" Classes="lblrow" IsVisible="{Binding HasSecondCoat}"><TextBlock Classes="lbl" Text="Coat 2 C1"/></StackPanel>
+                                <TextBox Grid.Row="20" Grid.Column="1" Classes="num" IsVisible="{Binding HasSecondCoat}"
+                                         Text="{Binding Cs1Disp, UpdateSourceTrigger=LostFocus}">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
+                                <StackPanel Grid.Row="21" Classes="lblrow" IsVisible="{Binding HasSecondCoat}"><TextBlock Classes="lbl" Text="Coat 2 C2"/></StackPanel>
+                                <TextBox Grid.Row="21" Grid.Column="1" Classes="num" IsVisible="{Binding HasSecondCoat}"
+                                         Text="{Binding Cs2Disp, UpdateSourceTrigger=LostFocus}">
+                                    <TextBox.InnerRightContent>
+                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -355,7 +424,7 @@
                     <Border Classes="card">
                         <StackPanel Spacing="3">
                             <TextBlock Classes="cardhdr" Text="Dielectric"/>
-                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
@@ -370,8 +439,18 @@
                                 <StackPanel Grid.Row="3" Classes="lblrow" IsVisible="{Binding HasSecondDielectric}"><TextBlock Classes="lbl" Text="tan δ2"/></StackPanel>
                                 <TextBox Grid.Row="3" Grid.Column="1" Classes="num" IsVisible="{Binding HasSecondDielectric}"
                                          Text="{Binding TanD2, UpdateSourceTrigger=LostFocus}"/>
-                                <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="Model"/></StackPanel>
-                                <ComboBox Grid.Row="4" Grid.Column="1"
+                                <StackPanel Grid.Row="4" Classes="lblrow" IsVisible="{Binding HasThirdDielectric}"><TextBlock Classes="lbl" Text="εr3"/></StackPanel>
+                                <TextBox Grid.Row="4" Grid.Column="1" Classes="num" IsVisible="{Binding HasThirdDielectric}"
+                                         Text="{Binding Er3, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="5" Classes="lblrow" IsVisible="{Binding HasFourthDielectric}"><TextBlock Classes="lbl" Text="εr4"/></StackPanel>
+                                <TextBox Grid.Row="5" Grid.Column="1" Classes="num" IsVisible="{Binding HasFourthDielectric}"
+                                         Text="{Binding Er4, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="6" Classes="lblrow" IsVisible="{Binding HasGapDielectric}"><TextBlock Classes="lbl" Text="Gap εr"/></StackPanel>
+                                <TextBox Grid.Row="6" Grid.Column="1" Classes="num" IsVisible="{Binding HasGapDielectric}"
+                                         Text="{Binding REr, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Dielectric of the gap between the two traces."/>
+                                <StackPanel Grid.Row="7" Classes="lblrow"><TextBlock Classes="lbl" Text="Model"/></StackPanel>
+                                <ComboBox Grid.Row="7" Grid.Column="1"
                                           ItemsSource="{x:Static vm:LineFieldSolverViewModel.DispersionChoices}"
                                           SelectedItem="{Binding SelectedDispersion}"
                                           ToolTip.Tip="Wideband Debye keeps εr and tan δ causal across the sweep. Constant holds them flat.">
@@ -381,8 +460,8 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <StackPanel Grid.Row="5" Classes="lblrow"><TextBlock Classes="lbl" Text="Given at"/></StackPanel>
-                                <TextBox Grid.Row="5" Grid.Column="1" Classes="num" Text="{Binding RefFreqDisp, UpdateSourceTrigger=LostFocus}"
+                                <StackPanel Grid.Row="8" Classes="lblrow"><TextBlock Classes="lbl" Text="Given at"/></StackPanel>
+                                <TextBox Grid.Row="8" Grid.Column="1" Classes="num" Text="{Binding RefFreqDisp, UpdateSourceTrigger=LostFocus}"
                                          ToolTip.Tip="The frequency the datasheet εr and tan δ are quoted at.">
                                     <TextBox.InnerRightContent>
                                         <ComboBox Classes="unitpick" SelectedIndex="{Binding RefFreqUnitIndex}"

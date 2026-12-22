@@ -203,7 +203,15 @@ public static class LineCrossSectionRenderer
         xMax = sigXMax + marginX;
 
         yMin = prob.BottomGround?.Y ?? 0.0;
+        foreach (var gc in prob.GroundConductors)
+        foreach (var pt in gc.Outline)
+            if (pt.Y < yMin) yMin = pt.Y;
         yMax = prob.TopGround?.Y ?? (sigYMax + Math.Max(p.C2 * 2.2, p.H1 * 0.45));
+        foreach (var slab in prob.Slabs)
+            if (!double.IsInfinity(slab.YTop) && slab.YTop > yMax) yMax = slab.YTop;
+        foreach (var poly in prob.DielectricPolygons)
+        foreach (var pt in poly.Outline)
+            if (pt.Y > yMax) yMax = pt.Y;
         if (kind == LineStructureKind.EmbeddedMicrostrip)
             yMax = Math.Max(yMax, p.H1 + p.T + p.H2 + p.H1 * 0.25);
 
@@ -491,7 +499,20 @@ public static class LineCrossSectionRenderer
 
         // Left vertical H1 dimension
         float xDimL = slabLeft - 14f;
-        DrawVerticalDim(canvas, xDimL, toY(p.H1), toY(0.0), $"H1 {Fmt(p.H1, unit)}", leftSide: true, linePaint, font, ink);
+        double yTrace = p.H1;
+        foreach (var sc in problem.SignalConductors)
+        foreach (var pt in sc.Outline)
+            if (pt.Y < yTrace || yTrace == p.H1) yTrace = Math.Min(yTrace, pt.Y);
+        if (problem.SignalConductors.Count > 0)
+        {
+            yTrace = double.MaxValue;
+            foreach (var sc in problem.SignalConductors)
+            foreach (var pt in sc.Outline)
+                if (pt.Y < yTrace) yTrace = pt.Y;
+        }
+        double yFloor = problem.BottomGround?.Y ?? 0.0;
+        string hLabel = Math.Abs((yTrace - yFloor) - p.H1) > 1e-9 ? "H" : "H1";
+        DrawVerticalDim(canvas, xDimL, toY(yTrace), toY(yFloor), $"{hLabel} {Fmt(yTrace - yFloor, unit)}", leftSide: true, linePaint, font, ink);
 
         // Optional H2 on right
         if (info.HasH2)

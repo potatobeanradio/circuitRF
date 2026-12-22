@@ -39,8 +39,49 @@ public class LineSolverServiceTests
 
     public static IEnumerable<object[]> AllStructureKinds()
     {
+        foreach (var kind in new[]
+        {
+            LineStructureKind.SurfaceMicrostrip, LineStructureKind.CoatedMicrostrip,
+            LineStructureKind.EmbeddedMicrostrip, LineStructureKind.EdgeCoupledSurfaceMicrostrip,
+            LineStructureKind.EdgeCoupledCoatedMicrostrip, LineStructureKind.CentredStripline,
+            LineStructureKind.OffsetStripline, LineStructureKind.DualDielectricStripline,
+            LineStructureKind.EdgeCoupledOffsetStripline, LineStructureKind.BroadsideCoupledStripline,
+            LineStructureKind.CoatedCpwg, LineStructureKind.EdgeCoupledCpwg,
+        })
+            yield return [kind];
+    }
+
+    [Fact]
+    public void EveryCatalogStructure_BuildsACrossSection()
+    {
+        Assert.True(LineStructureCatalog.All.Count >= 140, $"catalog has {LineStructureCatalog.All.Count}");
         foreach (var info in LineStructureCatalog.All)
-            yield return [info.Kind];
+        {
+            var problem = LineStructureCatalog.BuildProblem(info.Kind, LineStructureCatalog.DefaultParameters(info.Kind));
+            Assert.NotEmpty(problem.SignalConductors);
+            Assert.Equal(info.IsDifferential ? 2 : 1, problem.SignalConductors.Count);
+        }
+    }
+
+    [Theory]
+    [InlineData(LineStructureKind.SurfaceMicrostrip2B)]
+    [InlineData(LineStructureKind.EmbeddedMicrostrip1E1B1A)]
+    [InlineData(LineStructureKind.EdgeCoupledSurfaceWithoutGnd1B)]
+    [InlineData(LineStructureKind.SurfaceCoplanarStripsWithLowerGnd1B)]
+    [InlineData(LineStructureKind.CoatedCoplanarWaveguide1B)]
+    [InlineData(LineStructureKind.EmbeddedCoplanarWaveguideWithLowerGnd1B1A)]
+    [InlineData(LineStructureKind.OffsetCoplanarWaveguide1B1A)]
+    [InlineData(LineStructureKind.DiffCoatedCoplanarWaveguideWithLowerGnd1B)]
+    [InlineData(LineStructureKind.CoatedCoplanarWithCutoutGround2B)]
+    [InlineData(LineStructureKind.DiffOffsetCoplanarWithCutoutGround1B2A)]
+    public void LibraryStructure_SolvesAtOneFrequency(LineStructureKind kind)
+    {
+        var p = LineStructureCatalog.DefaultParameters(kind);
+        var res = LineSolverService.Solve(new LineSolverRequest(kind, p, ExplicitFrequenciesHz: [1e9]));
+        Assert.True(res.Solve.StaticZ0 > 5.0 && res.Solve.StaticZ0 < 400.0,
+            $"{kind}: Z={res.Solve.StaticZ0:F2}");
+        Assert.True(res.Solve.StaticEeff >= 0.8 && res.Solve.StaticEeff <= 20.0,
+            $"{kind}: Eeff={res.Solve.StaticEeff:F3}");
     }
 
     [Fact]
