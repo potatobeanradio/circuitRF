@@ -100,6 +100,24 @@ public class LineCrossSectionRendererTests
                 Assert.Contains(coatedCalls, c => c.Name == "C3" && Math.Abs(c.Metres - coated.C3) < 1e-12);
             }
             if (!info.HasCoatC4) Assert.False(byName.ContainsKey("C4"), info.Name);
+
+            foreach (var call in calls)
+            {
+                string text = LineCrossSectionRenderer.Fmt(call.Metres, CrossSectionUnit.Microns);
+                Assert.EndsWith(" µm", text);
+                double shown = double.Parse(text[..^3], System.Globalization.CultureInfo.InvariantCulture);
+                Assert.Equal(call.Metres * 1e6, shown, 3);
+            }
         }
+    }
+
+    [Fact]
+    public void CalloutText_KeepsTheGeometryFieldValue()
+    {
+        Assert.Equal("107.95 µm", LineCrossSectionRenderer.Fmt(107.95e-6, CrossSectionUnit.Microns));
+        Assert.Equal("30.48 µm", LineCrossSectionRenderer.Fmt(30.48e-6, CrossSectionUnit.Microns));
+        Assert.Equal("35 µm", LineCrossSectionRenderer.Fmt(35e-6, CrossSectionUnit.Microns));
+        Assert.Equal("1.2 mil", LineCrossSectionRenderer.Fmt(30.48e-6, CrossSectionUnit.Mils));
+        Assert.Equal("0.108 mm", LineCrossSectionRenderer.Fmt(107.95e-6, CrossSectionUnit.Millimeters));
     }
 }

@@ -1210,12 +1210,19 @@ public static class LineCrossSectionRenderer
         canvas.Restore();
     }
 
-    public static string Fmt(double meters, CrossSectionUnit unit) => unit switch
+    public static string Fmt(double meters, CrossSectionUnit unit)
     {
-        CrossSectionUnit.Mils        => string.Format(CultureInfo.InvariantCulture, "{0:F2} mil", meters * 1e6 / MicronsPerMil),
-        CrossSectionUnit.Millimeters => string.Format(CultureInfo.InvariantCulture, "{0:F3} mm", meters * 1e3),
-        _                            => string.Format(CultureInfo.InvariantCulture, "{0:F1} µm", meters * 1e6),
-    };
+        // Same spelling as the geometry field: three decimals, trailing zeros dropped.
+        // One decimal had printed the library defaults 107.95 µm and 30.48 µm as 107.9 and 30.5.
+        (double scale, string suffix) = unit switch
+        {
+            CrossSectionUnit.Mils        => (1e6 / MicronsPerMil, " mil"),
+            CrossSectionUnit.Millimeters => (1e3, " mm"),
+            _                            => (1e6, " µm"),
+        };
+        double shown = Math.Round(meters * scale, 3);
+        return shown.ToString("0.###", CultureInfo.InvariantCulture) + suffix;
+    }
 
     private sealed record Palette(
         SKColor Background,

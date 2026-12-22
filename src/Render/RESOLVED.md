@@ -18,6 +18,8 @@ A later pass over the same catalog found values sitting on the arrowheads. A spa
 
 The top dimension lane had been placed from the copper. On an embedded or covered board the copper sits inside the dielectric, so W2 and G2 were drawn through the cover and the G2 value landed on the cover-height label. The lane now sits above the highest dielectric, coat, and ground, so those widths stay outside the structure.
 
+A catalog pass then found the callout text rounding away the entered value. Micron labels used one decimal, so the library defaults 107.95 µm and 30.48 µm were drawn as 107.9 and 30.5 while the geometry fields still showed 107.95 and 30.48. Callout text now uses the same three-decimal spelling as those fields, in every display unit. Gate: `LineCrossSectionRendererTests.CalloutText_KeepsTheGeometryFieldValue`, and the catalog test checks each callout's micron text against the span it measures.
+
 ## Lines through solid metal in the vector picture, and a via's face over the metal it ends flush with (2026-12-21)
 
 - **An edge ending just under another object was drawn over it.** The hidden-line pass sampled each edge and bisected between samples, so a hidden run shorter than a step was
