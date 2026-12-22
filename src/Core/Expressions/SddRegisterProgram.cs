@@ -7,7 +7,7 @@ namespace CircuitRF.Core.Expressions;
 // is dispatch + struct traffic inherent to a tree-of-objects shape, not lookup cost). This file is
 // the actual fix: at COMPILE time (once, in CompiledSddExpr's constructor), the AST is flattened into
 // a linear array of three-address instructions — no recursion, no boxed node objects, one register
-// per instruction, evaluated by a single tight loop with a switch on a byte opcode. Every instruction
+// per DISTINCT instruction, evaluated by a single tight loop with a switch on a byte opcode. Every instruction
 // calls the exact same static Dual.Add/Sub/.../Exp/... methods the reference and step 1 call, in the
 // same order, so results stay bit-identical.
 //
@@ -73,21 +73,36 @@ internal static class SddRegisterCompiler
         var mathFns = new List<Func<double, double>>();
         var exFns = new List<Func<Exception>>();
 
+        // Two instructions with one operation and one set of operands have one value and one gradient, so the second is the
+        // first's register: an equation written out in full, where a term stands in it many times over, costs one evaluation of
+        // the term. A logarithm and a square root keep their own, since each reports its own domain clamp.
+        int last = 0;
+        var known = new Dictionary<(ROp, int, int, long), int>();
+        void Put(RInstr ins)
+        {
+            bool shared = ins.Op is not (ROp.Log or ROp.Sqrt or ROp.Throw or ROp.ConstOfValue);
+            var key = (ins.Op, ins.A, ins.B, BitConverter.DoubleToInt64Bits(ins.Lit));
+            if (shared && known.TryGetValue(key, out last)) return;
+            code.Add(ins);
+            last = totalSlots + code.Count - 1;
+            if (shared) known[key] = last;
+        }
+
         int EmitThrow(Func<Exception> make)
         {
             exFns.Add(make);
-            code.Add(new RInstr(ROp.Throw, extra: exFns.Count - 1));
-            return totalSlots + code.Count - 1;
+            Put(new RInstr(ROp.Throw, extra: exFns.Count - 1));
+            return Reg();
         }
 
-        int Reg() => totalSlots + code.Count - 1;
+        int Reg() => last;
 
         int Emit(Expr e)
         {
             switch (e)
             {
                 case NumberExpr n:
-                    code.Add(new RInstr(ROp.Const, lit: n.Value));
+                    Put(new RInstr(ROp.Const, lit: n.Value));
                     return Reg();
 
                 case ConstExpr c:
@@ -124,7 +139,7 @@ internal static class SddRegisterCompiler
                     {
                         "+" => ROp.Add, "-" => ROp.Sub, "*" => ROp.Mul, "/" => ROp.Div, "^" => ROp.Pow, _ => null,
                     };
-                    if (op is { } o) { code.Add(new RInstr(o, l, r)); return Reg(); }
+                    if (op is { } o) { Put(new RInstr(o, l, r)); return Reg(); }
                     return EmitThrow(() => new ExpressionException($"Unknown binary op '{b.Op}'"));
                 }
 
@@ -149,15 +164,15 @@ internal static class SddRegisterCompiler
             }
         }
 
-        int EmitConst(double v) { code.Add(new RInstr(ROp.Const, lit: v)); return Reg(); }
-        int EmitUnary(ROp op, Expr operand) { int a = Emit(operand); code.Add(new RInstr(op, a)); return Reg(); }
-        int EmitOp1(ROp op, int argReg) { code.Add(new RInstr(op, argReg)); return Reg(); }
+        int EmitConst(double v) { Put(new RInstr(ROp.Const, lit: v)); return Reg(); }
+        int EmitUnary(ROp op, Expr operand) { int a = Emit(operand); Put(new RInstr(op, a)); return Reg(); }
+        int EmitOp1(ROp op, int argReg) { Put(new RInstr(op, argReg)); return Reg(); }
 
         int EmitMathConst(Func<double, double> fn, Expr arg)
         {
             int a = Emit(arg);
             mathFns.Add(fn);
-            code.Add(new RInstr(ROp.ConstOfValue, a, extra: mathFns.Count - 1));
+            Put(new RInstr(ROp.ConstOfValue, a, extra: mathFns.Count - 1));
             return Reg();
         }
 
@@ -183,7 +198,7 @@ internal static class SddRegisterCompiler
                 {
                     if (!Arity(2)) return ArityThrow(2);
                     int a = Emit(cl.Args[0]), b = Emit(cl.Args[1]);
-                    code.Add(new RInstr(ROp.Pow, a, b));
+                    Put(new RInstr(ROp.Pow, a, b));
                     return Reg();
                 }
                 case "sinh":
@@ -191,24 +206,24 @@ internal static class SddRegisterCompiler
                     if (!Arity(1)) return ArityThrow(1);
                     // x captured once, reused twice — matches the reference's `var x = Arg(0)`.
                     int x = Emit(cl.Args[0]);
-                    code.Add(new RInstr(ROp.Exp, x)); int ex = Reg();
-                    code.Add(new RInstr(ROp.Neg, x)); int nx = Reg();
-                    code.Add(new RInstr(ROp.Exp, nx)); int enx = Reg();
-                    code.Add(new RInstr(ROp.Sub, ex, enx)); int diff = Reg();
-                    code.Add(new RInstr(ROp.Const, lit: 2.0)); int two = Reg();
-                    code.Add(new RInstr(ROp.Div, diff, two));
+                    Put(new RInstr(ROp.Exp, x)); int ex = Reg();
+                    Put(new RInstr(ROp.Neg, x)); int nx = Reg();
+                    Put(new RInstr(ROp.Exp, nx)); int enx = Reg();
+                    Put(new RInstr(ROp.Sub, ex, enx)); int diff = Reg();
+                    Put(new RInstr(ROp.Const, lit: 2.0)); int two = Reg();
+                    Put(new RInstr(ROp.Div, diff, two));
                     return Reg();
                 }
                 case "cosh":
                 {
                     if (!Arity(1)) return ArityThrow(1);
                     int x = Emit(cl.Args[0]);
-                    code.Add(new RInstr(ROp.Exp, x)); int ex = Reg();
-                    code.Add(new RInstr(ROp.Neg, x)); int nx = Reg();
-                    code.Add(new RInstr(ROp.Exp, nx)); int enx = Reg();
-                    code.Add(new RInstr(ROp.Add, ex, enx)); int sum = Reg();
-                    code.Add(new RInstr(ROp.Const, lit: 2.0)); int two = Reg();
-                    code.Add(new RInstr(ROp.Div, sum, two));
+                    Put(new RInstr(ROp.Exp, x)); int ex = Reg();
+                    Put(new RInstr(ROp.Neg, x)); int nx = Reg();
+                    Put(new RInstr(ROp.Exp, nx)); int enx = Reg();
+                    Put(new RInstr(ROp.Add, ex, enx)); int sum = Reg();
+                    Put(new RInstr(ROp.Const, lit: 2.0)); int two = Reg();
+                    Put(new RInstr(ROp.Div, sum, two));
                     return Reg();
                 }
                 case "tan":
@@ -218,40 +233,40 @@ internal static class SddRegisterCompiler
                     // the argument's subtree twice rather than sharing one register, so a domain
                     // warning inside it (if any) fires the same number of times.
                     int x1 = Emit(cl.Args[0]);
-                    code.Add(new RInstr(ROp.Sin, x1)); int s = Reg();
+                    Put(new RInstr(ROp.Sin, x1)); int s = Reg();
                     int x2 = Emit(cl.Args[0]);
-                    code.Add(new RInstr(ROp.Cos, x2)); int c = Reg();
-                    code.Add(new RInstr(ROp.Div, s, c));
+                    Put(new RInstr(ROp.Cos, x2)); int c = Reg();
+                    Put(new RInstr(ROp.Div, s, c));
                     return Reg();
                 }
                 case "log10":
                 {
                     if (!Arity(1)) return ArityThrow(1);
                     int x = Emit(cl.Args[0]);
-                    code.Add(new RInstr(ROp.Log, x)); int lg = Reg();
-                    code.Add(new RInstr(ROp.Const, lit: Math.Log(10.0))); int ln10 = Reg();
-                    code.Add(new RInstr(ROp.Div, lg, ln10));
+                    Put(new RInstr(ROp.Log, x)); int lg = Reg();
+                    Put(new RInstr(ROp.Const, lit: Math.Log(10.0))); int ln10 = Reg();
+                    Put(new RInstr(ROp.Div, lg, ln10));
                     return Reg();
                 }
                 case "min":
                 {
                     if (!Arity(2)) return ArityThrow(2);
                     int a = Emit(cl.Args[0]), b = Emit(cl.Args[1]);
-                    code.Add(new RInstr(ROp.SelectMin, a, b));
+                    Put(new RInstr(ROp.SelectMin, a, b));
                     return Reg();
                 }
                 case "max":
                 {
                     if (!Arity(2)) return ArityThrow(2);
                     int a = Emit(cl.Args[0]), b = Emit(cl.Args[1]);
-                    code.Add(new RInstr(ROp.SelectMax, a, b));
+                    Put(new RInstr(ROp.SelectMax, a, b));
                     return Reg();
                 }
                 case "sign":
                 {
                     if (!Arity(1)) return ArityThrow(1);
                     int a = Emit(cl.Args[0]);
-                    code.Add(new RInstr(ROp.Sign, a));
+                    Put(new RInstr(ROp.Sign, a));
                     return Reg();
                 }
                 case "if":
@@ -262,7 +277,7 @@ internal static class SddRegisterCompiler
                 {
                     if (!Arity(2)) return ArityThrow(2);
                     int a = Emit(cl.Args[0]), b = Emit(cl.Args[1]);
-                    code.Add(new RInstr(ROp.Atan2, a, b));
+                    Put(new RInstr(ROp.Atan2, a, b));
                     return Reg();
                 }
                 case "asin":  return Arity(1) ? EmitMathConst(Math.Asin, cl.Args[0]) : ArityThrow(1);

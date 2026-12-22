@@ -241,7 +241,7 @@ public static class CmodelVerilogA
     private sealed class Writer(ComposedModel model, string module, string modelSha, string? source, VaNetwork? network,
                                 Names names, List<(string Field, string Sentence)> refusals)
     {
-        private const string Vgs = ComposedCoreProgram.Vgs, Vds = ComposedCoreProgram.Vds, T = ComposedCoreProgram.T;
+        private const string Vgs = ComposedCoreProgram.Vgs, Vds = ComposedCoreProgram.Vds, T = ComposedCoreProgram.T, Tamb = ComposedCoreProgram.Tamb;
 
         /// <summary>The thermal terminal, the internal node the thermal network sits on, and the dispersion node.</summary>
         private const string ThermalPin = ComposedNetworkTemplate.ThermalNet, ThermalNode = "ti", DispersionNode = "x";
@@ -268,6 +268,10 @@ public static class CmodelVerilogA
 
         /// <summary>The ambient a self-heating model's temperature rises from: <c>Tamb</c>, which the range holds.</summary>
         private string Ambient => _thermal is null ? T : "Tamb";
+
+        /// <summary>Whether what the held charge reads takes <c>Tamb</c>.</summary>
+        private bool AmbientCharges { get; } = new[] { model.Core.Qg, model.Core.Qd, model.Core.TransitTime != 0 ? model.Core.Id : null }
+            .Any(c => c is not null && c.Inputs.Contains(Tamb));
 
         /// <summary>One line of the header's parameter table: name, unit, default, meaning.</summary>
         private readonly List<(string Name, string Unit, string Default, string Meaning)> _doc = [];
@@ -487,7 +491,7 @@ public static class CmodelVerilogA
 
         /// <summary>An input at the circuit's point: the intrinsic voltages (or their image), the device temperature, a
         /// trap state's value.</summary>
-        private static string CircuitArg(string input) => input switch { Vgs => "ugs", Vds => "uds", T => T, _ => "s_" + input };
+        private string CircuitArg(string input) => input switch { Vgs => "ugs", Vds => "uds", T => T, Tamb => Ambient, _ => "s_" + input };
 
         private void Functions()
         {
@@ -660,7 +664,7 @@ public static class CmodelVerilogA
         private void HeldCharge()
         {
             var k = model.Core;
-            string Held(string input) => input switch { Vgs => "ug", Vds => "ud", T => "Th", _ => "h_" + input };
+            string Held(string input) => input switch { Vgs => "ug", Vds => "ud", T => "Th", Tamb => "Thq", _ => "h_" + input };
             var locals = new HashSet<string>(StringComparer.Ordinal) { "ug", "ud", "qa", "qb", "qc", "qr", "ich", "e0", "e1", "ta", "tb" };
             var body = new StringBuilder();
             body.Append("      ug = vg;\n      ud = vd;\n");
@@ -674,6 +678,11 @@ public static class CmodelVerilogA
                 body.Append($"      qa = {GradientCall("Qg", k.Qg, "Qg", null, Held, "ga_", locals)};\n");
                 body.Append($"      qb = {GradientCall("Qd", k.Qd, "Qd", null, Held, "gb_", locals)};\n");
                 body.Append("      c11 = ga_vgs;\n      c12 = ga_vds;\n      c21 = gb_vgs;\n      c22 = gb_vds;\n");
+                if (model.Core.TransitTime is not 0 and var tt)
+                {
+                    body.Append($"      ich = {GradientCall("Id", k.Id, "Id", Branch(k.Id.Inputs, 0, 1), Held, "gi_", locals)};\n");
+                    body.Append($"      qb = qb - {Operand(tt)}*ich;\n      c21 = c21 - {Operand(tt)}*gi_vgs;\n      c22 = c22 - {Operand(tt)}*gi_vds;\n");
+                }
             }
             else
             {
@@ -708,6 +717,7 @@ public static class CmodelVerilogA
             var inputs = new List<string> { "vg", "vd" };
             if (_range) inputs.Add("Th");
             inputs.AddRange(States.Select(s => "h_" + s));
+            if (AmbientCharges) inputs.Add("Thq");
             var sb = new StringBuilder();
             sb.Append("  // The intrinsic charge with its temperature and trap inputs held (R-mc27-5): Qg returned, Qd and\n");
             sb.Append("  // C = d(Qg, Qd)/d(vgs, vds) written out, in the terminal frame and unscaled.\n");
@@ -779,7 +789,7 @@ public static class CmodelVerilogA
             foreach (var chunk in BiasVariables.Chunk(12)) sb.Append($"  real {string.Join(", ", chunk)};\n");
             sb.Append("  // the equations' gradients, which the core does not read\n");
             var gradients = new List<string> { "g_vgs", "g_vds" };
-            if (_range) gradients.Add("g_T");
+            if (_range) gradients.AddRange(["g_T", "g_Tamb"]);
             gradients.AddRange(States.Select(s => "g_" + s));
             sb.Append($"  real {string.Join(", ", gradients)};\n");
             foreach (var chunk in scaled.Chunk(12)) sb.Append($"  real {string.Join(", ", chunk)};\n");
@@ -943,6 +953,7 @@ public static class CmodelVerilogA
                 sb.Append("    qg = qgs + qgd + qdr;\n");
                 sb.Append($"    qd = -qgd - {Operand(k)}*qdr + qds;\n");
             }
+            if (model.Core.TransitTime != 0) sb.Append($"    qd = qd - {Operand(model.Core.TransitTime)}*id;   // Core.TransitTime: the channel current reaches the drain late\n");
 
             string at = $"vgs=%g, vds=%g{(_range ? ", T=%g" : "")}";
             string atArgs = $"ugs, uds{(_range ? ", T" : "")}";
@@ -1085,6 +1096,7 @@ public static class CmodelVerilogA
             var heldArgs = new List<string>();
             if (_range) heldArgs.Add("bq_T");
             heldArgs.AddRange(States.Select(s => "bq_" + s));
+            if (AmbientCharges) heldArgs.Add(Ambient);
             string H = heldArgs.Count == 0 ? "" : ", " + string.Join(", ", heldArgs);
             sb.Append($"      bq_qg = qh(VgsQ, VdsQ{H}, bq_qd, bq_c11, bq_c12, bq_c21, bq_c22);\n");
             sb.Append("      bq_d0 = vgs - VgsQ;\n");

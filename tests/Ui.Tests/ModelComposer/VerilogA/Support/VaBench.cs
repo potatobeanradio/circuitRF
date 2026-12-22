@@ -299,6 +299,22 @@ public static class VaStateModels
         };
     }
 
+    /// <summary><see cref="TrappedCharges"/> with the channel current reaching the drain late.</summary>
+    public static ComposedModel TransitTime()
+    {
+        var m = TrappedCharges();
+        return m with { Core = m.Core with { TransitTime = 20e-12 } };
+    }
+
+    /// <summary>A self-heating device whose charges stay at the ambient.</summary>
+    public static ComposedModel AmbientCharge()
+    {
+        var m = SelfHeating(ModelTemperature.Range(0, 150), ModelThermal.Single(50, 1e-9));
+        var qg = m.Core.Qg;
+        return m with { Core = m.Core with { Qg = Constituent.Equation(qg.Expression(qg.PayloadKey)!.Replace("T-25", "Tamb-25", StringComparison.Ordinal),
+                                                                       ["vgs", "vds", "Tamb"], [.. qg.Parameters.Select(p => (p.Key, p.Value))]) } };
+    }
+
     /// <summary>A <c>Custom</c> drain-lag state written as <c>CaptureEmission</c>'s own law.</summary>
     public static ComposedModel Custom()
     {

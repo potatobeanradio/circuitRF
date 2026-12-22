@@ -5951,3 +5951,18 @@ independent calculation to 1e-15 (VSWR 1.000), and a transformer, a tone's phase
 - **Found on the way: the ngspice route read the end of the record at a grid point on a source's breakpoint.** `NgspiceRunner.Resample` took any
   point whose time was a rounding error above a recorded one (1.0000000000000002e-9 against 1e-9) as "past the last point" and returned the final
   value, silently, so a pulse corner on the output grid gave a wrong sample. The test is now the same tolerance the search uses.
+
+## Composed models: the ambient as an input, a transit time, and shared terms in a long equation (2026-12-21)
+
+- **`Tamb` is a constituent input of its own.** `T` is the device's temperature plus the rise a self-heating model carries, so a constituent that follows
+  the surroundings and not the channel had no way to say so. `Tamb` is the last seed lane (`ComposedCoreProgram.AmbientLane`, −1 when no constituent
+  reads it), after the trap states, so no other lane's index moved. It is a constant of the instance: its gradient reaches no matrix column
+  (`Col` returns −1). `RuntimeEvaluator.MaxInputs` is 8 for it. A caller of `DcSeeds` that knows the ambient apart from `t` passes it; every other
+  caller gets `t`, which is the same number without self-heating. The Verilog-A export reads `Tamb` as the module's ambient.
+- **`Core.TransitTime`** adds `−τ·Id` to the drain charge at evaluation, so the delayed current keeps `Id`'s own temperature and trap dependence and needs
+  no second copy of its expression in `Qd`. Refused with `Drift` charges, `Core.Dispersion` and a `Shift` coupling, each of which already sets what the
+  drain charge or the RF current is.
+- **`SddRegisterProgram` gives a repeated sub-expression one register** (value numbering in `Put`). A closed-form law whose parameters each depend on
+  one shared hidden layer repeats every hidden unit once per parameter, and evaluated them all. Not shared: `Log`, `Sqrt` and `Throw`, which can raise an
+  error that belongs to their own place in the expression, and `ConstOfValue`. `CompiledSddExpr.EvalDualInto` rents a long register file from the array
+  pool in place of the stack. Values and derivatives are bit-identical to before (`SddCompiledBitIdenticalTests`, the repeated-term case).

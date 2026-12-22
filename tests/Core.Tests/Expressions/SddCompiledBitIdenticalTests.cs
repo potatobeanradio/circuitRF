@@ -37,6 +37,8 @@ public sealed class SddCompiledBitIdenticalTests
         "(1130*1.507*tanh(_v2*0.176*(tanh(0.089*(4.268-_v1+_v2*0.001+0.71*ln(exp(-(-0.837-_v1)/0.71)+1)))+1))" +
         "*ln(exp(-(2*4.268-2*_v1+2*_v2*0.001+2*0.71*ln(exp(-(-0.837-_v1)/0.71)+1))/1.507)+1)*(_v2*0.0012+1))/2";
 
+    private const string RepeatedTerm = "tanh(0.3*_v1-0.02*_v2+0.1)*exp(-0.01*_v2)+cos(_v1*_v2)";
+
     private static readonly (string Name, string Expr, IReadOnlyDictionary<string, double> Params)[] Corpus =
     [
         ("shipped-gate",  ShippedI1, new Dictionary<string, double>()),
@@ -58,6 +60,8 @@ public sealed class SddCompiledBitIdenticalTests
         ("logfloor-sqrt", "sqrt(_v1)", new Dictionary<string, double>()),
         ("with-param", "P*_v1 + Q*_v2*_v2", new Dictionary<string, double> { ["P"] = 3.5, ["Q"] = -2.1 }),
         ("unary-plus-minus", "-(-_v1) + +(_v2)", new Dictionary<string, double>()),
+        // One term standing in the equation many times, itself long: the compiled program evaluates it once.
+        ("repeated-term", string.Join("+", Enumerable.Range(1, 40).Select(k => $"{k}*({RepeatedTerm})^2/({RepeatedTerm}+{k})")), new Dictionary<string, double>()),
         ("deep-nest", "(((_v1+_v2)*(_v1-_v2))/(_v1*_v1+1))^2", new Dictionary<string, double>()),
     ];
 

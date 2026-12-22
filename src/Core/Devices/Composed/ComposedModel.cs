@@ -146,6 +146,11 @@ public sealed record CoreConstituents(
     /// is, and then <see cref="Id"/> is the DC current <c>IdDC</c>.</summary>
     public ModelDispersion? Dispersion { get; init; }
 
+    /// <summary><c>Core.TransitTime</c>, seconds: the channel current reaches the drain this much later than the voltages that
+    /// set it, to first order in frequency — <c>−τ·Id</c> in the drain charge, beside <see cref="Qd"/>'s own. The same at every
+    /// periphery. 0: none.</summary>
+    public double TransitTime { get; init; }
+
     /// <summary>The core's noise (brief NZ-4), <c>Core.Noise</c>. Null: no block, and the core is named as noiseless.</summary>
     public ModelNoise? Noise { get; init; }
 }

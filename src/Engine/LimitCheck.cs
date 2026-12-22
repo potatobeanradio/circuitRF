@@ -398,7 +398,7 @@ public sealed class LimitCheck
     }
 
     private static string Pretty(string input) => input switch { "vgs" => "Vgs", "vds" => "Vds", _ => input };
-    private static string InputUnit(string input) => input == ComposedCoreProgram.T ? "°C" : "V";
+    private static string InputUnit(string input) => input is ComposedCoreProgram.T or ComposedCoreProgram.Tamb ? "°C" : "V";
 
     /// <summary>A value with its unit, in engineering notation (°C plain).</summary>
     public static string Value(double v, string unit)

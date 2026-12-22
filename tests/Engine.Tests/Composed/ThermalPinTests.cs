@@ -1,3 +1,4 @@
+using CircuitRF.Core;
 using CircuitRF.Core.Devices.Composed;
 using CircuitRF.Core.Tests.Composed;
 using static CircuitRF.Engine.Tests.Composed.ComposedFetEquivalenceTests;
@@ -56,6 +57,41 @@ public sealed class ThermalPinTests
         // Three nets: the same node, inside the cell.
         var inside = Dc(Bench(0, 6) + $"ComposedFET:X1 g d 0 File=\"{ModelPath}\"\n");
         Assert.Equal(alone["t"], inside["X1.t"], 1e-9 * alone["t"]);
+    }
+
+    /// <summary>A constituent reading <c>Tamb</c> follows the device's temperature and not its rise; one reading <c>T</c>, and
+    /// the current a transit time delays, follow both.</summary>
+    [Fact]
+    public void TheAmbientInput_DoesNotFollowTheRise()
+    {
+        const double tau = 5e-12;
+        ComposedModel With(string t, double transit = 0)
+        {
+            var m = SelfHeating();
+            return m with { Core = m.Core with { Qg = Constituent.Equation($"1e-13*(1+0.003*({t}-25))*vgs", ["vgs", "vds", t]), TransitTime = transit } };
+        }
+        ComposedCoreModel At(ComposedModel model, double ambient)
+        {
+            var l = ComposedModelCache.Load(ComposedTestModels.WriteTemp(model));
+            return new ComposedCoreModel(l, l.N0, ambient);
+        }
+        PortVoltages cold = new([-0.5, 5.0, 0.0]), hot = new([-0.5, 5.0, 60.0]);
+        ComposedModel junction = With("T"), ambient = With("Tamb");
+
+        var (j, a) = (At(junction, 25).Evaluate(hot), At(ambient, 25).Evaluate(hot));
+        Assert.Equal(At(junction, 25).Evaluate(cold).Q[0], a.Q[0]);
+        Assert.Equal(At(junction, 85).Evaluate(cold).Q[0], At(ambient, 85).Evaluate(hot).Q[0]);
+        Assert.NotEqual(j.Q[0], a.Q[0]);
+        Assert.Equal(j.I[1], a.I[1]);
+        Assert.Equal(0.0, a.Dc[0, 2]);
+        Assert.NotEqual(0.0, j.Dc[0, 2]);
+        var late = At(With("Tamb", tau), 25).Evaluate(hot);
+        Assert.Equal(a.Q[1] - tau * a.I[1], late.Q[1], 1e-21);
+        Assert.NotEqual(0.0, late.Dc[1, 2]);
+
+        var one = ComposedTestModels.Model(ModelTemperature.Single(25));
+        Assert.Equal("Core.Constituents.Qg.Inputs", Assert.Throws<CmodelFormatException>(
+            () => CmodelFile.Validate(one with { Core = one.Core with { Qg = ambient.Core.Qg } })).Field);
     }
 
     [Fact]

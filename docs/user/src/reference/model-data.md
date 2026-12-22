@@ -722,6 +722,98 @@ for them before trusting a fit, and before publishing a model in a process kit.
   Gcor trade against each other in a tuner extraction with NFmin unchanged. No white noise source follows it; fit the
   trend across the band, not the hump.
 
+**Traps**
+
+- **The states that move the charges need not be the ones that move the current.** Trapping changes Cgs, Cgd and Cds as
+  well as Id, but the two can follow the bias with different dynamics. Test them apart: step the gate or the drain, then
+  follow Id and the small-signal capacitances over time in the same run. If they settle at different rates, give the
+  charges states of their own (`Custom` allows four in all). One shared state fits the pulsed I–V and then gives the wrong
+  capacitances under drive.
+- **One time constant per state is a guess until it is measured.** Capture and emission can differ by orders of
+  magnitude, and the rate can depend on how far the state is from its settled value. Step by several sizes, both
+  ways, and fit one rate law to all of them:
+  - an exponential recovery whose time constant does not change with the step's size is a plain lag;
+  - a fast change that stops short, followed by a slow one, is filling with a threshold: quick while the gap is larger
+    than a certain voltage, slow below it.
+- **Under RF drive a trap settles near the swing's extreme, not at the bias.** With capture faster than emission, a drain
+  state rises toward the peak of the drain voltage and a gate state falls toward the lowest gate voltage. Pulsed I–V
+  taken from the quiescent bias alone does not hold the current the device has at high drive. Take planes whose
+  gate and drain settings reach past the largest swing expected. A trained state outside its levels is an extrapolation.
+- **Find out what each trap does before choosing the form of the law.** Compare transfer curves pulsed from different
+  settings. A sideways shift is a change of threshold. A loss that grows in proportion to the current is a change of
+  source or access resistance. Two traps of one device need not act the same way, and a threshold shift (`Shift`
+  coupling) cannot stand in for a resistance.
+- **Do not carry one device's trap law to another.** Rates, thresholds and which quantity a trap acts on
+  can all differ. Measure each device; carry over the form of the law only when its misfit says so.
+- **Fit a trap's rate from sensible starting values and read the threshold it returns.** With few steps the fit has false
+  minima. A threshold larger than any step in the data means the step never crossed it, and the rate is not measured.
+- **Vary the two states together.** Two traps' effects do not have to add up. Pulse from a grid of gate and drain settings,
+  not from one line of each.
+
+**Temperature and self-heating**
+
+- **Test whether a quantity follows the channel or the ambient.** Self-heating raises the channel's temperature. The
+  capacitances of the regions away from it, and the strength of the trapping, can follow the device's surroundings
+  instead. An ordinary temperature series moves both together and cannot tell them apart. Where the thermal node can be
+  driven, hold it at one temperature while the ambient is another, in all four combinations of a cold and a hot value,
+  and compare.
+  - In a `.cmodel`, the input `T` is the ambient plus the rise, and `Tamb` is the ambient alone. Give each constituent the one its
+    data follows, or both ([Temperature, self-heating, traps](cmodel.html#optional)).
+  - The symptom of getting it wrong: the model matches at every temperature with the channel held at the ambient, and
+    misses once the device heats itself, by more as it dissipates more.
+- **Fit the current isothermally and add the heating afterwards.** Data that heated itself, fitted as if it had not, puts
+  the thermal droop into gds, where it does not belong at RF.
+
+**Closed-form laws instead of a network**
+
+- **A network's current can be right and its slopes wrong.** Its error in Id is spread evenly, while gm and especially
+  gds are differences of nearby currents. Compare gm and gds, not only Id, with small-signal data or closely spaced
+  lines. An output conductance several times off shows in S22, and in the gain at low drive.
+- **A law with the device's shape, whose parameters vary smoothly, can beat a larger network.** Write Id as an overdrive
+  that turns on softly, times a saturation function of Vds over a knee voltage, times a slope. Then let each of
+  its parameters depend on temperature, Vds and the trap states through one small hidden layer. The parameters do not
+  depend on Vgs, so the current cannot ripple between gate lines. An [Equation constituent](cmodel.html#equation) of the `.cmodel`
+  holds the result.
+- **Fit such a law to the slopes too.** Put gm and gds in the residual beside Id, each weighted by its own size. Data for
+  the current alone leaves them free.
+- **Look at the capacitances before choosing a charge law.** Plot Cgd against the gate–drain voltage and Cgs against Vgs.
+  If all the drain voltages fall on one curve, one sigmoid or one softplus of that voltage integrates to a charge in closed
+  form. Trap states usually move its position, not its shape.
+- **Tell a state's effect from the voltage's with pulsed data.** At a DC bias each trap state equals its voltage, so a
+  capacitance plotted from CW data against Vds may follow either. Hold the state and pulse the voltage: what still moves
+  follows the voltage, and what stands still follows the state.
+- **A drain charge with a term in proportion to the current is a delay.** When Cm follows gm at every bias, the current
+  arrives late by a fixed time. State it as `Core.TransitTime` and take it out of the data before fitting `Qd`.
+- **Run the least-squares fit from several seeds**, and judge them on data the fit did not see. Stopping early is easy to
+  mistake for a law that cannot fit.
+
+**Using another simulator's model as the data source**
+
+- **Measure the pieces apart.** A model can be put in conditions a device cannot: the thermal node held, a trap frozen by
+  a step faster than its capture, one temperature changed without the other. Fit the current, the charges, the trap rates
+  and the thermal network each to the condition that shows only that piece.
+- **Read a pulsed current at the edge.** Fit the slow drift just after the step and extend it back to the step. A single
+  sample taken late already has the trap moving in it.
+- **Check what a thermal node's voltage means**: the rise above the ambient, or the temperature itself. Hold it at two
+  values, and see that the current changes as the same change of ambient would lead you to expect.
+- **Drop failed sweeps, and count the points that came back.** A sweep that stopped early leaves a short or empty table,
+  which a fit accepts without a word.
+
+**Finding which piece is wrong at high drive**
+
+A power sweep that misses can be the current, a charge, a trap or the heating, and refitting everything seldom finds
+which. Take them one at a time:
+
+1. Set the quiescent bias, and compare S there. If it misses, the sweep cannot be right.
+2. Drive only the gate, with the drain held at RF, then only the drain with the gate held. Compare the DC, the fundamental
+   drain current and the fundamental gate current with the reference's at rising drive. The gate current tests Qg, and the
+   drain current tests Id and Qd.
+3. Repeat with the channel held at the ambient, then held hotter. An error that appears only when it is hotter is in the
+   temperature laws, not the current's shape.
+4. Fix each trap state at the value the reference reaches under drive. An error that goes away is in the trap rates.
+5. Run the sweep at the coldest and the hottest ambient as well. A good match at one temperature can be two errors that
+   cancel.
+
 **Validating large signal**
 
 - **State the PA conditions, or give the report a measured power sweep.** With neither, the report runs the PA

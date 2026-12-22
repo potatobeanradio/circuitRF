@@ -38,6 +38,28 @@ public sealed class TrapInputsTests
         CmodelFile.Validate(m with { Core = m.Core with { Qd = Constituent.Equation("1e-13*vds+1e-15*phi2", Trapped) } });
     }
 
+    [Fact]
+    public void ATransitTime_DelaysTheChannelCurrent_ThroughEveryInput_AndRoundTrips()
+    {
+        const double tau = 5e-12;
+        var plain = DrainLag();
+        var late = plain with { Core = plain.Core with { TransitTime = tau } };
+        var a = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(plain));
+        var b = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(late));
+        Assert.Equal(tau, b.Model.Core.TransitTime);
+
+        var at = new PortVoltages([-0.5, 5.0, 8.0]);
+        var (p, l) = (new ComposedCoreModel(a, 2 * a.N0, 25).Evaluate(at), new ComposedCoreModel(b, 2 * b.N0, 25).Evaluate(at));
+        Assert.Equal(p.Q[0], l.Q[0]);
+        // I carries the engine's least conductance as well, which the charge does not.
+        Assert.Equal(p.Q[1] - tau * p.I[1], l.Q[1], 1e-21);
+        for (int k = 0; k < 3; k++) Assert.Equal(p.Dc[1, k] - tau * p.Dg[1, k], l.Dc[1, k], 1e-21);
+        Assert.NotEqual(0.0, p.Dg[1, 2]);
+
+        Assert.Equal("Core.TransitTime", Assert.Throws<CmodelFormatException>(
+            () => CmodelFile.Validate(plain with { Core = plain.Core with { TransitTime = -tau } })).Field);
+    }
+
     // One-input pieces, increasing, and a drift network over (vgd, Id) that depends on Id.
     private static readonly TestNet Piece1 = new([0.0], [0.5], [new double[,] { { 1.0 }, { 0.6 } }, new double[,] { { 0.7, 0.4 } }],
                                                  [[0.2, -0.3], [0.0]], 0.0, 1e-13);

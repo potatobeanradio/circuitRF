@@ -78,12 +78,17 @@ internal sealed class VaEquation
 
     private int Width => _inputs.Count;
 
+    // Every temporary is assigned once, so one right-hand side has one value: a term the equation repeats is written once.
+    private readonly Dictionary<string, Atom> _known = new(StringComparer.Ordinal);
+
     private Atom Temp(string rhs, string? suffix = null)
     {
+        if (_known.TryGetValue(rhs, out var known)) return known;
         string name = suffix is null ? $"t{++_next}" : $"t{_next}_{suffix}";
+        for (int k = 2; _locals.Contains(name); k++) name = $"t{_next}_{suffix}{k}";
         _locals.Add(name);
         _code.Add($"{name} = {rhs};");
-        return new Atom(name);
+        return _known[rhs] = new Atom(name);
     }
 
     /// <summary>Starts a node: its value temporary.</summary>

@@ -194,7 +194,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         if (value.Constant is { } k) return k;
         Span<double> seeds = stackalloc double[_p.Width];
         Span<double> grad  = stackalloc double[_p.Width];
-        _p.DcSeeds(v[0], v[1], _temperatureC + (_heats ? v[ThermalPort] : 0.0), seeds);
+        _p.DcSeeds(v[0], v[1], _temperatureC + (_heats ? v[ThermalPort] : 0.0), seeds, _temperatureC);
         return _p.Eval(compiled!, "Noise", seeds, grad);
     }
 
@@ -507,6 +507,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
             if (!own) gId.CopyTo(gD);
             drift.Evaluate(s[0], s[1], idD, gD, _p.Width, out qg, gQg, out qd, gQd);
         }
+        else if (_p.TransitTime != 0) _p.Transit(id, gId, ref qd, gQd);
 
         // A state the model gives a size exponent is read scaled (Inputs), so each gradient by it carries the factor.
         for (int k = 0; k < _allTraps; k++)
@@ -546,7 +547,9 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         // the instance lets it, and no column otherwise (T is then the run's constant); a kept trap state's lane is its
         // node's port, a removed one's has been folded away.
         int th = ThermalPort;
+        int ambientLane = _p.AmbientLane;   // a constant of the instance: no node, no gradient
         int Col(int lane) => lane < 2 ? lane
+                           : lane == ambientLane ? -1
                            : lane >= trapLane && _allTraps > 0 ? (_nodeOf[lane - trapLane] is >= 0 and var j ? 2 + j : -1)
                            : _heats ? th : -1;
         int lanes = width;
@@ -664,6 +667,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     {
         double temperature = _temperatureC + (_heats ? dT : 0.0);
         if (_hasT) seeds[2] = temperature;
+        if (_p.AmbientLane is >= 0 and var ambient) seeds[ambient] = _temperatureC;
         int trapLane = _p.TrapLane;
         for (int k = 0; k < _allTraps; k++)
             seeds[trapLane + k] = _stateScale[k]
@@ -716,7 +720,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     // ── The training domain, checked on a converged solution ─────────────────
 
     /// <summary>The constituents' inputs in lane order — <c>vgs</c>, <c>vds</c>, <c>T</c> when it is one, then the trap
-    /// states — what <see cref="DomainExcursion"/> writes.</summary>
+    /// states and <c>Tamb</c> — what <see cref="DomainExcursion"/> writes.</summary>
     public IReadOnlyList<string> DomainInputs => _p.Seeds;
 
     /// <summary>Per input lane, the range every table or ANN constituent of <paramref name="part"/> reading it was trained

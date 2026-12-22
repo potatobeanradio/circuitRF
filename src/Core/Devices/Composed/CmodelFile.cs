@@ -209,6 +209,7 @@ public static class CmodelFile
                     throw new CmodelFormatException($"Core.Dispersion.{p.Name}", "it is not a field of Dispersion; the field is Tau.");
             dispersion = new ModelDispersion(Num(dsp, "Tau", "Core.Dispersion.Tau"));
         }
+        double transit = coreObj.TryGetProperty("TransitTime", out _) ? Num(coreObj, "TransitTime", "Core.TransitTime") : 0.0;
         ModelNoise? noise = coreObj.TryGetProperty("Noise", out var nz) ? ParseNoise(nz) : null;
         var core = Obj(coreObj, "Constituents", "Core.Constituents");
         Constituent One(string name, bool optional = false)
@@ -263,7 +264,7 @@ public static class CmodelFile
             Traps         = traps,
             Network       = new ExtrinsicNetwork(Str(net, "Netlist", "Network.Netlist"), scaling) { SizeParameters = sizeParameters },
             Core          = new CoreConstituents(One("Id"), One("Ig"), One("Qg"), One("Qd"), idRf)
-                            { Symmetry = symmetry, Dispersion = dispersion, Noise = noise },
+                            { Symmetry = symmetry, Dispersion = dispersion, TransitTime = transit, Noise = noise },
             Extrapolation = extrapolation,
             Symbol        = symbol,
             Provenance    = provenance,
@@ -567,7 +568,7 @@ public static class CmodelFile
         ValidateTraps(m);
 
         var inputs = new HashSet<string>(StringComparer.Ordinal) { ComposedCoreProgram.Vgs, ComposedCoreProgram.Vds };
-        if (t.Mode == TemperatureMode.Range) inputs.Add(ComposedCoreProgram.T);
+        if (t.Mode == TemperatureMode.Range) inputs.UnionWith([ComposedCoreProgram.T, ComposedCoreProgram.Tamb]);
         // The trap states enter Id and Qd ([X10] eq. 1.5, D10), the gate current where a gate trap holds back its forward
         // conduction, and the gate charge where the trapped charge, not the instantaneous voltage, sets Cgs and Cgd.
         var trapped = new HashSet<string>(inputs, StringComparer.Ordinal);
@@ -582,6 +583,7 @@ public static class CmodelFile
         if (m.Core.IdRF is { } idRf) ValidateConstituent(m, idRf, "IdRF", inputs);
         ValidateDriftPair(m);
         ValidateDispersion(m);
+        ValidateTransitTime(m);
         ValidateExtrapolation(m);
         ValidateNoise(m, inputs, network);
 
@@ -645,7 +647,7 @@ public static class CmodelFile
             if (allowed.Contains(input)) continue;
             string why = input switch
             {
-                ComposedCoreProgram.T => "a single-temperature model has no temperature input",
+                ComposedCoreProgram.T or ComposedCoreProgram.Tamb => "a single-temperature model has no temperature input",
                 _ when m.Traps is null && TrapState(input) => "trap states are inputs only of a model with traps",
                 _ when name is "Id" or "Ig" && m.Traps is { Shifted: true } sh && sh.States.Contains(input)
                     => $"under a {ModelTraps.Shift} coupling {name} takes no trap state; the core shifts Id's gate voltage by the states",
@@ -934,6 +936,19 @@ public static class CmodelFile
             throw new CmodelFormatException("Core.Dispersion.Tau", "it is not a positive time in seconds.");
     }
 
+    /// <summary>The transit time is a delay of the one channel current the drain conducts, so it goes with neither a second
+    /// one, a shifted one, nor a drift charge, which already reads the current.</summary>
+    private static void ValidateTransitTime(ComposedModel m)
+    {
+        double tau = m.Core.TransitTime;
+        if (tau == 0) return;
+        if (!(double.IsFinite(tau) && tau > 0)) throw new CmodelFormatException("Core.TransitTime", "it is not a time in seconds, 0 or more.");
+        string? other = m.Core.Qg.Method == Constituent.DriftMethod ? "a Drift charge"
+                      : m.Core.Dispersion is not null ? "Core.Dispersion"
+                      : m.Traps is { Shifted: true } ? $"a {ModelTraps.Shift} coupling" : null;
+        if (other is not null) throw new CmodelFormatException("Core.TransitTime", $"it is not combined with {other}.");
+    }
+
     /// <summary>Every table or ANN current payload has its <c>G_x</c>, and nothing else does.</summary>
     private static void ValidateExtrapolation(ComposedModel m)
     {
@@ -1100,6 +1115,7 @@ public static class CmodelFile
                 w.WriteNumber("Tau", dsp.Tau);
                 w.WriteEndObject();
             }
+            if (m.Core.TransitTime != 0) w.WriteNumber("TransitTime", m.Core.TransitTime);
             w.WriteStartObject("Constituents");
             WriteConstituent(w, "Id", m.Core.Id);
             WriteConstituent(w, "Ig", m.Core.Ig);
