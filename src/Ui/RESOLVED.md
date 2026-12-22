@@ -1,5 +1,9 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Filtering the line list left the previous cross-section on screen (2026-12-22)
+
+The Line Field Solver combo clears its selection when the current row leaves the filtered list. That null selection threw, and the throw happened after auto-solve had been suppressed, so the flag stayed set. The next pick then rebuilt the field list and returned without loading the new defaults or redrawing the cross-section: the title changed, H1 stayed at the previous board, and a coated drawing remained after a switch to an uncoated structure. The current line now stays in the filtered list, a null selection is put back, and a structure change clears the suppress flag even if loading the defaults fails. Gate: `LineFieldSolverStructureSwitchTests.FilteringTheLineList_KeepsTheDrawnStructureSelectable`.
+
 ## A plugin panel keeps up with a dragged slider; plot titles have a size (2026-12-21)
 
 The interface is `docs/design/plugins.md` §3 (slider) and §4.3. What was not obvious:

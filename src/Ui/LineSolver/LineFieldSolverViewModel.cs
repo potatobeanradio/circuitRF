@@ -180,25 +180,25 @@ public partial class LineFieldSolverViewModel : ObservableObject
         _                            => "µm",
     };
 
-    public bool IsDifferential      => SelectedStructure.IsDifferential;
-    public bool HasTopGround        => SelectedStructure.HasTopGround;
-    public bool HasCoplanarGround   => SelectedStructure.HasCoplanarGround;
-    public bool HasH2               => SelectedStructure.HasH2;
-    public bool HasH3               => SelectedStructure.HasH3;
-    public bool HasSecondDielectric => SelectedStructure.HasSecondDielectric;
-    public bool HasThirdDielectric  => SelectedStructure.HasThirdDielectric;
-    public bool CanCoat => CanCoatKind(SelectedStructure.Kind);
-    public bool HasSolderMask => (CanCoat && Coating) || SelectedStructure.InherentCoat;
-    public bool HasSpacing          => SelectedStructure.IsDifferential && !SelectedStructure.HasBroadsideOffset
-        && SelectedStructure.Kind != LineStructureKind.BroadsideCoupledStripline;
-    public bool HasH4 => SelectedStructure.HasH4;
-    public bool HasFourthDielectric => SelectedStructure.HasFourthDielectric;
-    public bool HasGroundStrips => SelectedStructure.HasGroundStrips;
-    public bool HasBroadsideOffset => SelectedStructure.HasBroadsideOffset;
-    public bool HasCutout => SelectedStructure.HasCutout;
-    public bool HasGapDielectric => SelectedStructure.HasGapDielectric;
-    public bool HasSecondCoat => SelectedStructure.HasSecondCoat;
-    public bool HasCoatC4 => SelectedStructure.HasCoatC4;
+    public bool IsDifferential      => SelectedStructure?.IsDifferential ?? false;
+    public bool HasTopGround        => SelectedStructure?.HasTopGround ?? false;
+    public bool HasCoplanarGround   => SelectedStructure?.HasCoplanarGround ?? false;
+    public bool HasH2               => SelectedStructure?.HasH2 ?? false;
+    public bool HasH3               => SelectedStructure?.HasH3 ?? false;
+    public bool HasSecondDielectric => SelectedStructure?.HasSecondDielectric ?? false;
+    public bool HasThirdDielectric  => SelectedStructure?.HasThirdDielectric ?? false;
+    public bool CanCoat => SelectedStructure is { } coat && CanCoatKind(coat.Kind);
+    public bool HasSolderMask => (CanCoat && Coating) || (SelectedStructure?.InherentCoat ?? false);
+    public bool HasSpacing          => SelectedStructure is { } space && space.IsDifferential && !space.HasBroadsideOffset
+        && space.Kind != LineStructureKind.BroadsideCoupledStripline;
+    public bool HasH4 => SelectedStructure?.HasH4 ?? false;
+    public bool HasFourthDielectric => SelectedStructure?.HasFourthDielectric ?? false;
+    public bool HasGroundStrips => SelectedStructure?.HasGroundStrips ?? false;
+    public bool HasBroadsideOffset => SelectedStructure?.HasBroadsideOffset ?? false;
+    public bool HasCutout => SelectedStructure?.HasCutout ?? false;
+    public bool HasGapDielectric => SelectedStructure?.HasGapDielectric ?? false;
+    public bool HasSecondCoat => SelectedStructure?.HasSecondCoat ?? false;
+    public bool HasCoatC4 => SelectedStructure?.HasCoatC4 ?? false;
 
     [ObservableProperty] private string _structureGroup = "All";
     [ObservableProperty] private string _structureFind = "";
@@ -212,15 +212,29 @@ public partial class LineFieldSolverViewModel : ObservableObject
                 rows = rows.Where(i => i.CategoryName == StructureGroup);
             if (!string.IsNullOrWhiteSpace(StructureFind))
                 rows = rows.Where(i => i.Name.Contains(StructureFind, StringComparison.OrdinalIgnoreCase));
-            return rows.ToList();
+            var list = rows.ToList();
+            // The combo clears its selection when the current row leaves the list. Filtering
+            // must not drop the line that is already drawn, or the next pick never loads.
+            if (SelectedStructure is { } current && list.All(i => i.Kind != current.Kind))
+                list.Insert(0, current);
+            return list;
         }
     }
 
     partial void OnStructureGroupChanged(string value) => OnPropertyChanged(nameof(VisibleStructures));
     partial void OnStructureFindChanged(string value) => OnPropertyChanged(nameof(VisibleStructures));
 
-    partial void OnSelectedStructureChanged(LineStructureInfo value)
+    partial void OnSelectedStructureChanged(LineStructureInfo? oldValue, LineStructureInfo newValue)
     {
+        // A filter or a group change can make the combo write a null selection. Put the
+        // drawn structure back; a null here used to throw and leave later picks unloaded.
+        if (newValue is null)
+        {
+            if (oldValue is not null)
+                SelectedStructure = oldValue;
+            return;
+        }
+
         OnPropertyChanged(nameof(IsDifferential));
         OnPropertyChanged(nameof(HasTopGround));
         OnPropertyChanged(nameof(HasCoplanarGround));
@@ -243,10 +257,16 @@ public partial class LineFieldSolverViewModel : ObservableObject
 
         if (_suppressAutoSolve) return;
         _suppressAutoSolve = true;
-        ApplyParametersToInputs(LineStructureCatalog.DefaultParameters(value.Kind));
-        Coating = value.InherentCoat || (value.HasSolderMask && CanCoatKind(value.Kind));
-        GoalSeekTargetOhms = value.DefaultTargetOhms;
-        _suppressAutoSolve = false;
+        try
+        {
+            ApplyParametersToInputs(LineStructureCatalog.DefaultParameters(newValue.Kind));
+            Coating = newValue.InherentCoat || (newValue.HasSolderMask && CanCoatKind(newValue.Kind));
+            GoalSeekTargetOhms = newValue.DefaultTargetOhms;
+        }
+        finally
+        {
+            _suppressAutoSolve = false;
+        }
         // The canvas draws ActiveProblem. Waiting for the solve left the previous
         // structure on screen after the list and the geometry fields had already changed.
         UpdatePreviewGeometry();
