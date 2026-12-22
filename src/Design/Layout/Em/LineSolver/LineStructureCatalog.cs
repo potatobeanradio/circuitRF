@@ -15,40 +15,52 @@ public static class LineStructureCatalog
     [
         new(LineStructureKind.SurfaceMicrostrip, "Surface Microstrip", "Microstrip",
             LineStructureCategory.SingleEnded, false, false, false, false, false, false, false, false, 50.0,
-            "Single trapezoidal trace over a reference plane in air."),
+            "Single trapezoidal trace over a reference plane in air.")
+        { GeometryKeys = "H1,Er1,W1,W2,T1" },
         new(LineStructureKind.CoatedMicrostrip, "Coated Microstrip", "Coated MS",
             LineStructureCategory.SingleEnded, false, false, false, false, false, false, false, true, 50.0,
-            "Single trapezoidal trace with conformal solder mask (C1, C2, C3)."),
+            "Single trapezoidal trace with conformal solder mask (C1, C2, C3).")
+        { GeometryKeys = "H1,Er1,W1,W2,T1,C1,C2,CEr" },
         new(LineStructureKind.EmbeddedMicrostrip, "Embedded Microstrip", "Embedded MS",
             LineStructureCategory.SingleEnded, false, false, false, true, false, true, false, false, 50.0,
-            "Single trace buried below a dielectric cover layer H2 above a ground plane."),
+            "Single trace buried below a dielectric cover layer H2 above a ground plane.")
+        { GeometryKeys = "H1,Er1,H2,Er2,W1,W2,T1" },
         new(LineStructureKind.EdgeCoupledSurfaceMicrostrip, "Edge-Coupled Microstrip", "Diff MS",
             LineStructureCategory.Differential, true, false, false, false, false, false, false, false, 100.0,
-            "Symmetric differential microstrip pair over a reference plane."),
+            "Symmetric differential microstrip pair over a reference plane.")
+        { GeometryKeys = "H1,Er1,W1,W2,S1,T1" },
         new(LineStructureKind.EdgeCoupledCoatedMicrostrip, "Edge-Coupled Coated Microstrip", "Coated Diff MS",
             LineStructureCategory.Differential, true, false, false, false, false, false, false, true, 100.0,
-            "Symmetric differential microstrip pair with conformal solder mask (C1, C2, C3)."),
+            "Symmetric differential microstrip pair with conformal solder mask (C1, C2, C3).")
+        { GeometryKeys = "H1,Er1,W1,W2,S1,T1,C1,C2,C3,CEr" },
         new(LineStructureKind.CentredStripline, "Centred Stripline", "Stripline",
             LineStructureCategory.SingleEnded, false, true, false, false, false, false, false, false, 50.0,
-            "Single trace centred symmetrically between lower and upper ground planes (H1 = H2)."),
+            "Single trace centred symmetrically between lower and upper ground planes (H1 = H2).")
+        { GeometryKeys = "H1,Er1,H2,Er2,W1,W2,T1" },
         new(LineStructureKind.OffsetStripline, "Offset Stripline", "Offset SL",
             LineStructureCategory.SingleEnded, false, true, false, true, false, false, false, false, 50.0,
-            "Single trace asymmetrically positioned (H1, H2) between dual ground planes."),
+            "Single trace asymmetrically positioned (H1, H2) between dual ground planes.")
+        { GeometryKeys = "H1,Er1,H2,Er2,W1,W2,T1" },
         new(LineStructureKind.DualDielectricStripline, "Dual-Dielectric Stripline", "Dual-Er SL",
             LineStructureCategory.SingleEnded, false, true, false, true, false, true, false, false, 50.0,
-            "Single stripline between core (H1, Er1) and prepreg (H2, Er2) dielectrics."),
+            "Single stripline between core (H1, Er1) and prepreg (H2, Er2) dielectrics.")
+        { GeometryKeys = "H1,Er1,H2,Er2,W1,W2,T1" },
         new(LineStructureKind.EdgeCoupledOffsetStripline, "Edge-Coupled Offset Stripline", "Diff SL",
             LineStructureCategory.Differential, true, true, false, true, false, true, false, false, 100.0,
-            "Symmetric differential stripline pair between dual ground planes and core/prepreg dielectrics."),
+            "Symmetric differential stripline pair between dual ground planes and core/prepreg dielectrics.")
+        { GeometryKeys = "H1,Er1,H2,Er2,W1,W2,S1,T1" },
         new(LineStructureKind.BroadsideCoupledStripline, "Broadside-Coupled Stripline", "Broadside SL",
             LineStructureCategory.Differential, true, true, false, true, true, true, true, false, 100.0,
-            "Vertically stacked differential pair between dual ground planes (H1, H2, H3)."),
+            "Vertically stacked differential pair between dual ground planes (H1, H2, H3).")
+        { GeometryKeys = "H1,Er1,H2,Er2,H3,Er3,W1,W2,O1,T1" },
         new(LineStructureKind.CoatedCpwg, "Grounded CPW (CPWG)", "CPWG",
             LineStructureCategory.CoatedCoplanarSingle, false, false, true, false, false, false, false, true, 50.0,
-            "Single trace flanked by coplanar ground pours (gap D1) over a reference plane with solder mask."),
+            "Single trace flanked by coplanar ground pours (gap D1) over a reference plane with solder mask.")
+        { GeometryKeys = "H1,Er1,W1,W2,D1,T1" },
         new(LineStructureKind.EdgeCoupledCpwg, "Edge-Coupled CPWG", "Diff CPWG",
             LineStructureCategory.CoplanarDifferential, true, false, true, false, false, false, false, true, 100.0,
-            "Differential pair flanked by coplanar ground pours (gap D1) over a reference plane with solder mask."),
+            "Differential pair flanked by coplanar ground pours (gap D1) over a reference plane with solder mask.")
+        { GeometryKeys = "H1,Er1,W1,W2,S1,D1,T1" },
         .. LineStructureGeometry.Specs.Select(LineStructureGeometry.InfoOf),
     ];
 

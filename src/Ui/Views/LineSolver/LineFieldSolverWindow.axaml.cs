@@ -125,6 +125,12 @@ public partial class LineFieldSolverWindow : Window, ICrfMenuWindow
     private void OnClose(object? sender, RoutedEventArgs e) => Close();
 
     /// <summary>Enter commits the box the way leaving it does.</summary>
+    private void OnGeometryLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox { DataContext: GeometryFieldRow row })
+            row.Commit();
+    }
+
     private void OnCommitEnter(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter || e.Source is not TextBox) return;

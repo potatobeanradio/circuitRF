@@ -208,6 +208,9 @@ public sealed record LineStructureInfo(
     /// <summary>The structure is coated by definition. The coating switch does not apply.</summary>
     public bool InherentCoat { get; init; }
 
+    /// <summary>Geometry controls this structure needs, in the sample file's order.</summary>
+    public string GeometryKeys { get; init; } = "H1,Er1,W1,W2,T1";
+
     public string CategoryName => Category switch
     {
         LineStructureCategory.SingleEnded => "Single-ended",

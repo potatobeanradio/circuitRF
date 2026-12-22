@@ -54,7 +54,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
     private CancellationTokenSource? _auxCts;
     private bool _suppressAutoSolve;
 
-    public LineFieldSolverViewModel(Technology? technology = null, LineStructureKind initialKind = LineStructureKind.CoatedMicrostrip)
+    public LineFieldSolverViewModel(Technology? technology = null, LineStructureKind initialKind = LineStructureKind.CoatedMicrostrip1B)
     {
         _technology = technology;
 
@@ -68,9 +68,12 @@ public partial class LineFieldSolverViewModel : ObservableObject
 
         _suppressAutoSolve = true;
         var opened = LineStructureCatalog.Info(initialKind);
-        SelectedStructure = LineStructureCatalog.Info(BaseKind(opened.Kind));
+        SelectedStructure = opened.Kind >= LineStructureKind.SurfaceMicrostrip1B
+            ? opened
+            : LineStructureCatalog.Info(BaseKind(opened.Kind));
         Coating = opened.HasSolderMask && CanCoatKind(BaseKind(opened.Kind));
         ApplyParametersToInputs(LineStructureCatalog.DefaultParameters(initialKind));
+        RebuildGeometryFields();
         GoalSeekTargetOhms = SelectedStructure.DefaultTargetOhms;
         _suppressAutoSolve = false;
 
@@ -80,10 +83,21 @@ public partial class LineFieldSolverViewModel : ObservableObject
 
     // ── Static option lists ───────────────────────────────────────────────────────────────────
 
-    /// <summary>The line list. The original surface lines keep the coating switch; every library name is its own row.</summary>
-    public static IReadOnlyList<LineStructureInfo> Structures { get; } =
-        LineStructureCatalog.All.Where(i => i.Kind is not (
-            LineStructureKind.CoatedMicrostrip or LineStructureKind.EdgeCoupledCoatedMicrostrip)).ToList();
+    /// <summary>The line list. Library names have no 1B-style suffix. An original row stays only when no library row has the same name.</summary>
+    public static IReadOnlyList<LineStructureInfo> Structures { get; } = BuildStructureList();
+
+    private static IReadOnlyList<LineStructureInfo> BuildStructureList()
+    {
+        var library = LineStructureCatalog.All
+            .Where(i => i.Kind >= LineStructureKind.SurfaceMicrostrip1B)
+            .ToList();
+        var names = library.Select(i => i.Name).ToHashSet(StringComparer.Ordinal);
+        var originals = LineStructureCatalog.All
+            .Where(i => i.Kind < LineStructureKind.SurfaceMicrostrip1B
+                        && i.Kind is not (LineStructureKind.CoatedMicrostrip or LineStructureKind.EdgeCoupledCoatedMicrostrip)
+                        && !names.Contains(i.Name));
+        return [.. originals, .. library];
+    }
 
     public static IReadOnlyList<string> StructureGroups { get; } =
         ["All", .. LineStructureCatalog.All.Select(i => i.CategoryName).Distinct()];
@@ -152,7 +166,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
 
     // ── Structure & display settings ──────────────────────────────────────────────────────────
 
-    [ObservableProperty] private LineStructureInfo _selectedStructure = LineStructureCatalog.All[1];
+    [ObservableProperty] private LineStructureInfo _selectedStructure = LineStructureCatalog.Info(LineStructureKind.CoatedMicrostrip1B);
     [ObservableProperty] private CrossSectionUnit  _displayUnit       = CrossSectionUnit.Microns;
     [ObservableProperty] private bool              _showDimensions    = true;
     [ObservableProperty] private bool              _showMesh          = false;
@@ -224,6 +238,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
         OnPropertyChanged(nameof(HasGapDielectric));
         OnPropertyChanged(nameof(HasSecondCoat));
         OnPropertyChanged(nameof(HasCoatC4));
+        RebuildGeometryFields();
 
         if (_suppressAutoSolve) return;
         _suppressAutoSolve = true;
@@ -260,6 +275,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
         C3Disp = RoundUnit(C3Disp * scale);
         _suppressAutoSolve = false;
         OnPropertyChanged(nameof(UnitSuffix));
+        RefreshGeometryFields();
     }
 
     partial void OnShowMixedModeChanged(bool value)
@@ -281,6 +297,8 @@ public partial class LineFieldSolverViewModel : ObservableObject
     [ObservableProperty] private double _c4Disp = 20.0;
     [ObservableProperty] private double _cs1Disp = 25.0;
     [ObservableProperty] private double _cs2Disp = 18.0;
+    [ObservableProperty] private double _cs3Disp = 20.0;
+    [ObservableProperty] private double _csEr = 3.40;
     [ObservableProperty] private double _rEr = 3.66;
     [ObservableProperty] private double _w1Disp = 245.0;
     [ObservableProperty] private double _w2Disp = 225.0;
@@ -335,6 +353,8 @@ public partial class LineFieldSolverViewModel : ObservableObject
     partial void OnC4DispChanged(double value) => OnInputChanged();
     partial void OnCs1DispChanged(double value) => OnInputChanged();
     partial void OnCs2DispChanged(double value) => OnInputChanged();
+    partial void OnCs3DispChanged(double value) => OnInputChanged();
+    partial void OnCsErChanged(double value) => OnInputChanged();
     partial void OnRErChanged(double value) => OnInputChanged();
     partial void OnW1DispChanged(double value) => OnInputChanged();
     partial void OnW2DispChanged(double value) => OnInputChanged();
@@ -351,6 +371,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
     partial void OnEr3Changed(double value)    => OnInputChanged();
     partial void OnEr4Changed(double value)    => OnInputChanged();
     partial void OnTanD3Changed(double value)  => OnInputChanged();
+    partial void OnTanD4Changed(double value)  => OnInputChanged();
     partial void OnCErChanged(double value)    => OnInputChanged();
     partial void OnCTanDChanged(double value)  => OnInputChanged();
     partial void OnDispersionChanged(DielectricDispersionKind value)
@@ -408,7 +429,6 @@ public partial class LineFieldSolverViewModel : ObservableObject
     private void OnInputChanged()
     {
         if (_suppressAutoSolve) return;
-        ApplyEtchToW2();
         RefreshW2Warning();
         UpdatePreviewGeometry();
         ScheduleSolve();
@@ -906,6 +926,8 @@ public partial class LineFieldSolverViewModel : ObservableObject
             C4 = HasSolderMask ? Math.Max(C4Disp * m, 0.0) : 0.0,
             Cs1 = HasSecondCoat ? Math.Max(Cs1Disp * m, 0.0) : 0.0,
             Cs2 = HasSecondCoat ? Math.Max(Cs2Disp * m, 0.0) : 0.0,
+            Cs3 = HasSecondCoat ? Math.Max(Cs3Disp * m, 0.0) : 0.0,
+            CsEr = Math.Max(CsEr, 1.0),
             REr = Math.Max(REr, 1.0),
             W1 = Math.Max(W1Disp * m, 2e-6),
             W2 = Math.Max(W2Disp * m, 1e-6),
@@ -934,7 +956,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
             PlaneRoughness = rPln,
             LineLengthM = Math.Max(LineLengthMm, 0.1) * 1e-3,
             EnableInternalImpedance = EnableInternalImpedance,
-            EtchFactor = UseEtchFactor ? Math.Max(EtchFactorDisp, 0.05) : 0.0,
+            EtchFactor = 0.0,
         };
     }
 
@@ -953,6 +975,8 @@ public partial class LineFieldSolverViewModel : ObservableObject
         C4Disp = RoundUnit(p.C4 * inv);
         Cs1Disp = RoundUnit(p.Cs1 * inv);
         Cs2Disp = RoundUnit(p.Cs2 * inv);
+        Cs3Disp = RoundUnit(p.Cs3 * inv);
+        CsEr = p.CsEr;
         REr = p.REr;
         W1Disp = RoundUnit(p.W1 * inv);
         W2Disp = RoundUnit(p.W2 * inv);
@@ -976,14 +1000,9 @@ public partial class LineFieldSolverViewModel : ObservableObject
         PlaneRoughnessUm = p.PlaneRoughness.RoughnessM * 1e6;
         LineLengthMm = p.LineLengthM * 1e3;
         EnableInternalImpedance = p.EnableInternalImpedance;
-        if (p.EtchFactor > 0)
-        {
-            UseEtchFactor = true;
-            EtchFactorDisp = p.EtchFactor;
-        }
         ViaStubEr = p.Er1;
-        ApplyEtchToW2();
         RefreshW2Warning();
+        RefreshGeometryFields();
     }
 
     private static double MetersPerUnit(CrossSectionUnit u) => u switch

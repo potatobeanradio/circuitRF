@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Threading;
@@ -48,6 +49,39 @@ public sealed class DispersionChoice : ChoiceRow
 public sealed class RoughnessChoice : ChoiceRow
 {
     public required RoughnessModelKind Kind { get; init; }
+}
+
+/// <summary>One geometry box. The list holds only the fields the selected structure uses, in file order.</summary>
+public sealed partial class GeometryFieldRow : ObservableObject
+{
+    private readonly LineFieldSolverViewModel _owner;
+    private bool _quiet;
+
+    public GeometryFieldRow(LineFieldSolverViewModel owner, string key, string label)
+    {
+        _owner = owner;
+        Key = key;
+        Label = label;
+    }
+
+    public string Key { get; }
+    public string Label { get; }
+
+    [ObservableProperty] private string _text = "";
+
+    public void Show(string text)
+    {
+        _quiet = true;
+        Text = text;
+        _quiet = false;
+    }
+
+    public void Commit()
+    {
+        if (_quiet) return;
+        _owner.CommitGeometry(Key, Text);
+        Show(_owner.GeometryText(Key));
+    }
 }
 
 public sealed class VaryChoice : ChoiceRow
@@ -169,32 +203,107 @@ public partial class LineFieldSolverViewModel
     private static double FreqUnitToKHz(int index) => index switch { 0 => 1.0, 1 => 1e3, _ => 1e6 };
     private static double FreqUnitToGHz(int index) => index switch { 0 => 1e-6, 1 => 1e-3, _ => 1.0 };
 
-    // ── Etch factor ───────────────────────────────────────────────────────────────────────────
-
-    [ObservableProperty] private bool _useEtchFactor;
-    [ObservableProperty] private double _etchFactorDisp = 3.5;
     [ObservableProperty] private bool _w2IsBad;
 
-    partial void OnUseEtchFactorChanged(bool value) => OnInputChanged();
-    partial void OnEtchFactorDispChanged(double value) => OnInputChanged();
-
-    private void ApplyEtchToW2()
-    {
-        if (!UseEtchFactor || !(EtchFactorDisp > 0)) return;
-        double w2 = Math.Clamp(W1Disp - 2.0 * TDisp / EtchFactorDisp, 0.001, 2.0 * Math.Max(W1Disp, 0.001));
-        w2 = Math.Round(w2, 3);
-        if (Math.Abs(w2 - W2Disp) < 1e-9) return;
-        bool was = _suppressAutoSolve;
-        _suppressAutoSolve = true;
-        W2Disp = w2;
-        _suppressAutoSolve = was;
-    }
+    public ObservableCollection<GeometryFieldRow> GeometryFields { get; } = [];
 
     private void RefreshW2Warning()
     {
-        bool bad = !UseEtchFactor && W1Disp > 0 && (W2Disp > W1Disp * 1.05 || W2Disp < 0.5 * W1Disp);
+        bool bad = W1Disp > 0 && (W2Disp > W1Disp * 1.05 || W2Disp < 0.5 * W1Disp);
         if (bad != W2IsBad) W2IsBad = bad;
     }
+
+    public void RebuildGeometryFields()
+    {
+        if (GeometryFields is null || SelectedStructure is null) return;
+        GeometryFields.Clear();
+        string keys = SelectedStructure.GeometryKeys;
+        if (HasSolderMask && !keys.Contains("C1", StringComparison.Ordinal))
+            keys += SelectedStructure.IsDifferential || SelectedStructure.HasCoplanarGround
+                ? ",C1,C2,C3,CEr" : ",C1,C2,CEr";
+        foreach (var key in keys.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            GeometryFields.Add(new GeometryFieldRow(this, key, key));
+        RefreshGeometryFields();
+    }
+
+    public void RefreshGeometryFields()
+    {
+        foreach (var row in GeometryFields)
+            row.Show(GeometryText(row.Key));
+    }
+
+    public string GeometryText(string key) => key switch
+    {
+        "H1" => FormatGeom(H1Disp),
+        "H2" => FormatGeom(H2Disp),
+        "H3" => FormatGeom(H3Disp),
+        "H4" => FormatGeom(H4Disp),
+        "Er1" => FormatGeom(Er1),
+        "Er2" => FormatGeom(Er2),
+        "Er3" => FormatGeom(Er3),
+        "Er4" => FormatGeom(Er4),
+        "W1" => FormatGeom(W1Disp),
+        "W2" => FormatGeom(W2Disp),
+        "S1" => FormatGeom(SDisp),
+        "T1" => FormatGeom(TDisp),
+        "D1" => FormatGeom(D1Disp),
+        "G1" => FormatGeom(G1Disp),
+        "G2" => FormatGeom(G2Disp),
+        "O1" => FormatGeom(O1Disp),
+        "T2" => FormatGeom(T2Disp),
+        "CGS1" => FormatGeom(CgsDisp),
+        "REr" => FormatGeom(REr),
+        "C1" => FormatGeom(C1Disp),
+        "C2" => FormatGeom(C2Disp),
+        "C3" => FormatGeom(C3Disp),
+        "C4" => FormatGeom(C4Disp),
+        "CEr" => FormatGeom(CEr),
+        "CS1" => FormatGeom(Cs1Disp),
+        "CS2" => FormatGeom(Cs2Disp),
+        "CS3" => FormatGeom(Cs3Disp),
+        "CSEr" => FormatGeom(CsEr),
+        _ => "",
+    };
+
+    public void CommitGeometry(string key, string text)
+    {
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+            && !double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value))
+            return;
+        switch (key)
+        {
+            case "H1": H1Disp = value; break;
+            case "H2": H2Disp = value; break;
+            case "H3": H3Disp = value; break;
+            case "H4": H4Disp = value; break;
+            case "Er1": Er1 = value; break;
+            case "Er2": Er2 = value; break;
+            case "Er3": Er3 = value; break;
+            case "Er4": Er4 = value; break;
+            case "W1": W1Disp = value; break;
+            case "W2": W2Disp = value; break;
+            case "S1": SDisp = value; break;
+            case "T1": TDisp = value; break;
+            case "D1": D1Disp = value; break;
+            case "G1": G1Disp = value; break;
+            case "G2": G2Disp = value; break;
+            case "O1": O1Disp = value; break;
+            case "T2": T2Disp = value; break;
+            case "CGS1": CgsDisp = value; break;
+            case "REr": REr = value; break;
+            case "C1": C1Disp = value; break;
+            case "C2": C2Disp = value; break;
+            case "C3": C3Disp = value; break;
+            case "C4": C4Disp = value; break;
+            case "CEr": CEr = value; break;
+            case "CS1": Cs1Disp = value; break;
+            case "CS2": Cs2Disp = value; break;
+            case "CS3": Cs3Disp = value; break;
+            case "CSEr": CsEr = value; break;
+        }
+    }
+
+    private static string FormatGeom(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
     // ── Response pane ─────────────────────────────────────────────────────────────────────────
 
@@ -214,6 +323,7 @@ public partial class LineFieldSolverViewModel
     partial void OnCoatingChanged(bool value)
     {
         OnPropertyChanged(nameof(HasSolderMask));
+        RebuildGeometryFields();
         if (value && !_suppressAutoSolve && C1Disp <= 0 && C2Disp <= 0)
         {
             _suppressAutoSolve = true;
@@ -389,9 +499,7 @@ public partial class LineFieldSolverViewModel
         FreqMinKHz = request.FreqMinHz / 1e3;
         FreqMaxGHz = request.FreqMaxHz / 1e9;
         PointCount = request.PointCount;
-        UseEtchFactor = request.Parameters.EtchFactor > 0;
-        if (request.Parameters.EtchFactor > 0) EtchFactorDisp = request.Parameters.EtchFactor;
-        ApplyEtchToW2();
+        RefreshGeometryFields();
         _suppressAutoSolve = false;
         ScheduleSolve(immediate: true);
     }

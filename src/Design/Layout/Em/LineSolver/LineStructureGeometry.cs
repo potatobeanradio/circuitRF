@@ -42,7 +42,7 @@ internal static class LineStructureGeometry
         int layers = s.Broadside ? s.BroadsideLayers : s.Below + s.Above;
         bool diff = s.Differential;
         return new LineStructureInfo(
-            s.Kind, s.Name, s.Name, s.Category,
+            s.Kind, DisplayName(s.Name), DisplayName(s.Name), s.Category,
             diff, s.TopGround, s.Coplanar != CoplanarStyle.None || s.Cutout,
             layers >= 2, layers >= 3,
             layers >= 2, layers >= 3,
@@ -59,7 +59,77 @@ internal static class LineStructureGeometry
             HasSecondCoat = s.Coatings >= 2,
             HasCoatC4 = s.Coatings > 0 && (s.Coplanar != CoplanarStyle.None || s.Cutout),
             InherentCoat = s.Coatings > 0,
+            GeometryKeys = KeysOf(s),
         };
+    }
+
+    public static string DisplayName(string fileName)
+    {
+        string name = fileName;
+        bool wide = name.Contains("1E", StringComparison.Ordinal);
+        bool gap = name.Contains("1R", StringComparison.Ordinal);
+        name = name.Replace("1E", "", StringComparison.Ordinal).Replace("1R", "", StringComparison.Ordinal);
+        string layers = "";
+        foreach (var token in new[] { "2B2A", "2B1A", "1B2A", "1B1A", "3S", "2S", "3B", "2B", "1B" })
+        {
+            if (name.Contains(token, StringComparison.Ordinal))
+            {
+                layers = token switch
+                {
+                    "2B" => ", two layers",
+                    "3B" => ", three layers",
+                    "1B1A" => "",
+                    "1B2A" => ", two covers",
+                    "2B1A" => ", two substrates",
+                    "2B2A" => ", two substrates and two covers",
+                    "2S" => "",
+                    "3S" => ", three layers",
+                    _ => "",
+                };
+                name = name.Replace(token, "", StringComparison.Ordinal);
+                break;
+            }
+        }
+        name = string.Join(" ", name.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (wide) name += ", wide top";
+        if (gap) name += ", gap dielectric";
+        return name + layers;
+    }
+
+    private static string KeysOf(LineStructureSpec s)
+    {
+        var keys = new List<string>();
+        int layers = s.Broadside ? s.BroadsideLayers : s.Below + s.Above;
+        for (int i = 1; i <= layers; i++)
+        {
+            keys.Add("H" + i);
+            keys.Add("Er" + i);
+        }
+        keys.Add("W1");
+        keys.Add("W2");
+        if (s.Differential && !s.Broadside) keys.Add("S1");
+        if (s.Coplanar == CoplanarStyle.Strips) { keys.Add("G1"); keys.Add("G2"); }
+        if (s.Coplanar != CoplanarStyle.None || s.Cutout) keys.Add("D1");
+        if (s.Broadside) keys.Add("O1");
+        keys.Add("T1");
+        if (s.Cutout) { keys.Add("T2"); keys.Add("CGS1"); }
+        if (s.GapDielectric) keys.Add("REr");
+        if (s.Coatings >= 1)
+        {
+            keys.Add("C1");
+            keys.Add("C2");
+            if (s.Differential || s.Coplanar != CoplanarStyle.None) keys.Add("C3");
+            if (s.Coplanar != CoplanarStyle.None || s.Cutout) keys.Add("C4");
+            keys.Add("CEr");
+        }
+        if (s.Coatings >= 2)
+        {
+            keys.Add("CS1");
+            keys.Add("CS2");
+            if (s.Differential || s.Coplanar != CoplanarStyle.None) keys.Add("CS3");
+            keys.Add("CSEr");
+        }
+        return string.Join(",", keys);
     }
 
     public static LineStructureParameters Defaults(LineStructureSpec s)
