@@ -1,30 +1,8 @@
-# Brief PM-4 — planar meshes: turns that must not join, and the same accuracy from fewer cells
+# Brief PM-4 — the same accuracy from fewer planar cells
 
 Separate from `brief-em-p13-multilevel-point-time.md` (time at a given mesh) and `brief-thick-planar-metal.md`
 (what the metal model leaves out). If thick metal gets a "go", edge cells matter less on thick levels: settle that
-first, or keep this brief to Part 0 and the round-metal item.
-
-## Part 0 — a defect to fix first: a turn joined to the next one's post, with no warning
-
-A general 3.5-turn octagonal spiral with a crossover, band on, no edge cells, on the shipped two-metal GaAs technology:
-
-| Cells across | Unknowns | L at 2 GHz | Turns the current goes round |
-|---:|---:|---:|---:|
-| 2 | 2,267 | 2,419 pH | 2.5 |
-| 3 | 4,295 | 2,380 pH | 2.5 |
-| 4 | 7,431 | 3,582 pH | 3.5 |
-
-- **Where.** At the crossover's inner post. A grid cell of the next turn shares an edge with a triangle of the post's
-  pad, and gets a rooftop. The two are drawn about 3 µm apart at a corner, and the thickness correction narrows that.
-- **Why the guard misses it.** `RemoveJoinsAcrossGaps` was written for two grid cells. Here one side is a triangle of the
-  post's outline.
-- **Why nothing warns.** `PlanarMeshConnectivity.Check` asks whether the two pieces meet within a cell's size, and so close
-  a gap probably passes that test. Confirm it.
-
-**Fix:** apply the same rule to every horizontal basis, whatever shape its two cells have, and make the check follow the
-metal rather than the distance. **Gate:** the spiral above keeps 3.5 turns at 2, 3 and 4 across, L agrees within 3 %
-between 3 and 4, and restoring the old rule makes the check warn. A test walks the shortest path through the bases from
-the port to the inner post, which is how this was found.
+first, or keep this brief to the round-metal item.
 
 ## Why
 
