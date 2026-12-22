@@ -55,6 +55,41 @@ public sealed class Em3dVectorFillAndGridTests
                                       .Scene.Fills);
     }
 
+    /// <summary>An edge that ends a little way under another object stops at that object's outline. Hidden stretches were found by
+    /// sampling the edge, so one shorter than a sample step was drawn over what hides it.</summary>
+    [Fact]
+    public void AnEdgeEndingJustUnderAnotherObject_StopsAtItsOutline()
+    {
+        var problem = Problem(Box("strip", 0, 0, 0, 10, 1, 1), Box("cover", 9.99, -1, 2, 40, 2, 3));
+        var lines = Em3dDrawingExport.Picture(problem, Em3dProjection.Standard(Em3dStandardView.Top), NoColours, ColorTheme.BuiltIn, null).Scene.Lines
+                                     .Where(l => l.Object == "strip").ToList();
+        Assert.Equal(3, lines.Count);
+        Assert.Equal(9.99 * Mm, lines.Max(l => Math.Max(l.A.U, l.B.U)), 1e-6 * Mm);
+    }
+
+    /// <summary>A via runs up through the metal it joins, its top flush with the metal's, and the metal's colour shows there.</summary>
+    [Fact]
+    public void FilledLines_AViaFlushWithAMetal_IsUnderIt()
+    {
+        var problem = Problem(Box("metal", 0, 0, 0, 10, 10, 1), Box("via", 4, 4, -3, 6, 6, 1));
+        var pic = Em3dDrawingExport.Picture(problem, Em3dProjection.Standard(Em3dStandardView.Top), NoColours, ColorTheme.BuiltIn, null,
+                                            fills: true, vias: new HashSet<string> { "via" });
+        Assert.Equal("metal", Assert.Single(pic.Scene.Fills).Object);
+        Assert.Equal(100 * Mm * Mm, Area(pic.Scene.Fills[0].Rings), 1e-6 * Mm * Mm);
+    }
+
+    /// <summary>A film between two plates is thinner than a ten-thousandth of the model, and in a close-up of its edge it is what
+    /// there is to see: left out, the two metals had a white gap between them.</summary>
+    [Fact]
+    public void FilledLines_AThinFilm_IsFilledInItsOwnCloseUp()
+    {
+        var problem = Problem(Box("lower", -40, -40, 0, 40, 40, 1), Box("film", 0, 0, 1, 10, 10, 1.001), Box("upper", 0, 0, 1.001, 10, 10, 2));
+        var side = Em3dProjection.Standard(Em3dStandardView.Front);
+        var pic = Em3dDrawingExport.Picture(problem, side, NoColours, ColorTheme.BuiltIn, null, fills: true,
+                                            window: new Em3dPictureWindow(side.Project(new Point3(5 * Mm, 0, 1.0005 * Mm)), 0.02 * Mm, 0.01 * Mm));
+        Assert.True(pic.Scene.Fills.Where(f => f.Object == "film").Sum(f => Area(f.Rings)) > 0.039 * 0.001 * Mm * Mm);
+    }
+
     [Fact]
     public void FilledLines_APinThroughAWall_IsCutWhereItMeetsTheWall_WithNoGapAndNoOverlap()
     {

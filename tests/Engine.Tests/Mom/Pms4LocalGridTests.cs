@@ -152,9 +152,19 @@ public class Pms4LocalGridTests(ITestOutputHelper output)
                     int p = iy * nx + ix, a = at[li][p];
                     int expectX = ix + 1 < nx && a >= 0 && at[li][p + 1] >= 0 && at[li][p + 1] != a ? 1 : 0;
                     int expectY = iy + 1 < ny && a >= 0 && at[li][p + nx] >= 0 && at[li][p + nx] != a ? 1 : 0;
+                    // A gap narrower than a cell leaves metal cells on its two sides as neighbours, and those must NOT be joined.
+                    if (expectX == 1 && xFace[li][p] == 0 && GapBetween(li, ix, iy, ix + 1, iy)) expectX = 0;
+                    if (expectY == 1 && yFace[li][p] == 0 && GapBetween(li, ix, iy, ix, iy + 1)) expectY = 0;
                     Assert.Equal(expectX, xFace[li][p]);
                     Assert.Equal(expectY, yFace[li][p]);
                 }
+
+        bool GapBetween(int li, int ixA, int iyA, int ixB, int iyB)
+        {
+            double Mid(IReadOnlyList<double> g, int i) => 0.5 * (g[i] + g[i + 1]);
+            var (xa, ya, xb, yb) = (Mid(m.GridX, ixA), Mid(m.GridY, iyA), Mid(m.GridX, ixB), Mid(m.GridY, iyB));
+            return Enumerable.Range(1, 199).Any(k => !InMetal(f.Problem.Layers[li], xa + (xb - xa) * k / 200, ya + (yb - ya) * k / 200));
+        }
     }
 
     /// <summary>Gate 5 — a block is a union of the tensor grid's own cells, so each level's tiled area is the tensor

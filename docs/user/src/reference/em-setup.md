@@ -619,8 +619,9 @@ by the width at which a sheet has the **same Z₀ as the real strip**. That widt
 cross-section kernel, which models real metal thickness, on your technology's own stackup, at the port
 width (or a typical width of the artwork when the level has no port). **Port edges stay exactly where
 you drew them**, so no reference plane moves. Gaps between conductors on that level narrow by the same
-amount, which stands in for the extra sidewall coupling of thick metal. A level where growing would join
-two conductors, or close a slot inside one, is left as drawn and the run warns you. The run's notes give
+amount, which stands in for the extra sidewall coupling of thick metal. The added width is never more than
+half the narrowest gap on the level, and the run's notes say when a gap held it. A level with a gap too
+narrow for any useful amount is left as drawn and the run warns you. The notes also give
 the width added and the impedances it was matched on. One width cannot match ε_eff as well: a thick
 strip's sidewalls are partly in air, so its ε_eff is slightly lower, and the note reports both values.
 A setup file that does not mention this option runs without it, so its results stay exactly as they
@@ -1908,6 +1909,8 @@ face. It needs no mode solve, so it does not depend on a face's mode being found
   the raw S at the gaps (`WallPortRawS`) and, per wall port and frequency, γ (`WallPortGamma`), ε_eff
   (`WallPortEeff`), Z_c (`WallPortZc`) and the standards' agreement (`WallPortResidual`). A note says so when the
   calibrated answer is not passive (its largest singular value over 1 + 1e-3).
+  Another says so when the line the standards solved differs in Z_c from the cross-section's by more than 5 %, and by how much:
+  every impedance published is scaled by it. Refine the mesh at metal and ports, enlarge the air box, or use lumped ports.
 - **Making one.** In a 3D view, right-click the face of the air box where the lines end and choose *Make Port ▸ Wall*
   ([Drawing in 3D ▸ A wall port](drawing-in-3d.html#wall-port)). On a layout's 3D setup, pick **Wall** in the port's
   row of the port table; the other rows on the same face follow.

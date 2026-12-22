@@ -1930,6 +1930,7 @@ public static class PlanarExtractor
             .ToList();
         var regions = PlanarThicknessCorrection.RegionsFor(dielectrics, stack[0].BottomM, groundTopM, levels[^1].SheetM);
 
+        var drawn = polysByLevel.Select(p => p.ToArray()).ToArray();
         for (int i = 0; i < levels.Count; i++)
         {
             var band = levels[i];
@@ -1978,8 +1979,10 @@ public static class PlanarExtractor
 
             // BRG — where a bridge comes down, the metal is cut at the foot rather than ending: the edge is where it
             // climbs, not a sidewall, and grown it reaches over the metal it bridges at the film's spacing.
+            double deltaW = PlanarThicknessCorrection.HeldToGaps(polysByLevel[i], cal.DeltaWM);
+            if (deltaW < PlanarThicknessCorrection.LeastFractionOfDeltaW * cal.DeltaWM) deltaW = cal.DeltaWM;   // declined below, by name
             var (grown, decline, held) = PlanarThicknessCorrection.Grow(
-                polysByLevel[i], cal.DeltaWM, bridgeFeet.Count == 0 ? portPoints : [.. portPoints, .. bridgeFeet]);
+                polysByLevel[i], deltaW, bridgeFeet.Count == 0 ? portPoints : [.. portPoints, .. bridgeFeet]);
             if (grown is null)
             {
                 notes.Add(EmFinding.Warn(
@@ -1987,19 +1990,33 @@ public static class PlanarExtractor
                     "is solved as a zero-thickness sheet of the drawn width, which reads Z0 high."));
                 continue;
             }
+            var overFilm = new List<string>();
+            for (int j = 0; j < levels.Count; j++)
+            {
+                if (j == i || drawn[j].Length == 0 || Math.Abs(levels[j].SheetM - band.SheetM) >= 0.5 * deltaW) continue;
+                if (PlanarThicknessCorrection.HeldOver(drawn[i], grown, drawn[j]) is not { } heldOver) continue;
+                grown = heldOver;
+                overFilm.Add($"'{levels[j].Layer.Name}'");
+            }
             polysByLevel[i] = [.. grown];
-            growthByLevel[i] = 0.5 * cal.DeltaWM;
+            growthByLevel[i] = 0.5 * deltaW;
 
             notes.Add(
                 $"Conductor thickness on '{name}' ({t * 1e6:G4} µm): the planar kernel's metal is a " +
-                $"zero-thickness sheet, so every outline on this level was grown by {cal.DeltaWM * 0.5e6:G4} µm " +
-                $"per side (ΔW = {cal.DeltaWM * 1e6:G4} µm){(held > 0 ? $", with the {held} {(bridgeFeet.Count == 0 ? "port" : "port or bridge-foot")} edge(s) held where drawn" : "")}. " +
+                $"zero-thickness sheet, so every outline on this level was grown by {deltaW * 0.5e6:G4} µm " +
+                $"per side (ΔW = {deltaW * 1e6:G4} µm){(held > 0 ? $", with the {held} {(bridgeFeet.Count == 0 ? "port" : "port or bridge-foot")} edge(s) held where drawn" : "")}. " +
                 $"ΔW is the width at which a sheet has the same Z0 as the real strip, solved with the 2-D " +
                 $"cross-section kernel at W = {w * 1e6:G5} µm ({(fromPorts ? "the port width" : "a typical width of the artwork")}): " +
                 $"the {t * 1e6:G4} µm strip reads {cal.Z0Thick:F2} Ω (ε_eff {cal.EeffThick:F3}), a sheet of the drawn " +
                 $"width {cal.Z0SheetDrawn:F2} Ω, and a sheet ΔW wider {cal.Z0Thick:F2} Ω (ε_eff {cal.EeffSheetCorrected:F3}). " +
                 "Gaps between conductors on this level are narrower by ΔW too, which stands in for the " +
-                "sidewall coupling of thick metal.");
+                "sidewall coupling of thick metal." +
+                (deltaW < cal.DeltaWM
+                    ? $" That width is {cal.DeltaWM * 1e6:G4} µm; it was held to half the narrowest gap on this level ({2 * deltaW * 1e6:G4} µm)."
+                    : "") +
+                (overFilm.Count > 0
+                    ? $" Nothing was added where it would face {string.Join(" and ", overFilm)} closer than what is added per side: there it would be plate area."
+                    : ""));
         }
     }
 

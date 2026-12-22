@@ -1692,11 +1692,37 @@ public static class Scene3DBuilder
             // The feature edges follow every ordinary line, so LineBatches' offsets are what they were.
             var edgeBatches = new List<Scene3DLineBatch>(_edges.Count);
             var edgeOf = new Dictionary<uint, int>();
+            var idOf = new Dictionary<string, uint>();
+            foreach (var o in _objects) idOf.TryAdd(o.Name, o.Id);
+            var flush = Em3dFlushVias.Of(problem, name => idOf.TryGetValue(name, out uint i) && _objects[(int)i - 1].Kind == Scene3DKind.Via);
+            var rims = new Dictionary<int, IReadOnlyList<Scene3DFlushRim>>();
             foreach (var (id, lines) in _edges)
             {
                 edgeOf[id] = edgeBatches.Count;
-                edgeBatches.Add(new Scene3DLineBatch(id, _lines.Count, lines.Count));
-                _lines.AddRange(lines);
+                int first = _lines.Count;
+                if (flush.TryGetValue(_objects[(int)id - 1].Name, out var caps))
+                {
+                    // the rims last, so what is left without them is one run
+                    var rest = lines;
+                    var runs = new List<(List<Scene3DVertex> Lines, List<uint> Metals)>();
+                    foreach (var cap in caps.GroupBy(c => c.Z))
+                    {
+                        float z = (float)(cap.Key - origin.Item3), eps = 1e-9f + Math.Abs(z) * 1e-6f;
+                        List<Scene3DVertex> on = [], off = [];
+                        for (int k = 0; k + 1 < rest.Count; k += 2)
+                            (Math.Abs(rest[k].Z - z) <= eps && Math.Abs(rest[k + 1].Z - z) <= eps ? on : off).AddRange([rest[k], rest[k + 1]]);
+                        var metals = cap.Where(c => idOf.ContainsKey(c.Metal)).Select(c => idOf[c.Metal]).ToList();
+                        if (on.Count == 0 || metals.Count == 0) continue;
+                        runs.Add((on, metals));
+                        rest = off;
+                    }
+                    _lines.AddRange(rest);
+                    var list = new List<Scene3DFlushRim>();
+                    foreach (var (run, metals) in runs) { list.Add(new Scene3DFlushRim(_lines.Count, run.Count, metals)); _lines.AddRange(run); }
+                    if (list.Count > 0) rims[edgeBatches.Count] = list;
+                }
+                else _lines.AddRange(lines);
+                edgeBatches.Add(new Scene3DLineBatch(id, first, lines.Count));
             }
 
             // brief-em3d-48 — the prototypes, then every element's objects and batches, AFTER everything that owns bytes.
@@ -1762,7 +1788,13 @@ public static class Scene3DBuilder
                         for (int bi = run.First; bi < run.First + run.Count; bi++)
                             batches.Add(batches[bi] with { ObjectId = id, Element = index, Offset = offset });
                     if (edgeOf.TryGetValue(proto.Id, out int ei))
+                    {
+                        // an element's metal is its own copy of the prototype's
+                        if (rims.TryGetValue(ei, out var own))
+                            rims[edgeBatches.Count] = [.. own.Select(r => r with { Metals = [.. r.Metals.Select(m =>
+                                m >= groups[group].FirstId && m < groups[group].FirstId + groups[group].Count ? m - groups[group].FirstId + firstId : m)] })];
                         edgeBatches.Add(edgeBatches[ei] with { ObjectId = id, Element = index, Offset = offset });
+                    }
                     bmin = Vector3.Min(bmin, obj.Min); bmax = Vector3.Max(bmax, obj.Max);
                     if (obj.Kind is not (Scene3DKind.Air or Scene3DKind.Boundary) && !(obj.Kind == Scene3DKind.Dielectric && !obj.InitiallyVisible))
                     { cmin = Vector3.Min(cmin, obj.Min); cmax = Vector3.Max(cmax, obj.Max); }
@@ -1780,7 +1812,7 @@ public static class Scene3DBuilder
                 Generation = generation, Origin = origin,
                 Vertices = [.. _verts], ShadeVertices = [.. _shade], Indices = indices, LineVertices = [.. _lines],
                 Objects = [.. _objects], Batches = [.. batches], LineBatches = [.. _lineBatches],
-                EdgeBatches = [.. edgeBatches],
+                EdgeBatches = [.. edgeBatches], FlushRims = rims,
                 Features = [.. _features],
                 Groups = [.. groups], Elements = [.. elements],
                 GeometryObjectCount = ownedObjects, GeometryBatchCount = ownedBatches, GeometryEdgeBatchCount = ownedEdges,

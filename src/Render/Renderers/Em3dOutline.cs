@@ -14,8 +14,8 @@
 //
 // ── Hidden edges ──────────────────────────────────────────────────────────────────────────────
 //
-// An edge is split where it passes behind a surface, by sampling it against every projected triangle in a 2D bucket
-// grid and bisecting each change of state. A point is behind a triangle when it projects inside it (boundary
+// An edge is split where it passes behind a surface, exactly: the stretch of it each projected triangle hides (found
+// through a 2D bucket grid) is one interval, and the hidden runs are their union. A point is behind a triangle when it projects inside it (boundary
 // INCLUDED — a point on the diagonal of the face in front of it must not leak through) and the triangle is nearer
 // the viewer at that point by more than a part in ten million of the model; that tolerance is what keeps an edge
 // from hiding behind the very faces it bounds, and a trace from hiding in the substrate it lies on. Above a triangle
@@ -23,6 +23,7 @@
 
 using System.Globalization;
 using CircuitRF.Engine.Em3d;
+using CircuitRF.Render.Scene3D;
 
 namespace CircuitRF.Render;
 
@@ -177,6 +178,9 @@ public sealed record Em3dOutlineOptions
     /// the same picture, which hide the lines and the mesh behind them as the view's do.</summary>
     public IReadOnlyList<Em3dTriangleMesh> Surfaces { get; init; } = [];
 
+    /// <summary>Via metal by name: on one plane with another metal's face, that metal is drawn (as the 3D view draws it).</summary>
+    public IReadOnlySet<string>? Vias { get; init; }
+
     /// <summary>Above this many triangles, hidden edges are not worked out (they are drawn) and the note says so.</summary>
     public int TriangleBudget { get; init; } = DefaultTriangleBudget;
 
@@ -185,9 +189,6 @@ public sealed record Em3dOutlineOptions
 
 public static partial class Em3dSectionScene
 {
-    /// <summary>The largest number of samples one edge is tested at, before the changes of state are bisected.</summary>
-    private const int MaxSamplesPerEdge = 256;
-
     /// <summary>
     /// The outline of <paramref name="problem"/> seen along <paramref name="projection"/>: every solid's and sheet's feature
     /// edges (not air), hidden edges per <paramref name="options"/>. <paramref name="note"/> is set when hidden edges could
@@ -273,6 +274,7 @@ public static partial class Em3dSectionScene
             Drawn = parts,
             Through = options.NonOccluding,
             Precedence = precedence,
+            Vias = options.Vias,
         };
         var mode = options.Hidden;
         Occluder? occluder = null;
@@ -287,10 +289,15 @@ public static partial class Em3dSectionScene
             else occluder = occlusion.Occluder;
         }
 
+        // A via's rim in the face of a metal drawn solid is no edge (Em3dFlushVias): the metal is what shows there.
+        var solid = parts.Where(p => !p.IsSheet && options.NonOccluding?.Contains(p.Name) != true).Select(p => p.Name).ToHashSet();
+        var flush = options.Vias is { Count: > 0 } vias ? Em3dFlushVias.Of(problem, vias.Contains) : new Dictionary<string, IReadOnlyList<Em3dFlushVias.Cap>>();
+
         var lines = new List<Em3dSceneLine>();
         foreach (var (k, a, b) in edges)
         {
             var p = parts[k];
+            if (flush.TryGetValue(p.Name, out var caps) && caps.Any(c => solid.Contains(c.Metal) && Math.Abs(a.Z - c.Z) < 1e-10 && Math.Abs(b.Z - c.Z) < 1e-10)) continue;
             void Emit(Point3 x, Point3 y, bool hidden)
             {
                 if (hidden && mode == Em3dHiddenEdges.Removed) return;
@@ -298,7 +305,7 @@ public static partial class Em3dSectionScene
                                             projection.Project(x), projection.Project(y), 0, hidden));
             }
             if (occluder is null) Emit(a, b, false);
-            else occluder.Split(a, b, Math.Max(span, 1e-30), Emit);
+            else occluder.Split(a, b, Emit);
         }
 
         // Precedence is paint order, as the isometric's; hidden edges first, so a visible edge over one is not dashed.
@@ -470,34 +477,83 @@ public static partial class Em3dSectionScene
             return false;
         }
 
-        /// <summary>Emits <paramref name="a"/>–<paramref name="b"/> as runs, each visible or hidden.</summary>
-        public void Split(Point3 a, Point3 b, double span, Action<Point3, Point3, bool> emit)
+        /// <summary>
+        /// Emits <paramref name="a"/>–<paramref name="b"/> as runs, each visible or hidden. The runs are exact: an edge and a triangle both
+        /// project straight and their depths are linear in the picture, so the stretch of the edge one triangle hides is one interval,
+        /// and the hidden runs are the union of those.
+        /// </summary>
+        public void Split(Point3 a, Point3 b, Action<Point3, Point3, bool> emit)
         {
-            Point3 At(double f) => new(a.X + f * (b.X - a.X), a.Y + f * (b.Y - a.Y), a.Z + f * (b.Z - a.Z));
             var pa = _p.Project(a); var pb = _p.Project(b);
-            double len = Math.Sqrt((pb.U - pa.U) * (pb.U - pa.U) + (pb.V - pa.V) * (pb.V - pa.V));
-            int n = Math.Clamp((int)Math.Ceiling(len / span * MaxSamplesPerEdge), 1, MaxSamplesPerEdge);
-            double Mid(int i) => (i + 0.5) / n;
+            double za = _p.Depth(a), zb = _p.Depth(b), du = pb.U - pa.U, dv = pb.V - pa.V;
 
-            bool cur = Hidden(At(Mid(0)));
-            double start = 0;
-            for (int i = 1; i < n; i++)
+            // the triangles in the cells the projected edge passes through, a column at a time
+            var behind = new List<(double From, double To)>();
+            var seen = new HashSet<int>();
+            int i0 = Cell(Math.Min(pa.U, pb.U), _u0, _cw), i1 = Cell(Math.Max(pa.U, pb.U), _u0, _cw);
+            for (int i = i0; i <= i1; i++)
             {
-                bool h = Hidden(At(Mid(i)));
-                if (h == cur) continue;
-                // The change is somewhere between the two samples: bisect it to a part in 2^12 of their gap.
-                double lo = Mid(i - 1), hi = Mid(i);
-                for (int it = 0; it < 12; it++)
+                double lo = 0, hi = 1;
+                if (i1 > i0)
                 {
-                    double m = (lo + hi) / 2;
-                    if (Hidden(At(m)) == cur) lo = m; else hi = m;
+                    double s = (_u0 + i * _cw - pa.U) / du, e = (_u0 + (i + 1) * _cw - pa.U) / du;
+                    (lo, hi) = (Math.Clamp(Math.Min(s, e), 0, 1), Math.Clamp(Math.Max(s, e), 0, 1));
                 }
-                double cut = (lo + hi) / 2;
-                emit(At(start), At(cut), cur);
-                start = cut;
-                cur = h;
+                double v0 = pa.V + lo * dv, v1 = pa.V + hi * dv, pad = 1e-9 * _ch;
+                int j1 = Cell(Math.Max(v0, v1) + pad, _v0, _ch);
+                for (int j = Cell(Math.Min(v0, v1) - pad, _v0, _ch); j <= j1; j++)
+                    for (int k = _cellStart[j * _g + i]; k < _cellStart[j * _g + i + 1]; k++)
+                        if (seen.Add(_cellItems[k]) && Behind(_cellItems[k] * 10) is var (from, to)) behind.Add((from, to));
             }
-            emit(At(start), b, cur);
+            behind.Sort();
+
+            // A picture fraction to a point of the edge: in perspective the two are not proportional.
+            double da = _p.Eye is null ? 1 : _p.Ahead(a), db = _p.Eye is null ? 1 : _p.Ahead(b);
+            Point3 At(double q)
+            {
+                double f = q * da / (db - q * (db - da));
+                return new(a.X + f * (b.X - a.X), a.Y + f * (b.Y - a.Y), a.Z + f * (b.Z - a.Z));
+            }
+
+            // Two triangles of one face meet to rounding, and an edge leaving a corner is behind the face beside it only once past the
+            // depth tolerance: a run too short to see is part of the run beside it.
+            double length = Math.Sqrt(du * du + dv * dv), join = 100 * _depthEps / Math.Max(length, 1e-300);
+            if (join >= 0.5) { emit(a, b, Hidden(new((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2))); return; }
+            double at = 0;
+            for (int k = 0; k < behind.Count;)
+            {
+                var (from, to) = behind[k++];
+                while (k < behind.Count && behind[k].From <= to + join) to = Math.Max(to, behind[k++].To);
+                if (to - from <= join) continue;
+                if (from <= at + join) from = at;
+                if (to >= 1 - join) to = 1;
+                if (from > at) emit(At(at), At(from), false);
+                emit(At(from), At(to), true);
+                at = to;
+            }
+            if (at < 1) emit(At(at), b, false);
+
+            // The part of the edge triangle o hides: inside it, boundary included, and farther than it by more than the tolerance.
+            (double From, double To)? Behind(int o)
+            {
+                double lo = 0, hi = 1;
+                bool Keep(double c0, double c1)   // c0 + (c1 − c0)·q ≥ 0
+                {
+                    if (c0 < 0 && c1 < 0) return false;
+                    if (c0 < 0) lo = Math.Max(lo, c0 / (c0 - c1));
+                    else if (c1 < 0) hi = Math.Min(hi, c0 / (c0 - c1));
+                    return lo < hi;
+                }
+                (double S, double R) Barycentric(Uv q)
+                {
+                    double pu = q.U - _t[o], pv = q.V - _t[o + 1];
+                    return ((pu * _t[o + 5] - pv * _t[o + 4]) * _t[o + 6], (_t[o + 2] * pv - _t[o + 3] * pu) * _t[o + 6]);
+                }
+                var (sa, ra) = Barycentric(pa); var (sb, rb) = Barycentric(pb);
+                double Nearer(double s, double r, double z) => _t[o + 7] + s * _t[o + 8] + r * _t[o + 9] - z - _depthEps;
+                return Keep(sa + InsideEps, sb + InsideEps) && Keep(ra + InsideEps, rb + InsideEps)
+                    && Keep(1 + InsideEps - sa - ra, 1 + InsideEps - sb - rb) && Keep(Nearer(sa, ra, za), Nearer(sb, rb, zb)) ? (lo, hi) : null;
+            }
         }
     }
 }
@@ -524,7 +580,7 @@ public sealed class Em3dOcclusion
 
     public Em3dProjection Projection { get; }
 
-    /// <summary>The picture's extent, metres: what the depth tolerance and an edge's sampling are fractions of.</summary>
+    /// <summary>The picture's extent, metres: what the depth tolerance is a fraction of.</summary>
     public double Span { get; }
 
     /// <summary>Every part's triangles, occluding or not: what <see cref="Em3dOutlineOptions.TriangleBudget"/> is counted against.</summary>
@@ -543,6 +599,9 @@ public sealed class Em3dOcclusion
 
     /// <summary>The parts that hide nothing (Em3dOutlineOptions.NonOccluding): transparent objects.</summary>
     internal IReadOnlySet<string>? Through { get; init; }
+
+    /// <summary>The via metal (<see cref="Em3dOutlineOptions.Vias"/>).</summary>
+    internal IReadOnlySet<string>? Vias { get; init; }
 
     /// <summary>The problem's overlap rule: which of two faces on one plane is on top.</summary>
     internal Em3dPrecedence? Precedence { get; init; }
@@ -564,7 +623,7 @@ public sealed class Em3dOcclusion
 
     /// <summary><paramref name="a"/>–<paramref name="b"/> as runs, each visible or hidden: the splitter the outline's feature edges go
     /// through.</summary>
-    public void Split(Point3 a, Point3 b, Action<Point3, Point3, bool> emit) => Occluder.Split(a, b, Span, emit);
+    public void Split(Point3 a, Point3 b, Action<Point3, Point3, bool> emit) => Occluder.Split(a, b, emit);
 
     /// <summary>
     /// This picture's occluders without the parts <paramref name="without"/> names, and with <paramref name="extra"/>'s triangles (world
@@ -577,7 +636,7 @@ public sealed class Em3dOcclusion
         foreach (var m in extra) parts.Add(new Em3dSectionScene.OutlinePart("", Em3dRole.Conductor, "", 0, true, m));
         return new Em3dOcclusion(parts, Projection, Span, Triangles, Budget)
         {
-            Section = Section, HoldsSurfaces = HoldsSurfaces || extra.Count > 0, Drawn = Drawn, Through = Through, Precedence = Precedence,
+            Section = Section, HoldsSurfaces = HoldsSurfaces || extra.Count > 0, Drawn = Drawn, Through = Through, Vias = Vias, Precedence = Precedence,
         };
     }
 }

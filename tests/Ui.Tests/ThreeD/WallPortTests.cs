@@ -712,6 +712,41 @@ public sealed class WallPortTests : IDisposable
         Assert.Contains(cal.HeaderLines(), l => l.StartsWith("circuitRF-EM 3D wall group xmin: ports 1, scalar", StringComparison.Ordinal));
     }
 
+    /// <summary>The published impedances are referred to the cross-section's Z_c; when the solved standards hold another line, the run
+    /// says so and by how much. Fed a line of 1/1.21 the impedance behind a gap's shunt capacitance, it names both impedances;
+    /// fed the section's own line, it says nothing.</summary>
+    [Theory, InlineData(1.0), InlineData(1.21)]
+    public void ASolvedLineUnlikeTheSections_IsNamedWithTheErrorItMakes(double moreCapacitance)
+    {
+        var (doc, path) = Stripline();
+        var problem = Assemble(doc, path).Problem!;
+        var (cal, _) = CircuitRF.Design.Em3d.Em3dWallCalibration.Plan(problem, 1e9, 10e9, []);
+        double eps = problem.Materials.Single(m => m.Name == "PTFE").Epsr;
+        double[] f = [1e9, 5e9, 10e9];
+        double zc = 50;
+        Complex[,] Line(double lengthM, double hz)
+        {
+            // behind 20 fF at each end; γ held, so only Z_c moves
+            Complex th = Complex.ImaginaryOne * 2 * Math.PI * hz * Math.Sqrt(eps) / 2.99792458e8 * lengthM, gap = Complex.ImaginaryOne * 2 * Math.PI * hz * 20e-15;
+            Complex y11 = 1 / (Complex.Tanh(th) * zc) + gap, y12 = -1 / (Complex.Sinh(th) * zc), a = 50 * y11, b = 50 * y12, d = (1 + a) * (1 + a) - b * b;
+            Complex s11 = ((1 - a) * (1 + a) + b * b) / d, s21 = -2 * b / d;
+            return new Complex[,] { { s11, s21 }, { s21, s11 } };
+        }
+        List<string> Run()
+        {
+            for (int i = 0; i < cal!.Standards.Count; i++) cal.Capture(i, f, [.. f.Select(hz => Line(cal.Standards[i].LengthM, hz))]);
+            var notes = new List<string>();
+            cal.Apply(f, [.. f.Select(hz => Line(Len * 1e-9, hz))], problem.Ports, notes);
+            return notes;
+        }
+        Run();
+        zc = ((Complex)cal!.DiagnosticCubes(f, problem.Ports).Single(c => c.Name == "WallPortZc").Cube.ComplexValues[0]).Real / moreCapacitance;
+        var said = Run().Where(n => n.Contains("the solved line is", StringComparison.Ordinal)).ToList();
+        if (moreCapacitance == 1.0) Assert.Empty(said);
+        else Assert.All(said, n => Assert.Contains("read about 21 % high", n));
+        Assert.Equal(moreCapacitance == 1.0, said.Count == 0);
+    }
+
     /// <summary>R-pwl3-6 / D7 — a conductor meeting a wall-port face without being a port's line is named: the wall shorts it.</summary>
     [Fact]
     public void AConductorMeetingAWallFace_ThatIsNotAPort_IsNamed()

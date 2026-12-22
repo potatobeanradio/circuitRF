@@ -214,7 +214,8 @@ public static class Em3dDrawingExport
                                             IReadOnlyList<Scene3DPlacedFaceImage>? faceImages = null, Em3dPictureMarks? marks = null,
                                             IReadOnlyList<Em3dPictureField>? fields = null, Em3dPictureMesh? mesh = null,
                                             Em3dSectionPlane? section = null, int bands = Em3dFieldBands.Count, bool fills = false,
-                                            Em3dPictureGrid? grid = null, bool? edges = null, CancellationToken ct = default)
+                                            Em3dPictureGrid? grid = null, bool? edges = null, IReadOnlySet<string>? vias = null,
+                                            CancellationToken ct = default)
     {
         var request = new Em3dDrawingRequest { Hidden = hidden, ObjectTransparency = transparency };
         var shown = Without(problem, omit);
@@ -225,6 +226,7 @@ public static class Em3dDrawingExport
         {
             Whole = true,
             Section = section,
+            Vias = vias,
             Surfaces = fields is { Count: > 0 } ? Em3dFieldBands.Surfaces(fields, section) : [],
         };
         var scene = Em3dSectionScene.Outline(covered.Count > 0 ? Without(shown, covered) : shown, projection, options, out string? note,

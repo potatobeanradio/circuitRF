@@ -214,6 +214,9 @@ public readonly record struct Scene3DBatch(uint ObjectId, int MaterialSlot, int 
 /// <see cref="VertexCount"/> vertices from <see cref="FirstVertex"/> in the line buffer.</summary>
 public readonly record struct Scene3DLineBatch(uint ObjectId, int FirstVertex, int VertexCount, int Element = -1, Vector3 Offset = default);
 
+/// <summary>A run of an edge batch's vertices that the faces of <paramref name="Metals"/> (object ids) lie in.</summary>
+public readonly record struct Scene3DFlushRim(int FirstVertex, int VertexCount, IReadOnlyList<uint> Metals);
+
 /// <summary>
 /// brief-em3d-48 R-em3d48-3a — one array element (or repeated placement) drawn from a prototype's geometry: its
 /// objects are <see cref="Count"/> ids from <see cref="FirstId"/>, each the prototype's object at the same position,
@@ -254,6 +257,9 @@ public sealed class Scene3DModel
     /// <summary>brief-em3d-43 R-em3d43-5 — each object's feature edges (where two of its faces meet), in the
     /// line buffer after <see cref="LineBatches"/>' lines. Drawn only for what is selected.</summary>
     public Scene3DLineBatch[] EdgeBatches { get; init; } = [];
+    /// <summary>The rims of vias flush with a metal's face (<see cref="Em3dFlushVias"/>), by index into <see cref="EdgeBatches"/>: the
+    /// tail runs of that batch, each not drawn while one of its metals is shown opaque.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<Scene3DFlushRim>> FlushRims { get; init; } = new Dictionary<int, IReadOnlyList<Scene3DFlushRim>>();
     /// <summary>brief-em3d-44 R-em3d44-3 — each object's snap features, by ID − 1 (a port and the air box's
     /// faces have none). Elements of one instance share a table and differ by an offset.</summary>
     public Edit.Scene3DFeatureRef[] Features { get; init; } = [];

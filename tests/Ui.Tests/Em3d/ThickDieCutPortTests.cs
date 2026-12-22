@@ -109,11 +109,31 @@ public sealed class ThickDieCutPortTests(ThickDieCutPortTests.Fixture fx, ITestO
         Assert.InRange(column, 750e-6, 760e-6);
         var (lo, hi) = p.PaddedContent!.Value;
         foreach (double pad in new[] { lo.X - p.Boundary.Min.X, p.Boundary.Max.X - hi.X, lo.Y - p.Boundary.Min.Y, p.Boundary.Max.Y - hi.Y })
-            Assert.InRange(pad, 0.9 * Em3dGenerator.DefaultPaddingColumn * column, 1.1 * Em3dGenerator.DefaultPaddingColumn * column);
+            Assert.InRange(pad, 0.9 * column, 1.1 * column);     // the cap: on a thick die the largest extent is the column
         Assert.Contains(g.Notes, n => n.StartsWith("A port sheet reaches the undrawn ground floor", StringComparison.Ordinal));
         var silicon = p.Solids.Single(s => g.Origins.TryGetValue(s.Name, out var o) && o.StackupEntry == "Silicon");
         var b = Em3dProblem.Bounds(silicon.Primitive);
         Assert.Equal((p.Boundary.Min.X, p.Boundary.Min.Y, p.Boundary.Max.X, p.Boundary.Max.Y), (b.X0, b.Y0, b.X1, b.Y1));
+    }
+
+    /// <summary>On a thin die the column is the lines' height and the box is <see cref="Em3dGenerator.DefaultPaddingColumn"/> of them away on the
+    /// sides and the top alike: at one, a line reads low in inductance. A stated face is used as stated.</summary>
+    [Fact]
+    public void AThinDie_PadsTheSidesAndTheTopByFiveColumns()
+    {
+        var setup = fx.Setup(new EmComponentPort("X1"));
+        const double column = 80e-6, extent = 600e-6;
+        var d = Em3dGenerator.DefaultFacePadding(setup, 2e9, extent, 0.1e-6, null, column);
+        foreach (var (face, span) in new[] { ("xmin", extent), ("ymax", 60e-6), ("zmax", column) })
+        {
+            Assert.InRange(d.For(face, span), 4.7 * column, 5.3 * column);
+            Assert.Contains("5 × the port column", d.Basis(face, span));
+        }
+        Assert.False(d.ColumnGoverns("zmin", column));
+        setup.AirBox = new EmAirBox { ZMax = new EmAirBoxFace(40, null) };
+        string note = Em3dGenerator.ColumnNote(setup, (0, 0, extent, 60e-6, 0, column), 2e9, 0.1e-6, null, column)!;
+        Assert.DoesNotContain("zmax", note);
+        Assert.Contains("xmin, xmax, ymin, ymax", note);
     }
 
     /// <summary>Gate 4's other half — with no sheet to the floor the box is the one the old call builds (no column passed), the slabs

@@ -192,14 +192,14 @@ public sealed record Em3dDefaultPadding(double CapM, string CapBasis, double? He
     }
 
     /// <summary>brief-icf-6 R-icf6-3 — the height of the port column, metres: from the undrawn ground floor a port sheet reaches up
-    /// to the top metal. Set, it pads the four sides by <see cref="Em3dGenerator.DefaultPaddingColumn"/> × that height wherever that
-    /// is more than the H rule gives: a sheet ~750 µm tall on a thick die was otherwise boxed ~17 µm from the metal. Null: no port
+    /// to the top metal. Set, it pads the four sides and the top by <see cref="Em3dGenerator.DefaultPaddingColumn"/> × that height wherever
+    /// that is more than the face's own rule gives: a sheet ~750 µm tall on a thick die was otherwise boxed ~17 µm from the metal. Null: no port
     /// sheet reaches the floor, and nothing changes.</summary>
     public double? ColumnM { get; init; }
 
-    /// <summary>Whether the port column sets <paramref name="face"/>'s padding: one of the four sides, and more than the H rule.</summary>
+    /// <summary>Whether the port column sets <paramref name="face"/>'s padding: a side or the top, and more than that face's own rule.</summary>
     public bool ColumnGoverns(string face, double spanM)
-        => ColumnM is > 0 && face is "xmin" or "xmax" or "ymin" or "ymax"
+        => ColumnM is > 0 && face is "xmin" or "xmax" or "ymin" or "ymax" or "zmax"
            && Math.Min(Rounded(Em3dGenerator.DefaultPaddingColumn * ColumnM.Value, spanM), CapM) > ByHeight(face, spanM);
 
     /// <summary>Whether the column's padding reached <see cref="CapM"/>, which then stands.</summary>
@@ -2167,8 +2167,8 @@ public static class Em3dGenerator
             : (eighth, $"λ/8 at {Hz(fMin)}, the sweep's lowest frequency", $"λ/8 at {Hz(fMin)}");
     }
 
-    /// <summary>brief-icf-6 R-icf6-3 — the note a box padded from the port column carries: which sides it set and how far. Null when
-    /// the column set no side's default (no port to the floor, a side the setup states, or the H rule already wider).</summary>
+    /// <summary>brief-icf-6 R-icf6-3 — the note a box padded from the port column carries: which faces it set and how far. Null when
+    /// the column set no face's default (no port to the floor, a face the setup states, or its own rule already wider).</summary>
     public static string? ColumnNote(EmSetup setup, (double X0, double Y0, double X1, double Y1, double Z0, double Z1) extent, double fMin,
                                      double? paddingHeightM, double? paddingHeightBelowM, double? columnM)
     {
@@ -2176,7 +2176,8 @@ public static class Em3dGenerator
         var (x0, y0, x1, y1, z0, z1) = extent;
         var d = DefaultFacePadding(setup, fMin, Math.Max(Math.Max(x1 - x0, y1 - y0), z1 - z0), paddingHeightM, paddingHeightBelowM, columnM);
         var box = setup.AirBox;
-        var set = new[] { ("xmin", box?.XMin, x1 - x0), ("xmax", box?.XMax, x1 - x0), ("ymin", box?.YMin, y1 - y0), ("ymax", box?.YMax, y1 - y0) }
+        var set = new[] { ("xmin", box?.XMin, x1 - x0), ("xmax", box?.XMax, x1 - x0), ("ymin", box?.YMin, y1 - y0), ("ymax", box?.YMax, y1 - y0),
+                          ("zmax", box?.ZMax, z1 - z0) }
                   .Where(f => f.Item2 is not { PaddingUm: not null } and not { PaddingPercent: not null } && d.ColumnGoverns(f.Item1, f.Item3))
                   .ToList();
         if (set.Count == 0) return null;
@@ -2359,11 +2360,13 @@ public static class Em3dGenerator
                { ColumnM = ByHeightApplies(setup) && columnM is > 0 ? columnM : null };
     }
 
-    /// <summary>brief-icf-6 R-icf6-3 — the four sides' default padding in multiples of the port column (floor to top metal) when a
-    /// port sheet reaches the undrawn ground floor. A vertical sheet's field spreads sideways by about its own height — the rule a
-    /// structure that does not radiate is already capped by (its largest extent, which on a thick die IS the column) — so one
-    /// column; the H rule's 20 × applied to it would put the sides ~15 mm from a 40 µm cell on a 750 µm die.</summary>
-    public const double DefaultPaddingColumn = 1;
+    /// <summary>The default padding of the four sides and the top in multiples of the port column (floor to top metal) when a port
+    /// sheet reaches the undrawn ground floor (brief-icf-6 R-icf6-3). The column is the lines' height over their ground, which the
+    /// H rule cannot see there: under a coil or a capacitor the next metal down is the lower plate or the underpass, micrometres
+    /// away. An absorbing face one height from a line lowers its inductance;
+    /// from five heights on it no longer matters. Never more than <see cref="DefaultPadding"/>'s cap, the structure's
+    /// largest extent, which on a thick die IS the column: the box round a 40 µm cell on a 750 µm die stays one column.</summary>
+    public const double DefaultPaddingColumn = 5;
 
     /// <summary>Designer round 33 — the problems the H rule and the floor on an unbroken bottom ground plane are for: driven,
     /// not asking for a radiation pattern. A radiator keeps every face absorbing and λ/4 of air (its far field needs both);

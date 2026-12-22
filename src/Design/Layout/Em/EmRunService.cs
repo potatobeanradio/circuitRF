@@ -525,6 +525,7 @@ public static class EmRunService
         // solve to answer — and which, past the measured bound, is EM-SEV R-emsev-4's warning.
         var lengthFmt = EmLengthFormat.For(source.View.DisplayUnit, source.DbuPerMicron);
         findings.AddRange(PlanarSolve.LevelSeparationNotes(meshed, report.Mesh, fMax, lengthFmt));
+        findings.AddRange(PlanarMeshConnectivity.Check(meshed, report.Mesh));
 
         // MIM-9 item 3 — and past the FULL-WAVE floor it is R-emsev-4's REFUSAL, which this has to
         // report for the same reason it reports every other one: a preflight that passed a setup the
@@ -1653,6 +1654,7 @@ public static class EmRunService
         // R-em-16, unchanged for kernel B: the engine's own notes go out verbatim — and, since
         // EM-SEV, into the list its own class names. The level-separation warning rides here.
         AddFindings(solved.Findings, notes, warnings);
+        AddFindings(PlanarMeshConnectivity.Check(problem, solved.MeshReport.Mesh), notes, warnings);
 
         // D9/R-res-9 — compare BEFORE overwriting, exactly as kernel A does.
         string snpPath = paths.SnpPath(ports.Ports.Count);

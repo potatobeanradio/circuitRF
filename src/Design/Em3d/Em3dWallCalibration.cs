@@ -476,8 +476,45 @@ public sealed class Em3dWallCalibration
                           "interval (20°–160°) for a mode, so the calibration there is weaker. Narrow the sweep, or add points so the band is " +
                           "covered by the standards' own separations.");
         }
+        foreach (var g in _groups)
+            if (OwnLineNote(g, frequenciesHz, ports) is { } own) notes.Add(own);
         if (PassivityNote(frequenciesHz, output, ports) is { } passivity) notes.Add(passivity);
         return output;
+    }
+
+    /// <summary>How far the solved standards' own Z_c may stand from the calibration's before a run says so.</summary>
+    internal const double OwnLineTolerance = 0.05;
+
+    /// <summary>
+    /// The calibration refers the answer to Z_c = γ/(jωC′) with C′ from the cross-section's electrostatics, while the structure was
+    /// solved with the line the 3D mesh made. A mesh coarse at the strip's edges holds a line of more capacitance, and every
+    /// impedance published is then scaled by the ratio of the two, though the raw solve
+    /// is right. The standards say what their own line is: across a wall port's gap the line stands behind a shunt capacitance only,
+    /// so Y₁₁ + Y₁₂ = jωC_gap + tanh(γℓ/2)/Z_c, and two lengths give Z_c. A single line's group only; null when the two agree
+    /// within <see cref="OwnLineTolerance"/>, or no pair of standards is short enough to read.
+    /// </summary>
+    private string? OwnLineNote(Group g, double[] frequenciesHz, IReadOnlyList<Em3dPort> ports)
+    {
+        if (g.Ports.Count != 1 || frequenciesHz.Length == 0) return null;
+        int k = Array.IndexOf(frequenciesHz, frequenciesHz.Min()), at = IndexOf(ports, g.Ports[0].Number);
+        if (at < 0) return null;
+        double f = frequenciesHz[k];
+        Complex gamma = _gamma[k][at], zc = _zc[k][at];
+        int pick = Enumerable.Range(0, g.Deltas.Length).OrderBy(i => g.Deltas[i]).First();
+        double longM = g.ShortM + g.Deltas[pick];
+        if (!(gamma.Imaginary * longM < Math.PI / 2)) return null;
+        Complex End(int index)
+        {
+            var s = Raw(index, f);
+            Complex s11 = s[0, 0], s12 = s[0, 1], s21 = s[1, 0], s22 = s[1, 1], d = (1 + s11) * (1 + s22) - s12 * s21;
+            return ((1 - s11) * (1 + s22) + s12 * s21 - 2 * s12) / (d * g.Ports[0].Z0);
+        }
+        var own = (Complex.Tanh(gamma * longM / 2) - Complex.Tanh(gamma * g.ShortM / 2)) / (End(g.StandardIndex[pick + 1]) - End(g.StandardIndex[0]));
+        double off = zc.Real / own.Real - 1;
+        if (!double.IsFinite(off) || own.Real <= 0 || Math.Abs(off) <= OwnLineTolerance) return null;
+        return $"Wall ports on the {g.Section.Label} face: the solved line is {Fmt(own.Real)} Ω and the calibration's cross-section {Fmt(zc.Real)} Ω, " +
+               $"so impedances read about {Fmt(Math.Abs(off) * 100)} % {(off > 0 ? "high" : "low")}. Refine the mesh at metal and ports, " +
+               "enlarge the air box, or use lumped ports.";
     }
 
     /// <summary>R-pwl3-12 — the planar solver's passivity check on the published answer: σ_max(S) ≤ 1 + 1e-3, in a uniform real

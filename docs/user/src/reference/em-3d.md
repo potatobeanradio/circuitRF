@@ -280,9 +280,11 @@ full description.
   PEC face, when that plane is undrawn, or when it is drawn under all the other metal. That holds in a 3D view too: when
   every layout it places leaves its stackup's ground plane undrawn, at one height, with nothing below it, the view's floor
   is that plane, so the ports a layout brings in (and a cut instance's sheets) land on it as they do when the layout runs
-  on its own. When a port's sheet reaches that undrawn floor, the four sides are padded by the port column instead,
-  floor to top metal, wherever that is more than 20 H: on a die with several metal levels over a thick substrate, H is
-  the thin oxide under the top metal, and 20 H put the sides a few µm from a sheet hundreds of µm tall. With a 3D view
+  on its own. When a port's sheet reaches that undrawn floor, the four sides and the top are padded by five times the port
+  column instead, floor to top metal, wherever that is more: on a chip, H is the thin film or gap under the top metal, and 20 H
+  put the sides a few µm from a line whose field spreads by the whole substrate's height. An absorbing face that close lowers a
+  line's inductance ([AN-06](../app-notes/an06-em-of-spirals-and-mim-capacitors.html#three-d)). On a thick die the cap, the
+  structure's largest extent, sets it. With a 3D view
   whose layout draws no board outline, the dielectric slabs then run to the box's sides too, rather than standing as a
   pillar the size of the artwork. The notes say both. A padding the setup states is used as stated. A drawn bottom conductor that
   covers 95 % of the footprint is that floor even when the technology does not mark it as ground, and the notes say so. A hole in that plane is allowed

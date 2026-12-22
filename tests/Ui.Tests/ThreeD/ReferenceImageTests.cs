@@ -325,7 +325,7 @@ public sealed class ReferenceImageTests : IDisposable
     {
         foreach (var tie in new[] { Scene3DDepthTie.FaceImage, Scene3DDepthTie.Port, Scene3DDepthTie.Field })
             Assert.True(Scene3DFramePlan.DepthBias(tie) is { Slope: < 0, Clamp: < 0 }, $"{tie}");
-        Assert.True(Scene3DFramePlan.DepthBias(Scene3DDepthTie.Via) is { Slope: 0, Clamp: 0 });
+        Assert.True(Scene3DFramePlan.DepthBias(Scene3DDepthTie.Slice) is { Slope: 0, Clamp: 0 });
         if (!OperatingSystem.IsMacOS()) return;
         var (ws, dir) = Workspace();
         // As one is placed by hand on a face: drawn on XY, turned onto the box's −y face.

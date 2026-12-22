@@ -4,7 +4,7 @@ The pictures in this folder are **fixed**: DocGen links to them and never draws,
 change when the example workspaces change. Every other figure under `assets/` is generated. It is also the only folder that
 may hold raster images (`DocsFactoryTests.NoDocumentationImageIsABitmap` exempts it alone); today every picture in it is SVG.
 
-Each is a field plot drawn as the 3D view's *Copy as Vector* draws it, in **32 color bands**: 0.4–1.3 MB each, against 2–3 MB at
+Each in the table below is a field plot drawn as the 3D view's *Copy as Vector* draws it, in **32 color bands**: 0.4–1.3 MB each, against 2–3 MB at
 64 and no smoother to the eye. DocGen does not run them, because each needs a thermal solve first (Gmsh). To re-make one:
 
 1. Copy the example somewhere writable and run its setup: `circuitrf em <view>.c3d --setup <setup>`.
@@ -22,3 +22,11 @@ Each is a field plot drawn as the 3D view's *Copy as Vector* draws it, in **32 c
 | `output-wires-rf-plan.svg` | the same run from above, the wires at full length | `RfHarmonics`: "RF 8 A peak — plan through the loops", with its `Offset` set to 160000 and its `Name` to "RF 8 A peak — plan above the pads" | `--yaw -90 --pitch 90 --target 0.0865,0,0 --distance 1.29 --only wire/Out` |
 
 The plan is cut lower than the example's own plot, which crosses the loops and so shows only the top of each wire.
+
+## AN-06's pictures
+
+The `an06-*.svg` pictures belong to [AN-06](../../app-notes/an06-em-of-spirals-and-mim-capacitors.html): a generic spiral and capacitor
+drawn on the shipped `mmic-GaAs_2LM_100um` technology, with no solve behind them. The two layouts are `circuitrf render <cell>.clay -o
+x.svg --outline-text` with callouts added; the 3D ones are the 3D view's vector picture of the same cells, every layer shown, the dielectrics
+translucent; `an06-port-types.svg` is drawn by hand. The `an06-mesh*.svg` pairs are real meshes of
+the same two cells, made by **Mesh** with the settings in each caption. The solid ground plane, its label and the corner labels are added.

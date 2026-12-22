@@ -404,7 +404,7 @@ public sealed class FieldPlotsRealisticTests : IDisposable
         var none = Scene3DOverlay.None;
         plan.Plan(scene, view, W, H, flipY: false, pick: false, none, none, none, sectioned);
         var ties = plan.Draws.Take(plan.DrawCount).Where(d => d.Buffer == Scene3DBuffer.Field).Select(d => (plan.LayerOf(d), d.Tie)).ToList();
-        Assert.Equal([(0u, Scene3DDepthTie.Field), (1u, Scene3DDepthTie.Via)], ties);
+        Assert.Equal([(0u, Scene3DDepthTie.Field), (1u, Scene3DDepthTie.Slice)], ties);
     }
 
     /// <summary>The scene drawn on the CPU (RealisticPicture, the picture `render --look realistic` takes), one sample a pixel.</summary>

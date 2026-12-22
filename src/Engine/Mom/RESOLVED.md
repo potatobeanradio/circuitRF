@@ -3,6 +3,30 @@
 Completed work's detail lands here instead of `CLAUDE.md`, which stays for durable, still-true
 conventions only. Same pattern as `src/Ui/DataDisplay/RESOLVED.md` and `src/Ui/Layout/Em/RESOLVED.md`.
 
+## A bridge's posts were not joined to a line whose edges the band meshes (2026-12-21)
+
+A vertical basis joins two levels where both have the same cell. With the two-level band on, the band is laid out per level, so on a slanted or curved line the lower level's band
+cells and the upper level's grid had no cell in common over the post, and an air bridge hung open: the part read as a series capacitor, with no message. `BuildBand` now looks at
+each metal-to-metal post after building: where less than half of its two-level metal is joined, the band keeps off that post and the levels are built again. **It is a loop, not one
+pass**, because with one post cleared the band can form again over another. `PlanarMeshConnectivity.UnjoinedPosts` warns of any post still open.
+
+Gate: `PlanarMeshConnectivityTests.ABridgesFeet_AreJoinedToTheLine_WhereTheBandMeshesItsEdges`.
+
+## The grid joined metal across a slanted gap narrower than a cell (2026-12-21)
+
+A grid cell is metal when its centre is, and every pair of filled neighbours got a rooftop. An axis-parallel gap has a row of its own, but a slanted or curved one has
+no gridline, so where cells were wider than the gap its two sides were neighbours and the mesh conducted across it. A curved coil read far too little
+inductance, with nothing said. More cells made it rarer, not right: four across a turn still left a few joins.
+
+- **Band does not cover it.** The conforming band is cut back to the grid at vias, ports, films and stacked regions, and a coil of two strapped metals is a stacked region
+  all the way round.
+- **`RemoveJoinsAcrossGaps`**: two grid cells are joined only when one run of metal, along the line through the middle of their shared face, holds both centres. A convex
+  piece never loses a join, so a slanted trace does not break.
+- **`KeepGapsElementary`**: the local grid could merge cells from the two sides into one block, which joins them with no rooftop at all. Positions beside a gap stay elementary.
+- **Asked only of a level with a slanted edge**, so a Manhattan mesh is unchanged.
+
+Gates: `PlanarMeshConnectivityTests` (`tests/Ui.Tests/Em`).
+
 ## LFE — the low-frequency wall was the edge PORT, and the grounded edge port removes it (2026-10-14)
 
 Owner report: on a 50 Ω laminate line (W 890.7 µm, 367 µm Sig1→Sig5, εᵣ 3.00) the planar MoM's error

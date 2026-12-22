@@ -108,9 +108,9 @@ public struct Scene3DDraw
 
 /// <summary>
 /// 3D editor bugs round 9 — the order in which coincident faces of different objects win the depth test, lowest first:
-/// an image sheet (brief-em3d-101), dielectric (and air), then metal, then via metal, then an image mapped onto a face (brief 101
+/// an image sheet (brief-em3d-101), dielectric (and air), then via metal, then metal, then an image mapped onto a face (brief 101
 /// Phase B), then a port's surface, then a field plot. Metal over dielectric is em-3d.md §6.3a's
-/// precedence (3D editor round 3); a via over the metal it passes through, and a port over the metal it lies on, are the
+/// precedence (3D editor round 3); the metal over a via that ends flush with it, and a port over the metal it lies on, are the
 /// owner's rule for the view. Each step is one <see cref="Scene3DFramePlan.BehindDepthBias"/> of polygon offset, so two
 /// coplanar faces a step apart never fight, and faces genuinely apart are not reordered at any zoom the depth range allows.
 /// </summary>
@@ -119,17 +119,19 @@ public enum Scene3DDepthTie : sbyte
     /// <summary>A realistic view's TRANSLUCENT material, dielectric or metal (<see cref="Scene3DFramePlan.TranslucentTie"/>): gives way
     /// to every opaque face it lies on, with a slope factor of its own (<see cref="Scene3DFramePlan.TranslucentSlopeScale"/>). A chrome
     /// row keeps the default view's tie, since it is drawn exactly as the default view draws it.</summary>
-    Translucent = -3,
+    Translucent = -4,
     /// <summary>brief-em3d-101 R-em3d101-4b — an image sheet: gives way to EVERY face lying on its plane, so what is traced on it
     /// is drawn over it and is what a click finds — the 3D form of the layout's "bitmaps always render behind" (R-bmp-2). One
     /// whose image is <c>InFront</c> (a picture placed on a solid's face) ties <see cref="FaceImage"/> instead.</summary>
-    Underlay = -2,
+    Underlay = -3,
     /// <summary>A dielectric or air: gives way to a metal face on its own.</summary>
-    Behind = -1,
+    Behind = -2,
+    /// <summary>Via metal: gives way to the pad or plane it ends flush with, and wins over the dielectric it passes through.</summary>
+    Via = -1,
     /// <summary>Metal — a conductor, a wire, a sheet — and everything else.</summary>
     None = 0,
-    /// <summary>Via metal: wins over the pad and plane it passes through.</summary>
-    Via = 1,
+    /// <summary>A field plot's slice cutting through the geometry: wins over what lies on its plane.</summary>
+    Slice = 1,
     /// <summary>brief-em3d-101 R-em3d101-10 — an image mapped onto a face: wins over the face it lies on (any kind of object's),
     /// and gives way to a port's surface or a field plot on that face. Also an image sheet whose image is <c>InFront</c>.</summary>
     FaceImage = 2,
@@ -387,9 +389,9 @@ public sealed class Scene3DFramePlan
     /// of the same tie — a see-through dielectric body resting on the board's slab, its bottom on the slab's top — fought it per pixel
     /// along the two triangulations (fans across the board, flickering as the camera orbits). A dielectric or a metal gives way to
     /// every opaque face it lies on instead (<see cref="Scene3DDepthTie.Translucent"/>): its faces that are seen are not coincident with
-    /// anything and are drawn as before; a via, a port or anything on a face keeps its own.</summary>
+    /// anything and are drawn as before; a port or anything on a face keeps its own.</summary>
     public static Scene3DDepthTie TranslucentTie(Scene3DDepthTie tie)
-        => tie is Scene3DDepthTie.Behind or Scene3DDepthTie.None ? Scene3DDepthTie.Translucent : tie;
+        => tie is Scene3DDepthTie.Behind or Scene3DDepthTie.Via or Scene3DDepthTie.None ? Scene3DDepthTie.Translucent : tie;
 
     /// <summary>The slope factor a <see cref="Scene3DDepthTie.Translucent"/> draw is pushed away by. Every other tie behind
     /// <see cref="Scene3DDepthTie.None"/> takes <see cref="BehindSlopeScale"/>, so two of them differ by the constant alone — a few float
@@ -398,19 +400,25 @@ public sealed class Scene3DFramePlan
     /// a translucent face where it meets an opaque one.</summary>
     public const float TranslucentSlopeScale = 1;
 
+    /// <summary>The slope factor via metal is pushed away by: between the metal's none and <see cref="BehindSlopeScale"/>. With a
+    /// dielectric's, the two would differ by the constant alone, and a face seen obliquely fights.</summary>
+    public const float ViaSlopeScale = BehindSlopeScale / 3;
+
     /// <summary>The lowest and highest tie, for a backend that makes one state per tie (D3D11's rasterizer states).</summary>
     public const Scene3DDepthTie TieMin = Scene3DDepthTie.Translucent, TieMax = Scene3DDepthTie.Field;
 
     /// <summary>The polygon offset a <paramref name="tie"/> draw takes, in the backends' terms (constant steps, slope factor,
     /// clamp — the bias's largest magnitude in depth units, 0 for none): one <see cref="BehindDepthBias"/> per step, away from
     /// the eye below <see cref="Scene3DDepthTie.None"/> and towards it for each step above <see cref="Scene3DDepthTie.None"/>.
-    /// A draw pushed AWAY takes the slope factor unclamped. Towards the eye it is unbounded where a wall is seen edge-on, and a
-    /// via barrel's silhouette came through the copper above it as a dotted trail, so a via takes none. What lies ON a face —
+    /// A draw pushed AWAY takes the slope factor unclamped; a via's is smaller than a dielectric's (<see cref="ViaSlopeScale"/>), so it
+    /// stands apart from both the metal it ends flush with and the dielectric around it. Towards the eye a slope is unbounded where a
+    /// wall is seen edge-on, so a slice takes none. What lies ON a face —
     /// an image (<see cref="Scene3DDepthTie.FaceImage"/>), a port's surface, a field plot — takes one, CLAMPED
     /// (<see cref="DecalSlopeScale"/>, <see cref="DecalBiasClamp"/>): each is a different triangulation of the face's plane, and
     /// seen obliquely the two interpolate depths further apart than the constant covers.</summary>
     public static (float Constant, float Slope, float Clamp) DepthBias(Scene3DDepthTie tie)
         => tie == Scene3DDepthTie.Translucent ? (-(int)tie * BehindDepthBias, TranslucentSlopeScale, 0)
+         : tie == Scene3DDepthTie.Via ? (-(int)tie * BehindDepthBias, ViaSlopeScale, 0)
          : tie < Scene3DDepthTie.None ? (-(int)tie * BehindDepthBias, BehindSlopeScale, 0)
          : tie >= Scene3DDepthTie.FaceImage ? (-(int)tie * BehindDepthBias, -DecalSlopeScale, -DecalBiasClamp)
          : (-(int)tie * BehindDepthBias, 0, 0);
@@ -676,12 +684,24 @@ public sealed class Scene3DFramePlan
         }
         // Show Edges: each body's feature edges (the selection outline's own batches) in the scene's ink, under a slot that says so
         if (view.ShowEdges)
-            foreach (var eb in scene.EdgeBatches)
+            for (int b = 0; b < scene.EdgeBatches.Length; b++)
             {
+                var eb = scene.EdgeBatches[b];
                 if (!view.IsVisible(eb.ObjectId) || !InkedEdges(scene.Objects[eb.ObjectId - 1])) continue;
                 int from = DrawCount;
-                AddMoved(preview, eb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, eb.FirstVertex, eb.VertexCount, identity: true,
-                         eb.Element);
+                scene.FlushRims.TryGetValue(b, out var rims);
+                int count = eb.VertexCount;
+                for (int r = 0; r < (rims?.Count ?? 0); r++) count -= rims![r].VertexCount;
+                AddMoved(preview, eb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, eb.FirstVertex, count, identity: true, eb.Element);
+                // a via's rim in the face of a metal that is shown is no edge
+                for (int r = 0; r < (rims?.Count ?? 0); r++)
+                {
+                    var rim = rims![r];
+                    bool covered = false;
+                    for (int m = 0; m < rim.Metals.Count && !covered; m++) covered = view.IsVisible(rim.Metals[m]) && !scene.Objects[rim.Metals[m] - 1].Translucent;
+                    if (!covered)
+                        AddMoved(preview, eb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, rim.FirstVertex, rim.VertexCount, identity: true, eb.Element);
+                }
                 for (int k = from; k < DrawCount; k++) Draws[k].Transform = FlagSlot(Draws[k].Transform, EdgeInkFlag, scene.EdgeInk);
             }
         // brief-em3d-48 R-em3d48-3c — an element over the budget: its bounding box, stated on screen.
@@ -1595,9 +1615,9 @@ public sealed class Scene3DFramePlan
     /// </summary>
     private void AddField(Scene3DPipeline pipeline, bool blends, in Fields.FieldLayerRange r)
     {
-        // A slice cutting through faces takes a via's tie (a constant step, no slope): the field's slope term, meant for a plot lying ON
+        // A slice cutting through faces takes a tie of its own (a constant step, no slope): the field's slope term, meant for a plot lying ON
         // a face, let a band of the slice behind a face it ends in win, a dark line down that face.
-        var tie = r.Section ? Scene3DDepthTie.Via : Scene3DDepthTie.Field;
+        var tie = r.Section ? Scene3DDepthTie.Slice : Scene3DDepthTie.Field;
         if (blends)
             Add(ref Draws, ref DrawCount, Scene3DPipeline.FieldBlend, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer, depthOnly: true), tie);
         Add(ref Draws, ref DrawCount, pipeline, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer), tie);

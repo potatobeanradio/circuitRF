@@ -5,7 +5,8 @@
 // For each triangle, every opaque triangle that overlaps it in the picture (found through a bucket grid) is clipped to it, and
 // where the overlap's centroid finds the other nearer, the overlap is hidden; what is left is the triangle less the union of
 // what is hidden (Clipper). Two faces on one plane — a trace's underside on the board, a sheet on a face — are settled by
-// Em3dPrecedence, the rule the solvers resolve an overlap by: metal over dielectric, then the later object.
+// Em3dPrecedence, the rule the solvers resolve an overlap by: metal over dielectric, then the later object; but a via gives way
+// to the metal it ends flush with, as in the 3D view.
 //
 // The visible pieces are unioned per object and shade, and an island or a hole thinner than the field bands' MinWidth is left
 // out, as theirs are. A transparent object hides nothing and is painted over what is behind it at its alpha.
@@ -58,7 +59,9 @@ public static class Em3dFills
         {
             var part = parts[k];
             bool opaque = occlusion.Through?.Contains(part.Name) != true;
+            // metal over via over dielectric, each in the problem's own order
             int precedence = occlusion.Precedence?.Of(part.Role, part.Order, part.IsSheet) ?? part.Order;
+            int band = part.Role != Em3dRole.Conductor ? 0 : occlusion.Vias?.Contains(part.Name) == true ? 1 : 2;
             var m = part.Mesh;
             foreach (var t in m.Triangles)
             {
@@ -77,7 +80,7 @@ public static class Em3dFills
                 if (Math.Abs(det) <= 1e-18 * span * span) continue;
                 if (det < 0) { (pb, pc) = (pc, pb); (b, c) = (c, b); }
                 int level = (int)Math.Round(Math.Max(0, Dot(normal, light)) * (ShadeLevels - 1));
-                tris.Add(new Tri(k, opaque, precedence, level, pa, pb, pc, p.Depth(a), p.Depth(b), p.Depth(c)));
+                tris.Add(new Tri(k, opaque, (band, precedence), level, pa, pb, pc, p.Depth(a), p.Depth(b), p.Depth(c)));
             }
         }
         if (tris.Count == 0) return [];
@@ -138,7 +141,7 @@ public static class Em3dFills
                         if (hi <= depthEps && lo >= -depthEps)
                         {
                             // one plane: the precedence the solvers resolve an overlap by
-                            if (o.Part == t.Part || !(o.Precedence > t.Precedence || (o.Precedence == t.Precedence && o.Part > t.Part))) continue;
+                            if (o.Part == t.Part || (o.Precedence, o.Part).CompareTo((t.Precedence, t.Part)) <= 0) continue;
                         }
                         else if (hi <= depthEps) continue;              // t is nearer throughout
                         // What hides t is o itself (or, where they cross, o's nearer side): the difference with t below clips it.
@@ -169,10 +172,13 @@ public static class Em3dFills
         // ── per object and shade, unioned ────────────────────────────────────────────────────────
         Rect64? clip = frame is { } fr ? new Rect64(Q(fr.U0), Q(fr.V0), Q(fr.U1), Q(fr.V1)) : null;
         var result = new List<(Em3dSceneFill Fill, double Depth)>();
+        // Too thin to see is a fraction of the PICTURE: of the whole model, a film between two metals was dropped from its own close-up.
+        double thinnest = Em3dFieldBands.MinWidth * Resolution
+            * (window is { } wn ? Math.Min(1, Math.Max(wn.Max.U - wn.Min.U, wn.Max.V - wn.Min.V) / span) : 1);
         foreach (var ((k, level), pieces) in groups.OrderBy(e => e.Key.Part).ThenBy(e => e.Key.Level))
         {
             ct.ThrowIfCancellationRequested();
-            var shape = Em3dFieldBands.Union(pieces, Em3dFieldBands.MinWidth * Resolution);
+            var shape = Em3dFieldBands.Union(pieces, thinnest);
             if (clip is { } r) shape = Clipper.RectClip(r, shape);
             if (shape.Count == 0) continue;
             var part = parts[k];
@@ -257,7 +263,7 @@ public static class Em3dFills
 
     /// <summary>A projected triangle, counter-clockwise in the picture, with its depth linear across it (Em3dProjection.Depth is
     /// affine in the picture's coordinates, perspective included).</summary>
-    private readonly record struct Tri(int Part, bool Opaque, int Precedence, int Level, Uv A, Uv B, Uv C, double Da, double Db, double Dc)
+    private readonly record struct Tri(int Part, bool Opaque, (int Band, int Order) Precedence, int Level, Uv A, Uv B, Uv C, double Da, double Db, double Dc)
     {
         public double U0 => Math.Min(A.U, Math.Min(B.U, C.U));
         public double U1 => Math.Max(A.U, Math.Max(B.U, C.U));

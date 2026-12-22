@@ -176,6 +176,7 @@ public static class Viewer3DVectorExport
         var colours = Colours(vm.Scene);
         var hidden = HiddenNames(vm);
         var transparency = Transparencies(vm.Scene);
+        var vias = vm.Scene.Objects.Where(o => o.Kind == Scene3DKind.Via).Select(o => o.Name).ToHashSet();
         var images = vm.Scene.PlacedImages;
         var faceImages = vm.Scene.PlacedFaceImages;
         var marks = vm.EditHost?.PictureMarks();
@@ -192,7 +193,7 @@ public static class Viewer3DVectorExport
             var picture = Em3dDrawingExport.Picture(problem, projection, colours, theme, hidden, maxSide: MaxSide,
                                                     window: window, chrome: chrome, transparency: transparency, images: images,
                                                     faceImages: faceImages, marks: marks, fields: fields, mesh: mesh, section: section,
-                                                    bands: look.Bands, fills: look.Fills, grid: grid, edges: look.Edges,
+                                                    bands: look.Bands, fills: look.Fills, grid: grid, edges: look.Edges, vias: vias,
                                                     ct: ct);
             if (picture.Scene.Fields.Count > 0 && legends is not null) picture = picture with { Chrome = chrome with { Legends = legends } };
             return picture;

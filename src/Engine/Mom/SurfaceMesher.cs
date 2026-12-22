@@ -1306,6 +1306,9 @@ public static class SurfaceMesher
         if (s.LocalGrid)
         {
             control?.SetStageLabel("coarsening the grid away from the features");
+            // A block may not span a gap: it would join the metal on its two sides (RemoveJoinsAcrossGaps).
+            for (int li = 0; li < problem.Layers.Count; li++)
+                KeepGapsElementary(problem.Layers[li], cellAtPerLayer[li], gx, gy, nx, ny, ref bandKeepElementary);
             local = PlanarLocalGrid.Coarsen(new PlanarLocalGrid.Inputs(
                     gridProblem, gx, gy, gridDiag!,
                     CapX: v => pitch is null ? hWave : pitch.AtX(v),
@@ -1463,6 +1466,7 @@ public static class SurfaceMesher
             {
                 int first = bases.Count;
                 LocalGridRooftops(li, cellAt, cells, gx, gy, nx, ny, mergedAfterLayer[li] > 0, conformal, bases);
+                RemoveJoinsAcrossGaps(problem.Layers[li], cells, bases, first);
                 AddBandBases(li);
                 AddWallBases(li);
                 perLayerUnknowns[li] = bases.Count - first;
@@ -1499,6 +1503,7 @@ public static class SurfaceMesher
                             bases.Add(new PlanarBasis(li, a, by, PlanarBasisDirection.Y));
                     }
                 }
+            RemoveJoinsAcrossGaps(problem.Layers[li], cells, bases, firstBasis);
             AddBandBases(li);
             AddWallBases(li);
             perLayerUnknowns[li] = bases.Count - firstBasis;
@@ -2465,17 +2470,7 @@ public static class SurfaceMesher
                     for (int ix = box.X0; ix <= box.X1; ix++)
                         viaPos[iy * nx + ix] = true;
         }
-        for (int p = 0; p < viaPos.Length; p++)
-        {
-            if (!viaPos[p]) continue;
-            int ix = p % nx, iy = p / nx;
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    int jx = ix + dx, jy = iy + dy;
-                    if (jx >= 0 && jx < nx && jy >= 0 && jy < ny) veto[jy * nx + jx] = true;
-                }
-        }
+        VetoWithRing(viaPos);
 
         // a stacked region's interior
         if (stacked is not null)
@@ -2496,68 +2491,151 @@ public static class SurfaceMesher
         };
         var stripCache = new Dictionary<(long, long, bool, int), (double[] Ys, double[] Xs)>();
 
-        var result = new PlanarBandLevel?[L];
-        control?.BeginStage("building the conforming band", L, "level");
-        for (int li = 0; li < L; li++)
-        {
-            var layer = problem.Layers[li];
-            if (!PlanarBandMesher.HasOblique(layer.Polygons)) { control?.TickStage(); continue; }
-            int level = li;
-            (double[] Ys, double[] Xs) Strip(double lenUm, double wUm, bool fan)
-            {
-                var key = ((long)Math.Round(lenUm * 1e3), (long)Math.Round(wUm * 1e3), fan, level);
-                if (stripCache.TryGetValue(key, out var hit)) return hit;
-                double lm = lenUm * 1e-6, wm = wUm * 1e-6;
-                var rect = new PlanarPolygon([new EmPoint(0, 0), new EmPoint(lm, 0), new EmPoint(lm, wm), new EmPoint(0, wm)]);
-                var strip = problem with
-                {
-                    Layers = [layer with { Polygons = [rect], Films = [] }],
-                    Vias = null, GroundOutline = null, AnalyticAlternatives = null,
-                };
-                PlanarMesh m;
-                try
-                {
-                    m = Mesh(strip, fan ? stripSettings : stripSettings with { EdgeMesh = false }, edgeReference,
-                             edgeRefinementCap: edgeCap).Mesh;
-                }
-                catch (PlanarMeshRefusedException ex) { m = ex.Report.Mesh; }
-                double sy0 = m.GridY[0], sx0 = m.GridX[0];
-                var ys = m.GridY.Select(v => (v - sy0) * 1e6).Where(v => v <= wUm + 1e-6).ToList();
-                if (ys.Count < 2) ys = [0, wUm]; else ys[^1] = wUm;     // the strip's top edge is the metal's own width
-                var xs = m.GridX.Select(v => (v - sx0) * 1e6).ToArray();
-                return stripCache[key] = ([.. ys], xs);
-            }
-            // BST-4 — the level's films, each with its index in MeshFilms, so the band can keep its elements off their outlines
-            List<(int, PlanarPolygon)>? films = null;
-            if (layer.Films.Count > 0)
-            {
-                int first = 0;
-                for (int l = 0; l < li; l++) first += problem.Layers[l].Films.Count;
-                films = [];
-                for (int f = 0; f < layer.Films.Count; f++)
-                    foreach (var fp in layer.Films[f].Polygons) films.Add((first + f, fp));
-            }
-            // BST-12 — the outlines of the metal-to-metal posts on this level: no band element straddles one
-            List<PlanarPolygon>? posts = null;
-            if (s.TwoLevelBand && !PlanarBandMesh.PostOutlinesIgnoredForTest)
-                foreach (var via in problem.ViaList)
-                    if (!via.ToGround && (via.LowerLayerIndex == li || via.UpperLayerIndex == li))
-                        (posts ??= []).AddRange(via.Polygons);
-            var built = PlanarBandMesher.Build(new PlanarBandLevelInputs(
-                li, layer.Polygons, gx, gy, cellAtPerLayer[li], veto, x0, y0, Strip, control, films, posts));
-            // BST-4 R-bst4-2 — a band element on a film carries the film, read at its centroid as a grid cell's is
-            if (films is not null)
-                for (int k = 0; k < built.Elements.Count; k++)
-                {
-                    var ring = built.Elements[k].Shape!.Ring;
-                    var (cx, cy) = PolygonCentroid(ring);
-                    int film = FilmAt(problem, li, cx, cy);
-                    if (film >= 0) built.Elements[k] = built.Elements[k] with { Film = film };
-                }
-            result[li] = built;
-            control?.TickStage();
-        }
+        var result = BuildLevels();
+        // A post joins its two levels only where both are on the grid, or both carry the same band elements. An air bridge's landing
+        // is neither: the metal below ends where the bridge starts, so the band meshes the two differently. The band is kept off a
+        // post it would leave unjoined, and the grid joins it. Asked again of each new band, which can reach a post the last one did
+        // not; what it is kept off only grows, so this ends.
+        while (s.TwoLevelBand && KeepBandOffUnjoinedPosts()) result = BuildLevels();
         return result;
+
+        bool KeepBandOffUnjoinedPosts()
+        {
+            var off = new bool[nx * ny];
+            bool any = false;
+            for (int vi = 0; vi < footprints.Vias.Count && vi < problem.ViaList.Count; vi++)
+            {
+                var via = problem.ViaList[vi];
+                if (via.ToGround || (result[via.LowerLayerIndex] is null && result[via.UpperLayerIndex] is null)) continue;
+                var (lo, hi) = (result[via.LowerLayerIndex], result[via.UpperLayerIndex]);
+                var (loAt, hiAt) = (cellAtPerLayer[via.LowerLayerIndex], cellAtPerLayer[via.UpperLayerIndex]);
+                var pairs = lo is not null && hi is not null ? BandPairs(lo, hi) : [];
+                foreach (var box in footprints.Vias[vi].Boxes)
+                {
+                    var post = via.Polygons[box.Polygon];
+                    var inPost = new List<int>();
+                    double metal = 0, joined = 0;
+                    for (int iy = box.Y0; iy <= box.Y1; iy++)
+                        for (int ix = box.X0; ix <= box.X1; ix++)
+                        {
+                            int p = iy * nx + ix;
+                            // a stacked region's interior is one sheet: joined without a basis
+                            bool stackedHere = stacked is not null && stacked.ChainOfVia[vi] >= 0 && stacked.InteriorChainAt[p] == stacked.ChainOfVia[vi];
+                            if (!stackedHere && (loAt[p] < 0 || hiAt[p] < 0)) continue;
+                            if (!post.Contains(0.5 * (gx[ix] + gx[ix + 1]), 0.5 * (gy[iy] + gy[iy + 1]))) continue;
+                            inPost.Add(p);
+                            double area = (gx[ix + 1] - gx[ix]) * (gy[iy + 1] - gy[iy]);
+                            metal += area;
+                            if (stackedHere || (lo?.Removed[p] != true && hi?.Removed[p] != true)) joined += area;
+                        }
+                    foreach (var (a, _) in pairs)
+                        if (post.Contains(lo!.Elements[a].CentroidX, lo.Elements[a].CentroidY)) joined += lo.Elements[a].Area;
+                    if (joined >= 0.5 * metal) continue;
+                    foreach (int p in inPost) if (!veto[p]) any = off[p] = true;
+                }
+            }
+            if (any) VetoWithRing(off);
+            return any;
+        }
+
+        PlanarBandLevel?[] BuildLevels()
+        {
+            var levels = new PlanarBandLevel?[L];
+            control?.BeginStage("building the conforming band", L, "level");
+            for (int li = 0; li < L; li++)
+            {
+                var layer = problem.Layers[li];
+                if (!PlanarBandMesher.HasOblique(layer.Polygons)) { control?.TickStage(); continue; }
+                int level = li;
+                (double[] Ys, double[] Xs) Strip(double lenUm, double wUm, bool fan)
+                {
+                    var key = ((long)Math.Round(lenUm * 1e3), (long)Math.Round(wUm * 1e3), fan, level);
+                    if (stripCache.TryGetValue(key, out var hit)) return hit;
+                    double lm = lenUm * 1e-6, wm = wUm * 1e-6;
+                    var rect = new PlanarPolygon([new EmPoint(0, 0), new EmPoint(lm, 0), new EmPoint(lm, wm), new EmPoint(0, wm)]);
+                    var strip = problem with
+                    {
+                        Layers = [layer with { Polygons = [rect], Films = [] }],
+                        Vias = null, GroundOutline = null, AnalyticAlternatives = null,
+                    };
+                    PlanarMesh m;
+                    try
+                    {
+                        m = Mesh(strip, fan ? stripSettings : stripSettings with { EdgeMesh = false }, edgeReference,
+                                 edgeRefinementCap: edgeCap).Mesh;
+                    }
+                    catch (PlanarMeshRefusedException ex) { m = ex.Report.Mesh; }
+                    double sy0 = m.GridY[0], sx0 = m.GridX[0];
+                    var ys = m.GridY.Select(v => (v - sy0) * 1e6).Where(v => v <= wUm + 1e-6).ToList();
+                    if (ys.Count < 2) ys = [0, wUm]; else ys[^1] = wUm;     // the strip's top edge is the metal's own width
+                    var xs = m.GridX.Select(v => (v - sx0) * 1e6).ToArray();
+                    return stripCache[key] = ([.. ys], xs);
+                }
+                // BST-4 — the level's films, each with its index in MeshFilms, so the band can keep its elements off their outlines
+                List<(int, PlanarPolygon)>? films = null;
+                if (layer.Films.Count > 0)
+                {
+                    int first = 0;
+                    for (int l = 0; l < li; l++) first += problem.Layers[l].Films.Count;
+                    films = [];
+                    for (int f = 0; f < layer.Films.Count; f++)
+                        foreach (var fp in layer.Films[f].Polygons) films.Add((first + f, fp));
+                }
+                // BST-12 — the outlines of the metal-to-metal posts on this level: no band element straddles one
+                List<PlanarPolygon>? posts = null;
+                if (s.TwoLevelBand && !PlanarBandMesh.PostOutlinesIgnoredForTest)
+                    foreach (var via in problem.ViaList)
+                        if (!via.ToGround && (via.LowerLayerIndex == li || via.UpperLayerIndex == li))
+                            (posts ??= []).AddRange(via.Polygons);
+                var built = PlanarBandMesher.Build(new PlanarBandLevelInputs(
+                    li, layer.Polygons, gx, gy, cellAtPerLayer[li], veto, x0, y0, Strip, control, films, posts));
+                // BST-4 R-bst4-2 — a band element on a film carries the film, read at its centroid as a grid cell's is
+                if (films is not null)
+                    for (int k = 0; k < built.Elements.Count; k++)
+                    {
+                        var ring = built.Elements[k].Shape!.Ring;
+                        var (cx, cy) = PolygonCentroid(ring);
+                        int film = FilmAt(problem, li, cx, cy);
+                        if (film >= 0) built.Elements[k] = built.Elements[k] with { Film = film };
+                    }
+                levels[li] = built;
+                control?.TickStage();
+            }
+            return levels;
+        }
+
+        // the marked positions and the cell around each
+        void VetoWithRing(bool[] marked)
+        {
+            for (int p = 0; p < marked.Length; p++)
+            {
+                if (!marked[p]) continue;
+                int ix = p % nx, iy = p / nx;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int jx = ix + dx, jy = iy + dy;
+                        if (jx >= 0 && jx < nx && jy >= 0 && jy < ny) veto[jy * nx + jx] = true;
+                    }
+            }
+        }
+    }
+
+    /// <summary>The elements of two levels' bands with one ring: what a post's vertical basis can join. By element index, lower first.</summary>
+    private static List<(int Lower, int Upper)> BandPairs(PlanarBandLevel lower, PlanarBandLevel upper)
+    {
+        static (long, long) Key(PlanarCell c) => ((long)Math.Round(c.CentroidX * 1e10), (long)Math.Round(c.CentroidY * 1e10));
+        var at = new Dictionary<(long, long), int>();   // looked up, never iterated (R-msh-2)
+        for (int k = 0; k < upper.Elements.Count; k++) at[Key(upper.Elements[k])] = k;
+        var pairs = new List<(int, int)>();
+        for (int k = 0; k < lower.Elements.Count; k++)
+        {
+            var a = lower.Elements[k];
+            if (!at.TryGetValue(Key(a), out int j)) continue;
+            var b = upper.Elements[j];
+            if (a.Shape!.Ring.Count == b.Shape!.Ring.Count && Math.Abs(a.Area - b.Area) <= 1e-9 * a.Area) pairs.Add((k, j));
+        }
+        return pairs;
     }
 
     /// <summary>BST-12 — the vertical bases of every metal-to-metal post on the band elements it covers: an element of
@@ -2566,7 +2644,6 @@ public static class SurfaceMesher
     private static int AddBandVerticals(PlanarProblem problem, PlanarBandLevel?[] band, int[] firstElement,
                                         List<PlanarCell> cells, List<PlanarBasis> bases)
     {
-        static (long, long) Key(PlanarCell c) => ((long)Math.Round(c.CentroidX * 1e10), (long)Math.Round(c.CentroidY * 1e10));
         int added = 0;
         var done = new HashSet<(int, int)>();
         foreach (var via in problem.ViaList)
@@ -2574,17 +2651,10 @@ public static class SurfaceMesher
             if (via.ToGround) continue;
             int lo = via.LowerLayerIndex, hi = via.UpperLayerIndex;
             if (band[lo] is not { } bl || band[hi] is not { } bh) continue;
-            var upper = new Dictionary<(long, long), int>();
-            for (int k = 0; k < bh.Elements.Count; k++) upper[Key(cells[firstElement[hi] + k])] = firstElement[hi] + k;
-            for (int k = 0; k < bl.Elements.Count; k++)
+            foreach (var (k, j) in BandPairs(bl, bh))
             {
-                int a = firstElement[lo] + k;
-                var ca = cells[a];
-                if (!via.Polygons.Any(p => p.Contains(ca.CentroidX, ca.CentroidY))) continue;
-                if (!upper.TryGetValue(Key(ca), out int b)) continue;
-                var ra = ca.Shape!.Ring; var rb = cells[b].Shape!.Ring;
-                if (ra.Count != rb.Count || Math.Abs(ca.Area - cells[b].Area) > 1e-9 * ca.Area) continue;
-                if (!done.Add((a, b))) continue;
+                int a = firstElement[lo] + k, b = firstElement[hi] + j;
+                if (!via.Polygons.Any(p => p.Contains(cells[a].CentroidX, cells[a].CentroidY)) || !done.Add((a, b))) continue;
                 bases.Add(new PlanarBasis(lo, a, b, PlanarBasisDirection.Z));
                 added++;
             }
@@ -3956,14 +4026,17 @@ public static class SurfaceMesher
     /// <summary>The merged x-spans of a whole LAYER at height <paramref name="y"/> — the union, so
     /// two overlapping shapes on one layer produce one covered run and therefore one set of cells
     /// (R-msh-1's "no overlaps" holds by construction rather than by a check).</summary>
-    private static List<Span> RowSpans(PlanarConductorLayer layer, double y)
+    private static List<Span> RowSpans(PlanarConductorLayer layer, double y) => MetalRuns(layer, y, row: true);
+
+    /// <summary><see cref="RowSpans"/>, or the same along a column: the merged y-spans at x = <paramref name="at"/>.</summary>
+    private static List<Span> MetalRuns(PlanarConductorLayer layer, double at, bool row)
     {
         var all = new List<Span>();
         foreach (var poly in layer.Polygons)
         {
-            var (_, py0, _, py1) = poly.Bounds();
-            if (y < py0 || y > py1) continue;
-            all.AddRange(Spans(poly, y, horizontal: true));
+            var (px0, py0, px1, py1) = poly.Bounds();
+            if (row ? at < py0 || at > py1 : at < px0 || at > px1) continue;
+            all.AddRange(Spans(poly, at, horizontal: row));
         }
         if (all.Count <= 1) return all;
 
@@ -3976,6 +4049,82 @@ public static class SurfaceMesher
             else merged.Add(all[i]);
         }
         return merged;
+    }
+
+    /// <summary>
+    /// Takes out the rooftops that carry current across a gap in the metal. A grid cell is metal when its centre is, so where
+    /// a slanted or curved gap is narrower than a cell, the cells on its two sides are neighbours, and joining them shorts
+    /// the two conductors: a coil's turns, at any mesh whose cells do not fit between them. Two cells are joined only when ONE run
+    /// of metal, along the line through the middle of their shared face, holds both centres.
+    ///
+    /// <para>Asked only of a level with a slanted edge: every axis-parallel edge is a gridline, so a Manhattan gap has a row
+    /// of its own and its mesh is unchanged. A convex piece of metal never loses a join, so a slanted trace does not break.</para>
+    /// </summary>
+    private static void RemoveJoinsAcrossGaps(PlanarConductorLayer layer, List<PlanarCell> cells, List<PlanarBasis> bases, int first)
+    {
+        if (!HasSlantedEdge(layer)) return;
+
+        var runs = new Dictionary<(bool Row, double At), List<Span>>();   // looked up, never iterated (R-msh-2)
+        int kept = first;
+        for (int i = first; i < bases.Count; i++)
+        {
+            var q = bases[i];
+            var (a, b) = (cells[q.CellA], cells[q.CellB]);
+            if (a.Region is null && b.Region is null)
+            {
+                bool row = q.Direction == PlanarBasisDirection.X;
+                double at = row ? 0.5 * (Math.Max(a.YMin, b.YMin) + Math.Min(a.YMax, b.YMax))
+                                : 0.5 * (Math.Max(a.XMin, b.XMin) + Math.Min(a.XMax, b.XMax));
+                if (!runs.TryGetValue((row, at), out var spans)) runs[(row, at)] = spans = MetalRuns(layer, at, row);
+                if (row ? Apart(spans, 0.5 * (a.XMin + a.XMax), 0.5 * (b.XMin + b.XMax))
+                        : Apart(spans, 0.5 * (a.YMin + a.YMax), 0.5 * (b.YMin + b.YMax))) continue;
+            }
+            bases[kept++] = q;
+        }
+        bases.RemoveRange(kept, bases.Count - kept);
+    }
+
+    /// <summary>Marks the filled grid positions on the two sides of a gap that has no row or column of its own.</summary>
+    private static void KeepGapsElementary(PlanarConductorLayer layer, int[] cellAt, double[] gx, double[] gy, int nx, int ny,
+                                           ref bool[]? keep)
+    {
+        if (!HasSlantedEdge(layer)) return;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            bool row = pass == 0;
+            var (lines, along, step, stride) = row ? (gy, gx, 1, nx) : (gx, gy, nx, 1);
+            for (int k = 0; k + 1 < lines.Length; k++)
+            {
+                var spans = MetalRuns(layer, 0.5 * (lines[k] + lines[k + 1]), row);
+                if (spans.Count < 2) continue;
+                for (int m = 0; m + 2 < along.Length; m++)
+                {
+                    int p = k * stride + m * step;
+                    if (cellAt[p] < 0 || cellAt[p + step] < 0 || cellAt[p] == cellAt[p + step]) continue;
+                    if (!Apart(spans, 0.5 * (along[m] + along[m + 1]), 0.5 * (along[m + 1] + along[m + 2]))) continue;
+                    keep ??= new bool[nx * ny];
+                    keep[p] = keep[p + step] = true;
+                }
+            }
+        }
+    }
+
+    /// <summary>True when the two points on one line are both in metal and in different runs of it.</summary>
+    private static bool Apart(List<Span> runs, double a, double b)
+    {
+        if (runs.Count < 2) return false;
+        int ra = runs.FindIndex(s => s.Lo <= a && a <= s.Hi), rb = runs.FindIndex(s => s.Lo <= b && b <= s.Hi);
+        return ra >= 0 && rb >= 0 && ra != rb;
+    }
+
+    private static bool HasSlantedEdge(PlanarConductorLayer layer)
+        => layer.Polygons.Any(p => HasSlantedEdge(p.Outer) || p.HoleRings.Any(HasSlantedEdge));
+
+    private static bool HasSlantedEdge(IReadOnlyList<EmPoint> ring)
+    {
+        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+            if (ring[i].X != ring[j].X && ring[i].Y != ring[j].Y) return true;
+        return false;
     }
 
     // ── Gridlines ─────────────────────────────────────────────────────────────────────────────

@@ -1,5 +1,26 @@
 # src/Render — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Lines through solid metal in the vector picture, and a via's face over the metal it ends flush with (2026-12-21)
+
+- **An edge ending just under another object was drawn over it.** The hidden-line pass sampled each edge and bisected between samples, so a hidden run shorter than a step was
+  missed. `Occluder.Split` now works out, per triangle, the exact interval of the edge that it hides, and draws what no triangle covers. A run too short to see (100 depth
+  tolerances) goes with the run beside it, or an edge leaving a corner leaves a speck there.
+- **Metal beats a via on a shared plane.** A via whose cap is flush with the metal holding it showed its own colour in the middle of the metal. In the viewport
+  `Scene3DDepthTie.Via` now sits between the dielectrics and the metal, with a slope factor of its own (`ViaSlopeScale`), because two triangulations of one plane speckle at a
+  low angle with a constant offset alone. In the vector picture the coplanar rule compares `(band, order)`: dielectric, via, metal.
+- **The rim of such a via is not drawn** (`Em3dFlushVias`): a line lying in a face breaks into dashes at a low angle, and the GPU's polygon offset does not apply to lines. The
+  rims are the tail runs of the via's edge batch, skipped while a metal that covers them is shown opaque. A cap counts only when it is at the metal's own top or bottom, so
+  the junction line of a post standing on a pad stays.
+
+Gates: `Em3dVectorFillAndGridTests.{AnEdgeEndingJustUnderAnotherObject_StopsAtItsOutline,FilledLines_AViaFlushWithAMetal_IsUnderIt}`,
+`MetalPrecedenceTests.AViaFlushWithAFace_NeverSpeckles` (50 views each, on the GPU, macOS).
+
+## A close-up of a filled 3D picture left thin films out (2026-12-21)
+
+`Em3dFillPicture` leaves out a face thinner than a fraction of a line's width at the picture's resolution. The threshold was a fraction of the whole
+model, so a film between two metals was dropped from a close-up in which it was plainly wide enough to see, and the metals had a white gap between them.
+It is a fraction of the picture's window now, when one is given. Gate: `Em3dVectorFillAndGridTests.FilledLines_AThinFilm_IsFilledInItsOwnCloseUp`.
+
 ## A binary simulation dataset (.ds) as a fifth source kind at the seam (brief-binary-dataset-data-display, 2026-10-31)
 
 `PlotSourceFile.LoadWithNotes` reads a `.ds` — by its extension, or by CONTENT for an unknown one, so a renamed file

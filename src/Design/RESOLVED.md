@@ -1,5 +1,29 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## The planar thickness correction shorted a coil and over-filled a capacitor (2026-12-21)
+
+Conductor thickness correction widens the planar outlines by ΔW, the width that gives a zero-thickness sheet the thick strip's impedance. Three faults, one symptom each:
+
+- **ΔW came out several times too wide for a sheet at the top of its metal.** The reference sheet was solved with the strip's own surroundings; the planar run fills the
+  metal's band with the dielectric below. The calibration now solves the sheet in the run's medium (`FilledFromBelow`).
+- **A tight gap was closed.** ΔW is an isolated strip's. Two edges across a gap need less, and one as wide as the gap left nothing for the mesh to keep: a coil read as a
+  short. ΔW is held to half the level's narrowest gap (`HeldToGaps`), and the run says when it was.
+- **A capacitor's plate grew.** Over metal closer than ΔW/2 the added width is plate area, not fringe. The outline stays as drawn there (`HeldOver`).
+
+The coil was also shorted by the mesher itself, at any width: `src/Engine/Mom/RESOLVED.md`, same date. `PlanarMeshConnectivity` compares the finished mesh with the artwork, in
+`check`, a dry run and a run, and warns with a place when the mesh joins what is drawn apart or breaks what is drawn in one piece.
+
+## Two errors in a 3D solve of a line on a thin chip (2026-12-21)
+
+- **The default air box stood one port column from the line.** The absorbing face is not open space to a field that near: on a line or a coil over a thin
+  substrate it lowered the inductance, and the resistance moved with it. `Em3dGenerator.DefaultPaddingColumn` is 5, and the rule covers the
+  top as well as the four sides (top only or sides only recovers about half). The cap at the structure's largest extent is unchanged, so a thick die pads as before.
+- **It applies only where a port sheet reaches the undrawn ground floor.** A view with a drawn ground plane still takes the content-height rule at the top.
+- **A wall port's answer is scaled by the ratio of two Z_c values.** The calibration takes Z_c from the section's C′ (kept: it is the better number), while the
+  standards carry the C′ the 3D mesh gives. On a coarse mesh the mesh's is the higher, so impedances read high by the same ratio with nothing said, and the raw solve was
+  right. `Em3dWallCalibration.OwnLineNote` compares the two at the lowest frequency and says so past 5 %.
+- **Two wrongs agreed.** The near box read low and the coarse calibration read high; together they matched a reference. Settle the box with lumped ports first.
+
 ## A Touchstone file converted for the run (brief VCK-7, 2026-12-21)
 
 - **Two calls, one rule.** `ISnpModelSource.Look` answers from the cache and converts nothing (`check`, `explain`); `Get` converts. Both go through `SnpRoute`, so a
