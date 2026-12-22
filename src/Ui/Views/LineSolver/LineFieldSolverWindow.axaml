@@ -121,6 +121,11 @@
             <Setter Property="Margin"            Value="8,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
+        <Style Selector="TextBlock.tblhdr">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,1"/>
+        </Style>
         <Style Selector="TextBlock.cell">
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="Margin"   Value="0,1"/>
@@ -199,8 +204,8 @@
         </StackPanel>
     </Border>
 
-    <Grid ColumnDefinitions="300,*" RowDefinitions="*,2*">
-        <Border Grid.RowSpan="2" Classes="pane">
+    <Grid ColumnDefinitions="300,*" RowDefinitions="Auto,*,2*">
+        <Border Grid.RowSpan="3" Classes="pane">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Grid.IsSharedSizeScope="True">
                     <TextBlock Classes="panelhdr" Text="Specification"/>
@@ -267,41 +272,21 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="H1"/></StackPanel>
                                 <TextBox Grid.Column="1" Classes="num" Text="{Binding H1Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Dielectric height from the ground plane to the underside of the trace.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         ToolTip.Tip="Dielectric height from the ground plane to the underside of the trace." />
                                 <StackPanel Grid.Row="1" Classes="lblrow" IsVisible="{Binding HasH2}"><TextBlock Classes="lbl" Text="H2"/></StackPanel>
                                 <TextBox Grid.Row="1" Grid.Column="1" Classes="num" IsVisible="{Binding HasH2}"
-                                         Text="{Binding H2Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="The second dielectric height.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding H2Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="The second dielectric height." />
                                 <StackPanel Grid.Row="2" Classes="lblrow" IsVisible="{Binding HasH3}"><TextBlock Classes="lbl" Text="H3"/></StackPanel>
                                 <TextBox Grid.Row="2" Grid.Column="1" Classes="num" IsVisible="{Binding HasH3}"
-                                         Text="{Binding H3Disp, UpdateSourceTrigger=LostFocus}">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding H3Disp, UpdateSourceTrigger=LostFocus}" />
                                 <StackPanel Grid.Row="3" Classes="lblrow"><TextBlock Classes="lbl" Text="W1, bottom"/></StackPanel>
                                 <TextBox Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding W1Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Trace width at the base, against the dielectric.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         ToolTip.Tip="Trace width at the base, against the dielectric." />
                                 <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="W2, top"/></StackPanel>
                                 <TextBox Grid.Row="4" Grid.Column="1" Classes="num" Classes.bad="{Binding W2IsBad}"
                                          IsReadOnly="{Binding UseEtchFactor}"
                                          Text="{Binding W2Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Trace width at the top. Turns red when the etch profile is inverted or extreme.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         ToolTip.Tip="Trace width at the top. Turns red when the etch profile is inverted or extreme." />
                                 <StackPanel Grid.Row="5" Classes="lblrow"><TextBlock Classes="lbl" Text="Etch factor"/></StackPanel>
                                 <CheckBox Grid.Row="5" Grid.Column="1" IsChecked="{Binding UseEtchFactor}" Content="From EF"
                                           ToolTip.Tip="W2 = W1 − 2·T/EF. EF is copper thickness over the undercut on one side."/>
@@ -311,112 +296,52 @@
                                          ToolTip.Tip="Etch factor. 3.5 takes 2·T/3.5 off the lower width."/>
                                 <StackPanel Grid.Row="7" Classes="lblrow"><TextBlock Classes="lbl" Text="T"/></StackPanel>
                                 <TextBox Grid.Row="7" Grid.Column="1" Classes="num" Text="{Binding TDisp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Copper thickness.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         ToolTip.Tip="Copper thickness." />
                                 <StackPanel Grid.Row="8" Classes="lblrow" IsVisible="{Binding HasSpacing}"><TextBlock Classes="lbl" Text="S"/></StackPanel>
                                 <TextBox Grid.Row="8" Grid.Column="1" Classes="num" IsVisible="{Binding HasSpacing}"
-                                         Text="{Binding SDisp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Edge-to-edge spacing of the pair.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding SDisp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Edge-to-edge spacing of the pair." />
                                 <StackPanel Grid.Row="9" Classes="lblrow" IsVisible="{Binding HasCoplanarGround}"><TextBlock Classes="lbl" Text="D1"/></StackPanel>
                                 <TextBox Grid.Row="9" Grid.Column="1" Classes="num" IsVisible="{Binding HasCoplanarGround}"
-                                         Text="{Binding D1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Gap from the trace to the coplanar ground.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding D1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Gap from the trace to the coplanar ground." />
                                 <StackPanel Grid.Row="10" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask C1"/></StackPanel>
                                 <TextBox Grid.Row="10" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
                                          Text="{Binding C1Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Solder mask over the bare dielectric.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         ToolTip.Tip="Solder mask over the bare dielectric." />
                                 <StackPanel Grid.Row="11" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask C2"/></StackPanel>
                                 <TextBox Grid.Row="11" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
                                          Text="{Binding C2Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Solder mask over the top of the trace.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         ToolTip.Tip="Solder mask over the top of the trace." />
                                 <StackPanel Grid.Row="12" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask C3"/></StackPanel>
                                 <TextBox Grid.Row="12" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
                                          Text="{Binding C3Disp, UpdateSourceTrigger=LostFocus}"
-                                         ToolTip.Tip="Solder mask on the trace sidewalls.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         ToolTip.Tip="Solder mask on the trace sidewalls." />
                                 <StackPanel Grid.Row="13" Classes="lblrow" IsVisible="{Binding HasH4}"><TextBlock Classes="lbl" Text="H4"/></StackPanel>
                                 <TextBox Grid.Row="13" Grid.Column="1" Classes="num" IsVisible="{Binding HasH4}"
-                                         Text="{Binding H4Disp, UpdateSourceTrigger=LostFocus}">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding H4Disp, UpdateSourceTrigger=LostFocus}" />
                                 <StackPanel Grid.Row="14" Classes="lblrow" IsVisible="{Binding HasGroundStrips}"><TextBlock Classes="lbl" Text="G1"/></StackPanel>
                                 <TextBox Grid.Row="14" Grid.Column="1" Classes="num" IsVisible="{Binding HasGroundStrips}"
-                                         Text="{Binding G1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Lower width of each coplanar ground strip.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding G1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Lower width of each coplanar ground strip." />
                                 <StackPanel Grid.Row="15" Classes="lblrow" IsVisible="{Binding HasGroundStrips}"><TextBlock Classes="lbl" Text="G2"/></StackPanel>
                                 <TextBox Grid.Row="15" Grid.Column="1" Classes="num" IsVisible="{Binding HasGroundStrips}"
-                                         Text="{Binding G2Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Upper width of each coplanar ground strip.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding G2Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Upper width of each coplanar ground strip." />
                                 <StackPanel Grid.Row="16" Classes="lblrow" IsVisible="{Binding HasBroadsideOffset}"><TextBlock Classes="lbl" Text="O1"/></StackPanel>
                                 <TextBox Grid.Row="16" Grid.Column="1" Classes="num" IsVisible="{Binding HasBroadsideOffset}"
-                                         Text="{Binding O1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Sideways offset of the upper broadside trace.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding O1Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Sideways offset of the upper broadside trace." />
                                 <StackPanel Grid.Row="17" Classes="lblrow" IsVisible="{Binding HasCutout}"><TextBlock Classes="lbl" Text="T2"/></StackPanel>
                                 <TextBox Grid.Row="17" Grid.Column="1" Classes="num" IsVisible="{Binding HasCutout}"
-                                         Text="{Binding T2Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Thickness of the cut-out ground.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding T2Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Thickness of the cut-out ground." />
                                 <StackPanel Grid.Row="18" Classes="lblrow" IsVisible="{Binding HasCutout}"><TextBlock Classes="lbl" Text="CGS"/></StackPanel>
                                 <TextBox Grid.Row="18" Grid.Column="1" Classes="num" IsVisible="{Binding HasCutout}"
-                                         Text="{Binding CgsDisp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Width of the cut-out in the lower ground.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding CgsDisp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Width of the cut-out in the lower ground." />
                                 <StackPanel Grid.Row="19" Classes="lblrow" IsVisible="{Binding HasCoatC4}"><TextBlock Classes="lbl" Text="Mask C4"/></StackPanel>
                                 <TextBox Grid.Row="19" Grid.Column="1" Classes="num" IsVisible="{Binding HasCoatC4}"
-                                         Text="{Binding C4Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Coating between the trace and the coplanar ground.">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding C4Disp, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Coating between the trace and the coplanar ground." />
                                 <StackPanel Grid.Row="20" Classes="lblrow" IsVisible="{Binding HasSecondCoat}"><TextBlock Classes="lbl" Text="Coat 2 C1"/></StackPanel>
                                 <TextBox Grid.Row="20" Grid.Column="1" Classes="num" IsVisible="{Binding HasSecondCoat}"
-                                         Text="{Binding Cs1Disp, UpdateSourceTrigger=LostFocus}">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding Cs1Disp, UpdateSourceTrigger=LostFocus}" />
                                 <StackPanel Grid.Row="21" Classes="lblrow" IsVisible="{Binding HasSecondCoat}"><TextBlock Classes="lbl" Text="Coat 2 C2"/></StackPanel>
                                 <TextBox Grid.Row="21" Grid.Column="1" Classes="num" IsVisible="{Binding HasSecondCoat}"
-                                         Text="{Binding Cs2Disp, UpdateSourceTrigger=LostFocus}">
-                                    <TextBox.InnerRightContent>
-                                        <TextBlock Classes="inunit" Text="{Binding UnitSuffix}"/>
-                                    </TextBox.InnerRightContent>
-                                </TextBox>
+                                         Text="{Binding Cs2Disp, UpdateSourceTrigger=LostFocus}" />
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -612,8 +537,21 @@
             </ScrollViewer>
         </Border>
 
-        <Border x:Name="CrossSectionPane" Grid.Column="1" Grid.Row="0" Classes="pane" MinHeight="120"
-                Margin="4,4,4,2">
+        <Border Grid.Column="1" Grid.Row="0" Classes="pane" Margin="4,4,4,2" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock Classes="stat" Text="Z0"/>
+                <TextBlock Classes="stat" Text="{Binding PrimaryZValue}" FontWeight="SemiBold"/>
+                <TextBlock Classes="stat" Text="εeff"/>
+                <TextBlock Classes="stat" Text="{Binding EeffValue}" FontWeight="SemiBold"/>
+                <TextBlock Classes="stat" Text="delay"/>
+                <TextBlock Classes="stat" Text="{Binding DelayValue}" FontWeight="SemiBold"/>
+                <TextBlock Classes="stat" Text="loss"/>
+                <TextBlock Classes="stat" Text="{Binding Loss10GHzValue}" FontWeight="SemiBold"/>
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="CrossSectionPane" Grid.Column="1" Grid.Row="1" Classes="pane" MinHeight="120"
+                Margin="4,2,4,2">
             <Grid RowDefinitions="Auto,*">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -659,30 +597,22 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="1" Grid.Column="1" Classes="pane" ClipToBounds="True" MinHeight="140"
+        <Border Grid.Row="2" Grid.Column="1" Classes="pane" ClipToBounds="True" MinHeight="140"
                 Margin="4,2,4,4">
             <Grid RowDefinitions="Auto,*">
                 <StackPanel Orientation="Horizontal" Margin="2,0,0,4">
-                    <ToggleButton Classes="plotpick" IsChecked="{Binding ShowImpedanceView}"
-                                  Command="{Binding SelectViewCommand}" CommandParameter="Impedance" ToolTip.Tip="Impedance">
-                        <mi:MaterialIcon Kind="Omega" Width="16" Height="16"/>
-                    </ToggleButton>
-                    <ToggleButton Classes="plotpick" IsChecked="{Binding ShowLossView}"
-                                  Command="{Binding SelectViewCommand}" CommandParameter="Loss" ToolTip.Tip="Loss">
-                        <mi:MaterialIcon Kind="ChartLine" Width="16" Height="16"/>
-                    </ToggleButton>
-                    <ToggleButton Classes="plotpick" IsChecked="{Binding ShowSParamView}"
-                                  Command="{Binding SelectViewCommand}" CommandParameter="SParameters" ToolTip.Tip="S-parameters">
-                        <mi:MaterialIcon Kind="SineWave" Width="16" Height="16"/>
-                    </ToggleButton>
-                    <ToggleButton Classes="plotpick" IsChecked="{Binding ShowTableView}"
-                                  Command="{Binding SelectViewCommand}" CommandParameter="Table" ToolTip.Tip="RLGC table">
-                        <mi:MaterialIcon Kind="TableLarge" Width="16" Height="16"/>
-                    </ToggleButton>
-                    <ToggleButton Classes="plotpick" IsChecked="{Binding ShowToleranceView}"
-                                  Command="{Binding SelectViewCommand}" CommandParameter="Tolerance" ToolTip.Tip="Tolerance">
-                        <mi:MaterialIcon Kind="ChartBellCurve" Width="16" Height="16"/>
-                    </ToggleButton>
+                    <ToggleButton Classes="plotpick" Content="Results" IsChecked="{Binding ShowResultsView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Results"/>
+                    <ToggleButton Classes="plotpick" Content="Impedance" IsChecked="{Binding ShowImpedanceView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Impedance"/>
+                    <ToggleButton Classes="plotpick" Content="Loss" IsChecked="{Binding ShowLossView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Loss"/>
+                    <ToggleButton Classes="plotpick" Content="S-parameters" IsChecked="{Binding ShowSParamView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="SParameters"/>
+                    <ToggleButton Classes="plotpick" Content="Yield" IsChecked="{Binding ShowToleranceView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Tolerance"/>
+                    <ToggleButton Classes="plotpick" Content="RLGC" IsChecked="{Binding ShowTableView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Table"/>
                     <ToggleButton Classes="plotpick" IsChecked="{Binding ShowViaView}"
                                   Command="{Binding SelectViewCommand}" CommandParameter="ViaStub" ToolTip.Tip="Via stub">
                         <mi:MaterialIcon Kind="TransmissionTower" Width="16" Height="16"/>
@@ -698,6 +628,34 @@
                               ToolTip.Tip="The reflection coefficients on a Smith chart."/>
                 </StackPanel>
                 <Grid Grid.Row="1">
+                    <ScrollViewer IsVisible="{Binding ShowResultsView}">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="72,72,64,72,72,72,80" Margin="0,0,0,2">
+                                <TextBlock Classes="tblhdr" Text="Freq GHz"/>
+                                <TextBlock Grid.Column="1" Classes="tblhdr" Text="Z ohm"/>
+                                <TextBlock Grid.Column="2" Classes="tblhdr" Text="eeff"/>
+                                <TextBlock Grid.Column="3" Classes="tblhdr" Text="R ohm/m"/>
+                                <TextBlock Grid.Column="4" Classes="tblhdr" Text="L nH/m"/>
+                                <TextBlock Grid.Column="5" Classes="tblhdr" Text="C pF/m"/>
+                                <TextBlock Grid.Column="6" Classes="tblhdr" Text="loss dB/cm"/>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding RlgcRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:RlgcRow">
+                                        <Grid ColumnDefinitions="72,72,64,72,72,72,80">
+                                            <TextBlock Classes="cell" Text="{Binding FreqGHz}"/>
+                                            <TextBlock Grid.Column="1" Classes="cell" Text="{Binding ZOhms}"/>
+                                            <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Eeff}"/>
+                                            <TextBlock Grid.Column="3" Classes="cell" Text="{Binding ROhmM}"/>
+                                            <TextBlock Grid.Column="4" Classes="cell" Text="{Binding LNhM}"/>
+                                            <TextBlock Grid.Column="5" Classes="cell" Text="{Binding CPfM}"/>
+                                            <TextBlock Grid.Column="6" Classes="cell" Text="{Binding LossDbCm}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
                     <ddc:PlotControl x:Name="ImpedancePlotControl" IsVisible="{Binding ShowImpedanceView}"
                                      Plot="{Binding ImpedancePlot}" CanDeletePlot="False" CanEditPlotProperties="False"/>
                     <ddc:PlotControl x:Name="LossPlotControl" IsVisible="{Binding ShowLossView}"

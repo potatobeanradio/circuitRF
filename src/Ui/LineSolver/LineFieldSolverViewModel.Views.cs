@@ -16,6 +16,7 @@ namespace CircuitRF.Ui.LineSolver;
 /// <summary>Which response the lower pane shows.</summary>
 public enum LineSolverView
 {
+    Results,
     Impedance,
     Loss,
     SParameters,
@@ -197,8 +198,9 @@ public partial class LineFieldSolverViewModel
 
     // ── Response pane ─────────────────────────────────────────────────────────────────────────
 
-    [ObservableProperty] private LineSolverView _responseView = LineSolverView.Impedance;
+    [ObservableProperty] private LineSolverView _responseView = LineSolverView.Results;
 
+    public bool ShowResultsView => ResponseView == LineSolverView.Results;
     public bool ShowImpedanceView => ResponseView == LineSolverView.Impedance;
     public bool ShowLossView => ResponseView == LineSolverView.Loss;
     public bool ShowSParamView => ResponseView == LineSolverView.SParameters;
@@ -236,6 +238,7 @@ public partial class LineFieldSolverViewModel
 
     partial void OnResponseViewChanged(LineSolverView value)
     {
+        OnPropertyChanged(nameof(ShowResultsView));
         OnPropertyChanged(nameof(ShowImpedanceView));
         OnPropertyChanged(nameof(ShowLossView));
         OnPropertyChanged(nameof(ShowSParamView));

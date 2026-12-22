@@ -31,7 +31,9 @@ public sealed record RlgcRow(
     string AlphaCDbM,
     string AlphaDDbM,
     string AlphaTotDbM,
-    string S21Db);
+    string S21Db,
+    string FreqGHz = "",
+    string LossDbCm = "");
 
 /// <summary>
 /// View model for the standalone 2D PCB Line Field Solver window. Delegates all physics,
@@ -667,10 +669,8 @@ public partial class LineFieldSolverViewModel : ObservableObject
     private void RebuildRlgcTable(IReadOnlyList<LineFieldPoint> pts, bool diff)
     {
         RlgcRows.Clear();
-        int step = Math.Max(1, pts.Count / 20);
-        for (int i = 0; i < pts.Count; i += step)
+        foreach (var pt in pts)
         {
-            var pt = pts[i];
             double s21Db = 20.0 * Math.Log10(Math.Max((diff ? pt.Sdd21 : pt.S21).Magnitude, 1e-15));
             RlgcRows.Add(new RlgcRow(
                 FreqLabel:   FormatFreq(pt.FreqHz),
@@ -678,13 +678,15 @@ public partial class LineFieldSolverViewModel : ObservableObject
                 ModalZ:      diff ? $"{pt.ZOdd:F1} / {pt.ZEven:F1}" : $"{pt.Zc.Real:F2} {pt.Zc.Imaginary:+0.00;-0.00}j",
                 Eeff:        $"{pt.Eeff:F3}",
                 ROhmM:       $"{pt.RPerM:F2}",
-                LNhM:        $"{pt.LPerM * 1e9:F1}",
+                LNhM:        $"{pt.LPerM * 1e9:F2}",
                 GSm:         $"{pt.GPerM:G3}",
-                CPfM:        $"{pt.CPerM * 1e12:F1}",
+                CPfM:        $"{pt.CPerM * 1e12:F2}",
                 AlphaCDbM:   $"{pt.AlphaConductorDbPerM:F2}",
                 AlphaDDbM:   $"{pt.AlphaDielectricDbPerM:F2}",
                 AlphaTotDbM: $"{pt.AlphaTotalDbPerM:F2}",
-                S21Db:       $"{s21Db:F2}"));
+                S21Db:       $"{s21Db:F2}",
+                FreqGHz:     $"{pt.FreqHz * 1e-9:F2}",
+                LossDbCm:    $"{pt.AlphaTotalDbPerM * 0.01:F3}"));
         }
     }
 
