@@ -62,9 +62,16 @@ public static class LineCrossSectionRenderer
         // Compute world bounding box around signal conductors, ground planes, and solder mask.
         ComputeWorldBounds(kind, parameters, problem, out double xMin, out double xMax, out double yMin, out double yMax);
 
-        // A field legend needs a clear column of its own. Without it the scale is drawn at the
-        // edge of the heatmap and the coplanar grounds, which are painted afterwards, cover it.
-        float padLeft = 88f, padRight = opt.Field is null ? 96f : 132f, padTop = 52f, padBottom = 52f;
+        // Margins hold the dimension lanes. They stay small enough that a short pane still
+        // leaves the board tall enough to read, including the Er label inside each dielectric.
+        bool dims = opt.ShowDimensions;
+        bool coat = parameters.C1 > 1e-9 || parameters.C2 > 1e-9;
+        float padLeft = dims ? (coat && parameters.C1 > 1e-9 ? 172f : 108f) : 28f;
+        float padRight = dims ? (parameters.C2 > 1e-9 || info.HasH2 ? 164f : 108f) : 28f;
+        if (opt.Field is not null) padRight += 36f;
+        float padTop = dims ? (info.HasCoplanarGround ? 64f : 46f) : 26f;
+        float padBottom = dims ? (info.IsDifferential || info.HasGroundStrips ? 64f : 46f) : 18f;
+        FitPadding(bounds, ref padLeft, ref padRight, ref padTop, ref padBottom);
         var plot = new SKRect(
             bounds.Left + padLeft,
             bounds.Top + padTop,
@@ -79,7 +86,7 @@ public static class LineCrossSectionRenderer
         double sx = plot.Width / wWorld;
         double sy = plot.Height / hWorld;
         double ratio = sy / sx;
-        if (ratio > 1.8) sy = sx * 1.8;
+        if (ratio > 2.6) sy = sx * 2.6;
         else if (ratio < 0.65) sx = sy / 0.65;
 
         double cxW = 0.5 * (xMin + xMax);
@@ -206,18 +213,18 @@ public static class LineCrossSectionRenderer
         foreach (var gc in prob.GroundConductors)
         foreach (var pt in gc.Outline)
             if (pt.Y < yMin) yMin = pt.Y;
-        yMax = prob.TopGround?.Y ?? (sigYMax + Math.Max(p.C2 * 2.2, p.H1 * 0.45));
+        yMax = prob.TopGround?.Y ?? (sigYMax + Math.Max(p.C2 * 1.3, p.H1 * 0.18));
         foreach (var slab in prob.Slabs)
             if (!double.IsInfinity(slab.YTop) && slab.YTop > yMax) yMax = slab.YTop;
         foreach (var poly in prob.DielectricPolygons)
         foreach (var pt in poly.Outline)
             if (pt.Y > yMax) yMax = pt.Y;
         if (kind == LineStructureKind.EmbeddedMicrostrip)
-            yMax = Math.Max(yMax, p.H1 + p.T + p.H2 + p.H1 * 0.25);
+            yMax = Math.Max(yMax, p.H1 + p.T + p.H2 + p.H1 * 0.12);
 
-        double padY = Math.Max((yMax - yMin) * 0.14, p.T * 0.8);
-        yMin -= padY * 0.55;
-        yMax += padY * 0.85;
+        double padY = Math.Max((yMax - yMin) * 0.06, p.T * 0.45);
+        yMin -= padY * 0.30;
+        yMax += padY * 0.40;
     }
 
     /// <summary>
@@ -338,10 +345,10 @@ public static class LineCrossSectionRenderer
             DrawDiagonalHatch(canvas, rect, pal.DielectricHatch, spacing: 11f);
             canvas.DrawRect(rect, strokePaint);
 
-            // Right-aligned material badge inside slab if tall enough
-            if (rect.Height >= 18f)
+            // Permittivity only. Loss tangent stays in the specification pane.
+            if (rect.Height >= 12f)
             {
-                string matText = $"Er {slab.Material.EpsRRef:F2}  tanδ {slab.Material.TanDRef:F4}";
+                string matText = $"Er {slab.Material.EpsRRef:F2}";
                 float tw = textFont.MeasureText(matText);
                 if (tw + 14f < rect.Width)
                     canvas.DrawText(matText, rect.Left + 8f, rect.MidY + 3.5f, SKTextAlign.Left, textFont, textPaint);
@@ -368,21 +375,29 @@ public static class LineCrossSectionRenderer
         {
             if (dp.Outline.Count < 3) continue;
             bool coat = IsCoat(dp.Name);
-            double xLo = dp.Outline.Min(pt => pt.X), xHi = dp.Outline.Max(pt => pt.X);
-            double yHi = dp.Outline.Max(pt => pt.Y);
-            float lift = coat ? CoatLiftPx(Math.Abs(toY(dp.Outline.Min(pt => pt.Y)) - toY(yHi))) : 0f;
+            string matText = $"Er {dp.Material.EpsRRef:F2}";
+            if (coat)
+            {
+                // Drawn as one band across the board, a little taller than the entered thickness.
+                double yLo = dp.Outline.Min(pt => pt.Y);
+                double yHi = dp.Outline.Max(pt => pt.Y);
+                float lift = CoatLiftPx(Math.Abs(toY(yLo) - toY(yHi)));
+                float top = Math.Min(toY(yHi) - lift, toY(yLo));
+                float bot = Math.Max(toY(yHi) - lift, toY(yLo));
+                var band = new SKRect(clipLeft, top, clipRight, bot);
+                canvas.DrawRect(band, fill);
+                canvas.DrawRect(band, stroke);
+                if (band.Width > textFont.MeasureText(matText) + 16f && band.Height > 10f)
+                    canvas.DrawText(matText, band.Right - 8f, band.MidY + 3.5f, SKTextAlign.Right, textFont, textPaint);
+                continue;
+            }
+
             using var path = new SKPath();
             float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue;
             for (int i = 0; i < dp.Outline.Count; i++)
             {
-                double x = dp.Outline[i].X;
-                // The coat is drawn across the whole board, the same width as the dielectric.
-                if (coat && Math.Abs(x - xLo) < 1e-12) x = double.NaN;
-                float px = coat && double.IsNaN(x) ? clipLeft
-                    : coat && Math.Abs(dp.Outline[i].X - xHi) < 1e-12 ? clipRight
-                    : toX(dp.Outline[i].X);
+                float px = toX(dp.Outline[i].X);
                 float py = toY(dp.Outline[i].Y);
-                if (coat && Math.Abs(dp.Outline[i].Y - yHi) < 1e-12) py -= lift;
                 if (i == 0) path.MoveTo(px, py);
                 else path.LineTo(px, py);
                 if (px < minX) minX = px;
@@ -394,15 +409,13 @@ public static class LineCrossSectionRenderer
             canvas.DrawPath(path, fill);
             canvas.DrawPath(path, stroke);
 
-            // The mask's own permittivity, inside the coating so it stays clear of the dimension row above.
-            string matText = $"εr {dp.Material.EpsRRef:F2}  tanδ {dp.Material.TanDRef:F4}";
             float right = Math.Min(maxX, clipRight) - 8f;
             float left = Math.Max(minX, clipLeft);
             float maxY = float.MinValue;
             foreach (var pt in dp.Outline)
                 maxY = Math.Max(maxY, toY(pt.Y));
-            if (right - left > textFont.MeasureText(matText) + 8f && maxY - minY > 12f)
-                canvas.DrawText(matText, right - 52f, 0.5f * (minY + maxY) + 3.5f, SKTextAlign.Right, textFont, textPaint);
+            if (right - left > textFont.MeasureText(matText) + 8f && maxY - minY > 10f)
+                canvas.DrawText(matText, right - 8f, 0.5f * (minY + maxY) + 3.5f, SKTextAlign.Right, textFont, textPaint);
         }
 
         canvas.Restore();
@@ -530,23 +543,39 @@ public static class LineCrossSectionRenderer
             coatLift = Math.Max(coatLift, CoatLiftPx(Math.Abs(toY(bot) - toY(top))));
         }
 
-        float yTopLane = Math.Min(toY(coatTop) - coatLift, toY(yTop)) - 20f;
-        if (yTopLane < plot.Top + 12f) yTopLane = plot.Top + 12f;
-        float yBotLane = toY(yBot) + 22f;
-        if (yBotLane > plot.Bottom - 12f) yBotLane = plot.Bottom - 12f;
+        // Dimension lines sit outside the board. Witness lines run in to the measured edge.
+        // Every label keeps its value, even when the text is wider than the span.
+        float coatScreenTop = toY(coatTop) - coatLift;
+        float topEdge = coatScreenTop;
+        if (problem.TopGround is not null)
+            topEdge = Math.Min(topEdge, toY(problem.TopGround.Y) - 12f);
+        float yTopLane = topEdge - 16f;
+        float yTopLane2 = yTopLane - 18f;
+        double boardBot = yBot;
+        foreach (var slab in problem.Slabs)
+        {
+            if (double.IsInfinity(slab.YTop)) continue;
+            if (slab.YBottom < boardBot) boardBot = slab.YBottom;
+        }
+        if (problem.BottomGround is not null && problem.BottomGround.Y < boardBot)
+            boardBot = problem.BottomGround.Y;
+        float structureBot = toY(boardBot);
+        if (problem.BottomGround is not null) structureBot += 14f;
+        float yBotLane = structureBot + 16f;
+        float yBotLane2 = yBotLane + 18f;
 
         DrawHorizontalDim(canvas, toX(w2a), toX(w2b), yTopLane, toY(yTop),
-            DimLabel("W2", w2b - w2a, toX(w2b) - toX(w2a), unit, font), linePaint, font, ink, labelBelow: false);
+            DimLabel("W2", w2b - w2a, unit), linePaint, font, ink, labelBelow: false, labelOutsideLeft: true);
         DrawHorizontalDim(canvas, toX(w1a), toX(w1b), yBotLane, toY(yBot),
-            DimLabel("W1", w1b - w1a, toX(w1b) - toX(w1a), unit, font), linePaint, font, ink, labelBelow: true);
+            DimLabel("W1", w1b - w1a, unit), linePaint, font, ink, labelBelow: true);
 
         if (info.IsDifferential && problem.SignalConductors.Count >= 2 && !info.HasBroadsideOffset
             && kind != LineStructureKind.BroadsideCoupledStripline)
         {
             var right = problem.SignalConductors.OrderBy(c => c.Outline.Average(pt => pt.X)).Last();
             EdgeSpan(right.Outline, top: false, out double r0, out _, out _);
-            DrawHorizontalDim(canvas, toX(w1b), toX(r0), yBotLane, toY(yBot),
-                DimLabel("S1", r0 - w1b, toX(r0) - toX(w1b), unit, font), linePaint, font, ink, labelBelow: true);
+            DrawHorizontalDim(canvas, toX(w1b), toX(r0), yBotLane2, toY(yBot),
+                DimLabel("S1", r0 - w1b, unit), linePaint, font, ink, labelBelow: true);
         }
 
         if (info.HasCoplanarGround && problem.GroundConductors.Count > 0)
@@ -557,43 +586,66 @@ public static class LineCrossSectionRenderer
                 .FirstOrDefault() ?? problem.GroundConductors[0];
             EdgeSpan(ground.Outline, top: true, out double g2a, out double g2b, out double gTop);
             EdgeSpan(ground.Outline, top: false, out double g1a, out double g1b, out double gBot);
-            DrawHorizontalDim(canvas, toX(w2b), toX(g2a), yTopLane, toY(yTop),
-                DimLabel("D1", g2a - w2b, toX(g2a) - toX(w2b), unit, font), linePaint, font, ink, labelBelow: false);
+            DrawHorizontalDim(canvas, toX(w2b), toX(g2a), yTopLane2, toY(yTop),
+                DimLabel("D1", g2a - w2b, unit), linePaint, font, ink, labelBelow: false);
             if (info.HasGroundStrips)
             {
                 DrawHorizontalDim(canvas, toX(g2a), toX(g2b), yTopLane, toY(gTop),
-                    DimLabel("G2", g2b - g2a, toX(g2b) - toX(g2a), unit, font), linePaint, font, ink, labelBelow: false);
-                DrawHorizontalDim(canvas, toX(g1a), toX(g1b), yBotLane, toY(gBot),
-                    DimLabel("G1", g1b - g1a, toX(g1b) - toX(g1a), unit, font), linePaint, font, ink, labelBelow: true);
+                    DimLabel("G2", g2b - g2a, unit), linePaint, font, ink, labelBelow: false);
+                DrawHorizontalDim(canvas, toX(g1a), toX(g1b), yBotLane2, toY(gBot),
+                    DimLabel("G1", g1b - g1a, unit), linePaint, font, ink, labelBelow: true);
             }
         }
 
         double yFloor = problem.BottomGround?.Y ?? 0.0;
         string hLabel = Math.Abs((yBot - yFloor) - p.H1) > 1e-9 ? "H" : "H1";
-        DrawVerticalDim(canvas, slabLeft - 16f, toY(yBot), toY(yFloor), $"{hLabel} {Fmt(yBot - yFloor, unit)}", leftSide: true, linePaint, font, ink);
-
-        float xThick = slabRight + 14f;
-        DrawVerticalDim(canvas, xThick, toY(yTop), toY(yBot), $"T1 {Fmt(yTop - yBot, unit)}", leftSide: false, linePaint, font, ink);
+        bool hasC1 = p.C1 > 1e-9;
+        bool hasC2 = p.C2 > 1e-9;
+        float xH = hasC1 ? slabLeft - 78f : slabLeft - 16f;
+        float xC1 = slabLeft - 16f;
+        float xT = slabRight + 16f;
+        float xOuterRight = slabRight + 78f;
+        DrawVerticalDim(canvas, xH, toY(yBot), toY(yFloor), $"{hLabel} {Fmt(yBot - yFloor, unit)}", leftSide: true, linePaint, font, ink);
+        DrawVerticalDim(canvas, xT, toY(yTop), toY(yBot), $"T1 {Fmt(yTop - yBot, unit)}", leftSide: false, linePaint, font, ink);
 
         if (info.HasH2)
         {
             double yBase = yTop;
             double yCover = yBase + p.H2;
-            DrawVerticalDim(canvas, slabRight + 28f, toY(yCover), toY(yBase), $"H2 {Fmt(p.H2, unit)}", leftSide: false, linePaint, font, ink);
+            DrawVerticalDim(canvas, hasC2 ? xOuterRight : xT + 62f, toY(yCover), toY(yBase),
+                $"H2 {Fmt(p.H2, unit)}", leftSide: false, linePaint, font, ink);
         }
 
-        if (p.C1 > 1e-9 || p.C2 > 1e-9)
+        if (hasC1)
         {
-            if (p.C1 > 1e-9)
-            {
-                // Far left of the coating, clear of W1 under the trace.
-                DrawVerticalDim(canvas, slabLeft + 36f, toY(coatTop) - coatLift, toY(yBot), "C1", leftSide: false, linePaint, font, ink);
-            }
-            if (p.C2 > 1e-9)
-            {
-                // Just left of the trace, inside the coating, so C2 stays off the W2 and D1 row.
-                DrawVerticalDim(canvas, toX(w1a) - 22f, toY(coatTop) - coatLift, toY(yTop), "C2", leftSide: true, linePaint, font, ink);
-            }
+            DrawVerticalDim(canvas, xC1, coatScreenTop, toY(yBot),
+                $"C1 {Fmt(p.C1, unit)}", leftSide: true, linePaint, font, ink);
+        }
+        if (hasC2)
+        {
+            DrawVerticalDim(canvas, xOuterRight, coatScreenTop, toY(yTop),
+                $"C2 {Fmt(p.C2, unit)}", leftSide: false, linePaint, font, ink);
+        }
+    }
+
+    /// <summary>Shrink margins only when the pane cannot otherwise keep a readable board.</summary>
+    private static void FitPadding(SKRect bounds, ref float padLeft, ref float padRight, ref float padTop, ref float padBottom)
+    {
+        float minPlotH = Math.Min(78f, Math.Max(48f, bounds.Height * 0.46f));
+        float minPlotW = Math.Min(160f, Math.Max(80f, bounds.Width * 0.42f));
+        if (bounds.Height - padTop - padBottom < minPlotH)
+        {
+            float spare = Math.Max(24f, bounds.Height - minPlotH);
+            float scale = spare / Math.Max(1f, padTop + padBottom);
+            padTop = Math.Max(32f, padTop * scale);
+            padBottom = Math.Max(28f, padBottom * scale);
+        }
+        if (bounds.Width - padLeft - padRight < minPlotW)
+        {
+            float spare = Math.Max(40f, bounds.Width - minPlotW);
+            float scale = spare / Math.Max(1f, padLeft + padRight);
+            padLeft *= scale;
+            padRight *= scale;
         }
     }
 
@@ -616,11 +668,8 @@ public static class LineCrossSectionRenderer
         }
     }
 
-    private static string DimLabel(string name, double metres, float spanPx, CrossSectionUnit unit, SKFont font)
-    {
-        string full = $"{name} {Fmt(Math.Abs(metres), unit)}";
-        return font.MeasureText(full) + 6f <= Math.Abs(spanPx) ? full : name;
-    }
+    private static string DimLabel(string name, double metres, CrossSectionUnit unit) =>
+        $"{name} {Fmt(Math.Abs(metres), unit)}";
 
     private static void DrawHeader(
         SKCanvas canvas, SKRect bounds, LineStructureInfo info, LineCrossSectionRenderOptions opt, Palette pal, float badgeRight)
@@ -637,7 +686,14 @@ public static class LineCrossSectionRenderer
                 : $"{zLbl} = {z:F2} Ω";
             using var badgeFont = new SKFont(SkiaFonts.PlexSemiBold, 11f);
             using var badgeInk = new SKPaint { Color = pal.AccentInk, IsAntialias = true };
-            canvas.DrawText(badge, badgeRight, bounds.Top + 19f, SKTextAlign.Right, badgeFont, badgeInk);
+            // Coplanar ground dimensions occupy the upper right, so the badge sits beside the title.
+            if (info.HasCoplanarGround)
+            {
+                float badgeX = bounds.Left + 20f + titleFont.MeasureText(info.Name);
+                canvas.DrawText(badge, badgeX, bounds.Top + 19f, SKTextAlign.Left, badgeFont, badgeInk);
+            }
+            else
+                canvas.DrawText(badge, badgeRight, bounds.Top + 19f, SKTextAlign.Right, badgeFont, badgeInk);
         }
     }
 
@@ -661,7 +717,7 @@ public static class LineCrossSectionRenderer
 
     private static void DrawHorizontalDim(
         SKCanvas canvas, float x0, float x1, float y, float yFeature, string text,
-        SKPaint line, SKFont font, SKPaint ink, bool labelBelow)
+        SKPaint line, SKFont font, SKPaint ink, bool labelBelow, bool labelOutsideLeft = false)
     {
         float l = Math.Min(x0, x1);
         float r = Math.Max(x0, x1);
@@ -671,7 +727,14 @@ public static class LineCrossSectionRenderer
         canvas.DrawLine(outside ? l - 8f : l, y, outside ? r + 8f : r, y, line);
         DrawArrow(canvas, l, y, outside ? -1f : 1f, 0f, line);
         DrawArrow(canvas, r, y, outside ? 1f : -1f, 0f, line);
-        canvas.DrawText(text, 0.5f * (l + r), labelBelow ? y + 12.5f : y - 4.5f, SKTextAlign.Center, font, ink);
+        float textY = labelBelow ? y + 12f : y - 4f;
+        float tw = font.MeasureText(text);
+        if (tw + 10f <= r - l)
+            canvas.DrawText(text, 0.5f * (l + r), textY, SKTextAlign.Center, font, ink);
+        else if (labelOutsideLeft)
+            canvas.DrawText(text, l - 6f, textY, SKTextAlign.Right, font, ink);
+        else
+            canvas.DrawText(text, 0.5f * (l + r), textY, SKTextAlign.Center, font, ink);
     }
 
     private static void DrawArrow(SKCanvas canvas, float x, float y, float dx, float dy, SKPaint line)

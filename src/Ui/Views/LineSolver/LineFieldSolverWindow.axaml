@@ -204,7 +204,7 @@
         </StackPanel>
     </Border>
 
-    <Grid ColumnDefinitions="300,*" RowDefinitions="Auto,*,2*">
+    <Grid ColumnDefinitions="300,*" RowDefinitions="Auto,1.25*,1.75*">
         <Border Grid.RowSpan="3" Classes="pane">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Grid.IsSharedSizeScope="True">

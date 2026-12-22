@@ -1,5 +1,9 @@
 # src/Render — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Cross-section dimensions sit outside the board, with the value always shown (2026-12-22)
+
+The line-solver cross-section had been dropping a dimension's numeric value whenever the span was narrower than the label, and a later margin large enough for outside arrows crushed the board until Er no longer fit. Dimension lanes now sit outside the dielectric, every label keeps its value, and the dielectric caption is Er alone. W1 and W2 stay on their own edges; a coplanar gap uses the outer lane so its value does not run into W2 or G2. On a structure with no bottom plane, W1 sits below the substrate rather than inside it.
+
 ## Lines through solid metal in the vector picture, and a via's face over the metal it ends flush with (2026-12-21)
 
 - **An edge ending just under another object was drawn over it.** The hidden-line pass sampled each edge and bisected between samples, so a hidden run shorter than a step was
