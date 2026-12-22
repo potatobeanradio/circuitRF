@@ -1,0 +1,4 @@
+Vdc:V1 a 0 Vdc=1
+R:R1 a b R=100
+Diode:D1 b 0 Is=2e-14 N=1.1 Cj0=1p
+analysis TR1 type=tran Stop=1n Step=1p

@@ -75,10 +75,24 @@ static inline const char* json_find(const char* js, size_t len, const char* key)
     return NULL;
 }
 /* The object that is the value of "key", as a pointer and a length running to the buffer's end. */
+/* The object under key and its length, to its own closing brace: a search inside it never reaches a key that
+ * follows it (a later model's, in a map file). */
 static inline const char* json_object(const char* js, size_t len, const char* key, size_t* olen) {
     const char* p = json_find(js, len, key);
     if (!p || *p != '{') return NULL;
-    *olen = (size_t)((js + len) - p);
+    const char* e = js + len;
+    int depth = 0, instr = 0;
+    for (const char* q = p; q < e; q++) {
+        if (instr) {
+            if (*q == '\\') { q++; continue; }
+            if (*q == '"') instr = 0;
+            continue;
+        }
+        if (*q == '"') instr = 1;
+        else if (*q == '{' || *q == '[') depth++;
+        else if ((*q == '}' || *q == ']') && --depth == 0) { *olen = (size_t)(q + 1 - p); return p; }
+    }
+    *olen = (size_t)(e - p);
     return p;
 }
 static inline int json_str(const char* js, size_t len, const char* key, char* out, size_t osz) {

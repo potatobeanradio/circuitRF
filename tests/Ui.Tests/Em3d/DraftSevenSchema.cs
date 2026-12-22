@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace CircuitRF.Ui.Tests.Em3d;
 
 /// <summary>
-/// brief-em3d-7 gate 2 — a JSON Schema draft-07 validator for exactly the keywords Palace 0.18.1's
-/// schema uses (testdata/em3d/palace-schema/0.18.1.json): <c>$ref</c> to <c>#/$defs/…</c>, type, const,
+/// brief-em3d-7 gate 2 — a JSON Schema draft-07 validator for exactly the keywords the tested Palace versions'
+/// schemas use (testdata/em3d/palace-schema/): <c>$ref</c> to <c>#/$defs/…</c>, type, const,
 /// enum, properties / additionalProperties / required, items / additionalItems / minItems / maxItems /
 /// contains, the numeric bounds, minLength, allOf / anyOf / oneOf / not, and if / then / else — plus
 /// pattern and minProperties, which the solver recipe schema adds (brief-em3d-24).

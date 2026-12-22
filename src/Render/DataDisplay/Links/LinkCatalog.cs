@@ -50,7 +50,7 @@ public static class LinkCatalog
             string id = site.Marker.Id.ToString("D");
             var value = MarkerLinkSource.Resolve(site, sources);
             bool matches = axis is not null && (LinkMatch.Match(value, axis, 0, data).IsLive
-                                                || LoadpullLinks.Fits(value, consumer, axis));
+                                                || LoadpullLinks.Fits(value, consumer, axis, data));
             items.Add(new LinkSourceItem(id, site.Marker.Name, Where(doc, site, tab), matches,
                                          LinkMatch.Supplies(value), WouldCycle(doc, consumer, sliceIndex, id)));
         }
@@ -186,6 +186,8 @@ public static class LinkRemap
         {
             if (t.ExpressionFreqLink is { } ef && map.TryGetValue(ef, out var efCopy)) t.ExpressionFreqLink = efCopy;
             if (t.ContourTrace?.FreqLink is { } cf && map.TryGetValue(cf, out var cfCopy)) t.ContourTrace.FreqLink = cfCopy;
+            foreach (var mc in t.Markers)
+                if (mc.FreqFrom is { } ff && map.TryGetValue(ff, out var ffCopy)) mc.FreqFrom = ffCopy;
         }
     }
 }

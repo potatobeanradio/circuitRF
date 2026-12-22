@@ -6,29 +6,58 @@ using static CircuitRF.Engine.Tests.Composed.TrapTestModels;
 namespace CircuitRF.Engine.Tests.Composed;
 
 /// <summary>
-/// brief-modelcomposer-10 R-mc10-1 (D10, [X10] eq. 1.5): the trap states are inputs of <c>Id</c> and <c>Qd</c> only. A gate
-/// current or gate charge that names one is refused; and with MC-8's drift charge the gate charge still depends on them —
-/// through the channel current alone, <c>∂Qg/∂phi2 = ∂Qdrift/∂Id · ∂Id/∂phi2</c>.
+/// brief-modelcomposer-10 R-mc10-1 (D10, [X10] eq. 1.5): the trap states are inputs of <c>Id</c> and <c>Qd</c>, and of the
+/// gate current where a gate trap holds back forward conduction, and of the gate charge where trapped charge sets it. With
+/// MC-8's drift charge the gate charge depends on them through the channel current alone,
+/// <c>∂Qg/∂phi2 = ∂Qdrift/∂Id · ∂Id/∂phi2</c>.
 /// </summary>
 public sealed class TrapInputsTests
 {
     private static readonly string[] Trapped = ["vgs", "vds", "phi2"];
 
     [Fact]
-    public void TheGateCurrentAndTheGateCharge_TakeNoTrapInput()
+    public void TheGateCurrentAndBothChargesMayTakeATrapInput()
     {
         var m = DrainLag();
-        var ig = m with { Core = m.Core with { Ig = Constituent.GateEquations("0*phi2", "0", Trapped) } };
-        var e1 = Assert.Throws<CmodelFormatException>(() => CmodelFile.Validate(ig));
-        Assert.Equal("Core.Constituents.Ig.Inputs", e1.Field);
-        Assert.Contains("never of the gate current or charge", e1.Message);
+        var ig = m with { Core = m.Core with { Ig = Constituent.GateEquations("1e-3*phi2", "0", Trapped) } };
+        CmodelFile.Validate(ig);
+        // The core carries the gate current's state derivative into the state port's column of the gate row.
+        var loaded = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(ig));
+        var r = new ComposedCoreModel(loaded, loaded.N0, 25).Evaluate(new PortVoltages([-0.5, 5.0, 8.0]));
+        Assert.Equal(1e-3, r.Dg[0, 2], 1e-12);
 
-        var qg = m with { Core = m.Core with { Qg = Constituent.Equation("1e-12*vgs+0*phi2", Trapped) } };
-        var e2 = Assert.Throws<CmodelFormatException>(() => CmodelFile.Validate(qg));
-        Assert.Equal("Core.Constituents.Qg.Inputs", e2.Field);
+        // The same for a gate charge whose Cgd the state sets.
+        var qg = m with { Core = m.Core with { Qg = Constituent.Equation("1e-12*vgs-1e-13*vds/(1+phi2)", Trapped) } };
+        CmodelFile.Validate(qg);
+        loaded = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(qg));
+        r = new ComposedCoreModel(loaded, loaded.N0, 25).Evaluate(new PortVoltages([-0.5, 5.0, 8.0]));
+        Assert.Equal(-1e-13 / 9, r.Dc[0, 1], 1e-25);
+        Assert.Equal(1e-13 * 5 / 81, r.Dc[0, 2], 1e-25);
 
         // Qd may take one.
         CmodelFile.Validate(m with { Core = m.Core with { Qd = Constituent.Equation("1e-13*vds+1e-15*phi2", Trapped) } });
+    }
+
+    [Fact]
+    public void ATransitTime_DelaysTheChannelCurrent_ThroughEveryInput_AndRoundTrips()
+    {
+        const double tau = 5e-12;
+        var plain = DrainLag();
+        var late = plain with { Core = plain.Core with { TransitTime = tau } };
+        var a = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(plain));
+        var b = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(late));
+        Assert.Equal(tau, b.Model.Core.TransitTime);
+
+        var at = new PortVoltages([-0.5, 5.0, 8.0]);
+        var (p, l) = (new ComposedCoreModel(a, 2 * a.N0, 25).Evaluate(at), new ComposedCoreModel(b, 2 * b.N0, 25).Evaluate(at));
+        Assert.Equal(p.Q[0], l.Q[0]);
+        // I carries the engine's least conductance as well, which the charge does not.
+        Assert.Equal(p.Q[1] - tau * p.I[1], l.Q[1], 1e-21);
+        for (int k = 0; k < 3; k++) Assert.Equal(p.Dc[1, k] - tau * p.Dg[1, k], l.Dc[1, k], 1e-21);
+        Assert.NotEqual(0.0, p.Dg[1, 2]);
+
+        Assert.Equal("Core.TransitTime", Assert.Throws<CmodelFormatException>(
+            () => CmodelFile.Validate(plain with { Core = plain.Core with { TransitTime = -tau } })).Field);
     }
 
     // One-input pieces, increasing, and a drift network over (vgd, Id) that depends on Id.
@@ -75,5 +104,28 @@ public sealed class TrapInputsTests
             var r = core.Evaluate(new PortVoltages([vgs, vds, phi2]));
             Assert.Equal(gQg[2], r.Dc[0, 2], 1e-12 * Math.Abs(chain));
         }
+    }
+
+    /// <summary>A state with a size exponent: the node keeps its volts, the drain current and its gradient read it times the
+    /// periphery ratio to that power, and the block round-trips. A state the model does not enable is refused.</summary>
+    [Fact]
+    public void ASizeExponent_ScalesWhatTheCurrentReads_AndNotTheState()
+    {
+        var m = DrainLag();
+        var sized = m with { Traps = m.Traps! with { SizeExponents = [new("phi2", 0.5)] } };
+        var loaded = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(sized));
+        Assert.Equal(0.5, loaded.Model.Traps!.SizeExponentOf("phi2"));
+        var plain = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(m));
+
+        var four = new ComposedCoreModel(loaded, 4 * loaded.N0, 25).Evaluate(new PortVoltages([-0.5, 5.0, 4.0]));
+        var want = new ComposedCoreModel(plain, 4 * plain.N0, 25).Evaluate(new PortVoltages([-0.5, 5.0, 8.0]));
+        Assert.Equal(want.I[1], four.I[1], 1e-14);
+        Assert.Equal(2 * want.Dg[1, 2], four.Dg[1, 2], 1e-14);
+        Assert.NotEqual(0, want.Dg[1, 2]);
+        // The state's own node is at 4 V: its rate is the unscaled model's there.
+        Assert.Equal(new ComposedCoreModel(plain, 4 * plain.N0, 25).Evaluate(new PortVoltages([-0.5, 5.0, 4.0])).I[2], four.I[2], 1e-14);
+
+        var e = Assert.Throws<CmodelFormatException>(() => CmodelFile.Validate(m with { Traps = m.Traps! with { SizeExponents = [new("phi1", 0.5)] } }));
+        Assert.Equal("Traps.SizeExponents.phi1", e.Field);
     }
 }

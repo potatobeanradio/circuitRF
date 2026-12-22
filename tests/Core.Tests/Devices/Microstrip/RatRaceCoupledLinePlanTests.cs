@@ -67,8 +67,8 @@ public class RatRaceCoupledLinePlanTests
         // Each arm, between its tees' reference planes, is λg/4 at F: its lines' lengths plus its corner's own.
         var lines = d.Plan.Sections.OfType<PlanLine>().ToList();
         double Arm(params int[] from) => lines.Where(l => from.Contains(l.Nodes[0])).Sum(l => l.L) + d.CornerMeters;
-        Assert.Equal(d.QuarterWaveMeters, Arm(9, 11), 9);          // 2 → 1: tee 2's run and the rise to tee 1
-        Assert.Equal(d.QuarterWaveMeters, Arm(13, 15), 9);         // 1 → 3
+        Assert.Equal(d.QuarterWaveMeters, Arm(9, 11), 1e-9);          // 2 → 1: tee 2's run and the rise to tee 1
+        Assert.Equal(d.QuarterWaveMeters, Arm(13, 15), 1e-9);         // 1 → 3
         Assert.Equal(d.QuarterWaveMeters, Arm(17, 19), 2e-9);      // 3 → 4, what the square leaves: one 2 nm grid step
     }
 

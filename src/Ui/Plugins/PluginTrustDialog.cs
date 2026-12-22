@@ -37,11 +37,11 @@ public static class PluginTrustDialog
 
         var rows = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowSpacing = 3, ColumnSpacing = 10 };
         int r = 0;
-        void Row(string label, string? value)
+        void Row(string label, string? value) => Put(label, new TextBlock { Text = string.IsNullOrWhiteSpace(value) ? "not stated" : value, FontSize = 11, TextWrapping = TextWrapping.Wrap });
+        void Put(string label, Control v)
         {
             rows.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            var l = new TextBlock { Text = label, FontSize = 11, Opacity = 0.6 };
-            var v = new TextBlock { Text = string.IsNullOrWhiteSpace(value) ? "not stated" : value, FontSize = 11, TextWrapping = TextWrapping.Wrap };
+            var l = new TextBlock { Text = label, FontSize = 11, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetRow(l, r); Grid.SetRow(v, r); Grid.SetColumn(v, 1);
             rows.Children.Add(l); rows.Children.Add(v);
             r++;
@@ -49,14 +49,27 @@ public static class PluginTrustDialog
         Row("Name", m?.Name ?? entry.DisplayName);
         Row("Version", m?.Version);
         Row("Author", m?.Author);
+        if (m?.Homepage is { Length: > 0 } home) Put("Website", PluginUi.Address(home));
         Row("Source", PluginHost.SourceText(entry));
         if (entry.Source == PluginSource.Linked) Row("", PluginHost.LinkedNote);
         Row("Runs", PluginHost.RunsText(entry));
+        Row("License", m?.License);
 
         var dontAllow = new Button { Content = "Don't Allow", Width = 100, FontSize = 12, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center };
         var allow     = new Button { Content = "Allow", Width = 100, FontSize = 12, HorizontalContentAlignment = HorizontalAlignment.Center };
         dontAllow.Click += (_, _) => { answered(false); dialog.Close(); };
         allow.Click     += (_, _) => { answered(true); dialog.Close(); };
+
+        Control license = new Panel();
+        if (LicenseText(entry.Directory) is { } text)
+        {
+            dialog.Width = 580;                                  // a license's own lines, unbroken
+            license = PluginUi.Tile(new ScrollViewer
+            {
+                Height = 170, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                Content = new SelectableTextBlock { Text = text, FontSize = 10, FontFamily = new FontFamily("Menlo,Consolas,monospace") },
+            });
+        }
 
         dialog.Content = new StackPanel
         {
@@ -70,6 +83,7 @@ public static class PluginTrustDialog
                     FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
                 },
                 PluginUi.Tile(rows),
+                license,
                 new TextBlock
                 {
                     Text = "Your answer is remembered on this machine, never in a workspace.",
@@ -83,5 +97,19 @@ public static class PluginTrustDialog
             },
         };
         return dialog;
+    }
+
+    /// <summary>The license file in the plugin's folder, or null: what the person accepts by allowing it.</summary>
+    public static string? LicenseText(string? directory)
+    {
+        if (directory is null) return null;
+        foreach (string name in new[] { "LICENSE", "LICENSE.txt", "LICENSE.md", "COPYING" })
+            try
+            {
+                var file = new System.IO.FileInfo(System.IO.Path.Combine(directory, name));
+                if (file is { Exists: true, Length: < 200_000 }) return System.IO.File.ReadAllText(file.FullName).Trim('\r', '\n');
+            }
+            catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { }
+        return null;
     }
 }

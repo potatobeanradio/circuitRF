@@ -721,6 +721,12 @@ magnitude/angle or dB format it is also the difference of the magnitudes and of 
 the short way round. The reference may sit on another trace of the same plot. Renaming the reference
 keeps the Δ. Deleting it turns the Δ off, and undoing the delete turns it back on. Choose <strong>Off</strong> to stop
 reading it. The choice is saved in the <code>.cdd</code> only when one is set.</p>
+<p><strong>To keep one marker at another's frequency</strong>, right-click it and choose the other under <strong>Same Frequency As</strong>, or
+choose it in <strong>Same frequency as</strong> in the marker's properties. With <code>m1</code> on <code>S(1,1)</code> and <code>m2</code> on <code>S(2,2)</code> of one
+Smith chart, <code>m2</code> goes to <code>m1</code>'s frequency, its box reads <code>freq=2.4 GHz @ m1</code>, and it moves whenever <code>m1</code> moves. The
+other marker may be on another plot or another tab. Where the two sweeps have different points, <code>m2</code> takes the
+nearest one on its own trace. If <code>m1</code> is a Minimum or Maximum marker, <code>m2</code> follows the peak.
+Moving <code>m2</code> yourself lets it go, and so does choosing <code>m1</code> again in the menu, or <strong>Off</strong>; undo takes it back.</p>
 <p><strong>A marker's value carries its unit</strong> when the trace says what it plots: <code>V(Vout)=19.67 dBV</code> on the spectrum of a
 voltage, <code>P(Iout)=12.3 dBm</code>, <code>dB(S(2,1))=-0.42 dB</code>, <code>V(Vin)=1.98 V</code> on a waveform. The unit comes from the quantity a
 result names (<code>V</code> is volts, <code>I</code> amperes, a power watts, an S-parameter a ratio) and the dB function or transform applied

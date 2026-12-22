@@ -166,7 +166,9 @@ public sealed class CompiledSddExpr
                 $"'{modelName}': this equation reads control currents and has no allocation-free form.");
 
         int total = _code is null ? _totalSlots : _totalSlots + _code.Length;
-        Span<Dual> slots = total <= 96 ? stackalloc Dual[total] : new Dual[total];
+        // A long program's registers come from the pool: each is written before it is read, so none needs clearing.
+        Dual[]? rented = total <= 96 ? null : System.Buffers.ArrayPool<Dual>.Shared.Rent(total);
+        Span<Dual> slots = rented is null ? stackalloc Dual[total] : rented.AsSpan(0, total);
         for (int i = 0; i < _nV; i++) slots[i] = Dual.Seed(seeds[i], _n, i);
         for (int i = 0; i < _paramDuals.Length; i++) slots[_n + i] = _paramDuals[i];
 
@@ -176,6 +178,7 @@ public sealed class CompiledSddExpr
             : SddRegisterCompiler.Run(_code, _mathFns, _exFns, _totalSlots, _rootReg, slots);
 
         for (int i = 0; i < _n; i++) grad[i] = result.GetGrad(i);
+        if (rented is not null) System.Buffers.ArrayPool<Dual>.Shared.Return(rented);
         return result.Value;
     }
 

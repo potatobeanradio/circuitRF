@@ -781,6 +781,7 @@ public partial class PlotContainerViewModel : ViewModelBase
     {
         foreach (var box in GetMarkerInfoBoxes()) box.RefreshForViewport();
         _parent.RefreshMarkerTable(this);
+        _parent.FollowExtremaOn(this);
     }
 
     public void ToggleMarkerTable() => _parent.SetMarkerTableVisible(this, !PlotVM.Plot.ShowMarkerTable);
@@ -809,6 +810,13 @@ public partial class PlotContainerViewModel : ViewModelBase
     /// <b>Link plots ▸</b> (R-ddl2-2), each with the action that links or unlinks it.</summary>
     internal IReadOnlyList<(string Label, bool IsLinked, Action Toggle)> LinkTargetsFor(Marker marker)
         => _parent.LinkTargetsFor(marker);
+
+    /// <summary>The markers <paramref name="marker"/> can sit at the frequency of, for <b>Same Frequency As ▸</b> and the
+    /// marker editor; null when it is not on a frequency sweep.</summary>
+    internal IReadOnlyList<FrequencySource>? FrequencySourcesFor(Marker marker) => _parent.FrequencySourcesFor(marker);
+
+    /// <summary>Puts <paramref name="marker"/> at another marker's frequency from now on; null stops it.</summary>
+    internal void SetSameFrequencyAs(Marker marker, string? leaderId) => _parent.SetSameFrequencyAs(marker, this, leaderId);
 
     /// <summary>
     /// Puts the box back where and how big an undo says it was. Taken as the plot type's settled size,
@@ -950,8 +958,12 @@ public partial class PlotContainerViewModel : ViewModelBase
         if (direction == 0 || PlotVM.Plot.PlotType is not (PlotType.Rect or PlotType.Smith or PlotType.Polar)) return false;
 
         bool eligible = false, moved = false;
-        foreach (var marker in GetSelectedMarkers().ToList())
+        var selected = GetSelectedMarkers().ToList();
+        var doc = selected.Any(m => m.FreqFrom is not null) ? _parent.CurrentLinkDocument() : null;
+        foreach (var marker in selected)
         {
+            // Selected with the marker it follows, it goes where that one goes rather than one step of its own.
+            if (doc is not null && marker.FreqFrom is not null && MarkerFollow.FollowsAny(doc, marker, selected)) { eligible = true; continue; }
             var trace = PlotVM.Plot.Traces.FirstOrDefault(t => t.Markers.Contains(marker));
             if (trace is null || trace.IsContourTrace) continue;
             eligible = true;
@@ -964,6 +976,7 @@ public partial class PlotContainerViewModel : ViewModelBase
             marker.PositionStatic = resolved.PositionStatic;
             if (trace.StepMarkerAlongX(marker, direction))
             {
+                marker.StopFollowing();
                 if (beforeFunction is MarkerFunction.Minimum or MarkerFunction.Maximum)
                 {
                     marker.Function = MarkerFunction.Normal;

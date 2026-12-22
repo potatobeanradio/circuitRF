@@ -4,6 +4,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CircuitRF.Ui.Theming;
+using SkiaSharp;
 
 namespace CircuitRF.Ui.Diagnostics;
 
@@ -26,8 +27,9 @@ namespace CircuitRF.Ui.Diagnostics;
 /// </summary>
 public sealed class WindowFrame
 {
-    /// <summary>Height of the synthetic title bar, in the same units as the capture size.</summary>
-    public const int TitleBarHeight = 34;
+    /// <summary>Height of the synthetic title bar, in the same units as the capture size: about what the operating
+    /// systems draw (macOS 28, Windows a little over 30).</summary>
+    public const int TitleBarHeight = 28;
 
     private const double CornerRadius = 8;
     private const double DotDiameter  = 9;
@@ -61,6 +63,74 @@ public sealed class WindowFrame
             : (Color.Parse("#EEF2F5"), Color.Parse("#DCE3EA"), Color.Parse("#5C6B7A"),
                Color.Parse("#C3CDD6"), Color.Parse("#FFFFFF"));
 
+    /// <summary>The title's size and weight, the bar's three dots — one set of numbers for <see cref="Wrap"/> and
+    /// <see cref="Draw"/>.</summary>
+    public const double TitleFontSize = 12.5;
+    private const double DotSpacing = 6;
+    private const double DotsRightMargin = 12;
+
+    /// <summary>The border's width, on every side.</summary>
+    public const float BorderWidth = 1;
+
+    /// <summary>The size <see cref="Draw"/> paints for content of <paramref name="w"/> x <paramref name="h"/>: a border on
+    /// every side and the title bar above.</summary>
+    public static SKSize FramedSize(float w, float h)
+        => new(w + 2 * BorderWidth, h + TitleBarHeight + 2 * BorderWidth);
+
+    /// <summary>Where <see cref="Draw"/> puts the content's top-left corner.</summary>
+    public static SKPoint ContentOrigin => new(BorderWidth, BorderWidth + TitleBarHeight);
+
+    /// <summary>
+    /// brief-wsc R-wsc-3 — the same frame as <see cref="Wrap"/>, painted straight onto a canvas around content that cannot
+    /// be re-hosted: a window that is on screen. <paramref name="drawContent"/> draws <paramref name="w"/> x
+    /// <paramref name="h"/> at the origin, and is clipped to the frame's rounded body. The whole is
+    /// <see cref="FramedSize"/>.
+    /// </summary>
+    /// <param name="titleFace">The face the title is set in: the application's own (Inter SemiBold), which is what
+    /// <see cref="Wrap"/>'s TextBlock draws with.</param>
+    public void Draw(SKCanvas canvas, float w, float h, ColorVariant variant, SKTypeface titleFace, Action<SKCanvas> drawContent)
+    {
+        var p = Palette(variant);
+        var size = FramedSize(w, h);
+        var outer = new SKRoundRect(new SKRect(0, 0, size.Width, size.Height), (float)CornerRadius);
+        var innerRect = new SKRect(BorderWidth, BorderWidth, size.Width - BorderWidth, size.Height - BorderWidth);
+        var inner = new SKRoundRect(innerRect, (float)CornerRadius - BorderWidth);
+
+        using (var border = new SKPaint { Color = Sk(p.Border), IsAntialias = true })
+            canvas.DrawRoundRect(outer, border);
+
+        canvas.Save();
+        canvas.ClipRoundRect(inner, SKClipOperation.Intersect, antialias: true);
+        using (var body = new SKPaint { Color = Sk(p.Body) })
+            canvas.DrawRect(innerRect, body);
+        using (var bar = new SKPaint { Color = Sk(p.Bar) })
+            canvas.DrawRect(new SKRect(BorderWidth, BorderWidth, size.Width - BorderWidth, BorderWidth + TitleBarHeight), bar);
+
+        using (var font = new SKFont(titleFace, (float)TitleFontSize) { Subpixel = true })
+        using (var ink = new SKPaint { Color = Sk(p.Text), IsAntialias = true })
+        {
+            var m = font.Metrics;
+            float baseline = BorderWidth + TitleBarHeight / 2f - (m.Ascent + m.Descent) / 2f;
+            canvas.DrawText(Title, size.Width / 2f, baseline, SKTextAlign.Center, font, ink);
+        }
+
+        using (var dot = new SKPaint { Color = Sk(p.Dot), IsAntialias = true })
+        {
+            float r = (float)DotDiameter / 2f, cy = BorderWidth + TitleBarHeight / 2f;
+            float cx = size.Width - BorderWidth - (float)DotsRightMargin - r;
+            for (int i = 0; i < 3; i++, cx -= (float)(DotDiameter + DotSpacing))
+                canvas.DrawCircle(cx, cy, r, dot);
+        }
+
+        var origin = ContentOrigin;
+        canvas.Translate(origin.X, origin.Y);
+        canvas.ClipRect(new SKRect(0, 0, w, h));
+        drawContent(canvas);
+        canvas.Restore();
+    }
+
+    private static SKColor Sk(Color c) => new(c.R, c.G, c.B, c.A);
+
     /// <summary>
     /// Wrap <paramref name="content"/> (sized <paramref name="w"/> x <paramref name="h"/>) in the
     /// frame. The result is <paramref name="w"/> x (<paramref name="h"/> +
@@ -74,10 +144,10 @@ public sealed class WindowFrame
         var dots = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            Spacing = DotSpacing,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 0, 12, 0),
+            Margin = new Thickness(0, 0, DotsRightMargin, 0),
         };
         for (int i = 0; i < 3; i++)
             dots.Children.Add(new Ellipse
@@ -96,7 +166,7 @@ public sealed class WindowFrame
                 {
                     Text = Title,
                     Foreground = new SolidColorBrush(p.Text),
-                    FontSize = 12.5,
+                    FontSize = TitleFontSize,
                     FontWeight = FontWeight.SemiBold,
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Center,

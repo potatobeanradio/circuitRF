@@ -445,6 +445,27 @@ public sealed class SmithChartTests
         Assert.Contains("<ddvw:MarkerInfoBoxView/>", markup);
     }
 
+    /// <summary>
+    /// <b>The status strip is one line of one fixed height in every state</b>, so a warning replacing
+    /// the reading moves nothing above it. Measured headlessly before the fix: 24 px with the reading
+    /// (its Γ ∠ Ω take a fallback face with a taller line) against 23 px with a warning, and a long
+    /// warning wrapped to a second line.
+    /// </summary>
+    [Fact]
+    public void StatusStrip_IsOneFixedHeightLine_InEveryState()
+    {
+        string markup = ReadRepoFile("src/Ui/Views/Smith/SmithChartView.axaml");
+        int at = markup.IndexOf("Name=\"StripLine\"", StringComparison.Ordinal);
+        Assert.True(at > 0);
+        string strip = markup[at..markup.IndexOf("</Grid>", at, StringComparison.Ordinal)];
+        Assert.Contains("<Setter Property=\"TextWrapping\" Value=\"NoWrap\"/>", strip);
+        Assert.Contains("<Setter Property=\"TextTrimming\" Value=\"CharacterEllipsis\"/>", strip);
+        Assert.Contains("<Setter Property=\"LineHeight\"   Value=\"15\"/>", strip);
+        Assert.Contains("<Setter Property=\"Height\"       Value=\"15\"/>", strip);
+        foreach (var name in new[] { "StatusStrip", "RefusalStrip", "NoticeStrip" })
+            Assert.Contains($"Name=\"{name}\"", strip);
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     //  8. Chrome is excluded from autoscale; a node outside the disc is not clamped
     // ═════════════════════════════════════════════════════════════════════════

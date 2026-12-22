@@ -80,7 +80,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     /// </summary>
     private bool _prefsDirty;
 
-    private void RefreshDirty() => IsDirty = _prefsDirty || _wireDirty || _undoRedo.IsModified;
+    private void RefreshDirty() => IsDirty = _prefsDirty || WiresModified || _undoRedo.IsModified;
 
     /// <summary>Marks the document modified for a change that deliberately carries no undo entry —
     /// the orientation link Update Layout / Update Schematic record on an instance
@@ -102,6 +102,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         // Here rather than in PerformSave because the workspace writes sub-cell sessions with a bare
         // LayoutPersistence.SaveToFile — this method is the one call every save path shares.
         SaveWireDesignIfDirty();
+        MarkWiresSavedIfWritten();
         RefreshDirty();
     }
 
@@ -297,6 +298,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     partial void OnTechnologyChanged(Technology? value)
     {
         _conductorCache.Clear();
+        RefreshBonds();
         OnPropertyChanged(nameof(HasBottomSurface));
         OnPropertyChanged(nameof(TechNameText));
         OnPropertyChanged(nameof(LayerCountText));
@@ -571,7 +573,12 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
         SetActiveToolCommand = new RelayCommand<string>(name =>
         {
-            if (name is not null && Enum.TryParse<Tool>(name, out var t)) ActiveTool = t;
+            if (name is null || !Enum.TryParse<Tool>(name, out var t)) return;
+
+            // Select while a wire tool is armed: ActiveTool is already Select, so its change handler
+            // would not run and the wire tool would stay armed.
+            if (t == Tool.Select) { WireDrawArmed = false; WireRotateArmed = false; }
+            ActiveTool = t;
         });
 
         // Bug (owner-reported, post-L5): this used to call SetSelection(shapes only), so instances —
@@ -594,8 +601,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         // artwork lives on the layers of the cell it places, which is the sub-cell's business.
         SelectAllCommand = new RelayCommand(() =>
         {
-            ReplaceMixedSelection(SelectableShapeIndices(),
-                                  Enumerable.Range(0, Model.Instances.Count),
+            ReplaceMixedSelection(SelectableShapeIndices().Where(i => LockedSelection.Selectable || !Model.Shapes[i].Locked),
+                                  Enumerable.Range(0, Model.Instances.Count)
+                                            .Where(i => LockedSelection.Selectable || !Model.Instances[i].Locked),
                                   Enumerable.Range(0, Model.Rulers.Count));
             _cycleCache.Clear();
         });
@@ -635,6 +643,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         Model.Changed += (_, info) =>
         {
             _conductorCache.Clear();
+            RefreshBonds();
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(ShapeCountText));
             OnPropertyChanged(nameof(InstanceCountText));
@@ -882,7 +891,14 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     /// <see cref="LayoutView.Rulers"/>, never to <c>Shapes</c> — see <see cref="RulerAnnotation"/>.</summary>
     public enum Tool { Select, Rect, RoundedRect, Circle, Polygon, Path, Label, Instance, Via, Port, Ruler }
 
-    [ObservableProperty] private Tool _activeTool = Tool.Select;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsSelectToolLit))] private Tool _activeTool = Tool.Select;
+
+    /// <summary>
+    /// Whether the toolbar's Select button shows as the armed tool. Arming a wire tool sets
+    /// <see cref="ActiveTool"/> to Select (the two tool sets must not both take clicks), so Select
+    /// alone would light both buttons at once.
+    /// </summary>
+    public bool IsSelectToolLit => ActiveTool == Tool.Select && !WireDrawArmed && !WireRotateArmed;
 
     public IRelayCommand<string> SetActiveToolCommand { get; private set; } = null!;
 
@@ -1631,8 +1647,12 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
     // MoveInstance is gone (brief-L3a-followups.md §2/R-fix-2) — Move now covers whichever of
     // shapes/instances are selected, together, since a mixed selection can contain both.
-    private enum SelectDragKind { None, Move, Marquee }
+    /// <summary><c>LockedPress</c>: a press on a LOCKED item, which cannot move. It selected the item; a drag from it
+    /// becomes a marquee once it leaves the pick tolerance, and a release before that is just the click.</summary>
+    private enum SelectDragKind { None, Move, Marquee, LockedPress }
     private SelectDragKind _selectDragKind = SelectDragKind.None;
+    private long _lockedPressX, _lockedPressY;
+    private bool _lockedPressShift, _lockedPressCtrl;
 
     private long _selectPressWX, _selectPressWY;   // world press point (rounded to DBU)
     private long _marqueeCurX, _marqueeCurY;       // live marquee far corner
@@ -1810,7 +1830,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             var advanced = _cycleCache.Advance(px, py);
             ApplyPickSelection(advanced, shift, ctrl);
             UpdateSelectionStatusFromCycle();
-            if (!shift && !ctrl) BeginMoveDrag(px, py);
+            BeginDragFromPick(advanced, px, py, shift, ctrl);
             return;
         }
 
@@ -1826,6 +1846,22 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         var hit = _cycleCache.Rebuild(px, py, picks);
         ApplyPickSelection(hit, shift, ctrl);
         UpdateSelectionStatusFromCycle();
+
+        BeginDragFromPick(hit, px, py, shift, ctrl);
+    }
+
+    /// <summary>After a press picked <paramref name="pick"/>: a move of the selection, or, when the item pressed is
+    /// LOCKED, a marquee once the drag leaves the pick tolerance — a locked item cannot move, so the drag would
+    /// otherwise do nothing at all.</summary>
+    private void BeginDragFromPick(LayoutPick pick, long px, long py, bool shift, bool ctrl)
+    {
+        if (IsLockedPick(pick))
+        {
+            _selectDragKind = SelectDragKind.LockedPress;
+            _lockedPressX = px; _lockedPressY = py;
+            _lockedPressShift = shift; _lockedPressCtrl = ctrl;
+            return;
+        }
 
         if (!shift && !ctrl) BeginMoveDrag(px, py);
     }
@@ -1907,8 +1943,31 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         }
         foreach (int inst in after) picks.Add(new LayoutPick(LayoutPickKind.Instance, inst));
 
+        if (!LockedSelection.Selectable) picks.RemoveAll(IsLockedPick);   // Select Locked Items off: a press goes through them
         return picks;
     }
+
+    private bool IsLockedPick(LayoutPick pick) => pick.Kind switch
+    {
+        LayoutPickKind.Instance => pick.Index >= 0 && pick.Index < Model.Instances.Count && Model.Instances[pick.Index].Locked,
+        LayoutPickKind.Ruler    => false,
+        _                       => pick.Index >= 0 && pick.Index < Model.Shapes.Count && Model.Shapes[pick.Index].Locked,
+    };
+
+    /// <summary>Edit ▸ Select Locked Items (<see cref="LockedSelection"/>) — one value for every layout.</summary>
+    public bool SelectLockedItems
+    {
+        get => LockedSelection.Selectable;
+        set
+        {
+            if (LockedSelection.Selectable == value) return;
+            LockedSelection.Selectable = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Raised by a view when the value was changed somewhere else (the menu, another layout).</summary>
+    public void NotifySelectLockedItemsChanged() => OnPropertyChanged(nameof(SelectLockedItems));
 
     /// <summary>
     /// Whether the topmost thing under a press is a PORT — the one artwork pick that outranks the
@@ -1965,6 +2024,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     {
         if (shapeIndex < 0 || shapeIndex >= Model.Shapes.Count) return false;
         var shape = Model.Shapes[shapeIndex];
+
+        // Locked: no reshape either. The press falls through to the body move, which leaves it in place.
+        if (shape.Locked) return false;
 
         if (ctrl && LayoutShapeEditing.IsVertexListShape(shape))
         {
@@ -2632,8 +2694,14 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             && _selectedRulerIndices.Count == 0) return;
 
         // A press that newly selected something in the OTHER half means "just that" — this half's
-        // selection is stale and must not ride along. See LastPressResolvedNewSelection.
-        if (CompanionPressResolvedNewSelection) return;
+        // selection is stale: it must not ride along, and a plain click on a wire deselects it, as it
+        // would any other selected thing. See LastPressResolvedNewSelection.
+        if (CompanionPressResolvedNewSelection)
+        {
+            SetSelection([]);
+            _cycleCache.Clear();
+            return;
+        }
 
         _selectDragKind = SelectDragKind.Move;
         _moveAnchorX = 0; _moveAnchorY = 0;
@@ -2763,6 +2831,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
                 var def = ResolveLayerDef(shape.Layer);
                 if (!def.Visible || !def.Selectable) continue; // gate 8: hidden/non-selectable never previewed
                 if (!PortRowAllowsPick(shape)) continue;       // R-dfr33-1-1: the Ports row, off
+                if (shape.Locked && !LockedSelection.Selectable) continue;
 
                 var bb = LayoutGeometry.BboxOf(shape);
                 if (bb.IsEmpty) continue;
@@ -2775,6 +2844,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             else
             {
                 if (entry.Index < 0 || entry.Index >= Model.Instances.Count) continue;
+                if (Model.Instances[entry.Index].Locked && !LockedSelection.Selectable) continue;
                 var bb = InstanceBboxFor(Model.Instances[entry.Index]);
                 if (bb.IsEmpty) continue;
 
@@ -2946,6 +3016,15 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             UpdateShapeHandleHover(px, py, tolDbu);
             RebuildOverlay();
             return;
+        }
+
+        // A press on a locked item becomes a marquee from the press point once it is a drag, not a click — the same
+        // marquee empty canvas starts, so it replaces the selection unless Shift or Ctrl was held.
+        if (_selectDragKind == SelectDragKind.LockedPress)
+        {
+            if (Math.Abs(px - _lockedPressX) <= tolDbu && Math.Abs(py - _lockedPressY) <= tolDbu) return;
+            if (!_lockedPressShift && !_lockedPressCtrl) SetSelection([]);
+            BeginMarquee(_lockedPressX, _lockedPressY, _lockedPressShift, _lockedPressCtrl);
         }
 
         switch (_selectDragKind)
@@ -3587,6 +3666,17 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         if (value is not null) CurrentLayerKey = value.Key;
     }
 
+    /// <summary>
+    /// Puts the toolbar combo back on <see cref="CurrentLayerKey"/>'s item after a Push In or Pop Out. The combo's selection binding
+    /// reaches the new frame before its item list does, so the frame's item is not in the list it is checked against; the combo
+    /// clears it and the two-way binding writes that blank into the frame the user returns to. The key is untouched.
+    /// </summary>
+    public void ReassertCurrentLayer()
+    {
+        if (CurrentLayerItem is { } item && AvailableLayers.Contains(item)) return;
+        CurrentLayerItem = AvailableLayers.FirstOrDefault(l => l.Key == CurrentLayerKey) ?? DefaultLayerChoice();
+    }
+
     /// <summary>The Via tool's enablement depends on the CURRENT layer, not only on the technology —
     /// see <see cref="ViaToolAvailability"/> — so the toolbar has to be told when it moves.</summary>
     partial void OnCurrentLayerKeyChanged(LayerKey value)
@@ -3856,6 +3946,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
     public void OnPointerPressed(double wx, double wy, KeyModifiers mods, int clickCount = 1, long hitTolDbu = 0, double zoomPxPerDbu = 0, long snapTolDbu = 0,
                                  long gripLockTolDbu = 0)
     {
+        // Only a select press resolves a selection; a drawing tool's press must not report the last one's answer.
+        LastPressResolvedNewSelection = false;
+
         // L1f: a paste placement in progress takes priority over every other gesture — a click
         // commits it, regardless of the currently active drawing tool.
         if (_pastePlacementShapes is not null) { CommitPastePlacement(); return; }
@@ -4335,10 +4428,9 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             if (ctrlOrMeta && key == Key.A) { SelectAllCommand.Execute(null); return; }
 
             // W arms the wire tool — the same key the wBond editor has always used for it, so the
-            // gesture is one thing wherever the wires are being drawn. Gated on this session actually
-            // HAVING wires, so W is free on every ordinary layout; ctrlOrMeta is excluded so no
-            // Ctrl/Cmd+W (close) is ever stolen.
-            if (!ctrlOrMeta && key == Key.W && HasWireDesign) { WireDrawArmed = true; return; }
+            // gesture is one thing wherever the wires are being drawn. Any layout: arming gives one
+            // without wires its wire layer. ctrlOrMeta is excluded so no Ctrl/Cmd+W (close) is ever stolen.
+            if (!ctrlOrMeta && key == Key.W) { WireDrawArmed = true; return; }
 
             // ALT+R arms the ANGLE-WIRE tool — swing a wire about its far end (WB26a). Before plain
             // R, because Alt+R must not also fall through to the 90° rotate: the two are different
@@ -4602,6 +4694,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
     private void RebuildOverlay()
     {
+        UpdatePadFollowPreview();
         RefreshDragDelta();
         LayoutShape? inProgress = null;
 
@@ -4699,6 +4792,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         }
 
         IReadOnlyDictionary<int, LayoutShape> dragOverrides = EmptyDragOverrides;
+        bool dragCarriesPortMetal = false;
         if (!duplicating && _selectDragKind == SelectDragKind.Move && (_moveLiveDx != 0 || _moveLiveDy != 0))
         {
             var dict = new Dictionary<int, LayoutShape>();
@@ -4717,6 +4811,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             bool reseatPorts = _selectedInstanceIndices.Count == 0
                 && movable.Count > 0
                 && movable.All(i => Model.Shapes[i] is LabelShape);
+            dragCarriesPortMetal = !reseatPorts;
 
             foreach (var idx in movable)
             {
@@ -4869,6 +4964,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             SelectedRulerIndices = effectiveRulerHighlight.ToArray(),
             SelectedDesignatorIndices = _selectedDesignatorIndices.ToArray(),
             RulerDragOverrides = rulerDragOverrides,
+            DragCarriesPortMetal = dragCarriesPortMetal,
             RulerPreview = BuildRulerPreview(),
             RulerPastePreview = pasteRulerPreview,
             // §9B.6: endpoint handles render only for a single-ruler selection, mirroring §6.3's

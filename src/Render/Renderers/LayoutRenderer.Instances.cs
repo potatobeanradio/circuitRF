@@ -41,6 +41,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using CircuitRF.Design.Layout.Footprints;
 using SkiaSharp;
 
 namespace CircuitRF.Render;
@@ -840,6 +841,7 @@ public static partial class LayoutRenderer
             ? opts.CoarseCoverageThreshold : DefaultCoarseCoverageThreshold;
         double devicePxPerDbu = scaleUm * ps.DbuToUm;
         var layerMap = LayerCanvasContrast.DrawnLayerMap(tech, opts.Theme.Background);
+        var chipLayerMaps = new Dictionary<Technology, Dictionary<LayerKey, LayerDef>?>(ReferenceEqualityComparer.Instance);
 
         // Built on first broken instance and shared by every one after it, so a workspace that has
         // lost a whole library pays for one set of paints rather than one per placement — and a
@@ -970,10 +972,17 @@ public static partial class LayoutRenderer
             // survive a ZOrder edit in the technology editor and repaint nothing. Ties break on the
             // key so two layers sharing a ZOrder still paint in one fixed order rather than in
             // whatever order the dictionary walked.
+            // A chip (a cell of another technology) is drawn in its OWN layer table: by the board's, its metal 1 took
+            // the board's top copper colour and every other layer whatever the board numbers that layer.
+            var cellTech = ChipCells.OwnTechnologyOfChip(step.SubView!, step.ResolvedCellDir!, tech);
+            var cellLayerMap = cellTech is null ? layerMap
+                : chipLayerMaps.TryGetValue(cellTech, out var chipMap) ? chipMap
+                : chipLayerMaps[cellTech] = LayerCanvasContrast.DrawnLayerMap(cellTech, opts.Theme.Background);
+            var drawTech = cellTech ?? tech;
             var orderedLayers = new List<(CompiledLayerGeometry Layer, LayerDef Def)>(compiled.Layers.Count);
             foreach (var compiledLayer in compiled.Layers)
                 orderedLayers.Add((compiledLayer,
-                    layerMap is not null && layerMap.TryGetValue(compiledLayer.Key, out var found)
+                    cellLayerMap is not null && cellLayerMap.TryGetValue(compiledLayer.Key, out var found)
                         ? found : FallbackPalette.For(compiledLayer.Key)));
             orderedLayers.Sort(static (x, y) =>
             {
@@ -1005,7 +1014,7 @@ public static partial class LayoutRenderer
                     // width just below: a stipple inside a 10x instance must stay the same size on
                     // screen as the same layer's stipple outside it, or one cell's metal reads as a
                     // different layer from another's.
-                    LayerFillPaint.Create(def, tech?.FindFillPattern(def.FillPattern), color, strokeScale, counters),
+                    LayerFillPaint.Create(def, drawTech?.FindFillPattern(def.FillPattern), color, strokeScale, counters),
                     new SKPaint
                     {
                         IsAntialias = true, Style = SKPaintStyle.Stroke,
@@ -1555,30 +1564,9 @@ public static partial class LayoutRenderer
         }
     }
 
-    /// <summary>
-    /// brief-sdl-4 R-sdl4-2: a small padlock at the top-right corner of a locked part's selection outline — on the
-    /// outline only, so a picture of the layout (which draws no selection) is unchanged. A fixed size on screen.
-    /// </summary>
-    private static void DrawLockMark(SKCanvas canvas, float cornerX, float cornerY, LayoutRenderTheme theme, double scaleUm)
-    {
-        float Px(double device) => (float)DevicePixelsToPathSpace(scaleUm, device);
-        float w = Px(9), h = Px(7), r = Px(3), gap = Px(3);
-        // Body just outside the corner, shackle above it.
-        float left = cornerX + gap, top = cornerY - gap - h;
-        using var fill = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = theme.Selection };
-        using var stroke = new SKPaint
-        {
-            IsAntialias = true, Style = SKPaintStyle.Stroke, Color = theme.Selection, StrokeWidth = Px(1.5),
-        };
-        canvas.DrawRoundRect(new SKRect(left, top, left + w, top + h), Px(1), Px(1), fill);
-        float cx = left + w / 2;
-        using var shackle = new SKPath();
-        shackle.MoveTo(cx - r, top);
-        shackle.LineTo(cx - r, top - r);
-        shackle.ArcTo(new SKRect(cx - r, top - 2 * r, cx + r, top), 180, 180, false);
-        shackle.LineTo(cx + r, top);
-        canvas.DrawPath(shackle, stroke);
-    }
+    /// <summary>brief-sdl-4 R-sdl4-2: the padlock on a locked item's selection outline (<see cref="LockMark"/>).</summary>
+    private static void DrawLockMark(SKCanvas canvas, float cornerX, float cornerY, LayoutRenderTheme theme, double scaleUm) =>
+        LockMark.Draw(canvas, cornerX, cornerY, theme.Selection, (float)DevicePixelsToPathSpace(scaleUm, 1));
 
     /// <summary>The Instance-place tool's live ghost (§6), widened by brief-L3a-followups.md
     /// §4/R-fix-5 for the project-tree drag-and-drop entry point: when <paramref name="pending"/>'s

@@ -315,6 +315,26 @@ indices, and never a coordinate where a name exists. These are the ones you will
 <td><code>lvs.pin.no-copper</code></td>
 <td>A pad that lands on nothing at all</td>
 </tr>
+<tr>
+<td><code>lvs.package.flange</code></td>
+<td>The flange of a package in a board cutout is on a net other than ground. The carrier grounds it, and no copper reaches it</td>
+</tr>
+<tr>
+<td><code>lvs.package.inside</code></td>
+<td>How many parts are drawn inside a package, and so are not on the board. A note</td>
+</tr>
+<tr>
+<td><code>lvs.package.crossed</code></td>
+<td>A part is wired inside a package and to the board as well, <strong>naming the part and both nets</strong></td>
+</tr>
+<tr>
+<td><code>lvs.wbond.foot-on-nothing</code></td>
+<td>A bond wire's foot is on no copper, no lead and no pad</td>
+</tr>
+<tr>
+<td><code>lvs.wbond.foot-in-cell</code></td>
+<td>A bond wire's foot is on a package that a placed cell holds. Draw the wire in that cell</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Parts placed end for end are listed together, with one button to fix them.</strong> Two identical lands

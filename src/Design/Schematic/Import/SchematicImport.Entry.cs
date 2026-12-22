@@ -73,7 +73,7 @@ public static partial class SchematicImport
 {
     /// <summary>The extensions the file picker lists and a drag-over accepts (R-si5-1, R-si5-3). Extensions only — a drop
     /// is then classified by its content, so a <c>.dsn</c> that is not a schematic design is refused, not misread.</summary>
-    public static readonly IReadOnlyList<string> FileExtensions = [".dsn", ".edf", ".edn", ".edif", ".kicad_sch"];
+    public static readonly IReadOnlyList<string> FileExtensions = [".dsn", ".edf", ".edn", ".edif", ".kicad_sch", ".xml"];
 
     /// <summary>The file picker's filter name (overview D7 — formats by extension, never by tool).</summary>
     public const string FileFilterName = "Schematic designs";
@@ -93,6 +93,7 @@ public static partial class SchematicImport
         SchematicFileKind.KicadSch  => ".kicad_sch",
         SchematicFileKind.Edif200   => "EDIF 2.0.0",
         SchematicFileKind.BinaryDsn => "binary .DSN design (CFBF)",
+        SchematicFileKind.Abl       => "ABL",
         _                           => "not a schematic design",
     };
 
@@ -111,6 +112,8 @@ public static partial class SchematicImport
             SchematicFileKind.KicadSch => SchematicSexprReader.Read(path),
             SchematicFileKind.Edif200  => EdifReader.Read(path, new EdifReadOptions(codePage ?? DefaultCodePage)),
             SchematicFileKind.BinaryDsn => BinaryDsn.BinaryDsnReader.Read(path, new BinaryDsn.BinaryDsnReadOptions(codePage ?? DefaultCodePage)),
+            // Every caller sends one to AblImport first: it holds cells, not one drawing.
+            SchematicFileKind.Abl => new ForeignSchematicRead(null, $"{name} is an ABL library, which is imported by its cells."),
             _ => new ForeignSchematicRead(null, $"{name} cannot be imported as a schematic: {cls.Reason ?? "it is not a schematic design."}"),
         };
         return new SchematicImportRead(read.Schematic, cls.Kind, read.Refusal);

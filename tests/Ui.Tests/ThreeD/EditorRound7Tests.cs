@@ -43,7 +43,6 @@ public class EditorRound7Tests
         var opened = new EmSetupEditorViewModel("model.c3d",
             new EmSetup { Name = "Hot", Solver3D = Em3dSolverChoice.None, Problem3D = Em3dProblemType.Thermal, Thermal = new CemThermal() }, embedded: true);
         Assert.Same(EmSetupEditorViewModel.ThermalSolverChoice, opened.Solver3DChoice);
-        Assert.Contains("thermal solver", opened.Solver3DDescription, StringComparison.Ordinal);
         var cem = new EmSetupEditorViewModel("panel.cem", new EmSetup { Name = "panel" });
         Assert.DoesNotContain(cem.Solver3DChoiceList, c => c.IsThermal);
     }

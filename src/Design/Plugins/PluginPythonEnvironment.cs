@@ -24,6 +24,8 @@ public sealed record PluginEnvironmentOutcome(string? Kind, string? Refusal = nu
 /// together, so nothing another plugin needs is moved out of its range), and <c>pip check</c> confirms it. Installing is
 /// the only step that reaches the network. A requirement that fails even in an environment of its own is a refusal quoting
 /// pip's last lines and naming the requirement; there is no retry with other flags.</para>
+///
+/// <para><b>A linked folder</b>, a plugin being written, gets a <c>.venv</c> of its own inside it (<see cref="PrepareLinkedAsync"/>).</para>
 /// </summary>
 public static partial class PluginPythonEnvironment
 {
@@ -69,16 +71,9 @@ public static partial class PluginPythonEnvironment
         var how = manifest.ResolveRun().Entry;
         if (how is not { IsPython: true }) return new(null);
 
-        if (interpreter is null)
-        {
-            interpreter = PythonInterpreterDiscovery.Find(null, null, out var rejected);
-            if (interpreter is null)
-                return new(null, $"{manifest.Name} needs Python, and none was found: {PythonInterpreterDiscovery.DescribeFailure(rejected)}");
-        }
-        if (how.RequiresPython is { } spec && !Satisfies(interpreter.Version, spec))
-            return new(null, $"{manifest.Name} needs Python {spec}, and the interpreter found is {interpreter.Version} ({interpreter.Command}).");
+        if (PythonOf(manifest, how.RequiresPython, ref interpreter) is { } noPython) return new(null, noPython);
 
-        string requirements = Path.Combine(versionDir, RequirementsFile);
+        string requirements = RequirementsOf(versionDir);
         if (!File.Exists(requirements))
         {
             log($"{manifest.Name} has no requirements, so it runs on Python {interpreter.Version} ({interpreter.Command}) as it is.");
@@ -91,6 +86,56 @@ public static partial class PluginPythonEnvironment
             return await OwnAsync(versionDir, manifest, requirements, interpreter, log, ct);
         }
         return new(PluginActiveRecord.Shared);
+    }
+
+    /// <summary>Finds the Python to make an environment with, or says why <paramref name="manifest"/>'s plugin has none.</summary>
+    private static string? PythonOf(PluginManifest manifest, string? spec, [System.Diagnostics.CodeAnalysis.NotNull] ref PythonInterpreter? interpreter)
+    {
+        IReadOnlyList<string> rejected = [];
+        interpreter ??= PythonInterpreterDiscovery.Find(null, null, out rejected);
+        if (interpreter is null)
+        {
+            interpreter = new("", [], "", "");
+            return $"{manifest.Name} needs Python, and none was found: {PythonInterpreterDiscovery.DescribeFailure(rejected)}";
+        }
+        return spec is null || Satisfies(interpreter.Version, spec) ? null
+            : $"{manifest.Name} needs Python {spec}, and the interpreter found is {interpreter.Version} ({interpreter.Command}).";
+    }
+
+    // ── a linked folder ─────────────────────────────────────────────────────────
+
+    /// <summary>In a linked folder's environment circuitRF made: the requirements it holds, empty until they are all installed. An environment
+    /// without this file is the author's own.</summary>
+    public const string LinkedStamp = "circuitrf-requirements.txt";
+
+    /// <summary>Whether a linked folder states requirements its <c>.venv</c> does not hold: there is none yet, or circuitRF made it from
+    /// requirements the author has changed since. One the author made is used as it is.</summary>
+    public static bool LinkedNeedsPreparing(string folder)
+    {
+        string requirements = Path.Combine(folder, RequirementsFile), stamp = Path.Combine(folder, PluginInstaller.VenvFolder, LinkedStamp);
+        if (!File.Exists(requirements)) return false;
+        return File.Exists(stamp) ? !File.Exists(Interpreter(folder)) || File.ReadAllText(stamp) != File.ReadAllText(requirements)
+                                  : !File.Exists(Interpreter(folder));
+    }
+
+    /// <summary>Makes or updates a linked folder's own <c>.venv</c> from its requirements; returns why it could not be, or null. Not the shared
+    /// environment: requirements being worked on must not constrain the installed plugins.</summary>
+    public static async Task<string?> PrepareLinkedAsync(string folder, PluginManifest manifest, PythonInterpreter? interpreter, Action<string> log, CancellationToken ct)
+    {
+        if (manifest.ResolveRun().Entry is not { IsPython: true } how) return null;
+        if (PythonOf(manifest, how.RequiresPython, ref interpreter) is { } noPython) return noPython;
+        string venv = Path.Combine(folder, PluginInstaller.VenvFolder), requirements = Path.Combine(folder, RequirementsFile);
+        try
+        {
+            string wanted = await File.ReadAllTextAsync(requirements, ct);
+            Directory.CreateDirectory(venv);
+            await File.WriteAllTextAsync(Path.Combine(venv, LinkedStamp), "", ct);      // ours, and not finished
+            await File.WriteAllTextAsync(Path.Combine(venv, ".gitignore"), "*\n", ct);
+            if ((await OwnAsync(folder, manifest, requirements, interpreter, log, ct)).Refusal is { } why) return why;
+            await File.WriteAllTextAsync(Path.Combine(venv, LinkedStamp), wanted, ct);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"{venv} could not be written: {e.Message}"; }
     }
 
     /// <summary>Installs into the shared environment, or returns why this plugin cannot share it — with the environment
@@ -143,7 +188,7 @@ public static partial class PluginPythonEnvironment
         return new(null, $"{manifest.Name}'s requirement {(failed is null ? "" : $"'{failed}' ")}could not be installed. pip said: {Tail(pip.Lines, 5)}");
     }
 
-    /// <summary>The <c>requirements.txt</c> of every installed plugin, other than <paramref name="exceptId"/>, whose active
+    /// <summary>The requirements (<see cref="RequirementsOf"/>) of every installed plugin, other than <paramref name="exceptId"/>, whose active
     /// version runs in the shared environment.</summary>
     public static IReadOnlyList<string> SharedRequirements(string pluginsRoot, string exceptId)
     {
@@ -154,7 +199,7 @@ public static partial class PluginPythonEnvironment
             {
                 if (Path.GetFileName(idDir).StartsWith('.') || Path.GetFileName(idDir) == exceptId) continue;
                 if (PluginInstaller.ReadActive(idDir) is { Environment: PluginActiveRecord.Shared } r
-                    && Path.Combine(idDir, r.Active, RequirementsFile) is var f && File.Exists(f)) files.Add(f);
+                    && RequirementsOf(Path.Combine(idDir, r.Active)) is var f && File.Exists(f)) files.Add(f);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

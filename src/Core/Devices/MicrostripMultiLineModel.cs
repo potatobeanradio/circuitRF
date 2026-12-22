@@ -39,7 +39,7 @@ public sealed record MultiLineSection(Mat<double> C, Mat<double> C0, Mat<double>
 /// <a href="https://doi.org/10.1109/9780470547212">10.1109/9780470547212</a>). The cross-section — the strips at H to
 /// H + T over a ground plane, the substrate below them, air above — is solved by circuitRF's own 2D field solver
 /// (<see cref="QuasiStaticSolver2D"/>) twice, with the dielectric (C) and without (C₀); L = μ₀ε₀·C₀⁻¹. Conductor loss is
-/// MLIN's Wheeler form per strip, R_kk = 2·Rs·Kr/W_k (<see cref="MicrostripLoss.ConductorLossNpPerM"/> is Rs·Kr/(Z·W) = R/(2Z)),
+/// MLIN's Wheeler rule per strip, each strip's own R_kk (<see cref="MicrostripLoss.ConductorLossNpPerM"/> is R/(2Z)),
 /// so a symmetric pair's modes carry exactly MCLIN's conductor loss; G = ω·tanδ·εr/(εr − 1)·(C − C₀), MLIN's
 /// filling-factor form (<see cref="MultiLineSection.CComplex"/>). The 2N-port is
 /// the modal one (<see cref="MulticonductorLine"/>, shared with the MoM quasi-static kernel): the modes of L·C from the
@@ -52,7 +52,7 @@ public sealed record MultiLineSection(Mat<double> C, Mat<double> C0, Mat<double>
 /// thickness, about 1.2 % low in Z for zero-thickness ones (said once). Loss rides perturbatively on the lossless modes
 /// (Route A), and the per-strip R leaves out proximity crowding between close strips.</para>
 /// </summary>
-public sealed class MicrostripMultiLineModel : ComponentModel, IReportsWarnings, IDcShortedTerminals
+public sealed class MicrostripMultiLineModel : ComponentModel, IReportsWarnings, IDcShortedTerminals, ICoupledTraceHeated
 {
     /// <summary>The engine token.</summary>
     public const string TypeName = "MCLINN";
@@ -92,7 +92,7 @@ public sealed class MicrostripMultiLineModel : ComponentModel, IReportsWarnings,
     /// <param name="w">Each strip's width, top strip first (N of them).</param>
     /// <param name="s">The edge-to-edge gap below each strip but the last (N − 1 of them).</param>
     public MicrostripMultiLineModel(IReadOnlyList<double> w, IReadOnlyList<double> s, double l, MicrostripSubstrate sub,
-                                    string instancePath)
+                                    string instancePath, TraceThermal? thermal = null)
     {
         if (Refusal(w, s, l, sub) is { } why) throw new ArgumentException(why.Render());
         _n = w.Count;
@@ -103,6 +103,14 @@ public sealed class MicrostripMultiLineModel : ComponentModel, IReportsWarnings,
         DcShortedTerminals = [.. Enumerable.Range(0, _n).Select(k => (k, _n + k))];
         double[] gaps = [.. s];
         _section = new Lazy<MultiLineSection>(() => Solve(_w, gaps, _sub));
+        if (thermal is not null)
+        {
+            var centres = new double[_n];
+            for (int k = 1; k < _n; k++) centres[k] = centres[k - 1] + 0.5 * (_w[k - 1] + _w[k]) + gaps[k - 1];
+            Coupled = new CoupledTrace(
+                [.. _w.Select(wk => new TraceLine(sub.HMeters, sub.TMeters, sub.EpsR, sub.SigmaSPerM, sub.TanD, sub.RoughnessMeters,
+                                                   [new TraceSection(wk, l)], thermal))], centres);
+        }
         if (sub.TMeters == 0.0)
             _reporter.ReportOnce($"{TypeName}:thin",
                 "the strips have no thickness (T = 0): the field solver's impedances for a zero-thickness strip err low by up " +
@@ -208,16 +216,19 @@ public sealed class MicrostripMultiLineModel : ComponentModel, IReportsWarnings,
         var r = new Mat<double>(_n, _n);
         if (_sub.SigmaSPerM > 0 && !double.IsPositiveInfinity(_sub.SigmaSPerM))
             for (int k = 0; k < _n; k++)
-                r[k, k] = 2.0 * MicrostripLoss.ConductorLossNpPerM(freqHz, _sub.SigmaSPerM, _w[k], 1.0, _sub.RoughnessMeters);
+                r[k, k] = 2.0 * MicrostripLoss.ConductorLossNpPerM(freqHz, _sub.SigmaSPerM, _w[k], _sub.HMeters, _sub.TMeters, 1.0, _sub.RoughnessMeters);
         return r;
     }
+
+    /// <summary>The DC tie each strip's two pins are stamped with, S.</summary>
+    private const double DcTie = 1.0e9;
 
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
     {
         var nodes = c.Nodes;
         if (omega <= 0.0)
         {
-            var g = new Complex(1.0e9, 0.0);
+            var g = new Complex(DcTie, 0.0);
             foreach (var (a, b) in DcShortedTerminals) mna.AddAdmittance(nodes[a], nodes[b], g);
             return;
         }
@@ -225,18 +236,7 @@ public sealed class MicrostripMultiLineModel : ComponentModel, IReportsWarnings,
         BroadsideCoupledPair.ReportQuasiStatic(TypeName, Math.Max(Section.Span, _sub.HMeters + _sub.TMeters), _sub.EpsR, f,
                                                _reporter);
 
-        var modes = Section.Modes;
-        var pt = MulticonductorLine.EvaluateAt(Resistance(f), Section.L, Section.CComplex, modes, omega);
-        var self = new Complex[_n];
-        var cross = new Complex[_n];
-        for (int m = 0; m < _n; m++)
-        {
-            Complex gamma = MulticonductorLine.PrincipalSqrt(pt.Z[m] * pt.Y[m]);
-            Complex zc = MulticonductorLine.PrincipalSqrt(pt.Z[m] / pt.Y[m]);
-            (self[m], cross[m]) = CLineModel.Modal(zc, gamma * _l);
-        }
-        var ySelf = MulticonductorLine.Block(modes.Ti, modes.CurrentScale, self);
-        var yCross = MulticonductorLine.Block(modes.Ti, modes.CurrentScale, cross);
+        var (ySelf, yCross) = Blocks(f, _l);
         for (int a = 0; a < _n; a++)
             for (int b = 0; b < _n; b++)
             {
@@ -245,5 +245,50 @@ public sealed class MicrostripMultiLineModel : ComponentModel, IReportsWarnings,
                 mna.AddBlockAdmittance(nodes[a], nodes[_n + b], yCross[a, b]);
                 mna.AddBlockAdmittance(nodes[_n + a], nodes[b], yCross[a, b]);
             }
+    }
+
+    // ── brief DOH-9: trace temperature ──────────────────────────────────────────
+
+    public CoupledTrace? Coupled { get; }
+
+    public IReadOnlyList<(int Near, int Far)> StripPins => DcShortedTerminals;
+
+    public Complex[] PinCurrents(double freqHz, IReadOnlyList<Complex> near, IReadOnlyList<Complex> far)
+    {
+        var i = new Complex[_n];
+        if (!(freqHz > 0))
+        {
+            for (int k = 0; k < _n; k++) i[k] = DcTie * (near[k] - far[k]);
+            return i;
+        }
+        var (s, c) = Blocks(freqHz, _l);
+        for (int a = 0; a < _n; a++)
+            for (int b = 0; b < _n; b++) i[a] += s[a, b] * near[b] + c[a, b] * far[b];
+        return i;
+    }
+
+    /// <summary>The stamp's blocks over <paramref name="lengthM"/> at <paramref name="freqHz"/> &gt; 0.</summary>
+    public (Complex[,] Self, Complex[,] Cross) Blocks(double freqHz, double lengthM)
+    {
+        var modes = Section.Modes;
+        var pt = MulticonductorLine.EvaluateAt(Resistance(freqHz), Section.L, Section.CComplex, modes, 2.0 * Math.PI * freqHz);
+        var self = new Complex[_n];
+        var cross = new Complex[_n];
+        for (int m = 0; m < _n; m++)
+        {
+            Complex gamma = MulticonductorLine.PrincipalSqrt(pt.Z[m] * pt.Y[m]);
+            Complex zc = MulticonductorLine.PrincipalSqrt(pt.Z[m] / pt.Y[m]);
+            (self[m], cross[m]) = CLineModel.Modal(zc, gamma * lengthM);
+        }
+        return (ToArray(MulticonductorLine.Block(modes.Ti, modes.CurrentScale, self)),
+                ToArray(MulticonductorLine.Block(modes.Ti, modes.CurrentScale, cross)));
+    }
+
+    private Complex[,] ToArray(Mat<Complex> m)
+    {
+        var a = new Complex[_n, _n];
+        for (int i = 0; i < _n; i++)
+            for (int j = 0; j < _n; j++) a[i, j] = m[i, j];
+        return a;
     }
 }

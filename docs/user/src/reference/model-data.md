@@ -638,6 +638,12 @@ for them before trusting a fit, and before publishing a model in a process kit.
   conduct beyond their drawn width. State `BasePeriphery.WidthOffset` (ΔW); the current fit of a document with
   several sizes reports the ΔW its sizes follow. Read it at moderate power: the largest sizes' self-heating lowers
   their current too, and an offset read at full power comes out too large.
+- **One charge core scaled by periphery has to suit every size.** A charge fitted at the base size alone and scaled
+  carries any error in the network's size rules into every other size: check the S validation size by size, not only at
+  the base. When fitting the charges on all sizes at once improves the small sizes and worsens the large ones, the
+  charges are not the problem: a network rule is. Input capacitance too large at the small sizes and too small at the
+  large ones points at the gate pad's rule. Compare each value's rule with the values that one-size fits give across the
+  family.
 - **The largest sizes heat most.** At the same power per millimetre a larger device runs hotter, so an isothermal
   model fitted at a small base size over-predicts the largest sizes' current at high drain voltage. Choose a base
   size in the middle of the family, or give the model self-heating.
@@ -680,6 +686,10 @@ for them before trusting a fit, and before publishing a model in a process kit.
   current times the resistor. A model that then matches has the right channel and the wrong gate current. Common-gate
   DC data cannot resolve the gate current that flows while the channel conducts at a high drain voltage, so a model
   fitted to it can still under-predict the rectified current at the highest drive.
+- **Validate a switch in the fixture its data were taken in.** Data measured through a gate-bias resistor is graded
+  against the model with that resistor in place: the fit document's own export keeps it. A model exported for designers
+  with the resistor removed, so they can bias the gate through their own, reads DC errors as large as the whole current
+  range against the same data. Report on the first; ship the second.
 - **Read the DC item's worst line, not only its overall RMS.** One line far off on a set with a wide current range moves
   the set's RMS very little: a whole drain-voltage line 50 mA out on a 400 mA set still reads about 2 %. Validation
   reports each set's worst line beside its RMS and grades both against the same tolerance.
@@ -689,6 +699,127 @@ for them before trusting a fit, and before publishing a model in a process kit.
   slight difference in loss then reads as a VSWR of several. Validation reports measured reflections above 0.95
   apart from the graded largest, and a model reflection above 1 (an active model) as an unbounded VSWR. Judge a fit
   by the graded figures, and look at a model reflection above 1 at once.
+
+**Noise**
+
+- **NFmin alone does not validate a noise model.** A lossless network at the input changes Rn and Γopt but leaves
+  NFmin as it was, so a model can match NFmin closely with Rn tens of per cent off and Γopt somewhere else. Grade all
+  three (the report's Noise section does). A comparison that shows only NFmin has not tested Rn or Γopt, and a noise
+  temperature fitted to NFmin alone comes out far too high, with an Rn several times the measured one.
+- **Bias each noise file at its measured drain current** (its line's `Id=` token), not at its gate voltage. The model's
+  threshold differs from the noise sample's by tens of millivolts, which near pinch-off is a large change of current and
+  of noise.
+- **Check the data's noise correlation before adding noise terms.** From each row, Gcor = (Fmin − 1)/(2·Rn) − Gopt, with
+  Gopt the real part of Yopt, and 4·Rn·Gopt·T0/Tmin = 2·Gopt/(Gopt + Gcor). A device whose noise is a gate source and a
+  drain source, with any uncorrelated noise added, keeps this at or below 2. Measured data above 2 has a negative Gcor,
+  and then:
+  - noise added in series with the gate, or across the drain, cannot bring a low Rn up without raising NFmin and moving
+    Γopt first: uncorrelated noise only pulls Gcor toward zero;
+  - noise in the source lead, which both the input and the output loop pass through, does give a negative Gcor. Model it
+    as the source access resistance running hotter than the device (a `Vnoise` in series with Rs, its density
+    √(4k·ΔT·Rs)), and fit ΔT to Rn with NFmin and Γopt watched.
+- **A narrow hump in a measured Rn, with Gcor dipping at the same frequencies, is often the extraction's own.** Rn and
+  Gcor trade against each other in a tuner extraction with NFmin unchanged. No white noise source follows it; fit the
+  trend across the band, not the hump.
+
+**Traps**
+
+- **The states that move the charges need not be the ones that move the current.** Trapping changes Cgs, Cgd and Cds as
+  well as Id, but the two can follow the bias with different dynamics. Test them apart: step the gate or the drain, then
+  follow Id and the small-signal capacitances over time in the same run. If they settle at different rates, give the
+  charges states of their own (`Custom` allows four in all). One shared state fits the pulsed I–V and then gives the wrong
+  capacitances under drive.
+- **One time constant per state is a guess until it is measured.** Capture and emission can differ by orders of
+  magnitude, and the rate can depend on how far the state is from its settled value. Step by several sizes, both
+  ways, and fit one rate law to all of them:
+  - an exponential recovery whose time constant does not change with the step's size is a plain lag;
+  - a fast change that stops short, followed by a slow one, is filling with a threshold: quick while the gap is larger
+    than a certain voltage, slow below it.
+- **Under RF drive a trap settles near the swing's extreme, not at the bias.** With capture faster than emission, a drain
+  state rises toward the peak of the drain voltage and a gate state falls toward the lowest gate voltage. Pulsed I–V
+  taken from the quiescent bias alone does not hold the current the device has at high drive. Take planes whose
+  gate and drain settings reach past the largest swing expected. A trained state outside its levels is an extrapolation.
+- **Find out what each trap does before choosing the form of the law.** Compare transfer curves pulsed from different
+  settings. A sideways shift is a change of threshold. A loss that grows in proportion to the current is a change of
+  source or access resistance. Two traps of one device need not act the same way, and a threshold shift (`Shift`
+  coupling) cannot stand in for a resistance.
+- **Do not carry one device's trap law to another.** Rates, thresholds and which quantity a trap acts on
+  can all differ. Measure each device; carry over the form of the law only when its misfit says so.
+- **Fit a trap's rate from sensible starting values and read the threshold it returns.** With few steps the fit has false
+  minima. A threshold larger than any step in the data means the step never crossed it, and the rate is not measured.
+- **Vary the two states together.** Two traps' effects do not have to add up. Pulse from a grid of gate and drain settings,
+  not from one line of each.
+
+**Temperature and self-heating**
+
+- **Test whether a quantity follows the channel or the ambient.** Self-heating raises the channel's temperature. The
+  capacitances of the regions away from it, and the strength of the trapping, can follow the device's surroundings
+  instead. An ordinary temperature series moves both together and cannot tell them apart. Where the thermal node can be
+  driven, hold it at one temperature while the ambient is another, in all four combinations of a cold and a hot value,
+  and compare.
+  - In a `.cmodel`, the input `T` is the ambient plus the rise, and `Tamb` is the ambient alone. Give each constituent the one its
+    data follows, or both ([Temperature, self-heating, traps](cmodel.html#optional)).
+  - The symptom of getting it wrong: the model matches at every temperature with the channel held at the ambient, and
+    misses once the device heats itself, by more as it dissipates more.
+- **Fit the current isothermally and add the heating afterwards.** Data that heated itself, fitted as if it had not, puts
+  the thermal droop into gds, where it does not belong at RF.
+
+**Closed-form laws instead of a network**
+
+- **A network's current can be right and its slopes wrong.** Its error in Id is spread evenly, while gm and especially
+  gds are differences of nearby currents. Compare gm and gds, not only Id, with small-signal data or closely spaced
+  lines. An output conductance several times off shows in S22, and in the gain at low drive.
+- **A law with the device's shape, whose parameters vary smoothly, can beat a larger network.** Write Id as an overdrive
+  that turns on softly, times a saturation function of Vds over a knee voltage, times a slope. Then let each of
+  its parameters depend on temperature, Vds and the trap states through one small hidden layer. The parameters do not
+  depend on Vgs, so the current cannot ripple between gate lines. An [Equation constituent](cmodel.html#equation) of the `.cmodel`
+  holds the result.
+- **Fit such a law to the slopes too.** Put gm and gds in the residual beside Id, each weighted by its own size. Data for
+  the current alone leaves them free.
+- **Look at the capacitances before choosing a charge law.** Plot Cgd against the gate–drain voltage and Cgs against Vgs.
+  If all the drain voltages fall on one curve, one sigmoid or one softplus of that voltage integrates to a charge in closed
+  form. Trap states usually move its position, not its shape.
+- **Tell a state's effect from the voltage's with pulsed data.** At a DC bias each trap state equals its voltage, so a
+  capacitance plotted from CW data against Vds may follow either. Hold the state and pulse the voltage: what still moves
+  follows the voltage, and what stands still follows the state.
+- **A drain charge with a term in proportion to the current is a delay.** When Cm follows gm at every bias, the current
+  arrives late by a fixed time. State it as `Core.TransitTime` and take it out of the data before fitting `Qd`.
+- **Write the law so that nothing in it can overflow.** `ln(1+exp(z))` is infinite once z passes about 700; the same
+  function as `max(z,0)+ln(1+exp(-abs(z)))` is safe at any z. A saturation such as `x/(1+x^m)^(1/m)` needs the same care, through
+  the logarithm of x. An overflow makes the current jump: the fit stops early at a different answer for each seed, and
+  harmonic balance may not finish.
+- **Limit the shape parameters.** Where no data hold them, a turn-on's softness goes to zero and a knee's exponent grows
+  without end. Add a small residual that keeps each within a sensible range, over the whole box of biases, states and
+  temperatures.
+- **Run the least-squares fit from several seeds**, and judge them on data the fit did not see. Stopping early is easy to
+  mistake for a law that cannot fit.
+
+**Using another simulator's model as the data source**
+
+- **Measure the pieces apart.** A model can be put in conditions a device cannot: the thermal node held, a trap frozen by
+  a step faster than its capture, one temperature changed without the other. Fit the current, the charges, the trap rates
+  and the thermal network each to the condition that shows only that piece.
+- **Read a pulsed current at the edge.** Fit the slow drift just after the step and extend it back to the step. A single
+  sample taken late already has the trap moving in it.
+- **Check what a thermal node's voltage means**: the rise above the ambient, or the temperature itself. Hold it at two
+  values, and see that the current changes as the same change of ambient would lead you to expect.
+- **Drop failed sweeps, and count the points that came back.** A sweep that stopped early leaves a short or empty table,
+  which a fit accepts without a word.
+
+**Finding which piece is wrong at high drive**
+
+A power sweep that misses can be the current, a charge, a trap or the heating, and refitting everything seldom finds
+which. Take them one at a time:
+
+1. Set the quiescent bias, and compare S there. If it misses, the sweep cannot be right.
+2. Drive only the gate, with the drain held at RF, then only the drain with the gate held. Compare the DC, the fundamental
+   drain current and the fundamental gate current with the reference's at rising drive. The gate current tests Qg, and the
+   drain current tests Id and Qd.
+3. Repeat with the channel held at the ambient, then held hotter. An error that appears only when it is hotter is in the
+   temperature laws, not the current's shape.
+4. Fix each trap state at the value the reference reaches under drive. An error that goes away is in the trap rates.
+5. Run the sweep at the coldest and the hottest ambient as well. A good match at one temperature can be two errors that
+   cancel.
 
 **Validating large signal**
 

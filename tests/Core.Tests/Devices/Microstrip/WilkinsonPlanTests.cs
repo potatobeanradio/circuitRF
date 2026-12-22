@@ -64,9 +64,9 @@ public class WilkinsonPlanTests
     /// <summary>The equal split's plan, every number of it, fingerprinted as it was before the split ratio and section
     /// count existed: K = 1 and N = 1 must give the same doubles, to twelve digits, so no placed divider moves.</summary>
     [Theory]
-    [InlineData(50.0, 2.4e9, 1.35e-3, "ED7036A9CF10A830")]
-    [InlineData(50.0, 5.8e9, 1.35e-3, "0BF72F3B9DC49CBC")]
-    [InlineData(35.0, 1.0e9, 2.0e-3, "43F35C5FECF85FE0")]
+    [InlineData(50.0, 2.4e9, 1.35e-3, "EDE71B7BEAE52E4D")]
+    [InlineData(50.0, 5.8e9, 1.35e-3, "5DF502A5D124B10C")]
+    [InlineData(35.0, 1.0e9, 2.0e-3, "70B85C21820A8355")]
     public void TheEqualSplit_IsUnchanged(double z0, double f, double gap, string fingerprint)
         => Assert.Equal(fingerprint, Fingerprint(WilkinsonPlan.Build(z0, f, gap, Ro4350b)));
 
@@ -100,10 +100,10 @@ public class WilkinsonPlanTests
     /// <summary>The variants at <c>Corner = Curve</c>, fingerprinted before the corners existed: every number of their
     /// plans and every line and resistor, to twelve digits.</summary>
     [Theory]
-    [InlineData(1.5, 1, 2.0, "ACF36B5E671DD163")]
-    [InlineData(0.6, 1, 2.0, "F8E1E528482E0D64")]
-    [InlineData(1.0, 2, 2.0, "D72266F921E6A813")]
-    [InlineData(1.0, 3, 3.0, "369DC502B41DA5AB")]
+    [InlineData(1.5, 1, 2.0, "F36F7346898F0B64")]
+    [InlineData(0.6, 1, 2.0, "CB4C8273490B374E")]
+    [InlineData(1.0, 2, 2.0, "EA8596A61412CD02")]
+    [InlineData(1.0, 3, 3.0, "78F158F6D54397BB")]
     public void TheVariants_AtCurvedCorners_AreUnchanged(double k, int n, double band, string fingerprint)
     {
         var d = WilkinsonPlan.Build(50.0, 2.4e9, 1.35e-3, Ro4350b, k, n, band);

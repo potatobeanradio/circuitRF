@@ -1534,6 +1534,10 @@
                                                       SelectedItem="{Binding StagedNetScope}"
                                                       SelectionChanged="OnComboSelectionChanged"/>
                                         </StackPanel>
+
+                                        <CheckBox Content="Parallel edges only"
+                                                  IsVisible="{Binding ShowParallelEdgesOnly}"
+                                                  IsChecked="{Binding StagedParallelEdgesOnly, Mode=TwoWay}"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>

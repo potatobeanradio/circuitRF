@@ -67,6 +67,9 @@ public static class DocAnchors
         [new(Views.ModelComposer.StepsPanelView.DataGuidePage, ""),
          new(Views.ModelComposer.ModelImportDialog.HelpPage, Views.ModelComposer.ModelImportDialog.HelpAnchor)];
 
+    /// <summary>Settings ▸ Remote's Install… beside a solver a host lacks (brief-em3d-145).</summary>
+    public static readonly Link HostSolver = new("reference/remote-host.html", "solver");
+
     /// <summary>Pages opened whole, with no anchor.</summary>
     public static readonly IReadOnlyList<string> WholePages =
         ["index.html", "reference/components.html", "reference/nonlinear-capacitor.html",
@@ -94,6 +97,7 @@ public static class DocAnchors
         foreach (var p in WholePages)      links.Add(new Link(p, ""));
         links.AddRange(TechEditorLinks);
         links.AddRange(ModelComposerLinks);
+        links.Add(HostSolver);
 
         return links.Distinct().ToList();
     }

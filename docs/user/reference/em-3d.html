@@ -32,7 +32,7 @@
     <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › 3D EM</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
       <a class="prev" href="em-solvers.html" title="Previous: EM Solvers: MoM, FEM and FDTD"><span class="arrow">‹</span><span class="name">EM Solvers: MoM, FEM and FDTD</span></a>
-      <a class="next" href="palace-windows.html" title="Next: Installing Palace on Windows"><span class="name">Installing Palace on Windows</span><span class="arrow">›</span></a>
+      <a class="next" href="remote-runs.html" title="Next: Remote Simulation"><span class="name">Remote Simulation</span><span class="arrow">›</span></a>
     </nav>
   </div>
 
@@ -177,18 +177,20 @@ subsystem. The build is long but runs in the background, with its progress in th
 <strong>Cancel</strong> stops it at any point.</p>
 <div class="callout note">
 <span class="label">Palace's licence note</span>
-<p>A default Palace build includes ParMETIS, whose licence allows commercial use for evaluation only. If
+<p>Up to 0.19, a default Palace build includes ParMETIS, whose licence allows commercial use for evaluation only. The Palace 0.20.0 circuitRF installs is built without it. If
 you build Palace, you accept those terms. circuitRF distributes no copy of Palace, so it passes on none.</p>
 </div>
 <p><strong>On Windows</strong>, Palace runs inside your own Windows Subsystem for Linux distribution, and circuitRF treats
 it like a Palace on this computer. Gmsh, openEMS and EMerge run natively.
 <a href="palace-windows.html">Installing Palace on Windows</a> walks through it step by step, and
 <a href="em-setup.html#palace-windows">EM Setup ▸ Palace on Windows</a> has what each missing piece's message says.</p>
+<p><strong>On another computer.</strong> A Linux workstation you reach with <code>ssh</code> can do the solving, with nothing installed here but Gmsh for a
+Palace run. <a href="remote-runs.html">Remote Simulation</a> sets it up.</p>
 <p><strong>By hand.</strong> If you prefer to build the solvers yourself, circuitRF finds them on <code>PATH</code>, in a Spack
 install tree, in a conda environment, or where you name them in <strong>Settings ▸ Solvers</strong>. An EMerge of your
 own is never taken from <code>PATH</code>: name its Python, or its virtual environment's folder, in that row or in
-<code>CIRCUITRF_EMERGE</code>. It runs only the Palace versions it has validated; any Gmsh, openEMS or EMerge runs,
-with a warning when it is not a version circuitRF has tested. The exact versions and the three build problems met on macOS are in
+<code>CIRCUITRF_EMERGE</code>. Any version runs, with a warning when it is not one
+circuitRF has tested. The exact versions and the three build problems met on macOS are in
 <a href="em-setup.html#install-3d-solvers">EM Setup ▸ Installing the 3D solvers by hand</a>.</p>
 <p><strong>Removing them.</strong> <strong>Uninstall …</strong> in <strong>Settings ▸ Solvers</strong>, or <code>circuitrf solver remove palace --yes</code>.
 circuitRF removes only what it installed, and never touches your documents or results. See
@@ -343,9 +345,11 @@ larger +Z padding when the field above the board needs more room. The floor sits
 PEC face, when that plane is undrawn, or when it is drawn under all the other metal. That holds in a 3D view too: when
 every layout it places leaves its stackup's ground plane undrawn, at one height, with nothing below it, the view's floor
 is that plane, so the ports a layout brings in (and a cut instance's sheets) land on it as they do when the layout runs
-on its own. When a port's sheet reaches that undrawn floor, the four sides are padded by the port column instead,
-floor to top metal, wherever that is more than 20 H: on a die with several metal levels over a thick substrate, H is
-the thin oxide under the top metal, and 20 H put the sides a few µm from a sheet hundreds of µm tall. With a 3D view
+on its own. When a port's sheet reaches that undrawn floor, the four sides and the top are padded by five times the port
+column instead, floor to top metal, wherever that is more: on a chip, H is the thin film or gap under the top metal, and 20 H
+put the sides a few µm from a line whose field spreads by the whole substrate's height. An absorbing face that close lowers a
+line's inductance (<a href="../app-notes/an06-em-of-spirals-and-mim-capacitors.html#three-d">AN-06</a>). On a thick die the cap, the
+structure's largest extent, sets it. With a 3D view
 whose layout draws no board outline, the dielectric slabs then run to the box's sides too, rather than standing as a
 pillar the size of the artwork. The notes say both. A padding the setup states is used as stated. A drawn bottom conductor that
 covers 95 % of the footprint is that floor even when the technology does not mark it as ground, and the notes say so. A hole in that plane is allowed
@@ -820,6 +824,12 @@ sides are two different pictures. The quantity is never changed for you — a fa
 chosen one says why under the view. On an openEMS run the face is read half a grid cell off the metal,
 where openEMS records the field.</p>
 </li>
+<li><p><strong>Objects, or several at once.</strong> Right-click an object, or several selected objects or faces, in the view or in
+the object tree: <em>Plot Field</em> paints every face of each object and each face picked, in one undo step, and when all
+of them are shown already it takes them off. An object is saved as one entry, <code>object/*</code>, so it still covers the
+object after an edit changes its faces. A sheet picked this way shows neither side: right-click its face alone to
+choose one.</p>
+</li>
 <li><p><strong>Animation.</strong> With the plot drawn selected, the play button at the foot of the Inspector sweeps the phase
 through one cycle and draws the instantaneous field Re{E·e^jφ}. That is the standing wave in a cavity, or
 the current running along a wire. The phase and its speed belong to the view, not the plot: they are not
@@ -1190,7 +1200,7 @@ cross-check, not a reference.</p>
 
 <nav class="page-nav">
   <a class="prev" href="em-solvers.html"><span class="dir">Previous</span><span class="name">EM Solvers: MoM, FEM and FDTD</span></a>
-  <a class="next" href="palace-windows.html"><span class="dir">Next</span><span class="name">Installing Palace on Windows</span></a>
+  <a class="next" href="remote-runs.html"><span class="dir">Next</span><span class="name">Remote Simulation</span></a>
 </nav>
 </main>
 

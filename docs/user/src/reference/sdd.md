@@ -183,23 +183,26 @@ inductor:
 
 ```netlist
 L:Lsense    nsrc nx   L=1n
-SDD:Xmirror g 0  d 0
-    I[1,0] = _v1/1e6            ; high-Z gate (a DC path for the solver)
-    I[2,0] = beta*_c1          ; drain current = beta × the sensed current
-    C[1]   = Lsense            ; _c1 = current in Lsense
-    beta   = 5
+SDD:Xmirror g 0  d 0 \
+    I[1,0]=_v1/1e6 \
+    I[2,0]=beta*_c1 \
+    C[1]=Lsense \
+    beta=5
 ```
+
+`I[1,0]` gives the gate a high-resistance DC path for the solver, `C[1]` makes `_c1` the current in
+`Lsense`, and `I[2,0]` is the drain current. An SDD is one netlist line: a backslash at the end of a line
+continues it, and an equation on a line of its own is refused.
 
 **(b) Current-feedback transconductor.** Sense a bias supply's current and fold it into a
 gate-controlled drain current:
 
 ```netlist
 Vdc:Vdd     vdd 0    Vdc=5
-SDD:Xcc     g 0  d 0
-    I[2,0] = gm*_v1 - kfb*_c1  ; drain current: gm·Vgs minus feedback on supply current
-    C[1]   = Vdd               ; _c1 = current drawn from the 5 V supply
-    gm     = 0.05
-    kfb    = 0.1
+SDD:Xcc     g 0  d 0 \
+    I[2,0]=gm*_v1-kfb*_c1 \
+    C[1]=Vdd \
+    gm=0.05 kfb=0.1
 ```
 
 **(c) Control current on the reactive path.** `_cn` can appear in any `I[p,w]`, including the
@@ -208,11 +211,10 @@ displacement-like term:
 
 ```netlist
 SnP:S1      in 0 out 0   File=coupler.s2p
-SDD:Xq      g 0  d 0
-    I[2,1] = tau*_c1           ; charge ∝ sensed current → current = d/dt(tau·_c1) via H[1]=jω
-    C[1]   = S1
-    Cport[1] = 2               ; _c1 = current in port 2 of the S-parameter block
-    tau    = 1n
+SDD:Xq      g 0  d 0 \
+    I[2,1]=tau*_c1 \
+    C[1]=S1 Cport[1]=2 \
+    tau=1n
 ```
 
 ## Parameter summary {#params}

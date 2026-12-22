@@ -396,10 +396,13 @@ display counts as part of the cell whose results it shows, so in a grid each cel
 display share a row. With more documents than panes, documents of the same kind share a pane as tabs.
 The document you were working in keeps the focus.
 
-The three Tile commands arrange the documents docked in the main window only. A detached document
-stays where you put it — your operating system's own window tiling arranges those — until
-**Merge All Documents** brings it back. Floating tool panels are not documents and stay where they
-are; **View ▸ Reset Layout** is their clean-up.
+The commands act on the window that has focus. From the main window, the three Tile commands
+arrange the documents docked there; a detached document stays where you put it — your operating
+system's own window tiling arranges those — until **Merge All Documents** brings it back. From a
+window of detached documents, all four act inside that window: the Tile commands split it into panes,
+and **Merge All Documents** gathers its panes back into one tab strip, leaving the window where it is.
+Floating tool panels are not documents and stay where they are; **View ▸ Reset Layout** is their
+clean-up.
 
 ## The tool panels {#panels}
 
@@ -446,6 +449,13 @@ Three commands cover the rest:
   what the figure above shows.
 - **Fit Windows to Frame** on the toolbar pulls every floating window back into the workspace.
 
+### Toolbar size {#toolbar-size}
+
+To make the toolbar buttons bigger, drag the line under the workspace toolbar or a document's toolbar
+downwards. The cursor becomes an up/down arrow over it. All of them follow, up to twice the normal size.
+**View ▸ Reset Toolbar Size**, or a double-click on that line, puts them back. The size is kept for
+you, in every workspace.
+
 ## Switching workspaces, and working without one {#several}
 
 **File ▸ New Workspace…** (<kbd>Ctrl/⌘+N</kbd>) and **File ▸ Open Workspace…**
@@ -453,6 +463,12 @@ Three commands cover the rest:
 unsaved is offered to you first, the dock layout is rebuilt from your Window Layout setting, and the
 documents the incoming workspace's `.cwsuser` had open are reopened. **File ▸ Open Recent** is the
 same operation against a list of the last few.
+
+**File ▸ Open File…** takes any file and works out what it is. A workspace or a circuitRF document
+(a schematic, layout, Smith chart, rail, 3D view, Data Display…) opens as it would from the Project
+panel; a Touchstone file opens in the S-Parameter Viewer; a GDSII, OASIS, DXF, Gerber, board,
+IPC-2581, ABL or STEP file goes to its import; a loadpull or other data file joins the workspace's Known
+Files. A file it cannot read is named in the Messages panel. You can pick several at once.
 
 You do not need a workspace at all to get started. With no workspace open, **File ▸ New Schematic**
 opens a scratch sheet that belongs to no cell and no folder (with one open, it creates a new cell); wire it up and simulate it immediately. If it turns out to be

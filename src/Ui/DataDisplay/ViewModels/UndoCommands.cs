@@ -102,13 +102,16 @@ internal sealed class RemovePlotsCommand : IUndoableCommand
 internal sealed class MoveMarkerFrequencyCommand(MarkerInfoBoxViewModel box,
     double beforeFrequency, System.Numerics.Vector2 beforePosition,
     double afterFrequency, System.Numerics.Vector2 afterPosition,
-    MarkerFunction beforeFunction = MarkerFunction.Normal, MarkerFunction afterFunction = MarkerFunction.Normal) : IUndoableCommand
+    MarkerFunction beforeFunction = MarkerFunction.Normal, MarkerFunction afterFunction = MarkerFunction.Normal,
+    string? beforeFreqFrom = null) : IUndoableCommand
 {
-    public void Execute() => Apply(afterFrequency, afterPosition, afterFunction);
-    public void Undo() => Apply(beforeFrequency, beforePosition, beforeFunction);
+    // A marker moved by hand follows no other (Marker.StopFollowing), so only the way back has a leader to restore.
+    public void Execute() => Apply(afterFrequency, afterPosition, afterFunction, null);
+    public void Undo() => Apply(beforeFrequency, beforePosition, beforeFunction, beforeFreqFrom);
 
-    private void Apply(double frequency, System.Numerics.Vector2 position, MarkerFunction function)
+    private void Apply(double frequency, System.Numerics.Vector2 position, MarkerFunction function, string? freqFrom)
     {
+        box.Marker.FreqFrom = freqFrom;
         box.Marker.Freq = frequency;
         box.Marker.PositionStatic = position;
         box.Marker.Function = function;

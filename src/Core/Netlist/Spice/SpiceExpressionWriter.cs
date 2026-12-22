@@ -27,11 +27,11 @@ public static class SpiceExpressionWriter
     /// <c>_v1</c> as <c>V(a,b)</c>, a control current, <c>time</c>), or returns null for a name the dialect cannot read, which
     /// refuses the expression. Returns null and sets <paramref name="refusal"/> when the expression cannot be written.
     /// </summary>
-    public static string? Write(Expr e, Func<string, string?> reference, out string? refusal)
+    public static string? Write(Expr e, Func<string, string?> reference, out string? refusal, DeckDialect dialect = DeckDialect.Ngspice)
     {
         var sb = new StringBuilder();
         refusal = null;
-        try { W(e, sb, reference); }
+        try { W(e, sb, reference, dialect); }
         catch (Refused r) { refusal = r.Message; return null; }
         return sb.ToString();
     }
@@ -40,7 +40,7 @@ public static class SpiceExpressionWriter
 
     private static string Num(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 
-    private static void W(Expr e, StringBuilder sb, Func<string, string?> reference)
+    private static void W(Expr e, StringBuilder sb, Func<string, string?> reference, DeckDialect d)
     {
         switch (e)
         {
@@ -61,56 +61,66 @@ public static class SpiceExpressionWriter
             case UnaryExpr u:
                 if (u.Op is not ("-" or "+" or "!")) throw new Refused($"its expression uses the operator '{u.Op}'");
                 sb.Append('(').Append(u.Op);
-                W(u.Operand, sb, reference);
+                W(u.Operand, sb, reference, d);
                 sb.Append(')');
                 return;
             case BinaryExpr b when b.Op == "^":
-                Power(b.Left, b.Right, sb, reference);
+                Power(b.Left, b.Right, sb, reference, d);
                 return;
             case BinaryExpr b:
                 if (b.Op is not ("+" or "-" or "*" or "/")) throw new Refused($"its expression uses the operator '{b.Op}'");
-                Bin(b.Left, b.Op, b.Right, sb, reference);
+                Bin(b.Left, b.Op, b.Right, sb, reference, d);
                 return;
             case CompareExpr c:
-                Bin(c.Left, c.Op, c.Right, sb, reference);
+                Bin(c.Left, c.Op, c.Right, sb, reference, d);
                 return;
             case LogicExpr l:
-                Bin(l.Left, l.Op, l.Right, sb, reference);
+                Bin(l.Left, l.Op, l.Right, sb, reference, d);
                 return;
             case ConditionalExpr cd:
-                Ternary(cd.Condition, cd.Then, cd.Else, sb, reference);
+                Ternary(cd.Condition, cd.Then, cd.Else, sb, reference, d);
                 return;
             case CallExpr call:
-                Call(call, sb, reference);
+                Call(call, sb, reference, d);
                 return;
             default:
                 throw new Refused($"its expression holds a construct the SPICE dialect has no spelling for ({e.GetType().Name})");
         }
     }
 
-    private static void Bin(Expr l, string op, Expr r, StringBuilder sb, Func<string, string?> reference)
+    private static void Bin(Expr l, string op, Expr r, StringBuilder sb, Func<string, string?> reference, DeckDialect d)
     {
         sb.Append('(');
-        W(l, sb, reference);
+        W(l, sb, reference, d);
         sb.Append(op);
-        W(r, sb, reference);
+        W(r, sb, reference, d);
         sb.Append(')');
     }
 
     // The dialect's parser needs a space before '?' to tell it from other tokens (its manual says so).
-    private static void Ternary(Expr c, Expr a, Expr b, StringBuilder sb, Func<string, string?> reference)
+    private static void Ternary(Expr c, Expr a, Expr b, StringBuilder sb, Func<string, string?> reference, DeckDialect d)
     {
         sb.Append('(');
-        W(c, sb, reference);
+        W(c, sb, reference, d);
         sb.Append(" ? ");
-        W(a, sb, reference);
+        W(a, sb, reference, d);
         sb.Append(" : ");
-        W(b, sb, reference);
+        W(b, sb, reference, d);
         sb.Append(')');
     }
 
-    private static void Power(Expr x, Expr n, StringBuilder sb, Func<string, string?> reference)
+    private static void Power(Expr x, Expr n, StringBuilder sb, Func<string, string?> reference, DeckDialect d)
     {
+        if (d == DeckDialect.Vacask)
+        {
+            // Verilog-A's pow is the mathematical one, so there is no sign to spell around.
+            sb.Append("pow(");
+            W(x, sb, reference, d);
+            sb.Append(',');
+            W(n, sb, reference, d);
+            sb.Append(')');
+            return;
+        }
         if (Constant(n) is not double k)
             throw new Refused("its expression raises to a power that is not a constant: the SPICE dialect's power takes the magnitude "
                             + "of its base, so the sign of a negative base would depend on the exponent's value");
@@ -118,15 +128,15 @@ public static class SpiceExpressionWriter
         if (!oddInteger)
         {
             sb.Append("pow(");
-            W(x, sb, reference);
+            W(x, sb, reference, d);
             sb.Append(',').Append(Num(k)).Append(')');
             return;
         }
         // x^n = x * |x|^(n-1) for odd n: the dialect's pow takes |x|, and an even power of |x| is the even power of x.
         sb.Append('(');
-        W(x, sb, reference);
+        W(x, sb, reference, d);
         sb.Append("*pow(");
-        W(x, sb, reference);
+        W(x, sb, reference, d);
         sb.Append(',').Append(Num(k - 1)).Append("))");
     }
 
@@ -138,7 +148,7 @@ public static class SpiceExpressionWriter
         _ => null,
     };
 
-    private static void Call(CallExpr call, StringBuilder sb, Func<string, string?> reference)
+    private static void Call(CallExpr call, StringBuilder sb, Func<string, string?> reference, DeckDialect d)
     {
         string name = call.Name.ToLowerInvariant();
         void Need(int n)
@@ -151,16 +161,18 @@ public static class SpiceExpressionWriter
             for (int i = 0; i < call.Args.Length; i++)
             {
                 if (i > 0) sb.Append(',');
-                W(call.Args[i], sb, reference);
+                W(call.Args[i], sb, reference, d);
             }
             sb.Append(')');
         }
         switch (name)
         {
+            case "exp" when d == DeckDialect.Vacask: Need(1); Plain("exp"); return;
+            case "tanh" when d == DeckDialect.Vacask: Need(1); Plain("tanh"); return;
             case "exp":
                 Need(1);
                 sb.Append("pow(").Append(E).Append(',');
-                W(call.Args[0], sb, reference);
+                W(call.Args[0], sb, reference, d);
                 sb.Append(')');
                 return;
             case "log" or "ln": Need(1); Plain("ln"); return;
@@ -168,25 +180,25 @@ public static class SpiceExpressionWriter
                 or "abs" or "floor" or "ceil":
                 Need(1); Plain(name); return;
             case "min" or "max": Need(2); Plain(name); return;
-            case "pow": Need(2); Power(call.Args[0], call.Args[1], sb, reference); return;
+            case "pow": Need(2); Power(call.Args[0], call.Args[1], sb, reference, d); return;
             case "tanh":
                 Need(1);
                 // tanh x = 1 − 2/(e^(2x) + 1): exact, and finite at both ends (e^(2x) overflows to +inf, giving 1).
                 sb.Append("(1-2/(pow(").Append(E).Append(",2*");
-                W(call.Args[0], sb, reference);
+                W(call.Args[0], sb, reference, d);
                 sb.Append(")+1))");
                 return;
             case "sign":
                 Need(1);
                 sb.Append('(');
-                W(call.Args[0], sb, reference);
+                W(call.Args[0], sb, reference, d);
                 sb.Append(">0 ? 1 : (");
-                W(call.Args[0], sb, reference);
+                W(call.Args[0], sb, reference, d);
                 sb.Append("<0 ? -1 : 0))");
                 return;
             case "if":
                 Need(3);
-                Ternary(call.Args[0], call.Args[1], call.Args[2], sb, reference);
+                Ternary(call.Args[0], call.Args[1], call.Args[2], sb, reference, d);
                 return;
             default:
                 throw new Refused($"its expression calls {call.Name}(), which has no spelling in the SPICE dialect's behavioural source");

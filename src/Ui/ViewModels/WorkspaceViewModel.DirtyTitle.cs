@@ -34,7 +34,6 @@ public partial class WorkspaceViewModel
         {
             if (e.Dockable is INotifyPropertyChanged npc && _titleWatchedDocuments.Remove(npc))
                 npc.PropertyChanged -= OnWatchedDocumentPropertyChanged;
-            RefreshWindowTitle();
         };
     }
 

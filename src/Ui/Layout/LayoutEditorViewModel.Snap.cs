@@ -607,6 +607,14 @@ public sealed partial class LayoutEditorViewModel
                 var def = ResolveLayerDef(Model.Shapes[c.OwnerIndex].Layer);
                 if (!def.Visible || !def.Selectable) continue;
             }
+
+            // A locked owner cannot be moved, so a press on its marker is an ordinary press: it selects it, and a
+            // drag from it draws a marquee (BeginDragFromPick).
+            if (c.OwnerIsInstance
+                    ? c.OwnerIndex >= 0 && c.OwnerIndex < Model.Instances.Count && Model.Instances[c.OwnerIndex].Locked
+                    : c.OwnerIndex >= 0 && c.OwnerIndex < Model.Shapes.Count && Model.Shapes[c.OwnerIndex].Locked)
+                continue;
+
             grabbable.Add(c);
         }
         return grabbable;

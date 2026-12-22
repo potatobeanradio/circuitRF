@@ -52,13 +52,9 @@ public sealed partial class OptimizerPanelViewModel
     /// <summary>The prepared bench with the handed-over start applied; the bench itself when there is none.</summary>
     private PreparedCircuit WithStart(PreparedCircuit circuit)
     {
-        if (!HasStartFrom || _startFrom is not { } values || circuit.Lib is not { } lib || circuit.Tb is not { } tb) return circuit;
-        var tuned = TunableOverrides.Apply(tb, lib, values);
-        if (tuned.Refusal is { } why || tuned.TestBench is not { } started)
-        {
-            StatusText = $"The start point was not applied: {tuned.Refusal}";
-            return circuit;
-        }
-        return PreparedCircuit.FromBench(tuned.Library ?? lib, started, circuit.BaseDirectory, circuit.PartTunables);
+        if (!HasStartFrom || _startFrom is not { } values) return circuit;
+        if (circuit.StartingAt(values, out string refusal) is { } started) return started;
+        StatusText = $"The start point was not applied: {refusal}";
+        return circuit;
     }
 }

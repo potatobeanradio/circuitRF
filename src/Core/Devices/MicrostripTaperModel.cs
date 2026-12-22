@@ -31,7 +31,7 @@ namespace CircuitRF.Core.Devices;
 /// infrastructure precisely so a FUTURE curved profile (MKlopf) can reuse the identical electrical
 /// rule while genuinely needing its own separate geometric tessellation decision.
 /// </summary>
-public sealed class MicrostripTaperModel : ComponentModel, IReportsWarnings
+public sealed class MicrostripTaperModel : ComponentModel, IReportsWarnings, ITraceHeated
 {
     public override int PortCount => 2;
     public override ModelKind Kind => ModelKind.Linear;
@@ -58,7 +58,7 @@ public sealed class MicrostripTaperModel : ComponentModel, IReportsWarnings
 
     public MicrostripTaperModel(double w1Meters, double w2Meters, double lMeters,
         double hMeters, double tMeters, double epsR, double sigmaSPerM, double tanD,
-        string instancePath, int sectionCountOverride = 0)
+        string instancePath, int sectionCountOverride = 0, TraceThermal? thermal = null)
     {
         _w1 = w1Meters;
         _w2 = w2Meters;
@@ -71,27 +71,23 @@ public sealed class MicrostripTaperModel : ComponentModel, IReportsWarnings
         _instancePath = instancePath;
         _sectionCountOverride = sectionCountOverride;
         _reporter = new MicrostripValidityReporter(instancePath);
+        if (thermal is not null)
+            Trace = new TraceLine(hMeters, tMeters, epsR, sigmaSPerM, tanD, 0.0,
+                [.. Enumerable.Range(0, TraceSections).Select(i => new TraceSection(WidthAtFraction((i + 0.5) / TraceSections), lMeters / TraceSections))],
+                thermal);
     }
 
     private double WidthAtFraction(double t) => _w1 + (_w2 - _w1) * t;
+
+    /// <summary>The conductance the taper ties its two pins with at DC, S.</summary>
+    private const double DcTie = 1.0e9;
 
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
     {
         int n1 = c.Nodes[0], n2 = c.Nodes[1];
         double freqHz = omega / (2.0 * Math.PI);
 
-        int n;
-        if (_sectionCountOverride > 0)
-        {
-            n = _sectionCountOverride;
-        }
-        else
-        {
-            var (_, eeff1) = HammerstadJensen.Compute(_w1, _h, _t, _epsR, _reporter);
-            var (_, eeff2) = HammerstadJensen.Compute(_w2, _h, _t, _epsR, _reporter);
-            double eeffMax = Math.Max(eeff1, eeff2);
-            n = MicrostripCascadeSectioning.Resolve(_l, freqHz, eeffMax, WidthAtFraction);
-        }
+        int n = SectionCount(freqHz);
         LastSectionCount = n;
 
         if (!_reportedN)
@@ -106,31 +102,11 @@ public sealed class MicrostripTaperModel : ComponentModel, IReportsWarnings
         {
             // DC: every section is an ideal (lossless, zero-electrical-length) short at DC — the
             // whole cascade collapses to a direct tie between the two ports.
-            mna.AddAdmittance(n1, n2, new Complex(1.0e9, 0.0));
+            mna.AddAdmittance(n1, n2, new Complex(DcTie, 0.0));
             return;
         }
 
-        double sectionLen = _l / n;
-        var total = MicrostripAbcd.Identity;
-        for (int i = 0; i < n; i++)
-        {
-            double wMid = WidthAtFraction((i + 0.5) / n);
-            var (z0Static, eeff0) = HammerstadJensen.Compute(wMid, _h, _t, _epsR, _reporter);
-            var (z0, eeff) = KirschningJansen.Compute(freqHz, wMid / _h, _epsR, _h, z0Static, eeff0, _reporter);
-
-            double alphaC = MicrostripLoss.ConductorLossNpPerM(freqHz, _sigma, wMid, z0);
-            double alphaD = MicrostripLoss.DielectricLossNpPerM(freqHz, _epsR, eeff, _tanD);
-            double alphaNpPerM = alphaC + alphaD;
-            // brief-trn-4b: the phase the losses come with (a √f conductor law has no DC floor)
-            double betaRadPerM = 2.0 * Math.PI * freqHz / MicrostripLoss.SpeedOfLight * Math.Sqrt(eeff)
-                + Planar.CausalLoss.Phase(freqHz, alphaC, 0, alphaD);
-            var gammaLength = new Complex(alphaNpPerM * sectionLen, betaRadPerM * sectionLen);
-
-            var section = MicrostripAbcd.UniformSection(new Complex(z0, 0.0), gammaLength);
-            total = total.Cascade(section);
-        }
-
-        var (z11, z12, z21, z22) = total.ToZ();
+        var (z11, z12, z21, z22) = Cascade(freqHz, n).ToZ();
 
         int b1 = mna.AddBranch();
         int b2 = mna.AddBranch();
@@ -142,5 +118,54 @@ public sealed class MicrostripTaperModel : ComponentModel, IReportsWarnings
         mna.AddBranchConstraint(b1, b2, -z12);
         mna.AddBranchConstraint(b2, b1, -z21);
         mna.AddBranchConstraint(b2, b2, -z22);
+    }
+
+    private int SectionCount(double freqHz)
+    {
+        if (_sectionCountOverride > 0) return _sectionCountOverride;
+        var (_, eeff1) = HammerstadJensen.Compute(_w1, _h, _t, _epsR, _reporter);
+        var (_, eeff2) = HammerstadJensen.Compute(_w2, _h, _t, _epsR, _reporter);
+        double eeffMax = Math.Max(eeff1, eeff2);
+        return MicrostripCascadeSectioning.Resolve(_l, freqHz, eeffMax, WidthAtFraction);
+    }
+
+    /// <summary>Sections the trace temperature is taken over: its width stepped, as the cascade steps it.</summary>
+    private const int TraceSections = 32;
+
+    public TraceLine? Trace { get; }
+
+    public Complex PinCurrent(double freqHz, Complex v1, Complex v2)
+    {
+        if (freqHz <= 0.0) return DcTie * (v1 - v2);
+        var (z11, z12, z21, z22) = Cascade(freqHz, SectionCount(freqHz)).ToZ();
+        return (z22 * v1 - z12 * v2) / (z11 * z22 - z12 * z21);
+    }
+
+    /// <summary>The cascade of <paramref name="n"/> uniform sections at <paramref name="freqHz"/> (&gt; 0): what <see cref="Stamp"/>
+    /// stamps.</summary>
+    private MicrostripAbcd Cascade(double freqHz, int n)
+    {
+        double sectionLen = _l / n;
+        var total = MicrostripAbcd.Identity;
+        for (int i = 0; i < n; i++)
+        {
+            double wMid = WidthAtFraction((i + 0.5) / n);
+            var (z0Static, eeff0) = HammerstadJensen.Compute(wMid, _h, _t, _epsR, _reporter);
+            var (z0, eeff) = KirschningJansen.Compute(freqHz, wMid / _h, _epsR, _h, z0Static, eeff0, _reporter);
+
+            double alphaC = MicrostripLoss.ConductorLossNpPerM(freqHz, _sigma, wMid, _h, _t, z0);
+            double alphaC0 = MicrostripLoss.ConductorLossNpPerM(Planar.CausalLoss.ConductorFloorHz, _sigma, wMid, _h, _t, z0Static);
+            double alphaD = MicrostripLoss.DielectricLossNpPerM(freqHz, _epsR, eeff, _tanD);
+            double alphaNpPerM = alphaC + alphaD;
+            // brief-trn-4b: the phase the losses come with, the conductor's above its DC floor
+            double betaRadPerM = 2.0 * Math.PI * freqHz / MicrostripLoss.SpeedOfLight * Math.Sqrt(eeff)
+                + Planar.CausalLoss.Phase(freqHz, alphaC, alphaC0, alphaD);
+            var gammaLength = new Complex(alphaNpPerM * sectionLen, betaRadPerM * sectionLen);
+
+            var section = MicrostripAbcd.UniformSection(new Complex(z0, 0.0), gammaLength);
+            total = total.Cascade(section);
+        }
+
+        return total;
     }
 }

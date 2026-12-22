@@ -14,8 +14,8 @@
 //
 // ── Hidden edges ──────────────────────────────────────────────────────────────────────────────
 //
-// An edge is split where it passes behind a surface, by sampling it against every projected triangle in a 2D bucket
-// grid and bisecting each change of state. A point is behind a triangle when it projects inside it (boundary
+// An edge is split where it passes behind a surface, exactly: the stretch of it each projected triangle hides (found
+// through a 2D bucket grid) is one interval, and the hidden runs are their union. A point is behind a triangle when it projects inside it (boundary
 // INCLUDED — a point on the diagonal of the face in front of it must not leak through) and the triangle is nearer
 // the viewer at that point by more than a part in ten million of the model; that tolerance is what keeps an edge
 // from hiding behind the very faces it bounds, and a trace from hiding in the substrate it lies on. Above a triangle
@@ -23,6 +23,7 @@
 
 using System.Globalization;
 using CircuitRF.Engine.Em3d;
+using CircuitRF.Render.Scene3D;
 
 namespace CircuitRF.Render;
 
@@ -100,13 +101,14 @@ public readonly record struct Em3dProjection(Point3 Toward, Point3 Right, Point3
         return new(Dot(e, Right) + s * Dot(r, Right), Dot(e, Up) + s * Dot(r, Up));
     }
 
-    /// <summary>How near the viewer a point is, metres (larger is nearer). In perspective, affine in 1/distance and equal
-    /// to the orthographic depth on the focal plane.</summary>
+    /// <summary>How near the viewer a point is, metres (larger is nearer). In perspective, affine in 1/distance, equal to the
+    /// orthographic depth on the focal plane and rising toward the eye as it does. (brief-em3d-144: it was e·T − F²/d, which falls
+    /// toward the eye — a perspective picture hid its near edges behind its far faces.)</summary>
     public double Depth(Point3 p)
     {
         if (Eye is not { } e) return Dot(p, Toward);
         double ahead = Math.Max(Ahead(p), NearFraction * Focal);
-        return Dot(e, Toward) - Focal * Focal / ahead;
+        return Dot(e, Toward) - 2 * Focal + Focal * Focal / ahead;
     }
 
     /// <summary>How far ahead of the eye a point is, metres; for an orthographic projection, +∞.</summary>
@@ -159,9 +161,25 @@ public sealed record Em3dOutlineOptions
     /// <summary>Solid and sheet names left out entirely — what the 3D view has hidden.</summary>
     public IReadOnlySet<string>? Omit { get; init; }
 
+    /// <summary>The 3D view's picture: every solid drawn whole, as the view draws it. A drawing sheet frames its views on the content
+    /// (Em3dSectionScene.Frame) and cuts a slab — a box as wide as the air box, a board's substrate or a package's flange — down to it;
+    /// in a picture of the view that left the slab shorter than on screen, and a field plot reaching its true end stuck out past it.</summary>
+    public bool Whole { get; init; }
+
     /// <summary>brief-em3d-92 — solid and sheet names whose edges are drawn but which hide nothing: see-through objects
     /// (Em3dDrawingExport.OutlineOptions decides which). Null: everything drawn occludes.</summary>
     public IReadOnlySet<string>? NonOccluding { get; init; }
+
+    /// <summary>brief-em3d-144 R-em3d144-8 — the 3D view's section plane: every part is clipped to its kept side, open where it is cut
+    /// (Em3dSectionCut), as the view cuts it. Null: nothing is cut.</summary>
+    public Em3dSectionPlane? Section { get; init; }
+
+    /// <summary>Surfaces (world metres) that hide what lies behind them but draw no edges of their own: the opaque field plots drawn in
+    /// the same picture, which hide the lines and the mesh behind them as the view's do.</summary>
+    public IReadOnlyList<Em3dTriangleMesh> Surfaces { get; init; } = [];
+
+    /// <summary>Via metal by name: on one plane with another metal's face, that metal is drawn (as the 3D view draws it).</summary>
+    public IReadOnlySet<string>? Vias { get; init; }
 
     /// <summary>Above this many triangles, hidden edges are not worked out (they are drawn) and the note says so.</summary>
     public int TriangleBudget { get; init; } = DefaultTriangleBudget;
@@ -171,15 +189,21 @@ public sealed record Em3dOutlineOptions
 
 public static partial class Em3dSectionScene
 {
-    /// <summary>The largest number of samples one edge is tested at, before the changes of state are bisected.</summary>
-    private const int MaxSamplesPerEdge = 256;
-
     /// <summary>
     /// The outline of <paramref name="problem"/> seen along <paramref name="projection"/>: every solid's and sheet's feature
     /// edges (not air), hidden edges per <paramref name="options"/>. <paramref name="note"/> is set when hidden edges could
     /// not be worked out.
     /// </summary>
     public static Em3dScene Outline(Em3dProblem problem, Em3dProjection projection, Em3dOutlineOptions? options, out string? note)
+        => Outline(problem, projection, options, out note, out _);
+
+    /// <summary>
+    /// brief-em3d-144 R-em3d144-2 — <see cref="Outline(Em3dProblem, Em3dProjection, Em3dOutlineOptions?, out string?)"/>, and the query
+    /// its hidden edges were worked out with (<paramref name="occlusion"/>): the same parts, options and projection, for a field or a
+    /// mesh drawn in the same picture to be hidden where the lines are.
+    /// </summary>
+    public static Em3dScene Outline(Em3dProblem problem, Em3dProjection projection, Em3dOutlineOptions? options, out string? note,
+                                    out Em3dOcclusion occlusion)
     {
         ArgumentNullException.ThrowIfNull(problem);
         options ??= new Em3dOutlineOptions();
@@ -187,7 +211,7 @@ public static partial class Em3dSectionScene
         var box = problem.Boundary;
         double largest = Math.Max(box.Max.X - box.Min.X, Math.Max(box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z));
         double tol = Math.Max(1e-15, SnapFraction * largest);
-        var (fMin, fMax) = Frame(problem, tol);
+        var (fMin, fMax) = options.Whole ? (box.Min, box.Max) : Frame(problem, tol);
         var dielectrics = problem.Solids.Where(s => s.Role == Em3dRole.Dielectric)
                                  .Select(s => s.Material).Distinct(StringComparer.Ordinal).ToList();
         bool Omitted(string name) => options.Omit?.Contains(name) == true;
@@ -198,7 +222,7 @@ public static partial class Em3dSectionScene
         {
             if (s.Role == Em3dRole.Air || Omitted(s.Name)) continue;
             Em3dTriangleMesh mesh;
-            if (s.Primitive is Em3dBox b)
+            if (s.Primitive is Em3dBox b && !options.Whole)
             {
                 var lo = new Point3(Math.Max(b.Min.X, fMin.X), Math.Max(b.Min.Y, fMin.Y), Math.Max(b.Min.Z, fMin.Z));
                 var hi = new Point3(Math.Min(b.Max.X, fMax.X), Math.Min(b.Max.Y, fMax.Y), Math.Min(b.Max.Z, fMax.Z));
@@ -206,13 +230,16 @@ public static partial class Em3dSectionScene
                 mesh = Em3dTessellation.Of(s with { Primitive = new Em3dBox(lo, hi) });
             }
             else mesh = Em3dTessellation.Of(s);
-            parts.Add(new OutlinePart(s.Name, s.Role, s.Material, s.Order, false, mesh));
+            if (Cut(mesh) is { } kept) parts.Add(new OutlinePart(s.Name, s.Role, s.Material, s.Order, false, kept));
         }
         foreach (var sh in problem.Sheets)
         {
             if (Omitted(sh.Name)) continue;
-            parts.Add(new OutlinePart(sh.Name, Em3dRole.Conductor, sh.Material, sh.Order, true, Em3dTessellation.OfSheet(sh)));
+            if (Cut(Em3dTessellation.OfSheet(sh)) is { } kept)
+                parts.Add(new OutlinePart(sh.Name, Em3dRole.Conductor, sh.Material, sh.Order, true, kept));
         }
+        // R-em3d144-8 — the view's section plane, as the view cuts: the kept side, open where it is cut
+        Em3dTriangleMesh? Cut(Em3dTriangleMesh m) => options.Section is { } plane ? Em3dSectionCut.Clip(m, plane) : m;
 
         // ── the feature edges ───────────────────────────────────────────────────────────────────
         var edges = new List<(int Part, Point3 A, Point3 B)>();
@@ -234,25 +261,43 @@ public static partial class Em3dSectionScene
         double span = Math.Max(u1 - u0, v1 - v0);
 
         // ── hidden edges ────────────────────────────────────────────────────────────────────────
+        // brief-em3d-144 R-em3d144-2 — the occluders are a query of their own (Em3dOcclusion), built lazily: a field or a mesh drawn
+        // in the same picture asks it too, and the edges below are split by exactly what they were split by before.
+        // The surfaces (opaque field plots) hide but are not counted against the budget, as a field's own triangles never were.
+        List<OutlinePart> hiders = options.NonOccluding is { } through ? [.. parts.Where(p => !through.Contains(p.Name))] : [.. parts];
+        foreach (var m in options.Surfaces) hiders.Add(new OutlinePart("", Em3dRole.Conductor, "", 0, true, m));
+        var precedence = Em3dPrecedence.Of(problem);
+        occlusion = new Em3dOcclusion(hiders, projection, Math.Max(span, 1e-30), parts.Sum(p => (long)p.Mesh.Triangles.Count), options.TriangleBudget)
+        {
+            Section = options.Section,
+            HoldsSurfaces = options.Surfaces.Count > 0,
+            Drawn = parts,
+            Through = options.NonOccluding,
+            Precedence = precedence,
+            Vias = options.Vias,
+        };
         var mode = options.Hidden;
         Occluder? occluder = null;
         if (mode != Em3dHiddenEdges.Shown && edges.Count > 0)
         {
-            long triangles = parts.Sum(p => (long)p.Mesh.Triangles.Count);
-            if (triangles > options.TriangleBudget)
+            if (occlusion.OverBudget)
             {
                 note = string.Create(CultureInfo.InvariantCulture,
-                    $"Hidden edges are drawn: the model has {triangles:N0} triangles, over the {options.TriangleBudget:N0} this works hidden lines out for.");
+                    $"Hidden edges are drawn: the model has {occlusion.Triangles:N0} triangles, over the {options.TriangleBudget:N0} this works hidden lines out for.");
                 mode = Em3dHiddenEdges.Shown;
             }
-            else occluder = new Occluder(options.NonOccluding is { } through ? [.. parts.Where(p => !through.Contains(p.Name))] : parts,
-                                         projection, Math.Max(span, 1e-30));
+            else occluder = occlusion.Occluder;
         }
+
+        // A via's rim in the face of a metal drawn solid is no edge (Em3dFlushVias): the metal is what shows there.
+        var solid = parts.Where(p => !p.IsSheet && options.NonOccluding?.Contains(p.Name) != true).Select(p => p.Name).ToHashSet();
+        var flush = options.Vias is { Count: > 0 } vias ? Em3dFlushVias.Of(problem, vias.Contains) : new Dictionary<string, IReadOnlyList<Em3dFlushVias.Cap>>();
 
         var lines = new List<Em3dSceneLine>();
         foreach (var (k, a, b) in edges)
         {
             var p = parts[k];
+            if (flush.TryGetValue(p.Name, out var caps) && caps.Any(c => solid.Contains(c.Metal) && Math.Abs(a.Z - c.Z) < 1e-10 && Math.Abs(b.Z - c.Z) < 1e-10)) continue;
             void Emit(Point3 x, Point3 y, bool hidden)
             {
                 if (hidden && mode == Em3dHiddenEdges.Removed) return;
@@ -260,11 +305,10 @@ public static partial class Em3dSectionScene
                                             projection.Project(x), projection.Project(y), 0, hidden));
             }
             if (occluder is null) Emit(a, b, false);
-            else occluder.Split(a, b, Math.Max(span, 1e-30), Emit);
+            else occluder.Split(a, b, Emit);
         }
 
         // Precedence is paint order, as the isometric's; hidden edges first, so a visible edge over one is not dashed.
-        var precedence = Em3dPrecedence.Of(problem);
         lines = [.. lines.OrderBy(l => l.Hidden ? 0 : 1).ThenBy(l => precedence.Of(l.Role, l.Order, l.IsSheet))];
 
         var ports = problem.Ports.Select(p =>
@@ -288,7 +332,7 @@ public static partial class Em3dSectionScene
                              boxEdges, new Uv(u0, v0), new Uv(u1, v1), faces, dielectrics);
     }
 
-    private sealed record OutlinePart(string Name, Em3dRole Role, string Material, int Order, bool IsSheet, Em3dTriangleMesh Mesh);
+    internal sealed record OutlinePart(string Name, Em3dRole Role, string Material, int Order, bool IsSheet, Em3dTriangleMesh Mesh);
 
     /// <summary>
     /// A mesh's feature edges seen from <paramref name="toward"/>: open or non-manifold edges, turns sharper than
@@ -348,7 +392,7 @@ public static partial class Em3dSectionScene
     }
 
     /// <summary>Every triangle of the outline's parts, projected, in a bucket grid: what hides an edge.</summary>
-    private sealed class Occluder
+    internal sealed class Occluder
     {
         // Per triangle, 10 doubles: vertex 0's (u, v), edge 1 and edge 2 in (u, v), 1/det, vertex 0's depth and the
         // depth's change along each edge.
@@ -360,15 +404,14 @@ public static partial class Em3dSectionScene
 
         private const double InsideEps = 1e-9;   // barycentric, so the boundary is INCLUDED
 
-        public Occluder(List<OutlinePart> parts, Em3dProjection p, double span)
+        public Occluder(IEnumerable<Em3dTriangleMesh> meshes, Em3dProjection p, double span)
         {
             _p = p;
             _depthEps = 1e-7 * span;
             var t = new List<double>();
             var boxes = new List<(double U0, double V0, double U1, double V1)>();
-            foreach (var part in parts)
+            foreach (var m in meshes)
             {
-                var m = part.Mesh;
                 foreach (var tri in m.Triangles)
                 {
                     var a = m.Vertices[tri.A]; var b = m.Vertices[tri.B]; var c = m.Vertices[tri.C];
@@ -434,34 +477,166 @@ public static partial class Em3dSectionScene
             return false;
         }
 
-        /// <summary>Emits <paramref name="a"/>–<paramref name="b"/> as runs, each visible or hidden.</summary>
-        public void Split(Point3 a, Point3 b, double span, Action<Point3, Point3, bool> emit)
+        /// <summary>
+        /// Emits <paramref name="a"/>–<paramref name="b"/> as runs, each visible or hidden. The runs are exact: an edge and a triangle both
+        /// project straight and their depths are linear in the picture, so the stretch of the edge one triangle hides is one interval,
+        /// and the hidden runs are the union of those.
+        /// </summary>
+        public void Split(Point3 a, Point3 b, Action<Point3, Point3, bool> emit)
         {
-            Point3 At(double f) => new(a.X + f * (b.X - a.X), a.Y + f * (b.Y - a.Y), a.Z + f * (b.Z - a.Z));
             var pa = _p.Project(a); var pb = _p.Project(b);
-            double len = Math.Sqrt((pb.U - pa.U) * (pb.U - pa.U) + (pb.V - pa.V) * (pb.V - pa.V));
-            int n = Math.Clamp((int)Math.Ceiling(len / span * MaxSamplesPerEdge), 1, MaxSamplesPerEdge);
-            double Mid(int i) => (i + 0.5) / n;
+            double za = _p.Depth(a), zb = _p.Depth(b), du = pb.U - pa.U, dv = pb.V - pa.V;
 
-            bool cur = Hidden(At(Mid(0)));
-            double start = 0;
-            for (int i = 1; i < n; i++)
+            // the triangles in the cells the projected edge passes through, a column at a time
+            var behind = new List<(double From, double To)>();
+            var seen = new HashSet<int>();
+            int i0 = Cell(Math.Min(pa.U, pb.U), _u0, _cw), i1 = Cell(Math.Max(pa.U, pb.U), _u0, _cw);
+            for (int i = i0; i <= i1; i++)
             {
-                bool h = Hidden(At(Mid(i)));
-                if (h == cur) continue;
-                // The change is somewhere between the two samples: bisect it to a part in 2^12 of their gap.
-                double lo = Mid(i - 1), hi = Mid(i);
-                for (int it = 0; it < 12; it++)
+                double lo = 0, hi = 1;
+                if (i1 > i0)
                 {
-                    double m = (lo + hi) / 2;
-                    if (Hidden(At(m)) == cur) lo = m; else hi = m;
+                    double s = (_u0 + i * _cw - pa.U) / du, e = (_u0 + (i + 1) * _cw - pa.U) / du;
+                    (lo, hi) = (Math.Clamp(Math.Min(s, e), 0, 1), Math.Clamp(Math.Max(s, e), 0, 1));
                 }
-                double cut = (lo + hi) / 2;
-                emit(At(start), At(cut), cur);
-                start = cut;
-                cur = h;
+                double v0 = pa.V + lo * dv, v1 = pa.V + hi * dv, pad = 1e-9 * _ch;
+                int j1 = Cell(Math.Max(v0, v1) + pad, _v0, _ch);
+                for (int j = Cell(Math.Min(v0, v1) - pad, _v0, _ch); j <= j1; j++)
+                    for (int k = _cellStart[j * _g + i]; k < _cellStart[j * _g + i + 1]; k++)
+                        if (seen.Add(_cellItems[k]) && Behind(_cellItems[k] * 10) is var (from, to)) behind.Add((from, to));
             }
-            emit(At(start), b, cur);
+            behind.Sort();
+
+            // A picture fraction to a point of the edge: in perspective the two are not proportional.
+            double da = _p.Eye is null ? 1 : _p.Ahead(a), db = _p.Eye is null ? 1 : _p.Ahead(b);
+            Point3 At(double q)
+            {
+                double f = q * da / (db - q * (db - da));
+                return new(a.X + f * (b.X - a.X), a.Y + f * (b.Y - a.Y), a.Z + f * (b.Z - a.Z));
+            }
+
+            // Two triangles of one face meet to rounding, and an edge leaving a corner is behind the face beside it only once past the
+            // depth tolerance: a run too short to see is part of the run beside it.
+            double length = Math.Sqrt(du * du + dv * dv), join = 100 * _depthEps / Math.Max(length, 1e-300);
+            if (join >= 0.5) { emit(a, b, Hidden(new((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2))); return; }
+            double at = 0;
+            for (int k = 0; k < behind.Count;)
+            {
+                var (from, to) = behind[k++];
+                while (k < behind.Count && behind[k].From <= to + join) to = Math.Max(to, behind[k++].To);
+                if (to - from <= join) continue;
+                if (from <= at + join) from = at;
+                if (to >= 1 - join) to = 1;
+                if (from > at) emit(At(at), At(from), false);
+                emit(At(from), At(to), true);
+                at = to;
+            }
+            if (at < 1) emit(At(at), b, false);
+
+            // The part of the edge triangle o hides: inside it, boundary included, and farther than it by more than the tolerance.
+            (double From, double To)? Behind(int o)
+            {
+                double lo = 0, hi = 1;
+                bool Keep(double c0, double c1)   // c0 + (c1 − c0)·q ≥ 0
+                {
+                    if (c0 < 0 && c1 < 0) return false;
+                    if (c0 < 0) lo = Math.Max(lo, c0 / (c0 - c1));
+                    else if (c1 < 0) hi = Math.Min(hi, c0 / (c0 - c1));
+                    return lo < hi;
+                }
+                (double S, double R) Barycentric(Uv q)
+                {
+                    double pu = q.U - _t[o], pv = q.V - _t[o + 1];
+                    return ((pu * _t[o + 5] - pv * _t[o + 4]) * _t[o + 6], (_t[o + 2] * pv - _t[o + 3] * pu) * _t[o + 6]);
+                }
+                var (sa, ra) = Barycentric(pa); var (sb, rb) = Barycentric(pb);
+                double Nearer(double s, double r, double z) => _t[o + 7] + s * _t[o + 8] + r * _t[o + 9] - z - _depthEps;
+                return Keep(sa + InsideEps, sb + InsideEps) && Keep(ra + InsideEps, rb + InsideEps)
+                    && Keep(1 + InsideEps - sa - ra, 1 + InsideEps - sb - rb) && Keep(Nearer(sa, ra, za), Nearer(sb, rb, zb)) ? (lo, hi) : null;
+            }
         }
+    }
+}
+
+/// <summary>
+/// brief-em3d-144 R-em3d144-2 — what hides what in one outline picture: the hidden-edge test's occluders (the outline's parts less
+/// those <see cref="Em3dOutlineOptions.NonOccluding"/> names, projected, in a bucket grid), built once and only when asked, with the
+/// same tolerance — a point is hidden when it projects inside a triangle, boundary included, that is nearer by more than a part in
+/// ten million of the picture. That tolerance is what keeps a field from hiding behind the surface it is drawn on.
+/// </summary>
+public sealed class Em3dOcclusion
+{
+    private readonly IReadOnlyList<Em3dSectionScene.OutlinePart> _parts;
+    private Em3dSectionScene.Occluder? _occluder;
+
+    internal Em3dOcclusion(IReadOnlyList<Em3dSectionScene.OutlinePart> parts, Em3dProjection projection, double span, long triangles, int budget)
+    {
+        _parts = parts;
+        Projection = projection;
+        Span = span;
+        Triangles = triangles;
+        Budget = budget;
+    }
+
+    public Em3dProjection Projection { get; }
+
+    /// <summary>The picture's extent, metres: what the depth tolerance is a fraction of.</summary>
+    public double Span { get; }
+
+    /// <summary>Every part's triangles, occluding or not: what <see cref="Em3dOutlineOptions.TriangleBudget"/> is counted against.</summary>
+    public long Triangles { get; }
+
+    public int Budget { get; }
+
+    /// <summary>R-em3d144-8 — the section plane the parts were cut on, or null: a field or a mesh drawn in the picture is cut on it too.</summary>
+    public Em3dSectionPlane? Section { get; init; }
+
+    /// <summary>The opaque field plots' triangles are among the occluders already (<see cref="Em3dOutlineOptions.Surfaces"/>).</summary>
+    public bool HoldsSurfaces { get; init; }
+
+    /// <summary>Every part the outline drew, occluding or not, as cut: what the fills are made of (Em3dFills).</summary>
+    internal IReadOnlyList<Em3dSectionScene.OutlinePart> Drawn { get; init; } = [];
+
+    /// <summary>The parts that hide nothing (Em3dOutlineOptions.NonOccluding): transparent objects.</summary>
+    internal IReadOnlySet<string>? Through { get; init; }
+
+    /// <summary>The via metal (<see cref="Em3dOutlineOptions.Vias"/>).</summary>
+    internal IReadOnlySet<string>? Vias { get; init; }
+
+    /// <summary>The problem's overlap rule: which of two faces on one plane is on top.</summary>
+    internal Em3dPrecedence? Precedence { get; init; }
+
+    /// <summary>Over <see cref="Budget"/>: the outline drew its hidden edges, and nothing may be hidden by this query.</summary>
+    public bool OverBudget => Triangles > Budget;
+
+    internal Em3dSectionScene.Occluder Occluder
+    {
+        get
+        {
+            if (OverBudget) throw new InvalidOperationException("The model is over the triangle budget: nothing is hidden.");
+            return _occluder ??= new Em3dSectionScene.Occluder(_parts.Select(p => p.Mesh), Projection, Span);
+        }
+    }
+
+    /// <summary>Whether something in front hides <paramref name="q"/> (world metres).</summary>
+    public bool Hidden(Point3 q) => Occluder.Hidden(q);
+
+    /// <summary><paramref name="a"/>–<paramref name="b"/> as runs, each visible or hidden: the splitter the outline's feature edges go
+    /// through.</summary>
+    public void Split(Point3 a, Point3 b, Action<Point3, Point3, bool> emit) => Occluder.Split(a, b, emit);
+
+    /// <summary>
+    /// This picture's occluders without the parts <paramref name="without"/> names, and with <paramref name="extra"/>'s triangles (world
+    /// metres) — same projection, same tolerance. A field plot stands in for the objects it covers: the 3D view does not draw them while
+    /// it shows, and the field's own triangles hide what lies behind them instead.
+    /// </summary>
+    public Em3dOcclusion Variant(IReadOnlySet<string>? without, IReadOnlyList<Em3dTriangleMesh> extra)
+    {
+        var parts = new List<Em3dSectionScene.OutlinePart>(without is { Count: > 0 } ? _parts.Where(p => !without.Contains(p.Name)) : _parts);
+        foreach (var m in extra) parts.Add(new Em3dSectionScene.OutlinePart("", Em3dRole.Conductor, "", 0, true, m));
+        return new Em3dOcclusion(parts, Projection, Span, Triangles, Budget)
+        {
+            Section = Section, HoldsSurfaces = HoldsSurfaces || extra.Count > 0, Drawn = Drawn, Through = Through, Vias = Vias, Precedence = Precedence,
+        };
     }
 }

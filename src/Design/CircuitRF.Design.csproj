@@ -149,6 +149,12 @@
                       LogicalName="CircuitRF.Design.Em3d.Install.recipes.%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- brief-em3d-145: the constant shell scripts that run on a remote host (RemoteScripts reads them by these names). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Remote\Scripts\*.sh"
+                      LogicalName="CircuitRF.Design.Remote.Scripts.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- brief-emi-4 R-emi4-0b: EMerge's driver, a constant Python program that reads a run's problem.json. Written beside
        it into the run directory by EmergeScriptWriter under its own name; a change to it is a diff of this one file. -->
   <ItemGroup>
@@ -201,6 +207,8 @@
                       LogicalName="CircuitRF.Design.Reference.model-data.md" />
     <EmbeddedResource Include="..\..\docs\user\src\reference\process-kits.md"
                       LogicalName="CircuitRF.Design.Reference.process-kits.md" />
+    <EmbeddedResource Include="..\..\docs\user\src\reference\pdk-authoring.md"
+                      LogicalName="CircuitRF.Design.Reference.pdk-authoring.md" />
     <EmbeddedResource Include="..\..\docs\user\src\reference\model-library-format.md"
                       LogicalName="CircuitRF.Design.Reference.model-library-format.md" />
     <EmbeddedResource Include="..\..\docs\user\src\reference\protected-models.md"
@@ -211,6 +219,8 @@
                       LogicalName="CircuitRF.Design.Reference.chain-budget.md" />
     <EmbeddedResource Include="..\..\docs\user\src\reference\cosimulation.md"
                       LogicalName="CircuitRF.Design.Reference.cosimulation.md" />
+    <EmbeddedResource Include="..\..\docs\user\src\reference\remote-host.md"
+                      LogicalName="CircuitRF.Design.Reference.remote-host.md" />
     <EmbeddedResource Include="..\..\docs\user\src\reference\components.md"
                       LogicalName="CircuitRF.Design.Reference.components.md" />
   </ItemGroup>

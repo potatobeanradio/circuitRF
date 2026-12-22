@@ -97,6 +97,7 @@ public partial class WorkspaceViewModel
         panel.EditCommitted += OnAnalysesEditCommitted;   // ⌘Z with the panel focused (Tuning's rule)
         panel.PrepareCircuit = tuned => PrepareTunedCircuit(tuned)?.Circuit;
         panel.SourcePathFor  = YieldSourcePathFor;
+        WireStudyHost(panel);
         panel.DisplayFor     = path => new YieldDisplaySink(path, OpenDataDisplayLibraries, RefreshOpenDataDisplaysAsync);
         panel.KitStatisticsFor = YieldKitStatisticsFor;
         // brief vendorlib-13 R-vl13-1c/2f: the placed library parts, from the netlist a run of the design extracts.

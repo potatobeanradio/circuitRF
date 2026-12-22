@@ -45,6 +45,11 @@ using RfCore.Loadpull;
 
 namespace CircuitRF.Design.Modeling;
 
+/// <summary>The PA conditions a report resolves (<see cref="ModelValidationReport.ResolvePaConditions"/>): each value with where
+/// it came from in a few words — "fT/8, fT 7.75 GHz", "from the knee".</summary>
+public sealed record PaDefaults(double FrequencyHz, string FrequencyHint, double Vgs, string VgsHint, double Vds, string VdsHint,
+                                double RoptOhms, string RoptHint, Complex SourceZ, string SourceHint);
+
 /// <summary>What a report includes and how (R-mc11-6). Every field has the default the dialog opens on.</summary>
 public sealed record ReportOptions
 {
@@ -56,6 +61,8 @@ public sealed record ReportOptions
     public bool PaModes { get; init; } = true;
     /// <summary>Each measured power sweep or loadpull against the model, at compression.</summary>
     public bool LargeSignal { get; init; } = true;
+    /// <summary>The model's noise parameters against each bias the Noise step lists (KN-3).</summary>
+    public bool Noise { get; init; } = true;
 
     /// <summary>The biases the S plots pick out (the nearest measured point of each set); empty: the lowest, middle and
     /// highest drain current of each set.</summary>
@@ -92,7 +99,9 @@ public sealed record ReportOptions
     public double GammaRadius { get; init; } = 0.75;
     public int Rings { get; init; } = 6;
     public int Spokes { get; init; } = 12;
-    public double PinStart { get; init; } = -10;
+    /// <summary>The first drive, dBm. Low enough for a high-gain stage at the default fT/8 frequency: this GaN example's class
+    /// loads are within 5 dB of P-1dB at −10 dBm there, and a first rung that high leaves the tickle too far behind to warm-start.</summary>
+    public double PinStart { get; init; } = -30;
     public double PinStep { get; init; } = 1;
     public double PinMax { get; init; } = 40;
     public double Compression { get; init; } = 3;
@@ -112,7 +121,7 @@ public sealed record ReportOptions
         "Sections", "SBiases", "FixedVds", "FixedVgs", "Modes", "FrequencyHz", "Vgs", "Vds", "MaxHarmonic", "SourceZ", "Source2f0",
         "RoptOhms", "GammaRadius", "Rings", "Spokes", "PinStart", "PinStep", "PinMax", "Compression",
     ];
-    private static readonly string[] SectionNames = ["Dc", "Thermal", "Charge", "CapacitanceSlices", "SParams", "PaModes", "LargeSignal"];
+    private static readonly string[] SectionNames = ["Dc", "Thermal", "Charge", "CapacitanceSlices", "SParams", "PaModes", "LargeSignal", "Noise"];
 
     public static ReportOptions Parse(JsonNode node, string f)
     {
@@ -138,7 +147,7 @@ public sealed record ReportOptions
         {
             Dc = sections.Contains("Dc"), Thermal = sections.Contains("Thermal"), Charge = sections.Contains("Charge"),
             CapacitanceSlices = sections.Contains("CapacitanceSlices"), SParams = sections.Contains("SParams"),
-            PaModes = sections.Contains("PaModes"), LargeSignal = sections.Contains("LargeSignal"),
+            PaModes = sections.Contains("PaModes"), LargeSignal = sections.Contains("LargeSignal"), Noise = sections.Contains("Noise"),
             SBiases = biases, SEveryBias = every, FixedVds = Ns("FixedVds"), FixedVgs = Ns("FixedVgs"), Modes = modes,
             FrequencyHz = N("FrequencyHz"), Vgs = N("Vgs"), Vds = N("Vds"), MaxHarmonic = (int)(N("MaxHarmonic") ?? d.MaxHarmonic),
             SourceZ = Z("SourceZ"), Source2f0 = Z("Source2f0"), RoptOhms = N("RoptOhms"),
@@ -152,7 +161,7 @@ public sealed record ReportOptions
     {
         var d = Default;
         var o = new JsonObject();
-        bool[] on = [Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes, LargeSignal];
+        bool[] on = [Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes, LargeSignal, Noise];
         if (on.Any(x => !x)) o["Sections"] = new JsonArray([.. SectionNames.Where((_, i) => on[i]).Select(s => (JsonNode)s)]);
         if (SEveryBias) o["SBiases"] = "all";
         else if (SBiases.Count > 0) o["SBiases"] = new JsonArray([.. SBiases.Select(b => (JsonNode)new JsonArray(b.Vgs, b.Vds))]);
@@ -188,6 +197,12 @@ public sealed record ReportSection(string Name, DataSet Data, IReadOnlyList<stri
     public IReadOnlyList<string> TableNotes { get; init; } = [];
     /// <summary>The section's first line says in a sentence what its tables show, so a page with the tables omits it.</summary>
     public bool TablesSummarise { get; init; }
+    /// <summary>Its results as tables, and the lines they do not carry (<see cref="SectionText.ResultTables"/>).</summary>
+    public IReadOnlyList<ReportTable> ResultTables { get; init; } = [];
+    public IReadOnlyList<string> ResultNotes { get; init; } = [];
+    /// <summary>Its conditions as tables, and the lines they do not carry (<see cref="SectionText.ConditionTables"/>).</summary>
+    public IReadOnlyList<ReportTable> ConditionTables { get; init; } = [];
+    public IReadOnlyList<string> ConditionNotes { get; init; } = [];
     /// <summary>Further groups the section's plots read beside its own (a comparison's two loadpulls), each written as a group
     /// of <c>report.npy</c> under its name.</summary>
     public IReadOnlyDictionary<string, DataSet> Groups { get; init; } = new Dictionary<string, DataSet>();
@@ -200,15 +215,21 @@ public sealed record ModelReport(string ModelPath, IReadOnlyList<ReportSection> 
     public ReportCard Card { get; init; } = new();
 }
 
-public static class ModelValidationReport
+public static partial class ModelValidationReport
 {
     public const string StepName = "Report";
 
     // ── The document ──────────────────────────────────────────────────────────
 
-    public static ReportOptions Options(CmcDocument doc) =>
-        doc.Steps is JsonObject s && s[StepName] is JsonObject o && o["Settings"] is { } n
-            ? ReportOptions.Parse(n, $"Steps.{StepName}.Settings") : ReportOptions.Default;
+    /// <summary>The report's options as the document stores them. A report that states no Compression takes the Validate
+    /// step's, so the report's measured loadpull items and its PA classes are read at the compression the Validate step
+    /// compares at (issue #121: a Validate step at 1 dB still produced a report at the 3 dB default).</summary>
+    public static ReportOptions Options(CmcDocument doc)
+    {
+        var n = doc.Steps is JsonObject s && s[StepName] is JsonObject o ? o["Settings"] : null;
+        var options = n is not null ? ReportOptions.Parse(n, $"Steps.{StepName}.Settings") : ReportOptions.Default;
+        return n?["Compression"] is null ? options with { Compression = ModelValidation.Settings(doc).Compression } : options;
+    }
 
     public static void Validate(CmcDocument doc)
     {
@@ -220,7 +241,11 @@ public static class ModelValidationReport
     public static CmcDocument WithOptions(CmcDocument doc, ReportOptions options)
     {
         var steps = doc.Steps is JsonObject s ? (JsonObject)JsonNode.Parse(s.ToJsonString())! : new JsonObject();
-        steps[StepName] = new JsonObject { ["Settings"] = options.ToJson() };
+        // The Compression is stored only where it differs from the Validate step's, which an unstated one follows.
+        var settings = options.ToJson().AsObject();
+        settings.Remove("Compression");
+        if (options.Compression != ModelValidation.Settings(doc).Compression) settings["Compression"] = options.Compression;
+        steps[StepName] = new JsonObject { ["Settings"] = settings };
         return doc with { Steps = steps };
     }
 
@@ -242,15 +267,19 @@ public static class ModelValidationReport
                                   .Select(s => s.Name).ToList();
         // An empty DataSets would mean every set — the large-signal ones included — so with none to validate there is no run.
         var (modelPath, data, work) = ModelValidation.Prepare(cmcPath, doc, cmodelPath, rc);
+        // The items are graded as the Validate step grades them — its tolerances, biases and compression reference — at the
+        // report's compression (issue #121: the report ran on the defaults, so a loadpull file was read at 3 dB whatever
+        // either step said).
+        var settings = ModelValidation.Settings(doc) with { Compression = options.Compression };
         var validation = fitSets.Count > 0
-            ? ModelValidation.Run(cmcPath, doc, data, modelPath, ValidationSettings.Default with { DataSets = fitSets }, work, rc)
+            ? ModelValidation.Run(cmcPath, doc, data, modelPath, settings with { DataSets = fitSets }, work, rc)
             : new ValidationResult(modelPath, [], []);
         // A model FOLDER is a part placed by its own netlist (a device a worker evaluates): the validation's comparisons
         // with measurement are its report; the sections that evaluate a composed model's own equations are left out.
         var part = Directory.Exists(validation.ModelPath) ? ValidationPart.Open(validation.ModelPath) : null;
         var ctx = new ModelValidation.Context(cmcPath, doc, data, validation.ModelPath,
                                               part is null ? CmodelFile.Read(validation.ModelPath) : null,
-                                              ValidationSettings.Default with { MaxHarmonic = options.MaxHarmonic }, work, rc) { Part = part };
+                                              settings with { MaxHarmonic = options.MaxHarmonic }, work, rc) { Part = part };
         var program = part is null ? ComposedCoreProgram.Compile(ctx.Model, "report") : null;
 
         var sections = new List<ReportSection>();
@@ -315,18 +344,18 @@ public static class ModelValidationReport
             sections.Add(SPicked(validation.Items.Where(i => i.Kind == ValidationKind.SParams), options));
         var large = validation.Items.Where(i => i.Kind is ValidationKind.PowerSweep or ValidationKind.Loadpull or ValidationKind.TwoTone).ToList();
         if (options.LargeSignal && large.Count > 0) sections.Add(LargeSignal(ctx, large, options));
+        if (options.Noise) sections.Add(HasNoiseMeasurements(doc) ? Noise(ctx) : NoNoise());
         if (program is not null && options.PaModes)
         {
             var bias = paBias = PaBias(ctx, program, options);
-            int n0 = ctx.Model.BasePeriphery.Fingers;
-            var drain = ComposedClassLoads.DrainTwoPort(ComposedNetworkTemplate.Build(ctx.Model.Network), n0, n0, 1.0,
-                                                        bias.FrequencyHz, options.MaxHarmonic);
+            var drain = ctx.DrainTwoPort(bias.FrequencyHz, options.MaxHarmonic);
             foreach (var mode in options.Modes)
             {
                 rc?.ThrowIfCancellationRequested();
                 sections.Add(Mode(ctx, program, mode, bias, drain, options));
             }
         }
+        if (ctx.Composed is { Network: not null } composed) sections.Add(NetworkSection(composed, ctx));
         if (validation.Notes.Count > 0)
             sections.Add(Note("Notes", [.. validation.Notes]) with
             {
@@ -337,7 +366,7 @@ public static class ModelValidationReport
                                               $"This data could not be compared: {n[(n.IndexOf(" — ", StringComparison.Ordinal) + 3)..]}"))],
             });
         // MC-FAM R-mcfam-9: over several sizes, the validation's summary row per size, the held-out size marked.
-        if (validation.IsFamily) sections.Add(Note("Sizes", [.. validation.SizeTable]));
+        if (validation.IsFamily) sections.Add(Note("Sizes", [.. validation.SizeTable]) with { ResultTables = [SizesTable(validation)] });
         var validated = validation.Items.Select(i => i.Set).ToHashSet(StringComparer.Ordinal);
         sections.Insert(0, Coverage(ctx, paBias, ReportGrades.Roles(ctx, validated)));
 
@@ -350,7 +379,9 @@ public static class ModelValidationReport
             Scores = [.. sections.SelectMany(s => s.Scores)],
             Validity = validity, Methods = methods, Simulation = simulation, Coverage = coverage,
             Sections = [.. sections.Select(s => new SectionText(s.Name, s.Conditions, s.Lines, [.. s.Files.Keys])
-                            { Tables = s.Tables, TableNotes = s.TableNotes, TablesSummarise = s.TablesSummarise })],
+                            { Tables = s.Tables, TableNotes = s.TableNotes, TablesSummarise = s.TablesSummarise,
+                              ResultTables = s.ResultTables, ResultNotes = s.ResultNotes,
+                              ConditionTables = s.ConditionTables, ConditionNotes = s.ConditionNotes })],
         };
         return new ModelReport(validation.ModelPath, sections) { Card = card };
     }
@@ -494,6 +525,55 @@ public static class ModelValidationReport
 
     private static string Group(string section) => string.Concat(section.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
 
+    /// <summary>The Sizes section as a table: a row per size, smallest periphery first; a column per item it was checked by,
+    /// named by its kind and the end of its set's name, holding the item's first measure and its pass mark.</summary>
+    private static ReportTable SizesTable(ValidationResult v)
+    {
+        static string Kind(ValidationItem i) => i.Kind switch { ValidationKind.SParams => "S", ValidationKind.DcIv => "DC", ValidationKind.PulsedIv => "Pulsed",
+                                                               ValidationKind.PowerSweep => "Power", _ => i.Kind.ToString() };
+        static string Key(ValidationItem i) => $"{Kind(i)} {(i.Set.LastIndexOf('_') is var u and >= 0 ? i.Set[(u + 1)..] : i.Set)}";
+        var sized = v.Items.Where(i => i.Size is not null).ToList();
+        var keys = sized.Select(Key).Distinct().ToList();
+        string Header(string key) => sized.First(i => Key(i) == key) is var i && i.Metrics.Count > 0
+            ? $"{key}: {i.Metrics[0].Name}" + (i.Metrics[0].Unit.Length > 0 ? $" ({i.Metrics[0].Unit})" : "") : key;
+        var rows = sized.GroupBy(i => i.Size!.Key).OrderBy(g => g.First().Size!.Periphery).Select(g => (IReadOnlyList<string>)
+        [
+            $"{g.First().Size}{(g.First().HeldOut ? " (held out)" : "")}",
+            .. keys.Select(k => g.FirstOrDefault(i => Key(i) == k) is { } i
+                ? (i.Metrics.Count > 0 ? G(i.Metrics[0].Value) + " " : "") + ModelValidation.Mark(i.Passed) : "—"),
+            ModelValidation.Mark(g.All(i => i.Passed)),
+        ]).ToList();
+        return new ReportTable("", ["Size", .. keys.Select(Header), "All pass"], rows);
+    }
+
+    /// <summary>
+    /// The extrinsic network as a table: each value at the base size, the formula it follows — a rule's, or the law the network
+    /// draws — and, when the model is placed at another size, what that gives there.
+    /// </summary>
+    private static ReportSection NetworkSection(ComposedModel model, ModelValidation.Context ctx)
+    {
+        var t = ComposedNetworkTemplate.Build(model);
+        int n0 = model.BasePeriphery.Fingers;
+        bool away = ctx.N != n0 || ctx.WidthRatio != 1;
+        string Value(string name, double v) => t.UnitOf(name) is { } unit ? ConservationCheck.Si(v, unit == "Ohm" ? "Ω" : unit) : G(v);
+        var (at, here) = (t.LawValues(n0, n0), t.LawValues(ctx.N, n0, ctx.WidthRatio));
+        var rows = new List<IReadOnlyList<string>>();
+        foreach (var (name, v, rule) in t.Variables)
+        {
+            string scaling = t.Laws.Coefficients.TryGetValue(name, out var laws) ? $"in {string.Join(", ", laws)}"
+                : rule == PeripheryScaling.Fixed ? "fixed" : $"× {PeripheryScaling.Formula(rule)}";
+            rows.Add([name, Value(name, v), scaling, .. away ? [Value(name, v * PeripheryScaling.Factor(rule, ctx.N, n0, ctx.WidthRatio, ctx.OffsetRatio))] : Array.Empty<string>()]);
+        }
+        foreach (var law in t.Laws.Laws)
+            rows.Add([law.Name, Value(law.Name, at[law.Name]), $"= {law.Expression}", .. away ? [Value(law.Name, here[law.Name])] : Array.Empty<string>()]);
+        foreach (var (element, parameter, expression) in t.Laws.OnElements)
+            rows.Add([$"{element}.{parameter}", "", $"= {expression}", .. away ? [""] : Array.Empty<string>()]);
+        return Note("Extrinsic network", [.. rows.Select(r => $"{r[0]}: {(r[1].Length > 0 ? r[1] + ", " : "")}{r[2]}{(away && r[3].Length > 0 ? $"; {r[3]} as placed" : "")}")]) with
+        {
+            ResultTables = [new ReportTable("", ["Value", "At the base size", "Scaling", .. away ? ["As placed"] : Array.Empty<string>()], rows)],
+        };
+    }
+
     private static ReportSection Note(string name, params string[] lines) => new(name, new DataSet(), lines, new Dictionary<string, string>());
 
     /// <summary>A section of validation items: their cubes under <c>&lt;set&gt;.&lt;cube&gt;</c>, their lines, their testbenches.</summary>
@@ -514,7 +594,60 @@ public static class ModelValidationReport
             conditions.AddRange(item.Conditions.Select(c => "  " + c));
             scores.Add(ReportGrades.Row(name, item));
         }
-        return new ReportSection(name, ds, lines, files) { Conditions = conditions, Scores = scores };
+        var (tables, notes) = ItemTables(items);
+        var (condTable, condNotes) = ConditionTable(name, items);
+        return new ReportSection(name, ds, lines, files)
+        {
+            Conditions = conditions, Scores = scores,
+            ResultTables = tables, ResultNotes = tables.Count > 0 ? notes : [],
+            ConditionTables = condTable is null ? [] : [condTable], ConditionNotes = condNotes,
+        };
+    }
+
+    /// <summary>
+    /// The items' conditions as one table when there are several sets: a row per set, a column per condition (its label, the
+    /// text before the first colon). A condition that reads the same for every set is a note above the table instead.
+    /// </summary>
+    internal static (ReportTable? Table, List<string> Notes) ConditionTable(string name, IEnumerable<ValidationItem> items)
+    {
+        var all = items.ToList();
+        if (all.Count < 3) return (null, []);
+        static (string Label, string Value) Split(string c)
+        {
+            int i = c.IndexOf(": ", StringComparison.Ordinal);
+            return i is > 0 and <= 32 ? (c[..i], c[(i + 2)..]) : ("", c);
+        }
+        var parsed = all.Select(i => i.Conditions.Select(Split).GroupBy(x => x.Label).ToDictionary(g => g.Key, g => string.Join("; ", g.Select(x => x.Value)))).ToList();
+        var labels = parsed.SelectMany(d => d.Keys).Distinct().ToList();
+        var notes = new List<string>();
+        var columns = new List<string>();
+        foreach (string l in labels)
+        {
+            var values = parsed.Select(d => d.GetValueOrDefault(l, "—")).Distinct().ToList();
+            if (values.Count == 1) notes.Add(l.Length > 0 ? $"{l}: {values[0]}" : values[0]);
+            else columns.Add(l);
+        }
+        var rows = all.Select((item, k) => (IReadOnlyList<string>)[item.Set, $"{Group(name)}.{Group(item.Set)}.cnl",
+                                                                   .. columns.Select(c => parsed[k].GetValueOrDefault(c, "—"))]).ToList();
+        return (new ReportTable("", ["Set", "Testbench", .. columns.Select(c => c.Length > 0 ? c : "Note")], rows), notes);
+    }
+
+    /// <summary>The items' results as tables, one per kind that gives cells: the set, its size where the items were placed
+    /// at several, the cells, and the pass mark. The lines of the items that give no cells are the notes.</summary>
+    internal static (List<ReportTable> Tables, List<string> Notes) ItemTables(IEnumerable<ValidationItem> items)
+    {
+        var all = items.ToList();
+        bool sized = all.Any(i => i.Size is not null);
+        var tables = new List<ReportTable>();
+        foreach (var kind in all.Where(i => i.Cells.Count > 0).GroupBy(i => i.Kind))
+        {
+            var first = kind.First();
+            IReadOnlyList<string> headers = ["Set", .. sized ? ["Size"] : (string[])[], .. first.Cells.Select(c => c.Header), "Pass"];
+            var rows = kind.Select(i => (IReadOnlyList<string>)[i.Set, .. sized ? [$"{i.Size}{(i.HeldOut ? " (held out)" : "")}"] : (string[])[],
+                                                                .. i.Cells.Select(c => c.Value), ModelValidation.Mark(i.Passed)]).ToList();
+            tables.Add(new ReportTable("", headers, rows).WithoutEmptyColumns());
+        }
+        return (tables, [.. all.Where(i => i.Cells.Count == 0).Select(i => i.Line)]);
     }
 
     /// <summary>The drain voltage the report calls nominal: the one its options state, a measured large-signal set's, else
@@ -535,6 +668,7 @@ public static class ModelValidationReport
     {
         var lines = new List<string>(dc.Lines);
         var conditions = new List<string>(dc.Conditions);
+        var gmRows = new List<IReadOnlyList<string>>();
         bool any = false;
         foreach (var item in items.Where(i => i.Kind == ValidationKind.DcIv))
         {
@@ -564,13 +698,22 @@ public static class ModelValidationReport
             double rms = Math.Sqrt(gm.Zip(gmModel, (p, q) => (q - p) * (q - p)).Average());
             lines.Add($"gm {item.Set} at Vds {G(vds)} V: peak measured {G(1e3 * gm[pm])} mS at Vgs {G(x[pm])} V, model {G(1e3 * gmModel[po])} mS " +
                       $"at Vgs {G(x[po])} V ({(gmModel[po] / gm[pm] - 1) * 100:+0.#;−0.#;0} %); RMS difference {G(100 * rms / gm[pm])} % of the measured peak");
+            gmRows.Add([item.Set, G(vds), G(1e3 * gm[pm]), G(x[pm]), G(1e3 * gmModel[po]), G(x[po]),
+                        ((gmModel[po] / gm[pm] - 1) * 100).ToString("+0.#;−0.#;0", CultureInfo.InvariantCulture), G(100 * rms / gm[pm])]);
             any = true;
         }
         if (any)
             conditions.Add($"gm against Vgs: at the measured Vds nearest the nominal {G(nominalVds)} V (the PA sections' drain voltage), " +
                            "the central difference of the measured and of the model's drain currents over the gate sweep — DC gm, self-heating " +
                            "included on both sides; reported, not graded");
-        return dc with { Lines = lines, Conditions = conditions };
+        return dc with
+        {
+            Lines = lines, Conditions = conditions,
+            ConditionNotes = dc.ConditionTables.Count > 0 && any ? [.. dc.ConditionNotes, conditions[^1]] : dc.ConditionNotes,
+            ResultTables = gmRows.Count == 0 ? dc.ResultTables
+                : [.. dc.ResultTables, new ReportTable("gm against Vgs", ["Set", "Vds (V)", "Peak gm measured (mS)", "at Vgs (V)", "Peak gm model (mS)",
+                                                                         "at Vgs (V)", "Peak Δ (%)", "RMS Δ (% of peak)"], gmRows)],
+        };
     }
 
     // ── Large signal against measurement ─────────────────────────────────────
@@ -683,6 +826,7 @@ public static class ModelValidationReport
         var section = FromItems("S", items);
         var ds = section.Data;
         var lines = section.Lines.ToList();
+        var perBias = new List<(string Set, (double Vgs, double Vds, double DS)[] Points)>();
         foreach (var item in items)
         {
             double[] vgs = item.Data["Vgs"].RealValues, vds = item.Data["Vds"].RealValues, dS = item.Data["dS"].RealValues;
@@ -705,8 +849,28 @@ public static class ModelValidationReport
             ds.Add($"{item.Set}.Picked", new DataCube([new Axis("pick", [.. picked.Select(k => (double)k)])], [.. picked.Select(k => (double)k)]));
             foreach (int k in picked)
                 lines.Add($"S {item.Set} at Vgs {G(vgs[k])} V, Vds {G(vds[k])} V: |ΔS| RMS {G(dS[k])}");
+            perBias.Add((item.Set, [.. picked.Select(k => (vgs[k], vds[k], dS[k]))]));
         }
-        return section with { Lines = lines };
+        return section with { Lines = lines, ResultTables = [.. section.ResultTables, .. PerBiasTables(perBias)] };
+    }
+
+    /// <summary>|ΔS| at the chosen biases, one row per set and drain voltage, one column per gate voltage: one table for the
+    /// sets that share their gate voltages.</summary>
+    private static IEnumerable<ReportTable> PerBiasTables(List<(string Set, (double Vgs, double Vds, double DS)[] Points)> sets)
+    {
+        foreach (var group in sets.Where(s => s.Points.Length > 0)
+                                  .GroupBy(s => string.Join(";", s.Points.Select(p => G(p.Vgs)).Distinct().OrderBy(v => double.Parse(v, CultureInfo.InvariantCulture)))))
+        {
+            var vgsCols = group.Key.Split(';');
+            var rows = new List<IReadOnlyList<string>>();
+            foreach (var (set, points) in group)
+                foreach (var atVds in points.GroupBy(p => G(p.Vds)).OrderBy(g => g.First().Vds))
+                {
+                    var at = atVds.GroupBy(p => G(p.Vgs)).ToDictionary(g => g.Key, g => g.First().DS);
+                    rows.Add([set, atVds.Key, .. vgsCols.Select(c => at.TryGetValue(c, out double d) ? G(d) : "—")]);
+                }
+            yield return new ReportTable("|ΔS| RMS at the chosen biases", ["Set", "Vds (V)", .. vgsCols.Select(c => $"Vgs {c} V")], rows);
+        }
     }
 
     // ── Thermal ───────────────────────────────────────────────────────────────
@@ -734,6 +898,7 @@ public static class ModelValidationReport
         var dcSets = doc.DataSets.Where(s => s.Kind == DataSetKind.DcIv).ToList();
         if (dcSets.Count == 0 || !program.HasT) return null;
         var lines = new List<string>();
+        var rthRows = new List<IReadOnlyList<string>>();
         var ds = new DataSet();
         var allP = new List<double>(); var allRise = new List<double>(); var allT = new List<double>();
         var scores = new List<ScoreRow>();
@@ -762,6 +927,7 @@ public static class ModelValidationReport
             if (DataRth(allP, allRise, [.. group.Select(x => x.k)]) is not { } rth) continue;
             double model = thermal.RthAt(group.Key);
             lines.Add($"Rth at {G(group.Key)} °C: data {G(rth)} °C/W, model {G(model)} °C/W ({G(100 * (model - rth) / rth)} %)");
+            rthRows.Add([G(group.Key), G(rth), G(model), G(100 * (model - rth) / rth)]);
             double dev = Math.Abs(model - rth) / rth;
             var grade = ReportGrades.Banded(dev, ReportGrades.RthGreen, ReportGrades.RthYellow);
             scores.Add(new ScoreRow("Thermal", $"Rth at {G(group.Key)} °C", $"model {G(model)} °C/W against the data's {G(rth)} °C/W ({G(100 * dev)} %)", grade,
@@ -775,6 +941,7 @@ public static class ModelValidationReport
         if (lines.Count == 0) lines.Add("Thermal: too few heated DC points to estimate Rth from the data.");
         return new ReportSection("Thermal", ds, lines, new Dictionary<string, string>())
         {
+            ResultTables = rthRows.Count == 0 ? [] : [new ReportTable("", ["Ambient (°C)", "Rth data (°C/W)", "Rth model (°C/W)", "Δ (%)"], rthRows)],
             Conditions =
             [
                 $"DC sets: {string.Join(", ", dcSets.Select(s => s.Name))}; {allP.Count} point(s) resolved an equivalent junction temperature",
@@ -807,6 +974,7 @@ public static class ModelValidationReport
         var axes = new[] { new Axis("vgs", vgs, "V"), new Axis("vds", vds, "V") };
         var ds = new DataSet();
         var lines = new List<string>();
+        var chargeRows = new List<IReadOnlyList<string>>();
         var scores = new List<ScoreRow>();
         foreach (bool gate in (bool[])[true, false])
         {
@@ -841,6 +1009,7 @@ public static class ModelValidationReport
             double rms = Math.Sqrt(inside.Average(k => diff[k] * diff[k]));
             double largest = inside.Max(k => Math.Abs(diff[k]));
             lines.Add($"Charge {q}: model against the data's line integral, RMS {G(rms)} % of range, largest {G(largest)} %");
+            chargeRows.Add([q, G(rms), G(largest)]);
             var grade = ReportGrades.Banded(rms, ReportGrades.ChargeGreen, ReportGrades.ChargeYellow);
             scores.Add(new ScoreRow("Charge", q, $"RMS {G(rms)} % of range, largest {G(largest)} % (Green ≤ {G(ReportGrades.ChargeGreen)} %, Yellow ≤ {G(ReportGrades.ChargeYellow)} %)", grade,
                 grade switch
@@ -852,6 +1021,8 @@ public static class ModelValidationReport
         }
         return new ReportSection("Charge", ds, lines, new Dictionary<string, string>())
         {
+            ResultTables = chargeRows.Count == 0 ? [] : [new ReportTable("Model against the data's line integral", ["Charge", "RMS (% of range)", "Largest (% of range)"], chargeRows)],
+            ResultNotes = chargeRows.Count == 0 ? [] : [.. lines.Where(l => l.Contains("not compared"))],
             Conditions =
             [
                 $"Grid: Vgs {G(vgs[0])} … {G(vgs[^1])} V, Vds {G(vds[0])} … {G(vds[^1])} V, {G(vgs.Length > 1 ? vgs[1] - vgs[0] : 0)} V steps, intrinsic plane; " +
@@ -886,6 +1057,7 @@ public static class ModelValidationReport
     {
         var ds = new DataSet();
         var lines = new List<string>();
+        var cvRows = new List<IReadOnlyList<string>>();
         foreach (bool sweepGate in (bool[])[true, false])
         {
             var swept = data.X.Select(p => sweepGate ? p.Vgs : p.Vds).ToArray();
@@ -924,9 +1096,11 @@ public static class ModelValidationReport
             foreach (var (name, of) in Circuit)
                 ds.Add($"{tag}.{name}.meas", new DataCube([pAxis], [.. pts.Select(k => of(data.C11[k], data.C12[k], data.C21[k], data.C22[k]))]));
             lines.Add($"C–V against {sweptName}: {family.Length} curves at {fixedName} = {string.Join(", ", family.Select(G))} V, {pts.Length} measured point(s)");
+            cvRows.Add([sweptName, $"{fixedName} = {string.Join(", ", family.Select(G))} V", $"{family.Length}", $"{pts.Length}"]);
         }
         return new ReportSection("C-V", ds, lines, new Dictionary<string, string>())
         {
+            ResultTables = [new ReportTable("", ["Swept", "Curves at", "Curves", "Measured points"], cvRows)],
             Conditions =
             [
                 "The measured points shown are those within half the family's spacing of each fixed voltage",
@@ -948,6 +1122,12 @@ public static class ModelValidationReport
     {
         /// <summary>Where the frequency and the bias came from, as condition lines.</summary>
         public IReadOnlyList<string> Basis { get; init; } = [];
+        /// <summary>The same, in a few words each, for the report dialog's empty fields.</summary>
+        public string FrequencyHint { get; init; } = "";
+        public string VgsHint { get; init; } = "";
+        public string VdsHint { get; init; } = "";
+        public string RoptHint { get; init; } = "";
+        public string SourceHint { get; init; } = "";
     }
 
     /// <summary>
@@ -982,6 +1162,8 @@ public static class ModelValidationReport
         var measured = o.Vgs is null || o.Vds is null || o.FrequencyHz is null ? ModelValidation.MeasuredPaConditions(ctx) : null;
         var points = ctx.Data.Values.SelectMany(d => d.Points).Where(p => !p.Excluded).ToList();
         double vds = o.Vds ?? measured?.C.Vds ?? DefaultVds(ctx.Data);
+        string vdsHint = o.Vds is not null ? "as stated" : measured is { C.Vds: not null } ms ? $"as measured in '{ms.Set}'" : "half the largest measured";
+        string vgsHint, fHint;
         double t = ctx.Model.Temperature.Mode == TemperatureMode.Single ? ctx.Model.Temperature.T0 : 25;
         double gLo = points.Count > 0 ? points.Min(p => p.Vgs) : -5, gHi = points.Count > 0 ? points.Max(p => p.Vgs) : 0;
         // Imax from the data, not the model at (the highest vgs, the highest vds): the I–V data never reaches that corner —
@@ -989,30 +1171,34 @@ public static class ModelValidationReport
         // where the data's largest current was 0.16 A, which made R_opt 1 Ω and every class a −60 dB attenuator.
         double imax = DataImax(ctx.Doc, ctx.Data) is var di && di > 0 ? di : Math.Abs(Id(program, gHi, vds, t));
         double vgs;
-        if (o.Vgs is { } sv) { vgs = sv; basis.Add($"Bias: Vgs {G(vgs)} V, Vds {G(vds)} V, as the report's options state"); }
+        if (o.Vgs is { } sv) { vgs = sv; vgsHint = "as stated"; basis.Add($"Bias: Vgs {G(vgs)} V, Vds {G(vds)} V, as the report's options state"); }
         else if (measured is { C.Vgs: { } mv } m)
         {
             vgs = mv;
+            vgsHint = $"as measured in '{m.Set}'";
             basis.Add($"Bias: as measured in '{m.Set}' — Vds {G(vds)} V" +
                       (m.C.IdQuiescent is { } iq ? $", Idq {G(iq * 1e3)} mA (Vgs {G(vgs)} V draws it in the model)" : $", Vgs {G(vgs)} V"));
         }
         else
         {
             vgs = Bisect(v => Math.Abs(Id(program, v, vds, t)) - 0.02 * imax, gLo, gHi);
+            vgsHint = "class AB, Id at 2 % of Imax";
             basis.Add($"Bias: class AB just above threshold — Vgs {G(vgs)} V, where the model draws 2 % of Imax ({G(imax * 1e3)} mA, " +
                       $"the I–V data's largest current) at Vds {G(vds)} V, half the largest measured Vds");
         }
         double f0;
-        if (o.FrequencyHz is { } sf) { f0 = sf; basis.Add($"Frequency: {ModelValidation.GHz(f0)} GHz, as the report's options state"); }
+        if (o.FrequencyHz is { } sf) { f0 = sf; fHint = "as stated"; basis.Add($"Frequency: {ModelValidation.GHz(f0)} GHz, as the report's options state"); }
         else if (measured is { C.FrequencyHz: { } mf } m2)
         {
             f0 = mf;
+            fHint = $"as measured in '{m2.Set}'";
             basis.Add($"Frequency: {ModelValidation.GHz(f0)} GHz, as measured in '{m2.Set}'");
         }
         else
         {
             double ft = TransitionFrequency(ctx, vgs, vds, t);
             f0 = double.IsFinite(ft) ? Nice(ft / FtDivisor) : DefaultFrequencyHz(ctx.Doc, ctx.Data);
+            fHint = double.IsFinite(ft) ? $"fT/{G(FtDivisor)}, fT {ModelValidation.GHz(ft)} GHz" : "the S data's median";
             basis.Add(double.IsFinite(ft)
                 ? $"Frequency: {ModelValidation.GHz(f0)} GHz, about fT/{G(FtDivisor)} — the model's fT is {ModelValidation.GHz(ft)} GHz at this bias " +
                   "(|h21| = 1), so the device has the gain to compress"
@@ -1020,7 +1206,46 @@ public static class ModelValidationReport
         }
         double ropt = o.RoptOhms ?? (imax > 0 ? 2 * 0.9 * vds / imax : 50);   // vknee = vds/10
         var zs = o.SourceZ ?? InputMatch(ctx, f0, vgs, vds, ropt, t);
-        return new PaBiasPoint(f0, vgs, vds, ropt, zs, t, OutputCapacitance(ctx, program, vgs, vds, t).C22) { Basis = basis };
+        return new PaBiasPoint(f0, vgs, vds, ropt, zs, t, OutputCapacitance(ctx, program, vgs, vds, t).C22)
+        {
+            Basis = basis, FrequencyHint = fHint, VgsHint = vgsHint, VdsHint = vdsHint,
+            RoptHint = o.RoptOhms is null ? "from the knee" : "as stated", SourceHint = o.SourceZ is null ? "conjugate match" : "as stated",
+        };
+    }
+
+    /// <summary>
+    /// The PA conditions the report would take with <paramref name="options"/> — each value and, in a few words, where it came
+    /// from — through the very function the report resolves them with, for the report dialog's empty fields. The model is
+    /// assembled from <paramref name="doc"/> into a scratch folder, so the document's cache is never touched. Null when the
+    /// document has no composed model to evaluate yet.
+    /// </summary>
+    public static PaDefaults? ResolvePaConditions(string cmcPath, CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data,
+                                                  ReportOptions options, RunControl? rc = null)
+    {
+        string scratch = Directory.CreateTempSubdirectory("crf-pa-conditions-").FullName;
+        try
+        {
+            var model = CmodelExport.Assemble(cmcPath, doc, scratch, rc: rc);
+            string modelPath = Path.Combine(scratch, "model.cmodel");
+            using (var buffer = new MemoryStream())
+            {
+                CmodelFile.Write(model with { Symbol = null }, buffer);
+                File.WriteAllBytes(modelPath, buffer.ToArray());
+            }
+            var composed = CmodelFile.Read(modelPath);
+            var ctx = new ModelValidation.Context(Path.GetFullPath(cmcPath), doc, data, modelPath, composed,
+                                                  ModelValidation.Settings(doc) with { MaxHarmonic = options.MaxHarmonic }, scratch, rc);
+            var b = PaBias(ctx, ComposedCoreProgram.Compile(composed, "report"), options);
+            return new PaDefaults(b.FrequencyHz, b.FrequencyHint, b.Vgs, b.VgsHint, b.Vds, b.VdsHint, b.Ropt, b.RoptHint, b.SourceZ, b.SourceHint);
+        }
+        catch (Exception ex) when (ex is ModelingException or CmcFormatException or IOException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+        finally
+        {
+            try { Directory.Delete(scratch, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>
@@ -1122,7 +1347,9 @@ public static class ModelValidationReport
         double V(string node) => nl.Nodes.IndexOf(node) is var i and > 0 ? dc.NodeVoltages[i - 1] : 0.0;
         double vgsi = V("X1.gi") - V("X1.si"), vdsi = V("X1.di") - V("X1.si");
         double tj = t + (ctx.Model.Thermal is null ? 0 : V("X1.t"));
-        return (ChargeFit.Capacitances(program, vgsi, vdsi, tj).C22, vgsi, vdsi);
+        // The program is the base core's; the device placed is its core factor times it.
+        double core = PeripheryScaling.CoreFactor(ctx.N, ctx.Model.BasePeriphery.Fingers, ctx.WidthRatio, ctx.OffsetRatio);
+        return (ChargeFit.Capacitances(program, vgsi, vdsi, tj).C22 * core, vgsi, vdsi);
     }
 
     /// <summary>The loadpull disc about <paramref name="centre"/>: its centre, then <c>rings × spokes</c> points out to
@@ -1273,7 +1500,30 @@ public static class ModelValidationReport
                     $"The model does not amplify at this set-up (R_opt {G(b.Ropt)} Ω, Vgs {G(b.Vgs)} V, Vds {G(b.Vds)} V, {ModelValidation.GHz(b.FrequencyHz)} GHz): " +
                     "check the report's PA options and the model's current at this bias before using this class's results."));
         }
-        return new ReportSection(label, ds, lines, files) { Conditions = conditions, Scores = scores, Tables = tables, TableNotes = tableNotes, TablesSummarise = true };
+        var (bandTable, others) = BandNotes(label, notes);
+        return new ReportSection(label, ds, lines, files)
+        {
+            Conditions = conditions, Scores = scores, Tables = tables, TableNotes = tableNotes, TablesSummarise = true,
+            ResultTables = bandTable is null ? [] : [bandTable], ResultNotes = others,
+        };
+    }
+
+    /// <summary>A class's notes with its out-of-chart harmonic loads as a table — band, the load the class needs at the
+    /// extrinsic plane, the passive load used — and one sentence for the rule; the other notes as they are.</summary>
+    internal static (ReportTable? Table, List<string> Others) BandNotes(string label, IEnumerable<string> notes)
+    {
+        var rows = new List<IReadOnlyList<string>>();
+        var others = new List<string>();
+        string rule = "";
+        foreach (string n in notes)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(n, @"^band (\d+) needs (.+?) Ω at the extrinsic plane, outside the Smith chart; (.+?) Ω is used, (.+)\.$");
+            if (m.Success) { rows.Add([m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value]); rule = m.Groups[4].Value; }
+            else others.Add($"{label}: {n}");
+        }
+        if (rows.Count == 0) return (null, others);
+        others.Add($"{label}: harmonic loads outside the Smith chart at the extrinsic plane, a passive load used in their place ({rule}).");
+        return (new ReportTable("Harmonic loads outside the Smith chart", ["Band", "Needed at the extrinsic plane (Ω)", "Used (Ω)"], rows), others);
     }
 
     // ── Arithmetic ────────────────────────────────────────────────────────────

@@ -122,7 +122,11 @@ public sealed class SolverInstallTests : IDisposable
         Assert.False(Directory.Exists(Root), "consent created something");
 
         Directory.CreateDirectory(SolverHomes.Partial(home));   // debris from an earlier attempt
-        var outcome = installer.Install(recipe, new RunControl { Total = SolverInstaller.WorkUnits(recipe) });
+        var seen = new List<RunProgress>();
+        var control = new RunControl { Total = SolverInstaller.WorkUnits(recipe), Progress = new Inline(seen.Add) };
+        var outcome = installer.Install(recipe, control);
+        Assert.Equal("Checking what it needs", seen[0].Stage);   // said before anything slow is asked
+        Assert.Equal(control.Total, control.Completed);
 
         Assert.True(outcome.Status == InstallStatus.Installed, outcome.Report);
         Assert.False(Directory.Exists(SolverHomes.Partial(home)));
@@ -369,7 +373,7 @@ public sealed class SolverInstallTests : IDisposable
     // ── 9. the conda route ──────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void Gate9_APalaceInACondaEnvironmentIsFoundAsConda_AndAnUnvalidatedOneIsRefusedByVersion()
+    public void Gate9_APalaceInACondaEnvironmentIsFoundAsConda_AndAnUntestedOneIsWarnedAbout()
     {
         string conda = Path.Combine(_tmp, "miniforge3");
         string bin   = Path.Combine(conda, "envs", "x", "bin");
@@ -391,9 +395,8 @@ public sealed class SolverInstallTests : IDisposable
         Script(palace, "Palace version: deadbee\nSchema version: 1-7-0");
         var readiness = d.Check(new HashSet<SolverCapability> { SolverCapability.DrivenLumpedPorts });
         Assert.Equal(SolverHowFound.Conda, readiness.Installation!.HowFound);
-        Assert.False(readiness.Proceeds);
-        Assert.Contains("has not validated", readiness.Refusal);
-        Assert.Equal(0, d.CapabilityProbesRun);
+        Assert.Contains("has not tested", readiness.Warning);
+        Assert.Equal(1, d.CapabilityProbesRun);
     }
 
     // ── 10. consent headless ────────────────────────────────────────────────────────────────────
@@ -412,10 +415,40 @@ public sealed class SolverInstallTests : IDisposable
             foreach (var s in recipe.Sources) Assert.Contains(s.Url, run.StdErr);
             Assert.Contains("nothing was downloaded", run.StdErr);
             Assert.Contains("--yes", run.StdErr);
-            if (recipe.Tool == SolverTool.Palace) Assert.Contains("ParMETIS", run.StdErr);
         }
         Assert.Equal("", run.StdOut);
         Assert.False(Directory.Exists(state), "declining consent created the state directory");
+    }
+
+    /// <summary>A step that says nothing for minutes still puts a row on stderr, with the time so far; a program already
+    /// installed, which reports no step, is not announced as an install.</summary>
+    [Fact]
+    public void Gate10b_TheVerbIsNeverSilent_AndEveryRowCarriesTheTime()
+    {
+        var text = new StringWriter();
+        using (var progress = new CircuitRF.Cli.InstallProgress(TextWriter.Synchronized(text), TimeSpan.FromMilliseconds(50)))
+        {
+            progress.Start("Installing Palace");
+            Assert.Equal("", text.ToString());
+            progress.Report(new RunProgress("Build Palace", 3, 10));
+            progress.Report(new RunProgress("Build Palace", 3, 10, StageDetail: "building mfem (build)"));
+            Assert.True(SpinWait.SpinUntil(() => text.ToString().Contains("still running"), TimeSpan.FromSeconds(20)));
+        }
+        string[] rows = text.ToString().Split('\n');
+        Assert.Equal("[circuitRF] Installing Palace", rows[0].TrimEnd());
+        Assert.Matches(@"^\[4/10\] 0:\d\d  Build Palace", rows[1]);
+        Assert.Matches(@"^      0:\d\d  still running: building mfem \(build\)", rows[2]);
+    }
+
+    /// <summary>What to expect is said for every recipe, its own measurement or another computer's.</summary>
+    [Fact]
+    public void Gate10c_AnInstallSaysHowLongItTakes()
+    {
+        foreach (var r in SolverRecipes.All.Where(r => r.Tool == SolverTool.Palace))
+            Assert.Matches(r.Measured.Minutes is { } m ? $"^Expect about {m:0} minutes\\.$" : @"^Expect between \d+ and \d+ minutes", SolverInstaller.ExpectedTime(r));
+        Assert.Equal("step 4 of 10 · 2 / 24 package(s) · building mfem (build) · 1:05 of about 24 min",
+                     CircuitRF.Ui.Views.Dialogs.SolverInstallRunner.Counter(
+                         new RunProgress("Build", 3, 10, 2, 24, "package(s)", "building mfem (build)"), TimeSpan.FromSeconds(65), 24));
     }
 
     // ── 11. the verb holds no install logic ─────────────────────────────────────────────────────

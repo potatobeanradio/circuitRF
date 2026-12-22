@@ -115,6 +115,12 @@ public sealed record ModelPartManifest
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ModelPartFrequency? Frequency { get; init; }
     public string Conditions    { get; init; } = "";
+    /// <summary>The process device this part is a model OF, when that is not the part's own name: in a process kit, a second
+    /// model of a device (a compiled native one beside the fitted one) draws that device's artwork and answers to its
+    /// rules, read from the device's entry in the kit's technology (<see cref="CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf"/>).
+    /// Omitted when absent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Device { get; init; }
     public string Footprint     { get; init; } = "";
     public string CaseMetric    { get; init; } = "";
     public string CaseImperial  { get; init; } = "";

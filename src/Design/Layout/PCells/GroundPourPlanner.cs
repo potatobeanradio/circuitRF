@@ -170,6 +170,10 @@ public static class GroundPourPlanner
         foreach (var r in extra)
             if (r.Ground.DrawingLayers.Count > 0 && !r.Region.IsEmpty) Note(r.Ground, r.Region, r.SubstrateHeightMeters, 0);
 
+        // A hole in the board takes the plane with it, whatever the plane is at.
+        var openings = order.Count == 0 ? []
+                     : BoardShape.Grown(BoardShape.OpeningsOf(shapes, instances, layoutBaseDir, technology, view.DbuPerMicron),
+                                        BoardShape.CopperClearanceMicrons * view.DbuPerMicron);
         var pours = new List<GroundPour>();
         var leftAlone = new List<StackupLayer>();
         foreach (string name in order)
@@ -182,10 +186,20 @@ public static class GroundPourPlanner
                 continue;
             }
 
+            // Round an opening the lines lead up to, not only up to it: the two sides of it are one plane.
+            foreach (var o in openings)
+            {
+                var b = Clipper.GetBounds(o);
+                var hole = new Bbox(b.left, b.top, b.right, b.bottom);
+                if (hole.Intersects(byGround[name].Region)) region = region.Union(hole);
+            }
+
             long margin = (long)Math.Ceiling(marginHeights * maxH * 1e6 * view.DbuPerMicron);
             var outline = OutlineBox(shapes, technology, view.DbuPerMicron, ground, region);
             var outer = outline ?? new Bbox(region.MinX - margin, region.MinY - margin, region.MaxX + margin, region.MaxY + margin);
             var (clearances, joined, groundVias) = Clearances(view, snapshots, shapes, instances, technology, ground, outer);
+            int viaClearances = clearances.Count;
+            clearances.AddRange(openings);
             if (holes.TryGetValue(name, out var cellGround)) clearances.AddRange(cellGround);
 
             var layer = ground.DrawingLayers[0];
@@ -195,7 +209,7 @@ public static class GroundPourPlanner
             var drawn = LayoutClipper.FromClipperTree(tree, layer, null);
             foreach (var shape in drawn) shape.Generated = GroundArtwork.PourTag;
             var replaces = shapes.Where(s => s.Generated == GroundArtwork.PourTag && ground.DrawingLayers.Contains(s.Layer)).ToList();
-            pours.Add(new GroundPour(ground, layer, drawn, lines, clearances.Count, joined, outline is null ? margin : 0,
+            pours.Add(new GroundPour(ground, layer, drawn, lines, viaClearances, joined, outline is null ? margin : 0,
                                      replaces, groundVias, outline is not null, marginHeights));
         }
         return new(pours, leftAlone);
@@ -250,7 +264,7 @@ public static class GroundPourPlanner
         if (layers.Count == 0) return null;
         var box = Bbox.Empty;
         foreach (var s in shapes)
-            if (layers.Contains(s.Layer)) box = box.Union(LayoutGeometry.BboxOf(s));
+            if (layers.Contains(s.Layer) && !BoardShape.IsPackageOpening(s)) box = box.Union(LayoutGeometry.BboxOf(s));
         if (box.IsEmpty) return null;
 
         var copperLayers = technology.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor && l.Name != ground.Name)

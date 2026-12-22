@@ -106,7 +106,7 @@ internal static class TransientBaseband
         foreach (var note in run.Notes) nl.AddNoteOnce("tran:" + note, note);
         if (dc.Times.Count == 0)
             throw new TransientRefusedException(run.StopReason ?? $"{who}: the run produced no envelope sample.");
-        if (run.StopReason is { } stopped) nl.AddWarning(stopped);
+        if (run.StopReason is { } stopped) nl.AddWarningOnce(TransientRunner.StoppedCube + ":" + p.Name, stopped);
 
         // ── the envelope run result ──────────────────────────────────────────
         int nt = dc.Times.Count, k1 = K + 1;

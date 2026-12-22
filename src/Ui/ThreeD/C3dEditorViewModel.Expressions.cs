@@ -67,6 +67,7 @@ public sealed partial class C3dEditorViewModel
     private void ResolveDocument()
     {
         _resolution = ResolveWith(Cell);
+        FollowBondPads();                                // a wire end on a BONDPAD goes where the pad now is
         HoldWires();                                     // brief-em3d-135 — a held loop height or span, from the new numbers
         if (ShowVariables) Variables?.Reload();          // a hidden panel is brought up to date when it is shown
         SetupEditor?.ViewModel?.RefreshThermalVariables();   // a thermal sweep's picker offers a VAR the moment it is added

@@ -80,7 +80,8 @@ public static class SchematicRead
         bool includeFixture = false, bool isTestBenchCell = false,
         IReadOnlyList<LvsGlobalOverride>? overrides = null,
         IReadOnlySet<string>? excludeInstances = null, Technology? technology = null,
-        SchematicSync.KitLayoutGeneratorLookup? kitLayoutGenerator = null)
+        SchematicSync.KitLayoutGeneratorLookup? kitLayoutGenerator = null, IReadOnlySet<string>? wiredPackages = null,
+        IReadOnlySet<string>? placedParts = null)
     {
         ArgumentNullException.ThrowIfNull(model);
 
@@ -168,12 +169,21 @@ public static class SchematicRead
         var devices = new List<LvsDevice>();
         var fixtures = new List<Instance>();
 
+        // What is drawn inside a package is on no copper, unless the layout places it for a wire to land on.
+        var interior = PackageInterior.Of(model.Components, tb);
+        foreach (var (package, parts) in interior.NotIn(placedParts ?? System.Collections.Immutable.ImmutableHashSet<string>.Empty))
+            notes.Add(LvsDiagnostics.PackageInside(package, parts));
+        notes.AddRange(interior.Crossings.Select(LvsDiagnostics.PackageCrossed));
+
         foreach (var inst in tb.Instances)
         {
+            if (interior.Parts.ContainsKey(inst.InstanceName) && placedParts?.Contains(inst.InstanceName) != true) continue;
             // R-lvs13-4c. Not a device on either side; the drift is already reported.
             if (excludeInstances is not null && excludeInstances.Contains(inst.InstanceName)) continue;
 
             var comp = components.GetValueOrDefault(inst.InstanceName);
+            // A VProbe and an InitC mark a net and stamp nothing: no artwork answers to them.
+            if (comp is not null && ComponentTypeRegistry.AttachesLikeALabel(comp.Symbol)) continue;
             var type = comp is null ? DeviceType.Unknown : DeviceTypes.OfSchematic(comp, model.SchematicDirectory, kitLayoutGenerator);
 
             // R-lvs4-4c. Excluded, and REMEMBERED: their nets are what the boundary is made of.
@@ -183,8 +193,16 @@ public static class SchematicRead
             var terminals = new List<LvsTerminal>(inst.NetBindings.Count + 1);
             var names = TerminalNamesOf(inst, lib, resolved);
 
+            // A package's inside pins take bond wires, not copper: only the outside ones are on the board, and not a cutout package's
+            // flange. The inside ones are compared where the layout lands a wire on that package.
+            var package = comp?.PackageType();
+            int drawn = package?.BoardPinCount ?? inst.NetBindings.Count;
+            bool wired = package is not null && wiredPackages?.Contains(inst.InstanceName) == true;
+            if (Footprints.CutoutPackages.UngroundedFlange(comp, inst.NetBindings) is { } flangeNet)
+                notes.Add(LvsDiagnostics.PackageFlange(comp!.InstanceName, flangeNet));
             for (int k = 0; k < inst.NetBindings.Count; k++)
             {
+                if (k >= drawn && !(wired && k >= package!.OuterPinCount)) continue;
                 int net = nets.Of(inst.NetBindings[k]);
                 terminals.Add(new LvsTerminal(k + 1, k < names.Count ? names[k] : "", net));
                 nets.Attach(net, deviceIndex, terminals.Count - 1);

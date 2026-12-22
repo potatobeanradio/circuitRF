@@ -31,7 +31,10 @@ public static class EmergeSolver
         if (version is null || !IsBefore(version, MinimumVersion)) return null;
         string newest = SolverDiscovery.Emerge.ValidatedVersions.Select(v => v.Release).Where(r => !IsBefore(r, MinimumVersion))
                                        .DefaultIfEmpty(MinimumVersion).MaxBy(r => r, Comparer<string>.Create(Compare))!;
-        string how = found.HowFound == SolverHowFound.Installed
+        string how = found.Host is { } host
+            ? $"Update it on {host.Display}: `circuitrf solver install emerge --yes` there, or `\"{found.Path}\" -m pip install --upgrade " +
+              $"\"emerge[corvid]=={newest}\"` for an environment of your own."
+            : found.HowFound == SolverHowFound.Installed
             ? $"Update it in Settings ▸ Solvers, where the EMerge row offers Update to EMerge {newest}…, or from a terminal with " +
               "`circuitrf solver install emerge --yes`. The new version installs beside this one, and circuitRF uses it as soon as it is in."
             : $"This EMerge is a Python environment of your own, at {found.Path}. Upgrade it there with " +
@@ -76,7 +79,7 @@ public static class EmergeSolver
         Capabilities = new()
         {
             Problems = new HashSet<Em3dProblemType> { Em3dProblemType.Driven, Em3dProblemType.Eigenmode },
-            MeshRegions = true,
+            MeshRegions = true, MeshFile = true,
             // brief-emi-7 — in the .vtu layout Palace's fields are read in, and a far field on an absorbing box
             Fields = true,
             RadiationPattern = true,
@@ -84,9 +87,6 @@ public static class EmergeSolver
             PlaneWave = true,
         },
         Tools = [SolverTool.Emerge],
-        SetupDescription =
-            "Generates a 3D model from the layout, its technology and any bond wires and solves it with EMerge, which meshes " +
-            "it with its own Gmsh; installed separately (Settings ▸ Solvers).",
         SweepText = SweepText,
         SavedFieldsGHz = setup => setup.Emerge?.SaveFieldsGHz,
         SetSavedFieldsGHz = (setup, ghz) =>

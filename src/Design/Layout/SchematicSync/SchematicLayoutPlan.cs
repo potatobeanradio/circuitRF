@@ -34,6 +34,20 @@ public abstract record SchematicLayoutEdit
     /// the run deleted the part itself (a footprint set to None), or the part is gone from the schematic and the
     /// layout both, so a later part of the same name is a new part rather than one "removed by hand".</summary>
     public sealed record PlacementRecord(string SchematicId, GeneratedPlacement? Placement) : SchematicLayoutEdit;
+
+    /// <summary>The layout pin named <c>Pin.Name</c> set to <paramref name="Pin"/>, or added when the layout has none of that
+    /// name (brief DOH-8: a schematic Pin's layout pin, where its port label is).</summary>
+    public sealed record SetPin(LayoutPin Pin) : SchematicLayoutEdit
+    {
+        /// <summary>The one way the edit is applied — shared with the GUI's undoable command.</summary>
+        public static void Apply(LayoutView view, LayoutPin pin)
+        {
+            int at = view.Pins.FindIndex(p => p.Name == pin.Name);
+            var copy = new LayoutPin { Name = pin.Name, X = pin.X, Y = pin.Y, WidthDbu = pin.WidthDbu, OutwardDeg = pin.OutwardDeg, Layer = pin.Layer };
+            if (at >= 0) view.Pins[at] = copy;
+            else view.Pins.Add(copy);
+        }
+    }
 }
 
 /// <summary>A write to <see cref="LayoutView.SchematicPCellSnapshots"/>: <paramref name="Parameters"/> null
@@ -134,6 +148,9 @@ public sealed class SchematicLayoutPlan
                     break;
                 case SchematicLayoutEdit.PlacementRecord record:
                     RecordPlacement(view, record.SchematicId, record.Placement, null);
+                    break;
+                case SchematicLayoutEdit.SetPin pin:
+                    SchematicLayoutEdit.SetPin.Apply(view, pin.Pin);
                     break;
             }
         }

@@ -2,11 +2,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:CircuitRF.Ui.ViewModels"
              xmlns:ctl="using:CircuitRF.Ui.Controls"
+             xmlns:local="using:CircuitRF.Ui.Views.Analyses"
              x:Class="CircuitRF.Ui.Views.Analyses.SpBodyView"
              x:DataType="vm:SpBodyViewModel"
              x:Name="SpBodyViewRoot">
 
     <StackPanel Spacing="4">
+        <!-- brief VCK-3 R-vck3-2: with no VACASK found, and none named, there is no row and no space for one. -->
+        <local:SolverRowView DataContext="{Binding SolverRow}" Margin="8,0,8,2"/>
         <!-- The same frequency plan editor the EM Setup panel and Export to Library place. -->
         <ctl:FrequencyPlanEditor Segments="{Binding Segments}"
                                  AddSegmentCommand="{Binding AddSegmentCommand}"/>
@@ -16,8 +19,11 @@
                   ToolTip.Tip="Adds the noise-wave correlation Cs and, for a two-port, the noise figure from port 1's Z0, the noise parameters (T0 = 290 K) and each part's share of F - 1 (NFc, NFpct). Passive parts are thermal at their own temperature; a part with no noise model is named in a warning."/>
         <!-- NoiseContrib=yes: each part's share of Cs. Under the Noise box, and only live with it. -->
         <CheckBox FontSize="11" Margin="20,0,0,0" Content="Each part's share of Cs (NCs)"
-                  IsChecked="{Binding NoiseContrib}" IsEnabled="{Binding Noise}"
+                  IsChecked="{Binding NoiseContrib}" IsEnabled="{Binding NoiseContribEnabled}"
                   ToolTip.Tip="Adds NCs [freq, part, i, j]: each noisy part's share of Cs, labelled by instance path. Its size grows with parts x frequencies x ports squared."/>
+        <Expander Header="More" FontSize="11" HorizontalAlignment="Stretch" Margin="8,4,8,0" IsVisible="{Binding SolverRow.IsExternal}">
+            <local:TouchstoneRowView DataContext="{Binding SolverRow}" Margin="0,8,0,0"/>
+        </Expander>
     </StackPanel>
 
 </UserControl>

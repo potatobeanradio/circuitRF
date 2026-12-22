@@ -101,8 +101,7 @@ one branch's C with the other's C_air and ε_eff came out 5.8 % wrong.
 
 Against the field solve (testdata/planar-lines, README): **Z₀ within 2.3 %** at every geometry measured —
 W/H 0.19–2.5, G/H 0.3–6, εr 3–12.9, t/G to 0.18. **ε_eff within 0.9 %** on the coplanar branch, and within
-**4.1 %** on the microstrip branch with 35 µm copper: that is Hammerstad–Jensen's thickness correction, as
-far off at G/H = 6, where the coplanar ground no longer matters.
+**1.7 %** on the microstrip branch with 35 µm copper.
 
 | Checked | Range | Why |
 |---|---|---|

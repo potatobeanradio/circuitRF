@@ -3,6 +3,7 @@
 	"DbuPerMicron": 1000,
 	"DisplayUnit": "Mil",
 	"SnapDbu": 12700,
+	"TechRef": "../../tech/ceramic-package.ctech",
 	"Objects": [
 		{
 			"$type": "Box",

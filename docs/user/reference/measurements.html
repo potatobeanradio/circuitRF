@@ -31,7 +31,7 @@
   <div class="page-top">
     <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Measurements</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
-      <a class="prev" href="transient.html" title="Previous: Transient"><span class="arrow">‹</span><span class="name">Transient</span></a>
+      <a class="prev" href="vacask.html" title="Previous: VACASK"><span class="arrow">‹</span><span class="name">VACASK</span></a>
       <a class="next" href="netlist.html" title="Next: The Netlist (.cnl) Format"><span class="name">The Netlist (.cnl) Format</span><span class="arrow">›</span></a>
     </nav>
   </div>
@@ -240,7 +240,7 @@ rather than <code>freq</code>.</p>
 <p>A worked measurement — the smaller of a probe's two stability margins, and the frequencies at which
 the driving-point locus actually crosses:</p>
 <pre><code class="language-text">measure  SMgate = wsp_stability_margin(SP1.wsp, SP1.idx(&quot;GATE&quot;))
-measure  fosc   = wsp_unstable_freq_kurokawa(1 / SP1.H0(&quot;GATE&quot;))
+measure  fosc   = wsp_unstable_freq_kurokawa(SP1.H0(&quot;GATE&quot;))
 </code></pre>
 <p>An unknown probe label is an error that lists the probes present. Every derived metric of
 <a href="wsprobe.html#metrics">The WSProbe</a> can be written this way, and evaluates identically in the window
@@ -513,7 +513,7 @@ evaluation of it is a whole Monte Carlo run.</li>
   <code>docs/design/measurements.md</code>.</p>
 
 <nav class="page-nav">
-  <a class="prev" href="transient.html"><span class="dir">Previous</span><span class="name">Transient</span></a>
+  <a class="prev" href="vacask.html"><span class="dir">Previous</span><span class="name">VACASK</span></a>
   <a class="next" href="netlist.html"><span class="dir">Next</span><span class="name">The Netlist (.cnl) Format</span></a>
 </nav>
 </main>

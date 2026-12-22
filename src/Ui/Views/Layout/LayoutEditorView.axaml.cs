@@ -269,31 +269,59 @@ public partial class LayoutEditorView : UserControl
     // ── The two wBond panel buttons (wbond.md §10.1) ──────────────────────────
 
     /// <summary>
-    /// Shows the two wBond panel buttons only where they can do something: on a WIREBOND CELL, and only
-    /// with a workspace shell in reach.
-    ///
-    /// <para>The second half is what keeps them out of the standalone wBond app (owner, 2026-08-17): that
-    /// window hosts both panels inline and has no dock at all, so a button to show one has nothing to
-    /// show it in. It is the same "is a shell reachable" test <see cref="OnCheckDesignRules"/> and
-    /// <see cref="OnOpenEmSetup"/> already use for "can I open a document from here".</para>
+    /// The wire tools are always on the toolbar, so the row never shifts. Draw Wire works on any layout;
+    /// the tools that act on existing wires are disabled until the layout has a wire (an empty wire layer is
+    /// not enough — arming Draw Wire makes one), Transform Wires until a wire is selected, and the two
+    /// panel buttons until a workspace shell is in reach to dock a panel in.
     /// </summary>
     private void UpdateWirePanelButtonStates()
     {
         var workspace = ResolveWorkspace();
-        bool show = (DataContext as LayoutDocument)?.ActiveViewModel.HasWireDesign == true
-                 && workspace is not null;
 
-        WirePanelSeparator.IsVisible = show;
-        WireProfileBtn.IsVisible = show;
-        WireInductanceBtn.IsVisible = show;
-        WireDrawBtn.IsVisible = show;
-        WireRotateBtn.IsVisible = show;
-        WireTransformBtn.IsVisible = show;
-        WireExportTouchstoneBtn.IsVisible = show;
-        WireCompareModelBtn.IsVisible = show;
+        WireProfileBtn.IsEnabled = workspace is not null;
+        WireInductanceBtn.IsEnabled = workspace is not null;
+
+        RebindWireEditor(Vm?.WireEditor);
+        UpdateWireToolStates();
 
         SubscribeToPanelVisibility(workspace);
         UpdateWirePanelCheckedStates();
+    }
+
+    private void UpdateWireToolStates()
+    {
+        var editor = Vm?.WireEditor;
+        bool hasWires = editor is { Design.WireCount: > 0 };
+
+        WireRotateBtn.IsEnabled = hasWires;
+        WireTransformBtn.IsEnabled = hasWires && !editor!.Selection.IsEmpty;
+        WireExportTouchstoneBtn.IsEnabled = hasWires;
+        WireCompareModelBtn.IsEnabled = hasWires;
+    }
+
+    // The active frame's wire editor: every edit (undo and redo included) raises DirtyChanged, and a selection change
+    // raises PropertyChanged — the two things the wire tools' enabled states follow.
+    private CircuitRF.Ui.WBond.WBondViewModel? _wireToolsEditor;
+
+    private void RebindWireEditor(CircuitRF.Ui.WBond.WBondViewModel? editor)
+    {
+        if (ReferenceEquals(editor, _wireToolsEditor)) return;
+        if (_wireToolsEditor is { } old)
+        {
+            old.DirtyChanged -= UpdateWireToolStates;
+            old.PropertyChanged -= OnWireEditorPropertyChanged;
+        }
+        _wireToolsEditor = editor;
+        if (editor is not null)
+        {
+            editor.DirtyChanged += UpdateWireToolStates;
+            editor.PropertyChanged += OnWireEditorPropertyChanged;
+        }
+    }
+
+    private void OnWireEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(CircuitRF.Ui.WBond.WBondViewModel.Selection)) UpdateWireToolStates();
     }
 
     /// <summary>
@@ -324,7 +352,12 @@ public partial class LayoutEditorView : UserControl
         base.OnDetachedFromVisualTree(e);
         SubscribeToPanelVisibility(null);
         ThemeService.ThemeChanged -= OnActiveThemeChanged;
+        LockedSelection.Changed -= OnLockedSelectionChanged;
+        RebindWireEditor(null);
     }
+
+    // Select Locked Items changed from the menu or another layout: this toolbar's padlock re-reads it.
+    private void OnLockedSelectionChanged() => Vm?.NotifySelectLockedItemsChanged();
 
     /// <summary>
     /// A different THEME was selected (not a light/dark flip) — re-resolve the wire palette and
@@ -350,6 +383,9 @@ public partial class LayoutEditorView : UserControl
         // Unsubscribe first: a re-attach must not stack a second handler on a static event.
         ThemeService.ThemeChanged -= OnActiveThemeChanged;
         ThemeService.ThemeChanged += OnActiveThemeChanged;
+        LockedSelection.Changed -= OnLockedSelectionChanged;
+        LockedSelection.Changed += OnLockedSelectionChanged;
+        Vm?.NotifySelectLockedItemsChanged();
         ApplyCanvasOverlay();   // the theme may have moved while this view was out of the tree
     }
 
@@ -817,6 +853,14 @@ public partial class LayoutEditorView : UserControl
             // Same reason as the ruler-unit subscription immediately above: this is a code-behind
             // subscription on the ACTIVE frame's own view model, and a push-in swaps that instance.
             RebindDrcZoomSubscription(doc.ActiveViewModel);
+            // After the combo's two bindings have both moved to the new frame (LayoutEditorViewModel.ReassertCurrentLayer).
+            var vm = doc.ActiveViewModel;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(doc.ActiveViewModel, vm)) return;
+                vm.ReassertCurrentLayer();
+                if (LayerCombo is { } combo && !ReferenceEquals(combo.SelectedItem, vm.CurrentLayerItem)) combo.SelectedItem = vm.CurrentLayerItem;
+            });
         }
         ApplyCanvasOverlay();   // WB40 — pushing into a wirebond cell brings ITS wires with it
         UpdateHierarchyButtonStates();
@@ -870,7 +914,7 @@ public partial class LayoutEditorView : UserControl
     private void OnWireLayerAdded()
     {
         UpdateWirePanelButtonStates();
-        ResolveWorkspace()?.ShowWBondPanels();
+        ResolveWorkspace()?.ShowWBondPanelsOnNewWires();
     }
 
     private void OnDrcZoomToRegion(Bbox region) => LayoutCanvasCtrl.ZoomToRegion(region);
@@ -1381,7 +1425,8 @@ public partial class LayoutEditorView : UserControl
         // brief-sdl-4 R-sdl4-2: on a selection of placements — the lock Update Layout from Schematic respects, and
         // Re-snap, which re-joins the selected linked parts to their neighbours by the schematic's chain rule.
         // brief-sdl-5 D3: a port label the run placed is a linked part too — Re-snap puts it back on its pin.
-        if (Vm is { } selVm && (selVm.SelectedInstanceIndices.Count > 0 || selVm.SelectionHasLinkedPort))
+        // Lock/Unlock is on any selection, shapes too; Re-snap only where there are placements or port labels.
+        if (Vm is { } selVm && (selVm.SelectedInstanceIndices.Count > 0 || selVm.SelectedIndices.Count > 0))
             items = [.. items, new Separator(), .. BuildHandEditItems(selVm)];
 
         // brief-pcd-6 R-pcd6-1: Edit in PCell Designer, on a selected placement of a designed cell.
@@ -1422,17 +1467,18 @@ public partial class LayoutEditorView : UserControl
             if (vm.CanLockSelection)
             {
                 var lockItem = new MenuItem { Header = "Lock Position" };
-                ToolTip.SetTip(lockItem, "Update Layout from Schematic never moves a locked part, and the side of a change " +
-                                         "that holds one stays where it is.");
-                lockItem.Click += (_, _) => { vm.SetSelectedInstancesLocked(true); LayoutCanvasCtrl.InvalidateVisual(); };
+                ToolTip.SetTip(lockItem, "Stays put when the rest of the selection moves. Update Layout from Schematic " +
+                                         "never moves a locked part.");
+                lockItem.Click += (_, _) => { vm.SetSelectionLocked(true); LayoutCanvasCtrl.InvalidateVisual(); };
                 list.Add(lockItem);
             }
             if (vm.CanUnlockSelection)
             {
                 var unlock = new MenuItem { Header = "Unlock Position" };
-                unlock.Click += (_, _) => { vm.SetSelectedInstancesLocked(false); LayoutCanvasCtrl.InvalidateVisual(); };
+                unlock.Click += (_, _) => { vm.SetSelectionLocked(false); LayoutCanvasCtrl.InvalidateVisual(); };
                 list.Add(unlock);
             }
+            if (vm.SelectedInstanceIndices.Count == 0 && !vm.SelectionHasLinkedPort) return list;
             var ids = vm.SelectedSchematicIds;
             bool can = ids.Count > 0 && DataContext is LayoutDocument { Hierarchy: not null, FilePath.Length: > 0 };
             var resnap = new MenuItem { Header = "Re-snap", IsEnabled = can };

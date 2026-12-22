@@ -5,9 +5,10 @@ namespace CircuitRF.Core.Devices.Microstrip;
 /// <summary>
 /// The arm lines of a microstrip junction (MTEE, MCROSS — brief DFR26-5 R-dfr26-5-3): pin k reaches the
 /// junction model's own port k through an MLIN section running from the pin to the junction's reference
-/// plane. The junction's closed forms (Gupta, Garg &amp; Chadha) are referred to planes at the crossing arm's
-/// edge, so an arm drawn <c>L</c> long from the junction centre carries <c>L − (crossing width)/2</c> of
-/// line before the junction begins.
+/// plane. The cross's closed forms (Gupta, Garg &amp; Chadha), and the tee's branch, are referred to planes at
+/// the crossing arm's edge, so an arm drawn <c>L</c> long from the junction centre carries
+/// <c>L − (crossing width)/2</c> of line before the junction begins. The tee's through arms meet at the
+/// branch's centre line, so they carry the whole <c>L</c>.
 ///
 /// <para>The sections are the MLIN model itself (<see cref="MicrostripLineModel.LineAt"/> stamped through
 /// <see cref="TLineModel.StampUniformLine"/>, exactly what an MLIN instance stamps) — never a second line

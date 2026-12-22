@@ -154,7 +154,7 @@ public static class CurrentFit
         var result = Run(doc, data, intrinsic, Settings(doc), rc);
         rc?.ThrowIfCancellationRequested();
         WriteArrays(cmcPath, CacheFolder, result.Record.Arrays, result.Arrays);
-        CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, result), StepName, CmcStamps.DataDigest(cmcPath, doc)));
+        CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, result), StepName, CmcStamps.DataDigest(cmcPath, doc), cmcPath));
         return result;
     }
 
@@ -357,6 +357,50 @@ public static class CurrentFit
         return new CurrentFitResult(settings, record, arrays);
     }
 
+    /// <summary>
+    /// The gate current's points when it takes trap states (<see cref="CurrentFitSettings.GateStates"/>): each point with a
+    /// gate current and a trap state, the named states appended in the model's order. A gate trap that holds back forward
+    /// conduction makes the pulsed gate current depend on the quiescent gate voltage, which only the state can tell apart.
+    /// </summary>
+    private static IvPoints GateWithStates(CurrentFitSettings settings, TrapMapping traps, IvPoints gate, int[] gateIdx,
+                                           List<double[]?> phi, int first, List<KeyValuePair<string, (double, double)>> box,
+                                           double[] gs, double[] gd, List<double?> ig)
+    {
+        foreach (string name in settings.GateStates)
+            if (!traps.States.Contains(name))
+                throw new ModelingException("Current",
+                    $"GateStates names '{name}', which is not a trained trap state; the states are {string.Join(", ", traps.States)}.");
+        if (settings.Ig.Method == CurrentMethod.Equation)
+            throw new ModelingException("Current", "GateStates needs an ANN or Table Ig: an equation's form has no trap state in it.");
+        if (settings.Symmetry == DrainSourceSymmetry.Exchange)
+            throw new ModelingException("Current", "GateStates and Symmetry Exchange cannot be combined: the image maps the voltages, not a gate trap.");
+        var states = traps.States.Where(settings.GateStates.Contains).ToArray();
+        int[] column = [.. states.Select(n => first + traps.States.ToList().IndexOf(n))];
+        var keep = gateIdx.Where(k => phi[k] is not null).ToArray();
+        if (keep.Length < 4) throw new ModelingException("Current", $"{keep.Length} gate-current point(s) with a trap state; a fit needs at least 4.");
+        double[][] xg = [.. keep.Select(k => (double[])[.. phi[k]!.Take(first), .. column.Select(c => phi[k]![c])])];
+        var gateBox = box.Where(b => b.Key == ComposedCoreProgram.T || states.Contains(b.Key)).ToList();
+        return new IvPoints
+        {
+            X = xg, Id = [], Ig = [.. keep.Select(k => ig[k]!.Value)], IgGs = [.. keep.Select(k => gs[k])],
+            IgGd = [.. keep.Select(k => gd[k])], ForGate = null!, Domain = Hull(xg) with { Box = gateBox },
+            TemperatureC = gate.TemperatureC, Inputs = [.. gate.Inputs, .. states], HasT = gate.HasT,
+            Ambient = [.. keep.Select(k => gate.Ambient[Array.IndexOf(gateIdx, k)])], SelfHeated = gate.SelfHeated,
+        };
+    }
+
+    /// <summary>The gate current's points without a trap input: every point with a gate current, as before. Pulsed sets at
+    /// several trap levels then reach one Ig, which is right when the gate current does not depend on the traps; the report
+    /// says so, since a gate trap makes it an average.</summary>
+    private static IvPoints GateWithoutStates(IvPoints gate, int[] gateIdx, List<double[]?> phi, List<CmcDataSet> chosen,
+                                              List<string> report)
+    {
+        if (chosen.Count(s => s.Kind == DataSetKind.PulsedIv) >= 2 && gateIdx.Any(k => phi[k] is not null))
+            report.Add("Ig takes no trap state and trains on every pulsed set's gate current; if it depends on the quiescent gate " +
+                       "voltage, name the gate-lag state in GateStates.");
+        return gate;
+    }
+
     private static double Weight(double y, double floor)
     {
         double m = Math.Max(Math.Abs(y), floor);
@@ -393,6 +437,8 @@ public static class CurrentFit
         /// <summary>Each row of <see cref="X"/>'s data set and point index there — what the window's plots group the measured
         /// families by (MC-15). Empty for the gate's own points.</summary>
         public (string Set, int Point)[] Origin { get; init; } = [];
+        /// <summary>How these points' gate currents were shared between the two branches; null for the gate's own points.</summary>
+        public GateBranches? Branches { get; init; }
 
         /// <summary>Whether T is an input.</summary>
         public bool HasT { get; init; }
@@ -427,7 +473,8 @@ public static class CurrentFit
     /// The training points. With traps modelled (MC-10 R-mc10-4) and <paramref name="withTraps"/>, every point is mapped to
     /// its trap state, which <c>Id</c> takes as further inputs: a pulsed point beyond its trap-setting bias under TrapState
     /// auto is left out of Id, and so are the DC points when the DC I–V is held out as validation. The gate current takes
-    /// no trap input (D10), so it trains on every usable point.
+    /// no trap input (D10) unless GateStates names one, and then trains on the points with a trap state; without, it
+    /// trains on every usable point.
     /// </summary>
     /// <param name="temperatures">The temperatures the fit saw, for a caller gathering fewer sets than it did — the window's
     /// plots gather one set at a time, and a set at one ambient would otherwise make <c>T</c> no input and leave every DC
@@ -488,6 +535,7 @@ public static class CurrentFit
         var dcX = new List<double[]>();
         var dcAt = new List<int>();          // where each DC point sits among the gathered points
         var origin = new List<(string Set, int Point)>();
+        var forSplit = new List<GateBranches.Point>();
         int noId = 0, reverse = 0;
         foreach (var set in chosen)
         {
@@ -520,6 +568,7 @@ public static class CurrentFit
                 ambient.Add(tAmb);
                 id.Add(ids[k]);
                 ig.Add(double.IsNaN(igs[k]) ? null : igs[k]);
+                forSplit.Add(BranchPoint(set.Name, vgs[k], vds[k], igs[k], ids[k], tAmb));
                 if (traps is null) continue;
                 var state = traps.At(set.Name, k);
                 bool dcPoint = set.Kind is not (DataSetKind.PulsedIv or DataSetKind.PulsedSParams);
@@ -537,10 +586,11 @@ public static class CurrentFit
         int n = x.Count;
         var gs = new double[n];
         var gd = new double[n];
+        var branches = GateBranches.Of(settings.GateSplit, forSplit, settings.Symmetry == DrainSourceSymmetry.Exchange, report);
         for (int k = 0; k < n; k++)
         {
             double g = ig[k] ?? 0.0;
-            gd[k] = GateDrainBranch(g, x[k][1], settings.GateSplit);
+            gd[k] = branches.Drain(g, x[k][1], ambient[k]);
             gs[k] = g - gd[k];
         }
         double[] channel = [.. Enumerable.Range(0, n).Select(k => id[k] + gd[k])];
@@ -561,12 +611,16 @@ public static class CurrentFit
             ForGate = null!, Domain = domain, TemperatureC = t, Inputs = inputs, HasT = hasT,
             Ambient = [.. gateIdx.Select(k => ambient[k])], SelfHeated = selfHeating,
         };
+        if (settings.GateStates.Count > 0 && withTraps && traps is null)
+            throw new ModelingException("Current",
+                "GateStates gives the gate current trap states, which needs trained traps (Traps: CaptureEmission or Custom, " +
+                "the Trained coupling); remove GateStates or train the traps.");
         if (traps is null)
             return new IvPoints
             {
                 X = [.. x], Id = channel, Ig = gate.Ig, IgGs = gate.IgGs, IgGd = gate.IgGd, ForGate = gate,
                 Domain = domain, TemperatureC = t, Inputs = inputs, HasT = hasT, Ambient = [.. ambient], SelfHeated = selfHeating,
-                Origin = [.. origin],
+                Origin = [.. origin], Branches = branches,
             };
 
         // With traps the drain current trains on the points that have a trap state, each with the states appended; the DC
@@ -583,16 +637,22 @@ public static class CurrentFit
             if (!(hi > lo)) (lo, hi) = (lo - 0.5, hi + 0.5);
             box.Add(new(traps.States[j], (lo, hi)));
         }
+        var forGate = settings.GateStates.Count > 0 ? GateWithStates(settings, traps, gate, gateIdx, phi, first, box, gs, gd, ig)
+                                                    : GateWithoutStates(gate, gateIdx, phi, chosen, report);
         return new IvPoints
         {
-            X = xTrap, Id = [.. train.Select(k => channel[k])], Ig = gate.Ig, IgGs = gate.IgGs, IgGd = gate.IgGd, ForGate = gate,
+            X = xTrap, Id = [.. train.Select(k => channel[k])], Ig = forGate.Ig, IgGs = forGate.IgGs, IgGd = forGate.IgGd, ForGate = forGate,
             Domain = Hull(xTrap) with { Box = box }, TemperatureC = t, Inputs = [.. inputs, .. traps.States], HasT = hasT,
             Ambient = [.. train.Select(k => ambient[k])], SelfHeated = selfHeating, Traps = traps, DcX = [.. dcX], DcId = [.. dcAt.Select(k => channel[k])],
-            Origin = [.. train.Select(k => origin[k])],
+            Origin = [.. train.Select(k => origin[k])], Branches = branches,
         };
     }
 
-    /// <summary>The share of a gate current <paramref name="ig"/> the gate–drain branch carries, by the split rule.</summary>
+    /// <summary>An I–V point as the gate split reads it.</summary>
+    internal static GateBranches.Point BranchPoint(string set, double vgs, double vds, double ig, double id, double ambient)
+        => new(set, vgs, vds, double.IsNaN(ig) ? 0 : ig, id, ambient);
+
+    /// <summary>The share of a gate current <paramref name="ig"/> the gate–drain branch carries, by the sign and one-branch rules.</summary>
     internal static double GateDrainBranch(double ig, double vds, GateSplit split) => split switch
     {
         GateSplit.GateSource => 0.0,
@@ -761,10 +821,11 @@ public static class CurrentFit
         return new PayloadFit(c, payloads);
     }
 
+    /// <summary>The trainer's settings. Parallel: its blocks are summed in a fixed order, so the weights are the serial ones.</summary>
     private static AnnTrainingSettings AnnSettings(IReadOnlyList<int> hidden, AnnActivation activation, int iterations,
                                                    CurrentFitSettings s, double heldOut) =>
         new() { Hidden = hidden, Activation = activation, MaxIterations = iterations, Restarts = s.Restarts, Seed = s.Seed,
-                HeldOutFraction = heldOut };
+                HeldOutFraction = heldOut, Parallel = true };
 
     /// <summary>The line a payload is zeroed along: its target's, for an ANN whose output is the current itself (a transformed
     /// output's difference is not linear in the network). Null otherwise.</summary>
@@ -789,7 +850,7 @@ public static class CurrentFit
                                            Bounds = floor,
                                            BoundWeight = FloorWeight,
                                        },
-                                       AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0), rc);
+                                       AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0) with { FinishSteps = s.FinishSteps }, rc);
         foreach (string w in trained.Warnings) report.Add($"{t.Name}: {w}");
         if (rf is not null && trained.Derivatives is { } e)
             report.Add($"{t.Name}: RF Gm/Gds at the frozen {(iv.SelfHeated && iv.Trapped ? "junction temperature and trap states" : iv.SelfHeated ? "junction temperature" : "trap states")}, RMS error {G(100 * e.TrainRelative)} % of their range.");
@@ -965,7 +1026,7 @@ public static class CurrentFit
                                                Derivatives = t.Transform is null ? rf : null,
                                                DerivativeWeight = rfWeight,
                                            },
-                                           AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0), rc);
+                                           AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0) with { FinishSteps = s.FinishSteps }, rc);
             var linear = new GuidedExtrapolation(trained.Network, iv.Domain, iv.Inputs, 0.0, null);
             source = p =>
             {
@@ -1707,7 +1768,7 @@ public static class CurrentFit
 
     /// <summary>
     /// The RF conductances a self-heating or trapped Id trains on (R-mc9-1, R-mc10-5): at every S point of the document's
-    /// CW S-parameter sets, <c>Gm</c> and <c>Gds</c> averaged over the flatness band, as derivatives at the point's inputs
+    /// CW S-parameter sets and simulated tables, <c>Gm</c> and <c>Gds</c> averaged over the flatness band, as derivatives at the point's inputs
     /// with the slow states FROZEN at their DC values — <c>Tj = Tamb + Rth·P</c> from its DC currents, and each trap state at
     /// its DC state — because the S stimulus is far above the thermal and trap corners ([X10] §VI). Null when there are none.
     /// </summary>
@@ -1718,7 +1779,8 @@ public static class CurrentFit
         if (iv.SelfHeated && heating.Rth is null) return null;
         var x = new List<double[]>();
         var targets = new List<double[]>();
-        foreach (var set in doc.DataSets.Where(s => s.Kind == DataSetKind.SParams))
+        foreach (var set in doc.DataSets.Where(s => s.Kind == DataSetKind.SParams
+                                                    || s.Kind == DataSetKind.SimulatedTables && s.Conditions.Quiescent is null))
         {
             if (!intrinsic.Sets.TryGetValue(set.Name, out var ds) || !ds.Contains("Gm")) continue;
             double[] f = ds["Gm"].Axes[1].Values, band = ds["Band"].RealValues;

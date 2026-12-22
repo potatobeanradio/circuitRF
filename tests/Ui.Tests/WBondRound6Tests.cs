@@ -639,7 +639,10 @@ public class WBondRound6Tests
         var prefs = Read("src", "Ui", "Theming", "AppPreferences.cs");
 
         Assert.DoesNotContain("WBondPanelsArranged", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("AppPreferencesIo", code, StringComparison.Ordinal);
+        // Read-only: whether to show them at all is a per-user setting, but nothing here writes a
+        // preference — a flag spent once is the bug this test holds shut.
+        Assert.DoesNotContain("AppPreferencesIo.Update", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("AppPreferencesIo.Save", code, StringComparison.Ordinal);
 
         // Gone from the preference type too — and its own key must not come back under another name.
         Assert.DoesNotContain("public bool? WBondPanelsArranged", prefs, StringComparison.Ordinal);
@@ -699,6 +702,35 @@ public class WBondRound6Tests
         Assert.Equal(DockSide.Right,  live.Panels.Single(p => p.Id == DockPanelIds.Palette).Side);
         Assert.Equal(DockSide.Bottom, live.Panels.Single(p => p.Id == DockPanelIds.Messages).Side);
         Assert.Equal(0.466, live.Panels.Single(p => p.Id == DockPanelIds.ProjectTree).Proportion);
+    }
+
+    /// <summary>
+    /// The first Draw Wirebond on a layout shows the Array Inductance panel without rebuilding the shell (a whole-tree
+    /// rebuild flashed every window): its column is split in beside the LIVE documents, and reads back as
+    /// the left inboard column the arrangement would have built.
+    /// </summary>
+    [Fact]
+    public void TheInductanceColumn_IsSplitInLive_AndCapturesAsTheInboardColumn()
+    {
+        var factory = new CircuitRF.Ui.ViewModels.Dock.CircuitRfDockFactory();
+        var root = factory.CreateLayoutFromState(DockLayoutDefaults.ProjectTreeAndLibrary());
+        factory.InitLayout(root);
+
+        var documents = factory.DocumentDock!;
+        var tool = factory.ToolById(DockPanelIds.WBondInductance)!;
+        var area = DockLayoutCapture.DocumentArea(root, documents)!;
+
+        Assert.True(factory.DockToolLeftOf(area, tool, 0.1886));
+
+        var live = DockLayoutCapture.Capture(root, []);
+        var inductance = Assert.Single(live.Panels, p => p.Id == DockPanelIds.WBondInductance);
+        Assert.Equal(DockSide.Left, inductance.Side);
+        Assert.True(inductance.Inboard);
+        Assert.True(inductance.Open);
+
+        // Nothing rebuilt: the same document strip, still in the same tree.
+        Assert.Same(documents, factory.DocumentDock);
+        Assert.True(DockLayoutCapture.Contains(root, documents));
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════
@@ -1024,17 +1056,38 @@ public class WBondRound6Tests
     }
 
     /// <summary>
-    /// …and does nothing on an ordinary layout, which is what keeps the key free everywhere else. A
-    /// layout with no wires has nowhere to put one.
+    /// An armed wire tool keeps ActiveTool at Select, so the Select button must not also light; and
+    /// pressing Select disarms the wire tool even though ActiveTool does not change.
     /// </summary>
     [Fact]
-    public void W_DoesNothing_OnALayoutWithNoWires()
+    public void AnArmedWireTool_UnlightsSelect_AndSelectDisarmsIt()
+    {
+        var vm = WirebondCell();
+        Assert.True(vm.IsSelectToolLit);
+
+        vm.WireDrawArmed = true;
+        Assert.False(vm.IsSelectToolLit);
+
+        vm.SetActiveToolCommand.Execute("Select");
+        Assert.False(vm.WireDrawArmed);
+        Assert.True(vm.IsSelectToolLit);
+    }
+
+    /// <summary>
+    /// …and on an ordinary layout too: the wire tools are layout tools, so arming gives a layout with
+    /// no wires its (empty) wire layer rather than being refused.
+    /// </summary>
+    [Fact]
+    public void W_ArmsTheWireTool_OnALayoutWithNoWires()
     {
         var vm = NewLayout();
+        Assert.False(vm.HasWireDesign);
 
         vm.OnKeyDown(Key.W, KeyModifiers.None);
 
-        Assert.False(vm.WireDrawArmed);
+        Assert.True(vm.WireDrawArmed);
+        Assert.True(vm.HasWireDesign);
+        Assert.True(vm.WireOverlay!.WireDrawArmed);
     }
 
     /// <summary>
@@ -1111,11 +1164,11 @@ public class WBondRound6Tests
     }
 
     /// <summary>
-    /// The button is on the toolbar to the RIGHT of the Array Inductance button, and comes and goes
-    /// with the other two — all three exist only on a wirebond cell.
+    /// The button is on the toolbar to the RIGHT of the Array Inductance button, and is never hidden or
+    /// disabled: Draw Wire works on every layout.
     /// </summary>
     [Fact]
-    public void TheWireToolButton_SitsWithTheOtherTwo_AndIsGatedWithThem()
+    public void TheWireToolButton_SitsWithTheOtherTwo_AndIsAlwaysAvailable()
     {
         var xaml = Read("src", "Ui", "Views", "Layout", "LayoutEditorView.axaml");
 
@@ -1129,7 +1182,7 @@ public class WBondRound6Tests
         var code = Read("src", "Ui", "Views", "Layout", "LayoutEditorView.axaml.cs");
         int at = code.IndexOf("private void UpdateWirePanelButtonStates", StringComparison.Ordinal);
         Assert.True(at >= 0);
-        Assert.Contains("WireDrawBtn.IsVisible = show;", code[at..(at + 800)], StringComparison.Ordinal);
+        Assert.DoesNotContain("WireDrawBtn.Is", code[at..(at + 1000)], StringComparison.Ordinal);
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════
@@ -1281,9 +1334,9 @@ public class WBondRound6Tests
         Assert.Contains("IsChecked=\"{Binding ActiveViewModel.WireRotateArmed}\"", xaml, StringComparison.Ordinal);
 
         var code = Read("src", "Ui", "Views", "Layout", "LayoutEditorView.axaml.cs");
-        int at = code.IndexOf("private void UpdateWirePanelButtonStates", StringComparison.Ordinal);
-        Assert.Contains("WireRotateBtn.IsVisible = show;", code[at..(at + 900)], StringComparison.Ordinal);
-        Assert.Contains("WireTransformBtn.IsVisible = show;", code[at..(at + 900)], StringComparison.Ordinal);
+        int at = code.IndexOf("private void UpdateWireToolStates", StringComparison.Ordinal);
+        Assert.Contains("WireRotateBtn.IsEnabled = hasWires;", code[at..(at + 600)], StringComparison.Ordinal);
+        Assert.Contains("WireTransformBtn.IsEnabled = hasWires && !editor!.Selection.IsEmpty;", code[at..(at + 600)], StringComparison.Ordinal);
 
         // The dialog is the wBond editor's, called the same way — never a second set of arithmetic.
         Assert.Contains("WBondTransformDialog.ShowAsync(", code, StringComparison.Ordinal);
@@ -2315,7 +2368,7 @@ public class WBondRound6Tests
         Assert.NotNull(target.WireDesign);
         Assert.NotNull(target.WireOverlay);
         Assert.Equal(1, notified);          // the shell is told, so the two panels can appear
-        Assert.True(target.IsDirty);        // …and the sidecar is written on the next save
+        Assert.False(target.IsDirty);       // an empty layer is not a change; the paste below is, and undoes to clean
 
         // The layer arrives EMPTY — the caller is about to add what it is carrying, and a default
         // wire would be a spare nobody asked for.
@@ -2325,6 +2378,7 @@ public class WBondRound6Tests
         Assert.Equal(2, editor!.PasteWires(payload, 0, 0));
         Assert.Equal(2, target.WireDesign.WireCount);
         Assert.Equal("G1", target.WireDesign.Arrays.Single().Name);
+        Assert.True(target.IsDirty);        // …and the sidecar is written on the next save
     }
 
     /// <summary>A layout that ALREADY has wires keeps the editor it has — no second layer, no message.</summary>
@@ -2381,7 +2435,9 @@ public class WBondRound6Tests
                     < dragBody.IndexOf("vm.CanDropPaletteComponent(", StringComparison.Ordinal),
                     "a wBond must be answered before the generator test, which refuses it");
 
-        string dropBody = code[drop..(drop + 900)];
+        // The whole method, to the next member: a fixed window ran out as other kinds of drop were added before it.
+        int dropEnd = code.IndexOf("\n    private ", drop + 1, StringComparison.Ordinal);
+        string dropBody = code[drop..(dropEnd < 0 ? code.Length : dropEnd)];
         Assert.Contains("vm.CommitWBondDrop(sx, sy);", dropBody, StringComparison.Ordinal);
 
         // …and it is refused where the wires on screen belong to a HOST — the wBond editor hosts this

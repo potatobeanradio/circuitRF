@@ -45,6 +45,7 @@
 <li><a href="#what">A footprint is a layout view of a cell</a></li>
 <li><a href="#choose">Choosing one on a component</a></li>
 <li><a href="#cases">The case sizes circuitRF generates</a></li>
+<li><a href="#packages">The packages circuitRF generates</a></li>
 <li><a href="#density">The three density levels</a></li>
 <li><a href="#drawn">What gets drawn, and on which layers</a></li>
 <li><a href="#board">Onto the board</a></li>
@@ -71,9 +72,9 @@ you drew by hand is a first-class choice rather than a workaround.</p>
 </thead>
 <tbody>
 <tr>
-<td>A <strong>built-in case size</strong></td>
-<td><code>smt:0402@N</code></td>
-<td>Generated on demand from the case table — it is not a file, and nothing ships a <code>.clay</code> per case</td>
+<td>A <strong>built-in case size or package</strong></td>
+<td><code>smt:0402@N</code>, <code>smt:QFN-4x4-20@N</code></td>
+<td>Generated on demand from a table — it is not a file, and nothing ships a <code>.clay</code> per case</td>
 </tr>
 <tr>
 <td>A <strong>cell in this workspace</strong></td>
@@ -112,11 +113,11 @@ beside it where a unit would go, and the checkbox in the display column.</p>
 <tbody>
 <tr>
 <td><strong>Footprint</strong> picker</td>
-<td><strong>None</strong>, then every built-in case size, then every layout view of every cell in this workspace, then <strong>Custom…</strong> — which opens a file picker over <code>.clay</code>. One list; there is no separate place to look for an imported part.</td>
+<td><strong>None</strong>, then every built-in case size and package, then every layout view of every cell in this workspace, then <strong>Custom…</strong> — which opens a file picker over <code>.clay</code>. One list; there is no separate place to look for an imported part.</td>
 </tr>
 <tr>
 <td><strong>Density</strong></td>
-<td><code>M</code> / <code>N</code> / <code>L</code> for a built-in case, greyed out for anything else — an imported cell's density is whatever its author drew. See <a href="#density">below</a>.</td>
+<td><code>M</code> / <code>N</code> / <code>L</code> for a built-in case or package, greyed out for anything else — an imported cell's density is whatever its author drew. See <a href="#density">below</a>.</td>
 </tr>
 <tr>
 <td>The checkbox</td>
@@ -129,7 +130,9 @@ case code, or a cell's folder name, or a custom file's name without its extensio
 <div class="callout note">
 <span class="label">The list is filtered by port count</span>
 <p>A row is offered only when its pad count <em>equals</em> the component's port count, so the
-built-in case sizes — which are all two-pad — do not appear at all on a four-port part, and a
+built-in case sizes, which are all two-pad, appear only on a two-port part, a
+<a href="#packages">package</a> only on a part with no more ports than it has pads
+(<a href="#shared-pads">several pads can be one port</a>), and a
 nine-pad cell you imported appears only on a nine-port one. Offering the rest would be offering a
 <a href="#board">refusal</a>: the pad-count contract would report it at Update Layout and place
 nothing, which is a worse way to learn it.</p>
@@ -201,6 +204,93 @@ sign of trouble is a board. That is why every case row in every picker, tooltip 
 its metric twin and its millimetres, and why a bare four-digit token arriving from a BOM is
 <a href="#imported">reported as ambiguous rather than guessed</a>.</p>
 </div>
+<h2 id="packages">The packages circuitRF generates</h2>
+<p>Packages with more than two pins, chosen in the same picker and written the same way:
+<code>smt:SOIC-8@N</code>, <code>smt:QFN-4x4-20@N</code>. A DFN or QFN can state its <a href="components.html#package">flange thickness</a>, 8, 10 or 20 mil, where it is
+not the one in the table: <code>smt:DFN-6x5-8+20mil@N</code>. The lands are the same; the body in 3D is not.</p>
+<table class="param-table">
+<thead><tr><th>Package</th><th>Body</th><th>Leads</th><th>Exposed pad</th><th>Flange</th><th>Pads</th></tr></thead><tbody>
+<tr><td class="nowrap"><b>DFN-2x2-8</b></td><td class="nowrap">2.00 x 2.00 mm</td><td>8</td><td class="nowrap">0.60 x 1.20 mm</td><td class="nowrap">0.20 mm</td><td>9</td></tr>
+<tr><td class="nowrap"><b>DFN-3x4-12</b></td><td class="nowrap">3.00 x 4.00 mm</td><td>12</td><td class="nowrap">1.70 x 3.30 mm</td><td class="nowrap">0.20 mm</td><td>13</td></tr>
+<tr><td class="nowrap"><b>DFN-4x4-8</b></td><td class="nowrap">4.00 x 4.00 mm</td><td>8</td><td class="nowrap">2.70 x 3.50 mm</td><td class="nowrap">0.20 mm</td><td>9</td></tr>
+<tr><td class="nowrap"><b>DFN-4.5x4-6</b></td><td class="nowrap">4.50 x 4.00 mm</td><td>6</td><td class="nowrap">2.40 x 2.80 mm</td><td class="nowrap">0.254 mm</td><td>7</td></tr>
+<tr><td class="nowrap"><b>DFN-6x3-14</b></td><td class="nowrap">6.00 x 3.00 mm</td><td>14</td><td class="nowrap">5.25 x 1.55 mm</td><td class="nowrap">0.20 mm</td><td>15</td></tr>
+<tr><td class="nowrap"><b>DFN-6x5-8</b></td><td class="nowrap">6.00 x 5.00 mm</td><td>8</td><td class="nowrap">3.80 x 4.40 mm</td><td class="nowrap">0.20 mm</td><td>9</td></tr>
+<tr><td class="nowrap"><b>DFN-7x6.5-6</b></td><td class="nowrap">7.00 x 6.50 mm</td><td>6</td><td class="nowrap">3.60 x 5.30 mm</td><td class="nowrap">0.508 mm</td><td>7</td></tr>
+<tr><td class="nowrap"><b>DFN-7x10-10</b></td><td class="nowrap">7.00 x 10.00 mm</td><td>8</td><td class="nowrap">7.00 x 9.00 mm</td><td class="nowrap">0.508 mm</td><td>9</td></tr>
+<tr><td class="nowrap"><b>QFN-3x3-12</b></td><td class="nowrap">3.00 x 3.00 mm</td><td>12</td><td class="nowrap">1.15 x 1.15 mm</td><td class="nowrap">0.20 mm</td><td>13</td></tr>
+<tr><td class="nowrap"><b>QFN-3x3-16</b></td><td class="nowrap">3.00 x 3.00 mm</td><td>16</td><td class="nowrap">1.70 x 1.70 mm</td><td class="nowrap">0.20 mm</td><td>17</td></tr>
+<tr><td class="nowrap"><b>QFN-4x4-20</b></td><td class="nowrap">4.00 x 4.00 mm</td><td>20</td><td class="nowrap">2.60 x 2.60 mm</td><td class="nowrap">0.20 mm</td><td>21</td></tr>
+<tr><td class="nowrap"><b>QFN-4x4-24</b></td><td class="nowrap">4.00 x 4.00 mm</td><td>24</td><td class="nowrap">2.70 x 2.70 mm</td><td class="nowrap">0.20 mm</td><td>25</td></tr>
+<tr><td class="nowrap"><b>QFN-5x5-20</b></td><td class="nowrap">5.00 x 5.00 mm</td><td>20</td><td class="nowrap">3.20 x 3.20 mm</td><td class="nowrap">0.20 mm</td><td>21</td></tr>
+<tr><td class="nowrap"><b>QFN-6x6-20</b></td><td class="nowrap">6.00 x 6.00 mm</td><td>20</td><td class="nowrap">4.00 x 4.00 mm</td><td class="nowrap">0.508 mm</td><td>21</td></tr>
+<tr><td class="nowrap"><b>QFN-8x8-20</b></td><td class="nowrap">8.00 x 8.00 mm</td><td>20</td><td class="nowrap">4.60 x 4.60 mm</td><td class="nowrap">0.20 mm</td><td>21</td></tr>
+<tr><td class="nowrap"><b>SOIC-8</b></td><td class="nowrap">4.90 x 3.90 mm</td><td>8</td><td class="nowrap">none</td><td class="nowrap">none</td><td>8</td></tr>
+<tr><td class="nowrap"><b>SOIC-8-EP</b></td><td class="nowrap">4.90 x 3.90 mm</td><td>8</td><td class="nowrap">2.90 x 2.00 mm</td><td class="nowrap">0.20 mm</td><td>9</td></tr>
+<tr><td class="nowrap"><b>SOT-23-6</b></td><td class="nowrap">2.90 x 1.50 mm</td><td>6</td><td class="nowrap">none</td><td class="nowrap">none</td><td>6</td></tr>
+<tr><td class="nowrap"><b>TO-270WB-14-gull</b></td><td class="nowrap">17.50 x 9.00 mm</td><td>14</td><td class="nowrap">15.30 x 6.90 mm</td><td class="nowrap">0.50 mm</td><td>15</td></tr>
+<tr><td class="nowrap"><b>TO-270WB-16-gull</b></td><td class="nowrap">17.50 x 9.00 mm</td><td>16</td><td class="nowrap">15.30 x 6.90 mm</td><td class="nowrap">0.50 mm</td><td>17</td></tr>
+<tr><td class="nowrap"><b>TO-248-4</b></td><td class="nowrap">20.60 x 9.90 mm</td><td>4</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.00 mm</td><td>4</td></tr>
+<tr><td class="nowrap"><b>TO-248-4-2</b></td><td class="nowrap">20.60 x 9.90 mm</td><td>6</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.00 mm</td><td>6</td></tr>
+<tr><td class="nowrap"><b>TO-248-6-2</b></td><td class="nowrap">20.60 x 9.90 mm</td><td>8</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.00 mm</td><td>8</td></tr>
+<tr><td class="nowrap"><b>TO-288-6-2</b></td><td class="nowrap">25.40 x 9.80 mm</td><td>8</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.00 mm</td><td>8</td></tr>
+<tr><td class="nowrap"><b>OM-1230-4</b></td><td class="nowrap">32.30 x 10.00 mm</td><td>4</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.00 mm</td><td>4</td></tr>
+<tr><td class="nowrap"><b>OM-1230-4-2</b></td><td class="nowrap">32.30 x 10.00 mm</td><td>6</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.00 mm</td><td>6</td></tr>
+<tr><td class="nowrap"><b>TO-270WB-16</b></td><td class="nowrap">17.50 x 9.00 mm</td><td>16</td><td class="nowrap">flange, board cutout</td><td class="nowrap">0.50 mm</td><td>16</td></tr>
+<tr><td class="nowrap"><b>TO-272WB-16</b></td><td class="nowrap">23.60 x 9.00 mm</td><td>16</td><td class="nowrap">flange, board cutout</td><td class="nowrap">0.50 mm</td><td>16</td></tr>
+<tr><td class="nowrap"><b>CER-360S-2</b></td><td class="nowrap">9.15 x 5.85 mm</td><td>2</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.00 mm</td><td>2</td></tr>
+<tr><td class="nowrap"><b>CER-360B-2</b></td><td class="nowrap">9.15 x 5.85 mm</td><td>2</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.50 mm</td><td>2</td></tr>
+<tr><td class="nowrap"><b>CER-780S-2</b></td><td class="nowrap">20.00 x 9.50 mm</td><td>2</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.15 mm</td><td>2</td></tr>
+<tr><td class="nowrap"><b>CER-780S-4</b></td><td class="nowrap">19.80 x 9.40 mm</td><td>4</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.00 mm</td><td>4</td></tr>
+<tr><td class="nowrap"><b>CER-780S-4-2</b></td><td class="nowrap">19.80 x 9.40 mm</td><td>6</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.00 mm</td><td>6</td></tr>
+<tr><td class="nowrap"><b>CER-1230S-4</b></td><td class="nowrap">31.20 x 9.40 mm</td><td>4</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.65 mm</td><td>4</td></tr>
+<tr><td class="nowrap"><b>CER-1230B-4</b></td><td class="nowrap">31.20 x 9.40 mm</td><td>4</td><td class="nowrap">flange, board cutout</td><td class="nowrap">1.65 mm</td><td>4</td></tr>
+</tbody></table>
+<p>The straight-lead packages at the end of the table sit in a <strong>board cutout</strong>. Their pattern draws the opening on the board
+outline layer, with round corners for a 1 mm router bit, and a land for each lead round it. The laminate, every plane, the
+ground pour and vias stop at the opening, and design rules report copper inside it. Draw the board's outline as usual:
+the opening is a hole in it.</p>
+<div class="callout warn">
+<span class="label">Typical sizes</span>
+<p>Check them against your part's drawing. DFN, QFN and SOIC bodies are close to standard, but the exposed pad varies.
+Power packages vary more: every maker builds them slightly differently.</p>
+</div>
+<p>To draw a die and its bond wires inside one of these, place a <a href="components.html#package">Package</a>: its leads and its land
+pattern follow the type you choose.</p>
+<ul>
+<li><strong>Pin 1 is marked with a dot</strong> on the silkscreen. Pins count counter-clockwise from it, seen from above, and an
+<strong>exposed pad is the last pin</strong>.</li>
+<li><strong>The lands follow the <a href="#density">density level</a></strong>, with goals of their own: a formed lead gets a toe, a heel and side
+fillets, and a contact under the body gets a toe only. The exposed pad's land is the pad itself.</li>
+<li><strong>The exposed pad gets one ground via</strong> when its port is grounded. Add more in the layout for heat.</li>
+</ul>
+<h3 id="shared-pads">Several pads on one port</h3>
+<p>List each port's pads in the <strong>Pads</strong> box under Footprint, in port order, ports separated by <code>/</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Pads</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>4/5-8/1-3,9</code></td>
+<td>Port 1 is pad 4, port 2 is pads 5 to 8, port 3 is pads 1 to 3 and 9</td>
+</tr>
+<tr>
+<td>blank</td>
+<td>Pad 1 is port 1, pad 2 is port 2, and so on</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A pad you leave out is soldered but connected to nothing.</li>
+<li>Update Layout grounds every pad of a grounded port. Join the other shared pads with copper yourself;
+LVS reports any that are not joined.</li>
+<li>It is stored with the footprint: <code>smt:DFN-6x5-8@N:4/5-8/1-3,9</code>.</li>
+<li>In a footprint you draw, give the pads of one port the same number.</li>
+</ul>
 <h2 id="density">The three density levels</h2>
 <p>IPC-7351B states the same land pattern at three land protrusions, and the density picker chooses
 between them. The part is identical in all three; what changes is how far the copper reaches past
@@ -424,9 +514,8 @@ footprint that no longer resolves and a pad/port disagreement as warnings, on th
 <strong>Custom…</strong> means <em>point at one</em>, never <em>draw one here</em>.</li>
 <li><strong>Not a parts database.</strong> The picker lists case sizes and the cells already in your workspace. It
 knows nothing about part numbers, manufacturers, stock, or a vendor's recommended pattern.</li>
-<li><strong>Not multi-pin packages.</strong> Every built-in is two-pad. A QFN, a SOIC or a four-pad crystal is a
-different land-pattern problem; import one, or draw it, and it is a first-class choice in the same
-picker.</li>
+<li><strong>Not every package.</strong> Other sizes and pin counts, and four-pad crystals, are not in the tables. Import one, or
+draw it, and it is a first-class choice in the same picker.</li>
 <li><strong>No parameter handles.</strong> A case size is a discrete choice from a table, not a dimension to drag —
 a grip would let you pull an 0402 into a shape no case code names, and the stored reference would
 then lie about what the artwork is.</li>

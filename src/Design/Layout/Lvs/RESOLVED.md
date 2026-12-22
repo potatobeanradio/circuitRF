@@ -541,3 +541,49 @@ its ends. `LayoutRead.BoundaryNetsOf` looked a cell pin up only in the partition
 body's end found no copper there and its net was -1. `BoundaryNetsOf` now asks the bodies too
 (`LayoutReadBodies.TryResolveAt`: a body pad on the pin's layer at the pin's point) when the partition has nothing.
 Gate: `LayoutNetlistTests.ACellPinOnALinesEnd_IsThatEndsNet`. Every other example's LVS result is unchanged.
+
+---
+
+## A die of another technology inside a package could not be read (2026-12-17)
+
+A GaAs die standing on a DFN package's pad, on a PCB layout, reported that the die was drawn on a different
+technology whose layer mapping had not been confirmed, and its bond wires found no copper under their feet.
+A part held inside a package is not board artwork: the package's mould keeps it off the board, and its own
+process is the one its layers mean. `PackageInsides.Read` now flattens such a part through its OWN technology
+(`ChipCells.OwnTechnologyOfChip`), takes its box and its boundary copper from that flatten, and reads each wire
+foot and pin net against the chip's own pieces, keyed by (chip, partition). `LayoutRead` reports the
+cross-technology mapping only for cells that appear outside a package. Gate:
+`PackageWireTests.ADieOfAnotherTechnologyIsReadInItsOwn`.
+
+A die whose line was drawn over its own pins shorted A to B in the hierarchical read, because a module keeps
+only its boundary pads and the line's body covered both. That is a drawing error, not a reader one: the
+example die's line now stops between its pads.
+
+## A two-die package: feet on the back metal, and capacitors of two sizes in parallel (DOH-7, 2026-12-17)
+
+Two defects in a packaged two-die design, both silent until the comparison was read closely:
+
+- **Every foot on a die with back metal was on one net, read flat.** `PackageInsides.TryFoot` took the first piece at the
+  foot's point, and a die's back metal, drawn first and lying under the whole die, came first. The gate and drain pads of
+  one die were then one net. A foot now lands on the piece of the highest conductor there (`TopPieceAt`). Read
+  hierarchically the back metal is not a boundary pad, which is why the example's die never showed it. Gate:
+  `PackageWireTests.AFootOnADieIsOnItsTopMetalNotOnItsBack`.
+- **A 12 pF 0603 beside a 10 uF 1206 was one capacitor on the schematic and two on the board.** The parallel key held the
+  land pattern's folder, so two placements of different land patterns never grouped, and the pair came out as one part
+  missing on each side. A land pattern whose counterpart is a capacitor (`LvsDevice.StandsFor`) is now keyed as a capacitor.
+  Gate: `ReductionTests.TwoLandPatternsStandingForCapacitorsInParallelBecomeOne`. **Capacitors only**: keyed the same way,
+  resistors of different land patterns merged too, and on the proving board a re-pointed link or a spur that puts two
+  resistors in parallel then reported a missing part beside the real fault (`ProvingDesignTests`, F1 and F4).
+
+## A die is a leaf in hierarchical LVS (2026-12-17)
+
+A cell with both a schematic and a layout was descended into and compared on its own. A die drawn in its own technology is such a
+cell, and its schematic is often a device model while its layout is pads: the two-die package reported every model element of
+both dies missing. A chip (`ChipCells.IsChip`) is now a leaf in a hierarchical run as it already was in a flat one: its pins are
+compared at the parent, with one note per cell type (`lvs.hierarchy.chip`), and its inside is compared by running LVS on its own
+cell.
+
+Reading it as a leaf exposed a defect the flat run already had: a chip inside a package kept all its copper in its own partition,
+so a die whose inside joins two pads (the 3D Package example's through line) read its two bond wires as one net, a short.
+`LayoutRead.LeavesIn` now cuts every part inside a package back to its pins, as a module's boundary pads are. The example's LVS is
+clean in both modes. Gate: `Em3dPackageExampleTests.Gate6_TheDfnBoardIsOneCellFromSchematicTo3D`.

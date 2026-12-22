@@ -1,6 +1,8 @@
 using System.Globalization;
 using CircuitRF.Engine.Mom;
+using CircuitRF.Design.Em3d;
 using RfCore.Export;
+using RemoteSession = CircuitRF.Design.Remote.SshSession;
 
 namespace CircuitRF.Cli;
 
@@ -23,7 +25,7 @@ internal static class EmDryRun
     /// <c>check</c>'s half reads a <c>.cem</c> with the same list, so the estimate is of the problem the run would solve.</param>
     public static int Run(string input, string? setupName, string? device, string? memoryLimit, int? maxCores = null,
                           string? componentPorts = null, string? portAt = null,
-                          IReadOnlyList<(string Key, string Value)>? mesh = null)
+                          IReadOnlyList<(string Key, string Value)>? mesh = null, CircuitRF.Design.Remote.RemoteHost? host = null)
     {
         // The estimate is the run's: check meshes the problem with the list the run would build, not the file's own.
         List<CircuitRF.Design.Layout.Em.EmComponentPort>? entries = null;
@@ -47,14 +49,25 @@ internal static class EmDryRun
             JsonRun.Note(CliDiagnostics.EmMeshOverridden(said));
         }
         Check.PlanarMeshOverride.Value = mesh is { Count: > 0 } ? mesh : null;
-        try { return Estimate(input, setupName, device, memoryLimit, maxCores, componentPorts, portAt, entries); }
+        try { return Estimate(input, setupName, device, memoryLimit, maxCores, componentPorts, portAt, entries, host); }
         finally { Check.PlanarMeshOverride.Value = null; }
     }
 
     private static int Estimate(string input, string? setupName, string? device, string? memoryLimit, int? maxCores,
                                 string? componentPorts, string? portAt,
-                                List<CircuitRF.Design.Layout.Em.EmComponentPort>? entries)
+                                List<CircuitRF.Design.Layout.Em.EmComponentPort>? entries, CircuitRF.Design.Remote.RemoteHost? host)
     {
+        // brief-em3d-145 R-em3d145-25 — a solve that goes to another computer is judged on that one: reached first, then its solvers
+        // for every setup in the file, its memory and its queue.
+        var solves = host is null ? [] : Em3dHostSolvers.AllSetupsIn(input);
+        RemoteSession? on = null;
+        if (host is not null && solves.Count > 0)
+        {
+            on = new RemoteSession(host);
+            var status = on.Status(out var failure, RunHost.Cancellation);
+            if ((failure?.Sentence ?? status?.Unusable) is { } bad) return JsonRun.Fail(CliDiagnostics.RemoteFailed(bad));
+        }
+
         Check.ComponentPortsOverride.Value = entries;
         int checkExit;
         try { checkExit = Check.Run([input]); }
@@ -68,13 +81,17 @@ internal static class EmDryRun
         if (maxCores is { } cores) { explainArgs.Add("--cores"); explainArgs.Add(cores.ToString(CultureInfo.InvariantCulture)); }
         if (componentPorts is not null) { explainArgs.Add("--component-ports"); explainArgs.Add(componentPorts); }
         if (portAt is not null) { explainArgs.Add("--port-at"); explainArgs.Add(portAt); }
-        int explainExit = Explain.Run([.. explainArgs]);
+        int explainExit;
+        ExplainEm3d.SolvingOn.Value = on;
+        try { explainExit = Explain.Run([.. explainArgs]); }
+        finally { ExplainEm3d.SolvingOn.Value = null; }
 
-        if (Line(JsonRun.Check, JsonRun.Explain) is { } line)
+        if (Line(JsonRun.Check, JsonRun.Explain, limits: on is null) is { } line)
         {
             Console.WriteLine("Estimate:  " + line);
             JsonRun.Note(CliDiagnostics.EmDryRunEstimate(line));
         }
+        if (on is not null) return OnHost(on, solves, device, checkExit != 0 || explainExit != 0 ? 1 : 0);
         if (CircuitRF.Design.Em3d.ActiveSolves.RunningWarning(CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes) is { } busy)
         {
             Console.Error.WriteLine("warning: " + busy);
@@ -83,9 +100,35 @@ internal static class EmDryRun
         return checkExit != 0 || explainExit != 0 ? 1 : 0;
     }
 
+    private static int OnHost(RemoteSession session, IReadOnlyList<CircuitRF.Design.Layout.Em.EmSetup> solves, string? device, int exit)
+    {
+        var host = session.Host;
+        foreach (string gap in solves.Where(s => !s.Is3D || s.IsThermal).GroupBy(s => s.IsThermal).Select(g => HostEmRun.Missing(g.First(), session) is { } why
+                     ? new Em3dSetupGap(new(SolverTool.Gmsh, "", null, [], [], why), [.. g.Select(s => s.Name)]).Sentence(host.Display) : null).OfType<string>())
+            exit = JsonRun.Fail(CliDiagnostics.RemoteFailed(gap));
+        foreach (var gap in Em3dHostSolvers.Missing(solves.Where(s => s is { Is3D: true, IsThermal: false }), session, EmergeDevices.Parse(device ?? "") == EmergeDevice.Gpu ? PalaceDevice.Gpu : PalaceDevice.Cpu))
+            exit = JsonRun.Fail(CliDiagnostics.RemoteFailed(gap.Sentence(host.Display)));
+        var status = session.Status(out var failure, RunHost.Cancellation);
+        if (failure is not null || status is null) return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure?.Sentence ?? ""));
+        var em3d = JsonRun.Explain?.Em3d;
+        long memory = em3d?.Size.Where(r => em3d.Solver.Contains(r.Backend, StringComparison.OrdinalIgnoreCase)).Max(r => r.MemoryBytes) ?? 0;
+        if (memory == 0) memory = JsonRun.Check?.Documents.FirstOrDefault(d => d.Em is not null)?.Em?.MemoryBytes ?? 0;
+        var says = new List<string> { $"On {host.Display}: {CircuitRF.Design.Remote.HostReport.Machine(status)}", CircuitRF.Design.Remote.HostReport.Queue(status) };
+        if (memory > status.CapBytes)
+        {
+            says.Add($"The run is estimated at {CircuitRF.Design.Em3d.MachineMemory.Format(memory)}, so it cannot run there.");
+            exit = 1;
+        }
+        string text = string.Join(" ", says);
+        Console.WriteLine(text);
+        JsonRun.Note(CliDiagnostics.RemoteEstimate(text));
+        JsonRun.Remote = Remote.StatusJson(status);
+        return exit;
+    }
+
     /// <summary>The estimate, restated from the two reports in one line; null when neither carries one (a setup
     /// refused before it was meshed or lowered — the refusal is then the answer).</summary>
-    internal static string? Line(CheckReportJson? check, ExplainReportJson? explain)
+    internal static string? Line(CheckReportJson? check, ExplainReportJson? explain, bool limits = true)
     {
         var parts = new List<string>();
 
@@ -111,10 +154,13 @@ internal static class EmDryRun
             // line with no time reads as a quick run (brief-paa-1: a 6×6 patch array estimated this way ran past 30 minutes).
             if (em.MemoryIsLowerBound && em.FactorSecondsPerPoint is null)
                 s += ", factor time not estimated (the near set is too large to analyse; it may take many minutes a point)";
+            // The factor is the only part of a point's time known before the run: the fill, the calibration standards and the
+            // core build depend on the geometry far more than on N (a fill pair cost 0.4 µs on a plain line and 70 µs beside
+            // vias), so no total is given — a total of the factor alone once read as 41 s for a 45-minute run. The run states
+            // the measured time of a point, and the rest of the sweep at that rate, after its second point.
             if (em.FactorSecondsPerPoint is { } t)
-                s += $", factoring about {Duration(t)} a point" +
-                     (em.FactorSecondsTotal is { } total && em.Points is { } n ? $", about {Duration(total)} for {n:N0} points" : "") +
-                     " (the factor alone; the fill is extra)";
+                s += $", factoring {(t < 1 ? "" : "about ")}{Duration(t)} a point; the fill, often far longer, is not estimated, and the run states" +
+                     " the measured time per point after its second point";
             if (em.DirectVerticalSecondsPerPoint is { } dv)
                 s += $", plus about {Duration(dv)} a point for the direct via-kernel tables" +
                      (em.Points is { } np ? $", about {Duration(dv * np)} for {np:N0} points" : "");
@@ -129,7 +175,7 @@ internal static class EmDryRun
             var own = rows.Where(r => em3d.Solver.Contains(r.Backend, StringComparison.OrdinalIgnoreCase)).ToList();
             foreach (var row in own.Count > 0 || em3d.Size.Any(r => em3d.Solver.Contains(r.Backend, StringComparison.OrdinalIgnoreCase)) ? own : rows)
                 parts.Add($"{row.Backend}: {row.Note}");
-            if (em3d.Limits is { Count: > 0 } limits) parts.Add(string.Join(" ", limits));
+            if (limits && em3d.Limits is { Count: > 0 } words) parts.Add(string.Join(" ", words));
         }
 
         return parts.Count == 0 ? null : string.Join(" ", parts.Select(p => p.TrimEnd('.') + "."));

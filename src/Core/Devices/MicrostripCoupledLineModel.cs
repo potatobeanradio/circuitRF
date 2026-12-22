@@ -16,7 +16,7 @@ namespace CircuitRF.Core.Devices;
 /// Z₀e/o(f) and εeff,e/o(f) from <see cref="KirschningJansenCoupled"/> (static Kirschning-Jansen
 /// with the thickness corrections, then their dispersion); β = 2πf·√εeff/c with the mode's OWN εeff,
 /// so the odd mode runs faster than the even one and the pair shows microstrip's finite directivity;
-/// conductor loss by MLIN's Wheeler form Rs/(Z_mode·W) with Hammerstad-Bekkadal roughness, and
+/// conductor loss R/(2·Z_mode), R the strip's own by MLIN's Wheeler rule, with Hammerstad-Bekkadal roughness, and
 /// dielectric loss by MLIN's filling-factor form at the mode's εeff
 /// (<see cref="MicrostripLoss"/>).</para>
 ///
@@ -24,7 +24,7 @@ namespace CircuitRF.Core.Devices;
 /// <c>W</c> strip width, <c>S</c> edge-to-edge gap, <c>L</c> length (m); <c>H</c>, <c>T</c>,
 /// <c>Er</c>, <c>Sigma</c>, <c>TanD</c>, optional <c>Roughness</c> — exactly MLIN's.</para>
 /// </summary>
-public sealed class MicrostripCoupledLineModel : ComponentModel, IReportsWarnings, IDcShortedTerminals, ICoupledPair
+public sealed class MicrostripCoupledLineModel : ComponentModel, IReportsWarnings, IDcShortedTerminals, ICoupledPair, ICoupledTraceHeated
 {
     /// <summary>Lossless at DC (both modes' γ are zero there): each strip a short end to end (1-2, 3-4).</summary>
     public IReadOnlyList<(int A, int B)> DcShortedTerminals { get; } = [(0, 1), (2, 3)];
@@ -38,13 +38,42 @@ public sealed class MicrostripCoupledLineModel : ComponentModel, IReportsWarning
     public IReadOnlyList<(string Key, string Message)> DrainWarnings() => _reporter.Drain();
 
     public MicrostripCoupledLineModel(double wMeters, double sMeters, double lMeters, double hMeters, double tMeters,
-        double epsR, double sigmaSPerM, double tanD, string instancePath, double roughnessMeters = 0.0)
+        double epsR, double sigmaSPerM, double tanD, string instancePath, double roughnessMeters = 0.0, TraceThermal? thermal = null)
     {
         if (Refusal(wMeters, sMeters, lMeters, hMeters, tMeters, epsR) is { } why)
             throw new ArgumentException(why.Render());
         _w = wMeters; _s = sMeters; _l = lMeters; _h = hMeters; _t = tMeters; _er = epsR;
         _sigma = sigmaSPerM; _tanD = tanD; _rough = roughnessMeters;
         _reporter = new MicrostripValidityReporter(instancePath);
+        if (thermal is not null)
+        {
+            TraceLine Strip() => new(hMeters, tMeters, epsR, sigmaSPerM, tanD, roughnessMeters, [new TraceSection(wMeters, lMeters)], thermal);
+            Coupled = new CoupledTrace([Strip(), Strip()], [0.0, wMeters + sMeters]);
+        }
+    }
+
+    // ── brief DOH-9: trace temperature ──────────────────────────────────────────
+
+    public CoupledTrace? Coupled { get; }
+
+    public IReadOnlyList<(int Near, int Far)> StripPins => DcShortedTerminals;
+
+    public Complex[] PinCurrents(double freqHz, IReadOnlyList<Complex> near, IReadOnlyList<Complex> far)
+    {
+        var (s, c) = Blocks(Math.Max(0.0, freqHz), _l);
+        return [s[0, 0] * near[0] + s[0, 1] * near[1] + c[0, 0] * far[0] + c[0, 1] * far[1],
+                s[1, 0] * near[0] + s[1, 1] * near[1] + c[1, 0] * far[0] + c[1, 1] * far[1]];
+    }
+
+    /// <summary>As <see cref="CLineModel.StampModalPair"/> stamps it, over <paramref name="lengthM"/>.</summary>
+    public (Complex[,] Self, Complex[,] Cross) Blocks(double freqHz, double lengthM)
+    {
+        var m = ModesAt(freqHz);
+        var (ge, go) = Gamma(freqHz, m);
+        var (ed, eo) = CLineModel.Modal(m.Ze, ge * lengthM);
+        var (od, oo) = CLineModel.Modal(m.Zo, go * lengthM);
+        Complex sd = (ed + od) / 2.0, so = (eo + oo) / 2.0, md = (ed - od) / 2.0, mo = (eo - oo) / 2.0;
+        return (new[,] { { sd, md }, { md, sd } }, new[,] { { so, mo }, { mo, so } });
     }
 
     /// <summary>The coded refusal for a geometry no coupled pair can have; null when it is valid.</summary>
@@ -81,7 +110,7 @@ public sealed class MicrostripCoupledLineModel : ComponentModel, IReportsWarning
         if (!(freqHz > 0.0)) return (Complex.Zero, Complex.Zero);
         Complex One(double z, double eeff)
         {
-            double alpha = MicrostripLoss.ConductorLossNpPerM(freqHz, _sigma, _w, z, _rough)
+            double alpha = MicrostripLoss.ConductorLossNpPerM(freqHz, _sigma, _w, _h, _t, z, _rough)
                          + (_er > 1.0 ? MicrostripLoss.DielectricLossNpPerM(freqHz, _er, eeff, _tanD) : 0.0);
             return new Complex(alpha, 2.0 * Math.PI * freqHz / MicrostripLoss.SpeedOfLight * Math.Sqrt(eeff));
         }

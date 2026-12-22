@@ -126,6 +126,14 @@ public sealed record PlanarConductorLayer(
     /// clipped so that a film never covers metal (metal wins, and the extractor does the clipping).
     /// </summary>
     public IReadOnlyList<PlanarFilmRegion> Films { get; init; } = [];
+
+    /// <summary>
+    /// How far, per side, the extractor grew this level's outlines to stand in for its thickness (half its ΔW), in
+    /// metres; 0 where nothing was grown. Two levels of one via-stacked line drawn to the same width differ by the
+    /// difference of their growths, and that overhang is not metal anyone drew:
+    /// <see cref="PlanarPorts.MeasureFeedClearance"/> forgives exactly that much on a stacked feed.
+    /// </summary>
+    public double ThicknessGrowthPerSideM { get; init; }
 }
 
 /// <summary>

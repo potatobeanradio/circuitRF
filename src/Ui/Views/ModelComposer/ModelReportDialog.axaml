@@ -12,7 +12,7 @@
         x:Class="CircuitRF.Ui.Views.ModelComposer.ModelReportDialog"
         x:DataType="mc:ModelReportViewModel"
         Title="Model Validation Report"
-        Width="600" Height="780" MinWidth="520" MinHeight="540"
+        Width="680" Height="780" MinWidth="520" MinHeight="540"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource SystemChromeLowColor}">
     <Window.Styles>
@@ -25,7 +25,7 @@
             <Setter Property="Padding" Value="14,4"/>
         </Style>
         <Style Selector="Border.card">
-            <Setter Property="Background"      Value="{DynamicResource SystemChromeMediumLowColor}"/>
+            <Setter Property="Background"      Value="{DynamicResource CrfCardBrush}"/>
             <Setter Property="BorderBrush"     Value="{DynamicResource CrfTileBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius"    Value="6"/>
@@ -105,6 +105,8 @@
                             <CheckBox Content="Charge" IsChecked="{Binding Charge}"/>
                             <CheckBox Content="C–V" IsChecked="{Binding CapacitanceSlices}"/>
                             <CheckBox Content="S" IsChecked="{Binding SParams}"/>
+                            <CheckBox Content="Noise" IsChecked="{Binding Noise}" IsEnabled="{Binding HasNoise}"
+                                      ToolTip.Tip="{Binding NoiseTip}" ToolTip.ShowOnDisabled="True"/>
                             <CheckBox Content="PA classes" IsChecked="{Binding PaModes}"/>
                         </WrapPanel>
                     </StackPanel>
@@ -119,9 +121,9 @@
                     <StackPanel Spacing="4">
                         <TextBlock Classes="hdr" Text="S and C–V"/>
 
-                        <Grid ColumnDefinitions="*,Auto">
+                        <Grid ColumnDefinitions="Auto,*">
                             <TextBlock Classes="sub" Text="S compared at these biases"/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14,0,0,0">
                                 <Button Classes="tool" Command="{Binding SelectAllPicksCommand}" CommandParameter="s"
                                         IsEnabled="{Binding SBiasesLeft}" ToolTip.Tip="Select all">
                                     <mi:MaterialIcon Kind="CheckboxMultipleMarkedOutline"/>
@@ -188,9 +190,9 @@
                         </ItemsControl>
                         <TextBlock Classes="note" Text="{Binding SBiasesSummary}"/>
 
-                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                        <Grid ColumnDefinitions="Auto,*" Margin="0,8,0,0">
                             <TextBlock Classes="sub" Text="C–V curves at Vds (V)"/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14,0,0,0">
                                 <Button Classes="tool" Command="{Binding SelectAllPicksCommand}" CommandParameter="vds"
                                         IsEnabled="{Binding FixedVdsLeft}" ToolTip.Tip="Select all">
                                     <mi:MaterialIcon Kind="CheckboxMultipleMarkedOutline"/>
@@ -214,9 +216,9 @@
                         <TextBox Text="{Binding FixedVds}" IsVisible="{Binding CvVdsAsText}" PlaceholderText="vds, vds, …"/>
                         <TextBlock Classes="note" Text="{Binding FixedVdsSummary}"/>
 
-                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                        <Grid ColumnDefinitions="Auto,*" Margin="0,8,0,0">
                             <TextBlock Classes="sub" Text="C–V curves at Vgs (V)"/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14,0,0,0">
                                 <Button Classes="tool" Command="{Binding SelectAllPicksCommand}" CommandParameter="vgs"
                                         IsEnabled="{Binding FixedVgsLeft}" ToolTip.Tip="Select all">
                                     <mi:MaterialIcon Kind="CheckboxMultipleMarkedOutline"/>
@@ -245,7 +247,9 @@
                 <Border Classes="card">
                     <StackPanel Spacing="4">
                         <TextBlock Classes="hdr" Text="PA classes"/>
-                        <WrapPanel Margin="0,0,0,4">
+                        <!-- Disabled with the PA classes section off, saying why: the classes are only run with it on. -->
+                        <WrapPanel Margin="0,0,0,4" HorizontalAlignment="Left" Background="Transparent"
+                                   IsEnabled="{Binding PaModes}" ToolTip.Tip="{Binding PaClassesTip}" ToolTip.ShowOnDisabled="True">
                             <CheckBox Content="B" IsChecked="{Binding ClassB}"/>
                             <CheckBox Content="J" IsChecked="{Binding ClassJ}"/>
                             <CheckBox Content="J*" IsChecked="{Binding ClassJStar}"/>
@@ -262,7 +266,7 @@
                         <Grid Classes="row" ColumnDefinitions="170,*">
                             <TextBlock Classes="lbl" Text="Bias Vgs (V)"/>
                             <ComboBox Grid.Column="1" IsEditable="True" Text="{Binding Vgs}" ItemsSource="{Binding VgsChoices}"
-                                      PlaceholderText="{x:Static mc:ModelReportViewModel.VgsPlaceholder}" MaxDropDownHeight="260"
+                                      PlaceholderText="{Binding VgsPlaceholder}" MaxDropDownHeight="260"
                                       ToolTip.Tip="A measured gate voltage, or type any other"/>
                         </Grid>
                         <Grid Classes="row" ColumnDefinitions="170,*">
@@ -273,11 +277,11 @@
                         </Grid>
                         <Grid Classes="row" ColumnDefinitions="170,*">
                             <TextBlock Classes="lbl" Text="R_opt (Ω)"/>
-                            <TextBox Grid.Column="1" Text="{Binding Ropt}" PlaceholderText="from the knee"/>
+                            <TextBox Grid.Column="1" Text="{Binding Ropt}" PlaceholderText="{Binding RoptPlaceholder}"/>
                         </Grid>
                         <Grid Classes="row" ColumnDefinitions="170,*">
                             <TextBlock Classes="lbl" Text="Source Z (re, im Ω)"/>
-                            <TextBox Grid.Column="1" Text="{Binding SourceZ}" PlaceholderText="conjugate match"/>
+                            <TextBox Grid.Column="1" Text="{Binding SourceZ}" PlaceholderText="{Binding SourcePlaceholder}"/>
                         </Grid>
                         <Grid Classes="row" ColumnDefinitions="170,*">
                             <TextBlock Classes="lbl" Text="Source 2f0 (re, im Ω)"/>

@@ -168,6 +168,10 @@ public sealed record SolverRecipe(
     /// emulation (ngspice's x64 archive on Windows arm64). The Settings row and the consent say so.</summary>
     public bool Emulated { get; init; }
 
+    /// <summary>brief VCK-1 R-vck1-3 — a cancelled install deletes what it had built at once, instead of leaving it for the next attempt to
+    /// clear. For a build that takes gigabytes and is never resumed (the next attempt starts again whatever is left).</summary>
+    public bool DiscardOnCancel { get; init; }
+
     /// <summary>The sentence an <see cref="Emulated"/> recipe's row and consent carry; null for any other.</summary>
     public string? EmulationNote => Emulated
         ? $"Upstream publishes no {SolverRecipes.Describe(Architecture)} build, so this is its x64 build, which {SolverRecipes.Describe(Platform)} runs under its own emulation."
@@ -260,6 +264,11 @@ public static class SolverRecipes
                    "An ngspice installed with this system's package manager, on PATH or in its usual folder, is found without " +
                    "anything to set; upstream's build instructions are in the INSTALL file of its source archive, " +
                    "https://sourceforge.net/projects/ngspice/files/ng-spice-rework/.";
+        // brief VCK-1 R-vck1-2 — upstream publishes a Linux x64 package and a Windows one, and nothing for Linux arm64.
+        if (tool == SolverTool.Vacask)
+            return "VACASK publishes no Linux arm64 build, and circuitRF has no recipe that builds it there. A VACASK built or installed " +
+                   "by hand, on PATH or named in Settings ▸ Solvers, is found like any other; upstream's build instructions are in the " +
+                   "README of https://codeberg.org/arpadbuermen/VACASK.";
         if (tool != SolverTool.Gmsh) return null;
         string release = SolverDiscovery.Gmsh.ValidatedVersions[^1].Release;
         return $"Gmsh {release} builds from its source, https://gmsh.info/src/gmsh-{release}-source.tgz: " +
@@ -302,7 +311,7 @@ public static class SolverRecipes
         void Need(bool ok, string what) { if (!ok) problems.Add(what); }
 
         var tool = SolverHomes.ToolFromId(d.Tool);
-        Need(tool is not null, $"tool '{d.Tool}' is not palace, gmsh, openems, emerge or ngspice");
+        Need(tool is not null, $"tool '{d.Tool}' is not palace, gmsh, openems, emerge, ngspice or vacask");
         RecipePlatform? platform = d.Platform switch { "macos" => RecipePlatform.MacOS, "linux" => RecipePlatform.Linux, "windows" => RecipePlatform.Windows, _ => null };
         Need(platform is not null, $"platform '{d.Platform}' is not macos, linux or windows");
         RecipeArchitecture? arch = d.Architecture switch { "arm64" => RecipeArchitecture.Arm64, "x64" => RecipeArchitecture.X64, _ => null };
@@ -434,7 +443,7 @@ public static class SolverRecipes
             d.Layout == "relocatable", d.LayoutNote!, d.NeedsSpaceFreePath,
             sources, prereqs, d.Environment ?? new(), d.ClearEnvironment ?? [], steps, d.SpackSpec, d.Program!,
             d.SpackInstallTree, new RecipeMeasured(d.Measured!.Minutes, d.Measured.DiskGB, d.Measured.Source!),
-            d.KnownFailures ?? []) { ConsentNotes = d.ConsentNotes ?? [], Emulated = d.Emulated };
+            d.KnownFailures ?? []) { ConsentNotes = d.ConsentNotes ?? [], Emulated = d.Emulated, DiscardOnCancel = d.DiscardOnCancel };
     }
 
     /// <summary>A command that is a shell — refused by the loader, so no recipe can smuggle a string past
@@ -473,6 +482,7 @@ public static class SolverRecipes
         public string? LayoutNote { get; set; }
         public bool NeedsSpaceFreePath { get; set; }
         public bool Emulated { get; set; }
+        public bool DiscardOnCancel { get; set; }
         public List<SourceDto>? Sources { get; set; }
         public List<PrereqDto>? Prerequisites { get; set; }
         public Dictionary<string, string>? Environment { get; set; }

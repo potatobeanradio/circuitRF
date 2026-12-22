@@ -254,6 +254,7 @@
         "Kind": "Dielectric",
         "Name": "MIM Dielectric",
         "ThicknessDbu": 200,
+        "Material": "MIM Dielectric",
         "Epsr": 6.8,
         "TanD": 0.001,
         "Mur": 1,
@@ -294,6 +295,7 @@
         "Kind": "Dielectric",
         "Name": "GaAs",
         "ThicknessDbu": 100000,
+        "Material": "GaAs",
         "Epsr": 12.9,
         "TanD": 0.0006,
         "Mur": 1,
@@ -704,7 +706,8 @@
       "Name": "MIM Dielectric",
       "Epsr": 6.8,
       "TanD": 0.001,
-      "Mur": 1
+      "Mur": 1,
+      "ThermalK": 3
     },
     {
       "Name": "Air",

@@ -67,7 +67,9 @@ internal static class Explain
         (a => a is FieldsAnalysis,           "fields",           "analysis <name> type=fields ...",            "fields"),
         (a => a is TrlAnalysis,              "TRL",              "analysis <name> type=trl ...",               "trl"),
         (a => a is TransientAnalysis,        "transient",        "analysis <name> type=tran Stop=...",         "tran"),
+        (a => a is AcAnalysis,               "AC",               "analysis <name> type=ac Start=... Stop=... Points=...", "ac"),
         (a => a is OscillatorAnalysis,       "oscillator",       "analysis <name> type=osc ...",               "osc"),
+        (a => a is DpdAnalysis,              "DPD",              "analysis <name> type=dpd Envelope=...",      "dpd"),
     ];
 
     public static int Run(string[] args)
@@ -1892,10 +1894,53 @@ internal static class Explain
                 Channels: channels.Count > 0 ? ChannelLines(channels, a, tb) : null,
                 Transient: transients.GetValueOrDefault(a.Name),
                 Seed: seeds.GetValueOrDefault(a.Name),
-                Tones: hbTones.GetValueOrDefault(a.Name)));
+                Tones: hbTones.GetValueOrDefault(a.Name),
+                Solver: SolverLinesOf(a, tb, lib, sourcePath)));
         }
 
         return (rows, exit);
+    }
+
+    /// <summary>
+    /// brief VCK-3 R-vck3-6 — the external solver an analysis names, the program it would run and where it is, or that none is found
+    /// and the verb that installs one; a refusal when the analysis type cannot use the value. Null for a native analysis.
+    /// </summary>
+    private static IReadOnlyList<string>? SolverLinesOf(Analysis a, TestBench tb, Library lib, string? sourcePath)
+    {
+        string solver = Analysis.SolverOf(a);
+        if (solver == Analysis.SolverNative) return null;
+        var lines = new List<string>();
+        if (Analysis.SolverRefusal(a) is { } refusal) { lines.Add("WOULD BE REFUSED — " + refusal); return lines; }
+        string method = solver == Analysis.SolverVacask
+            ? a switch { DcAnalysis => "op", SParameterAnalysis => "acsp", AcAnalysis => "ac",
+                         HarmonicBalanceAnalysis hbm => Analysis.PeriodicMethodOf(hbm) == Analysis.MethodShooting ? "pss (shooting)" : "hb",
+                         OscillatorAnalysis => "pss (shooting, free-running)", _ => "tran" } : a switch { AcAnalysis => ".ac", DcAnalysis => ".op", SParameterAnalysis => ".sp", _ => "tran" };
+        if (solver == Analysis.SolverVacask)
+        {
+            CircuitRF.Design.Circuit.VacaskLocator.Ensure();
+            lines.Add(CircuitRF.Engine.Vacask.VacaskRunner.Locate() is { } v
+                ? $"{solver} {v.Version} at {v.Path}, method {method}" + (v.CompilerPath is null ? " (no Verilog-A compiler: circuitRF's own Verilog-A devices are refused)" : "")
+                : $"{solver}: NOT FOUND — a run is refused, never run natively; install it: {CircuitRF.Engine.Vacask.VacaskRunner.InstallVerb}");
+        }
+        else
+        {
+            var n = CircuitRF.Engine.Transient.NgspiceRunner.Locate();
+            lines.Add(n is { } p ? $"{solver} {p.Version} at {p.Path}, method {method}"
+                : $"{solver}: NOT FOUND — a run is refused, never run natively; install it: {CircuitRF.Engine.Transient.NgspiceRunner.InstallVerb}");
+        }
+        // brief VCK-7 R-vck7-8 — each S-parameter block's route into the deck
+        try
+        {
+            using var nl = Check.ElaborateReadOnly(lib, tb, sourcePath);
+            if (nl.Components.Any(c => c.Model is CircuitRF.Core.Devices.SnpModel))
+                foreach (var use in CircuitRF.Design.Circuit.ExternalDecks.Look(nl, a, tb, lib).Touchstone)
+                {
+                    lines.Add("Touchstone " + use.Outlook);
+                    if (use.Bug is { } bug) lines.Add("WRONG RESULT: " + use.Instance + ": " + bug);
+                }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* a design that does not elaborate is check's to report */ }
+        return lines;
     }
 
     /// <summary>
@@ -2522,6 +2567,8 @@ internal static class Explain
         ParametricSweepAnalysis  => "parametric-sweep",
         OscillatorAnalysis       => "osc",
         TransientAnalysis        => "tran",
+        AcAnalysis               => "ac",
+        DpdAnalysis              => "dpd",
         _                        => a.GetType().Name,
     };
 
@@ -2760,7 +2807,7 @@ internal static class Explain
             {
                 Console.WriteLine($"    {fp.Component,-14} {fp.Stated,-22} {fp.State}"
                                   + $"   {fp.Pads} pad(s) / {fp.Ports} port(s)"
-                                  + (fp.Pads >= 0 && fp.Pads != fp.Ports ? "   MISMATCH" : ""));
+                                  + (fp.FootprintPorts >= 0 && fp.FootprintPorts != fp.Ports ? "   MISMATCH" : ""));
                 Console.WriteLine($"      {"",-12} via {fp.Walk}");
                 if (fp.ResolvedTo is { } to)  Console.WriteLine($"      {"",-12} → {to}");
                 if (fp.Technology is { } tch) Console.WriteLine($"      {"",-12} against technology {tch}");
@@ -2954,6 +3001,9 @@ internal static class Explain
 
                 // brief-trn-1: a transient analysis's solver, step bound and memory.
                 foreach (var line in a.Transient ?? []) Console.WriteLine($"      {line}");
+
+                // brief VCK-3: the external solver the analysis names, and where it is.
+                foreach (var line in a.Solver ?? []) Console.WriteLine($"      Solver: {line}");
 
                 // brief-trn-8: a harmonic balance or oscillator started from a transient seed.
                 foreach (var line in a.Seed ?? []) Console.WriteLine($"      Seed: {line}");

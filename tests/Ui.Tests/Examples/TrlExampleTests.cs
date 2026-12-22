@@ -130,12 +130,13 @@ public sealed class TrlExampleTests(ITestOutputHelper output) : IDisposable
             var v = Enumerable.Range(0, c.Axes[0].Length).Where(k => c.Axes[0].Values[k] >= 1e9 - 1).Select(k => c.RealValues[k]).ToList();
             return (v.Max() - v.Min()) / Math.Abs(v.Average());
         }
-        foreach (var q in new[] { "Cgs_pF", "Rds" })
+        foreach (var q in new[] { "Cgd_pF", "Rds" })
         {
             output.WriteLine($"{q}: de-embedded spread {Spread(q + "_deembedded"):P2}, raw {Spread(q + "_raw"):P2}");
             Assert.True(Spread(q + "_deembedded") < 0.01, q);
             Assert.True(Spread(q + "_raw") > 0.1, q);
         }
+        Assert.True(Spread("Cgs_pF_deembedded") < 0.01);
         // The drain current flows through the Deembed at 0 Hz, and the HB point lands at the intrinsic plane.
         Assert.True(Measure(ds, "Id_deembedded_mA").RealValues[0] > 1);
         Assert.True(Measure(ds, "Pout_intrinsic_W").RealValues[0] > 0.1);

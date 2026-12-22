@@ -219,9 +219,9 @@ output at the instance's values, whose circuit model is its own schematic, and w
   resistor spans is fixed copper (the risers, and a serpentine as wide as an outer arm's bend and run) and the rest of
   each arm is one `MDLY` at `F`, the same for all three, `Theta=(90-38*F/2.45e9)*pi/180`. A Corner and a Meander
   `MDLY` (the first idea) would move the arm ends with `F` and open the loops at every `F` but one. Found on the way:
-  - `MCROSS`'s model is not symmetric between arms 2 and 4 (its source draws `L3` on arm 2 only), so a cross with the
-    outer arms on 2 and 4 made S22 and S44 differ by 7 dB. `X1`'s arms 2 and 4 now end at the through line's edge
-    (`L` = W/2), where the model is the two through lines alone.
+  - `MCROSS`'s model was not symmetric between opposite stubs (`L3` was in one of them only; it now joins the two lines'
+    midpoints), so a cross with the outer arms on them made S22 and S44 differ by 7 dB. `X1`'s stubs end at the through
+    line's edge (`L` = W/2), where the model is the two through lines alone.
   - `Theta` written as an expression of `F` followed by `deg` (`Theta=(90-38*F/2.45e9) deg`) is refused on both
     sides. The cause is the documented unit rule (`expressions.md` §8, no unit algebra across dimensions): `F`
     carries a unit, so the expression counts as SI of the site's unit and only the bare `90` is read in degrees,

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — Doherty, an MMIC</title>
+<link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: examples/Doherty MMIC/README.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../../index.html"><img class="logo" src="../../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="../index.html">Examples</a>
+  <div class="doc-search" data-crf-search data-root="../../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../../index.html">Docs</a> › <a href="../index.html">Examples</a> › Doherty, an MMIC</p>
+  </div>
+
+  <h1>Doherty, an MMIC</h1>
+  <p class="lede">A two-way Doherty for n78 on 28 V GaN, 5 W average, with no wires or leads between the devices and the combining node, placed by the Doherty Designer as a schematic: devices, networks, splitter and combiner, and a drive-up bench in harmonic balance. It reaches 38.8 W and 65 % at the band centre where the design asked for 32 W, and the README says what is not on a die.</p>
+
+<div class="callout note">
+<span class="label">Open this example</span>
+<p><strong>File ▸ New ▸ Examples ▸ Doherty, an MMIC</strong> copies this workspace to a folder you choose and opens it on this README. Every example is listed in <a href="../index.html">Example Workspaces</a>.</p>
+</div>
+<p>A two-way Doherty for n78 (3300 to 3800 MHz), 5 W average at 8 dB back-off on 28 V GaN, designed as an MMIC: the
+access plane is each device's drain metal, so there are no bond wires and no package lead between a device and the
+combining node. Every cell here was written by the Doherty Designer's own <strong>Place</strong> button, from <code>Doherty.cdoherty</code>;
+nothing was drawn by hand.</p>
+<p><strong>What it shows:</strong> the Designer with nothing locked between the devices and the node. The design asked for 45 dBm
+(32 W) peak; the placed amplifier reaches <strong>38.8 W at the band centre with 65 % drain efficiency</strong> (3550 MHz, full
+drive), and 59 to 63 % at 8 dB below each frequency's peak.</p>
+<h2 id="how-it-was-made">How it was made</h2>
+<p>In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:</p>
+<ol>
+<li><strong>1 Target:</strong> Power 5 W; one band, n78, 3300 to 3800 MHz; Build <em>MMIC</em>, no package, Baseband <em>on</em>.
+<strong>Process:</strong> 28 V GaN, 28 V. <strong>Die plan:</strong> one product, 5 W.</li>
+<li><strong>3 Devices, Chain:</strong> every segment <em>absent</em> (the wires and the lead of both paths).</li>
+<li><strong>Input:</strong> <strong>Design input</strong>.</li>
+<li><strong>5 Circuit:</strong> <strong>Place</strong>.</li>
+</ol>
+<p>The same from the command line, in a workspace made with <code>circuitrf new workspace . --tech mmic-GaAs_2LM_100um</code>:</p>
+<pre><code>circuitrf plugin run circuitrf.doherty-designer --set power=5W --set build=MMIC --set &quot;process=28 V GaN&quot; --set vdd=28V --set baseband=on --set &quot;bands=[[\&quot;n78\&quot;,\&quot;3300 MHz\&quot;,\&quot;3800 MHz\&quot;]]&quot; --set &quot;products=[[\&quot;5 W\&quot;,\&quot;5 W\&quot;,\&quot;8 dB\&quot;,1]]&quot; --set &quot;chain[1].state=absent&quot; --set &quot;chain[2].state=absent&quot; --set &quot;chain[3].state=absent&quot; --set &quot;chain[4].state=absent&quot; --workspace . --save-as Doherty.cdoherty
+circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
+circuitrf plugin run Doherty.cdoherty --place .
+</code></pre>
+<h2 id="what-is-here">What is here</h2>
+<table>
+<thead>
+<tr>
+<th>Cell</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Doherty_driveup</code></td>
+<td><strong>The bench to run.</strong> Harmonic balance over 10 drive levels at 5 frequencies</td>
+</tr>
+<tr>
+<td><code>Doherty</code></td>
+<td>The amplifier: splitter, the two devices with their input and output networks, the combiner</td>
+</tr>
+<tr>
+<td><code>Doherty_device</code>, <code>Doherty_map</code>, <code>Doherty_opt</code>, <code>Doherty_stab</code>, <code>Doherty_env</code>, <code>Doherty_dpd</code></td>
+<td>The other benches: one device, the load map, the turn-on, stability, a modulated run and DPD</td>
+</tr>
+<tr>
+<td><code>Doherty_in_*</code>, <code>Doherty_out_*</code>, <code>Doherty_comb</code>, <code>Doherty_split</code>, <code>Doherty_bias</code>, <code>Doherty_dev_*</code>, <code>Doherty_core</code></td>
+<td>The blocks</td>
+</tr>
+</tbody>
+</table>
+<p>Devices are level 1: each is an equation-defined current source with its capacitances (no device model file). Nothing
+here needs a solver beyond harmonic balance.</p>
+<h2 id="results">Results</h2>
+<p>Simulate <code>Doherty_driveup</code> (about 2 s):</p>
+<table>
+<thead>
+<tr>
+<th>Frequency</th>
+<th>Peak output</th>
+<th>Drain efficiency at peak</th>
+<th>At 8 dB below peak</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3300 MHz</td>
+<td>27.3 W</td>
+<td>54 %</td>
+<td>60 %</td>
+</tr>
+<tr>
+<td>3425 MHz</td>
+<td>35.2 W</td>
+<td>60 %</td>
+<td>61 %</td>
+</tr>
+<tr>
+<td>3550 MHz</td>
+<td><strong>38.8 W</strong></td>
+<td><strong>65 %</strong></td>
+<td>59 %</td>
+</tr>
+<tr>
+<td>3675 MHz</td>
+<td>34.3 W (0.9 of full drive)</td>
+<td>66 %</td>
+<td>63 %</td>
+</tr>
+<tr>
+<td>3800 MHz</td>
+<td>27.5 W (0.8 of full drive)</td>
+<td>64 %</td>
+<td>59 %</td>
+</tr>
+</tbody>
+</table>
+<p>The Designer's own estimate is 64.9 % average efficiency at the worst frequency, 3300 MHz.</p>
+<h2 id="what-limits-it">What limits it</h2>
+<ul>
+<li><strong>It is a schematic, not a die.</strong> Place writes no die layout for an MMIC: the networks are ideal lines and lumped
+parts, and the combining node is a node of the schematic. Nothing here uses the workspace's GaAs technology, and
+<code>lvs</code> finds no layout to compare.</li>
+<li><strong>Build <em>MMIC</em> changes nothing by itself.</strong> The design is the same with any Build; what makes it an MMIC here is the
+chain with every wire and lead absent.</li>
+<li><strong>The input is an ideal transformer to each gate</strong> (assumed), as the Designer says when it places the circuit.</li>
+<li><strong>The peak passes the design's 32 W at mid-band</strong> and falls short at the band edges (27 W at 3300 and 3800 MHz).</li>
+</ul>
+<p><code>circuitrf check .</code> reports no errors; each cell that is not a bench warns that it has no analysis, as such a cell
+does. <code>circuitrf lvs .</code> compares nothing: no cell has a layout.</p>
+
+</main>
+
+<footer class="doc-footer">
+  <img src="../../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../../index.html">Documentation home</a>
+</footer>
+
+<script src="../../assets/js/search-index.js" defer></script>
+<script src="../../assets/js/docs-search.js" defer></script>
+</body>
+</html>

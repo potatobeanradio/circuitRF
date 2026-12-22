@@ -218,6 +218,7 @@ unknowns, to remove a 1.02–1.04 VSWR staircase error on a curve".
 | `brief-bst-12-two-level-band-build.md` | The two-level band (V2) built, with gates in dB/mm and VSWR; the band against PMS-3 at 45°; V2's fill time | Spike + build | 9, 10, 11 |
 | `brief-bst-13-cross-level-band-remainder.md` | The band's cross-level vector entries at close level spacing: a closed-form direct term or Δz-sized panels | Spike + build | 12 (or 9) |
 | `brief-bst-14-stacked-band-unknowns.md` | Why the two-level band raises a stacked design's unknown count (F3 +9 %), attributed by cause from mesh counts, then the reductions the owner picks, measured on short runs; and the accelerator's near set on a two-level band (`Pcm6bBandAimTests.B3`, skipped until then) | Investigation + build | 13 |
+| `brief-bst-15-band-low-frequency.md` | The two-level band on a curved stacked turn reads a spurious series reactance growing as 1/f below a few GHz, where the staircase is flat: attributed (charge conservation first), then fixed against the staircase and a 3D reference | Spike + build | 13 |
 
 **Order from here: 7, then 8, then the reply.** (Was: 6, then 3 and 4 in either order, then 5; all landed.) Briefs 3 and 4 are independent of 1, 2 and 6 and of each
 other. Each can be dropped without touching the rest.

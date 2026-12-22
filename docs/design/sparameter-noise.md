@@ -26,7 +26,7 @@ This is the adjoint method on that terminated assembly: no new matrix and no new
 - **SnP noise data.** A two-port file's noise rows give `C_A = 4kT0·[[Rn, (Fmin−1)/2 − Rn·Yopt*], [(Fmin−1)/2 −
   Rn·Yopt, Rn·|Yopt|²]]`, linear in Fmin, Γopt and Rn between rows, and the end rows are held outside them. It goes
   onto the block's nodes as `C_Y = T⁻¹·C_A·T⁻ᴴ` with `T⁻¹ = [[−Y11, 1], [−Y21, 0]]`, Y at the file's R, and onto a
-  floating reference node with minus the port currents. A passive file with no noise rows is thermal (Bosma); a
+  floating reference node with minus the port currents. A passive file with no noise rows is thermal (Bosma), as is one with σ_max up to 1.001 (`SnpModel.IsThermalOver`), its negative noise eigenvalues dropped; a
   file with gain and none, and every Deembed, are noiseless.
 - **OSDI devices.** The worker evaluates the model at the DC bias the run linearises it about, with
   `CALC_NOISE|ANALYSIS_NOISE`, and calls `load_noise` per frequency. Each declared source between device nodes

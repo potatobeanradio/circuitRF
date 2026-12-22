@@ -558,6 +558,9 @@ standard-value variable, Stop still snaps the best point onto its series. Under 
 it continuously, a paused best between two standard values cannot be locked in, pushed or sent to
 Tuning until Stop has snapped it.
 
+**On another computer.** With **Settings ▸ Remote ▸ Run on ▸ Circuit simulation** set to a host, the whole run is there and this panel follows it.
+Pause, Stop and everything below work the same. [Remote Simulation](remote-runs.html#panels).
+
 When the run ends, the best point is simulated once more with every enabled analysis and saved as the
 schematic's results, so every plot is current.
 

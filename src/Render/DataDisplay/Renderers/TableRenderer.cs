@@ -193,7 +193,7 @@ namespace CircuitRF.Render.DataDisplay
             using var dejaVuRegular    = new SKFont(SkiaFonts.DejaVuRegular,  fs);
             using var dejaVuBold       = new SKFont(SkiaFonts.DejaVuBold,     fs);
 
-            DrawRowBackgrounds(canvas, tableSize, layout, theme);
+            DrawRowBackgrounds(canvas, tableSize, layout, theme, onCard: plot.Card);
             DrawMarkerHighlights(canvas, layout, plot, theme, selectedMarkers, selectionColor);
             DrawCellBorders(canvas, tableSize, layout, theme);
             DrawHeaderRow(canvas, layout, plot, theme, boldFont, dejaVuBold, regularFont, showFilePrefix);
@@ -886,31 +886,39 @@ namespace CircuitRF.Render.DataDisplay
         }
 
         /// <summary>
-        /// Builds the grid of tab-separated text for "Copy Table Data".
-        /// Returns the column headers and ALL rows (ignores scroll position).
+        /// A column's header as the table draws it. A value column carries its source's name in front when
+        /// <paramref name="showFilePrefix"/> is set, except under a trace's own label or in a summary table.
+        /// </summary>
+        private static string ColumnHeader(TableColumn col, Plot plot, bool showFilePrefix)
+        {
+            if (col.Kind == TableColKind.XAxis) return col.Header;
+
+            var trace = plot.Traces[col.FirstTraceIndex];
+            // A summary column's header is SummaryColumns.AutoHeader (its placeholder SNP would read "dB(S(1,1))"), and
+            // a label is the whole name (DFR27-3). Both are already in the column plan.
+            if (trace.IsSummaryColumn || trace.HasLabel) return col.Header;
+
+            if (col.FamilyCurveIndex >= 0 || trace.IsCubeBound)
+                return showFilePrefix && trace.SourcePath != null
+                    ? System.IO.Path.GetFileNameWithoutExtension(trace.SourcePath) + ".." + col.Header
+                    : col.Header;
+
+            return showFilePrefix ? trace.Description : trace.ShortDescription;
+        }
+
+        /// <summary>
+        /// The table as text: the column headers and ALL rows, whatever the scroll position. Both "Copy Table Data" and
+        /// the tab-delimited export write this, so they hold the columns, rows and cells the table draws.
         /// Cells are blank ("") when a group's trace has fewer rows than the longest group.
         /// </summary>
-        public static (string[] headers, string[][] rows) BuildCopyGrid(
-            Plot plot, (double W, double H) canvasSize, float zoomLevel = 1f)
+        public static (string[] headers, string[][] rows) BuildCopyGrid(Plot plot, bool showFilePrefix = false)
         {
-            var layout  = BuildLayout(plot, canvasSize, zoomLevel);
-            var cols    = layout.Columns;
+            var cols    = BuildColumns(plot);
+            var headers = cols.Select(c => ColumnHeader(c, plot, showFilePrefix)).ToArray();
 
-            var headers = new string[cols.Count];
-            for (int c = 0; c < cols.Count; c++)
-                headers[c] = cols[c].Header;
-
-            int count = layout.RowCount;
-            if (count <= 0) return (headers, Array.Empty<string[]>());
-
-            var rows = new string[count][];
-            for (int r = 0; r < count; r++)
-            {
-                var row = new string[cols.Count];
-                for (int c = 0; c < cols.Count; c++)
-                    row[c] = FormatColumnCell(cols[c], r, plot);
-                rows[r] = row;
-            }
+            var rows = new string[RowCount(cols)][];
+            for (int r = 0; r < rows.Length; r++)
+                rows[r] = cols.Select(c => FormatColumnCell(c, r, plot)).ToArray();
 
             return (headers, rows);
         }
@@ -1320,7 +1328,7 @@ namespace CircuitRF.Render.DataDisplay
 
         private static void DrawRowBackgrounds(
             SKCanvas canvas, (double W, double H) canvasSize,
-            TableLayout layout, RenderTheme theme)
+            TableLayout layout, RenderTheme theme, bool onCard)
         {
             using var evenPaint = new SKPaint { Color = theme.BackgroundColor, IsAntialias = false };
             using var oddPaint  = new SKPaint
@@ -1329,8 +1337,8 @@ namespace CircuitRF.Render.DataDisplay
                 IsAntialias = false,
             };
 
-            // Fill entire canvas with even-row background
-            canvas.DrawRect(0, 0, (float)canvasSize.W, (float)canvasSize.H, evenPaint);
+            // Fill entire canvas with even-row background; on a card, the card is that background.
+            if (!onCard) canvas.DrawRect(0, 0, (float)canvasSize.W, (float)canvasSize.H, evenPaint);
 
             float canvasH  = (float)canvasSize.H;
             float gridRight = GridRight(layout, canvasSize.W);
@@ -1529,37 +1537,7 @@ namespace CircuitRF.Render.DataDisplay
                 }
                 else
                 {
-                    // TraceValue column: compute label considering showFilePrefix.
-                    var    trace = plot.Traces[col.FirstTraceIndex];
-                    string label;
-                    if (trace.IsSummaryColumn)
-                    {
-                        // Summary column: header is pre-computed in BuildSummaryColumns
-                        // (SummaryColumns.AutoHeader). Use it verbatim — the placeholder SNP's
-                        // ShortDescription would wrongly read "dB(S(1,1))".
-                        label = col.Header;
-                    }
-                    else if (trace.HasLabel)
-                    {
-                        label = col.Header;   // the designer's label is the whole name — no source prefix (DFR27-3)
-                    }
-                    else if (col.FamilyCurveIndex >= 0)
-                    {
-                        // Family trace: col.Header already contains "baseShorthand @ familyLabel".
-                        label = col.Header;
-                        if (showFilePrefix && trace.SourcePath != null)
-                            label = System.IO.Path.GetFileNameWithoutExtension(trace.SourcePath) + ".." + label;
-                    }
-                    else if (trace.IsCubeBound)
-                    {
-                        label = col.Header;   // BuildColumns' header: the shorthand, less a corner said on X
-                        if (showFilePrefix && trace.SourcePath != null)
-                            label = System.IO.Path.GetFileNameWithoutExtension(trace.SourcePath) + ".." + label;
-                    }
-                    else
-                    {
-                        label = showFilePrefix ? trace.Description : trace.ShortDescription;
-                    }
+                    string label = ColumnHeader(col, plot, showFilePrefix);
                     DrawClippedText(canvas, boldFont, textPaint,
                         label, layout.ColX[c], textY, layout.ColW[c],
                         layout.ScaledPaddingX, CellHeaderHorizAlign);

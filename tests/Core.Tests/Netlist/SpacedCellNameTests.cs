@@ -34,4 +34,17 @@ public sealed class SpacedCellNameTests
         var (lib2, tb2) = new CnlReader().Read(written, "tb");
         Assert.Equal(written, CnlWriter.Write(tb2, lib2, null));
     }
+
+    /// <summary>The EM setup an instance names spells the cell's name with its space (<c>Filter Board#EMerge</c>). The writer
+    /// took it for an expression and dropped the space, so the setup was looked for under a name no cell has.</summary>
+    [Fact]
+    public void AnInstancesEmSetup_KeepsItsSpace()
+    {
+        var (lib, tb) = new CnlReader().Read(Netlist, "tb");
+        int k = tb.Instances.FindIndex(i => i.InstanceName == "X1");
+        var x1 = tb.Instances[k];
+        tb.Instances[k] = new CircuitRF.Core.Design.Instance(x1.InstanceName, x1.Reference, x1.NetBindings,
+                                                             [.. x1.Overrides, new("EmSetup", "Filter Board#EMerge", null)]);
+        Assert.Contains("EmSetup=\"Filter Board#EMerge\"", CnlWriter.Write(tb, lib, null), StringComparison.Ordinal);
+    }
 }

@@ -104,14 +104,19 @@ public sealed record InstallRecord
     {
         try
         {
-            if (!File.Exists(path)) return null;
-            var r = JsonSerializer.Deserialize<InstallRecord>(File.ReadAllText(path), Json);
-            return r is { Program.Length: > 0, Home.Length: > 0 } ? r : null;
+            return File.Exists(path) ? Read(File.ReadAllText(path)) : null;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return null;
         }
+    }
+
+    /// <summary>A record's text, read; null when it is not one.</summary>
+    internal static InstallRecord? Read(string text)
+    {
+        try { return JsonSerializer.Deserialize<InstallRecord>(text, Json) is { Program.Length: > 0, Home.Length: > 0 } r ? r : null; }
+        catch (Exception e) when (e is JsonException or NotSupportedException) { return null; }
     }
 
     /// <summary>Writes the record atomically — the write that publishes an in-place home.</summary>

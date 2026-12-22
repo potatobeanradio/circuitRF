@@ -144,6 +144,12 @@ public static class OpenEmsRun
     public static OpenEmsPortRun RunPort(string runDir, CsxcadLowering lowering, int index, string openEms, int? threads,
                                          double endCriterionDb, double windowS, RunControl? control, CancellationToken ct,
                                          double settleS = 0, ProcessLimits? limits = null, long cells = 0, double stepS = 0)
+        => RunPort(runDir, lowering, index, openEms, threads, endCriterionDb, windowS, control, ct, settleS, limits, cells, stepS, null);
+
+    /// <param name="away">Where the run goes when it does not stay here.</param>
+    internal static OpenEmsPortRun RunPort(string runDir, CsxcadLowering lowering, int index, string openEms, int? threads,
+                                           double endCriterionDb, double windowS, RunControl? control, CancellationToken ct,
+                                           double settleS, ProcessLimits? limits, long cells, double stepS, IOpenEmsRunner? away)
     {
         int port = lowering.Ports[index];
         int n = lowering.Ports.Count;
@@ -184,7 +190,10 @@ public static class OpenEmsRun
         var decayWatch = Stopwatch.StartNew();
         // brief-dfr27-5 R-dfr27-5-4 — no silent stalls: a quiet openEMS is said to be quiet, once, with what it is probably
         // doing; and a step read from the probes when its own lines do not come (a child's buffered output looks the same).
-        var sinceStep = Stopwatch.StartNew();
+        // A run on another computer is quiet while it waits for its turn, and while that computer is out of reach.
+        var sinceStep = new Stopwatch();
+        var sinceTick = Stopwatch.StartNew();
+        if (away is null) sinceStep.Start();
         bool quietSaid = false, bufferedSaid = false;
         void Say(string sentence) => control?.Notes?.Invoke(new RunNote(false, sentence));
         void OnLine(string text)
@@ -199,6 +208,8 @@ public static class OpenEmsRun
         }
         void OnTick()
         {
+            if (sinceTick.Elapsed > TimeSpan.FromSeconds(30) && sinceStep.IsRunning) sinceStep.Restart();
+            sinceTick.Restart();
             if (latestStep > reported && control is not null)
             {
                 control.TickStage(latestStep - reported);
@@ -223,6 +234,7 @@ public static class OpenEmsRun
             }
             if (Decay(Pairs(tails), windowS, settleS) is { } level && level <= endCriterionDb)
             {
+                if (away is not null) { away.Abort(index); stoppedOnDecay = true; return; }
                 try { WriteText(abort, "circuitRF: the port signals have decayed to the end criterion.\n"); stoppedOnDecay = true; }
                 catch (IOException) { }
             }
@@ -232,7 +244,9 @@ public static class OpenEmsRun
             OnTick = OnTick,
             OnStarted = p => { Interlocked.Increment(ref _runs); ProcessStarted?.Invoke(p); },
         };
-        var run = PalaceRun.RunProcess(psi, logPath, Em3dProcessKind.Solver, control, ct, watch);
+        var run = away is null ? PalaceRun.RunProcess(psi, logPath, Em3dProcessKind.Solver, control, ct, watch)
+                : away.Run(index, psi, logPath, [.. Names(lowering).SelectMany(p => new[] { p.Ua, p.U, p.Uc, p.I }).SelectMany(f => f ?? []).Distinct()],
+                           control, ct, OnLine, OnTick, sinceStep.Restart);
         TryDelete(abort);                    // a re-run by hand must not stop at its first step
         if (run.Cancelled) return Cancel();
         if (run.StartFailure is { } why) return Fail($"openEMS could not be started ({why}).");

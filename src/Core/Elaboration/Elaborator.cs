@@ -48,6 +48,10 @@ public sealed partial class Elaborator
     /// </summary>
     private readonly List<(string Path, string Net)> _voltageProbes = [];
 
+    /// <summary>Every <c>InitC</c>, as (its instance path, its net, its voltage). Resolved after the walk for the reason
+    /// <see cref="_voltageProbes"/> is: it must never mint the net it names.</summary>
+    private readonly List<(string Path, string Net, double Volts)> _initialVoltages = [];
+
     /// <summary>
     /// The netlist's user-defined expression functions, kept for models that evaluate at stamp time.
     /// Held per-Elaborator rather than globally so two designs open at once cannot see each other's.
@@ -158,11 +162,12 @@ public sealed partial class Elaborator
         foreach (var fn in _functions)
             _evaluator.RegisterFunction(fn);
         _voltageProbes.Clear();
+        _initialVoltages.Clear();
         // A trial's draws ride on the bench (TestBench.StatisticalDraws), so an engine's own re-elaboration of
         // it draws the same values; one set on this elaborator wins.
         _evaluator.Statistics ??= tb.StatisticalDraws;
 
-        var netlist     = new ElaboratedNetlist();
+        var netlist     = new ElaboratedNetlist { BaseDirectory = BaseDirectory };
         _evaluator.Warn = m => netlist.AddWarningOnce("validrange:" + m, m);
 
         // What reading the netlist decided (TestBench.ReadWarnings) — reported by the run like
@@ -223,13 +228,23 @@ public sealed partial class Elaborator
         // Post-flatten: a Deembed path grounded at both ends is not removed, and nothing else says so.
         WarnDeembedPathsGroundedAtBothEnds(netlist);
 
+        // Post-flatten: a package's pad or flange that nothing reaches leaves every lead's capacitance without a return.
+        WarnPackagePadsUnconnected(netlist);
+
         // Post-flatten (brief-pch-6): a channel stating Reverse= becomes the other channel's realization, transposed.
         BindReverseChannels(netlist);
+
+        // Post-flatten: the width steps where two microstrip parts of different widths meet, now that every net has its node.
+        MicrostripStepInsertion.Insert(netlist);
 
         // Post-flatten: resolve mutual inductance references now that all inductors exist.
         foreach (var ec in netlist.Components)
             if (ec.Model is MutualInductanceModel m)
                 m.Resolve(netlist, ec);
+
+        // Post-flatten (brief S2L-3): a current-controlled source finds the IProbe it names, refusing one that is missing or is not a probe; and is
+        // stamped after every part that is not one, so the probe's branch is numbered before the source reads it. Only a netlist with one is reordered.
+        ResolveCurrentControlled(netlist);
 
         // Propagate label provenance from TestBench (top-level names only; no path prefix needed).
         foreach (var name in tb.LabeledNets)
@@ -237,6 +252,7 @@ public sealed partial class Elaborator
 
         // Voltage probes, now that every net that exists has a name and an index.
         RegisterVoltageProbes(netlist);
+        RegisterInitialVoltages(netlist);
 
         // Populate ResolvedGlobals — used by the HB engine to resolve analysis directives
         // and re-evaluate sweep-dependent expressions at each sweep step.
@@ -318,6 +334,34 @@ public sealed partial class Elaborator
                 "leaving one is not the current entering the other, so that path is not removed and the result is wrong. " +
                 "Put the pin on the part's side on the part's own terminal, on a net of its own (for a FET, the device's " +
                 "source), and keep the other pin on ground.");
+        }
+    }
+
+    /// <summary>
+    /// A Package whose pad or flange is wired to nothing, outside or inside. Each lead's capacitance is to that pin, so
+    /// it then returns nowhere and the leads couple to each other through it instead: the run goes on, and is wrong in
+    /// silence. A cutout package's flange is the one most often left open, since the board has no land for it and the
+    /// carrier beneath grounds it.
+    /// </summary>
+    private static void WarnPackagePadsUnconnected(ElaboratedNetlist netlist)
+    {
+        Dictionary<int, int>? uses = null;
+        foreach (var ec in netlist.Components)
+        {
+            if (ec.Model is not Devices.PackageModel { Package: { PadName: { } pad } type }) continue;
+            if (uses is null)
+            {
+                uses = [];
+                foreach (var c in netlist.Components)
+                    foreach (int n in c.Nodes.Distinct()) uses[n] = uses.GetValueOrDefault(n) + 1;
+            }
+            int outer = ec.Nodes[type.OuterPinCount - 1], inner = ec.Nodes[type.PinCount - 1];
+            if (outer == 0 || inner == 0 || uses.GetValueOrDefault(outer) > 1 || uses.GetValueOrDefault(inner) > 1) continue;
+            netlist.AddWarningOnce($"package-pad-unconnected:{ec.InstancePath}",
+                $"{ec.InstancePath}: its {(type.Surface is null ? "flange" : "pad")} (pin {pad}) is connected to nothing, so the leads' " +
+                $"capacitance returns nowhere. " + (type.Surface is null
+                    ? "The carrier under the board grounds a cutout package's flange: connect pin " + pad + " to ground."
+                    : "Connect pin " + pad + " to ground, or to the net its land is on."));
         }
     }
 
@@ -838,8 +882,11 @@ public sealed partial class Elaborator
                 continue;
             }
 
+            // The cell's own declaration decides whether the name carries a unit in the cell's expressions, so a value
+            // stated on the instance reads exactly as the same value left at its default.
+            string? declaredUnit = Evaluator.BaseUnitStandIn(ov.Name, cellScope);
             var resolved = _evaluator.EvalParameter(ov.Expression, parentScope, ov.Unit, $"{instanceName}.{ov.Name}");
-            cellScope.Bind(ov.Name, "__resolved__");
+            cellScope.Bind(ov.Name, "__resolved__", declaredUnit);
             _evaluator.InjectResolved(scopeName, ov.Name, resolved);
         }
 
@@ -940,15 +987,6 @@ public sealed partial class Elaborator
         Scope globalScope,
         ElaboratedNetlist netlist)
     {
-        // MStep reservation (brief-L5a-pcell-contract-and-microstrip.md R-pc-14 / microstrip-
-        // models.md §4A): the microstrip width-step discontinuity is deliberately NOT modeled.
-        // Unlike MBend/MTee/MCross, it carries no information the schematic doesn't already have
-        // (fully determined by the two adjacent line widths), so it must be SYNTHESIZED from net
-        // connectivity rather than placed as its own component — a per-component flag would
-        // double-count, since a junction has two sides and any tie-break between them is
-        // arbitrary. If ever built, this is the hook: a single switch on the analysis (not a
-        // per-component flag), classifying junctions by arm count as this per-instance walk
-        // already visits every net binding — 2 = step, 3 = tee, 4 = cross. Revisit after L8.
         foreach (var declaredInstance in instances)
         {
             // R-fp2-6a: artwork-only overrides are dropped HERE, once, before anything reads them —
@@ -1014,6 +1052,23 @@ public sealed partial class Elaborator
                 continue;
             }
 
+            // InitC: a net's starting voltage for a transient run. Recorded, never stamped, for the same reason.
+            if (inst.Reference.Equals("InitC", StringComparison.OrdinalIgnoreCase))
+            {
+                if (inst.NetBindings.Count == 0 || inst.Overrides.FirstOrDefault(o => o.Name == "V") is not { } volts)
+                {
+                    netlist.AddWarning(InitialConditionDiagnostics.StatesNothing(childPath, inst.NetBindings.Count == 0 ? "net" : "V").Render());
+                    continue;
+                }
+                var value = EvalOverride(inst, volts, currentScope);
+                double v = value.Kind == ValueKind.Real ? value.AsReal()
+                         : value.Kind == ValueKind.Complex && value.AsComplex().Imaginary == 0 ? value.AsComplex().Real : double.NaN;
+                if (!double.IsFinite(v))
+                    throw new InvalidOperationException(InitialConditionDiagnostics.NotAVoltage(childPath).Render());
+                _initialVoltages.Add((childPath, ResolveNet(inst.NetBindings[0]), v));
+                continue;
+            }
+
             // A composed FET elaborates AS A CELL (brief-modelcomposer-1 D3): its extrinsic network's
             // elements and one ComposedCore, flattened through the ordinary hierarchy path below, so
             // X1.rg is a component path and V(X1.gi) an intrinsic voltage like in any sub-cell.
@@ -1021,7 +1076,7 @@ public sealed partial class Elaborator
             {
                 // Noise=no quiets the whole device: its core and every element of its extrinsic network.
                 inst = TakeNoiseSwitch(inst, childPath, out bool composedNoiseOff, out _);
-                var composed = ComposedFetCell(inst, childPath, currentScope, out var switches, out var loadedModel);
+                var composed = ComposedFetCell(inst, childPath, currentScope, netlist, out var switches, out var loadedModel);
                 NoteComposedSwitches(childPath, switches, loadedModel, netlist);
                 var portMap  = new Dictionary<string, string>(StringComparer.Ordinal);
                 for (int i = 0; i < composed.Ports.Count; i++)
@@ -1052,6 +1107,9 @@ public sealed partial class Elaborator
                 // Primitive — resolve nodes and parameters first; model creation may need params (e.g. SnP).
                 // Noise= is the analysis's switch, not the model's parameter: taken off here, before any model sees it.
                 inst = TakeNoiseSwitch(inst, childPath, out bool noiseOff, out bool noiseOn);
+                inst = TakeStepSwitch(inst, childPath, out bool stepOff);
+                inst = TakeOpenEndSwitch(inst, childPath, out bool openEndOff);
+                inst = TakeAcStimulus(inst, childPath, currentScope, out var acStimulus);
                 var resolvedNodes  = inst.NetBindings.Select(n => netlist.Nodes.GetOrAssign(ResolveNet(n))).ToArray();
                 var resolvedParams = ResolveParameters(inst, currentScope);
                 if (RiseAt(childPath) is double rise)
@@ -1071,6 +1129,13 @@ public sealed partial class Elaborator
                         $"{Temperature.DeltaParamName} (a rise above ambient). " +
                         $"{Temperature.AbsoluteParamName} is used and " +
                         $"{Temperature.DeltaParamName} is ignored.");
+
+                if (childPath.Contains('.') && SubstrateLines.Contains(inst.Reference)
+                    && !resolvedParams.ContainsKey("H") && !resolvedParams.ContainsKey("Er"))
+                    netlist.AddWarningOnce($"default-substrate:{childPath}",
+                        $"{inst.Reference} '{childPath}' states no substrate, so it runs on the default board " +
+                        $"({ComponentModelFactory.DefaultSubstrateHMeters * 1e3:G3} mm, Er {ComponentModelFactory.DefaultSubstrateEpsR:G3}): " +
+                        "a library part carries no technology. Write H, T, Er, Sigma and TanD on its line.");
 
                 ComponentModel? created;
                 try { created = ComponentModelFactory.TryCreate(inst.Reference, resolvedParams, _functions, _ambientC); }
@@ -1128,6 +1193,14 @@ public sealed partial class Elaborator
                     int nBias  = netlist.Nodes.GetOrAssign($"__tuner_{childPath}_bias");
                     int nOuter = netlist.Nodes.GetOrAssign($"__tuner_{childPath}_outer");
                     resolvedNodes = [..resolvedNodes, nBlock, nBias, nOuter];
+                }
+
+                // Vnoise: its gyrator's second port runs from one internal node to ground (NoiseVoltageModel), so the
+                // two nets drawn become [+, −, internal, ground].
+                if (model is NoiseVoltageModel && resolvedNodes.Length == 2)
+                {
+                    int nInt = netlist.Nodes.GetOrAssign($"__vnoise_{childPath}_int");
+                    resolvedNodes = [resolvedNodes[0], resolvedNodes[1], nInt, 0];
                 }
 
                 // P1Tone: mint one internal node (junction between V-source and Z_Port).
@@ -1384,7 +1457,7 @@ public sealed partial class Elaborator
 
                 var ec = new ElaboratedComponent(inst.Reference, childPath, resolvedNodes, resolvedParams, model)
                          { ReferenceNode = refNode, Multiplicity = ResolveMultiplicity(resolvedParams, childPath), NoiseOff = noiseOff || _noiseOffDepth > 0,
-                           NoiseOn = noiseOn };
+                           NoiseOn = noiseOn, StepOff = stepOff, OpenEndOff = openEndOff, AcStimulus = acStimulus };
                 netlist.AddComponent(ec);
                 if (model is PhasedArrayModel received)
                     ConfigureReceive(received, inst, childPath, currentScope, resolvedParams, arraySources!, netlist);
@@ -1401,6 +1474,14 @@ public sealed partial class Elaborator
                 for (int i = 0; i < Math.Min(subCell.Ports.Count, inst.NetBindings.Count); i++)
                     subPortMap[subCell.Ports[i]] = ResolveNet(inst.NetBindings[i]);
 
+                // Noise=no on a cell instance quiets every element the cell elaborates to, as it quiets a composed FET's
+                // core and network, so a device delivered as a cell (a kit's native part around an external model) is
+                // switched by the same key as one delivered as a ComposedFET. A cell that declares Noise itself keeps it.
+                bool cellNoiseOff = false;
+                if (!subCell.Parameters.Any(p => p.Name.Equals(NoiseParamName, StringComparison.OrdinalIgnoreCase))
+                    && !subCell.Variables.Any(v => v.Name.Equals(NoiseParamName, StringComparison.OrdinalIgnoreCase)))
+                    inst = TakeNoiseSwitch(inst, childPath, out cellNoiseOff, out _);
+
                 // A corner selection (brief vendorlib-13 R-vl13-2d): the corner's values become the cell's defaults
                 // for this instance, so an explicit override still wins; the selector itself binds nothing.
                 var (cornered, cornerOverrides) = CellCorner.Apply(subCell, inst.Overrides, childPath);
@@ -1414,10 +1495,33 @@ public sealed partial class Elaborator
                 WarnUnreadOverrides(inst, subCell, childPath, netlist);
                 RecordLimits(cornered, childPath, subPortMap, subScope);
 
-                FlattenCell(cornered, childPath, subPortMap, subScope, globalScope, netlist);
+                if (cellNoiseOff) _noiseOffDepth++;
+                try { FlattenCell(cornered, childPath, subPortMap, subScope, globalScope, netlist); }
+                finally { if (cellNoiseOff) _noiseOffDepth--; }
             }
         }
     }
+
+    /// <summary>
+    /// Brief S2L-3: resolves each <c>CCCS</c> and <c>CCVS</c> to its probe, then moves them to the end of the component list in their own order, so that
+    /// every engine — which stamps in list order — numbers a probe's branch before the source that senses it, whatever order the netlist was written in.
+    /// A netlist with neither is left exactly as it was.
+    /// </summary>
+    private static void ResolveCurrentControlled(ElaboratedNetlist netlist)
+    {
+        var sources = netlist.Components.Where(c => c.Model is CccsModel or CcvsModel).ToList();
+        if (sources.Count == 0) return;
+        foreach (var ec in sources)
+        {
+            if (ec.Model is CccsModel f) f.Resolve(netlist, ec); else ((CcvsModel)ec.Model).Resolve(netlist, ec);
+        }
+        if (netlist.Components.TakeLast(sources.Count).SequenceEqual(sources)) return;
+        netlist.MoveToEnd(sources);
+    }
+
+    /// <summary>The microstrip lines and discontinuities whose substrate defaults to the factory's own board when unstated.</summary>
+    private static readonly HashSet<string> SubstrateLines = new(StringComparer.OrdinalIgnoreCase)
+        { "MLIN", "MCLIN", "MBEND", "MCURVE", "MMITER", "MGAP", "MTEE", "MCROSS", "MTAPER", "MKLOPF", "MRADIAL" };
 
     // ── Device limits ─────────────────────────────────────────────────────────
 
@@ -1575,6 +1679,44 @@ public sealed partial class Elaborator
         }
     }
 
+    // ── A source's AC stimulus (brief VCK-4) ──────────────────────────────────
+
+    /// <summary>The instance keys that state a source's small-signal excitation: <c>AcMag</c> (V or A, default 0) and <c>AcPhase</c>
+    /// (degrees unless written with an angle unit, default 0).</summary>
+    public const string AcMagParamName = "AcMag", AcPhaseParamName = "AcPhase";
+
+    /// <summary>Whether <paramref name="reference"/> is an independent voltage or current source type, which is where the AC keys belong.</summary>
+    public static bool IsIndependentSourceType(string reference)
+        => reference.ToUpperInvariant() is "VDC" or "IDC" or "V_1TONE" or "V_NTONE" or "I_1TONE" or "I_NTONE"
+           || WaveformSourceModel.IsTypeName(reference);
+
+    /// <summary>
+    /// <paramref name="inst"/> without its <c>AcMag</c> and <c>AcPhase</c> overrides, and the phasor they state (null when neither is
+    /// there, and zero when <c>AcMag</c> is 0 — which is no stimulus). Evaluated in the parent scope like any override. On a type that is
+    /// not an independent source the keys are left for the model, which refuses them by name.
+    /// </summary>
+    internal Instance TakeAcStimulus(Instance inst, string childPath, Scope scope, out System.Numerics.Complex? stimulus)
+    {
+        stimulus = null;
+        if (!IsIndependentSourceType(inst.Reference)) return inst;
+        ParameterAssignment? mag = null, phase = null;
+        foreach (var ov in inst.Overrides)
+        {
+            if (ov.Name.Equals(AcMagParamName, StringComparison.OrdinalIgnoreCase)) mag = ov;
+            else if (ov.Name.Equals(AcPhaseParamName, StringComparison.OrdinalIgnoreCase)) phase = ov;
+        }
+        if (mag is null && phase is null) return inst;
+
+        static double Re(Value v) => v.Kind == ValueKind.Real ? v.AsReal() : v.AsComplex().Real;
+        double m = mag is null ? 0.0 : Re(EvalOverride(inst, mag, scope));
+        double ph = phase is null ? 0.0
+            : Re(_evaluator.EvalPhase(phase.Expression, scope, phase.Unit, $"{inst.InstanceName}.{phase.Name}"));
+        stimulus = System.Numerics.Complex.FromPolarCoordinates(Math.Abs(m), m < 0 ? ph + Math.PI : ph);
+
+        var rest = inst.Overrides.Where(o => !ReferenceEquals(o, mag) && !ReferenceEquals(o, phase));
+        return new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, rest) { RefNetBinding = inst.RefNetBinding };
+    }
+
     // ── The part's noise switch ───────────────────────────────────────────────
 
     /// <summary>The instance key that switches a part's noise off in the S-parameter noise analysis: <c>Noise=yes|no</c>,
@@ -1612,6 +1754,42 @@ public sealed partial class Elaborator
             throw new InvalidOperationException(NoiseSwitchDiagnostics.NotYesOrNo(childPath, v).Render());
 
         var rest = inst.Overrides.Where((_, i) => !inst.Overrides[i].Name.Equals(NoiseParamName, StringComparison.OrdinalIgnoreCase));
+        return new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, rest) { RefNetBinding = inst.RefNetBinding };
+    }
+
+    /// <summary>
+    /// <paramref name="inst"/> without its <c>Step</c> override (<see cref="MicrostripStepInsertion"/>), and whether it said no.
+    /// Only on a part with a strip width at its pins; anywhere else the key is left for the model, which refuses it by name.
+    /// A closed list of spellings for <see cref="TakeNoiseSwitch"/>'s reason.
+    /// </summary>
+    internal static Instance TakeStepSwitch(Instance inst, string childPath, out bool stepOff)
+        => TakeMicrostripSwitch(inst, childPath, MicrostripStepInsertion.StepParamName,
+            MicrostripStepInsertion.HasStepSwitch(inst.Reference), out stepOff);
+
+    /// <summary>
+    /// <paramref name="inst"/> without its <c>OpenEnd</c> override (<see cref="MicrostripStepInsertion"/>), and whether it
+    /// said no, on the parts whose free ends take an open end; anywhere else the key is left for the model.
+    /// </summary>
+    internal static Instance TakeOpenEndSwitch(Instance inst, string childPath, out bool openEndOff)
+        => TakeMicrostripSwitch(inst, childPath, MicrostripStepInsertion.OpenEndParamName,
+            MicrostripStepInsertion.HasOpenEndSwitch(inst.Reference), out openEndOff);
+
+    private static Instance TakeMicrostripSwitch(Instance inst, string childPath, string key, bool applies, out bool off)
+    {
+        off = false;
+        if (!applies) return inst;
+        int at = -1;
+        for (int i = 0; i < inst.Overrides.Count; i++)
+            if (inst.Overrides[i].Name.Equals(key, StringComparison.OrdinalIgnoreCase)) at = i;
+        if (at < 0) return inst;
+
+        string v = Unquote(inst.Overrides[at].Expression.Trim()).Trim();
+        if (BooleanParameter.FalseSpellings.Contains(v, StringComparer.OrdinalIgnoreCase)) off = true;
+        else if (!BooleanParameter.TrueSpellings.Contains(v, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException((key == MicrostripStepInsertion.StepParamName
+                ? StepSwitchDiagnostics.NotYesOrNo(childPath, v) : StepSwitchDiagnostics.OpenEndNotYesOrNo(childPath, v)).Render());
+
+        var rest = inst.Overrides.Where((_, i) => i != at);
         return new Instance(inst.InstanceName, inst.Reference, inst.NetBindings, rest) { RefNetBinding = inst.RefNetBinding };
     }
 
@@ -1714,6 +1892,13 @@ public sealed partial class Elaborator
             // A test pad's ClearNames is the cleared conductors' names, for its notes (brief-dfr27-1): text, not an
             // expression, so it is kept verbatim as an enum name is.
             if (ov.Name == "ClearNames" && inst.Reference.Equals("TESTPAD", StringComparison.OrdinalIgnoreCase))
+            {
+                result[ov.Name] = new Value(Unquote(ov.Expression));
+                continue;
+            }
+            // A package's type is a name with dashes and dots in it; its density is the land pattern's and stamps nothing, and its flange is one of a few names.
+            if (ov.Name is Devices.PackageModel.PackageParameter or Devices.PackageModel.DensityParameter or Devices.PackageModel.FlangeParameter
+                && inst.Reference.Equals(Devices.PackageModel.TypeName, StringComparison.OrdinalIgnoreCase))
             {
                 result[ov.Name] = new Value(Unquote(ov.Expression));
                 continue;
@@ -2868,7 +3053,7 @@ public sealed partial class Elaborator
     /// loaded through the cache, its network scaled to <c>N</c> fingers (R-mc1-7), and the
     /// <c>ComposedCore</c> on <c>gi di si</c>. Every refusal names the instance.
     /// </summary>
-    private Cell ComposedFetCell(Instance inst, string childPath, Scope parentScope,
+    private Cell ComposedFetCell(Instance inst, string childPath, Scope parentScope, ElaboratedNetlist netlist,
                                  out ComposedSwitches switches, out LoadedComposedModel loaded)
     {
         string who = $"ComposedFET '{childPath}'";
@@ -2999,10 +3184,17 @@ public sealed partial class Elaborator
         // A thermal resistance that varies with the ambient is taken at the ambient the core is evaluated at.
         var t = loaded.Model.Temperature;
         double ambient = t.Mode == TemperatureMode.Range ? Math.Clamp(deviceC, t.Tmin, t.Tmax) : deviceC;
-        var cell = loaded.Network.Synthesize(
-            widthRatio == 1.0 ? $"ComposedFET({Path.GetFileName(file)},N={n})"
-                              : $"ComposedFET({Path.GetFileName(file)},N={n},W={(widthRatio * loaded.W0).ToString("R", CultureInfo.InvariantCulture)})",
-            n, loaded.N0, m, core, thermal, ambient, thermalPin, rth, cth, widthRatio, loaded.WidthOffsetRatio);
+        Cell cell;
+        try
+        {
+            cell = loaded.Network.Synthesize(
+                widthRatio == 1.0 ? $"ComposedFET({Path.GetFileName(file)},N={n})"
+                                  : $"ComposedFET({Path.GetFileName(file)},N={n},W={(widthRatio * loaded.W0).ToString("R", CultureInfo.InvariantCulture)})",
+                n, loaded.N0, m, core, thermal, ambient, thermalPin, rth, cth, widthRatio, loaded.WidthOffsetRatio);
+        }
+        catch (ParameterRefusalException ex) { throw new ParameterRefusalException($"'{childPath}': {ex.Message}"); }
+        foreach (string line in loaded.Network.SignChanges(n, loaded.N0, widthRatio))
+            netlist.AddWarningOnce($"composed-law:{file}:{line}", $"{childPath}: {line}.");
         _composedCells[key] = cell;
         return cell;
     }
@@ -3534,6 +3726,20 @@ public sealed partial class Elaborator
             netlist.Nodes.LabeledNames.Add(path);
             if (namesItsOwnNet) continue;
             netlist.Nodes.AddAlias(path, node);
+        }
+    }
+
+    /// <summary>Records every <c>InitC</c> whose net exists. One on ground, or on a net nothing else reaches, is a warning.</summary>
+    private void RegisterInitialVoltages(ElaboratedNetlist netlist)
+    {
+        foreach (var (path, net, volts) in _initialVoltages)
+        {
+            if (!netlist.Nodes.TryGetIndex(net, out int node))
+                netlist.AddWarning(InitialConditionDiagnostics.UnreachedNet(path, net).Render());
+            else if (node == 0)
+                netlist.AddWarning(InitialConditionDiagnostics.OnGround(path).Render());
+            else
+                netlist.InitialVoltages.Add(new InitialVoltage(path, node, volts));
         }
     }
 

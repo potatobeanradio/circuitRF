@@ -23,6 +23,12 @@
 
         <FluentTheme DensityStyle="Compact" />
 
+        <!-- Every window and dialog stands on the workspace window's chrome colour. The theme's own is pure black in dark mode and
+             pure white in light. A window that states a Background keeps it. -->
+        <Style Selector="Window">
+            <Setter Property="Background" Value="{DynamicResource SystemChromeLowColor}"/>
+        </Style>
+
         <!-- Dock.Avalonia.Themes.Fluent — provides DockControl rendering and styling.
              Resolved from Dock.Avalonia.Themes.Fluent 12.0.0.2 package. -->
         <StyleInclude Source="avares://Dock.Avalonia.Themes.Fluent/DockFluentTheme.axaml"/>

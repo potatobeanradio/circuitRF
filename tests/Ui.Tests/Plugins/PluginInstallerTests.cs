@@ -45,6 +45,25 @@ public class PluginInstallerTests
         AssertOnlyActive(root, "1.0.0");
     }
 
+    /// <summary>A folder holding one plugin is taken for that plugin; one never built is refused before anything is copied.</summary>
+    [Fact]
+    public async Task InstallFolder_TakesAParentFolder_AndRefusesAnUnbuiltPlugin()
+    {
+        var (root, ctx) = Store();
+        string plugin = Plugin("1.0.0");
+        Assert.True((await PluginInstaller.InstallFolderAsync(ctx, Path.GetDirectoryName(plugin)!)).Ok);
+        AssertOnlyActive(root, "1.0.0");
+
+        string unbuilt = Plugin("2.0.0");
+        var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(unbuilt, "plugin.json")))!;
+        manifest["run"] = new JsonObject { [PluginPlatform.CurrentRid!] = new JsonObject { ["exe"] = "bin/hello" } };
+        File.WriteAllText(Path.Combine(unbuilt, "plugin.json"), manifest.ToJsonString());
+        var refused = await PluginInstaller.InstallFolderAsync(ctx, unbuilt);
+        Assert.False(refused.Ok);
+        Assert.Contains("is not built", refused.Refusal);
+        AssertOnlyActive(root, "1.0.0");
+    }
+
     [PythonFact]
     public async Task Gate1_ARequirementThatFails_IsARefusalNamingIt_AndRollsTheInstallBack()
     {
@@ -95,6 +114,80 @@ public class PluginInstallerTests
         Assert.True(File.Exists(PluginPythonEnvironment.Interpreter(c.Directory!)));
         Assert.False(Directory.Exists(Path.Combine(a.Directory!, PluginInstaller.VenvFolder)));
         Assert.Single(Directory.GetDirectories(Path.Combine(root, PluginPythonEnvironment.SharedFolder), "crfdemo-1.0.dist-info", SearchOption.AllDirectories));
+    }
+
+    /// <summary>
+    /// brief S2L-4 R-s2l4-6: a plugin's button finds the newer release of a package its requirements pin and installs it, once the person says
+    /// yes, and a plugin that would break refuses it with nothing changed. Offline, as above.
+    /// </summary>
+    [PythonFact]
+    public async Task ARequirementIsCheckedAndUpgradedFromAButton_UnlessAnotherPluginNeedsTheOldOne()
+    {
+        var (root, ctx) = Store();
+        ctx = ctx with { CreatePythonEnvironment = true, PythonCommand = Python() };
+        string wheels = Path.GetFullPath(Path.Combine(root, "..", "wheels"));
+        Wheel(wheels, "1.0"); Wheel(wheels, "2.0");
+        async Task<PluginInstallResult> Install(string id)
+        {
+            string dir = Plugin("1.0.0", id);
+            File.WriteAllText(Path.Combine(dir, "requirements.txt"), $"--no-index\n--find-links {wheels}\ncrfdemo==1.0\n");
+            var done = await PluginInstaller.InstallFolderAsync(ctx, dir);
+            Assert.True(done.Ok, done.Refusal);
+            return done;
+        }
+        var a = await Install("example.a");
+        await Install("example.b");
+
+        var asked = new List<string>();
+        bool yes = true;
+        var identity = PluginIdentity.Of(PluginCatalog.Read(a.Directory!, PluginSource.Installed), PluginTestKit.Allowed(PluginTestKit.Example("hello"), root) with { PythonCommand = null });
+        var host = new PluginHostServices(PluginTestKit.NewScratch(), null, null)
+        { Plugin = identity, Ask = (q, _) => { asked.Add(q.Confirm); return Task.FromResult(yes); } };
+        JsonObject Call(string action, bool button = true, string package = "crfdemo") => host.Answer(
+            new JsonObject { ["call"] = "requirements", ["action"] = action, ["package"] = package }, null, default, fromButton: button);
+
+        Assert.Equal(PluginHostServices.RequirementsRefused, (string)Call("check", button: false)["error"]!);
+        Assert.Contains("names no package pip", (string)Call("check", package: "pip")["error"]!);
+        var state = Call("check");
+        Assert.True(state["error"] is null, state["error"]?.ToString());
+        Assert.Equal(("1.0", "2.0", true), ((string)state["installed"]!, (string)state["newest"]!, (bool)state["newer"]!));
+
+        yes = false;
+        Assert.True((bool)Call("upgrade")["declined"]!);
+        yes = true;
+        Assert.Contains("conflicts", (string)Call("upgrade")["error"]!);
+        Assert.Equal("1.0", (string)Call("check")["installed"]!);
+        Assert.False(File.Exists(Path.Combine(a.Directory!, PluginPythonEnvironment.UpgradedFile)));
+
+        Assert.True(PluginInstaller.Uninstall(ctx, "example.b").Ok);
+        var upgraded = Call("upgrade");
+        Assert.Equal("2.0", (string?)upgraded["installed"] ?? upgraded.ToJsonString());
+        Assert.Contains("crfdemo==2.0", File.ReadAllText(PluginPythonEnvironment.RequirementsOf(a.Directory!)));
+        Assert.Contains("Check", asked);
+    }
+
+    /// <summary>A linked folder's requirements go into a .venv inside it, again when they change; a .venv the author made is left alone.</summary>
+    [PythonFact]
+    public async Task ALinkedFoldersRequirementsAreInstalledInIt_AndAgainWhenTheyChange()
+    {
+        var (root, _) = Store();
+        string wheels = Path.GetFullPath(Path.Combine(root, "..", "wheels")), dir = Plugin("1.0.0", "example.linked"), stated = Path.Combine(dir, "requirements.txt");
+        Wheel(wheels, "1.0"); Wheel(wheels, "2.0");
+        Assert.False(PluginPythonEnvironment.LinkedNeedsPreparing(dir), "nothing stated");
+        var entry = PluginCatalog.Read(dir, PluginSource.Linked);
+        foreach (string version in new[] { "1.0", "2.0" })
+        {
+            File.WriteAllText(stated, $"--no-index\n--find-links {wheels}\ncrfdemo=={version}\n");
+            Assert.True(PluginPythonEnvironment.LinkedNeedsPreparing(dir));
+            Assert.Null(await PluginPythonEnvironment.PrepareLinkedAsync(dir, entry.Manifest!, Python(), _ => { }, default));
+            Assert.False(PluginPythonEnvironment.LinkedNeedsPreparing(dir));
+            Assert.Single(Directory.GetDirectories(dir, $"crfdemo-{version}.dist-info", SearchOption.AllDirectories));
+        }
+        File.WriteAllText(stated, "no-such-package-crf\n--no-index\n");
+        Assert.NotNull(await PluginPythonEnvironment.PrepareLinkedAsync(dir, entry.Manifest!, Python(), _ => { }, default));
+        Assert.True(PluginPythonEnvironment.LinkedNeedsPreparing(dir), "a failed install is tried again");
+        File.Delete(Path.Combine(dir, PluginInstaller.VenvFolder, PluginPythonEnvironment.LinkedStamp));
+        Assert.False(PluginPythonEnvironment.LinkedNeedsPreparing(dir), "the author's own");
     }
 
     // ── gate 2: roll back ───────────────────────────────────────────────────────

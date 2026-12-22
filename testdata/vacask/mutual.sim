@@ -1,0 +1,32 @@
+circuitRF deck: bench mutual
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net b = b
+//   net c = c
+//   instance V1 = V1
+//   instance R1 = R1
+//   instance L1 = L1
+//   instance L2 = L2
+//   instance R2 = R2
+//   instance K_M1 = M1
+
+load "resistor.osdi"
+load "inductor.osdi"
+model vsource vsource
+model resistor resistor
+model inductor inductor
+model mutual mutual
+
+V1 (a 0) vsource dc=1.0 // V1
+R1 (a b) resistor r=50.0 // R1
+L1 (b 0) inductor l=1E-09 // L1
+L2 (c 0) inductor l=4E-09 // L2
+R2 (c 0) resistor r=10.0 // R2
+K_M1 () mutual k=0.5 ind1="L1" ind2="L2" // M1
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

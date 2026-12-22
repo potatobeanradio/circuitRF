@@ -1,0 +1,5 @@
+Vdc:V1 a 0 Vdc=1
+R:R1 a b R=50
+MGAP:G1 b c W=0.5e-3 S=0.1e-3 H=0.508e-3 Er=9.9
+R:R2 c 0 R=50
+analysis TR1 type=tran Stop=1n Step=1p

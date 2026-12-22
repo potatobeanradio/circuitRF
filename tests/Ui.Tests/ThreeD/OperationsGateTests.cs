@@ -58,7 +58,9 @@ public sealed class OperationsGateTests : IDisposable
 
         var pad = vm.SceneObject("pad")!;
         int padDraws = v.Scene.Batches.Count(b => b.ObjectId == pad.Id) + v.Scene.LineBatches.Count(b => b.ObjectId == pad.Id)
-                     + v.Scene.EdgeBatches.Count(b => b.ObjectId == pad.Id);
+                     + v.Scene.EdgeBatches.Count(b => b.ObjectId == pad.Id)
+                     // Show Edges: its feature edges again, in the ink, under a slot of their own
+                     + (v.View.ShowEdges && Scene3DFramePlan.InkedEdges(pad) ? v.Scene.EdgeBatches.Count(b => b.ObjectId == pad.Id) : 0);
         long elaborated = vm.ObjectsElaborated, tessellated = vm.TessellationMisses, builds = v.Source.Builds;
         long uploaded = fake.Counters.UploadBytesTotal;
         long previews = vm.PreviewUpdates;

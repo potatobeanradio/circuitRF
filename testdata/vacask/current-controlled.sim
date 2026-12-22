@@ -1,0 +1,34 @@
+circuitRF deck: bench current-controlled
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net b = b
+//   net k = k
+//   net m = m
+//   instance V1 = V1
+//   instance R1 = R1
+//   instance V_IP1 = IP1
+//   instance Rk = Rk
+//   instance Rm = Rm
+//   instance F1 = F1
+//   instance H1 = H1
+
+load "resistor.osdi"
+model vsource vsource
+model resistor resistor
+model cccs cccs
+model ccvs ccvs
+
+V1 (a 0) vsource dc=1.0 // V1
+R1 (a b) resistor r=100.0 // R1
+V_IP1 (b 0) vsource dc=0 // IP1
+Rk (k 0) resistor r=1000.0 // Rk
+Rm (m 0) resistor r=1000.0 // Rm
+F1 (k 0) cccs gain=2.0 ctlinst="V_IP1" // F1
+H1 (m 0) ccvs gain=50.0 ctlinst="V_IP1" // H1
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

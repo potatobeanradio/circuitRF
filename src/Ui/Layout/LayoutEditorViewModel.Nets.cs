@@ -208,7 +208,7 @@ public sealed partial class LayoutEditorViewModel
     /// <summary>
     /// The status bar's word on the drill under the cursor when its net is not the net of the copper there: a click at a via
     /// selects the pad over it, whose net is the copper's, so the drill's own net — the one a static 3D solve reads — was
-    /// invisible. Empty everywhere else.
+    /// invisible. Where the layout holds bond wires, the bond spot under the cursor: <c>PKG1 G1i</c>. Empty everywhere else.
     /// </summary>
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _viaNetHoverText = "";
 
@@ -216,7 +216,7 @@ public sealed partial class LayoutEditorViewModel
     /// through the spatial index (the hit stack), so a hover costs what a click's hit test does.</summary>
     private void RefreshViaNetHover(long x, long y)
     {
-        ViaNetHoverText = ViaNetMismatchAt(x, y) ?? "";
+        ViaNetHoverText = ViaNetMismatchAt(x, y) ?? (WireOverlay is { IsAtDepth: false } overlay ? overlay.FootOn?.Name ?? Bonds.SeatAt(x, y)?.Name : null) ?? "";
     }
 
     /// <summary>The sentence for a drill at (<paramref name="x"/>, <paramref name="y"/>) on one net over copper of another, or

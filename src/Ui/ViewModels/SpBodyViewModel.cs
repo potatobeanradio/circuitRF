@@ -22,9 +22,16 @@ public sealed partial class SpBodyViewModel : ObservableObject
     /// <summary>Ordered list of sweep segments. Always ≥ 1 entry.</summary>
     public ObservableCollection<FrequencySpecViewModel> Segments { get; } = [];
 
+    /// <summary>The Solver row: circuitRF, ngspice's <c>.sp</c> or VACASK's <c>acsp</c>, each while it is discovered (brief VCK-3 R-vck3-2).</summary>
+    public SolverRowViewModel SolverRow { get; } = new(Analysis.SolverNgspice, Analysis.SolverVacask) { ReadsTouchstone = true };
+
     public SpBodyViewModel(SchematicEditModel model)
     {
         _model = model;
+        SolverRow.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SolverRowViewModel.Selected)) OnPropertyChanged(nameof(NoiseContribEnabled));
+        };
         Segments.CollectionChanged += OnSegmentsChanged;
         AddSegmentInternal(new FrequencySpecViewModel(model));
     }
@@ -89,6 +96,11 @@ public sealed partial class SpBodyViewModel : ObservableObject
     /// meaningful with <see cref="Noise"/> on, which is when the box is enabled.</summary>
     [ObservableProperty] private bool _noiseContrib;
 
+    /// <summary>Each part's share of Cs is live with Noise on and circuitRF's own solver: the external ones report their noise at one
+    /// output, not per port pair (brief VCK-6).</summary>
+    public bool NoiseContribEnabled => Noise && SolverRow.Selected == Analysis.SolverNative;
+    partial void OnNoiseChanged(bool value) => OnPropertyChanged(nameof(NoiseContribEnabled));
+
     /// <summary><c>NoiseContrib=</c> as the box has it, keeping the loaded spelling while the box is unchanged.</summary>
     public string NoiseContribExpr => Source is { } s && s.NoiseContrib == NoiseContrib
         ? s.NoiseContribExpr : NoiseContrib ? "yes" : Analysis.NoiseContribDefault;
@@ -101,6 +113,7 @@ public sealed partial class SpBodyViewModel : ObservableObject
     public static SpBodyViewModel FromAnalysis(SParameterAnalysis sp, SchematicEditModel model)
     {
         var vm = new SpBodyViewModel(model) { Source = sp, Noise = sp.Noise, NoiseContrib = sp.NoiseContrib };
+        vm.SolverRow.Selected = Analysis.SolverOf(sp);
         vm.Segments.Clear();
         foreach (var sweep in sp.Sweeps)
             vm.AddSegmentInternal(new FrequencySpecViewModel(model, sweep));

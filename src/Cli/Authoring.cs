@@ -53,6 +53,7 @@ public static class Authoring
             "cell"      => NewCell(args[1..]),
             "view3d"    => NewView3d(args[1..]),
             "layout"    => NewLayout(args[1..]),
+            "schematic" => NewSchematic(args[1..]),
             "example"   => NewExample(args[1..]),
             "process-kit" => NewProcessKit(args[1..]),
             _           => UnknownNoun(noun),
@@ -253,7 +254,20 @@ public static class Authoring
         if (from is not null && !from.Equals(CircuitRF.Design.ProcessKits.ProcessKits.StartFromNone, StringComparison.OrdinalIgnoreCase)
             && TechnologyCatalog.Find(from) is null)
             return JsonRun.Fail(CliDiagnostics.NewUnknownTechnology(from, string.Join(", ", TechnologyCatalog.All.Select(e => e.Id))));
-        if (WorkspaceCreate.UnwritableParentRefusal(Path.GetDirectoryName(kitDir), "The process kit was not created") is { } refusal)
+        // A missing parent is created, as new workspace creates one (R-aut11-4). Checking it for writability first
+        // called a folder that does not exist yet "read-only on this machine".
+        string kitParent = Path.GetDirectoryName(Path.GetFullPath(kitDir))!;
+        if (!Directory.Exists(kitParent))
+        {
+            try { Directory.CreateDirectory(kitParent); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                                          or NotSupportedException)
+                { return JsonRun.Fail(CliDiagnostics.NewParentNotCreated(kitParent, ex.Message)); }
+
+            Console.Error.WriteLine($"[circuitRF] created the parent directory {kitParent}");
+            JsonRun.Note(CliDiagnostics.NewParentCreated(kitParent));
+        }
+        if (WorkspaceCreate.UnwritableParentRefusal(kitParent, "The process kit was not created") is { } refusal)
             return JsonRun.Fail(CliDiagnostics.NewRefused(refusal));
 
         try
@@ -264,6 +278,11 @@ public static class Authoring
             JsonRun.AddOutput("ctech", kit.CtechPath);
             JsonRun.AddOutput("models", kit.ModelsDir);
             JsonRun.AddOutput("fits", kit.FitsDir);
+            if (from is not null && TechnologyCatalog.Find(from) is { IsProcessKit: true } source)
+            {
+                var copied = TechPersistence.LoadOwnFromFile(kit.CtechPath);
+                JsonRun.Report(CliDiagnostics.NewProcessKitFromKit(source.Id, copied.DrcRules.Count, copied.Devices?.Count ?? 0));
+            }
             Console.Error.WriteLine($"[circuitRF] process kit '{name}' — next: fill in the technology, then 'reference process-kits' for the method.");
             return 0;
         }
@@ -521,11 +540,18 @@ public static class Authoring
     {
         string? input = null;
         bool fromSchematic = false, connect = true, emSetup = false;
+        var place = new List<PackagePlacement.Request>();
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--from-schematic": fromSchematic = true; break;
+                // brief DOH-8: a part the schematic draws inside a package, placed in that package's frame (PackagePlacement).
+                case "--place" when i + 1 < args.Length:
+                    if (!PackagePlacement.TryParse(args[++i], out var request, out string? bad))
+                        return JsonRun.Fail(CliDiagnostics.NewLayoutArgs($"--place: {bad}"));
+                    place.Add(request!);
+                    break;
                 case "--no-connect": connect = false; break;
                 case "--em-setup": emSetup = true; break;
                 default:
@@ -554,8 +580,9 @@ public static class Authoring
         }
         else return JsonRun.Fail(CliDiagnostics.NewLayoutArgs($"'{input}' is neither a cell folder nor a .csch."));
 
+        using var kits = GeneratedCells.ForPlacing(schematic);
         LayoutFromSchematic.Outcome made;
-        try { made = LayoutFromSchematic.Run(schematic, connect, emSetup); }
+        try { made = LayoutFromSchematic.Run(schematic, connect, emSetup, place); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
                                       or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
         {
@@ -566,6 +593,7 @@ public static class Authoring
         Console.WriteLine(made.LayoutPath);
         JsonRun.AddOutput("layout", made.LayoutPath);
         foreach (string setup in made.EmSetups) { Console.WriteLine(setup); JsonRun.AddOutput("em-setup", setup); }
+        if (made.WBondPath is { } wires) { Console.WriteLine(wires); JsonRun.AddOutput("wbond", wires); }
         void Line(string text, bool warning)
         {
             Console.Error.WriteLine((warning ? "warning: " : "note: ") + text);
@@ -576,6 +604,76 @@ public static class Authoring
         foreach (var l in made.Lines)
             Line(l.InstanceName is { Length: > 0 } who ? $"{who}: {l.Text}" : l.Text,
                  l.Severity == CircuitRF.Design.Layout.SchematicSync.SchematicLayoutPlanner.ReportSeverity.Warning);
+        return 0;
+    }
+
+    // ── new schematic ─────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Design ▸ Update Schematic from Layout, headless (brief DOH-8): <see cref="SchematicFromLayout.Run"/> — the instance walk
+    /// and the wire reconcile the menu item runs — on the cell's primary layout (or the <c>.clay</c> named). The schematic is
+    /// made when the cell has none, and brought up to date with the layout when it has one. A noun of <c>new</c>, the mirror
+    /// of <c>new layout --from-schematic</c>, and not an edit verb: what it writes is whatever the layout says.
+    /// </summary>
+    private static int NewSchematic(string[] args)
+    {
+        string? input = null;
+        bool fromLayout = false;
+        for (int i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--from-layout": fromLayout = true; break;
+                default:
+                    if (args[i].StartsWith('-')) { JsonRun.Report(CliDiagnostics.NewUnknownOption(args[i])); return NewUsage(); }
+                    if (input is null) input = args[i];
+                    else { JsonRun.Report(CliDiagnostics.NewCellExtraArgument(args[i])); return NewUsage(); }
+                    break;
+            }
+        }
+        if (input is null) { JsonRun.Report(CliDiagnostics.NewSchematicArgs("a cell folder or a .clay is required.")); return NewUsage(); }
+        JsonRun.InputPath = input;
+        if (!fromLayout)
+            return JsonRun.Fail(CliDiagnostics.NewSchematicArgs(
+                "say what the schematic is made from: --from-layout runs Update Schematic from Layout. An empty schematic is " +
+                "'new cell <workspace> <name> --views schematic'."));
+
+        string full = Path.GetFullPath(input).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string? layout = null;
+        if (File.Exists(full) && full.EndsWith(".clay", StringComparison.OrdinalIgnoreCase)) layout = full;
+        else if (File.Exists(Path.Combine(full, CellFolder.CcellFileName)))
+        {
+            var primary = CellFolder.ResolvePrimary(full, ViewType.Layout);
+            layout = primary.ResolvedName is { } n ? Path.Combine(CellFolder.SubFolderPath(full, ViewType.Layout), n) : null;
+            if (layout is null || !File.Exists(layout))
+                return JsonRun.Fail(CliDiagnostics.NewSchematicArgs($"'{input}' has no layout to make a schematic from."));
+        }
+        else return JsonRun.Fail(CliDiagnostics.NewSchematicArgs($"'{input}' is neither a cell folder nor a .clay."));
+
+        SchematicFromLayout.Outcome made;
+        try { made = SchematicFromLayout.Run(layout); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+                                      or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+        {
+            return JsonRun.Fail(CliDiagnostics.NewRefused($"Update Schematic from Layout: {ex.Message}"));
+        }
+        if (made.Refusal is { } why) return JsonRun.Fail(CliDiagnostics.NewRefused($"Update Schematic from Layout: {why}"));
+
+        Console.WriteLine(made.SchematicPath);
+        JsonRun.AddOutput("schematic", made.SchematicPath);
+        if (made.LayoutWritten) { Console.WriteLine(layout); JsonRun.AddOutput("layout", layout); }
+        void Line(string text, bool warning)
+        {
+            Console.Error.WriteLine((warning ? "warning: " : "note: ") + text);
+            JsonRun.Note(warning ? CliDiagnostics.NewSchematicWarning(text) : CliDiagnostics.NewSchematicNote(text));
+        }
+        Line($"{(made.Created ? "Created" : "Updated")} {Path.GetFileName(made.SchematicPath)}: {made.Added} created, {made.Updated} updated, " +
+             $"{made.Unchanged} unchanged.", false);
+        foreach (var l in made.Lines)
+            Line(l.InstanceName is { Length: > 0 } who ? $"{who}: {l.Text}" : l.Text,
+                 l.Severity == SchematicLayoutPlanner.ReportSeverity.Warning);
+        foreach (string cell in made.CellsWithoutSymbols)
+            Line($"\"{Path.GetFileName(cell)}\" was placed without a symbol — it draws as an empty box until one exists.", true);
         return 0;
     }
 
@@ -954,6 +1052,7 @@ public static class Authoring
         string? source = null, into = null, cell = null, codePageText = null;
         var ports = new List<string>();
         var symbolCells = new List<string>();
+        var partMap = new List<string>();
         bool list = false;
 
         for (int i = 0; i < args.Length; i++)
@@ -964,6 +1063,7 @@ public static class Authoring
                 case "--cell" when i + 1 < args.Length: cell = args[++i]; break;
                 case "--port" when i + 1 < args.Length: ports.Add(args[++i]); break;
                 case "--symbol-cell" when i + 1 < args.Length: symbolCells.Add(args[++i]); break;
+                case "--map" when i + 1 < args.Length: partMap.Add(args[++i]); break;
                 case "--codepage" when i + 1 < args.Length: codePageText = args[++i]; break;
                 case "--list": list = true; break;
                 default:
@@ -984,6 +1084,15 @@ public static class Authoring
             codePage = cp;
         }
         if (!File.Exists(source)) return JsonRun.Fail(CliDiagnostics.ImportSourceNotFound(source));
+
+        // A library of cells rather than one drawing: --cell says which, and each keeps its own name (brief ABL-1 R-abl-72).
+        if (CircuitRF.Design.Interchange.Abl.AblReader.LooksLikeAbl(source))
+        {
+            if (ports.Count > 0 || symbolCells.Count > 0 || codePageText is not null) return JsonRun.Fail(CliDiagnostics.ImportAblFlags());
+            if (into is not null && !Directory.Exists(into) && !File.Exists(into)) return JsonRun.Fail(CliDiagnostics.NewParentNotFound(Path.GetFullPath(into)));
+            return AblVerb.Import(source, into, cell, list, partMap, listParts: true);
+        }
+        if (partMap.Count > 0) return JsonRun.Fail(CliDiagnostics.ConvertPartMapWrongKind());
 
         var read = SchematicImport.Read(source, codePage);
         if (!read.Ok) return JsonRun.Fail(CliDiagnostics.ImportRefused(read.Refusal!));
@@ -1042,7 +1151,8 @@ public static class Authoring
         Console.Error.WriteLine("       circuitrf new process-kit <dir> [--name N] [--from <tech-id>|none]");
         Console.Error.WriteLine("       circuitrf new cell <workspace-or-dir> <cellName> [--views schematic,symbol,layout,3d]");
         Console.Error.WriteLine("       circuitrf new view3d <cell-dir> --from-layout [--name N]");
-        Console.Error.WriteLine("       circuitrf new layout <cell-dir-or-.csch> --from-schematic [--no-connect] [--em-setup]");
+        Console.Error.WriteLine("       circuitrf new layout <cell-dir-or-.csch> --from-schematic [--no-connect] [--em-setup] [--place U1=x,y[,rot]]...");
+        Console.Error.WriteLine("       circuitrf new schematic <cell-dir-or-.clay> --from-layout");
         Console.Error.WriteLine("       circuitrf new example <dir> <name>     ('circuitrf reference examples' lists them)");
         return 1;
     }

@@ -86,7 +86,7 @@ public sealed record TransientParams
 public enum TransientStore { Auto, Rf, Baseband }
 
 /// <summary>brief TRN-7 — the solver a transient analysis runs on (D2).</summary>
-public enum TransientSolver { Native, Ngspice }
+public enum TransientSolver { Native, Ngspice, Vacask }
 
 /// <summary>One transient run, on the uniform output grid.</summary>
 public sealed class TransientRunResult

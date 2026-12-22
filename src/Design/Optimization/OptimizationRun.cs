@@ -158,7 +158,14 @@ public sealed record OptimizationProgress(
     IReadOnlyList<GoalReport>           Goals,
     IReadOnlyList<RailedVariable>       Railed,
     DataSet?                            BestData,
-    string?                             Stage = null);
+    string?                             Stage = null)
+{
+    /// <summary><see cref="OptimizationRun.BestOffSeries"/>, then.</summary>
+    public bool BestOffSeries { get; init; }
+
+    /// <summary><see cref="OptimizationRun.BestEmKeySoFar"/>, then.</summary>
+    public string? BestEmKey { get; init; }
+}
 
 /// <summary>One point the algorithm was told about, in order.</summary>
 public sealed record EvaluationRecord(
@@ -382,9 +389,9 @@ public sealed partial class OptimizationRun
     private readonly HashSet<string> _cornerNotes = new(StringComparer.Ordinal);
     private readonly List<EvaluationRecord> _log = [];
     private readonly List<(double Best, double[] Worst)> _iterHistory = [];
-    private readonly ManualResetEventSlim _resume = new(true);
-    private readonly ManualResetEventSlim _held = new(false);
-    private volatile bool _stop;
+
+    /// <summary>Pause, Resume and Stop, for whoever shows the run.</summary>
+    public RunHold Hold { get; } = new();
     private bool _serialNoted;
     private double _maxFeasible;
     private long _evaluations, _failures, _infeasible, _cacheHits;
@@ -641,18 +648,18 @@ public sealed partial class OptimizationRun
     public long CacheHits   => _cacheHits;
 
     /// <summary>Holds the run after the batch in flight (D16). An em=correct run's inner runs hold with it.</summary>
-    public void Pause() => _resume.Reset();
+    public void Pause() => Hold.Pause();
 
-    public void Resume() => _resume.Set();
+    public void Resume() => Hold.Resume();
 
     /// <summary>Ends the run after the batch in flight, keeping the best point.</summary>
-    public void Stop() { _stop = true; _resume.Set(); }
+    public void Stop() => Hold.Stop();
 
     /// <summary>Whether the run is holding at a pause.</summary>
-    public bool IsPaused => _held.IsSet;
+    public bool IsPaused => Hold.IsHeld;
 
     /// <summary>Signalled while the run holds at a pause.</summary>
-    public WaitHandle Held => _held.WaitHandle;
+    public WaitHandle Held => Hold.Held;
 
     /// <summary>Runs to the end on the calling thread.</summary>
     public OptimizationResult Run()
@@ -755,11 +762,36 @@ public sealed partial class OptimizationRun
         _limitS = null;
         _iterBase = _iterations;
         _evalBase = Evaluations;
-        _stop = false;
+        Hold.Again();
         string reason;
         try { reason = SnapStage(ct) ?? "snapped"; }
         catch (OperationCanceledException) { return Finish(OptimizationOutcome.Cancelled, "cancelled", null); }
         return Complete(reason);
+    }
+
+    /// <summary>
+    /// Takes over <paramref name="result"/>, which a run of the same circuit and setup made elsewhere (brief-em3d-146 R-em3d146-29): what
+    /// this run can do with a best point of its own, a snap or a sensitivity, it then does with that one.
+    /// </summary>
+    public void Adopt(OptimizationResult result)
+    {
+        if (Variables is null || result.BestPoint is not { } best) return;
+        _log.Clear();
+        _log.AddRange(result.Log);
+        _bestIndex = _log.FindLastIndex(r => !r.Failed && !r.Infeasible && r.Cost == result.BestCost && Box(r.Point).SequenceEqual(best));
+        if (_bestIndex < 0) return;
+        _bestData = result.BestData;
+        (_iterations, _infeasible, _cacheHits) = (result.Iterations, result.Infeasible, result.CacheHits);
+        Interlocked.Exchange(ref _evaluations, result.Evaluations);
+        Interlocked.Exchange(ref _failures, result.Failures);
+        _notes.Clear();
+        _notes.AddRange(result.Notes);
+        _stages.Clear();
+        _stages.AddRange(result.Stages);
+        // How the point was decoded when it was evaluated: on the series and the real parts, or between them.
+        var (point, key) = (_log[_bestIndex].Point, _log[_bestIndex].Decoded.CacheKey);
+        foreach (var (series, parts) in new[] { (true, true), (true, false), (false, true), (false, false) })
+            if (DecodeAt(point, series, parts).CacheKey == key) { (_snapPreferred, _snapParts) = (series, parts); break; }
     }
 
     private OptimizationResult Complete(string reason)
@@ -952,7 +984,7 @@ public sealed partial class OptimizationRun
         var continuous = Enumerable.Range(0, vars.Coordinates.Count).Except(discrete).ToArray();
         string? reason = null;
         bool polished = false;
-        if (continuous.Length > 0 && snapped > 0 && !_stop && !LimitReached(out _))
+        if (continuous.Length > 0 && snapped > 0 && !Hold.Stopped && !LimitReached(out _))
         {
             bool minimax = _cost == OptimizerCost.Minimax;
             var basePoint = _log[_bestIndex].Point;
@@ -994,14 +1026,7 @@ public sealed partial class OptimizationRun
         var ctl = Ctl;
         while (true)
         {
-            if (ctl._stop) return new(StageEnd.Stopped, "stopped");
-            if (!ctl._resume.IsSet)
-            {
-                ctl._held.Set();
-                ctl._resume.Wait(ct);
-                ctl._held.Reset();
-                if (ctl._stop) return new(StageEnd.Stopped, "stopped");
-            }
+            if (ctl.Hold.Wait(ct)) return new(StageEnd.Stopped, "stopped");
             ct.ThrowIfCancellationRequested();
 
             var asked = alg.Ask();
@@ -1545,7 +1570,8 @@ public sealed partial class OptimizationRun
         progress(new OptimizationProgress(
             iteration, Evaluations, Failures, _infeasible, _cacheHits, elapsed, current, BestCost(),
             _bestIndex < 0 ? new Dictionary<string, string>() : _log[_bestIndex].Decoded.Values,
-            goals, _bestIndex < 0 ? [] : Variables!.Railed(Box(_log[_bestIndex].Point)), _bestData, _stage));
+            goals, _bestIndex < 0 ? [] : Variables!.Railed(Box(_log[_bestIndex].Point)), _bestData, _stage)
+            { BestOffSeries = BestOffSeries, BestEmKey = BestEmKeySoFar });
     }
 
     private OptimizationResult Refused(Diagnostic why) => new()

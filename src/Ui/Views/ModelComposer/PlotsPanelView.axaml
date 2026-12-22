@@ -114,6 +114,11 @@
                              ToolTip.Tip="vds step (V): the spacing of a family, or a swept voltage's resolution (101 points at least)"/>
                     <TextBlock Classes="lbl" Text="V"/>
                 </StackPanel>
+                <StackPanel Classes="field" IsVisible="{Binding IsLoadpullTab}">
+                    <TextBlock Classes="lbl" Text="Plane"/>
+                    <ComboBox Classes="cursor" MinWidth="60" ItemsSource="{Binding LoadpullPlanes}" SelectedItem="{Binding LoadpullPlane}"
+                              ToolTip.Tip="Draw the contours on the Smith chart (Γ) or on rectangular R and X in ohms (Z)"/>
+                </StackPanel>
                 <StackPanel Classes="field" IsVisible="{Binding ShowTCursor}">
                     <TextBlock Classes="lbl" Text="T"/>
                     <ComboBox Classes="cursor" ItemsSource="{Binding TChoices}" SelectedItem="{Binding SelectedT}" ToolTip.Tip="Ambient temperature"/>
@@ -124,13 +129,14 @@
                 </StackPanel>
             </WrapPanel>
 
-            <Panel Grid.Row="2" Margin="0,4,0,0">
+            <Panel Name="PlotHostPanel" Grid.Row="2" Margin="0,4,0,0">
                 <ddc:PlotControl Name="RectPlotControl" Plot="{Binding RectPlot}" Library="{Binding PlotHost.Library}"
                                  CanDeletePlot="False" CanEditPlotProperties="False" CanEditAxesLabels="False"
-                                 IsVisible="{Binding !IsSmithTab}"/>
+                                 IsVisible="{Binding !ShowsSmithPlot}"/>
                 <ddc:PlotControl Name="SmithPlotControl" Plot="{Binding SmithPlot}" Library="{Binding PlotHost.Library}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"
                                  CanDeletePlot="False" CanEditPlotProperties="False" CanEditAxesLabels="False"
-                                 IsVisible="{Binding IsSmithTab}"/>
+                                 IsVisible="{Binding ShowsSmithPlot}"/>
             </Panel>
 
             <!-- The markers' info boxes (owner, review 3: a double-click made a marker and its box was nowhere — the plot

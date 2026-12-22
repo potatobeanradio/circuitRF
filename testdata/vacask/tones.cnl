@@ -1,0 +1,7 @@
+V_1Tone:V2 f 0 Freq=1 GHz V=1 Vdc=0.5 Damping=1e7
+R:R1 f 0 R=50
+V_1Tone:V3 g 0 Freq=1 GHz V=1 Delay=0.3n Ramp=0.1n
+R:R2 g 0 R=50
+P1Tone:P1 s 0 Pavl=0 dBm Z=50 Freq=1 GHz
+R:Rs s 0 R=50
+analysis TR1 type=tran Stop=1n Step=1p

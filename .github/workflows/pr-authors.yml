@@ -3,13 +3,15 @@
 # the commits and the command that rewrites their author. A pull request whose commits cannot be changed is not
 # merged.
 #
-# WHY pull_request_target: the check runs from main's copy of this file and of the script, so a pull request
-# cannot edit the check to pass it. It only READS the pull request's commits (git log) and never checks out,
-# builds or runs their content, which is what makes pull_request_target safe here.
+# WHY pull_request: GitHub blocks pull_request_target on public repositories by default, so the check never started
+# (every run ended in startup_failure). It needs no secret, and pull_request runs a fork's pull request with a read-only
+# token. The script still runs from the BASE commit's checkout and only READS the pull request's commits (git log); it never
+# checks out, builds or runs their content. This file itself is the pull request's copy under pull_request, so a pull request
+# that edits it or the script is read with that in mind.
 name: PR authors
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -20,7 +22,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  human-authors:
+  human-co-authors:
+    # The check's name on a pull request, and the status check main's branch protection requires.
+    name: human co-authors
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

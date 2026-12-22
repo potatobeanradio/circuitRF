@@ -87,6 +87,12 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? RecentlyPlaced { get; set; }
 
+    // The document toolbars' size, as a scale of their default height — one value for every
+    // document, set by dragging a toolbar's bottom edge (Views.Shared.ToolbarSize). Null is 1.
+    [JsonPropertyName("toolbar_scale")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ToolbarScale { get; set; }
+
     // Clipboard render policy — null means use the default (FollowSystem / transparent).
     [JsonPropertyName("copy_color_mode")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -131,6 +137,12 @@ public sealed class AppPreferences
     [JsonPropertyName("show_dockers_on_launch")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ShowDockersOnLaunch { get; set; }
+
+    // Whether the Library palette shows its part-list sort headers (Part, Value, Description, Range). Null means
+    // the default, which is OFF: the palette is narrow and the list sorts by value without them.
+    [JsonPropertyName("show_library_sort_headers")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ShowLibrarySortHeaders { get; set; }
 
     // Which kits' PCell generator scripts this installation has agreed to run, keyed by the kit's
     // absolute directory. DELIBERATELY here and not in .cws: a decision recorded inside a shared
@@ -255,6 +267,12 @@ public sealed class AppPreferences
     [JsonPropertyName("em_setup_on_update_layout")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? EmSetupOnUpdateLayout { get; set; }
+
+    // Whether the Wire Profile and Array Inductance panels open when a layout first gets wires (a drawn wire, a palette
+    // drop, a paste, Update Layout from Schematic). Null means ON. OFF, they open only from the layout toolbar. Per USER.
+    [JsonPropertyName("show_wire_panels_on_new_wires")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ShowWirePanelsOnNewWires { get; set; }
 
     // brief-pcd-10 R-pcd10-3: whether the PCell Designer draws its parameters as dimensions on the canvas. Null means ON.
     [JsonPropertyName("pcell_designer_dimensions")]
@@ -432,7 +450,7 @@ public sealed class AppPreferences
     public string? EmEmergeDevice { get; set; }
 
     // Owner request, 2026-11-08: the solver a new .cem starts with ("palace", "emerge" or "openems"; absent is Planar) and the
-    // solver a new .c3d setup starts with (the same spellings; absent is Palace). See EmSolverPreference.
+    // solver a new .c3d setup starts with (the same spellings; absent is EMerge, owner 2026-12-10). See EmSolverPreference.
     [JsonPropertyName("em_preferred_layout_solver")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? EmPreferredLayoutSolver { get; set; }
@@ -440,6 +458,11 @@ public sealed class AppPreferences
     [JsonPropertyName("em_preferred_3d_solver")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? EmPreferred3DSolver { get; set; }
+
+    // The solver a new analysis on a schematic starts with ("vacask" or "ngspice"; absent is circuitRF). See CircuitSolverPreference.
+    [JsonPropertyName("circuit_preferred_solver")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CircuitPreferredSolver { get; set; }
 
     // brief-emi-10 R-emi10-4: the memory ceiling, GB, a 3D run's solver and mesher processes are held to, below this machine's
     // memory. Null is Automatic: this machine's memory. Per MACHINE for EmMaxCores' reason exactly, never in the .cem/.c3d,
@@ -488,6 +511,12 @@ public sealed class AppPreferences
     [JsonPropertyName("view3d_hertzon_interactivity")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? View3DHertzonInteractivity { get; set; }
+
+    // Show Edges (Settings ▸ General ▸ 3D View): the default 3D view draws every body's edges in a dark ink. Per user, a matter of
+    // taste like the theme, never in the .c3d. Null means the shipped default (on). See Edges3DPreference.
+    [JsonPropertyName("view3d_show_edges")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? View3DShowEdges { get; set; }
 
     [JsonPropertyName("snap3d_kinds")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -675,6 +704,17 @@ public sealed class AppPreferences
     [JsonPropertyName("ngspice")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NgspicePath { get; set; }
+
+    /// <summary>brief VCK-1 R-vck1-1 — the VACASK a run with Solver=vacask uses. Null means search (CIRCUITRF_VACASK, then the copy
+    /// circuitRF installed, PATH and the default directories).</summary>
+    [JsonPropertyName("vacask")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? VacaskPath { get; set; }
+
+    /// <summary>brief VCK-7 R-vck7-2 — whether an analysis newly set to an external solver converts its S-parameter files with the snp2le
+    /// plugin, or states <c>SnpAs=refuse</c>. A saved bench is never changed by it.</summary>
+    [JsonPropertyName("auto_convert_touchstone")]
+    public bool AutoConvertTouchstone { get; set; } = true;
 
     /// <summary>HZN-8 — Hertzon's <c>hertzon-cli</c>: the program, or the folder Hertzon is installed in. Null means search
     /// (CIRCUITRF_HERTZON, CIRCUITRF_HERTZON_HOME, PATH, then the installer's own folders).</summary>
@@ -907,6 +947,26 @@ public sealed class AppPreferences
     [JsonPropertyName("oasis_standard_properties")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? OasisStandardProperties { get; set; }
+
+    // brief-wsc — Settings ▸ General ▸ Copy Window & Copy as Vector: what Copy Window puts on the clipboard. Per USER: how
+    // someone pastes pictures into their documents is a working habit, not a property of a design. Null is each one's
+    // default (SVG, text as text, a 3D view as its picture). Ordinals, like every enum here: APPEND members only.
+    [JsonPropertyName("window_capture_format")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CircuitRF.Ui.Capture.WindowCaptureFormat? WindowCaptureFormat { get; set; }
+
+    [JsonPropertyName("window_capture_text")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CircuitRF.Ui.Capture.WindowCaptureText? WindowCaptureText { get; set; }
+
+    [JsonPropertyName("window_capture_3d")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CircuitRF.Ui.Capture.WindowCapture3D? WindowCapture3D { get; set; }
+
+    /// <summary>The colour bands a field plot is drawn in, in a 3D view's vector picture (Em3dFieldBands.Choices); null is 32.</summary>
+    [JsonPropertyName("window_capture_field_bands")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? WindowCaptureFieldBands { get; set; }
 }
 
 /// <summary>One entry of the per-user vendor-library list (<see cref="AppPreferences.VendorLibraries"/>).</summary>
@@ -915,8 +975,10 @@ public sealed class UserVendorLibrary
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("path")] public string Path { get; set; } = "";
 
-    /// <summary>Whether File ▸ New Workspace references it. On by default (overview D3).</summary>
-    [JsonPropertyName("use_in_new_workspaces")] public bool UseInNewWorkspaces { get; set; } = true;
+    /// <summary>Whether File ▸ New Workspace references it, ticked on Settings ▸ Vendor Libraries. OFF for a library
+    /// added from now on (owner, 2026-12-13): on by default, every library added to any one workspace went into every
+    /// later one, from a tick nobody had seen. An entry already saved keeps the value it was written with.</summary>
+    [JsonPropertyName("use_in_new_workspaces")] public bool UseInNewWorkspaces { get; set; }
 }
 
 public static class AppPreferencesIo

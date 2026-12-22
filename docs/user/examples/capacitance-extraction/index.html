@@ -167,8 +167,9 @@ the line. On a small pad over a thick laminate, fringing is not a correction. It
 <h3 id="the-line-against-the-line-calculator">The line against the line calculator</h3>
 <p>The line's capacitance to ground is <strong>2,429 fF</strong> over 20 mm, which is <strong>121.5 pF/m</strong>. A lossless line's
 capacitance per metre is C′ = √εeff/(c·Z₀). The line calculator (<code>circuitrf impedance --tech tech/two-layer-fr4.ctech --layer &quot;Top Copper (1 oz)&quot; --width 0.92mm</code>, or the parameter dialog of an MLIN) gives
-Z₀ 49.95 Ω and εeff 3.327 in its circuit-model column. That is <strong>121.8 pF/m</strong>, 0.3 % from the solve. Two
-different methods agree on a number every RF designer already trusts, so the setup is right.</p>
+Z₀ 50.51 Ω and εeff 3.253 in its circuit-model column, and its cross-section column agrees to 0.1 %. That is
+<strong>119.1 pF/m</strong>, 2 % below the solve, whose finite-element mesh reads a capacitance a little high. Different
+methods agree on a number every RF designer already trusts, so the setup is right.</p>
 <h3 id="the-gap-sweep">The gap sweep</h3>
 <p>The coupling between pad and line falls quickly as the gap opens. Set <code>gap</code> in the Variables panel and press
 <strong>Simulate</strong> again; the 3D view reshapes and the run re-meshes.</p>

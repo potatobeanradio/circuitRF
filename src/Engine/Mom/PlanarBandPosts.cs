@@ -143,6 +143,41 @@ internal sealed partial class PlanarBandMesher
         return WithRows(ys, counted.Select(t => t.R - ri));
     }
 
+    /// <summary>
+    /// The angles, strictly inside the arc (a0, a0 + phi) and clear of its two end columns' skew, of the post vertices that
+    /// sit on one of the block's row radii, sorted; null when there are none. A round post drawn with its own facets has
+    /// its chords between these angles, so only a block cut at them has the post's outline as row lines.
+    /// </summary>
+    private const double AngleSame = 1e-4;   // radians: 7 nm at 70 µm, several database units' rounding
+
+    private double[]? PostCutAngles(BandPt c, double a0, double phi, double from, double to, double[] radii)
+    {
+        if (_postRings.Count == 0) return null;
+        var found = new List<double>();
+        foreach (var ring in _postRings)
+            foreach (var p in ring)
+            {
+                double r = (p - c).Len;
+                if (!radii.Any(x => Math.Abs(x - r) < 1e-3)) continue;
+                double a = Math.IEEERemainder(Math.Atan2(p.Y - c.Y, p.X - c.X) - a0, 2 * Math.PI);
+                if (a < 0) a += 2 * Math.PI;
+                if (a <= from + AngleSame || a >= to - AngleSame) continue;
+                found.Add(a);
+            }
+        if (found.Count == 0) return null;
+        // one vertex angle drawn on several rings differs by the database grid's rounding: one cut, at their mean
+        found.Sort();
+        var cuts = new List<double>();
+        for (int i = 0; i < found.Count;)
+        {
+            int e = i;
+            while (e + 1 < found.Count && found[e + 1] - found[i] < AngleSame) e++;
+            cuts.Add(a0 + found.Skip(i).Take(e - i + 1).Average());
+            i = e + 1;
+        }
+        return [.. cuts];
+    }
+
     /// <summary>The post outline's one offset along a chain of chords: every post vertex whose foot lies on a chord at an
     /// offset strictly between <paramref name="lo"/> and <paramref name="hi"/>, when there are at least two and they
     /// agree to a tenth of the depth (a re-flattened chord's sag against the post's own finer chords) (their mean), else null.</summary>
@@ -203,8 +238,53 @@ internal sealed partial class PlanarBandMesher
             double t = j == 0 ? blk.Radii[1] - blk.Radii[0] : j == blk.Radii.Length - 1 ? blk.Radii[j] - blk.Radii[j - 1]
                      : Math.Min(blk.Radii[j] - blk.Radii[j - 1], blk.Radii[j + 1] - blk.Radii[j]);
             double tol = Math.Max(1e-4, 2e-2 * t);
-            if (Math.Abs(ra - blk.Radii[j]) < tol && Math.Abs(rb - blk.Radii[j]) < tol) return true;
+            if (Math.Abs(ra - blk.Radii[j]) < tol && Math.Abs(rb - blk.Radii[j]) < tol && AlongRowLine(blk, j, a, b, tol)) return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether the chord a–b, both ends at row j's radius, IS that row's line: the row is re-flattened at the block's own
+    /// cuts, so a chord of a polygon with other vertices (a round post drawn with its own facets) has both ends on the
+    /// radius and still cuts inside the row line between them, across the columns' faces part-way along them. Every cut of
+    /// row j inside the chord's angular span must lie on the chord, and each end must lie on the row's line — unless the
+    /// chord is under half a column, when the row line is that outline re-flattened, as it is the drawn metal's.
+    /// </summary>
+    private static bool AlongRowLine(Block blk, int j, BandPt a, BandPt b, double tol)
+    {
+        double span = blk.Cut[blk.N] - blk.Cut[0];
+        double Rel(BandPt p)
+        {
+            double u = Math.Atan2(p.Y - blk.C.Y, p.X - blk.C.X) - blk.Cut[0];
+            u %= 2 * Math.PI;
+            return u < 0 ? u + 2 * Math.PI : u;
+        }
+        double ua = Rel(a), ub = Rel(b);
+        if (ua > ub) (ua, ub, a, b) = (ub, ua, b, a);
+        // a chord the long way round is not a row's: a block spans less than a turn
+        if (ub - ua > Math.PI) return false;
+        if (ub - ua <= 0.5 * span / blk.N) return true;
+        double angTol = 1e-9;
+        for (int k = 0; k <= blk.N; k++)
+        {
+            double uk = blk.Cut[k] - blk.Cut[0];
+            if (uk > ua + angTol && uk < ub - angTol && DistanceToSegment(blk.P(k, j), a, b) >= tol) return false;
+        }
+        foreach (var (p, u) in new[] { (a, ua), (b, ub) })
+        {
+            if (u < -angTol || u > span + angTol) continue;            // beyond the block: no row there to be on
+            int k = 0;
+            while (k < blk.N - 1 && blk.Cut[k + 1] - blk.Cut[0] < u) k++;
+            if (DistanceToSegment(p, blk.P(k, j), blk.P(k + 1, j)) >= tol) return false;
+        }
+        return true;
+    }
+
+    private static double DistanceToSegment(BandPt p, BandPt a, BandPt b)
+    {
+        BandPt d = b - a;
+        double len2 = d.Dot(d);
+        double t = len2 > 0 ? Math.Clamp((p - a).Dot(d) / len2, 0, 1) : 0;
+        return (p - (a + t * d)).Len;
     }
 }

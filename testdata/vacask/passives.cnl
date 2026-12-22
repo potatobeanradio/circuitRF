@@ -1,0 +1,5 @@
+Vdc:V1 a 0 Vdc=1
+R:R1 a b R=50
+L:L1 b c L=1n R=0.1 C=1f
+C:C1 c 0 C=1p IC=0.2
+analysis TR1 type=tran Stop=1n Step=1p

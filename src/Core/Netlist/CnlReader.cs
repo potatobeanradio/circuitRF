@@ -55,6 +55,13 @@ public sealed class CnlReader
             {
                 if (!TryParseLine(trimmed))
                 {
+                    // A device equation on a line of its own. Skipping it leaves a device that carries no current
+                    // and a run that reports success.
+                    if (StrayEquation.IsMatch(trimmed))
+                        throw new CnlReadException(_lineNumber, trimmed,
+                            "this equation is not on a device's line. Write it on the SDD: or Z_Port: line itself, "
+                          + "or end each line before it with a backslash.");
+
                     // Skipped, as before — an imported netlist may carry header lines — but SAID: a
                     // misspelled or invented statement (`technologies "x.ctech"`) used to vanish and
                     // the run went ahead without it, which `check` then called clean.
@@ -80,6 +87,9 @@ public sealed class CnlReader
     }
 
     // ── Line dispatch ─────────────────────────────────────────────────────────
+
+    private static readonly Regex StrayEquation = new(
+        @"^(?:[IFQZ]\[\d+(?:\s*,\s*\d+)?\]|(?:H|C|Cport)\[\d+\])\s*=", RegexOptions.Compiled);
 
     private bool TryParseLine(string line)
     {
@@ -117,6 +127,10 @@ public sealed class CnlReader
                 tb.Analyses.Add(trlAnalysis!);
             else if (TryParseTranDirective(rawLine, out var tranAnalysis))
                 tb.Analyses.Add(tranAnalysis!);
+            else if (TryParseAcDirective(rawLine, out var acAnalysis))
+                tb.Analyses.Add(acAnalysis!);
+            else if (TryParseDpdDirective(rawLine, out var dpdAnalysis))
+                tb.Analyses.Add(dpdAnalysis!);
             else if (TryParseOscDirective(rawLine, out var oscAnalysis))
                 tb.Analyses.Add(oscAnalysis!);
             else if (TryParseSParamDirective(rawLine, out var spAnalysis))
@@ -149,10 +163,12 @@ public sealed class CnlReader
                             ? spAnalysis.NoiseExpr : existing.NoiseExpr,
                         NoiseContribExpr = spAnalysis.NoiseContribExpr != Analysis.NoiseContribDefault
                             ? spAnalysis.NoiseContribExpr : existing.NoiseContribExpr,
+                        Solver = spAnalysis.Solver != Analysis.SolverNative ? spAnalysis.Solver : existing.Solver,
                     };
                     merged.Enabled = existing.Enabled;
                     merged.Model   = existing.Model;
                     merged.EmSetup = existing.EmSetup;
+                    merged.SnpAs   = existing.SnpAs;
                     tb.Analyses[idx] = merged;
                 }
                 else
@@ -773,6 +789,13 @@ public sealed class CnlReader
     private static readonly Regex ZPortAssignmentHeader = new(
         @"Z\[\d+,\d+\]\s*=", RegexOptions.Compiled);
 
+    private static readonly Regex ZPortCountToken = new(
+        @"^(?:NumPorts|ZPortCount)\s*=\s*(\d{1,4})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    // The noise switch, the one named key a Z_Port line takes beside its count. Never "Noise==…" inside an equation.
+    private static readonly Regex ZPortNoiseToken = new(
+        @"(?<=^|\s)Noise\s*=\s*(""?\w+""?)(?=\s|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     private void ParseZPortLine(string rawLine)
     {
         int firstSpace = rawLine.IndexOfAny([' ', '\t']);
@@ -783,6 +806,9 @@ public sealed class CnlReader
         var instanceName = typeAndName[(colon + 1)..];
         var rest         = rawLine[(firstSpace + 1)..].TrimStart();
 
+        var noise = ZPortNoiseToken.Match(rest);
+        if (noise.Success) rest = rest.Remove(noise.Index, noise.Length).Trim();
+
         // Find first Z[i,j]= at paren-depth 0.
         int eqStart = FindFirstZPortEquation(rest);
         var netSection = eqStart >= 0 ? rest[..eqStart].Trim() : rest;
@@ -790,9 +816,26 @@ public sealed class CnlReader
             ? netSection.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).ToList()
             : new List<string>();
 
+        // The count follows from the nets, so a stated one is a check, not a net.
+        int stated = nets.FindIndex(t => t.Contains('='));
+        if (stated >= 0)
+        {
+            var m = ZPortCountToken.Match(string.Join(' ', nets.Skip(stated)));
+            if (!m.Success)
+                throw new CnlReadException(_lineNumber, "",
+                    $"Z_Port '{instanceName}': '{string.Join(' ', nets.Skip(stated))}' is not a Z[i,j]= equation. "
+                  + "The line is its nets, two per port, then Z[i,j]=….");
+            nets = nets.Take(stated).ToList();
+            if (nets.Count != 2 * int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
+                throw new CnlReadException(_lineNumber, "",
+                    $"Z_Port '{instanceName}': {m.Value} needs {2 * int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)} nets "
+                  + $"(+,− per port); got {nets.Count}.");
+        }
+
         var overrides = new List<ParameterAssignment>();
         if (eqStart >= 0)
             overrides = ParseZPortEquations(rest[eqStart..]);
+        if (noise.Success) overrides.Add(new ParameterAssignment(Elaboration.Elaborator.NoiseParamName, noise.Groups[1].Value));
 
         // 2N nets: port1+, port1−, port2+, port2−, … Arity validated in the Elaborator.
         var inst = new Instance(instanceName, "Z_Port", nets, overrides);
@@ -1105,6 +1148,7 @@ public sealed class CnlReader
                 {
                     if (spec.BareWords.Any(b => b.Equals(tok, StringComparison.OrdinalIgnoreCase)))
                         supplied.Add(tok);
+                    else if (DropsUnits.Contains(spec.Type) && GiveUnit(spec, rebuilt, tok, tokens, wholeLine)) continue;
                     rebuilt.Add(tok);
                     continue;
                 }
@@ -1176,6 +1220,36 @@ public sealed class CnlReader
         }
     }
 
+    /// <summary>The types whose own parsers read no unit standing after a number.</summary>
+    private static readonly HashSet<string> DropsUnits = new(["hb", "loadpull", "loadpull_pursuit", "parametric_sweep", "env", "trl", "fields"], StringComparer.Ordinal);
+
+    /// <summary>
+    /// "Tone=2 GHz" on a type whose parser reads the unit from a key of its own: the unit is put there. Passed on as a bare word it was
+    /// dropped without a message, and the run was at 2 Hz. False leaves the word where it is: it scales nothing (V, dBm), or follows no number.
+    /// </summary>
+    private bool GiveUnit(AnalysisDirectiveSpec spec, List<string> rebuilt, string unit, IReadOnlyList<string> tokens, string wholeLine)
+    {
+        string last = rebuilt[^1];
+        int eq = last.IndexOf('=');
+        if (Units.Scale(unit) is null or 1.0 || eq <= 0
+            || !double.TryParse(last[(eq + 1)..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+            return false;
+        string key = last[..eq];
+        int bracket = key.IndexOf('[');
+        string own = bracket > 0 ? key[..bracket] + "Unit" + key[bracket..] : key + "Unit";
+        // a key of its own, else the one its sweep shares (SSStart and SSUnit; Start and Unit)
+        string? unitKey = AnalysisDirectiveSchema.ResolveKey(spec, own)
+                          ?? (key.StartsWith("SS", StringComparison.Ordinal) ? AnalysisDirectiveSchema.ResolveKey(spec, "SSUnit")
+                              : key is "Start" or "Stop" or "Step" ? AnalysisDirectiveSchema.ResolveKey(spec, "Unit") : null);
+        if (unitKey is null) { rebuilt[^1] = last + unit; return true; }      // read as "10us" is, or refused by name
+        string? stated = rebuilt.Concat(tokens).Where(t => t.StartsWith(unitKey + "=", StringComparison.OrdinalIgnoreCase))
+                                .Select(t => Unquote(t[(unitKey.Length + 1)..])).FirstOrDefault();
+        if (stated is null) rebuilt.Insert(rebuilt.Count - 1, unitKey + "=" + unit);
+        else if (!stated.Equals(unit, StringComparison.OrdinalIgnoreCase))
+            throw new CnlReadException(_lineNumber, wholeLine, $"analysis '{tokens[0]}' gives {key} in {unit} and {unitKey}={stated}. Write one unit.");
+        return true;
+    }
+
     private static string Unquote(string s)
         => s.Length >= 2 && s[0] == '"' && s[^1] == '"' ? s[1..^1] : s;
 
@@ -1207,7 +1281,7 @@ public sealed class CnlReader
     {
         var tokens = TokeniseLine(rawLine);
         if (tokens.Count < 2) return;
-        string? model = null, emSetup = null;
+        string? model = null, emSetup = null, snpAs = null;
         foreach (var t in tokens)
         {
             int eq = t.IndexOf('=');
@@ -1215,8 +1289,9 @@ public sealed class CnlReader
             string key = t[..eq];
             if (key.Equals("model", StringComparison.OrdinalIgnoreCase)) model = t[(eq + 1)..];
             else if (key.Equals("emSetup", StringComparison.OrdinalIgnoreCase)) emSetup = Unquote(t[(eq + 1)..]);
+            else if (key.Equals("SnpAs", StringComparison.OrdinalIgnoreCase)) snpAs = Unquote(t[(eq + 1)..]);
         }
-        if (model is null && emSetup is null) return;
+        if (model is null && emSetup is null && snpAs is null) return;
         if (tb.Analyses.LastOrDefault(a => a.Name == tokens[0]) is not { } analysis) return;
         // A value that is neither spelling still runs by circuit models (a mistyped switch must not start EM solves), but
         // it is said: EM is never left out without a word.
@@ -1225,6 +1300,7 @@ public sealed class CnlReader
             tb.ReadWarnings.Add($"analysis '{analysis.Name}': model={spelled} is neither circuit nor em; it runs by circuit models.");
         if (model is not null) analysis.Model = Analysis.ParseModel(model);
         if (emSetup is { Length: > 0 }) analysis.EmSetup = emSetup;
+        if (snpAs is not null) analysis.SnpAs = snpAs.Trim();
     }
 
     // ── Loadpull analysis directive parser ────────────────────────────────────
@@ -1241,6 +1317,7 @@ public sealed class CnlReader
 
         string analysisName = tokens[0];
         bool isDc = false;
+        string solver = Analysis.SolverNative;
         for (int i = 1; i < tokens.Count; i++)
         {
             int eq = tokens[i].IndexOf('=');
@@ -1251,11 +1328,13 @@ public sealed class CnlReader
                 if (key.Equals("type", StringComparison.OrdinalIgnoreCase) &&
                     val.Equals("dc", StringComparison.OrdinalIgnoreCase))
                     isDc = true;
+                else if (key.Equals("Solver", StringComparison.OrdinalIgnoreCase))
+                    solver = val.Trim('"');
             }
         }
 
         if (!isDc) return false;
-        result = new DcAnalysis(analysisName) { Enabled = ParseEnabledToken(tokens) };
+        result = new DcAnalysis(analysisName) { Enabled = ParseEnabledToken(tokens), Solver = solver };
         return true;
     }
 
@@ -1340,11 +1419,78 @@ public sealed class CnlReader
             SpiceLines    = kv.GetValueOrDefault("SpiceLines", TransientAnalysis.SpiceLinesDefault),
             SpiceLineFreq = kv.GetValueOrDefault("SpiceLineFreq", TransientAnalysis.SpiceLineFreqDefault),
             SpiceFit      = kv.GetValueOrDefault("SpiceFit", TransientAnalysis.SpiceFitDefault),
+            NoiseExpr     = kv.GetValueOrDefault("Noise", Analysis.NoiseDefault),
+            NoiseFMaxExpr = kv.GetValueOrDefault("NoiseFMax", ""),
+            NoiseSeedExpr = kv.GetValueOrDefault("NoiseSeed", TransientAnalysis.NoiseSeedDefault),
             Store         = kv.GetValueOrDefault("Store", TransientAnalysis.StoreAuto),
             StoreHarmExpr = kv.GetValueOrDefault("StoreHarm", TransientAnalysis.StoreHarmDefault),
             MeasureFromExpr = kv.GetValueOrDefault("MeasureFrom", TransientAnalysis.MeasureFromDefault),
             Enabled       = ParseEnabledToken(tokens),
         };
+        return true;
+    }
+
+    /// <summary>
+    /// brief VCK-4 — a "Name type=ac Start=… Stop=… (Points=… | Step=…) [Log=yes]" directive as an <see cref="AcAnalysis"/>; the sweep is
+    /// read as an S-parameter directive's is.
+    /// </summary>
+    private static bool TryParseAcDirective(string rawLine, out CircuitRF.Core.Design.AcAnalysis? result)
+    {
+        result = null;
+        var tokens = TokeniseLine(rawLine);
+        if (tokens.Count < 2) return false;
+        var kv   = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var bare = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 1; i < tokens.Count; i++)
+        {
+            int eq = tokens[i].IndexOf('=');
+            if (eq > 0)
+            {
+                string val = tokens[i][(eq + 1)..];
+                if (val.Length >= 2 && val[0] == '"' && val[^1] == '"') val = val[1..^1];
+                kv[tokens[i][..eq]] = val;
+            }
+            else bare.Add(tokens[i]);
+        }
+        if (!kv.TryGetValue("type", out var type) || AnalysisDirectiveSchema.Find(type)?.Type != "ac") return false;
+        result = new CircuitRF.Core.Design.AcAnalysis(tokens[0], ReadFrequencySpec(tokens, kv, bare, "Points"))
+        {
+            Enabled = ParseEnabledToken(tokens),
+            Solver  = kv.GetValueOrDefault("Solver", CircuitRF.Core.Design.Analysis.SolverNative),
+        };
+        return true;
+    }
+
+    /// <summary>
+    /// docs/design/dpd.md §7 — a "Name type=dpd [Key=value …]" directive as a <see cref="DpdAnalysis"/>: every key of
+    /// <see cref="DpdAnalysis.Keys"/> is kept as written and resolved at run time.
+    /// </summary>
+    private static bool TryParseDpdDirective(string rawLine, out DpdAnalysis? result)
+    {
+        result = null;
+        var tokens = TokeniseLine(rawLine);
+        if (tokens.Count < 2) return false;
+        var kv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string? last = null;
+        for (int i = 1; i < tokens.Count; i++)
+        {
+            int eq = tokens[i].IndexOf('=');
+            if (eq <= 0)
+            {
+                if (last is not null && Units.IsRecognizedUnit(tokens[i]) &&
+                    double.TryParse(kv[last], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+                    kv[last] += tokens[i];
+                continue;
+            }
+            string val = tokens[i][(eq + 1)..];
+            if (val.Length >= 2 && val[0] == '"' && val[^1] == '"') val = val[1..^1];
+            kv[last = tokens[i][..eq]] = val;
+        }
+        if (!kv.TryGetValue("type", out var type) || AnalysisDirectiveSchema.Find(type)?.Type != "dpd") return false;
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var k in DpdAnalysis.Keys)
+            if (kv.TryGetValue(k.Name, out var v)) values[k.Name] = v;
+        result = new DpdAnalysis(tokens[0]) { Values = values, Enabled = ParseEnabledToken(tokens) };
         return true;
     }
 
@@ -1396,6 +1542,9 @@ public sealed class CnlReader
             SeedPeriodsExpr   = kv.GetValueOrDefault("SeedPeriods", CircuitRF.Core.Design.Analysis.SeedPeriodsDefault),
             SeedFastBias      = kv.GetValueOrDefault("SeedFastBias", CircuitRF.Core.Design.Analysis.SeedFastBiasDefault),
             KickVExpr         = kv.GetValueOrDefault("KickV", CircuitRF.Core.Design.Analysis.KickVDefault),
+            Solver            = kv.GetValueOrDefault("Solver", CircuitRF.Core.Design.Analysis.SolverNative),
+            Method            = kv.GetValueOrDefault("Method", ""),
+            TStab             = kv.GetValueOrDefault("TStab", ""),
             Enabled           = ParseEnabledToken(tokens),
         };
         return true;
@@ -1638,6 +1787,30 @@ public sealed class CnlReader
             !typeVal.Equals("sparam", StringComparison.OrdinalIgnoreCase))
             return false;
 
+        var freqSpec = ReadFrequencySpec(tokens, kv, bare, "npts");
+
+        result = new CircuitRF.Core.Design.SParameterAnalysis(analysisName, freqSpec)
+        {
+            Enabled = ParseEnabledToken(tokens),
+            MarginThresholdExpr = kv.GetValueOrDefault(
+                "MarginThreshold", CircuitRF.Core.Design.Analysis.MarginThresholdDefault),
+            NdfExpr = kv.GetValueOrDefault("NDF", CircuitRF.Core.Design.Analysis.NdfDefault),
+            PassiveVarsExpr   = kv.GetValueOrDefault("PassiveVars", ""),
+            PassiveParamsExpr = kv.GetValueOrDefault("PassiveParams", ""),
+            NoiseExpr = kv.GetValueOrDefault("Noise", CircuitRF.Core.Design.Analysis.NoiseDefault),
+            NoiseContribExpr = kv.GetValueOrDefault("NoiseContrib", CircuitRF.Core.Design.Analysis.NoiseContribDefault),
+            Solver = kv.GetValueOrDefault("Solver", CircuitRF.Core.Design.Analysis.SolverNative),
+        };
+        return true;
+    }
+
+    /// <summary>
+    /// The frequency sweep of an <c>sparam</c> or <c>ac</c> directive — one reading, so the two spell a band identically (brief VCK-4
+    /// R-vck4-1: "the same units handling"). <paramref name="nptsKey"/> is the point-count key (<c>npts</c>, or <c>Points</c> on ac).
+    /// </summary>
+    private static FrequencySpec ReadFrequencySpec(IReadOnlyList<string> tokens, Dictionary<string, string> kv,
+                                                   HashSet<string> bare, string nptsKey)
+    {
         // Resolve optional frequency-unit suffix: "1 GHz" → "1e9"
         // When a key's value is a plain number and the NEXT token is a unit keyword, consume it.
         // (Not applicable here because TokeniseLine splits on whitespace — the unit is a separate
@@ -1677,12 +1850,12 @@ public sealed class CnlReader
         // Detect kind: bare "log" keyword OR log=true key.
         bool isLog = bare.Contains("log") ||
                      (kv.TryGetValue("log", out var logVal) &&
-                      logVal.Equals("true", StringComparison.OrdinalIgnoreCase));
+                      (logVal.Equals("true", StringComparison.OrdinalIgnoreCase) || logVal.Equals("yes", StringComparison.OrdinalIgnoreCase)));
         var kind = isLog ? SweepKind.Log : SweepKind.Linear;
 
         // Detect mode: npts → PointCount; step → StepSize; default → StepSize 1e8.
         FrequencySpec freqSpec;
-        if (kv.TryGetValue("npts", out var nptsStr) &&
+        if (kv.TryGetValue(nptsKey, out var nptsStr) &&
             int.TryParse(nptsStr, out int npts) && npts >= 1)
         {
             freqSpec = new FrequencySpec(startExpr, stopExpr, npts, kind, startUnit, stopUnit);
@@ -1697,18 +1870,7 @@ public sealed class CnlReader
             freqSpec = new FrequencySpec(startExpr, stopExpr, stepExpr, kind, startUnit, stopUnit, stepUnit);
         }
 
-        result = new CircuitRF.Core.Design.SParameterAnalysis(analysisName, freqSpec)
-        {
-            Enabled = ParseEnabledToken(tokens),
-            MarginThresholdExpr = kv.GetValueOrDefault(
-                "MarginThreshold", CircuitRF.Core.Design.Analysis.MarginThresholdDefault),
-            NdfExpr = kv.GetValueOrDefault("NDF", CircuitRF.Core.Design.Analysis.NdfDefault),
-            PassiveVarsExpr   = kv.GetValueOrDefault("PassiveVars", ""),
-            PassiveParamsExpr = kv.GetValueOrDefault("PassiveParams", ""),
-            NoiseExpr = kv.GetValueOrDefault("Noise", CircuitRF.Core.Design.Analysis.NoiseDefault),
-            NoiseContribExpr = kv.GetValueOrDefault("NoiseContrib", CircuitRF.Core.Design.Analysis.NoiseContribDefault),
-        };
-        return true;
+        return freqSpec;
     }
 
     /// <summary>
@@ -2093,6 +2255,9 @@ public sealed class CnlReader
             SeedPeriodsExpr   = kv.GetValueOrDefault("SeedPeriods",   CircuitRF.Core.Design.Analysis.SeedPeriodsDefault),
             SeedFastBias      = kv.GetValueOrDefault("SeedFastBias",  CircuitRF.Core.Design.Analysis.SeedFastBiasDefault),
             SParamsExpr       = kv.GetValueOrDefault("SParams",       CircuitRF.Core.Design.Analysis.NoiseDefault),
+            Solver            = kv.GetValueOrDefault("Solver",        CircuitRF.Core.Design.Analysis.SolverNative),
+            Method            = kv.GetValueOrDefault("Method",        ""),
+            TStab             = kv.GetValueOrDefault("TStab",         ""),
             Enabled           = ParseEnabledToken(tokens),
 #pragma warning disable CS0618
             SweepVarName      = sweepVar,

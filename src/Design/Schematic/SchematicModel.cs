@@ -47,6 +47,14 @@ public enum SymbolKind
     VProbe,
 
     /// <summary>
+    /// A net's initial voltage for transient analyses — one pin, placed on a wire as a <see cref="VProbe"/> is (engine
+    /// "InitC", a sentinel: no <c>ComponentModelFactory</c> entry exists). The elaborator records its <c>V</c> in
+    /// <c>ElaboratedNetlist.InitialVoltages</c> and builds no model, so every other analysis is unchanged by it. It does not
+    /// name its net. The same net stated in the transient analysis's own <c>IC</c> takes that value instead.
+    /// </summary>
+    InitC,
+
+    /// <summary>
     /// The WSProbe — T. A. Winslow, <i>General Circuit Analysis Using The WSProbe</i> (2023),
     /// Fig. 15/16 (engine "WSProbe", <see cref="CircuitRF.Core.Devices.WSProbeModel"/>).
     ///
@@ -376,6 +384,14 @@ public enum SymbolKind
     /// voltages, which no combination of admittances expresses, so it carries a branch-current
     /// unknown of its own.</summary>
     Vcvs,
+
+    /// <summary>Ideal current-controlled current source (engine "CCCS", brief S2L-3). Two pins — [0]=out+, [1]=out− — carrying I = F·I(probe), the
+    /// current through the <c>IProbe</c> named by <c>Probe</c>. Positive F draws current IN at out+ and OUT at out−, as the VCCS does. Noiseless.</summary>
+    Cccs,
+
+    /// <summary>Ideal current-controlled voltage source (engine "CCVS", brief S2L-3). Two pins — [0]=out+, [1]=out− — constraining
+    /// V(out+) − V(out−) = H·I(probe), the current through the <c>IProbe</c> named by <c>Probe</c>. Group 2: a branch unknown of its own. Noiseless.</summary>
+    Ccvs,
 
     /// <summary>Operational amplifier (engine "OpAmp"), three pins in net order — [0]=in+, [1]=in−,
     /// [2]=out — the output referenced to ground. Ideal by default (A=0: the inputs draw nothing and
@@ -787,6 +803,22 @@ public enum SymbolKind
     /// X[i]/Y[i], and one pin per PinX[k] row at PinX/PinY, PinW wide, facing PinDir. No circuit model unless Model is
     /// open, which leaves its pins open. Appended so no existing kind's ordinal moves.</summary>
     MShape,
+    /// <summary>White noise current source (engine "Inoise"): I, the rms density in A/√Hz, between + (0,−200) and − (0,+200).
+    /// An open circuit to the signal; seen only by the noise analyses. A circle holding a current arrow and an "n".
+    /// Appended so no existing kind's ordinal moves.</summary>
+    Inoise,
+    /// <summary>White noise voltage source in series (engine "Vnoise"): V, the rms density in V/√Hz, between + (0,−200) and
+    /// − (0,+200). A short to the signal; seen only by the noise analyses. A circle holding + and − and an "n". Appended so
+    /// no existing kind's ordinal moves.</summary>
+    Vnoise,
+    /// <summary>A device package (engine "Package"): its body seen from above, every lead with a pin outside for the board and one
+    /// inside for the bond wires, drawn from the type its Package parameter names (<see cref="PackageFrame"/>). Appended so no
+    /// existing kind's ordinal moves.</summary>
+    Package,
+    /// <summary>A bond pad (engine "BONDPAD"): a <c>W</c> × <c>L</c> rectangle of metal, fed at its centre, with an
+    /// opening in the technology's passivation a set <c>Inset</c> inside its edge. Its one pin is the centre, where a wire
+    /// lands, and a wire end bonded to it follows it when it moves. Appended so no existing kind's ordinal moves.</summary>
+    BondPad,
 }
 
 public enum PortConnectionState { Unconnected, Connected }
@@ -848,7 +880,11 @@ public sealed class SchematicComponent
     /// <see cref="LabelBaseOffsetX"/>.
     /// </summary>
     public static double LabelBaseXFor(SymbolKind symbol)
-        => IsAnnotationSymbol(symbol) ? -AnnotationBodyHalfW : LabelBaseOffsetX;
+        => IsAnnotationSymbol(symbol) ? -AnnotationBodyHalfW
+         : symbol == SymbolKind.Package ? PackageLabelX : LabelBaseOffsetX;
+
+    /// <summary>Right of the pad's pin, so a ground symbol on it is clear of the labels.</summary>
+    private const double PackageLabelX = 150;
 
     /// <summary>
     /// The offset for label row <paramref name="i"/>, falling back to the LAST stored offset rather

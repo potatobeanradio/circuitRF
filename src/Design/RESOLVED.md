@@ -1,5 +1,186 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## The planar thickness correction shorted a coil and over-filled a capacitor (2026-12-21)
+
+Conductor thickness correction widens the planar outlines by ΔW, the width that gives a zero-thickness sheet the thick strip's impedance. Three faults, one symptom each:
+
+- **ΔW came out several times too wide for a sheet at the top of its metal.** The reference sheet was solved with the strip's own surroundings; the planar run fills the
+  metal's band with the dielectric below. The calibration now solves the sheet in the run's medium (`FilledFromBelow`).
+- **A tight gap was closed.** ΔW is an isolated strip's. Two edges across a gap need less, and one as wide as the gap left nothing for the mesh to keep: a coil read as a
+  short. ΔW is held to half the level's narrowest gap (`HeldToGaps`), and the run says when it was.
+- **A capacitor's plate grew.** Over metal closer than ΔW/2 the added width is plate area, not fringe. The outline stays as drawn there (`HeldOver`).
+
+The coil was also shorted by the mesher itself, at any width: `src/Engine/Mom/RESOLVED.md`, same date. `PlanarMeshConnectivity` compares the finished mesh with the artwork, in
+`check`, a dry run and a run, and warns with a place when the mesh joins what is drawn apart or breaks what is drawn in one piece.
+
+## Two errors in a 3D solve of a line on a thin chip (2026-12-21)
+
+- **The default air box stood one port column from the line.** The absorbing face is not open space to a field that near: on a line or a coil over a thin
+  substrate it lowered the inductance, and the resistance moved with it. `Em3dGenerator.DefaultPaddingColumn` is 5, and the rule covers the
+  top as well as the four sides (top only or sides only recovers about half). The cap at the structure's largest extent is unchanged, so a thick die pads as before.
+- **It applies only where a port sheet reaches the undrawn ground floor.** A view with a drawn ground plane still takes the content-height rule at the top.
+- **A wall port's answer is scaled by the ratio of two Z_c values.** The calibration takes Z_c from the section's C′ (kept: it is the better number), while the
+  standards carry the C′ the 3D mesh gives. On a coarse mesh the mesh's is the higher, so impedances read high by the same ratio with nothing said, and the raw solve was
+  right. `Em3dWallCalibration.OwnLineNote` compares the two at the lowest frequency and says so past 5 %.
+- **Two wrongs agreed.** The near box read low and the coarse calibration read high; together they matched a reference. Settle the box with lumped ports first.
+
+## A Touchstone file converted for the run (brief VCK-7, 2026-12-21)
+
+- **Two calls, one rule.** `ISnpModelSource.Look` answers from the cache and converts nothing (`check`, `explain`); `Get` converts. Both go through `SnpRoute`, so a
+  check cannot say one thing and the run do another.
+- **The plugin's `mode` is a choice whose value is its whole label**, so it is left at its default; passing the short word is refused.
+- **`ground GND` alone in a VACASK deck makes `0` an ordinary node** and the answers are wrong with no message. `ground 0 GND` names both.
+- **The cache folder is skipped when a run is sent to a host** and its results come back: a conversion belongs to the computer that made it.
+- **A unit after a number was dropped on seven directive kinds** (hb, loadpull, loadpull_pursuit, parametric_sweep, env, trl, fields): `Tone=2 GHz` ran at 2 Hz. The
+  reader puts it in the key's own unit now, and refuses two that disagree.
+- **Clearing a bound `ObservableCollection` and refilling it with the same objects leaves a ComboBox blank**: the selection does not come back, and announcing the
+  unchanged value is not enough while the box writes `null` between. The Solver row changes its list in place.
+
+## VACASK: discovery and install (brief VCK-1, 2026-12-20)
+
+`SolverTool.Vacask` (appended), the Circuit group beside ngspice, six recipes for release 0.3.4, and `VacaskLocator` in `Circuit/`.
+
+- **0.3.4 has no `--version`.** `--version` and `-v` answer "Unrecognized argument" with exit 1. Every start prints a banner whose first line is
+  `This is vacask 0.3.4.`, and `-dp` (dump paths) prints it and exits 0 with no netlist. `-dp` is the probe because it also says
+  `OpenVAF-Reloaded compiler: <path>` or `OpenVAF-Reloaded compiler not found.`: one process answers both questions. The compiler answers
+  `--version` too (`OpenVAF-Reloaded osdi_0.5_20260820-7-gde9c640b`), and that string is where the macOS recipe's compiler revision comes from.
+- **The Linux package does not carry its libraries.** It loads KLU (`libklu.so.2`), OpenBLAS and the OpenMP runtime from the system, so the recipe checks
+  the three as prerequisites (each with the distribution's command) and discovery reports a copy missing one as broken (`did not run: …`), not as
+  something else. It also needs glibc 2.39 (the newest `GLIBC_x.y` its dynamic symbols name): `LinuxLibc` reads that from the file before starting it,
+  and says "it needs glibc 2.39 or newer, and this computer has 2.35". The Windows package is self-contained.
+- **A copy with no compiler is usable.** It runs every netlist except circuitRF's own Verilog-A devices (VCK-2); the row says so.
+- **macOS build** (`vacask-0.3.4-macos-*`): VACASK at tag `_0.3.4` (commit c1a1c84f…) and the compiler at the full hash of the revision the release was
+  built with (de9c640b…, on the fork upstream's README names; fetched by hash with `git fetch --depth=1`, since it is on no branch of its own),
+  both checked after fetching. Measured on an Apple M4: 2 min with 8 jobs (the compiler is 30 s of it), 1.24 GB at the peak, 0.04 GB left. The last step
+  deletes the sources, the build tree and the Cargo cache, all inside the home. Not run on an Intel Mac: that recipe is written for `/usr/local`
+  and says so.
+  - **Upstream's package list names no FFTW**; the recipe checks what upstream names (llvm@18, cmake, ninja, bison, flex, suite-sparse, openblas, boost,
+    tomlplusplus, Rust 1.85 or newer).
+  - **Homebrew's OpenBLAS is keg-only and 0.3.4's CMake adds its include directory on Windows only**, so `<cblas.h>` is not found. The recipe passes
+    `-DCMAKE_CXX_FLAGS=-I<prefix>/opt/openblas/include`. The build is without SuperLU_MT and the foreign-format parsers, both optional upstream; the
+    harmonic-balance analyses then use the KLU solver.
+  - Upstream's README names `LLVM_SYS_180_PREFIX`; the compiler's own `configure` reads `LLVM_SYS_181_PREFIX`, which the recipe sets.
+- **`discardOnCancel`** (recipe key): a cancelled install deletes what it built at once. Other recipes keep the earlier behaviour (a `.partial`, or a
+  home with no record, waits for the next attempt, which clears it). A build that FAILS is not discarded either.
+- **Gates run.** Linux x64 in an Ubuntu 24.04 x64 container: refused with the libraries absent (naming the command), installed, found with its compiler,
+  uninstalled; a 22.04 container (glibc 2.35) reported the floor. Windows arm64 and Windows x64 (the latter by the x64 build of circuitRF under the same
+  emulation, there being no x64 Windows computer) in the arm64 Windows VM: installed, found with its compiler, uninstalled; 3-4 min, almost all of it
+  the download. macOS arm64: built, found, ran a one-resistor divider (1 V, 0.5 V, -0.5 mA), uninstalled; cancelled mid-build with SIGINT: exit
+  130, no home, no record, no processes; with Homebrew's prefix absent the install refuses before fetching and names every command.
+- **A background shell job ignores SIGINT**, so `kill -INT` on a CLI started with `&` does nothing and the build finishes; drive a cancel test from
+  a process that is not itself a background job.
+- Gates: `VacaskInstallTests` (discovery with stub programs, the glibc floor, the recipes' pins, the Homebrew-absent refusal, cancel).
+
+## Three leadless packages had a frame too thin (2026-12-17)
+
+DFN-7x10-10 was 0.25 mm and DFN-7x6.5-6 and QFN-6x6-20 were 0.2 mm; all three default to 20 mil (0.5 mm) now.
+
+- **The 0.25 mm printed beside a lead in a side view can be the gap under it, not its thickness.** Where a frame is half etched from below at the body's edge,
+  the end of a contact is a thin bar with mold under it. A lead drawn clear of the seating plane is the sign. Nothing states the full
+  thickness; it is the top of the bar above the seating plane.
+- **The thickness is part of the footprint reference** (`+20mil`), since the reference is all a placed package keeps of its schematic part. The type's own
+  thickness is never spelled, so one body has one reference and one generated cell.
+
+## Bond wires to packages, and what is inside one (2026-12-17)
+
+`PackageBonds` is where a wire can land on a placed package; `PackageInterior` is which parts a schematic draws inside one.
+
+- **A foot over a lead is above the board's land for the OUTSIDE pin.** Read in the board's copper, it would leave the lead's inductance out and still
+  compare. LVS (`PackageInsides.TryFoot`) and 3D (`PackageLandings`) both ask the package before the copper. A foot under the board's top
+  counts only for a package on that side.
+- **A part standing on the pad has a copper partition of its own.** Its pads may share the board's layer key, and the pad's land is under them.
+  It joins the package by its wires, and by its grounded back, which is the pad's inside pin. Nothing else connects the two.
+- **A part inside a package stands on the highest solid under it that is neither mold nor a lid** (`InsideParts`): the pad or flange, a lead or a
+  ceramic frame it reaches over, or another part. It is left out of the board's flatten (`EmLayoutSource.Without`) and lowered as a layout child
+  of its own, with its own stackup. One with nothing under it, no technology, or a land pattern for a cell stays at the board's height, and a wire to
+  it is refused with the reason.
+- **Which of two overlapping parts is lower is the layout's instance order**, the order they are drawn in. No field says it; Bring to Front and Send to
+  Back reorder the list. An unnamed instance is known by its index, so reordering renames it.
+- **A part stands on its lowest SOLID, not on the bottom of its stackup.** A chip technology's backside metal is often bound to no drawing layer, and
+  its undrawn thickness was a gap between the die and the flange. Likewise its top: an air gap in the stackup is a dielectric layer and holds nothing up.
+- **A placed cell is a chip on the board when the metal it draws means something else in its own technology** (`ChipCells.IsChip`). Flattened, a chip's
+  Metal1 became the board's top copper, because both are layer 1. It needs no package and no pins. Never one: a generated cell, which is drawn in the
+  technology of the layout that places it; a cell whose artwork is on layers its own technology does not have, which is a land pattern following a
+  workspace default that has since changed; a cell whose metal layers read the same in both.
+- **The designators inside a chip are not drawn on the board** (`ChipCells.InnerDesignatorsShown`): at board text size they covered it. Inside a module of
+  board parts they are, as they are the board's silkscreen. `LayoutInstance.ShowInnerRefDes` overrides either, and the screen, Gerber, DRC, GDSII and DXF
+  all follow it. GDSII and DXF write a cell once, so there one placement that shows the inside is enough.
+- **It stands on what 3D draws there**, so an undrawn ground plane holds nothing up: a placed layout brings only the copper it draws.
+- Only 3D and the layout editor's wire heights know a chip on the board. Planar EM, DRC, LVS and Gerber flatten it by layer number as before.
+- **A layout that names no technology changes with the workspace default.** New Technology and Import Technology changed the default without the
+  confirmation Set as Workspace Default gives; they share it now. A cell's 3D view, which does name its technology, warns when its layout is read in another.
+- **The parts are lowered before the board**, so a wire on a part's pad wins over the coat it passes through.
+- The layout editor's foot height reads the stackup, 3D the solids. They differ by a film the stackup has and the artwork does not use.
+- **A wire is refused by the pad it is on, not by its own state.** `Shown` and `Hidden` both leave the lead's name in `NotModelled`. A `.cem` has no
+  bodies at all and refuses in `Em3dWires`.
+- **Crossing a wBond is per array.** One wBond may hold the whole board's wires; crossing it whole put the board inside the package.
+- **A net an outside pin is on ends the inside.** A net that reaches the board some other way does not: the rule sees only packages.
+- **The package's inside is left out of `physical` before anything is resolved**, so no ground via, chain or PCell is made for it.
+- **EM by the layout (`model=em`) does not know the inside.** Such a part still has to have a layout or a component port there.
+
+## Board openings and cutout packages (2026-12-17)
+
+`BoardShape` is the one reading of the board-outline layers: regions with holes, openings, and how much of it was a line.
+
+- **The union must not see nested shapes together.** Joined in one union an inner outline disappears into the outer one, which is how an
+  opening drawn inside the board was ignored. Shapes are grouped by how many others enclose them, and each group is joined on its own.
+- **A package's opening is told by its tag** (`BoardShape.GeneratedTag`), never by where it is. Alone on the outline layer it would be read as the
+  board. Anything that cuts shapes up must carry the tag over (`LayoutBooleans.ClipCore` does). It is lost in Gerber, where the outline encloses it.
+- **Openings overlap, so they are cut one at a time.** Two rings read even-odd together leave the part they share.
+- **A fabricator's drilled target is dropped before nesting**, or it counts as an opening.
+- **Copper in an opening is a built-in DRC check**, run whether or not the technology has rules.
+- **The pour reaches round an opening it touches.** Stopping there split the plane into an input and an output half.
+- Readers that do not use it: `GerberImportPlanes` wants only the board's area, for a 50 % coverage test; `DxfBoardReading` already fills nested loops
+  even-odd into one shape with holes; `ReviewLayers` names the layers and reads nothing on them; the rail mesher takes its outline from
+  `RailBoardInputs.BoardOutline`, which nothing sets. `PlanarExtractor` cannot represent a hole and warns when a package opening is in its region.
+- **The shipped technologies name no Gerber file function for the board outline**, so an exported profile read back with no technology is an unidentified
+  layer. The contours are exact.
+
+**Cutout types**: `FootprintRef.Cutout`, a third kind beside `Case` and `Package`. Pads are the leads; the flange `S` has no land.
+`PackageType.BoardPinCount` is what artwork is compared with and `OuterPinCount` is what the symbol shows; they differ by `S`.
+Lead names repeat their numbers (`G1`, `D1`), so `CellPinFor` falls back to position, which is why the lands must keep the component's order.
+
+## Package bodies in 3D (2026-12-17)
+
+`PackageBodies` (`src/Core/Packages`) is the dimension table; `PackageSolids` draws it and `PackageTypes` estimates from it.
+
+- **`Shown` bodies are stripped before a problem is built**, in the assembly and in the ports' context, so a run's input is the same as with `Hidden`.
+- **Mold is ordered below everything the board has**, and the leads above it. Without that a via or a trace under the body was filled with mold.
+- **A package's copper is `Copper@package` when the board's copper is another material.** Same name with different values is a conflict otherwise.
+- **The estimates did not move**: a video lead is estimated as a straight one, and a surface-mount lead by the rule it had, though both are drawn with their shape.
+- **A component port on a package whose body is in the solve is refused.** The port replaces the part and the solve already has it.
+
+## The Package component (2026-12-17)
+
+`PackageTypes` (`src/Core/Packages`) is the one list of types: the symbol, model, net contract and land pattern all read it. `SmtPackage` moved to Core for that.
+
+- **The component has twice as many pins as its land pattern has pads.** `EffectivePortCount` is the outside count, for anything that
+  compares with artwork; `PortCount` is every pin. The outside pins come first, so terminal k is pad k.
+- **Its land pattern is `Package` + `Density`, never a `Footprint` parameter.** A re-point on the board writes those two back.
+- **An ideal lead is singular** when its two ends are tied elsewhere, which grounding a lead on both sides does. Hence the 1 mΩ.
+- **The symbol's middle is not clickable** (`SchematicHitTest.WithinOpening`): the die and wires are drawn there.
+
+## Land patterns of multi-pin packages (2026-12-17)
+
+`smt:` names a package as well as a chip case: `SmtPackageTable` beside `SmtCaseTable`, one `FootprintRef` holding either.
+`FootprintRef.Case` is therefore NULL for a package; use `Code`, `BodyDisplay` and `PadCount`, which hold for both.
+
+- **The heel is measured from the nominal contact**, not the worst case `LandPattern.For` uses for a chip. Smallest span with
+  the longest foot at both ends is a part nobody makes, and the land it gives runs under the body towards the exposed pad.
+- **The exposed pad's land is the pad itself.** Growing it only takes clearance from the leads: several types leave 0.2 mm.
+- **A placed instance can be re-pointed only to a pattern with as many pads**, so its pins stay what they are.
+- A site's `Footprint` (a planned passive's) refuses a package by its pin count.
+
+**Several pads on one port.** `smt:DFN-6x5-8@N:4/5-8/1-3,9` (`PadAssignment`). The generator names every pad of a port with the port's
+number, so `SchematicLayoutOrientation.SharedPads` is the one test for it: all names are numbers, 1 to n with none missing, one used
+twice. `CellPinFor` gives a port's first pad and `CellPinsFor` all of them; a reader that wants "the copper of this port" needs the
+second. An unassigned pad has copper and no pin. `FootprintRef.PadCount` is the package's, `PortCount` what a part must match.
+
+- **`with { Density = … }` on a picker row drops the assignment**: the row is the bare package. Use `WithPadsOf(stored)`.
+- **EM builds one port for a pin**, at the pad nearest a ground pad, and refuses a pin whose pads no copper joins.
+- **The exposed pad's ground via goes in the pad.** Beside it, where every other pad's goes, is where a QFN's leads are: the tie
+  ran across the top row and shorted it.
+
 ## HZN — Hertzon `.hzn` projects
 
 Everything the HZN series (`docs/briefs/brief-hzn-*.md`) relies on about the format, and the experiment that
@@ -31119,6 +31300,18 @@ pad's case) warned forever. The check exists to catch a change to the LAYOUT aft
 - The "106 µm" in the warning was the sheet's HEIGHT (the die's 100 µm GaAs plus the stack): `Width` is the rectangle's
   longer side, which for a YZ sheet on a thick die can be the vertical one.
 
+## Update Ports from Layout replaced a port set by hand with the label's own sheet (2026-12-18)
+
+- `C3dHierarchy.UpdatePorts` gave every linked record the label's sheet and kind. On the Passivated Pad example that turned
+  the wave port over the box face into a 95 × 106 µm lumped sheet that misses the floor by 3 µm, even with the layout
+  unchanged; the setup still runs it as a wave port, so it was refused both ways. An EM evaluation of a 3D cell makes the
+  same call, so it lost such ports too.
+- `C3dPortSource.Taken` is what tells the two apart: a record that still equals it takes the label's sheet as before, and one
+  that does not keeps its kind, and each side set here, and moves as far as the label's centre did (`Followed`). A label that
+  has not changed changes nothing.
+- The stale-port message says how far the label moved and how to move the instance back. When a whole layout slides away from
+  the floor, carrier and box drawn round it, no port position is right, so updating the port cannot be the only advice.
+
 ## RF Chain Budget diagram: IN/OUT Port wires jogged (2026-11-12)
 
 - The chain diagram is auto-routed (`ExactPlacement.AutoRoute`). `NetlistSchematic.KeepOut` walls every glyph in one grid
@@ -34369,3 +34562,1063 @@ Gate: `ValidateModelFolderTests.AModel_ComparedWithAPartHoldingIt_DiffersNowhere
 
 Gates: the same test (DC-IV ΔId exactly 0, and each power-sweep step identical), and
 `TwoModels_ComparedWithNoDocument_TakeTheStatedConditions`.
+
+## A process kit is one more kind of library folder, not a technology-only choice (2026-12-09)
+
+**`VendorLibraryRefs.Classify` sent a process kit to the foundry-kit importer.** Its `.ctech`, `models/*.cmodel` and
+`fits/*.cmc` are neither SPICE nor documentation, so `HasKitStructure` called the folder a foundry kit, and Manage
+Libraries ▸ Add ran `PdkReferenceManager.AddOrRepair` on it. That reader understands none of those files. The
+workspace's technology was not touched either. `ProcessKits.IsKit` is now checked FIRST and returns
+`FolderKind.ProcessKit`. It is strict (exactly one `.ctech`, plus process fields or the `models/` and `fits/`
+folders), so a foundry kit that happens to ship one technology file is not captured.
+
+**Until then a process kit reached a workspace only at creation** (`WorkspaceCreate` → `ApplyTo`). `ProcessKits.AddTo`
+is the operation for a workspace that already exists, and `ApplyTo` is now `AddTo(useTechnology: true)`. The data
+was already the same shape: a process kit is a `VendorLibraries` entry under the kit's name plus a
+`DefaultTechRef`. Every folder door now takes all three kinds: Manage Libraries ▸ Add, File ▸ Import ▸ PDK (via
+`ImportPdkFolderAsync`), Add Vendor Library (via `Classify`) and `circuitrf import pdk`.
+
+**The technology is the one real decision, so it is decided by `TechnologyStateOf`, not assumed.** With no current
+technology, or one that is already the kit's, nothing is asked. With a different one, the GUI asks and then runs
+the same blast-radius confirmation as Set as Workspace Default. The CLI refuses and names `--technology` /
+`--keep-technology`. Manage Libraries adds only the devices while it is open and asks about the technology after
+it closes, for the same no-stacked-modals reason as the PDK technology offer (`Context.KitAdded`).
+
+**`--name` cannot rename a process kit.** Its devices are placed as `vendormodel://<kit name>/Devices/<device>`, and
+`ProcessKits.Follow` finds a moved kit by that name.
+
+## A placed part's silkscreen strokes are not parts of their own (2026-12-09)
+
+The body-outline reader (R-as4-1, 3½) takes a closed, near-rectangular silkscreen shape over a gap in the copper as a part
+with no land of its own. On a board drawn as DXF outlines that is the only evidence there is. An imported Gerber board,
+though, turns every silkscreen stroke into a thin filled rectangle. A stroke along a part's side is long and rectangular
+enough to pass for a body, and it lies over the same two pieces of copper as the part's pads. One field board read 57
+two-terminal parts where it has 25, and 32 of them were the silkscreen boxes of parts already read from their placed
+footprints.
+
+The existing rule skipped only an outline that met a found part's body or enclosed its pads. A part read from a placed
+footprint has no body box, and a stroke drawn beside the pads encloses neither of them. Now an outline is also passed
+over when it lies within its own length of a two-terminal part another rung found and its ends sit on the same two nets
+as that part's pads. Ground counts as one net however many pieces it is drawn in. Only parts found by an earlier rung
+count, so two body outlines side by side on a board with no lands are both still read. Gate:
+`PartReadingTests.APlacedPartsSilkscreenStrokes_BesideIt_AreNotASecondPart`, which fails with the rule taken out.
+
+The same board also showed that `ArtworkFieldBoardTests` asked for no joins across unmodelled copper on every field board.
+A supply pour is copper no line element models, and the reading shorts it and says so, which is right for a DC rail. That
+count is now a key the board's `expected.json` states (`joinedWithoutLine`). Splits and joins across islands stay at zero
+for every board.
+
+## A process kit's second model of a device draws that device; on another technology it is refused (2026-12-09)
+
+A model-library part in a process kit drew artwork only when its part name matched a `Devices` entry carrying a
+`Layout` generator. A second model of the same device, a compiled one beside the fitted one or another fit under
+another name, matched nothing and fell through to the cell-folder path, which reported "referenced cell not found".
+That message is false for a model part and sends the user looking for a missing folder. `ModelPartManifest` now carries
+an optional `Device`: the name in the kit technology's `Devices` this part is a model OF. `ProcessKits.DeviceOf` takes it
+before the part's own name. A model part that still names no drawable device gets its own sentence from the planner
+instead of the cell-folder one. Gate: `Pk6TransistorFamiliesTests.ASecondModelOfADevice_NamingItsDevice_IsDrawnAsThatDevice`.
+
+The same test pins the next case. A kit's device placed on a layout whose technology is not the kit's is skipped.
+The skip message names both technologies and Change Technology…. Before, the generator ran against the wrong technology. It found
+no such device and no artwork layers there, drew a pad frame with nothing inside, and the planner placed that as though
+it were the part. Technologies are compared by name, so a workspace copy of the kit's `.ctech` still counts as the kit's.
+Change Technology… now offers each process kit the workspace references, by name, after the workspace's own `.ctech`
+files. A kit lives outside the workspace, so before this only Browse… reached its technology.
+
+**A real parameter declared with a whole-number default became a count.** The planner takes a script generator's
+parameter KIND from its declared default (`DeclaredDefaults`). A Python `Parameter.length("W", 0)` crossed the wire as
+`{"int": 0}`, so W was declared an integer, and a width in metres was rounded to 0 with a "not a whole number" note.
+`PCellWorkerProvider.DefaultOf` now gives a real parameter's integer default as a real. The Python library also encodes
+it as a float, so a script and the host agree. Gate: `KitPartLayoutParametersTests.ARealParameter_WithAWholeNumberDefault_StaysReal`.
+
+## A kit device's size goes back to the schematic; a part held back as removed says so (2026-12-09)
+
+**Update Schematic from Layout passed over a process kit's device.** `LayoutToSchematicGenerator` recognises a generated
+cell three ways: a built-in generator, a kit generator the palette maps back to a part, or a designed cell. A device
+drawn by the generator its kit technology's `Devices` entry names is none of those. So a resized transistor fell to the
+land-pattern branch, where a linked placement has no parameters, and was reported unchanged. The instance's linked
+component is now its part when that component's model part is a device drawn by this generator
+(`ProcessKits.DeviceOf`). Its parameters are then pushed back like any other part's. Gate: the push-back half of
+`Pk6TransistorFamiliesTests.ASecondModelOfADevice_NamingItsDevice_IsDrawnAsThatDevice`.
+
+**"Removed from the layout by hand, so not put back" was never posted when it was the run's only outcome.** That line
+was about a part, and the workspace posts a part's lines only beside a change. A run that holds back a deleted part and
+changes nothing else has no change, so the part simply did not appear and nothing explained why. The line is now about
+the run (empty instance name), and run-level lines are posted in every case. The removal record is still kept by name.
+A component deleted from the schematic and placed again under the same name, with no run in between, is held back too,
+and the line now says how to get it back. Gate: `DeletedPCellRecreationTests`.
+
+## The Model Validation Report graded on the default validation settings (issue #121, 2026-12-11)
+
+`ModelValidationReport.Generate` ran its validation items with `ValidationSettings.Default`, narrowed only by
+`DataSets`, so the document's `Steps.Validate.Settings` never reached a report: a loadpull file measured to 1 dB
+compression was compared at the 3 dB default and dropped as reaching it at no load, while the Validate step itself
+compared it at 1 dB. The report also graded every item on the default tolerances, not the Validate step's. It now takes
+`ModelValidation.Settings(doc)` with the report's `Compression`, and the report's `Compression` opens on the Validate
+step's when the report states none — `WithOptions` stores it only where the two differ, so changing the Validate step
+later still moves an unstated report. Gate: `ModelValidationReportTests.Report_ComparesALoadpullFile_AtTheValidateStepsCompression`.
+
+## The PA-mode sections fail to converge on the synthetic GaN example at fT/8: an unstabilized source and a high first drive (2026-12-11)
+
+- **At the report's PA bias (Vgs −0.99 V, Vds 10 V) and 0.97 GHz the device is potentially unstable: K 0.055, MSG
+  17 dB.** The class source is the near-lossless conjugate of the gate, 16.9 + j368 Ω (|Γs| 0.988); against it the
+  drain sees |Γout| 2.2 at every load and, at some loads, |Γin| > 1. HB then has no stable periodic state to find, and
+  the "Gt 25–33 dB" a converged step reports is regeneration above MSG, not gain. The October vetting ran at 8 GHz,
+  near fT, where none of this arises; the fT/8 default moved the sections into the region where it does.
+- **PinStart −10 dBm is not small signal here**: through a Q≈9 gate match the class load is within 5 dB of P-1dB at
+  −10 dBm, and the 40 dB jump from the tickle defeats the warm start. The class load fails at the first step from
+  −10 dBm and compresses cleanly from −40 dBm (P-1dB Pout 21.6 dBm, DE 46 %).
+- **Measured on the Class B disc (73 loads):** as generated 53 % converged, not at the class load; PinStart −40 → 77 %;
+  PinStart −40 with a resistively loaded source 150 + j368 Ω (|Γout| 0.98, Gt 19 dB at the class load) → 97 %, in a
+  third of the time, class load P-1dB 22.2 dBm / DE 48 %.
+- **Resolution: the report's default drive start is −30 dBm** (−30 converges the same 56 of 73 Class B loads as −40, and
+  faster than −20 or −10). The source termination stays the conjugate match and PinMax stays 40 dBm: the owner keeps the
+  class source as designed, and the loadpull's compression stop is what ends a drive-up. The 17 loads still failing are
+  the potentially-unstable ones above. `DriveLadder.ContinueThroughJump` did not rescue the −10 dBm first rung: four
+  bisections of a 40 dB jump are 2.5 dB sub-steps, and they did not walk it here although 1 dB steps do.
+- **The report dialog's empty PA fields named the wrong frequency**: the hint read `DefaultFrequencyHz` (the S data's
+  median, 8 GHz) while the report took fT/8 (0.97 GHz). Every empty PA field — frequency, Vgs, Vds, R_opt, source Z — now
+  shows the value `ModelValidationReport.ResolvePaConditions` works out through the report's own `PaBias`, with its
+  origin in a few words, re-resolved as the other fields change. It assembles the model into a scratch folder, so opening
+  the dialog never writes the document's cache. Gate: `ModelReportDialogTests.TheEmptyPaFields_ShowTheValuesTheReportWillTake`.
+
+## The Noise step could not run headless, could not save its own result, and put a slope on an unmeasured axis (2026-12-11)
+
+Three defects, all found the first time the step ran on a real foundry noise data set rather than a synthetic one:
+
+- **`model fit --step noise` was refused as "not a step"** while the same message listed `noise` among the steps.
+  `ModelCommands.Configure` had a case for every other step and none for this one, so the step was reachable only
+  from the window. Gate: `NoiseFitTests.FitStepNoise_ReachesTheStep`.
+- **A finished fit threw while saving.** The record writes `Points` as an int, and `CmcFile.Write` validates the
+  document by parsing the in-memory nodes, where a `JsonValue` holding an int refuses `GetValue<double>()`. Read back
+  from text the same value converts, so a test that round-trips through a string never sees it, and the existing
+  unit test called `FitBias`, which saves nothing. Gate: `NoiseFitTests.Record_ReadsBackFromMemoryAndText`.
+- **Td's plane took an arbitrary slope along an axis the data did not span.** Noise data is very often measured at
+  one Vds and several currents. With the inputs uncentred, a constant `vds` column is collinear with the intercept,
+  and the minimum-norm least-squares solution splits the intercept between them: the export carried a `vds` slope
+  of the intercept's own size, which moved Td by thousands of kelvin at a Vds one volt away from the measurement.
+  The comment above the fit claimed exactly the opposite. The plane is now fitted about the biases' mean, and a
+  direction with no spread has no term at all. Gate: `NoiseFitTests.Plane_TakesNoSlopeAlongAnUnspannedDirection`.
+
+**A Td fitted to NFmin alone is not a drain temperature.** When the model lacks some of the device's gate-side
+noise, its NFmin falls short at the Td that matches Rn, and raising Td until NFmin matches roughly triples the
+model's Rn and drags Γopt away. Fit Td on the whole noise correlation, as the step does, and read Rn's error
+beside NFmin's: Rn is the parameter Td sets most directly.
+
+## The Noise step: a family's sizes, and a gate noise drain temperature cannot stand in for (2026-12-12)
+
+**A family fitted every noise file at its base periphery.** A noise source named only its file and bias, and the bench
+placed the model with no size, so a file measured on another size was fitted as if it were the base one: in the gate
+test, a 3000 K drain temperature measured on a larger size read back at roughly twice that. A source now carries
+`Fingers` and `UnitWidth`, as a data set's conditions do, the bench places the model at them, and each bias's record
+keeps them. The Model Composer's line takes the size as a last token, `6x40` (fingers × unit width in µm).
+
+**Drain noise alone leaves Γopt at the chart's edge.** With measured S11 matched, a pHEMT model fitted with Td alone
+put |Γopt| much nearer the edge than the measurement, at every Td, and its NFmin came out low at the Td that matched
+Rn. The missing piece is an uncorrelated noise current at the intrinsic gate: the gate half of the two-temperature model, an intrinsic resistance in series with Cgs at a gate
+temperature, which at the gate–source terminals is `4k·Tg·Ri·ω²·Cgs²`. Three things that look like it and are not:
+- **`Tg` on an `Ri` in the extrinsic network.** There `Ri` is in series with the whole gate, so its noise is a series
+  voltage that raises Rn with NFmin; it matched only at gate temperatures far above any physical one.
+- **A physical source resistance.** Some fits carry Rs near zero (the current function absorbs it); setting it to a
+  realistic value left NFmin where it was.
+- **Reweighting the least squares** toward NFmin: no gain.
+`Core.Noise.TgRi` (kelvin-ohms at the base periphery, scaled as a resistance) is now that source, with Cgs the core's own
+`∂Qg/∂vgs + ∂Qg/∂vds` at the bias, carried on `NoiseDensity`'s frequency-dependent part with exponent −2 so the
+S-parameter and harmonic-balance noise analyses take it unchanged. The step fits it with Td. A term the data does not support is left out, and
+a model whose own input S is wrong stays wrong: the noise is fitted after the input, not past it.
+
+## The report's Noise section, and a grade for a comparison not made (KN-3, 2026-12-12)
+
+**The section runs one bench per measured bias, for a composed model and a part alike.** It reads the biases the Noise
+step lists (`NoiseFit.Read`, the step's own reader) and places the model through validation's `Context.Device`, so a
+model folder is placed by its own netlist at the file's size exactly as the S section places it. The bench is the S
+bench with `Noise=yes`, and Γopt is compared on 50 Ω on both sides whatever the file's reference. Whether any device is
+silent comes from `SParameterNoise.Table` on the first bias's netlist, the table the noise analysis warns from, rather
+than from the model file: a part's noise is not knowable from its folder.
+
+**A comparison with no data is a grade of its own, `NotTested`, last in the enum.** The scorecard lists noise even
+when the document has no noise measurements, drawn grey as NO DATA, so the reader sees that noise is a comparison the
+report makes. `ReportGrades.Overall` drops those rows before grading: a missing comparison is not a failed one, and
+placing the value last keeps `Worst`'s `Max()` and every stored grade's integer unchanged.
+
+**The dialog's Noise box keeps the stored setting when it is disabled.** Without measurements the box shows unticked,
+but `Options()` returns `Noise = true`, so the document does not store a section list without Noise and data added
+later is reported without the user finding the box again.
+
+**Noise is compared at the measured drain current when the source states one (2026-12-12).** A noise file states a gate
+voltage, which is one model's: two models of one device seldom share a threshold, so a second model placed at that
+voltage is compared at another current. A source's optional `Id` (amperes) makes both the Noise step and the report
+bias each model at its own gate voltage for that current, through `ModelValidation.GateVoltageFor` — the S section's
+current match, now one function both use — searched within `NoiseFit.NoiseMatchShift` (0.5 V) of the stated voltage.
+**The silent-device line names nonlinear parts only.** A part placed by its netlist can hold linear helpers with no
+noise of their own (a controlled source, a resistor the part sets `Noise=no` on); naming them said the device was
+noiseless when it was not.
+
+**`model compare` runs both models through the report's own noise bench (KN-4).** `ModelValidationReport.RunNoise` is
+the one per-model noise run; the report calls it once and the comparison twice, so a model graded alone and the same
+model in a comparison see the same bench, bias match and size. A side whose device has no noise model is labelled
+"no channel noise" and has no cubes, so the display draws no trace for it: its figures would be its network's thermal
+noise, which plotted beside a real noise model reads as a model that is merely quiet. Its pairs are not formed and its
+scorecard row is NotTested. A comparison with no noise measurements gets the report's grey row too, so tests that list a
+comparison's sections exactly now include `Noise`.
+
+**A device's measured noise can be out of reach of every gate-plus-drain noise model, and the cause is the correlation.**
+Grading a compiled device against measured noise parameters, NFmin agreed and Rn read tens of per cent low at every
+bias. Adding white noise in series with the gate, or across the drain, could not close it: each raised NFmin and moved
+Γopt well before Rn came right. The data's own correlation explains why. With Gcor = (Fmin − 1)/(2·Rn) − Gopt, the
+quantity 4·Rn·Gopt·T0/Tmin equals 2·Gopt/(Gopt + Gcor). For any intrinsic gate and drain source (correlated or not, the
+correlation being reactive) plus uncorrelated additions it stays at or below 2. The data sat above 2 through most of the
+band, i.e. Gcor was negative, which uncorrelated noise can only pull toward zero. Noise in the source lead enters both
+loops at once and does produce a negative Gcor: an excess temperature on the source access resistance (a `Vnoise` in
+series with it) brought Rn to within its spread at the cost of a few hundredths of a dB of NFmin. Two lessons for
+anyone grading noise:
+- NFmin is invariant under a lossless input network, so a comparison of NFmin alone cannot see an Rn or Γopt error.
+  The report grades all three for that reason.
+- Compute the ratio from the data before choosing a noise term to fit. Above 2, only a common-lead source can reach it.
+  A narrow Rn hump with a Gcor dip at the same frequencies is usually the tuner extraction trading Rn for Gcor and
+  is not worth modelling.
+
+**A family whose charges improve the small sizes and spoil the large ones when fitted on every size has a wrong network
+rule, not a wrong charge.** One base charge core is scaled by periphery. Fitted at the base alone, it carries the
+network's size errors into the other sizes. Refitted on every size, it averages them, and the S error moves from the
+small sizes to the large ones. The network fit chose its rules on its own cost (cold points and a few active points per
+size), which does not follow the full model's S error. Input capacitance too large at the small sizes and too small at
+the large ones is the signature of a gate pad scaled per finger where it scales with periphery. One-size fits across the
+family show which way each value moves with N and W.
+
+## Model Comparison from the window, and a stored comparison the verb reads (2026-12-12)
+
+The Validate step compares the document's current fit with another model, the comparison `model compare` already ran
+headlessly. What it compares with and the conditions are stored in `Steps.Compare.Settings` (`CompareSettings`,
+`ModelComparison.Settings.cs`), and `ModelComparison.Options(doc)` applies them over the report's options. The window and the
+verb both call it, so `model compare <doc.cmc>` with no `--model` and no `--versus` runs the dialog's comparison. A null
+model A in `ModelComparison.Generate` is the document's current fit, exported into its cache as validation exports it. It
+is named after the document, because the export is always called `model.cmodel`.
+
+**A document that stores no comparison leaves the report's options untouched.** "Measured" conditions clear the
+frequency and bias, so the measurement supplies them. Applying that to every document would have changed what an
+existing `model compare doc.cmc --model … --versus …` ran on a document whose report options state a frequency.
+
+**`--bias` replaces a stored `Idq`, and a flag edit keeps it.** The CLI re-parses the options from JSON when a flag
+changes one, and `Idq` and the DC-IV grid are not in the report's JSON. Without carrying them across, any flag silently
+dropped a stored quiescent current.
+
+**The dialog shows the measured conditions without running a model.** `ModelValidation.MeasuredPaStated` is the first
+half of `MeasuredPaConditions`: the set and what it states or what its file reads, with no quiescent bias found.
+`MeasuredPaConditions` now walks the same sets and still skips a set whose bias the model cannot reach and moves on, as
+before. A `yield` cannot sit in a `try` with a `catch`, so the conditions are read inside the `try` and handed out after it.
+
+**A kit's comparable models are listed by a bounded walk, not by the vendor-library index.** `ModelComparison.KitModels`
+takes every `.cmodel` in a kit's `models/` and every active three-pin model folder within five levels. The library
+index also scans every SPICE file in a library, which can be large, and the dialog needs only model folders. Gate:
+`ModelCompareDialogTests`.
+
+**The report PDF's results and conditions are tables built from the numbers, never parsed back out of the text lines.**
+Each section still writes its lines (summary.txt, the CLI and report.json keep them unchanged) and, beside them,
+`ResultTables`/`ResultNotes` and `ConditionTables`/`ConditionNotes`: the page draws the tables and the notes in place of
+the lines when a section gives tables, and the lines otherwise. A validation item carries its line as `Cells` where the
+line is formed, so a table cannot drift from the text by a regex missing a new phrasing. A set-by-set conditions block
+becomes one table whose columns are the condition labels; a condition that reads the same for every set is a note above
+it. Two layout traps: a table's title, header and first row must move to a new page together, with room kept for the
+repeated header at the foot when more rows follow, or a header is left alone at the bottom of a page; and a narrow table
+spread across the full width reads worse than one kept near its natural column widths.
+
+**A noise comparison over damaged or unreachable data ends as a report, never an exception or a NaN grade.**
+The report and the comparison read each noise file's rows through one filter before anything is simulated: a row whose
+values are not finite, whose frequency is zero or below or repeats one already read, whose NFmin is below 0 dB, whose
+|Γopt| is 1 or more or whose Rn is zero or below is left out, and the section names how many and why. A bias whose
+simulation throws, or whose model noise comes out non-finite, is left out with that reason rather than failing the
+whole report; when nothing at all can be compared the note says so instead of claiming the Noise step lists nothing.
+The PDF still prints when every section is a note: with a scorecard there is always something to say, and refusing it
+("no plot to draw") left a user with no document explaining why. Gate: `NoiseReportRobustnessTests`, which takes each
+damaged case through Generate, the folder write, the `.npy` read-back and the PDF, for the report and the comparison.
+
+**A generator's `clip` operand is the union of the regions its rings enclose, each ring resolved on its own first.**
+The host used to reverse any ring whose total signed area was negative and then clip under NonZero. That is not enough
+for a ring that touches or crosses itself: a strip joined to a half-plane along a shared edge encloses two lobes of
+opposite winding, and the total area only fixes the larger. Beside another ring (a hole passed as a clip ring, say)
+the smaller lobe cancelled where the two overlapped, and that area silently stayed in the result as metal of its own.
+`AsUnion` now resolves each ring alone under the fill rule, then concatenates the positive outlines, or unions the
+regions pairwise when a ring encloses a hole of its own. Gate: `PCellBooleanChannelTests.ASelfTouchingClipRing_DoesNotCancelAnotherClipRing`,
+which fails on the old reading.
+
+## A via on a drawing layer two via entries share joined everything under it
+
+A semiconductor process draws one via mask whose cut lands on the first metal beneath it: a capacitor's top plate
+where there is one, the metal below elsewhere. Its technology states that as two via entries on one drawing layer,
+the plain one spanning the metal below and the metal above, the other spanning the top plate and the metal above.
+Every reader took the first entry for the layer (a `TryAdd` binding, a `FirstOrDefault`), and DRC connectivity ran
+each entry over the layer's pieces in turn. The plain entry's barrel passes the top plate on its way down, so a via
+on a top plate joined both plates: LVS reported a capacitor to ground as a short, and the planar and 3D runs
+modelled the capacitor shorted.
+
+`ViaLanding` makes one choice for every reader: where several entries share a layer, a via is the entry whose two
+conductors both have metal under it, the shortest span when several qualify, else the first. It is applied in
+`DrcConnectivity` (a shared-layer via piece is run only by its chosen entry), in `PlanarExtractor` and
+`Em3dLayoutSolids` (the via lists are rebound against the conductor shapes they already hold), and
+`EmCellCutout`'s landing check counts the ends of every entry on the layer. A layer bound to one entry never
+reaches the choice, so a technology that shares no via layer reads exactly as before. `LayoutNets` spans point
+vias by layer and is unchanged: a board does not share a via layer. Gate: `tests/Ui.Tests/Layout/ViaLandingTests.cs`.
+
+## A 3D port on a stacked line returned through the line's own lower level (2026-12-12)
+
+A line drawn on two metal levels joined by a post along it, with an edge port at its end, got a 3D port sheet across the
+dielectric BETWEEN its own two levels: the return walk met the other level's metal covering the whole sheet, and since
+that level is not marked as a ground reference it was taken as the return under R-dfr34-1-5's rule ("covers the whole
+sheet before any marked plane", with a note). That rule is right for a plane and wrong for the line's own metal. It hit
+every BST stacked-line fixture (27 generator dumps: a 3 µm sheet from Metal1 up to Metal2) and a round spiral's stacked
+feed brought into a 3D view from its layout.
+
+The port now starts from the line's outermost level on each side: metal joined to the port's piece by a via
+(`Em3dLayoutSolids.Builder.JoinedByVia`, by a footprint VERTEX, since a via drawn as a ring along a curved line has its
+centre in no metal), under the line's end, and the SAME line there — its chord across the end within one line width of
+the port's edge, and not a marked ground plane. The walk down starts below the lowest such level and the walk up above
+the highest, and the sheet stands on that level's face, with a note naming it. The two conditions on "the same line" are
+both needed: without them the Interdigital and Balun examples, whose lines are grounded through a plated via to the
+bottom plane, took that plane as the line's own metal and refused their ports. The BST 3D reference (`testdata/bst/F2`)
+stated its ports by hand from the ground plane to Metal1, which is what the generator now builds, so no committed
+reference used the wrong sheet. Gate: `PortReturnOpeningTests.AStackedLine_PortSheetRunsFromItsLowestLevelToTheGround`,
+which fails on the old walk with the sheet on Metal2.
+
+## Smith Chart gripper did not follow the mouse near the rim (2026-12-14)
+
+`SmithInverse` read a dragged value by taking the real or imaginary part of the cursor's Z or Y: exact on
+the curve, and an orthogonal projection in THAT plane off it. Near the short or the open the map from Γ to
+Y or Z is singular, so a cursor a pixel off the curve read a very different value. A shunt L of 170 pH at
+2 GHz from 50 Ω (Γ ≈ −0.993): one pixel across the curve moved L by 5 %, ten pixels by 30 %, in either
+direction depending on the side. Every parameter but a line's Z₀ moves its node along a generalised circle
+on the chart (a line in the element's own plane, carried through Möbius maps), so the cursor is now
+projected onto that circle in Γ first (`SmithInverse.ChartProjection.cs`) and the existing formulas read a
+point already on the curve. Pinning is unchanged. `SmithInverseTests.ACursorAcross…` fails 29 of 30 rows
+without the projection.
+
+## A near-short shunt L drew its trajectory as a straight line (2026-12-14)
+
+A trajectory scales the element's immittance by t. A shunt L of 1.24 pH at 2 GHz is about −3200 Y₀, so
+the whole arc from Γ_in to the short happens inside t < 0.001. The adaptive sampler's first midpoint,
+Γ(½), already sat beside Γ(1) and on the chord from Γ(0), so the chord test passed and the curve was one
+straight line. `SmithCascade.SegmentError` now also splits a segment whose midpoint lies within a quarter
+of its length of one end (and that is longer than the tolerance): bisecting toward the fast end resolves
+it in about a dozen steps. Gate: `SmithCascadeTests.ANearShortShuntL_IsDrawnAsItsArc`.
+
+## Hertzon's default macOS install was not found (2026-12-14)
+
+Hertzon's macOS `install.sh` installs to `~/Library/Application Support/Hertzon`, with `hertzon-cli` in that
+folder's `.venv/bin`. The only thing it puts on PATH is a `hertzon` launcher in `~/.local/bin`, and a
+Finder-launched circuitRF sees no shell PATH anyway. `HertzonDiscovery.DefaultSearchDirectories` listed the
+Linux layout (`~/.local/share/hertzon/.venv/bin`), `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`,
+none of which holds `hertzon-cli` on a Mac, so a default install needed its path typed into Settings ▸ Solvers.
+On macOS the Application Support folder's `.venv/bin` is now searched after the Linux one. Gate:
+`HertzonCliTests.OnAMac_TheFolderHertzonsInstallerUses_IsSearched`.
+
+The Linux installer has the same shape one level less obviously: it installs to `$XDG_DATA_HOME/hertzon`, and
+`~/.local/share` is only that variable's default. On Linux `$XDG_DATA_HOME/hertzon/.venv/bin` is searched first
+when the variable holds an absolute path (a relative value is ignored, as the XDG spec says), and the default
+folder is not listed twice when the two agree. Windows needed nothing: its installer's
+`%LOCALAPPDATA%\Programs\Hertzon\.venv\Scripts` was already searched. Gate:
+`HertzonCliTests.OnLinux_XdgDataHome_IsSearchedWhereHertzonsInstallerPutsIt` (its Linux half runs on Linux CI).
+
+## 3D EM on a remote Linux host: what the transport and the supervisor have to get right (brief-em3d-145, 2026-12-15)
+
+The design is `em-3d.md` §7.5. These are the traps met while building it.
+
+- **The client must not be needed for anything that decides the next step.** The supervisor takes the whole list of steps up front (`WANT`), so
+  openEMS's ports follow each other with nobody connected. What stays with the client is the watch that ends a decayed port early.
+- **A finished job gives its place up at once.** Holding it until the results were collected blocked the queue behind a laptop that was away.
+- **An order is for one running step.** `abort <step>` that arrived after its step had ended would have ended the next one, so it is compared with
+  the step running now. A failed or stopped step clears the rest of the list and their `ordered` marks, or a resumed run skips them.
+- **A restarted step must forget the answers given to its earlier run.** EMerge's questions are numbered within a step. The old numbers made a resumed
+  run take a new question's answer for one it already had.
+- **"Finished while out of reach" needs both ends of the interval.** A port that ended before the connection was lost was reported as having
+  ended during it. The step's end time is compared with when the connection went and when it came back.
+- **openEMS's model is checked on the host before it starts.** The step runs `sha256sum -c` against the sender's sums and refuses with exit 96. A
+  truncated upload would otherwise be solved, and answer.
+- **A memory limit of nothing is not "no limit".** With all memory taken or reserved the cap is 0, which every check read as unknown and let
+  through. It is clamped to 1 byte.
+- **A question that could not be asked is asked when the results are collected.** EMerge knows its memory need only after its mesh; with the client away the
+  run goes on within the host's limit, the record keeps `asked 0`, and collection asks.
+- **`/proc/cpuinfo` without its blank lines is one processor.** The host's answer is a grep of it, and the blank line is what the parser ends a processor
+  on, so every x64 host would have counted as one core. The fake host has no such file, so nothing failed. A line starting *processor* now puts the blank back.
+- **What a refusal about a host's program tells the user to do is about that host.** "Name it in Settings ▸ Solvers" is this computer's advice.
+- **openEMS's memory is an estimate** (250 MB + 100 bytes a cell), used for the queue and for the refusal. It has not been measured on a large grid.
+
+## Circuits, planar EM, thermal, the Optimizer and Yield on a host, and a Mac as one (brief-em3d-146, 2026-12-15)
+
+The design is `docs/design/cli.md` §48. What was met while building it:
+
+- **An installed release given a verb it does not know opens its window.** Over ssh that is a run which never answers. The trial of a host's circuitRF uses `dc`,
+  which every release has, and `simulate` is asked of its `tools/list` first.
+- **The panel's run object stays, and only its `Run()` is elsewhere.** Validation, refusals, Stop and Pause are the local object's; `OptimizationRun.Adopt` gives it
+  the result, so Snap and polish and Sensitivity work from a result that was made on a host. The five copies of the pause gate became `RunHold`.
+- **Options travel as the options record, not as flags.** The panel has unsaved values no flag can spell. `RunWire` serialises the records themselves, so a new field needs no
+  change there. A cube inside a point's `GoalValues` is left out: only the run that made the point reads it.
+- **The history is complete after a lost connection because progress is data in the kept output**, read again from the last line. The curves are a file instead, and may skip.
+- **macOS has no `flock`, `setsid`, `free` or `nproc`, and no `/proc`.** `lib.sh` writes stand-ins for the run. A job's processes are found by parent, since
+  there is no session to ask for. `caffeinate` keeps the Mac awake while a run is going, not before one arrives.
+- **A child that only sleeps must not hold the lock.** The supervisor's last `sleep 60` had inherited it, so removing a finished run's folder waited out its full
+  three seconds, at the end of every run.
+- **Several installed copies on one host: the newest by time, not the first by name.** A shell's glob sorts by name, which put the oldest first.
+
+## ABL import and export: nets from names, and what a file does not say (brief ABL-1, 2026-12-15)
+
+Facts and their evidence are in `docs/design/abl-interchange.md`. What was learned building it:
+
+- **A pin with a net name and no position rules out the geometry build.** `SchematicImportBuild` finds nets from drawn wires and pin positions. A part from a
+  library outside the file has no pin positions, so its nets would be lost. Building from the names and drawing afterwards keeps the circuit whatever the drawing does.
+- **A wired ground is one net with several symbols.** Naming it 0 and letting the drawing label it put a ground on every pin and dropped the wires. Each wired piece that has a
+  ground symbol is drawn as a quiet net of its own with the symbol at the source's place.
+- **An undefined variable is the honest form of an unreadable value.** An empty one fails with a parse error at position 0 that names nothing.
+- **`ComponentTypeRegistry.EngineReference` is not `Term` for a Term.** The export asked it for every part and refused both terminations of a two-port.
+- **A symbol pin's `PortIndex` starts at 0 for a built-in and at 1 for most symbol files**, and `ExtractionResult.PinNets` hands it over as it is. Keyed by it, a wBond came back with its
+  two ends on each other's nets. Pins are matched by their order within the instance.
+- **A substrate typed on a microstrip part loses to the technology's**, which extraction appends after it (the last one read wins). Values that must hold go in a technology.
+- **An instance of a cell with Terms and no Pin works only because extraction takes the Terms for ports.** A file that keeps them as Terms gives a cell with no ports, and the instance is skipped.
+- **`.xml` is now a schematic extension**, so a drag of any `.xml` over a schematic is accepted and one that is not a design is an error line on the drop. It names two formats here
+  (ABL and IPC-2581), and the root element decides.
+
+## Meshing on the host, the mesh during a run, and Windows as a host (2026-12-15)
+
+- **Palace's mesh is made on the host when the host has Gmsh** (`SshPalaceRunner.Mesh`, `Scripts/mesh.sh`). The check of a mesh stays `Em3dMeshCheck`'s: the script only counts,
+  and brings a mesh home when it finds something wrong, so the sentence and the place are the same as for a mesh made here. `model.msh` is there only once it is whole.
+- **A mesh made here already is sent; one made there is never replaced by it.** The run's record keeps which (`meshedThere`), so a run taken up again after its mesh was
+  retrieved goes on with the host's.
+- **`HostMesh` reads a run's folder without taking hold of the run.** A run by the host's own circuitRF moves its mesh in and then writes the hash beside it: without the
+  hash the file may be half there. A mesh is copied beside the run directory and moved in, so a view never reads half of one.
+- **EMerge's Gmsh model is in metres once it is meshed**, though it is built in micrometres. The driver writes `model.msh` scaled back, or the view drew it a million times too small.
+- **A Windows host has no `sh`, so its circuitRF answers the same commands** (`Remote/Hosted`, `circuitrf remote hosted <word>`). `SshSession` is the only caller that knows:
+  a command given in place carries its name as `sh -c`'s `$0`, and a script's is its file name. The first command a Windows shell refuses marks the host as one.
+- **PowerShell only starts circuitRF, on its own standard streams.** Anything piped through PowerShell 5.1 is decoded and written again as text, which breaks an archive.
+  `-InputFormat None` keeps it from reading the standard input meant for circuitRF.
+- **`hosted` is under `remote`, not a verb of its own**, because an older release given an unknown verb opens its window, and one given an unknown word of `remote` says so.
+- **The Windows SSH server ends a login's programs with the login.** The supervisor leaves that job object, and where it may not, WMI starts it. Test's "After logout" item tries it.
+- **`dotnet test ... -- RunConfiguration.TestCaseFilter=` does not narrow a run that names a settings file**: the whole tier starts. A settings file with its own filter does.
+
+Not tried on a real Windows computer: the PowerShell line, the two ways out of the job object, and the memory and process counts. The tests run the same commands on a fake
+Windows host, with a shell that knows no `sh`.
+
+### Palace on a Windows host (2026-12-16)
+
+The host's own circuitRF makes the whole run, so it finds and drives the Palace in its Linux subsystem as it does for a run started there. What a supervised run added:
+
+- **Ending the Windows programs leaves Palace running.** The supervisor kills the run's process tree, and the Linux processes `wsl.exe` started are not in it. The run notes each
+  solve (distribution, pid file, staging folder) in `steps/<step>/subsystem`, which the supervisor names in `CIRCUITRF_HOST_SUBSYSTEM`; however a step ends, the supervisor stops what is
+  still noted there and removes its staging folder. `lost` does the same for a supervisor that is gone.
+- **Their memory is not in the tree either**, so a Palace run would have shown almost none and taught the host's history that figure. It is `ps -s <session>` inside, asked every 5 s off the loop.
+- **An older circuitRF on the host answers for Palace too, but cannot stop it.** Only one that names the distribution in its answer is sent a Palace run.
+- **`System32\wsl.exe` may not reach an installed WSL from session 0**, where an SSH login runs (microsoft/WSL issue 9231); `Program Files\WSL\wsl.exe` does. Work started through a login uses
+  that one where it is there.
+- `CIRCUITRF_WSL` names a stand-in for `wsl.exe`, also on a computer without Windows. The tests' stand-in lets what it started outlive it, as the real one does.
+
+Not tried on a real Windows computer: `wsl.exe` and the `\\wsl.localhost` share from an SSH login and from a program that has left it.
+
+## A host is another computer: its memory limit, its files and its questions (review of brief-em3d-145 and 146, 2026-12-15)
+
+- **A whole 3D run was accepted past the host's memory.** It was sent with `force`, since nobody can answer a question there, and `force` also lifts every refusal. The estimate made
+  before it is sent does not cover that: EMerge has none until it has meshed. The supervisor now tells each step the host's limit (`CIRCUITRF_HOST_MEMORY_KB`), and
+  `Em3dMemoryScope.Hosted` makes it the limit of Palace, EMerge, openEMS, planar, EM cells and thermal there, as firm as it is for a solve sent by itself. The
+  supervisor sets it, not the sender: a step's fingerprint covers its environment, and a changed one would not join a run that is going.
+- **A thermal run told the queue no size.** Its setup names no solver, so the rows of `explain` were Palace's and openEMS's figures for an EM solve of that geometry, and neither
+  was read. `em3d.size` of a thermal setup is now one `thermal` row, the solver's own estimate.
+- **The host's word on paths was taken as it came.** The folder all sent files share can be the home folder (one model file beside the workspace is enough), and a file the host
+  listed went to the matching place below it, over whatever was there; a path in the host's error text was read here and sent. Both now pass `RunPlaces.Destination` and
+  `RunPlaces.MaySend`: results folders and the outputs the user named, else result files in the design's folders; never a name that starts with a dot, a design document, a program or
+  a kit's file. `RemoteJob.List` drops names that leave their folder.
+- **"kill" names its step.** An order to stop the step that was about to be replaced was read while that step still waited, and forgotten when it started.
+- **Asking whether a file is locked locks it for a moment.** On Windows a supervisor starting at that moment took the question for another supervisor and ended. It tries for a second.
+- **Closing with "Stop" while the host is slow kept the run.** What is still going after ten seconds is now recorded as owed a stop. A close given up at the save question no longer leaves
+  its runs marked to be left going, where a later Stop did nothing.
+
+## Runs on a host, reviewed a second time (brief-em3d-145 and 146, 2026-12-15)
+
+- **`kill -TERM -- "-<group>"` is an error in dash**, the `sh` of Debian and Ubuntu, and its message was turned away. A solver was never asked to end: five seconds later it was killed.
+  `kill -s TERM -- "-<group>"` works in every shell. The fake host's `sh` is now dash where the computer has one; bash had hidden this.
+- **A step sent again while its first start still ran shared its folder with it.** The new files replaced the old start's `group`, so it could not be stopped, and what it wrote on its
+  way out was read as the new start's. `RemoteJob.Run` now waits for the first one to end.
+- **Results that could not be copied here were deleted on the host**, beside a message saying they could be collected. `Em3dHostRun.Kept` leaves the run's folder and its record.
+  A refusal after the run had started is also no longer reported as a run that was not made (`HostAnswer.Started`).
+- **A ustar archive takes no file name over 100 characters** and throws. Runs are sent in the GNU format, which every `tar` in use reads.
+- **A design names any path it likes, and the files it names are sent.** Outside the design's own folders, a file in a hidden folder (keys, sign-ins) is sent only when it is a kind of file
+  designs read (`RunInputs.MayRead`).
+- **With files on two drives there is no folder for what a run writes above both.** `RunPlaces.HereFrom` returned no such thing and threw; it returns null.
+- **ssh is told to forward nothing** (`-a -x`, `ClearAllForwardings`): the user's own configuration may forward an agent, and a host may be shared.
+- **A shared queue on Windows that this account cannot write in was waited for without end.** It is passed over, as `lib.sh` does.
+- **Ctrl-C during `remote collect` stops the following, not the run.** For `em --host` it still cancels the run.
+
+Not tried on a real Windows or Ubuntu computer.
+
+### A `yield` command on a host: where its results file went (2026-12-15)
+
+Monte Carlo, yield, corners, DOE, centering and sensitivity run on a host from the Yield panel, the CLI and MCP. From the panel the file was right. From `yield … --host` it was not, in two ways:
+
+- **With `-o` it was lost, and the exit code was 0.** The sender names the output `.circuitrf-run/<n>/<file>` and nothing made that folder. Every other verb makes
+  the folder of its `-o`; `yield` only warned that it could not write. The folder is now sent with the run, so an older host is right too, and `yield` makes the folder of its `-o` here as well.
+- **Without `-o` it came back to the workspace folder**, beside where the netlist stood in for the schematic, and not beside the schematic. Displays look beside the schematic, and two cells of one
+  name shared a file. `HostServe.Beside` pairs the four `ResultPathFor` names with their place beside the schematic.
+
+Gate: `HostCircuitTests.ACommandWithAHost_IsTheSameCommand`.
+
+## A thermal run on a host without Gmsh is meshed here and sent (2026-12-15)
+
+- It was refused, where a Palace run meshes here. `HostEmRun.NoThermalMesh` decides: a host with Gmsh makes the mesh whatever its circuitRF's version, and only a host without one is asked
+  anything more. `HostCall.Make` meshes once every question has been answered and before anything is sent.
+- **The host recomputes the geometry script, and its last digits may differ.** Numbers are written to round-trip, and another processor's sine or cosine may end one digit away, so the
+  hash a reused mesh is known by would not match. `PalaceRun.OfSentMesh` compares the two scripts number by number and then uses the one that was sent. A real difference is refused. The
+  entity table is checked as for any mesh.
+- **A run may solve on several meshes**: its own, the mesh-convergence check's, and both of those for the setup a submodel is cut from. All are made and sent.
+- **A setup driven from a circuit still needs Gmsh there**: the circuit is simulated before the mesh is made.
+- **Whether the host's circuitRF can use a sent mesh is in its `initialize` reply** (`capabilities.experimental.circuitrf.thermalMesh`), not worked out from its version, and is not kept
+  with the tables kept by version: a build may be replaced by another of the same number.
+
+Tried on the fake host only, where both sides are one computer.
+
+## A thermal submodel whose region lies wholly inside one solid did not mesh (2026-12-15)
+
+Gmsh stopped with "Unknown OpenCASCADE entity of dimension 3". Each solid is intersected with the region's box and the box is then deleted. A solid that holds the whole box is cut to
+exactly the box, and OpenCASCADE returns the box itself, under its tag, so the deletion took the solid. The box is now deleted only when no solid has become it. Submodels are meshed once
+more, since their script changed.
+
+## A GaN model placed at more fingers kept its lead inductances (2026-12-16)
+
+The GaN two-shell stock network scaled its resistances and inner capacitances and left `Lg`, `Ld`, `Ls`, their mutual and the outer pad capacitances `fixed`, and so
+did the three GaN models the examples ship. At 100 fingers the 8-finger radar model still had its 52 pH of drain lead, 20 % of its optimum load at 2 GHz against 2 %
+at its own size, so a given load per millimetre was a different load at the channel: 20.5 W/mm at 3 dB compression against 14.1. The rule engine was right; the
+defaults were the cause. The network now starts with the outer shell on the finger count (`perFinger`, `perFingerInverse`), since a power bar's bond pads grow with
+its fingers and take more wires, and with those rules the 25 mm device gives the 2 mm device's 14.1 W/mm. The classic, series-only and switch networks keep
+`fixed` leads, which suits cells measured in one pad frame. Documents and models already written keep the rules stored in them. The three example models also carried
+the older finger-only rules on their resistances and inner capacitances, right at their own unit width only; they now have the stock width rules.
+
+The examples were changed with it. The 8-finger Model Composer benches move by 0.05 dB in Pout over their useful range. In Pulsed Radar (48 fingers) the old match had absorbed
+the old leads: unchanged it lost 2 dB, so `LMI` went from 0.60 to 0.68 nH and `LMO` from 0.932 to 0.975 nH, which restores 48.6 dBm and 53 % PAE at 34 dBm. In the TRL example
+the raw 8-finger device's Cgs no longer bends with frequency, it only reads low, so the test shows the bending on Cgd. `TrapThermalHbConvergenceTests` compares with the retired ampere norm on this model, which no longer converges at one point with
+the new leads, so it holds them fixed; the norm in use converges with either.
+
+## A network takes the device's size as cell parameters: what the work turned up (2026-12-16)
+
+`docs/design/model-composer.md` §4.3 describes the feature. Found on the way:
+
+- **The unit width did not reach every reader.** harmonicaRF's class loads, the validation report's drain two-port and the model comparison built the network at the
+  placed finger count but at the base unit width, so a width rule was ignored there for a device of another `W`. They pass the width ratio and the width offset now
+  (`ComposedClassLoads.DrainTwoPort`).
+- **A law over a unit-bearing name states no unit of its own.** `Ld = Ld0*N0/N` is in henries through `Ld0`, but a name that only refers to one with a unit does not
+  count as carrying it, so an element field with a unit of its own (`R = rg` in ohms, milliohms) scales the law again. `NetworkLawRewrite` gives the law the unit when
+  a field like that reads it, and compares every element value before and after at two sizes: a lost unit is otherwise a factor of 1000 with no message.
+- **That comparison must run away from the base size.** At the base every rule is 1, and a plain network that was not being scaled at all passed there.
+- **The stored value of a name that becomes a law must not win.** An override by name replaced the drawn expression with its number, so the law read as a constant. Laws
+  are left out of the overrides, and `model explain` names a setting the document still holds for one.
+- **A chosen rule can hide a law.** In the family fit the split of a lead into a fixed and a per-finger part came back 6 to 15 % off when a pad capacitance took `fixed`
+  instead of `perFinger`, though the cost favoured it by 9 %. Not the fit of the law: with the rules stated it is within 0.2 % on the same data.
+
+## A packaged design from schematic to 3D: four defects on the way (2026-12-17)
+
+Building the 3D Package example's DFN board (schematic → layout → 3D view → circuit-against-EM bench) turned up
+four defects, each of which stopped the flow:
+
+- **`new view3d --from-layout` left every port out when one wire landed on a package lead.** The ports were
+  built with the wires, and a wire on a lead the 3D view does not draw refused the whole port set. Ports are now
+  built without the wires (`C3dHierarchy.TranslateWith`), and a view whose wires land on a package is made with
+  `PackageBodies = InSolve`, since the bond spots exist only on the package body.
+- **An instance's `EmSetup` lost its space in the `.cnl`.** `CnlWriter.FormatParam` quoted only a `Footprint`
+  with whitespace; `EmSetup=DFN Thru#EMerge` went out as `DFNThru#EMerge` and named no cell. `EmSetup` and
+  `EmCell` are quoted the same way, and the elaborator already unquotes reserved keys. Gate:
+  `SpacedCellNameTests.AnInstancesEmSetup_KeepsItsSpace`.
+- **A cell run by EM refused its own package.** `EmCellParts.RunSetup` gives every non-copper part a component
+  port; a package (and a die standing in it) whose body is IN the 3D solve was given one too, and the run
+  refused the part for being both solved and replaced. `EmCapability` now passes the names the 3D view
+  builds in (top-level packages and the parts inside them, when the view's layout instance is `InSolve`).
+- **Update Layout reported a die on a package's pad as overlapping it and the board's copper.**
+  `PlacementOverlaps` compared the die with the board. A part inside a package stands above the board on
+  the package's pad and meets the board only through a wire, so it is now left out of the comparison. Gate:
+  `Em3dPackageExampleTests.Gate6_TheDfnBoardIsOneCellFromSchematicTo3D`, which also runs LVS, makes the 3D
+  view and resolves the EM run.
+
+## A live slider for plugins: the drop-stale rule (DOH-1, 2026-12-17)
+
+- **A live value must not cancel the request in flight.** The panel's ordinary rule (a newer request cancels the older
+  and its reply is never applied) is right for typing, but during a drag events come faster than a round trip, so it
+  would cancel every request and draw nothing until the drag stopped. `PluginPanelController.SetValueLive` sends at once
+  when nothing is out; otherwise it marks the value waiting, and the reply's own completion sends it. Any `Send` clears
+  the mark, since an update carries every current value. The waiting value is sent only after the reply has been
+  APPLIED: sending it earlier would make the first reply no longer current, and `IsCurrent` would drop it unseen.
+- **Plot numbers from the binary payload are doubles bit-cast into the int64 slots** the frame already carries for
+  layout geometry, so the frame format did not change. A span past the payload's end reads as "no values", which the
+  existing refusal names.
+- **A measuring harness must not `await` the controller's close on a headless UI thread** without pumping the
+  dispatcher: its continuation is posted there and never runs, and the process sleeps forever with no error.
+
+## A foot beside a die's pads stood inside the die (DOH-7, 2026-12-17)
+
+`InsidePart.TopAt` took the highest metal at a point. Beside a die's top pads the only metal is its back metal, so a
+foot put there in the layout editor took the back metal's height, about 100 µm down inside the die. Metal under the
+part's substrate (the lowest solid dielectric of its stackup) is no longer a top. The 3D view still lowers such a foot
+onto the back metal (`Em3dWires.PadUnder` takes the highest piece containing the point); that is DOH-8's. Gate:
+`PackageWireTests.AFootOnADieIsOnItsTopMetalNotOnItsBack`.
+
+## A die is not board artwork: design rules and Gerber export (2026-12-17)
+
+Once a die's technology resolved from its own folder (DOH-7), the board's flatten saw it as a cell of another technology
+waiting for a layer mapping. `check` and the layout editor's design-rule run then warned that it was not checked, and
+`convert --to gerber` refused the whole board. `LayoutDesignFlatten` now also lists such a pending cell in `Chips` when
+`ChipCells.IsChip` says it is one: the design-rule reports give a note instead of the mapping warning (the die's own cell
+checks its rules), and `GerberExport.Analyze` leaves it out of the board's files with a note. A cell of another technology
+that is not a chip still needs its mapping. LVS is unchanged: it already left a chip inside a package to `PackageWires`.
+
+## The built-in technologies name a material, with a conductivity, for every dielectric (2026-12-18)
+
+A line's trace temperature (DOH-9) reads the board's k from the material a stackup entry names. Every built-in technology but the
+silicon one named none for its dielectrics, so nothing reported a temperature. The FR-4 boards now name the library's FR-4 (0.3
+W/(m·K)), the RO4350B boards' own material states 0.69, the GaAs process names GaAs (46) and gives its MIM dielectric 3, and the
+RFIC process's inter-layer dielectrics name a new "ILD oxide" (1.38). Each was named only where the material's εr and tanδ equal
+the entry's own, since a named material overrides them (`TechPersistence.ResolveMaterials`): no electrical result changes. The
+examples keep their own copies, unchanged.
+
+## Plugin documents, table parameters, step lists and cursors (DOH-3, 2026-12-18)
+
+- **A plugin document stores TEXTS, never resolved values** (`PluginDocument`). A quantity typed as `2*fc` must still
+  read `2*fc` after the workspace's `fc` changes; a resolved number would freeze it. Tables are stored as arrays of
+  arrays so the file stays readable, and turned back into the controller's one-string form on read.
+- **Undo lives in `src/Ui` (`PluginDocumentHistory`), not here**: this project must not undo. The controller offers
+  only `Snapshot`/`Restore` and a `ValuesChanged` event; `Restore` sends an update and raises nothing, or every undo
+  would record a step.
+- **A reply's state joins the step that caused it.** Recording it as its own step put an Undo between a change and
+  its answer, and the answer then came back and re-applied the state the user had just undone. A reply that fills state
+  in a just-opened, clean document leaves it clean: otherwise opening a file marks it unsaved.
+- **The dragged plot does not redraw until the drop.** Applying a reply mid-drag replaces the plot's markers, and the
+  one under the pointer vanishes; every other view redraws live. The production drag measured 92 frames per second
+  through Python at 21 × 50, at the spike's figure.
+- **The reference watcher compares content, not events.** One save is several file-system events (a temp file and a
+  move, or a truncate and two writes); a 300 ms quiet period plus a SHA-256 of the content sends one notification per
+  change and none for a rewrite of the same bytes.
+- **`src/Cli/Plugin.cs` may not contain `JsonNode.Parse`** (its source scan reads that as manifest parsing):
+  `describe` puts a table's default into JSON with `JsonSerializer.SerializeToNode`.
+
+## Package land slivers and pad-edge feet (DOH-8, 2026-12-18)
+
+A bent video lead meets the cutout keep-out at a slant, so its land kept an acute tip narrower than any minimum width. A round
+opening removed it but rounded every rectangular land's corners too; a mitred opening (shrink 0.1 mm, grow back, miter limit 2)
+keeps right angles and cuts the acute tip square. In 3D, `Em3dWires.PadUnder` tested a foot with half-open containment, so a foot on
+a pad's far edge fell to the die's back metal and was lowered inside the die; on the edge (0.5 nm) is now on the pad.
+`WBondCellSeeding` moved here from `src/Ui` so `new layout --from-schematic` seeds the `.wBond` sidecar as the GUI does.
+
+## Update Schematic from Layout, package placement, cell Pins and the 3D view's setup (DOH-8b, 2026-12-18)
+
+Update Schematic from Layout lived in `WorkspaceViewModel` and built undoable commands directly, so nothing headless could run it.
+It is `Layout/SchematicSync/SchematicFromLayout` now, and it returns DATA edits (`Schematic/SchematicEdit`): this project may not
+undo, so the GUI maps each edit onto its own command and headless `ApplyTo` writes them — the same split as `SchematicLayoutPlan`.
+Delete's rule for labels left naming a deleted pin moved with it (`SchematicDeletion`), or a headless delete would have kept them.
+
+`PackagePlacement` places a part the schematic draws inside a package at a pose in the package's frame. Its net extraction must use
+`DiskCellResolver`: with no resolver a part that is a cell reads as outside the circuit and every request was refused as "not inside
+a package".
+
+Update Layout now draws a cell Pin as a numbered port label plus a layout pin named as the Pin, so `.ccell` terminals that name pins
+resolve. A layout pin drawn by hand, or a hand-drawn label already numbering that port, is kept and nothing is added: adding "1"
+beside a drawn "P1" numbers port 1 twice, which the EM extractor refuses (the 3D Package example's bench check caught it).
+
+`C3dHierarchy.NewFromLayout` translated a layout's ports with a default setup and then dropped it, so a view made headlessly could
+not run. It now keeps it as `Driven`; tests that state their own setups clear it first.
+
+## Placed derivation, drawn wire instances and drawn block pins (DOH-12b, 2026-12-18)
+
+A plugin's placed cell may ask for `derive` (`PlacedDerivation`): layout from schematic with placement, the wires carried from
+the package frame into the layout frame, the schematic's wire instance updated from the layout, and the 3D view. Three things
+the drawing got wrong on the way, all silent until `check`/`lvs`:
+- `NetlistSchematic` refused every `wBond` line; one carrying `Design=` now draws as that instance, its pins from the design's
+  generated symbol (a payload with no pins of its own resolves none locally, so the symbol is the source).
+- A drawn block's `Pin` with no instance name gives Update Layout nothing to make a layout pin from; they are `PIN1…`.
+- The drawn box symbol's pins were numbered, so `check` compared symbol pins 1..n with layout pins named by port.
+
+## A plugin's staged netlist is simulated on the session workspace's technology (DOH-16, 2026-12-18)
+
+A plugin stages its benches in a folder under the scratch root, which lies in no workspace, so a staged MLIN resolved no
+technology and ran on the standalone default (1.6 mm, εr 4.4) even though `simulate` passed `--workspace`: that flag
+names the workspace a loose schematic's cell references resolve in, and binds no technology (a loose schematic in a
+window takes none either). The Doherty Designer's input match was designed against the wrong board lines because of it.
+`PluginHostServices.Simulate` now writes `technology "<workspace default>"` at the top of a staged netlist that names
+none and lies in no workspace of its own, before the verb runs. Written INTO the file rather than passed as a flag, so
+`circuitRF sparam staged.cnl --workspace ws` on the same file still reads the same bytes as the host's run (Gate 1), and
+a staged netlist opened afterwards resolves the board it was simulated on. A netlist that names its own technology is
+left alone. `--workspace`'s meaning for the run verbs was deliberately not changed.
+
+
+## A host's own circuitRF did not see the profile's solvers, and an archive could arrive cut short (GitHub #132, 2026-12-18)
+
+- **A run on a host with circuitRF reported "Palace was not found" while `circuitrf solver list`, typed there, found it by
+  `CIRCUITRF_PALACE`.** Every command reaches a host without a login, so no profile is read; the supervisor and the step it
+  starts inherit that. The route with no circuitRF there was never affected: `SolverDiscovery` asks a login shell
+  (`SshSession.LoginVariable`) and passes Palace's full path. `HostServe.FromProfile` now hands the host's circuitRF what
+  the login shell holds of each solver's variable, `CIRCUITRF_MPIRUN` and `PATH`, in the run's environment and in its
+  estimate's (`env …`). A Windows host is left out: its circuitRF looks for itself.
+- **"tar: Error is not recoverable" when a run was sent.** Two ways to a cut archive were found, neither reproduced on the
+  reporter's machine:
+  - an account's startup file that reads standard input (`.bashrc` runs for a non-interactive `ssh` command) takes the
+    first bytes of whatever was already written. `SshSession.Once` now writes a command's input only after the command
+    has printed its marker, by which time every startup file has finished. On the fake host (`eats`) the run failed
+    with exactly the reported message before this;
+  - a file here that could not be read while it was being sent threw an `IOException`, which `Once` reads as the
+    connection having gone, so the host was left with half an archive and the reason was lost. `RemoteJob.Pack` now
+    throws such a failure, and a file whose length changed while it was read, as a refusal that names the file.
+- The refusal now quotes the lines before tar's closing "Error is not recoverable", which never names the cause
+  (`RemoteJob.Reason`).
+
+## MCROSS renumbered to MTEE's order: 1 left, 2 right, 3 down, 4 up (GitHub #131, 2026-12-18)
+
+Numbering the arms on the symbol showed MCROSS's pins ran counter-clockwise from the RIGHT (1 right, 2 up, 3 left,
+4 down), so pin 1 was where every other two-sided part has pin 2. The owner chose to renumber even though saved designs
+change meaning. The new order is MTEE's, through arms first and then the branch side, with the fourth arm opposite:
+1 −X, 2 +X, 3 down, 4 up, in the symbol (`EditableSchematic` pin table, `BuiltInSymbols` arm numbers), the layout
+generator (`MCrossPCell`, generator version 2), the model (`MicrostripCrossModel`), the plans (`LadderPlan`,
+`LumpedPlan`, `PlanCross`), the artwork recognizer (`LineJunctions`) and the ABL import row.
+
+- **Each physical arm keeps its role in the model.** The source's cross network is asymmetric: one stub carries an
+  extra L3 and an inner node. It was the UP arm before and is the up arm (pin 4) now; the through pair is pins 1/2 and
+  the direct stub pin 3. Holding that is what made every shipped example simulate identically: all 16 benches that
+  reach a cross, directly or through a planned part (ladders with two-sided stubs, the lumped dividers and couplers,
+  MRPAD), were run through the last commit's CLI and this one and agree to |ΔS| ≤ 2e-13, VSWR between them 1.000000000.
+- **What a saved design keeps and loses.** Pin positions are the same four points, so wires still land on pins and a
+  symmetric cross is unchanged. An unequal `W` or `L` now names a different arm. The shipped files (the PCell Designer's
+  `Wilkinson3Sym`, `testdata/schematic-to-layout/C5-cross`, `testdata/microstrip-junction-arms`) were migrated by
+  permuting the values (new 1 ← old 3, 2 ← 1, 3 ← 4, 4 ← 2), including the layout's PCell and schematic snapshots, so
+  Update Layout does not see them as changed.
+- **The copper of a re-numbered cross is byte-identical**: `testdata/PCells/pcell-geometry.txt`'s asymmetric case,
+  re-stated in the new order, records the same polygon with only the pin lines moved.
+- **The ABL row has no fixture of its own.** Foreign crosses number 1 left, 2 up, 3 right, 4 down (read off the old
+  row); the new row is that table re-indexed, not re-derived.
+
+## Port numbers inside the outline of parts whose pins differ (GitHub #131, 2026-12-18)
+
+MTEE, MCROSS, MTAPER and MKLOPF carry their pin numbers inside their outline, at the SnP blocks' size
+(`BuiltInSymbols.ArmNumber`), so a reader can tell which side of an asymmetric part is which. Match carries `1` and `2`
+inside its box too, and Filter with it, since Filter is Match's primitives by construction. The multiband Match
+stacks moved inward (±42) to clear the numbers. Symmetric parts (MLIN, MBEND, MGAP and the like) stay unnumbered: a
+number on an interchangeable pin reads as meaning it does not have. MIMCAP takes a glyph rather than numbers: its
+bottom plate (pin 2, the one with capacitance to the substrate) is drawn solid. Text primitives are part of a
+symbol's primitive list, so a test that reads a body's outline has to skip them (the MKLOPF outline test did not).
+
+## BONDPAD, and wires that stay on it (2026-12-18)
+
+A one-terminal pad, `W` × `L`, its pin at the centre in schematic and layout (`BondPadPCell`). `Opening = Yes` draws the
+opening, `Inset` inside the pad, on every cover above the signal conductor that names an **Opened by** layer; a cover with
+none is named in the cell's diagnostics rather than skipped in silence. `StackTo` draws the pad on a lower conductor too,
+joined by that pair's via over the whole pad. `MicrostripSubstrateInjection` leaves its `W` alone: a pad is sized by
+its bond, not by 50 Ω.
+
+**A wire end on a pad is stuck to it.** The bond is the pad's PATH of designators (`BP1`, `U1/BP1`, `U1[r,c]/BP1`) plus
+the foot in the pad's own frame, nm, so moving or turning the die or the pad carries the foot exactly.
+`WireEdits.MoveFeet` re-shapes the wire: the plan similarity that takes the old chord onto the new one, with z
+moved by the feet's own height change shared along the span, so the loop height is kept.
+
+- **Follow, then bind, and only on a LAYOUT change.** On a wire edit (and undo) the editor only binds. Following there
+  would put an end the user just dragged off a pad straight back on it. Following has no wire-undo entry: the layout
+  edit that moved the pad is the entry, and undoing it moves the foot back the same way.
+- **3D (`C3dBondPads`).** `C3dWireEnd.Pad`/`PadAt` (x, y in the pad's frame, z above the placed layout's origin, nm) and
+  `C3dWire.FollowPads`. Elaboration follows before a held shape is applied and adds a note that the wire was re-routed. Only
+  a layout instance placed directly, and not in an array, is looked into. A wire holding its span is not followed,
+  because the held span would pull the end off the pad again. A bound point keeps its expression
+  (`OffsetBoundPoints`). An end bonded to a pad that cannot be found keeps its bond: an unreadable layout is no reason
+  to forget it.
+- **The 3D editor tells "pad moved" from "end moved"** by keeping where each bonded end's pad put it at the last
+  resolve. A resolve follows only when that point changed, so the first resolve after opening follows every pad.
+- **A built-in PCell's named-value parameter is a dropdown in the layout inspector too.** The inspector took its pickers
+  only from a kit generator's declaration, and a built-in declares nothing, so BONDPAD's Opening was a text box there while
+  the schematic's editor offered Yes/No. A built-in now borrows `ComponentTypeRegistry.NamedParamOptions` for its part,
+  marked `PCellParameterInfo.Listed` so a Yes/No list stays a dropdown rather than becoming a checkbox. The planned
+  passives' Corner/Realization/Form and TESTPAD's Feed/Centre get the same lists, which their generators read by those names.
+  A layer parameter (`LayerChoiceKindFor`: BONDPAD's StackTo, a line's SignalLayer/GroundReference, a via's ends, a TFR's
+  film) lists the technology's conductors the same way, an empty value first as "(Default)", which commits as empty.
+- **During a 2D die drag the wires are PUBLISHED, not just repainted.** The Wire Profile and the readouts repaint on the
+  wire editor's `ReadoutChanged`, so moving the points and repainting the plan overlay left them on the old shape until the
+  drop. Each drag step goes through `CommitPointMoveAfterFrame`, a wire drag's own frame-budgeted path. Its `DirtyChanged`
+  is ignored while the preview is up, so a cancelled drag dirties nothing, and a large design's deferred fill is flushed
+  when the preview ends, so the catching-up isn't taken for an edit either.
+- **During a 3D move the wire is a LINE, not a solid.** A Move or Rotate preview is one matrix applied to the moving objects
+  on the GPU, with nothing re-elaborated, and a wire with one foot on the die changes shape rather than moving. Re-elaborating
+  it mid-drag is refused: its foot is over no pad until the die's own move is committed. So each update re-shapes the wire
+  with the commit's own `MoveFeet` from the preview's transform, draws it as a rubber line (the Wire tool's preview), and
+  hides the stale solid until the preview ends (`Viewer3DViewModel.HideForPreview`, which un-hides only if the scene is
+  still the one it hid in). The solid comes back re-shaped when the moved scene is adopted.
+- **The Passivated Pad example's pad is a BONDPAD now.** Its 3D results match the hand-drawn pad's to 1e-10 (same mesh,
+  13,434 and 28,476 tetrahedra), and its `PAD_OPEN` opening is the same 32,400 µm².
+
+## A process device whose drawing routine does not exist
+
+A `Devices` entry whose `Layout` names a generator the kit's script does not register checked clean: only Update Layout said so, one
+placed part at a time. `DeviceDrawingCheck.Run` finds it from the technology, and `check` reports it.
+
+- **It starts the kit's script**, because a manifest deliberately lists no generators. So it is not in `TechValidation.Analyze`, which
+  the Technology editor runs on every edit, and it obeys the same trust as any other run.
+- **A kit that was not asked is never evidence.** Not allowed to run is a note, not starting is a warning, and in neither case is any
+  device called missing.
+- **A missing device generator is an error, a missing `PartLayouts` one a warning**: the part still draws with its own generator.
+- A device with no `Layout` at all is legitimate, so it is only counted, in the process summary line.
+
+## DRC: a width rule can be limited to parallel edges (2026-12-19)
+
+`MinWidth` and `MinOverlap` report a corner sharper than 90°, because the shape narrows to nothing at its tip. Rule tables
+often say "parallel check only", and every chamfered or faceted cell then failed a rule it keeps.
+`DrcRule.ParallelEdgesOnly` counts only opposite edges within 15° of parallel that overlap along their length. The
+allowance is for curved lines drawn with facets, whose two sides are rarely exactly parallel. False is not written to the
+`.ctech`.
+
+## A symbol file's unknown fields, and the count of devices with a model (2026-12-19)
+
+- A `.csym` pin written with `X`/`Y` landed at the origin without a word, as any unknown JSON key does. `check` now names
+  each key the reader ignored and lists the fields there are (`SymbolPersistence.UnknownFields`).
+- The process summary counted a device as having a model only when its entry named a `.cmodel`. A part in the kit's own
+  library, whose model is a netlist, counts too.
+
+## Process-kit parts placed layout-first, and on an unsaved schematic (2026-12-19)
+
+- **Update Schematic from Layout created nothing for a process device placed in the layout first.** The generated cell
+  carries only its generator id; a process kit's generators are deliberately left out of the palette's generator→part map,
+  and the one process-device route needed an existing linked component. The instance fell to the land-pattern branch and was
+  counted as artwork. `ProcessKits.PartRefForLayout` now reads `DeviceOf` in reverse: the kit device whose `Layout` is the
+  generator, and the model part that resolves back to it (the part named after the device wins over a second model of it).
+  **A generator several devices share (the transistor cell) is matched by its `Device` parameter too**, and with no device
+  named it answers null rather than picking the first transistor.
+- **An unsaved schematic drew a process-kit part as not found** although it placed. Placement resolved through the window's
+  workspace (`KitWorkspaceRoot`); drawing (and Tuning's netlist) resolves through the model's `HostWorkspaceRoot`, which only
+  `RegisterSession` set — and a scratch schematic is never registered until it is saved. **Setting it when the scratch opens
+  was not enough**: a scratch schematic can be opened before the workspace it ends up in. `SchematicViewModel.RebuildRenderModel`
+  now copies the live window root onto an unsaved schematic before every rebuild, and a workspace change rebuilds every scratch
+  schematic (and re-points a scratch layout's `FallbackWorkspaceTechDir`, the layout's copy of the same thing).
+
+## A bridge metal is lifted in a planar EM run and in a 3D view, and its feet are not grown (2026-12-20)
+
+- **A planar EM run ignored `BridgeWithLayer`.** The stackup states where a top metal bridges over the metal below it (a
+  mask and a clear height), the MMIC generators and the bridge models read it, and the planar extractor did not: the top
+  metal sat at its band everywhere, so a crossing was a film capacitor at the film's spacing, about ten times the
+  bridge's own capacitance, and a coil's underpass loaded every turn it crossed with that. `PlanarExtractor.SplitBridges`
+  moves the metal under the mask onto a level of its own (`<name> (bridge)`) at the stated clear height above the
+  conductor below, in air, joined to the rest by a post beyond each end of the span: a lip as wide as the clearance (at
+  least 1 µm), drawn on both levels and carried as a via. Nothing changes on a technology without `BridgeWithLayer`, or a
+  layout that draws no mask; a flipped stack is left as it was. The space under a bridge is air and raises no "not
+  covered by a dielectric" note.
+- **The lip is OUTSIDE the mask.** With the lip just inside it the lowered metal reached toward the metal under the bridge
+  and the crossing read well above the bridge's capacitance. A bridge lands beyond its span.
+- **The thickness correction holds a bridge's feet where they are drawn**, as it holds a port's end. Those edges are where
+  the metal climbs, not sidewalls; grown, they reached over the lower metal at the film's spacing and nearly tripled the
+  crossing's capacitance.
+- **A bridge lands on any metal of its level outside the mask**, not only on what is left of its own shape: a cell may draw
+  its bridge as a shape of its own, wholly under the mask, butting onto separate metal at the mask's edge, and landing on
+  its own remainder alone left it floating. A piece that lands nowhere is solved as floating metal, with a warning.
+- **A 3D view lifts the same metal.** `PlanarExtractor.CutAtBridgeMask` is the one cut both extractors call, so the
+  planar run and `Em3dLayoutSolids` lift identical pieces and land them on identical lips. In 3D a lifted piece is a
+  `Piece` with `IsBridge`, at `lift … lift + t` over air, and each lip is a post from the band's floor to the span's top,
+  overlapping the landing metal and the span whether either is a sheet or a volume. `IsBridge` pieces are left out of
+  what reads "the band's metal": a film tied to the conductor (so no film under a span), a conformal coat, and a via's
+  landing height. The planar and 3D answers on one bridged coil agree to a VSWR under 1.05.
+- The bridge mask is no longer reported as "not in this run" by the planar extractor: it is read, as a film or opening
+  mask is.
+- **Open: a port on a stacked pin lands on the pin's own layer**, which may be the narrower level of the stack; the stacked
+  feed is then refused, and moving the port (`PortLayer`) to the wider level calibrates. Whether the planner or the
+  extractor should choose the widest level of a stacked pin is a decision, not a fix.
+- **EMerge's presets size a chip-scale part's mesh from the wavelength.** The conductor edge size is a fraction of the
+  smallest per-material maximum, so on a part a few hundred µm across the edges are as large as the part and the answer
+  is meaningless until `EMerge.EdgeRefinement` is set to a few µm's worth. The preset is left as it is (it is right for a
+  board); `EmergeMeshScale` warns, in the run, the 3D view and `check`, when the edge size is wider than the narrowest port
+  line, and names the `EdgeRefinement` that puts two elements across it. A setup with EMerge's own mesh refinement on is
+  not warned.
+- **Stacked leads are not a wall port's end run** when the upper level (or a film tied to it) starts a little in from the
+  lower one's end: the 3D wall port's uniform-end-run check refuses them however long they are drawn. A plain single-level
+  line of three substrate heights or more beyond the pins calibrates in both solvers.
+- Gates: `TwoMetalCapacitorProcessTests.APlanarRun_LiftsTheUpperMetalOverTheLift_ToItsStatedHeight` and
+  `TwoMetalCapacitorProcessTests.A3dView_LiftsTheUpperMetalOverTheLift_ToItsStatedHeight`.
+
+## A planar sweep keeps its solved points on disk, and says how long a point takes from the first (2026-12-20)
+
+- A run killed part way (a timeout, a closed terminal) kept nothing: the result was written once, at the end. Each solved
+  point is now handed to `PlanarSolveSettings.SolvedSoFar`, de-embedded as it would be published, and `EmPartialPoints`
+  rewrites `<name>.partial.sNp` beside the Touchstone; the file is removed once the result is published, so one found later
+  is always an unfinished run. On an adaptive sweep the hook replays the calibration over the solved points after each
+  solve (cached standards, the branch state restarted as every replay restarts it), so the sweep's own replays compute
+  the same answer. The interpolant is never written there.
+- The run said its time per point only after the SECOND point, which on a mesh whose fill takes most of an hour a point
+  was two hours of silence. It now says the first point's time too, with the one-time cores in it.
+- A planar run did not register in `ActiveSolves`, so several started side by side each took every core and none said
+  the others were there, and a 3D run started beside one did not count its memory. It now registers with this process's
+  working set (`ActiveSolves.RegisterHere`), and warns as it starts when other solves are running; the warning is streamed
+  only, not kept with the result, since it is about the machine at that moment.
+- **Still open: the dry run's time estimate is the factor's alone.** The fill, nearly all of a point on a layered medium,
+  depends on the geometry far more than on N, so no total is given before the run.
+- Gates: `PlanarSolveProgressTests.AnAdaptiveSweep_HandsOverEverySolvedPointAsItGoes`,
+  `WallPortTests.AnEmergeMeshCoarserThanThePortLine_IsWarnedWithTheRefinementThatResolvesIt`.
+
+## The gate current may read a trap state: `GateStates` (2026-12-20)
+
+- **Symptom.** A model fitted from pulsed I–V of a device with a gate trap turned its gate on too early in a power sweep,
+  drew too much rectified gate current, and fell short in saturated power and PAE. The pulsed data held the cause: at one
+  forward bias the gate current after a deep negative gate rest was far below the one after a rest at 0 V.
+- **Why.** The `.cmodel` allowed trap states as inputs of `Id` and `Qd` only, and with trained traps `CurrentFit.Gather`
+  trained `Ig` on every pulsed point with no state input, so it fitted one average of gate currents taken at different
+  trap states.
+- **Change.** `Ig` may take trap states (`CmodelFile.Validate`; refused still under a Shift coupling, and `Qg` never). The
+  runtime needed nothing: `ComposedCoreModel.Core` already evaluates the gate current over every lane and stamps its state
+  derivatives into the trap ports' columns, and the Verilog-A writer is generic over a constituent's inputs. The current
+  step's `GateStates` names the states `Ig` reads; its points are the points with a trap state, the named states appended
+  (`CurrentFit.GateWithStates`). Refused with untrained traps, with an `Equation` `Ig`, and with `Symmetry: Exchange`.
+  Without `GateStates` nothing changes, and the step says that `Ig` trains on every pulsed set's gate current when there
+  are two or more. The Traps step has an `Ig` box per state.
+- **Data.** A state input is only as good as the data across it: pulsed sets from a deep gate rest must reach as far into
+  forward gate drive as the circuit does, or the held-back gate current is continued flat beyond the data and the model
+  under-predicts the rectified current at full drive.
+
+## A plugin offered from a schematic instance (2026-12-21, S2L-1)
+
+- **`contexts` had no right-click anywhere before this.** The manifest read the strings and `plugin describe` listed them; no menu
+  offered a plugin from a cell, a layout, a result or a technology. Only the instance context is wired, in the schematic's component
+  menu; the others are still a manifest field.
+- **One function says what a plugin is told and whether it may start.** `PluginInstanceTarget` builds `hello.context` for the menu and for
+  `plugin run --instance`, and its refusals (a de-embedding block, S-parameter entry offsets, an unreadable file, an active file with its
+  σ_max) hold for every plugin claiming the type. It elaborates the schematic the way a run does (`SchematicCircuit`), because the
+  resolved file, the port count and the reference pin are the elaborator's answers, not the drawing's. The menu asks it only when an
+  installed plugin claims the type, since the elaboration is the cost.
+- **"Statistical or perturbation offset" is the `SdB_i_j` / `Sdeg_i_j` parameters.** They are how an SnP's S entries are offset, whether by hand
+  (sensitivity) or by a tolerance drawn on them, so any such parameter stated on the instance refuses it, even one stated as 0: a block
+  that is not its file's network cannot be converted as if it were.
+- **The reference net is the elaborated component's `ReferenceNode`**, null for node 0. A two-port with no reference pin is on global ground.
+- **The vetted-list row for a type only a vetted entry claims is two rows:** the offer, disabled, with the install tip; and a last row that opens
+  Settings ▸ Plugins on that entry. The tip's text is the label lower-cased with its ellipsis dropped, so a label of "Convert to Lumped
+  Elements…" reads "Install the snp2le plugin to convert to lumped elements"; the brief's example label was the singular.
+- **A plugin opened on an instance is one window per instance** (`OpenPluginPanel` keys on the schematic and instance), so the same plugin
+  on a second instance is not the window already open on the first.
+
+## The current and charge fits train on every core (2026-12-21)
+
+- **Change.** `CurrentFit` and `ChargeFit` set `AnnTrainingSettings.Parallel`. `AnnObjective` sums the loss and gradient per
+  fixed block of points and adds the blocks in order on one thread or several, so the weights are the serial ones: a fit of
+  tens of thousands of pulsed points gave the same errors to every printed digit in a fifth of the time.
+- **Why it matters.** On a large pulsed data set an ANN `Id` stopped at its iteration limit on every start, with training and
+  held-out errors equal (underfitting, not overfitting). A larger network did not help; more iterations did. A longer
+  `MaxIterations` with one start beat several short starts, and is affordable only with the training spread over the cores.
+
+## A placed cell that replaces an instance (2026-12-21, S2L-2)
+
+- **A swap keeps the nets by keeping the pins where they were.** A schematic's connection is geometry (a wire ends where a pin is), so
+  `InstanceSwap` does no rewiring: the cell's symbol is `DeriveSymbol` of the part's own glyph (`EditableComponent.DrawnSymbol`, the per-instance glyph
+  an SnP draws with its `PinConfig`, `Pitch` and `RefNode`), and the new instance takes position, rotation and mirror. The gate compares each pin's net
+  before and after by extraction (a 2-port, and a 3-port whose reference pin is on its own net).
+- **An SnP's reference pin is bound beside its ports, a cell's is its last port.** `Instance.RefNetBinding` against `NetBindings`; a comparison of the
+  two has to join them, and a placement whose netlist writes the reference as the last port is what makes the swap exact.
+- **Everything that can refuse does so before the restore point.** The schematic must read, the instance exist, the cell's ports come from the netlist
+  block (or a staged symbol, which a replacing cell may not have), and the port count equal the pin count. A cell placed over one derived before keeps
+  its symbol and is refused on a different port count, with the same sentence's reason: its instances are wired to the pins it has.
+- **The `.ccell` records the replaced part's parameters as written,** beside the plugin's own `options` and `fit`, because Revert has to rebuild the
+  part exactly (its `PinConfig`, `Pitch`, `RefNode`, interpolation) and only its `File` is made relative again, from the schematic to the recorded
+  workspace file. The file is trimmed of quotes when read back: a schematic drawn from a netlist stores it quoted.
+- **A window reads the rewritten schematic again** (`ReloadDocumentsAt`), so an unsaved edit in its tab would be lost: placement and both menu rows
+  refuse a dirty schematic by saying to save it first.
+- **Convert Again's context has no reference net.** The instance is a cell, not the part, so `instance.snp.hasReferencePin` says whether the part had
+  one; the net is not recovered.
+
+## The snp2le plugin, and what it needed of the plugin contract (2026-12-21, S2L-4)
+
+- **A request made as a plugin failed could be answered before the plugin was killed.** `PluginSession.Fail` recorded the failure, released the gate and
+  then killed the process, so a request in between was told of the failure with the process still running; it showed as a test failing now and then
+  under load. The kill is inside the gate now.
+- **An SnP file that ran was refused as missing in the plugin menu.** `PluginInstanceTarget` elaborated with no `BaseDirectory` and the schematic's own
+  folder as the source folder, so a relative `File` missed whenever the schematic was in a cell folder. It takes `SchematicCircuit.ReferenceBaseOf`
+  now, the base a run takes. The first tests kept the schematic at the workspace root, where the two agree.
+- **A linked plugin's `requirements.txt` was never installed,** so Link Folder… worked only for a plugin with no packages, or on a Python that
+  happened to have them. The window now makes a `.venv` in the folder (`PluginPythonEnvironment.PrepareLinkedAsync`). The stamp is written empty
+  before the environment is made, so one left half made is not taken for the author's own.
+- **The plugin is in a repository of its own,** `circuitrf-snp2le`, so its releases do not stand among circuitRF's. Its tests stay here, since they
+  place and simulate its result: `Snp2lePluginTests` and `Snp2leTemplateTests` find it beside this repository or by `CRF_SNP2LE_PLUGIN`, and skip where it is not. Run them,
+  the Benchmark one included, before adding a plugin version to `plugins/index.json`.
+- **A Python plugin's exit was a crash report on macOS.** The helper read its frames through `sys.stdin.buffer` on a daemon thread. After `bye` the
+  main thread returned while that thread still held the buffer's lock in a read, and CPython aborts (SIGABRT) when it cannot take a standard stream's
+  lock at finalization: one crash dialog per run, for every Python plugin, with the exit looking like any other to circuitRF. The helper now reads an
+  unbuffered `FileIO` on descriptor 0, which has no lock, and `ByeAsync` closes the plugin's input after `bye`, so a plugin carrying an older copy
+  of the helper gets its end of file. The helper's own tests start a process, say `bye` with the pipe open, and require exit code 0.
+- **snp2le runs in a worker process of the plugin's,** one file (`snp2le_api.py`) that is a client when imported and the worker when run. Its fit holds
+  the interpreter for seconds and calls no cancellation hook, so Stop is a kill, and an upgraded snp2le is in use at once because the next worker
+  imports it. A fit past the update's budget goes on in the worker; the Fit button's action waits for the same request.
+- **A netlist block placed under another name was blank.** `PlacedNetlist` matched the `define` by the cell's final name; a person who answered New name
+  got the circuit form of an empty top level. It now matches the name the plugin staged as well.
+- **Replacing a cell left the other half of a `.cnl`/`.csch` pair.** A `.cnl` placed over a cell that had a `.csch` was not redrawn over it, and the
+  reverse left the old netlist beside a new drawing. The kind not staged is removed under the same restore point.
+- **A `schematic` view refused a `.cnl` holding one `define`,** which is what a plugin stages for placement. It is drawn as the placement draws it.
+- **An empty `file` parameter was refused before the plugin saw it,** so a plugin opened on an instance could not say "the instance's file" headlessly.
+  `"optional": true` sends null.
+- **A resistor is silent by three different records.** snp2le marks an element's noise explicitly, or leaves it unset, where unset means noisy in a
+  structure model and noiseless in a macromodel. The plugin writes `Noise=off` for the explicit no and for the unset one of a macromodel.
+- **An element's value in a macromodel is written with every digit** (`repr`); its coefficients cancel, and rounding them changes the response. A structure's
+  values are twelve digits with a unit, which the placed cell shows as a person would write them.
+- **A template is drawn with every element its structure can have, and the plugin takes out what a fit lacks** (S2L-5, `template.py`). A series part
+  becomes a wire between its pins, a shunt one is deleted, then every wire is cut back to where it still joins something, on the graph of wire
+  corners and pins, so parallel wires drawn over each other are cut together. Any other difference between drawing and fit refuses the placement by
+  the element's name. Only a fit with more segments or stages than the drawing is drawn from its netlist. Gates: `Snp2leTemplateTests`.
+- **A lossless branch-line coupler could not be placed.** Its loop resistor is 1e-6 ohm, which the plugin wrote as `1 uOhm`, a unit the expression
+  engine does not read; below milli the value stays in ohms now. The template also left out the resistor's `Noise=off`, which only the netlist had.
+- **`requirements upgrade` records its pin beside `requirements.txt`,** not in it: every later install of any sharing plugin resolves
+  `RequirementsOf`, so installing another plugin does not take the package back, and the shipped file stays what was reviewed.
+- **`minCircuitRF` is absent from the manifest:** `apiVersion` 3 already refuses every released circuitRF that lacks these features.
+- **The permission prompt never showed a plugin's license,** though the documentation said so. It now shows the manifest's `license` and the text of the
+  folder's `LICENSE`. The snp2le plugin ships snp2le's license there, since that is the program a person installs; its own files stay MIT.
+- **A plugin plot's legend vanished when dragged, and its markers had no readouts.** The panel embeds the Data Display's plot control over a hidden display,
+  which made the floating legend, marker table and readout boxes; no layer drew them. `PluginPlotViewControl` now has those layers and keeps the
+  container on the control's corners. Plot Properties is on, and what the person changes is kept across replies as the difference between two saved plot
+  configurations (`PlotEdits`, in `src/Render`), so it needs no list of settings. The frame round the plot is its card (`PluginViewFrame.ShowCard`):
+  the plot control's own card is as wide as its labels need, and a row of them does not line up. A `smith` legend is floating from the start,
+  held in the corner until it is dragged.
+- **A plugin plot's frequency unit was fixed at its first reply,** and a plot with an x range lost a unit given from outside on its second composition.
+- **A frequency box held "120 GHz" with "Hz" beside it.** A quantity in hertz is now the number alone, in the frequency unit of Settings (GHz under
+  Automatic) shown beside the box. The text sent keeps a unit; an expression naming a variable is sent as it is, since the variable already is a
+  frequency. A plugin plot that names no `freqUnit` follows the same setting.
+
+## EM run fixes, generator versions and test drift (2026-12-21, before 1.11.2)
+
+- **An EM run warned that another solve was running, about itself.** The uncalibrated-port re-run calls `EmRunService.Run`
+  again inside the first run, which had registered its solve. The re-run no longer checks or registers.
+- **The partial-points note came before any point was solved.** It is now sent with the first point written.
+- **Ten generators changed their output at the same version** (MBLC, MBPD, MDLY, MGPD, MKLOPF, MRPAD, MRRC, MSPS, MTPD,
+  MWPD): the microstrip model now reads thick, narrow metal differently, which moves their planned lines. A cell cached on
+  disk under the old version kept the old geometry, so the 3D generator dumps passed here and would fail on a clean machine.
+  Each is bumped and the dumps are re-recorded.
+- **The EMerge mesh warning fired on examples that agree with other solvers** (an element 8 % wider than the line). It now
+  warns when the element is more than 1.5 times the line's width.
+- **Make Plugin suggested a file name with its extension**, which the save picker then doubled.
+- **MCROSS's renumbered pins** (#131) needed the PCD-9 test's netlists remapped to the same arms.
+
+## A 3D air bridge is one solid, and shares no volume with what it lands on (2026-12-21)
+
+- **A bridge drawn as several overlapping shapes stood a post per pair of shapes.** `CutAtBridgeMask` formed lips for every
+  lifted shape against every landing shape, so overlapping shapes got several posts in
+  one place: speckle and a different object at each hover in the 3D view, and in Palace a refused mesh (a post
+  that selected nothing). Lifted and landing metal are now merged before a lip is formed. The planar run reads the
+  same cut, so its posts (vias) and the count in its note are no longer repeated either; a bridge drawn as one shape is cut
+  as before.
+- **A post no longer overlaps the landing metal.** It stood from the band's floor, inside metal it was flush with, so their
+  sides were coincident. Between solids it now stands on that metal's top. Where the bridge's underside is at that height
+  there is no post: the span reaches over the lips as one piece. Where the metal or the span is a sheet, the post still
+  starts at the band's floor, so it meets both. This replaces the overlap described under 2026-12-20.
+- **At most two flush solids stack in a lip.** Carrying a higher bridge as post + full-length span (landing, post, span: three
+  coplanar sides) meshed with zero-volume elements at one width in Gmsh. A post up to the bridge's top beside the span does not.
+- Checked by meshing only (`em --mesh-only`, Palace and EMerge) with the bridge below, at and above the landing metal's top;
+  no S-parameters were compared.
+- **The solid bridge first took the air box's side padding with it.** The default padding reads the height of the top metal over
+  its dielectric. A post used to touch the dielectric; now it touches only metal and air, so the bridge read as a top
+  metal with no dielectric under it. The box fell back to wavelength padding, the substrate stopped at the artwork, and wall ports
+  refused the view. The elaboration now names its bridge pieces (`C3dElaboration.BridgeObjects`) and the padding leaves them out.
+- Gate: `TwoMetalCapacitorProcessTests.ABridgeDrawnInOverlappingShapes_IsOnePieceSharingNoVolume`,
+  `ABridge_LeavesA3dViewsDefaultSidePaddingAsItWas`.
+
+## `SheetAt: Top` no longer sinks solid metal into the dielectric below it in 3D (2026-12-21)
+
+- **The planar rule for a sheet was applied to metal with its own thickness.** `SheetAt: Top` keeps a capacitor's lower plate out of
+  the plate gap when metal is a zero-thickness sheet. The 3D generator read it for solids too, and filled the space beside
+  the metal with the dielectric below, up to the metal's top. Every line on such a level was embedded in its substrate.
+- A band whose metal is all solid now ignores `SheetAt`: the dielectric below ends at the metal's underside, and the space beside
+  the metal follows the rule every other level has (the dielectric above, or air where that is patterned or conformal).
+  A band with any sheet on it is unchanged, since a raised sheet needs the dielectric under it.
+- **The shipped GaAs technology uses the setting too**, so 3D results on its lines and spirals move. The committed 3D references
+  under `testdata/bst` were solved with GaAs beside the metal and are left as they are; that folder's README says so. The
+  generator dumps on that technology were rewritten.
+- Gate: `TwoMetalCapacitorProcessTests.SheetAtTop_DoesNotSinkSolidMetalIntoTheSubstrate`.
+
+## A part with a virtual symbol reference had no pins to a drag on an unsaved schematic (2026-12-21)
+
+- `PortDefsOf` and `EffectivePrimitivesOf` resolved a symbol reference only when the schematic had a directory, while the
+  render path exempted references that need none (`NeedsNoBaseDirectory`). The part drew its
+  pins, but a drag, a wire and a hit-test saw none, so dragging it off another part's pin grew no wire. All three now go
+  through `SchematicEditModel.ResolveSymbolRef`.
+- Gate: `PinOnPinConnectivityTests.AVirtualReferencePartOnAnUnsavedSchematic_GrowsAWireWhenDraggedOffAPin`.

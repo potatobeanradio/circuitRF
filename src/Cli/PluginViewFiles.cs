@@ -54,7 +54,7 @@ internal static class PluginViewFiles
                     PluginLayoutView layout      => One(body.Name, "layout", Path.Combine(outDir, body.Name + ".clay"),
                                                         p => File.WriteAllText(p, LayoutPersistence.Serialize(
                                                                  PluginPlacement.PlacedLayout(layout, outDir, null)))),
-                    PluginSchematicView schem    => Copy(body.Name, "schematic", schem.CnlPath, outDir),
+                    PluginSchematicView schem    => Copy(body.Name, "schematic", schem.SourcePath, outDir),
                     PluginImageView image        => Copy(body.Name, "image", image.Path, outDir),
                     _                            => new PluginViewFile(body.Name, view.Kind, [], $"a {view.Kind} view has no file form."),
                 });

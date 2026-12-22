@@ -103,7 +103,11 @@ public static class SymbolPortDefs
             case SymbolKind.TestPad: return [("1", 0f, -200f), ("2", 0f, 200f)];
             // GSGPAD: on MLIN's left/right convention — 1 the probe tip at the left, 2 the line's end at the right —
             // and a grid step shorter than MLIN, pin to pin 300 rather than 400.
+            // The default type's pins: a part's own come from its type, For(EditableComponent), which its pin count cannot name.
+            case SymbolKind.Package: return PackageFrame.Of(PackageTypes.Default).Pins();
             case SymbolKind.GsgPad:  return [("1", -200f, 0f), ("2", 100f, 0f)];
+            // BONDPAD: its one pin is the pad's centre, where the wire lands.
+            case SymbolKind.BondPad: return [("1", 0f, 0f)];
             // MWPD: the input at the left, the outputs at the right's top and bottom corners, and R2/R3 between them
             // 400 apart — a resistor's own pin span, so one dropped on R2-R3 lands on both with no wire. VARIADIC on the
             // PIN count (3 + 2·N, as PortCount answers), so any other count, the one-argument overload's 2 included, is
@@ -209,6 +213,7 @@ public static class SymbolPortDefs
             // VProbe: ONE terminal, at the tip of the arrow that points down-left out of the dial.
             // On grid (a multiple of 100 from the body centre) so it lands on wire vertices.
             case SymbolKind.VProbe:  return [("v", -100f, 100f)];
+            case SymbolKind.InitC:   return [("v", -100f, 100f)];   // the VProbe's, so the two place alike
             // WSProbe: two terminals 100 apart on ONE horizontal line through the body, at y=0 —
             // deliberately NOT the IProbe's dropped pins (owner, 2026-09-08). Both are placed into a
             // wire the same way and both need their pins on one straight segment, but an IProbe hangs
@@ -285,8 +290,9 @@ public static class SymbolPortDefs
             // "pin 1 origin, through +X to pin 2, branch +Y to pin 3" convention, mapped onto the
             // schematic canvas with the branch drawn downward (+Y is down in this codebase).
             case SymbolKind.MTee:    return [("1", -200f, 0f), ("2", 200f, 0f), ("3", 0f, 200f)];
-            // MCross: four arms, left/right/top/bottom.
-            case SymbolKind.MCross:  return [("1", 200f, 0f), ("2", 0f, -200f), ("3", -200f, 0f), ("4", 0f, 200f)];
+            // MCross: MTEE's numbering — 1 left, 2 right, 3 down (MTEE's branch), 4 up (GitHub #131; until 2026-12-18 the
+            // pins ran counter-clockwise from the right).
+            case SymbolKind.MCross:  return [("1", -200f, 0f), ("2", 200f, 0f), ("3", 0f, 200f), ("4", 0f, -200f)];
             // MTaper/MKlopf: horizontal 2-port, matching MLIN's own left/right convention (pin 1
             // is the W1/Z1 end, per R-pc-3/R-klp's own "pin 1 origin, +X" convention).
             case SymbolKind.Mtaper:  return [("1", -200f, 0f), ("2", 200f, 0f)];
@@ -385,6 +391,10 @@ public static class SymbolPortDefs
             case SymbolKind.Vcvs:
                 return [("out+", 0f, -200f), ("out-", 0f, 200f),
                         ("ctrl+", -300f, -100f), ("ctrl-", -300f, 100f)];
+            // CCCS and CCVS (brief S2L-3): the VCCS's output pair and nothing else — the control is the probe it names, not a pair of pins.
+            case SymbolKind.Cccs:
+            case SymbolKind.Ccvs:
+                return [("out+", 0f, -200f), ("out-", 0f, 200f)];
             // VSwitch (brief TRN-3): VCCS's layout and order — the switched pair vertical, the control pair on the left —
             // [0] p, [1] n, [2] ctrl+, [3] ctrl−, the order VSwitchModel reads its two ports in.
             case SymbolKind.VSwitch:
@@ -523,6 +533,8 @@ public static class SymbolPortDefs
             case SymbolKind.VPulse: case SymbolKind.VPwl: case SymbolKind.VExp: case SymbolKind.VSffm: case SymbolKind.VExpr:
             case SymbolKind.IPulse: case SymbolKind.IPwl: case SymbolKind.IExp: case SymbolKind.ISffm: case SymbolKind.IExpr:
             case SymbolKind.Idc:
+            case SymbolKind.Inoise:
+            case SymbolKind.Vnoise:
             case SymbolKind.P1Tone:
             case SymbolKind.PnTone:
             case SymbolKind.ModSource:
@@ -628,7 +640,9 @@ public static class SymbolPortDefs
     /// at hand asks this: the count alone cannot tell MWPD's lumped T from its six-section ring, both fifteen pins.
     /// </summary>
     public static (string Name, float LocalX, float LocalY)[] For(EditableComponent comp)
-        => comp.LumpedLayout() is { } lumped ? LumpedPins(lumped) : For(comp.Symbol, comp.PortCount);
+        => comp.LumpedLayout() is { } lumped ? LumpedPins(lumped)
+         : comp.PackageType() is { } package ? PackageFrame.Of(package).Pins()
+         : For(comp.Symbol, comp.PortCount);
 
     /// <summary>
     /// A lumped layout's pins on a box: each series site's two pins along the top, 400 apart (a resistor's own span, so a
@@ -1045,12 +1059,33 @@ public sealed class EditableComponent
     {
         get
         {
+            if (PackageType() is { } package) return PackageFootprint(package);
             if (Symbol == SymbolKind.WBond || !FootprintDefaults.IsOffered(Symbol)) return null;
             var p = Parameters.FirstOrDefault(q =>
                 q.Name.Equals(ArtworkParameters.FootprintName, StringComparison.OrdinalIgnoreCase));
             return string.IsNullOrWhiteSpace(p?.Expression) ? null : p!.Expression;
         }
     }
+
+    /// <summary>The package type a Package part's parameter names, the default where it names none; null for every other kind.</summary>
+    public PackageType? PackageType()
+        => Symbol != SymbolKind.Package ? null
+         : PackageTypes.WithFlange(PackageTypes.Find(ParamText(CircuitRF.Core.Devices.PackageModel.PackageParameter)) ?? PackageTypes.Default, PackageFlangeMil());
+
+    /// <summary>The frame thickness a Package part states, in mils; null where it follows the type, or does not read.</summary>
+    private int? PackageFlangeMil()
+        => PackageFlange.TryParse(ParamText(CircuitRF.Core.Devices.PackageModel.FlangeParameter), out int? mil) ? mil : null;
+
+    /// <summary>The parameter values that name a built-in land pattern, by parameter name; null where it is not a package's.</summary>
+    public static IReadOnlyList<(string Name, string Value)>? PackageValuesOf(string? footprint)
+        => !FootprintRef.TryParse(footprint, out var r, out _) || r!.PackageName is not { } package ? null
+         : [(CircuitRF.Core.Devices.PackageModel.PackageParameter, package), (CircuitRF.Core.Devices.PackageModel.DensityParameter, r.Density.ToString()),
+            (CircuitRF.Core.Devices.PackageModel.FlangeParameter, r.FlangeMil is { } mil ? PackageFlange.Name(mil) : PackageFlange.Typical)];
+
+    /// <summary>A Package part's land pattern: its own type's, at its own density and flange. Never a stored Footprint, which could name
+    /// another package than the one drawn and simulated.</summary>
+    private string PackageFootprint(PackageType package)
+        => FootprintRef.For(package, GetEnumParam(CircuitRF.Core.Devices.PackageModel.DensityParameter, FootprintRef.DefaultDensity)).WithFlange(PackageFlangeMil()).ToString();
 
     /// <summary>
     /// What the third label reads: the case code alone (<c>0402</c>), a Custom <c>.clay</c>'s file
@@ -1081,7 +1116,7 @@ public sealed class EditableComponent
 
         if (FootprintRef.IsBuiltInReference(reference))
             return FootprintRef.TryParse(reference, out var parsed, out _)
-                ? parsed!.Case.Code
+                ? parsed!.Code
                 // A malformed or unknown built-in is shown AS ITSELF rather than hidden, for the
                 // same reason the picker keeps an unresolvable row (R-fp2-4e).
                 : reference.Trim();
@@ -1142,7 +1177,12 @@ public sealed class EditableComponent
     /// is a copy that disagrees the first time the pin generation changes.</para>
     /// </summary>
     public int EffectivePortCount =>
-        IsSnpBox ? GetEffectiveSnpPortDefs().Length : PortCount;
+        // A package meets the board at its outside pins; its inside ones are the bond wires'.
+        IsSnpBox ? GetEffectiveSnpPortDefs().Length : PackageType() is { } package ? package.OuterPinCount : PortCount;
+
+    /// <summary>How many pads a land pattern for this component has: its ports, less a cutout package's flange
+    /// (<see cref="CircuitRF.Core.Packages.PackageType.BoardPinCount"/>).</summary>
+    public int BoardPortCount => PackageType()?.BoardPinCount ?? EffectivePortCount;
 
     /// <summary>The kinds drawn as the Touchstone box: pins from the port count, and for an SnP also from its layout parameters.</summary>
     internal bool IsSnpBox => Symbol is SymbolKind.Snp or SymbolKind.EmFieldData or SymbolKind.Deembed;
@@ -1235,6 +1275,10 @@ public sealed class EditableComponent
     /// <see cref="ComputeGlyphBb"/> — the two used to repeat the same if-chain, and a kind added to
     /// one and not the other renders at one size and is hit-tested at another.
     /// </summary>
+    /// <summary>The symbol this instance is drawn with: its per-instance glyph, else its kind's. What a cell that replaces it takes its own symbol
+    /// from (brief S2L-2, <see cref="InstanceSwap.DeriveSymbol"/>), so the pins stay where the wires meet them.</summary>
+    internal Symbol? DrawnSymbol() => CellRef is not null ? null : InstanceGlyph() ?? BuiltInSymbols.Primitives(Symbol, PortCount);
+
     private Symbol? InstanceGlyph() => Symbol switch
     {
         SymbolKind.Snp when SnpGlyph.Of(this) is { } glyph => BuiltInSymbols.Primitives(glyph, PortCount),
@@ -1260,6 +1304,8 @@ public sealed class EditableComponent
         SymbolKind.PhasedArray => BuiltInSymbols.PrimitivesForPhasedArray(ArrayGlyph()),
         // the sector at the instance's Angle, one or two of them by Sides; the pin never moves
         SymbolKind.MRadial => BuiltInSymbols.PrimitivesForRadialStub(RadialStubGlyph.Of(Parameters, Nominal)),
+        // the pad at the instance's own W to L ratio, about its pin
+        SymbolKind.BondPad => BuiltInSymbols.PrimitivesForBondPad(BondPadGlyph.Of(Parameters, Nominal)),
         // brief-pch-8 — only the pins the channel has
         SymbolKind.PropagationChannel => BuiltInSymbols.PrimitivesForPropagationChannel(PortCount),
         // The model's own terminal names where the file has been read, numbers otherwise. The
@@ -1270,6 +1316,7 @@ public sealed class EditableComponent
         // A lumped realisation or a resistive pad: its layout's box, from its own words, never from its pin count alone.
         SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc or SymbolKind.Mcbl or SymbolKind.Mrpad
             when LumpedLayout() is { } lumped => BuiltInSymbols.PrimitivesForLumped(Symbol, lumped),
+        SymbolKind.Package    => BuiltInSymbols.PrimitivesForPackage(PackageType()!),
         SymbolKind.VerilogA   => BuiltInSymbols.PrimitivesForVerilogA(
             PortCount,
             VerilogAModelIntrospection.CachedTerminalLabels(
@@ -1306,8 +1353,14 @@ public sealed class EditableComponent
             // defect. Nothing in the application writes it with the flag set (both the placement
             // path and the picker clear it), but EditableParameter's own default is true, so a
             // hand-written .csch or an import would reach exactly that.
+            // A blank IC states nothing, so it draws nothing: the editor offers the row on every C and L.
             : Parameters.Where(p => p.ShowOnSchematic &&
-                                    !ArtworkParameters.IsArtworkOnly(p.Name));
+                                    !ArtworkParameters.IsArtworkOnly(p.Name) &&
+                                    !IsBlankInitialCondition(p));
+
+    /// <summary>An unstated starting voltage or current (<see cref="ComponentTypeRegistry.InitialConditionParameter"/>).</summary>
+    public bool IsBlankInitialCondition(EditableParameter p)
+        => string.IsNullOrWhiteSpace(p.Expression) && ComponentTypeRegistry.InitialConditionParameter(Symbol)?.Name == p.Name;
 
     /// <summary>
     /// Number of schematic ports on this symbol.
@@ -1386,6 +1439,9 @@ public sealed class EditableComponent
             // Drawn metal draws one pin per PinX[k] row, k = 1, 2, … to the first missing one (brief-pcd-3 D2).
             if (Symbol is SymbolKind.MShape)
                 return CircuitRF.Core.Devices.MShapeModel.PinCountOf(Parameters.Select(q => q.Name));
+
+            // A package's leads and its pad, outside and inside.
+            if (PackageType() is { } package) return package.PinCount;
 
             // A Phased Antenna Array in Elements mode draws one pin per element, Rows × Cols of them.
             if (Symbol is SymbolKind.PhasedArray) return ArrayGlyph().PinCount;
@@ -2192,16 +2248,24 @@ public sealed class SchematicEditModel
         foreach (var comp in Components)
         {
             if (comp.ExternalSymbolRef is not { } symRef) continue;
-            // A cell reference is relative to the schematic's own directory, so an unsaved schematic
-            // has no base for it. A VIRTUAL reference carries its own resolution rule and needs
-            // none — which is what lets one dropped into a scratch schematic still draw its real
-            // pins. Which forms those are is the resolver's own question, never re-derived here.
-            if (SchematicDirectory is null && !CellSymbolResolver.NeedsNoBaseDirectory(symRef)) continue;
+            if (ResolveSymbolRef(symRef) is not { } resolution) continue;
             result ??= new Dictionary<string, CellSymbolResolution>(StringComparer.Ordinal);
-            result[comp.Id] = CellSymbolResolver.Resolve(symRef, SchematicDirectory, HostWorkspaceRoot);
+            result[comp.Id] = resolution;
         }
         return result;
     }
+
+    /// <summary>
+    /// One reference resolved, or null when it has nothing to be relative to. A cell reference is relative to the
+    /// schematic's own directory, so an unsaved schematic has no base for it; a VIRTUAL reference (a part
+    /// library's, say) carries its own resolution rule and needs none. Which forms those are is the resolver's own
+    /// question. Drawing, pin geometry and hit-testing all ask here, so a part cannot draw pins that a drag or a wire
+    /// does not see.
+    /// </summary>
+    private CellSymbolResolution? ResolveSymbolRef(string symRef)
+        => SchematicDirectory is null && !CellSymbolResolver.NeedsNoBaseDirectory(symRef)
+            ? null
+            : CellSymbolResolver.Resolve(symRef, SchematicDirectory, HostWorkspaceRoot);
 
     // ── Cell-ref-aware pin-geometry accessor (single source of truth) ────────────
 
@@ -2222,8 +2286,8 @@ public sealed class SchematicEditModel
             CellSymbolResolution? res = null;
             if (cellRefResolutions is not null)
                 cellRefResolutions.TryGetValue(comp.Id, out res);
-            else if (SchematicDirectory is not null)
-                res = CellSymbolResolver.Resolve(symRef, SchematicDirectory, HostWorkspaceRoot);
+            else
+                res = ResolveSymbolRef(symRef);
 
             if (res is { Symbol: { } sym })
             {
@@ -2278,8 +2342,8 @@ public sealed class SchematicEditModel
         CellSymbolResolution? res = null;
         if (cellRefResolutions is not null)
             cellRefResolutions.TryGetValue(comp.Id, out res);
-        else if (SchematicDirectory is not null)
-            res = CellSymbolResolver.Resolve(symRef, SchematicDirectory, HostWorkspaceRoot);
+        else
+            res = ResolveSymbolRef(symRef);
 
         return res is { Symbol: { } sym } ? sym.Primitives : null;
     }

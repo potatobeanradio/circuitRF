@@ -37,6 +37,7 @@ internal sealed class NgspiceFactAttribute : FactAttribute
 /// SolverInstallTests over every shipped recipe), the deck's device terminals, a live run against the closed form and the native
 /// engine (gate 2), cancelling a live run (gate 3), and the card and the run with no ngspice (gate 4).
 /// </summary>
+[Collection("VACASK live")]   // both stub the solver discovery the analysis cards read
 public sealed class NgspiceSolverTests(ITestOutputHelper output)
 {
     private const string Banner47 = """
@@ -202,21 +203,25 @@ public sealed class NgspiceSolverTests(ITestOutputHelper output)
         }
 
         NgspiceAvailability.Set(null);
+        VacaskAvailability.Set(null);
         var card = TranBodyViewModel.FromAnalysis(new TransientAnalysis("TR1") { StopExpr = "1u", Solver = TransientAnalysis.SolverNgspice });
-        Assert.False(card.NgspiceAvailable);
-        Assert.Equal(TranBodyViewModel.NgspiceMissing, card.NgspiceTooltip);
-        Assert.Contains("Settings ▸ Solvers", card.SolverNote);
-        Assert.True(card.SolverGreyed);
-        Assert.Equal(1, card.SolverIndex);   // the bench's value is kept, not rewritten to native
+        var row = card.SolverRow;
+        Assert.True(row.IsVisible);                      // the bench names a solver, so the row is there though none is found
+        Assert.False(row.Available(TransientAnalysis.SolverNgspice));
+        Assert.Contains("Settings ▸ Solvers", row.Note);
+        Assert.Contains("circuitrf solver install ngspice", row.NoteTip);
+        Assert.True(row.Greyed);
+        Assert.Equal(TransientAnalysis.SolverNgspice, row.Selected);   // the bench's value is kept, not rewritten to native
+        Assert.False(row.Choices.Single(c => c.Key == TransientAnalysis.SolverNgspice).IsEnabled);
 
         var changed = new List<string?>();
-        ((INotifyPropertyChanged)card).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        ((INotifyPropertyChanged)row).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         NgspiceAvailability.Set(new NgspiceProgram("/opt/ngspice/bin/ngspice", "47"));
-        Assert.True(card.NgspiceAvailable);
-        Assert.Contains(nameof(TranBodyViewModel.NgspiceAvailable), changed);
-        Assert.Equal("ngspice 47", card.NgspiceLabel);
-        Assert.Equal("", card.SolverNote);
-        Assert.False(card.SolverGreyed);
+        Assert.True(row.Available(TransientAnalysis.SolverNgspice));
+        Assert.Contains(nameof(SolverRowViewModel.Note), changed);
+        Assert.Equal("ngspice 47", row.Choices.Single(c => c.Key == TransientAnalysis.SolverNgspice).Label);
+        Assert.Equal("", row.Note);
+        Assert.False(row.Greyed);
         NgspiceAvailability.Set(null);
     }
 }

@@ -266,10 +266,9 @@ public class WBondMomExportTests : IDisposable
     }
 
     /// <summary>
-    /// <b>A button added to that group without being added to its gate is visible on every ordinary
-    /// layout in the application.</b> The group is shown only on a wirebond cell, from code-behind, one
-    /// assignment per control — so a new member is exactly one line away from being permanently on
-    /// screen, with nothing failing.
+    /// <b>The buttons that act on existing wires are disabled until the layout has wires</b>, from
+    /// code-behind, one assignment per control — so a new member is one line away from being clickable
+    /// on a layout with nothing to act on.
     /// </summary>
     [Fact]
     public void TheNewWireButtons_AreGatedWithTheRestOfTheWireGroup()
@@ -278,12 +277,14 @@ public class WBondMomExportTests : IDisposable
             ReadRepoFile("src", "Ui", "Views", "Layout", "LayoutEditorView.axaml.cs"),
             @"//.*?$|/\*.*?\*/", "", RegexOptions.Multiline | RegexOptions.Singleline);
 
-        int start = code.IndexOf("private void UpdateWirePanelButtonStates()", StringComparison.Ordinal);
-        Assert.True(start > 0, "UpdateWirePanelButtonStates is gone — the wire group's gate moved.");
-        string body = code[start..code.IndexOf("SubscribeToPanelVisibility", start, StringComparison.Ordinal)];
+        int start = code.IndexOf("private void UpdateWireToolStates()", StringComparison.Ordinal);
+        Assert.True(start > 0, "UpdateWireToolStates is gone — the wire group's gate moved.");
+        string body = code[start..code.IndexOf("RebindWireEditor", start, StringComparison.Ordinal)];
 
-        foreach (string name in new[] { "WireTransformBtn", "WireExportTouchstoneBtn", "WireCompareModelBtn" })
-            Assert.Contains($"{name}.IsVisible = show;", body, StringComparison.Ordinal);
+        Assert.Contains("hasWires = editor is { Design.WireCount: > 0 }", body, StringComparison.Ordinal);
+        foreach (string name in new[] { "WireExportTouchstoneBtn", "WireCompareModelBtn" })
+            Assert.Contains($"{name}.IsEnabled = hasWires;", body, StringComparison.Ordinal);
+        Assert.Contains("WireTransformBtn.IsEnabled = hasWires && !editor!.Selection.IsEmpty;", body, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -58,6 +58,9 @@ public static class ComponentModelFactory
             // The E element's linear half. Group 2 where the VCCS is Group 1 — see VcvsModel for
             // why a controlled VOLTAGE source cannot be stamped as admittances.
             { "VCVS",  () => new VcvsModel()          },
+            // The current-controlled pair (brief S2L-3): F and H, controlled by the current through a named IProbe.
+            { CccsModel.TypeName, () => new CccsModel() },
+            { CcvsModel.TypeName, () => new CcvsModel() },
             // The ideal transformer, N:1. One branch current and a −N coupling at the secondary —
             // see IdealTransformerModel. N is read at stamp time, so nothing is needed to build one.
             { "Transformer", () => new IdealTransformerModel() },
@@ -73,6 +76,8 @@ public static class ComponentModelFactory
             "V_Pulse", "V_PWL", "V_Exp", "V_SFFM", "V_Expr", "I_Pulse", "I_PWL", "I_Exp", "I_SFFM", "I_Expr",
             // The voltage-controlled switch (brief TRN-3); "Switch" is the system block's.
             VSwitchModel.TypeName,
+            // The white noise sources: a current in parallel, a voltage in series (NoiseSourceModels).
+            NoiseCurrentModel.TypeName, NoiseVoltageModel.TypeName,
             "NonlinearC", "Diode", "SemiC", "VerilogA",
             "FET_Curtice", "FET_CurticeCubic", "FET_Statz", "FET_Materka", "FET_Angelov",
             // p-channel exists only for the three laws that mirror unambiguously — see
@@ -122,9 +127,13 @@ public static class ComponentModelFactory
             "TESTPAD",
             // A ground-signal-ground probe pad and its line, MLIN under the hood (brief-review-6 follow-up).
             "GSGPAD",
+            // A bond pad fed at its centre, where a wire lands: MLIN as two open stubs.
+            "BONDPAD",
+            // A device package's leads, two nets per pin: the board's side and the bond wires' (PackageTypes).
+            PackageModel.TypeName,
             // The four MMIC passives (brief-agent-authoring-overview.md AA-1), each bound to the
             // technology's stackup at extraction as MLIN is.
-            "MIMCAP", "SPIRAL", "OSPIRAL", "TFR", "AIRBRIDGE",
+            "MIMCAP", "SPIRAL", "OSPIRAL", "RSPIRAL", "TFR", "AIRBRIDGE",
             "ExtDevice", "wBond", "Match", "Mixer",
             // The ideal system blocks (brief-sys-2, brief-sys-3). One IdealSBlockModel subclass
             // each; "Switch" serves both switch tiles, with the throw count a parameter, and
@@ -186,6 +195,7 @@ public static class ComponentModelFactory
     {
         RefusePimWhereItCannotLive(typeName, parameters);
         RefuseComplexWhereOnlyRealFits(typeName, parameters);
+        RefuseTheOtherControlledSourcesGain(typeName, parameters);
 
         if (typeName.Equals("SnP",    StringComparison.OrdinalIgnoreCase))
             return CreateSnpModel(parameters);
@@ -223,6 +233,10 @@ public static class ComponentModelFactory
         if (typeName.Equals(VSwitchModel.TypeName, StringComparison.OrdinalIgnoreCase))
             return new VSwitchModel(parameters,
                 parameters.TryGetValue("__instanceLabel", out var swl) && swl.Kind == ValueKind.String ? swl.AsString() : "");
+        if (typeName.Equals(NoiseCurrentModel.TypeName, StringComparison.OrdinalIgnoreCase))
+            return new NoiseCurrentModel(parameters);
+        if (typeName.Equals(NoiseVoltageModel.TypeName, StringComparison.OrdinalIgnoreCase))
+            return new NoiseVoltageModel(parameters);
         if (typeName.Equals("Tuner", StringComparison.OrdinalIgnoreCase))
             return CreateTunerModel(parameters);
         if (typeName.Equals("P1Tone", StringComparison.OrdinalIgnoreCase))
@@ -257,15 +271,15 @@ public static class ComponentModelFactory
         if (typeName.Equals("CLIN", StringComparison.OrdinalIgnoreCase))
             return CreateCLineModel(parameters);
         if (typeName.Equals("MLIN", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripLineModel(parameters);
+            return CreateMicrostripLineModel(parameters, ambientC);
         if (typeName.Equals("CPWG", StringComparison.OrdinalIgnoreCase))
             return CreateCoplanarLineModel(parameters);
         if (typeName.Equals("SLIN", StringComparison.OrdinalIgnoreCase))
             return CreateStriplineModel(parameters);
         if (typeName.Equals("MCLIN", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripCoupledLineModel(parameters);
+            return CreateMicrostripCoupledLineModel(parameters, ambientC);
         if (typeName.Equals(MicrostripMultiLineModel.TypeName, StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripMultiLineModel(parameters);
+            return CreateMicrostripMultiLineModel(parameters, ambientC);
         if (typeName.Equals("BCLIN", StringComparison.OrdinalIgnoreCase))
             return CreateStriplineBroadsideCoupledModel(parameters);
         if (typeName.Equals("MBCLIN", StringComparison.OrdinalIgnoreCase))
@@ -273,7 +287,7 @@ public static class ComponentModelFactory
         if (typeName.Equals("MBEND", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripBendModel(parameters);
         if (typeName.Equals("MCURVE", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripCurveModel(parameters);
+            return CreateMicrostripCurveModel(parameters, ambientC);
         if (typeName.Equals("MMITER", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripMiterBendModel(parameters);
         if (typeName.Equals("MGAP", StringComparison.OrdinalIgnoreCase))
@@ -281,7 +295,7 @@ public static class ComponentModelFactory
         if (typeName.Equals("MTEE", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripTeeModel(parameters);
         if (typeName.Equals(RadialStubTypeName, StringComparison.OrdinalIgnoreCase))
-            return CreateRadialStubModel(parameters);
+            return CreateRadialStubModel(parameters, ambientC);
         if (typeName.Equals(MShapeTypeName, StringComparison.OrdinalIgnoreCase))
             return new MShapeModel(MShapeModel.PinCountOf(parameters.Keys),
                                    parameters.TryGetValue("Model", out var shapeModel) && shapeModel.Kind == ValueKind.String
@@ -289,9 +303,9 @@ public static class ComponentModelFactory
         if (typeName.Equals("MCROSS", StringComparison.OrdinalIgnoreCase))
             return CreateMicrostripCrossModel(parameters);
         if (typeName.Equals("MTAPER", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripTaperModel(parameters);
+            return CreateMicrostripTaperModel(parameters, ambientC);
         if (typeName.Equals("MKLOPF", StringComparison.OrdinalIgnoreCase))
-            return CreateMicrostripKlopfModel(parameters);
+            return CreateMicrostripKlopfModel(parameters, ambientC);
         if (typeName.Equals(WilkinsonTypeName, StringComparison.OrdinalIgnoreCase))
             return CreateWilkinsonModel(parameters);
         if (typeName.Equals(BranchLineTypeName, StringComparison.OrdinalIgnoreCase))
@@ -330,12 +344,22 @@ public static class ComponentModelFactory
             return new TestPadModel(ReadTestPadGeometry(parameters));
         if (typeName.Equals("GSGPAD", StringComparison.OrdinalIgnoreCase))
             return CreateGsgPadModel(parameters);
+        if (typeName.Equals("BONDPAD", StringComparison.OrdinalIgnoreCase))
+            return CreateBondPadModel(parameters);
+        if (typeName.Equals(PackageModel.TypeName, StringComparison.OrdinalIgnoreCase))
+            return PackageModel.Create(
+                parameters.TryGetValue(PackageModel.PackageParameter, out var package) && package.Kind == ValueKind.String ? package.AsString() : null,
+                name => parameters.ContainsKey(name) ? GetReal(parameters, name, 0.0) : null,
+                parameters.TryGetValue(PackageModel.FlangeParameter, out var flange) && flange.Kind == ValueKind.String ? flange.AsString() : null,
+                MicrostripInstanceName(parameters, PackageModel.TypeName));
         if (typeName.Equals("MIMCAP", StringComparison.OrdinalIgnoreCase))
             return CreateMimCapModel(parameters);
         if (typeName.Equals("SPIRAL", StringComparison.OrdinalIgnoreCase))
             return CreateSpiralModel(parameters);
         if (typeName.Equals("OSPIRAL", StringComparison.OrdinalIgnoreCase))
             return CreateSpiralModel(parameters, octagonal: true);
+        if (typeName.Equals("RSPIRAL", StringComparison.OrdinalIgnoreCase))
+            return CreateRectangularSpiralModel(parameters);
         if (typeName.Equals("TFR", StringComparison.OrdinalIgnoreCase))
             return CreateThinFilmResistorModel(parameters);
         if (typeName.Equals("AIRBRIDGE", StringComparison.OrdinalIgnoreCase))
@@ -2021,6 +2045,8 @@ public static class ComponentModelFactory
         // used to be read as zero by the VCCS and as its real part by the VCVS, both silently.
         ("VCCS",       _ => false,                             ""),
         ("VCVS",       _ => false,                             ""),
+        (CccsModel.TypeName, _ => false,                       ""),
+        (CcvsModel.TypeName, _ => false,                       ""),
         // The three terminations state a complex impedance PER HARMONIC. Their scalar `Z`/`Z0` is
         // the real reference the per-harmonic reflection coefficients G[k] convert against, which is
         // why it is not on the list and why the message points at Z[k].
@@ -2072,6 +2098,41 @@ public static class ComponentModelFactory
                     + $"throughout. Put the complex impedance on what terminates it (a Term, a "
                     + $"Z_Port) instead."));
         }
+    }
+
+    /// <summary>
+    /// Refuses a controlled source given the OTHER controlled source's gain key: <c>G</c> on a
+    /// VCVS, <c>E</c> or <c>Gain</c> on a VCCS. Each reads only its own key, so the other one was
+    /// accepted, never read, and the source ran at its default gain (1 for a VCVS, 0 for a VCCS)
+    /// with nothing to say so.
+    /// </summary>
+    private static void RefuseTheOtherControlledSourcesGain(
+        string typeName, IReadOnlyDictionary<string, Value> parameters)
+    {
+        string? wrong = null, right = null;
+        if (typeName.Equals(CccsModel.TypeName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (parameters.ContainsKey("H")) { wrong = "H"; right = "F"; }
+            else if (parameters.ContainsKey("G")) { wrong = "G"; right = "F"; }
+        }
+        else if (typeName.Equals(CcvsModel.TypeName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (parameters.ContainsKey("F")) { wrong = "F"; right = "H"; }
+            else if (parameters.ContainsKey("E")) { wrong = "E"; right = "H"; }
+        }
+        else if (typeName.Equals("VCVS", StringComparison.OrdinalIgnoreCase))
+        {
+            if (parameters.ContainsKey("G")) { wrong = "G"; right = "E (or Gain)"; }
+        }
+        else if (typeName.Equals("VCCS", StringComparison.OrdinalIgnoreCase))
+        {
+            if (parameters.ContainsKey("E")) wrong = "E";
+            else if (parameters.ContainsKey("Gain")) wrong = "Gain";
+            right = "G";
+        }
+        if (wrong is null) return;
+        throw new InvalidOperationException(
+            $"{typeName}: '{wrong}' is not one of its parameters; its gain is {right}.");
     }
 
     private static void RefusePimWhereItCannotLive(
@@ -2603,7 +2664,15 @@ public static class ComponentModelFactory
         GetReal(parameters, "TanD", DefaultSubstrateTanD), MicrostripInstanceName(parameters, "GSGPAD"),
         GetReal(parameters, "Roughness", 0.0));
 
-    private static MicrostripLineModel CreateMicrostripLineModel(IReadOnlyDictionary<string, Value> parameters)
+    /// <summary>BONDPAD: MLIN's substrate and loss, and the pad's W and L.</summary>
+    private static BondPadModel CreateBondPadModel(IReadOnlyDictionary<string, Value> parameters) => new(
+        GetReal(parameters, "W", 0.0), GetReal(parameters, "L", 0.0),
+        GetReal(parameters, "H", DefaultSubstrateHMeters), GetReal(parameters, "T", DefaultSubstrateTMeters),
+        GetReal(parameters, "Er", DefaultSubstrateEpsR), GetReal(parameters, "Sigma", DefaultSubstrateSigmaSPerM),
+        GetReal(parameters, "TanD", DefaultSubstrateTanD), MicrostripInstanceName(parameters, "BONDPAD"),
+        GetReal(parameters, "Roughness", 0.0));
+
+    private static MicrostripLineModel CreateMicrostripLineModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w = GetReal(parameters, "W", 0.0);
         double h = GetReal(parameters, "H", DefaultSubstrateHMeters);
@@ -2615,8 +2684,14 @@ public static class ComponentModelFactory
         string name = MicrostripInstanceName(parameters, "MLIN");
         double l = PlanarLineLength(parameters, len => new MicrostripLineModel(w, len, h, t, er, sigma, tanD, name, roughness));
 
-        return new MicrostripLineModel(w, l, h, t, er, sigma, tanD, name, roughness);
+        return new MicrostripLineModel(w, l, h, t, er, sigma, tanD, name, roughness, TraceThermalOf(parameters, ambientC));
     }
+
+    /// <summary>brief DOH-9 — a line part's board, as heat sees it: <c>Kth</c>, the board's thermal conductivity in W/(m·K), and
+    /// <c>TempBase</c>, the baseplate's temperature in °C (default the design's ambient). Null without a positive <c>Kth</c>: the
+    /// part then reports no trace temperature.</summary>
+    private static TraceThermal? TraceThermalOf(IReadOnlyDictionary<string, Value> parameters, double ambientC)
+        => GetReal(parameters, "Kth", 0.0) is var k && k > 0 ? new TraceThermal(k, GetReal(parameters, "TempBase", ambientC)) : null;
 
     /// <summary>
     /// A planar line's L — or, when it states none, the length its electrical length <c>E</c> has at <c>F</c>
@@ -2676,7 +2751,7 @@ public static class ComponentModelFactory
     public const double DefaultMicrostripBroadsideHbMeters = 0.2e-3;
     public const double DefaultMicrostripBroadsideHsMeters = 0.1e-3;
 
-    private static MicrostripCoupledLineModel CreateMicrostripCoupledLineModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripCoupledLineModel CreateMicrostripCoupledLineModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w = GetReal(parameters, "W", DefaultCoupledWidthMeters);
         double gap = GetReal(parameters, "S", DefaultCoupledGapMeters);
@@ -2688,16 +2763,16 @@ public static class ComponentModelFactory
         double tanD = GetReal(parameters, "TanD", DefaultSubstrateTanD);
         double roughness = GetReal(parameters, "Roughness", 0.0);
         return new MicrostripCoupledLineModel(w, gap, l, h, t, er, sigma, tanD,
-            MicrostripInstanceName(parameters, "MCLIN"), roughness);
+            MicrostripInstanceName(parameters, "MCLIN"), roughness, TraceThermalOf(parameters, ambientC));
     }
 
     // MCLINN: N strips, every one W wide and every gap S unless it states its own W[k] or S[k]; the substrate as MCLIN's.
-    private static MicrostripMultiLineModel CreateMicrostripMultiLineModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripMultiLineModel CreateMicrostripMultiLineModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         var (w, s) = MicrostripMultiLineModel.StripsOf((int)Math.Round(GetReal(parameters, "N", 3.0)),
             (name, fallback) => GetReal(parameters, name, fallback), DefaultCoupledWidthMeters, DefaultCoupledGapMeters);
         return new MicrostripMultiLineModel(w, s, GetReal(parameters, "L", 10e-3), SubstrateOf(parameters),
-            MicrostripInstanceName(parameters, MicrostripMultiLineModel.TypeName));
+            MicrostripInstanceName(parameters, MicrostripMultiLineModel.TypeName), TraceThermalOf(parameters, ambientC));
     }
 
     // BCLIN: one T for both strips, or Ta/Tb each (absent = T).
@@ -2948,7 +3023,26 @@ public static class ComponentModelFactory
         => new(GetReal(p, "N", 2.5), GetReal(p, "W", 10e-6), GetReal(p, "S", 10e-6), GetReal(p, "Din", 100e-6),
                GetReal(p, "Sigma", DefaultMmicSigma), GetReal(p, "T", DefaultMmicMetalThickness),
                GetReal(p, "H", DefaultMmicSubstrateH), GetReal(p, "ErSub", DefaultMmicSubstrateEpsR),
-               GetReal(p, "Hb", DefaultBridgeHeight), GetReal(p, "Erb", 1.0), octagonal);
+               GetReal(p, "Hb", DefaultBridgeHeight), GetReal(p, "Erb", 1.0), octagonal, SpiralCorrectionsOf(p));
+
+    /// <summary>The corrections any of the three spirals may state (SpiralCorrections): none is neutral.</summary>
+    private static SpiralCorrections SpiralCorrectionsOf(IReadOnlyDictionary<string, Value> p)
+        => new(GetReal(p, "Kg", 1.0), GetReal(p, "Ks", 1.0), GetReal(p, "Km", 1.0), GetReal(p, "Ma", 0.0),
+               GetReal(p, "Mb", 0.0), GetReal(p, "Lc", 0.0), GetReal(p, "Lx", 0.0));
+
+    /// <summary>RSPIRAL, at least three sides. The bridge's width, thickness and conductivity follow the coil's when absent.</summary>
+    private static SpiralInductorModel CreateRectangularSpiralModel(IReadOnlyDictionary<string, Value> p)
+    {
+        double w = GetReal(p, "W", 10e-6), t = GetReal(p, "T", DefaultMmicMetalThickness), sigma = GetReal(p, "Sigma", DefaultMmicSigma);
+        double l2 = GetReal(p, "Len2", 100e-6);
+        return new(Math.Max((int)Math.Round(GetReal(p, "Sides", 7.0), MidpointRounding.AwayFromZero), 3),
+                   GetReal(p, "Len1", l2), l2, GetReal(p, "Len3", l2), GetReal(p, "LenN", l2 / 2), w, GetReal(p, "S", 10e-6),
+                   GetReal(p, "Le", 10e-6), sigma, t,
+                   GetReal(p, "H", DefaultMmicSubstrateH), GetReal(p, "ErSub", DefaultMmicSubstrateEpsR),
+                   new SpiralBridge(GetReal(p, "We", w), GetReal(p, "Te", t), GetReal(p, "SigmaE", sigma),
+                                    GetReal(p, "Hb", DefaultBridgeHeight), GetReal(p, "Erb", 1.0)),
+                   SpiralCorrectionsOf(p));
+    }
 
     private static ThinFilmResistorModel CreateThinFilmResistorModel(IReadOnlyDictionary<string, Value> p)
         => new(GetReal(p, "W", 10e-6), GetReal(p, "L", 20e-6), GetReal(p, "Rs", DefaultSheetResistance),
@@ -2989,7 +3083,7 @@ public static class ComponentModelFactory
     // it lands here as pi/2 and is converted back once, for the model's degree-valued API. (MBEND reads
     // the same key without converting, which is harmless only because its electrical model ignores the
     // angle; here the angle IS the electrical length.) The sign only steers the artwork.
-    private static MicrostripCurveModel CreateMicrostripCurveModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripCurveModel CreateMicrostripCurveModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w = GetReal(parameters, "W", 0.0);
         double angleDeg = GetReal(parameters, "Angle", Math.PI / 2.0) * 180.0 / Math.PI;
@@ -3002,7 +3096,7 @@ public static class ComponentModelFactory
         double roughness = GetReal(parameters, "Roughness", 0.0);
         string name = MicrostripInstanceName(parameters, "MCURVE");
 
-        return new MicrostripCurveModel(w, angleDeg, radius, h, t, er, sigma, tanD, name, roughness);
+        return new MicrostripCurveModel(w, angleDeg, radius, h, t, er, sigma, tanD, name, roughness, TraceThermalOf(parameters, ambientC));
     }
 
     // MMITER: Angle arrives in RADIANS exactly as MCURVE's does and is converted back once; the model
@@ -3039,11 +3133,11 @@ public static class ComponentModelFactory
 
     // MRADIAL: W (the feed's width), Ro (the arc's radius from the apex) and Sides in SI; Angle arrives in RADIANS, as
     // MCURVE's does, and is converted back once. W and Ro have no default: an absent one reads as 0, which is refused.
-    private static MicrostripRadialStubModel CreateRadialStubModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripRadialStubModel CreateRadialStubModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
         => new(GetReal(parameters, "W", 0.0), GetReal(parameters, "Ro", 0.0),
                GetReal(parameters, "Angle", Math.PI / 3.0) * 180.0 / Math.PI,
                (int)Math.Round(GetReal(parameters, "Sides", 1.0)), SubstrateOf(parameters),
-               MicrostripInstanceName(parameters, RadialStubTypeName));
+               MicrostripInstanceName(parameters, RadialStubTypeName), TraceThermalOf(parameters, ambientC));
 
     private static MicrostripTeeModel CreateMicrostripTeeModel(IReadOnlyDictionary<string, Value> parameters)
     {
@@ -3086,7 +3180,7 @@ public static class ComponentModelFactory
     private static double? DeclaredReal(IReadOnlyDictionary<string, Value> parameters, string key)
         => parameters.ContainsKey(key) ? GetReal(parameters, key, 0.0) : null;
 
-    private static MicrostripTaperModel CreateMicrostripTaperModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripTaperModel CreateMicrostripTaperModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double w1 = GetReal(parameters, "W1", 0.0);
         double w2 = GetReal(parameters, "W2", 0.0);
@@ -3099,7 +3193,7 @@ public static class ComponentModelFactory
         int nOverride = (int)Math.Round(GetReal(parameters, "N", 0.0));
         string name = MicrostripInstanceName(parameters, "MTAPER");
 
-        return new MicrostripTaperModel(w1, w2, l, h, t, er, sigma, tanD, name, nOverride);
+        return new MicrostripTaperModel(w1, w2, l, h, t, er, sigma, tanD, name, nOverride, TraceThermalOf(parameters, ambientC));
     }
 
     /// <summary>The Wilkinson divider's engine token (pins 1, 2, 3, R2, R3, then R2_k/R3_k for each further section).</summary>
@@ -3315,7 +3409,7 @@ public static class ComponentModelFactory
                                        SubstrateOf(parameters)).Plan,
                SubstrateOf(parameters), MicrostripInstanceName(parameters, ResistivePadTypeName));
 
-    private static MicrostripKlopfModel CreateMicrostripKlopfModel(IReadOnlyDictionary<string, Value> parameters)
+    private static MicrostripKlopfModel CreateMicrostripKlopfModel(IReadOnlyDictionary<string, Value> parameters, double ambientC)
     {
         double h = GetReal(parameters, "H", DefaultSubstrateHMeters);
         double t = GetReal(parameters, "T", DefaultSubstrateTMeters);
@@ -3357,7 +3451,7 @@ public static class ComponentModelFactory
             : MicrostripKlopfEntryConversion.F3dbToLength(
                 z1, z2, gammaMax, GetReal(parameters, "F3db", 1e9), h, t, er, quiet);
 
-        return new MicrostripKlopfModel(z1, z2, l, gammaMax, offset, h, t, er, sigma, tanD, name, nOverride);
+        return new MicrostripKlopfModel(z1, z2, l, gammaMax, offset, h, t, er, sigma, tanD, name, nOverride, TraceThermalOf(parameters, ambientC));
     }
 
     private static Complex ToComplex(Value v)

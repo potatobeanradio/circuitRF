@@ -1,0 +1,374 @@
+{
+  "$schema": "./recipe.schema.json",
+  "comment": "brief VCK-1 R-vck1-3. VACASK publishes no macOS build, so this builds it, from upstream's own macOS instructions (its README, 'macOS'): Homebrew's packages, the Verilog-A compiler built first (OpenVAF-Reloaded, from the fork upstream names, at the revision upstream's packages carry), then VACASK against it. circuitRF never runs Homebrew: each package is checked before anything is fetched and each missing one is named with its command. Upstream's list also names no FFTW, so none is required. Without SuperLU_MT and without the foreign-format parsers, which upstream makes optional and its README builds only on request: harmonic balance and the periodic small-signal analyses then use the KLU solver the other analyses use. Written for an Intel Mac and not run: no Intel Mac was available (Homebrew's prefix there is /usr/local).",
+  "id": "vacask-0.3.4-macos-x64",
+  "tool": "vacask",
+  "version": "0.3.4",
+  "platform": "macos",
+  "architecture": "x64",
+  "layout": "in-place",
+  "discardOnCancel": true,
+  "layoutNote": "A CMake build writes absolute paths into the program and its libraries, so the home is built where it stays and published by writing its record last. The sources and build tree are inside the home and deleted when the build succeeds.",
+  "sources": [
+    {
+      "id": "vacask",
+      "url": "https://codeberg.org/arpadbuermen/VACASK.git",
+      "fetchedBy": "git",
+      "checksumNote": "a git clone of tag _0.3.4, checked against its commit c1a1c84f1b2b9aa71c0cddf06e555441434db7b7 after the clone"
+    },
+    {
+      "id": "openvaf",
+      "url": "https://github.com/arpadbuermen/OpenVAF.git",
+      "fetchedBy": "git",
+      "checksumNote": "the commit de9c640b0744847d5555006c9cae7b656fd99360 (the revision upstream's 0.3.4 packages report as osdi_0.5_20260820-7-gde9c640b), fetched by its hash and checked after the fetch"
+    },
+    {
+      "url": "https://index.crates.io and https://static.crates.io",
+      "fetchedBy": "cargo (the compiler's Rust dependencies)",
+      "checksumNote": "each crate is verified by cargo against the SHA-256 in the compiler's own Cargo.lock"
+    },
+    {
+      "url": "https://github.com/pascalkuthe/salsa",
+      "fetchedBy": "cargo (one of the compiler's dependencies)",
+      "checksumNote": "pinned by Cargo.lock to commit 73532d7d4d8b5b27f2c9f189a76e012d1fc4de09"
+    }
+  ],
+  "prerequisites": [
+    {
+      "kind": "command",
+      "name": "Apple's command-line developer tools",
+      "path": "/usr/bin/xcode-select",
+      "arguments": [
+        "-p"
+      ],
+      "remedy": {
+        "default": "xcode-select --install"
+      }
+    },
+    {
+      "kind": "program",
+      "name": "git",
+      "search": [
+        "/usr/local/bin",
+        "/usr/bin"
+      ],
+      "variable": "git",
+      "remedy": {
+        "default": "xcode-select --install"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "Homebrew",
+      "path": "/usr/local/bin/brew",
+      "remedy": {
+        "default": "/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"   # Homebrew's own installer, from https://brew.sh"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "Homebrew's llvm@18",
+      "path": "/usr/local/opt/llvm@18/bin/llvm-config",
+      "remedy": {
+        "default": "brew install llvm@18 cmake ninja bison flex suite-sparse openblas boost tomlplusplus"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "Homebrew's cmake",
+      "path": "/usr/local/bin/cmake",
+      "remedy": {
+        "default": "brew install llvm@18 cmake ninja bison flex suite-sparse openblas boost tomlplusplus"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "Homebrew's ninja",
+      "path": "/usr/local/bin/ninja",
+      "remedy": {
+        "default": "brew install llvm@18 cmake ninja bison flex suite-sparse openblas boost tomlplusplus"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "Homebrew's bison",
+      "path": "/usr/local/opt/bison/bin/bison",
+      "remedy": {
+        "default": "brew install llvm@18 cmake ninja bison flex suite-sparse openblas boost tomlplusplus"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "Homebrew's flex",
+      "path": "/usr/local/opt/flex/bin/flex",
+      "remedy": {
+        "default": "brew install llvm@18 cmake ninja bison flex suite-sparse openblas boost tomlplusplus"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "Homebrew's suite-sparse",
+      "path": "/usr/local/opt/suite-sparse/lib/libklu.dylib",
+      "remedy": {
+        "default": "brew install llvm@18 cmake ninja bison flex suite-sparse openblas boost tomlplusplus"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "Homebrew's openblas",
+      "path": "/usr/local/opt/openblas/lib/libopenblas.dylib",
+      "remedy": {
+        "default": "brew install llvm@18 cmake ninja bison flex suite-sparse openblas boost tomlplusplus"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "Homebrew's boost",
+      "path": "/usr/local/opt/boost/include/boost/version.hpp",
+      "remedy": {
+        "default": "brew install llvm@18 cmake ninja bison flex suite-sparse openblas boost tomlplusplus"
+      }
+    },
+    {
+      "kind": "file",
+      "name": "Homebrew's tomlplusplus",
+      "path": "/usr/local/opt/tomlplusplus/include/toml++/toml.hpp",
+      "remedy": {
+        "default": "brew install llvm@18 cmake ninja bison flex suite-sparse openblas boost tomlplusplus"
+      }
+    },
+    {
+      "kind": "program",
+      "name": "Rust 1.85 or newer (cargo)",
+      "program": "cargo",
+      "search": [
+        "${env:HOME}/.cargo/bin",
+        "/usr/local/bin"
+      ],
+      "variable": "cargo",
+      "arguments": [
+        "--version"
+      ],
+      "minVersion": "1.85.0",
+      "remedy": {
+        "default": "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # rustup's own installer, from https://rustup.rs; then open a new terminal"
+      }
+    }
+  ],
+  "environment": {
+    "PATH": "${cargoDir}:/usr/local/opt/llvm@18/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "LLVM_SYS_181_PREFIX": "/usr/local/opt/llvm@18",
+    "CARGO_HOME": "${home}/cargo-home",
+    "CARGO_BUILD_JOBS": "${jobs}"
+  },
+  "clearEnvironment": [
+    "LLVM_SYS_*",
+    "CMAKE_*",
+    "CARGO_*"
+  ],
+  "consentNotes": [
+    "VACASK publishes no macOS build, so circuitRF compiles it on this computer from source: first its Verilog-A compiler (Rust, linked against Homebrew's LLVM 18), then VACASK. It uses Homebrew's packages but never runs Homebrew; any package missing is named with its command first, and nothing is downloaded until they are all there.",
+    "VACASK is free software under the GNU Affero General Public License, version 3, and OpenVAF-Reloaded under its own free licence; circuitRF starts them as separate programs and distributes nothing. Uninstalling removes this folder and leaves Homebrew's packages as they are."
+  ],
+  "steps": [
+    {
+      "name": "Clone VACASK 0.3.4",
+      "kind": "run",
+      "command": "${git}",
+      "arguments": [
+        "clone",
+        "--quiet",
+        "--depth=1",
+        "--branch",
+        "_0.3.4",
+        "https://codeberg.org/arpadbuermen/VACASK.git",
+        "${home}/src/vacask"
+      ]
+    },
+    {
+      "name": "Check VACASK's commit",
+      "kind": "run",
+      "command": "${git}",
+      "arguments": [
+        "-C",
+        "${home}/src/vacask",
+        "rev-parse",
+        "HEAD"
+      ],
+      "captureAs": "vacask",
+      "expect": "c1a1c84f1b2b9aa71c0cddf06e555441434db7b7"
+    },
+    {
+      "name": "Start the compiler's source",
+      "kind": "run",
+      "command": "${git}",
+      "arguments": [
+        "init",
+        "--quiet",
+        "${home}/src/openvaf"
+      ]
+    },
+    {
+      "name": "Name the compiler's repository",
+      "kind": "run",
+      "command": "${git}",
+      "arguments": [
+        "-C",
+        "${home}/src/openvaf",
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/arpadbuermen/OpenVAF.git"
+      ]
+    },
+    {
+      "name": "Fetch the compiler at the revision release 0.3.4 was built with",
+      "kind": "run",
+      "command": "${git}",
+      "arguments": [
+        "-C",
+        "${home}/src/openvaf",
+        "fetch",
+        "--quiet",
+        "--depth=1",
+        "origin",
+        "de9c640b0744847d5555006c9cae7b656fd99360"
+      ],
+      "comment": "openvaf-r --version in upstream's own 0.3.4 packages prints osdi_0.5_20260820-7-gde9c640b: seven commits after the tag osdi_0.5_20260820, at de9c640b. That is the revision fetched here, by its full hash, never a branch."
+    },
+    {
+      "name": "Check out the compiler",
+      "kind": "run",
+      "command": "${git}",
+      "arguments": [
+        "-C",
+        "${home}/src/openvaf",
+        "checkout",
+        "--quiet",
+        "FETCH_HEAD"
+      ]
+    },
+    {
+      "name": "Check the compiler's commit",
+      "kind": "run",
+      "command": "${git}",
+      "arguments": [
+        "-C",
+        "${home}/src/openvaf",
+        "rev-parse",
+        "HEAD"
+      ],
+      "captureAs": "openvaf",
+      "expect": "de9c640b0744847d5555006c9cae7b656fd99360"
+    },
+    {
+      "name": "Choose the LLVM the compiler links",
+      "kind": "run",
+      "command": "${home}/src/openvaf/configure",
+      "arguments": [
+        "--llvm=18"
+      ],
+      "workingDirectory": "${home}/src/openvaf"
+    },
+    {
+      "name": "Build the Verilog-A compiler",
+      "kind": "run",
+      "command": "${home}/src/openvaf/build.sh",
+      "arguments": [
+        "--release",
+        "--",
+        "--bin",
+        "openvaf-r"
+      ],
+      "workingDirectory": "${home}/src/openvaf"
+    },
+    {
+      "name": "Put the compiler where VACASK looks for it",
+      "kind": "run",
+      "command": "/bin/mkdir",
+      "arguments": [
+        "-p",
+        "${home}/work/openvaf"
+      ]
+    },
+    {
+      "name": "Copy the compiler",
+      "kind": "run",
+      "command": "/bin/cp",
+      "arguments": [
+        "${home}/src/openvaf/target/release/openvaf-r",
+        "${home}/work/openvaf/openvaf-r"
+      ]
+    },
+    {
+      "name": "Check the compiler runs",
+      "kind": "run",
+      "command": "${home}/work/openvaf/openvaf-r",
+      "arguments": [
+        "--version"
+      ]
+    },
+    {
+      "name": "Configure VACASK",
+      "kind": "run",
+      "command": "/usr/local/bin/cmake",
+      "arguments": [
+        "-G",
+        "Ninja",
+        "-S",
+        "${home}/src/vacask",
+        "-B",
+        "${home}/work/vacask",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_INSTALL_PREFIX=${home}/prefix",
+        "-DOPENVAF_DIR=${home}/work/openvaf",
+        "-DOPENVAF_OPTIONS=--target_cpu generic",
+        "-DBoost_USE_STATIC_LIBS=ON",
+        "-DBLA_VENDOR=OpenBLAS",
+        "-DCMAKE_PREFIX_PATH=/usr/local/opt/openblas",
+        "-DFLEX_INCLUDE_DIR=/usr/local/opt/flex/include",
+        "-DCMAKE_CXX_FLAGS=-I/usr/local/opt/openblas/include"
+      ],
+      "comment": "Generic code generation for the device models, as upstream's packages have (no AVX-512). -I names OpenBLAS's headers: its Homebrew package is keg-only, and VACASK 0.3.4's CMake adds that include directory on Windows only, so lib/libplatform.cpp's <cblas.h> is not found without it (measured 2026-12-20)."
+    },
+    {
+      "name": "Build VACASK",
+      "kind": "run",
+      "command": "/usr/local/bin/cmake",
+      "arguments": [
+        "--build",
+        "${home}/work/vacask",
+        "-j",
+        "${jobs}"
+      ]
+    },
+    {
+      "name": "Install VACASK and its compiler",
+      "kind": "run",
+      "command": "/usr/local/bin/cmake",
+      "arguments": [
+        "--install",
+        "${home}/work/vacask"
+      ]
+    },
+    {
+      "name": "Remove the build tree",
+      "kind": "run",
+      "command": "/bin/rm",
+      "arguments": [
+        "-rf",
+        "${home}/work",
+        "${home}/src",
+        "${home}/cargo-home"
+      ],
+      "comment": "Sources and build products are several GB and nothing runs from them; what is installed is in ${home}/prefix."
+    }
+  ],
+  "program": "${home}/prefix/bin/vacask",
+  "measured": {
+    "minutes": null,
+    "diskGB": null,
+    "source": "not measured on an Intel Mac"
+  },
+  "knownFailures": []
+}

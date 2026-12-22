@@ -116,7 +116,41 @@ public static class DrcEngine
         // brief-pk-3 R-pk3-3: whatever the run did, the rules it could not check ride on its result, so
         // every surface that reports it can say so — including the early returns below.
         var result = RunRules(shapes, tech, waivers, settings, wires);
+        if (tech is not null && CopperInOpenings(shapes, tech) is { Count: > 0 } milled)
+            result = result with { Violations = Sorted([.. result.Violations, .. ApplyWaivers(milled, waivers)]) };
         return tech?.UncheckedRules is { Count: > 0 } notChecked ? result with { Unchecked = notChecked } : result;
+    }
+
+    /// <summary>The name the built-in check of copper against the board's openings reports under.</summary>
+    public const string CopperInOpeningRule = "Copper in a board opening";
+
+    /// <summary>
+    /// Copper over an opening in the board (<see cref="BoardShape"/>): milled away with it. Checked whether or not the technology states
+    /// a rule, as overlapping wires are, because no process can keep it.
+    /// </summary>
+    private static List<DrcViolation> CopperInOpenings(IReadOnlyList<LayoutShape> shapes, Technology tech)
+    {
+        var keys = Em3d.Em3dGenerator.BoardOutlineLayers(tech);
+        var outline = shapes.Where(s => BoardShape.IsPackageOpening(s) || keys.Contains(s.Layer)).ToList();
+        if (outline.Count == 0) return [];
+        var drills = shapes.OfType<ViaShape>().Where(v => v.DrillSize > 0).Select(v => ((double)v.X, (double)v.Y, v.DrillSize / 2.0)).ToList();
+        var openings = BoardShape.Read(outline, tech, 1.0, notBoard: r => drills.Any(d => Em3d.Em3dLayoutSolids.Builder.WithinDrill(r, d))).Openings;
+        if (openings.Count == 0) return [];
+
+        var into = new List<DrcViolation>();
+        var holes = BoardShape.Grown(openings, 0);
+        var copper = tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor).SelectMany(l => l.DrawingLayers).ToHashSet();
+        var onCopper = shapes.Where(s => copper.Contains(s.Layer) && DrcRegions.IsCheckable(s) && openings.Any(o => Near(LayoutGeometry.BboxOf(s), o)));
+        foreach (var (layer, region) in DrcLayerGeometry.Build(onCopper, tech, _ => long.MaxValue, []).Regions.OrderBy(kv => kv.Key.Layer).ThenBy(kv => kv.Key.Datatype))
+            foreach (var piece in ConductorsOf(Clipper.Intersect(region, holes, FillRule.NonZero)))
+                into.Add(Make(new DrcRule { Name = CopperInOpeningRule, Kind = DrcRuleKind.MustBeEmpty, Severity = DrcSeverity.Error, Layer = layer }, piece.Paths, null, null));
+        return into;
+
+        static bool Near(Bbox b, Engine.Mom.PlanarPolygon o)
+        {
+            var (x0, y0, x1, y1) = o.Bounds();
+            return b.MinX < x1 && b.MaxX > x0 && b.MinY < y1 && b.MaxY > y0;
+        }
     }
 
     private static DrcRunResult RunRules(
@@ -511,7 +545,7 @@ public static class DrcEngine
         // whatever their net attributes say, and a rule that measured them separately would report a
         // violation at every overlap. (Two DIFFERENT nets overlapping is a short — an LVS finding,
         // §9A.3, not a width one.)
-        foreach (var region in NarrowerThan(union, rule.ValueDbu))
+        foreach (var region in NarrowerThan(union, rule.ValueDbu, rule.ParallelEdgesOnly))
             into.Add(Make(rule, region, netA: null, netB: null));
     }
 
@@ -521,7 +555,7 @@ public static class DrcEngine
     /// <c>o</c> wide is the width question asked of the intersection, and answering it twice would
     /// be two chances to get the opening wrong.
     /// </summary>
-    private static List<Paths64> NarrowerThan(Paths64 union, long widthDbu)
+    private static List<Paths64> NarrowerThan(Paths64 union, long widthDbu, bool parallelOnly = false)
     {
         var found = new List<Paths64>();
         if (union.Count == 0) return found;
@@ -546,7 +580,7 @@ public static class DrcEngine
         {
             if (Math.Abs(Clipper.Area(region)) <= 0) continue;
             edges ??= WidthEdges(Clipper.Union(union, LayoutClipper.Rule));
-            if (HasFacingEdgesWithin(edges, DrcRegions.BoundsOf(region), widthDbu))
+            if (HasFacingEdgesWithin(edges, DrcRegions.BoundsOf(region), widthDbu, parallelOnly))
                 found.Add(region);
         }
 
@@ -589,8 +623,10 @@ public static class DrcEngine
     /// perpendicular edges never qualify, and neither do two edges facing each other across a GAP
     /// (that is spacing, or a notch). Two edges meeting at a vertex face each other only when that
     /// vertex is a convex corner sharper than 90°: a spike, which is narrow at its tip.
+    /// With <paramref name="parallelOnly"/> the two must also be nearly parallel and run side by side,
+    /// so no spike and no chamfered corner qualifies.
     /// </summary>
-    private static bool HasFacingEdgesWithin(List<WidthEdge> edges, Bbox box, long widthDbu)
+    private static bool HasFacingEdgesWithin(List<WidthEdge> edges, Bbox box, long widthDbu, bool parallelOnly)
     {
         var near = DrcRegions.Grow(box, widthDbu);
         var slack = DrcRegions.Grow(box, (long)WidthDilateOvershootDbu + 1);
@@ -611,6 +647,7 @@ public static class DrcEngine
                 var e2 = local[j];
                 double n2x = e2.By - e2.Ay, n2y = -(e2.Bx - e2.Ax);
                 if (n1x * n2x + n1y * n2y >= 0) continue;           // not facing: a corner, or parallel
+                if (parallelOnly && !RunSideBySide(e1, e2)) continue;
 
                 // Neighbours on one ring meet at a vertex, distance zero: narrow only at a convex tip.
                 if (e1.Ring == e2.Ring)
@@ -640,6 +677,20 @@ public static class DrcEngine
         return false;
 
         static bool Inside(Bbox b, double x, double y) => x >= b.MinX && x <= b.MaxX && y >= b.MinY && y <= b.MaxY;
+    }
+
+    /// <summary>The cosine of the largest angle between two edges that still count as parallel, 15°: the
+    /// two sides of a curved line drawn with facets are rarely exactly parallel.</summary>
+    private const double ParallelCosine = 0.9659;
+
+    /// <summary>Whether two edges are nearly parallel and overlap along their common direction.</summary>
+    private static bool RunSideBySide(WidthEdge e1, WidthEdge e2)
+    {
+        double ux = e1.Bx - e1.Ax, uy = e1.By - e1.Ay, vx = e2.Bx - e2.Ax, vy = e2.By - e2.Ay;
+        double lu = Math.Sqrt(ux * ux + uy * uy), lv = Math.Sqrt(vx * vx + vy * vy);
+        if (lu <= 0 || lv <= 0 || Math.Abs(ux * vx + uy * vy) < ParallelCosine * lu * lv) return false;
+        double s0 = ((e2.Ax - e1.Ax) * ux + (e2.Ay - e1.Ay) * uy) / lu, s1 = ((e2.Bx - e1.Ax) * ux + (e2.By - e1.Ay) * uy) / lu;
+        return Math.Min(lu, Math.Max(s0, s1)) - Math.Max(0, Math.Min(s0, s1)) > 1;   // more than one DBU of common run
     }
 
     /// <summary>The closest pair of points between two segments, and their distance. Two segments
@@ -884,7 +935,7 @@ public static class DrcEngine
         if (overlap.Count == 0) return;   // no overlap at all is a presence question, not a width one
 
         // "The overlap must be at least o wide" IS the width question asked of the intersection.
-        foreach (var region in NarrowerThan(overlap, rule.ValueDbu))
+        foreach (var region in NarrowerThan(overlap, rule.ValueDbu, rule.ParallelEdgesOnly))
             into.Add(Make(rule, region, netA: null, netB: null));
     }
 

@@ -23,12 +23,14 @@
         <CheckBox Content="Include camera (this view's framing)" IsChecked="{Binding IncludeCamera}" Margin="0,6,0,0"
                   IsEnabled="{Binding HasCamera}"
                   ToolTip.Tip="The current view as a glTF camera, so the other renderer opens on the same framing."/>
+        <CheckBox Content="Include lights (key, fill and back)" IsChecked="{Binding IncludeLights}" IsEnabled="{Binding !Writing}"
+                  ToolTip.Tip="Three directional lights, turned and scaled by the Look's environment, for a renderer that lights only with the file's own lights. Off for one that brings its own environment."/>
 
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
             <TextBlock Text="Include field plot" VerticalAlignment="Center" FontSize="12"/>
             <ComboBox ItemsSource="{Binding FieldChoices}" SelectedIndex="{Binding FieldIndex}" MinWidth="200"
                       IsEnabled="{Binding HasFields}"
-                      ToolTip.Tip="A drawn Surfaces or Faces plot as an unlit mesh coloured per vertex, at the current phase and range. The objects it stands in for are left out."/>
+                      ToolTip.Tip="A drawn Surfaces or Faces plot as an unlit mesh coloured by a colour-map texture, at the current phase and range. The objects it stands in for are left out."/>
         </StackPanel>
 
         <SelectableTextBlock Text="{Binding Summary}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"

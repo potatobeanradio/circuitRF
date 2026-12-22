@@ -92,6 +92,24 @@ public sealed class SchematicDocument : Document, IUndoableDocument, IActivatabl
     public IReadOnlyList<(SchematicViewModel Session, string Label)> NavFrames
         => _frames.Select(f => (f.Session, f.Label)).ToList();
 
+    // Sub-cells popped back out of with unsaved edits: still this tab's to ask about when it closes.
+    private readonly List<SchematicViewModel> _poppedDirty = [];
+
+    /// <summary>Every sub-cell session edited through this tab: those it is pushed into, and those it was popped out of with
+    /// unsaved edits. Closing the tab asks about the ones no other tab holds.</summary>
+    public IReadOnlyList<SchematicViewModel> SubCellSessions
+        => _frames.Skip(1).Select(f => f.Session).Concat(_poppedDirty).Distinct().ToList();
+
+    /// <summary>Unsaved edits to this document's OWN cell, whichever level is on screen. <see cref="IsDirty"/> is the level on
+    /// screen, so a tab pushed into a clean sub-cell reads clean there with its own edits still unsaved.</summary>
+    public bool HasOwnUnsavedWork => NavDepth == 0 ? IsDirty : ViewModel.UndoRedo.IsModified;
+
+    private void NotePopped(SchematicViewModel popped)
+    {
+        _poppedDirty.RemoveAll(s => !s.UndoRedo.IsModified || ReferenceEquals(s, popped));
+        if (popped.UndoRedo.IsModified) _poppedDirty.Add(popped);
+    }
+
     /// <summary>
     /// Ordered breadcrumb items for the hier4 breadcrumb bar.
     /// Rebuilt on every <see cref="PushIn"/>, <see cref="PopOut"/>, or <see cref="PopTo"/>.
@@ -167,6 +185,7 @@ public sealed class SchematicDocument : Document, IUndoableDocument, IActivatabl
         if (!CanPopOut) return null;
         var popped = _frames[^1].Session;
         _frames.RemoveAt(_frames.Count - 1);
+        NotePopped(popped);
         RebindActiveVm(ActiveViewModel);
         RaiseRetargetEvents();
         return popped;
@@ -184,6 +203,7 @@ public sealed class SchematicDocument : Document, IUndoableDocument, IActivatabl
         {
             popped.Add(_frames[^1].Session);
             _frames.RemoveAt(_frames.Count - 1);
+            NotePopped(popped[^1]);
         }
         if (popped.Count > 0)
         {

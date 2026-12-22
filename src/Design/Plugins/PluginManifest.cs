@@ -11,7 +11,56 @@ namespace CircuitRF.Design.Plugins;
 public static class PluginApi
 {
     public const int Min = 1;
-    public const int Max = 1;
+    public const int Max = 4;
+
+    /// <summary>The contract version that adds a plugin document type, table and document parameters, the step list,
+    /// plot cursors and the settled slider (DOH-3, X1 to X4). A manifest using any of them declares at least this, so an
+    /// older circuitRF lists it dimmed rather than misreading it (<c>plugins.md</c> §12).</summary>
+    public const int Documents = 2;
+
+    /// <summary>The contract version that lets <c>contexts</c> hold an instance context, <c>{"instance": "SnP", "label": "…"}</c>
+    /// (brief S2L-1), and gives <c>hello.context</c> the instance. A manifest using it declares at least this (<c>plugins.md</c> §12).</summary>
+    public const int Instance = 3;
+
+    /// <summary>The contract version that adds tabs drawn as a row of glyphs in the toolbar with sliders beside them, the plugin's own
+    /// glyphs (<c>ui.glyphs</c>), its own second windows (<c>ui.windows</c>), a step's and a table cell's judged states and a
+    /// choice's former names (<c>was</c>). A manifest using any of them declares at least this (<c>plugins.md</c> §12).</summary>
+    public const int Toolbar = 4;
+}
+
+/// <summary>A plugin's offer from a schematic instance (brief S2L-1 R-s2l1-1): the component type it claims, and the menu text.</summary>
+public sealed record PluginInstanceContext(string Type, string Label)
+{
+    /// <summary>Whether this claims <paramref name="componentType"/> (<c>SnP</c>, <c>Deembed</c>…), compared as the elaborator does: ignoring case.</summary>
+    public bool Claims(string componentType) => string.Equals(Type, componentType, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The instance contexts in a <c>contexts</c> array: the object entries, each needing <c>instance</c> and <c>label</c>. The
+    /// plain strings (a cell, a layout…) are not these and are skipped here. A manifest has to declare <paramref name="apiVersion"/>
+    /// of at least <see cref="PluginApi.Instance"/> to use one, which is reported against <paramref name="where"/>; a list entry
+    /// is read with <paramref name="apiVersion"/> 0 and takes no such check.</summary>
+    public static IReadOnlyList<PluginInstanceContext> Read(JsonElement contexts, string where, int apiVersion, List<PluginDiagnostic> d)
+    {
+        var list = new List<PluginInstanceContext>();
+        if (contexts.ValueKind != JsonValueKind.Array) return list;
+        int i = 0;
+        foreach (var c in contexts.EnumerateArray())
+        {
+            string at = $"{where}[{i++}]";
+            if (c.ValueKind == JsonValueKind.String) continue;
+            if (c.ValueKind != JsonValueKind.Object) { d.Add(new(at, "is a string or an object.")); continue; }
+            if (apiVersion is > 0 and < PluginApi.Instance)
+            {
+                d.Add(new(at, $"an instance context needs apiVersion {PluginApi.Instance}."));
+                continue;
+            }
+            string? type = c.TryGetProperty("instance", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()?.Trim() : null;
+            string? label = c.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString()?.Trim() : null;
+            if (string.IsNullOrEmpty(type)) d.Add(new($"{at}.instance", "is required: the component type it is offered from."));
+            if (string.IsNullOrEmpty(label)) d.Add(new($"{at}.label", "is required: the menu text."));
+            if (!string.IsNullOrEmpty(type) && !string.IsNullOrEmpty(label)) list.Add(new PluginInstanceContext(type, label));
+        }
+        return list;
+    }
 }
 
 /// <summary>What a plugin is shown as (<c>plugins.md</c> §3).</summary>
@@ -26,7 +75,11 @@ public enum PluginKind
 }
 
 /// <summary>The kinds a parameter may be (<c>plugins.md</c> §3.1).</summary>
-public enum PluginParamKind { Quantity, Int, Real, Bool, String, Choice, File, Substrate, Technology, Cell, Result, Readout }
+public enum PluginParamKind { Quantity, Int, Real, Bool, String, Choice, File, Substrate, Technology, Cell, Result, Readout, Table, Document, Device }
+
+/// <summary>A plugin's document type (X1, DOH-3): the extension its files carry and what one is called. circuitRF owns
+/// New, Open, Save, undo and the window's dirty mark; the file holds the parameters and the plugin's own state.</summary>
+public sealed record PluginDocumentType(string Extension, string Name);
 
 /// <summary>One declared parameter. <see cref="Default"/>, <see cref="Min"/> and <see cref="Max"/> are kept as
 /// the manifest wrote them — text for a quantity ("2.4 GHz"), a number for an int or real — and evaluated by
@@ -44,8 +97,43 @@ public sealed record PluginParam(
     JsonElement? Min,
     JsonElement? Max,
     IReadOnlyList<string> Extensions,
-    int? Chars = null)
+    int? Chars = null,
+    double? SliderStep = null,
+    IReadOnlyList<PluginParam>? Columns = null,
+    int? MinRows = null,
+    int? MaxRows = null)
 {
+    /// <summary><c>"optional": true</c> on a <c>file</c> (<c>apiVersion</c> 3): an empty box is sent as null rather than refused, for a
+    /// plugin that knows a file of its own, such as the one its instance reads.</summary>
+    public bool Optional { get; init; }
+
+    /// <summary><c>"was": {"old": "new"}</c> on a <c>choice</c> (<c>apiVersion</c> 4): options this plugin has renamed. A document or a
+    /// command that still says the old one is read as the new one.</summary>
+    public IReadOnlyDictionary<string, string> Was { get; init; } = new Dictionary<string, string>();
+
+    /// <summary><c>"tip"</c> (<c>apiVersion</c> 4): one line saying what this is, shown as its label's and control's tooltip.</summary>
+    public string? Tip { get; init; }
+
+    /// <summary><c>"tips": {"text": "tip"}</c> on a <c>readout</c> (<c>apiVersion</c> 4): the tooltip of every column heading and first-column
+    /// cell that reads that text.</summary>
+    public IReadOnlyDictionary<string, string> Tips { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>What <c>"optionsFrom"</c> may name (<c>apiVersion</c> 4): lists circuitRF keeps, added after the choice's own options.</summary>
+    public static readonly IReadOnlyDictionary<string, Func<IEnumerable<string>>> OptionLists = new Dictionary<string, Func<IEnumerable<string>>>(StringComparer.Ordinal)
+    {
+        ["packages"] = () => CircuitRF.Core.Packages.PackageTypes.All.Select(p => p.Name),
+    };
+
+    /// <summary>The longest a tip may be: one line.</summary>
+    public const int TipMax = 100;
+
+    /// <summary><paramref name="text"/> as this parameter spells it today: a renamed choice under its new name, anything else as it is.</summary>
+    public string Today(string text) => Was.TryGetValue(text.Trim(), out var now) ? now : text;
+
+    /// <summary>The kinds a <c>table</c>'s column may be: one value typed or picked in a cell.</summary>
+    public static readonly PluginParamKind[] ColumnKinds =
+        [PluginParamKind.Quantity, PluginParamKind.Int, PluginParamKind.Real, PluginParamKind.Bool, PluginParamKind.String, PluginParamKind.Choice];
+
     public const int CharsMin = 2;
     public const int CharsMax = 80;
 
@@ -56,6 +144,14 @@ public sealed record PluginParam(
 
     /// <summary><see cref="Chars"/> within the limits, or null when the box should take the row's width.</summary>
     public int? ClampedChars => Chars is { } c ? Math.Clamp(c, CharsMin, CharsMax) : null;
+
+    /// <summary>
+    /// <c>"control": "slider"</c> (X4; DOH-1's prototype, settled by DOH-3): a <c>quantity</c> or <c>real</c> with a
+    /// <c>min</c> and a <c>max</c>, drawn as a slider whose value is sent WHILE it moves, one request at a time, any value
+    /// still waiting dropped when a newer one arrives. <see cref="SliderStep"/> is the step in base SI; 0 when the
+    /// manifest gives none.
+    /// </summary>
+    public bool IsSlider => SliderStep is not null;
 
     /// <summary>What a control is labelled with: the declared label, else the name.</summary>
     public string DisplayLabel => string.IsNullOrWhiteSpace(Label) ? Name : Label!;
@@ -96,16 +192,29 @@ public sealed record PluginManifest
     public string? Author { get; init; }
     public string? License { get; init; }
     public string? Homepage { get; init; }
+    /// <summary><see cref="Homepage"/> as an address a browser may be sent to: http or https, or null.</summary>
+    public System.Uri? WebPage => System.Uri.TryCreate(Homepage, System.UriKind.Absolute, out var u) && u.Scheme is ("https" or "http") ? u : null;
     public string? MinCircuitRF { get; init; }
     /// <summary>RID (or <c>python</c>) → entry, as the manifest lists them.</summary>
     public required IReadOnlyDictionary<string, PluginRunEntry> Run { get; init; }
     public required PluginKind Kind { get; init; }
     public string? Menu { get; init; }
     public IReadOnlyList<string> Contexts { get; init; } = [];
+    /// <summary>The instance contexts among <c>contexts</c> (brief S2L-1); empty for a manifest that has none.</summary>
+    public IReadOnlyList<PluginInstanceContext> InstanceContexts { get; init; } = [];
     public IReadOnlyList<PluginParam> Params { get; init; } = [];
     public PluginTimeouts Timeouts { get; init; } = new(null, null, null);
     /// <summary>The panel's layout tree as written; <see cref="PluginLayoutReader"/> reads it.</summary>
     public string? UiJson { get; init; }
+    /// <summary><c>experimental</c>: features this manifest opts into before they are part of the contract. Today only
+    /// <see cref="ExperimentalSlider"/>.</summary>
+    public IReadOnlyList<string> Experimental { get; init; } = [];
+    /// <summary><c>document</c>: the plugin's document type, or null when it has none (X1).</summary>
+    public PluginDocumentType? Document { get; init; }
+
+    /// <summary>DOH-1's flag for a <c>"control": "slider"</c> parameter. The slider is part of the contract from
+    /// <see cref="PluginApi.Documents"/>; a manifest of version 1 still needs the flag, and a later one may keep it.</summary>
+    public const string ExperimentalSlider = "slider";
 
     /// <summary>The <c>id</c>'s last dotted part — the cell name a placement falls back to.</summary>
     public string IdTail => Id[(Id.LastIndexOf('.') + 1)..];
@@ -221,12 +330,21 @@ public static partial class PluginManifestReader
             }
 
             var run = ReadRun(root, d);
-            var parameters = ReadParams(root, d);
+            var experimental = new List<string>();
+            if (root.TryGetProperty("experimental", out var exp) && exp.ValueKind == JsonValueKind.Array)
+                foreach (var e in exp.EnumerateArray())
+                    if (e.ValueKind == JsonValueKind.String && e.GetString() is { Length: > 0 } es) experimental.Add(es);
+            var parameters = ReadParams(root, d, api, experimental.Contains(PluginManifest.ExperimentalSlider) || api >= PluginApi.Documents);
+            var document = ReadDocument(root, d, api, kind);
 
             var contexts = new List<string>();
+            IReadOnlyList<PluginInstanceContext> instanceContexts = [];
             if (root.TryGetProperty("contexts", out var ctx) && ctx.ValueKind == JsonValueKind.Array)
+            {
                 foreach (var c in ctx.EnumerateArray())
                     if (c.ValueKind == JsonValueKind.String && c.GetString() is { Length: > 0 } cs) contexts.Add(cs);
+                instanceContexts = PluginInstanceContext.Read(ctx, "contexts", api, d);
+            }
 
             var timeouts = new PluginTimeouts(null, null, null);
             if (root.TryGetProperty("timeouts", out var t) && t.ValueKind == JsonValueKind.Object)
@@ -249,9 +367,12 @@ public static partial class PluginManifestReader
                 Kind         = kind,
                 Menu         = Str(root, "menu"),
                 Contexts     = contexts,
+                InstanceContexts = instanceContexts,
                 Params       = parameters,
                 Timeouts     = timeouts,
                 UiJson       = ui,
+                Experimental = experimental,
+                Document     = document,
             };
 
             // A panel's layout is part of the manifest: a tree that names an undeclared parameter is refused here, so
@@ -300,7 +421,30 @@ public static partial class PluginManifestReader
                && !relative.Replace('\\', '/').Split('/').Any(part => part == "..");
     }
 
-    private static List<PluginParam> ReadParams(JsonElement root, List<PluginDiagnostic> d)
+    private static PluginDocumentType? ReadDocument(JsonElement root, List<PluginDiagnostic> d, int api, PluginKind kind)
+    {
+        if (!root.TryGetProperty("document", out var doc)) return null;
+        if (doc.ValueKind != JsonValueKind.Object) { d.Add(new("document", "must be an object: {\"extension\": \".cname\", \"name\": \"…\"}.")); return null; }
+        if (api < PluginApi.Documents) { d.Add(new("document", $"a document type needs apiVersion {PluginApi.Documents}.")); return null; }
+        if (kind != PluginKind.Panel) { d.Add(new("document", "only a panel plugin has a document: circuitRF draws its window.")); return null; }
+        string ext = Str(doc, "extension") ?? "";
+        if (!ExtensionPattern().IsMatch(ext)) { d.Add(new("document.extension", $"'{ext}' is not an extension: a dot, a letter, then letters or digits (.cname).")); return null; }
+        if (Reserved.Contains(ext.ToLowerInvariant())) { d.Add(new("document.extension", $"{ext} is one of circuitRF's own document types.")); return null; }
+        string name = Str(doc, "name") is { Length: > 0 } n ? n.Trim() : ext[1..];
+        return new PluginDocumentType(ext.ToLowerInvariant(), name);
+    }
+
+    [GeneratedRegex("^\\.[A-Za-z][A-Za-z0-9]{1,15}$")]
+    private static partial Regex ExtensionPattern();
+
+    /// <summary>Extensions circuitRF opens itself: a plugin may not claim one.</summary>
+    private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
+    {
+        ".cws", ".csch", ".clay", ".csym", ".cdd", ".cddt", ".ctech", ".cem", ".charm", ".wbond", ".crail", ".csmith", ".c3d",
+        ".cmc", ".cchain", ".cmat", ".crlib", ".ccell", ".cnl", ".json", ".md", ".npy", ".ccolor",
+    };
+
+    private static List<PluginParam> ReadParams(JsonElement root, List<PluginDiagnostic> d, int api, bool sliders)
     {
         var list = new List<PluginParam>();
         if (!root.TryGetProperty("params", out var ps)) return list;
@@ -312,65 +456,172 @@ public static partial class PluginManifestReader
         {
             string where = $"params[{index++}]";
             if (p.ValueKind != JsonValueKind.Object) { d.Add(new(where, "must be an object.")); continue; }
-
             string pname = Str(p, "name") ?? "";
             if (pname.Length == 0) { d.Add(new($"{where}.name", "is required.")); continue; }
-            where = $"params.{pname}";
-            if (!NamePattern().IsMatch(pname)) d.Add(new($"{where}.name", $"'{pname}' is not an identifier."));
-            if (!seen.Add(pname)) { d.Add(new($"{where}.name", $"'{pname}' is declared twice.")); continue; }
-
-            string? kindText = Str(p, "kind");
-            if (!TryKind(kindText, out var kind)) { d.Add(new($"{where}.kind", kindText is null ? "is required." : $"'{kindText}' is not a parameter kind.")); continue; }
-
-            var options = new List<string>();
-            if (p.TryGetProperty("options", out var opts) && opts.ValueKind == JsonValueKind.Array)
-                foreach (var o in opts.EnumerateArray())
-                    if (o.ValueKind == JsonValueKind.String) options.Add(o.GetString()!);
-
-            var extensions = new List<string>();
-            if (p.TryGetProperty("extensions", out var exts) && exts.ValueKind == JsonValueKind.Array)
-                foreach (var e in exts.EnumerateArray())
-                    if (e.ValueKind == JsonValueKind.String) extensions.Add(e.GetString()!);
-
-            JsonElement? def = p.TryGetProperty("default", out var de) ? de.Clone() : null;
-            JsonElement? min = p.TryGetProperty("min", out var mi) ? mi.Clone() : null;
-            JsonElement? max = p.TryGetProperty("max", out var ma) ? ma.Clone() : null;
-            string? unit = Str(p, "unit");
-
-            if (kind == PluginParamKind.Choice)
-            {
-                if (options.Count == 0) d.Add(new($"{where}.options", "a choice needs at least one option."));
-                if (def is { ValueKind: JsonValueKind.String } dv && !options.Contains(dv.GetString()!))
-                    d.Add(new($"{where}.default", $"'{dv.GetString()}' is not one of its options ({string.Join(", ", options)})."));
-            }
-
-            if (kind == PluginParamKind.Quantity)
-            {
-                if (unit is null) d.Add(new($"{where}.unit", "a quantity needs a unit."));
-                else if (PluginParams.UnitRefusal(unit) is { } why) d.Add(new($"{where}.unit", why));
-                else
-                {
-                    foreach (var (field, value) in new[] { ("default", def), ("min", min), ("max", max) })
-                        if (value is { } v && PluginParams.EvaluateQuantity(v.ValueKind == JsonValueKind.String ? v.GetString()! : v.GetRawText(), unit, null).Error is { } bad)
-                            d.Add(new($"{where}.{field}", bad));
-                }
-            }
-
-            if (kind is PluginParamKind.Int or PluginParamKind.Real)
-                foreach (var (field, value) in new[] { ("default", def), ("min", min), ("max", max) })
-                    if (value is { } v && (v.ValueKind != JsonValueKind.Number || (kind == PluginParamKind.Int && !v.TryGetInt64(out _))))
-                        d.Add(new($"{where}.{field}", kind == PluginParamKind.Int ? "must be a whole number." : "must be a number."));
-
-            int? chars = null;
-            if (p.TryGetProperty("chars", out var ch))
-            {
-                if (ch.ValueKind == JsonValueKind.Number && ch.TryGetInt32(out int n) && n >= 1) chars = n;
-                else d.Add(new($"{where}.chars", "must be a whole number of characters, from 1."));
-            }
-
-            list.Add(new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars));
+            if (!seen.Add(pname)) { d.Add(new($"params.{pname}.name", $"'{pname}' is declared twice.")); continue; }
+            if (ReadOne(p, $"params.{pname}", d, api, sliders, column: false) is { } param) list.Add(param);
         }
         return list;
+    }
+
+    /// <summary>One parameter, or one column of a <c>table</c> (<paramref name="column"/>), which may be only one of
+    /// <see cref="PluginParam.ColumnKinds"/> and carries no slider.</summary>
+    private static PluginParam? ReadOne(JsonElement p, string where, List<PluginDiagnostic> d, int api, bool sliders, bool column)
+    {
+        string pname = Str(p, "name") ?? "";
+        if (!NamePattern().IsMatch(pname)) d.Add(new($"{where}.name", $"'{pname}' is not an identifier."));
+
+        string? kindText = Str(p, "kind");
+        if (!TryKind(kindText, out var kind)) { d.Add(new($"{where}.kind", kindText is null ? "is required." : $"'{kindText}' is not a parameter kind.")); return null; }
+        if (column && !PluginParam.ColumnKinds.Contains(kind))
+        { d.Add(new($"{where}.kind", $"a table's column is one of {string.Join(", ", PluginParam.ColumnKinds.Select(k => k.ToString().ToLowerInvariant()))}.")); return null; }
+        if (kind is PluginParamKind.Table or PluginParamKind.Document or PluginParamKind.Device && api < PluginApi.Documents)
+        { d.Add(new($"{where}.kind", $"a {kindText} parameter needs apiVersion {PluginApi.Documents}.")); return null; }
+
+        var options = new List<string>();
+        if (p.TryGetProperty("options", out var opts) && opts.ValueKind == JsonValueKind.Array)
+            foreach (var o in opts.EnumerateArray())
+                if (o.ValueKind == JsonValueKind.String) options.Add(o.GetString()!);
+
+        if (p.TryGetProperty("optionsFrom", out var from))
+        {
+            if (kind != PluginParamKind.Choice) d.Add(new($"{where}.optionsFrom", "applies to a choice."));
+            else if (api < PluginApi.Toolbar) d.Add(new($"{where}.optionsFrom", $"needs apiVersion {PluginApi.Toolbar}."));
+            else if (from.ValueKind != JsonValueKind.String || !PluginParam.OptionLists.TryGetValue(from.GetString()!, out var list))
+                d.Add(new($"{where}.optionsFrom", $"is one of {string.Join(", ", PluginParam.OptionLists.Keys)}."));
+            else options.AddRange(list().Where(o => !options.Contains(o)));
+        }
+
+        string? Tip(JsonElement t, string at)
+        {
+            if (api < PluginApi.Toolbar) { d.Add(new(at, $"needs apiVersion {PluginApi.Toolbar}.")); return null; }
+            if (t.ValueKind == JsonValueKind.String && t.GetString()!.Trim() is { Length: > 0 and <= PluginParam.TipMax } line && !line.Contains('\n')) return line;
+            d.Add(new(at, $"is one line of at most {PluginParam.TipMax} characters."));
+            return null;
+        }
+        string? tip = p.TryGetProperty("tip", out var tipEl) ? Tip(tipEl, $"{where}.tip") : null;
+        var tips = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (p.TryGetProperty("tips", out var tipsEl))
+        {
+            if (kind != PluginParamKind.Readout || tipsEl.ValueKind != JsonValueKind.Object) d.Add(new($"{where}.tips", "is an object on a readout: each text of its table and that text's tooltip."));
+            else foreach (var t in tipsEl.EnumerateObject()) if (Tip(t.Value, $"{where}.tips") is { } line) tips[t.Name] = line;
+        }
+
+        var extensions = new List<string>();
+        if (p.TryGetProperty("extensions", out var exts) && exts.ValueKind == JsonValueKind.Array)
+            foreach (var e in exts.EnumerateArray())
+                if (e.ValueKind == JsonValueKind.String) extensions.Add(e.GetString()!);
+
+        JsonElement? def = p.TryGetProperty("default", out var de) ? de.Clone() : null;
+        JsonElement? min = p.TryGetProperty("min", out var mi) ? mi.Clone() : null;
+        JsonElement? max = p.TryGetProperty("max", out var ma) ? ma.Clone() : null;
+        string? unit = Str(p, "unit");
+
+        if (kind == PluginParamKind.Choice)
+        {
+            if (options.Count == 0) d.Add(new($"{where}.options", "a choice needs at least one option."));
+            if (def is { ValueKind: JsonValueKind.String } dv && !options.Contains(dv.GetString()!))
+                d.Add(new($"{where}.default", $"'{dv.GetString()}' is not one of its options ({string.Join(", ", options)})."));
+        }
+
+        if (kind == PluginParamKind.Quantity)
+        {
+            if (unit is null) d.Add(new($"{where}.unit", "a quantity needs a unit."));
+            else if (PluginParams.UnitRefusal(unit) is { } why) d.Add(new($"{where}.unit", why));
+            else
+            {
+                foreach (var (field, value) in new[] { ("default", def), ("min", min), ("max", max) })
+                    if (value is { } v && PluginParams.EvaluateQuantity(v.ValueKind == JsonValueKind.String ? v.GetString()! : v.GetRawText(), unit, null).Error is { } bad)
+                        d.Add(new($"{where}.{field}", bad));
+            }
+        }
+
+        if (kind is PluginParamKind.Int or PluginParamKind.Real)
+            foreach (var (field, value) in new[] { ("default", def), ("min", min), ("max", max) })
+                if (value is { } v && (v.ValueKind != JsonValueKind.Number || (kind == PluginParamKind.Int && !v.TryGetInt64(out _))))
+                    d.Add(new($"{where}.{field}", kind == PluginParamKind.Int ? "must be a whole number." : "must be a number."));
+
+        int? chars = null;
+        if (p.TryGetProperty("chars", out var ch))
+        {
+            if (ch.ValueKind == JsonValueKind.Number && ch.TryGetInt32(out int n) && n >= 1) chars = n;
+            else d.Add(new($"{where}.chars", "must be a whole number of characters, from 1."));
+        }
+
+        double? sliderStep = null;
+        if (Str(p, "control") is { } control)
+        {
+            if (control != "slider") d.Add(new($"{where}.control", $"'{control}' is not a control circuitRF draws; the one there is is slider."));
+            else if (column) d.Add(new($"{where}.control", "a table's cell is typed or picked, never a slider."));
+            else if (!sliders) d.Add(new($"{where}.control", $"a slider needs apiVersion {PluginApi.Documents}, or \"{PluginManifest.ExperimentalSlider}\" under experimental."));
+            else if (kind is not (PluginParamKind.Quantity or PluginParamKind.Real)) d.Add(new($"{where}.control", "a slider sets a quantity or a real."));
+            else if (min is null || max is null) d.Add(new($"{where}.control", "a slider needs a min and a max."));
+            else
+            {
+                sliderStep = 0;
+                if (p.TryGetProperty("step", out var st))
+                {
+                    if (st.ValueKind == JsonValueKind.Number && st.GetDouble() > 0) sliderStep = st.GetDouble();
+                    else d.Add(new($"{where}.step", "must be a positive number, in base SI."));
+                }
+            }
+        }
+
+        List<PluginParam>? columns = null;
+        int? minRows = null, maxRows = null;
+        if (kind == PluginParamKind.Table)
+        {
+            columns = [];
+            if (!p.TryGetProperty("columns", out var cols) || cols.ValueKind != JsonValueKind.Array || cols.GetArrayLength() == 0)
+                d.Add(new($"{where}.columns", "a table needs at least one column."));
+            else
+            {
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                int ci = 0;
+                foreach (var c in cols.EnumerateArray())
+                {
+                    string cw = $"{where}.columns[{ci++}]";
+                    if (c.ValueKind != JsonValueKind.Object) { d.Add(new(cw, "must be an object.")); continue; }
+                    string cn = Str(c, "name") ?? "";
+                    if (cn.Length == 0) { d.Add(new($"{cw}.name", "is required.")); continue; }
+                    if (!names.Add(cn)) { d.Add(new($"{cw}.name", $"'{cn}' is declared twice.")); continue; }
+                    if (ReadOne(c, $"{where}.{cn}", d, api, sliders: false, column: true) is { } col) columns.Add(col);
+                }
+            }
+            minRows = WholeAtLeast(p, "minRows", 0, where, d);
+            maxRows = WholeAtLeast(p, "maxRows", 1, where, d);
+            if (minRows > maxRows) d.Add(new($"{where}.minRows", "is above maxRows."));
+            if (def is { } td && PluginParams.TableRowsOf(td) is null)
+                d.Add(new($"{where}.default", "a table's default is a list of rows, each a list of cell values in column order."));
+        }
+        if (kind == PluginParamKind.Document && def is { ValueKind: not JsonValueKind.String })
+            d.Add(new($"{where}.default", "a document's default is a relative path, or empty."));
+
+        bool optional = p.TryGetProperty("optional", out var op) && op.ValueKind == JsonValueKind.True;
+        if (optional && kind != PluginParamKind.File) d.Add(new($"{where}.optional", "applies to a file."));
+        else if (optional && api < PluginApi.Instance) d.Add(new($"{where}.optional", $"needs apiVersion {PluginApi.Instance}."));
+
+        var was = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (p.TryGetProperty("was", out var wasEl))
+        {
+            if (kind != PluginParamKind.Choice || wasEl.ValueKind != JsonValueKind.Object) d.Add(new($"{where}.was", "is an object on a choice: each former option and the option it is now."));
+            else if (api < PluginApi.Toolbar) d.Add(new($"{where}.was", $"needs apiVersion {PluginApi.Toolbar}."));
+            else
+                foreach (var w in wasEl.EnumerateObject())
+                    if (options.Contains(w.Name)) d.Add(new($"{where}.was", $"'{w.Name}' is still one of its options."));
+                    else if (w.Value.ValueKind == JsonValueKind.String && options.Contains(w.Value.GetString()!)) was[w.Name] = w.Value.GetString()!;
+                    else d.Add(new($"{where}.was", $"'{w.Name}' does not become one of its options ({string.Join(", ", options)})."));
+        }
+
+        return new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep, columns, minRows, maxRows) { Optional = optional, Was = was, Tip = tip, Tips = tips };
+    }
+
+    private static int? WholeAtLeast(JsonElement p, string key, int least, string where, List<PluginDiagnostic> d)
+    {
+        if (!p.TryGetProperty(key, out var v)) return null;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) && n >= least) return n;
+        d.Add(new($"{where}.{key}", $"must be a whole number from {least}."));
+        return null;
     }
 
     private static bool TryKind(string? text, out PluginParamKind kind)

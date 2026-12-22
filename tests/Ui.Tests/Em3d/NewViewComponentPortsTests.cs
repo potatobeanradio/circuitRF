@@ -134,7 +134,7 @@ public sealed class NewViewComponentPortsTests : IClassFixture<PlanarComponentPo
 
         WriteCem("board.cem", PlanarComponentPortTests.Setup([]));
         var none = Make();
-        Assert.Empty(none.Document!.Setups);
+        Assert.Equal(bare.Document!.Setups.Select(s => s.GetRawText()), none.Document!.Setups.Select(s => s.GetRawText()));   // only the driven setup a view with ports is given
         Assert.Empty(none.Setups);
         Assert.Equal(bare.PortsNote, none.PortsNote);
         Assert.Equal(Ports(bare.Document!), Ports(none.Document!));

@@ -125,6 +125,10 @@ A thermal run needs a **thermal conductivity k** for every solid it meshes, and 
 neither k nor a k(T) table — the card says so while it is missing. **Density** and **specific heat** are what a thermal
 impedance Z_th(jω) reads; a steady-state run does not need them.
 
+A line's **trace temperature** reads k too: the dielectric between a microstrip and its ground gives the board's k, from the
+material its stackup entry names (see [MLIN](components.html#mlin)). An entry that names no material, or one with no k, reports
+no trace temperature. The built-in technologies name one for every dielectric.
+
 Thermal conductivity usually falls as a material heats, and for a substrate under a hot device that matters. Open
 **k(T) table** to state it point by point: **＋ Add point** adds 20 °C at the constant k on an empty table, then one
 25 °C above the last point. Each point is a temperature and a value; the table keeps itself in order of temperature and

@@ -279,6 +279,27 @@ public class PluginHostServicesTests
         Assert.DoesNotContain(CircuitRF.Ui.Plugins.PluginsMenu.OwnWindowNote, CircuitRF.Ui.Plugins.PluginsMenu.Tip(PluginTestKit.Example("stub")));
     }
 
+    /// <summary>DOH-16: a staged netlist lies in no workspace, so its microstrip took the standalone default substrate.
+    /// Simulated for a session in a workspace, it reads the same line as the same netlist inside that workspace.</summary>
+    [Fact]
+    public void AStagedLine_IsSimulatedOnTheWorkspacesTechnology()
+    {
+        string scratch = PluginTestKit.NewScratch();
+        string ws = CircuitRF.Design.Workspace.WorkspaceCreate.Create(scratch, "ws", "mmic-GaAs_2LM_100um").WorkspaceDir;
+        string Run(string staging)
+        {
+            Directory.CreateDirectory(staging);
+            File.WriteAllText(Path.Combine(staging, "line.cnl"),
+                "Port:P1 a 0 Num=1 Z=50 Ohm\nPort:P2 b 0 Num=2 Z=50 Ohm\nMLIN:T1 a b W=30um L=500um\n" +
+                "analysis SP1 type=sparam start=10 stop=20 npts=3 Unit=GHz\n");
+            var answer = new PluginHostServices(staging, ws, PluginVerbs.Instance)
+                .Answer(new JsonObject { ["call"] = "simulate", ["cnl"] = "line.cnl" }, null, CancellationToken.None, fromButton: true);
+            Assert.True(answer["error"] is null, answer["error"]?.ToString());
+            return string.Join("\n", File.ReadLines((string)answer["touchstone"]!).Where(l => !l.StartsWith('!')));
+        }
+        Assert.Equal(Run(Path.Combine(ws, "inside")), Run(Path.Combine(scratch, "staged")));
+    }
+
     private static (int ExitCode, string StdErr) RunCli(params string[] args)
     {
         string cliDir = System.Reflection.CustomAttributeExtensions

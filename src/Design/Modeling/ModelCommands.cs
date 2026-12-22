@@ -60,7 +60,7 @@ public static partial class ModelCommands
             {
                 string full = Path.IsPathRooted(n) ? n : Path.GetFullPath(Path.Combine(dir, n));
                 if (!File.Exists(full)) throw new ModelingException("Network", $"'{n}' does not exist.");
-                var six = SixPinNetwork.Load(full);
+                var six = SixPinNetwork.Load(full, DeviceSizes.Base(doc));
                 doc = CmcExtrinsic.With(doc, six.DefaultSettings(Path.GetRelativePath(dir, full).Replace('\\', '/')));
             }
             else
@@ -454,6 +454,9 @@ public static partial class ModelCommands
             case "diode":
                 if (m is not null) throw new ModelingException(step, "the diode step has no method; it fits the Diode component's card and the extrinsics round it.");
                 return doc;
+            case "noise":
+                if (m is not null) throw new ModelingException(step, "the noise step has no method; it fits Td, and Tg when the data separates them.");
+                return doc;
             default:
                 throw new ModelingException(step, $"it is not a step; the steps are {string.Join(", ", Steps)} and all.");
         }
@@ -691,7 +694,7 @@ public static partial class ModelCommands
     {
         var n = CmcExtrinsic.Network(doc);
         if (n.Schematic is null) yield break;
-        var network = SixPinNetwork.Load(DataImport.ResolveSource(Path.GetDirectoryName(cmcPath)!, n.Schematic));
+        var network = SixPinNetwork.Of(Path.GetDirectoryName(cmcPath)!, doc)!;
         var values = network.Values(n.Values);
         var poor = (n.Fit ?? NetworkFitSettings.Default).PoorRelativeError;
         foreach (var v in network.Variables)
@@ -728,8 +731,23 @@ public static partial class ModelCommands
                 if (rel > poor) text += ", poorly determined";
             }
             else if (s.Value is null) text += ", the schematic's value";
+            if (network.Sizing.Coefficients.TryGetValue(v.Name, out var laws)) text += $", a coefficient of {string.Join(" and ", laws)}";
+            else if (s.Scaling is { } rule && rule != PeripheryScaling.Fixed) text += $", × {PeripheryScaling.Formula(rule)} ({rule})";
             yield return new ModelLine("networkValue", v.Name, text + ".");
         }
+        // MC-SIZE R15: a law reads as what it is, at the base size and at any.
+        var at = network.Complete(values, null);
+        foreach (var law in network.Laws)
+        {
+            string unit = law.Kind switch { NetworkElementKind.Resistance => "Ω", NetworkElementKind.Capacitance => "F", NetworkElementKind.Other => "", _ => "H" };
+            yield return new ModelLine("networkValue", law.Name,
+                $"{network.LawText(law.Name)} = {(unit.Length > 0 ? ConservationCheck.Si(at[law.Name], unit) : G(at[law.Name]))} at {network.SizeNow}.");
+        }
+        foreach (var (element, parameter, expression) in network.Sizing.OnElements)
+            yield return new ModelLine("networkValue", $"{element}.{parameter}", $"{element}.{parameter} = {expression}, on the element.");
+        if (NetworkCell.Mismatch(network) is { } defaults) yield return new ModelLine("network", "", defaults);
+        foreach (string name in network.StatedLaws(n))
+            yield return new ModelLine("network", "", $"{name} is drawn as a law, so the value and settings the document holds for it are not read.");
         if (n.Result is { } result)
             foreach (string line in result.Report) yield return new ModelLine("network", "", line);
     }

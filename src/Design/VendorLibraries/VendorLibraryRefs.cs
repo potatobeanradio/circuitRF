@@ -273,6 +273,10 @@ public static class VendorLibraryRefs
         UnreadableLibrary,
         /// <summary>Anything else — handed to the kit import, which says what it makes of it.</summary>
         Kit,
+        /// <summary>A circuitRF process kit (<see cref="ProcessKits.ProcessKits.IsKit"/>): its devices are added as a part
+        /// library and its technology is offered to the workspace. Checked FIRST — a kit's <c>.ctech</c>, models and fits are
+        /// "kit structure", so without this it went to the foundry-kit import, which cannot read any of it.</summary>
+        ProcessKit,
     }
 
     /// <summary>
@@ -294,6 +298,7 @@ public static class VendorLibraryRefs
     /// set aside by name.</remarks>
     public static (FolderKind Kind, VendorLibraryBuild? Build) Classify(string folder)
     {
+        if (ProcessKits.ProcessKits.IsKit(folder)) return (FolderKind.ProcessKit, null);
         if (HasManifest(folder)) return (FolderKind.Kit, null);
         var build = VendorLibraryIndex.Build(folder);
         if (HasKitStructure(folder, build)) return (FolderKind.Kit, null);

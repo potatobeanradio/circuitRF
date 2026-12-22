@@ -48,10 +48,12 @@
 <li><a href="#common">Options every verb takes</a></li>
 <li><a href="#sparam"><code>sparam</code> — S-parameters</a></li>
 <li><a href="#dc"><code>dc</code> — the operating point</a></li>
+<li><a href="#ac"><code>ac</code> — the small-signal response</a></li>
 <li><a href="#hb"><code>hb</code> — harmonic balance</a></li>
 <li><a href="#lp"><code>lp</code> — loadpull</a></li>
 <li><a href="#lpp"><code>lpp</code> — loadpull pursuit</a></li>
 <li><a href="#env"><code>env</code> — the circuit envelope</a></li>
+<li><a href="#dpd"><code>dpd</code> — digital predistortion</a></li>
 <li><a href="#fields"><code>fields</code> — far field, SAR and B1 from a schematic</a></li>
 <li><a href="#em"><code>em</code> — electromagnetic extraction</a></li>
 <li><a href="#convert"><code>convert</code> — layout interchange</a></li>
@@ -177,6 +179,12 @@ convention behind both.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>simulate</code></td>
+<td><code>.cnl</code> or <code>.csch</code></td>
+<td>Every enabled analysis of the bench, as <strong>Simulate</strong> does in the window</td>
+<td><code>results/&lt;name&gt;.npy</code>, or <code>-o</code></td>
+</tr>
+<tr>
 <td><code>sparam</code></td>
 <td><code>.cnl</code> or <code>.csch</code></td>
 <td>The linear S-parameter engine over a frequency sweep</td>
@@ -187,6 +195,12 @@ convention behind both.</p>
 <td><code>.cnl</code> or <code>.csch</code></td>
 <td>The nonlinear DC engine, or the sweep that wraps it</td>
 <td>Node voltages, probe currents and measurements, to stdout; the cubes with <code>-o</code></td>
+</tr>
+<tr>
+<td><code>ac</code></td>
+<td><code>.cnl</code> or <code>.csch</code></td>
+<td>An <a href="simulations.html#ac">AC</a> analysis, native, on ngspice or on VACASK</td>
+<td>Each net and probe at the first and last frequency and at its peak, to stdout; <code>-o .mat/.npy/.txt</code> for the sweep</td>
 </tr>
 <tr>
 <td><code>hb</code></td>
@@ -213,9 +227,15 @@ convention behind both.</p>
 <td>Each IProbe's power, gain, efficiency and ACLR to stdout; <code>-o .mat/.npy/.txt</code> for the waveforms and spectra</td>
 </tr>
 <tr>
+<td><code>dpd</code></td>
+<td><code>.cnl</code> or <code>.csch</code></td>
+<td>Digital predistortion: learned through the circuit envelope</td>
+<td>Power, gain, efficiency, ACLR, EVM and NMSE without and with DPD to stdout; <code>-o .mat/.npy/.txt</code> for the spectra</td>
+</tr>
+<tr>
 <td><code>tran</code></td>
 <td><code>.cnl</code> or <code>.csch</code></td>
-<td>A <a href="transient.html">transient</a> analysis, native or on ngspice</td>
+<td>A <a href="transient.html">transient</a> analysis, native, on ngspice or on VACASK</td>
 <td>Each recorded voltage and current at Stop with its least and most, the counters and the measurements, to stdout; <code>-o .mat/.npy/.txt</code> for the waveforms</td>
 </tr>
 <tr>
@@ -234,7 +254,7 @@ convention behind both.</p>
 <td><code>solver list</code>, <code>install</code>, <code>remove</code></td>
 <td><strong>nothing</strong> — a tool name</td>
 <td>The install assistant <strong>Settings ▸ Solvers</strong> runs</td>
-<td>What each 3D solver's row shows, to stdout; an install or a removal, only with <code>--yes</code></td>
+<td>What each solver's row shows, to stdout; an install or a removal, only with <code>--yes</code></td>
 </tr>
 <tr>
 <td><code>opt</code></td>
@@ -382,7 +402,7 @@ convention behind both.</p>
 </tr>
 <tr>
 <td><code>import schematic</code></td>
-<td>a <code>.kicad_sch</code>, EDIF 2.0.0 or binary <code>.DSN</code> design</td>
+<td>a <code>.kicad_sch</code>, EDIF 2.0.0 or binary <code>.DSN</code> design, or an ABL library</td>
 <td>The same code <strong>File ▸ Import ▸ Schematic…</strong> runs</td>
 <td>A cell folder with its schematic, and a folder of symbol cells beside it</td>
 </tr>
@@ -547,6 +567,22 @@ read as the file name — and a flag that carries an override, like
 different question with nothing to say so.</p>
 </div>
 <hr />
+<h2 id="simulate"><code>simulate</code> — the whole bench</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf simulate &lt;bench.cnl | bench.csch&gt; [-a name]… [--set var=expr]… [-o out.npy] [--dry-run]</code></pre>
+<p>What <strong>Simulate</strong> does in the window: every enabled analysis into one result, with the <code>measure</code> lines evaluated across all of them. It writes
+<code>results/&lt;name&gt;.npy</code> where the window would, or <code>-o</code>. <code>-a</code> runs only the analyses named. The other run verbs each run one analysis.</p>
+<p><code>--dry-run</code> solves nothing. It prints the nodes, the points and the memory the run would need, or says that only the solve can tell.</p>
+<p>Exit codes: <strong>0</strong> done, <strong>1</strong> refused or an analysis failed (what finished is written), <strong>2</strong> an analysis did not converge.</p>
+<h3 id="run-host">On another computer: <code>--host</code></h3>
+<p><code>simulate</code> and every verb below that simulates a circuit, <code>opt</code> and <code>yield</code> included, take <code>--host &lt;host&gt;</code>: the same command, run by the circuitRF on a
+<a href="remote-runs.html">remote computer</a>. It prints the same, writes its files where the command here would, and ends with the same exit code.
+Without the flag, <strong>Settings ▸ Remote ▸ Run on ▸ Circuit simulation</strong> decides, and <code>--host local</code> runs here.</p>
+<ul>
+<li><code>--host-ignore-unknown</code> runs although the host's version does not know a setting the design uses. Without it that is a refusal naming the setting.</li>
+<li><code>--send-kit &lt;kit&gt;</code> agrees to copying that process kit's files to the host.</li>
+<li>Flags that change the design, such as <code>--save-preset</code> and <code>--apply</code>, are refused with a host.</li>
+</ul>
+<hr />
 <h2 id="sparam"><code>sparam</code> — S-parameters</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf sparam &lt;file.cnl|.csch&gt; [--freq start:stop:step] [--set var=expr] [-o out.sNp]</code></pre>
 <pre><code class="language-text">$ circuitrf sparam hero1.cnl --freq 1GHz:3GHz:1GHz -o hero1.s2p
@@ -636,8 +672,13 @@ analysis SWG type=parametric_sweep Var=Vgs Start=-5 Stop=0.75 Step=0.25 Inner=DC
 analysis SWD type=parametric_sweep Var=Vds Start=0 Stop=20 Step=1 Inner=SWG
 measure Id = DC1.I(&quot;ID&quot;)
 </code></pre>
+<h2 id="ac"><code>ac</code> — the small-signal response</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf ac &lt;file.cnl|.csch&gt; [-a name]... [--set var=expr]... [--start f] [--stop f] [--points n] [--log|--linear] [--solver native|ngspice|vacask] [--all] [-o out.{mat,npy,txt}]</code></pre>
+<p>Runs the design's <a href="simulations.html#ac">AC analyses</a>. <code>--start</code>, <code>--stop</code>, <code>--points</code>, <code>--log</code>, <code>--linear</code> and <code>--solver</code> replace the directive's keys. A bench
+whose sources all have <code>AcMag=0</code> is refused.</p>
 <h2 id="hb"><code>hb</code> — harmonic balance</h2>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf hb &lt;file.cnl|.csch&gt; [-a name] [--set var=expr] [-o out.npy]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf hb &lt;file.cnl|.csch&gt; [-a name] [--set var=expr] [--solver native|vacask] [--method hb|shooting] [--tstab t] [-o out.npy]</code></pre>
+<p><code>--solver</code>, <code>--method</code> and <code>--tstab</code> replace the directive's <code>Solver</code>, <code>Method</code> and <code>TStab</code> (<a href="vacask.html#choose">VACASK</a>).</p>
 <p>The same verb runs <strong>single- and multi-tone</strong> — which it is comes from the netlist's directive, not
 from a flag.</p>
 <pre><code class="language-text">$ circuitrf hb hero2.cnl --rows 6
@@ -853,6 +894,16 @@ already in dBm/Hz, so it takes <code>y=real</code>:</p>
 <span class="prompt">$ </span>circuitrf plot amp.npy -o spectrum.svg --freq-unit MHz --ylabel "dBm/Hz" --legend inside \
     --trace 'cube=PSD["Iout",:],y=real,label=Iout' --trace 'cube=PSD["Iin",:],y=real,label=Iin'</code></pre>
 <p>Exit <strong>0</strong> when it ran, <strong>1</strong> refused or failed, <strong>130</strong> cancelled.</p>
+<h2 id="dpd"><code>dpd</code> — digital predistortion</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf dpd &lt;design.cnl|.csch&gt; [-a name] [--set var=expr] [--key Key=value]... [-o out.{mat,npy,txt}]</code></pre>
+<p>Runs the design's <code>type=dpd</code> analysis, and the whole sweep when a <code>parametric_sweep</code> wraps it. <code>--key</code> replaces one
+setting of the analysis for this run (<code>--key Model=GMP</code>, <code>--key K=7</code>). A numeric setting may be an expression of the design's
+variables, which is how a sweep changes it: write <code>K=order</code> and sweep <code>order</code>.</p>
+<p>With <code>Drive=pout</code> or <code>Drive=compression</code> the input power is found from a harmonic-balance power sweep at the carrier, which takes
+seconds. The run without DPD then checks the output power. If it is off by more than <code>PoutTol</code> (0.5 dB), the drive is corrected and that
+run is repeated once. The run prints the average gain; give it back as <code>KnownGain=</code> to skip the sweep next time. <code>DriveBy=signal</code> finds
+the drive from one full run with the signal instead.</p>
+<p>Exit <strong>0</strong> when it ran, <strong>1</strong> refused or failed, <strong>130</strong> cancelled.</p>
 <h2 id="fields"><code>fields</code> — far field, SAR and B1 from a schematic</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf fields &lt;bench.cnl|.csch&gt; [-a name]... [--set var=expr]... [-o out.{mat,npy,txt}]</code></pre>
 <p>Runs every enabled <code>type=fields</code> analysis, or the ones <code>-a</code> names. Each reads an <a href="cosimulation.html">EM Field Data block</a>'s saved
@@ -875,7 +926,7 @@ the fixtures. Under <code>--json</code>
 both fixture files are listed in <code>outputs</code>.</p>
 <p>Exit <strong>0</strong> when it ran, a usable-band warning included, <strong>1</strong> refused or failed, <strong>130</strong> cancelled.</p>
 <h2 id="osc"><code>osc</code> — a free-running oscillator</h2>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf osc &lt;design.cnl|.csch&gt; [-a name] [--set var=expr]... [--fguess f] [--maxharm k] [--tol t] [--aguess a] [--probe OP1] [--phase-noise] [-o out.{mat,npy,txt}]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf osc &lt;design.cnl|.csch&gt; [-a name] [--set var=expr]... [--fguess f] [--maxharm k] [--tol t] [--aguess a] [--probe OP1] [--phase-noise] [--solver native|vacask] [--tstab t] [-o out.{mat,npy,txt}]</code></pre>
 <p>Runs the design's <a href="simulations.html#oscillator">oscillator analysis</a>, or the one <code>-a</code> names: the start-up search, then
 harmonic balance with the frequency as an unknown. A parametric sweep wrapping it runs the whole sweep, so a tuning curve
 is one command. <code>--fguess</code> (in the directive's <code>Unit</code>), <code>--maxharm</code>, <code>--tol</code>, <code>--aguess</code> and <code>--probe</code> replace the
@@ -885,7 +936,7 @@ and <code>PN</code>, <code>AN</code>, <code>PNc</code>, <code>PNpct</code> and <
 <p>Exit <strong>0</strong> when the oscillation was found, <strong>1</strong> refused (the circuit does not start, or has no OscProbe) or failed,
 <strong>130</strong> cancelled.</p>
 <h2 id="tran"><code>tran</code> — a transient analysis</h2>
-<pre><code class="cmd"><span class="prompt">$ </span>circuitrf tran &lt;design.cnl|.csch&gt; [-a name]... [--set var=expr]... [--stop t] [--step t] [--method trap|gear2] [--solver native|ngspice] [--all] [-o out.{mat,npy,txt}]</code></pre>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf tran &lt;design.cnl|.csch&gt; [-a name]... [--set var=expr]... [--stop t] [--step t] [--method trap|gear2] [--solver native|ngspice|vacask] [--all] [-o out.{mat,npy,txt}]</code></pre>
 <p>Runs every enabled <a href="transient.html">transient analysis</a> of the design, or the ones <code>-a</code> names, and the whole sweep when a
 <code>parametric_sweep</code> wraps one. <code>--stop</code>, <code>--step</code>, <code>--method</code> and <code>--solver</code> replace the directive's <code>Stop</code>, <code>Step</code>, <code>Method</code> and
 <code>Solver</code>. For each recorded net and IProbe, stdout has its value at <code>Stop</code>, its least and its most, then the run's counters
@@ -899,11 +950,12 @@ measurements:
   Vfinal = 0.5
 </code></pre>
 <p><code>-o</code> writes every waveform. Under <code>--json</code> a cube of more than 10,000 values is left out of the document, its shape still
-listed, unless <code>--all</code> asks for every cube. With <code>--solver ngspice</code> the run says which ngspice solved it and where the deck it ran is; with
-no ngspice discovered it is refused with the way to install one (<code>circuitrf solver install ngspice</code>), never run natively.
-<code>circuitrf netlist &lt;design&gt; -o deck.cir</code> writes the deck an ngspice run would use without running it, and exits 1 writing
-nothing when an element has no exact translation, listing every one (<a href="transient.html#ngspice">ngspice</a>).</p>
-<p>Exit <strong>0</strong> when it ran, <strong>1</strong> refused or failed, <strong>130</strong> cancelled.</p>
+listed, unless <code>--all</code> asks for every cube. With <code>--solver ngspice</code> or <code>vacask</code> the run says which version solved it and where the deck it ran is; with
+none found it is refused with the way to install one (<code>circuitrf solver install ngspice</code>), never run natively.
+<a href="#netlist-deck"><code>netlist</code></a> writes that deck without running it.</p>
+<p>Exit <strong>0</strong> when every run reached its <code>Stop</code>, <strong>1</strong> refused or failed, <strong>2</strong> when one stopped before it, <strong>130</strong> cancelled. A run
+that <a href="transient.html">stops early</a> still prints and writes everything up to that time. <code>Tran.StoppedAt_s</code>, which only such a
+run has, is the time it stopped at in seconds.</p>
 <h2 id="em"><code>em</code> — electromagnetic extraction</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf em &lt;setup.cem&gt; [-o out.sNp] [--workspace file.cws]</code></pre>
 <p><code>em</code> is the only verb that does not take a <code>.cnl</code>. It takes a <strong><code>.cem</code> EM setup</strong> — the document the
@@ -915,6 +967,9 @@ otherwise; that needs a GPU build of Palace, and <a href="em-setup.html#palace-g
 EMerge run is <code>auto</code> unless <code>--device</code> says otherwise, whatever <strong>Settings ▸ Solvers</strong> holds, and <code>auto</code> solves on the
 CPU, which is as fast as the GPU or faster (<a href="em-solvers.html#emerge-gpu">EMerge on a GPU</a>); <code>--device gpu</code> uses the GPU.
 <code>--device gpu</code> is refused on a run that uses neither Palace nor EMerge.</p>
+<p><code>--host &lt;host&gt;</code> solves the setup on a <a href="remote-runs.html">remote computer</a> over <code>ssh</code>; <code>--host local</code> solves it here. Without
+either, <strong>Settings ▸ Remote</strong> decides. With <code>--dry-run</code> the host's memory and queue are reported and nothing is sent. Ctrl-C stops
+the run there. A run whose command was ended in another way goes on, and <a href="#remote"><code>remote collect</code></a> brings it back.</p>
 <p><code>--cores &lt;n&gt;</code> is Settings ▸ Solvers ▸ Cores for this run: how many Palace processes or solver threads it may use. A run that
 does not say uses one process per physical core, and <a href="#solver"><code>solver list</code></a> says how many this machine has. Each Palace
 process holds its own share of the mesh and its own solver data, so more processes take more memory and fewer take less, more
@@ -1142,6 +1197,10 @@ Wrote amp/results/line_em.npy
 </code></pre>
 <p>You do not have to get the extension right — the port count decides it, so a <code>.s2p</code> you typed for a
 structure that turned out to have four ports is written <code>.s4p</code>.</p>
+<p>A planar sweep writes each frequency point to <code>&lt;name&gt;.partial.sNp</code> beside the Touchstone as soon as
+it is solved, and removes that file when the run finishes. A run that is killed part way (a
+timeout, a closed terminal) keeps the points it solved there. The run also says how long its first
+point took, and the time per point after the second.</p>
 <p>With no workspace above the <code>.cem</code>, <code>results/</code> is created beside the <code>.cem</code> itself.</p>
 <h3 id="em-compare">Comparing solvers: <code>--solver</code> and <code>--reference</code></h3>
 <p>A 3D setup's solver can be changed for one run without editing the file: <code>--solver palace</code>, <code>openems</code> or
@@ -1249,33 +1308,71 @@ analyse. Point this EM setup at a layout that exists.
 </tr>
 </tbody>
 </table>
-<h2 id="solver"><code>solver</code> — installing, listing and removing the 3D solvers</h2>
+<h2 id="solver"><code>solver</code> — installing, listing and removing solvers</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf solver list [--capability gpu]
-<span class="prompt">$ </span>circuitrf solver install &lt;palace|gmsh|openems|emerge&gt; [--version &lt;v&gt;] [--gpu] [--yes]
-<span class="prompt">$ </span>circuitrf solver remove &lt;palace|gmsh|openems|emerge&gt; [--version &lt;v&gt;] [--yes]
-<span class="prompt">$ </span>circuitrf solver remove --all [--yes]</code></pre>
+<span class="prompt">$ </span>circuitrf solver install &lt;palace|gmsh|openems|emerge|ngspice|vacask&gt; [--version &lt;v&gt;] [--gpu] [--yes]
+<span class="prompt">$ </span>circuitrf solver remove &lt;palace|gmsh|openems|emerge|ngspice|vacask&gt; [--version &lt;v&gt;] [--yes]
+<span class="prompt">$ </span>circuitrf solver remove --all [--yes]
+<span class="prompt">$ </span>circuitrf solver list --host &lt;host&gt;</code></pre>
 <p>The install assistant of <strong>Settings ▸ Solvers</strong>, with no window: the same recipes, the same install record, the
 same removal. A build machine installs a solver this way.</p>
 <ul>
-<li><strong><code>list</code></strong> prints what each Settings row shows: found or not, the version and whether circuitRF has validated or
+<li><p><strong><code>list</code></strong> prints what each Settings row shows: found or not, the version and whether circuitRF has
 tested it, where it is and how it was found, and the command that would install it here. EMerge's line adds the
 sparse solver it would use (<em>fast sparse solver</em>, or the single-threaded baseline with what to install) and
 whether its GPU sparse solver is installed. <code>--capability gpu</code> also asks Palace whether it solves on a GPU, which
-costs a one-element solve. Read-only: it installs and builds nothing.</li>
-<li><strong><code>list</code></strong> ends with this machine's physical and logical cores and its memory (<code>machine</code> in <code>--json</code>), which is what
-<a href="#em-inputs"><code>em --cores</code></a> is chosen against.</li>
-<li><strong><code>list</code></strong> adds an <code>update:</code> line for an EMerge circuitRF installed when it has tested a newer one (<code>update</code> in
-<code>--json</code>). <code>solver install emerge --yes</code> installs it beside the older one, and new runs use it.</li>
-<li><strong><code>install &lt;tool&gt;</code></strong> prints what it would fetch, from where, where it would go and what it cost when measured,
+costs a one-element solve. Read-only: it installs and builds nothing.</p>
+</li>
+<li><p><strong><code>list</code></strong> ends with this machine's physical and logical cores and its memory (<code>machine</code> in <code>--json</code>), which is what
+<a href="#em-inputs"><code>em --cores</code></a> is chosen against.</p>
+</li>
+<li><p><strong><code>list</code></strong> adds an <code>update:</code> line for an EMerge or a Palace circuitRF installed when it has tested a newer one (<code>update</code> in
+<code>--json</code>). <code>solver install &lt;tool&gt; --yes</code> installs it beside the older one, and new runs use it.</p>
+</li>
+<li><p><strong><code>install &lt;tool&gt;</code></strong> prints what it would fetch, from where, where it would go and what it cost when measured,
 and exits <strong>1</strong> having fetched nothing. <strong><code>--yes</code></strong> agrees and installs. <code>circuitrf solver install emerge --yes</code>
 installs EMerge into a Python of its own, with its sparse solvers. <strong><code>--gpu</code></strong> adds nothing to the install, since EMerge's GPU
 sparse solver comes with it, and says at the end whether this computer solves on a GPU. See
-<a href="em-solvers.html#emerge-speed">Getting the most speed from EMerge</a>.</li>
-<li><strong><code>remove &lt;tool&gt;</code></strong> removes a copy circuitRF installed, after printing the space it frees; <code>--all</code> removes every
-one. Again nothing happens without <code>--yes</code>. A program circuitRF did not install is never removed.</li>
+<a href="em-solvers.html#emerge-speed">Getting the most speed from EMerge</a>.</p>
+</li>
+<li><p><code>install vacask</code> on macOS builds it from source, and first lists each Homebrew package it needs that is missing (<a href="vacask.html#install">Installing it</a>).</p>
+</li>
+<li><p>While it installs it prints a line per step with the time so far, and never stays quiet for more than 30 seconds.
+It says first how long to expect. <strong>Ctrl-C</strong> cancels.</p>
+</li>
+<li><p><strong><code>remove &lt;tool&gt;</code></strong> removes a copy circuitRF installed, after printing the space it frees; <code>--all</code> removes every
+one. Again nothing happens without <code>--yes</code>. A program circuitRF did not install is never removed.</p>
+</li>
+<li><p><strong><code>list --host &lt;host&gt;</code></strong> looks on a <a href="remote-runs.html">host</a> instead. Installing and removing are for the computer
+the command runs on.</p>
+</li>
 </ul>
 <p>Exit <strong>0</strong> when installed (or already installed) or removed, <strong>1</strong> when refused or failed, with the report on
 stderr, <strong>130</strong> when cancelled.</p>
+<hr />
+<h2 id="remote"><code>remote</code> — the remote computers runs are sent to</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf remote check [--host &lt;host&gt;]
+<span class="prompt">$ </span>circuitrf remote status [--host &lt;host&gt;]
+<span class="prompt">$ </span>circuitrf remote config [--host &lt;host&gt;] [key=value…]
+<span class="prompt">$ </span>circuitrf remote runs [--host &lt;host&gt;]
+<span class="prompt">$ </span>circuitrf remote mesh|collect|stop|later|remove [--host &lt;host&gt;] &lt;run&gt;|all</code></pre>
+<p><a href="remote-runs.html">Remote Simulation</a> says what a host is. <code>--host</code> takes a saved host's name or what you type
+after <code>ssh</code>. Without it, the host 3D EM runs use, or the only one saved.</p>
+<ul>
+<li><strong><code>check</code></strong> goes through <a href="remote-host.html">Setting up a remote host</a> and reports each step as <em>ok</em>, <em>missing</em> with the command that
+fixes it, or <em>not checked</em>. Without <code>--host</code> it checks the computer it runs on. It changes nothing. Exit <strong>1</strong> when a
+required step is missing.</li>
+<li><strong><code>status</code></strong> prints the host's cores, memory and limits, and its queue with the times it expects.</li>
+<li><strong><code>config</code></strong> prints the <a href="remote-host.html#limits">limits</a> and which file each comes from. <code>key=value</code> changes your account's own, and
+<code>key=</code> puts its default back. One the administrator has set is refused.</li>
+<li><strong><code>runs</code></strong> lists the runs this computer started there.</li>
+<li><strong><code>mesh</code></strong> copies a run's mesh to where a run here would have put it, also while it is still solving, and prints its path. A run that has not
+meshed yet is said to be so, and the exit code is <strong>1</strong>.</li>
+<li><strong><code>collect</code></strong> brings a run's results back to where a run here would have written them, waiting for it if it is still going.
+Interrupting it leaves the run on the host, to be collected again.</li>
+<li><strong><code>stop</code></strong> ends a run. <strong><code>later</code></strong> puts a waiting one at the end of the queue. <strong><code>remove</code></strong> deletes one that has ended, with any
+results not collected.</li>
+</ul>
 <hr />
 <h2 id="opt"><code>opt</code> — optimizing from the command line</h2>
 <pre><code class="language-text">circuitrf opt &lt;schematic.csch | netlist.cnl&gt; [flags]
@@ -1658,100 +1755,56 @@ what it is about), progress on stderr. The formats are in <a href="file-formats.
 <tr>
 <th>Noun</th>
 <th>What it does</th>
-<th></th>
-<th></th>
-<th></th>
-<th></th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>new &lt;doc.cmc&gt; --kind active\|passive\|diode</code></td>
-<td>Creates the document. A diode document takes <code>DcIv</code> and <code>SParams</code>, anode on port 1 (<a href="model-composer.html#diode-models">Diode models</a>). Active: <code>--network</code> a stock network (<code>gan-two-shell</code>, <code>classic-shell</code>, <code>series-only</code>, copied beside the document) or a six-pin <code>.csch</code>; <code>--fingers N0 --unit-width W0</code> (<code>&quot;125 um&quot;</code>), the measured device's periphery.</td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
+<td>Creates the document. A diode document takes <code>DcIv</code> and <code>SParams</code>, anode on port 1 (<a href="model-composer.html#diode-models">Diode models</a>). Active: <code>--network</code> a stock network (<code>gan-two-shell</code>, <code>classic-shell</code>, <code>series-only</code>, made a cell beside the document) or a six-pin <code>.csch</code>; <code>--fingers N0 --unit-width W0</code> (<code>&quot;125 um&quot;</code>), the measured device's periphery.</td>
 </tr>
 <tr>
 <td><code>import &lt;doc.cmc&gt; &lt;source…&gt; --as &lt;kind&gt;</code></td>
 <td>Adds a data set — <code>DcIv</code>, <code>PulsedIv</code>, <code>SParams</code>, <code>PulsedSParams</code>, <code>SimulatedTables</code>, <code>LargeSignal</code> or <code>PassiveSParams</code> — and imports it. A folder is every file in it. <code>--pattern</code> reads a Touchstone set's bias from its file names (<code>--pattern-source comment</code> from its comments), and a passive document needs one only to read a family's <code>{geometry}</code>, or its parameters by name (<code>spiral_n{turns}_w{w:um}</code>, up to four); <code>--map</code> says what a CSV column (<code>Vg=vgs:V</code>) or an array (<code>vg=vgs</code>, <code>f=freq:GHz</code>; in a <code>.ds</code>, <code>SP1.S=S</code>, with a leading <code>-</code> to read it negated: <code>-DC1.VD.i=id</code>) holds — for a <code>.mat</code>, <code>.npz</code>, <code>.ds</code> or <code>.npy</code> it may be left out, and the map the array names suggest is used and printed; <code>--condition Key=Value</code> sets a measurement condition (<code>ReferencePlane=device</code>, <code>AmbientC=25</code>, <code>Quiescent.Vds=28</code>); <code>--name</code>, <code>--format</code>, <code>--no-header</code>, <code>--delimiter</code>, <code>--z0</code>, <code>--freq</code>. <code>--dry-run</code> reads the sources and writes nothing, and needs no <code>.cmc</code> yet: what the file holds, the map, what would be read and how, and every warning (<a href="model-data.html#dry-run">Model Data</a>).</td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
 </tr>
 <tr>
 <td><code>deembed &lt;doc.cmc&gt;</code></td>
 <td>Removes the pads and the network: a line for each, then a line per data set of its intrinsic bias ranges.</td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
 </tr>
 <tr>
 <td><code>fit &lt;doc.cmc&gt; --step &lt;step&gt;</code></td>
 <td><code>network</code>, <code>thermal</code>, <code>current</code>, <code>traps</code>, <code>charge</code>, <code>passive</code>, <code>diode</code>, or <code>all</code> — every step the document needs, in order. The document's own settings, with <code>--method</code> (the step's method: <code>MultiBias</code>, <code>ANN</code>, <code>Table</code>, <code>Equation</code>, a trap model — with no pulsed I–V, written with the <code>Shift</code> coupling), <code>--seed n</code> and, for a passive document, <code>--topology</code> written into them first. To change anything else, edit the step's <code>Settings</code> in the <code>.cmc</code> and fit again. Only DC I–V is needed: with no S data, <code>all</code> holds the network at its values and the charge step writes the capacitances typed in its <code>Settings.Typed</code> (zero when none are).</td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
+</tr>
+<tr>
+<td><code>laws &lt;doc.cmc&gt;</code></td>
+<td>Writes the network's named scaling rules as <a href="model-composer.html#network-laws">laws</a> in its schematic: <code>Ld</code> with <code>perFingerInverse</code> becomes <code>Ld = Ld0*N0/N</code>. The model is the same at every size and no step goes stale. <code>--make-cell</code> makes a loose <code>.csch</code> a cell first, which a law needs. Writes the <code>.cmc</code>, the <code>.csch</code> and its <code>.ccell</code>.</td>
 </tr>
 <tr>
 <td><code>check-charge &lt;doc.cmc&gt;</code></td>
 <td>Checks the fitted charges conserve charge. Also <code>&lt;design.cnl&gt; --device X1 --bias vgs,vds</code>, for any device in a netlist (<code>--region</code> adds the capacitance check over a rectangle). Exit <strong>3</strong> when the spurious DC at the gate is above <code>--threshold</code> (default 0.1 % of the fundamental gate current).</td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
 </tr>
 <tr>
 <td><code>explain &lt;doc.cmc&gt;</code></td>
-<td>The data sets and their planes, the intrinsic ranges, N0 and W0, the temperature mode, each step as fresh, stale or absent, every network value with its error and whether it is poorly determined, and the levels each trap state was trained from, or the shift coupling's strengths. Fits nothing.</td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
+<td>The data sets and their planes, the intrinsic ranges, N0 and W0, the temperature mode, each step as fresh, stale or absent, every network value with its error, whether it is poorly determined and the formula it scales by, each law drawn in the network, and the levels each trap state was trained from, or the shift coupling's strengths. Fits nothing.</td>
 </tr>
 <tr>
 <td><code>export &lt;doc.cmc&gt; -o &lt;out&gt;</code></td>
 <td>Writes the model in the format <code>-o</code>'s extension names: <code>.cmodel</code>, with <code>--symbol</code> naming the symbol, or <code>.va</code> (also <code>.vams</code>), <a href="model-composer.html#veriloga">Verilog-A source</a> for another simulator, with <code>--module</code> naming the module (default: the file name). A <code>.cmodel</code> exports to <code>.va</code> too, with no document. A table constituent is refused, naming each. <code>--created</code> sets a <code>.cmodel</code>'s timestamp; a <code>.va</code> records the model's own. A passive or a diode document exports as a cell: <code>--cell &lt;workspace&gt; &lt;name&gt;</code>.</td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
 </tr>
 <tr>
 <td><code>validate &lt;doc.cmc&gt;</code></td>
 <td>Compares the document's current model — or <code>--model x.cmodel</code> (or a <code>.cmodel</code> with <code>--cmc doc.cmc</code>), or <code>--model &lt;folder&gt;</code>, a model-library part placed by its own netlist, with its pins named <code>g</code>, <code>d</code> and <code>s</code> and its size taken from <code>N</code> and <code>W</code> when it declares them — with its data, at the measurement plane; a part is not validated against data at the intrinsic plane, or against pulsed I–V; a diode document against its own tolerances, every set, and takes none of the options. <code>--against set,set</code>, <code>--tolerance S95=0.02</code> (also <code>SMedian</code>, <code>IvRelative</code>, <code>PowerDb</code>, <code>EfficiencyPoints</code>, <code>AmPmDegrees</code>, <code>ImpedanceVswr</code>), <code>--compression dB</code> for the compression a loadpull is compared at. Exit <strong>3</strong> when a tolerance is missed.</td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
 </tr>
 <tr>
 <td><code>sweep &lt;doc.cmc&gt; --bench &lt;file&gt; --vary &lt;key&gt;=&lt;lo&gt;:&lt;hi&gt;[:&lt;n&gt;] …</code></td>
 <td>Builds a passive family's data from a bench (a <code>.csch</code> or a <code>.cnl</code>). Each <code>--vary</code> names a tunable key, a VAR (<code>w</code>) or an instance value (<code>X1.Lpad</code>), and its range as the bench types it (<code>w=2um:4um:3</code>), up to four keys. <code>--design grid</code> (the default) runs every one of each key's <code>n</code> levels (default 3); <code>ccf</code> the face-centred design and its centre; <code>lhs</code> a Latin hypercube of <code>--points N</code> (<code>--seed</code>), with the box's corners added. The bench's S-parameter analysis (<code>--analysis</code> when it has several; one no sweep wraps) runs at each point, by EM when it runs by EM (<code>--em on</code> or <code>off</code> to say). The EM solves are counted first and refused above <code>--em-max-solves</code> (default 20); the points then run one at a time. Each point's Touchstone goes to <code>&lt;name&gt;/&lt;name&gt;_&lt;k&gt;.s&lt;N&gt;p</code> beside the document (<code>--name</code>, default <code>sweep</code>), its values in a <code>! family: w=… L=…</code> comment with the EM provenance below it, and the folder is imported as a <code>PassiveSParams</code> set whose pattern reads them back; a document with no <code>Family</code> gets one over the keys (<code>X1.Lpad</code> becomes <code>X1_Lpad</code>). <code>--dry-run</code> prints the points and the count and solves nothing. A solved point stays in the EM cache, so a rerun pays only for the rest. Exit <strong>1</strong> refused, <strong>130</strong> cancelled.</td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
 </tr>
 <tr>
 <td><code>report &lt;doc.cmc&gt;</code></td>
-<td>Writes the Model Validation Report folder (<code>-o</code>, default <code>&lt;name&gt;-report</code> beside the document): <code>report.npy</code>, <code>summary.txt</code> and every testbench it ran — and its Data Display document, <code>&lt;folder&gt;.cdd</code>, beside the folder. <code>--pdf out.pdf</code> also draws every tab of it, one page each — a tab with more plots than a page holds at a readable size continues on further pages: the same file the window's Export PDF writes. <code>--model x.cmodel</code> reports that model; <code>--model &lt;folder&gt;</code>, a model-library part placed by its own netlist (as <code>validate</code> takes it), is reported against measurement only — DC, S and large signal — and the report says its Thermal, Charge, C–V and PA sections are left out, since they need a composed model's equations. <code>--model</code>, <code>--sections</code>, <code>--s-biases all|vgs,vds;vgs,vds</code> (the S plots' biases: every measured one, or the nearest to each pair), <code>--classes B,J,F,FInverse</code>, <code>--freq</code>, <code>--bias vgs,vds</code>, <code>--source re,im</code>, <code>--source-2f0 re,im</code>, <code>--ropt</code>, <code>--disc radius,rings,spokes</code>, <code>--pin start,step,max</code> and <code>--compression</code> override the options the document stores.</td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
+<td>Writes the Model Validation Report folder (<code>-o</code>, default <code>&lt;name&gt;-report</code> beside the document): <code>report.npy</code>, <code>summary.txt</code> and every testbench it ran — and its Data Display document, <code>&lt;folder&gt;.cdd</code>, beside the folder. <code>--pdf out.pdf</code> also draws every tab of it, one page each — a tab with more plots than a page holds at a readable size continues on further pages: the same file the window's Export PDF writes. <code>--model x.cmodel</code> reports that model; <code>--model &lt;folder&gt;</code>, a model-library part placed by its own netlist (as <code>validate</code> takes it), is reported against measurement only — DC, S, large signal and noise — and the report says its Thermal, Charge, C–V and PA sections are left out, since they need a composed model's equations. <code>--model</code>, <code>--sections</code> (any of <code>Dc</code>, <code>Thermal</code>, <code>Charge</code>, <code>CapacitanceSlices</code>, <code>SParams</code>, <code>PaModes</code>, <code>LargeSignal</code>, <code>Noise</code>), <code>--s-biases all\|vgs,vds;vgs,vds</code> (the S plots' biases: every measured one, or the nearest to each pair), <code>--classes B,J,F,FInverse</code>, <code>--freq</code>, <code>--bias vgs,vds</code>, <code>--source re,im</code>, <code>--source-2f0 re,im</code>, <code>--ropt</code>, <code>--disc radius,rings,spokes</code>, <code>--pin start,step,max</code> and <code>--compression</code> override the options the document stores.</td>
 </tr>
 <tr>
 <td><code>compare [doc.cmc]</code></td>
-<td>Puts two models of one transistor through the same benches: <code>--model</code> is A and <code>--versus</code> B, each a <code>.cmodel</code> or a model folder. It writes a report folder (<code>-o</code>, default <code>&lt;A&gt;-vs-&lt;B&gt;</code> beside the document, or in the current directory with none), its Data Display document and, with <code>--pdf</code>, a PDF. DC-IV compares both at the same terminal voltages: the Id–Vds families and A − B over a grid (<code>--dciv vgs0,vgs1,step,vdsmax</code>; by default the I–V data's span, else one around the bias), and Id, gm and Ig against Vgs at the bias Vds. The S-parameters at the bias are compared as the VSWR between the two models' S11 and S22, with</td>
-<td>ΔS</td>
-<td>beside them; where either reflection is above 0.95 the VSWR is plotted but not graded, since at the chart's edge a small</td>
-<td>ΔS</td>
-<td>reads as a large VSWR. Each class also runs a power sweep of both models at the class load itself, plotting Pout, Gt, drain efficiency, PAE and AM–PM against Pin and against Pout, and Re(Zin), Im(Zin) and the VSWR between the two models' Zin over the drive-up. Each PA class (<code>--classes</code>, each with its own harmonic terminations) is load-pulled on the same loads for both models, each load driven up to <code>--compression</code>. The differences A − B are drawn as Smith-chart contours of Pout, drain efficiency, Gt and AM–PM, beside each model's own Pout and efficiency contours, with tables at the class load and at the maximum-power and maximum-efficiency loads. The conditions are the document's large-signal measurement's frequency, bias and size, unless <code>--freq</code>, <code>--bias</code>, <code>--size 4x75um</code>, <code>--source</code>, <code>--source-2f0</code>, <code>--ropt</code>, <code>--disc</code> or <code>--pin</code> state them; a measured quiescent current is drawn by each model at its own Vgs, and so is a stated one (<code>--idq 10mA</code> with <code>--vds</code>). With no <code>.cmc</code>, <code>--freq</code> and a bias (<code>--bias</code>, or <code>--idq</code> with <code>--vds</code>) are required, both models are placed at the composed model's base size unless <code>--size</code> says otherwise, and R_opt takes Imax from model A's DC-IV. A class's loads are defined at the intrinsic drain of the first model with intrinsic access (a <code>.cmodel</code>) and carried out through its network; where each model would put the class load is compared only when both are <code>.cmodel</code> files. The grades say how closely the two models agree, against the validation's tolerances.</td>
+<td>Puts two models of one transistor through the same benches: <code>--model</code> is A and <code>--versus</code> B, each a <code>.cmodel</code> or a model folder. With a <code>.cmc</code>, <code>--model</code> defaults to the document's current fit and <code>--versus</code> to the model its stored comparison names (<code>Steps.Compare</code>, which the Model Composer's <a href="model-composer.html#compare">Model Comparison</a> writes), with that comparison's conditions and sections unless flags state others. It writes a report folder (<code>-o</code>, default <code>&lt;A&gt;-vs-&lt;B&gt;</code> beside the document, or in the current directory with none), its Data Display document and, with <code>--pdf</code>, a PDF. DC-IV compares both at the same terminal voltages: the Id–Vds families and A − B over a grid (<code>--dciv vgs0,vgs1,step,vdsmax</code>; by default the I–V data's span, else one around the bias), and Id, gm and Ig against Vgs at the bias Vds. The S-parameters at the bias are compared as the VSWR between the two models' S11 and S22, with |ΔS| beside them; where either reflection is above 0.95 the VSWR is plotted but not graded, since at the chart's edge a small |ΔS| reads as a large VSWR. Each class also runs a power sweep of both models at the class load itself, plotting Pout, Gt, drain efficiency, PAE and AM–PM against Pin and against Pout, and Re(Zin), Im(Zin) and the VSWR between the two models' Zin over the drive-up. Each PA class (<code>--classes</code>, each with its own harmonic terminations) is load-pulled on the same loads for both models, each load driven up to <code>--compression</code>. The differences A − B are drawn as Smith-chart contours of Pout, drain efficiency, Gt and AM–PM, beside each model's own Pout and efficiency contours, with tables at the class load and at the maximum-power and maximum-efficiency loads. The conditions are the document's large-signal measurement's frequency, bias and size, unless <code>--freq</code>, <code>--bias</code>, <code>--size 4x75um</code>, <code>--source</code>, <code>--source-2f0</code>, <code>--ropt</code>, <code>--disc</code> or <code>--pin</code> state them; a measured quiescent current is drawn by each model at its own Vgs, and so is a stated one (<code>--idq 10mA</code> with <code>--vds</code>). With no <code>.cmc</code>, <code>--freq</code> and a bias (<code>--bias</code>, or <code>--idq</code> with <code>--vds</code>) are required, both models are placed at the composed model's base size unless <code>--size</code> says otherwise, and R_opt takes Imax from model A's DC-IV. A class's loads are defined at the intrinsic drain of the first model with intrinsic access (a <code>.cmodel</code>) and carried out through its network; where each model would put the class load is compared only when both are <code>.cmodel</code> files. With noise measurements listed in the document's Noise step, <code>Noise</code> (in <code>--sections</code>, on by default) runs both models at every noise bias, each at its own gate voltage for the bias's drain current where the line states one, and overlays NFmin, Γopt and Rn on the measurement, with a table of the three pairs, A–B, A–measured and B–measured: NFmin's mean and RMS difference, the VSWR between the two Γopt (median and largest) with |ΔΓ| beside it, and Rn's RMS difference. A model with no noise model for its device is labelled &quot;no channel noise&quot;, left undrawn, and its pairs are not formed; without noise measurements the scorecard's noise row is grey. The grades say how closely the two models agree, against the validation's tolerances.</td>
 </tr>
 </tbody>
 </table>
@@ -2827,6 +2880,12 @@ conversion here and the same conversion through the GUI produce the same bytes.<
 <td>refused: import only</td>
 </tr>
 <tr>
+<td>ABL</td>
+<td>its root element; <code>--to abl</code> as a target</td>
+<td>its schematics, into a <strong>folder</strong> of cells</td>
+<td>from a cell folder, a <code>.csch</code> or a workspace</td>
+</tr>
+<tr>
 <td>STEP</td>
 <td><code>.step</code>, <code>.stp</code></td>
 <td>into a <strong>new <code>.c3d</code></strong></td>
@@ -2834,7 +2893,8 @@ conversion here and the same conversion through the GUI produce the same bytes.<
 </tr>
 </tbody>
 </table>
-<p><strong>Every ordered pair works</strong> — DXF to Gerber, Gerber to board, GDSII to DXF, board to GDSII, and the
+<p><a href="abl-interchange.html">ABL</a> holds schematics here, so it pairs with circuitRF cells and not with the layout formats.
+Among the layout formats, <strong>every ordered pair works</strong> — DXF to Gerber, Gerber to board, GDSII to DXF, board to GDSII, and the
 rest. There is no privileged direction and no hub format you have to route through by hand: a
 conversion is an import followed by an export, and <code>convert</code> does both.</p>
 <p>Formats are read off the paths. A folder means Gerber; a file with no telling extension is classified
@@ -2929,9 +2989,13 @@ are the same bytes when neither includes a camera.</p>
 <li>The source is a <code>.c3d</code>. What it shows is the document's own: an object the file hides is left out, and so are the
 air box, ports, boundaries and reference images.</li>
 <li><code>--gltf-assembly</code> writes each placed cell as a node that shares its meshes; without it everything is flattened.</li>
-<li><code>--gltf-field &lt;plot&gt;</code> adds a Surfaces or Faces field plot as an unlit mesh with per-vertex colours (at phase 0).
-<code>--region &lt;name&gt;</code> names the region a Surfaces plot of a volume quantity is drawn on, as <code>render --region</code> does. A
+<li><code>--gltf-field &lt;plot&gt;</code> adds a Surfaces or Faces field plot as an unlit, double-sided mesh coloured by a colour-map
+texture (at phase 0). An object the plot paints on every face, and a bond wire it colours, is left out: the field
+stands in for it, as in the 3D view. <code>--region &lt;name&gt;</code> names the region a Surfaces plot of a volume quantity is drawn on, as <code>render --region</code> does. A
 ClipPlane plot is refused.</li>
+<li>The file carries three directional lights (a key, a fill and a back light, through <code>KHR_lights_punctual</code>), turned by the
+Look's environment rotation and scaled by its intensity, so a renderer that lights only with the file's own lights does
+not draw the model black. <code>--gltf-no-lights</code> leaves them out, for a renderer that brings its own environment.</li>
 <li>The file carries the Look's camera when the document saves one (<em>Set Camera</em> in the Look panel), and no camera
 otherwise.</li>
 <li>circuitRF writes glTF and does not read it: a <code>.glb</code> or <code>.gltf</code> source is refused, and so is a <code>.gltf</code> target.</li>
@@ -2951,7 +3015,7 @@ otherwise.</li>
 </tr>
 <tr>
 <td><code>--from &lt;fmt&gt;</code>, <code>--to &lt;fmt&gt;</code></td>
-<td><code>clay</code>, <code>gdsii</code>, <code>oasis</code>, <code>dxf</code>, <code>gerber</code>, <code>board</code>, <code>step</code>, <code>ipc2581</code> (a source only), <code>gltf</code> (a target only). Say it when the path does not.</td>
+<td><code>clay</code>, <code>gdsii</code>, <code>oasis</code>, <code>dxf</code>, <code>gerber</code>, <code>board</code>, <code>step</code>, <code>ipc2581</code> (a source only), <code>abl</code>, <code>gltf</code> (a target only). Say it when the path does not.</td>
 </tr>
 <tr>
 <td><code>--engine native\|gdstk</code></td>
@@ -3046,12 +3110,12 @@ otherwise.</li>
 <td>STEP export: the Export STEP dialog's choices, one flag each.</td>
 </tr>
 <tr>
-<td><code>--gltf-assembly</code>, <code>--gltf-field &lt;plot&gt;</code>, <code>--region &lt;name&gt;</code></td>
+<td><code>--gltf-assembly</code>, <code>--gltf-field &lt;plot&gt;</code>, <code>--region &lt;name&gt;</code>, <code>--gltf-no-lights</code></td>
 <td>glTF export: the Export glTF dialog's choices. See <a href="#convert-gltf">glTF</a>.</td>
 </tr>
 <tr>
 <td><code>--arc-tolerance &lt;len&gt;</code></td>
-<td>A Gerber source: how far a chord may stray from an arc where a curve has to become a polyline, with its unit, from <code>1nm</code> to <code>100um</code>. Default <code>1um</code>, the same as <strong>Settings ▸ General ▸ Gerber Import</strong>. A bare number is refused.</td>
+<td>A Gerber source: how far a chord may stray from an arc where a curve has to become a polyline, with its unit, from <code>1nm</code> to <code>100um</code>. Default <code>1um</code>, the same as <strong>Settings ▸ Layout ▸ Gerber Import</strong>. A bare number is refused.</td>
 </tr>
 <tr>
 <td><code>--open-archives</code></td>
@@ -3346,6 +3410,14 @@ part goes where the import's map sends it, and no Port is made. The format is re
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>--cell N</code></td>
+<td>the new cell's name; for an <a href="abl-interchange.html">ABL library</a>, the cell to import. The options below do not apply to ABL, except <code>--list</code>, which lists its cells and what each part becomes</td>
+</tr>
+<tr>
+<td><code>--map PART=COMPONENT</code></td>
+<td>an ABL library: what a part becomes, such as <code>HEMT=FET_Statz</code>, or <code>PART=symbol</code> for a symbol with no model. Repeatable</td>
+</tr>
 <tr>
 <td><code>--port &lt;ref-or-net&gt;</code></td>
 <td>make a connector (by reference) or a net (by name) a circuitRF Port; repeat it, in port order. With any Port, <code>SP1</code> is added</td>
@@ -4319,7 +4391,8 @@ A file that is not a full grid is refused with the reader's own sentence.</p>
 <hr />
 <h2 id="netlist"><code>netlist</code> — the netlist a schematic runs as</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist &lt;path.csch | cell-folder | workspace --cell N&gt; [-o out.cnl]
-<span class="prompt">$ </span>circuitrf netlist &lt;path.cnl&gt; --to-schematic [-o out.csch]</code></pre>
+<span class="prompt">$ </span>circuitrf netlist &lt;path.cnl&gt; --to-schematic [-o out.csch]
+<span class="prompt">$ </span>circuitrf netlist &lt;path.csch | path.cnl&gt; -o out.sim|out.cir [--dialect vacask|ngspice] [--analysis A1,A2]</code></pre>
 <p>The extraction <strong>Simulate</strong> performs, as a file you can read. It takes a <code>.csch</code>, a cell folder, or a
 workspace with <code>--cell</code> — the same three inputs <a href="#render"><code>render</code></a> takes, resolved the same way.</p>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist Example_SParam_LC.csch
@@ -4341,10 +4414,16 @@ extracts it in memory. What this verb is for is <b>seeing</b> that extraction �
 Both go through one function, so the file here is not merely equivalent to what a run reads, it is
 byte for byte the same text.</p>
 </div>
-<p><code>-o</code> takes a <code>.cnl</code> and refuses any other extension — there is one format here. A <code>.cnl</code> input is
-refused too, unless you ask for <a href="#netlist-to-schematic">a drawing of it</a>: passing it through the
+<p><code>-o</code> takes a <code>.cnl</code>, or a <a href="#netlist-deck">deck</a> for another simulator. A <code>.cnl</code> input written as a <code>.cnl</code> is
+refused, unless you ask for <a href="#netlist-to-schematic">a drawing of it</a>: passing it through the
 reader and the writer would hand back a file that is not the one you gave (comments gone, directives
 reordered) and call it an extraction.</p>
+<h3 id="netlist-deck">A deck for another simulator</h3>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist bench.csch -o bench.sim
+<span class="prompt">$ </span>vacask bench.sim</code></pre>
+<p><code>.sim</code> is a <a href="vacask.html">VACASK</a> deck and <code>.cir</code> an <a href="transient.html#ngspice">ngspice</a> one; <code>--dialect</code> says which whatever the extension. A VACASK deck holds every analysis VACASK
+can run, whatever its <code>Solver</code>, or the ones <code>--analysis</code> names; an ngspice deck holds one: a transient, AC, DC or S-parameter analysis. The models of its S-parameter blocks
+(<a href="vacask.html#touchstone">Touchstone</a>) are written beside it. When a part has no exact translation every one is listed, nothing is written and the exit is <strong>1</strong>.</p>
 <h3 id="netlist-to-schematic">Drawing a netlist: <code>--to-schematic</code></h3>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist filter.cnl --to-schematic -o filter.csch
 <span class="output">filter.csch</span></code></pre>
@@ -4435,6 +4514,10 @@ own folder, which is right for <code>circuitrf netlist filter.cnl --to-schematic
 <td><code>metric</code></td>
 <td>Which of the reference document's quantities — <code>H0</code>, <code>1/Y0</code>, <code>ZG</code>, <code>SM_Y0</code>, <code>LGa</code>, <code>SMenv</code>, … See <a href="wsprobe.html#metrics">The WSProbe</a>. Some take <code>with=</code>, <code>set=</code>, <code>z0=</code>, <code>side=</code>, <code>gi=</code> or the envelope's grid keys.</td>
 </tr>
+<tr>
+<td><code>line</code>, <code>color</code>, <code>width</code></td>
+<td><code>solid</code>, <code>dashed</code> or <code>dotted</code>; a colour's name (<code>blue</code>, <code>brown</code>, <code>cyan</code>, <code>gray</code>, <code>green</code>, <code>indigo</code>, <code>mint</code>, <code>orange</code>, <code>pink</code>, <code>purple</code>, <code>red</code>, <code>teal</code>, <code>cornflower</code>); the line's width, 0 to 10.</td>
+</tr>
 </tbody>
 </table>
 <pre><code class="language-text">circuitrf plot amp.npy -o margin.svg --trace cube=SP1.wsp,probe=GATE,metric=SM_Y0,y=db20
@@ -4467,6 +4550,14 @@ from. A cube the file does not hold is refused, listing the ones it does.</p>
 <tr>
 <td><code>--title</code>, <code>--xlabel</code>, <code>--ylabel</code>, <code>--y2label</code></td>
 <td>Custom labels. Omitted, the plot labels itself.</td>
+</tr>
+<tr>
+<td><code>--title-size &lt;%&gt;</code></td>
+<td>The title's size, 30 to 200; 100 is the ordinary size.</td>
+</tr>
+<tr>
+<td><code>--trace …,opacity=0.4</code></td>
+<td>Fades a trace's line, above 0 and up to 1.</td>
 </tr>
 <tr>
 <td><code>--x lo:hi</code>, <code>--y lo:hi</code>, <code>--y2 lo:hi</code></td>
@@ -4672,7 +4763,7 @@ machine that has no copy of this site. <code>components</code> is the <strong>ge
 live component registry every time you ask, so it cannot go stale — while <code>component-notes</code> is this
 site's <a href="components.html">Components</a> page, which explains what each part is <em>for</em>. The catalogue
 answers &quot;what may I write&quot;; the page answers &quot;what does it mean&quot;. Ask for both if you want both.</p>
-<p>The list above is abridged; the program prints every topic. Three more generated ones answer the
+<p>The list above is abridged; the program prints every topic. More generated ones answer the
 questions a design starts with:</p>
 <table>
 <thead>
@@ -4703,12 +4794,17 @@ questions a design starts with:</p>
 <td>every <a href="#reference-examples">example workspace</a> that ships, with what it shows and where it is</td>
 <td><code>examples &lt;name&gt;</code></td>
 </tr>
+<tr>
+<td><code>packages</code></td>
+<td>every type the <a href="components.html#package">Package</a> component's <code>Package=</code> takes — body, leads, pad or flange, how it mounts — and how to write one in a <code>.cnl</code></td>
+<td><code>packages &lt;name&gt;</code>: its pins in net order and each lead's estimated L and C</td>
+</tr>
 </tbody>
 </table>
-<p>Like <code>components</code>, all four are generated from the data they describe every time you ask: the
+<p>Like <code>components</code>, all five are generated from the data they describe every time you ask: the
 technologies are read from the embedded <code>.ctech</code> files through the same reader as your own, the
-materials from the embedded <code>.cmat</code> libraries, and the examples from the index that
-<strong>File ▸ New ▸ Examples</strong> reads.</p>
+materials from the embedded <code>.cmat</code> libraries, the examples from the index that
+<strong>File ▸ New ▸ Examples</strong> reads, and the packages from the table the Package component reads.</p>
 <h3 id="reference-examples">The example workspaces</h3>
 <p><code>reference examples</code> lists the worked designs that ship with circuitRF, the same ones
 <strong>File ▸ New ▸ Examples</strong> offers, under the same topics (each row's <code>group</code> in <code>--json</code>). <code>reference examples &lt;name&gt;</code> gives one example's README (what each
@@ -4820,6 +4916,8 @@ an image as itself, and the readouts as `readouts.json`. The readouts are also p
 stderr. **`--place <workspace>`** then sends `commit` and places the cell exactly as **Place in workspace** does —
 validated, behind a restore point. A cell name that is taken is a refusal naming `--replace` and `--new-name`.
 </li>
+<li><strong><code>--export &lt;file | folder/&gt;</code></strong> asks a plugin that makes files for another program for one: it is written there, its figures
+are printed (and are <code>report</code> in <code>--json</code>), and nothing is placed. It does not combine with <code>-o</code>, <code>--place</code> or <code>--action</code>.</li>
 <li><strong><code>--set name=value</code></strong> is what you would type in the panel: a quantity with an SI prefix or an expression
 (<code>--set f0=&quot;2.4 GHz&quot;</code>), a choice's option, a substrate, technology, cell or result by its picker text or a short name
 that picks one. A parameter you do not set starts where the panel starts it. An unknown name lists the parameters; a
@@ -4956,7 +5054,7 @@ it offers, what it refuses and how to install circuitRF unattended are on
 </tbody>
 </table>
 <p><strong><code>2</code> is deliberately not the same test for every verb.</strong> <code>hb</code> and <code>dc</code> fail on any non-converged
-solve. A loadpull grid in which some points do not converge is a normal and useful result — the edge
+solve, and <code>tran</code> on a run that stopped before its <code>Stop</code>. A loadpull grid in which some points do not converge is a normal and useful result — the edge
 of a Γ grid routinely will not — so <code>lp</code> returns <code>2</code> only when <strong>every</strong> grid point failed, and <code>lpp</code>
 only when neither optimum converged and there is no follow-on grid. A rule that failed the whole run
 on one bad point would make the exit code useless in a script.</p>

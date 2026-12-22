@@ -27,7 +27,7 @@ namespace CircuitRF.Core.Devices;
 /// R-pc-16/microstrip-models.md R4: out-of-range parameters are reported once per distinct
 /// violation via <see cref="MicrostripValidityReporter"/>, never silently extrapolated.
 /// </summary>
-public sealed class MicrostripLineModel : ComponentModel, IPlanarLineModel, IDcShortedTerminals, IUniformLine
+public sealed class MicrostripLineModel : ComponentModel, IPlanarLineModel, IDcShortedTerminals, IUniformLine, ITraceHeated
 {
     /// <summary>Lossless at DC (every loss term here vanishes at 0 Hz): a short from port 1 to port 2.</summary>
     public IReadOnlyList<(int A, int B)> DcShortedTerminals { get; } = [(0, 1)];
@@ -45,7 +45,8 @@ public sealed class MicrostripLineModel : ComponentModel, IPlanarLineModel, IDcS
     public IReadOnlyList<(string Key, string Message)> DrainWarnings() => _reporter.Drain();
 
     public MicrostripLineModel(double wMeters, double lMeters, double hMeters, double tMeters,
-        double epsR, double sigmaSPerM, double tanD, string instancePath, double roughnessMeters = 0.0)
+        double epsR, double sigmaSPerM, double tanD, string instancePath, double roughnessMeters = 0.0,
+        TraceThermal? thermal = null)
     {
         _wMeters = wMeters;
         _lMeters = lMeters;
@@ -56,6 +57,18 @@ public sealed class MicrostripLineModel : ComponentModel, IPlanarLineModel, IDcS
         _tanD = tanD;
         _roughnessMeters = roughnessMeters;
         _reporter = new MicrostripValidityReporter(instancePath);
+        if (thermal is not null)
+            Trace = new TraceLine(hMeters, tMeters, epsR, sigmaSPerM, tanD, roughnessMeters, [new TraceSection(wMeters, lMeters)], thermal);
+    }
+
+    /// <summary>brief DOH-9 — the trace, when the line states its board's thermal conductivity (<c>Kth</c>).</summary>
+    public TraceLine? Trace { get; }
+
+    /// <summary>The current into pin 1, from <see cref="Stamp"/>'s own equations (its ω = 0 clamp included).</summary>
+    public Complex PinCurrent(double freqHz, Complex v1, Complex v2)
+    {
+        var (z0, gammaLength) = LineAt(freqHz);
+        return TLineModel.UniformLinePinCurrent(new Complex(z0, 0.0), gammaLength, v1, v2);
     }
 
     /// <summary>
@@ -98,9 +111,9 @@ public sealed class MicrostripLineModel : ComponentModel, IPlanarLineModel, IDcS
         double alphaC = 0.0, alphaD = 0.0, lossPhase = 0.0;
         if (freqHz > 0.0)
         {
-            alphaC = MicrostripLoss.ConductorLossNpPerM(freqHz, sigmaSPerM, wMeters, z0, roughnessMeters);
+            alphaC = MicrostripLoss.ConductorLossNpPerM(freqHz, sigmaSPerM, wMeters, hMeters, tMeters, z0, roughnessMeters);
             alphaD = MicrostripLoss.DielectricLossNpPerM(freqHz, epsR, eeff, tanD);
-            double alphaC0 = MicrostripLoss.ConductorLossNpPerM(CausalLoss.ConductorFloorHz, sigmaSPerM, wMeters, z0Static, roughnessMeters);
+            double alphaC0 = MicrostripLoss.ConductorLossNpPerM(CausalLoss.ConductorFloorHz, sigmaSPerM, wMeters, hMeters, tMeters, z0Static, roughnessMeters);
             lossPhase = CausalLoss.Phase(freqHz, alphaC, alphaC0, alphaD);
         }
 

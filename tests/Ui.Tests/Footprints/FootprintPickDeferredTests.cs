@@ -50,11 +50,11 @@ public sealed class FootprintPickDeferredTests : IDisposable
         props.InstanceFootprintIndex = 1;
 
         Assert.Equal(0, rowChanges);
-        Assert.Equal(SmtCaseTable.All[0].Code, vm.SelectedInstanceFootprint?.Case.Code);
+        Assert.Equal(SmtCaseTable.All[0].Code, vm.SelectedInstanceFootprint?.Code);
         Assert.Single(posted);
 
         posted[0]();
-        Assert.Equal(target.Code, vm.SelectedInstanceFootprint?.Case.Code);
+        Assert.Equal(target.Code, vm.SelectedInstanceFootprint?.Code);
     }
 
     /// <summary>The rows are rebuilt only when they differ. The panel refreshes on every frame of a

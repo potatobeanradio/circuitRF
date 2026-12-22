@@ -37,7 +37,7 @@ public class CpwgModelTests
 
     /// <summary>Tolerances from testdata/planar-lines/README.md: where the coplanar ground is close the
     /// model is Ghione–Naldi with the slot walls, within 1 %; where it is far the model is MLIN's
-    /// Hammerstad–Jensen, whose thickness correction puts εeff up to 4.1 % high on 35 µm copper.</summary>
+    /// Hammerstad–Jensen, within 2 % on both.</summary>
     [Fact]
     public void PhysicsTable_AgreesWithTheFieldSolve_ToEachBranchsStatedTolerance()
     {
@@ -47,7 +47,7 @@ public class CpwgModelTests
         {
             var reporter = new MicrostripValidityReporter("check");
             var s = GroundedCoplanar.Static(r.W, r.GOrH1, r.HOrH2, r.T, r.Er, reporter);
-            double zTol = s.Microstrip ? 0.025 : 0.01, eTol = s.Microstrip ? 0.045 : 0.01;
+            double zTol = s.Microstrip ? 0.02 : 0.01, eTol = s.Microstrip ? 0.02 : 0.01;
             string at = $"W={r.W} G={r.GOrH1} H={r.HOrH2} T={r.T} er={r.Er} ({(s.Microstrip ? "microstrip" : "coplanar")} branch)";
             Assert.True(Rel(s.Z0, r.Z0) < zTol, $"Z0 {s.Z0} vs field {r.Z0} at {at}");
             Assert.True(Rel(s.Eeff, r.Eeff) < eTol, $"eeff {s.Eeff} vs field {r.Eeff} at {at}");

@@ -283,6 +283,38 @@ public static class VaStateModels
         };
     }
 
+    /// <summary>Both states, with Cgd set by the drain-lag state and Cgs and Cds by the gate-lag state.</summary>
+    public static ComposedModel TrappedCharges()
+    {
+        const string qg = "C0*(1+kG*tanh((vgs-phi1)/Ct))*vgs+C1*(vgs-vds)/(1+kD*phi2^2)", qd = "-C1*(vgs-vds)/(1+kD*phi2^2)+Cd*vds*(1+kG*phi1)";
+        string[] inputs = [.. Inputs, "phi1", "phi2"];
+        var m = Trapped(true, true);
+        return m with
+        {
+            Core = m.Core with
+            {
+                Qg = Constituent.Equation(qg, inputs, [("C0", 0.3e-12), ("C1", 0.2e-12), ("kG", 0.1), ("kD", 0.02), ("Ct", 5.0)]),
+                Qd = Constituent.Equation(qd, inputs, [("C1", 0.2e-12), ("Cd", 0.1e-12), ("kG", 0.1), ("kD", 0.02)]),
+            },
+        };
+    }
+
+    /// <summary><see cref="TrappedCharges"/> with the channel current reaching the drain late.</summary>
+    public static ComposedModel TransitTime()
+    {
+        var m = TrappedCharges();
+        return m with { Core = m.Core with { TransitTime = 20e-12 } };
+    }
+
+    /// <summary>A self-heating device whose charges stay at the ambient.</summary>
+    public static ComposedModel AmbientCharge()
+    {
+        var m = SelfHeating(ModelTemperature.Range(0, 150), ModelThermal.Single(50, 1e-9));
+        var qg = m.Core.Qg;
+        return m with { Core = m.Core with { Qg = Constituent.Equation(qg.Expression(qg.PayloadKey)!.Replace("T-25", "Tamb-25", StringComparison.Ordinal),
+                                                                       ["vgs", "vds", "Tamb"], [.. qg.Parameters.Select(p => (p.Key, p.Value))]) } };
+    }
+
     /// <summary>A <c>Custom</c> drain-lag state written as <c>CaptureEmission</c>'s own law.</summary>
     public static ComposedModel Custom()
     {

@@ -194,6 +194,7 @@
     "Kind": "Dielectric",
     "Name": "ILD3",
     "ThicknessDbu": 1000,
+    "Material": "ILD oxide",
     "Epsr": 4.1,
     "TanD": 0.001,
     "Mur": 1,
@@ -222,6 +223,7 @@
     "Kind": "Dielectric",
     "Name": "ILD2 Upper",
     "ThicknessDbu": 400,
+    "Material": "ILD oxide",
     "Epsr": 4.1,
     "TanD": 0.001,
     "Mur": 1,
@@ -255,6 +257,7 @@
     "Kind": "Dielectric",
     "Name": "ILD2 Lower",
     "ThicknessDbu": 400,
+    "Material": "ILD oxide",
     "Epsr": 4.1,
     "TanD": 0.001,
     "Mur": 1,
@@ -283,6 +286,7 @@
     "Kind": "Dielectric",
     "Name": "ILD1",
     "ThicknessDbu": 1000,
+    "Material": "ILD oxide",
     "Epsr": 4.1,
     "TanD": 0.001,
     "Mur": 1,
@@ -853,6 +857,13 @@
     "Roughness": 0.15
    },
    "Sigma20": 0.01
+  },
+  {
+   "Name": "ILD oxide",
+   "Epsr": 4.1,
+   "TanD": 0.001,
+   "Mur": 1,
+   "ThermalK": 1.38
   }
  ]
 }

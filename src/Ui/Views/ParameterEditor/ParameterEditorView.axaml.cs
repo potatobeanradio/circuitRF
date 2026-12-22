@@ -340,6 +340,16 @@ public partial class ParameterEditorView : UserControl
     /// <para>Custom means "point at one", never "draw one here" — the series is not a footprint
     /// editor, and a land pattern is a <c>.clay</c> the layout editor already edits.</para>
     /// </summary>
+    private void OnFootprintPadsLostFocus(object? sender, RoutedEventArgs e)
+        => (DataContext as ParameterEditorViewModel)?.CommitFootprintPads(FootprintPadsBox.Text);
+
+    private void OnFootprintPadsKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        (DataContext as ParameterEditorViewModel)?.CommitFootprintPads(FootprintPadsBox.Text);
+        e.Handled = true;
+    }
+
     private async Task<string?> PickFootprintFileAsync()
     {
         var topLevel = TopLevel.GetTopLevel(this);

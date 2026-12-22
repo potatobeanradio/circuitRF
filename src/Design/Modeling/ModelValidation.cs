@@ -26,6 +26,7 @@ using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Netlist;
 using CircuitRF.Design.Circuit;
 using CircuitRF.Engine;
+using CircuitRF.Engine.Modeling;
 using RfCore.Data;
 using RfCore.Loadpull;
 
@@ -221,6 +222,9 @@ public sealed record ValidationItem(string Set, ValidationKind Kind, bool Passed
     public IReadOnlyList<string> Conditions { get; init; } = [];
     /// <summary>The measures it is judged by.</summary>
     public IReadOnlyList<ValidationMetric> Metrics { get; init; } = [];
+    /// <summary>Its line as table cells, header and value, in the line's order and without the set or the pass mark (the
+    /// report's results table gives both); empty for a kind that writes only its line.</summary>
+    public IReadOnlyList<(string Header, string Value)> Cells { get; init; } = [];
     /// <summary>The points (or drive levels) the solve did not converge at, out of <see cref="Count"/>.</summary>
     public int Failed { get; init; }
     public int Count { get; init; }
@@ -410,7 +414,13 @@ public static class ModelValidation
                 if (item is null) notes.Add($"{set.Name}: {set.Kind} data is not validated.");
                 else items.Add(size is null ? item : item with { Size = size, HeldOut = held is not null && size.Same(held) });
             }
-            catch (ModelingException ex) { notes.Add($"{set.Name}: not validated — {ex.Message}"); }
+            // A refusal naming the set itself drops its own "name: " prefix, so the note names the set once.
+            catch (ModelingException ex)
+            {
+                string why = ex.Input == set.Name && ex.Message.StartsWith($"{set.Name}: ", StringComparison.Ordinal)
+                    ? ex.Message[(set.Name.Length + 2)..] : ex.Message;
+                notes.Add($"{set.Name}: not validated — {why}");
+            }
             // A part's device worker that refuses one set refuses every set (a missing parameter, a library it cannot
             // load): the run is refused with the worker's own sentence. A parallel sweep hands it back wrapped.
             catch (Exception ex) when (WorkerRefusal(ex) is { } refusal)
@@ -468,6 +478,16 @@ public static class ModelValidation
         /// <summary>The unit width placed, metres, or null when it is the model's own W0.</summary>
         public double? W => (At?.UnitWidth ?? (Doc.BasePeriphery is { } bp ? CmodelFile.UnitWidthMetres(bp.UnitWidth) : null)) is { } w
                             && CmodelFile.UnitWidthMetres(Model.BasePeriphery.UnitWidth) is { } w0 && Math.Abs(w / w0 - 1) > 1e-12 ? w : null;
+        /// <summary>The unit width placed over the model's W0.</summary>
+        public double WidthRatio => W is { } w ? w / CmodelFile.UnitWidthMetres(Model.BasePeriphery.UnitWidth)!.Value : 1.0;
+
+        /// <summary>The model's width offset over its unit width, ΔW / W0.</summary>
+        public double OffsetRatio => Model.BasePeriphery.WidthOffset is null ? 0.0
+            : Model.BasePeriphery.WidthOffsetMetres / (CmodelFile.UnitWidthMetres(Model.BasePeriphery.UnitWidth) ?? double.NaN);
+
+        /// <summary>The composed model's network as the drain-side two-port, at the size placed.</summary>
+        public C2[] DrainTwoPort(double f0, int maxHarmonic) => CircuitRF.Harmonica.ComposedClassLoads.DrainTwoPort(
+            ComposedNetworkTemplate.Build(Model), N, Model.BasePeriphery.Fingers, 1.0, f0, maxHarmonic, WidthRatio, OffsetRatio);
         public ValidationTolerances Tol => Settings.Tolerances;
         private IntrinsicResult? _intrinsic;
         public IntrinsicResult Intrinsic => _intrinsic ??= new IntrinsicExtraction(CmcPath).Run(Doc, Data, rc: Rc);
@@ -625,6 +645,14 @@ public static class ModelValidation
         return new ValidationItem(set.Name, ValidationKind.SParams, pass, line, ds,
             ValidationBench.SParams(set.Name, device, AmbientOf(set, nd.Points[k0]), vgsAt[k0], vds[k0], f, nd.Z0, measuredAs))
         {
+            Cells =
+            [
+                ("S error median", G(median)), ("S error 95 %", G(p95)),
+                ("S11 VSWR median", G(Quantile(vswr11, 0.5))), ("S11 VSWR max", G(max11)),
+                ("S22 VSWR median", G(Quantile(vswr22, 0.5))), ("S22 VSWR max", G(max22)),
+                ("|S| > " + G(NearLossless) + ": S11 VSWR max", lossless11.Count > 0 ? $"{G(Worst(lossless11))} ({lossless11.Count})" : "—"),
+                ("|S| > " + G(NearLossless) + ": S22 VSWR max", lossless22.Count > 0 ? $"{G(Worst(lossless22))} ({lossless22.Count})" : "—"),
+            ],
             Conditions =
             [
                 Biases(points.Length, points.Select(k => vgs[k]), points.Select(k => vds[k]), intrinsic ? "intrinsic" : "device"),
@@ -712,32 +740,41 @@ public static class ModelValidation
         var recorded = points.Where(k => double.IsFinite(nd.Points[k].Id)).ToArray();
         if (recorded.Length == 0) return (at, matched);
         double floor = MatchFloor * recorded.Max(k => Math.Abs(nd.Points[k].Id));
-        var settings = HbCircuitRun.Settings();
         System.Threading.Tasks.Parallel.ForEach(recorded.Where(k => Math.Abs(nd.Points[k].Id) >= floor && Math.Abs(vds[k]) > 1e-6),
                                                 Parallel(ctx), k =>
         {
-            double target = nd.Points[k].Id, ambient = AmbientOf(set, nd.Points[k]);
-            double Id(double v)
-            {
-                var (lib, tb) = Read(ValidationBench.Dc(set.Name, device, ambient, v, vds[k]));
-                using var nl = new Elaborator(lib).Elaborate(tb);
-                var r = NonlinearDcEngine.Run(nl, settings);
-                return r.Converged ? r.ProbeCurrents["IPD"] - target : double.NaN;
-            }
-            // Drain current rises with gate voltage: bracket within the window, then bisect to 0.1 mV.
-            double lo = vgs[k] - MatchMaxShift, hi = vgs[k] + MatchMaxShift, fLo = Id(lo), fHi = Id(hi);
-            if (!(fLo <= 0 && fHi >= 0)) return;
-            for (int n = 0; n < 30 && hi - lo > 1e-4; n++)
-            {
-                double mid = 0.5 * (lo + hi), fm = Id(mid);
-                if (!double.IsFinite(fm)) return;
-                if (fm <= 0) lo = mid; else hi = mid;
-            }
-            at[k] = 0.5 * (lo + hi);
+            if (GateVoltageFor(device, AmbientOf(set, nd.Points[k]), vds[k], nd.Points[k].Id, vgs[k], MatchMaxShift, set.Name) is not { } v) return;
+            at[k] = v;
             matched[k] = true;
         });
         ctx.Rc?.ThrowIfCancellationRequested();
         return (at, matched);
+    }
+
+    /// <summary>
+    /// The gate voltage, within <paramref name="window"/> of <paramref name="guess"/>, at which <paramref name="device"/> (on
+    /// g, d) draws <paramref name="id"/> at <paramref name="vds"/> in a DC solve at <paramref name="ambientC"/>; null when no
+    /// voltage in the window does. Drain current rises with gate voltage: bracket within the window, then bisect to 0.1 mV.
+    /// </summary>
+    internal static double? GateVoltageFor(string device, double ambientC, double vds, double id, double guess, double window, string set = "bias")
+    {
+        var settings = HbCircuitRun.Settings();
+        double F(double v)
+        {
+            var (lib, tb) = Read(ValidationBench.Dc(set, device, ambientC, v, vds));
+            using var nl = new Elaborator(lib).Elaborate(tb);
+            var r = NonlinearDcEngine.Run(nl, settings);
+            return r.Converged ? r.ProbeCurrents["IPD"] - id : double.NaN;
+        }
+        double lo = guess - window, hi = guess + window;
+        if (!(F(lo) <= 0 && F(hi) >= 0)) return null;
+        for (int n = 0; n < 30 && hi - lo > 1e-4; n++)
+        {
+            double mid = 0.5 * (lo + hi), fm = F(mid);
+            if (!double.IsFinite(fm)) return null;
+            if (fm <= 0) lo = mid; else hi = mid;
+        }
+        return 0.5 * (lo + hi);
     }
 
     /// <summary>The condition line saying where the model's gate voltage was moved to the measured current, and how far.</summary>
@@ -820,6 +857,13 @@ public static class ModelValidation
         return new ValidationItem(set.Name, ValidationKind.DcIv, pass, line, ds,
             ValidationBench.Dc(set.Name, device, AmbientOf(set, nd.Points[k0]), vgs[k0], vds[k0]))
         {
+            Cells =
+            [
+                ("Id RMS (% of range)", Pct(rel).Replace(" %", "")),
+                ("Worst line (% of range)", worst is { } wc ? Pct(wc.Relative).Replace(" %", "") : "—"),
+                ("Worst line at", worst is { } wa ? wa.Name : "—"),
+                ("Not converged", failed > 0 ? $"{failed}" : "—"),
+            ],
             Conditions =
             [
                 Biases(points.Length, points.Select(k => vgs[k]), points.Select(k => vds[k]), intrinsic ? "intrinsic" : "device"),
@@ -1065,12 +1109,29 @@ public static class ModelValidation
     /// </summary>
     internal static (string Set, LargeSignalConditions C)? MeasuredPaConditions(Context ctx)
     {
+        foreach (var (set, c) in MeasuredPaSets(ctx))
+        {
+            try { return (set.Name, Quiescent(ctx, set, c, set.Conditions.AmbientC ?? 25, [])); }
+            catch (Exception ex) when (ex is ModelingException or IOException or FormatException or InvalidDataException) { }
+        }
+        return null;
+    }
+
+    /// <summary>The first set <see cref="MeasuredPaConditions"/> would take, with its conditions as stated or read from its file
+    /// and no model biased for its quiescent current: what the measurement says, which needs no model. Null when there is none.</summary>
+    internal static (CmcDataSet Set, LargeSignalConditions C)? MeasuredPaStated(Context ctx) =>
+        MeasuredPaSets(ctx).Select(x => ((CmcDataSet, LargeSignalConditions)?)x).FirstOrDefault();
+
+    private static IEnumerable<(CmcDataSet Set, LargeSignalConditions C)> MeasuredPaSets(Context ctx)
+    {
         foreach (var set in ctx.Doc.DataSets.Where(s => s.Kind == DataSetKind.LargeSignal && s.Conditions.LargeSignal is
                                                         { Measurement: LargeSignalMeasurement.PowerSweep or LargeSignalMeasurement.Loadpull }))
         {
+            // A yield cannot sit in a try with a catch: the conditions are read inside it and handed out after it.
+            LargeSignalConditions c;
             try
             {
-                var c = set.Conditions.LargeSignal!;
+                c = set.Conditions.LargeSignal!;
                 if (set.Import.Format == ImportSettings.Loadpull && c.Measurement == LargeSignalMeasurement.PowerSweep)
                     c = SweepFromLoadpull(ctx, set).C;
                 else if (c.Measurement == LargeSignalMeasurement.Loadpull && set.Sources.Count > 0)
@@ -1084,11 +1145,10 @@ public static class ModelValidation
                     };
                 }
                 if (c.FrequencyHz is null || c.Vds is null || (c.Vgs is null && c.IdQuiescent is null)) continue;
-                return (set.Name, Quiescent(ctx, set, c, set.Conditions.AmbientC ?? 25, []));
             }
-            catch (Exception ex) when (ex is ModelingException or IOException or FormatException or InvalidDataException) { }
+            catch (Exception ex) when (ex is ModelingException or IOException or FormatException or InvalidDataException) { continue; }
+            yield return (set, c);
         }
-        return null;
     }
 
     private static ValidationItem PowerSweep(Context ctx, CmcDataSet set)
@@ -1206,12 +1266,19 @@ public static class ModelValidation
         return new ValidationItem(set.Name, ValidationKind.PowerSweep, pass,
                                   $"Power {set.Name}: {string.Join(" · ", parts)} {Mark(pass)}", ds, cnl)
         {
+            Cells = PartCells(parts),
             Conditions = [.. LargeSignalConditionsText(ctx, c, pin, t, twoTone: false), .. notes],
             Metrics = metrics,
             Failed = Unconverged(pout), Count = pin.Length,
             Applied = c,
         };
     }
+
+    /// <summary>A large-signal line's parts as table cells: each "label value unit" part as a column "label (unit)"; a part that
+    /// is a sentence ("compression not reached …") gives no cell, and stays in the line.</summary>
+    private static IReadOnlyList<(string Header, string Value)> PartCells(IEnumerable<string> parts) =>
+        [.. parts.Select(p => System.Text.RegularExpressions.Regex.Match(p, @"^(.+?) ([+−-]?[\d.]+(?:e[+−-]?\d+)?|NaN|Infinity) (dB|dBm|pp|%|°)$"))
+                 .Where(m => m.Success).Select(m => ($"{m.Groups[1].Value} ({m.Groups[3].Value})", m.Groups[2].Value))];
 
     /// <summary>A phase difference in degrees, folded into (−180, 180].</summary>
     private static double Unwrapped(double deg) => deg - 360 * Math.Ceiling((deg - 180) / 360);
@@ -1277,6 +1344,7 @@ public static class ModelValidation
         return new ValidationItem(set.Name, ValidationKind.TwoTone, pass,
                                   $"Two-tone {set.Name}: {string.Join(" · ", parts)} {Mark(pass)}", ds, cnl)
         {
+            Cells = PartCells(parts),
             Conditions = LargeSignalConditionsText(ctx, c, pin, t, twoTone: true),
             Metrics = metrics,
             Failed = carrier.Count(v => !double.IsFinite(v)), Count = pin.Length,
@@ -1342,7 +1410,7 @@ public static class ModelValidation
         int reached = Enumerable.Range(0, nGrid).Count(g => double.IsFinite(measAt["Pout_dBm"][g]));
         if (reached == 0)
             throw new ModelingException(set.Name, $"the measurement reaches {G(comp)} dB compression at no load, so nothing is compared at " +
-                                                  "compression; lower the Validate step's Compression to one the data reaches.");
+                                                  "compression; lower the Compression (the Validate step's, or the report's) to one the data reaches.");
 
         var metrics = new List<ValidationMetric>();
         var parts = new List<string>();
@@ -1364,6 +1432,13 @@ public static class ModelValidation
         Rms("PAE", "PAE", ctx.Tol.EfficiencyPoints, "pp");
         Rms("Efficiency", "DE", ctx.Tol.EfficiencyPoints, "pp");
         Rms("AMPM_deg", "AM/PM", ctx.Tol.AmPmDegrees, "°");
+        // The measurement compresses at these loads and the model at none of them: that is the model's failure, not a pass
+        // over nothing (it read "over 0 load(s) ✓").
+        if (compared == 0)
+        {
+            pass = false;
+            parts.Insert(0, $"the model reaches {G(comp)} dB compression at none of the {reached} load(s) the measurement does, driven to {G(hi)} dBm");
+        }
         var zin = Enumerable.Range(0, nGrid)
             .Where(g => double.IsFinite(measAt["Zin_real"][g]) && double.IsFinite(modelAt["Zin_real"][g]))
             .Select(g => Mismatch(new Complex(measAt["Zin_real"][g], measAt["Zin_imag"][g]), new Complex(modelAt["Zin_real"][g], modelAt["Zin_imag"][g])))

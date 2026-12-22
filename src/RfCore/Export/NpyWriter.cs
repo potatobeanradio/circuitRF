@@ -513,9 +513,7 @@ internal static class NpyWriter
                 for (int i = 0; i < ax.Values.Length; i++)
                 {
                     if (i > 0) sb.Append(',');
-                    // G17 round-trip precision
-                    sb.Append(ax.Values[i].ToString("G17",
-                        System.Globalization.CultureInfo.InvariantCulture));
+                    AppendJsonDouble(sb, ax.Values[i]);
                 }
                 sb.Append(']');
 
@@ -561,6 +559,21 @@ internal static class NpyWriter
 
         sb.Append('}');
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Append <paramref name="v"/> to <paramref name="sb"/> as a JSON value: G17 (round-trip precision) when finite, and the
+    /// STRING <c>"NaN"</c>, <c>"Infinity"</c> or <c>"-Infinity"</c> when not. JSON has no number for a non-finite value, and
+    /// G17 spells one as a bare <c>NaN</c>/<c>∞</c> that no strict reader accepts — a report axis holding one NaN made the
+    /// whole header unreadable. The quoted spelling is the one System.Text.Json's named literals use, and the one
+    /// <c>float()</c> and numpy accept, so <c>np.array(values, float)</c> still reads the axis.
+    /// </summary>
+    internal static void AppendJsonDouble(StringBuilder sb, double v)
+    {
+        if (double.IsNaN(v)) sb.Append("\"NaN\"");
+        else if (double.IsPositiveInfinity(v)) sb.Append("\"Infinity\"");
+        else if (double.IsNegativeInfinity(v)) sb.Append("\"-Infinity\"");
+        else sb.Append(v.ToString("G17", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     /// <summary>

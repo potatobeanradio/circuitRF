@@ -469,7 +469,7 @@ public static class ModelStepPlots
         ds.Add($"{set.Name}.Beyond.Vgs", new DataCube([axis], [.. beyond.Select(k => data.Points[k].Vgs)]));
         ds.Add($"{set.Name}.Beyond.Vds", new DataCube([axis], [.. beyond.Select(k => data.Points[k].Vds)]));
         ds.Add($"{set.Name}.Beyond.Id", new DataCube([axis],
-            [.. beyond.Select(k => id[k] + CurrentFit.GateDrainBranch(double.IsNaN(ig[k]) ? 0 : ig[k], vds[k], settings.GateSplit))]));
+            [.. beyond.Select(k => id[k] + (ip.Branches ?? GateBranches.Of(settings.GateSplit, [])).Drain(double.IsNaN(ig[k]) ? 0 : ig[k], vds[k], CurrentFit.AmbientOf(set, data.Points[k])))]));
     }
 
     // ── Check (R-mc15-6) ──────────────────────────────────────────────────────

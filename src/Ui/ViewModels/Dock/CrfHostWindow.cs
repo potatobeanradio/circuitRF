@@ -230,6 +230,23 @@ public class CrfHostWindow : HostWindow
     }
 
     /// <summary>
+    /// Holds each overlay host in <paramref name="root"/> to the overlay layers it has now. Dock's theme gives an
+    /// <c>OverlayHost</c> its layers through a DynamicResource whose entry is not shared, so EVERY resource change (a
+    /// colour theme, an appearance switch, Copy Window's paint remap) hands it a new collection, and it rebuilds the
+    /// whole content pipeline under it, the document included. The rebuilt content is realised a dispatcher pass
+    /// later, so in between this window draws empty: a Copy Window of a torn-off document recorded only its frame.
+    /// The layers are the same dialog and busy overlays either way, so the collection the host has is kept as a local
+    /// value. Copy Window calls this before it records. Only a floating window's frame has an overlay host; the
+    /// workspace window has none.
+    /// </summary>
+    internal static void PinOverlayLayers(Avalonia.Visual root)
+    {
+        foreach (var host in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<global::Dock.Avalonia.Controls.Overlays.OverlayHost>())
+            if (host.GetValue(global::Dock.Avalonia.Controls.Overlays.OverlayHost.OverlayLayersProperty) is { } layers)
+                host.SetValue(global::Dock.Avalonia.Controls.Overlays.OverlayHost.OverlayLayersProperty, layers);
+    }
+
+    /// <summary>
     /// <b>What the window gains in height when it is narrowed</b> (owner request, 2026-08-25: "add
     /// 200 pixels to the window's height"). The panel is one long scrolling column, so height it
     /// does not have is height the user pays for in scrolling — and taking width away makes several

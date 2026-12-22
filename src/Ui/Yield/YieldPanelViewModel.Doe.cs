@@ -242,19 +242,19 @@ public sealed partial class YieldPanelViewModel
         OnPropertyChanged(nameof(HasDoeEffects));
     }
 
-    private void RunDoe(PreparedCircuit circuit, string? source)
+    /// <param name="options">The setup in it is null: the one the bench netlists with, the schematic's own tuning block, as the verb reads it.</param>
+    private void RunDoe(PreparedCircuit circuit, string? source, DoeOptions options)
     {
         var cts = new System.Threading.CancellationTokenSource();
         string? path = source is null ? null : DoeRun.ResultPathFor(source);
         DoeRun? run = null;
-        run = DoeRun.Create(circuit, new DoeOptions
+        options = options with
         {
-            // The setup the bench netlists with — the schematic's own tuning block, as `yield doe` reads it.
-            Setup        = null,
             Cancellation = cts.Token,
             ResultPath   = path,
             Progress     = p => { var r = run; PostToUi(() => { if (ReferenceEquals(r, _doeRun)) { TrialsDoneText = $"run {p.Done} / {p.Total}"; ElapsedText = Clock(p.Elapsed); } }); },
-        });
+        };
+        run = DoeRun.Create(circuit, options);
         if (run.Refusal is { } refusal)
         {
             Problem($"Refused: {refusal.Render()}");
@@ -271,11 +271,12 @@ public sealed partial class YieldPanelViewModel
         TrialsDoneText = $"0 / {run.RunCount}";
         foreach (var note in run.Notes) ReportMessages?.Invoke($"DOE: {note.Render()}", []);
 
+        var host = AskHost(circuit, cts.Token);
         _task = StartBackground(() =>
         {
             DoeResult? result = null;
             string? crash = null;
-            try { result = run.Run(); }
+            try { result = There<DoeResult, DoeProgress>(host, circuit, options, path, run.Hold, options.Progress) ?? run.Run(); }
             catch (Exception ex) { crash = ex.Message; }
             PostToUi(() => FinishDoe(run, result, crash));
         });

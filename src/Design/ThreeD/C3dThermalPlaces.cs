@@ -16,6 +16,18 @@ using System.Text.Json.Serialization;
 
 namespace CircuitRF.Design.ThreeD;
 
+/// <summary>A named place drawn in the 3D view that is not an object: a heat source, a probe, a mesh region, an effective block,
+/// a lumped element. Its row's tick is its <see cref="Hidden"/>.</summary>
+public interface IC3dPlace
+{
+    string Name { get; }
+    bool Hidden { get; set; }
+
+    /// <summary>Every place of <paramref name="doc"/>, of all five kinds.</summary>
+    static IEnumerable<IC3dPlace> All(C3dDocument doc)
+        => doc.HeatSources.Cast<IC3dPlace>().Concat(doc.Probes).Concat(doc.MeshRegions).Concat(doc.EffectiveBlocks).Concat(doc.LumpedElements);
+}
+
 /// <summary>How a heat source's power is stated.</summary>
 public enum C3dHeatDensity
 {
@@ -44,7 +56,7 @@ public sealed class C3dHeatSheet : IC3dBindable
 /// several, its power spread over its area at one density; part of it over air takes none) or a <see cref="Solid"/> (an
 /// object, <c>U1/channel</c> allowed: a volumetric source over it). Exactly one of the two.
 /// </summary>
-public sealed class C3dHeatSource
+public sealed class C3dHeatSource : IC3dPlace
 {
     /// <summary>Unique across the document's objects, instances, ports and thermal places.</summary>
     public string Name { get; set; } = "";
@@ -68,6 +80,12 @@ public sealed class C3dHeatSource
     /// thermal run. Written only when false.</summary>
     [DefaultValue(true)]
     public bool Model { get; set; } = true;
+
+    /// <summary>The place is not drawn: its row's tick in the object tree. Display state exactly as an object's
+    /// <see cref="C3dObject.Hidden"/> is: saved, undoable, and cleared by <see cref="C3dPersistence.SerializeForRun"/>, so it
+    /// changes no result; a hidden probe still reads, a hidden source still heats.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unread { get; set; }
@@ -112,7 +130,7 @@ public sealed class C3dProbeLine : IC3dBindable
 /// R-em3d73-4b — a named place temperature is read: exactly one of <see cref="Point"/>, <see cref="Face"/>,
 /// <see cref="Solid"/>, <see cref="Spot"/>, <see cref="Line"/> or <see cref="Wire"/>.
 /// </summary>
-public sealed class C3dProbe : IC3dBindable
+public sealed class C3dProbe : IC3dBindable, IC3dPlace
 {
     [JsonIgnore] public Dictionary<string, C3dExpr?[]>? Exprs { get; set; }
 
@@ -147,6 +165,12 @@ public sealed class C3dProbe : IC3dBindable
     /// rating.</summary>
     public double? LimitC { get; set; }
 
+    /// <summary>The place is not drawn: its row's tick in the object tree. Display state exactly as an object's
+    /// <see cref="C3dObject.Hidden"/> is: saved, undoable, and cleared by <see cref="C3dPersistence.SerializeForRun"/>, so it
+    /// changes no result; a hidden probe still reads, a hidden source still heats.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; set; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unread { get; set; }
 
@@ -168,7 +192,7 @@ public sealed class C3dProbe : IC3dBindable
 /// R-em3d73-4c — a box with a target element size: the fine mesh goes where the user puts it. Read by every 3D setup
 /// that meshes with Gmsh — thermal and Palace (brief 74 lowers it); openEMS ignores it and says so.
 /// </summary>
-public sealed class C3dMeshRegion : IC3dBindable
+public sealed class C3dMeshRegion : IC3dBindable, IC3dPlace
 {
     [JsonIgnore] public Dictionary<string, C3dExpr?[]>? Exprs { get; set; }
 
@@ -182,6 +206,12 @@ public sealed class C3dMeshRegion : IC3dBindable
 
     /// <summary>How fast elements may grow leaving the box; omitted takes the setup's.</summary>
     public double? Grading { get; set; }
+
+    /// <summary>The place is not drawn: its row's tick in the object tree. Display state exactly as an object's
+    /// <see cref="C3dObject.Hidden"/> is: saved, undoable, and cleared by <see cref="C3dPersistence.SerializeForRun"/>, so it
+    /// changes no result; a hidden probe still reads, a hidden source still heats.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unread { get; set; }
@@ -210,7 +240,7 @@ public sealed class C3dContactResistance
 /// geometry is solved as drawn, and the A/B comparison is one toggle. The file's default is off; the draw tool makes a block
 /// enabled, since a block is drawn to be used.
 /// </summary>
-public sealed class C3dEffectiveBlock : IC3dBindable
+public sealed class C3dEffectiveBlock : IC3dBindable, IC3dPlace
 {
     [JsonIgnore] public Dictionary<string, C3dExpr?[]>? Exprs { get; set; }
 
@@ -222,6 +252,12 @@ public sealed class C3dEffectiveBlock : IC3dBindable
     /// <summary>Replace what is inside the box. Off (the default, and omitted): the geometry is solved as drawn.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Enabled { get; set; }
+
+    /// <summary>The place is not drawn: its row's tick in the object tree. Display state exactly as an object's
+    /// <see cref="C3dObject.Hidden"/> is: saved, undoable, and cleared by <see cref="C3dPersistence.SerializeForRun"/>, so it
+    /// changes no result; a hidden probe still reads, a hidden source still heats.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unread { get; set; }

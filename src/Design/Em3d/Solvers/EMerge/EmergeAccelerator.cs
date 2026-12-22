@@ -170,9 +170,10 @@ public static class EmergeAccelerator
     /// met, and they are missing, or failed against a prerequisite state that has since changed). Never asks. Empty
     /// when nothing was due. Blocking; call it off the UI thread.
     /// </summary>
-    public static IReadOnlyList<OptionalStepsOutcome> FinishIfDue(SolverInstallation? found, SolverInstaller? installer = null)
+    public static IReadOnlyList<OptionalStepsOutcome> FinishIfDue(SolverInstallation? found, SolverInstaller? installer = null,
+                                                                RunControl? control = null)
         => RecordOf(found) is { } record && RecipeOf(record) is { } recipe
-            ? (installer ?? new SolverInstaller()).FinishOptional(recipe, record)
+            ? (installer ?? new SolverInstaller()).FinishOptional(recipe, record, control)
             : [];
 
     /// <summary>

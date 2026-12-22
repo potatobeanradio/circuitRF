@@ -130,6 +130,9 @@ CircuitRF.Render.RenderTypefaceInstaller.Install();
 // must never have to tell "no output" apart from "output I could not parse" (R-aut1-3). Taking them
 // here also means no verb's own argument loop has to learn about them, and `convert`'s
 // unknown-option refusal cannot trip over one.
+// `--host` sends the whole command to another computer, flags and all, so it is taken before any of them (brief-em3d-146).
+if (HostVerb.Run(ref args) is { } there) return there;
+
 args = JsonRun.TakeFlags(args);
 
 // --kits <dir> makes externally-provided devices work headlessly, the same way opening a workspace
@@ -238,6 +241,9 @@ return JsonRun.Finish(exit);
     /// <summary>The function each verb runs, or null for a word that is not a verb.</summary>
     private static Func<string[], int>? Dispatch(string verb) => verb switch
     {
+    // brief-em3d-146: the window's Simulate — every enabled analysis of a bench into one result, its measurements across them.
+    // It owns no simulation: plan, execute and the results file are src/Design's, the calls the window makes.
+    "simulate" => CircuitRF.Cli.Simulate.Run,
     "sparam" => RunSparam,
     "dc"     => RunDc,
     "hb"     => RunHb,
@@ -255,6 +261,12 @@ return JsonRun.Finish(exit);
     // brief-trn-1: a bench's transient analyses. It owns no simulation: the run is CircuitEvaluation's, which dispatches the
     // transient engine as Simulate does.
     "tran" or "transient" => CircuitRF.Cli.Tran.Run,
+    // brief VCK-4: a bench's AC analyses — the small-signal response to the sources' AcMag/AcPhase. It owns no simulation: the run is
+    // CircuitEvaluation's, which dispatches the AC analysis as Simulate does.
+    "ac"     => CircuitRF.Cli.Ac.Run,
+    // docs/design/dpd.md §7: a bench's predistortion analyses. It owns no simulation: the run is CircuitEvaluation's, which dispatches
+    // the DPD runner (envelope plant + ILA/ILC learning) as Simulate does.
+    "dpd" or "predistortion" => CircuitRF.Cli.Dpd.Run,
     // brief NZ-9: a design's oscillator analysis — harmonic balance with the fundamental an unknown. It owns no solve: the
     // run is CircuitEvaluation's, which dispatches the oscillator engine as Simulate does.
     "osc"    => CircuitRF.Cli.Osc.Run,
@@ -337,6 +349,9 @@ return JsonRun.Finish(exit);
     // headless spelling: a build machine installs a 3D solver the way the GUI does, from the same recipe,
     // and the verb holds none of the logic — see its header.
     "solver"    => CircuitRF.Cli.Solver.Run,
+    // brief-em3d-145: a remote computer runs are sent to. ONE verb with nouns; it owns no remote logic — every noun calls the
+    // src/Design/Remote function Settings ▸ Remote calls.
+    "remote"    => a => CircuitRF.Cli.Remote.Run(a, CollectRemote),
     // The one output the command line did not have: a picture (brief-render-2-render-verb.md). It
     // owns no rendering — every pixel comes out of the same CircuitRF.Render the application draws
     // each frame with, which is the whole reason RND-1 put that project below the firewall.
@@ -599,8 +614,14 @@ static int RunSparam(string[] args)
                 (pp.Length > 0 ? $", PassiveParams={string.Join(",", pp)}" : ""));
         }
 
-        var ds  = SParameterEngine.Run(nl, lib, tb, baseDirectory: refBase, freqs, settings,
-                                       control: RunHost.Control, ndf: ndfReq);
+        // an external Solver writes the bench as a deck and runs it there (VACASK's acsp, ngspice's .sp); none found is a refusal, never a native run
+        if (spa is not null && Analysis.SolverRefusal(spa) is { } spSolver) throw new InvalidOperationException(spSolver);
+        var ds  = spa is not null && Analysis.SolverOf(spa) == Analysis.SolverVacask && !freqExplicit
+            ? CircuitRF.Engine.Vacask.VacaskRunner.RunSParam(spa, nl, (settings ?? AnalysisSettings.Default).WithRunFiles(null, Path.GetFileNameWithoutExtension(input), JsonRun.Version()), RunHost.Control)
+            : spa is not null && Analysis.SolverOf(spa) == Analysis.SolverNgspice && !freqExplicit
+            ? CircuitRF.Engine.Transient.NgspiceRunner.RunSParam(spa, nl, null, RunHost.Control, Path.GetFileNameWithoutExtension(input), JsonRun.Version())
+            : SParameterEngine.Run(nl, lib, tb, baseDirectory: refBase, freqs, settings,
+                                   control: RunHost.Control, ndf: ndfReq);
 
         // AGAIN, AFTER THE RUN — the engine reports what it finds while assembling and solving, long
         // after the pass above. Without this a real problem is written to nl.Warnings and printed by
@@ -768,7 +789,24 @@ static int RunDc(string[] args)
                       out _) is ParametricSweepAnalysis sweep)
             return RunDcSweep(sweep, lib, tb, nl, shown, refBase, settings, output);
 
-        var result = NonlinearDcEngine.Run(nl, settings);
+        // an external Solver is VACASK's `op` or ngspice's `.op`; none found is a refusal, never a native run
+        var dcSpec = tb.Analyses.OfType<DcAnalysis>().FirstOrDefault(d => d.Enabled);
+        Action<RfCore.Data.DataSet>? dcRecord = null;
+        if (dcSpec is not null && Analysis.SolverRefusal(dcSpec) is { } dcSolver) throw new InvalidOperationException(dcSolver);
+        NonlinearDcEngine.DcResult result;
+        if (dcSpec is not null && Analysis.SolverOf(dcSpec) == Analysis.SolverVacask)
+        {
+            result = CircuitRF.Engine.Vacask.VacaskRunner.SolveDc(dcSpec, nl,
+                settings.WithRunFiles(null, Path.GetFileNameWithoutExtension(input), JsonRun.Version()), RunHost.Control, out var dcProv);
+            dcRecord = d => CircuitRF.Engine.Vacask.VacaskRunner.AddProvenance(d, dcProv);
+        }
+        else if (dcSpec is not null && Analysis.SolverOf(dcSpec) == Analysis.SolverNgspice)
+        {
+            result = CircuitRF.Engine.Transient.NgspiceRunner.SolveDc(dcSpec, nl, null, RunHost.Control, Path.GetFileNameWithoutExtension(input),
+                                                                      JsonRun.Version(), out var dcProv);
+            dcRecord = d => CircuitRF.Engine.Transient.NgspiceRunner.AddProvenance(d, dcProv);
+        }
+        else result = NonlinearDcEngine.Run(nl, settings);
 
         // The document's `result` is DcResultPacker's DataSet of THIS DcResult — the same packer the
         // GUI and the sweep engine use, so a `dc` cube read headlessly is the cube read anywhere
@@ -776,6 +814,7 @@ static int RunDc(string[] args)
         // number; what they cannot share is a selection step, because the table has none (it prints
         // every node and every probe).
         var dcDs = DcResultPacker.Pack(result, nl);
+        dcRecord?.Invoke(dcDs);
 
         // The bench's `measure` lines, through the evaluator every other run verb and the GUI use. A
         // measurement names its DC result by the analysis that declares it (DC1.V("mid")), as it does
@@ -926,7 +965,7 @@ static void ApplySets(TestBench tb, List<(string Name, string Expr)> sets)
 /// </summary>
 static int RunHb(string[] args)
 {
-    string? input = null, exportPath = null, analysisName = null;
+    string? input = null, exportPath = null, analysisName = null, solverName = null, methodName = null, tstab = null;
     var     sets      = new List<(string Name, string Expr)>();
     var     em        = new EmModelRun();
     int?    maxHarm   = null, maxIter = null, maxMixOrder = null;
@@ -968,6 +1007,9 @@ static int RunHb(string[] args)
             case "--rows" when i + 1 < args.Length && int.TryParse(args[i + 1], out int r):
                 maxRows = r; i++;
                 break;
+            case "--solver" when i + 1 < args.Length: solverName = args[++i]; break;
+            case "--method" when i + 1 < args.Length: methodName = args[++i]; break;
+            case "--tstab" when i + 1 < args.Length: tstab = args[++i]; break;
             case "--all":
                 allPoints = true;
                 break;
@@ -990,6 +1032,8 @@ static int RunHb(string[] args)
             "Usage: circuitrf hb <file.cnl|.csch> [-a name] [--set var=expr] [--maxharm K] [--maxmix M]");
         Console.Error.WriteLine(
             "                    [--tol t] [--max-iter N] [--rows N] [--all] [--diag] [-o out.{mat,npy,txt}]");
+        Console.Error.WriteLine(
+            "                    [--solver native|vacask] [--method hb|shooting] [--tstab t]");
         return code;
     }
     JsonRun.InputPath = input;
@@ -1029,7 +1073,7 @@ static int RunHb(string[] args)
             return JsonRun.Fail(CliDiagnostics.NoAnalysis("hb", why!));
 
         var settings = SolverSettingsFrom(maxIter, diag);
-        top = ApplyHbOverrides(tb, top, maxHarm, maxMixOrder, tol, maxIter);
+        top = ApplyHbOverrides(tb, top, maxHarm, maxMixOrder, tol, maxIter, solverName, methodName, tstab);
 
         // brief-em3d-79: the dispatch is HbCircuitRun.Solve — the function a thermal setup driven from this circuit
         // calls too, so the two cannot run the chain differently. The announcement is the line this verb always printed.
@@ -1768,6 +1812,10 @@ static int RunEm(string[] args)
     // brief-emi-10 R-emi10-4 — a lower memory ceiling for this run's solver processes than this machine's memory; no flag is
     // the machine's.
     long? memoryLimit = null;
+    // brief-em3d-145 R-em3d145-34 — `em --host lab-box`: the computer a 3D solve runs on; `local` is this one, and none given is the saved choice.
+    string? hostText = null;
+    bool ignoreUnknown = false;
+    var kitsToSend = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     // The Cores setting's headless spelling: the GUI passes its preference, and a refusal's advice to use fewer processes needs a way to do it here.
     int? maxCores = null;
     var emSets = new List<(string Name, string Expr)>();
@@ -1778,6 +1826,7 @@ static int RunEm(string[] args)
     // would not mesh before its first point. The device and limit go to explain as typed.
     bool dryRun = false;
     string? deviceText = null, memoryLimitText = null;
+    double memoryLimitGb = 0;
     // brief-dfr35-1 R-dfr35-1-5 — `em --mesh-only`: the run as far as its mesh, in its own folder, and no solver.
     bool meshOnly = false;
     // brief-emb-1 R-emb1-8 — `em x.c3d --component-ports "C1,C2"|"*"`: component ports added to the setup for this run only.
@@ -1833,6 +1882,15 @@ static int RunEm(string[] args)
             case "--workspace" when i + 1 < args.Length:
                 workspace = args[++i];
                 break;
+            case "--host" when i + 1 < args.Length:
+                hostText = args[++i];
+                break;
+            case "--host-ignore-unknown":
+                ignoreUnknown = true;
+                break;
+            case "--send-kit" when i + 1 < args.Length:
+                kitsToSend.Add(args[++i]);
+                break;
             case "--dry-run":
                 dryRun = true;
                 break;
@@ -1856,8 +1914,7 @@ static int RunEm(string[] args)
                 memoryLimitText = text;
                 if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double gb))
                     return JsonRun.Fail(CliDiagnostics.EmMemoryLimit($"--memory-limit takes a number of GB, not '{text}'."));
-                if (CircuitRF.Design.Em3d.Em3dMemoryLimit.Refusal(gb, CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes) is { } badLimit)
-                    return JsonRun.Fail(CliDiagnostics.EmMemoryLimit(badLimit));
+                memoryLimitGb = gb;
                 memoryLimit = CircuitRF.Design.Em3d.Em3dMemoryLimit.Bytes(gb);
                 break;
             }
@@ -1912,6 +1969,17 @@ static int RunEm(string[] args)
         }
     }
 
+    var emHost = CircuitRF.Design.Em3d.Em3dHostSolvers.HostFor(hostText,
+        CircuitRF.Design.Em3d.Em3dHostSolvers.WorkOf(CircuitRF.Design.Em3d.Em3dHostSolvers.AllSetupsIn(input) is { Count: > 1 } inFile && setupName is not null
+            ? inFile.FirstOrDefault(s => s.Name == setupName) : CircuitRF.Design.Em3d.Em3dHostSolvers.AllSetupsIn(input).FirstOrDefault()), out string? hostWhy);
+    if (hostWhy is not null) return JsonRun.Fail(CliDiagnostics.RemoteArgs("em: " + hostWhy));
+    // The limit is judged on the memory of the computer that solves: a host's own limits are its check.
+    if (memoryLimitText is not null && (hostText is null || emHost is null) &&
+        CircuitRF.Design.Em3d.Em3dMemoryLimit.Refusal(memoryLimitGb, CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes) is { } badLimit)
+        return JsonRun.Fail(CliDiagnostics.EmMemoryLimit(badLimit));
+    if (hostText is not null && emHost is not null && (meshOnly || component is not null))
+        return JsonRun.Fail(CliDiagnostics.RemoteArgs($"em: {(meshOnly ? "--mesh-only" : "--component")} runs on this computer, so --host does not apply to it."));
+
     if (adopt is not null)
     {
         JsonRun.InputPath = adopt;
@@ -1940,7 +2008,7 @@ static int RunEm(string[] args)
             return JsonRun.Fail(CliDiagnostics.EmThreeDSetup(input, "--dry-run is not offered for a Hertzon design; explain names the setup that would run."));
         if (portAt is not null && componentPorts is null)
             return JsonRun.Fail(CliDiagnostics.EmComponentPorts("--port-at applies to the entries --component-ports names, and none were given."));
-        return EmDryRun.Run(input, setupName, deviceText, memoryLimitText, maxCores, componentPorts, portAt, meshSets);
+        return EmDryRun.Run(input, setupName, deviceText, memoryLimitText, maxCores, componentPorts, portAt, meshSets, emHost);
     }
 
     // The scratch folder Settings ▸ Solvers names, read now so a change there reaches the next run (an MCP server runs many
@@ -1970,7 +2038,7 @@ static int RunEm(string[] args)
     if (input is null)
     {
         int code = JsonRun.Fail(CliDiagnostics.InputRequired("em", ".cem or .c3d"));
-        Console.Error.WriteLine("Usage: circuitrf em <setup.cem | view.c3d> [--setup <name> | --bands <sweep>] [--component-ports \"C1,X1/Q3,X1/*,cell:Seg\"|\"*\" [--port-at pin|cell]] [--dry-run | --mesh-only] [-o out.sNp] [--workspace <file.cws>] [--design <hzn design>] [--solver " + string.Join("|", CircuitRF.Design.Em3d.Em3dSolvers.CliWords) + "|<solver,solver,...>] [--reference <solver>] [--device auto|cpu|gpu] [--memory-limit <GB>] [--cores <n>] [--force] [--set var=expr] [--mesh Key=Value ...]");
+        Console.Error.WriteLine("Usage: circuitrf em <setup.cem | view.c3d> [--setup <name> | --bands <sweep>] [--component-ports \"C1,X1/Q3,X1/*,cell:Seg\"|\"*\" [--port-at pin|cell]] [--dry-run | --mesh-only] [-o out.sNp] [--workspace <file.cws>] [--design <hzn design>] [--solver " + string.Join("|", CircuitRF.Design.Em3d.Em3dSolvers.CliWords) + "|<solver,solver,...>] [--reference <solver>] [--device auto|cpu|gpu] [--memory-limit <GB>] [--cores <n>] [--host <host>|local] [--force] [--set var=expr] [--mesh Key=Value ...]");
         Console.Error.WriteLine("       circuitrf em --adopt <file.sNp>");
         Console.Error.WriteLine("       circuitrf em [<workspace dir | .cws | .ctech>] --component \"SPIRAL N=3 W=10 um ...\" -o out.sNp [--freq start:stop:step]");
         return code;
@@ -2157,8 +2225,17 @@ static int RunEm(string[] args)
         EnsureOutputDirectory(output);
         if (setup.IsThermal) setup.SnpOutputPathOverride = Path.GetFullPath(output);
     }
+    if (meshOnly) emHost = null;
+    // Headless there is nobody to ask: a run that must wait is sent and waits, and an earlier one that is still going is not stopped.
+    CircuitRF.Design.Em3d.RemoteRunRequest? RemoteRequest() => emHost is null ? null : new(emHost)
+    {
+        Work = CircuitRF.Design.Em3d.Em3dHostSolvers.WorkOf(setup), Replace = _ => false, KeepsAnswers = false, SendKit = k => kitsToSend.Contains(k.Name),
+        Lacks = ignoreUnknown ? _ => CircuitRF.Design.Em3d.RemoteAnswer.Send : null,
+    };
+    if (emHost is not null) Console.Error.WriteLine($"[circuitRF] solving on: {emHost.Display}{(hostText is null ? " (Settings ▸ Remote; --host local keeps it here)" : "")}");
     var emTarget = new EmRunTarget
     {
+        Remote = RemoteRequest(),
         TouchstoneDestination = output is not null && !setup.IsThermal ? Path.GetFullPath(output) : null,
         SetupPath = Path.GetFullPath(cemPath),
         EmbeddedSetup = embeddedName,
@@ -2205,7 +2282,8 @@ static int RunEm(string[] args)
             {
                 bandResult = EmRunService.RunThreeDView(bandRun, threeD!, threeDPath!, DocumentKinds.AncestorCws(threeDPath!), resultsRoot,
                                                         RunHost.Cancellation, EmProgressToStderr(), maxCores: maxCores, confirmMemory: force ? _ => true : null,
-                                                        device: device, memoryCeilingBytes: memoryLimit, emergeDevice: emergeDevice);
+                                                        device: device, memoryCeilingBytes: memoryLimit, emergeDevice: emergeDevice,
+                                                        target: emHost is null ? null : new EmRunTarget { SetupPath = cemPath, EmbeddedSetup = band.Name, Remote = RemoteRequest() });
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { return JsonRun.Fail(CliDiagnostics.RunFailed(FailureMessage(ex, input))); }
             if (ReportEmRun(bandResult, bandRun, cemPath) is var code and not 0) return code;
@@ -2237,6 +2315,16 @@ static int RunEm(string[] args)
     return ReportEmRun(result, setup, cemPath);
 }
 
+/// <summary><c>remote collect</c>: a run taken up again from its record and reported as <c>em</c> reports it.</summary>
+static int CollectRemote(CircuitRF.Design.Remote.RemoteRunRecord record)
+{
+    if (record.Work == CircuitRF.Design.Remote.RemoteWork.Circuit) return HostVerb.Collect(record);
+    var setup = EmSetupPersistence.Deserialize(record.SetupText);
+    Console.Error.WriteLine($"[circuitRF] collecting '{record.Title}' from {record.Host.Display}");
+    return ReportEmRun(CircuitRF.Design.Em3d.Em3dCollect.Run(record, EmProgressToStderr(), RunHost.Cancellation, HostVerb.Collecting(record)), setup,
+                       record.Options.GetValueOrDefault("setupPath") is { Length: > 0 } path ? path : record.DocumentPath);
+}
+
 /// <summary>
 /// What every EM run prints and returns once it has a result — the setup's own run above, and
 /// <c>em --component</c>'s (<see cref="EmComponent"/>), so a part extracted headlessly is reported in
@@ -2258,6 +2346,7 @@ static int ReportEmRun(EmRunResult result, EmSetup setup, string cemPath)
     // weight of the core count. Grouping is only half the answer — the order is the other half.
     // Designer feedback round 11 — a sentence naming a file (the memory warning's .wslconfig) carries its path
     // beside it in EmRunResult.MessageFiles, which the Messages panel shows as a link; a terminal prints it.
+    CircuitRF.Design.Em3d.HostEmRun.KeepForCaller(result);
     string WithFile(string s) => result.MessageFiles?.GetValueOrDefault(s) is { } f ? $"{s} ({f})" : s;
     // brief-dfr27-5 R-dfr27-5-3 — a line the run already printed as it went is not printed twice; --json still has every one.
     var printed = EmStreamed.Value ?? [];
@@ -2499,7 +2588,7 @@ static RunControl EmProgressToStderr(bool meshOnly = false)
     // the host's token is what makes a long run cancellable (R-aut5-8). With no host both are absent
     // and this is the same control it always was, writing the same bytes to stderr.
     var observer = RunHost.Observer;
-    return new RunControl
+    var control = new RunControl
     {
         MeshOnly = meshOnly,
         Token    = RunHost.Cancellation,
@@ -2523,6 +2612,11 @@ static RunControl EmProgressToStderr(bool meshOnly = false)
             Console.Error.WriteLine((n.Warning ? "warning: " : "note: ") + text);
         },
     };
+    // brief-em3d-146: a planar run can be stopped early and keep the points it has, so a host's job action=stop reaches it.
+    var stop = new CircuitRF.Design.Circuit.RunHold { CanPause = false };
+    stop.Told += order => { if (order == "stop") control.RequestStop(); };
+    RunHost.Offer(stop);
+    return control;
 }
 
 /// <summary>brief-dfr27-5 — the lines the current EM run printed as it went (<see cref="EmProgressToStderr"/>), per thread so
@@ -2672,9 +2766,10 @@ static Analysis? BaseOfChain(Analysis top, TestBench tb) => ChainSelector.BaseOf
 /// object it named may have just been replaced).
 /// </summary>
 internal static Analysis ApplyHbOverrides(TestBench tb, Analysis top,
-                                 int? maxHarm, int? maxMixOrder, double? tol, int? maxIter)
+                                 int? maxHarm, int? maxMixOrder, double? tol, int? maxIter,
+                                 string? solver = null, string? method = null, string? tstab = null)
 {
-    if (maxHarm is null && maxMixOrder is null && tol is null && maxIter is null) return top;
+    if (maxHarm is null && maxMixOrder is null && tol is null && maxIter is null && solver is null && method is null && tstab is null) return top;
 
     for (int i = 0; i < tb.Analyses.Count; i++)
     {
@@ -2719,8 +2814,13 @@ internal static Analysis ApplyHbOverrides(TestBench tb, Analysis top,
             SeedPeriodsExpr   = h.SeedPeriodsExpr,
             SeedFastBias      = h.SeedFastBias,
             SParamsExpr       = h.SParamsExpr,
+            // brief VCK-5: the solver and its keys. --solver native with a Method left on the directive is refused, as the run refuses it.
+            Solver            = solver ?? h.Solver,
+            Method            = method ?? h.Method,
+            TStab             = tstab ?? h.TStab,
             Model             = h.Model,
             EmSetup           = h.EmSetup,
+            SnpAs             = IsNative(solver) ? "" : h.SnpAs,
             Enabled           = h.Enabled,
             SweepVarName      = h.SweepVarName,
             SweepStartExpr    = h.SweepStartExpr,
@@ -2732,6 +2832,9 @@ internal static Analysis ApplyHbOverrides(TestBench tb, Analysis top,
 
     return tb.Analyses.First(a => a.Name == top.Name);
 }
+
+/// <summary>Whether <c>--solver</c> asks for the native one, which reads none of the keys a deck is written by.</summary>
+internal static bool IsNative(string? solver) => solver?.Trim().Equals(Analysis.SolverNative, StringComparison.OrdinalIgnoreCase) == true;
 
 static AnalysisSettings SolverSettingsFrom(int? maxIter, bool diag) => HbCircuitRun.Settings(maxIter, diag);
 
@@ -3124,7 +3227,7 @@ static AnalysisSettings DcSettingsFrom(string[] args)
 /// no workspace (then <paramref name="given"/> is what was written, for the refusal). The last one
 /// given wins.
 /// </summary>
-static string[] TakeHostWorkspace(string[] args, out string? given, out string? root)
+internal static string[] TakeHostWorkspace(string[] args, out string? given, out string? root)
 {
     given = null;
     root  = null;
@@ -3234,6 +3337,7 @@ static int PrintHelp()
     Console.WriteLine("circuitRF — headless RF simulator");
     Console.WriteLine();
     Console.WriteLine("Commands:");
+    Console.WriteLine("  simulate <file.cnl|.csch> [-a name]... [--dry-run]  (every enabled analysis and the measurements, as Simulate runs them)");
     Console.WriteLine("  sparam <file.cnl|.csch> [--freq start:stop:step] [-o out.sNp]");
     Console.WriteLine("           (NDF=yes on the directive adds the normalized determinant function");
     Console.WriteLine("            and the network's right-half-plane pole count)");
@@ -3246,6 +3350,7 @@ static int PrintHelp()
     Console.WriteLine("  fields <file.cnl|.csch> [-a name]   (a schematic's fields analyses: an EM block's per-port fields recombined by the circuit)");
     Console.WriteLine("  trl    <file.cnl|.csch> [--fixture-a p] [--fixture-b p]  (TRL: two fixture files from Thru, Reflect, Line)");
     Console.WriteLine("  tran   <file.cnl|.csch> [--stop t] [--step t] [--method trap|gear2]  (transient; runs the sweep if one wraps it)");
+    Console.WriteLine("  dpd    <file.cnl|.csch> [-a name] [--key Key=value]... [-o out.npy]  (digital predistortion: learn and apply a DPD through the envelope PA)");
     Console.WriteLine("  osc    <file.cnl|.csch> [--fguess f] [--aguess a]  (oscillator: Fosc, Aosc and the HB result at the oscillation)");
     Console.WriteLine("  opt    <file.cnl|.csch>   (optimize: the tune, goal and optimize lines; exit 3 = a goal unmet)");
     Console.WriteLine("  yield  mc|estimate|trial <file.cnl|.csch>   (Monte Carlo / yield; exit 3 = below --target)");
@@ -3285,6 +3390,8 @@ static int PrintHelp()
     Console.WriteLine($"  solver list            ({string.Join(", ", CircuitRF.Design.Em3d.CircuitSolvers.AllTools.Select(t => CircuitRF.Design.Em3d.SolverDiscovery.For(t).Name))}: found where, which version, what they can do)");
     Console.WriteLine($"  solver install <{string.Join("|", Solver.ToolIds)}> [--yes]  (from its own upstream; without --yes,");
     Console.WriteLine("                          prints what it would fetch and where it would go, and exits 1)");
+    Console.WriteLine("  remote check|status|config|runs|mesh|collect|stop|later|remove [--host <host>]");
+    Console.WriteLine("                          (a remote computer runs are sent to: setting it up, its queue, your runs)");
     Console.WriteLine("  serve   --root <dir>   (a protocol server on stdin/stdout, for an external client)");
     Console.WriteLine("  --version              (the version of this build, and nothing else)");
     Console.WriteLine();
@@ -3310,6 +3417,8 @@ static int PrintHelp()
     Console.WriteLine("                          Simulate writes, so a schematic's SnP reference holds.");
     Console.WriteLine("  --workspace <file.cws>  the workspace paths resolve against. Default: the");
     Console.WriteLine("                          nearest .cws above the .cem, then its own directory.");
+    Console.WriteLine("  --host <host>|local     where a 3D solve runs: a saved host, or what you type after");
+    Console.WriteLine("                          ssh. Default: the choice in Settings ▸ Remote.");
     Console.WriteLine();
     Console.WriteLine("rail options:");
     Console.WriteLine("  --rail NAME             which rail. Omitted runs them ALL, in dependency order.");

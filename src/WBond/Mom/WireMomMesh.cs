@@ -403,14 +403,15 @@ public sealed class WireMomMesh
             double radius = wire.RadiusMetres;
             double sigma = design.MaterialFor(wire).SigmaAt(design.OperatingTempC);
             double maxLen = MaxSegmentLength(wire, settings);
+            long plane = design.PlaneZNmOf(design.Arrays[arrayOfWire[w]]);
 
             int at = wireSegStart[w];
             int node = wireNodeStart[w];
 
             for (int i = 1; i < wire.Points.Count; i++)
             {
-                ToMetres(wire.Points[i - 1], out double ax, out double ay, out double az);
-                ToMetres(wire.Points[i], out double bx, out double by, out double bz);
+                ToMetres(wire.Points[i - 1], out double ax, out double ay, out double az, plane);
+                ToMetres(wire.Points[i], out double bx, out double by, out double bz, plane);
 
                 int pieces = PiecesFor(ax, ay, az, bx, by, bz, maxLen);
                 for (int j = 0; j < pieces; j++)
@@ -748,11 +749,11 @@ public sealed class WireMomMesh
         z = az + (bz - az) * t;
     }
 
-    private static void ToMetres(in Point3 p, out double x, out double y, out double z)
+    private static void ToMetres(in Point3 p, out double x, out double y, out double z, long plane = 0)
     {
         x = WBondUnits.ToMetres(p.X);
         y = WBondUnits.ToMetres(p.Y);
-        z = WBondUnits.ToMetres(p.Z);
+        z = WBondUnits.ToMetres(p.Z - plane);
     }
 
     // ------------------------------------------------------------------ RW17

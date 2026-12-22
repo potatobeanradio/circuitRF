@@ -130,6 +130,28 @@ public sealed class PreparedCircuit
                                             IReadOnlyList<VendorLibraries.VendorPartTunable>? partTunables = null)
         => new(lib, tb, null, baseDirectory, []) { PartTunables = partTunables ?? [] };
 
+    /// <summary>This circuit with the vendor parts of the design it is from, where only its netlist's text was kept.</summary>
+    internal PreparedCircuit With(IReadOnlyList<VendorLibraries.VendorPartTunable> parts)
+        => new(Lib, Tb, ReadError, BaseDirectory, FilesRead) { PartTunables = parts, SourcePath = SourcePath, Text = Text, StartsAt = StartsAt };
+
+    /// <summary>The netlist this was read from; null for a file, or a bench built in memory.</summary>
+    internal string? Text { get; private init; }
+
+    /// <summary>The values <see cref="StartingAt"/> wrote into it.</summary>
+    internal IReadOnlyDictionary<string, string>? StartsAt { get; private init; }
+
+    /// <summary>This circuit with <paramref name="values"/> (value key → text) as its own: where an optimization starts that another run
+    /// chose the start of. Null, with <paramref name="refusal"/>, when they cannot be.</summary>
+    public PreparedCircuit? StartingAt(IReadOnlyDictionary<string, string> values, out string refusal)
+    {
+        refusal = "";
+        if (Lib is null || Tb is null) return this;
+        var tuned = Optimization.TunableOverrides.Apply(Tb, Lib, values);
+        if (tuned.Refusal is { } why) { refusal = why.ToString()!; return null; }
+        if (tuned.TestBench is not { } started) return null;
+        return new(tuned.Library ?? Lib, started, null, BaseDirectory, []) { PartTunables = PartTunables, Text = Text, StartsAt = values };
+    }
+
     /// <summary>
     /// <see cref="FromText(string, string?, string?, string)"/> for netlist text a caller extracted itself — the
     /// GUI's tuning and optimizer sessions — keeping what the extraction knows that the text cannot say: the
@@ -188,7 +210,7 @@ public sealed class PreparedCircuit
         {
             var (lib, tb) = new CnlReader().Read(cnlText, testBenchName, sourceDirectory);
             var parts = CnlTechnologyBinding.Bind(lib, tb, sourceDirectory);
-            return new PreparedCircuit(lib, tb, null, baseDirectory, filesRead) { PartTunables = parts };
+            return new PreparedCircuit(lib, tb, null, baseDirectory, filesRead) { PartTunables = parts, Text = cnlText };
         }
         catch (Exception ex)
         {

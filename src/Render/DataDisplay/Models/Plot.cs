@@ -765,6 +765,13 @@ namespace CircuitRF.Render.DataDisplay
         /// its regular-weight title; harmonicaRF's Loadline/Power Sweep/Time Domain plots opt in
         /// (<c>HarmonicaPanelRenderer</c>'s own three <c>Build*Plot</c> methods).</summary>
         public bool   CustomTitleBold { get; set; } = false;
+
+        /// <summary>The title's size in percent of its ordinary size, which is about twice the axis labels'.</summary>
+        public double TitleSize { get; set; } = 100;
+
+        /// <summary>The title's font size in the axes' own units (<see cref="Axes.FontSizeLabel"/>'s), before the canvas scale.</summary>
+        public double TitleFontSize => Axes.FontSizeLabel * 1.4 * TitleSize / 100;
+
         public string CustomXLabel   { get; set; } = "";
         public bool   CustomXLabelOn { get; set; } = false;
         public string CustomYLabel   { get; set; } = "";

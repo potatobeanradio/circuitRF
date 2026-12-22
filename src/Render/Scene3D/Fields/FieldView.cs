@@ -262,7 +262,9 @@ public struct FieldVertex
 
 /// <summary>brief-em3d-96 — one drawn plot's part of the field buffer: its vertices, and the uniform block
 /// (<see cref="FieldUniforms"/>, 0 to <see cref="FieldUniforms.MaxLayers"/> − 1) its fragments are coloured with.</summary>
-public readonly record struct FieldLayerRange(int First, int Count, int Layer);
+/// <param name="Section">The range is a clip plane's slice that cuts through faces (<see cref="FieldSurface.Section"/>): drawn with a via's
+/// depth tie, not a field's.</param>
+public readonly record struct FieldLayerRange(int First, int Count, int Layer, bool Section = false);
 
 /// <summary>
 /// The field geometry a frame draws: the slice and the surfaces, one vertex buffer, uploaded once per

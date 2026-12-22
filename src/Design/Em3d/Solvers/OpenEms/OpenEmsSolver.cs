@@ -28,9 +28,6 @@ public static class OpenEmsSolver
         },
         // openEMS takes circuitRF's own grid and needs nothing else.
         Tools = [SolverTool.OpenEms],
-        SetupDescription =
-            "Generates a 3D model from the layout, its technology and any bond wires, places circuitRF's own FDTD " +
-            "grid on it and solves it with openEMS, installed separately (Settings ▸ Solvers) — once per port.",
         SweepText = _ => "openEMS runs once in the time domain and takes every point from that run",
         SavedFieldsGHz = setup => setup.OpenEms?.SaveFieldsGHz,
         SetSavedFieldsGHz = (setup, ghz) =>

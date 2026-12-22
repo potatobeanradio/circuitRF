@@ -84,6 +84,42 @@ public class InternalPortDragRenderTests
     /// <summary>And it is genuinely the gap mark that survives, not merely a stable picture: an edge
     /// port at the same place renders differently. Without this the test above would pass on any
     /// renderer that drew the same thing in both frames.</summary>
+    /// <summary>Select-all and drag: an edge port moving with its line is drawn as the edge port it stays, not resolved
+    /// against the line where it was (off which it read as a gap port).</summary>
+    [Fact]
+    public void AnEdgePortDraggedWithItsLine_StaysAnEdgePort()
+    {
+        static LayoutShape Line(double dy) => new RectShape { Layer = TopCopper, X1 = 0, Y1 = Mm(dy), X2 = Mm(20), Y2 = Mm(dy + 2.9) };
+        static LayoutShape EdgePort(double dy) => new LabelShape
+            { Layer = TopCopper, X = 0, Y = Mm(dy + 1.45), Text = "P1", Height = Mm(0.5), IsPort = true };
+        var vp = LayoutViewport.ZoomToFit(new Bbox(0, 0, Mm(20), Mm(12.9)), 400, 400, 0.2);
+
+        byte[] Draw(double at, double dragTo, bool selected = false)
+        {
+            var view = new LayoutView { DbuPerMicron = Dbu, DisplayUnit = LayoutUnit.Um, SnapDbu = 1000 };
+            view.Shapes.Add(Line(at));
+            view.Shapes.Add(EdgePort(at));
+            using var surface = SKSurface.Create(new SKImageInfo((int)vp.Width, (int)vp.Height));
+            LayoutRenderer.Draw(surface.Canvas, view, StarterTechnologies.Pcb2Layer(), vp, new LayoutRenderOptions
+            {
+                Theme = LayoutRenderTheme.Light,
+                Overlay = new LayoutOverlay
+                {
+                    DragOverrides = at == dragTo ? new Dictionary<int, LayoutShape>()
+                        : new Dictionary<int, LayoutShape> { [0] = Line(dragTo), [1] = EdgePort(dragTo) },
+                    DragCarriesPortMetal = at != dragTo,
+                    SelectedIndices = selected ? [0, 1] : [],
+                },
+            });
+            using var img = surface.Snapshot();
+            using var bmp = SKBitmap.FromImage(img);
+            return bmp.Bytes;
+        }
+
+        Assert.Equal(Draw(10, 10), Draw(0, dragTo: 10));
+        Assert.Equal(Draw(10, 10, selected: true), Draw(0, dragTo: 10, selected: true));   // its highlight too
+    }
+
     [Fact]
     public void TheGapMarkAndAnEdgePortsMarkAreNotTheSamePicture()
     {

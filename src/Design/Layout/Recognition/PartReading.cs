@@ -794,6 +794,11 @@ public static class PartReading
                 var middle = alongX ? new Bbox(box.MinX + w / 4, box.MinY, box.MaxX - w / 4, box.MaxY)
                                     : new Bbox(box.MinX, box.MinY + h / 4, box.MaxX, box.MaxY - h / 4);
                 if (PiecesUnder(ctx.Copper, halves, middle, MinEndCover * halfArea, side, beside) > 2) { overMany.Add(box); continue; }
+                // A stroke of a part another rung found, drawn BESIDE it rather than round it: an imported board's silkscreen
+                // box comes in as thin filled strips, each one long and rectangular enough to pass for a body, and a strip
+                // along a part lies over the same copper its pads do. Near that part and across the same two nets is that
+                // part's own marking, not a second part (the outline round it is already passed over above).
+                if (IsStrokeOfFoundPart(ctx, found, box, hi, a.Piece, b.Piece, side)) continue;
 
                 var d = new Draft { PadSource = PartEvidenceSource.BodyOutline, Body = box };
                 d.Pads.Add(new PlacedPin(null, "1", null, a.X, a.Y, PinSource.Artwork) { Layer = a.Layer });
@@ -803,6 +808,39 @@ public static class PartReading
             }
         }
         return parts;
+    }
+
+    /// <summary>
+    /// Whether the outline <paramref name="box"/>, its ends on copper pieces <paramref name="pieceA"/> and
+    /// <paramref name="pieceB"/>, is a stroke of a two-terminal part another rung <paramref name="found"/>: within the
+    /// outline's own length (<paramref name="reach"/>) of that part, and its ends on the same two nets as the part's pads.
+    /// Ground is one net however many pieces it is drawn in.
+    /// </summary>
+    private static bool IsStrokeOfFoundPart(PartReadingContext ctx, List<Draft> found, Bbox box, long reach, int pieceA, int pieceB,
+                                            HashSet<LayerKey> side)
+    {
+        var islandOf = ctx.Board.IslandOfPiece;
+        int Net(int piece) => piece >= 0 && piece < islandOf.Length ? islandOf[piece] : -1;
+        var ends = new[] { Net(pieceA), Net(pieceB) }.Order().ToArray();
+        foreach (var d in found)
+        {
+            if (d.Pads.Count != 2) continue;
+            var near = d.Pads.Aggregate(d.Body, (u, p) => u.Union(new Bbox(p.X, p.Y, p.X, p.Y)));
+            if (near.IsEmpty || !new Bbox(near.MinX - reach, near.MinY - reach, near.MaxX + reach, near.MaxY + reach).Intersects(box)) continue;
+            var nets = new int[2];
+            bool onCopper = true;
+            for (int i = 0; i < 2 && onCopper; i++)
+            {
+                var pad = d.Pads[i];
+                int piece = -1;
+                foreach (var l in (pad.Layer is { } own ? side.Prepend(own) : side))
+                    if ((piece = ctx.Copper.Pieces.IndexAt(pad.X, pad.Y, l)) >= 0) break;
+                onCopper = piece >= 0;
+                nets[i] = Net(piece);
+            }
+            if (onCopper && nets.Order().SequenceEqual(ends)) return true;
+        }
+        return false;
     }
 
     /// <summary>Four corners, filling their axis-aligned box: a rectangle drawn as lines.</summary>

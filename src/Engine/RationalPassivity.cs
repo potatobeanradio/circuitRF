@@ -39,6 +39,10 @@ public static class RationalPassivity
 
     private const int MaxIterations = 40;
 
+    /// <summary>What the steps may leave above 1 for the whole response to be scaled down by. Where two singular values cross 1 together
+    /// (a block that reflects everything at DC), a step that lowers one raises the other and the last part in a million never goes.</summary>
+    private const double Residue = 1e-4;
+
     /// <summary>Constraints spread across one violating band, beside its peak.</summary>
     private const int BandPoints = 24;
 
@@ -174,6 +178,17 @@ public static class RationalPassivity
                 }
             }
             cur = basis.Apply(cur, p);
+            (sigma, at) = SigmaMax(cur, ports, grid);
+        }
+
+        if (sigma > 1 + Slack && sigma <= 1 + Residue)
+        {
+            double scale = (1 - Margin) / sigma;     // S scaled by less than 1 is passive wherever S was within the residue
+            cur = new RationalModel
+            {
+                Poles = cur.Poles, Residues = [.. cur.Residues.Select(r => r.Select(x => x * scale).ToArray())],
+                D = [.. cur.D.Select(x => x * scale)], E = [.. cur.E.Select(x => x * scale)],
+            };
             (sigma, at) = SigmaMax(cur, ports, grid);
         }
 

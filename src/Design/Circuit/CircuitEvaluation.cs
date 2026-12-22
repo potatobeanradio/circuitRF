@@ -695,6 +695,13 @@ public static class CircuitEvaluation
                         $"({spa.Sweeps.Count} segment(s))", freqs.Length, true);
             }
 
+            case AcAnalysis ac:
+            {
+                var freqs = ac.Expand(nl.ResolvedGlobals, nl.GlobalsWithExplicitUnit);
+                return ($"AC '{ac.Name}': {freqs.Length} pts, {freqs[0]:G4}–{freqs[^1]:G4} Hz" +
+                        (Analysis.SolverOf(ac) != Analysis.SolverNative ? $", solved by {Analysis.SolverOf(ac)}" : ""), freqs.Length, true);
+            }
+
             case EnvelopeAnalysis env:
             {
                 var plan = CircuitRF.Engine.Envelope.EnvelopeRunner.Resolve(env, nl.ResolvedGlobals);
@@ -702,6 +709,9 @@ public static class CircuitEvaluation
                 return ("Envelope '" + env.Name + "': " + (plan.Params.StopS * 1e6).ToString("G4", CultureInfo.InvariantCulture)
                         + " us, x" + CircuitRF.Engine.Envelope.EnvelopeRunner.Oversampling(plan, nl) + " oversampling, segments " + segs, 1, false);
             }
+
+            case DpdAnalysis dpa:
+                return (CircuitRF.Engine.Dpd.DpdRunner.Describe(dpa, CircuitRF.Engine.Dpd.DpdRunner.EnvelopeFor(dpa, tb)), 1, false);
 
             case TransientAnalysis tra:
                 return (CircuitRF.Engine.Transient.TransientRunner.Describe(
@@ -808,12 +818,13 @@ public static class CircuitEvaluation
     /// converge, with <paramref name="detail"/> naming those points by their sweep values; true when every point did; null
     /// when the inner analysis carries no such cube (an S-parameter sweep has nothing to converge). Before this a sweep
     /// always reported null, which every reader took as converged — the Model Composer example's power sweep failed six
-    /// rungs with nothing saying so.
+    /// rungs with nothing saying so. A transient has no such cube: its sweep did not converge when a point stopped before Stop.
     /// </summary>
     internal static bool? SweepConverged(DataSet ds, out string? detail)
     {
         detail = null;
-        if (!ds.Contains("Converged") || ds["Converged"] is not { DataKind: DataKind.Real } cube) return null;
+        if (!ds.Contains("Converged") || ds["Converged"] is not { DataKind: DataKind.Real } cube)
+            return ds.Contains(CircuitRF.Engine.Transient.TransientRunner.StoppedCube) ? false : null;
         var values = cube.RealValues;
         var failed = new List<string>();
         for (int i = 0; i < values.Length; i++)
@@ -840,6 +851,10 @@ public static class CircuitEvaluation
 
     /// <summary>brief TRN-7 R-trn7-4 — <paramref name="settings"/> with the run's own files placed: an ngspice deck goes under the
     /// design's results folder, its header naming the bench and circuitRF's version.</summary>
+    /// <summary>The settings a VACASK run takes: where its scratch folder goes and what its deck's header says (brief VCK-3).</summary>
+    private static AnalysisSettings VacaskSettings(AnalysisSettings? settings, TestBench tb, string? baseDirectory)
+        => RunFiles(settings ?? AnalysisSettings.Default, tb, baseDirectory);
+
     private static AnalysisSettings RunFiles(AnalysisSettings settings, TestBench tb, string? baseDirectory)
         => settings.WithRunFiles(baseDirectory is { Length: > 0 } ? CircuitRF.Design.Results.ResultsWriter.ResultsDirectory(baseDirectory) : null,
                                  tb.Name, NgspiceLocator.ProgramVersion);
@@ -868,9 +883,73 @@ public static class CircuitEvaluation
     {
         // A linear analysis has nothing to converge; a sweep and a loadpull carry convergence per point,
         // in their data. The two single solves below say for themselves.
-        converged = analysis is SParameterAnalysis ? true : null;
+        converged = analysis is SParameterAnalysis or AcAnalysis ? true : null;
+        // brief VCK-3 R-vck3-1 — a Solver the analysis type cannot use is refused by name, never run native
+        if (Analysis.SolverRefusal(analysis) is { } badSolver) throw new InvalidOperationException(badSolver);
         switch (analysis)
         {
+            // brief VCK-3 — the bench written as a VACASK deck and run there; with no VACASK found the run is refused, never native
+            // brief VCK-4 — .op then .ac on ngspice; a sweep its .ac cannot reproduce exactly is refused, never run on another grid
+            case AcAnalysis nac when Analysis.SolverOf(nac) == Analysis.SolverNgspice:
+            {
+                var run = RunFiles(loadpullSettings ?? AnalysisSettings.Default, tb, baseDirectory);
+                var nds = CircuitRF.Engine.Transient.NgspiceRunner.RunAc(nac, nl, run.OutputDirectory, control, run.BenchName ?? "", run.ProgramVersion ?? "");
+                notes.Add($"AC '{nac.Name}': solved by ngspice");
+                return nds;
+            }
+
+            case SParameterAnalysis nsp when Analysis.SolverOf(nsp) == Analysis.SolverNgspice:
+            {
+                var run = RunFiles(loadpullSettings ?? AnalysisSettings.Default, tb, baseDirectory);
+                var nds = CircuitRF.Engine.Transient.NgspiceRunner.RunSParam(nsp, nl, run.OutputDirectory, control, run.BenchName ?? "", run.ProgramVersion ?? "");
+                notes.Add($"S-parameter '{nsp.Name}': solved by ngspice");
+                return nds;
+            }
+
+            case DcAnalysis ndc when Analysis.SolverOf(ndc) == Analysis.SolverNgspice:
+            {
+                var run = RunFiles(loadpullSettings ?? AnalysisSettings.Default, tb, baseDirectory);
+                var nds = CircuitRF.Engine.Transient.NgspiceRunner.RunDc(ndc, nl, run.OutputDirectory, control, run.BenchName ?? "", run.ProgramVersion ?? "");
+                notes.Add($"DC '{ndc.Name}': solved by ngspice");
+                return nds;
+            }
+
+            // brief VCK-5 — harmonic balance or shooting, and a free-running circuit's shooting, by VACASK; with none found, refused
+            case HarmonicBalanceAnalysis vhb when Analysis.SolverOf(vhb) == Analysis.SolverVacask:
+            {
+                var vds = CircuitRF.Engine.Vacask.VacaskRunner.RunHb(vhb, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
+                notes.Add($"HB '{vhb.Name}': solved by VACASK ({Analysis.PeriodicMethodOf(vhb)})");
+                return vds;
+            }
+
+            case OscillatorAnalysis vosc when Analysis.SolverOf(vosc) == Analysis.SolverVacask:
+            {
+                var vds = CircuitRF.Engine.Vacask.VacaskRunner.RunOsc(vosc, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
+                var fosc = vds["Fosc"].RealValues[0];
+                notes.Add($"Oscillator '{vosc.Name}': Fosc = {(fosc / 1e9).ToString("G7", System.Globalization.CultureInfo.InvariantCulture)} GHz, " +
+                          $"Aosc = {vds["Aosc"].RealValues[0].ToString("G6", System.Globalization.CultureInfo.InvariantCulture)} " +
+                          $"{(vds["Aosc"].Unit ?? "")} (solved by VACASK, shooting)");
+                return vds;
+            }
+
+            case AcAnalysis vac when Analysis.SolverOf(vac) == Analysis.SolverVacask:
+                return CircuitRF.Engine.Vacask.VacaskRunner.RunAc(vac, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
+
+            case SParameterAnalysis vsp when Analysis.SolverOf(vsp) == Analysis.SolverVacask:
+                return CircuitRF.Engine.Vacask.VacaskRunner.RunSParam(vsp, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
+
+            case DcAnalysis vdc when Analysis.SolverOf(vdc) == Analysis.SolverVacask:
+            {
+                var vds = CircuitRF.Engine.Vacask.VacaskRunner.RunDc(vdc, nl, VacaskSettings(loadpullSettings, tb, baseDirectory), control);
+                notes.Add($"DC '{vdc.Name}': solved by VACASK");
+                return vds;
+            }
+
+            // brief VCK-4 — the native AC analysis: the operating point, then the linear solve with the sources' AcMag/AcPhase as the excitation
+            case AcAnalysis aca:
+                return SParameterEngine.RunAc(nl, aca.Expand(nl.ResolvedGlobals, nl.GlobalsWithExplicitUnit), aca.Name,
+                                              loadpullSettings, control);
+
             case SParameterAnalysis spa:
                 // The frequency-parallel overload (SP-P3): lib/tb/baseDirectory let it elaborate a
                 // netlist per worker, which is what makes splitting the grid safe. Short grids fall
@@ -900,6 +979,15 @@ public static class CircuitEvaluation
                 }
                 return CircuitRF.Engine.Envelope.EnvelopeRunner.Run(plan, Elab, AnalysisSettings.Default, control,
                                                                     n => nl.AddWarningOnce("env-note:" + n, n));
+            }
+
+            // docs/design/dpd.md §7 — predistortion around an envelope analysis of the same bench
+            case DpdAnalysis dpa:
+            {
+                object gate = new();
+                ElaboratedNetlist Fresh() { lock (gate) return new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(tb); }
+                return CircuitRF.Engine.Dpd.DpdRunner.Run(dpa, CircuitRF.Engine.Dpd.DpdRunner.EnvelopeFor(dpa, tb), Fresh, control,
+                                                          n => nl.AddWarningOnce("dpd-note:" + n, n));
             }
 
             // brief-trn-1 — the native transient analysis (docs/design/transient.md)

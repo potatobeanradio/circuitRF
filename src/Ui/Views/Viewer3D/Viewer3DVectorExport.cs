@@ -6,7 +6,10 @@ using Avalonia.Platform.Storage;
 using CircuitRF.Engine.Em3d;
 using CircuitRF.Render;
 using CircuitRF.Render.Scene3D;
+using CircuitRF.Render.Scene3D.Edit;
+using CircuitRF.Render.Scene3D.Fields;
 using CircuitRF.Ui.Clipboard;
+using CircuitRF.Ui.Messages;
 using CircuitRF.Ui.ThreeD;
 using CircuitRF.Ui.Viewer3D;
 using SkiaSharp;
@@ -46,9 +49,13 @@ public static class Viewer3DVectorExport
         var hidden = new HashSet<string>(StringComparer.Ordinal);
         var shown = new HashSet<string>(StringComparer.Ordinal);
         var visible = vm.View.Visible;
+        bool realistic = vm.View.DrawsRealistic;
         foreach (var o in vm.Scene.Objects)
         {
-            bool on = o.Id >= 1 && o.Id <= visible.Length && visible[o.Id - 1];
+            // the realistic look's Show rows (air box, ports, images, boundaries) hide what the view then does not draw
+            bool on = o.Id >= 1 && o.Id <= visible.Length && visible[o.Id - 1]
+                      && !(realistic && CircuitRF.Render.Scene3D.Scene3DFramePlan.ChromeOfObject(vm.Scene, o) is { } chrome
+                           && !vm.View.Look.Shows(chrome));
             (o.Context || !on ? hidden : shown).Add(o.Name);
         }
         hidden.ExceptWith(shown);
@@ -99,13 +106,55 @@ public static class Viewer3DVectorExport
         return new Em3dPictureWindow(CameraProjection(vm).Project(new Point3(x, y, z)), half * aspect, half);
     }
 
+    /// <summary>brief-em3d-144 R-em3d144-8 — the plane the view cuts its solids on (View.Clip: the toolbar's, or the mesh plane's while
+    /// it shows), in world metres; null when nothing is cut.</summary>
+    internal static Em3dSectionPlane? Section(Viewer3DViewModel vm)
+    {
+        var clip = vm.View.Clip;
+        if (!clip.Enabled) return null;
+        var e = clip.Equation;
+        var (ox, oy, oz) = vm.Scene.Origin;
+        return new Em3dSectionPlane(new Point3(e.X, e.Y, e.Z), e.W - (e.X * ox + e.Y * oy + e.Z * oz));
+    }
+
     /// <summary>The page's longer side, in points (≈10 in, the size a pasted picture lands at).</summary>
     private const float MaxSide = 720f;
 
+    /// <summary>How a picture of the view is drawn besides its lines: the objects filled ("Filled lines"), the field plots' number of
+    /// colour bands, and the drawing plane's grid (Copy Window only: Copy as Vector and Export as Vector never draw it).
+    /// <see cref="Edges"/> is Em3dDrawingStyle.Edges: null each object's edges in its own colour, true in the view's Show Edges ink,
+    /// false none.</summary>
+    internal readonly record struct VectorLook(bool Fills, int Bands, bool Grid, bool? Edges = null)
+    {
+        public static VectorLook Plain => new(false, Em3dFieldBands.Count, false);
+
+        /// <summary>The look Settings ▸ General ▸ Copy Window & Copy as Vector gives Copy as Vector and Export as Vector: plain lines when 3D views
+        /// are Lines and filled otherwise, with its number of bands, and no grid. They are vector whatever 3D views says: Bitmap is
+        /// Copy Window's choice, and gives them the default, Filled Lines.</summary>
+        public static VectorLook ForCopy(CircuitRF.Ui.Capture.WindowCaptureSettings s) => Of(s, grid: false);
+
+        /// <summary>Filled unless 3D views are Lines (Bitmap takes the default); Filled Lines follows Show Edges (Settings ▸ General ▸
+        /// 3D View): its edges in the view's ink, or none. Lines are the drawing itself and keep each object's own colour.</summary>
+        public static VectorLook Of(CircuitRF.Ui.Capture.WindowCaptureSettings s, bool grid)
+        {
+            bool fills = s.ThreeD != CircuitRF.Ui.Capture.WindowCapture3D.Lines;
+            return new(fills, s.FieldBands, grid, fills ? CircuitRF.Ui.Viewer3D.Edges3DPreference.Show : null);
+        }
+    }
+
     /// <summary>The current view — what the pane (<paramref name="paneW"/> × <paramref name="paneH"/> DIPs) shows, at its
     /// zoom, with the axis indicator and the scale bar as the toolbar has them — as a vector picture, or null with
-    /// <paramref name="why"/>.</summary>
+    /// <paramref name="why"/>. On the UI thread, start to finish; <see cref="Prepare"/> does the drawing elsewhere.</summary>
     public static Em3dVectorPicture? Picture(Viewer3DViewModel vm, double paneW, double paneH, out string? why)
+        => Prepare(vm, paneW, paneH, VectorLook.Plain, out why)?.Invoke(CancellationToken.None);
+
+    /// <summary>
+    /// What <see cref="Picture"/> draws, read from the view on the UI thread, and returned as the drawing itself to run on any thread:
+    /// hidden lines, fills, field bands and grid are the slow part on a large model, and the window stays live meanwhile. Null with
+    /// <paramref name="why"/> when there is nothing to draw. The token stops the drawing (OperationCanceledException).
+    /// </summary>
+    internal static Func<CancellationToken, Em3dVectorPicture>? Prepare(Viewer3DViewModel vm, double paneW, double paneH, VectorLook look,
+                                                                       out string? why)
     {
         var (problem, refusal) = ProblemOf(vm);
         why = refusal;
@@ -121,45 +170,108 @@ public static class Viewer3DVectorExport
             AxisIndicator = vm.ShowAxisIndicator,
             ScaleBar = vm.ShowScaleLegend && bar > 0 ? (bar, vm.FormatLength(bar)) : null,
         };
-        return Em3dDrawingExport.Picture(problem, CameraProjection(vm), Colours(vm.Scene), theme, HiddenNames(vm), maxSide: MaxSide,
-                                         window: window, chrome: chrome, transparency: Transparencies(vm.Scene), images: vm.Scene.PlacedImages,
-                                         faceImages: vm.Scene.PlacedFaceImages, marks: vm.EditHost?.PictureMarks());
+        // brief-em3d-144 — the surface plots at the phase on screen, and their colour bars when one is drawn
+        var fields = vm.VectorFields();
+        var projection = CameraProjection(vm);
+        var colours = Colours(vm.Scene);
+        var hidden = HiddenNames(vm);
+        var transparency = Transparencies(vm.Scene);
+        var vias = vm.Scene.Objects.Where(o => o.Kind == Scene3DKind.Via).Select(o => o.Name).ToHashSet();
+        var images = vm.Scene.PlacedImages;
+        var faceImages = vm.Scene.PlacedFaceImages;
+        var marks = vm.EditHost?.PictureMarks();
+        var mesh = vm.ShowMesh && vm.MeshOverlay.Lines.Length + vm.SectionOverlay.Lines.Length > 0
+            ? new Em3dPictureMesh(vm.MeshOverlay.Lines, vm.Scene.Origin) { Section = vm.SectionOverlay.Lines }
+            : null;
+        var section = Section(vm);
+        var grid = look.Grid ? GridOf(vm, paneH) : null;
+        List<FieldPictureLegend>? legends = vm.FieldLegendVisible
+            ? [.. vm.FieldLegendGroups.Select(g => new FieldPictureLegend(g.Lines, g.Map, g.Scale))]
+            : null;
+        return ct =>
+        {
+            var picture = Em3dDrawingExport.Picture(problem, projection, colours, theme, hidden, maxSide: MaxSide,
+                                                    window: window, chrome: chrome, transparency: transparency, images: images,
+                                                    faceImages: faceImages, marks: marks, fields: fields, mesh: mesh, section: section,
+                                                    bands: look.Bands, fills: look.Fills, grid: grid, edges: look.Edges, vias: vias,
+                                                    ct: ct);
+            if (picture.Scene.Fields.Count > 0 && legends is not null) picture = picture with { Chrome = chrome with { Legends = legends } };
+            return picture;
+        };
+    }
+
+    /// <summary>
+    /// The view's drawing grid in world terms, as its frame draws it (PlaneGrid.Fill): the plane, the spacing chosen for a
+    /// <paramref name="paneH"/>-pixel view, the line and axis colours at their alphas. Null when the view shows no grid.
+    /// </summary>
+    internal static Em3dPictureGrid? GridOf(Viewer3DViewModel vm, double paneH)
+    {
+        // as the frame draws it: the realistic view's Look can hide a grid the toolbar shows
+        if (vm.View.DrawnGrid is not { } g) return null;
+        var spacing = PlaneGrid.SpacingFor(vm.Scene, vm.View.Camera, g, (float)Math.Max(1, paneH));
+        if (spacing.MinorDbu <= 0) return null;
+        var (ua, va) = DrawingPlane.AxesOf(g.Plane.Plane);
+        static Point3 P(System.Numerics.Vector3 x) => new(x.X, x.Y, x.Z);
+        double mPerDbu = CircuitRF.Design.ThreeD.C3dLowering.Metres(1, g.DbuPerMicron);
+        SKColor line = g.Dark ? new SKColor(219, 224, 235) : new SKColor(46, 51, 61);
+        SKColor[] axis = [new(220, 60, 60), new(60, 170, 70), new(60, 110, 230)];
+        return new Em3dPictureGrid(
+            P(DrawingPlane.UnitNormal(ua)), P(DrawingPlane.UnitNormal(va)),
+            P(DrawingPlane.UnitNormal(g.Plane.Normal)), g.Plane.OffsetDbu * mPerDbu,
+            spacing.MinorDbu * mPerDbu, spacing.MajorEvery, spacing.MinorPixels,
+            line, g.Dark ? 0.2f : 0.5f, axis[(int)ua], axis[(int)va], g.Dark ? 0.6f : 0.85f)
+        {
+            // Window's half height over the pane's: the picture's length per view pixel
+            PixelUv = 2 * Window(vm, 1).HalfHeight / Math.Max(1, paneH),
+        };
     }
 
     public static MenuItem CopyItem(Control pane, Func<Viewer3DViewModel?> vm, Action<string> report)
     {
         var item = new MenuItem { Header = CopyHeader };
-        ToolTip.SetTip(item, "The view as lines — silhouettes and sharp edges, hidden edges removed — framed as the view is, for a document or a slide. On Windows it pastes as a metafile.");
+        ToolTip.SetTip(item, "The view as lines — silhouettes and sharp edges, hidden edges removed — with its field plots as colour bands and the mesh when it shows, cut on the clip plane and framed as the view is, for a document or a slide. On Windows it pastes as a metafile.");
         item.Click += async (_, _) => { if (vm() is { } v) await CopyAsync(pane, v, report); };
         return item;
     }
 
-    /// <summary>Copy as Vector.</summary>
+    /// <summary>Copy as Vector. The picture is drawn off the UI thread; past WindowCapture.ProgressAppearsAfter a progress row in the
+    /// Messages panel shows it, and its right-click menu cancels it.</summary>
     public static async Task CopyAsync(Control pane, Viewer3DViewModel vm, Action<string> report)
     {
-        report("Copying the view as vector…");
         Em3dVectorPicture? picture = null;
         string? svg = null; byte[]? pdf = null; Bitmap? bitmap = null; string? why = null;
+        var draw = Prepare(vm, pane.Bounds.Width, pane.Bounds.Height, VectorLook.ForCopy(CircuitRF.Ui.Capture.WindowCaptureSettings.Current()), out why);
+        using var work = new Work(pane, "Copying the view as vector", "copying the view", report);
         try
         {
-            picture = Picture(vm, pane.Bounds.Width, pane.Bounds.Height, out why);
-            if (picture is not null)
+            if (draw is not null)
             {
-                var p = picture;
-                (svg, pdf, bitmap) = await Task.Run(() =>
+                var ct = work.Token;
+                (picture, svg, pdf, bitmap) = await Task.Run(() =>
                 {
+                    var p = draw(ct);
                     string s = p.Svg();
+                    ct.ThrowIfCancellationRequested();
                     byte[] d = p.Pdf();
                     using var ms = new MemoryStream(p.Png(2f));
-                    return (s, d, new Bitmap(ms));
-                });
+                    return (p, s, d, new Bitmap(ms));
+                }, ct);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            work.Say(MessageLevel.Info, "Copy as Vector was cancelled: nothing was copied.");
+            return;
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or OutOfMemoryException)
         {
             why = ex.Message;
         }
-        if (picture is null || svg is null) { report("The view could not be copied as vector: " + why); return; }
+        if (picture is null || svg is null)
+        {
+            work.Say(MessageLevel.Warning, "The view could not be copied as vector: " + why);
+            return;
+        }
 
         if (OperatingSystem.IsWindows())
         {
@@ -170,7 +282,11 @@ public static class Viewer3DVectorExport
         }
         else
         {
-            if (TopLevel.GetTopLevel(pane)?.Clipboard is not { } clipboard) { report("The view could not be copied: this window has no clipboard."); return; }
+            if (TopLevel.GetTopLevel(pane)?.Clipboard is not { } clipboard)
+            {
+                work.Say(MessageLevel.Warning, "The view could not be copied: this window has no clipboard.");
+                return;
+            }
             var item = new DataTransferItem();
             ClipboardFormats.SetVector(item, pdf, svg);
             if (bitmap is not null) item.Set(DataFormat.Bitmap, bitmap);
@@ -178,15 +294,74 @@ public static class Viewer3DVectorExport
             transfer.Add(item);
             await clipboard.SetDataAsync(transfer);
         }
-        report($"Copied the view as vector ({picture.Scene.Lines.Count:N0} lines, " +
-               (vm.View.Camera.Projection == Projection3D.Perspective ? "perspective" : "orthographic") + ", hidden edges removed)." +
-               (picture.Note is { } note ? " " + note : ""));
+        int plots = picture.Scene.Fields.Count;
+        string said = $"Copied the view as vector ({picture.Scene.Lines.Count:N0} lines, " +
+                      (picture.Scene.Fills.Count > 0 ? "filled, " : "") +
+                      (plots > 0 ? $"{plots} field plot{(plots == 1 ? "" : "s")}, " : "") +
+                      (vm.View.Camera.Projection == Projection3D.Perspective ? "perspective" : "orthographic") + ", hidden edges removed)." +
+                      (picture.Note is { } note ? " " + note : "");
+        work.Say(MessageLevel.Success, said);
+    }
+
+    /// <summary>
+    /// A vector copy or export at work: its cancellation, and a progress row in the Messages panel of the pane's workspace that appears
+    /// only if the work is still running after WindowCapture.ProgressAppearsAfter — most finish well within it — and is cancelled from
+    /// its right-click menu. <see cref="Finish"/> settles the row if it appeared; the caller reports the outcome as it always has.
+    /// </summary>
+    /// <summary>The Messages panel of <paramref name="pane"/>'s workspace, or null.</summary>
+    private static IMessageSink? SinkOf(Control pane)
+        => TopLevel.GetTopLevel(pane) is { } top ? WorkspaceLocator.For(top)?.Messages : null;
+
+    /// <summary>A line about a vector copy or export: in the Messages panel, not on the view (it is drawn over the model there);
+    /// on <paramref name="report"/> only when there is no Messages panel.</summary>
+    private static void Say(Control pane, Action<string> report, MessageLevel level, string text)
+    {
+        if (SinkOf(pane) is { } sink) sink.Post(level, text);
+        else report(text);
+    }
+
+    private sealed class Work : IDisposable
+    {
+        private readonly CancellationTokenSource _cts = new();
+        private readonly RunCancellation _cancellation;
+        private readonly CircuitRF.Ui.Messages.DeferredProgressRow? _row;
+        private readonly IMessageSink? _sink;
+        private readonly Action<string> _report;
+
+        public Work(Control pane, string title, string what, Action<string> report)
+        {
+            _cancellation = new RunCancellation(what, _cts.Cancel);
+            _sink = SinkOf(pane);
+            _report = report;
+            _row = _sink is null ? null
+                : new CircuitRF.Ui.Messages.DeferredProgressRow(_sink, title, CircuitRF.Ui.Capture.WindowCapture.ProgressAppearsAfter, _cancellation);
+            _row?.Report(title, indeterminate: true);
+        }
+
+        public CancellationToken Token => _cts.Token;
+
+        /// <summary>The outcome, once, in the Messages panel: the row says it when it appeared, else a line of its own. Only with no
+        /// Messages panel does it go to <c>report</c> (the 3D view's status line).</summary>
+        public void Say(MessageLevel level, string outcome)
+        {
+            _cancellation.Finish();
+            if (_row?.Finish(level, outcome) == true) return;
+            if (_sink is not null) _sink.Post(level, outcome);
+            else _report(outcome);
+        }
+
+        public void Dispose()
+        {
+            _cancellation.Finish();
+            _row?.Finish(MessageLevel.Info, "Finished.");   // a path that settled nothing; every path here settles it first
+            _cts.Dispose();
+        }
     }
 
     public static MenuItem ExportItem(Func<Window?> owner, Control pane, Func<Viewer3DViewModel?> vm, Func<string> documentPath, Action<string> report)
     {
         var item = new MenuItem { Header = ExportHeader };
-        ToolTip.SetTip(item, "The view as lines, to an SVG or PDF file.");
+        ToolTip.SetTip(item, "The view as lines, with its field plots as colour bands and the mesh when it shows, to an SVG or PDF file.");
         item.Click += async (_, _) => { if (owner() is { } w && vm() is { } v) await ExportAsync(w, pane, v, documentPath(), report); };
         return item;
     }
@@ -194,8 +369,9 @@ public static class Viewer3DVectorExport
     /// <summary>Export as Vector….</summary>
     public static async Task ExportAsync(Window owner, Control pane, Viewer3DViewModel vm, string documentPath, Action<string> report)
     {
-        var picture = Picture(vm, pane.Bounds.Width, pane.Bounds.Height, out string? why);
-        if (picture is null) { report("The view could not be exported: " + why); return; }
+        var draw = Prepare(vm, pane.Bounds.Width, pane.Bounds.Height, VectorLook.ForCopy(CircuitRF.Ui.Capture.WindowCaptureSettings.Current()),
+                           out string? why);
+        if (draw is null) { Say(pane, report, MessageLevel.Warning, "The view could not be exported: " + why); return; }
         var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export as Vector",
@@ -211,9 +387,31 @@ public static class Viewer3DVectorExport
         });
         if (file?.TryGetLocalPath() is not { } target) return;
         bool pdf = string.Equals(Path.GetExtension(target), ".pdf", StringComparison.OrdinalIgnoreCase);
-        byte[] bytes = await Task.Run(() => pdf ? picture.Pdf() : Encoding.UTF8.GetBytes(picture.Svg()));
-        await File.WriteAllBytesAsync(target, bytes);
-        report($"Exported the view as {Path.GetFileName(target)}." + (picture.Note is { } note ? " " + note : ""));
+        using var work = new Work(pane, "Exporting the view as vector", "exporting the view", report);
+        Em3dVectorPicture picture;
+        byte[] bytes;
+        try
+        {
+            var ct = work.Token;
+            (picture, bytes) = await Task.Run(() =>
+            {
+                var p = draw(ct);
+                return (p, pdf ? p.Pdf() : Encoding.UTF8.GetBytes(p.Svg()));
+            }, ct);
+            await File.WriteAllBytesAsync(target, bytes, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            work.Say(MessageLevel.Info, "Export as Vector was cancelled: nothing was written.");
+            return;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException or OutOfMemoryException)
+        {
+            work.Say(MessageLevel.Warning, "The view could not be exported: " + ex.Message);
+            return;
+        }
+        string said = $"Exported the view as {Path.GetFileName(target)}." + (picture.Note is { } note ? " " + note : "");
+        work.Say(MessageLevel.Success, said);
     }
 
     public static MenuItem DrawingItem(Func<Window?> owner, Func<Viewer3DViewModel?> vm, Func<string> documentPath, Action<string> report)

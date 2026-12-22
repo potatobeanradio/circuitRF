@@ -55,9 +55,8 @@ public sealed class StatisticalRun
     private readonly List<Diagnostic> _notes = [];
     private readonly object _evalLock = new();
 
-    private readonly ManualResetEventSlim _resume = new(true);
-    private readonly ManualResetEventSlim _held = new(false);
-    private volatile bool _stop;
+    /// <summary>Pause, Resume and Stop, for whoever shows the run.</summary>
+    public RunHold Hold { get; } = new();
 
     private StatisticalRun(PreparedCircuit circuit, StatisticalOptions options)
     {
@@ -156,17 +155,17 @@ public sealed class StatisticalRun
     public StatisticalResult? Result { get; private set; }
 
     /// <summary>Holds the run after the batch in flight.</summary>
-    public void Pause() => _resume.Reset();
+    public void Pause() => Hold.Pause();
 
-    public void Resume() => _resume.Set();
+    public void Resume() => Hold.Resume();
 
     /// <summary>Ends the run after the batch in flight, keeping every finished trial.</summary>
-    public void Stop() { _stop = true; _resume.Set(); }
+    public void Stop() => Hold.Stop();
 
-    public bool IsPaused => _held.IsSet;
+    public bool IsPaused => Hold.IsHeld;
 
     /// <summary>Signalled while the run holds at a pause.</summary>
-    public WaitHandle Held => _held.WaitHandle;
+    public WaitHandle Held => Hold.Held;
 
     // ── The run ─────────────────────────────────────────────────────────────────────
 
@@ -207,14 +206,9 @@ public sealed class StatisticalRun
             reason = $"{cap} trials";
             while (next <= cap)
             {
-                if (!_resume.IsSet)
-                {
-                    _held.Set();
-                    WaitHandle.WaitAny([_resume.WaitHandle, ct.WaitHandle]);
-                    _held.Reset();
-                }
+                bool stopped = Hold.Wait(ct);
                 ct.ThrowIfCancellationRequested();
-                if (_stop) { reason = $"stopped after {records.Count} trials"; break; }
+                if (stopped) { reason = $"stopped after {records.Count} trials"; break; }
 
                 int count = Math.Min(batch, cap - next + 1);
                 var trials = Enumerable.Range(next, count).ToList();

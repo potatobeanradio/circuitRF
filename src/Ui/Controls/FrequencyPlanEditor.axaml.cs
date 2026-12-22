@@ -26,6 +26,16 @@ public partial class FrequencyPlanEditor : UserControl
     public static readonly StyledProperty<string?> AddSegmentTipProperty =
         AvaloniaProperty.Register<FrequencyPlanEditor, string?>(nameof(AddSegmentTip));
 
+    /// <summary>Whether + Segment is offered. False on a plan of one sweep (the AC analysis).</summary>
+    public static readonly StyledProperty<bool> ShowAddSegmentProperty =
+        AvaloniaProperty.Register<FrequencyPlanEditor, bool>(nameof(ShowAddSegment), true);
+
+    public bool ShowAddSegment
+    {
+        get => GetValue(ShowAddSegmentProperty);
+        set => SetValue(ShowAddSegmentProperty, value);
+    }
+
     public string? Heading
     {
         get => GetValue(HeadingProperty);
@@ -59,6 +69,7 @@ public partial class FrequencyPlanEditor : UserControl
         base.OnPropertyChanged(change);
         if (change.Property == SegmentsProperty) Rows.ItemsSource = Segments;
         else if (change.Property == AddSegmentCommandProperty) AddButton.Command = AddSegmentCommand;
+        else if (change.Property == ShowAddSegmentProperty) AddButton.IsVisible = ShowAddSegment;
         else if (change.Property == HeadingProperty && Heading is { } heading) HeadingText.Text = heading;
         else if (change.Property == AddSegmentTipProperty && AddSegmentTip is { } tip) ToolTip.SetTip(AddButton, tip);
     }

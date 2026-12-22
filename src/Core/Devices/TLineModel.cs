@@ -208,17 +208,8 @@ public sealed class TLineModel : ComponentModel, IDcShortedTerminals, IUniformLi
     /// (rad) over the line's full length, at this frequency.</param>
     public static void StampUniformLine(IMnaContext mna, int n1, int n2, Complex z0, Complex gammaLength)
     {
-        Complex sinhGl = Complex.Sinh(gammaLength);
+        Complex sinhGl = ClampedSinh(gammaLength);
         Complex coshGl = Complex.Cosh(gammaLength);
-
-        if (sinhGl.Magnitude < SinhFloor)
-        {
-            // Preserve direction (the lossless θ=kπ case is purely imaginary); an exact zero
-            // (γl = 0, i.e. a zero-length line) has no defined direction — default to +j, matching
-            // the lossless model's θ→0⁺ convention.
-            var dir = sinhGl.Magnitude > 0.0 ? sinhGl / sinhGl.Magnitude : Complex.ImaginaryOne;
-            sinhGl = dir * SinhFloor;
-        }
 
         Complex yDiag = coshGl / (z0 * sinhGl);        // Y11 = Y22 =  coth(γl) / Z₀
         Complex yOff  = -Complex.One / (z0 * sinhGl);  // Y12 = Y21 = −1 / (Z₀·sinh(γl))
@@ -230,5 +221,25 @@ public sealed class TLineModel : ComponentModel, IDcShortedTerminals, IUniformLi
         mna.AddBlockAdmittance(n2, n2, yDiag);
         mna.AddBlockAdmittance(n1, n2, yOff);
         mna.AddBlockAdmittance(n2, n1, yOff);
+    }
+
+    /// <summary>The current into <c>n1</c> that <see cref="StampUniformLine"/>'s equations give for pin voltages
+    /// <paramref name="v1"/> and <paramref name="v2"/> — its clamp included, so at ω = 0 it is the current a solve that
+    /// stamped the clamp carries (brief DOH-9, the trace temperature).</summary>
+    public static Complex UniformLinePinCurrent(Complex z0, Complex gammaLength, Complex v1, Complex v2)
+        => (Complex.Cosh(gammaLength) * v1 - v2) / (z0 * ClampedSinh(gammaLength));
+
+    private static Complex ClampedSinh(Complex gammaLength)
+    {
+        Complex sinhGl = Complex.Sinh(gammaLength);
+        if (sinhGl.Magnitude < SinhFloor)
+        {
+            // Preserve direction (the lossless θ=kπ case is purely imaginary); an exact zero
+            // (γl = 0, i.e. a zero-length line) has no defined direction — default to +j, matching
+            // the lossless model's θ→0⁺ convention.
+            var dir = sinhGl.Magnitude > 0.0 ? sinhGl / sinhGl.Magnitude : Complex.ImaginaryOne;
+            sinhGl = dir * SinhFloor;
+        }
+        return sinhGl;
     }
 }

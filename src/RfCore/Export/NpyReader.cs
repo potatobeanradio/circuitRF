@@ -149,7 +149,15 @@ internal static class NpyReader
             throw new InvalidDataException("Missing '__meta__' field — not a circuitRF .npy file.");
 
         string metaJson = Encoding.UTF8.GetString(metaBytes);
-        using var metaDoc = JsonDocument.Parse(metaJson);
+        JsonDocument metaDoc;
+        try { metaDoc = JsonDocument.Parse(metaJson); }
+        catch (JsonException e)
+        {
+            // A damaged header is a damaged FILE: every caller already reports InvalidDataException as a message,
+            // and a JsonException escaping instead took the application down from Export PDF.
+            throw new InvalidDataException($"The file's metadata is not valid JSON ({e.Message}).", e);
+        }
+        using var _metaDoc = metaDoc;
         var meta = metaDoc.RootElement;
 
         // ── 5. Check format_version ───────────────────────────────────────────
@@ -403,6 +411,18 @@ internal static class NpyReader
 
     // ── Axes reconstruction ───────────────────────────────────────────────────
 
+    /// <summary>A number as <see cref="NpyWriter.AppendJsonDouble"/> writes it: a JSON number, or the string
+    /// <c>"NaN"</c>, <c>"Infinity"</c> or <c>"-Infinity"</c>.</summary>
+    internal static double JsonDouble(JsonElement el) => el.ValueKind == JsonValueKind.String
+        ? el.GetString() switch
+        {
+            "NaN" => double.NaN,
+            "Infinity" => double.PositiveInfinity,
+            "-Infinity" => double.NegativeInfinity,
+            var t => throw new InvalidDataException($"'{t}' is not a number."),
+        }
+        : el.GetDouble();
+
     private static Axis[] BuildAxes(JsonElement axesJson, string fieldNameForError)
     {
         int n = axesJson.GetArrayLength();
@@ -418,7 +438,7 @@ internal static class NpyReader
             var valuesEl = axEl.GetProperty("values");
             double[] values = new double[valuesEl.GetArrayLength()];
             for (int j = 0; j < values.Length; j++)
-                values[j] = valuesEl[j].GetDouble();
+                values[j] = JsonDouble(valuesEl[j]);
 
             string[]? labels = null;
             if (axEl.TryGetProperty("labels", out var labelsEl) &&

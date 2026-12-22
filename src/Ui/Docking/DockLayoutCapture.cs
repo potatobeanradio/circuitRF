@@ -405,6 +405,27 @@ public static class DockLayoutCapture
     /// </summary>
     private static double PositiveSize(double v) => double.IsFinite(v) && v > 0.0 ? v : 0.0;
 
+    /// <summary>
+    /// The shell's whole document area around <paramref name="primary"/>: the highest dock above it
+    /// holding no tool dock, so split panes go together; a vertical column holding nothing else is
+    /// stepped back into. Null when <paramref name="primary"/> is not in <paramref name="root"/>'s tree.
+    /// </summary>
+    public static IDock? DocumentArea(IRootDock root, IDock primary)
+    {
+        if (!Contains(root, primary)) return null;
+
+        var area = primary;
+        while (area.Owner is IDock owner and not IRootDock && !EnumerateToolDocks(owner).Any())
+            area = owner;
+
+        while (area is IProportionalDock { Orientation: Orientation.Vertical } column
+               && column.VisibleDockables is { Count: 1 } only
+               && only[0] is IDock child)
+            area = child;
+
+        return area;
+    }
+
     /// <summary>Depth-first walk of every <see cref="IToolDock"/> under <paramref name="dockable"/>.</summary>
     public static IEnumerable<IToolDock> EnumerateToolDocks(IDockable dockable)
     {

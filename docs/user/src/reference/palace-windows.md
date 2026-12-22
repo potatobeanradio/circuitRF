@@ -134,12 +134,12 @@ It is done when the `$` prompt comes back. You can close the Ubuntu window.
 1. In circuitRF, open **Settings ▸ Solvers**.
 2. On the Palace row, choose **Install Palace…**.
 3. circuitRF shows what it is about to do: the version, every web address it will download from, the
-   folder inside Ubuntu it installs into, and Palace's licence note. **Nothing is downloaded until you
+   folder inside Ubuntu it installs into. **Nothing is downloaded until you
    agree.**
 4. Agree, and the build starts in the background. Its progress is in the **Messages** panel as
    *package k of N*.
 
-circuitRF runs the build inside Ubuntu, into `~/.circuitrf/solvers/palace/0.18.1/` in Ubuntu's own
+circuitRF runs the build inside Ubuntu, into `~/.circuitrf/solvers/palace/0.20.0/` in Ubuntu's own
 filesystem. If a build tool is still missing, nothing is downloaded, and the message names the command
 that installs it.
 

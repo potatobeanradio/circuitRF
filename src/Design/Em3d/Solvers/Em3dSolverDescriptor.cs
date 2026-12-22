@@ -38,6 +38,9 @@ public sealed record Em3dSolverCapabilities
     /// <summary>Its run directory keeps the Gmsh mesh it solved on, which the 3D view can show.</summary>
     public bool GmshMesh { get; init; }
 
+    /// <summary>A run leaves its mesh as a file in its run directory, which the 3D view draws.</summary>
+    public bool MeshFile { get; init; }
+
     /// <summary>It reads a problem's mesh regions (they size a Gmsh mesh; a solver that grids on its own ignores them).</summary>
     public bool MeshRegions { get; init; }
 }
@@ -86,9 +89,6 @@ public sealed class Em3dSolverDescriptor
 
     /// <summary>The programs it needs found, in the order they are reported. <see cref="SolverDiscovery"/> checks each.</summary>
     public required IReadOnlyList<SolverTool> Tools { get; init; }
-
-    /// <summary>The 3D panel's sentence under the Solver picker when this solver is chosen alone.</summary>
-    public required string SetupDescription { get; init; }
 
     /// <summary>What it does with a frequency sweep, as the Messages panel's sweep row says it.</summary>
     public required Func<EmSetup, string> SweepText { get; init; }

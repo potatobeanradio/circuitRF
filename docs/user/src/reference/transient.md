@@ -69,10 +69,13 @@ expression.
 | `RelTol`, `VTol`, `ITol` | 1e-3, 1e-6 V, 1e-12 A | Tolerances on each Newton update and each step's error estimate |
 | `InitialState` | `op` | `op`: start from the DC operating point. `zero`: start from zero, with no DC solve ([below](#initial)) |
 | `IC` | | Net voltages held during the operating-point solve: `IC="out=5.5, bias=1.2"` |
-| `Solver` | `native` | `native`, circuitRF's own engine, or `ngspice` ([below](#ngspice)) |
+| `Solver` | `native` | `native`, circuitRF's own engine, `ngspice` ([below](#ngspice)) or [`vacask`](vacask.html) |
+| `SnpAs` | `snp2le` | ngspice and VACASK: what stands for an S-parameter block, `snp2le`, `fit` or `refuse` ([Touchstone](vacask.html#touchstone)) |
+| `SpiceFit` | `no` | ngspice and VACASK: `yes` writes other frequency-defined elements as circuitRF's fit ([below](#ngspice)) |
+| `Noise`, `NoiseFMax`, `NoiseSeed` | `no` | VACASK only: the devices' own noise in time, up to `NoiseFMax`. The same seed repeats the record |
 | `SaveSteps` | `no` | `yes` adds the engine's own accepted steps (`Steps.time`, `Steps.V`) beside the output grid |
 | `MaxSteps` | 10,000,000 | The run is refused before it starts when `Stop`/`MaxStep` exceeds it |
-| `SpiceOptions`, `SpiceLines`, `SpiceLineFreq`, `SpiceFit` | | ngspice only ([below](#ngspice)), enabled on the card only with that solver |
+| `SpiceOptions`, `SpiceLines`, `SpiceLineFreq` | | ngspice only ([below](#ngspice)), enabled on the card only with that solver |
 
 `trap` is the default because it does not damp: a lossless resonator rings for as long as it should. If a run shows a
 small oscillation that flips sign every step after an abrupt edge, that is trapezoidal ringing, and `gear2` removes it.
@@ -107,14 +110,18 @@ t = 0, which is how a start-up from power-on is simulated.
 
 Initial conditions set the stored energy the run starts with:
 
+- **On the schematic**, an [InitC](components.html#initc) placed on a wire holds that net at its `V` while the operating
+  point is solved, and releases it at t = 0.
 - **On the analysis**, `IC="out=5.518"` holds net `out` at 5.518 V while the operating point is solved, and releases it
-  at t = 0.
-- **On a part**, a capacitor's `IC` is its starting voltage and an inductor's `IC` its starting current.
+  at t = 0. For a net that also has an InitC, this value is the one used.
+- **On a part**, a capacitor's `IC` is its starting voltage and an inductor's `IC` its starting current. Both are in the
+  part's parameter editor, blank until you set them.
 
-Both apply under either `InitialState`. Their use is to skip a start-up when only the steady state is wanted: the [Buck
+All three apply under either `InitialState`. With ngspice, an inductor's `IC`, or one on a capacitor between two nets, needs
+`InitialState=zero`. Their use is to skip a start-up when only the steady state is wanted: the [Buck
 Converter](../examples/buck-converter/index.html) example reads the output voltage and the inductor current at the start
 of a switching cycle from a run from rest, and starts a second bench there, steady from its first cycle, in 10 µs
-instead of 200 µs. Setting one of the two alone does not work: the energy left out rings through the filter again.
+instead of 200 µs. Setting only the voltage or only the current does not work: the energy left out rings through the filter again.
 
 ## The output grid and the step {#grid}
 
@@ -129,7 +136,9 @@ The result carries the run's counters, `Tran.AcceptedSteps`, `Tran.RejectedSteps
 
 A circuit the engine cannot step past (its step shrinks below `MaxStep / 2^40`) stops there and keeps everything up to
 that time. A warning gives the time and what failed: the net whose Newton update or local error was largest, or a solution
-that was not finite. `Tran.StoppedAt_s` holds the time, and the run is reported as not converged.
+that was not finite. `Tran.StoppedAt_s` holds the time in seconds (a run that reached `Stop` has no such value), the run is
+reported as not converged, and `circuitrf tran` [exits 2](cli.html#exit). A sweep keeps every point: one that stopped is NaN
+past its stop time, `Tran.StoppedAt_s` is NaN at the points that reached `Stop`, and a warning names the ones that did not.
 
 ## What runs in time {#elements}
 
@@ -234,14 +243,14 @@ slowest time constant far longer than `Stop` means the result has not settled.
 
 ## ngspice {#ngspice}
 
-ngspice is an open-source SPICE simulator circuitRF can run as a second transient solver. circuitRF writes the bench as a
+ngspice is an open-source SPICE simulator circuitRF can run as a second solver, for a transient and for [DC, S-parameters and AC](vacask.html#analyses). circuitRF writes the bench as a
 SPICE deck, runs ngspice on it as a separate program, and reads its waveforms back into an ordinary result: the same
 cubes, the same measures, the same plots. It is useful as a check on the native engine, and for a circuit someone already
 trusts in ngspice.
 
 **The set of benches ngspice can run is smaller than the set the native engine runs**, on purpose. Every element is
-translated exactly or refused by name, never approximated without being asked. A bench that uses a microstrip line, an
-S-parameter block or a FET law runs natively but not on ngspice unless one of the two approximations below is asked for.
+translated exactly or refused by name, never approximated without being asked. A FET law runs natively but not on ngspice.
+A microstrip line needs one of the two approximations below, and an S-parameter block is [converted](vacask.html#touchstone).
 
 **Installing.** **Settings ▸ Solvers** lists ngspice under **Circuit**, below the EM solvers. **Install ngspice…** fetches
 upstream's own build, or run `circuitrf solver install ngspice`. An ngspice from a package manager, on `PATH` or named by
@@ -261,8 +270,8 @@ Discontinuities whose model is a fixed lumped network (a gap, a bend, an arm-les
 **What is refused, and why.** A device parameter with no counterpart in ngspice's model of the same name, a device away
 from its nominal temperature (the two temperature models differ), a MOS with `Tox` (its gate charge model differs), a
 pulse with a zero rise, fall or width (ngspice reads zero as its own default), a `P1Tone` with harmonic terminations
-`Z[k]`. Lossy lines, S-parameter blocks, filters, EM
-cells and frequency-dependent discontinuities have no exact counterpart. The FET laws and composed FETs, system blocks,
+`Z[k]`. Lossy lines, filters and
+frequency-dependent discontinuities have no exact counterpart. The FET laws and composed FETs, system blocks,
 tuners and probes other than the IProbe have none either. Every refused element is listed at once, with its reason;
 nothing is run. `circuitrf check` lists the same refusals before a run.
 
@@ -276,10 +285,9 @@ absolute difference of S-parameters; 1e-3 is negligible for most purposes, 1e-2 
 that the ngspice result is a different line. `circuitrf check` reports the same number before a run. A coupled pair whose
 two modes lose differently is still refused, because `CPL` cannot represent it.
 
-**`SpiceFit=yes`.** Writes each frequency-defined element (an SnP, a filter, an EM cell, a frequency-dependent
-discontinuity) as a subcircuit of the rational fit the native engine runs, and each lossy line as a lossless line plus
+**`SpiceFit=yes`.** Writes each frequency-defined element (a filter, a frequency-dependent discontinuity) as a subcircuit of the rational fit the native engine runs, and each lossy line as a lossless line plus
 the fit of its loss. Each carries a message saying ngspice ran circuitRF's fit of it, not the element itself. Where both
-apply to a line, `SpiceLines=rlgc` wins.
+apply to a line, `SpiceLines=rlgc` wins. An SnP or an EM cell follows `SnpAs`; with no `SnpAs`, `SpiceFit=yes` fits it too.
 
 **The deck.** Each ngspice run leaves the deck it ran, with a map of names, in `results/ngspice/<analysis>-<time>-<id>/`,
 and its message gives the path. It is an ordinary deck, every line ending with the circuitRF part it came from:

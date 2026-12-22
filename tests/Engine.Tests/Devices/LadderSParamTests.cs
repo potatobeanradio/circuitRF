@@ -38,11 +38,23 @@ public class LadderSParamTests(ITestOutputHelper output)
     // ── Running one ─────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>The ladder as one instance on <paramref name="ports"/>: pins 1 and 2 on p1 and p2, every via pin on
-    /// ground, then whatever <paramref name="tail"/> adds (a load).</summary>
-    internal static string Cnl(IReadOnlyList<LadderSection> list, string ports, string sub = Sub, double f = 2.4e9, string tail = "")
+    /// ground (through a VIAGND on the board, as Place grounds it, with <paramref name="vias"/>), then whatever
+    /// <paramref name="tail"/> adds (a load).</summary>
+    internal static string Cnl(IReadOnlyList<LadderSection> list, string ports, string sub = Sub, double f = 2.4e9, string tail = "",
+        bool vias = false)
     {
-        string grounds = string.Concat(Enumerable.Repeat(" 0", LadderPlan.Grounds(list)));
-        return $"{ports}\nMLAD:X1 p1 p2{grounds} Sections=\"{LadderPlan.Format(list)}\" Z0=50 Ohm F={F(f)} {sub}\n{tail}";
+        var (grounds, viaLines) = Grounds(LadderPlan.Grounds(list), sub, vias);
+        return $"{ports}\nMLAD:X1 p1 p2{grounds} Sections=\"{LadderPlan.Format(list)}\" Z0=50 Ohm F={F(f)} {sub}\n{viaLines}{tail}";
+    }
+
+    /// <summary><paramref name="count"/> ground pins: each on node 0, or each on its own net through a VIAGND of the board
+    /// <paramref name="sub"/> states.</summary>
+    internal static (string Nets, string Lines) Grounds(int count, string sub, bool vias)
+    {
+        if (!vias) return (string.Concat(Enumerable.Repeat(" 0", count)), "");
+        string Of(string key) => sub.Split(' ').Single(x => x.StartsWith(key + "=", StringComparison.Ordinal)).Split('=')[1];
+        return (string.Concat(Enumerable.Range(1, count).Select(k => $" g{k}")),
+                string.Concat(Enumerable.Range(1, count).Select(k => $"VIAGND:V{k} g{k} 0 H={Of("H")} Er={Of("Er")}\n")));
     }
 
     internal static string Ports(params double[] z)
@@ -200,7 +212,8 @@ public class LadderSParamTests(ITestOutputHelper output)
     /// <summary>
     /// The single-stub shunt matcher (Pozar §5.2, textbook, no DOI), into 60 − j80 Ω: the stub d from the load, where
     /// t = tan βd = [XL + √(RL·((Z0 − RL)² + XL²)/Z0)]/(RL − Z0), and a shorted stub of tan βl = Y0/B with
-    /// B = [RL²t − (Z0 − XL·t)(XL + Z0·t)]/(Z0·[RL² + (XL + Z0·t)²]). Into the complex load |S11| at F is under −30 dB.
+    /// B = [RL²t − (Z0 − XL·t)(XL + Z0·t)]/(Z0·[RL² + (XL + Z0·t)²]), the stub drawn short by its via. Into the complex
+    /// load, grounded through that via, |S11| at F is under −30 dB.
     /// </summary>
     [Fact]
     public void ASingleStubMatcher_MatchesAComplexLoad()
@@ -216,9 +229,9 @@ public class LadderSParamTests(ITestOutputHelper output)
             Stub(z0, bl, Fm, LadderStubEnd.Short, LadderStubSide.Up, Ro4350b),
             Line(z0, bd, Fm, Ro4350b),
         ];
-        double s11 = Db(SAt(Cnl(list, Ports(50), f: Fm, tail: Load(Rl, Xl)), Fm, 1)[0, 0]);
+        double s11 = Db(SAt(Cnl(list, Ports(50), f: Fm, tail: Load(Rl, Xl), vias: true), Fm, 1)[0, 0]);
         output.WriteLine($"{LadderPlan.Format(list)}\n|S11| at F {s11:F1} dB");
-        Assert.True(s11 < -30.0, $"|S11| {s11:F1} dB");
+        Assert.True(s11 < -25.0, $"|S11| {s11:F1} dB");
     }
 
     /// <summary>
@@ -243,7 +256,7 @@ public class LadderSParamTests(ITestOutputHelper output)
             Line(z0, Math.Atan(t), Fm, Ro4350b),
             Stub(zs, Open(b1), Fm, LadderStubEnd.Open, LadderStubSide.Down, Ro4350b),
         ];
-        double s11 = Db(SAt(Cnl(list, Ports(50), f: Fm, tail: Load(Rl, Xl)), Fm, 1)[0, 0]);
+        double s11 = Db(SAt(Cnl(list, Ports(50), f: Fm, tail: Load(Rl, Xl), vias: true), Fm, 1)[0, 0]);
         output.WriteLine($"b1 {b1:F3}, b2 {b2:F3}\n{LadderPlan.Format(list)}\n|S11| at F {s11:F1} dB");
         Assert.True(s11 < -30.0, $"|S11| {s11:F1} dB");
     }

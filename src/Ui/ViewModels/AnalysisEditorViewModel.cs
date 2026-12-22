@@ -21,7 +21,7 @@ namespace CircuitRF.Ui.ViewModels;
 /// </summary>
 public sealed partial class AnalysisEditorViewModel : ObservableObject
 {
-    public enum AnalysisKind { DC, SP, HB, LP, LPP, Fields, ENV, TRL, OSC, TRAN }
+    public enum AnalysisKind { DC, SP, HB, LP, LPP, Fields, ENV, TRL, OSC, TRAN, DPD, AC }
 
     private readonly SchematicEditModel _model;
     private readonly List<string>       _existingNames;
@@ -37,7 +37,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
     // ── Type selection ────────────────────────────────────────────────────────
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDc), nameof(IsSp), nameof(IsHb), nameof(IsLp), nameof(IsLpp), nameof(IsFields), nameof(IsEnv), nameof(IsTrl), nameof(IsOsc), nameof(IsTran),
+    [NotifyPropertyChangedFor(nameof(IsDc), nameof(IsSp), nameof(IsHb), nameof(IsLp), nameof(IsLpp), nameof(IsFields), nameof(IsEnv), nameof(IsTrl), nameof(IsOsc), nameof(IsTran), nameof(IsDpd), nameof(IsAc),
                               nameof(ShowSweeps), nameof(SimulateByChoosable))]
     private AnalysisKind _type = AnalysisKind.DC;
 
@@ -67,8 +67,20 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
     /// <summary>brief-trn-1 — a transient analysis.</summary>
     public bool IsTran => Type == AnalysisKind.TRAN;
 
+    /// <summary>brief VCK-4 — the AC analysis: the small-signal response to the sources' AcMag/AcPhase.</summary>
+    public bool IsAc => Type == AnalysisKind.AC;
+
+    /// <summary>brief VCK-4 — the AC analysis's body.</summary>
+    public AcBodyViewModel AcBody { get; private set; } = null!;
+
     /// <summary>brief-trn-1 — the transient analysis's body.</summary>
     public TranBodyViewModel TranBody { get; private set; } = new();
+
+    /// <summary>docs/design/dpd.md §7 — a predistortion analysis.</summary>
+    public bool IsDpd => Type == AnalysisKind.DPD;
+
+    /// <summary>docs/design/dpd.md §7 — the DPD analysis's body.</summary>
+    public DpdBodyViewModel DpdBody { get; private set; } = new();
 
     /// <summary>Parametric-sweep chains are supported on every analysis type — including freq-swept
     /// Loadpull and Loadpull-Pursuit over a tone VAR (FreqSweptLoadpull brief, Layers A–E).</summary>
@@ -136,6 +148,17 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
 
     // ── Per-type body VMs ─────────────────────────────────────────────────────
 
+    /// <summary>The DC card's one key, the Solver row (brief VCK-3 R-vck3-2): circuitRF, ngspice's <c>.op</c> or VACASK's <c>op</c>, each while it is
+    /// discovered.</summary>
+    public SolverRowViewModel DcSolver { get; } = new(Analysis.SolverNgspice, Analysis.SolverVacask) { ReadsTouchstone = true };
+
+    /// <summary>The Solver row of the type shown, or null for a type only circuitRF runs.</summary>
+    private SolverRowViewModel? SolverRow => Type switch
+    {
+        AnalysisKind.DC => DcSolver, AnalysisKind.SP => SpBody.SolverRow, AnalysisKind.HB => HbBody.SolverRow, AnalysisKind.AC => AcBody.SolverRow,
+        AnalysisKind.OSC => OscBody.SolverRow, AnalysisKind.TRAN => TranBody.SolverRow, _ => null,
+    };
+
     /// <summary>S-Parameter body (Layer 2 enriches this stub with segment editing).</summary>
     public SpBodyViewModel SpBody { get; }
 
@@ -184,8 +207,9 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
 
     // ── Constructor: Add new ──────────────────────────────────────────────────
 
+    /// <param name="preferredSolver">The <c>Solver=</c> key each analysis type that can use it starts with.</param>
     public AnalysisEditorViewModel(SchematicEditModel model, AnalysisKind initialType = AnalysisKind.DC,
-        string? workspaceRoot = null)
+        string? workspaceRoot = null, string preferredSolver = Analysis.SolverNative)
     {
         _model         = model;
         _workspaceRoot = workspaceRoot;
@@ -204,7 +228,10 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
         TrlBody        = new TrlBodyViewModel(model, workspaceRoot);
         TrlBody.UseName(_name);
         OscBody        = new OscBodyViewModel(model);
+        AcBody         = new AcBodyViewModel(model, null);
+        foreach (var row in new[] { DcSolver, SpBody.SolverRow, HbBody.SolverRow, AcBody.SolverRow, OscBody.SolverRow, TranBody.SolverRow }) row.StartNew(preferredSolver);
         TranBody.UseSchematic(model);   // brief MTR-3: the RF-rate warning reads the schematic's MOD_Sources
+        DpdBody.UseSchematic(model);    // docs/design/dpd.md §7: the Envelope hint names the bench's envelope analyses
         LoadEmSetups(null);
         ValidateName();
     }
@@ -236,7 +263,9 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
         TrlBody = inner is TrlAnalysis trl0 ? TrlBodyViewModel.From(trl0, model, workspaceRoot) : new TrlBodyViewModel(model, workspaceRoot);
         TrlBody.UseName(_name);
         OscBody = inner is OscillatorAnalysis osc0 ? OscBodyViewModel.From(osc0, model) : new OscBodyViewModel(model);
+        AcBody = new AcBodyViewModel(model, inner as AcAnalysis);
         TranBody = (inner is TransientAnalysis tran0 ? TranBodyViewModel.FromAnalysis(tran0) : new TranBodyViewModel()).UseSchematic(model);
+        DpdBody = inner is DpdAnalysis dpd0 ? DpdBodyViewModel.FromAnalysis(dpd0, model) : new DpdBodyViewModel().UseSchematic(model);
         switch (inner)
         {
             case EnvelopeAnalysis:
@@ -301,6 +330,22 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
                 LppBody = SeededLpp(model, workspaceRoot);
                 break;
 
+            case DpdAnalysis:
+                _type   = AnalysisKind.DPD;
+                SpBody  = new SpBodyViewModel(model);
+                HbBody  = SeededHb(model);
+                LpBody  = SeededLp(model, workspaceRoot);
+                LppBody = SeededLpp(model, workspaceRoot);
+                break;
+
+            case AcAnalysis:
+                _type   = AnalysisKind.AC;
+                SpBody  = new SpBodyViewModel(model);
+                HbBody  = SeededHb(model);
+                LpBody  = SeededLp(model, workspaceRoot);
+                LppBody = SeededLpp(model, workspaceRoot);
+                break;
+
             case TransientAnalysis:
                 _type   = AnalysisKind.TRAN;
                 SpBody  = new SpBodyViewModel(model);
@@ -331,12 +376,15 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
 
             default: // DcAnalysis or unknown
                 _type  = AnalysisKind.DC;
+                if (inner is DcAnalysis dc0) DcSolver.Selected = Analysis.SolverOf(dc0);
                 SpBody = new SpBodyViewModel(model);
                 HbBody = SeededHb(model);
                 LpBody = SeededLp(model, workspaceRoot);
                 LppBody = SeededLpp(model, workspaceRoot);
                 break;
         }
+
+        if (SolverRow is { } solverRow) solverRow.SnpAs = inner.SnpAs;
 
         // Load existing sweep chain into the rows list (innermost first).
         foreach (var psa in sweepChain)
@@ -401,7 +449,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
     /// LP engine already does the Pin/Pavl sweep), "e.g. Pavl" for HB and everything else.</summary>
     private void ApplySweepVariableHint()
     {
-        string hint = (IsLp || IsLpp) ? "e.g. RFfreq" : IsFields ? "e.g. Lmatch" : "e.g. Pavl";
+        string hint = (IsLp || IsLpp) ? "e.g. RFfreq" : IsFields ? "e.g. Lmatch" : IsDpd ? "e.g. Pset" : "e.g. Pavl";
         foreach (var row in SweepAxes) row.VariablePlaceholder = hint;
     }
 
@@ -463,6 +511,8 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
             AnalysisKind.TRL => "CAL",
             AnalysisKind.OSC => "OSC",
             AnalysisKind.TRAN => "TRAN",
+            AnalysisKind.DPD => "DPD",
+            AnalysisKind.AC  => "AC",
             _                => "DC",
         };
         for (int n = 1; n <= 999; n++)
@@ -504,7 +554,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
         // the whole chain inert (Stage 2). Each sweep axis carries its own row's Enabled below.
         Analysis? inner = Type switch
         {
-            AnalysisKind.DC  => new DcAnalysis(name)            { Enabled = Enabled },
+            AnalysisKind.DC  => new DcAnalysis(name)            { Enabled = Enabled, Solver = DcSolver.Selected },
             AnalysisKind.SP  => BuildSp(name, Enabled),
             AnalysisKind.HB  => HbBody.BuildAnalysis(name,      Enabled),
             AnalysisKind.LP  => LpBody.IsValid  ? LpBody.BuildAnalysis(name, Enabled)  : null,
@@ -514,10 +564,13 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
             AnalysisKind.TRL => TrlBody.IsValid ? TrlBody.BuildAnalysis(name, Enabled) : null,
             AnalysisKind.OSC => OscBody.IsValid ? OscBody.BuildAnalysis(name, Enabled) : null,
             AnalysisKind.TRAN => TranBody.IsValid ? TranBody.BuildAnalysis(name, Enabled) : null,
+            AnalysisKind.DPD => DpdBody.IsValid ? DpdBody.BuildAnalysis(name, Enabled) : null,
+            AnalysisKind.AC  => AcBody.BuildAnalysis(name, Enabled),
             _                => null,
         };
         if (inner is null) return null;
         ApplyModel(inner);
+        inner.SnpAs = SolverRow?.SnpAsKey ?? "";
 
         if (!hasSweeps)
             return [inner];
@@ -574,8 +627,8 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
         var sweeps = SpBody.BuildSweeps();
         // The keys this editor has no field for (MarginThreshold, NDF, …) are carried across from the analysis being
         // edited, or left at their defaults for a new one; Noise is the body's check box.
-        var sp = SpBody.Source?.WithSweeps(name, sweeps, SpBody.NoiseExpr, SpBody.NoiseContribExpr)
-              ?? new SParameterAnalysis(name, sweeps) { NoiseExpr = SpBody.NoiseExpr, NoiseContribExpr = SpBody.NoiseContribExpr };
+        var sp = SpBody.Source?.WithSweeps(name, sweeps, SpBody.NoiseExpr, SpBody.NoiseContribExpr, SpBody.SolverRow.Selected)
+              ?? new SParameterAnalysis(name, sweeps) { NoiseExpr = SpBody.NoiseExpr, NoiseContribExpr = SpBody.NoiseContribExpr, Solver = SpBody.SolverRow.Selected };
         sp.Enabled = enabled;
         return sp;
     }

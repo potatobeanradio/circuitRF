@@ -13,6 +13,7 @@ using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Design.Layout.Interchange;
 using CircuitRF.Design.Layout.Interchange.Gdstk;
+using CircuitRF.Design.Layout.PCells;
 using CircuitRF.Design.Modeling;
 using CircuitRF.Design.Optimization;
 using CircuitRF.Design.RailRf;
@@ -517,6 +518,9 @@ internal static class Check
         if (EmComponentKinds.Of(cellDir) is { Kind: not EmComponentKind.None } emKind)
             f.Add(CliDiagnostics.CheckEmKind(cellDir, emKind.Sentence));
 
+        // brief S2L-2 R-s2l2-4 — a cell a plugin derived from a file says when that file is no longer the one it was derived from
+        foreach (var d in DerivedCheck.Validate(cellDir)) f.Add(d);
+
         CheckTerminals(cellDir, f);
 
         f.End();
@@ -601,6 +605,9 @@ internal static class Check
             f.Add(CliDiagnostics.CheckViewDefect(path, CellFolder.SubFolderName(view), defect));
             return false;
         }
+        if (view == ViewType.Symbol)
+            foreach (string text in CircuitRF.Design.Symbol.SymbolPersistence.UnknownFields(File.ReadAllText(path)))
+                f.Add(CliDiagnostics.CheckSymbolUnknownField(path, text));
         return true;
     }
 
@@ -669,9 +676,9 @@ internal static class Check
             // Pad count against port count is the contract (the series overview §1f), and the one
             // that bites is an SnP with RefNode set: it has one more port than its file has, so a
             // 2-port S2P with RefNode is three ports and does not fit a two-pad chip land.
-            if (resolution.PadCount >= 0 && resolution.PadCount != comp.EffectivePortCount)
+            if (resolution.PortCount >= 0 && resolution.PortCount != comp.BoardPortCount)
                 f.Add(CliDiagnostics.CheckFootprintPadCount(
-                    path, who, stored, resolution.PadCount, comp.EffectivePortCount));
+                    path, who, stored, resolution.PortCount, comp.BoardPortCount));
         }
 
         // brief-pk-2 R-pk2-3: a placed process-kit device inside the range its kit validates — the kit's Devices entry,
@@ -964,6 +971,8 @@ internal static class Check
                               : s.Solver3D.Runs(CircuitRF.Design.Em3d.PalaceSolver.Id) ? "Palace" : "EMerge";
                 foreach (string warning in CircuitRF.Design.Layout.Em3d.Em3dThinMetalLoss.ForRun(problem, run))
                     f.Add(CliDiagnostics.CheckThreeDFidelity(path, embedded.Name, solver, warning, true));
+                foreach (string warning in CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(problem, run))
+                    f.Add(CliDiagnostics.CheckThreeDFidelity(path, embedded.Name, solver, warning, true));
                 foreach (string note in CircuitRF.Design.Layout.Em3d.Em3dThinMetalLoss.NotesForRun(problem, run))
                     f.Add(CliDiagnostics.CheckThreeDFidelity(path, embedded.Name, solver, note, false));
             }
@@ -1106,8 +1115,10 @@ internal static class Check
         {
             flat = LayoutDesignFlatten.Flatten(
                 view, cellDir, tech,
+                // The second argument is the sub-cell's layout FOLDER; the resolver takes a document path and
+                // resolves a relative TechRef from that document's folder, so it is named as a file in there.
                 (techRef, subCellLayoutDir) =>
-                    TechnologyResolver.ResolveForDocument(techRef, subCellLayoutDir, null, cache).Resolution,
+                    TechnologyResolver.ResolveForDocument(techRef, Path.Combine(subCellLayoutDir, "x.clay"), null, cache).Resolution,
                 resolvedCrossTechMappings: null);
         }
         catch (Exception ex) { f.Add(CliDiagnostics.CheckDrcNote(path, ex.Message)); return; }
@@ -1125,10 +1136,13 @@ internal static class Check
             if (alreadySaid is null || !alreadySaid.Any(r => u.StartsWith(r, StringComparison.Ordinal)))
                 f.Add(CliDiagnostics.CheckDrcNote(path, u));
 
-        foreach (var pending in flat.PendingCrossTechMappings)
+        foreach (var pending in flat.PendingCrossTechMappings.Where(p => flat.Chips?.Contains(p.Key) != true))
             f.Add(CliDiagnostics.CheckDrcNote(path,
                 $"\"{Path.GetFileName(pending.Key)}\" is drawn against a different technology and its " +
                 "layers have not been mapped onto this one, so it was not checked."));
+        foreach (string chip in flat.Chips ?? [])
+            f.Add(CliDiagnostics.CheckDrcInfo(path,
+                $"\"{Path.GetFileName(chip)}\" is a chip in its own technology; its own layout's check covers its rules."));
 
         DrcRunResult result;
         try { result = DrcEngine.Run(flat.Shapes, tech, view.DrcWaivers); }
@@ -1217,8 +1231,11 @@ internal static class Check
         }
         raw.LibraryMaterials = tech.LibraryMaterials;
 
-        foreach (var p in TechValidation.Analyze(tech, path).Concat(TechValidation.AnalyzeRaw(raw)))
+        var drawings = DeviceDrawingCheck.Run(tech, path, GeneratedCells.Trust(), GeneratedCells.InterpreterFor);
+        foreach (var p in TechValidation.Analyze(tech, path).Concat(TechValidation.AnalyzeRaw(raw)).Concat(drawings.Problems))
             f.Add(CliDiagnostics.CheckTechProblem(path, p.Area.ToString(), p.Message, p.Severity, p.Id));
+        foreach (var kit in drawings.KitsNotAllowed)
+            f.Add(CliDiagnostics.CheckGeneratedCellKitNotAllowed(path, GeneratedCells.KitSentence(kit)));
     }
 
     /// <summary>
@@ -2132,13 +2149,59 @@ internal static class Check
             foreach (var tran in tb.Analyses.OfType<TransientAnalysis>().Where(t => t.Enabled &&
                          t.Solver.Trim().Equals(TransientAnalysis.SolverNgspice, StringComparison.OrdinalIgnoreCase)))
             {
-                var deck = CircuitRF.Core.Netlist.Spice.SpiceDeckWriter.Write(new CircuitRF.Core.Netlist.Spice.SpiceDeckRequest
-                {
-                    Netlist = nl, Analysis = tran, Bench = tb, Library = lib, CompileVerilogA = false,
-                    Fits = new CircuitRF.Engine.Transient.TransientSpiceFits(),
-                });
-                foreach (var r in deck.Refusals) f.Add(CliDiagnostics.CheckTranUntranslatable(path, tran.Name, r.Message));
+                var deck = CircuitRF.Design.Circuit.ExternalDecks.Look(nl, tran, tb, lib);
+                foreach (string r in deck.Refusals) f.Add(CliDiagnostics.CheckTranUntranslatable(path, tran.Name, r));
+                foreach (var u in deck.Touchstone.Where(u => u.Refusal is null)) f.Add(CliDiagnostics.CheckTouchstone(path, tran.Name, u.Outlook));
                 foreach (var l in deck.Lines) f.Add(CliDiagnostics.CheckTranLineFit(path, tran.Name, l.Sentence));
+            }
+            // brief VCK-4 — an AC analysis the run would refuse, said first: no source states an AcMag, or an external solver's deck
+            // cannot say the bench exactly. The writers' own refusals, as a finding.
+            foreach (var ac in tb.Analyses.OfType<AcAnalysis>().Where(a => a.Enabled))
+            {
+                if (!CircuitRF.Engine.SParameterEngine.HasAcStimulus(nl))
+                { f.Add(CliDiagnostics.CheckAcRefused(path, ac.Name, "no source states a stimulus; give a voltage or current source AcMag (a source with AcMag=0 is not one).")); continue; }
+                if (Analysis.SolverOf(ac) != Analysis.SolverNgspice) continue;     // VACASK's are said below, with its other analyses
+                var deck = CircuitRF.Design.Circuit.ExternalDecks.Look(nl, ac, tb, lib);
+                foreach (string r in deck.Refusals) f.Add(CliDiagnostics.CheckAcRefused(path, ac.Name, r));
+                Touchstones(ac.Name, deck.Touchstone);
+            }
+            foreach (var a in tb.Analyses.Where(a => a.Enabled && a is (DcAnalysis or SParameterAnalysis) && Analysis.SolverOf(a) == Analysis.SolverNgspice))
+            {
+                var deck = CircuitRF.Design.Circuit.ExternalDecks.Look(nl, a, tb, lib);
+                foreach (string r in deck.Refusals) f.Add(CliDiagnostics.CheckNgspiceUntranslatable(path, a.Name, r));
+                Touchstones(a.Name, deck.Touchstone);
+            }
+            // how each S-parameter block reaches ngspice, and what ngspice is known to misread in its file (the run's own warning, said first)
+            void Touchstones(string analysis, IReadOnlyList<CircuitRF.Core.Netlist.SnpUse> uses)
+            {
+                foreach (var u in uses.Where(u => u.Refusal is null))
+                {
+                    f.Add(CliDiagnostics.CheckTouchstone(path, analysis, u.Outlook));
+                    if (u.Bug is { } bug) f.Add(CliDiagnostics.CheckTouchstoneMisread(path, analysis, $"{u.Instance}: {bug}"));
+                }
+            }
+            // brief-vck-2 R-vck2-4 — under Solver=vacask, every element the VACASK deck writer would refuse, said first, by name.
+            var onVacask = tb.Analyses.Where(a => a.Enabled && CircuitRF.Design.Circuit.ExternalDecks.SolverOf(a) == CircuitRF.Design.Circuit.ExternalDecks.VacaskSolver)
+                                      .Select(a => a.Name).ToList();
+            // brief-vck-3 R-vck3-1 — a Solver the analysis type cannot use is refused by name (Solver=ngspice on hb), said first
+            foreach (var bad in tb.Analyses.Where(a => a.Enabled && Analysis.SolverRefusal(a) is not null))
+                f.Add(CliDiagnostics.CheckSolverInvalid(path, bad.Name, Analysis.SolverRefusal(bad)!));
+            if (onVacask.Count > 0)
+            {
+                // brief-vck-3 R-vck3-6 — whether VACASK is found, as a run would find it
+                CircuitRF.Design.Circuit.VacaskLocator.Ensure();
+                if (CircuitRF.Engine.Vacask.VacaskRunner.Locate() is { } found)
+                    f.Add(CliDiagnostics.CheckVacaskFound(path, string.Join(", ", onVacask), found.Version, found.Path));
+                else
+                    f.Add(CliDiagnostics.CheckVacaskNotFound(path, string.Join(", ", onVacask), CircuitRF.Engine.Vacask.VacaskRunner.InstallVerb));
+                var vplan = CircuitRF.Core.Netlist.Vacask.VacaskDeckWriter.Plan(tb, onVacask);
+                foreach (var (name, why) in vplan.Skipped) f.Add(CliDiagnostics.CheckVacaskUntranslatable(path, name, $"the analysis itself: {why}"));
+                // each analysis is a deck of its own, as a run writes it; a finding several share is said once, naming them
+                var decks = vplan.Analyses.Select(a => (a.Name, Deck: CircuitRF.Design.Circuit.ExternalDecks.Look(nl, a, tb, lib))).ToList();
+                foreach (var g in decks.SelectMany(d => d.Deck.Refusals.Select(r => (d.Name, Text: r))).GroupBy(x => x.Text, x => x.Name))
+                    f.Add(CliDiagnostics.CheckVacaskUntranslatable(path, string.Join(", ", g), g.Key));
+                foreach (var g in decks.SelectMany(d => d.Deck.Touchstone.Where(u => u.Refusal is null).Select(u => (d.Name, Text: u.Outlook))).GroupBy(x => x.Text, x => x.Name))
+                    f.Add(CliDiagnostics.CheckTouchstone(path, string.Join(", ", g), g.Key));
             }
             foreach (var m in CircuitRF.Core.Expressions.TimeDomainUse.Find(tb))
                 f.Add(CliDiagnostics.CheckTimeFunctionNoTime(path, m.Measurement, m.Function, m.Analysis, m.AnalysisKind));

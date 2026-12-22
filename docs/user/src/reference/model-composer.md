@@ -24,6 +24,7 @@ keywords: model extraction, device modeling, FET model, GaN HEMT, extrinsic netw
 <li><a href="#trap-model">How traps work in the model</a></li>
 <li><a href="#trap-data">Traps, and what pulsed data allows</a></li>
 <li><a href="#scaling">Periphery scaling</a></li>
+<li><a href="#network-laws">Laws drawn in the network</a></li>
 <li><a href="#passive-models">Passive models</a></li>
 <li><a href="#diode-models">Diode models</a></li>
 <li><a href="#example">The example</a></li>
@@ -40,6 +41,7 @@ keywords: model extraction, device modeling, FET model, GaN HEMT, extrinsic netw
 <li><a href="#traps">The Traps step</a></li>
 <li><a href="#check">The Check step</a></li>
 <li><a href="#validate">The Validate step</a></li>
+<li><a href="#compare">Comparing with another model</a></li>
 <li><a href="#report">The Model Validation Report</a></li>
 <li><a href="#export">The Export step</a></li>
 <li><a href="#veriloga">Verilog-A export</a></li>
@@ -94,9 +96,9 @@ the data and network it came from. When either changes, the step is marked stale
 | Charge | Fits `Qg` and `Qd`, or, with no S data, writes them from typed capacitances. |
 | Thermal | Adds self-heating: Rth (typed, or extracted from pulsed I–V) and the thermal time constants. |
 | Traps | Chooses a trap model and its coupling: fits the currents again with the trap states as inputs, or fits the strengths of a threshold shift from multi-bias S. |
-| Noise | Optional. Fits the drain noise temperature `Td`, and the gate temperature `Tg` when the data supports both, from measured noise parameters. A document with no noise data exports a complete model without noise. |
+| Noise | Optional. Fits the drain noise temperature `Td`, and the gate noise `TgRi` (and `Tg`, on a network with an `Ri`) when the data supports them, from measured noise parameters. A document with no noise data exports a complete model without noise. |
 | Check | Checks that the charges conserve charge. |
-| Validate | Compares the model with every data set at the plane it was measured at. |
+| Validate | Compares the model with every data set at the plane it was measured at, and with another model of the same device. |
 | Export | Writes the `.cmodel`. |
 
 **Fit all** (`model fit --step all`) runs every step the document needs, in this order: the network if any value is
@@ -863,13 +865,18 @@ the setting's state exactly, because only slow emission acted. A point **beyond*
 pulse. The set's `TrapState` decides what happens to it: `auto` keeps it for validation only, `setting` takes the
 setting's state, and `extreme` takes the pulse's own voltage as the state.
 
+**The gate current.** A gate trap can hold back forward gate conduction after the gate has swung negative. Pulsed I–V
+shows it as a forward gate current that depends on the quiescent gate voltage. Name the gate-lag state in the current
+step's `GateStates` and `Ig` takes it as an input, trained on the pulsed sets as `Id` is. Without it, `Ig` is fitted to
+the gate currents of every pulsed set at once.
+
 DC/RF dispersion is the simpler alternative to traps. It fits a second drain current, `IdRF`, to the RF transconductance
 and output conductance, and the model follows `Id` at DC and `IdRF` above the corner set by τ. Dispersion and traps are
 not combined, in either coupling.
 
 ## Periphery scaling {#scaling}
 
-A model records the measured device's finger count `N0` and unit gate width `W0`. Export needs both. An instance's `N`
+A model records the measured device's finger count `N0` and unit gate width `W0`. Export needs both. They are one setting: double-click either on the Data step to edit it, and empty either to clear both. An instance's `N`
 and `W` (one finger's width, with its unit, `75 um`; blank is `W0`) scale the model:
 
 | What | Scales by |
@@ -881,9 +888,9 @@ and `W` (one finger's width, with its unit, `75 um`; blank is `W0`) scale the mo
 
 | Rule | Factor | Typically |
 |---|---|---|
-| `fixed` | 1 | pad capacitances, inductances, mutuals |
-| `perFinger` | `N/N0` | per-finger manifold and pad parasitics |
-| `perFingerInverse` | `N0/N` | a per-finger resistance |
+| `fixed` | 1 | pads and leads that are the same at every size, such as probe pads |
+| `perFinger` | `N/N0` | pad capacitances, when the bond pads grow with the fingers |
+| `perFingerInverse` | `N0/N` | lead inductances, when wires and source vias are added with the fingers; a per-finger resistance |
 | `perPeriphery` | `N·W/(N0·W0)` | inner capacitances |
 | `perPeripheryInverse` | `N0·W0/(N·W)` | source and drain resistances |
 | `perWidthPerFingerInverse` | `W·N0/(W0·N)` | gate resistance |
@@ -891,9 +898,17 @@ and `W` (one finger's width, with its unit, `75 um`; blank is `W0`) scale the mo
 | `perEffectivePeriphery` | `N·(W + ΔW)/(N0·(W0 + ΔW))` | what scales with the channel's own width, as the core does |
 | `perEffectivePeripheryInverse` | `N0·(W0 + ΔW)/(N·(W + ΔW))` | source and drain resistances with a width offset |
 
-A new document's stock network starts with the gate resistance `perWidthPerFingerInverse`, the source and drain
-resistances `perPeripheryInverse`, and (GaN two-shell) the inner capacitances `perPeriphery`; everything else is
-`fixed`. Every rule can be changed per value. `m` places whole devices in parallel, so `m=2 N=8` is two 8-finger devices.
+A new document's stock network starts with the gate resistance `perWidthPerFingerInverse` and the source and drain
+resistances `perPeripheryInverse`. **GaN two-shell** also scales its inner capacitances `perPeriphery`, its outer pad
+capacitances `perFinger`, and `Lg`, `Ld`, `Ls` and their mutual `perFingerInverse`: a power transistor with more fingers has longer
+bond pads, and those take more wires in parallel. In the other stock networks the pads and leads are `fixed`. Every rule
+can be changed per value.
+
+**Check the leads before you scale far.** A lead inductance left `fixed` becomes a larger part of the load as the device grows: 52 pH at
+2 GHz is 2 % of the optimum load of a 2 mm GaN device and 20 % of that of a 25 mm one, so the same load per millimetre is no longer the
+same load at the channel. Set the leads `fixed` when every size has the same pads, as in a set of on-wafer test devices, or when you draw the
+bond wires separately and the model's inductance is only the part on the die that does not change. With several measured sizes,
+`circuitrf model scale` finds each rule from the data. `m` places whole devices in parallel, so `m=2 N=8` is two 8-finger devices.
 
 **Width offset.** Fingers conduct a little beyond their drawn width, at their ends, so a family of several unit widths
 carries more current per drawn millimetre on its narrow fingers than on its wide ones. Measured at the same bias, the
@@ -919,6 +934,52 @@ total periphery is checked there; nothing fits it.
 
 `model scale` works when each size's network is well determined on its own. When it is not, as for a switch measured
 common gate, fit the sizes together instead: [Several sizes in one document](#family).
+
+## Laws drawn in the network {#network-laws}
+
+A named rule is one factor on the whole value. A lead that is a fixed length plus a part shared by the fingers is not:
+`Ld = Lfix + Lf*N0/N`. Such a value is drawn in the network's own schematic, as an expression of the device's size.
+
+**The size parameters.** The extrinsic network is a cell, and its cell declares four parameters:
+
+| Parameter | What it is |
+|---|---|
+| `N`, `W` | The placed device's fingers and unit gate width |
+| `N0`, `W0` | The fingers and unit gate width of the device the model is built from |
+
+Model Composer supplies all four; they are never fitted. The cell's own defaults matter only when you place the network in
+a schematic by itself, as an ordinary cell with `N=8` for example. If they are not the document's base periphery, the
+Network panel says so and **Set Defaults** corrects the cell. A stock network is created as such a cell beside the
+document. A loose `.csch` has no cell to declare them in, so it takes named rules only. A variable the schematic itself
+draws as `N` or `W` stays an ordinary variable.
+
+**A law** is a variable whose expression reads the size, directly or through another law. In the schematic's VAR:
+
+```
+Lfix = 10 pH
+Lf   = 42 pH
+Ld   = Lfix + Lf*N0/N
+```
+
+`Ld` is the law. The Values table shows its expression and its value at the base size, and its pencil opens the schematic;
+it has no lock, range, tie or rule. `Lfix` and `Lf` are its **coefficients**: ordinary values, fitted, locked, bounded and
+tied as any other, always with the rule `fixed`, because the law is what scales them.
+
+**From rules to laws.** The *fx* button on the Network panel (`circuitrf model laws <doc.cmc>`) writes every named rule
+as a law: `Ld` with `perFingerInverse` becomes `Ld = Ld0*N0/N` over a new `Ld0` that keeps the value, range, lock, tie and
+error. The model is the same at every size and no step needs to be run again. Then edit the expression into what the layout
+follows. It is one undo step, schematic and cell included. The two rules that read the width offset stay rules. Another
+document that uses the same network cell is named, since its network changes too.
+
+**What the data must show.** One size gives one number for `Lfix + Lf*N0/N`, so a fit at one size is refused when two free
+coefficients cannot be told apart there. Lock one (a pad length taken from the drawing), or
+[fit several sizes together](#family). Choose the sizes for the law: for a part that follows the finger count, three
+sizes of one unit width with the fingers spread 4 to 1 separate a fixed part from a per-finger one within 5 %. With finger count and
+width changing together, or a wider spread, a pad capacitance given the wrong rule can take some of the inductance: state the
+rules you know (`StatedRules`).
+
+**At another size.** A law that is not a finite number at the size a device is placed at is refused, naming the law, its expression
+and the size. One that changes sign between the base size and the placed one is a warning.
 
 ## Several sizes in one document {#family}
 
@@ -946,7 +1007,9 @@ four parts:
    the report says so and that network is kept.
 
 To keep a value's rule as written, set the fit's `Rules` to `Stated` (every rule kept), or list the values in
-`StatedRules`.
+`StatedRules`. A law drawn in the network is used as drawn, and its coefficients are fitted. **A locked value is not fitted, and its rule is not chosen either**: set that rule yourself. This matters most for pads and
+leads typed from a drawing. In the GaN two-shell network they start with the finger count; if every measured size has the same
+pads, set them `fixed`.
 
 The report gives each value's chosen rule, the next-best rule and how much more it costs. It says when the sizes cannot
 tell two rules apart, as `model scale` does. It also gives each size's cost in the family and the shared cores' base
@@ -1070,7 +1133,7 @@ imported, it reloads that data, and **Import…** is on the ▾ and beside the d
 | **Steps** (left) | The step rail, and under it the selected step's settings |
 | **Plots** (centre) | A tab strip; under it the bias cursor (Vgs, Vds, T, Q) or the model sweep, whichever the plot reads; and a Data Display plot |
 | **Network** (right, top) | The extrinsic network, drawn by the schematic canvas |
-| **Values** (right, bottom) | The network's values: value, lock, min, max, tie, scaling rule, ± error. Widening the panel widens the name column only; narrower than its columns, the table scrolls sideways |
+| **Values** (right, bottom) | The network's values: value, lock, min, max, tie, scaling rule, ± error; then each [law](#network-laws), its value at the base size and its expression. Widening the panel widens the name column only; narrower than its columns, the table scrolls sideways |
 | Status strip | One line — a result, a warning or a refusal — and, while something runs, its stage, a progress bar and Cancel |
 
 **Panel lamps.** Each panel has a lamp on the toolbar; a lit lamp means the panel is on screen. Hiding a panel gives its
@@ -1116,17 +1179,21 @@ happens off the user interface, which stays responsive: the status strip shows t
 | Source | Files, or a folder — a Touchstone set is a folder of files |
 | Pattern | Touchstone: how each file name (or its comments) states its bias, e.g. `Vgs{vgs}_Vds{vds}_Id{id:mA}` |
 | Map | CSV, `.mat`, `.npz`, `.ds`, `.npy`: what each column or array holds, `name=quantity[:unit]`; a leading `-` reads an array negated (`-DC1.VD.i=id`). For an array file it is filled in from the array names |
+| Measured | Large signal: PowerSweep, TwoTone or Loadpull. A loadpull file sets the kind to large signal and this to Loadpull, or to PowerSweep for a file of one load (a `.satwave`) |
 | Conditions | Ambient °C, the reference plane, **Measured as** (common source or [common gate](#common-gate)), the quiescent point, and any other condition as `Key=Value` |
 
 The right side previews the first lines of the first file — for an array file, each array it holds with its shape —
 and the first points as they will be read; the line at the bottom is what the import will read, how it read any array
-not in the documented layout, or why it cannot.
+not in the documented layout, or why it cannot. A row the chosen file does not use (the pattern for a CSV, the map for
+a Touchstone set) stays in place, greyed.
 
 The **data-set list** shows each set's name, kind, ambient, reference plane, quiescent point (and pre-pulse) and point
 count, and where its charges read their capacitances: `Y`, its capacitance `table` or its `circuit set`.
 `circuitrf model explain` says the same. A capacitance table spelled as the matrix whose `C12` is positive at most of its
 points is warned about, since the matrix convention has `C12 = −Cgd`: the circuit set was probably meant. Selecting a set
-points the plots and the cursor's lists at it.
+points the plots and the cursor's lists at it. **Remove** (the button beside Import, or Remove Data Set on the list's
+right-click menu) takes the selected set out of the document as one undo step. Its files are kept. A set a step names
+in its own settings is refused until it is taken out there.
 
 Under the list, an active document shows **what its data supports**, one row per kind of data in
 [the table of what a model needs](model-data.html#needs): I–V, S or capacitances, cold-FET S, two or more temperatures, pulsed data and
@@ -1164,8 +1231,13 @@ To take a group of points out of the fit:
 Every fit after that leaves the excluded points out. To put one back, lasso or click it again, or choose **Valid** and
 lasso a whole region. **Undo** takes back one lasso at a time.
 
-**Base periphery.** N0 (fingers) and W0 (unit gate width, with its unit, e.g. `125 um`) of the measured device. Export
-needs them; until they are set the Data step shows the one warning that says so.
+**Base periphery.** N0 (fingers) and W0 (unit gate width, with its unit, e.g. `125 um`) of the measured device.
+Double-click a value to edit it. Export needs them; until they are set they read *not set*, and the Data step shows the
+one warning that says so.
+
+**Legends.** Each rectangular plot has a legend under it, one entry per look rather than per curve. A family is drawn in
+one colour, so its entries are *measured* and *model* (and *beyond the data* on the Model tabs). Other plots name each
+colour: S11 to S22, Cgs to Cm, one entry per Vds. A plot of more than twelve looks draws no legend.
 
 ## The Pads step {#pads}
 
@@ -1175,7 +1247,9 @@ before (dashed) and after (solid) the pads come off.
 ## The Network step {#network}
 
 **The network.** The book button picks a stock network (GaN two-shell, classic single shell, series only) or none; the
-folder button opens a six-pin `.csch`; the pencil opens the network in the schematic editor. **Copy** puts the network
+folder button opens a six-pin `.csch`; the pencil opens the network in the schematic editor; *fx* writes the named scaling
+rules as [laws](#network-laws) in the schematic. A stock network is made a cell beside the document, with the device's size as its
+parameters. **Copy** puts the network
 on the clipboard as a schematic selection that pastes into any schematic; **Paste** takes a selection from a schematic
 as the network. A network whose pins are not numbered 1 to 6, each once, is refused in one line, and nothing is written.
 
@@ -1258,7 +1332,7 @@ that contradicts the others first ([model data](model-data.md#pitfalls)).
 | Plot tab | Shows |
 |---|---|
 | Output, Transfer | Measured Id (symbols) and the model (lines), one member per measured Vgs or Vds, at the cursor's temperature and quiescent point |
-| Model (vds), Model (vgs) | The fitted Id over the model sweep — along vds with a curve per vgs, or the reverse — at the cursor's temperature, every trap state at its DC value. Beyond the training domain the model's continuation is dashed and left out of the autoscale |
+| Model (vds), Model (vgs) | The fitted Id over the model sweep — along vds with a curve per vgs, or the reverse — at the cursor's temperature, every trap state at its DC value. Beyond the training domain the model's continuation is dashed. The autoscale takes it in while it stays inside the data's current range widened by a quarter at each end, and leaves out what runs further |
 | Error | Model minus data over the bias plane, in % of the current's range |
 | Gm, Gds | The data's own derivative (symbols) against the model, at the cursor's Vds or Vgs; with dispersion, RF Gm and Gds from the S data as well |
 | Domain | The training points and the outline of the domain beyond which the model extrapolates |
@@ -1309,7 +1383,12 @@ The step is optional: a model needs no noise data to be built, exported or simul
 `Noise` block, its core named as noiseless by the noise analysis.
 
 **Data.** One file per line in the box. A Touchstone two-port with a noise block takes its bias after the path,
-`file.s2p Vgs Vds`. Anything else is a table that states its own biases, one row per line:
+`file.s2p Vgs Vds`, then, for a model that scales, the size the file was measured on as fingers `x` unit width in µm
+(`file.s2p -0.45 2 6x40`): the fit places the model at that size, and without it at the base periphery. Last, the drain
+current the file was measured at, `Id=12.5mA`: the model is then biased at the gate voltage that draws that current at
+the stated Vds, searched within 0.5 V of the stated Vgs, rather than at the stated Vgs. Noise data is quoted by current,
+and two models of one device seldom share a threshold, so this is how each is compared at the device's own bias. The
+fit's readout gives the current and the model's gate voltage, and the plane is fitted over the model's gate voltages. Anything else is a table that states its own biases, one row per line:
 `Vgs Vds Freq_Hz NFmin_dB |Γopt| ∠Γopt_deg Rn_Ω`, with Γopt on 50 Ω and `#` or `!` starting a comment. **Measured at**
 is the ambient the data was taken at, °C.
 
@@ -1317,14 +1396,29 @@ is the ambient the data was taken at, °C.
 schematic runs, between 50 Ω ports. Every part of the extrinsic network is in that simulation at the device's
 temperature, self-heating included, so its noise is taken out of the measurement by the model itself: that is the
 de-embedding, and it uses the model's own network. What is left is fitted by least squares on the noise correlation:
-`Td`, the drain temperature (a noise current `4k·Td·gds` across the intrinsic drain–source), and `Tg`, the temperature of
-the network's element named `Ri`, when the network has one and the data separates the two. Otherwise `Ri`, if present,
-stays at the device temperature and `Td` is fitted alone.
+`Td`, the drain temperature (a noise current `4k·Td·gds` across the intrinsic drain–source); `TgRi`, the gate noise (a
+noise current `4k·TgRi·ω²·Cgs²` across the intrinsic gate–source, Cgs the core's own at the bias, uncorrelated with the
+drain noise); and `Tg`, the temperature of the network's element named `Ri`, when the network has one. `TgRi` is the gate
+temperature times an intrinsic resistance in series with Cgs, in kelvin-ohms at the base periphery; the two are not
+separable from noise data, so the product is the parameter, and it scales as a resistance does. A term the data does not
+support (it comes out negative, or cannot be told apart from the others) is left out, `TgRi` last, and `Td` is always
+fitted.
 
 The readout gives each bias's temperatures and the RMS difference between measured and modelled NFmin (dB), Γopt and Rn
 (relative), and then the two side by side at each frequency. **Export** writes them as the `.cmodel`'s `Noise` block: a
-constant from one bias, and from several a plane in `vgs` and `vds` fitted through them. This is the one noise fit the
-composer does; it does not extract noise in any other way.
+constant from one bias, and from several a plane in `vgs` and `vds` fitted through them (`TgRi` floored at zero, a
+bias that did not support it counting as zero). A voltage every bias shares
+(data measured at one Vds, say) gives the plane no term in it, so Td does not move along it. Td at a bias outside the
+measured ones is an extrapolation. This is the one noise fit the composer does; it does not extract noise in any other way.
+
+**Reading the fit.** Td sets Rn most directly, and `TgRi` sets NFmin and Γopt. A transistor whose measured Γopt is well
+inside the chart while its S11 is near the edge needs the gate term: with drain noise alone, the model's Γopt stays near
+the edge at every Td, and NFmin comes out low at the Td that matches Rn. Do not raise Td until NFmin matches: Rn then
+comes out two or three times too high, Γopt moves, and NFmin climbs too steeply with frequency. A gate noise in the
+extrinsic network (`Tg` on an `Ri` in series with the whole gate) does not stand in for `TgRi` either: it raises Rn with
+NFmin, and matches only at gate temperatures far above any physical one. When neither term brings Γopt in, look at the
+model's own input first: compare its S11 with the S the noise file carries. Noise cannot be fitted past an input
+capacitance or loss the earlier steps got wrong.
 
 ## The Traps step {#traps}
 
@@ -1414,8 +1508,31 @@ large, those are graded.
 |---|---|
 | S, Smith | S at the measurement plane at the cursor's bias, measured (symbols) against model (lines) |
 | I–V | The I–V family |
-| Power, IM | Pout, gain, PAE and Id, or IM3 and IM5, against input power |
-| Loadpull | Measured and modelled Pout contours at the compression the comparison is made at |
+| Power, IM | Pout, gain, PAE and Id, or IM3 and IM5, against input power, for the data set selected (else the first) |
+| Loadpull | Measured (blue) and modelled (red) Pout contours, on one set of levels, at the compression the comparison is made at, for the data set selected (else the first). **Plane** draws them on the Smith chart (Γ) or on R and X in ohms (Z) |
+
+## Comparing with another model {#compare}
+
+The Validate step's **Model comparison** card puts the document's current fit (A) and another model of the same device
+(B) through the same benches: DC-IV, S at the bias, each PA class's loadpull and power sweep, and noise, as
+[`circuitrf model compare`](cli.html#model) does. **Model Comparison…** (its first button) opens a dialog to choose B
+and the conditions; ▶ runs it; the middle button opens the result in Data Display.
+
+{{ui: model-compare-dialog}}
+
+| Option | What it sets |
+|---|---|
+| B, compared with | The model A is compared with. The list holds every `.cmodel` in a process kit's `models/` folder and every FET model part in it, such as a compiled native model, for each kit added under Settings ▸ Technology and the kit the document sits in. **…** chooses any other `.cmodel`, and the folder button any model folder |
+| From the measurement | The large-signal measurement's frequency, drain voltage, bias and size. A measured quiescent current is drawn by each model at its own gate voltage. Disabled when the document has no power sweep or loadpull that states them |
+| Set here | A frequency, Vds, a gate voltage both models share or a drain current each is biased to draw (Idq), and the size both are placed at. Each lists the data's own values and accepts any other; an empty field takes the measurement's value, which it shows. With no measurement, the frequency, Vds and bias are required |
+| R_opt, Source Z | The optimum load resistance and the source's fundamental impedance. Empty: from the I–V data's largest current, and a conjugate match of the input |
+| Sections | DC I–V, S, Noise and the PA classes, and which classes are loadpulled |
+
+The load disc, drive and compression are the [report's](#report). **Apply** stores the choices in the document,
+under `Steps.Compare`, and **Compare** stores them and runs. The comparison is written to `<name>-vs-<B>/` beside the
+`.cmc`, with its Data Display document `<name>-vs-<B>.cdd` beside that folder; **Open** shows it and **Export PDF…**
+writes it as one PDF. Its grades say how closely the two models agree, against the validation's tolerances. With a
+comparison stored, `circuitrf model compare <doc.cmc>` runs the same one with no other arguments.
 
 ## The Model Validation Report {#report}
 
@@ -1426,14 +1543,14 @@ opens on the value stored in the document or its default; **Apply** stores them.
 
 | Option | What it sets |
 |---|---|
-| Sections | Which sections the report writes: DC I–V, Thermal, Charge, C–V, S, the PA classes and the measured large-signal sets. Leaving one out skips its runs too, and the PA classes are the slow one |
+| Sections | Which sections the report writes: DC I–V, Thermal, Charge, C–V, S, the PA classes, the measured large-signal sets and Noise. Leaving one out skips its runs too, and the PA classes are the slow one. Noise is disabled when the Noise step lists no measurements |
 | S compared at these biases | The biases whose S-parameters are compared, model against data. None ticked: the lowest, middle and highest current. `"SBiases": "all"` in the document, or `--s-biases all` on the command line, compares every measured bias |
 | C–V curves at Vds, at Vgs | The fixed voltage of each C–V curve. None chosen: five spread over the data |
 | PA classes | Which classes (B, J, J\*, F, F⁻¹) are loadpulled with the model, and at what frequency and bias |
-| R_opt, Source Z, Source 2f0 | The optimum load resistance and the source's fundamental and second-harmonic terminations. Empty: from the knee, a conjugate match, and a short |
+| R_opt, Source Z, Source 2f0 | The optimum load resistance and the source's fundamental and second-harmonic terminations. Empty: from the knee, a conjugate match, and a short; the first two show the value they work out to |
 | Radius, rings, spokes | The disc of loads round each class's optimum: its reflection-coefficient radius, and how finely it is sampled |
 | Drive start, step, max | The input-power ladder each load is driven up, in dBm |
-| Compression | How far into compression each load is driven before its performance is read, in dB |
+| Compression | How far into compression each load is driven before its performance is read, in dB. It opens on the Validate step's **Compression**, and the measured loadpull sets are compared at it too, with the Validate step's tolerances |
 
 **Generate** stores the options as **Apply** does, then runs and writes the report; **Export PDF…** writes it as one
 PDF. A section with more plots than a page holds at a readable size continues on further pages. In a document over
@@ -1446,7 +1563,7 @@ is typed instead. The C–V voltages are buttons, one per measured voltage, type
 **Select all** and **Clear all** tick or clear every value at once. Under each is how many are
 chosen, or what none chosen means: the lowest, middle and highest current for S, five voltages spread over the data
 for C–V. The frequency and the PA bias list the measured values and accept any other; left empty, each shows the value
-the report will use. Unstated, the PA classes run at a measured large-signal set's frequency, drain voltage and
+the report will use and where it comes from, worked out again as the other fields change. Unstated, the PA classes run at a measured large-signal set's frequency, drain voltage and
 quiescent current when the document has one; otherwise at an eighth of the model's fT at the bias, where the device has
 gain to compress, and at the gate voltage that draws 2 % of the I–V data's largest current at half the largest
 measured Vds (class AB just above threshold).
@@ -1455,7 +1572,8 @@ measured Vds (class AB just above threshold).
 `<name>-report.cdd`, beside that folder: one tab per section — the bias points of every data set, I–V families, the ΔQ
 maps, the C–V families with the fixed voltage as the legend, S at the chosen biases, the Rth plot, each measured power
 sweep against the model, and per PA class its Pout and drain-efficiency contours, with the maximum-power (P) and
-maximum-efficiency (E) loads marked, and the region where the drive-up converged. Each PA class's page has three
+maximum-efficiency (E) loads marked, the region where the drive-up converged, and per noise bias NFmin, Γopt and
+Rn against frequency. Each PA class's page has three
 tables at the compression point: the MXP load (headed by its VSWR to the class's theoretical load), the MXE load and
 the class's own load. Each lists the frequency, VDD, Idq, Zs, Zin, ZL, Pout, drain efficiency, Gt, AM–PM and IRL, with the harmonic
 terminations they share under them. A harmonic termination the network's own loss would put at a negative resistance
@@ -1473,13 +1591,16 @@ The summary is written for whoever uses the model in a design, who may not be wh
   means for a design. A comparison with data is Green within the validation's tolerance, Yellow within twice it, and Red
   beyond; points where the solve failed make it Yellow (up to 5 % of them) or Red. Rth is Green within 10 % of the
   data's and Yellow within 25 %; a charge within 2 % and 5 % of its range; a PA class when HB converges at its load and
-  over 95 % (Yellow: 75 %) of the disc about it.
+  over 95 % (Yellow: 75 %) of the disc about it. Noise is Green for an NFmin RMS error up to 0.25 dB (Yellow: 0.5 dB), a
+  median Γopt VSWR up to 1.5 (Yellow: 2.5) and an Rn RMS error up to 15 % (Yellow: 30 %). Without noise measurements
+  its row is grey, **No data**: a comparison the report makes once the Noise step lists data, left out of the overall
+  grade.
 - **Overall grade.** DC, Charge, S and Thermal are the core sections. Each takes the grade that covers 80 % of its
   rows, so a single size is graded by its worst row and a family by all but its few outlying sizes; the overall grade
   is the worst of them. Large signal, the PA classes and data that could not be compared each take their median row's
   grade, and lower the overall grade to Yellow at most. A large-signal comparison depends on the stated terminations as
   much as on the model, and the PA classes are the model's predictions, so a Red row there asks for a look rather than
-  condemning the model.
+  condemning the model. Noise is a supporting section too.
 - **Where the model is supported by data**: the bias range the currents and charges were trained over, the hottest
   point in the I–V data, the temperatures, the frequencies checked, whether large-signal data was compared, and what
   the model does outside that range.
@@ -1488,6 +1609,12 @@ The summary is written for whoever uses the model in a design, who may not be wh
 - **Data**: every data set, what it was used for, its points and bias values, its temperatures and frequencies. A
   report run on a `.cmodel` against data gathered for it names a set as a fit's when its file has the content of a
   source the model's provenance lists, so the S set its charges were fitted to reads as the C–V fit's.
+
+The Noise page compares each bias the [Noise step](#noise) lists: the model at that bias (at the drain current its line
+states, when it states one, as the S section matches each model to the measured current), placed at the size its file
+names, between 50 Ω ports through ideal bias tees with the S-parameter analysis's noise, against the measured NFmin, Γopt
+(on 50 Ω) and Rn. A model part is compared the same way, and a device the noise analysis finds no noise model for is
+named in the section's first line: its figures are then the network's thermal noise alone.
 
 The DC page also plots gm against Vgs at the nominal drain voltage, measured against the model, for every set
 that sweeps the gate finely there. The nominal Vds is the PA sections' own: the one the report's options state, a

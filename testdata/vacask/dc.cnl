@@ -1,0 +1,5 @@
+Vdc:V1 a 0 Vdc=1
+Idc:I1 b 0 Idc=1m
+R:R1 a b R=1k
+R:R2 b 0 R=1k
+analysis DC1 type=dc

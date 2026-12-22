@@ -119,6 +119,28 @@ internal sealed class GlbFile
         return v;
     }
 
+    public Vector2[] Vec2(int accessor)
+    {
+        var d = Data(accessor);
+        int count = Json.GetProperty("accessors")[accessor].GetProperty("count").GetInt32();
+        var v = new Vector2[count];
+        for (int i = 0; i < count; i++)
+            v[i] = new Vector2(BinaryPrimitives.ReadSingleLittleEndian(d[(8 * i)..]), BinaryPrimitives.ReadSingleLittleEndian(d[(8 * i + 4)..]));
+        return v;
+    }
+
+    /// <summary>The base-colour texture of <paramref name="material"/>, decoded from its image's buffer view.</summary>
+    public SkiaSharp.SKBitmap BaseColorTexture(JsonElement material)
+    {
+        int texture = material.GetProperty("pbrMetallicRoughness").GetProperty("baseColorTexture").GetProperty("index").GetInt32();
+        var image = Json.GetProperty("images")[Json.GetProperty("textures")[texture].GetProperty("source").GetInt32()];
+        Assert.Equal("image/png", image.GetProperty("mimeType").GetString());
+        var view = Json.GetProperty("bufferViews")[image.GetProperty("bufferView").GetInt32()];
+        Assert.False(view.TryGetProperty("target", out _), "an image's buffer view has no target");
+        int offset = view.TryGetProperty("byteOffset", out var o) ? o.GetInt32() : 0;
+        return SkiaSharp.SKBitmap.Decode(Bin.AsSpan(offset, view.GetProperty("byteLength").GetInt32()).ToArray());
+    }
+
     public uint[] Indices(int accessor)
     {
         var acc = Json.GetProperty("accessors")[accessor];

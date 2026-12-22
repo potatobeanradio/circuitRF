@@ -59,8 +59,9 @@ public sealed record TransientLineReport(string Instance, double[] DelaysS, doub
 
 public sealed class TransientRealization : IDisposable
 {
-    /// <summary>|ΔS| (50 Ω) up to f_max within which a line is stepped as its delay; the brief's proposed tolerance.</summary>
-    public const double LineTolerance = 1e-3;
+    /// <summary>|ΔS| (50 Ω) up to f_max within which a line is stepped as its delay. Part of it is the one Zc a line is held at: a
+    /// dispersive 25 mm line on 0.8 mm FR-4 costs 1.1e-3 at 20 GHz from that alone. 1.5e-3 is 0.013 dB.</summary>
+    public const double LineTolerance = 1.5e-3;
 
     /// <summary>A lossy line is offered to the wideband fit when f_max·τ is at most this (beyond it the fit's order runs
     /// away: a line turns once per 1/τ Hz).</summary>
@@ -152,6 +153,7 @@ public sealed class TransientRealization : IDisposable
         switch (ec.Model)
         {
             case MutualInductanceModel: return;   // jωM between two inductor branches: affine by its stamp
+            case CccsModel or CcvsModel: return;   // a constant gain on a probe's branch: affine by its stamp, and not checkable alone, its control being the probe's
             case IUniformLine line when line.Ends(ec.Nodes) is { } ends:
                 RealizeLine(i, ec, line, ends.A, ends.B);
                 return;

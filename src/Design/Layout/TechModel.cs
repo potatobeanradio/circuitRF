@@ -348,9 +348,10 @@ public sealed class StackupLayer
     /// plate's own exit over the bottom plate's edge.
     ///
     /// <para>Read by <c>MmicStackResolver</c>, which then takes this conductor as the bridge metal and draws the lift
-    /// under every span the MMIC generators make, and gives the bridge models this height in air. <b>No EM extractor
-    /// reads it</b>: an EM solve still puts this conductor at its stackup band everywhere, so a crossing there is a film
-    /// capacitor, not an air gap.</para>
+    /// under every span the MMIC generators make, and gives the bridge models this height in air. The planar EM extractor
+    /// reads it too: where the mask is drawn this metal is solved on a level of its own at this height, in air, joined
+    /// to the rest by a post beyond each end of the span. A 3D view lifts the same metal, cut by the same code: the span at
+    /// this height over air, and each post standing from the band's floor to the span's top.</para>
     ///
     /// <para>Additive, nullable, no <c>.ctech</c> <c>FormatVersion</c> bump — the <see cref="OpenWithLayer"/> pattern.
     /// Meaningless (ignored, and warned) on a non-Conductor entry.</para>
@@ -726,6 +727,15 @@ public sealed class DrcRule
     /// other kind, and on any rule that does not say — so this is additive and inert until used.
     /// </summary>
     public DrcNetScope NetScope { get; set; } = DrcNetScope.Any;
+
+    /// <summary>
+    /// For <see cref="DrcRuleKind.MinWidth"/> and <see cref="DrcRuleKind.MinOverlap"/>: measure only
+    /// between opposite edges that are nearly parallel and run side by side. Without it a corner
+    /// sharper than 90° is reported too, because the shape narrows to nothing at its tip. A rule
+    /// table often says which it means ("parallel check only"); false is the stricter reading.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ParallelEdgesOnly { get; set; }
 
     public DrcSeverity Severity { get; set; } = DrcSeverity.Error;
 

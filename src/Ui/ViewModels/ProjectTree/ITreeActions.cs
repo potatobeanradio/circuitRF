@@ -355,6 +355,9 @@ public interface ITreeActions
     /// <summary>Rename the given cell folder, rewrite all workspace references, and optionally rename primaries.</summary>
     Task RenameCellAsync(ProjectTreeNodeViewModel cellNode);
 
+    /// <summary>Save As Cell / View in New Workspace… on a cell row or a cell view's row.</summary>
+    Task SaveToNewWorkspaceAsync(ProjectTreeNodeViewModel node, NewWorkspaceScope scope) => Task.CompletedTask;
+
     // ── Cross-workspace drag-drop (MW3) ──────────────────────────────────────
 
     /// <summary>

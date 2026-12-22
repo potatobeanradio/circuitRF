@@ -89,7 +89,7 @@ public partial class MessagesTool : Tool, IMessageSink
 
         Log(entry);
         OnUi(() => Messages.Add(entry));
-        return new LiveProgressMessage(entry, OnUi, Log);
+        return new LiveProgressMessage(entry, OnUi, Log) { Owner = Messages };
     }
 
     private static void OnUi(System.Action action)

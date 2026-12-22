@@ -87,6 +87,7 @@ public static class ModelReportDisplayPreset
                 "C-V" => CapacitanceVoltage(section.Data, g, sourceRef),
                 "S" => SParams(section.Data, g, sourceRef),
                 "Large signal" => LargeSignal(section.Data, g, sourceRef),
+                ModelValidationReport.NoiseSection => Noise(section.Data, g, sourceRef),
                 _ when section.Data.Contains("GammaLoad") => Mode(section.Name, g, sourceRef),
                 _ => [],
             };
@@ -153,9 +154,10 @@ public static class ModelReportDisplayPreset
             }
             tabs.Add((tab.Name, placed));
         }
-        if (tabs.Count == 0) throw new InvalidDataException($"{Path.GetFileName(cddPath)} has no plot to draw.");
-        // The card, when the report wrote one: a folder written before it existed still draws its plots.
+        // The card, when the report wrote one: a folder written before it existed still draws its plots. With a card, a report
+        // whose every section is a note (nothing could be compared) is still a document: the scorecard says why.
         string card = Path.Combine(Path.GetDirectoryName(source)!, ReportCard.FileName);
+        if (tabs.Count == 0 && !File.Exists(card)) throw new InvalidDataException($"{Path.GetFileName(cddPath)} has no plot to draw.");
         var pages = File.Exists(card)
             ? ModelReportPages.Build(ReportCard.Read(card), tabs, (canvas, plots, p) => PlotComposer.Render(canvas, plots, RenderTheme.Light, settings, p), page)
             : [.. tabs.Select(t => (Action<SkiaSharp.SKCanvas>)(canvas => PlotComposer.Render(canvas, t.Plots, RenderTheme.Light, settings, page)))];
@@ -351,6 +353,43 @@ public static class ModelReportDisplayPreset
                 if (FreqSpan(ds[$"{set}.S.meas"]) is { } span) { smith.CustomXLabel = span; smith.CustomXLabelOn = true; }
                 plots.Add(smith);
             }
+        }
+        return plots;
+    }
+
+    /// <summary>KN-3: per measured bias, NFmin and Rn against frequency and Γopt on a Smith chart — measured symbols,
+    /// model lines.</summary>
+    private static List<PlotContainerConfig> Noise(DataSet ds, string g, string src)
+    {
+        var plots = new List<PlotContainerConfig>();
+        if (!ds.Contains("Vgs")) return plots;
+        double[] vgs = ds["Vgs"].RealValues, vds = ds["Vds"].RealValues, n = ds["Fingers"].RealValues, w = ds["UnitWidth"].RealValues;
+        double[] id = ds.Contains("Id") ? ds["Id"].RealValues : [.. vgs.Select(_ => double.NaN)];
+        AxisSlice[] Freq = [new AxisSlice("freq", AxisRole.KeepAsX, 0)];
+        for (int k = 0; k < vgs.Length; k++)
+        {
+            string bias = (double.IsFinite(id[k]) ? FormattableString.Invariant($"Id {1e3 * id[k]:G3} mA (Vgs {vgs[k]:G3} V), Vds {vds[k]:G3} V")
+                                                  : FormattableString.Invariant($"Vgs {vgs[k]:G3} V, Vds {vds[k]:G3} V")) +
+                          (n[k] > 0 ? FormattableString.Invariant($", {n[k]:G}x{w[k] * 1e6:G4} µm") : "");
+            PlotContainerConfig Pair(PlotContainerConfig p)
+            {
+                p.Traces = LinesOnTop(p.Traces);
+                p.Legend = LegendPlacement.Below;
+                return p;
+            }
+            // The measurement as symbols, then each model present as a line: the report's "model", or a comparison's A and B
+            // (a side with no channel noise has no cubes, and so no trace).
+            var sides = new[] { ("model", "model", 1), ("A", "A", 1), ("B", "B", 2) }.Where(x => ds.Contains($"b{k}.NFmin.{x.Item1}")).ToList();
+            TraceConfig[] Of(string q, string label) =>
+            [
+                Trace(src, $"{g}.b{k}.{q}.meas", Freq, colour: 0, marker: MarkerType.Circle, size: 1.5, label: $"{label} measured"),
+                .. sides.Select(x => Trace(src, $"{g}.b{k}.{q}.{x.Item1}", Freq, colour: x.Item3, line: true, label: $"{label} {x.Item2}")),
+            ];
+            plots.Add(Pair(Rect($"NFmin · {bias}", "freq (GHz)", "dB", Of("NFmin", "NFmin"))));
+            var smith = Pair(Smith($"Γopt · {bias}", Of("Gopt", "Γopt")));
+            if (FreqSpan(ds[$"b{k}.Gopt.meas"]) is { } span) { smith.CustomXLabel = span; smith.CustomXLabelOn = true; }
+            plots.Add(smith);
+            plots.Add(Pair(Rect($"Rn · {bias}", "freq (GHz)", "Ω", Of("Rn", "Rn"))));
         }
         return plots;
     }

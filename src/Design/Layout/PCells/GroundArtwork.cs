@@ -59,6 +59,21 @@ public static class GroundArtwork
     /// <summary>The key of the ground via at <paramref name="pin"/> of the instance <paramref name="schematicId"/>.</summary>
     public static string KeyOf(string schematicId, string pin) => schematicId + ":" + pin;
 
+    /// <summary>A pin's part of that key: its name, and for the second and later pads of one shared port <c>name#2</c>,
+    /// <c>name#3</c>, so each pad keeps a via of its own.</summary>
+    private static string PadKeyOf(IReadOnlyList<LayoutPin> pins, LayoutPin pin)
+    {
+        if (SchematicLayoutOrientation.SharedPads(pins) is null) return pin.Name;
+        int n = pins.TakeWhile(p => !ReferenceEquals(p, pin)).Count(p => p.Name == pin.Name) + 1;
+        return n == 1 ? pin.Name : pin.Name + "#" + n.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Whether <paramref name="pin"/> is the exposed pad of a package circuitRF draws: the pad under the body, whose
+    /// ground via goes in the pad. Beside it is where the package's leads are.</summary>
+    private static bool IsExposedPad(LayoutView cell, LayoutPin pin)
+        => pin is { X: 0, Y: 0 } && cell.PCellOrigin is { } origin
+           && Footprints.FootprintRef.TryParse(origin.GeneratorId, out var built, out _) && built!.Package?.ExposedPad is not null;
+
     /// <summary>A ground via Update Layout placed.</summary>
     public static bool IsGroundVia(ViaShape via) => via.Generated?.StartsWith(ViaTagPrefix, StringComparison.Ordinal) == true;
 
@@ -219,12 +234,14 @@ public static class GroundArtwork
                 if (!bySchematicId.TryGetValue(g.SchematicId, out var inst)) continue;
                 if (CellOf(inst, layoutBaseDir, technology) is not { } cell) continue;
                 var pins = CellPins.Resolve(cell, technology);
-                if (SchematicLayoutOrientation.CellPinFor(g.Terminal, pins) is not { } pin) continue;
-                string key = KeyOf(g.SchematicId, pin.Name);
-                // A part whose own artwork already takes this pin to the plane (a transistor whose source pads each hold
-                // a substrate via) needs no second via beside it; one placed anyway breaks the process's via rules.
-                if (GroundedInCell(cell, pin, technology)) { selfGrounded.Add(key); continue; }
-                if (wantedKeys.Add(key)) wanted.Add((key, inst, cell, pin));
+                foreach (var pin in SchematicLayoutOrientation.CellPinsFor(g.Terminal, pins))
+                {
+                    string key = KeyOf(g.SchematicId, PadKeyOf(pins, pin));
+                    // A part whose own artwork already takes this pin to the plane (a transistor whose source pads each hold
+                    // a substrate via) needs no second via beside it; one placed anyway breaks the process's via rules.
+                    if (GroundedInCell(cell, pin, technology)) { selfGrounded.Add(key); continue; }
+                    if (wantedKeys.Add(key)) wanted.Add((key, inst, cell, pin));
+                }
             }
         }
         else
@@ -234,7 +251,8 @@ public static class GroundArtwork
                 int colon = key.LastIndexOf(':');
                 if (colon <= 0 || !bySchematicId.TryGetValue(key[..colon], out var inst)) continue;
                 if (CellOf(inst, layoutBaseDir, technology) is not { } cell) continue;
-                if (CellPins.Resolve(cell, technology).FirstOrDefault(p => p.Name == key[(colon + 1)..]) is not { } pin) continue;
+                var pins = CellPins.Resolve(cell, technology);
+                if (pins.FirstOrDefault(p => PadKeyOf(pins, p) == key[(colon + 1)..]) is not { } pin) continue;
                 if (wantedKeys.Add(key)) wanted.Add((key, inst, cell, pin));
             }
         }
@@ -435,21 +453,24 @@ public static class GroundArtwork
         double rad = facing * Math.PI / 180;
         double dx = Math.Cos(rad), dy = Math.Sin(rad);
         double reach = 0;
-        bool any = false;
+        bool any = false, shared = SchematicLayoutOrientation.SharedPads(cell.Pins) is not null, inPad = IsExposedPad(cell, pin);
         foreach (var s in cell.Shapes)
         {
             if (s.Pin != pin.Name || s.Layer != pin.Layer) continue;
             var bb = LayoutGeometry.BboxOf(s);
+            if (shared && (pin.X < bb.MinX || pin.X > bb.MaxX || pin.Y < bb.MinY || pin.Y > bb.MaxY)) continue;   // the port's other pads
             foreach (var (cx, cy) in new[] { (bb.MinX, bb.MinY), (bb.MaxX, bb.MinY), (bb.MaxX, bb.MaxY), (bb.MinX, bb.MaxY) })
                 reach = Math.Max(reach, (cx - pin.X) * dx + (cy - pin.Y) * dy);
             any = true;
         }
         if (!any) reach = pin.WidthDbu / 2.0;
 
-        double along = reach + ViaGapMicrons * dbuPerMicron + padAlongDbu / 2.0;
+        double along = inPad ? 0 : reach + ViaGapMicrons * dbuPerMicron + padAlongDbu / 2.0;
         long lx = pin.X + (long)Math.Round(dx * along), ly = pin.Y + (long)Math.Round(dy * along);
         var (vx, vy) = LayoutInstanceTransform.TransformPoint(lx, ly, inst, 0, 0);
-        var (px, py) = LayoutInstanceTransform.TransformPoint(pin.X, pin.Y, inst, 0, 0);
+        // In the exposed pad the tie is the via's own pad, which the land already covers.
+        double back = inPad ? padAlongDbu / 2.0 : 0;
+        var (px, py) = LayoutInstanceTransform.TransformPoint(pin.X - (long)Math.Round(dx * back), pin.Y - (long)Math.Round(dy * back), inst, 0, 0);
 
         // The tie is as wide as the via's pad and runs half a pad PAST the via's centre, so the via's whole annular ring sits
         // in pad-layer copper — best practice, and what the owner asked for (2026-10-04). Flush at BOTH ends, deliberately:

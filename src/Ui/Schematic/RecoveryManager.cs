@@ -59,6 +59,7 @@ public sealed class RecoveryManager
         try
         {
             Directory.CreateDirectory(SessionDir);
+            HoldLiveLock();
             var file = Path.Combine(SessionDir, SafeFileName(doc.Id));
             var tmp  = file + ".tmp";
             // rebaseDirectory: false — an autosave is not a save. The destination is this
@@ -90,6 +91,7 @@ public sealed class RecoveryManager
     public void ClearSession()
     {
         lock (LiveSessionDirs) LiveSessionDirs.Remove(SessionDir);
+        ReleaseLiveLock();
         try
         {
             if (Directory.Exists(SessionDir))
@@ -120,6 +122,10 @@ public sealed class RecoveryManager
                 // managers, and the second one's launch scan would otherwise read the first one's
                 // autosaves as an ungraceful exit and offer to restore work that is open on screen.
                 lock (LiveSessionDirs) { if (LiveSessionDirs.Contains(dir)) continue; }
+                // Nor one a RUNNING circuitRF in another process holds: an installed copy and a
+                // development build share this folder, and each launch of one offered the other's
+                // open work, which Restore or Discard deleted and its next autosave wrote again.
+                if (IsHeldByAnotherProcess(dir)) continue;
                 if (Directory.GetFiles(dir, "*.csch").Length > 0)
                     result.Add(dir);
             }
@@ -196,15 +202,52 @@ public sealed class RecoveryManager
         return sb.ToString();
     }
 
-    // Removes the session dir if it is now empty (after the last doc was saved/discarded).
+    // Removes the session dir once no document is left in it (after the last doc was saved/discarded).
     private void PruneEmptySessionDir()
     {
         if (!Directory.Exists(SessionDir)) return;
         try
         {
-            if (Directory.GetFileSystemEntries(SessionDir).Length == 0)
-                Directory.Delete(SessionDir);
+            if (Directory.GetFiles(SessionDir, "*.csch").Length > 0) return;
+            ReleaseLiveLock();
+            Directory.Delete(SessionDir, recursive: true);
         }
         catch { }
+    }
+
+    // ── Liveness across processes ─────────────────────────────────────────────
+    //
+    // The session holds LiveLockName open, shared, for as long as it has a folder; a probe that can open the file
+    // exclusively proves no process holds it. The share-mode/flock exclusion CrashReporter's session files rely on,
+    // so a session left by a crash or a kill (whose lock went with the process) is still offered.
+
+    internal const string LiveLockName = "session.live";
+    private FileStream? _liveLock;
+
+    private void HoldLiveLock()
+    {
+        if (_liveLock is not null) return;
+        try
+        {
+            _liveLock = new FileStream(Path.Combine(SessionDir, LiveLockName), FileMode.OpenOrCreate,
+                                       FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        }
+        catch { /* without the lock the session is merely offered by another launch, as before */ }
+    }
+
+    private void ReleaseLiveLock()
+    {
+        _liveLock?.Dispose();
+        _liveLock = null;
+    }
+
+    /// <summary>Whether a running process holds <paramref name="sessionDir"/>'s lock.</summary>
+    internal static bool IsHeldByAnotherProcess(string sessionDir)
+    {
+        var path = Path.Combine(sessionDir, LiveLockName);
+        if (!File.Exists(path)) return false;
+        try { using var probe = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return false; }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
     }
 }

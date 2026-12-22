@@ -37,6 +37,14 @@ public sealed class FieldSurface
     /// cut or gathered from a <see cref="FieldMesh"/>; null otherwise (a synthetic set of tetrahedra, a wire).</summary>
     public FieldRecipe? Recipe { get; init; }
 
+    /// <summary>A clip plane's slice lying on no object's face (<see cref="FieldSurfacePlot.CutsThroughFaces"/>): it passes THROUGH the
+    /// faces it meets, so it is drawn with a via's depth bias (a constant step, no slope) rather than the one a plot lying ON a face
+    /// takes. With that one, a slice whose edge lay in a solid's face (the domain's outer faces, always) drew a dark line down it.</summary>
+    public bool Section { get; init; }
+
+    /// <summary>This surface, marked <see cref="Section"/>.</summary>
+    public FieldSurface AsSection() => new() { Channels = Channels, Xyz = Xyz, Values = Values, Recipe = Recipe, Section = true };
+
     /// <summary>
     /// brief-em3d-76 R-em3d76-4c — the same triangles reflected across the plane normal to <paramref name="axis"/> (0 x, 1 y,
     /// 2 z) at <paramref name="at"/> (scene-local metres), each triangle's winding reversed so it still faces out, with the
@@ -62,7 +70,7 @@ public sealed class FieldSurface
                 recipe.A[v] = Recipe!.A[from]; recipe.B[v] = Recipe.B[from]; recipe.T[v] = Recipe.T[from]; recipe.Cell[v] = Recipe.Cell[from];
             }
         }
-        return new FieldSurface { Channels = ch, Xyz = xyz, Values = values, Recipe = recipe };
+        return new FieldSurface { Channels = ch, Xyz = xyz, Values = values, Recipe = recipe, Section = Section };
     }
 
     internal static FieldSurface From(int channels, List<double> xyz, List<double> values, FieldRecipe? recipe = null)
@@ -93,7 +101,7 @@ public sealed class FieldSurface
             }
             else for (int k = 0; k < ch; k++) values[v * ch + k] = va[k];
         }
-        return new FieldSurface { Channels = ch, Xyz = Xyz, Values = values, Recipe = r };
+        return new FieldSurface { Channels = ch, Xyz = Xyz, Values = values, Recipe = r, Section = Section };
     }
 }
 

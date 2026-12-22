@@ -9,8 +9,9 @@ namespace CircuitRF.Core.Synthesis.Filters;
 /// <summary>
 /// The ladder's closed-form designs (docs/design/filter-synthesis.md §3): a lowpass prototype's g0 … g(N+1) in, MLAD
 /// sections on one substrate out, every line and stub sized by its MLIN impedance and phase at the design frequency
-/// (<see cref="LadderPlan.Width"/>). Pure. The closed forms place each element at a point; the junctions, the steps
-/// between widths and the coupling between stubs are left to the part's model, as rf-passives.md §3.16 says.
+/// (<see cref="LadderPlan.Width"/>). Pure. The closed forms place each element at a point; the junctions and the coupling
+/// between stubs are left to the part's model, as rf-passives.md §3.16 says. The stepped-impedance lowpass is drawn short
+/// by its width steps, which the part's model includes.
 /// </summary>
 public static class LadderSynthesis
 {
@@ -34,12 +35,24 @@ public static class LadderSynthesis
     }
 
     /// <summary>A stub of <paramref name="z"/> ohms per arm, <paramref name="theta"/> long at F; an open one drawn short
-    /// by its end extension.</summary>
+    /// by its end extension, a shorted one by its via's (<see cref="ViaAngle"/>).</summary>
     public static LadderStub Stub(double z, double theta, double fHz, LadderStubEnd end, LadderStubSide side, MicrostripSubstrate s)
     {
         double w = LadderPlan.Width(z, fHz, s);
-        return new LadderStub(w, Length(w, theta, fHz, s) - (end == LadderStubEnd.Open ? OpenEnd(w, s) : 0.0), end, side);
+        return end == LadderStubEnd.Open
+            ? new LadderStub(w, Length(w, theta, fHz, s) - OpenEnd(w, s), end, side)
+            : new LadderStub(w, Length(w, theta - ViaAngle(z, fHz, s), fHz, s), end, side);
     }
+
+    /// <summary>
+    /// The angle a shorted stub's grounding via adds to it at F: its end is a short through the via's inductance (a VIAGND,
+    /// its default drill, <see cref="ViaFormulas.GoldfarbPucelInductance"/>), which a line of <paramref name="z"/> ohms
+    /// reaches atan(ωL/z) further on. On a 20 mil board it is about 4° of a 90° stub; uncorrected, the band lands that
+    /// much low.
+    /// </summary>
+    internal static double ViaAngle(double z, double fHz, MicrostripSubstrate s)
+        => Math.Atan(2.0 * Math.PI * fHz
+                     * ViaFormulas.GoldfarbPucelInductance(s.HMeters, ComponentModelFactory.DefaultViaDrillMeters / 2.0) / z);
 
     /// <summary>A shunt stub of <paramref name="z"/> ohms: below <paramref name="r0"/> a cross of two arms of 2z, so no arm
     /// is wider than the ports' line.</summary>
@@ -51,12 +64,31 @@ public static class LadderSynthesis
     /// <summary>
     /// The stepped-impedance lowpass (D. M. Pozar, <i>Microwave Engineering</i>, 4th ed., §8.6; a book, no DOI): shunt
     /// element first, each shunt C a <paramref name="zLow"/> line of βl = g·zLow/R0 and each series L a
-    /// <paramref name="zHigh"/> line of βl = g·R0/zHigh, at fc.
+    /// <paramref name="zHigh"/> line of βl = g·R0/zHigh, at fc. MLAD's model has the width steps between them
+    /// (<see cref="MicrostripStep"/>), each a shunt C on its wide side and a series L on its narrow one, which add to the
+    /// low line's capacitance and the high line's inductance: each line is drawn short by the length that holds what its
+    /// steps add. Uncorrected, an N = 6 filter on a 20 mil board of εr 3.66 cuts off about 10 % low.
     /// </summary>
     public static LadderSection[] SteppedImpedance(double[] g, double fc, double r0, double zLow, double zHigh, MicrostripSubstrate s)
-        => [.. Enumerable.Range(1, g.Length - 2).Select(k => k % 2 == 1
-               ? Line(zLow, g[k] * zLow / r0, fc, s)
-               : Line(zHigh, g[k] * r0 / zHigh, fc, s))];
+    {
+        LadderLine[] lines = [.. Enumerable.Range(1, g.Length - 2).Select(k => k % 2 == 1
+            ? Line(zLow, g[k] * zLow / r0, fc, s)
+            : Line(zHigh, g[k] * r0 / zHigh, fc, s))];
+        var shorter = new double[lines.Length];
+        var reporter = new MicrostripValidityReporter("ladder");
+        for (int i = 0; i + 1 < lines.Length; i++)
+        {
+            var (a, b) = (lines[i].W, lines[i + 1].W);
+            if (!MicrostripStep.IsStep(a, b)) continue;
+            var (l, c) = MicrostripStep.Compute(Math.Min(a, b), Math.Max(a, b), s.HMeters, s.TMeters, s.EpsR, reporter);
+            int wide = a > b ? i : i + 1, narrow = wide == i ? i + 1 : i;
+            var pw = BranchLinePlan.Line(lines[wide].W, s).LineParameters(fc);
+            var pn = BranchLinePlan.Line(lines[narrow].W, s).LineParameters(fc);
+            shorter[wide] += c * pw.Z0 * MicrostripLoss.SpeedOfLight / Math.Sqrt(pw.Eeff);
+            shorter[narrow] += l * MicrostripLoss.SpeedOfLight / (pn.Z0 * Math.Sqrt(pn.Eeff));
+        }
+        return [.. lines.Select((x, i) => (LadderSection)new LadderLine(x.W, Math.Max(x.L - shorter[i], 0.0)))];
+    }
 
     /// <summary>
     /// The open-stub lowpass: Richards' transform (P. I. Richards,
@@ -175,7 +207,33 @@ public static class LadderSynthesis
             if (i > 1) list.Add(Line(r0 / j[i - 1], Quarter, f0, s));
             list.Add(Shunt(r0 / y, r0, Quarter, f0, LadderStubEnd.Short, s));
         }
-        return [.. list];
+        return JunctionPlanes(list);
+    }
+
+    /// <summary>
+    /// <paramref name="sections"/> drawn to the junctions' own reference planes: a stub is drawn from its through line's
+    /// edge and a line between its stubs' edges, while the synthesis's lengths run from each junction's centre. So a stub
+    /// is half its through line's width shorter, and a line half of each neighbouring stub's. On 1.6 mm FR-4 a narrow-band
+    /// stub is as wide as a fifth of its own length, and uncorrected the band lands that much low.
+    /// </summary>
+    private static LadderSection[] JunctionPlanes(List<LadderSection> sections)
+    {
+        double WidthAt(int i) => i >= 0 && i < sections.Count && sections[i] is LadderLine l ? l.W : 0.0;
+        double StubAt(int i) => i >= 0 && i < sections.Count && sections[i] is LadderStub b ? b.W : 0.0;
+        var drawn = new LadderSection[sections.Count];
+        for (int i = 0; i < sections.Count; i++)
+            drawn[i] = sections[i] switch
+            {
+                LadderStub b => b with { L = b.L - Math.Max(WidthAt(i - 1), WidthAt(i + 1)) / 2.0 },
+                LadderLine l => l with { L = l.L - (StubAt(i - 1) + StubAt(i + 1)) / 2.0 },
+                var x => x,
+            };
+        // A stub wider than it is long is a patch, whose junction no line model describes.
+        if (drawn.Any(x => x is LadderLine { L: <= 0 } || x is LadderStub b && b.W >= b.L))
+            throw Refuse("synthesis.ladder.junctions-overlap",
+                "Shorted-stub bandpass: its stubs come out as wide as they are long, or wider than the lines between them; a "
+              + "wider band, or a thinner board, narrows them.");
+        return drawn;
     }
 
     /// <summary>The quarter-wave stub bandstop: open stubs λ/4 at f0 of Zk = 4·R0/(π·gk·Δ), joined by λ/4 lines of R0
@@ -217,7 +275,8 @@ public static class LadderSynthesis
         }
         // ponytail: the narrowest gap is the metal's thickness (a micron at least); a process's own minimum gap would be
         // the better floor once a substrate carries one.
-        double sMin = Math.Max(s.TMeters, 1e-6);
+        // The narrowest gap: the copper's own thickness, or the process's minimum spacing when the board states one.
+        double sMin = Math.Max(Math.Max(s.TMeters, 1e-6), s.MinSpacingMeters);
         var gaps = b.Select(bk => Gap(bk / (omega * r0), w0, sMin, s)).ToArray();
         double z = BranchLinePlan.Line(w0, s).LineParameters(f0).Z0;
         var list = new List<LadderSection> { new LadderGap(gaps[0].S) };
@@ -243,7 +302,8 @@ public static class LadderSynthesis
         if (cg > reach)
             throw Refuse("synthesis.ladder.gap-unreachable",
                 "End-coupled bandpass: a coupling needs a gap of Cg = {need} fF, more than the narrowest gap ({smin} µm) "
-              + "gives on this board ({reach} fF); widen the band, or take a coupled-line filter.",
+              + "gives on this board ({reach} fF). A gap couples weakly: a narrower band, or a higher centre, asks for less; a "
+              + "coupled-line filter couples more.",
                 ("need", Fmt(cg * 1e15)), ("smin", Fmt(sMin * 1e6)), ("reach", Fmt(reach * 1e15)));
         double lo = Math.Log(sMin), hi = Math.Log(100.0 * s.HMeters);
         for (int i = 0; i < 80; i++)

@@ -40,7 +40,7 @@
     <!-- The original, shown beside the field rather than only in the panel: somebody correcting a
          careless line needs to see what they are correcting while they type the replacement. -->
     <Border x:Name="OriginalPanel" IsVisible="False"
-            Background="{DynamicResource SystemChromeLowColor}"
+            Background="{DynamicResource CrfCardBrush}"
             CornerRadius="3" Padding="10,8">
       <TextBlock x:Name="OriginalText" TextWrapping="Wrap" FontSize="11" />
     </Border>
@@ -51,7 +51,7 @@
          a UI that hid it would cause the exact harm they came to it to avoid. It is not an expander
          and not a tooltip: it is on the face of the dialog, above the button. -->
     <Border x:Name="NoticePanel"
-            Background="{DynamicResource SystemChromeLowColor}"
+            Background="{DynamicResource CrfCardBrush}"
             CornerRadius="3" Padding="10,8">
       <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="11" />
     </Border>

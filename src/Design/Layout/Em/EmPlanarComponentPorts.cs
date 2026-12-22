@@ -263,6 +263,7 @@ public static class EmPlanarComponentPorts
         sb.Append(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(LayoutPersistence.Serialize(source.View)))));
         foreach (var f in LayoutFlatten.FilesRead(source.View, source.AbsolutePath))
             sb.Append('|').Append(f).Append('@').Append(File.GetLastWriteTimeUtc(f).Ticks);
+        foreach (string left in source.Without?.Order(StringComparer.Ordinal) ?? Enumerable.Empty<string>()) sb.Append("|-").Append(left);
         return sb.ToString();
     }
 
@@ -326,7 +327,7 @@ public static class EmPlanarComponentPorts
         var cut = cuts.Count > 0 ? EmCellCutout.Apply(setup, source, cuts, instances, footprintPads) : null;
 
         // ── The copper, one region per connected piece on each layer a pad is on ──────────────────────
-        var flat = cut?.Shapes ?? EmGeometry.Flatten(view, source.AbsolutePath, source.Technology).Shapes;
+        var flat = cut?.Shapes ?? EmGeometry.Flatten(view, source.AbsolutePath, source.Technology, source.Without).Shapes;
         var padLayers = placed.Parts.SelectMany(p => p.Pads).Select(p => p.Layer).OfType<LayerKey>().ToHashSet();
         // brief-icp-4 — a pin-referenced cut port is LCP's strip and delta gap between two faces, read against the same copper.
         if (cut is not null && !threeD) padLayers.UnionWith(cut.Pins.Where(p => p.HasPort && p.Reference is not null).Select(p => p.Layer));
@@ -424,7 +425,7 @@ public static class EmPlanarComponentPorts
             if (padWhy is not null) { results.Add(Refused(rd, padWhy)); continue; }
 
             if (EmPartPads.Pair(rd, lands, l => l.Pad, l => l.Pad.Net ?? "", l => IsGround(l.Pad),
-                                (a, b) => a.Pad.Layer == b.Pad.Layer, entry.Reference, out var pairs) is { } pairWhy)
+                                (a, b) => a.Pad.Layer == b.Pad.Layer, (a, b) => ReferenceEquals(a.Region, b.Region), entry.Reference, out var pairs) is { } pairWhy)
             {
                 results.Add(Refused(rd, pairWhy));
                 continue;
@@ -450,7 +451,7 @@ public static class EmPlanarComponentPorts
                     Conductor = source.Technology?.Stackup.Layers
                         .FirstOrDefault(l => l.Kind == StackupKind.Conductor && pos.Pad.Layer is { } pl && l.DrawingLayers.Contains(pl))?.Name,
                     Nets = (pos.Pad.Net, neg.Pad.Net),
-                    PartPins = [.. part.Pads.Select(pd => pd.Pin)], SchematicId = part.SchematicId, SchematicChain = part.SchematicChain,
+                    PartPins = [.. part.Pads.Select(pd => pd.Pin).Distinct(StringComparer.OrdinalIgnoreCase)], SchematicId = part.SchematicId, SchematicChain = part.SchematicChain,
                     ClayPath = source.AbsolutePath, Connector = connector,
                 });
                 if (ReferenceEquals(pos.Region, neg.Region))

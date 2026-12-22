@@ -97,6 +97,7 @@ internal static partial class Yield
         int reported = run.Notes.Count;   // before Run(): result.Notes is the same list, so a later count skips all
         if (run.Estimate() is { } estimate) Console.Error.WriteLine($"[circuitRF] centering: {run.Algorithm}, {estimate.Variables} designable " +
                                                                     $"value(s), {run.Entries.Count} toleranced, {run.Goals.Count} yield goal(s) — {estimate.Estimate}");
+        RunHost.Offer(run.Hold);
         var result = run.Run();
         foreach (var note in result.Notes.Skip(reported)) Report(note);
 

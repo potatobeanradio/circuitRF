@@ -1,0 +1,29 @@
+circuitRF deck: bench lumped
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net b = b
+//   net c = c
+//   instance V1 = V1
+//   instance R1 = R1
+//   instance C_G1 = G1
+//   instance R2 = R2
+
+load "resistor.osdi"
+load "capacitor.osdi"
+model vsource vsource
+model resistor resistor
+model capacitor capacitor
+
+V1 (a 0) vsource dc=1.0 // V1
+R1 (a b) resistor r=50.0 // R1
+C_G1 (b c) capacitor c=3.103588383882868E-14 // G1
+C_G1_e2 (b 0) capacitor c=5.866343848736158E-15 // G1 (C2)
+C_G1_e3 (c 0) capacitor c=5.866343848736158E-15 // G1 (C3)
+R2 (c 0) resistor r=50.0 // R2
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

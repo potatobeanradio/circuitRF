@@ -1,0 +1,29 @@
+circuitRF deck: bench sparam
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net b = b
+//   instance V_P1_p = P1
+//   instance V_P2_p = P2
+//   instance L1 = L1
+//   instance C1 = C1
+
+load "resistor.osdi"
+load "inductor.osdi"
+load "capacitor.osdi"
+model resistor resistor
+model vsource vsource
+model inductor inductor
+model capacitor capacitor
+
+V_P1_p (_P1_drv 0) vsource dc=0 // P1 (port source)
+R_P1 (_P1_drv a) resistor r=50.0 // P1
+V_P2_p (_P2_drv 0) vsource dc=0 // P2 (port source)
+R_P2 (_P2_drv b) resistor r=75.0 // P2
+L1 (a b) inductor l=2E-09 // L1
+C1 (b 0) capacitor c=1E-12 // C1
+
+control
+  options temp=26.85 tnom=26.85
+  analysis SP1 acsp ports=["V_P1_p", "R_P1", "V_P2_p", "R_P2"] values=[1000000000.0, 2000000000.0, 3000000000.0]
+endc

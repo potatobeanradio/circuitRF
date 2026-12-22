@@ -1,0 +1,22 @@
+#!/bin/sh
+# wsl.exe with one distribution, Ubuntu, whose files and programs are this computer's and whose Palace, on its PATH, is CRF_FAKE_WSL_PALACE.
+# As there, a program it started in a session of its own goes on when this one is killed.
+[ "$1" = -l ] && { printf '  NAME      STATE      VERSION\r\n* Ubuntu    Running    2\r\n' | iconv -f UTF-8 -t UTF-16LE; exit 0; }
+[ "$1 $2" = "-d Ubuntu" ] || { echo "fake wsl: $*" >&2; exit 1; }
+shift 2
+[ "$1" = --cd ] && { cd "$2" || exit 1; shift 2; }
+[ "$1" = --exec ] && shift
+PATH="$(dirname "$CRF_FAKE_WSL_PALACE"):$PATH"; export PATH
+case "$1" in
+  ps) /bin/ps -Ao pgid=,rss= | awk -v g="$5" '$1 == g { print $2 }'; exit 0 ;;      # ps -o rss= -s <session>
+  setsid)
+    [ "$2" = -w ] && { shift 2; set -- setsid "$@"; }
+    d=$(mktemp -d) && : > "$d/out"
+    ( ( "$@" > "$d/out" 2>&1 < /dev/null; echo $? > "$d/code.new"; mv "$d/code.new" "$d/code" ) & )
+    tail -n +1 -f "$d/out" &
+    t=$!
+    while [ ! -f "$d/code" ]; do sleep 0.1; done
+    sleep 0.5; kill $t
+    c=$(cat "$d/code"); rm -rf "$d"; exit "$c" ;;
+esac
+exec "$@"

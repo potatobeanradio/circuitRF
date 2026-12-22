@@ -125,14 +125,14 @@ public sealed class WBondPointerController
         _pressX = worldX;
         _pressY = worldY;
 
-        if (!hit.Found)
+        if (!hit.Found || !_vm.IsWireSelectable(hit.Wire))
         {
             if (!modifiers.HasFlag(WBondModifiers.Shift)) _vm.Selection = new WireSelection();
             return;
         }
 
         var scope = ScopeFor(modifiers, clickCount);
-        var resolved = SelectionResolver.Resolve(_vm.Mesh, hit.Wire, hit.Point, hit.IsSegment, scope);
+        var resolved = _vm.SelectableOnly(SelectionResolver.Resolve(_vm.Mesh, hit.Wire, hit.Point, hit.IsSegment, scope));
 
         _vm.Selection = modifiers.HasFlag(WBondModifiers.Shift)
             ? SelectionResolver.Union(_vm.Selection, resolved)
@@ -287,8 +287,8 @@ public sealed class WBondPointerController
 
         var direction = currentX < _pressX ? MarqueeDirection.RightToLeft : MarqueeDirection.LeftToRight;
 
-        var resolved = SelectionResolver.ResolveMarquee(
-            _vm.Mesh, _pressX, _pressY, currentX, currentY, direction, view);
+        var resolved = _vm.SelectableOnly(SelectionResolver.ResolveMarquee(
+            _vm.Mesh, _pressX, _pressY, currentX, currentY, direction, view));
 
         return modifiers.HasFlag(WBondModifiers.Shift)
             ? SelectionResolver.Union(baseSelection, resolved)

@@ -1,0 +1,108 @@
+using System.Numerics;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace CircuitRF.Doherty.Plugin;
+
+/// <summary>Reads the result a <c>simulate</c> host call stages: one NumPy structured record, a field per cube, and a
+/// <c>__meta__</c> field whose JSON names each cube's axes and labels. Only what the extraction needs: a complex cube's
+/// value by sweep point, row label and harmonic.</summary>
+internal sealed partial class Npy
+{
+    private readonly byte[] _data;
+    private readonly Dictionary<string, (string Dtype, int[] Shape, int Offset)> _fields = [];
+    private readonly JsonObject _meta;
+
+    public Npy(string path)
+    {
+        _data = File.ReadAllBytes(path);
+        if (_data.Length < 10 || _data[0] != 0x93) throw new FormatException($"{Path.GetFileName(path)} is not a NumPy file.");
+        int major = _data[6], hl, start;
+        if (major == 1) { hl = BitConverter.ToUInt16(_data, 8); start = 10; }
+        else { hl = (int)BitConverter.ToUInt32(_data, 8); start = 12; }
+        string header = Encoding.ASCII.GetString(_data, start, hl);
+        int off = start + hl;
+        foreach (Match m in Field().Matches(header))
+        {
+            string name = m.Groups[1].Value, dtype = m.Groups[2].Value;
+            int[] shape = m.Groups[3].Success && m.Groups[3].Value.Trim().Length > 0
+                ? [.. m.Groups[3].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse)]
+                : [];
+            _fields[name] = (dtype, shape, off);
+            off += Size(dtype) * shape.Aggregate(1, (a, b) => a * b);
+        }
+        var (_, _, mo) = _fields["__meta__"];
+        string meta = Encoding.UTF8.GetString(_data, mo, Size(_fields["__meta__"].Dtype)).TrimEnd('\0');
+        _meta = JsonNode.Parse(meta)!.AsObject();
+    }
+
+    private static int Size(string dtype) => dtype switch
+    {
+        "<c16" => 16, "<f8" or "<i8" => 8, "<i4" => 4,
+        _ when dtype.StartsWith("|S", StringComparison.Ordinal) => int.Parse(dtype[2..]),
+        _ => throw new FormatException($"Unexpected field type {dtype}."),
+    };
+
+    /// <summary>The number of sweep points of <paramref name="cube"/> (its first axis).</summary>
+    public int Points(string cube) => _fields[cube].Shape[0];
+
+    /// <summary>A complex cube [point, row, harmonic] at one point, the row named <paramref name="label"/>.</summary>
+    public Complex At(string cube, int point, string label, int harmonic)
+    {
+        if (!_fields.TryGetValue(cube, out var f)) throw new FormatException($"The result has no {cube}.");
+        var axes = _meta[cube]!["axes"]!.AsArray();
+        var labels = axes[1]!["labels"]!.AsArray().Select(l => (string?)l).ToList();
+        int row = labels.FindIndex(l => string.Equals(l, label, StringComparison.OrdinalIgnoreCase));
+        if (row < 0) throw new FormatException($"{label} is not in {cube}.");
+        int nr = f.Shape[1], nh = f.Shape[2];
+        int o = f.Offset + 16 * ((point * nr + row) * nh + harmonic);
+        return new Complex(BitConverter.ToDouble(_data, o), BitConverter.ToDouble(_data, o + 8));
+    }
+
+    /// <summary>Whether the result has <paramref name="cube"/>.</summary>
+    public bool Has(string cube) => _fields.ContainsKey(cube);
+
+    /// <summary>A real cube's values, flattened in row-major order, with its shape.</summary>
+    public (double[] Values, int[] Shape) Reals(string cube)
+    {
+        var f = _fields[cube];
+        int n = f.Shape.Aggregate(1, (a, b) => a * b);
+        var v = new double[n];
+        for (int i = 0; i < n; i++) v[i] = BitConverter.ToDouble(_data, f.Offset + 8 * i);
+        return (v, f.Shape);
+    }
+
+    /// <summary>A complex cube's values, flattened in row-major order.</summary>
+    public Complex[] Complexes(string cube)
+    {
+        var f = _fields[cube];
+        int n = f.Shape.Aggregate(1, (a, b) => a * b);
+        var v = new Complex[n];
+        for (int i = 0; i < n; i++) v[i] = new Complex(BitConverter.ToDouble(_data, f.Offset + 16 * i), BitConverter.ToDouble(_data, f.Offset + 16 * i + 8));
+        return v;
+    }
+
+    /// <summary>An S cube [freq, i, j] as one matrix per frequency, with its frequencies (empty when the meta has none).</summary>
+    public (double[] F, List<Complex[,]> S) SMatrix(string cube, int ports)
+    {
+        var v = Complexes(cube);
+        int nf = v.Length / (ports * ports);
+        var list = new List<Complex[,]>();
+        for (int k = 0; k < nf; k++)
+        {
+            var m = new Complex[ports, ports];
+            for (int i = 0; i < ports; i++)
+                for (int j = 0; j < ports; j++) m[i, j] = v[(k * ports + i) * ports + j];
+            list.Add(m);
+        }
+        double[] f = _meta[cube]?["axes"]?[0]?["values"] is JsonArray fa ? [.. fa.Select(x => (double)x!)] : [];
+        return (f, list);
+    }
+
+    /// <summary>The cube names.</summary>
+    public IReadOnlyCollection<string> Names => _fields.Keys.Where(k => k != "__meta__").ToList();
+
+    [GeneratedRegex(@"\('([^']+)',\s*'([^']+)'(?:,\s*\(([^)]*)\))?\)")]
+    private static partial Regex Field();
+}

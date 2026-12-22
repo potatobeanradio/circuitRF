@@ -87,9 +87,15 @@ prose). Paths are relative to the `.ctech`'s folder.
 | `tech.process.device-invalid` | error | an unknown kind, no terminals, or a parameter declared twice |
 | `tech.process.device-parameter-range` | error | a range, default or step inconsistent, or a validated size outside it |
 | `tech.process.device-model-missing` | error | the `.cmodel` is missing or does not load |
+| `tech.process.device-layout-missing` | error | no kit offers the generator `Layout` names (`DeviceDrawingCheck`) |
+| `tech.process.device-layout-unchecked` | info / warning | a generator was not looked for: the kit is not allowed to run (info) or did not start (warning) |
+| `tech.part-layout-missing` | warning | no kit offers the generator a `PartLayouts` entry names |
 | `tech.process.device-model-terminals` | error | the device's terminal count differs from its model's |
 | `tech.process.device-data-missing` | warning | a fit or validation file is missing on this machine (data is referenced, so another machine may lack it) |
-| `tech.process.summary` | info | one line: rules checked and not checked by reason, devices with a model, and *S of V process values have a source* |
+| `tech.process.summary` | info | one line: rules checked and not checked by reason, devices with a model and with a layout, and *S of V process values have a source* |
+
+The generator rules are `DeviceDrawingCheck.Run`, not `TechValidation.Analyze`: only the kit's own script can say what it
+offers, and `Analyze` runs on every edit in the Technology editor, where nothing should be started.
 
 Beyond the technology, `check` on a schematic reports a placed kit device whose plain-number parameter is outside its
 range or step (`check.process-device.range`); an expression is left to elaboration. `explain <file.ctech> --sources`
@@ -168,6 +174,10 @@ variable from separate fits rather than refitting jointly, so the existing fits 
 say which rules the data cannot separate. A tie is detected from the factors at the measured sizes (sizes of one width
 cannot tell `perFinger` from `perPeriphery`), not from equal errors. A value that is the sum of a fixed and a
 per-finger part is still not expressible.
+
+**Accuracy over size.** How to find and check the size laws, the network's structure, a switch's capacitance to ground and
+a damaged sample is in the user reference, `docs/user/src/reference/process-kits.md` `#accuracy` (`reference
+process-kits`). Read it before building or repairing a kit, and add general lessons there.
 
 **Artwork.** The `FET` generator (`FetPCell`) reads a device's `Artwork` and takes every other dimension from the DRC
 rules through `MmicArt` and `MmicStackResolver`, the resolution the MMIC passives use. A placed kit device is drawn by

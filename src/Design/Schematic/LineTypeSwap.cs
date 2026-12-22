@@ -96,7 +96,7 @@ public static class LineTypeSwap
     /// <summary>Per-instance substrate overrides each physical type has (the injection's own names).</summary>
     private static IReadOnlyList<string> SubstrateNames(SymbolKind kind) => kind switch
     {
-        SymbolKind.Mlin => ["H", "T", "Er", "Sigma", "TanD", "Roughness"],
+        SymbolKind.Mlin => ["H", "T", "Er", "Sigma", "TanD", "Roughness", "Kth"],
         SymbolKind.Cpwg => [.. PlanarLineSubstrateInjection.InjectedNames(SymbolKind.Cpwg), "Roughness"],
         SymbolKind.Slin => [.. PlanarLineSubstrateInjection.InjectedNames(SymbolKind.Slin), "Roughness"],
         _ => [],

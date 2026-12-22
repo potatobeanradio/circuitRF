@@ -121,14 +121,24 @@
 
                     <!-- ── Data ─────────────────────────────────────────────── -->
                     <StackPanel IsVisible="{Binding IsDataStep}" Spacing="4">
-                        <Grid ColumnDefinitions="*,Auto">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
                             <TextBlock Classes="panelhdr" Text="Data sets"/>
                             <Button Grid.Column="1" Classes="tool" Command="{Binding RunCommand}" CommandParameter="import"
                                     ToolTip.Tip="Import a data set">
                                 <mi:MaterialIcon Kind="DatabaseImportOutline" Width="16" Height="16"/>
                             </Button>
+                            <!-- Issue #120: always there, greyed with nothing selected, so the import button never moves. -->
+                            <Button Grid.Column="2" Classes="tool" Command="{Binding RemoveDataSetCommand}" Margin="2,0,0,0"
+                                    ToolTip.Tip="Remove the selected data set. Its files are kept." ToolTip.ShowOnDisabled="True">
+                                <mi:MaterialIcon Kind="DatabaseRemoveOutline" Width="16" Height="16"/>
+                            </Button>
                         </Grid>
                         <ListBox Classes="rows" ItemsSource="{Binding DataSetRows}" SelectedItem="{Binding SelectedDataSet}" MaxHeight="220">
+                            <ListBox.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Remove Data Set" Command="{Binding RemoveDataSetCommand}"/>
+                                </ContextMenu>
+                            </ListBox.ContextMenu>
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="mc:DataSetRow">
                                     <StackPanel>
@@ -176,12 +186,12 @@
                                 <Grid ColumnDefinitions="*,90">
                                     <TextBlock Classes="lbl" Text="N0"/>
                                     <ctl:InlineEditText Grid.Column="1" Text="{Binding PeripheryFingers, Mode=TwoWay}"
-                                                        HorizontalContentAlignment="Right" ToolTip.Tip="Fingers of the measured device"/>
+                                                        HorizontalContentAlignment="Right" Watermark="not set" ToolTip.Tip="Fingers of the measured device. Double-click to edit."/>
                                 </Grid>
                                 <Grid ColumnDefinitions="*,90">
                                     <TextBlock Classes="lbl" Text="W0"/>
                                     <ctl:InlineEditText Grid.Column="1" Text="{Binding PeripheryWidth, Mode=TwoWay}"
-                                                        HorizontalContentAlignment="Right" ToolTip.Tip="Unit gate width, e.g. 125 um"/>
+                                                        HorizontalContentAlignment="Right" Watermark="not set" ToolTip.Tip="Unit gate width, e.g. 125 um. Double-click to edit."/>
                                 </Grid>
                                 <SelectableTextBlock Classes="warn" Text="{Binding PeripheryWarning}"
                                            IsVisible="{Binding PeripheryWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -363,7 +373,15 @@
                         </Grid>
                         <TextBox Text="{Binding NoiseSources, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="NoWrap"
                                  FontSize="11" ToolTip.Tip="{x:Static mc:ModelComposerViewModel.NoiseSourcesTip}"/>
-                        <Grid ColumnDefinitions="*,110">
+                        <!-- Greyed until a noise file is listed; the file box above stays live, since it is how the data arrives. -->
+                        <Grid ColumnDefinitions="*,110" IsEnabled="{Binding HasNoiseData}" Background="Transparent"
+                              ToolTip.ShowOnDisabled="True">
+                            <Grid.Styles>
+                                <Style Selector="Grid:disabled">
+                                    <Setter Property="Opacity" Value="0.4"/>
+                                    <Setter Property="ToolTip.Tip" Value="{x:Static mc:ModelComposerViewModel.NoNoiseDataTip}"/>
+                                </Style>
+                            </Grid.Styles>
                             <TextBlock Classes="lbl" Text="Measured at (°C)"/>
                             <ctl:InlineEditText Grid.Column="1" Text="{Binding NoiseAmbient, Mode=TwoWay}" HorizontalContentAlignment="Right"/>
                         </Grid>
@@ -387,10 +405,12 @@
                         <ItemsControl ItemsSource="{Binding TrapStates}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="mc:TrapStateRow">
-                                    <Grid ColumnDefinitions="*,Auto">
+                                    <Grid ColumnDefinitions="*,Auto,Auto">
                                         <CheckBox Content="{Binding Label}" IsChecked="{Binding IsOn}" IsVisible="{Binding Supported}"/>
                                         <TextBlock Classes="warn" FontSize="11" Text="{Binding Reason}" IsVisible="{Binding !Supported}"/>
-                                        <TextBlock Grid.Column="1" Classes="lbl" FontSize="11" Text="{Binding Level}"/>
+                                        <CheckBox Grid.Column="1" Content="Ig" IsChecked="{Binding GateReads}" IsEnabled="{Binding GateAvailable}"
+                                                  Margin="8,0,0,0" ToolTip.Tip="The gate current reads this state"/>
+                                        <TextBlock Grid.Column="2" Classes="lbl" FontSize="11" Text="{Binding Level}" Margin="8,0,0,0"/>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -452,7 +472,8 @@
                     <StackPanel IsVisible="{Binding IsValidateStep}" Spacing="4">
                         <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                             <TextBlock Classes="panelhdr" Text="Validation"/>
-                            <Button Grid.Column="1" Classes="tool" Command="{Binding ValidateAllCommand}" ToolTip.Tip="Run all">
+                            <Button Grid.Column="1" Classes="tool" Command="{Binding ValidateAllCommand}" ToolTip.Tip="Run all"
+                                    IsEnabled="{Binding !IsBusyShown}">
                                 <mi:MaterialIcon Kind="PlayBoxMultipleOutline" Width="16" Height="16"/>
                             </Button>
                             <Button Grid.Column="2" Classes="tool" Command="{Binding ShowTestbenchCommand}" ToolTip.Tip="Show testbench">
@@ -462,27 +483,8 @@
                                 <mi:MaterialIcon Kind="FileChartOutline" Width="16" Height="16"/>
                             </Button>
                         </Grid>
-                        <ItemsControl ItemsSource="{Binding ValidationRows}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="mc:ValidationRow">
-                                    <Border Classes="card">
-                                        <StackPanel Spacing="1">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{Binding Set}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                <Button Grid.Column="1" Classes="tool" Padding="3,1" ToolTip.Tip="Run this one"
-                                                        Command="{Binding $parent[UserControl].((mc:ModelComposerViewModel)DataContext).ValidateOneCommand}"
-                                                        CommandParameter="{Binding Set}">
-                                                    <mi:MaterialIcon Kind="Play" Width="12" Height="12"/>
-                                                </Button>
-                                            </Grid>
-                                            <TextBlock Classes="lbl" FontSize="11" Text="{Binding Kind}"/>
-                                            <TextBlock Classes="lbl" FontSize="11" Text="{Binding Tolerance}"/>
-                                            <SelectableTextBlock FontSize="11" TextWrapping="Wrap" Text="{Binding Result}"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <!-- The tolerances first, then the comparison with another model, then one card per data set: what
+                             every result below is judged against is read before the results. -->
                         <Border Classes="card">
                             <StackPanel Spacing="3">
                                 <TextBlock Classes="panelhdr" Text="Tolerances"/>
@@ -499,6 +501,56 @@
                                 </ItemsControl>
                             </StackPanel>
                         </Border>
+                        <!-- The fit against another model (a kit's native part, another .cmodel): one more item under the data
+                             sets, configured in its dialog and run from here. -->
+                        <Border Classes="card">
+                            <StackPanel Spacing="1">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                                    <TextBlock Text="Model comparison" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="Optional: this model against another"/>
+                                    <Button Grid.Column="1" Classes="tool" Padding="3,1" Command="{Binding OpenCompareCommand}"
+                                            ToolTip.Tip="Model Comparison… — the model and conditions to compare with">
+                                        <mi:MaterialIcon Kind="TuneVariant" Width="12" Height="12"/>
+                                    </Button>
+                                    <Button Grid.Column="2" Classes="tool" Padding="3,1" Command="{Binding OpenComparisonCommand}"
+                                            IsEnabled="{Binding HasComparison}" ToolTip.Tip="Open the comparison in Data Display">
+                                        <mi:MaterialIcon Kind="OpenInNew" Width="12" Height="12"/>
+                                    </Button>
+                                    <Button Grid.Column="3" Classes="tool" Padding="3,1" Command="{Binding RunCompareCommand}"
+                                            IsEnabled="{Binding !IsBusyShown}" ToolTip.Tip="Compare">
+                                        <mi:MaterialIcon Kind="Play" Width="12" Height="12"/>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Classes="lbl" FontSize="11" Text="{Binding CompareVersus}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding CompareVersus}"/>
+                                <TextBlock Classes="lbl" FontSize="11" Text="{Binding CompareConditionsText}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding CompareConditionsText}"/>
+                                <SelectableTextBlock FontSize="11" TextWrapping="Wrap" Text="{Binding CompareResult}"
+                                                     IsVisible="{Binding CompareResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            </StackPanel>
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding ValidationRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="mc:ValidationRow">
+                                    <Border Classes="card">
+                                        <StackPanel Spacing="1">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{Binding Set}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <Button Grid.Column="1" Classes="tool" Padding="3,1" ToolTip.Tip="Run this one"
+                                                        IsEnabled="{Binding !$parent[UserControl].((mc:ModelComposerViewModel)DataContext).IsBusyShown}"
+                                                        Command="{Binding $parent[UserControl].((mc:ModelComposerViewModel)DataContext).ValidateOneCommand}"
+                                                        CommandParameter="{Binding Set}">
+                                                    <mi:MaterialIcon Kind="Play" Width="12" Height="12"/>
+                                                </Button>
+                                            </Grid>
+                                            <TextBlock Classes="lbl" FontSize="11" Text="{Binding Kind}"/>
+                                            <TextBlock Classes="lbl" FontSize="11" Text="{Binding Tolerance}"/>
+                                            <SelectableTextBlock FontSize="11" TextWrapping="Wrap" Text="{Binding Result}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
 
                     <!-- ── Export (R-mc15-8) ───────────────────────────────── -->
@@ -550,12 +602,12 @@
                                     <Grid ColumnDefinitions="*,90">
                                         <TextBlock Classes="lbl" Text="N0"/>
                                         <ctl:InlineEditText Grid.Column="1" Text="{Binding PeripheryFingers, Mode=TwoWay}"
-                                                            HorizontalContentAlignment="Right" ToolTip.Tip="Fingers of the measured device"/>
+                                                            HorizontalContentAlignment="Right" Watermark="not set" ToolTip.Tip="Fingers of the measured device. Double-click to edit."/>
                                     </Grid>
                                     <Grid ColumnDefinitions="*,90">
                                         <TextBlock Classes="lbl" Text="W0"/>
                                         <ctl:InlineEditText Grid.Column="1" Text="{Binding PeripheryWidth, Mode=TwoWay}"
-                                                            HorizontalContentAlignment="Right" ToolTip.Tip="Unit gate width, e.g. 125 um"/>
+                                                            HorizontalContentAlignment="Right" Watermark="not set" ToolTip.Tip="Unit gate width, e.g. 125 um. Double-click to edit."/>
                                     </Grid>
                                     <SelectableTextBlock Classes="warn" Text="{Binding PeripheryWarning}"
                                                IsVisible="{Binding PeripheryWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -570,9 +622,11 @@
                                             <DataTemplate x:DataType="mc:NetworkValueRow">
                                                 <Grid ColumnDefinitions="*,130" Margin="0,1">
                                                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                                                    <ComboBox Grid.Column="1" ItemsSource="{Binding $parent[ItemsControl].((mc:ModelComposerViewModel)DataContext).ScalingRules}"
+                                                    <ComboBox Grid.Column="1" ItemsSource="{Binding Rules}"
                                                               SelectedItem="{Binding Scaling}" FontSize="11" MinHeight="0" Padding="4,0"
-                                                              HorizontalAlignment="Stretch"/>
+                                                              HorizontalAlignment="Stretch" IsVisible="{Binding !IsLaw}"/>
+                                                    <SelectableTextBlock Grid.Column="1" Text="{Binding Law}" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Law}" IsVisible="{Binding IsLaw}"/>
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>

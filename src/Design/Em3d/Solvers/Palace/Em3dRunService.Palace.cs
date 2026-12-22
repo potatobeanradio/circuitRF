@@ -104,7 +104,16 @@ public static partial class Em3dRunService
             // brief-em3d-135 R-em3d135-1e — an untested Gmsh runs, and the run says so among its Warnings.
             if (readiness.Single(r => r.Tool == SolverTool.Gmsh).Warning is { } untested) log.Warnings.Add(untested);
             var settings = _settings = PalaceSettings.Resolve(setup.Palace);
-            if (p?.Distribution is not null)
+            if (run.Host is { } host && p is not null)
+            {
+                string? home = host.Session.Home(out _);
+                var (mpirun, how) = home is null ? (null, "its home folder could not be read") : Wsl.WslPalace.FindMpiLauncher(host.Session, home, p.Path);
+                _runner = new SshPalaceRunner(host, p, mpirun, how, PalaceConfigWriter.FieldDirectories(settings));
+                _memory = host.Memory;
+                log.Notes.Add($"Palace runs on {host.Host}; the mesh is made {(readiness.Single(r => r.Tool == SolverTool.Gmsh).Installation?.Host is null ? $"here, because {host.Host} has no Gmsh circuitRF can use" : "there too")}, and the results come back to the run directory here. MPI: " +
+                              $"{(mpirun is { } m ? $"{SpackInstalls.FoldPadding(m)}" : "none, so Palace runs on one process")}.");
+            }
+            else if (p?.Distribution is not null)
             {
                 if (SolverDiscovery.For(SolverTool.Palace).Subsystem is not { } wsl)
                     Stop = new(EmRunStatus.Refused, EmDiagnostics.Forwarded("palace-subsystem",
@@ -119,6 +128,7 @@ public static partial class Em3dRunService
                 }
                 else Stop = new(EmRunStatus.Refused, EmDiagnostics.Forwarded("palace-subsystem", subsystemRefusal));
             }
+            _memory = Em3dMemoryScope.Held(_memory);
             if (Stop is null && settings.Problems() is { Count: > 0 } bad)
                 Stop = new(EmRunStatus.Refused, EmDiagnostics.Forwarded("palace-settings", string.Join(" ", bad)));
             // brief-em3d-21 R-em3d21-3b — an explicit core count past the physical one is refused, never
@@ -167,7 +177,11 @@ public static partial class Em3dRunService
     private sealed record PalacePlan(PalaceSettings Settings, GmshLowering Lowering, string ConfigJson,
                                      SolverInstallation? Palace, SolverInstallation Gmsh, IPalaceRunner Runner,
                                      Em3dMemoryScope? Memory, bool FarField = false,
-                                     PalaceDevice Device = PalaceDevice.Cpu, int? Gpus = null);
+                                     PalaceDevice Device = PalaceDevice.Cpu, int? Gpus = null)
+    {
+        /// <summary>What the installed Palace expects and writes; 0.18's when none is (a mesh-only run).</summary>
+        public PalaceConventions Conventions { get; } = PalaceConventions.Of(Palace?.Companion);
+    }
 
     private static PalacePlan? PreparePalace(Em3dProblem problem, PalaceSettings settings, IReadOnlyList<SolverReadiness> readiness,
                                              IPalaceRunner runner, Em3dMemoryScope? memoryScope, RunLog log, out Stop? stop,
@@ -184,7 +198,9 @@ public static partial class Em3dRunService
             log.Notes.Add(noFarField);
             farField = false;
         }
-        var config = PalaceConfigWriter.Write(problem, lowering.Groups, settings, farField, device);
+        var palace = readiness.FirstOrDefault(r => r.Tool == SolverTool.Palace && r.Proceeds)?.Installation;
+        var conventions = PalaceConventions.Of(palace?.Companion);
+        var config = PalaceConfigWriter.Write(problem, lowering.Groups, settings, farField, device, conventions);
         if (!config.Ok) { stop = new(EmRunStatus.Refused, EmDiagnostics.Forwarded("palace-lowering", config.Refusal)); return null; }
 
         // F0 Q6 — the void model is the flat-surface impedance: low by up to 10 % on a conductor whose
@@ -199,8 +215,7 @@ public static partial class Em3dRunService
         foreach (var row in Em3dFidelity.For(problem, Em3dFidelitySolver.Palace, null, GmshGeoWriter.SmallestRequestedSizeM(problem, settings)))
             (row.Severity == Em3dFidelitySeverity.Warning ? log.Warnings : log.Notes).Add(row.Sentence);
 
-        return new PalacePlan(settings, lowering, config.Json!,
-                              readiness.FirstOrDefault(r => r.Tool == SolverTool.Palace && r.Proceeds)?.Installation,
+        return new PalacePlan(settings, lowering, config.Json!, palace,
                               readiness.Single(r => r.Tool == SolverTool.Gmsh).Installation!, runner, memoryScope, farField,
                               device, gpus);
     }
@@ -220,7 +235,7 @@ public static partial class Em3dRunService
         {
             if (!memory.UseIterative || settings.LinearSolver != PalaceLinearSolver.Direct) return;
             settings = settings with { LinearSolver = PalaceLinearSolver.Iterative };
-            configJson = PalaceConfigWriter.Write(problem, lowering.Groups, settings, plan.FarField, plan.Device).Json ?? configJson;
+            configJson = PalaceConfigWriter.Write(problem, lowering.Groups, settings, plan.FarField, plan.Device, plan.Conventions).Json ?? configJson;
         }
         TakeIterativeIfChosen();
         var wall = System.Diagnostics.Stopwatch.StartNew();
@@ -239,15 +254,21 @@ public static partial class Em3dRunService
         PalaceStep meshed;
         // brief-emb-2 R-emb2-1 — a script that curves its elements gets a straight-sided twin, made only if the cap is reached.
         GmshLowering Straight() => GmshGeoWriter.Write(problem, settings with { StraightSided = true });
-        if (!PalaceRun.HasMeshOf(runDir, lowering, Straight, out _))
+        // On a host with a Gmsh the mesh is made there, unless this computer has it already: then it is sent, and not made twice.
+        var there = plan.Gmsh.Host is not null && runner is SshPalaceRunner onHost && (run.Host!.WasMeshedThere || !PalaceRun.HasMeshOf(runDir, lowering, Straight, out _)) ? onHost : null;
+        // What the host's queue is told until the mesh is counted: the estimate made from the geometry.
+        if (there is not null && EstimatePalace(problem, settings) is { Tetrahedra: > 0 } guess)
+            there.Ask = there.Ask with { Size = guess.Tetrahedra, MemoryBytes = MeshMemoryVerdict(guess.Tetrahedra, settings, physical, plan.Memory, problem.IsStatic, null).EstimateBytes ?? 0 };
+        if (there is null && !PalaceRun.HasMeshOf(runDir, lowering, Straight, out _))
         {
             if (PalaceRun.HasBuiltGeometry(runDir, lowering)) log.Notes.Add($"The geometry is unchanged since the last run, so it was read from {runDir} and not built again.");
             else if (GmshGeoWriter.BuildTimeNote(lowering) is { } buildTime) log.Notes.Add(buildTime);
         }
         try
         {
-            meshed = PalaceRun.Mesh(runDir, lowering, plan.Gmsh.Path, control, ct, limits, physical,
-                                    GmshGeoWriter.Curves(lowering) ? Straight : null, settings.MeshCurvingMinutes);
+            var flat = GmshGeoWriter.Curves(lowering) ? Straight : (Func<GmshLowering>?)null;
+            meshed = there is null ? PalaceRun.Mesh(runDir, lowering, plan.Gmsh.Path, control, ct, limits, physical, flat, settings.MeshCurvingMinutes)
+                                   : there.Mesh(runDir, lowering, plan.Gmsh.Path, control, ct, limits, physical, flat, settings.MeshCurvingMinutes);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -267,7 +288,7 @@ public static partial class Em3dRunService
         }
         log.Notes.Add(meshed.Reused
             ? $"The geometry script is unchanged since the last run, so its mesh was reused ({runDir})."
-            : $"Meshed with Gmsh in {runDir}.");
+            : there is not null ? $"Meshed with Gmsh on {run.Host!.Host}." : $"Meshed with Gmsh in {runDir}.");
         if (meshed.Note is { } curvingNote) log.Notes.Add(curvingNote);
 
         // brief-emb-2 R-emb2-4 — the mesh itself, before Palace: a zero-volume or inverted element, or a surface triangle that is
@@ -309,6 +330,15 @@ public static partial class Em3dRunService
             return Leg.Failed(Me, EmRunStatus.Refused, EmDiagnostics.Forwarded(MemoryRefusalSource,
                 tooBig + $" The mesh is kept in {runDir}, so a run started anyway reuses it."));
         if (cpu && memory.ProcessCap is { } chosen && chosen < processes) (processes, processNote) = (chosen, null);
+        // brief-em3d-145 — what the host's queue is told, from the mesh as it is. After TakeIterativeIfChosen's answer, below.
+        void TellHost()
+        {
+            if (runner is not SshPalaceRunner sent) return;
+            long size = meshed.Tetrahedra ?? Em3dMeshCheck.Check(Path.Combine(runDir, GmshGeoWriter.MeshFile), lowering.Groups)?.Tetrahedra ?? 0;
+            string kind = $"palace {palace.DescribeVersion()} {problem.Type} o{settings.ElementOrder} r{settings.AdaptiveMaxIterations} {settings.LinearSolver} {plan.Device}".ToLowerInvariant();
+            sent.Ask = new("palace", kind, size, processes,
+                            size > 0 ? MeshMemoryVerdict(size, settings, physical, plan.Memory, problem.IsStatic, cpu ? processes : null).EstimateBytes ?? 0 : 0);
+        }
         // brief-dfr32-3 R-dfr32-3-2 (owner decision D1 b) — what the saved fields will weigh, beside the memory figure, before Palace.
         if (meshed.Tetrahedra is { } meshTets && PalaceFieldFiles.EstimateNote(problem, settings, meshTets, runDir) is { } fieldsNote)
             log.Notes.Add(fieldsNote);
@@ -319,8 +349,10 @@ public static partial class Em3dRunService
                                                                    problem.IsStatic, cpu ? processes : null) is { } counted)
             log.Notes.Add(counted);
         if (processNote is not null) log.Notes.Add(processNote);
+        TellHost();
         var tracker = new PalaceStageTracker(settings.AdaptiveMaxIterations, settings.SweepAdaptiveTol, control,
-                                             electrostatic: problem.Type == Em3dProblemType.Electrostatic);
+                                             electrostatic: problem.Type == Em3dProblemType.Electrostatic)
+        { Place = run.Host is { } away ? $"on {away.Host}" : null };
         PalaceStep solved;
         string? mpiNote;
         // brief-em3d-115 — a terminal face whose two modes travel at one speed (a stripline, any homogeneous fill) is refused:
@@ -344,7 +376,11 @@ public static partial class Em3dRunService
                         PalaceTerminalS.DegenerateRefusal(ordered[face[0]].FaceGroupLabel ?? ordered[face[0]].Name, kn, centre)));
             }
         }
-        try { solved = runner.Solve(runDir, configJson, palace.Path, processes, control, ct, out mpiNote, tracker, physical, limits); }
+        try
+        {
+            plan.Conventions.Write(runDir, palace);
+            solved = runner.Solve(runDir, configJson, palace.Path, processes, control, ct, out mpiNote, tracker, physical, limits);
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return Failed($"Palace could not be staged in '{runDir}' ({e.Message}).");
@@ -354,6 +390,7 @@ public static partial class Em3dRunService
         log.Warnings.AddRange(tracker.Warnings);
         if (solved.MemoryNote is not null) log.Warnings.Add(solved.MemoryNote);
         if (solved.Cancelled) return Cancelled();
+        if (!solved.Ok) run.Host?.BringMesh(runDir, control, ct);       // what it stopped on is looked at there
         if (solved.Stopped is { } solveStop)
             return StoppedLeg(Me, "Palace", solveStop, limits, memory.Last?.Remedies ?? [], Path.Combine(runDir, PalaceRun.PalaceLogFile));
         if (!solved.Ok) return Failed(solved.Message!);
@@ -368,6 +405,7 @@ public static partial class Em3dRunService
         // The saved fields come over once the results are written, never before: they only feed the 3D view's field plots.
         void BringFields(string? written)
         {
+            run.Host?.BringMesh(runDir, control, ct);
             if (!runner.FieldsPending(runDir)) return;
             if (written is not null) log.Notes.Add($"The results are written to {written}; the saved fields come next.");
             var copied = runner.BringFields(runDir, control, ct);
@@ -417,11 +455,12 @@ public static partial class Em3dRunService
                               $"solved on their own (Palace's 2D mode solve of the face) at {string.Join(", ", knots.Select(f => Fmt(f / 1e9)))} GHz " +
                               "and interpolated between, on the effective permittivity.");
             }
-            var samples = PalaceTerminalS.Read(post, modes, [.. ports.Select(p => p.Number)], out string? terminalError, needed);
+            var samples = PalaceTerminalS.Read(post, modes, [.. ports.Select(p => p.Number)], out string? terminalError, needed,
+                                               plan.Conventions.DrivenAmplitudeScale);
             if (samples is null) return Failed(terminalError!);
             if (SweepRows(samples.FrequenciesHz, requestedHz) is { } rows && samples.FrequenciesHz.Length > requestedHz.Length)
                 samples = new WavePortModalSamples([.. rows.Select(k => samples.FrequenciesHz[k])], [.. rows.Select(k => samples.Samples[k])]);
-            var outcome = PalaceTerminalS.Convert(samples, ports, out terminalError);
+            var outcome = PalaceTerminalS.Convert(samples, ports, out terminalError, plan.Conventions.ReactionPairing);
             if (outcome is null) return Failed(terminalError!);
             terminal = (samples, outcome);
             s = outcome.S;
@@ -564,7 +603,7 @@ public static partial class Em3dRunService
 
         // R-em3d21-5a — the one line that says what the run cost, the last thing the run says.
         log.Notes.Add(CompletionSummary(summary, quality, wall.Elapsed, FieldFilesBytes(post), Path.Combine(post, PalaceConfigWriter.FieldDirectory)));
-        return new Leg(Me, EmRunStatus.Ok, null, data, published.Npy, published.Snp, "Palace " + palace.DescribeVersion(),
+        return new Leg(Me, EmRunStatus.Ok, null, data, published.Npy, published.Snp, "Palace " + palace.DescribeRun(),
                        NotConverged: PalaceNotConverged(tracker), RecordPath: published.Record);
     }
 
@@ -658,7 +697,7 @@ public static partial class Em3dRunService
         string? npyPath = WriteNpy(npyTarget, data, log);
         bringFields?.Invoke(npyPath);
         log.Notes.Add(CompletionSummary(tracker.Summary, setup.Palace?.Quality ?? PalaceQuality.Standard, wall, FieldFilesBytes(post), Path.Combine(post, PalaceConfigWriter.FieldDirectory)));
-        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "Palace " + palace.DescribeVersion(),
+        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "Palace " + palace.DescribeRun(),
                        NotConverged: PalaceNotConverged(tracker));
     }
 
@@ -795,7 +834,7 @@ public static partial class Em3dRunService
         string? npyPath = WriteNpy(npyTarget, data, log);
         bringFields?.Invoke(npyPath);
         log.Notes.Add(CompletionSummary(tracker.Summary, setup.Palace?.Quality ?? PalaceQuality.Standard, wall, FieldFilesBytes(post), Path.Combine(post, PalaceConfigWriter.FieldDirectory)));
-        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "Palace " + palace.DescribeVersion(),
+        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "Palace " + palace.DescribeRun(),
                        NotConverged: PalaceNotConverged(tracker));
     }
 
@@ -1042,6 +1081,7 @@ public static partial class Em3dRunService
         // exactly as the write stamp does.
         lines.Add(RunProvenancePrefix + RunProvenance(summary, quality));
         lines.Add(CostProvenancePrefix + CostProvenance(summary, wall));
+        lines.AddRange(palace.HeaderLines());
         lines.AddRange(dcLines);                              // brief-emdc-2 R-emdc2-4
 
         double z0 = problem.Ports.OrderBy(p => p.Number).First().Z0.Real;

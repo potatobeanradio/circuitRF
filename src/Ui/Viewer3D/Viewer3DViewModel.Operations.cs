@@ -26,12 +26,44 @@ public sealed partial class Viewer3DViewModel
     public void SetPreview(Scene3DPreview? preview)
     {
         View.Preview = preview;
+        if (preview is null) ShowHiddenForPreview();
         if (preview is not null)
         {
             if (_previewVisible.Length != View.Visible.Length) _previewVisible = new bool[View.Visible.Length];
             for (int i = 0; i < _previewVisible.Length; i++) _previewVisible[i] = View.Visible[i] && !preview.IsMoving((uint)i + 1);
         }
         FrameRequested?.Invoke();
+    }
+
+    /// <summary>Objects not drawn while the preview lasts, and the scene they are ids of.</summary>
+    private (Scene3DModel Scene, List<uint> Ids)? _hiddenForPreview;
+
+    /// <summary>
+    /// <paramref name="ids"/> are not drawn until the preview ends: an object the preview redraws another way (a bond wire
+    /// re-shaped to a moving pad, drawn as its line). Only what is shown now is hidden, so the end shows exactly those again.
+    /// Nothing is said to the tree: this is the preview's, not the user's.
+    /// </summary>
+    public void HideForPreview(IEnumerable<uint> ids)
+    {
+        if (_hiddenForPreview is { } h && !ReferenceEquals(h.Scene, Scene)) _hiddenForPreview = null;
+        var hidden = _hiddenForPreview ??= (Scene, []);
+        foreach (uint id in ids)
+        {
+            if (id < 1 || id > View.Visible.Length || !View.Visible[id - 1]) continue;
+            View.Visible[id - 1] = false;
+            hidden.Ids.Add(id);
+        }
+        FrameRequested?.Invoke();
+    }
+
+    /// <summary>Shows again what <see cref="HideForPreview"/> hid, unless the scene has been replaced since (a new scene
+    /// brings its own visibility, and these ids are not its objects).</summary>
+    private void ShowHiddenForPreview()
+    {
+        if (_hiddenForPreview is not { } h) return;
+        _hiddenForPreview = null;
+        if (!ReferenceEquals(h.Scene, Scene)) return;
+        foreach (uint id in h.Ids) if (id <= View.Visible.Length) View.Visible[id - 1] = true;
     }
 
     /// <summary>What the ID pass and the snap may find: the visible objects, less a preview's moving ones.</summary>

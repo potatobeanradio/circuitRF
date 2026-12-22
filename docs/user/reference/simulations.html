@@ -31,8 +31,8 @@
   <div class="page-top">
     <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Simulations</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
-      <a class="prev" href="lc-filter-designer.html" title="Previous: The LC Filter Designer"><span class="arrow">‹</span><span class="name">The LC Filter Designer</span></a>
-      <a class="next" href="transient.html" title="Next: Transient"><span class="name">Transient</span><span class="arrow">›</span></a>
+      <a class="prev" href="doherty-designer.html" title="Previous: The Doherty Designer"><span class="arrow">‹</span><span class="name">The Doherty Designer</span></a>
+      <a class="next" href="dpd.html" title="Next: Digital Predistortion"><span class="name">Digital Predistortion</span><span class="arrow">›</span></a>
     </nav>
   </div>
 
@@ -45,6 +45,7 @@
       <li><a href="#noise">Noise: which analysis answers what</a></li>
       <li><a href="#dc">DC (operating point)</a></li>
       <li><a href="#s-parameters">S-Parameters</a></li>
+      <li><a href="#ac">AC</a></li>
       <li><a href="#harmonic-balance">Harmonic Balance</a></li>
       <li><a href="#oscillator">Oscillator</a></li>
       <li><a href="#parametric-sweep">Parametric Sweep</a></li>
@@ -57,6 +58,7 @@
       <li><a href="#cli">Running an analysis from the command line</a></li>
     </ol>
   </nav>
+<p>Some of these can also run on another program: see <a href="vacask.html#analyses">What each solver runs</a>.</p>
 <div class="callout note">
 <span class="label">How results are stored</span>
 <p>Every analysis returns a <strong>DataSet</strong> — a named bundle of labelled, unit-bearing arrays
@@ -300,7 +302,8 @@ system blocks are thermal by their loss.</li>
 <code>flicker_noise</code>). They are evaluated at the DC operating point the run linearises the device about, and
 multiplied by the instance's multiplicity.</li>
 <li><strong>A <code>Z_Port</code></strong> whose impedance has a real part that is positive semidefinite at every swept frequency is
-passive, and thermal like any passive part. One with a negative real part anywhere is noiseless.</li>
+passive, and thermal like any passive part. One with a negative real part anywhere is noiseless, and
+<code>Noise=no</code> on the line makes any of them noiseless.</li>
 <li><strong>An SnP block's temperature</strong> is its own <code>Temp</code> or <code>Dtemp</code>, as on any part. It matters only for a passive
 block with no noise data, whose noise is thermal. Noise data from a file is absolute and does not change
 with it.</li>
@@ -325,7 +328,9 @@ and they are not named.</p>
 physical resistor. The part is not named in the warning, because the statement is yours. <code>Noise=yes</code>, the
 default, leaves the part as noisy as its model. The key is accepted on every part: on a <code>Mutual</code> or any
 of the inductors it couples it quiets the whole coupled group, and on a port, a source or a probe it does
-nothing (<code>check</code> says so, as <code>check.noise.inert-switch</code>). In the parameter editor it is the <strong>Noise</strong> check
+nothing (<code>check</code> says so, as <code>check.noise.inert-switch</code>). On an instance of a cell (a subcircuit, or a kit's
+native part) it quiets every part the cell is made of, nested cells included, as it quiets a ComposedFET's core
+and network; a cell that declares a parameter named <code>Noise</code> keeps that parameter instead. In the parameter editor it is the <strong>Noise</strong> check
 box in the part's own list. Its show-on-schematic box draws it on the symbol, and is off by default.</p>
 <h4 id="sp-noise-parts">Which part sets the noise</h4>
 <p>A two-port run also writes <code>NFc</code> and <code>NFpct</code> on a <code>part</code>
@@ -384,6 +389,51 @@ that opens when it is simulated. A matched 6 dB pad is swept over its temperatur
 1 + (T/T0)(L − 1). A low-noise stage, a pad and a second stage lie on Friis' formula as the pad's loss is swept.
 A noise-matched LNA shows NF against NFmin, Te against Tmin, its Sopt and two <code>ns_circle</code> circles on a
 Smith chart, and Zopt.</p>
+<h2 id="ac">AC</h2>
+<p><strong>Computes:</strong> every net voltage and IProbe current against frequency, for the small signals you put on the sources.</p>
+<p><strong>Method:</strong> the DC operating point, then a linear solve with each nonlinear device linearised there.</p>
+<p>Give at least one source an <code>AcMag</code> (V or A) and, if needed, an <code>AcPhase</code> (degrees). In an AC run a source plays only these: its DC value sets the bias, and
+its tone or waveform is ignored. No other analysis reads them.</p>
+<pre><code>Vdc:V1 in 0 Vdc=0.8 AcMag=1
+analysis AC1 type=ac start=1k stop=10G Points=201 Log=yes
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>start</code>, <code>stop</code></td>
+<td>required</td>
+<td>The band; <code>Unit</code> or a unit on each value</td>
+</tr>
+<tr>
+<td><code>Points</code>, or <code>step</code></td>
+<td><code>step=1e8</code></td>
+<td>How many points, or their spacing</td>
+</tr>
+<tr>
+<td><code>Log</code></td>
+<td><code>no</code></td>
+<td><code>yes</code> spaces the points logarithmically</td>
+</tr>
+<tr>
+<td><code>Solver</code></td>
+<td><code>native</code></td>
+<td><code>ngspice</code> or <a href="vacask.html"><code>vacask</code></a></td>
+</tr>
+<tr>
+<td><code>SnpAs</code></td>
+<td><code>file</code> on ngspice, <code>snp2le</code> on VACASK</td>
+<td>Another solver only: <a href="vacask.html#touchstone">Touchstone</a></td>
+</tr>
+</tbody>
+</table>
+<p>The result is <code>V[freq, node]</code> and <code>I[freq, branch]</code>, complex. For gain and match between ports, use S-parameters.</p>
 <h2 id="harmonic-balance">Harmonic Balance</h2>
 <p><strong>Computes:</strong> the steady-state response of a nonlinear circuit driven by one or more tones (up to
 six) — the spectrum (DC + harmonics, and mixing products when there is more than one tone) at
@@ -420,6 +470,7 @@ compression and IM3, and passive intermodulation on the blocks that carry it. Tw
       <tr><td>NoiseSideband</td><td>The input sideband that carries the signal: the input frequency is f_out + k·f0.</td><td>0</td></tr>
       <tr><td>NoiseContrib</td><td><code>yes</code> adds each part's share of the noise.</td><td>no</td></tr>
       <tr><td>SParams</td><td><code>yes</code> adds the ports' S-parameters under drive over the small-signal frequencies. See <a href="#hb-sparams">S-parameters under drive</a>.</td><td>no</td></tr>
+      <tr><td>Solver / Method / TStab / SnpAs</td><td>Run it on <a href="vacask.html#choose">VACASK</a>, by harmonic balance or shooting.</td><td>native</td></tr>
       <tr><td>ThermalDevices / Rth</td><td>Close the electrothermal loop: the devices heated by each other's dissipation, and the thermal-resistance matrix (°C/W) or a thermal result. See <a href="#hb-electrothermal">Electrothermal</a>.</td><td>off</td></tr>
       <tr><td>ThermalTol / ThermalMaxIter / ThermalDamping</td><td>The loop's tolerance (K), its most iterations, and its damping α in (0, 1].</td><td>0.1 / 20 / 1</td></tr>
     </tbody>
@@ -640,6 +691,11 @@ negative resistance runs out, which brackets the oscillation, and Newton's metho
 <td>Which OscProbe, when there are several</td>
 </tr>
 <tr>
+<td><code>Solver</code>, <code>TStab</code>, <code>SnpAs</code></td>
+<td><code>native</code></td>
+<td>Run it on <a href="vacask.html#choose">VACASK</a>, by shooting. Phase noise needs <code>native</code></td>
+</tr>
+<tr>
 <td><code>Fguess</code></td>
 <td>(required unless <code>InitialGuess=transient</code>)</td>
 <td>Where the start-up search is centred, in <code>Unit</code></td>
@@ -809,7 +865,8 @@ channel power, <strong>PAPR and CCDF</strong>, <strong>AM-AM and AM-PM</strong> 
 against the input, <strong>drain efficiency</strong> from the DC supply currents, and for two widely spaced
 carriers the <strong>IM2 / IM3 / IM5</strong> products. For a pulsed-CW source it measures inside the pulses instead:
 <strong>pulse droop</strong>, <strong>pulse-to-pulse</strong> spread, phase droop, rise and fall (see
-<a href="#envelope-pulse">Pulsed CW: what is measured</a>).</p>
+<a href="#envelope-pulse">Pulsed CW: what is measured</a>). A <a href="dpd.html">DPD analysis</a> wraps an envelope analysis to learn a
+predistorter for the amplifier.</p>
 <p><strong>Method.</strong> Every envelope time step is one harmonic-balance solve with a time derivative added to
 each charge (Gear-2, backward Euler on the first step). The linear network is factored once per
 harmonic for the whole run, and each step costs one back-substitution per harmonic plus a small
@@ -1129,7 +1186,8 @@ no RF, such as a supply or bias probe, is blank in the output rows (<code>Gt_dB<
 drive, or, past a Propagation Channel, of the drive less the channel's own power gain (each channel's |H|² at the
 carrier), so a receiver at the end of a long path is read. Its <code>Pprobe_W</code> still reads its DC power.</p>
 <p>A design with a <a href="wbond.html">wBond</a> also gets <code>WireTemp</code> and <code>WireTempState</code> (axis <code>wire array</code>): each array's
-hottest wire under the record's average heat (<a href="wbond.html#wt-envelope">wBond ▸ In a circuit envelope run</a>).</p>
+hottest wire under the record's average heat (<a href="wbond.html#wt-envelope">wBond ▸ In a circuit envelope run</a>).
+A microstrip line on a board whose conductivity is known gets <code>TraceTemp</code> and <code>TraceTempAt</code> the same way (<a href="components.html#mlin">MLIN</a>).</p>
 <p>A <a href="#parametric-sweep">Parametric Sweep</a> around an envelope analysis (sweeping the source's <code>Pavg</code>, say)
 gives ACPR against output power in one run. A sweep point that fails is NaN and named in the Messages
 pane; the other points are kept. A Data Display trace pins a net or a probe by its name, so it keeps
@@ -1656,11 +1714,11 @@ source playing its waveform: a pulse's edges, a reflection, a converter's start-
 <p><strong>Method:</strong> the elaborated netlist is integrated in time (trapezoidal or second-order backward difference) with an
 adaptive step and a Newton solve per step, on the same component models every other analysis uses. Lossless lines are
 exact delays; lossy lines and frequency-defined blocks are rational fits checked against their models. <code>Solver=ngspice</code>
-runs the bench on ngspice instead.</p>
+or <code>Solver=vacask</code> runs the bench on that program instead.</p>
 <pre><code>analysis TR1 type=tran Stop=10n Step=5p
 </code></pre>
 <p>A steady-state RF answer belongs to harmonic balance and a modulated one to the envelope; transient is for the questions
-in between. Everything about it, the keys, initial conditions, the measurements, ngspice and starting harmonic balance
+in between. Everything about it, the keys, initial conditions, the measurements, the other solvers and starting harmonic balance
 from a transient run, is on its own page: <a href="transient.html">Transient</a>.</p>
 <h2 id="fields">Fields (pattern, B1 and SAR from a circuit)</h2>
 <p>A Fields analysis recombines the per-port results an EM run kept — a far field, a field set, or both — with the waves the
@@ -1772,7 +1830,7 @@ times finer per tone on the rectangular two-tone path). These are not refined fu
 be read low.</li>
 <li><strong>Transient</strong>: every accepted step, not the output grid, which could step over the peak. The window is from
 <code>MeasureFrom</code> to <code>Stop</code>, or the whole run when <code>MeasureFrom</code> is unset. <code>Pdiss</code> is a time-weighted mean. A run by the
-external solver (<code>Solver=ngspice</code>) is not checked, and says so.</li>
+external solver (<code>Solver=ngspice</code> or <code>vacask</code>) is not checked, and says so.</li>
 <li><strong>Envelope</strong>: every recorded step after the settle skip the record's averages use, each step's products put on a
 carrier period (or on the lattice's samples with two fundamentals).</li>
 </ul>
@@ -2310,6 +2368,7 @@ command-line driver takes a <code>.cnl</code> netlist — hand-authored, or extr
 one analysis:</p>
 <pre><code class="language-text">circuitrf sparam &lt;file.cnl&gt; [--freq start:stop:step] [-o out.sNp]
 circuitrf dc     &lt;file.cnl&gt;
+circuitrf ac     &lt;file.cnl&gt;
 circuitrf hb     &lt;file.cnl&gt;       harmonic balance; runs the sweep if one wraps it
 circuitrf lp     &lt;file.cnl&gt;       loadpull over the directive's Gamma grid
 circuitrf lpp    &lt;file.cnl&gt;       loadpull pursuit: searches for MXP / MXE
@@ -2413,8 +2472,8 @@ the two paths share the elaborator, the engines and the measurement evaluator.</
   <a href="cli.html">The command line</a>.</p>
 
 <nav class="page-nav">
-  <a class="prev" href="lc-filter-designer.html"><span class="dir">Previous</span><span class="name">The LC Filter Designer</span></a>
-  <a class="next" href="transient.html"><span class="dir">Next</span><span class="name">Transient</span></a>
+  <a class="prev" href="doherty-designer.html"><span class="dir">Previous</span><span class="name">The Doherty Designer</span></a>
+  <a class="next" href="dpd.html"><span class="dir">Next</span><span class="name">Digital Predistortion</span></a>
 </nav>
 </main>
 

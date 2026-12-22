@@ -32,7 +32,7 @@ public class EditorRound6SetupTests
         Assert.True(cem.ShowStackup);
         cem.Solver3DChoice = EmSetupEditorViewModel.Solver3DChoices.First(c => c.Value == Em3dSolverId.OpenEms);
         Assert.True(cem.ShowMeshButton);
-        Assert.StartsWith("Mesh makes the mesh Gmsh writes for Palace", cem.MeshBlockedReason, StringComparison.Ordinal);
+        Assert.StartsWith("Mesh makes a tetrahedral mesh", cem.MeshBlockedReason, StringComparison.Ordinal);
         Assert.False(cem.BuildActiveMeshCommand.CanExecute(null));
         Assert.Contains(nameof(EmSetupEditorViewModel.MeshButtonTip), raised);
 

@@ -1,5 +1,26 @@
 # src/Render — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Lines through solid metal in the vector picture, and a via's face over the metal it ends flush with (2026-12-21)
+
+- **An edge ending just under another object was drawn over it.** The hidden-line pass sampled each edge and bisected between samples, so a hidden run shorter than a step was
+  missed. `Occluder.Split` now works out, per triangle, the exact interval of the edge that it hides, and draws what no triangle covers. A run too short to see (100 depth
+  tolerances) goes with the run beside it, or an edge leaving a corner leaves a speck there.
+- **Metal beats a via on a shared plane.** A via whose cap is flush with the metal holding it showed its own colour in the middle of the metal. In the viewport
+  `Scene3DDepthTie.Via` now sits between the dielectrics and the metal, with a slope factor of its own (`ViaSlopeScale`), because two triangulations of one plane speckle at a
+  low angle with a constant offset alone. In the vector picture the coplanar rule compares `(band, order)`: dielectric, via, metal.
+- **The rim of such a via is not drawn** (`Em3dFlushVias`): a line lying in a face breaks into dashes at a low angle, and the GPU's polygon offset does not apply to lines. The
+  rims are the tail runs of the via's edge batch, skipped while a metal that covers them is shown opaque. A cap counts only when it is at the metal's own top or bottom, so
+  the junction line of a post standing on a pad stays.
+
+Gates: `Em3dVectorFillAndGridTests.{AnEdgeEndingJustUnderAnotherObject_StopsAtItsOutline,FilledLines_AViaFlushWithAMetal_IsUnderIt}`,
+`MetalPrecedenceTests.AViaFlushWithAFace_NeverSpeckles` (50 views each, on the GPU, macOS).
+
+## A close-up of a filled 3D picture left thin films out (2026-12-21)
+
+`Em3dFillPicture` leaves out a face thinner than a fraction of a line's width at the picture's resolution. The threshold was a fraction of the whole
+model, so a film between two metals was dropped from a close-up in which it was plainly wide enough to see, and the metals had a white gap between them.
+It is a fraction of the picture's window now, when one is given. Gate: `Em3dVectorFillAndGridTests.FilledLines_AThinFilm_IsFilledInItsOwnCloseUp`.
+
 ## A binary simulation dataset (.ds) as a fifth source kind at the seam (brief-binary-dataset-data-display, 2026-10-31)
 
 `PlotSourceFile.LoadWithNotes` reads a `.ds` — by its extension, or by CONTENT for an unknown one, so a renamed file
@@ -6023,3 +6044,199 @@ exactly what the current tree draws (zoomed-out-z e7be3a…, dark ZY 7ca48b…),
 The goldens and their theory were removed; the zoom test compares Auto with Normal at the default zoom instead, which
 holds on every platform.
 
+
+## Field plots, the mesh and the section plane in the 3D view's vector picture (2026-12-13)
+
+brief-em3d-144. *Copy as Vector*, *Export as Vector…* and Copy Window's *Lines* draw the view's field plots as colour
+bands, the mesh as lines, and cut on the view's clip plane. Findings worth keeping:
+
+**Perspective vector pictures hid near edges behind far faces.** `Em3dProjection.Depth` in perspective returned
+`Toward·e − f²/ahead`, which DEcreases toward the eye, while every caller treats a larger depth as nearer. Orthographic
+was right, so only the GUI's perspective vector picture (`WithEye`) was affected — `render --field` and Export Drawing
+are always orthographic. It is now `Toward·e − 2f + f²/ahead`: affine in 1/distance, increasing toward the eye, and
+equal to the orthographic depth at the focal distance. Every orthographic outline is byte-identical before and after;
+every perspective one changes (the Wilkinson example went from 16 drawn edges to 790 — before, the slab's underside
+hid its traces). Found by gate 3's perspective case: a field leaked out from under a box.
+
+**A plot's covered objects must not occlude it.** A surface plot is drawn on the SOLVER mesh's tessellation, which on
+a curved object lies up to a sagitta off `Em3dTessellation`'s (24 facets against 32 on a via barrel). Tested against
+its own object the plot speckles into stripes. The view never meets this because it does not draw an object a plot
+stands in for (`FieldLayer.Covered`, `Scene3DFramePlan.FieldCovered`); the picture does the same, leaving the covered
+objects out of the occluders and putting every OPAQUE plot's own triangles in (`Em3dOcclusion.Variant`). A transparent
+plot hides nothing, as a transparent object hides nothing. Its covered object's edges are still drawn, over the bands.
+
+**A plot is drawn over the lines behind it, as the view draws it.** The first version drew every line after every fill,
+so a bond wire behind a temperature slice, and a via inside a board under a surface plot, showed through it. An opaque
+plot's own triangles are now among the outline's occluders (`Em3dOutlineOptions.Surfaces`), so the edges and the mesh
+behind it are removed by the same hidden-edge test, and the lines in front of it stay. Painting the plots last instead
+would have been wrong: it would cover the wires that pass in front of the slice. The objects the plots stand in for are
+left out of the lines too, unless a plot is see-through — the GPU's rule (`Scene3DFramePlan.IsDrawn`,
+`FieldShowsThrough`) — so a model a surface plot covers whole copies with no outline at all, as the view shows it.
+
+**Half-hidden triangles leave hairs; a band drops what is thinner than 1e-4 of the picture.** A triangle partly hidden is
+split in four up to four times and each piece kept or dropped by its centroid. On a long, thin bond-wire triangle, and on
+a slice where wires cross in front of it, that left thousands of islands and holes 0.001-0.03 pt wide along every edge
+where one thing hides another: 90 % of the points in a band, none of the picture. A slice behind seven wires wrote
+13.2 MB. Each band's union now goes through a `PolyTree64` and drops any island or hole whose mean width (2·area /
+perimeter) is under `Em3dFieldBands.MinWidth` = 1e-4 of the picture, 0.07 pt on a 720 pt page. A dropped island takes
+its holes with it, and a dropped hole the islands inside it, so the bands still paint even-odd. The same slice writes
+1.45 MB in 2.1 s, down from 2.7 s, because the nested unions no longer carry the hairs. The die-to-heatsink plot went
+from 2.6 MB to 433 kB.
+
+**Bands, not interpolated colour.** The plot is subdivided exactly as glTF subdivides it (`FieldSubdivision`, shared;
+glTF bytes unchanged), at a span of 1/32, and each projected triangle is cut into the 32 bands of the range. An opaque
+plot is drawn as NESTED fills (band k covers bands k…31) so no anti-aliasing seam can show the background between two
+bands; a transparent one draws exact bands, as nesting would stack its alpha. Gate 6: 100,352 field triangles give
+32 bands in 41 paths, 1.02 MB of SVG, 0.8 s.
+
+**Svg.Skia is not in Ui.Tests.** Version 5.2.1 brings SkiaSharp 4.148 into a project pinned at 3.119, so the gate
+tests rasterise through `Em3dVectorPicture.Png` (the same SKPicture the SVG is written from) and the SVG itself was
+checked with Svg.Skia outside the suite: at 4×, 1,746,362 pixels inside an opaque plot, none of them not opaque.
+
+**The mesh cap is in edges, measured.** Joined into polylines per colour, a boundary edge costs ~15.7 bytes of SVG
+(30,200 edges 0.47 MB, 120,400 1.89 MB, 270,600 4.26 MB; ~32 unjoined). `Em3dMeshLines.MaxEdges` = 400,000 is
+~6.3 MB at worst. Over it the mesh is left out with a note. The die-to-heatsink mesh (541,993 tetrahedra, 76,648
+boundary triangles) copies at 4.0 MB.
+
+**The section plane: go.** The spike clipped every part's triangles to the kept side (n·p + d ≤ 0, a vertex on the
+plane kept, as the shader keeps it) before the feature edges and the occluders. A cut edge's point is computed from its
+ends in index order, so the two triangles sharing it agree. **Left open, not capped.** The view builds no cap: a cut
+solid shows its own back faces flat, so the cut READS as capped, and the hidden-edge test on the open mesh draws the
+cut's outline as the boundary the clip leaves, while the back faces still hide what lies behind them. A real cap was
+tried and dropped: it hid a via inside a cut substrate that the view shows, and the clip-plane plot's slice — drawn a
+nudge of 1e-4 of the scene behind the section plane, far beyond the hidden-edge tolerance — vanished under it. Cost:
+nothing measurable. On every shipped `.c3d`, cut at mid-y, the largest (*Test Pad Capacitance ▸ As built*, 4,752
+triangles) outlines in 0.02 s cut or uncut, far below the 400,000-triangle budget; a cut removes triangles about as
+often as it adds them.
+
+**What the plane cuts follows the shader, not a rule.** `fs_field` skips the clip for a ClipPlane plot's slice
+(`fmode.w`), so the picture never cuts one (`Em3dPictureField.Unclipped`) while it cuts every surface plot.
+`fs_line` never tests the plane, so the view draws the whole wireframe — the removed side's too — and so does the
+picture, with the section edges (`MeshOverlay.Section`) added under the same cap. Gate 9:
+`Em3dVectorFieldTests.Gate9_…`.
+
+**Copy Window copies a planar layout's mesh as vector already** (`--clay … --planar-mesh … --build-mesh
+--window-capture`: no image in the SVG, the mesh one 245 kB path), so nothing was owed there.
+
+## Filled lines, the band count and the drawing grid in Copy Window's 3D lines (2026-12-13)
+
+**Filled lines** (`Em3dFills`, `Em3dFillPicture.cs`) fills each object where it shows, under the lines. The visible part
+of each triangle is worked out exactly, not by a painter's sort: a solid's back faces are culled (unless the clip plane
+cuts it, when its inside shows), a sheet is two-sided, and for each projected triangle every opaque triangle overlapping
+it in the bucket grid is clipped against it (Sutherland–Hodgman). The depth at the overlap's centroid decides which is in
+front; a coplanar tie goes by `Em3dPrecedence` (the view's z-order for coincident faces), then part index. A triangle's
+visible part is Clipper's difference of it less what hides it, and the parts are unioned per (object, shade level) with
+the field bands' `MinWidth` pruning, so a face is one path, not thousands of triangles with hairline seams. Six shade
+levels from a fixed light (`Toward + 0.6 Up − 0.4 Right`), floor 0.66, are enough to read the form and keep the path
+count small. Objects with a transparency are painted after the opaque ones, far to near.
+
+**The band count** is a parameter of `Em3dFieldBands.Build` (16, 32 or 64 from Settings; the default stays 32). The
+gates for 32 bands are unchanged because the default is.
+
+**The grid** (`Em3dGridLines`, `Em3dGridPicture.cs`) copies fs_grid's arithmetic, not its look, and three things in it
+were wrong at first:
+
+- **Metres per pixel must be the shader's** — `max(fwidth(u), fwidth(v))`, the larger of the plane's two coordinates'
+  change across one pixel, measured on screen by casting three rays one pixel apart. Taking the cell's size from the
+  distance alone (`MinorPixels · focus / ahead`) ignores foreshortening: at a grazing look the view fades the minor
+  lines long before that formula does, and the picture was far denser than the screen. The picture's length per view
+  pixel is passed in (`Em3dPictureGrid.PixelUv`, the window's height over the pane's) rather than rederived from
+  `PlaneGrid.Focus`, which falls back to another point when the look is near edge-on.
+- **In perspective, a line is cut into pieces along the PICTURE**, each at its own alpha. Cut along the line in the
+  world, a coarse level's pieces are tens of metres long and each one's middle lies at the horizon, where the fade is
+  0: the axis lines vanished entirely.
+- **Each level scans its own box** about the eye's foot, sized by that level's reach. The farthest level's box scanned
+  at the minor step is millions of lines, which tripped the line cap and left the grid out of every perspective view.
+
+The grid is hidden as the lines are: an object above the plane hides it, and a face lying in the plane does not
+(`Em3dOcclusion`'s depth tolerance). Unlike the GPU view, a default-translucent dielectric hides it too; that is the
+picture's convention for lines since brief-em3d-92, where only an object with a stated transparency hides nothing. The
+stroke is 0.6 pt, one view pixel on a 720 pt page of a ~1,200 px pane; at 0.4 pt the lines disappeared over a dark
+object's fill.
+
+**The realistic view hides the grid through its Look, not the toolbar's flag.** Its frame drew the grid only when
+`Look.Shows(Scene3DChrome.Grid)` and `DrawingGrid.Visible` were both true. The vector picture checked only `Visible`,
+so Copy Window's lines put a grid into a realistic view whose screen showed none. The rule is now one property,
+`Viewer3DViewState.DrawnGrid`, read by both frame-plan passes and by `Viewer3DVectorExport.GridOf`.
+
+### A picture of the 3D view draws its solids whole, and its ports (2026-12-13)
+
+**A field plot stuck out past the end of a flange in a 3D view's vector picture, and not on screen.** It was not line weight.
+`Em3dOutline.Outline` clamps every box to `Em3dSectionScene.Frame`, which frames a DRAWING SHEET's views on the content: a
+slab (a box as wide as the air box: a substrate, a package flange) is left out of the lateral extent and then cut to the
+content plus 15 %. On a sheet that is the point; in a picture of the view it left the flange shorter than the view draws it,
+and a plot reaching the flange's true end overhung the cropped one. `Em3dOutlineOptions.Whole` skips the clamp (the frame is
+the air box), and only `Em3dDrawingExport.Picture` sets it; Export Drawing's sheets are unchanged.
+
+**Ports were never in the picture at all**: the scene carried `Ports` for the section renderer's hatched sheets, and
+`Em3dDrawing.PaintView` drew none. `Em3dPortFills` now draws each port from `Scene3DBuilder.PortDrawing`, which makes the
+same choices as the view's own port loop (a lumped port's checkerboard and arrow, a ring's radial cells, a gap's patch,
+a wave port's sheet and arrow), so the picture cannot drift from the screen. A port lies in the face it sits on, so it is
+hidden by sampling (corners and centroid, split where they disagree), as the field bands are, not by its edges.
+
+### A TopoMap's fill in a document is drawn without a layer (2026-12-13)
+
+Copy Window's SVG of a loadpull display showed the contour lines over empty plots. `ContourRenderer.DrawTopoMapFill`
+composites its bands through one `SaveLayer` alpha, and Skia's SVG device drops a layer's contents (the Smith-grid finding
+above). PDF kept it. Inside `PlotDocumentScope` (which Copy Window, File ▸ Export and the CLI all enter) each band is drawn
+once as its own region, lo ≤ v < hi, built cell by cell by the same boundary walk as the ≥ regions, at the layer's alpha;
+the regions do not overlap, so the composite is the layer's. The screen keeps the layer. The colormap's pure black is
+nudged one bit, since the SVG device writes a black fill with no paint and its opacity goes with it: the darkest band came
+out an opaque slab. **Two other plot layers have the same loss and are not fixed yet**: a dimmed (stale) trace
+(`PlotRenderer`, `DimPaint`) and the stability circles' unstable shading (`TraceRenderer_MarkerRenderer`).
+
+### The air box in a picture of the view; 128 field bands (2026-12-13)
+
+The view draws the air box's twelve edges (`Scene3DBuilder.AirBoxEdgesName`) and the vector picture drew none of them, so Copy
+Window and Copy as Vector lost it. `Em3dDrawingExport.Picture` now splits the same edges (`Scene3DBuilder.BoxEdges`) against
+the occlusion, as the port outlines are, and paints the visible pieces in the view's ink (`Scene3DBuilder.AirBoxInk`), unless the
+hidden set names the object. That set (`Viewer3DVectorExport.HiddenNames`) now also holds what the realistic look's Show rows
+switch off (`Scene3DFramePlan.ChromeOfObject`: air box, ports, images, boundaries), which the view leaves out without hiding.
+`Em3dFieldBands.Choices` gained 128; on the thermal fixture it is 12.5 MB of SVG in 5.2 s against 1.4 MB in 2.1 s at 32.
+
+### Filled Lines: a pin through a bore came out as a sawtooth
+
+`Em3dFills.Build` decided, per pair of overlapping triangles, which was nearer at the overlap's centroid and hid all of the
+overlap on that answer. Where two faces cross — a pin's long facets passing through a bore's end face — the nearer one
+changes along the overlap, so each facet either ran on over the face or was cut short, and the face got holes beside it.
+The depth difference is linear across the overlap, so its sign at the overlap's corners settles it: all one way, as before;
+crossing, the occluder is cut on the line where the two depths meet (`Nearer`) and only its nearer side hides. And what is
+subtracted is now the occluding triangle itself (cut, when they cross), not the overlap: the overlap clipped to a facet seen
+almost edge-on rounded into slivers that left the facet showing through what was in front of it (the hairlines across the
+bore's end). The difference with the triangle clips it anyway. `Em3dVectorFillAndGridTests` holds it with a pin through a
+wall: no gap in the wall's outline, and no overlap past the hairline the fills' MinWidth leaves along an outline.
+
+## Smith/polar: handles, curves, dots and labels on the rim were cut off (2026-12-14)
+
+On a Smith or polar plot the viewport is the square that bounds the unit circle, and the overlay seam and
+every trace drew inside that clip, so anything at |Γ| ≈ 1 near the left, right, top or bottom of the
+chart lost the part outside the square: a Smith Chart gripper, the load point under it, half the width of
+a thick (selected) trajectory running down the rim. `PlotRenderer` now draws the overlay in the viewport
+grown by `OverlayBleedPx` (6 px: a ring and its stroke) and each trace in the viewport grown by its OWN
+extent (`TraceBleedPx`: half its line or its marker, plus a pixel), on those two plot types only. A zoomed
+chart's curves therefore still stop at its edge, at their centre line, and a rectangular plot's overlays
+(a filter mask, a lasso) keep the exact viewport.
+
+The load-point labels are chrome and could not be fixed by a bleed, since a box centred on a point at the
+rim hangs half a box past it. `SmithChartChrome.DrawLoadLabels` slides each box sideways to fit inside the
+square, and flips it to the other side of its point when it would leave at the top or bottom. Obstacle
+avoidance runs from the slid position. A point zoomed or panned out of view keeps its label beside it.
+
+## A chip placed on a board drew in the board's colours (2026-12-17)
+
+`DrawInstances` coloured a placed cell's compiled geometry by looking each `LayerKey` up in the HOST's layer table. A chip
+(`ChipCells`: a cell of another technology whose metal means something else) shares layer numbers with the board, so its metal 1
+took Top Copper's colour, its metal 2 Bottom Copper's and its resistor Soldermask Bottom's. A chip now draws in its own
+technology's layer table (`ChipCells.OwnTechnologyOfChip`, cached with the view like `IsChip`), its fill patterns too. A module of
+the board's own technology, and every generated cell, still draws in the board's. Its layers' visibility is its own technology's:
+the board's layer list does not hide a chip's layers.
+
+## A shaded stability circle lost its shade in every SVG (2026-12-18)
+
+`TraceRenderer.ShadeUnstableCircles` drew each frequency's region opaque into one `SaveLayer` at 14 % opacity, so overlaps did
+not darken. Skia's SVG canvas draws nothing for such a layer, so Copy Window and a rendered `.svg` showed the circles with no
+shade, and no error. The regions are now joined with `SKPath.Op` (each cut to the chart, then united) and filled once with a
+translucent color. Against the old drawing over 1,500 random two-ports, one to four frequencies each, only edge smoothing
+differs: no 3×3 block of pixels. `SmithOverlaysTests.TheShade_IsInAnSvgToo` holds it. Both shades nudge
+pure black one bit, as the contour bands do: an SVG fill of pure black loses its opacity. `ControlRenderer.Button` and the dimmed
+traces in `PlotRenderer` still draw through a layer; those were not checked in an SVG.

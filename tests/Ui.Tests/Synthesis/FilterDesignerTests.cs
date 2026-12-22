@@ -234,8 +234,12 @@ public sealed class FilterDesignerTests(ITestOutputHelper output) : IDisposable
     /// own realising and bench, cold. The times go to the test output (docs/design/filter-synthesis.md §6 records them). Asserted: the
     /// UI thread's share stays small, and the checked list is truthful, the coupled-feed hairpin refusing what its check
     /// let through.
+    ///
+    /// <para>Benchmark tier: ~41 s alone, and its 1 s ceiling on the first drawn response is wall clock, which the full
+    /// suite's parallel load pushed to 1.5 s (2026-12).</para>
     /// </summary>
     [Fact]
+    [Trait("Category", "Benchmark")]
     public async Task TheDesigner_PathsOnATypicalSpec_AreTimed()
     {
         var tech = CircuitRF.Design.Layout.ShippedTechnologies.Load(CircuitRF.Design.Layout.ShippedTechnologies.DefaultId);
@@ -311,8 +315,9 @@ public sealed class FilterDesignerTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(4.343 * 4.0 / (spec.FractionalBandwidth * 200.0), LossAtF0(200.0), 0.01);
 
         var tech = CircuitRF.Design.Layout.ShippedTechnologies.Load(CircuitRF.Design.Layout.ShippedTechnologies.DefaultId);
+        // The edge-coupled line's own example, 5.7 to 5.9 GHz: at 2.4 GHz a 10 % band needs a gap under the 6 mil rule.
         var vm = new FilterDesignerViewModel(null, realisers: [new EdgeCoupledRealiser()], technology: tech)
-            { F1 = "2.28 GHz", F2 = "2.52 GHz" };
+            { F1 = "5.7 GHz", F2 = "5.9 GHz" };
         await vm.Realising;
         Assert.True(vm.Realisation is not null, vm.Status);
         Assert.True(vm.HasLoss);
@@ -324,6 +329,54 @@ public sealed class FilterDesignerTests(ITestOutputHelper output) : IDisposable
 
     /// <summary>The Designer's default bandpass, 2.2 to 2.6 GHz, three poles, as the tapped hairpin builds it on the shipped
     /// board: realised once per process, as the window keeps it.</summary>
+    /// <summary>The Designer as the window opens it (every family, Polish on open) selects the first hairpin that builds its
+    /// default specification, polishes it once with no verdicts shown meanwhile, and shows every check passing: on the shipped board, and in a workspace with
+    /// no technology, on the board a microstrip part simulates on without one.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnItsDefaults_TheWindowsDesigner_OpensOnAFilterThatPassesEveryCheck(bool technology)
+    {
+        var vm = new FilterDesignerViewModel(null,
+            technology: technology ? CircuitRF.Design.Layout.ShippedTechnologies.Load(CircuitRF.Design.Layout.ShippedTechnologies.DefaultId) : null,
+            polishOnOpen: true);
+        if (!technology) Assert.StartsWith("No technology: the board a microstrip part simulates on without one", vm.SubstrateText);
+        await vm.Realising;
+        Assert.Equal("Circuit bench: polishing…", vm.MetricsNote);   // no "fail" while the opening polish runs
+        Assert.DoesNotContain(vm.SpecRows.Concat(vm.MatrixRows), r => r.Fail);
+        await vm.Work;
+        // On 20 mil RO4350B the coupled feed's gap is under the board's 6 mil spacing, so the tapped hairpin is the first
+        // that builds; on 1.6 mm FR-4 the coupled feed builds.
+        Assert.Equal(technology ? "Hairpin bandpass, tapped feed (MCRC)" : "Hairpin bandpass, coupled feed (MCRC)", vm.Selected?.Name);
+        Assert.Equal("Circuit bench: every check passes.", vm.MetricsNote);
+        Assert.All(vm.SpecRows.Concat(vm.MatrixRows).Where(r => r.Verdict != ""), r => Assert.Equal("pass", r.Verdict));
+    }
+
+    /// <summary>While the specification is still the Designer's own, picking a realiser loads its example and polishes it to
+    /// every check (the edge-coupled line's is 5.7 to 5.9 GHz); once a field is edited, picking another keeps the user's.</summary>
+    [Fact]
+    public async Task PickingARealiser_OnTheDefaults_LoadsItsExample_AndAnEditKeepsTheUsersSpec()
+    {
+        var vm = new FilterDesignerViewModel(null,
+            technology: CircuitRF.Design.Layout.ShippedTechnologies.Load(CircuitRF.Design.Layout.ShippedTechnologies.DefaultId),
+            polishOnOpen: true);
+        await vm.Realising;
+        await vm.Work;
+        vm.Selected = vm.Realisers.Single(r => r.Name == "Edge-coupled bandpass (MCRC)");
+        await vm.Picking;
+        Assert.Equal(("5.7 GHz", "5.9 GHz"), (vm.F1, vm.F2));
+        Assert.Equal("Edge-coupled bandpass (MCRC)", vm.Selected?.Name);
+        await vm.Realising;
+        await vm.Work;
+        Assert.Equal("Circuit bench: every check passes.", vm.MetricsNote);
+
+        vm.Order = "4";
+        await vm.Realising;
+        vm.Selected = vm.Realisers.Single(r => r.Name == "Zig-zag bandpass (MCRC)");
+        await vm.Picking;
+        Assert.Equal(("4", "5.7 GHz", "5.9 GHz"), (vm.Order, vm.F1, vm.F2));
+    }
+
     private static FilterDesignerViewModel Hairpin(ViewModels.SchematicViewModel? schematic = null)
         => new(schematic, realisers: [new TappedHairpinRealiser()],
             technology: CircuitRF.Design.Layout.ShippedTechnologies.Load(CircuitRF.Design.Layout.ShippedTechnologies.DefaultId));
@@ -366,7 +419,7 @@ public sealed class FilterDesignerTests(ITestOutputHelper output) : IDisposable
         output.WriteLine(vm.Status);
         var polished = vm.Realisation!;
         Assert.NotSame(realised, polished);
-        Assert.Contains("Polished in 3 passes", polished.Notes[^1]);
+        Assert.Matches(@"^Polished in \d+ steps?: ", polished.Notes[^1]);
         var m = System.Text.RegularExpressions.Regex.Match(vm.Status, @"^Polish: worst return loss across the band (\S+) dB before, (\S+) dB after");
         Assert.True(m.Success, vm.Status);
         Assert.True(double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) >= double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
@@ -399,7 +452,7 @@ public sealed class FilterDesignerTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>A realisation Planar EM refuses (a jumper site has no value to close its port with) greys Run Planar EM,
-    /// its tooltip saying why; and a ladder is no MCRC to polish.</summary>
+    /// its tooltip saying why; and a lowpass has no coupling matrix to polish to.</summary>
     [Fact]
     public async Task RunPlanarEm_IsGreyedWithWhy_WhereTheServiceRefuses()
     {
@@ -410,7 +463,7 @@ public sealed class FilterDesignerTests(ITestOutputHelper output) : IDisposable
         Assert.False(vm.RunEmCommand.CanExecute(null));
         Assert.Contains("Jumper", vm.EmTip);
         Assert.False(vm.PolishCommand.CanExecute(null));
-        Assert.Contains("not hairpins or open loops", vm.PolishTip);
+        Assert.Contains("judged by its plot", vm.PolishTip);
     }
 
     /// <summary>The lumped ladder with its first site a jumper.</summary>

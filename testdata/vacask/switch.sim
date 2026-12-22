@@ -1,0 +1,22 @@
+circuitRF deck: bench switch
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net s = s
+//   instance V1 = V1
+//   instance b_s1 = S1
+//   instance Rs = Rs
+
+load "resistor.osdi"
+model vsource vsource
+model resistor resistor
+
+V1 (a 0) vsource dc=1.0 // V1
+b_s1 (s 0) i=v(s,0)*exp((-13.815510557964274)+(13.815510557964274)*(3*min(max((v(a,0)-(0.0))/(1.0),0),1)*min(max((v(a,0)-(0.0))/(1.0),0),1)-2*min(max((v(a,0)-(0.0))/(1.0),0),1)*min(max((v(a,0)-(0.0))/(1.0),0),1)*min(max((v(a,0)-(0.0))/(1.0),0),1))) // S1
+Rs (s 0) resistor r=50.0 // Rs
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

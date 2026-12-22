@@ -39,6 +39,7 @@ reference/signal-designer.html     | The modulated signal a MOD_Source plays - L
 reference/vias.html                | VIA and VIAGND: a via's L, R and C from the stackup, the formulas, and how they compare with a 3D solve.
 reference/spice-import.html        | Importing a SPICE .model card or .subckt: what is carried, what is not, and why.
 reference/schematic-import.html    | A schematic from another editor as a cell of its own: what becomes a native part, what stays a symbol, and the connectivity check.
+reference/abl-interchange.html    | Importing the cells of an ABL library and writing a schematic to one: what is carried each way, and what each part becomes.
 reference/system-components.html   | The ideal blocks a system diagram is drawn out of, and where passive intermod comes from.
 reference/dynamic-symbols.html     | Components whose symbol changes with their parameters.
 reference/symbol-editor.html       | Drawing and editing a symbol.
@@ -48,14 +49,18 @@ reference/veriloga.html            | Running a compact model you supply, from Ve
 reference/match.html               | Direct synthesis of a bandpass matching network that absorbs both terminations.
 reference/filter-designer.html     | A filter from its specification: the realisers that can build it, its response, and the part placed with its site parts.
 reference/plugins.html             | Tools other people write that circuitRF draws: opening one, allowing it, installing, updating and removing them.
+reference/snp2le.html             | An S-parameter block turned into a cell of lumped elements with the snp2le plugin.
 reference/writing-plugins.html     | Writing a plugin: the manifest, the panel, every message, view and host call, in Python or a compiled language.
 reference/chain-budget.html        | A receive chain's budget stage by stage, an array included, and its transfer to test benches that check every number.
 reference/propagation-channel.html | The radio link between two antennas: which propagation model to pick, fading and drops, the far end's errors, beams, satellites.
 reference/lc-filter-designer.html     | An LC ladder from a filter specification: lowpass, highpass, bandpass and bandstop, on the Data Display's own plots.
+reference/doherty-designer.html       | A Doherty amplifier from its specification to a placed, simulated and linearized circuit, with the working behind every number.
 
 == Simulate
 reference/simulations.html  | DC, S-parameters, harmonic balance, parametric sweeps, loadpull and pursuit.
+reference/dpd.html          | Digital predistortion of the amplifier in a schematic: models, learning, several carriers and impairments, with ACPR and EVM before and after.
 reference/transient.html    | The circuit in time: pulses, start-up and settling, ngspice as a second solver, and harmonic balance started from a transient run.
+reference/vacask.html       | VACASK as a second solver: installing it, what it runs, S-parameter blocks on it, and exporting its deck.
 reference/measurements.html | Post-processing a run into named quantities.
 reference/netlist.html      | The .cnl elaborated-netlist format.
 reference/data-display.html | Plots, tables, trace cards and markers.
@@ -77,6 +82,7 @@ reference/artwork-to-schematic.html | A board's copper read as a schematic of na
 reference/create-from-image.html | A picture of a layout traced into a layout, or read as a schematic, checked on the picture itself.
 reference/pcells.html          | Parameterised cells — placing one, driving it, and its parameter handles.
 reference/pcell-designer.html  | A parameterised cell made from circuitRF's own primitives and drawn copper, exported as a PCell package any workspace places.
+reference/kits-and-libraries.html | PDKs, process kits and vendor part libraries: how they differ, and the one way to add any of them.
 reference/pdk-integration.html | Importing a kit and simulating the parts it supplies.
 reference/pdk-authoring.html   | Authoring a kit: the OpenPDK layout, Python PCells, models and artwork.
 reference/model-library-format.html | A model library's folder format: every key, what a reader must do, and an example.
@@ -89,6 +95,8 @@ reference/em-setup.html        | The EM Setup panel, control by control, and whe
 reference/em-cells.html        | Simulating a schematic by EM of its own layout, at whatever values its variables have — and reusing it as a part.
 reference/em-solvers.html      | MoM, FEM and FDTD: what each solver is, what it costs, and which to use for which problem.
 reference/em-3d.html           | 3D EM with Palace and openEMS: when to use it, getting the solvers, the 3D view, and a worked example.
+reference/remote-runs.html     | Sending a simulation to a faster computer over ssh, leaving it, and collecting the results from anywhere.
+reference/remote-host.html     | Setting up that computer, for whoever looks after it: accounts, keys, solvers, limits and the queue.
 reference/palace-windows.html  | Installing Palace on Windows, step by step: what each step changes, what you will see, and how to undo it.
 reference/drawing-in-3d.html   | The 3D editor: drawing a cell in 3D — solids, placed cells, bond wires and ports — with no solver needed to draw.
 reference/thermal.html         | Temperature on the 3D model: heat sources, probes, contacts, Rth and Z_th, taught through two worked examples.
@@ -125,3 +133,4 @@ app-notes/an02-gerber-import.html       | AN-02: a Gerber file set imported, its
 app-notes/an03-extracting-capacitance.html | AN-03: when an electrostatic solve is the right way to get a capacitance, which metal is ground and which floats, the Maxwell matrix against the circuit one, and the answer in a schematic.
 app-notes/an04-model-from-a-reference-kit.html | AN-04: a nonlinear FET model from another simulator's design kit - what to sample, at which plane, what each Model Composer step does with it, and how to check the model against the kit.
 app-notes/an05-process-kit-from-foundry-documents.html | AN-05: a semiconductor process turned into a process kit from its foundry's documents - what the delivery holds, the steps and their checks, what the fitted transistor is, and keeping the kit private.
+app-notes/an06-em-of-spirals-and-mim-capacitors.html | AN-06: setting up a spiral inductor or a MIM capacitor for the planar and 3D solvers - the leads, the port for each, the air box, the mesh, and the checks.

@@ -13,13 +13,17 @@ namespace CircuitRF.Core.Devices.Composed;
 /// </summary>
 public sealed record ComposedModel
 {
-    /// <summary>The newest <see cref="FormatVersion"/> this build reads and the one it writes.</summary>
-    public const int CurrentFormatVersion = 1;
+    /// <summary>The newest <see cref="FormatVersion"/> this build reads.</summary>
+    public const int CurrentFormatVersion = 2;
+
+    /// <summary>The version a network with size parameters needs: a reader of version 1 ignores them, and would use the base
+    /// size's values at every size. Every other model is still written as version 1.</summary>
+    public const int SizedNetworkVersion = 2;
 
     /// <summary>The only <see cref="Kind"/> there is so far: a three-terminal FET.</summary>
     public const string FetKind = "Fet";
 
-    public int    FormatVersion { get; init; } = CurrentFormatVersion;
+    public int    FormatVersion { get; init; } = 1;
     public string Kind          { get; init; } = FetKind;
 
     /// <summary>Always <c>G D S</c> for a FET: pins 1, 2 and 3 of the symbol, in that order.</summary>
@@ -120,7 +124,12 @@ public sealed record ThermalPole(double Rth, double Cth);
 /// pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its variables'
 /// values; plus the scaling rule of each variable that is not <c>fixed</c> (D9).
 /// </summary>
-public sealed record ExtrinsicNetwork(string Netlist, IReadOnlyList<ScalingRule> Scaling);
+public sealed record ExtrinsicNetwork(string Netlist, IReadOnlyList<ScalingRule> Scaling)
+{
+    /// <summary>The define block's parameters that are the device's size (<see cref="NetworkSize"/>), supplied where the model
+    /// is placed. Stated, never inferred: a network may have an ordinary value called <c>N</c>.</summary>
+    public IReadOnlyList<string> SizeParameters { get; init; } = [];
+}
 
 /// <summary>One network variable's periphery rule, by name (<see cref="PeripheryScaling"/>).</summary>
 public sealed record ScalingRule(string Variable, string Rule);
@@ -137,6 +146,11 @@ public sealed record CoreConstituents(
     /// is, and then <see cref="Id"/> is the DC current <c>IdDC</c>.</summary>
     public ModelDispersion? Dispersion { get; init; }
 
+    /// <summary><c>Core.TransitTime</c>, seconds: the channel current reaches the drain this much later than the voltages that
+    /// set it, to first order in frequency — <c>−τ·Id</c> in the drain charge, beside <see cref="Qd"/>'s own. The same at every
+    /// periphery. 0: none.</summary>
+    public double TransitTime { get; init; }
+
     /// <summary>The core's noise (brief NZ-4), <c>Core.Noise</c>. Null: no block, and the core is named as noiseless.</summary>
     public ModelNoise? Noise { get; init; }
 }
@@ -144,14 +158,24 @@ public sealed record CoreConstituents(
 /// <summary>
 /// <c>Core.Noise</c> (brief NZ-4): the two-temperature FET noise of the core. <see cref="Td"/>, the drain temperature, puts
 /// <c>4k·Td·gds</c> across the intrinsic drain–source; <see cref="Tg"/>, the gate temperature, is the temperature the
-/// extrinsic network's element named <c>Ri</c> is thermal at; <see cref="Kf"/>/<see cref="Af"/> a flicker current
-/// <c>Kf·|Id|^Af / f</c> on the drain. Temperatures in kelvin, each a constant or a constituent evaluated at the core's own
-/// <c>vgs</c>, <c>vds</c> and temperature. Absent ones are off.
+/// extrinsic network's element named <c>Ri</c> is thermal at; <see cref="TgRi"/> the gate noise of an intrinsic resistance in
+/// series with Cgs; <see cref="Kf"/>/<see cref="Af"/> a flicker current <c>Kf·|Id|^Af / f</c> on the drain. Temperatures in
+/// kelvin, each a constant or a constituent evaluated at the core's own <c>vgs</c>, <c>vds</c> and temperature. Absent ones
+/// are off.
 /// </summary>
 public sealed record ModelNoise(NoiseValue? Tg = null, NoiseValue? Td = null, double Kf = 0.0, double Af = 1.0)
 {
     /// <summary>The element of the extrinsic network <see cref="Tg"/> heats.</summary>
     public const string GateResistorName = "Ri";
+
+    /// <summary>
+    /// The gate temperature times the intrinsic gate resistance in series with Cgs, kelvin-ohms, at the base periphery
+    /// (scaled by its inverse, as a resistance is). The core puts <c>4k·TgRi·ω²·Cgs²</c> across its intrinsic gate–source,
+    /// with Cgs its own at the bias, uncorrelated with the drain noise: the gate half of the two-temperature model, which a
+    /// resistor in the extrinsic network cannot stand in for, because there it is in series with the whole gate rather than
+    /// with Cgs alone. Null: off.
+    /// </summary>
+    public NoiseValue? TgRi { get; init; }
 }
 
 /// <summary>A <c>Core.Noise</c> temperature: a constant (a bare number in the file) or a constituent (an equation or a

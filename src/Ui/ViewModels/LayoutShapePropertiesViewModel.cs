@@ -298,7 +298,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// carry nets once L5 lands. Nothing is lost by hiding this row for an instance.</summary>
     /// <para>Also false for a RULER (§9B.11: "not net-aware" — no <c>Net</c>, no connectivity, nothing
     /// in hierarchical net extraction). A ruler is a statement ABOUT the artwork, not a conductor.</para>
-    public bool ShowNet => !ShowBitmap && !IsInstanceContext && !IsRulerContext;
+    public bool ShowNet => !ShowBitmap && !IsInstanceContext && !IsRulerContext && !IsMixedContext;
 
     /// <summary>False for an instance selection — brief-L3a-followups.md §3: an instance paints on
     /// whatever layers its SUB-CELL uses (it has no <c>Layer</c> field of its own, and never did),
@@ -311,7 +311,22 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// not obey layer visibility, never takes a layer colour, and always paints above every layer. A
     /// Layer combo here would be a control with nothing behind it, which is the same trap R-rul-1
     /// avoided in the model by refusing to declare the field in the first place.</para></summary>
-    public bool ShowLayer => !IsInstanceContext && !IsRulerContext;
+    public bool ShowLayer => !IsInstanceContext && !IsRulerContext && !IsMixedContext;
+
+    /// <summary>The Locked row: shapes, and a selection mixing shapes and instances, where it is the one field that applies
+    /// to everything. An instance alone has its own Position Locked box.</summary>
+    public bool ShowLocked => !IsInstanceContext && !IsRulerContext;
+
+    /// <summary>
+    /// A selection holding instances AND shapes: only what applies to all of it is shown — a count and Locked. One
+    /// item's fields (an instance's X and Y, a shape's layer) would read as the whole selection's.
+    /// </summary>
+    [ObservableProperty] private bool _isMixedContext;
+    partial void OnIsMixedContextChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowNet));
+        OnPropertyChanged(nameof(ShowLayer));
+    }
 
     partial void OnSelectedLayerItemChanged(LayerPickerItem? value)
     {
@@ -1208,7 +1223,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     [ObservableProperty] private string? _bitmapOpacityError;
     public bool HasBitmapOpacityError => BitmapOpacityError is not null;
 
-    [ObservableProperty] private bool? _bitmapLockedValue;
+    [ObservableProperty] private bool? _shapeLockedValue;
 
     public void CommitBitmapPathText(string text)
     {
@@ -1313,11 +1328,11 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         RefreshFromVm();
     }
 
-    partial void OnBitmapLockedValueChanged(bool? oldValue, bool? newValue)
+    partial void OnShapeLockedValueChanged(bool? oldValue, bool? newValue)
     {
-        if (_isRefreshing || newValue is null || oldValue == newValue) return;
+        if (_isRefreshing || newValue is null || oldValue == newValue || _vm is null) return;
         if (DragBlocksEdits()) return;
-        ApplyToEach<bool>("Locked", s => ((BitmapShape)s).Locked, (s, v) => ((BitmapShape)s).Locked = v, newValue.Value, s => s is BitmapShape);
+        _vm.SetSelectionLocked(newValue.Value);
         RefreshFromVm();
     }
 
@@ -1342,6 +1357,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ShowNet));
         OnPropertyChanged(nameof(ShowLayer));
+        OnPropertyChanged(nameof(ShowLocked));
     }
 
     [ObservableProperty] private bool _isSingleInstanceSelected;
@@ -1401,6 +1417,11 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// this reads true for every placement that has never been touched.</summary>
     [ObservableProperty] private bool? _instanceShowRefDesValue;
 
+    /// <summary>Whether the designators of the parts inside the instance's cell are drawn; null when it places none.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(InstanceHasInnerParts))] private bool? _instanceShowInnerRefDesValue;
+
+    public bool InstanceHasInnerParts => InstanceShowInnerRefDesValue is not null;
+
     /// <summary>True when this placement's designator has been dragged off its automatic position,
     /// which is exactly when Reset has something to do (R-fp4b-6b).</summary>
     [ObservableProperty] private bool _instanceDesignatorIsManual;
@@ -1456,6 +1477,11 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     [ObservableProperty] private int _instanceFootprintIndex;
     [ObservableProperty] private int _instanceFootprintDensityIndex;
 
+    /// <summary>The Flange row: for an instance that is a DFN or a QFN.</summary>
+    [ObservableProperty] private bool _showInstanceFlange;
+    [ObservableProperty] private int _instanceFlangeIndex;
+    public static string[] InstanceFlangeOptions => ParameterEditorViewModel.FootprintFlangeOptions;
+
     /// <summary>False for a PCell that draws its own artwork and is not a land pattern — MLIN, a
     /// coupled line, a via array. Both the case picker and the density picker go away with it,
     /// because neither describes such a part: a microstrip's outline comes from its width and
@@ -1467,6 +1493,15 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     /// <summary>True when row 0 is the "this is not a built-in" row, i.e. when the case rows start at
     /// index 1. Kept rather than re-derived so the two handlers below cannot disagree about it.</summary>
     private bool _instanceFootprintHasCurrentRow;
+
+    /// <summary>The land patterns the rows offer, in row order.</summary>
+    private IReadOnlyList<FootprintRef> _instanceFootprintChoices = [];
+
+    /// <summary>What one placed instance may be re-pointed to: the patterns with as many pads as the one it has, so its pins stay
+    /// what they are, and the two-terminal cases for an instance that is not a built-in pattern.</summary>
+    private static IReadOnlyList<FootprintRef> FootprintChoicesFor(FootprintRef? current)
+        => [.. LayoutEditorViewModel.BuiltInFootprints.Where(r => current is null ? r.Case is not null : r.PadCount == current.PadCount)
+                                                  .Select(r => r.WithChoicesOf(current))];
 
     // A PICK IS APPLIED AFTER THE COMBOBOX HAS FINISHED SELECTING (field report, 2026-09-27: the layout
     // crashed opening a dropdown after footprints had been changed). These two handlers run INSIDE the
@@ -1485,37 +1520,47 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     partial void OnInstanceFootprintIndexChanged(int oldValue, int newValue)
     {
         if (_isRefreshing || _vm is null) return;
-        PostInstanceFootprint(newValue, InstanceFootprintDensityIndex);
+        PostInstanceFootprint(newValue, InstanceFootprintDensityIndex, null);
     }
 
     partial void OnInstanceFootprintDensityIndexChanged(int oldValue, int newValue)
     {
         if (_isRefreshing || _vm is null) return;
-        PostInstanceFootprint(InstanceFootprintIndex, newValue);
+        PostInstanceFootprint(InstanceFootprintIndex, newValue, null);
     }
 
-    private void PostInstanceFootprint(int rowIndex, int densityIndex)
+    partial void OnInstanceFlangeIndexChanged(int value)
+    {
+        if (_isRefreshing || _vm is null) return;
+        PostInstanceFootprint(InstanceFootprintIndex, InstanceFootprintDensityIndex, value);
+    }
+
+    /// <param name="flangeIndex">The flange picked, or null to keep the one the instance has.</param>
+    private void PostInstanceFootprint(int rowIndex, int densityIndex, int? flangeIndex)
     {
         // The row index means something only against the rows AND the instance it was picked from; a
         // selection that changed before the post ran drops the pick rather than re-pointing another part.
         var vm = _vm;
         bool hadCurrentRow = _instanceFootprintHasCurrentRow;
+        var choices = _instanceFootprintChoices;
         var target = SingleSelectedInstance;
         PostToUi(() =>
         {
             if (!ReferenceEquals(vm, _vm) || target is null || !ReferenceEquals(target, SingleSelectedInstance)) return;
-            ApplyInstanceFootprint(rowIndex, densityIndex, hadCurrentRow);
+            ApplyInstanceFootprint(rowIndex, densityIndex, flangeIndex, hadCurrentRow, choices);
         });
     }
 
-    private void ApplyInstanceFootprint(int rowIndex, int densityIndex, bool hadCurrentRow)
+    private void ApplyInstanceFootprint(int rowIndex, int densityIndex, int? flangeIndex, bool hadCurrentRow, IReadOnlyList<FootprintRef> choices)
     {
         int caseIndex = hadCurrentRow ? rowIndex - 1 : rowIndex;
-        if ((uint)caseIndex >= (uint)LayoutEditorViewModel.FootprintCases.Count) return;
+        if ((uint)caseIndex >= (uint)choices.Count) return;
 
-        var reference = FootprintRef.For(
-            LayoutEditorViewModel.FootprintCases[caseIndex],
-            densityIndex switch { 1 => DensityLevel.Most, 2 => DensityLevel.Least, _ => DensityLevel.Nominal });
+        var reference = choices[caseIndex] with
+        {
+            Density = densityIndex switch { 1 => DensityLevel.Most, 2 => DensityLevel.Least, _ => DensityLevel.Nominal },
+        };
+        if (flangeIndex is { } picked) reference = reference.WithFlange(ParameterEditorViewModel.FlangeAt(picked));
 
         SelectPinned();
         _vm!.RetargetSelectedInstanceToFootprint(reference);
@@ -1543,7 +1588,8 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
 
         _instanceFootprintHasCurrentRow = current is null;
 
-        var rows = new List<string>(LayoutEditorViewModel.FootprintCases.Count + 1);
+        _instanceFootprintChoices = FootprintChoicesFor(current);
+        var rows = new List<string>(_instanceFootprintChoices.Count + 1);
         if (_instanceFootprintHasCurrentRow)
         {
             string name = inst.CellRef is { Length: > 0 } r
@@ -1551,7 +1597,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
                 : "(no cell)";
             rows.Add(name);
         }
-        foreach (var c in LayoutEditorViewModel.FootprintCases) rows.Add(c.Display);
+        foreach (var r in _instanceFootprintChoices) rows.Add(r.BodyDisplay);
 
         // Rebuilt only when the rows actually differ. This runs on every frame of a move drag, and a
         // Clear-and-refill of a ComboBox's ItemsSource recycles every one of its item containers — the
@@ -1564,8 +1610,8 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
 
         int index = 0;
         if (current is not null)
-            for (int i = 0; i < LayoutEditorViewModel.FootprintCases.Count; i++)
-                if (string.Equals(LayoutEditorViewModel.FootprintCases[i].Code, current.Case.Code,
+            for (int i = 0; i < _instanceFootprintChoices.Count; i++)
+                if (string.Equals(_instanceFootprintChoices[i].Code, current.Code,
                                   System.StringComparison.OrdinalIgnoreCase))
                 { index = i; break; }
 
@@ -1576,6 +1622,8 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             DensityLevel.Least => 2,
             _ => 0,
         };
+        ShowInstanceFlange = current?.HasFlangeChoice == true;
+        InstanceFlangeIndex = ParameterEditorViewModel.FlangeIndexOf(current);
     }
 
     private LayoutInstance? SingleSelectedInstance =>
@@ -1643,7 +1691,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     {
         if (_isRefreshing || newValue is null || oldValue == newValue || _vm is null) return;
         SelectPinned();
-        _vm.SetSelectedInstancesLocked(newValue.Value);
+        _vm.SetSelectionLocked(newValue.Value);
         RefreshFromVm();
     }
 
@@ -1653,6 +1701,14 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         SelectPinned();
         _vm.SetSelectedInstancesSide(newValue == 1 ? PlacementSide.Bottom : PlacementSide.Top);
         RefreshFromVm();   // a refusal puts the combo back on the side the parts are actually on
+    }
+
+    partial void OnInstanceShowInnerRefDesValueChanged(bool? oldValue, bool? newValue)
+    {
+        if (_isRefreshing || newValue is null || oldValue == newValue || _vm is null) return;
+        SelectPinned();
+        _vm.SetSelectedInstancesShowInnerRefDes(newValue.Value);
+        RefreshFromVm();
     }
 
     partial void OnInstanceShowRefDesValueChanged(bool? oldValue, bool? newValue)
@@ -1746,6 +1802,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         _selected = [];
         _isRefreshing = true;
         IsEmptyState = false;
+        IsMixedContext = false;
         IsInstanceContext = true;
         IsEditingEnabled = !DragBlocksEdits();
 
@@ -1807,6 +1864,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
                 ? "Drawn on silkscreen. Drag it on the canvas to move it."
                 : "This part's designator comes from the schematic. Rename it there and re-run Update Layout.";
             InstanceShowRefDesValue = inst.DesignatorShown;
+            InstanceShowInnerRefDesValue = _vm.InnerDesignatorsShown(inst);
             InstanceDesignatorIsManual = inst.LabelDx is not null || inst.LabelDy is not null || inst.LabelRotDeg is not null;
             SetTextIfNotFocused("InstanceMag", inst.Mag.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture), () => InstanceMagText, v => InstanceMagText = v);
             SetTextIfNotFocused("InstanceRows", inst.Rows.ToString(System.Globalization.CultureInfo.InvariantCulture), () => InstanceRowsText, v => InstanceRowsText = v);
@@ -1839,13 +1897,14 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             var locks = indices.Select(i => _vm!.EffectiveInstanceAt(i).Locked).Distinct().ToList();
             InstanceLockedValue = locks.Count == 1 ? locks[0] : null;
             InstanceRefDesText = ""; InstanceRefDesEditable = false; InstanceRefDesHint = "";
-            InstanceShowRefDesValue = null; InstanceDesignatorIsManual = false;
+            InstanceShowRefDesValue = null; InstanceShowInnerRefDesValue = null; InstanceDesignatorIsManual = false;
             InstanceMagText = ""; InstanceRowsText = ""; InstanceColsText = "";
             InstancePitchXText = ""; InstancePitchYText = ""; InstanceArrayCountText = "";
             if (InstanceFootprintOptions.Count > 0) InstanceFootprintOptions.Clear();
             _instanceFootprintHasCurrentRow = false;
             ShowInstanceFootprintRow = true;
         }
+
 
         _isRefreshing = false;
     }
@@ -2313,6 +2372,17 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         var res = CellLayoutResolver.Resolve(inst, _vm.InstanceBaseDir, _vm.Technology);
         if (res.State != CellLayoutState.Resolved || res.View!.PCellOrigin is not { } origin) return null;
 
+        // A built-in generator declares nothing; a parameter its part names a closed set of values for (BONDPAD's Opening) or a
+        // layer of the technology for (its StackTo) offers the same list here that the schematic's parameter editor does.
+        if (LayoutToSchematicGenerator.TryGetSymbolKind(origin.GeneratorId, out var kind))
+        {
+            if (ComponentTypeRegistry.NamedParamOptions(kind, name) is { Count: > 0 } named)
+                return new PCellParameterInfo(name, PCellValueKind.String, Choices: [.. named.Select(v => (PCellValue)v)], Listed: true);
+            if (ComponentTypeRegistry.LayerChoiceKindFor(kind, name) is { } layers && _vm.Technology is { } tech)
+                return new PCellParameterInfo(name, PCellValueKind.String, Choices: [.. LayerChoices(tech, layers).Select(v => (PCellValue)v)], Listed: true);
+            return null;
+        }
+
         IReadOnlyList<PCellParameterInfo>? declared;
         // A kit whose interpreter will not start must not take the parameter list down with it — the
         // rows still render, as plain text, exactly as they did before any of this existed.
@@ -2323,6 +2393,20 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         foreach (var d in declared)
             if (string.Equals(d.Name, name, StringComparison.Ordinal)) return d;
         return null;
+    }
+
+    /// <summary>A layer parameter's choices, as the schematic's parameter editor lists them: empty (the default) first, then
+    /// the conductors (only the ground references for a ground), or for a film the resistive films' drawing layers.</summary>
+    private static List<string> LayerChoices(Technology tech, ComponentTypeRegistry.LayerChoiceKind kind)
+    {
+        var list = new List<string> { "" };
+        if (kind == ComponentTypeRegistry.LayerChoiceKind.Film)
+            list.AddRange(ResistiveFilms.All(tech).Select(f => tech.Layers.FirstOrDefault(d => d.Key == f.Film.Layer)?.Name).OfType<string>());
+        else
+            list.AddRange(tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor
+                                                         && (kind != ComponentTypeRegistry.LayerChoiceKind.Ground || l.IsGroundReference))
+                                             .Select(l => l.Name));
+        return list;
     }
 
     /// <summary>Whether the generator DERIVED this parameter on the run that produced the selected
@@ -2875,6 +2959,9 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
 
         IsRulerContext = false;
 
+        if (_vm.SelectedInstanceIndices.Count > 0 && _vm.SelectedIndices.Count > 0) { RefreshMixedContext(); return; }
+        IsMixedContext = false;
+
         if (_vm.SelectedInstanceIndices.Count > 0) { RefreshInstanceContext(); return; }
 
         _selected = _vm.EffectiveSelectedShapes().ToList(); // R-L1j-1: drag-override-aware
@@ -2896,6 +2983,9 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         var sharedLayer = _selected[0].Layer;
         bool layerSame = _selected.All(s => s.Layer == sharedLayer);
         SelectedLayerItem = layerSame ? AvailableLayers.FirstOrDefault(l => l.Key == sharedLayer) : null;
+
+        var shapeLocks = _selected.Select(s => s.Locked).Distinct().ToList();
+        ShapeLockedValue = shapeLocks.Count == 1 ? shapeLocks[0] : null;
 
         var sharedNet = _selected[0].Net;
         bool netSame = _selected.All(s => s.Net == sharedNet);
@@ -3005,8 +3095,6 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             SetTextIfNotFocused("BitmapOpacity", opacities.Count == 1 ? FormatOpacityPercent(opacities[0]) : "",
                 () => BitmapOpacityText, v => BitmapOpacityText = v);
 
-            var lockedVals = bmps.Select(b => b.Locked).Distinct().ToList();
-            BitmapLockedValue = lockedVals.Count == 1 ? lockedVals[0] : null;
         }
 
         ShowFlattenTol = _selected.All(IsCurvedPrimitive);
@@ -3032,6 +3120,21 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         _isRefreshing = false;
     }
 
+    /// <summary>Instances and shapes together: a count and the Locked box, nothing that belongs to one of them.</summary>
+    private void RefreshMixedContext()
+    {
+        int instances = _vm!.SelectedInstanceIndices.Count, shapes = _vm.SelectedIndices.Count;
+        SetEmpty("");
+        _isRefreshing = true;
+        IsEmptyState = false;
+        IsMixedContext = true;
+        IsEditingEnabled = !DragBlocksEdits();
+        SelectionSummaryText = $"{instances} {(instances == 1 ? "instance" : "instances")}, " +
+                               $"{shapes} {(shapes == 1 ? "shape" : "shapes")}";
+        ShapeLockedValue = _vm.SelectionLockedState;
+        _isRefreshing = false;
+    }
+
     private void SetEmpty(string message)
     {
         _selected = [];
@@ -3042,6 +3145,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         IsEditingEnabled = true;
         IsInstanceContext = false;
         IsRulerContext = false;
+        IsMixedContext = false;
         ShowRoundedRect = ShowCircle = ShowVia = ShowPath = ShowLabel = ShowFlattenTol = ShowRectSize = ShowVertexList = ShowBitmap = ShowPortDirection = false;
         ShowPortReturn = false;
         PortWidthText = PortWidthStatedText = PortReturnText = "";
@@ -3052,7 +3156,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         _pcellEntryModeSelectionIndex = null;
         FlattenTolPlaceholder = "";
         BitmapIsBroken = false;
-        BitmapLockedValue = null;
+        ShapeLockedValue = null;
         VertexRows = null;
         _vertexRingPlan = null;
         _isRefreshing = false;
@@ -3259,6 +3363,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ShowLayer));
         OnPropertyChanged(nameof(ShowNet));
+        OnPropertyChanged(nameof(ShowLocked));
     }
 
     [ObservableProperty] private string _rulerX1Text = "";
@@ -3567,6 +3672,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         _isRefreshing = true;
         IsEmptyState = false;
         IsInstanceContext = false;
+        IsMixedContext = false;
         IsRulerContext = true;
         ShowRoundedRect = ShowCircle = ShowVia = ShowPath = ShowLabel = ShowFlattenTol = ShowRectSize
             = ShowVertexList = ShowBitmap = ShowPortDirection = ShowPortReturn = false;

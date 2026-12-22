@@ -1,0 +1,24 @@
+circuitRF deck: bench tline
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net e = e
+//   instance V1 = V1
+//   instance TL1 = TL1
+//   instance Re = Re
+
+load "tline_ideal.osdi"
+load "resistor.osdi"
+model vsource vsource
+model tline_ideal tline_ideal
+model resistor resistor
+
+V1 (a 0) vsource type="sine" sinedc=0.0 ampl=1.0 freq=1000000000.0 tdphase=90.0 theta=0.0 // V1
+TL1 (a 0 e 0) tline_ideal z0=50.0 td=2.5E-10 // TL1
+Re (e 0) resistor r=50.0 // Re
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

@@ -605,6 +605,7 @@ public partial class DisplayWindowViewModel : ViewModelBase, ITrialSelectionList
         LinkConsumerResolutions += resolved.Count;
         foreach (var tab in Tabs) tab.DataDisplay.RedrawReadouts();   // a readout shows sources, whatever followed
         _variables?.Publish();   // a subscriber hears of every variable that moved, whoever moved it (brief-ddl-7)
+        foreach (var tab in Tabs) tab.DataDisplay.AfterMarkersFollowed(doc.FollowedMarkers, editing);
         if (resolved.Count == 0) return;
         var set = resolved.ToHashSet();
         foreach (var tab in Tabs) tab.DataDisplay.AfterLinksFollowed(set, editing);

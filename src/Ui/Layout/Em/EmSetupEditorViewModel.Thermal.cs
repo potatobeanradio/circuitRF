@@ -370,6 +370,9 @@ public sealed partial class EmSetupEditorViewModel
         OnPropertyChanged(nameof(ShowRobustMeshing));
         OnPropertyChanged(nameof(IsNotThermalSetup));
         OnPropertyChanged(nameof(Is3DSetup));
+        OnPropertyChanged(nameof(HostWork));
+        OnPropertyChanged(nameof(CoresApply));
+        OnPropertyChanged(nameof(SolveCoresNote));
         OnPropertyChanged(nameof(ShowProblem3D));
         RaiseSolverKindVisibility();
     }

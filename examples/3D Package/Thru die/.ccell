@@ -1,7 +1,21 @@
 {
   "FormatVersion": 1,
   "Parameters": [],
+  "PrimarySchematic": "Thru die.csch",
+  "PrimarySymbol": "Thru die.csym",
+  "PrimaryLayout": "Thru die.clay",
   "IsTestBench": false,
-  "Terminals": [],
-  "NumPorts": 0
+  "Terminals": [
+    {
+      "Port": 1,
+      "Name": "A",
+      "LayoutPin": "1"
+    },
+    {
+      "Port": 2,
+      "Name": "B",
+      "LayoutPin": "2"
+    }
+  ],
+  "NumPorts": 2
 }

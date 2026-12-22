@@ -91,6 +91,8 @@ public static class WBondIo
         {
             Name = a.Name,
             FootLengthNm = a.FootLengthNm,
+            PlaneZNm = a.PlaneZNm,
+            FollowPads = a.FollowPads ? null : false,
             Wires = [.. a.Wires.Select(w => new WireDto
             {
                 DiameterNm = w.DiameterNm,
@@ -100,6 +102,8 @@ public static class WBondIo
                 StartBond = w.StartBond,
                 EndBond = w.EndBond,
                 FootLengthNm = w.FootLengthNm,
+                StartPad = PadDto.Of(w.StartPad),
+                EndPad = PadDto.Of(w.EndPad),
                 Points = [.. w.Points.Select(p => new[] { p.X, p.Y, p.Z })],
             })],
         })],
@@ -142,7 +146,7 @@ public static class WBondIo
 
         foreach (var a in doc.Arrays ?? [])
         {
-            var array = new WireArray { Name = a.Name, FootLengthNm = a.FootLengthNm };
+            var array = new WireArray { Name = a.Name, FootLengthNm = a.FootLengthNm, PlaneZNm = a.PlaneZNm, FollowPads = a.FollowPads ?? true };
             foreach (var w in a.Wires ?? [])
             {
                 var wire = new Wire
@@ -157,6 +161,8 @@ public static class WBondIo
                     StartBond = w.StartBond,
                     EndBond = w.EndBond,
                     FootLengthNm = w.FootLengthNm,
+                    StartPad = w.StartPad?.ToBond(),
+                    EndPad = w.EndPad?.ToBond(),
                 };
                 foreach (var p in w.Points ?? [])
                     wire.Points.Add(new Point3(p[0], p[1], p[2]));
@@ -223,6 +229,12 @@ public static class WBondIo
         /// <summary>See <see cref="WireArray.FootLengthNm"/>. Additive and nullable — no version bump.</summary>
         public long? FootLengthNm { get; set; }
 
+        /// <summary>See <see cref="WireArray.PlaneZNm"/>. Additive and nullable — no version bump.</summary>
+        public long? PlaneZNm { get; set; }
+
+        /// <summary>See <see cref="WireArray.FollowPads"/>. Written only when false; absent means true.</summary>
+        public bool? FollowPads { get; set; }
+
         public List<WireDto>? Wires { get; set; }
     }
 
@@ -250,8 +262,25 @@ public static class WBondIo
         /// <summary>See <see cref="Wire.FootLengthNm"/>. Absent defers to the array, then the process.</summary>
         public long? FootLengthNm { get; set; }
 
+        /// <summary>See <see cref="Wire.StartPad"/>. Absent: the start is stuck to no pad.</summary>
+        public PadDto? StartPad { get; set; }
+
+        /// <summary>See <see cref="Wire.EndPad"/>. Absent: the end is stuck to no pad.</summary>
+        public PadDto? EndPad { get; set; }
+
         /// <summary>x/y/z triples in DBU. Integer, so a round trip is exact by construction.</summary>
         public List<long[]>? Points { get; set; }
+    }
+
+    /// <summary>A <see cref="PadBond"/>: the pad's name and the foot in its frame, <c>[x, y]</c> nanometres.</summary>
+    public sealed class PadDto
+    {
+        public string Pad { get; set; } = "";
+        public long[]? At { get; set; }
+
+        public static PadDto? Of(PadBond? b) => b is null ? null : new PadDto { Pad = b.Pad, At = [b.X, b.Y] };
+
+        public PadBond? ToBond() => Pad is { Length: > 0 } && At is { Length: 2 } a ? new PadBond(Pad, a[0], a[1]) : null;
     }
 
     /// <summary>

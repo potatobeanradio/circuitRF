@@ -448,6 +448,13 @@ the short way round. The reference may sit on another trace of the same plot. Re
 keeps the Δ. Deleting it turns the Δ off, and undoing the delete turns it back on. Choose **Off** to stop
 reading it. The choice is saved in the `.cdd` only when one is set.
 
+**To keep one marker at another's frequency**, right-click it and choose the other under **Same Frequency As**, or
+choose it in **Same frequency as** in the marker's properties. With `m1` on `S(1,1)` and `m2` on `S(2,2)` of one
+Smith chart, `m2` goes to `m1`'s frequency, its box reads `freq=2.4 GHz @ m1`, and it moves whenever `m1` moves. The
+other marker may be on another plot or another tab. Where the two sweeps have different points, `m2` takes the
+nearest one on its own trace. If `m1` is a Minimum or Maximum marker, `m2` follows the peak.
+Moving `m2` yourself lets it go, and so does choosing `m1` again in the menu, or **Off**; undo takes it back.
+
 **A marker's value carries its unit** when the trace says what it plots: `V(Vout)=19.67 dBV` on the spectrum of a
 voltage, `P(Iout)=12.3 dBm`, `dB(S(2,1))=-0.42 dB`, `V(Vin)=1.98 V` on a waveform. The unit comes from the quantity a
 result names (`V` is volts, `I` amperes, a power watts, an S-parameter a ratio) and the dB function or transform applied

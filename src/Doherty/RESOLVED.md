@@ -1,0 +1,320 @@
+# `src/Doherty` — findings
+
+## DOH-2 — the evaluator library (2026-12-17)
+
+**Which peaking law each of the note's numbers used.** §5.3, §6.3 and §6.6 were computed with the peaking current linear
+from turn-on and a DC current of 2/π of it (`ConductionLaw.Linear`). §9.2 and §11.3 used the conduction-angle law
+(`ConductionLaw.ClassC`). At the break point the two agree; between it and full drive the class-C device draws less DC, so
+an average efficiency differs by a point or so. A gate that reproduces a note value must use that value's law.
+
+**A quarter-wave line at its own frequency has D = 0**, so the textbook node solve (dividing by each path's D) only works
+because cos(π/2) is not exactly zero in floating point. `StarNetwork` solves the node voltage, each path's current into the
+node and the termination voltage as one linear system instead, which has no such division.
+
+**The swing limit (D-6)** reduces each current to the largest value, at or below what the drive asks for, that keeps its
+own drain within its limit given the other currents, damped by half and repeated until nothing moves. It is only entered
+when a drain would pass its limit, so a point inside the limits is exactly the linear solve. In §9.2's amplifier it acts at
+about half of a 21 × 50 grid, mostly above the break point off centre.
+
+**§6.6's "equal currents, 0.50 Ropt, constant" row is the best of four realisations**: the two phase branches, each with
+the peaking line alone or followed by two quarter-wave lines. Taken alone, the first branch with the line alone gives
+56 / 41 / 47 % for B3 + B1, B3 + B1 + B7 and low band; the table's 56 / 47 / 48 % takes the best of the four in each
+column. The other rows are one realisation each.
+
+**Headroom is flagged against D-5's peak tolerance (1 dB by default)**, not against 0 dB: a lossless design reads a few
+hundredths of a dB short of the specified peak at band centre, and a 0 dB flag would mark every point. In §9.2's
+amplifier it marks 1805 MHz (−1.5 dB) and 2690 MHz (−2.8 dB).
+
+**The HB cross-check's devices** are SDD current sources gm·softplus(vg/s)·tanh(vd/k). With k = 0.5 V, HB is 2.4 points
+below the evaluator at band centre (76.1 % against 78.5 %); with k = 0.05 V it is 0.3 points below. The knee is the
+difference. Each HB solve prints the lossless quarter-wave line's DC warning to stderr; it is harmless.
+
+## DOH-4 — target and architecture (2026-12-18)
+
+**The note's §9.2 table was centred at 2.2 GHz.** The midpoint of B3 + B1 + B7 (2247.5 MHz) gives 406 / 560 / 631 / 560 /
+406 W; 2.2 GHz gives the table's 443 / 582 / 627 / 529 / 333 W exactly. Reproducing it needs the centre typed.
+
+**The 0.78 dB class-C step (main at P3dB, peaking not compressed) is not reproduced** by current clipping alone: 0.72 dB
+holding the peaking device's drive, 0.98 dB holding its current ratio. The other four cases match, so the tool offers only
+"neither" and "both at 3 dB".
+
+**The die plan's one-die-per-device table needs dies above 50 mm**, which the note's own text says are not proposed. The
+cap is a parameter, default 50 mm; lifting it reproduces 7 / 6 / 6 sizes.
+
+**A `JsonNode` has one parent.** `a["x"] = a["y"] = node` throws when the second assignment re-parents the node; the
+plugin's first reply was an error and the panel stayed empty. Give each key its own value.
+
+
+## DOH-5 — devices, segments and the odd mode (2026-12-18)
+
+**The joint solve is a fixed point on each device's describing-function conductance.** For given h the gate and drain
+voltages are one linear solve (gate rows with the source, Cgs and Cgd; drain rows with the network); h then follows the
+gate swing it produced, damped by half. The swing limit lowers h by limit/|vd| until the drain is inside it. On §8.8's
+deck this reproduces HB's 346 and 187 W to 0.1 W, so the Miller detuning of the input is the whole effect there.
+
+**Two operating states with a resonant input.** With the input conjugately matched at the break point (§8.8 deck, Cgd
+0.04 pF/mm), above drive 0.9 the limited iteration settles where the peaking device is off and its gate network, seen
+through Cgd, shorts the node: output 0 W while the unlimited solution delivers 390 to 516 W. Not resolved; DOH-11's input
+design must check it against HB.
+
+**The odd mode is set by the gate loss.** §7.5's frequencies come out of the half circuit with no input resistance; 0.5 Ω
+per 25 mm stops two of its five cases growing, and §7.6's HB onset (between drives 1.2 and 1.3) needs about 0.08 Ω. A gate
+bridge is therefore proposed both with the device's Rin and with none.
+
+**A half circuit with no loss is exactly on the axis** when gm is zero; its roots come back with ζ of order 1e-9 of either
+sign. `ModeResult.Grows` reads ζ < −1e-6 as growth, so an off device is not reported as oscillating.
+
+**Scaling a row of the determinant by a resistance that may be zero loses the row.** The first odd-mode polynomial
+multiplied the gate-pad row by Rin; with Rin = 0 the bridge resistor dropped out of the determinant. The gate is now one
+node seen through Rin + (Lg ∥ R/2), multiplied by that branch's denominator.
+
+**One line completes an inverter only for some insides.** Inside + line is a pure inverter at the centre when
+Z0² = D·b/(A·c) (A, D real; B = jb, C = jc) is positive; a lone shunt Cds has b = 0 and no line completes it. The
+friendly report says so rather than giving 0 %.
+
+## DOH-6 — level-2 laws extracted from HB (2026-12-18)
+
+- **A Y-matrix linear in vd, fitted by least squares over the loads, got worse as loads were added** (−1.5 dB, −6.9° at high drive
+  with a 30° load in the set). The laws are now tables: at each gate swing, Id = G21(a, |vd|)·vg + Y22·vd and Ig = G11(a, |vd|)·vg +
+  Y12·vd, one column per extraction load, read by the drain swing that load made. The drain-swing dependence carries the load.
+- **The peaking device's off-state loading needs its own bench.** While it is off its drain swings far past anything its own drive
+  sweeps reach, so Y12/Y22 come from a bench with the gate at bias and the drain driven, as a table against |vd|. Back-off errors
+  fell to ~0.1 dB / 0.5° with it.
+- **The harmonic terminations must match the benches.** The benches short the gate and drain harmonics; a comparison circuit that
+  left the gate harmonics open showed a systematic back-off phase offset.
+- **The drain swing a load makes is found by bisection**, not a damped iteration: in the knee the iteration oscillated (12.5° on a
+  held-out load). The joint evaluator halves its step whenever a step grows, and warm starts each drive from the one below.
+- **Points past the extracted drain swing are NaN, not drawn**: above the table the laws are extrapolation, and on one design the
+  joint solve settled there on a wrong branch.
+
+## DOH-6b — the extraction covers the design's swings; level 2 without the swing limit (2026-12-18)
+
+- **An extraction load at the pins is not the load the generator sees.** The design absorbs the drain capacitance in its
+  first shunt inductance, so its main sees 2.5·Ropt at the generator at back-off; a bench with 2.5·Ropt at the pins showed
+  the generator 0.8 of that at −38°. Level 2 on the default design then asked for drain swings past every sweep (55-58 V
+  against 50.7 V) from drive 0.3 at the low band edge. Each load bench now resonates the drain capacitance the drain-driven
+  bench measured (`Benches.Sweep(absorbF)`, `Level2Laws.AbsorbedF`); `Level2Laws.AtPins` turns a generator load back into
+  the pin load `CurrentInto` takes. A load at twice the back-off load is added, so the table holds the knee.
+- **Many "uncovered" points were not past the table at all: the damped fixed point had not settled.** With its step only
+  ever shortened it stalled at the knee. Newton on the gate and drain swings, with a halving line search and the damped
+  iteration behind it, settles them: frequencies with a dropped point went from 21 of 41 to 11 (all at the low band edge,
+  genuinely past the table), and to none with the loads at the generator.
+- **10 drives leave the knee between two rows** of the gate-swing table: −0.35 dB at 16 Ω × 0.5 against HB. 14 drives:
+  −0.11 dB. The plugin's default is 14.
+- **The level-1 swing limit is not applied to level 2.** The laws fall with the drain swing already; on top of them the
+  limit picked a wrong branch above drive 0.9.
+- **The level-1 → level-2 conversion keeps Ropt at the pins.** Reading it at the generator (`AtPins(ropt)`, generator current
+  |vd|/Ropt) moved the input match so the joint solve found the peaking device on at back-off (129 W at drive 0.2, 1805 MHz)
+  and dropped drives at the low band edge; at the pins every drive is drawn. Open, not understood.
+
+## DOH-10 — the output network (2026-12-18)
+
+- **The note's §8.7 baseband numbers put the bias lines and the drain feed at the drain**, in parallel with Cds, except the two
+  "no shunt wires, baseband network off" rows (761 and 987 MHz), which only come out with the feeds behind the series wires and
+  the lead (0.17 nH on the 25 mm main). `Baseband.At` puts the feeds at the lead by default, where they are; with
+  `feedsAtLead: false` every shunt-wire row of §8.7's four baseband tables comes back to the digit. At the lead the
+  shunt-wire rows read 2 to 7 % lower in frequency (212 → 206 MHz below 1 Ω, 74 → 69 MHz with no 10 nF at 90°).
+- **Shunt wires are retuned with the decoupling branch in series with Cshunt**, not Cshunt alone: the 0.96 nH of the 50 pF
+  row needs the 10 nF branch's inductive 2.8 Ω at 1.98 GHz; Cshunt alone gives 0.87 nH. `OutputPath.ResonantShuntL` does
+  this; the "no baseband network" column is retuned without it (394 MHz, not 389).
+- **The search reproduces the note's decks**: the same element order (Cds, shunt wires to Cshunt, series wires and lead,
+  bias lines, then lines with Q 150 and inductors with Q 100), the same variable ranges and the same merit. The differential
+  evolution updates members within a generation rather than after it; that changed no table by more than the spread of starts.
+- **The §8.7 and §8.10 shunt-wire columns are referred to Cds alone** (the decks' ratio), while the panel's shunt-wire value is
+  referred to Cds with Cshunt and the baseband network in series (`PathTemplate.ShuntReferenceWithBlock`), the value shown on
+  screen as "resonant".
+- **An in-process `JsonObject` holding an `int` is read as absent by the temperature host call**: `count = 12` (an int
+  `JsonValue`) failed `TryGetValue<double>` and the array was solved as one wire, a runaway; `startC = 150` was refused. Over the
+  plugin wire the numbers are parsed and nothing is lost. Callers in process write doubles.
+- **The instant evaluator is fundamental-only**, so phase 4 shows the second and third harmonic impedance at each generator from
+  the network, and no cost; §8.4's cost needs HB (phase 5).
+
+## DOH-10b — package host call, harmonics rule, wires made physical (2026-12-18)
+
+- **The int-as-absent defect was the host side's**: `TryGetValue<double>` on a `JsonValue` built from an `int` fails, so an
+  in-process call read `count = 12` as absent (one wire, a runaway). Every number a host call reads now goes through
+  `PluginValueFormat.TryNumber`, which takes any JSON number kind (`temperature`, `lineModel`, `package`).
+- **A host call cannot carry a key named `type`**: the plugin frame merges the call into the `host` envelope, whose `type` is
+  `host`, so `package` takes the package type as `name` and replies with `name`. The first spelling came back as
+  "'host' is no package type".
+- **The plugin's copied lead values matched the component** (CER-780S-4 0.341 nH against 0.289/0.85 = 0.340); they are gone, and
+  the plugin reads D1 (main) and D2 (peaking) from the `package` call, with `solved` saying where a lead is the estimate alone.
+- **The drain-harmonic table prices Cds alone at about 9 points**: 0.35 pF/mm at 80 Ω·mm is 1.4 Ropt at 2f₀. A note on that
+  would fire on every design, so phase 4 notes only what the network adds to Cds alone (`DrainHarmonics.CostOverCds`).
+- **Make physical sizes each array's loop height to the network's inductance** by a secant on the coupled wBond solve (loop 0.1 to
+  2 mm); an array that cannot reach it says which way to go. On the default design the quick start's series value (0.05 nH) and
+  the shunt values (0.88/2.12 nH with 6/8 wires to a Cshunt next to the die) are not reachable: the physical row of the ledger
+  reads 34.8 % against 48.9 %. That is the finding Make physical exists for, not a defect.
+
+## DOH-11 — the input network (2026-12-18)
+
+- **The break-point collapse was the swing limit, not the input.** Lowering each generator's h until its drain sat at the
+  limit is a fixed point with two answers when the peaking gate is resonant with its drain through Cgd; above drive 0.9 it
+  landed on the one with the peaking device off (0 W). The level-1 knee is now the describing function of
+  gm·max(0, vg(t) − Vt)·tanh((vd(t) − Knee + κ)/κ), κ = min(Knee, 0.5 V) — HB's tanh(vd/0.5 V) exactly for §8.8's devices —
+  solved by Newton on the gate and drain phasors (difference Jacobian, halving line search) and continued from the drive
+  below; the old limit stays as the fallback when Newton does not settle. The closed-form conduction-angle current is kept
+  and only the knee's correction is integrated (512 points), and only once a drain comes within 12 κ of its edge.
+- **It also moved the level-1 numbers to HB's.** §8.8, no Cgd: 609.4 W / 76.1 % (HB 609.27 / 76.1; the old limit gave
+  615.3 / 76.6). The note's two redesigned inputs: 607.5 W / 77.0 %, AM-AM 2.00 dB, AM-PM 44.3° (HB 603.7 / 77.0 / 1.98 /
+  44.3) and 644.1 / 75.9 / 2.02 / 9.96° (HB 649.4 / 75.9 / 2.00 / 10.0); with the old limit they were 531.6 W and 0 W. The
+  break-point match: 397.6 W / 47.5 % (HB 399.6 / 47.5). Cost: 10 ms for 50 drives at one frequency when the knee acts.
+- **The evaluator's own input search lands near the note's, and HB agrees with it.** Nelder-Mead on six values (each match's
+  reactance, the drive, the split, the phase offset, the peaking bias; scales in log) with §8.8's merit: 630.7 W / 76.9 % /
+  AM-PM 36° for efficiency (HB on that design 629.5 / 76.8 / 36.3), 631.3 / 75.8 / 9.9° with AM-PM held to 10° (HB 636.9 /
+  75.8 / 10.0). Left free on a phase-4 design it drove the gates 20 dB harder to buy a few points, so the search is held to
+  10 dB of extra drive (assumed; §8.8 needs 9).
+- **Two drives is the back-off efficiency with the peaking current's amplitude and phase free.** For each ratio and phase
+  the main current that gives the back-off power follows exactly (P ∝ I²), so only a 2-D scan is needed; capping the
+  currents at the design's peak currents cost 1-1.5 points against §8.1's table, swing-limited only reproduces it to 0.5.
+- **The gate's second harmonic is a quadrature term of the same describing function.** gm-only level-1 devices, 0.5 V knee,
+  the drains shorted: §8.4's gate table to 0.2 points and 0.1 dB, best phase 0°, worst 180° (relative to twice the
+  fundamental's phase).
+- **An unused node of a nodal circuit makes its matrix singular.** The splitter's six-node circuit leaves one node idle for the
+  coupler; a row with no entries gets a 1 on its diagonal.
+
+## DOH-12 — Place and Update Schematic
+
+- `Placement.Cells` writes level-1 cells whose HB matches the evaluator to 0.42 % / 0.25 pt over a band map. Every ideal helper
+  part (DC blocks, chokes) must be negligible against the 30 mΩ drain tank or the sub-ohm gate source: a 1 µF block detuned the
+  tank (+7 % power), so blocks are a millionth (drain) or a ten-thousandth (gate) of the reactance beside them.
+- Parallel dies each with an inductor from VDD to one drain net are a loop of shorts at DC (singular MNA): the feed is a choke
+  with 1 mΩ in series, and the harmonic tank's inductor goes to ground through a block.
+- A value written into an expression must be parenthesised: `2*pi*f*Lser+Llead/100` was 1.45 Ω in series (−42 % power).
+- Placed blocks name their values as VAR rows, so Update Schematic (the `cell` host call) changes values without redrawing.
+- DOH-12b: parallel dies joined to one drain net by nothing but WSProbes make the envelope's port impedance matrix singular
+  (identical rows); 10 µΩ between each die and its probe fixes it (1 mΩ already moved the HB gate by 0.03 %).
+- DOH-12b: NDF cannot passivate a level-1 die inside the amplifier: `PassiveParams` refuses a sub-cell path and a global
+  passed through the hierarchy reads as "no device reads it". The stability bench runs without NDF.
+- DOH-12b: through the splitter, a lossless quarter-wave transformer from 50 Ω to a sub-ohm gate source resistance is far too
+  narrow (45 % power error at the band edge); the placed splitter uses an ideal transformer, assumed.
+- DOH-12b: two dies per device on one pair of nets with one wire array across both fail LVS; each die has its own nets and
+  arrays, and wedge feet sit 50 µm in from the die edge so they do not overhang the pads.
+
+## DOH-12c — the gates load the splitter
+
+- The 3.7-18.5 % gap between HB and the evaluator through the splitter was the gates' loading: off centre the splitter's
+  outputs are neither matched nor isolated, and the gate networks reflect. `DohertyProblem.SourceReflection` (each port
+  referred to its source resistance, so the ideal transformers carry it unchanged) and `InputSource.At` (the Thevenin
+  source at the intrinsic gates as a matrix) close it to 0.30 %; leaving it out reproduces the old table to the digit.
+- The drive law's lag must be applied to each source wave before the coupling mixes them, so `T` acts on
+  EMF·feed·lag, not on the Thevenin voltages.
+- The map bench sweeps split and phase, which a passive splitter fixes, so it drives the gates from two sources; with a
+  splitter the gates' side is its own cell (`{name}_core`) and the amplifier is the splitter plus that cell.
+- The packaged product wired into an amplifier delivers about 0 W: the input match was designed to the bare gate, and the
+  gate lead, wires and 44 mil board line in front of a sub-ohm gate leave 0.26 V at the die for 1.57 V at the pin.
+
+## DOH-13 — the packaged gate, and the driver
+
+- **The packaged amplifier's ~0 W had three causes, not one.** (1) The input match was made to the bare gate: Design input
+  with a package now runs circuitRF's S-parameters of the product with its dies taken out (`PackagedPlacement.PathBench`, a
+  port on each pin and pad), reduces them to each device's gate path and drain path (`PackagedPaths`, the pads of a device's
+  dies joined, every other port shorted) and matches at the product's input pin through them. (2) The product's dies had no
+  Cds: the output design keeps Cds in its network, the bare amplifier's output block carries it, the product carried nothing;
+  the die now does. (3) The dies inside the product took no F, so their 30 mΩ harmonic tank sat at the centre and **shorted
+  the drain 9 % below it** (0.007 W at 1805 MHz against 25 W at the centre); F now passes through the product.
+- **The phase-4 wires are not physical in the shipped 4-lead package**: with the default counts Make physical reaches 0.50
+  and 0.37 nH of shunt wire at a 2 mm loop against 1.71 and 4.31 nH wanted, and 0.31/0.23 nH of series wire at 0.1 mm
+  against 0.12/0.08 nH. Placed with 0.3 mm loops the drain pad saw j0.23 Ω at 2 GHz (a short). Packaged Place now draws the
+  wires at Make physical's loop heights when it has run.
+- **A chain per path cannot hold the package's gate-to-drain coupling.** The product's Z between a die's gate pad and drain
+  pad is about j0.08 Ω at 2 GHz against the drain pad's own j1.2 Ω; with amperes at the drain that is volts at a 3 V gate.
+  HB and the evaluator's packaged model agree at saturation (peak within 3 %) and part by up to 2× in linear gain.
+
+## DOH-13 — the driver stage and a Doherty driver by reference
+
+- **Driver contours at fixed full drive are not a driver's.** With the level-1 current unlimited and a soft knee, the
+  efficiency at the rated gate swing keeps rising into the knee as the load goes up (max η near 6× Ropt). The contours are
+  read at 1 dB gain compression or the rated swing, whichever comes first (`DriverStage.At`).
+- **Match the driver's input with Cgd in.** Matched to Rin and Cgs alone (`Level1.MatchedInput`), the Miller capacitance
+  detunes the gate at every load above a few ohms and the "load" contours are the input's mismatch. `MatchInput` matches it
+  at full drive into Ropt (`InputMatching.Match`, available power kept).
+- **The contours referred to Ropt do not change with the driver's width** (every value is per mm), so one rescale sizes the
+  driver exactly (`DriverContours.Scaled`).
+- **The Doherty's input at the splitter is |Γ| ≈ 0.65 at peak** on the default design: the peaking gate's Miller
+  capacitance moves with its conduction. An L-section designed at the centre leaves the band's ends far from the driver's
+  load and the driver limits there. The lineup reads the final stage by delivered power, (1 − |Γin|²)·available, which sets
+  its state whatever the source; so the lineup's AM-AM is not the sum of the two stages' transducer-gain AM-AMs.
+- **A quantity sent as a bare string ("0 dB") is read as absent** by the plugin's `Inputs.Q`: circuitRF sends quantities
+  as `{value}` objects; a hand-driven harness must send a number.
+- The placed lineup's driver plane (an IProbe after the absorbing inductance) matched the evaluator's moving load to VSWR
+  1.0009 at three drives; the placed interstage is lossless, so the evaluator's 0.5 dB loss must be zero to compare.
+
+## DOH-13 — the lineup on Run, the Chain Budget block, quantity strings
+
+- **The lineup bench must not sweep the driver to its rated gate swing.** That is about 2.7× the Doherty's full drive on
+  the default design; HB did not converge there and the simulate call failed the whole run. `PlacedDriver.TopDrive` (the
+  most the driver gives at the Doherty's full drive, plus 10 %, over the frequencies where it does not limit) is the
+  sweep's top; a limiting band edge reads drive 1 and must not set it.
+- **A quantity string is now read or refused** by the plugin's `Inputs.Q` (number, optional SI prefix, one of circuitRF's
+  units); the earlier note above, that "0 dB" reads as absent, no longer holds.
+- **The Chain Budget block** (`ChainBlock.From`): the lineup's AM-AM at the centre as `Model=Table`, Pdc at the average
+  output. The chain's Pout column is the input plus the small-signal gain, as for any stage, not the table at that input.
+
+## DOH-14 — the three-way tapped line
+
+- **A tapped line is not a star**: the first peaking device joins the main's path partway, so `TappedLineNetwork` solves tap
+  voltages, path currents, trunk currents and the termination voltage as one system (no division by a quarter-wave D).
+- **The main saturates at drive I1·ΣI/(I1 + I2)²** (0.665 for 21 + 39 + 54). Each peaking device on its own conduction law
+  cannot follow the ideal current, which kinks when the second turns on; the best average at the centre comes with both
+  turning on late (0.900, 0.925) and the swing limit holding the main in between, at 8.2 dB of gain spread. No turn-on pair
+  reaches the study's 3 dB.
+- A three-way's phases 3 to 5 run on its two-way twin (`Designer.Compute`), said on screen, until they take three devices.
+
+## DOH-15 — linearized efficiency, and what the modulated benches got wrong
+
+- **L2 is the clipping table, not a second model.** A perfect memoryless inverse leaves only clipping at the actual peak, and
+  §5.1's table already says what clipping costs in ACLR and EVM; `PeakAllowance.Quality` interpolates it (and extends its
+  last step past 1.5 dB, marked "≈" on screen).
+- **The supply decoupling was grounded.** The device cell's CTB went from the drain feed to ground with a 10 µH choke in
+  series, a loop of about 10 ms; an envelope record is under 1 ms, so the supply current stayed at its first HB value and
+  the drain efficiency read 24.6 % where it was 29.8 %. CTB now sits from the feed to VDD: identical in HB, where VDD is AC
+  ground, and the die's baseband current flows in the supply in envelope.
+- **The 30 mΩ second-harmonic tank is a 6 MHz filter.** At the die's load its bandwidth at F is a few MHz, so a 20 MHz
+  carrier's edges saw 11 dB less gain than its centre in CW envelope. The modulated benches (env, dpd) replace it with a 1 Ω
+  tank (±0.6 dB over ±8 MHz, HB moved by about 1 %); the placed cell keeps 30 mΩ. A tuner short was flat but its envelope
+  supply power disagreed with HB by 15 %. DOH-12b's modulated numbers carried both faults.
+- **DPD cost is the warm-up, not the record.** An NR carrier's record is one 0.5 ms slot whatever Record says. With
+  Warmup=auto the envelope split into segments warms each up for five of the circuit's slowest time constants (the bias
+  choke), and one run did not finish in 15 minutes; Warmup=5e-6 stated with Segments=auto, at 122.88 MS/s, runs no DPD and
+  one DPD iteration in 266 s.
+- NMSE and AM-AM from the envelope are not trustworthy on this design (NMSE +0.4 dB with ACPR at −100 dBc in a linear run);
+  ACLR from the PSD is. The step reads ACLR, EVM and DE only.
+
+
+## DOH-16 — what building the packaged example found
+
+- **Staged runs took no board (fixed in part b).** Design input's path bench and Run's Packaged bench are `.cnl` files in
+  the plugin's staging folder, outside the workspace; `simulate` passed `--workspace`, but a netlist outside a workspace
+  binds no technology, so the product's MLIN board lines took the 1.6 mm, εr 4.4 default while the placed cells took the
+  workspace's board. On B3 + B1 in CER-780S-4-2 (wires 32/2/40/2) the same netlist read 28.5 / 29.4 / 25.8 / 24.0 / 23.0 W
+  staged and 10.0 / 2.3 / 38.5 / 42.8 / 39.8 W in the workspace, 1805 to 2170 MHz. Now `PluginHostServices.Simulate`
+  writes the session workspace's default technology into a staged netlist that names none (see `src/Design/RESOLVED.md`).
+  Re-made, the packaged example's Design input reads peak 30 W (22 W before), and the Packaged Run's HB at full drive,
+  176 / 91 / 12 / 44 / 37 W, is close to the placed drawing's 136 / 91 / 5.9 / 45 / 38 W; what is left is the drawn wires
+  against the plugin's own (the drawn product's wires, below).
+- **Wires spread to the die's edge.** `PlacePackaged.PerDie` spreads a die's wires over the whole die width; the pad stops
+  50 µm short (`DieClay`), so past about 12 wires per 12.6 mm main die the outermost feet land off the pad and LVS reports
+  them. Make physical spreads them the same way and does not warn. Spreading over the pad (die width less twice the pad's
+  edge inset) in both would fix it.
+- **The drawn product's wires are the layout's**, re-seated by `derive`, not the 4-point wires the plugin wrote; HB of the
+  drawn bench and of the kept `.cnl` differ (24.75 against 38.5 W at the centre on the case above).
+
+## DOH-16 part b — the MMIC example
+
+- **Build is read and never used.** `Inputs.Build` is parsed from the `build` parameter, but nothing in the plugin reads
+  it (`Chain.DefaultOutput`, which would lock segments per build, is not called). n78 / 5 W / 28 V GaN gave identical
+  output with Build *MMIC* and *Package and board*. The MMIC example sets the Chain table's four rows absent instead.
+- **No die layout without a package.** Place writes layout only for the packaged product (`PlacePackaged`); a design
+  with no package is placed as schematics of ideal lines and lumped parts, whatever the Build.
+
+## DOH-16 part b — the module example
+
+- **A leadless package has no D1 lead.** `Networks.Ask` takes the drain leads by name (D1 main, D2 peaking); the leadless
+  bodies (`PackageBodies`, from `SmtPackageTable`'s no-lead rows) name their pads 1..n, so naming one gives "no D1 lead"
+  and nothing packaged is placed. Mapping a leadless part's pads to the two drains (and gates, and video) is a
+  convention the package table does not carry yet. The module example uses the pad's inductance as each path's Lead.
+- **The lineup bench is harder to converge than the Doherty's.** B41, 8 W, 28 V GaN with driver: 2 of 100 lineup
+  points (vn 0.24 at 2544.5 and 2593 MHz) stop at 100 iterations, ‖F‖ about 2e-3 to 4e-3; the Doherty's own drive-up
+  converges everywhere.
+

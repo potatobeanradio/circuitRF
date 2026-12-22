@@ -114,7 +114,9 @@ public class FileMenuRestructureTests
         // Window… directly under its own companion — the two gestures that create a SECOND
         // workspace window, each beside the one-window form it mirrors.
         "_New", "New _Workspace…", "New Win_dow", "---",
-        "Open _Workspace…", "Open Workspace in _New Window…", "Open _Recent", "_Open", "---",
+        // File ▸ Open File… heads the band and replaced the Open ▸ submenu of per-kind
+        // entries: it takes any file and works out what it is (WorkspaceViewModel.OpenAny.cs).
+        "Open _File…", "Open _Workspace…", "Open Workspace in _New Window…", "Open _Recent", "---",
         // RC-5 R-rc5-4c: Keep This State… joins the save band, beside the save commands, because
         // revision-control.md §5.3 describes it as something the user asks for and that is where a
         // user looking for it will be. It is NOT a save — it keeps the state you are in — which is
@@ -157,7 +159,7 @@ public class FileMenuRestructureTests
     private static readonly string[] ExpectedTopLevelHeadersNative =
     [
         "New", "New Workspace…", "New Window", "---",
-        "Open Workspace…", "Open Workspace in New Window…", "Open Recent", "Open", "---",
+        "Open File…", "Open Workspace…", "Open Workspace in New Window…", "Open Recent", "---",
         "Save", "Save All", "Save Schematic As…", "Save Symbol As…", "Save Layout As…", "Save Data Display As Template…", "Insert Data Display Template", "Save Workspace As…", "Keep This State…", "Keep This Version…", "---",
         "Add Cell to Workspace…", "Reference Workspace…", "---",
         "Clone Workspace…", "Pull Changes", "Push Changes", "---",
@@ -211,30 +213,22 @@ public class FileMenuRestructureTests
         Assert.Equal(ExpectedNewSubmenuNative, newItem.Children.Select(c => c.Header).ToArray());
     }
 
-    // ── Gate 4 — Open submenu: exactly its document types (five since Open wBond… was withdrawn for
-    //    v1 — see the entry-point test below, and SIX since the part library became a document that
-    //    can be opened, brief-railrf-24 R-rail24-1a); Open Workspace…/Open Recent NOT in it; no
-    //    separator among the three top-level items ────────────────────────────────────────────────
+    // ── Gate 4 — no Open ▸ submenu on any surface: Open File… takes every kind it listed ──────────
 
     [Fact]
-    public void InWindowOpenSubmenu_ExactItemsInOrder()
+    public void NoOpenSubmenu_OnAnySurface_AndNoPerKindOpenCommands()
     {
-        var openItem = FindTopLevel(InWindowFileChildren(), "_Open");
-        Assert.Equal(
-            ["Open Sc_hematic…", "Open _Technology…", "Open S_ymbol…", "Open _Layout…", "Open Data _Display…",
-             "Open _Part Library…"],
-            openItem.Children.Select(c => c.Header).ToArray());
-        Assert.All(openItem.Children, c => Assert.False(c.IsSeparator));
-    }
+        foreach (var children in new[] { InWindowFileChildren(), NativeFileChildren() })
+            Assert.DoesNotContain(children, n => n.Header is "_Open" or "Open");
 
-    [Fact]
-    public void NativeOpenSubmenu_ExactItemsInOrder()
-    {
-        var openItem = FindTopLevel(NativeFileChildren(), "Open");
-        Assert.Equal(
-            ["Open Schematic…", "Open Technology…", "Open Symbol…", "Open Layout…", "Open Data Display…",
-             "Open Part Library…"],
-            openItem.Children.Select(c => c.Header).ToArray());
+        var torn = ReadRepoFile(Path.Combine("src", "Ui", "Views", "Shared", "TornOffFileMenuView.axaml"));
+        Assert.DoesNotContain("Header=\"_Open\"", torn);
+        Assert.Contains("OpenFileFromMenuCommand", torn);
+
+        var vm = StripComments(ReadRepoFile(Path.Combine("src", "Ui", "ViewModels", "WorkspaceViewModel.cs")));
+        foreach (var gone in new[] { "OpenSchematicFile(", "OpenTechnologyFile(", "OpenSymbolFile(", "OpenLayoutFile(",
+                                     "OpenDataDisplayFile(", "OpenPartLibraryFile(" })
+            Assert.DoesNotContain("Task " + gone, vm);
     }
 
     /// <summary>
@@ -273,34 +267,14 @@ public class FileMenuRestructureTests
     }
 
     [Fact]
-    public void OpenWorkspaceAndOpenRecent_AreDirectFileChildren_NotInsideOpenSubmenu()
+    public void NoSeparatorInTheOpenBand_FromOpenFileToOpenRecent()
     {
         foreach (var children in new[] { InWindowFileChildren(), NativeFileChildren() })
         {
-            // Present directly on File (order already pinned by the top-level order tests above)...
-            Assert.Contains(children, n => n.Header.Replace("_", "").Contains("Open Workspace"));
-            Assert.Contains(children, n => n.Header.Replace("_", "").Contains("Open Recent"));
-            // ...and NOT duplicated inside the Open ▸ submenu.
-            var openParent = children.First(n => n.Header is "_Open" or "Open");
-            Assert.DoesNotContain(openParent.Children, c => c.Header.Contains("Workspace") || c.Header.Contains("Recent"));
-        }
-    }
-
-    [Fact]
-    public void NoSeparatorBetween_OpenWorkspace_OpenRecent_Open()
-    {
-        foreach (var children in new[] { InWindowFileChildren(), NativeFileChildren() })
-        {
-            var idxOpenWs   = IndexOfHeaderContaining(children, "Open Workspace");
-            var idxRecent   = IndexOfHeaderContaining(children, "Open Recent");
-            var idxOpen     = children.ToList().FindIndex(n => n.Header is "_Open" or "Open");
-
-            // The Open band runs unbroken from the first Open Workspace item to Open — no separator
-            // anywhere inside it. Open Workspace… now has a companion (…in New Window…, MW1 §1)
-            // sitting between it and Open Recent, which is another OPEN item, not a break in the
-            // band; Open Recent and Open stay adjacent.
-            Assert.True(idxOpenWs >= 0 && idxRecent > idxOpenWs && idxOpen == idxRecent + 1);
-            for (int i = idxOpenWs; i <= idxOpen; i++)
+            var idxFile   = IndexOfHeaderContaining(children, "Open File");
+            var idxRecent = IndexOfHeaderContaining(children, "Open Recent");
+            Assert.True(idxFile >= 0 && idxRecent > idxFile);
+            for (int i = idxFile; i <= idxRecent; i++)
                 Assert.False(children[i].IsSeparator, "The Open band must contain no separator.");
         }
     }
@@ -347,7 +321,7 @@ public class FileMenuRestructureTests
             // "Image" (its one child, As Touchstone…) sits beside "Data": a picture of a datasheet's S-parameter plot,
             // digitised into a Touchstone file, is data arriving another way.
             // "Schematic" (SI series) sits beside "Data" too: a whole design arriving from another tool.
-            "Data", "Schematic", "Image", "GDSII", "GDSII (gdstk)", "OASIS (gdstk)", "DXF", "Board", "Gerber", "IPC-2581", "STEP", "Voxel Model", "Surface Meshes", "Component", "PCell Package", "PDK", "Model or Subcircuit", "Technology", "Into Open Technology",
+            "Data", "Schematic", "Image", "GDSII", "GDSII (gdstk)", "OASIS (gdstk)", "DXF", "Board", "Gerber", "IPC-2581", "ABL", "STEP", "Voxel Model", "Surface Meshes", "Component", "PCell Package", "PDK", "Model or Subcircuit", "Technology", "Into Open Technology",
             "Wirebond Table", "Wirebond Wires", "Wirebond as Cell",
         ];
 
@@ -510,14 +484,10 @@ public class FileMenuRestructureTests
         yield return ["New _Technology…", true];
         yield return ["New _Process Kit…", true];
         yield return ["New _Workspace…", true];
+        yield return ["Open _File…", true];
         yield return ["Open _Workspace…", true];
         yield return ["Open _Recent", false];
-        yield return ["_Open", false];
         yield return ["_New", false];
-        yield return ["Open Sc_hematic…", true];
-        yield return ["Open S_ymbol…", true];
-        yield return ["Open _Layout…", true];
-        yield return ["Open Data _Display…", true];
         yield return ["Save Schematic _As…", true];
         yield return ["Save S_ymbol As…", true];
         yield return ["Save _Layout As…", true];

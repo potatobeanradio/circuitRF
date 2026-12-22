@@ -99,9 +99,11 @@ def clip(rule: str, subject: Iterable[Ring], clip_rings: Iterable[Ring] = ()) ->
     rings in DATABASE UNITS — the units everything on this wire uses, so no conversion happens here
     and none is hidden.
 
-    Each operand's rings are combined as a plain union regardless of the winding they were given in;
-    a ring cannot itself carry a hole. That is the whole input domain a figure list represents, and
-    a shape that needs a hole is built out of the result rather than fed in as one.
+    Each operand's rings are combined as a plain union regardless of the winding they were given in,
+    each ring counting as the region it encloses on its own (a ring that touches or crosses itself
+    included); a ring cannot itself carry a hole. That is the whole input domain a figure list
+    represents: to subtract from a shape with a hole, pass its outer ring as the subject and add the
+    hole to the clip rings.
     """
     if rule not in _RULES:
         raise ValueError(f"Unknown clip rule {rule!r}. It is one of: {', '.join(_RULES)}.")

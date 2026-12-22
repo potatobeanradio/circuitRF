@@ -8,107 +8,202 @@
     {
       "InstanceName": "VAR1",
       "Symbol": "Var",
-      "X": -200,
-      "Y": -2200,
+      "X": -3000,
+      "Y": -800,
       "Rotation": "R0",
       "MirrorX": false,
       "Disable": "None",
       "Parameters": [
         {
-          "Name": "source",
-          "Expression": "8   ; every value below is the ComposedFET of FET Deembed elaborated at N=8 (circuitrf elab), not the per-finger value its model stores",
-          "Unit": "",
-          "ShowOnSchematic": true,
-          "Dimension": "None"
-        },
-        {
-          "Name": "Lg",
+          "Name": "Lg0",
           "Expression": "44.99606686534066",
           "Unit": "pH",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
-          "Name": "Ld",
+          "Name": "Ld0",
           "Expression": "51.99394684027272",
           "Unit": "pH",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
-          "Name": "Ls",
+          "Name": "Ls0",
           "Expression": "6.4952364348079525",
           "Unit": "pH",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
-          "Name": "Mgd",
+          "Name": "Mgd0",
           "Expression": "1",
           "Unit": "pH",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
-          "Name": "rg",
-          "Expression": "2.6",
+          "Name": "rg0",
+          "Expression": "5.2",
           "Unit": "\u03a9",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
-          "Name": "rd",
-          "Expression": "4.6",
+          "Name": "rd0",
+          "Expression": "9.2",
           "Unit": "\u03a9",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
-          "Name": "rs",
-          "Expression": "3.3",
+          "Name": "rs0",
+          "Expression": "6.6",
           "Unit": "\u03a9",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
-          "Name": "Cpga",
+          "Name": "Cpga0",
           "Expression": "7",
           "Unit": "fF",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
-          "Name": "Cpda",
+          "Name": "Cpda0",
           "Expression": "7",
           "Unit": "fF",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
-          "Name": "Cpdga",
+          "Name": "Cpdga0",
           "Expression": "0.5",
           "Unit": "fF",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
-          "Name": "Cpgi",
-          "Expression": "9.8",
+          "Name": "Cpgi0",
+          "Expression": "4.9",
           "Unit": "fF",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Cpdi0",
+          "Expression": "21",
+          "Unit": "fF",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Cpdgi0",
+          "Expression": "1",
+          "Unit": "fF",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "VAR2",
+      "Symbol": "Var",
+      "X": -1800,
+      "Y": -800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Lg",
+          "Expression": "Lg0*N0/N",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Ld",
+          "Expression": "Ld0*N0/N",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Ls",
+          "Expression": "Ls0*N0/N",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Mgd",
+          "Expression": "Mgd0*N0/N",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "rg",
+          "Expression": "rg0*W*N0/(W0*N)",
+          "Unit": "\u03a9",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "rd",
+          "Expression": "rd0*N0*W0/(N*W)",
+          "Unit": "\u03a9",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "rs",
+          "Expression": "rs0*N0*W0/(N*W)",
+          "Unit": "\u03a9",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Cpga",
+          "Expression": "Cpga0*N/N0",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Cpda",
+          "Expression": "Cpda0*N/N0",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Cpdga",
+          "Expression": "Cpdga0*N/N0",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Cpgi",
+          "Expression": "Cpgi0*N*W/(N0*W0)",
+          "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Cpdi",
-          "Expression": "42",
-          "Unit": "fF",
+          "Expression": "Cpdi0*N*W/(N0*W0)",
+          "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "None"
         },
         {
           "Name": "Cpdgi",
-          "Expression": "2",
-          "Unit": "fF",
+          "Expression": "Cpdgi0*N*W/(N0*W0)",
+          "Unit": "",
           "ShowOnSchematic": true,
           "Dimension": "None"
         }

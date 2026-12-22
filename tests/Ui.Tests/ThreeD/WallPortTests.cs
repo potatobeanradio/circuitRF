@@ -98,6 +98,65 @@ public sealed class WallPortTests : IDisposable
         Assert.Contains(built.Notes, n => n.Contains("calibrated out by line standards", StringComparison.Ordinal));
     }
 
+    /// <summary>A microstrip's section with a PEC side wall (another wall port's face): the wall stands on the ground plane,
+    /// which the 2D solve takes by images, and a conductor touching its own image read NaN — every standard after the
+    /// first was then NaN millimetres long. The wall starts a hair above the plane and C′ is the line's.</summary>
+    [Fact]
+    public void AMicrostripSectionBesideAPecSideWall_HasAFiniteCapacitance()
+    {
+        const double u = 1e-6;
+        var sub = new Em3dMaterial("Sub", 10, null, 0.001, 1, 0);
+        var box = new Em3dAirBox(new Point3(0, -80 * u, 0), new Point3(200 * u, 60 * u, 70 * u),
+                                 new Em3dFaces(Em3dBoundaryKind.Pec, Em3dBoundaryKind.Absorbing, Em3dBoundaryKind.Pec,
+                                               Em3dBoundaryKind.Absorbing, Em3dBoundaryKind.Pec, Em3dBoundaryKind.Absorbing));
+        var port = new Em3dPort(1, "P1", "line", "airbox/xmin", new Point3(0, -5 * u, 0), new Point3(0, 5 * u, 30 * u),
+                                new Point3(1, 0, 0), 50, new Em3dReferencePlane(default, new Point3(1, 0, 0), 0));
+        var section = new CircuitRF.Design.Em3d.Em3dWallCalibration.Section
+        {
+            Face = "xmin", Axis = 0, Inward = 1, At = 0, Gap = 2 * u, Box = box, Ports = [port], Materials = [sub],
+            Pieces =
+            [
+                new("sub", "Sub", Em3dRole.Dielectric, 1, -80 * u, 60 * u, 0, 30 * u, false, 0, 0, -1),
+                new("line", "Gold", Em3dRole.Conductor, 2, -5 * u, 5 * u, 30 * u, 32 * u, false, 0, 0, 0),
+            ],
+        };
+        var medium = section.Medium(5e9);
+        Assert.NotNull(medium);
+        double eEff = medium!.Lambda[0] / (4e-7 * Math.PI * 8.8541878128e-12);
+        Assert.InRange(eEff, 4.5, 7);
+    }
+
+    /// <summary>The 2D solve's layers must tile the height: a gap between two slabs was not read as air, so a 25 nm film with air
+    /// below and above it, under a line held up off the substrate, raised ε_eff by half. Every gap is air now, and the film moves
+    /// the line by a fraction of a percent.</summary>
+    [Fact]
+    public void AGapBetweenTwoDielectricsIsAir_SoAThinFilmBarelyMovesTheLine()
+    {
+        const double u = 1e-6;
+        double EEff(bool film)
+        {
+            var sub = new Em3dMaterial("Sub", 12, null, 0.0, 1, 0);
+            var thin = new Em3dMaterial("Thin", 9, null, 0.0, 1, 0);
+            var box = new Em3dAirBox(new Point3(0, -80 * u, 0), new Point3(200 * u, 80 * u, 150 * u),
+                                     new Em3dFaces(Em3dBoundaryKind.Pec, Em3dBoundaryKind.Absorbing, Em3dBoundaryKind.Absorbing,
+                                                   Em3dBoundaryKind.Absorbing, Em3dBoundaryKind.Pec, Em3dBoundaryKind.Absorbing));
+            var port = new Em3dPort(1, "P1", "line", "airbox/xmin", new Point3(0, -5 * u, 0), new Point3(0, 5 * u, 37 * u),
+                                    new Point3(1, 0, 0), 50, new Em3dReferencePlane(default, new Point3(1, 0, 0), 0));
+            List<CircuitRF.Design.Em3d.Em3dWallCalibration.Section.Piece> pieces =
+            [
+                new("sub", "Sub", Em3dRole.Dielectric, 1, -80 * u, 80 * u, 0, 30 * u, false, 0, 0, -1),
+                new("line", "Gold", Em3dRole.Conductor, 3, -5 * u, 5 * u, 34 * u, 37 * u, false, 0, 0, 0),
+            ];
+            if (film) pieces.Add(new("thin", "Thin", Em3dRole.Dielectric, 2, -80 * u, 80 * u, 31.5 * u, 31.525 * u, false, 0, 0, -1));
+            var section = new CircuitRF.Design.Em3d.Em3dWallCalibration.Section
+            {
+                Face = "xmin", Axis = 0, Inward = 1, At = 0, Gap = 2 * u, Box = box, Ports = [port], Materials = [sub, thin], Pieces = pieces,
+            };
+            return section.Medium(5e9)!.Lambda[0] / (4e-7 * Math.PI * 8.8541878128e-12);
+        }
+        Assert.InRange(EEff(true) / EEff(false), 1.0, 1.01);
+    }
+
     /// <summary>R-pwl3-7 — the standards are the face's own cross-section, extruded wall to wall: the short one 6 heights long,
     /// the strip keeping its gap at both ends, both walls PEC, and the far port the near one mirrored.</summary>
     [Fact]
@@ -281,6 +340,29 @@ public sealed class WallPortTests : IDisposable
         setup["Solver3D"] = "Emerge";
         setup.Remove("Palace");
         setup["Emerge"] = new JsonObject { ["MaxElementWavelengths"] = 0.05, ["EdgeRefinement"] = 0.1 };
+    }
+
+    /// <summary>An EMerge mesh whose conductor elements are wider than the strip is said before the run, with the edge
+    /// refinement that puts two elements across it; the stripline's own setup is fine enough and says nothing.</summary>
+    [Fact]
+    public void AnEmergeMeshCoarserThanThePortLine_IsWarnedWithTheRefinementThatResolvesIt()
+    {
+        string Warning(double maxWavelengths, double edgeRefinement)
+        {
+            var (doc, path) = Stripline(d =>
+            {
+                OnEmerge(d);
+                d["Setups"]![0]!["Emerge"]!["MaxElementWavelengths"] = maxWavelengths;
+                d["Setups"]![0]!["Emerge"]!["EdgeRefinement"] = edgeRefinement;
+            });
+            var r = Assemble(doc, path, "EMerge");
+            return string.Join(" ", CircuitRF.Design.Em3d.EmergeMeshScale.ForRun(r.Problem!,
+                C3dSetups.Read(doc).Single(s => s.Name == "EMerge").Setup!));
+        }
+        Assert.Equal("", Warning(0.05, 0.1));
+        string coarse = Warning(0.5, 1.0);
+        Assert.Contains("wider than port", coarse, StringComparison.Ordinal);
+        Assert.Contains("Edge refinement to", coarse, StringComparison.Ordinal);
     }
 
     /// <summary>PWL-5 gate 1 — overview gate 3 on EMerge: the stripline (about 30 s with its three standards).</summary>
@@ -628,6 +710,41 @@ public sealed class WallPortTests : IDisposable
         Assert.All(cubes["WallPortEeff"].RealValues, e => Assert.Equal(eps, e, 6));
         Assert.Equal("Wall xmin · group 1 of 1 · P1", cubes["WallPortEeff"].Axes[1].Labels![0]);     // R-pwl4-8 — named for a reader
         Assert.Contains(cal.HeaderLines(), l => l.StartsWith("circuitRF-EM 3D wall group xmin: ports 1, scalar", StringComparison.Ordinal));
+    }
+
+    /// <summary>The published impedances are referred to the cross-section's Z_c; when the solved standards hold another line, the run
+    /// says so and by how much. Fed a line of 1/1.21 the impedance behind a gap's shunt capacitance, it names both impedances;
+    /// fed the section's own line, it says nothing.</summary>
+    [Theory, InlineData(1.0), InlineData(1.21)]
+    public void ASolvedLineUnlikeTheSections_IsNamedWithTheErrorItMakes(double moreCapacitance)
+    {
+        var (doc, path) = Stripline();
+        var problem = Assemble(doc, path).Problem!;
+        var (cal, _) = CircuitRF.Design.Em3d.Em3dWallCalibration.Plan(problem, 1e9, 10e9, []);
+        double eps = problem.Materials.Single(m => m.Name == "PTFE").Epsr;
+        double[] f = [1e9, 5e9, 10e9];
+        double zc = 50;
+        Complex[,] Line(double lengthM, double hz)
+        {
+            // behind 20 fF at each end; γ held, so only Z_c moves
+            Complex th = Complex.ImaginaryOne * 2 * Math.PI * hz * Math.Sqrt(eps) / 2.99792458e8 * lengthM, gap = Complex.ImaginaryOne * 2 * Math.PI * hz * 20e-15;
+            Complex y11 = 1 / (Complex.Tanh(th) * zc) + gap, y12 = -1 / (Complex.Sinh(th) * zc), a = 50 * y11, b = 50 * y12, d = (1 + a) * (1 + a) - b * b;
+            Complex s11 = ((1 - a) * (1 + a) + b * b) / d, s21 = -2 * b / d;
+            return new Complex[,] { { s11, s21 }, { s21, s11 } };
+        }
+        List<string> Run()
+        {
+            for (int i = 0; i < cal!.Standards.Count; i++) cal.Capture(i, f, [.. f.Select(hz => Line(cal.Standards[i].LengthM, hz))]);
+            var notes = new List<string>();
+            cal.Apply(f, [.. f.Select(hz => Line(Len * 1e-9, hz))], problem.Ports, notes);
+            return notes;
+        }
+        Run();
+        zc = ((Complex)cal!.DiagnosticCubes(f, problem.Ports).Single(c => c.Name == "WallPortZc").Cube.ComplexValues[0]).Real / moreCapacitance;
+        var said = Run().Where(n => n.Contains("the solved line is", StringComparison.Ordinal)).ToList();
+        if (moreCapacitance == 1.0) Assert.Empty(said);
+        else Assert.All(said, n => Assert.Contains("read about 21 % high", n));
+        Assert.Equal(moreCapacitance == 1.0, said.Count == 0);
     }
 
     /// <summary>R-pwl3-6 / D7 — a conductor meeting a wall-port face without being a port's line is named: the wall shorts it.</summary>

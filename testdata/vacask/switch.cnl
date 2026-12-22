@@ -1,0 +1,4 @@
+Vdc:V1 a 0 Vdc=1
+VSwitch:S1 s 0 a 0 Ron=1 Roff=1e6 Von=1 Voff=0
+R:Rs s 0 R=50
+analysis TR1 type=tran Stop=1n Step=1p

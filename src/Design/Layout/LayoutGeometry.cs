@@ -223,6 +223,7 @@ public static class LayoutGeometry
     {
         var clone = CloneGeometry(shape);
         clone.Generated = shape.Generated;
+        clone.Locked = shape.Locked;
         return clone;
     }
 
@@ -236,7 +237,7 @@ public static class LayoutGeometry
         PathShape path     => new PathShape { Layer = path.Layer, Net = path.Net, Component = path.Component, Pin = path.Pin, Xy = (long[])path.Xy.Clone(), Edges = CloneEdges(path.Edges), Width = path.Width, End = path.End, FlattenTolDbu = path.FlattenTolDbu },
         ViaShape via       => new ViaShape { Layer = via.Layer, Net = via.Net, Component = via.Component, Pin = via.Pin, X = via.X, Y = via.Y, PadSize = via.PadSize, DrillSize = via.DrillSize, LandingLayer = via.LandingLayer },
         LabelShape label   => new LabelShape { Layer = label.Layer, Net = label.Net, Component = label.Component, Pin = label.Pin, X = label.X, Y = label.Y, Text = label.Text, Height = label.Height, RotationDegrees = label.RotationDegrees, IsPort = label.IsPort, PortDirection = label.PortDirection, PortLayer = label.PortLayer, PortReference = label.PortReference, PortReturn = label.PortReturn, PortReturnLevel = label.PortReturnLevel, PortKind = label.PortKind, PortWidth = label.PortWidth, PortUseEdgeWidth = label.PortUseEdgeWidth, PortUncalibrated = label.PortUncalibrated, EmPort = label.EmPort, SchematicId = label.SchematicId, Style = label.Style, Font = label.Font, StrokeWidth = label.StrokeWidth, HAlign = label.HAlign, VAlign = label.VAlign },
-        BitmapShape bmp    => new BitmapShape { Layer = bmp.Layer, Net = bmp.Net, Component = bmp.Component, Pin = bmp.Pin, ImagePathRef = bmp.ImagePathRef, X = bmp.X, Y = bmp.Y, W = bmp.W, H = bmp.H, Opacity = bmp.Opacity, Locked = bmp.Locked },
+        BitmapShape bmp    => new BitmapShape { Layer = bmp.Layer, Net = bmp.Net, Component = bmp.Component, Pin = bmp.Pin, ImagePathRef = bmp.ImagePathRef, X = bmp.X, Y = bmp.Y, W = bmp.W, H = bmp.H, Opacity = bmp.Opacity },
         _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
     };
 
@@ -260,6 +261,7 @@ public static class LayoutGeometry
         // comes through here, and dropping it would silently send a dragged designator home.
         RefDes = inst.RefDes, LabelDx = inst.LabelDx, LabelDy = inst.LabelDy,
         LabelRotDeg = inst.LabelRotDeg, LabelHeight = inst.LabelHeight, ShowRefDes = inst.ShowRefDes,
+        ShowInnerRefDes = inst.ShowInnerRefDes,
         // brief-footprint-6: and WHAT THE PART IS, for the third time and the same reason. Re-pointing
         // a dropped 0201 resistor at an 0603 runs through here (RetargetSelectedInstance clones, then
         // rewrites CellRef), and a clone that dropped this would turn a part back into bare copper on

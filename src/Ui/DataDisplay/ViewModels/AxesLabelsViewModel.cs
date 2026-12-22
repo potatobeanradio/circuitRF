@@ -14,6 +14,7 @@ public partial class AxesLabelsViewModel : ViewModelBase
 
     [ObservableProperty] private bool   _titleOn;
     [ObservableProperty] private string _title    = "";
+    [ObservableProperty] private double _titleSize = 100;
     [ObservableProperty] private bool   _xLabelOn;
     [ObservableProperty] private string _xLabel   = "";
     [ObservableProperty] private bool   _yLabelOn;
@@ -29,6 +30,7 @@ public partial class AxesLabelsViewModel : ViewModelBase
 
         _titleOn   = plot.CustomTitleOn;
         _title     = plot.CustomTitle;
+        _titleSize = plot.TitleSize;
         _xLabelOn  = plot.CustomXLabelOn;
         _xLabel    = plot.CustomXLabel;
         _yLabelOn  = plot.CustomYLabelOn;
@@ -40,6 +42,7 @@ public partial class AxesLabelsViewModel : ViewModelBase
 
     partial void OnTitleOnChanged(bool value)    => Sync();
     partial void OnTitleChanged(string value)    => Sync();
+    partial void OnTitleSizeChanged(double value) => Sync();
     partial void OnXLabelOnChanged(bool value)   => Sync();
     partial void OnXLabelChanged(string value)   => Sync();
     partial void OnYLabelOnChanged(bool value)   => Sync();
@@ -52,6 +55,7 @@ public partial class AxesLabelsViewModel : ViewModelBase
     {
         _plot.CustomTitleOn   = TitleOn;
         _plot.CustomTitle     = Title;
+        _plot.TitleSize       = double.IsFinite(TitleSize) ? Math.Clamp(TitleSize, MinTitleSize, MaxTitleSize) : 100;
         _plot.CustomXLabelOn  = XLabelOn;
         _plot.CustomXLabel    = XLabel;
         _plot.CustomYLabelOn  = YLabelOn;
@@ -61,6 +65,8 @@ public partial class AxesLabelsViewModel : ViewModelBase
         _plot.Card            = Card;
         PlotNeedsRedraw?.Invoke(this, EventArgs.Empty);
     }
+
+    public const double MinTitleSize = 30, MaxTitleSize = 200;
 
     /// <summary>The right-hand axis's label is offered on a Rect plot, the only kind with a second Y axis.</summary>
     public bool ShowY2 => _plot.PlotType.IsRect();

@@ -203,6 +203,20 @@ internal static class ToolCatalog
     private static readonly ToolOption Set = new("set", "--set", OptKind.StrRepeat,
         "Override a global variable, as name=expr. Applied before elaboration.");
 
+    /// <summary>brief-em3d-145, 146 — a run made by another computer. Every kind of run takes them, so the words fit each.</summary>
+    private static readonly ToolOption[] HostOptions =
+    [
+        new("host", "--host", OptKind.Str,
+            "Make the run on a remote host over ssh: a saved host's name, what is typed after ssh, or local for this computer. Default: what "
+          + "Settings > Remote says for this kind of run. The files land where a run here puts them. A host without the solver or the circuitRF a run needs "
+          + "refuses it at once. With dryRun an EM run reports the host's memory and queue and sends nothing. A lost connection does not end the run: "
+          + "'remote action=collect' brings it back."),
+        new("hostIgnoreUnknown", "--host-ignore-unknown", OptKind.Flag,
+            "Run although the host's circuitRF, being another version, does not know settings this design uses: the refusal named them. They are left out."),
+        new("sendKit", "--send-kit", OptKind.StrRepeat,
+            "Copy this process kit's files, those the run reads, to the host, by the name the refusal gave. Ask the person first: the kit's licence may not allow it."),
+    ];
+
     /// <summary>brief-sdl-6 R-sdl6-1 / D5 — the run-wide model switch and the solve limit, on every circuit run.</summary>
     private static readonly ToolOption[] EmOptions =
     [
@@ -293,8 +307,15 @@ internal static class ToolCatalog
         new("output",       "-o",             OptKind.Path,    "The result .npy; default <design>.yield.npy beside the design. With trial: that trial's results."),
         new("corners",      "--corners",      OptKind.StrList, "Run at each of these enabled corners (the statistics line's corners= otherwise), process draws off there; result.corners."),
         // brief-sdl-7 D8: a trial count of EM solves is refused; em=off runs the trials by circuit models.
-        EmOptions[0],
+        EmOptions[0], .. HostOptions,
     ];
+
+    private const string OneHost = "Default: the host 3D EM runs use, or the only one saved.";
+
+    private static ToolOption RemoteHostOption(string without)
+        => new("host", "--host", OptKind.Str, "The host: a saved host's name, or what is typed after ssh. " + without);
+
+    private static readonly ToolPositional RemoteRun = new("run", false, "The run, by its name or id as 'runs' reports it, or all.");
 
     // brief-img-11 R-im11-5 — a picture source's flags, the same on convert and recognize. Every one is read by
     // PictureFlags.Take, which both verbs' argument loops call first.
@@ -546,32 +567,52 @@ internal static class ToolCatalog
           + "response's effects, which are active, and what each is confounded with; optimum adds the fitted model's best "
           + "point and its confirming simulation. "
           + "sensitivity steps each value + and - about the nominal and returns result.sensitivity — per goal, the values "
-          + "that move it most, by how much per tolerance or per 1 %, and which respond nonlinearly.",
+          + "that move it most, by how much per tolerance or per 1 %, and which respond nonlinearly. "
+          + "ac is the small-signal response to the sources' AcMag/AcPhase about the DC operating point: V[freq, node] and I[freq, branch] "
+          + "(complex; every labelled net, every IProbe) and OP.V; a bench with no stimulus is refused, naming AcMag. "
+          + "hb and osc run on VACASK too (Solver=vacask): hb by its harmonic balance, or with Method=hb|shooting by its shooting (TStab the stabilisation transient); "
+          + "an oscillator by shooting from a kick at its OscProbe; the same cubes, plus the period itself as Period.V and Period.I under shooting. "
+          + "dc, sparam, ac and tran run on the solver their directive names (Solver=native|vacask, and ngspice for each of these four): with VACASK the bench "
+          + "is written as a deck (netlist -o x.sim shows it), run there and read back into the same cubes, and the run's notes name its "
+          + "version and deck; with none found the run is refused and never falls back to native. host= runs it on a host that has VACASK.",
             "analysis",
             "Which analysis to run.",
             [
+                // brief-em3d-146: the `simulate` verb — the whole bench, as the window's Simulate runs it.
+                new("simulate", ["simulate"],
+                    [new("path", true, "The .cnl or .csch to run.")],
+                    [Analysis, Set, Output, All, .. Narrowing, .. EmOptions, .. HostOptions,
+                     new("source", "--source", OptKind.Path, "The schematic a .cnl was extracted from: an analysis run by EM finds its layout from it."),
+                     new("dryRun", "--dry-run", OptKind.Flag, "Elaborate and size the run, and solve nothing: result.simulate.Estimate has the nodes, the points and the memory, "
+                       + "or no memory where only the solve can tell.")],
+                    "Every enabled analysis of a bench, or the one name= says, into one result with the measure lines evaluated across all of them: what "
+                  + "Simulate does in the window. Writes results/<name>.npy where the window would, or output. result.simulate has the status, "
+                  + "each analysis's convergence, the notes and the warnings."),
                 // `-a` names the analysis, as for hb; without it, the first enabled S-parameter chain.
                 // `--set` it reads, through hb's own override path.
                 new("sparam", ["sparam"],
                     [new("path", true, "The .cnl to run.")],
-                    [Analysis, Set, Output, .. Narrowing, .. EmOptions,
+                    [Analysis, Set, Output, .. Narrowing, .. EmOptions, .. HostOptions,
                      new("freq", "--freq", OptKind.Str, "Frequency sweep as start:stop:step (1GHz, 100MHz, 1e9).")],
                     "S-parameters. -o writes a Touchstone (.s1p … .s99p) or the cubes (.npy, .mat, .txt); "
                   + "an extension naming neither is refused."),
                 // DcSettingsFrom's own three knobs rather than HB's, and the same `--set`.
                 new("dc", ["dc"],
                     [new("path", true, "The .cnl to run.")],
-                    [Set, .. Narrowing, .. DcOptions, .. EmOptions],
+                    [Set, .. Narrowing, .. DcOptions, .. EmOptions, .. HostOptions],
                     "DC operating point."),
                 new("hb", ["hb"],
                     [new("path", true, "The .cnl to run.")],
-                    [Analysis, Set, Output, All, .. Narrowing, .. SolverOptions, .. EmOptions],
-                    "Harmonic balance. Runs the parametric sweep when one wraps it."),
+                    [Analysis, Set, Output, All, .. Narrowing, .. SolverOptions, .. EmOptions, .. HostOptions,
+                     new("periodicSolver", "--solver", OptKind.Str, "native or vacask, replacing the directive's Solver (brief VCK-5). vacask runs only where 'solver' finds one; with none the run is refused, never run native."),
+                     new("method", "--method", OptKind.Str, "VACASK only: hb or shooting, replacing the directive's Method."),
+                     new("tstab", "--tstab", OptKind.Str, "VACASK shooting: the stabilisation transient, s, replacing the directive's TStab.")],
+                    "Harmonic balance. Runs the parametric sweep when one wraps it. Solver=vacask solves it on VACASK, by its harmonic balance or, with Method=shooting, by integrating one period in time."),
                 // The `env` verb: a MOD_Source's modulated signal through the circuit. Its waveforms and spectrum stay
                 // out of the default document (JsonRun.InlineCubeLimit); all, only or group bring them in.
                 new("env", ["env"],
                     [new("path", true, "The .cnl or .csch whose envelope (type=env) analysis to run.")],
-                    [Analysis, Set, Output, All, .. Narrowing,
+                    [Analysis, Set, Output, All, .. Narrowing, .. HostOptions,
                      new("stop",     "--stop",     OptKind.Str, "Simulated time, s (200e-6)."),
                      new("step",     "--step",     OptKind.Str, "Envelope step, s, or auto: the signal's sample rate times the accuracy."),
                      new("accuracy", "--accuracy", OptKind.Str, "draft (1x the signal rate), standard (4x) or fine (8x); finer for a carrier off the envelope's centre."),
@@ -589,12 +630,12 @@ internal static class ToolCatalog
                   + "so y=real rather than db10, and its branch axis is named after the IProbes. 'reference simulations' lists every cube."),
                 new("lp", ["lp"],
                     [new("path", true, "The .cnl to run.")],
-                    [Analysis, Set, Output, All, .. Narrowing, .. LoadpullSolverOptions, .. LoadpullOptions, .. EmOptions],
+                    [Analysis, Set, Output, All, .. Narrowing, .. LoadpullSolverOptions, .. LoadpullOptions, .. EmOptions, .. HostOptions],
                     "Loadpull over the directive's Gamma grid. The default result is one row per grid point "
                   + "plus the shape; ask for the cubes with all, only or group."),
                 new("lpp", ["lpp"],
                     [new("path", true, "The .cnl to run.")],
-                    [Analysis, Set, Output, All, .. Narrowing, .. LoadpullSolverOptions, .. LoadpullOptions, .. EmOptions],
+                    [Analysis, Set, Output, All, .. Narrowing, .. LoadpullSolverOptions, .. LoadpullOptions, .. EmOptions, .. HostOptions],
                     "Loadpull pursuit: searches for the MXP and MXE terminations. Returns the optima and the "
                   + "result's shape; ask for the cubes with all, only or group."),
                 // brief-sar-9: the `fields` verb — an EM block's per-port fields recombined by the circuit, no EM run.
@@ -641,7 +682,7 @@ internal static class ToolCatalog
                 // brief-trn-1: the `tran` verb — the native transient analysis.
                 new("tran", ["tran"],
                     [new("path", true, "The .cnl or .csch whose transient (type=tran) analyses to run.")],
-                    [Analysis, Set, Output, All,
+                    [Analysis, Set, Output, All, .. HostOptions,
                      new("stop",   "--stop",   OptKind.Str, "End time, s, replacing the directive's Stop."),
                      new("step",   "--step",   OptKind.Str, "Output grid spacing, s, replacing the directive's Step."),
                      new("method", "--method", OptKind.Str, "trap or gear2, replacing the directive's Method."),
@@ -652,10 +693,39 @@ internal static class ToolCatalog
                   + "run's counters. With Solver=ngspice (or solver=ngspice) the bench is written as a SPICE deck and solved by the ngspice "
                   + "'solver' lists, the same cubes on the same grid; an element the deck cannot write exactly is refused by name. The waveforms are in the shape and in -o's file; ask for "
                   + "them with all, only or group. Runs the parametric sweep when one wraps it. 'reference analyses' has the directive."),
+                // brief VCK-4: the `ac` verb — the native AC analysis (and ngspice's .ac, VACASK's ac, by Solver=).
+                new("ac", ["ac"],
+                    [new("path", true, "The .cnl or .csch whose AC (type=ac) analyses to run.")],
+                    [Analysis, Set, Output, All,
+                     new("start",  "--start",  OptKind.Str,  "First frequency, Hz, replacing the directive's Start (1k, 10MHz ...)."),
+                     new("stop",   "--stop",   OptKind.Str,  "Last frequency, Hz, replacing the directive's Stop."),
+                     new("points", "--points", OptKind.Str,  "Point count, replacing the directive's Points (or Step)."),
+                     new("log",    "--log",    OptKind.Flag, "Space the points logarithmically (the directive's Log=yes)."),
+                     new("linear", "--linear", OptKind.Flag, "Space the points linearly."),
+                     new("solver", "--solver", OptKind.Str,  "native, ngspice or vacask, replacing the directive's Solver. An external solver runs only where 'solver' finds one; with none the run is refused, never run native.")],
+                    "AC: the small-signal response of the circuit to the sources' AcMag (V or A) and AcPhase (degrees), about the DC operating "
+                  + "point, linearising every nonlinear device there; ports are their terminations. V[freq, node] and I[freq, branch] are "
+                  + "complex (every labelled net, every IProbe) and OP.V is the operating point. A bench with no stimulus is refused, naming "
+                  + "AcMag. With Solver=ngspice the bench is written as a SPICE deck (.op, .ac) and with Solver=vacask as a VACASK deck (ac); "
+                  + "Runs the parametric "
+                  + "sweep when one wraps it. 'reference analyses' has the directive."),
+                // docs/design/dpd.md §7: the `dpd` verb — digital predistortion learned through the circuit envelope plant.
+                new("dpd", ["dpd"],
+                    [new("path", true, "The .cnl or .csch whose predistortion (type=dpd) analyses to run.")],
+                    [Analysis, Set, Output, All, .. HostOptions,
+                     new("key", "--key", OptKind.StrRepeat, "Replace one key of the dpd directive, as Key=value (Model=GMP, K=9, Cfr=8, CorrectionBW=100MHz ...).")],
+                    "Digital predistortion: the dpd analysis takes its envelope analysis's modulated source as the reference, drives the "
+                  + "circuit with the predistorted signal through the circuit envelope engine, and learns an MP / GMP model by indirect "
+                  + "learning (ILA, with keep-best rollback) or the model-free ILC bound. The drive is a stated Pin, a target Pout, or "
+                  + "the compression rule (Comp dB gain compression, backed off by the PAPR). CFR, the reference band limit and the "
+                  + "correction bandwidth (full by default) are keys. The result holds both states, no DPD and DPD: PSD, ACLR, EVM, "
+                  + "NMSE, gain, efficiency, AM-AM / AM-PM, CCDF, the iteration log and the coefficients. 'reference analyses' has the directive."),
                 // brief NZ-9: the `osc` verb — harmonic balance with the fundamental an unknown, at the circuit's OscProbe.
                 new("osc", ["osc"],
                     [new("path", true, "The .cnl or .csch whose oscillator (type=osc) analysis to run.")],
-                    [Analysis, Set, Output,
+                    [Analysis, Set, Output, .. HostOptions,
+                     new("solver", "--solver", OptKind.Str, "native or vacask, replacing the directive's Solver: VACASK's shooting of a free-running circuit, kicked at the OscProbe's net."),
+                     new("tstab", "--tstab", OptKind.Str, "VACASK: the stabilisation transient that lets the oscillation build up, s, replacing the directive's TStab."),
                      new("fguess", "--fguess", OptKind.Str, "Where the start-up search is centred, in the directive's Unit, replacing its Fguess."),
                      new("maxHarm", "--maxharm", OptKind.Str, "Harmonics of the oscillation, replacing the directive's MaxHarm."),
                      new("tol", "--tol", OptKind.Str, "Harmonic-balance tolerance in amperes, replacing the directive's Tol."),
@@ -677,7 +747,7 @@ internal static class ToolCatalog
                 // asks for each iteration too.
                 new("optimize", ["opt"],
                     [new("path", true, "The .csch or .cnl whose tune, goal and optimize lines to run.")],
-                    [Set, Result,
+                    [Set, Result, .. HostOptions,
                      new("algorithm",  "--algorithm",  OptKind.Str,     "An algorithm id for this run (reference optimizers lists them)."),
                      MaxIter,
                      new("maxEvals",   "--max-evals",  OptKind.Integer, "Evaluation limit for this run."),
@@ -711,12 +781,12 @@ internal static class ToolCatalog
                 // object and nothing here reshapes it. `trial` re-runs one trial in place of the run.
                 new("montecarlo", ["yield", "mc"],
                     [new("path", true, "The .csch or .cnl whose tune tolerances, goals and statistics line to run.")],
-                    [Set, Result, .. YieldOptions],
+                    [Set, Result, .. HostOptions, .. YieldOptions],
                     "Monte Carlo: the spread alone, scoring every enabled goal. Exit 0 unless it could not run; exit 2: "
                   + "no trial evaluated. A progress notification per batch."),
                 new("yield", ["yield", "estimate"],
                     [new("path", true, "The .csch or .cnl whose tune tolerances, use=yield|both goals and statistics line to run.")],
-                    [Set, Result,
+                    [Set, Result, .. HostOptions,
                      new("target",    "--target",    OptKind.Str,  "The yield to meet, as a percent (95%). Exit 3 below it."),
                      new("autostop",  "--autostop",  OptKind.Flag, "Stop once the interval clears target either way (not with lhs)."),
                      .. YieldOptions],
@@ -725,7 +795,7 @@ internal static class ToolCatalog
                 // brief-yield-6 R-ya6-6: `yield corners`, the same verb's fourth noun.
                 new("corners", ["yield", "corners"],
                     [new("path", true, "The .csch or .cnl whose corner lines, goals and statistics line to run.")],
-                    [Set, Result,
+                    [Set, Result, .. HostOptions,
                      new("corners",  "--corners",  OptKind.StrList, "Only these enabled corners."),
                      new("mc",       "--mc",       OptKind.Flag,    "A Monte Carlo (a yield, with a yield goal) at each corner instead of one evaluation; result.corners.yields."),
                      new("generate", "--generate", OptKind.Str,     "Return the corners a cross product makes instead of running, e.g. \"axis=tt,ss;temp=-40,25,85;Vdd=3.0,3.6\" "
@@ -739,7 +809,7 @@ internal static class ToolCatalog
                 // iteration (iteration, best yield, simulations).
                 new("center", ["yield", "center"],
                     [new("path", true, "The .csch or .cnl whose opt=1 ranges, tolerances, use=yield|both goals and center line to run.")],
-                    [Set, Result,
+                    [Set, Result, .. HostOptions,
                      new("algorithm", "--algorithm", OptKind.Str,     "The search: " + string.Join(", ", CircuitRF.Core.Design.OptimizerAlgorithms.ForNoisyObjective) + " (default cmaes)."),
                      new("trials",    "--trials",    OptKind.Integer, "M, the common trials every candidate is scored on (default 200)."),
                      new("verify",    "--verify",    OptKind.Integer, "Fresh trials the start and the best point are each verified on (default 1000)."),
@@ -764,7 +834,7 @@ internal static class ToolCatalog
                 // brief-yield-14 R-ya14-8: `yield doe`, the same verb's sixth noun. A progress notification per batch of runs.
                 new("doe", ["yield", "doe"],
                     [new("path", true, "The .csch or .cnl whose opt=1 ranges (or stat=1 tolerances), goals, measures and doe line to run.")],
-                    [Set, Result,
+                    [Set, Result, .. HostOptions,
                      new("design",     "--design",     OptKind.Str,     "full2 (default; at most 10 factors), frac (fractional factorial), pb (Plackett-Burman: screen many factors in 12, 20 or 24 runs) or ccf (face-centred central composite: a quadratic model)."),
                      new("resolution", "--resolution", OptKind.Integer, "frac: 4 (default) or 5."),
                      new("factors",    "--factors",    OptKind.Str,     "opt (default: the opt=1 entries over their ranges) or stat (the stat=1 entries at nominal +- k sigma)."),
@@ -782,7 +852,7 @@ internal static class ToolCatalog
                 // brief-sens-1 R-sens1-7: `yield sens`, the same verb's seventh noun. A progress notification per batch.
                 new("sensitivity", ["yield", "sens"],
                     [new("path", true, "The .csch or .cnl whose tunables, tolerances, goals, measures and sensitivity line to run.")],
-                    [Set, EmOptions[0],
+                    [Set, EmOptions[0], .. HostOptions,
                      new("factors",   "--factors",   OptKind.Str,     "all (default: every tunable — at +-k sigma when it has a tolerance, at +-step otherwise), stat (the stat=1 entries) or opt (the opt=1 entries, at +-step of their value)."),
                      new("step",      "--step",      OptKind.Str,     "The +- step of a value with no tolerance, as a percent of its value (default 1%). A phase steps +-1 deg."),
                      new("sigma",     "--sigma",     OptKind.Number,  "k: a toleranced value steps +-k sigma through its own distribution (default 1)."),
@@ -875,6 +945,7 @@ internal static class ToolCatalog
                        + "are held to it: one reaching it is stopped and the run refused, writing nothing. A planar run's size "
                        + "is checked against it before anything is filled. Default: this machine's memory; a run started "
                        + "with force past its size check keeps none."),
+                     .. HostOptions,
                      new("cores", "--cores", OptKind.Integer,
                          "How many Palace processes or solver threads this run may use: Settings ▸ Solvers ▸ Cores for this run only. "
                        + "Default: one per physical core; 'solver' says how many this machine has, and more than that is refused. Each "
@@ -1112,11 +1183,20 @@ internal static class ToolCatalog
                         new("fromSchematic", "--from-schematic", OptKind.Flag, "Run Update Layout from Schematic. Required."),
                         new("noConnect",     "--no-connect",     OptKind.Flag, "Leave parts where they are placed instead of joining them along their nets (Settings ▸ Connect parts on Update Layout, on by default)."),
                         new("emSetup",       "--em-setup",       OptKind.Flag, "Also create or update the layout's Planar EM setup from the schematic's numbered Ports."),
+                        new("place",         "--place",          OptKind.StrRepeat, "A part the schematic draws inside a package, placed in that package's frame: U1=2.5mm,-4.445mm,90 (x and y with a unit, then a turn in degrees). One entry per part; a part already placed is moved."),
                     ],
                     "The cell's layout made from its schematic, or brought up to date with it: every part placed with its footprint "
                   + "or generated geometry, lines joined along their nets, a ground via beside each grounded pad and the ground pour "
                   + "under them, Pins as port labels. Hand edits in an existing layout are kept. The report lists what was added, "
                   + "updated and removed."),
+                // brief DOH-8 — Design ▸ Update Schematic from Layout, headless (SchematicFromLayout, the walk the menu item runs).
+                new("schematic", ["new", "schematic"],
+                    [new("cell", true, "The cell folder whose primary layout the schematic is made from, or a .clay.")],
+                    [
+                        new("fromLayout", "--from-layout", OptKind.Flag, "Run Update Schematic from Layout. Required."),
+                    ],
+                    "The cell's schematic made from its layout, or brought up to date with it: every placed part added or its "
+                  + "parameters updated, and the layout's bond wires brought into the wBond. No wires are drawn between parts."),
                 // brief-emb-1 R-emb1-1 — Design ▸ New 3D View from Layout.
                 new("view3d", ["new", "view3d"],
                     [new("cell", true, "The cell folder whose layout the 3D view places.")],
@@ -1248,14 +1328,18 @@ internal static class ToolCatalog
                 // granting itself consent to run a kit's code is what the consent exists to stop. The
                 // operator's `serve --trust-kit` and a decision recorded at the keyboard still apply.
                 new("pdk", ["import", "pdk"],
-                    [new("path", true, "The kit's folder, or a .zip of one (unpacked into the workspace's kits/ folder first).")],
+                    [new("path", true, "The kit's folder, or a .zip of one (unpacked into the workspace's kits/ folder first). A circuitRF process kit folder is taken too.")],
                     [
                         new("into", "--into", OptKind.Path, "The workspace whose .cws references the kit."),
-                        new("name", "--name", OptKind.Str,  "The name its parts are referenced by. Default: the kit folder's name."),
+                        new("name", "--name", OptKind.Str,  "The name its parts are referenced by. Default: the kit folder's name. A process kit keeps its own."),
+                        new("technology",     "--technology",      OptKind.Flag, "A process kit: make its technology the workspace's, replacing a different one."),
+                        new("keepTechnology", "--keep-technology", OptKind.Flag, "A process kit: add only its devices and keep the workspace's technology."),
                     ],
                     "A process design kit, read in place and referenced from the workspace — never copied. Prints the "
                   + "import's tally, how many parts reach the Library palette with a symbol, the corners it declares and "
-                  + "every finding. Its layout generators are declared, and started only with consent."),
+                  + "every finding. Its layout generators are declared, and started only with consent. A circuitRF process "
+                  + "kit is added as New Workspace adds one: its devices as a part library and its technology as the "
+                  + "workspace's; when the workspace already uses a different technology, technology or keepTechnology must say which."),
                 // brief vendorlib-1 R-vl1-5c — a manufacturer's part library, referenced in place.
                 new("library", ["import", "library"],
                     [new("path", true, "The library's root folder of plain-text SPICE files.")],
@@ -1269,14 +1353,16 @@ internal static class ToolCatalog
                   + "no readable part is refused."),
                 // brief-schimp-5 R-si5-6 — the dialog's fields as arguments; every default is the dialog's.
                 new("schematic", ["import", "schematic"],
-                    [new("path", true, "The schematic design file: .kicad_sch, EDIF 2.0.0 (.edf, .edn, .edif) or a binary .DSN. Classified by content.")],
+                    [new("path", true, "The schematic design file: .kicad_sch, EDIF 2.0.0 (.edf, .edn, .edif), a binary .DSN or an ABL library. Classified by content.")],
                     [
                         new("into",        "--into",        OptKind.Path,      "The workspace or folder the cell is created in."),
-                        new("cell",        "--cell",        OptKind.Str,       "The new cell's name. Default: the file's stem."),
+                        new("cell",        "--cell",        OptKind.Str,       "The new cell's name. Default: the file's stem. For an ABL library, the cell to import, with those it places. Default: all."),
                         new("port",        "--port",        OptKind.StrRepeat, "A connector's reference or a net's name to make a circuitRF Port, in port order. "
                                                                              + "None by default; with any, the default S-parameter analysis is added."),
                         new("symbolCell",  "--symbol-cell", OptKind.StrRepeat, "A reference to import as the source's own symbol (a cell with no model) "
                                                                              + "instead of a native R, L or C."),
+                        new("map",         "--map",         OptKind.StrMap,    "An ABL library: what a part becomes, {\"FET\": \"VCCS\"}; the value is a component of 'reference components', or symbol for one "
+                                                                             + "with no model. list says what each part becomes by default."),
                         new("codepage",    "--codepage",    OptKind.Integer,   "The ANSI code page an EDIF or binary .DSN file's text is read in. Default 1252."),
                         new("list",        "--list",        OptKind.Flag,      "Report the pages, what each part becomes and what may be a port; write nothing."),
                         Summary,
@@ -1314,7 +1400,7 @@ internal static class ToolCatalog
 
         new("convert",
             "Convert artwork from one format to another, in either direction: export a layout (.clay) to "
-          + "GDSII, OASIS, Gerber, DXF, a .kicad_pcb board, STEP or glTF, or import the interchange formats, and IPC-2581, which is import only, to .clay. Formats come from the paths; "
+          + "GDSII, OASIS, Gerber, DXF, a .kicad_pcb board, STEP or glTF, or import the interchange formats, and IPC-2581, which is import only, to .clay. An ABL library is imported as cells with schematics, and schematics of a cell, .csch or workspace are exported with to=abl. Formats come from the paths; "
           + "from and to override. OASIS, and GDSII with engine gdstk, go through the gdstk worker. "
           + "A STEP product of several solids imports as one object per solid, gathered in a group named after the file. "
           + "A picture of a layout (png, jpeg, bmp, gif, webp) is traced onto layers at a stated scale, then written as any "
@@ -1325,11 +1411,12 @@ internal static class ToolCatalog
                     [new("path", true, "The file or folder to convert. A folder is a Gerber file set; a picture is traced.")],
                     [
                         Output,
-                        new("from",       "--from",        OptKind.Str,  "The source format when the path does not say: clay, gdsii, oasis, dxf, gerber, board, ipc2581, image."),
+                        new("from",       "--from",        OptKind.Str,  "The source format when the path does not say: clay, gdsii, oasis, dxf, gerber, board, ipc2581, abl, image."),
                         new("to",         "--to",          OptKind.Str,  "The target format when the path does not say."),
                         new("cell",       "--cell",        OptKind.Str,  "Which cell, when the source holds several."),
                         new("name",       "--name",        OptKind.Str,  "What to call the written file set (gerber)."),
                         new("listCells",  "--list-cells",  OptKind.Flag, "Report what the input holds and write nothing."),
+                        new("map",        "--map",         OptKind.StrMap, "An ABL source: what a part becomes, {\"FET\": \"VCCS\"}, or symbol for one with no model."),
                         new("step",       "--step",        OptKind.Str,  "An IPC-2581 source: the step to import. A file holding several is refused until one is named."),
                         new("listSteps",  "--list-steps",  OptKind.Flag, "An IPC-2581 source: every step with its layer and net counts, writing nothing."),
                         new("tech",       "--tech",        OptKind.PathOrName,
@@ -1519,9 +1606,12 @@ internal static class ToolCatalog
           + ".clay it PROJECTS the board instead: a board netlist, a placement table and a bill of "
           + "materials, from one reading of the artwork, so the three cannot disagree. With "
           + "toSchematic it runs the other way: a .cnl you wrote becomes a readable drawn .csch. With an output ending .cir it "
-          + "writes the bench's transient analysis as a SPICE deck for ngspice — exact or refused: every element with no exact "
+          + "writes one analysis of the bench (transient, AC, DC or S-parameters) as a SPICE deck for ngspice — exact or refused: every element with no exact "
           + "translation is listed at once and nothing is written (SpiceLines=rlgc and SpiceFit=yes on the tran line ask for the "
-          + "approximate ones, each reported).",
+          + "approximate ones, each reported; an S-parameter block follows SnpAs=file|snp2le|fit|refuse, its file or model written beside the deck). With an output ending .sim, or dialect=vacask, it writes the bench as a VACASK deck "
+          + "instead: every analysis of the bench that VACASK can run (DC operating point, AC, S-parameters, transient, harmonic balance, oscillator), with the Verilog-A "
+          + "sources it loads and a README beside it; an analysis it cannot run is listed as skipped, and an element with no exact "
+          + "translation refuses the deck by name.",
             null, null,
             [
                 new("", [ "netlist" ],
@@ -1531,11 +1621,15 @@ internal static class ToolCatalog
                     [
                         HostWorkspace,
                         new("output", "-o", OptKind.Path,
-                            "Where the .cnl is written, or a .cir for the SPICE deck of the bench's transient analysis (a .cnl "
-                          + "bench is taken too). Without it the .cnl text comes back in the result."),
+                            "Where the .cnl is written, a .cir for the SPICE deck of one analysis, or a .sim for a VACASK "
+                          + "deck (a .cnl bench is taken too). Without it the .cnl text comes back in the result."),
                         new("cell", "--cell", OptKind.Str, "Which cell, when the path is a workspace."),
                         new("analysis", "--analysis", OptKind.Str,
-                            "With a .cir output: which transient analysis the deck is for, when the bench has several."),
+                            "With a .cir output: which analysis the deck is for, when the bench has several. With a .sim "
+                          + "output (or dialect=vacask): the analyses to write, comma-separated; by default every one VACASK can run."),
+                        new("dialect", "--dialect", OptKind.Str,
+                            "The deck's dialect, vacask or ngspice; it overrides the output's extension (.sim is vacask, .cir ngspice). "
+                          + "Needs output."),
                         new("toSchematic", "--to-schematic", OptKind.Flag,
                             "The other direction: path is a .cnl, and the result is a DRAWN schematic (.csch) — "
                           + "the signal path left to right with the ports at its ends, shunt elements dropped "
@@ -1616,6 +1710,7 @@ internal static class ToolCatalog
                         new("noSpecLines", "--no-spec-lines", OptKind.Flag, "Leave out the limits of the goals the result records."),
                         new("title",   "--title",   OptKind.Str, "Plot title."),
                         new("xlabel",  "--xlabel",  OptKind.Str, "X axis label."),
+                        new("titleSize", "--title-size", OptKind.Number, "Title size, 30 to 200 % of the ordinary one."),
                         new("ylabel",  "--ylabel",  OptKind.Str, "Left Y axis label."),
                         new("y2label", "--y2label", OptKind.Str, "Right Y axis label."),
                         new("x",  "--x",  OptKind.Str,
@@ -2073,7 +2168,7 @@ internal static class ToolCatalog
                     [
                         new("model",       "--model",       OptKind.Path,    "The .cmodel to report, or a model folder (reported against measurement only). Default: the document's current state."),
                         new("output",      "-o",            OptKind.Path,    "The folder. Default: <name>-report beside the .cmc."),
-                        new("sections",    "--sections",    OptKind.StrList, "Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes."),
+                        new("sections",    "--sections",    OptKind.StrList, "Dc, Thermal, Charge, CapacitanceSlices, SParams, PaModes, LargeSignal, Noise."),
                         new("sBiases",     "--s-biases",    OptKind.Str,     "The S plots' biases: all, or vgs,vds;vgs,vds (each set's nearest point)."),
                         new("classes",     "--classes",     OptKind.StrList, "PA classes: B, J, F, FInverse, …"),
                         new("freq",        "--freq",        OptKind.Str,     "The PA fundamental (2GHz)."),
@@ -2090,11 +2185,11 @@ internal static class ToolCatalog
                 new("compare", ["model", "compare"],
                     [new("path", false, "The .cmc whose large-signal measurement sets the conditions: frequency, bias (a stated Idq is drawn by each model at its own Vgs), size and the DC-IV span. Optional: without one, freq and bias (or idq with vds) are required.")],
                     [
-                        new("model",       "--model",       OptKind.Path,    "Model A: a .cmodel, or a model folder (a part placed by its own netlist)."),
-                        new("versus",      "--versus",      OptKind.Path,    "Model B, the one A is compared with: a .cmodel or a model folder."),
+                        new("model",       "--model",       OptKind.Path,    "Model A: a .cmodel, or a model folder (a part placed by its own netlist). Default with a .cmc: its current fit."),
+                        new("versus",      "--versus",      OptKind.Path,    "Model B, the one A is compared with: a .cmodel or a model folder. Default with a .cmc: the model its stored comparison (Steps.Compare) names."),
                         new("output",      "-o",            OptKind.Path,    "The folder. Default: <A>-vs-<B> beside the .cmc, or in the current directory with none."),
                         new("pdf",         "--pdf",         OptKind.Path,    "Also write the comparison as a PDF."),
-                        new("sections",    "--sections",    OptKind.StrList, "Dc (the DC-IV comparison), SParams, PaModes."),
+                        new("sections",    "--sections",    OptKind.StrList, "Dc (the DC-IV comparison), SParams, PaModes, Noise."),
                         new("classes",     "--classes",     OptKind.StrList, "PA classes, each its own harmonic terminations: B, J, JStar, F, FInverse."),
                         new("freq",        "--freq",        OptKind.Str,     "The fundamental (10GHz). Default: the large-signal measurement's."),
                         new("bias",        "--bias",        OptKind.Str,     "vgs,vds at the device plane, the same for both. Default: the measurement's."),
@@ -2117,6 +2212,12 @@ internal static class ToolCatalog
                         new("dryRun", "--dry-run", OptKind.Flag,    "Report the choice and write nothing."),
                     ],
                     "Choose each network variable's periphery scaling rule (fixed, perFinger, perFingerInverse, perPeriphery, perPeripheryInverse, perWidthPerFingerInverse, perWidth, perEffectivePeriphery, perEffectivePeripheryInverse) from fitted documents of the same family at other sizes, and write it into the base document. Export again to use it; validate the family model against another size with validate path=<size.cmc> model=<family.cmodel>."),
+                new("laws", ["model", "laws"],
+                    [new("path", true, "The .cmc.")],
+                    [
+                        new("makeCell", "--make-cell", OptKind.Flag, "A network that is a loose .csch: make it a cell first, since a law needs one to declare the device's size in."),
+                    ],
+                    "Write the network's named scaling rules as laws in its own schematic: Ld with perFingerInverse becomes the variable Ld = Ld0*N0/N over a new Ld0 that keeps the value, range, lock, tie and error. The model is the same at every size and no step goes stale. Then edit the expression in the .csch into what the layout follows (Ld = Lfix + Lf*N0/N); explain prints every law. A fit at one size refuses a law whose coefficients one size cannot tell apart, and says which to lock."),
                 new("sweep", ["model", "sweep"],
                     [new("path", true, "The passive .cmc the family is imported into.")],
                     [
@@ -2226,7 +2327,7 @@ internal static class ToolCatalog
         // stay off this surface — both download or delete on the user's machine behind a consent that
         // is the PERSON's to give, and a tool call is not that person.
         new("solver",
-            "Which external solvers (ngspice, the transient analysis's Solver=ngspice; the 3D solvers Palace, Gmsh, openEMS, EMerge; and Hertzon's command line) are installed here and what each 3D build can do: "
+            "Which external solvers (ngspice, Solver=ngspice for DC, S-parameters, AC and transient; VACASK, the circuit solver Solver=vacask, whose Verilog-A compiler it reports too; the 3D solvers Palace, Gmsh, openEMS, EMerge; and Hertzon's command line) are installed here and what each 3D build can do: "
           + "driven solves, wave ports, eigenmode solves, and with capability=gpu whether Palace solves on a GPU and "
           + "how many it finds; for EMerge, its sparse-solver tier and whether GPU solving is enabled, with the command "
           + "that enables it. result.machine is this machine's physical and logical cores and its memory, which is what "
@@ -2236,8 +2337,40 @@ internal static class ToolCatalog
             [
                 new("", [ "solver", "list" ], [],
                     [new("capability", "--capability", OptKind.Str,
-                         "gpu: also ask whether Palace solves on a GPU (a one-element solve, so only when asked).")], ""),
+                         "gpu: also ask whether Palace solves on a GPU (a one-element solve, so only when asked)."),
+                     new("host", "--host", OptKind.Str,
+                         "Ask a remote host instead of this computer: a saved host's name, or what is typed after ssh.")], ""),
             ]),
+
+        // brief-em3d-145 — the remote computers runs are sent to over SSH. Each action is the CLI's own noun. Nothing here needs, or runs,
+        // a command with administrator rights: 'check' prints those for the person.
+        new("remote",
+            "The remote computers (Linux, macOS or Windows) runs are sent to over the person's own ssh: set one up, see what it is doing, and look after the runs "
+          + "that are there. To set up a host read 'reference remote-host', call action=check, apply what it lists, and call it again "
+          + "until it is clean. Ask the person before any command check marks as needing administrator rights, before anything that "
+          + "touches the SSH server, keys or accounts, and before stopping or removing a run you did not start.",
+            "action",
+            "What to do.",
+            [
+                new("check", ["remote", "check"], [], [RemoteHostOption("Without it, the computer this server runs on.")],
+                    "Every step of setting up a host: ok, missing with the command that fixes it, or not checked. Changes nothing."),
+                new("status", ["remote", "status"], [], [RemoteHostOption(OneHost)],
+                    "What the host is: cores, memory, limits, and its queue with the times it expects."),
+                new("config", ["remote", "config"], [],
+                    [RemoteHostOption(OneHost),
+                     new("set", "--set", OptKind.StrRepeat, "key=value, one per limit; key= puts its default back. 'reference remote-host' lists the keys. Without it, the limits are read.")],
+                    "Read the host's limits, or change the account's own. One the administrator has set is refused."),
+                new("runs", ["remote", "runs"], [], [RemoteHostOption(OneHost)],
+                    "This computer's runs there: running, waiting, finished and not collected yet."),
+                new("mesh", ["remote", "mesh"], [RemoteRun], [RemoteHostOption(OneHost)],
+                    "Copy a run's mesh here, also while it is still solving. 'runs' first says how the run is doing; a run that has not meshed yet is said to be so."),
+                new("collect", ["remote", "collect"], [RemoteRun], [RemoteHostOption(OneHost)],
+                    "Bring a run's results back, waiting for it when it is still going. The files land where its own run would have put them."),
+                new("stop", ["remote", "stop"], [RemoteRun], [RemoteHostOption(OneHost)], "Stop a run there. What it had done is lost."),
+                new("later", ["remote", "later"], [RemoteRun], [RemoteHostOption(OneHost)], "Put a waiting run at the end of the queue."),
+                new("remove", ["remote", "remove"], [RemoteRun], [RemoteHostOption(OneHost)], "Delete a run there, with any results not collected."),
+            ],
+            Annotations: [("destructiveHint", true), ("openWorldHint", true)]),
 
         // brief-plg-5: plugins — tools other people write, which circuitRF runs as separate programs. brief-plg-6 §5 adds
         // `install` and `uninstall`: installing puts files on disk and runs nothing, so an agent may do it for a source the
@@ -2265,17 +2398,32 @@ internal static class ToolCatalog
                     [new("id", false, "The plugin's id, as 'list' reports it.")], [],
                     "One plugin's parameters, views and how it runs on this machine."),
                 new("run", ["plugin", "run"],
-                    [new("id", false, "The plugin's id, as 'list' reports it.")],
+                    [new("id", false, "The plugin's id, as 'list' reports it. Omit with document.", Required: false)],
                     [
                         new("set", "--set", OptKind.StrRepeat,
                             "name=value, one per parameter: a quantity with an SI prefix (2.4 GHz), a choice's option, a "
-                          + "substrate, technology, cell or result by name. Unset parameters take their defaults."),
+                          + "substrate, technology, cell or result by name. A table cell is name[row].column=value, the row "
+                          + "1-based, one past the last adding a row; a whole table is name=[[\"a\",\"50 Ohm\"],...]. Unset "
+                          + "parameters take their defaults, or the document's."),
+                        new("document", "--document", OptKind.Path,
+                            "A plugin document to open (its plugin is the one it names): its values and state are the starting "
+                          + "ones, set changes them, and the document is written back with the result unless saveAs names another file."),
+                        new("saveAs", "--save-as", OptKind.Path, "Write the document here instead of over the one opened, or make one."),
+                        new("action", "--action", OptKind.Str, "Press this button instead of updating: a run the plugin keeps behind a button."),
                         new("workspace", "--workspace", OptKind.Path,
                             "The workspace parameters resolve against (its substrates, technologies, cells, results). "
                           + "Defaults to place's."),
                         new("context", "--context", OptKind.Path,
                             "What the plugin is opened on: a cell folder, a .clay, a .ctech or a result."),
+                        new("instance", "--instance", OptKind.Str,
+                            "A schematic instance the plugin is opened on, <schematic>#<instance>: the plugin is told its parameters and, for an "
+                          + "S-parameter instance, its file, ports, reference impedances and reference net. Refused for a de-embedding block, an "
+                          + "instance with S-parameter offsets, a file that cannot be read or one with gain."),
                         new("output", "-o", OptKind.Path, "A folder to write each view and readouts.json into."),
+                        new("replaceInstance", "--replace-instance", OptKind.Str,
+                            "With place: <schematic>#<instance>, the schematic instance the placed cell takes the place of, in the same restore point: "
+                          + "the cell's symbol is the instance's own, so every net stays. A port count that is not the instance's pin count is refused "
+                          + "and nothing is written."),
                         new("place", "--place", OptKind.Path,
                             "A workspace to place the plugin's cells in, as the panel's Place in workspace does. A "
                           + "restore point is taken first when the workspace keeps history."),
@@ -2284,8 +2432,22 @@ internal static class ToolCatalog
                             "With place: write over an existing cell of that name. Without it or newName, an existing "
                           + "cell is a refusal."),
                         new("newName", "--new-name", OptKind.Str, "With place: place under this name instead."),
+                        new("export", "--export", OptKind.Path,
+                            "Write the file the plugin makes (a netlist for another program) here, and nothing else: a file, or a folder. "
+                          + "Its figures come back as report."),
                     ],
                     "Run a plugin once, with no display."),
+                new("host", ["plugin", "host"],
+                    [new("file", true, "A JSON file holding the call. Omit with call.", Required: false)],
+                    [
+                        new("call", "--call", OptKind.Str, "The call as JSON text, e.g. {\"call\":\"temperature\",\"traces\":[...]}."),
+                        new("workspace", "--workspace", OptKind.Path, "The workspace a call resolves against."),
+                    ],
+                    "Answer one plugin host call as a plugin's is ('reference plugins', host calls): the same JSON in and out. "
+                  + "temperature takes wires [{diameter, length, count, material, startC, endC, dc, rf:[{freq, peak}]}] and traces "
+                  + "[{width, h, t, er, tanD, sigma, roughness (or a substrate object), k, baseC, dc, rf:[{freq, peak, voltage}]}], "
+                  + "base SI, currents per array or trace, and returns each one's tempC. requirements with action check says a plugin's "
+                  + "installed package and the newest: {\"call\":\"requirements\",\"plugin\":id,\"action\":\"check\",\"package\":name}; upgrading is the person's."),
                 new("install", ["plugin", "install"],
                     [new("source", false,
                         "Where the plugin is: a folder under the root, a GitHub or GitLab repository link (its page, a clone "
@@ -2305,7 +2467,7 @@ internal static class ToolCatalog
             "What may be written in circuitRF's documents: the reference pages, the generated " +
             "catalogue of every netlist primitive (start from 'component-index'), the " +
             "technologies and materials that ship with circuitRF, and its example workspaces " +
-            "('examples': worked designs to study and copy). " +
+            "('examples': worked designs to study and copy), and the device packages ('packages'). " +
             "No arguments lists the topics and their sizes. Reads no file and writes nothing.",
             null, null,
             [
@@ -2313,12 +2475,12 @@ internal static class ToolCatalog
                     [
                         new("topic", false,
                             "Which topic. Omit for the list. 'component-index' lists every primitive in a line each; " +
-                            "'technologies', 'shipped-materials' and 'examples' are what ships.",
+                            "'technologies', 'shipped-materials', 'examples' and 'packages' are what ships.",
                             Required: false),
                         new("type",  false,
                             "With topic 'components', one primitive's .cnl type token — MLIN, SDD, FET_Statz. " +
                             "With 'analyses', one type= token; with 'technologies', one technology id; with 'examples', " +
-                            "one example's name (its README, files, cells and analyses).",
+                            "one example's name (its README, files, cells and analyses); with 'packages', one package type.",
                             Required: false),
                     ],
                     [
@@ -2638,6 +2800,19 @@ internal static class ToolCatalog
 
     // ── advertisement ────────────────────────────────────────────────────────
 
+    /// <summary>A positional's description: the one its modes share, or each mode's own, named, where they differ.
+    /// The first mode's alone sent a caller of another mode to the wrong path.</summary>
+    private static string PositionalText(ToolSpec spec, string json)
+    {
+        var texts = spec.Modes
+            .SelectMany(m => m.Positionals.Where(p => p.Json == json).Select(p => (m.Selector, p.Description)))
+            .GroupBy(t => t.Description)
+            .ToList();
+        return texts.Count == 1
+            ? texts[0].Key
+            : string.Join(" ", texts.Select(g => $"{string.Join(", ", g.Select(t => t.Selector))}: {g.Key}"));
+    }
+
     /// <summary>The <c>tools/list</c> payload, built from the same table the translation reads.</summary>
     public static JsonArray Advertise()
     {
@@ -2666,7 +2841,7 @@ internal static class ToolCatalog
             foreach (var mode in spec.Modes)
             {
                 foreach (var p in mode.Positionals)
-                    properties[p.Json] ??= new JsonObject { ["type"] = "string", ["description"] = p.Description };
+                    properties[p.Json] ??= new JsonObject { ["type"] = "string", ["description"] = PositionalText(spec, p.Json) };
 
                 foreach (var o in mode.Options)
                     properties[o.Json] ??= Describe(o);

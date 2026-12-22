@@ -45,7 +45,10 @@ public static class InstanceNetContract
         // count nothing states.
         ResistorModel or CapacitorModel or InductorModel
             or SeriesRlcBranchModel or ParallelRlcBranchModel
-            or BeadModel or ShortModel or SemiCapacitorModel or MatchModel                    => 2,
+            or BeadModel or ShortModel or SemiCapacitorModel or MatchModel
+            or NoiseCurrentModel                                                              => 2,
+        // Two nets drawn; the elaborator appends the gyrator's internal node and ground.
+        NoiseVoltageModel                                                                     => 2,
 
         // Port and Term take a signal net and a reference net. The schematic draws one pin and the
         // extractor appends "0", which is why the symbol's pin count is not this number.
@@ -69,6 +72,10 @@ public static class InstanceNetContract
         TestPadModel                                                                          => 2,
         // A GSG probe pad: pin 1 the signal tip, pin 2 the line's far end, over the implicit reference.
         GsgPadModel                                                                           => 2,
+        // A bond pad: its centre alone, over the implicit reference.
+        BondPadModel                                                                          => 1,
+        // A device package: every lead and the pad, outside then inside.
+        PackageModel package                                                                  => package.PortCount,
         // The MMIC passives (AA-1): two terminals over the implicit reference, as MLIN; the air bridge
         // three — its two landings and the line it crosses.
         MimCapModel or SpiralInductorModel or ThinFilmResistorModel                          => 2,
@@ -91,6 +98,7 @@ public static class InstanceNetContract
 
         // ── Controlled sources: an output pair and a control pair, two ports of two nets each ──
         VccsModel or VcvsModel or VSwitchModel                                                => 4,
+        CccsModel or CcvsModel                                                                => 2,
         // The ideal transformer: the primary pair, then the secondary pair.
         IdealTransformerModel                                                                 => 4,
         // The op-amp: in+, in−, out, and V+, V− with Pins=5 — the model's own resolved count.
@@ -271,6 +279,9 @@ public static class InstanceNetContract
         [EmFieldDataRecord.TypeName] =
             "One net per port of the result record its File names, in the record's order, or one more where the extra trailing net " +
             "is a floating reference, as on an SnP. The record states the count, so there is none until one is chosen.",
+        [PackageModel.TypeName] =
+            "Two nets per pin of the package type its Package names: the outside of every lead and then the exposed pad or flange, "
+          + "in pin order, then the inside of each in the same order. QFN-4x4-20, the default, binds 42.",
         [PhasedArrayModel.TypeName] =
             "Elements mode binds one net per element, Rows × Cols of them, row-major from the top left seen from boresight, each over " +
             "ground. The count follows Rows and Cols, so it is the instance's to state. Feed mode (Mode=feed) binds one net, the feed F.",

@@ -435,13 +435,13 @@ public sealed partial class Viewer3DViewModel
 
     /// <summary>The step read from <paramref name="pvtu"/>, read once (off the UI thread, by whichever layer asks first) — an
     /// openEMS dump at its solution's referral (brief-em3d-100, <see cref="FieldSolution.DumpScale"/>).</summary>
-    private Lazy<FieldStep> StepOf(string key, string pvtu, double toMetres, System.Numerics.Complex dumpScale)
+    private Lazy<FieldStep> StepOf(string key, string pvtu, double toMetres, FieldSolution sol)
     {
         if (_steps.TryGetValue(key, out var s)) return s;
         return _steps[key] = new Lazy<FieldStep>(() =>
         {
             Interlocked.Increment(ref _fieldStepReads);
-            return FieldStep.Open(pvtu, toMetres, dumpScale);
+            return FieldStep.Open(pvtu, toMetres, sol.DumpScale, sol.PowerScale);
         }, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
@@ -481,8 +481,8 @@ public sealed partial class Viewer3DViewModel
         string? vk = sol.VolumePvtu is { } v0 ? StepKey(v0, run.ToMetres) : null;
         string? bk = sol.BoundaryPvtu is { } b0 ? StepKey(b0, run.ToMetres) : null;
         (layer.VolumeKey, layer.BoundaryKey) = (vk, bk);
-        var volStep = vk is null ? null : StepOf(vk, sol.VolumePvtu!, run.ToMetres, sol.DumpScale);
-        var bndStep = bk is null ? null : StepOf(bk, sol.BoundaryPvtu!, run.ToMetres, sol.DumpScale);
+        var volStep = vk is null ? null : StepOf(vk, sol.VolumePvtu!, run.ToMetres, sol);
+        var bndStep = bk is null ? null : StepOf(bk, sol.BoundaryPvtu!, run.ToMetres, sol);
         ReleaseSteps();
         Task.Run(() =>
         {

@@ -91,7 +91,7 @@
             <!-- x:Name="DocsToolbar" - see SchematicView.axaml for why the docs factory needs a
                  stable handle on this panel. A WrapPanel, as the layout editor's: a narrow window wraps
                  the buttons onto a second row rather than hiding them behind a scroll bar. -->
-            <WrapPanel x:Name="DocsToolbar" Orientation="Horizontal" ItemSpacing="2" LineSpacing="2" Classes="Toolbar">
+            <shared:ToolbarScaleBox><WrapPanel x:Name="DocsToolbar" Orientation="Horizontal" ItemSpacing="2" LineSpacing="2" Classes="Toolbar">
 
                 <!-- Datasource combo: lists results/ schematics + workspace Touchstone files -->
                 <ComboBox Width="200"
@@ -397,7 +397,7 @@
                     <mi:MaterialIcon Kind="DatabaseExportOutline" Width="16" Height="16"/>
                 </Button>
 
-            </WrapPanel>
+            </WrapPanel></shared:ToolbarScaleBox>
         </Border>
 
         <!-- ── Main content: tabs + inspector (library panel removed) ────────── -->

@@ -32,6 +32,13 @@ public sealed record ImpedanceReferenceItem(string Label, MarkerImpedanceReferen
     public override string ToString() => Label;
 }
 
+/// <summary>One entry of the <b>Same as</b> picker: Off (a null <paramref name="Id"/>), or a marker to sit at the frequency
+/// of — its name in the closed box, and where it is in the list.</summary>
+public sealed record SameFrequencyItem(string Name, string Label, string? Id)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>One row in the multi-marker section of the MarkerEditorView.</summary>
 public sealed class MultiTraceLineItem
 {
@@ -87,7 +94,44 @@ public partial class MarkerEditorViewModel : ViewModelBase
 
         // Reflect the snapped (possibly different) value back to the text field.
         FreqDisplayText = (snapped * _marker.FreqUnits.Scale()).ToString("G6");
+        SyncSameFrequency();   // a typed frequency is this marker's own
         NotifyParent();
+    }
+
+    // ---- At another marker's frequency (discussion #125) -----------------
+
+    private static readonly SameFrequencyItem SameFrequencyOff = new("Off", "Off", null);
+
+    /// <summary>Off, then every marker this one can sit at the frequency of.</summary>
+    public IReadOnlyList<SameFrequencyItem> SameFrequencyItems { get; private set; } = [SameFrequencyOff];
+
+    /// <summary>The picker shows on a marker of a frequency sweep, a simulated one included; greyed while there is no other
+    /// marker to choose.</summary>
+    public bool ShowSameFrequency { get; private set; }
+    public bool CanPickSameFrequency => SameFrequencyItems.Count > 1;
+
+    private SameFrequencyItem _sameFrequency = SameFrequencyOff;
+    public SameFrequencyItem SameFrequency
+    {
+        get => _sameFrequency;
+        set
+        {
+            if (value is null || value == _sameFrequency || !MarkerIsLive) return;
+            _sameFrequency = value;
+            _parent.Container.SetSameFrequencyAs(_marker, value.Id);
+            if (_parent.Trace.TryGetMarkerFrequency(_marker, out double hz))
+                FreqDisplayText = (hz * _marker.FreqUnits.Scale()).ToString("G6");
+            OnPropertyChanged();
+            NotifyParent();
+        }
+    }
+
+    /// <summary>The picker shows what the marker follows now.</summary>
+    private void SyncSameFrequency()
+    {
+        _sameFrequency = SameFrequencyItems.FirstOrDefault(i => i.Id is not null
+            && string.Equals(i.Id, _marker.FreqFrom, StringComparison.OrdinalIgnoreCase)) ?? SameFrequencyOff;
+        OnPropertyChanged(nameof(SameFrequency));
     }
 
     // ---- Matrix format --------------------------------------------------
@@ -541,6 +585,12 @@ public partial class MarkerEditorViewModel : ViewModelBase
         DeltaToChoices  = ["Off", .. others.Select(m => m.Name).Distinct(StringComparer.Ordinal)];
         _deltaToIndex   = _marker.DeltaTo is { } to ? Math.Max(0, DeltaToChoices.ToList().IndexOf(to)) : 0;
         _deltaFollowers = others.Where(m => m.DeltaTo == _marker.Name).ToList();
+        if (parent.Container.FrequencySourcesFor(_marker) is { } sources)
+        {
+            ShowSameFrequency  = true;
+            SameFrequencyItems = [SameFrequencyOff, .. sources.Where(s => s.Refusal is null).Select(s => new SameFrequencyItem(s.Name, s.Label, s.Id))];
+            SyncSameFrequency();
+        }
         SyncImpedanceText();
     }
 

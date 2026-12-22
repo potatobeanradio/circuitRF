@@ -6,8 +6,9 @@
 // point: a die pad is in `U1`, a package lead in the parent. Where tops stack there, the highest wins (series 1's
 // rule: a bond lands on exposed metal). A top surface is a box's zmax, an extrusion's top, a vertical cylinder's top
 // disc, a polyhedron's upward faces and a flat sheet. No pad is a refusal naming the wire and the end — never a foot
-// in mid-air — and it is exactly what elaboration says when the die a wire was bonded to has moved: the wire keeps
-// its points, because re-routing it silently would change its inductance.
+// in mid-air — and it is what elaboration says when the die a wire was bonded to has moved, unless the end is on a
+// BONDPAD: that end follows its pad (C3dBondPads) and the run notes say the wire was re-routed, because a re-routed
+// wire has a different inductance. Any other end keeps its point.
 //
 // RE-SEATING is the vertical question only: the highest top surface under an end's PLAN point, and the end moved
 // onto it in z. A die moved sideways leaves nothing under the end, and re-seating says so.

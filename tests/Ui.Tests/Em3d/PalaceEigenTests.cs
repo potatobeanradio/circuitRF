@@ -350,9 +350,7 @@ public sealed class PalaceEigenTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void TheWaveAndEigenmodeConfigurations_ValidateAgainstThePinnedSchema()
     {
-        using var schemaDoc = JsonDocument.Parse(File.ReadAllText(
-            Path.Combine(PalaceBackendTests.RepoRoot(), "testdata", "em3d", "palace-schema", "0.18.1.json")));
-        var schema = new DraftSevenSchema(schemaDoc.RootElement);
+        var (schema, newer) = (PalaceBackendTests.Schema("0.18.1"), PalaceBackendTests.Schema("0.20.0"));
 
         var guide = Wr90(50) with { Ports = [Wr90(50).Ports[0] with { ReferencePlane = Wr90(50).Ports[0].ReferencePlane with { ShiftM = 2 * Mm } }, Wr90(50).Ports[1]] };
         var low = GmshGeoWriter.Write(guide, PalaceSettings.Default);
@@ -365,6 +363,7 @@ public sealed class PalaceEigenTests(ITestOutputHelper output) : IDisposable
         using (var doc = JsonDocument.Parse(cfg.Json!))
         {
             Assert.Empty(schema.Validate(doc.RootElement));
+            Assert.Empty(newer.Validate(doc.RootElement));
             var b = doc.RootElement.GetProperty("Boundaries");
             Assert.False(b.TryGetProperty("LumpedPort", out _));
             var wp = b.GetProperty("WavePort");
@@ -384,6 +383,7 @@ public sealed class PalaceEigenTests(ITestOutputHelper output) : IDisposable
         Assert.True(ccfg.Ok, ccfg.Refusal);
         using var cdoc = JsonDocument.Parse(ccfg.Json!);
         Assert.Empty(schema.Validate(cdoc.RootElement));
+        Assert.Empty(newer.Validate(cdoc.RootElement));
         Assert.Equal("Eigenmode", cdoc.RootElement.GetProperty("Problem").GetProperty("Type").GetString());
         var eig = cdoc.RootElement.GetProperty("Solver").GetProperty("Eigenmode");
         Assert.Equal(3, eig.GetProperty("N").GetInt32());

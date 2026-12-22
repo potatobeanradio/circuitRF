@@ -15,7 +15,7 @@ namespace CircuitRF.Design.Layout.PCells;
 /// <see cref="PCellGeometryHelpers.StubLengthFactor"/> and <see cref="PCellGeometryHelpers.ResolveArmLength"/>.
 /// <c>MicrostripTeeModel</c> simulates these arms as MLIN sections to its reference planes (brief
 /// DFR26-5), so a longer arm draws longer AND simulates longer; a cell with no length declared
-/// simulates as the junction alone.
+/// simulates with its pins at the edges of the copper its arms share.
 ///
 /// <b>docs/sonnet-briefs/brief-L5-followups.md §2 (R-L5f-5): the branch direction is DEFINED BY
 /// THE SYMBOL, not by a coordinate sign.</b> The MTee symbol's own port 3 sits at schematic-canvas

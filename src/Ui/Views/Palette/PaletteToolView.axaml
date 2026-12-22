@@ -150,7 +150,16 @@
                     Click="OnVendorHelpClick">
                 <mi:MaterialIcon Kind="HelpCircleOutline" Width="13" Height="13"/>
             </Button>
-            <WrapPanel>
+            <ToggleButton DockPanel.Dock="Right"
+                          Padding="4,2" Margin="2,0,0,2"
+                          VerticalAlignment="Top"
+                          Background="Transparent"
+                          IsChecked="{Binding ShowVendorSortHeaders, Mode=OneWay}"
+                          Command="{Binding ToggleVendorSortHeadersCommand}"
+                          ToolTip.Tip="Sort columns">
+                <mi:MaterialIcon Kind="SortVariant" Width="13" Height="13"/>
+            </ToggleButton>
+            <WrapPanel IsVisible="{Binding ShowVendorSortHeaders}">
                 <WrapPanel.Styles>
                     <Style Selector="Button.sort">
                         <Setter Property="FontSize" Value="10"/>

@@ -32,24 +32,35 @@ public sealed class MarkerGlyphTests
     private static readonly MarkerType[] All = Enum.GetValues<MarkerType>();
 
     /// <summary>One point, dead centre, drawn large — the glyph and nothing else.</summary>
-    private static SKBitmap RenderOne(MarkerType shape)
+    private static SKBitmap RenderOne(MarkerType shape, double size = MarkerSize, int px = W)
     {
         var t = new Trace(new SNP([1e9], 2), MatrixType.S, 0, 0, DependentVarFormat.Db);
         t.Points.Add(new Vector2(0f, 0f));
         t.Properties.LineEnabled   = false;
         t.Properties.MarkerEnabled = true;
-        t.Properties.MarkerSize    = MarkerSize;
+        t.Properties.MarkerSize    = size;
         t.Properties.MarkerType    = shape;
 
         // Identity scale with the one point landing on the canvas centre.
-        var map = (XScale: 1.0, YScale: 1.0, XOffset: W / 2.0, YOffset: H / 2.0);
-        var tf  = new TransformSet { Primary = map, Secondary = map, CanvasSize = (W, H) };
+        var map = (XScale: 1.0, YScale: 1.0, XOffset: px / 2.0, YOffset: px / 2.0);
+        var tf  = new TransformSet { Primary = map, Secondary = map, CanvasSize = (px, px) };
 
-        var bmp = new SKBitmap(W, H);
+        var bmp = new SKBitmap(px, px);
         using var canvas = new SKCanvas(bmp);
         canvas.Clear(SKColors.White);
-        TraceRenderer.Draw(canvas, (W, H), t, tf, RenderTheme.Light);
+        TraceRenderer.Draw(canvas, (px, px), t, tf, RenderTheme.Light);
         return bmp;
+    }
+
+    /// <summary>A very small symbol is smaller on the plot and still shows its own colour: an outline of fixed width would
+    /// cover it with a black dot larger than the symbol.</summary>
+    [Fact]
+    public void AVerySmallSymbol_KeepsShrinking()
+    {
+        static long Ink(SKBitmap b) => b.Pixels.Sum(p => (long)(255 * 3 - p.Red - p.Green - p.Blue));
+        using var half = RenderOne(MarkerType.Circle, 0.5, 1200);
+        using var tiny = RenderOne(MarkerType.Circle, 0.1, 1200);
+        Assert.InRange(Ink(tiny), 1, Ink(half) / 10);
     }
 
     /// <summary>

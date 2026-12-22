@@ -343,7 +343,7 @@ public static class Scene3DBuilder
 
         var conductorColours = Em3dSectionRenderer.ObjectColours(problem, origins, tech, theme, variant);
         var pin = theme.Resolve(ColorRole.LayoutPCellPin, variant);
-        var ink = dark ? (R: (byte)205, G: (byte)210, B: (byte)215) : (R: (byte)60, G: (byte)64, B: (byte)70);
+        var ink = AirBoxInk(dark);
         var dielectrics = problem.Solids.Where(s => s.Role == Em3dRole.Dielectric && options.Wireframe?.Invoke(s.Name) != true)
                                  .Select(s => s.Material).Distinct(StringComparer.Ordinal).ToList();
         var materials = problem.Materials.Select((m, i) => (m, i)).ToDictionary(t => t.m.Name, t => t, StringComparer.Ordinal);
@@ -353,7 +353,7 @@ public static class Scene3DBuilder
             return pal[Math.Max(0, dielectrics.IndexOf(material)) % pal.Length];
         }
 
-        var b = new Accumulator(L) { SplitShading = options.SplitShadingCreases };
+        var b = new Accumulator(L) { SplitShading = options.SplitShadingCreases, EdgeInk = EdgeInk(dark) };
         var imageNotes = new List<string>();
         // brief-em3d-101 Phase B — the objects face images are on, and each one's triangles once it is tessellated.
         var faceImageObjects = new HashSet<string>(options.FaceImages?.Select(u => u.Object) ?? [], StringComparer.Ordinal);
@@ -1175,6 +1175,39 @@ public static class Scene3DBuilder
     }
 
     /// <summary>3D editor bugs round 9 — a rectangular port's four edges, as pairs of points.</summary>
+    /// <summary>
+    /// A port as the view draws it, for the vector picture (Em3dPortFills): the triangles, each vertex's ink (0 the pin colour, 1 its
+    /// checker partner, 2 the arrow) and the lines over it (pairs of points, world metres) — the choices of the port loop in
+    /// <see cref="Build"/>, so the picture's checkerboard, arrow and outline are the screen's.
+    /// </summary>
+    internal static (Em3dTriangleMesh Mesh, byte[] Ink, List<Point3> Lines) PortDrawing(Em3dPort p, IReadOnlyList<Em3dPort> all)
+    {
+        static byte[] Inks(uint[] rgba) => [.. rgba.Select(c => (byte)c)];
+        if (p.Cylinder is { } gap)
+        {
+            var patch = gap.Patch.Tessellate(p.Name);
+            return (patch, new byte[patch.Vertices.Count], PortArrow(p));
+        }
+        if (p.Kind == Em3dPortKind.Lumped && p.Annulus is { } ring && RingCheckerboard(p, ring, 0, 1, 2) is { } ringBoard)
+            return (ringBoard.Mesh, Inks(ringBoard.Rgba), RingOutline(p, ring));
+        if (p.Kind == Em3dPortKind.Lumped && p.Annulus is null && Checkerboard(p, 0, 1, 2) is { } board)
+        {
+            var lines = Outline(p);
+            if (p.Wall is not null) lines.AddRange(WallPortLines(p, all));
+            return (board.Mesh, Inks(board.Rgba), lines);
+        }
+        var (verts, tris) = p.FaceGroup is { } g && p.VoltagePath is { } path && all.First(q => q.FaceGroup == g) != p
+            ? TerminalStrip(p, path) : PortSheet(p);
+        return (new Em3dTriangleMesh(verts, tris), new byte[verts.Count], PortArrow(p));
+    }
+
+    /// <summary>The checker partner and the arrow's colour for a port of pin colour (r, g, b), as the view draws them.</summary>
+    internal static ((byte R, byte G, byte B) Partner, (byte R, byte G, byte B) Arrow) CheckerInks(byte r, byte g, byte b)
+    {
+        var (partner, arrow) = CheckerColours(r, g, b);
+        return (((byte)partner, (byte)(partner >> 8), (byte)(partner >> 16)), ((byte)arrow, (byte)(arrow >> 8), (byte)(arrow >> 16)));
+    }
+
     private static List<Point3> Outline(Em3dPort p)
     {
         var (verts, _) = PortSheet(p);
@@ -1281,7 +1314,19 @@ public static class Scene3DBuilder
         return lines;
     }
 
-    private static List<Point3> BoxEdges(Em3dAirBox b)
+    /// <summary>
+    /// Show Edges' ink (Scene3DModel.EdgeInk): near-black on either theme, a shade deeper on the dark one. Shaded models in
+    /// engineering CAD draw their edges dark on any background; a light edge on a dark theme reads as a selection or a wireframe,
+    /// and a face is lit to a mid tone in either theme, so a dark edge separates it from its neighbour as well there.
+    /// </summary>
+    public static uint EdgeInk(bool dark) => dark ? Scene3DVertex.Pack(16, 18, 22, 255) : Scene3DVertex.Pack(34, 37, 43, 255);
+
+    /// <summary>The air box's edges' ink, as the view draws them: light on a dark theme, dark on a light one.</summary>
+    internal static (byte R, byte G, byte B) AirBoxInk(bool dark)
+        => dark ? ((byte)205, (byte)210, (byte)215) : ((byte)60, (byte)64, (byte)70);
+
+    /// <summary>The air box's twelve edges, as pairs of points.</summary>
+    internal static List<Point3> BoxEdges(Em3dAirBox b)
     {
         var (lo, hi) = (b.Min, b.Max);
         Point3 C(int k) => new((k & 1) == 0 ? lo.X : hi.X, (k & 2) == 0 ? lo.Y : hi.Y, (k & 4) == 0 ? lo.Z : hi.Z);
@@ -1302,6 +1347,7 @@ public static class Scene3DBuilder
     {
         /// <summary>brief-em3d-90 — how far the face tints were lifted off their faces (metres), or 0 with none.</summary>
         public float TintLift;
+        public uint EdgeInk;
 
         private readonly List<Scene3DObject> _objects = [];
         private readonly List<Scene3DVertex> _verts = [];
@@ -1646,11 +1692,37 @@ public static class Scene3DBuilder
             // The feature edges follow every ordinary line, so LineBatches' offsets are what they were.
             var edgeBatches = new List<Scene3DLineBatch>(_edges.Count);
             var edgeOf = new Dictionary<uint, int>();
+            var idOf = new Dictionary<string, uint>();
+            foreach (var o in _objects) idOf.TryAdd(o.Name, o.Id);
+            var flush = Em3dFlushVias.Of(problem, name => idOf.TryGetValue(name, out uint i) && _objects[(int)i - 1].Kind == Scene3DKind.Via);
+            var rims = new Dictionary<int, IReadOnlyList<Scene3DFlushRim>>();
             foreach (var (id, lines) in _edges)
             {
                 edgeOf[id] = edgeBatches.Count;
-                edgeBatches.Add(new Scene3DLineBatch(id, _lines.Count, lines.Count));
-                _lines.AddRange(lines);
+                int first = _lines.Count;
+                if (flush.TryGetValue(_objects[(int)id - 1].Name, out var caps))
+                {
+                    // the rims last, so what is left without them is one run
+                    var rest = lines;
+                    var runs = new List<(List<Scene3DVertex> Lines, List<uint> Metals)>();
+                    foreach (var cap in caps.GroupBy(c => c.Z))
+                    {
+                        float z = (float)(cap.Key - origin.Item3), eps = 1e-9f + Math.Abs(z) * 1e-6f;
+                        List<Scene3DVertex> on = [], off = [];
+                        for (int k = 0; k + 1 < rest.Count; k += 2)
+                            (Math.Abs(rest[k].Z - z) <= eps && Math.Abs(rest[k + 1].Z - z) <= eps ? on : off).AddRange([rest[k], rest[k + 1]]);
+                        var metals = cap.Where(c => idOf.ContainsKey(c.Metal)).Select(c => idOf[c.Metal]).ToList();
+                        if (on.Count == 0 || metals.Count == 0) continue;
+                        runs.Add((on, metals));
+                        rest = off;
+                    }
+                    _lines.AddRange(rest);
+                    var list = new List<Scene3DFlushRim>();
+                    foreach (var (run, metals) in runs) { list.Add(new Scene3DFlushRim(_lines.Count, run.Count, metals)); _lines.AddRange(run); }
+                    if (list.Count > 0) rims[edgeBatches.Count] = list;
+                }
+                else _lines.AddRange(lines);
+                edgeBatches.Add(new Scene3DLineBatch(id, first, lines.Count));
             }
 
             // brief-em3d-48 — the prototypes, then every element's objects and batches, AFTER everything that owns bytes.
@@ -1716,7 +1788,13 @@ public static class Scene3DBuilder
                         for (int bi = run.First; bi < run.First + run.Count; bi++)
                             batches.Add(batches[bi] with { ObjectId = id, Element = index, Offset = offset });
                     if (edgeOf.TryGetValue(proto.Id, out int ei))
+                    {
+                        // an element's metal is its own copy of the prototype's
+                        if (rims.TryGetValue(ei, out var own))
+                            rims[edgeBatches.Count] = [.. own.Select(r => r with { Metals = [.. r.Metals.Select(m =>
+                                m >= groups[group].FirstId && m < groups[group].FirstId + groups[group].Count ? m - groups[group].FirstId + firstId : m)] })];
                         edgeBatches.Add(edgeBatches[ei] with { ObjectId = id, Element = index, Offset = offset });
+                    }
                     bmin = Vector3.Min(bmin, obj.Min); bmax = Vector3.Max(bmax, obj.Max);
                     if (obj.Kind is not (Scene3DKind.Air or Scene3DKind.Boundary) && !(obj.Kind == Scene3DKind.Dielectric && !obj.InitiallyVisible))
                     { cmin = Vector3.Min(cmin, obj.Min); cmax = Vector3.Max(cmax, obj.Max); }
@@ -1734,13 +1812,13 @@ public static class Scene3DBuilder
                 Generation = generation, Origin = origin,
                 Vertices = [.. _verts], ShadeVertices = [.. _shade], Indices = indices, LineVertices = [.. _lines],
                 Objects = [.. _objects], Batches = [.. batches], LineBatches = [.. _lineBatches],
-                EdgeBatches = [.. edgeBatches],
+                EdgeBatches = [.. edgeBatches], FlushRims = rims,
                 Features = [.. _features],
                 Groups = [.. groups], Elements = [.. elements],
                 GeometryObjectCount = ownedObjects, GeometryBatchCount = ownedBatches, GeometryEdgeBatchCount = ownedEdges,
                 UnitBox = unitBox,
                 BoundsMin = bmin, BoundsMax = bmax, ContentMin = cmin, ContentMax = cmax,
-                Problem = problem, Notes = notes ?? [], TintLift = TintLift,
+                Problem = problem, Notes = notes ?? [], TintLift = TintLift, EdgeInk = EdgeInk,
                 Images = [.. _images], ImageVertices = [.. _imageVerts], ImageBatches = [.. _imageBatches], PlacedImages = PlacedImages,
                 PlacedFaceImages = [.. PlacedFaceImages], FaceImageProblems = FaceImageProblems,
                 Appearances = appearances, AppearanceFallbacks = fallbacks,

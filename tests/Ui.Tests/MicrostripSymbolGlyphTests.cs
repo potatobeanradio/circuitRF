@@ -11,6 +11,25 @@ namespace CircuitRF.Ui.Tests;
 /// port 3 now points down, not up.</summary>
 public class MicrostripSymbolGlyphTests
 {
+    /// <summary>GitHub #131: a part whose pins differ (W1/W2/W3, Z1/Z2) numbers each pin inside the body, nearest its own pin, so the
+    /// number goes with that arm when the part is mirrored or turned. MLIN, the same both ways round, carries none.</summary>
+    [Theory]
+    [InlineData(SymbolKind.MTee)]
+    [InlineData(SymbolKind.MCross)]
+    [InlineData(SymbolKind.Mtaper)]
+    [InlineData(SymbolKind.Mklopf)]
+    public void APartWhosePinsDiffer_NumbersEachPinOnItsOwnArm(SymbolKind kind)
+    {
+        var sym = BuiltInSymbols.Primitives(kind);
+        foreach (var pin in sym.Pins)
+        {
+            var text = Assert.Single(sym.Primitives.OfType<TextPrimitive>(), t => t.Content == pin.Name);
+            var nearest = sym.Pins.MinBy(p => Math.Pow(p.LocalX - text.AnchorX, 2) + Math.Pow(p.LocalY - text.AnchorY, 2))!;
+            Assert.Equal(pin.Name, nearest.Name);
+        }
+        Assert.Empty(BuiltInSymbols.Primitives(SymbolKind.Mlin).Primitives.OfType<TextPrimitive>());
+    }
+
     [Fact]
     public void Mlin_HasAtLeastOneUnfilledRoundedRectBody()
     {
@@ -119,7 +138,8 @@ public class MicrostripSymbolGlyphTests
         // The two lead-in/lead-out stub lines (pin 1 -> body, body -> pin 2) are not part of the
         // closed body loop itself — only the primitives after them are.
         var leadCount = sym.Primitives.Count(p => p is LinePrimitive l && System.Math.Abs(l.Y1) < 1 && System.Math.Abs(l.Y2) < 1);
-        var body = sym.Primitives.Skip(leadCount).ToList();
+        // The pin numbers inside it (GitHub #131) are not part of the outline either.
+        var body = sym.Primitives.Skip(leadCount).Where(p => p is not TextPrimitive).ToList();
 
         Assert.True(body.Count >= 3, "Expected at least 3 primitives forming the MKlopf body outline.");
 

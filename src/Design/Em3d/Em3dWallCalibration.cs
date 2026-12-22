@@ -476,8 +476,45 @@ public sealed class Em3dWallCalibration
                           "interval (20°–160°) for a mode, so the calibration there is weaker. Narrow the sweep, or add points so the band is " +
                           "covered by the standards' own separations.");
         }
+        foreach (var g in _groups)
+            if (OwnLineNote(g, frequenciesHz, ports) is { } own) notes.Add(own);
         if (PassivityNote(frequenciesHz, output, ports) is { } passivity) notes.Add(passivity);
         return output;
+    }
+
+    /// <summary>How far the solved standards' own Z_c may stand from the calibration's before a run says so.</summary>
+    internal const double OwnLineTolerance = 0.05;
+
+    /// <summary>
+    /// The calibration refers the answer to Z_c = γ/(jωC′) with C′ from the cross-section's electrostatics, while the structure was
+    /// solved with the line the 3D mesh made. A mesh coarse at the strip's edges holds a line of more capacitance, and every
+    /// impedance published is then scaled by the ratio of the two, though the raw solve
+    /// is right. The standards say what their own line is: across a wall port's gap the line stands behind a shunt capacitance only,
+    /// so Y₁₁ + Y₁₂ = jωC_gap + tanh(γℓ/2)/Z_c, and two lengths give Z_c. A single line's group only; null when the two agree
+    /// within <see cref="OwnLineTolerance"/>, or no pair of standards is short enough to read.
+    /// </summary>
+    private string? OwnLineNote(Group g, double[] frequenciesHz, IReadOnlyList<Em3dPort> ports)
+    {
+        if (g.Ports.Count != 1 || frequenciesHz.Length == 0) return null;
+        int k = Array.IndexOf(frequenciesHz, frequenciesHz.Min()), at = IndexOf(ports, g.Ports[0].Number);
+        if (at < 0) return null;
+        double f = frequenciesHz[k];
+        Complex gamma = _gamma[k][at], zc = _zc[k][at];
+        int pick = Enumerable.Range(0, g.Deltas.Length).OrderBy(i => g.Deltas[i]).First();
+        double longM = g.ShortM + g.Deltas[pick];
+        if (!(gamma.Imaginary * longM < Math.PI / 2)) return null;
+        Complex End(int index)
+        {
+            var s = Raw(index, f);
+            Complex s11 = s[0, 0], s12 = s[0, 1], s21 = s[1, 0], s22 = s[1, 1], d = (1 + s11) * (1 + s22) - s12 * s21;
+            return ((1 - s11) * (1 + s22) + s12 * s21 - 2 * s12) / (d * g.Ports[0].Z0);
+        }
+        var own = (Complex.Tanh(gamma * longM / 2) - Complex.Tanh(gamma * g.ShortM / 2)) / (End(g.StandardIndex[pick + 1]) - End(g.StandardIndex[0]));
+        double off = zc.Real / own.Real - 1;
+        if (!double.IsFinite(off) || own.Real <= 0 || Math.Abs(off) <= OwnLineTolerance) return null;
+        return $"Wall ports on the {g.Section.Label} face: the solved line is {Fmt(own.Real)} Ω and the calibration's cross-section {Fmt(zc.Real)} Ω, " +
+               $"so impedances read about {Fmt(Math.Abs(off) * 100)} % {(off > 0 ? "high" : "low")}. Refine the mesh at metal and ports, " +
+               "enlarge the air box, or use lumped ports.";
     }
 
     /// <summary>R-pwl3-12 — the planar solver's passivity check on the published answer: σ_max(S) ≤ 1 + 1e-3, in a uniform real
@@ -831,8 +868,11 @@ public sealed class Em3dWallCalibration
             { zGround = floor.Z1; metal.Remove(floor); }
             else { MediumRefusal = $"The {Face} face's cross-section has no ground plane beneath it (a PEC floor, or metal across its whole width); its C′ is taken from a layered cross-section over one."; return null; }
 
-            // Layers: every dielectric spans the whole width, or the section is not layered.
+            // Layers: every dielectric spans the whole width, or the section is not layered. Kernel A's regions must tile the
+            // height with no gap: a gap was not read as air, so the air under a line held up by a film drawn only elsewhere, or
+            // a few nm of film between two gaps, moved C′ by a factor of two. Every gap is air.
             var layers = new List<EmDielectricRegion>();
+            double reached = 0;
             foreach (var d in Pieces.Where(p => p.Role == Em3dRole.Dielectric).OrderBy(p => p.Z0))
             {
                 if (d.Lo > latLo + tol || d.Hi < latHi - tol)
@@ -843,18 +883,30 @@ public sealed class Em3dWallCalibration
                 }
                 var mat = Mat(d.Material)!;
                 double tan = mat.TanD + (mat.SigmaSm > 0 ? mat.SigmaSm / (w * Eps0 * mat.Epsr) : 0);
-                layers.Add(new EmDielectricRegion(d.Z0 - zGround, d.Z1 - zGround, new EmMaterial(mat.Epsr, tan)));
+                double z0 = Math.Max(d.Z0 - zGround, reached), z1 = d.Z1 - zGround;
+                if (z1 <= z0) continue;
+                if (z0 > reached) layers.Add(new EmDielectricRegion(reached, z0, EmMaterial.Air));
+                layers.Add(new EmDielectricRegion(z0, z1, new EmMaterial(mat.Epsr, tan)));
+                reached = z1;
             }
-            double top = layers.Count > 0 ? layers.Max(l => l.YTop) : 0;
+            double top = reached;
             layers.Add(new EmDielectricRegion(top, Math.Max(1.0, 100 * (Box.Max.Z - zGround)), EmMaterial.Air));
 
             // Conductors: the group's lines first, in port order, then every other metal (grounded by the walls), the lid and the side walls.
             var lines = Enumerable.Range(0, Ports.Count).Select(i => metal.First(p => p.Line == i)).ToList();
             var conductors = new List<EmConductor>();
-            EmConductor Rect(string n, double x0, double x1, double y0, double y1) => new(n, [new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1)], 5.8e7);
+            double t = 1e-6, height = Box.Max.Z - zGround;
+            // Kernel A takes the plane at y = 0 by images, so a conductor that touches it meets its own image and the solve reads
+            // NaN: a PEC side wall stood on the floor did, which every wall-port microstrip with a second wall-port face has.
+            // What stands on the plane starts a hair above it instead; it is grounded either way.
+            double clear = Math.Min(1e-3 * height, 0.1 * t);
+            EmConductor Rect(string n, double x0, double x1, double y0, double y1)
+            {
+                if (y0 < clear && y1 > 2 * clear) y0 = clear;
+                return new(n, [new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1)], 5.8e7);
+            }
             foreach (var l in lines) conductors.Add(Rect(l.Name, l.Lo, l.Hi, l.Z0 - zGround, l.Z1 - zGround));
             foreach (var o in metal.Where(p => p.Line < 0)) conductors.Add(Rect(o.Name, o.Lo, o.Hi, o.Z0 - zGround, o.Z1 - zGround));
-            double t = 1e-6, height = Box.Max.Z - zGround;
             if (Box.Faces.ZMax == Em3dBoundaryKind.Pec) conductors.Add(Rect("lid", latLo, latHi, height, height + t));
             var (sideLo, sideHi) = lat == 0 ? (Box.Faces.XMin, Box.Faces.XMax) : (Box.Faces.YMin, Box.Faces.YMax);
             // brief-emi-13 — a PEC side wall is a 1 µm conductor the box's height tall, and kernel A's mesher sizes a conductor's cells

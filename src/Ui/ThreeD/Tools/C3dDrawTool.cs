@@ -78,6 +78,11 @@ public interface IC3dDrawHost
     /// cursor's ray nearest <paramref name="through"/>, its step from there on the grid. Null when the ray says nothing.</summary>
     C3dPoint3? DepthPoint(C3dPoint3 through, in C3dDrawInput input) => null;
 
+    /// <summary>The target of a move from <paramref name="from"/>: a geometry snap as it is, or else the cursor's point on the plane
+    /// parallel to the drawing plane through <paramref name="from"/>, on the grid; with that plane edge-on, <see cref="DepthPoint"/>'s.
+    /// Null when neither says anything.</summary>
+    C3dPoint3? MovePoint(C3dPoint3 from, in C3dDrawInput input) => null;
+
     string NextName(string prefix);
     string? CurrentMaterial { get; }
 

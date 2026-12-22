@@ -250,9 +250,12 @@ public static class LvsRun
         var (wbonds, wbondNotes) = AssemblyRead.Resolve(schematic, cschPath, clayPath);
         var excluded = AssemblyRead.Excluded(wbonds);
 
+        var packageWires = PackageWires.Of(layout, clayPath, tech, wbonds);
+
         control?.BeginStage("Reading the schematic");
         var schematicNetlist = SchematicRead.Read(
-            schematic, cschPath, options.IncludeFixture, isTestBenchCell, options.Set, excluded, tech, options.KitLayoutGenerator);
+            schematic, cschPath, options.IncludeFixture, isTestBenchCell, options.Set, excluded, tech, options.KitLayoutGenerator,
+            packageWires.Names, placedParts: layout.Instances.Select(i => i.SchematicId ?? i.DisplayRefDes).OfType<string>().ToHashSet(StringComparer.Ordinal));
         control?.ThrowIfCancellationRequested();
 
         // R-lvs3-3d's dangling SchematicId needs the other side's names, and NOTHING else here
@@ -299,7 +302,7 @@ public static class LvsRun
             level, wbonds, schematicParts,
             schematic.Components.Where(c => c.Disable == DisableState.Open && c.InstanceName is { Length: > 0 })
                                 .Select(c => c.InstanceName!).ToHashSet(StringComparer.Ordinal),
-            drawnCells);
+            drawnCells, packageWires);
         control?.ThrowIfCancellationRequested();
 
         control?.BeginStage("Reducing");

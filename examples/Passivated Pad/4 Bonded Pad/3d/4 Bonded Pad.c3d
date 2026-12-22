@@ -40,7 +40,9 @@
 			],
 			"DiameterUm": 25.4,
 			"Start": {
-				"Style": "Ball"
+				"Style": "Ball",
+				"Pad": "U1/BP1",
+				"PadAt": [0, 0, 112000]
 			},
 			"End": {
 				"Style": "Wedge"

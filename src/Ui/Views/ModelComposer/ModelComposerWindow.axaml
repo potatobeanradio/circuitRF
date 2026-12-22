@@ -38,7 +38,7 @@
 
         <!-- railRF's panel language: a pane is one tier, a card on it the next. -->
         <Style Selector="Border.pane">
-            <Setter Property="Background"      Value="{DynamicResource SystemChromeMediumLowColor}"/>
+            <Setter Property="Background"      Value="{DynamicResource CrfCardBrush}"/>
             <Setter Property="BorderBrush"     Value="{DynamicResource CrfTileBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius"    Value="6"/>
@@ -185,7 +185,7 @@
                     <mi:MaterialIcon Kind="PackageVariantClosedPlus" Width="16" Height="16"/>
                 </Button>
                 <Border Classes="rule"/>
-                <Button Name="RunButton" Classes="tool" Command="{Binding RunCommand}" ToolTip.Tip="{Binding RunTip}">
+                <Button Name="RunButton" Classes="tool" Command="{Binding RunCommand}" ToolTip.Tip="{Binding RunTip}" ToolTip.ShowOnDisabled="True">
                     <mi:MaterialIcon Kind="Play" Width="16" Height="16"/>
                 </Button>
                 <Button Name="RunMenuButton" Classes="tool" Padding="2,3" ToolTip.Tip="The step's runs">

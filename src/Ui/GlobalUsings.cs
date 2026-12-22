@@ -100,3 +100,6 @@ global using RefPath = CircuitRF.Core.RefPath;
 // assembly because that is the only leaf every project can see, WBond included; the namespace is
 // its own so "Diagnostics.NumericText" never has to be read as a diagnostic.
 global using CircuitRF.Text;
+
+// The package table the Package component and its land patterns share.
+global using CircuitRF.Core.Packages;

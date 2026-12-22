@@ -33,7 +33,7 @@
         </Style>
     </Window.Styles>
 
-    <Border Background="{DynamicResource SystemChromeMediumLowColor}"
+    <Border Background="{DynamicResource CrfCardBrush}"
             CornerRadius="8"
             Padding="12,10">
 

@@ -7,3 +7,6 @@
 // src/Ui/GlobalUsings.cs' own arrangement, for its reason.
 
 global using CircuitRF.Design.Layout.Extraction;
+
+// The package table (SmtPackageTable, PackageTypes): geometry the circuit model needs too, so it lives in Core.
+global using CircuitRF.Core.Packages;

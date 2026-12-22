@@ -298,6 +298,9 @@ public sealed class AuthoringCliVerbTests : IDisposable
     [InlineData("ViewModels/WorkspaceViewModel.cs", "ComponentImport.Import(")]
     [InlineData("ViewModels/WorkspaceViewModel.ReadOnly.cs", "WorkspaceCreate.UnwritableParentRefusal(")]
     [InlineData("ViewModels/WorkspaceViewModel.ThreeD.cs", "C3dHierarchy.NewFromLayout(")]
+    [InlineData("Layout/LayoutToSchematicGenerator.cs", "SchematicFromLayout.Plan(")]
+    [InlineData("ViewModels/WorkspaceViewModel.SchematicToLayout.cs", "SchematicFromLayout.PrepareTarget(")]
+    [InlineData("Layout/LayoutEditorViewModel.Instances.cs", "PackagePlacement.NewInstance(")]
     public void TheGuiCallsTheExtractedCapability(string file, string call)
     {
         string code = StripComments(File.ReadAllText(Path.Combine(RepoRoot(), "src", "Ui", file)));

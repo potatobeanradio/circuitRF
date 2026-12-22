@@ -1,5 +1,36 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## A plugin panel keeps up with a dragged slider; plot titles have a size (2026-12-21)
+
+The interface is `docs/design/plugins.md` §3 (slider) and §4.3. What was not obvious:
+
+- **The plugin was not what was slow.** It answered a frequency step in about 70 ms; every reply then redrew every view, hidden tabs and
+  other steps included, on the UI thread. `PluginWindow` draws only what is showing and changed, and catches up when a tab or step is shown.
+- **Stop flashed because Busy was timed per request.** It is timed from when the panel began waiting, over a whole drag, and a drag that keeps
+  being answered never lights it.
+- **A plugin's own `set` came back as a new design.** Values a reply sets return with the next change, so a cache keyed on the raw
+  parameters missed on every second step of a drag. The Doherty plugin keys on the values it reads.
+- **A table column a newer manifest drops at the end** loses its cells from an older document, so an old three-way candidate row reads as two-way.
+- **A DC block sized from one design does not fit another**: the two-rail placement's was sized from the peaking network's own output, which at the
+  node was 0 F. It is a thousandth of the node's load at the centre.
+
+## Plugin windows, version 4: toolbar tabs, sliders with notches, panes that never scroll sideways (2026-12-21)
+
+The interface is `docs/design/plugins.md` §4.3. What was not obvious:
+
+- **A folder ending in `.plugin` cannot be picked on macOS.** Finder and the folder picker treat it as a sealed bundle, so a plugin
+  developed in `src/Doherty.Plugin` could not be installed or linked. It is `src/DohertyPlugin` now.
+- **A ComboBox's text margin is a template binding**, which outranks any style on the ContentPresenter: the room kept for the chevron is
+  set through the box's `Padding` (`PluginUi.TightCombos`).
+- **A Slider's own tick snapping rounds typed values too.** `PluginSlider` turns it off and lands a value on a step or a notch only while the
+  pointer is down, so a typed 2140.5 MHz stays. A range that changes during a drag waits for the drag to end, or the thumb would leave the pointer.
+- **A table narrower than its words** broke them letter by letter. `PluginTableGrid` narrows a column no further than its longest word, then
+  turns each row into a list; `PluginTableEditor` does the same with its cells. Both keep the widest widths seen, so nothing moves on a reply.
+- **A document's name lost only its last extension**, so a suggestion that already had it was saved as `x.cdoherty.cdoherty`:
+  `PluginDocument.Stem` takes every trailing one.
+- Two changes reach every Data Display: a carded plot's floating legend is filled, and a Smith or polar disc pushed past the canvas's bottom by
+  its title is made smaller.
+
 ## An HB run opens one plain plot; LC Filter Designer boxes design as typed; a placed ladder on a port-less sheet ends in ports (2026-11-23)
 
 **HB auto-display.** Since 02eb68144 (R-rdh-2) a new display of a harmonic-balance run was filled by `HbPreset`: the
@@ -43266,3 +43297,563 @@ all read `_selectedInstanceIndices` directly and moved it anyway. They now take 
 preview and the commit agree. Alt-drag duplication (`HasDuplicableSelection`) and the Properties fields stay open: a
 copy leaves the original where it is, and a typed value is deliberate.
 
+
+## Model Composer: loadpull import, removing a data set, N0/W0, legends, the Model tabs' autoscale (issue #120, 2026-12-10)
+
+**A loadpull file could not be imported from the window, for two reasons.** The importer never stated
+`Conditions.LargeSignal.Measurement`, which `CmcFile.ValidateLargeSignal` requires, so every large-signal set was refused
+before reading anything. Stating it was not enough: `ModelCommands.Preview` read every set through `DataImport.Import`,
+the POINT importer, which has no loadpull format. A large-signal set is validation-only (`CmcStamps.FeedsFits` false) and
+`ModelCommands.Import` never sends it there, so the preview refused what the import takes, and `Refused` greyed Import.
+The preview now gives the import's own one line for a validation-only set (`ValidationOnlyRead`). The dialog's
+**Measured** follows the file: `LoadpullFiles.Classify` → Satwave (one load) is a PowerSweep, any other loadpull file a
+Loadpull, and a loadpull file switches the kind to LargeSignal. `More conditions` keys `LargeSignal.*` merge into the same
+object, so a typed `LargeSignal.Measurement` still wins.
+
+**The importer's format rows are always there** (Pattern, Read from, Map, Header row, Measured), greyed where the file does
+not read them. They used to appear only once a file was chosen, so the map was not seen first and the rows below moved.
+
+**Remove data set** is an edit (`EditPart`, one undo step), not a run: the data re-open after it through `AfterEdit`'s
+data key. It is refused while a step's settings name the set (a recursive scan of `Steps`, skipping each `Result`).
+Otherwise `CurrentFit.ChosenIv` would throw on the next fit with "the document has no such data set". A fit already
+recorded is kept: removing a set is a data change, which the next open reports as stale.
+
+**N0/W0 were editable all along** (an `InlineEditText`, double-click), but an empty one draws nothing and nothing said a
+double-click opens it. They now read *not set* (Watermark) and the tooltip says to double-click.
+
+**Legends.** `Trace.LegendLabel` (Render) lets a host name a legend entry; `LegendRenderer.Entries` uses it in place of the
+axis name. The composer's `GroupLegend` groups the rectangular plot's traces by LOOK (colour, line, dash, symbol), lists
+the first of each group and hides the rest with `ExcludeFromAxisLabels`, which on a composer plot only ever affects the
+legend, because the composer writes its own axis labels. A family is one colour on purpose (an earlier review), so a
+per-trace legend would be a column of identical samples. A group is named by what its members' names share once each
+family value (`Vgs -0.6 V`) is taken out, falling back to *measured* (symbols) or *model* (a line). Below the plot,
+so it never covers the high-current corner of an I–V family. Off past 12 looks. The Smith plot keeps its label strips.
+
+**The Model tabs' autoscale.** Each member's continuation beyond the training domain was dashed AND left out of the
+autoscale. The domain is in intrinsic voltages, and the highest-vgs member of the default sweep often lies wholly outside
+it, so the strongest curve ran off the top: the GaN example's Model (vds) framed to 75 mA against 137 mA of data. The
+continuation is now split. The part inside the data's current range (measured, and the model inside the domain), widened
+by a quarter at each end, frames the plot. Only what runs further stays out, since it can reach amperes. Bounding by
+|Id| alone took in a −108 mA dip at vds 0, so the range is bounded at each end separately.
+
+**Repro trap.** Copying `examples/Model Composer/synthetic-gan` alone breaks it: its network is `../GaNTwoShell/…`, and
+without it every set reports "no intrinsic data", so every model plot is empty. Copy the whole `Model Composer` folder.
+
+## Model Composer Validate: an empty Power tab, an empty Loadpull tab, and the loadpull plane (issue #120 follow-up, 2026-12-10)
+
+**The Power tab drew nothing for any power sweep.** `ValidatePlot` read every `*.model` cube of the item as a curve, and a
+power sweep's item also carries `Zin.model`, which is complex (added with the large-signal report tables). `RealValues`
+threw on it, and `RebuildPlots`' catch cleared every trace already added, so the tab showed its title and the previous
+tab's axes, labelled freq (GHz). Only real cubes are drawn now.
+
+**The Loadpull tab drew nothing either.** Its contours were rebuilt for the Γ plane (`PlotType.Smith`) but drawn on
+`RectPlot`, because only the Smith tab showed the Smith chart. `ShowsSmithPlot` now decides which plot shows: the
+Smith tab, and the Loadpull tab when its **Plane** is Γ, the default. With Plane set to Z the contours are rebuilt in ohms
+on the rectangular plot. Loadpull data are often measured on the Γ plane, so both are offered. `IsSmithTab` still decides
+what the S tab draws. The tab key `RebuildPlots` compares includes the plane. Without it a plane change was a rebuild on
+the same tab, and the rectangular plot kept its stale window, framing nothing it drew.
+
+Power and Loadpull both follow the selected data set, as the S tab does, and fall back to the first item of the kind.
+Before, a second loadpull set could not be shown.
+
+**Measured and model told apart by colour.** Both sides drew in the same dark line, one solid, one dashed, but a contour
+has no dash, so the two were indistinguishable. The measurement is now blue and the model red, their labels too, and each
+side's P and E take its tint (Winter and Autumn colormaps). Both sides use one grid of levels, taken from the
+measurement, so a level's two contours lie side by side. Before, each side picked its own levels, and 20.2 was compared
+with 19.8.
+
+**Z-plane labels.** `LabelSpacing` is in the plane's own units: 30 is about one label per contour on Γ, but in ohms it
+labelled a long contour every 30 Ω. The Z plane uses 1500.
+
+**A loadpull the model never compresses on now fails.** When the measurement reached the compression at some loads and
+the model at none, nothing was compared and the line read `over 0 load(s) ✓`. It is ✗ now and says so. A file the
+measurement itself never compresses on still throws and is not graded, as the user guide says.
+
+**Other older faults fixed on the way:**
+- Every rebuild clears `CustomTitle`, so a tab that draws nothing is titled by itself and not by the tab before it (a
+  Validate tab before any run read `dc_25C · Id(Vds)`). Validate titles its empty tabs.
+- `GroupLegend` falls back to one entry per colour when the looks exceed `MaxLegendEntries` but the colours fit. The
+  Power tab draws each quantity measured and modelled in one colour (14 looks) and had no legend.
+- Emptying N0 or W0 of a pair already set read "not set" while the document kept both values. Emptying either clears
+  both, as one undo step.
+- The import dialog's file picker opens on the `.cmc`'s folder.
+
+**The composer's Smith chart ran out of its panel.** The Data Display gives a Smith plot a canvas taller than its disc,
+with the title's row above it and the frequency rows below it (`PlotCanvasGeometry.TopLabelExtraLogical` and
+`BottomLabelExtraLogical`). The composer's `PlotControl` filled the panel instead, so on a short panel the title sat on
+the chart's top label, and the chart and its rows ran off the bottom. `PlotsPanelView.FitSmith` now sizes that canvas the
+same way, as large as fits the panel, centred. The extras grow with the width, so the width is solved for once and then
+trimmed.
+
+**A legend entry for a line with symbols showed the line alone** (`LegendRenderer.DrawSample`). Only a points-only trace
+drew its glyph, so a measured trace drawn as a line with symbols looked like a model's line in the legend. The glyph is
+now drawn on the line, in the colour the plot uses. This applies to every Data Display legend, not only the composer's.
+
+**UiSnapshot waited two minutes on a step that builds no plots.** Its `--plot-tab` wait counted `StepPlotBuilds`, which
+the Data and Pads steps never raise, so every capture there sat out the 120 s cap. It now waits on `PlotsTask`, the build
+itself, and a capture takes about 2 s.
+
+## The document tab menu showed stale items, and a second view left a cell with no primary (2026-12-11)
+
+**The menu is one shared `ContextMenu`**, and its `DocumentTabMenuVisibility` bindings re-evaluate only when its
+DataContext changes, which is right-clicking a DIFFERENT tab. Right-clicking the same tab after the cell changed (a 3D
+view made from this very menu) showed the first right-click's items: an Open 3D View that then did nothing.
+`DocumentTabMenuRefresh` re-asks every item on `Opened`. **Not `Opening`**: that is raised by a pointer's context
+request and not by `ContextMenu.Open`, so a headless check that opens the menu directly sees nothing change.
+
+**A cell whose only view file was primary by being the only one had no primary once a second was written beside it.**
+`CellCreate`'s view writers now name that file primary in the `.ccell` first (`KeepSolePrimary`). Files written some
+other way, such as by an agent writing the folder directly, can still leave several with none named, so the menu's Open
+treats the file named after the cell, else the oldest, as the primary. A run still follows the `.ccell` only. Gates:
+`NewViewMissingSubFolderTests.ASecondViewKeepsTheFirstPrimary`, `DocumentTabContextMenuTests`.
+
+## A ComboBox SelectionBoxItemTemplate of Runs overflowed the stack on the first layout pass (2026-12-12)
+
+The Model Comparison dialog's model picker first had a `SelectionBoxItemTemplate`: a `TextBlock` of two `Run`s, the
+second with a `StringFormat`. Opening the dialog crashed with a stack overflow in the window's first measure. The
+repeating frames were a two-way binding writing a reference-type value back and forth inside a `ContentPresenter`'s
+`ApplyTemplate`. Every two-way binding in the dialog was set to `OneWay` and the crash stayed; removing the
+`SelectionBoxItemTemplate` alone fixed it. The picker now shows its two-line item template closed as well as open.
+Render a new dialog with `tools/UiSnapshot` before anything else: this showed nothing at build time.
+`UiSnapshot --cmc <doc.cmc> --compare-dialog [--compare-kit <kit>]` photographs this dialog.
+
+## Model Composer Validate: a quick run flashed every row's run button (2026-12-12)
+
+The rows' ▶ share one `ValidateOneCommand`, and an async `RelayCommand` reports itself not executable while any execution
+of it runs. A validation that took a few hundred milliseconds therefore greyed every row's button and lit it again, which
+read as every row having run. The validate and compare commands now allow concurrent executions, and the buttons grey on
+`IsBusyShown`, which a task sets only once it has run for `BusyShownAfter` (400 ms). A click meanwhile reaches `RunTask`,
+which refuses a second task on the status line as before. Gate: `ModelCompareDialogTests.ARun_GreysTheOtherRunButtons_OnlyOnceItIsSlow`.
+
+## Copy Window of a torn-off document recorded only the window's frame (2026-12-13)
+
+A torn-off window (`CrfHostWindow`, Dock's `HostWindow`) wraps its content in Dock's `OverlayHost`, and Dock's theme
+gives that host its `OverlayLayers` through a DynamicResource whose entry (`DockDefaultOverlayLayers`) is NOT shared.
+Every resource change therefore hands the host a new collection, and `OverlayHost.RebuildPipeline` puts a new
+`BusyOverlayControl` (with the dock content under it) in place of the old one. The new one is realised a
+dispatcher job later, and `UpdateLayout` alone does not bring it back. Copy Window merges `DocsPaintRemap` into the
+application's resources for the length of the recording, so the torn-off window recorded 16 drawing operations
+against 3,198 a moment before: the title bar and an empty body. The workspace window has no `OverlayHost` and was
+unaffected.
+
+The fix is `CrfHostWindow.PinOverlayLayers`, which Copy Window calls before it records: the host's current collection
+is set again as a local value, so the DynamicResource no longer replaces it. The layers are the same dialog and busy
+overlays either way. A root dock that opts out of deferred presentation (`IDeferredContentPresentation`) was tried
+first and changes nothing: the window's own `DeferredContentPresenter` was never the one emptying.
+
+Ui.Tests has no UI platform, so there is no test of this. The check is UiSnapshot's
+`--float-capture <file.c3d> -o out.svg [--window-capture --capture-3d lines]`, which opens the `.c3d` in a real
+workspace window, floats its tab through the dock factory and copies the floating window the way Copy Window does.
+
+## Copy Window and Copy as Vector off the UI thread, with a deferred progress row (2026-12-13)
+
+Both used to draw on the UI thread, which on a large solved model (field bands, mesh, hidden lines) froze the window for
+seconds with no way out. What must stay on the UI thread does, and nothing else:
+
+- **On the UI thread:** reading the view model. `Viewer3DVectorExport.Prepare` snapshots every input (fields,
+  projection, colours, hidden names, transparency, images, marks, mesh, section, grid, legends) and returns a closure
+  over the snapshot, so the drawing never touches the view model from another thread. Copy Window's `Record` of the
+  visual tree, and its *Picture* 3D mode (a GPU read-back), are UI-thread work by nature.
+- **Off it:** the closures (`Em3dDrawingExport.Picture`, one 3D pane after another, "3D view i of N") and the
+  SVG/PDF/EMF build. Each takes the cancellation token and checks it between stages.
+- **The row** is `DeferredProgressRow` with `WindowCapture.ProgressAppearsAfter` (1 s): a copy that finishes sooner shows
+  nothing, which is most of them. Right-click Cancel ends it with "nothing was copied". The toast is still shown, but the
+  Messages panel line is skipped when the row has already said it. A `_copying` guard drops a second shortcut press
+  while one copy is running.
+
+**The grid was missing from Copy Window's Lines mode** because nothing passed it: Picture mode draws it with the GPU
+frame (`Scene3DFramePlan`), while the lines path had no grid at all. `GridOf` builds it from the view's
+`DrawingGrid` only when it is visible, through the same `PlaneGrid.SpacingFor` the shader's uniforms come from.
+Copy as Vector deliberately passes none (`VectorLook.ForCopy`).
+
+**Copy as Vector and Export as Vector report to the Messages panel only.** They used to report through the 3D editor's
+`StatusMessage`, which the editor draws on the viewport (`ViewportLine`), so the result sat over the model. The Messages
+panel got a line only when the progress row had appeared (after 1 s). `Work.Say` now settles the row when it appeared,
+and posts the line itself when it did not. The status line is used only where there is no Messages panel. Copy (the
+picture) and Export Drawing still report on the status line.
+
+### Window Capture's 3D choice: Filled Lines first and the default; Picture is Bitmap (2026-12-13)
+
+`AppPreferences` writes enums as NUMBERS (no string converter), so `WindowCapture3D` keeps its values (Bitmap = 0, Lines = 1,
+FilledLines = 2) and was renamed freely; the Settings combo lists them in its own order through
+`WindowCaptureChoices.ThreeDOrder` instead of by ordinal. Reordering the enum would have silently swapped every saved choice.
+
+### The 3D overlay's labels are set in Inter (2026-12-13)
+
+The overlay (gizmo letters, scale bar, port and drawing labels, field legends) built its `FormattedText` on `Typeface.Default`:
+the PLATFORM's font, not Inter, since `.WithInterFont()` only registers a collection and the Fluent theme names Inter for
+controls. Copy Window embeds only our faces (`WindowCaptureFonts`), so those labels were the one text in a pasted SVG naming a
+font it did not carry; one reader drew them with a faint box behind each. They now use `fonts:Inter#Inter, $Default`. Doing so
+exposed a second leak: Copy Window turns Inter's contextual alternates off through `TextElement.FontFeatures`, which controls
+inherit and a `FormattedText` never reads, and with them on Skia's SVG device dropped the "—" and the "=" of a legend line.
+The overlay's `Label` sets `-calt` on each of its own.
+
+### A glyph Inter lacks is set in DejaVu in a capture's SVG (2026-12-13)
+
+Inter has no "▸" (U+25B8, the Settings-path arrow in many messages), so Avalonia draws it in a font the platform picks, and
+the capture's SVG named that family for the one glyph: the only text a reader without the platform's fonts had to guess at.
+`SvgFontEmbed.Embed` now sets a run whose family is not ours in the first of `WindowCaptureDocument.Substitutes` (DejaVu Sans,
+which has most symbols) that has all of its characters, and embeds it with the rest. Skia writes every glyph's x, so the run
+stays where the platform put it. A run no substitute covers (CJK, say) is left to the reader as before.
+
+### "▸" in a window capture: outlined, not substituted
+
+The substitution above did not hold. Avalonia's font manager searches the application's own fonts first, so in the app the
+"▸" run is already DejaVu Sans, bundled and embedded as @font-face, and still drew wrong in several SVG viewers: those ignore
+@font-face, look the family up by name, and on a machine without DejaVu draw a box. A glyph only a fallback face has cannot
+rely on any font. `SvgFontEmbed.Embed` now draws a run in a family that is not ours, or in one of
+`WindowCaptureDocument.Fallbacks` (DejaVu Sans), as its glyphs' outlines (`SvgTextOutlines.Outline`, split out of
+`Convert`), from the face the screen drew it in and at the x Skia wrote. Those few characters stop being selectable; the
+text in Inter and Plex stays text. `UiSnapshot --messages --window-capture -o x.svg` now goes through Copy Window and posts
+a line with "▸" to check it.
+
+### Show Edges (Settings ▸ General ▸ 3D View)
+
+The default 3D view draws each body's feature edges in a near-black ink (`Scene3DBuilder.EdgeInk`), as shaded models are
+drawn in engineering CAD; on by default, per user (`Edges3DPreference`, `view3d_show_edges`), and announced so open views
+redraw at once. The draws reuse the selection outline's `EdgeBatches` through the ordinary Lines pipeline under a COPY of
+the object's slot with bit 4 of `id.y` set and the ink in `id.z` (`Scene3DFramePlan.FlagSlot`): `vs` swaps the colour,
+pulls the line `EDGE_PULL` of NDC depth towards the eye so the face it lies on never wins the depth test, and marks the
+face `EDGE_FACE` so `fs_line` clips it on the section plane as the faces are clipped. Chrome (air box, ports, boundaries,
+plane waves) and wireframe objects are left alone: their lines are already their drawing. The realistic view ignores it —
+it has its own Edges row, and an inked edge is not part of that row (`RealisticViewTests` Gate1 excludes it). A moved
+object's preview takes one more slot per edge batch, which `OperationsGateTests`' slot budget counts.
+Copy Window's Filled Lines and Copy as Vector follow it (`VectorLook.Of` → `Em3dDrawingStyle.Edges`): on, every object
+line in the same ink at 0.75 px; off, the fills alone. Lines keeps each object's own colours either way.
+
+### Copy Window recorded its own progress row, and the panel scrolled to it
+
+A copy that took past `ProgressAppearsAfter` (a 3D view drawn as vector) put its "Copying the window" row in the Messages
+panel before the window was recorded, and the panel scrolled to its end to show it, so the copy held both. The copy is of the
+window at the instant it was asked for: `ScrollSnapshot.Take` keeps every scroller's offset when the command runs (before
+any await), `WindowCapture.Record` puts them back for the recording and returns each to where it is now after it, and the row
+steps out of the list for the recording (`IProgressMessage.Withdraw`, which `LiveProgressMessage` does through its owning
+list) and back in at its place. Recording is synchronous on the UI thread, so neither is ever seen on screen. A row of
+another operation still running stays in the picture: it was there when the copy was asked for.
+`UiSnapshot --messages --copy-midway --window-capture -o x.svg` plays the sequence.
+
+### The air box over the lines and faces it lies on
+
+Where the air box's edges lie on an object's (a flange filling the air box's base), Show Edges' inked edges, pulled towards
+the eye, hid them, and in the realistic view the air box line and the flange's faces met at one depth and speckled. The air
+box row's lines now go under a slot with `Scene3DFramePlan.AirPullFlag` (8 in `id.y`), which `vs` pulls twice `EDGE_PULL`,
+in both views, so the air box is what shows. A boundary condition's sheet, which is also the air box row and lies on a solid's
+face (a heat sink on `flange/zmin`), ties as a port does (`TieOf`: Boundary → Port), over the face. The vector picture draws
+the air box after every other line for the same reason.
+
+### Copy as Vector is vector whatever Copy Window's 3D views setting says
+
+`VectorLook.ForCopy` filled the objects only when Window Capture's 3D views was Filled Lines, so with Bitmap chosen (a Copy Window
+choice that means nothing to a command that only makes vector) Copy as Vector and Export as Vector gave plain Lines. They now
+fill unless Lines is chosen: Bitmap takes the default, Filled Lines (`VectorLook.Of`; `WindowCaptureTests.CopyAsVector_…`).
+
+### Settings: topics on the left, with a search (2026-12-13)
+
+The tab strip had run out of width at eight headers, so the owner asked for a list of topics down the left with icons
+and a search box above it, room to grow, and the dialog allowed to widen (1000 px; ~730 px of page, inset on every side).
+No page repeats its topic as a heading: the selected row beside it already says it.
+Copy / Image Export gathers the copy colours, transparency, Copy Window and 3D-as-vector — picture exports only; Layout takes
+the layout rows, a Gerber Import box of its own again, and the DRC/LVS checks before an artwork export; Wirebonds is Wirebond Defaults. The Help button is the "?"
+(HelpCircleOutline) the other windows use.
+
+- **The TabControl is still the page host, with its strip hidden** (`TabControl#Tabs /template/ ItemsPresenter#PART_ItemsPresenter`).
+  Every page is created and shown as before (Solvers still discovers when first shown), and `SelectTab`, the docs fixtures and
+  the tests that bracket a page by its `<TabItem Header=…>` all kept working. `SettingsView.Topics` must list the TabItems'
+  headers in order; `RevisionControlSettingsTests.TheTopicListChoosesThePageAndTheStripIsHidden` holds it.
+- **The list's `SelectionChanged` fires inside `InitializeComponent`**, before the `Tabs` field is assigned — a NullReference
+  at construction. The handler returns until both fields exist.
+- **A search highlight cannot be a `Background` style.** Fluent's CheckBox and ComboBox templates paint their own parts per
+  state, so the class style showed on text blocks only. The mark is a tinted Border on the adorner layer, which covers every
+  control alike and moves nothing; an outline on it did not draw, so it is a tint alone.
+- Search reads each control's own text, a combo box's entries and its tooltip, over the LOGICAL tree, since an unshown page
+  has no visual tree. A TextBlock a template made from a string content is skipped, so a check box counts once.
+- `DocGen --page` refuses a page citing a figure that has never been captured, so settings.html waits for a figure run
+  (`settings-copy-export` and `settings-layout` are new, and every Settings figure now shows the topic list).
+
+### New workspaces gained libraries nobody added; Settings ▸ Vendor Libraries (2026-12-13)
+
+- Every library added to any workspace is remembered per user (`UserVendorLibraries`), and the remembered entry's
+  `use_in_new_workspaces` defaulted to TRUE, so it went into every later workspace. The only switch was a tick in
+  Manage Libraries, which is one workspace's dialog, so the cause was invisible. **Process kits were remembered the
+  same way but Manage Libraries hides the tick for a kit**, so a kit went into every new workspace with no switch at
+  all. `ForNewWorkspace` now leaves process kits out (Settings ▸ Technology offers a kit, with its technology), and a
+  newly remembered library starts unticked; entries already saved keep the value written with them.
+- `WorkspaceCreate` skipped a repeated library by NAME only. A kit remembered under its folder's name and then added
+  by `ProcessKits.ApplyTo` under the kit's own name was referenced twice, listing every part twice. It now references
+  a folder once, including the kit the workspace is created on (`Pk2ProcessKitFolderTests`).
+- The tick moved to its own page, Settings ▸ Vendor Libraries, below Technology: the per-user list, Add / Remove
+  (forget; no workspace changes) / Validate / Reveal, process kits not shown. Manage Libraries is now only the open
+  workspace's references.
+
+## Smith Chart status strip shifted the chart by a pixel when a warning appeared (2026-12-14)
+
+The strip sits in an Auto row under two star rows, so any change in its height moves the chart and the
+network. Measured headlessly: 24 px with the reading, 23 px with a warning. The reading's `Γ ∠ Ω` come
+from a fallback face whose line is taller than the plain warning text's, at the same 10 pt; a long
+warning also wrapped to a second line. Fixed by giving every state of the strip one line at a fixed
+`LineHeight`/`Height`, `NoWrap` with an ellipsis and the full sentence on hover. **Any one-line status
+area that alternates text with and without symbol glyphs has this trap**: give it a fixed line height,
+not the font's own.
+
+## File ▸ Open File…: any file, and circuitRF works out what it is (2026-12-14)
+
+The File menu's Open entries were one per kind, each filtered to its own extension, so a document of a
+kind without an entry (a `.csmith`, `.crail`, `.c3d`) could be opened only from the Project panel or a
+file manager. **Open File…** (both File menus, `WorkspaceViewModel.OpenAny.cs`) picks any files and
+hands them to `App.OpenFiles` — the file-manager dispatcher — with `fromMenu: true`, so workspaces open
+first and their documents after, exactly as a double-click does. The flag is what lets a type outside
+the OS registrations through: from a file manager only registered types can arrive and the switch
+still drops the rest (`WBondStandaloneTests` holds that list against the three platforms), but from the
+menu they go to `OpenAnyFile`, which tries `OpenDocumentByPath` first and then routes by
+`RouteFor`: Touchstone → S-Parameter Viewer; GDSII/OASIS/DXF/Gerber/board/IPC-2581 → that import with
+the path handed in (each `Import…Async` takes an optional path that skips its picker; everything after
+the pick is unchanged); STEP → the active 3D view's import; a loadpull/data file → Known Files; a
+picture → a sentence naming Digitise Image and Import Image; anything else → "does not recognise".
+Where the import needs what is not there (no workspace, no 3D view, no gdstk) it says so rather than
+doing nothing.
+
+**The interchange sniffing is one rule, `InterchangeDetect` in `src/Design`**, moved out of
+`circuitrf convert`'s `LayoutConvert.DetectSource`, which now maps through it. A second copy would let
+the CLI convert a file the application calls unrecognised. `.cchain` and `.cmat` were added to
+`OpenDocumentByPath`: the tree opened them, a path did not.
+
+**Then, the same day: the Open ▸ submenu was removed** from all three
+File menus (native, in-window, and a torn-off window's `TornOffFileMenuView`), at the owner's direction.
+Open File… covers every kind it listed, so its six per-kind commands (`OpenSchematicFile`,
+`OpenTechnologyFile`, `OpenSymbolFile`, `OpenLayoutFile`, `OpenDataDisplayFile`, `OpenPartLibraryFile`)
+went with it; each was a picker in front of the opener `OpenDocumentByPath` already calls. `OpenWBondFile`
+stays: it is held back for v2, not replaced. **Ctrl/⌘+O stays on Open Workspace…** — it was moved to
+Open File… briefly and moved back, because opening a workspace is what users do most; Open File… has no
+shortcut. `FileMenuRestructureTests` pins the new band; `OpenFileMenuTests.CtrlO_IsOpenWorkspace` pins the
+gesture.
+
+## A marker at another marker's frequency: the checkpoint takes the marker, not the plot
+
+A followed TRACE is absorbed into its plot's edit checkpoint whole (`AfterLinksFollowed`), because following is not an
+edit. Doing the same for a followed MARKER breaks undo: leader and follower are usually on one plot, so the leader's
+own drag would be absorbed with it and could not be undone. `CheckpointFollowedMarkers` therefore patches only the
+follower's place and leader id into the checkpoint, and it runs before any redraw is requested, since a redraw reports
+a content change. The plot being edited is exempt, so making the link and the move it causes are one step.
+`MarkerFollowTests.DraggingTheLeader_TakesItsFollowers_AndUndoTakesThemAllBack` holds it, with one follower on the
+leader's plot and one on another.
+
+## Where a run goes, said in as few words as possible (brief-em3d-145, 2026-12-15)
+
+- **Settings ▸ Solvers is this computer's, and says nothing of hosts.** A line there about the host in use read as though the page configured it.
+  Settings ▸ Remote holds everything about hosts.
+- **The place is shown where the action is**: *on lab-box* beside Simulate, and the computer's name at the end of each progress stage.
+- **With a host chosen the panel must not grey a 3D solver that is missing here**, and Cores, which is this computer's, is off. The host's
+  own check refuses a solver it does not have.
+
+## A run's own buttons in Messages: Job Status, Retrieve Mesh, Plot Mesh (2026-12-15)
+
+`RunMeshButtons` is the one state behind a run's row in Messages and in Settings ▸ Remote. The buttons come before the progress bar: after it, every change of the progress text
+moved them. They are greyed out rather than hidden, with the reason in the tooltip. A local planar run hands its mesh over as soon as the sweep has one (`RunControl.PlanarMeshMade`),
+and it is put in the layout only when asked for: adopting it at once opened the layout's tab in the middle of a run. Look: `UiSnapshot --messages --run-buttons -o out.png`.
+
+## Dialogs were pure black in dark mode and pure white in light (2026-12-15)
+
+- **A `Window` with no `Background` gets the theme's, which is #000000 or #FFFFFF.** Only the workspace window and a few editors set one, so almost every dialog differed from the window
+  it opened over. One `Window` style in `CircuitRfStyles.axaml` now gives them all `SystemChromeLowColor`. A dialog written later needs nothing.
+- **`SystemChromeLowColor` and `SystemChromeMediumLowColor` are the same #F2F2F2 in light mode.** A card of either on the window showed only its border. `CrfCardBrush` is the card
+  colour on a window: #FCFCFC in light, the medium-low grey in dark. `SystemRegionColor` and `SystemAltHighColor` are pure black in dark mode and are for neither.
+- **An Expander's header is black in dark mode** through the theme's `ExpanderHeaderBackground`, which is overridden beside `CrfCardBrush`.
+
+## View ▸ Zoom to Fit on a Data Display said no document was focused (2026-12-15)
+
+`WorkspaceViewModel.ZoomToFit` switches on the kind of document, and a kind it does not list fell into the sentence for none at all. A Data Display now runs its own Fit All. Any other
+kind is told the command does not apply to it. Gate: `DataDisplayZoomToFitTests`.
+
+## Plot Mesh and "Run Here": which view, and which setup (2026-12-15)
+
+- **A run started again with "Run Here" forgot which view its mesh opens in.** Both restarts in `RunEmSetupAsync` dropped `plotMesh`, and the fallback took a `.c3d` for a `.cem`.
+- **A `.cem` on a 3D view already open on it did not show a new mesh.** `SetActiveSetup` returns when nothing changes, and only a change read the run's folder again.
+  `ShowExternalSetup` now reads it in that case too. The setup's Mesh button goes the same way.
+- **Retrieve Mesh came back on while the mesh was being copied**, when Job Status or the look after meshing answered meanwhile, and a folder that could not be written left it off for good.
+- **An earlier planar run's button, pressed during a later run, put the earlier mesh in the layout.** A run's mesh is let go when it ends.
+- **A 3D view's run read which setup it was of when it ended, and when its button was pressed**, so choosing another setup meanwhile showed that one's mesh. `RunC3dSetupAsync` settles it
+  at the start. A run from a `.cem` opens its mesh through that `.cem`.
+- **A run made by "Run Here" did not tell its 3D view it had ended**: the button started `RunEmSetupAsync` alone, without what `RunC3dSetupAsync` does afterwards. It now takes the caller's
+  own way to run again (`runHere`). The view told is the one open on the file then, which may not be the one the run was started from.
+- **A run that stopped before it meshed offered the mesh an earlier run had left.** The button is on at the end only for a mesh this run made, used or brought back. A run by the host's own
+  circuitRF brings its mesh among its results and says nothing of it, so the files before and after are compared (`LeftAMesh`).
+
+Gates: `HostMeshButtonsTests`, `MeshBeforeSolveTests.TheMeshOfACemAlreadyShown_IsShownWhenAskedFor`.
+
+## Select All in a 3D view left a placed cell unselected in the Object Tree (2026-12-15)
+
+- The view selected the cell's parts, and the tree selected the parts' rows: out of sight while the cell is collapsed, so the cell looked missed. `CollapseToInstances` makes the cell's own row the
+  selected one when every shown part is selected, as `CollapseToGroups` does for a group.
+- **Copy did miss it.** A part's row does not copy, and a row that cannot is named only when nothing else was copied: Select All, Copy, Paste lost the board without a word.
+- A cell with a part already hidden is still its row. H then acts on the parts the view selected (`SelectedPartsOf`); read over the whole cell the state was Mixed, and H would have shown the hidden part.
+
+Gate: `SelectAllMovePreviewTests.SelectAll_SelectsAPlacedCellsRow`.
+
+### Select All and the marquee take ports, and Move and Delete act on a mixed selection
+
+- Ports were left out as "not objects to act on", though they move, copy and delete. Select All then Move took the metal away from under its ports.
+- Move and Delete each took objects or ports, never both: with ports selected too, a Move left them and Delete removed ONLY them. `MoveTool.Ports` now rides beside its targets, in the preview and
+  in one undo entry (`MoveWithPorts`); `DeleteMixedSelection` deletes objects, placed cells selected whole, and ports as one. Inside an entered boolean Delete is still about its operands.
+- Rotate, Duplicate and Array still act on objects and cells alone.
+
+Gate: `SelectAllMovePreviewTests.AfterSelectAll_MoveAndDelete_TakeThePortsToo`.
+
+## The Messages button hid Messages and left DRC and LVS holding the lower section open (2026-12-15)
+
+- The button now hides every panel docked in the same tab group, and the next press brings the same ones back in the same order with Messages in front (`HideCompanions`, `RestoreCompanions`).
+  A panel closed on its own stays closed.
+- Which panels went with it is on each one's remembered place (`CwsDockPanel.HiddenWith`), so it is in the `.cws` and the press works in the next session.
+- **A DRC run while the section was hidden would have opened its results in a floating window**, the fallback for a panel in no tree. One hidden this way goes back to its dock instead.
+- Tests that build a `WorkspaceViewModel` from a new parallel test class make a race in the UI library's property registry likelier ("same key … MenuItem"); these are in `MultiWorkspaceShellTests` for that.
+
+Gate: `MultiWorkspaceShellTests`, the three Messages tests.
+
+## G on a selection above or below the drawing plane jumped it, or did not move it at all (2026-12-15)
+
+- The base is the snapped point under the cursor, anywhere in space; the target was the cursor's point on the DRAWING plane. With the base 2.3 mm below it the selection jumped 4 mm before the mouse
+  moved, then followed that plane's grid. The target is now on the plane through the base parallel to the drawing plane (`IC3dDrawHost.MovePoint`), and the grid snap goes with it (`_moveBase`).
+- **In a view edge-on to the drawing plane every target was refused**, so nothing moved, and off geometry no base could be taken. Both use the depth of the base, or of the selection, there.
+- **No snap marker after Select All, sometimes**: pressed over the selection, G takes the base at once and what moves attracts no snap, which after Select All is everything; a grid cross is left,
+  and edge-on not even that. The point grabbed is now marked where it has got to. Pressed off the parts, G asks for a base and every marker shows.
+
+Gate: `SelectAllMovePreviewTests.G_OffTheDrawingPlane_FollowsTheCursorFromWhereTheSelectionIs`.
+
+## Clicking the workspace behind Settings or Component Parameters flashed the dialog (2026-12-15)
+
+Both are owned and not modal. On macOS the click raises the workspace over them; Avalonia orders owned windows front again only from `windowDidBecomeKey`, after the window's whole `Activated` handler has run.
+Measured on the real application with the workspace ordered front ahead of a posted click: the dialog was covered 13-33 ms per click, and visibly so in a screen recording.
+
+- **`OwnedWindowsOnTop` (macOS)**: an owned window is `Topmost` while its own group is active, so its owner cannot cover it: never covered in the same measurement. Dropping the level as another
+  application comes forward leaves it behind that application and above its owner (measured). Every owned window gets this, nested dialogs included.
+- **Not on Windows or X11**: both keep an owned window above its owner, and on Windows leaving `Topmost` raises a window over other applications'. What can flash there is ours:
+  `RaiseFloatingToolWindows` activated every floating panel and then the workspace on each click. It stands down while the workspace has a dialog open. Not tried on either platform.
+- An event posted to one's own process does not reorder windows as a hardware click does; a harness has to order the window front itself, or it measures nothing.
+
+Gate: `MultiWorkspaceShellTests.AnOwnedWindow_IsOnTopWhileItsOwnGroupIsActive`.
+
+## A 3D move left the port numbers, thermal names and boundary tints behind, and port sheets flashed back on the drop (2026-12-15)
+
+- Port numbers took no account of a move at all. The port sheets drawn over the geometry took the Move TOOL's shift, and the tool is gone the moment it commits, while `PortResults` is still the old
+  scene's: they went back to where they were until the rebuilt scene was adopted. The overlay now asks the PREVIEW (`PreviewShift`), which is held exactly that long.
+- The same for what is drawn on an object: a heat source in a solid, a probe of a face, a solid or a wire, a component port's name, a referenced cell's `[alias]` tag, a selected boundary's outline.
+- A boundary's tint is a scene record of its own, as a face image is, and stood still until the drop too (`FaceRecordsFollow`).
+- The move gizmo came back at the OLD place on the drop, for as long: it too is now where the preview has the selection, and a duplicate shows none until its copies are up.
+- A test that turned 3D snapping off saved that into the developer's own preferences, and every view opened after showed no snap glyph. The whole test project now uses the in-memory store
+  (`Snap3DPreferenceNeverSaved`).
+- **Not moved, on purpose**: point, spot and line probes, heat sheets, mesh regions, effective blocks and lumped elements hold coordinates of their own, which a move of the objects does not change. A
+  symmetry plane is drawn across the model, so it is redrawn at the rebuilt model's extent.
+
+Gates: `SelectAllMovePreviewTests.MovingEverything_…` and `MovingAnObject_…`, which draw the overlay between every step from the drag to the adopted scene.
+
+## Layout: a click on another part left a selected bond wire highlighted (2026-12-17)
+
+- The wire and layout selections are held separately (wbond.md §6.3), and a press that newly selected something in one half
+  only stopped the other half from moving with it (`CompanionPressResolvedNewSelection`); it never deselected it. So after
+  selecting a wire, a plain click on a different part selected the part and left the wire selected and highlighted, and the
+  reverse held for a part when a wire was clicked.
+- Both `BeginCompanionMove`s now clear their own half when the press resolved a new selection in the other one. Shift and Ctrl
+  presses still report no new selection, so a mixed selection is still built by Shift-click or a marquee and still drags as one.
+- Two guards against a stale answer: the overlay clears only when it handed that press to the layout because the layout had
+  something under it, and the layout resets `LastPressResolvedNewSelection` at the start of every press (only a select press
+  sets it, so a drawing tool's press used to report the previous click's answer). Gate: `WBondCompanionMoveTests`.
+
+## Layout: a double-click on a bond wire pushed into the cell under it; the Layer combo blanked after Pop Out (2026-12-17)
+
+- Avalonia raises `DoubleTapped` after the second press however that press was handled, so a double-click that the wire overlay
+  took to select a whole wire also reached `LayoutCanvas.OnDoubleTapped`, which pushed into the instance under the wire (a die
+  the wire bonds to). The canvas now remembers when the overlay took the press for something it hit (`_overlayTookPress`) and
+  leaves the double-tap to it.
+- After a Push In or Pop Out the toolbar Layer combo's `SelectedItem` binding reached the new frame before its `ItemsSource` did,
+  so the frame's item was checked against the other frame's list, cleared, and the two-way binding wrote the blank into the
+  frame returned to. The view now reasserts the frame's layer after the move (`LayoutEditorViewModel.ReassertCurrentLayer`,
+  posted from `OnActiveViewModelChangedForNav`). The same trap as the ComboBox note in `src/Ui/CLAUDE.md`.
+- 3D view: a port taken from a layout whose label has since moved is usually refused (its sheet no longer meets the moved
+  metal); its tree row now says so and names Update Ports from Layout, instead of only "refused".
+
+## A layout's unsaved state, and its wires (2026-12-18)
+
+- **Don't Save on a layout tab dropped nothing.** A layout session outlives its tab, and the close prompt's Don't Save
+  only cleared technology and material overrides, so reopening the `.clay` handed back the same session, the declined
+  edits and wires still in it and the tab dirty. The prompt now marks the tab, and `OnDockableClosed` discards its
+  session once the tab is gone. It can't be done at the prompt, because the open tab still references the session.
+  Gate: `tests/Ui.Tests/Layout/DontSaveDropsTheLayoutSessionTests.cs`.
+- **Undo back to the save point leaves a wirebond layout clean.** Its dirtiness read a sticky `_wireDirty`, which
+  undo never cleared. That flag now only means the `.wBond` is written at the next save. Whether the wires differ is
+  the wire history's top stamp against the one at the last save (stamps are unique, so a new edit after an undo never
+  matches), plus a flag for a change with no undo entry, which is only wires re-routed on open to pads moved while
+  they were closed. A pad follow during an edit has no entry and needs none: the layout's own history covers it.
+- **Every way of starting wires is now an undo step.** A new wire layer is not a change (Design ▸ Draw Wirebond
+  arms the tool on one); the first wBond dropped from the palette attaches an empty layer and adds its wires as one
+  external undo step, so undoing it returns a clean layout. Gate: `tests/Ui.Tests/Layout/DrawWirebondMenuTests.cs`.
+- **A declined scratch schematic came back at every launch.** Its recovery copy was deleted only when it was saved. A
+  scratch tab closed with Don't Save, or dropped when a workspace opened over it, left the copy in the session folder,
+  which only a clean exit removes. After any other exit (Ctrl+C on a `dotnet run`, a kill), the next launch offered it.
+  Restoring it put it back into recovery, and opening a workspace then dropped it again, so the offer repeated forever.
+  Both ways out now delete the copy (`OnDockableClosed`, and the workspace teardown for the docked ones). Gate:
+  `RecoverySessionLifecycleTests.AClosedScratchSchematic_LeavesNothingToOffer`.
+- **Design ▸ Draw Wirebond runs 3D ▸ Draw ▸ Wire in a 3D editor.** It is the same command, offered where someone coming
+  from a layout looks for it. It resolves the active document per window (`ResolveActiveDocumentForCommands`), as its
+  enabled check does: the shell dock's active tab would arm a layout behind a torn-off 3D window.
+- **A port moved with its metal flickered between edge and gap port during the drag.** The frame's conductor lookup is
+  built from the model, which a drag does not touch, so the moved port was resolved against its metal where it had
+  been: off it, it read as a gap port. When the move carries the metal (the commit's own no-reseat rule), the overlay
+  says so (`LayoutOverlay.DragCarriesPortMetal`) and each dragged port resolves against the lookup moved as far as the
+  port was (`LayoutRenderer.CarriedPortLookups`, used for the mark and its name). Gate:
+  `InternalPortDragRenderTests.AnEdgePortDraggedWithItsLine_StaysAnEdgePort`, pixel-equal to the moved layout drawn
+  at rest.
+- **The restore offer came from ANOTHER running circuitRF.** An installed copy left running had a dirty scratch schematic
+  and autosaved it every 30 s; every development-build launch read that live folder as a crashed session, because
+  liveness was only known within one process (`LiveSessionDirs`). Restore or Discard deleted it, and the next autosave
+  wrote it back. A session now holds `session.live` open, shared, while it has a folder; `FindPriorSessions` skips a
+  folder whose lock cannot be opened exclusively (the share-mode/flock probe `CrashReporter` uses). A crash or kill
+  drops the lock with the process, so its folder is still offered. A build without the lock writes none, so its live
+  folder is still offered until it too is updated. Gates: `RecoverySessionLifecycleTests.ASessionAnotherProcessHolds_IsNotOffered_UntilItsLockIsGone`,
+  `TheSessionLock_IsReleasedWithTheFolder`.
+
+## Document toolbars: one size, dragged from the bottom edge (2026-12-18)
+
+- **One size for every document toolbar, kept in `preferences.json` (`toolbar_scale`), not the `.cwsuser`.** It
+  belongs to the person, not the project, and a document opened with no workspace has no `.cwsuser`.
+  `Views/Shared/ToolbarSize.cs`: `ToolbarSize` holds the scale (1 to 2×, with a drag ending near 1 snapping to 1),
+  and `ToolbarScaleBox` (a `LayoutTransformControl`) wraps each toolbar panel and turns the bottom 5 px of its
+  parent strip into the grip. Wrapped: Schematic, Symbol, Layout, Data Display, 3D, wBond. Schematic and Symbol
+  became `WrapPanel`s, since a scaled single row ran off a narrow window.
+- **A `Border` with no `Background` does not hit-test, so the grip received no pointer events.** The grip is mostly
+  the strip's own padding and border line, and the pointer fell through to whatever was behind it. The box gives a
+  background-less parent strip `Brushes.Transparent`.
+- **The workspace toolbar takes the same size and the same drag.** It was left out at first, and looked small above a
+  document toolbar that had been made bigger. It is a `WrapPanel` now too.
+- Doc figures are unaffected: DocGen redirects `AppDataRoot`, so they always render at 1×.
+
+## Library palette sort headers, and Footprint on a kit-drawn device (2026-12-19)
+
+- **The Library palette's sort headers (Part, Value, Description, Range) are off by default.** A sort-icon toggle beside the
+  Help button shows them; the choice is kept in `preferences.json` (`show_library_sort_headers`, absent = off). They sit on
+  the toggle's own line, so showing them moves nothing below.
+- **The Properties Inspector offers no Footprint for a process-kit device whose kit draws its artwork** (its `Devices` entry
+  names a `Layout` generator; `ProcessKits.DeviceOf`). Update Layout places the kit's artwork, so a footprint had nothing to
+  choose. **Cache trap:** the answer is cached per reference because it reads the kit's technology, and the first ask can come
+  before the inspector has a schematic — no workspace, so `DeviceOf` says no. Keyed on reference alone, that "no" stuck and
+  the row still showed; the key includes the workspace root.
+
+## The window title kept its unsaved mark after a dirty document was closed (2026-12-21)
+
+- The title was re-read by a `DockableClosed` handler subscribed before the one that forgets the closed document, so a
+  scratch document closed with Don't Save still counted, and nothing re-read it after. It is re-read after now.
+- A schematic or layout session with no open tab has no tab title to announce a change, so saving or discarding one left the
+  mark too; both now re-read the title.
+- Gate: `WindowTitleAndUpdateCheckTests.ClosingADirtyScratchSchematic_TakesTheMarkOffTheWindowTitle`.
+
+## Closing a tab: Don't Save drops its edits, and its unsaved sub-cells are asked about (2026-12-21)
+
+- A schematic with a file kept its declined edits in its shared session, so reopening showed them. They are dropped now, as a
+  layout's were.
+- `IsDirty` on a schematic or layout document is the level ON SCREEN. A tab with edits of its own, pushed into a clean
+  sub-cell, closed and quit without asking. `HasOwnUnsavedWork` is the document's own cell at any level; the close and quit
+  prompts, Save All and recovery read it.
+- Unsaved sub-cells were not named by the close prompt when pushed into, and not asked about at all once popped out of. Each
+  document now remembers the sub-cells popped out of with unsaved edits (`SubCellSessions`); the prompt names them, Save writes
+  them and Don't Save drops them (`WorkspaceViewModel.SubCellClose.cs`). One that another open tab holds is that tab's to ask
+  about, and is kept.
+- A `.c3d` needed nothing: Pop Out asks about a changed child there and then, and its Save writes every level.
+- Gate: `CloseTabDeclinedEditsTests`.

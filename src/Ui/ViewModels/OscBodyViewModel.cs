@@ -55,8 +55,23 @@ public sealed partial class OscBodyViewModel : ObservableObject
     /// <summary>Where the phase noise may be read: the default, then every numbered Port and Term on the bench.</summary>
     public List<string> PnPortChoices { get; } = [DefaultReadAt];
 
+    // ── brief VCK-5: the Solver row and, under VACASK, TStab; with native neither exists and neither is written ──
+
+    /// <summary>The Solver row: native, or VACASK's shooting while it is discovered or the bench names it.</summary>
+    public SolverRowViewModel SolverRow { get; } = new(Analysis.SolverVacask);
+
+    /// <summary>The stabilisation transient that lets the oscillation build up, s. Blank: a hundred periods of Fguess.</summary>
+    [ObservableProperty] private string _tStab = "";
+
+    /// <summary>Whether the solver is VACASK: TStab is shown (its only method for a free-running circuit is shooting, so there is no Method row).</summary>
+    public bool IsVacask => SolverRow.Selected == Analysis.SolverVacask;
+
     public OscBodyViewModel(SchematicEditModel model)
     {
+        SolverRow.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SolverRowViewModel.Selected)) OnPropertyChanged(nameof(IsVacask));
+        };
         Probes = [.. model.Components.Where(c => c.Symbol == SymbolKind.OscProbe).Select(c => c.InstanceName)
                                      .OrderBy(n => n, System.StringComparer.OrdinalIgnoreCase)];
         Probe = Probes.Count == 1 ? Probes[0] : null;
@@ -81,7 +96,14 @@ public sealed partial class OscBodyViewModel : ObservableObject
         KickV = a.KickVExpr.Trim().Equals(Analysis.KickVDefault, System.StringComparison.OrdinalIgnoreCase) ? "" : a.KickVExpr.Trim(),
         SeedFastBias = !Analysis.SeedFastBiasOff(a.SeedFastBias),
         MoreExpanded = !Analysis.IsDcStart(a.InitialGuess),
-    }.WithPortChoice(a.PnPortExpr.Trim());
+        TStab = a.TStab,
+    }.WithPortChoice(a.PnPortExpr.Trim()).WithSolver(Analysis.SolverOf(a));
+
+    private OscBodyViewModel WithSolver(string solver)
+    {
+        SolverRow.Selected = solver;
+        return this;
+    }
 
     /// <summary>A PnPort the bench no longer numbers stays selectable, so opening the dialog never rewrites it.</summary>
     private OscBodyViewModel WithPortChoice(string port)
@@ -113,6 +135,8 @@ public sealed partial class OscBodyViewModel : ObservableObject
         InitialGuess = InitialGuess, SeedTolExpr = Blank(SeedTol, Analysis.SeedTolDefault),
         SeedPeriodsExpr = Blank(SeedPeriods, Analysis.SeedPeriodsDefault), SeedFastBias = SeedFastBias ? "yes" : "no",
         KickVExpr = Blank(KickV, Analysis.KickVDefault),
+        Solver = IsVacask ? Analysis.SolverVacask : Analysis.SolverNative,
+        TStab = IsVacask ? TStab.Trim() : "",
     };
 
     private static string Blank(string s, string def) => string.IsNullOrWhiteSpace(s) ? def : s.Trim();

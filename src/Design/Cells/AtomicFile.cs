@@ -49,7 +49,16 @@ public static class AtomicFile
     /// <summary>A temp name of this write's own, beside <paramref name="path"/>. Two writers of one file at once (the PCell
     /// Designer's canvas and its Save generating the same cell) each move their own temp over it; a shared name let one
     /// move the other's away, its move then failed, and the part whose cell it was went missing from the layout.</summary>
-    private static string TempFor(string path) => $"{path}.crf-tmp-{Guid.NewGuid().ToString("N")[..8]}";
+    private static string TempFor(string path)
+        => FixedTempNamesForTests.TryGetValue(Path.GetFullPath(path), out string? fixedName)
+            ? fixedName
+            : $"{path}.crf-tmp-{Guid.NewGuid().ToString("N")[..8]}";
+
+    /// <summary>A test's own files whose temp name it fixes in advance, so it can block that name and prove a write that
+    /// cannot complete leaves the document whole. Keyed by full path; nothing else is affected, so writes elsewhere in a
+    /// parallel run keep their own names.</summary>
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> FixedTempNamesForTests
+        = new(StringComparer.Ordinal);
 
     internal const int MoveAttempts = 5;
     private const int FirstRetryMs = 50;

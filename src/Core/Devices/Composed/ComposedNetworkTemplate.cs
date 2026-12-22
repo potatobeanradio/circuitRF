@@ -1,4 +1,5 @@
 using System.Globalization;
+using CircuitRF.Diagnostics;
 using CircuitRF.Core.Design;
 using CircuitRF.Core.Expressions;
 using CircuitRF.Core.Netlist;
@@ -14,6 +15,10 @@ namespace CircuitRF.Core.Devices.Composed;
 /// parameter that evaluates to a real number is written into the synthesised instance as that
 /// number — so the netlist, <c>explain</c> and the Data Display show the values simulated, not an
 /// expression over variables nobody can see (R-mc1-7).</para>
+///
+/// <para><b>A value follows the size one of two ways.</b> An ordinary variable is its number times its named rule's factor. A
+/// LAW (<see cref="NetworkLaws"/>) is its own expression, evaluated at each placed size over the size parameters and the
+/// other variables. The multiplier applies after either.</para>
 /// </summary>
 public sealed class ComposedNetworkTemplate
 {
@@ -32,12 +37,26 @@ public sealed class ComposedNetworkTemplate
     private readonly Cell _cell;
     private readonly IReadOnlyList<(string Name, double Value, string Rule)> _variables;
     private readonly IReadOnlyDictionary<string, string?> _standInUnits;
+    private readonly double _w0;
+
+    /// <summary>The size parameters the network declares, in the order stated; empty for a network sized by rules alone.</summary>
+    public IReadOnlyList<string> SizeParameters { get; }
+
+    /// <summary>The network's laws and their coefficients.</summary>
+    public NetworkLaws Laws { get; }
 
     /// <summary>The network's six pins, in order.</summary>
     public IReadOnlyList<string> Pins => _cell.Ports;
 
-    /// <summary>Every network variable, its resolved value and its rule.</summary>
+    /// <summary>Every network variable that is a number, its value and its rule: neither a size parameter nor a law.</summary>
     public IReadOnlyList<(string Name, double Value, string Rule)> Variables => _variables;
+
+    /// <summary>The unit a value or a law is stated in, a law without one taking its coefficients'; null when there is none, or they differ.</summary>
+    public string? UnitOf(string name) =>
+        Laws.IsLaw(name) && Laws.Laws.First(l => l.Name == name) is var law
+            ? !string.IsNullOrEmpty(law.Unit) ? law.Unit
+              : Laws.Coefficients.Where(c => c.Value.Contains(name)).Select(c => UnitOf(c.Key)).Where(u => u is not null).Distinct().ToList() is [var one] ? one : null
+            : _standInUnits.GetValueOrDefault(name);
 
     /// <summary>Whether the network has an element of this name.</summary>
     public bool HasElement(string name) => _cell.Instances.Any(i => i.InstanceName == name);
@@ -65,16 +84,25 @@ public sealed class ComposedNetworkTemplate
     }
 
     private ComposedNetworkTemplate(Cell cell, IReadOnlyList<(string, double, string)> variables,
-                                    IReadOnlyDictionary<string, string?> standInUnits)
+                                    IReadOnlyDictionary<string, string?> standInUnits,
+                                    IReadOnlyList<string> sizeParameters, NetworkLaws laws, double w0)
     {
+        SizeParameters = sizeParameters;
+        Laws          = laws;
+        _w0           = w0;
         _cell         = cell;
         _variables    = variables;
         _standInUnits = standInUnits;
     }
 
+    /// <summary>A model's network, read and checked, sized from the model's own base periphery.</summary>
+    public static ComposedNetworkTemplate Build(ComposedModel model) =>
+        Build(model.Network, CmodelFile.UnitWidthMetres(model.BasePeriphery.UnitWidth));
+
     /// <summary>Reads and checks a network, refusing with a <see cref="CmodelFormatException"/> that
-    /// names the field.</summary>
-    public static ComposedNetworkTemplate Build(ExtrinsicNetwork network)
+    /// names the field. <paramref name="w0"/> is the base unit width, metres, which a network whose laws read the width
+    /// needs; without it the network's own <c>W0</c>, else its <c>W</c>, stands.</summary>
+    public static ComposedNetworkTemplate Build(ExtrinsicNetwork network, double? w0 = null)
     {
         const string field = "Network.Netlist";
 
@@ -133,18 +161,40 @@ public sealed class ComposedNetworkTemplate
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
+        const string sizeField = "Network.SizeParameters";
+        foreach (string size in network.SizeParameters)
+        {
+            if (!NetworkSize.IsName(size))
+                throw new CmodelFormatException(sizeField, $"'{size}' is not a size parameter; they are {string.Join(", ", NetworkSize.Names)}.");
+            if (cell.Parameters.All(p => p.Name != size))
+                throw new CmodelFormatException(sizeField, $"the network declares no parameter '{size}'.");
+        }
+        if (network.SizeParameters.Distinct(StringComparer.Ordinal).Count() != network.SizeParameters.Count)
+            throw new CmodelFormatException(sizeField, "a name is listed twice.");
+        var laws = NetworkLaws.Of(network.SizeParameters,
+            [.. tb.GlobalVariables, .. cell.Parameters.Where(p => !network.SizeParameters.Contains(p.Name)).Select(p => new Variable(p.Name, p.DefaultExpression, p.Unit)),
+             .. cell.Variables], cell.Instances);
+
         var rules = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var r in network.Scaling)
         {
             if (!names.Contains(r.Variable, StringComparer.Ordinal))
                 throw new CmodelFormatException($"Network.Scaling.{r.Variable}",
                     $"the network has no variable '{r.Variable}'.");
+            if (network.SizeParameters.Contains(r.Variable, StringComparer.Ordinal))
+                throw new CmodelFormatException($"Network.Scaling.{r.Variable}", "it is the device's size, which takes no rule.");
+            if (laws.IsLaw(r.Variable))
+                throw new CmodelFormatException($"Network.Scaling.{r.Variable}", "the network computes it from the size, so it takes no rule.");
+            if (r.Rule != PeripheryScaling.Fixed && laws.Coefficients.TryGetValue(r.Variable, out var by))
+                throw new CmodelFormatException($"Network.Scaling.{r.Variable}",
+                    $"it is a coefficient of {by[0]}, which already scales it with the size; a rule would apply the size twice.");
             rules[r.Variable] = r.Rule;
         }
 
         var evaluator = new Evaluator();
         var variables = new List<(string, double, string)>(names.Count);
         var standIn = new Dictionary<string, string?>(StringComparer.Ordinal);
+        double? ownW0 = null;
         foreach (string name in names)
         {
             Value v;
@@ -155,12 +205,79 @@ public sealed class ComposedNetworkTemplate
             }
             if (v.Kind != ValueKind.Real || !double.IsFinite(v.AsReal()))
                 throw new CmodelFormatException(field, $"variable '{name}' is not a finite real number.");
-            variables.Add((name, v.AsReal(), rules.GetValueOrDefault(name, PeripheryScaling.Fixed)));
             standIn[name] = Evaluator.BaseUnitStandIn(name, local);
+            if (network.SizeParameters.Contains(name, StringComparer.Ordinal))
+            {
+                if (name == NetworkSize.W0 || (name == NetworkSize.W && ownW0 is null)) ownW0 = v.AsReal();
+                continue;
+            }
+            if (!laws.IsLaw(name)) variables.Add((name, v.AsReal(), rules.GetValueOrDefault(name, PeripheryScaling.Fixed)));
         }
 
-        return new ComposedNetworkTemplate(cell, variables, standIn);
+        return new ComposedNetworkTemplate(cell, variables, standIn, network.SizeParameters, laws, w0 ?? ownW0 ?? double.NaN);
     }
+
+    /// <summary>
+    /// Every variable at a size of <paramref name="n"/> fingers of <paramref name="widthRatio"/> × W0: the numbers times their
+    /// rules' factors, then the size parameters, then the laws from their expressions, each base SI in its stand-in unit.
+    /// A law that is not a finite number there is refused, by name. <paramref name="values"/> takes each law's value.
+    /// </summary>
+    private Scope ScopeAt(int n, int n0, double widthRatio, double offsetRatio, Dictionary<string, double>? values = null)
+    {
+        // Each scaled value is base SI, stated in its stand-in unit so a unit-bearing variable stays one: an element field
+        // typed in pF that names it is not scaled by its site unit a second time (var-unit-wins), as it was not when the
+        // network was read.
+        var scaled = new Scope("network-scaled");
+        foreach (var (name, value, rule) in _variables)
+            scaled.Bind(name, Literal(value * PeripheryScaling.Factor(rule, n, n0, widthRatio, offsetRatio)), _standInUnits[name]);
+        if (SizeParameters.Count == 0) return scaled;
+
+        double w = widthRatio * _w0;
+        foreach (var (name, value) in NetworkSize.Values(SizeParameters, n, w, n0, _w0))
+            scaled.Bind(name, Literal(value), _standInUnits[name]);
+        var evaluator = new Evaluator();
+        // Evaluated as written first, every one of them, so that a law over a law reads the expression and not a rounding of it.
+        foreach (var law in Laws.Laws) scaled.Bind(law.Name, law.Expression, law.Unit);
+        var found = new List<(string Name, double Value)>();
+        foreach (var law in Laws.Laws)
+        {
+            double x;
+            string? why = null;
+            try { x = evaluator.Resolve(law.Name, scaled) is { Kind: ValueKind.Real } v ? v.AsReal() : double.NaN; }
+            catch (ExpressionException ex) { (x, why) = (double.NaN, ex.Message); }
+            if (!double.IsFinite(x))
+                throw new ParameterRefusalException(Diagnostic.Create("composed.network.law", DiagnosticSeverity.Error,
+                    "the network's {law} = {expression} is {what} at {size}{why}.", ("law", law.Name), ("expression", law.Expression),
+                    ("what", double.IsNaN(x) ? "not a number" : x > 0 ? "infinite" : "minus infinity"), ("size", SizeText(n, w)),
+                    ("why", why is null ? "" : $" ({why.TrimEnd('.')})")));
+            found.Add((law.Name, x));
+            if (values is not null) values[law.Name] = x;
+        }
+        foreach (var (name, x) in found) scaled.Bind(name, Literal(x), _standInUnits[name]);
+        return scaled;
+    }
+
+    /// <summary>The laws' values at a size, base SI.</summary>
+    public IReadOnlyDictionary<string, double> LawValues(int n, int n0, double widthRatio = 1.0)
+    {
+        var values = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (Laws.Laws.Count > 0) ScopeAt(n, n0, widthRatio, 0.0, values);
+        return values;
+    }
+
+    /// <summary>The laws whose value changes sign between the base size and this one, one sentence each: a law drawn for the
+    /// sizes measured, read far outside them.</summary>
+    public IReadOnlyList<string> SignChanges(int n, int n0, double widthRatio = 1.0)
+    {
+        if (Laws.Laws.Count == 0 || (n == n0 && widthRatio == 1.0)) return [];
+        var there = LawValues(n, n0, widthRatio);
+        return [.. LawValues(n0, n0).Where(b => b.Value * there[b.Key] < 0).Select(b =>
+            $"the network's {b.Key} = {Laws.Laws.First(l => l.Name == b.Key).Expression} changes sign, from " +
+            $"{b.Value.ToString("G4", CultureInfo.InvariantCulture)} at the model's own size to {there[b.Key].ToString("G4", CultureInfo.InvariantCulture)} at {SizeText(n, widthRatio * _w0)}")];
+    }
+
+    private static string SizeText(int n, double w) =>
+        double.IsFinite(w) ? $"N = {n}, W = {(w * 1e6).ToString("G6", CultureInfo.InvariantCulture)} um" : $"N = {n}";
 
     /// <summary>
     /// The cell one (<c>.cmodel</c>, <paramref name="n"/>, <paramref name="multiplicity"/>) elaborates
@@ -194,12 +311,7 @@ public sealed class ComposedNetworkTemplate
                            ModelThermal? thermal = null, double ambientC = 25, bool thermalPin = false,
                            double rth = double.NaN, double cth = double.NaN, double widthRatio = 1.0, double offsetRatio = 0.0)
     {
-        // Each scaled value is base SI, stated in its stand-in unit so a unit-bearing variable stays one: an element field
-        // typed in pF that names it is not scaled by its site unit a second time (var-unit-wins), as it was not when the
-        // network was read.
-        var scaled = new Scope("network-scaled");
-        foreach (var (name, value, rule) in _variables)
-            scaled.Bind(name, Literal(value * PeripheryScaling.Factor(rule, n, n0, widthRatio, offsetRatio)), _standInUnits[name]);
+        var scaled = ScopeAt(n, n0, widthRatio, offsetRatio);
 
         var evaluator = new Evaluator();
         var cell = new Cell(cellName);

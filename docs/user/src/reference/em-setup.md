@@ -619,8 +619,9 @@ by the width at which a sheet has the **same Z₀ as the real strip**. That widt
 cross-section kernel, which models real metal thickness, on your technology's own stackup, at the port
 width (or a typical width of the artwork when the level has no port). **Port edges stay exactly where
 you drew them**, so no reference plane moves. Gaps between conductors on that level narrow by the same
-amount, which stands in for the extra sidewall coupling of thick metal. A level where growing would join
-two conductors, or close a slot inside one, is left as drawn and the run warns you. The run's notes give
+amount, which stands in for the extra sidewall coupling of thick metal. The added width is never more than
+half the narrowest gap on the level, and the run's notes say when a gap held it. A level with a gap too
+narrow for any useful amount is left as drawn and the run warns you. The notes also give
 the width added and the impedances it was matched on. One width cannot match ε_eff as well: a thick
 strip's sidewalls are partly in air, so its ε_eff is slightly lower, and the note reports both values.
 A setup file that does not mention this option runs without it, so its results stay exactly as they
@@ -1103,7 +1104,7 @@ A port that reaches Palace's limit on solved frequencies before its model settle
 the last figure, and the run is marked not converged; a Sweep tolerance of 0 solves every frequency instead.
 Beside the stage is the memory Palace's processes are using, shown once a second; where part of it has been swapped
 out or compressed, the larger figure that counts it is shown beside it. If Palace prints
-something circuitRF does not recognise (a Palace version it has not been validated against), the row
+something circuitRF does not recognise (which a Palace version it has not been tested with may do), the row
 falls back to a count of log lines, with no bar, and the run's notes say so. A 3D run cannot finish
 early and keep what it has, so its running button reads **Cancel**, not Stop.
 
@@ -1830,7 +1831,8 @@ What a Palace run says about the conversion:
   conductor perfect, every dielectric lossless and no absorbing face, so the power that went missing is
   the conversion's. Refine the mesh at the port face.
 - **A terminal's own voltage does not give Palace's mode impedance**: the installed Palace states its
-  modes' power differently from the version circuitRF was checked against. Use a validated version.
+  modes' power differently from the versions circuitRF was tested with. Use a
+  [tested version](#install-3d-solvers).
 - **A terminal reads another port face's modes**: two port faces are coupled through their modes. Move
   them apart.
 - **The face supports a mode past its terminals' own** at the top of the sweep: that mode's power is not
@@ -1907,6 +1909,8 @@ face. It needs no mode solve, so it does not depend on a face's mode being found
   the raw S at the gaps (`WallPortRawS`) and, per wall port and frequency, γ (`WallPortGamma`), ε_eff
   (`WallPortEeff`), Z_c (`WallPortZc`) and the standards' agreement (`WallPortResidual`). A note says so when the
   calibrated answer is not passive (its largest singular value over 1 + 1e-3).
+  Another says so when the line the standards solved differs in Z_c from the cross-section's by more than 5 %, and by how much:
+  every impedance published is scaled by it. Refine the mesh at metal and ports, enlarge the air box, or use lumped ports.
 - **Making one.** In a 3D view, right-click the face of the air box where the lines end and choose *Make Port ▸ Wall*
   ([Drawing in 3D ▸ A wall port](drawing-in-3d.html#wall-port)). On a layout's 3D setup, pick **Wall** in the port's
   row of the port table; the other rows on the same face follow.
@@ -2174,7 +2178,7 @@ centre, 10 GHz, and nothing else. openEMS and EMerge have the same box, for thei
 - **Omitted**, it saves the sweep's **centre** frequency only: the middle of a linear sweep, the geometric
   middle of a logarithmic one.
 - **`[]`** saves no field at all.
-- **A frequency that is not one of the sweep's points is solved as an extra point.** Palace 0.18.1 refuses
+- **A frequency that is not one of the sweep's points is solved as an extra point.** Palace refuses
   to save a field at a frequency it did not sample (checked on a real run), so circuitRF adds each save
   frequency to Palace's samples. Its S-parameters are left out of the `.sNp`, which holds the sweep's
   frequencies and nothing else. A save frequency outside the sweep is refused before anything runs,
@@ -2211,7 +2215,7 @@ workspace runs on your machine's choice.
 
 - **It needs a GPU build of Palace, which you build yourself.** The Palace circuitRF installs is built for the
   CPU. GPU support is chosen when Palace is compiled; Palace's own
-  [parallelism guide](https://github.com/awslabs/palace/blob/v0.18.1/docs/src/guide/parallelism.md) says how to
+  [parallelism guide](https://github.com/awslabs/palace/blob/v0.20.0/docs/src/guide/parallelism.md) says how to
   build one. Point circuitRF at it in **Settings ▸ Solvers**, or with `CIRCUITRF_PALACE`.
 - **One process per GPU.** circuitRF asks Palace how many GPUs it finds and runs one Palace process on each. A
   *Cores* setting lower than that count caps it. The run's notes say how many were used.
@@ -2253,15 +2257,21 @@ There are three ways to start an install, and they all do the same thing:
 - every web address it fetches from, and how each download is checked;
 - the folder it installs into;
 - how long it took and how much disk it used when it was measured, and on which machine;
-- for Palace, its licence note.
+- for a Palace built with ParMETIS, its licence note.
 
 **What each platform can install:**
 
 | Program | macOS (Apple silicon) | Linux | Windows |
 |---|---|---|---|
-| Palace 0.18.1 | yes. It is built from source, which takes about an hour. | yes (arm64 and x64). It is built from source. | yes, inside the Linux subsystem (WSL 2), built from source there (see [Palace on Windows](em-setup.html#palace-windows)). |
+| Palace 0.20.0 | yes. It is built from source, which takes about an hour. | yes (arm64 and x64). It is built from source. | yes, inside the Linux subsystem (WSL 2), built from source there (see [Palace on Windows](em-setup.html#palace-windows)). |
 | Gmsh 4.15.2 | yes, from Gmsh's own archive, in under a minute | yes. x64 from Gmsh's own archive; arm64 is built from Gmsh's source against your distribution's OpenCASCADE, in about 3 minutes (Gmsh publishes no Linux arm64 build). | yes, from Gmsh's own archive |
 | openEMS 0.37.0 | yes. It is built by openEMS's own script. | yes. It is built by openEMS's own script. | yes, from openEMS's own archive |
+
+**Updating Palace.** When circuitRF has tested a newer Palace than the one it installed for you, the row in
+Settings ▸ Solvers offers **Update to Palace …**; `circuitrf solver install palace --yes` does the same. It installs
+the new version beside the old one, on Windows in the same Linux subsystem distribution. New runs then use
+the new one, and the old one stays until you remove it. To go on using the old one, name its program in the row's
+**Path** box; `circuitrf solver list` prints where each version is.
 
 **Some installs need tools you install first.** A source build needs a compiler and some libraries.
 If one is missing, nothing is downloaded. circuitRF names the one command to run for your system, such
@@ -2269,8 +2279,10 @@ as `xcode-select --install`, `brew install …` or `sudo apt-get update && sudo 
 run it yourself.
 circuitRF never runs `sudo` and never asks for your password.
 
-**The install runs in the background.** Its progress is in the Messages panel. A Palace build shows
-*package k of N* as each of its libraries is built. **Cancel** stops the install at any point.
+**The install runs in the background.** Its progress is in the Messages panel from the moment you click: the
+step, the time so far and the time to expect. An update reads *Update Palace 0.18.1 to 0.20.0*. A Palace build
+shows *package k of N* as each of its libraries is built. From a terminal, `circuitrf solver install` prints the
+same, a line at least every 30 seconds. **Cancel** stops the install at any point.
 Cancelling installs nothing, and the next attempt removes whatever the cancelled one left behind.
 
 **An install is only reported as done once it has been checked.** circuitRF checks the installed
@@ -2333,11 +2345,11 @@ running under WSL 1.
 
 **Finding it.** circuitRF looks in every WSL 2 distribution, in the order `wsl -l` lists them. Inside
 each it looks in circuitRF's own install folder, then Spack's install trees, then conda environments,
-then the distribution's `PATH`. The first distribution with a validated Palace is used, and the Settings
-row names it. A Palace you built there yourself is found with no setup.
+then the distribution's `PATH`. The first distribution with a tested Palace is used, or, when none has one,
+the first with any Palace, and the Settings row names it. A Palace you built there yourself is found with no setup.
 
 **Installing it.** **Install Palace …** runs the Linux build recipe *inside* the distribution, into
-`~/.circuitrf/solvers/palace/0.18.1/` in its own Linux filesystem. The build is from source, as on Linux.
+`~/.circuitrf/solvers/palace/0.20.0/` in its own Linux filesystem. The build is from source, as on Linux.
 It is reported in Palace's issue tracker as taking most of a day inside the subsystem. circuitRF also
 keeps a copy of the install record on the Windows side, so Settings can show the install without
 starting the subsystem.
@@ -2445,20 +2457,25 @@ the space back instead, use **Remove all solvers …** in
 
 A 3D setup (one whose `Solver3D` names Palace or openEMS) runs a solver circuitRF does not include. You
 install it yourself, and circuitRF finds it — or you name it in
-{{anchor: settings.html#em3d|Settings ▸ Solvers}}. **circuitRF runs only the Palace versions it has
-validated** and refuses any other, naming the validated ones, because Palace's input can change meaning
-between versions and the result would look plausible either way. **Gmsh and openEMS are different: any version
-runs.** circuitRF lists the versions it has tested, and a run with any other version goes ahead with a
-warning that names them. What a different Gmsh could change is which mesh entities belong to which named
-object, and every run checks that before solving, whatever the version.
+{{anchor: settings.html#em3d|Settings ▸ Solvers}}. **Any version runs.** circuitRF lists the versions
+it has tested, and a run with any other version goes ahead with a warning that names them. Palace's input and
+output can change meaning between versions, so check a result from an untested Palace against a tested one before
+you rely on it. What a different Gmsh could change is which mesh entities belong to which named object, and every
+run checks that before solving, whatever the version.
 
-| Program | Validated version | What it reports |
+| Program | Tested versions | What it reports |
 |---|---|---|
-| Palace | 0.18.1 | `palace --serial --version` prints `Palace version: 0dc74cd` and `Schema version: 1-7-0` — a git hash, never "0.18.1" |
-| Gmsh | tested: 4.11.0 to 4.15.2, every release between; any other runs with a warning | `gmsh --version` prints the version, e.g. `4.15.2` (the Homebrew build adds `-git`) |
-| openEMS | tested: 0.37.0-rc3 and 0.37.0; any other runs with a warning | `openEMS --help` prints a banner with `version v0.37.0` and `CSXCAD -- Version: v0.7.0`; a build from a clone without its tags prints the git hashes `305df56` and `c46e320` instead (0.37.0-rc3: `67d3784` and `dcdb62b`) |
+| Palace | 0.18.1 and 0.20.0 | `palace --serial --version` prints a git hash, never the release number: `Palace version: 0dc74cd` and `Schema version: 1-7-0` for 0.18.1, `517fb78665f8…` and `6-0-0` for 0.20.0 |
+| Gmsh | 4.11.0 to 4.15.2, every release between | `gmsh --version` prints the version, e.g. `4.15.2` (the Homebrew build adds `-git`) |
+| openEMS | 0.37.0-rc3 and 0.37.0 | `openEMS --help` prints a banner with `version v0.37.0` and `CSXCAD -- Version: v0.7.0`; a build from a clone without its tags prints the git hashes `305df56` and `c46e320` instead (0.37.0-rc3: `67d3784` and `dcdb62b`) |
 
-Below is exactly what was done to validate them. **Only macOS on arm64 has been verified**, and Gmsh on
+**Palace 0.20.0 and 0.18.1 give the same results**, with one small exception. Palace 0.20.0 drives each port
+with twice the power 0.18.1 does, and models a metal sheet inside the model differently unless told otherwise.
+circuitRF allows for both, so S-parameters and field plots read the same whichever version solved them. The exception
+is a wave port on a lossy line, which 0.20.0 solves more accurately: on a coupled microstrip pair at 7 GHz its
+S-parameters moved by up to 0.0017.
+
+Below is exactly what was done to test them. **Only macOS on arm64 has been verified**, and Gmsh on
 Linux arm64. Elsewhere the routes are *not yet verified*; use the upstream instructions linked with each
 program, and check the Settings row afterwards.
 
@@ -2480,7 +2497,7 @@ circuitRF never uses it.) Other platforms: *not yet verified* —
 
 **Palace** — macOS: built with Spack v1.2 from Palace's own recipe and environment file
 (`docs/src/developer/spack/` in Palace's source at the `v0.18.1` tag, including its `setup-macos.sh`).
-It took three corrections, each of which fails with a message that names the wrong thing:
+That was 0.18.1; circuitRF's own install recipe builds 0.20.0. It took three corrections, each of which fails with a message that names the wrong thing:
 
 | What you see | What fixes it |
 |---|---|
@@ -2507,12 +2524,12 @@ documentation.
 
 <div class="callout note">
 <span class="label">Palace's licence note</span>
-<p>A default Palace build includes ParMETIS, whose licence allows commercial use for evaluation only.
+<p>Up to 0.19, a default Palace build includes ParMETIS, whose licence allows commercial use for evaluation only. The Palace 0.20.0 circuitRF installs is built without it.
 If you build Palace, you accept those terms. circuitRF distributes no copy of Palace, so it passes on
 none.</p>
 </div>
 
-When a row in Settings ▸ Solvers reads *validated* (*tested*, for Gmsh), the program is ready. `circuitrf explain` on a 3D
+When a row in Settings ▸ Solvers reads *tested*, the program is ready. `circuitrf explain` on a 3D
 `.cem` gives the same answer from the command line, under *solvers*.
 
 ### Building Gmsh from source {#gmsh-from-source}

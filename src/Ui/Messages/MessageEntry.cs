@@ -145,6 +145,18 @@ public sealed partial class MessageEntry : ObservableObject
     /// in place, and a button bound to a property that never raises a change would simply never
     /// appear.</para>
     /// </summary>
+    internal void SetButtons(IReadOnlyList<MessageButton> buttons)
+    {
+        Buttons = buttons;
+        OnPropertyChanged(nameof(Buttons));
+        OnPropertyChanged(nameof(HasButtons));
+    }
+
+    /// <summary>The buttons of a run's row, beside any action: they change while it runs and stay when it has settled.</summary>
+    public IReadOnlyList<MessageButton> Buttons { get; private set; } = [];
+
+    public bool HasButtons => Buttons.Count > 0;
+
     internal void SetAction(string? label, Func<Task>? invoke)
     {
         _actionLabel  = label;

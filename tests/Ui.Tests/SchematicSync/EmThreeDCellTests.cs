@@ -67,6 +67,7 @@ public sealed class EmThreeDCellTests : IDisposable
         var made = C3dHierarchy.NewFromLayout(fx.P.CellDir, path, fx.Cws);
         Assert.Null(made.Refusal);
         var doc = made.Document!;
+        doc.Setups.Clear();   // the setups this test states, in place of the one New 3D View from Layout gives
         foreach (var s in setups.Length == 0 ? [Driven("Driven1", Em3dSolverId.Palace)] : setups)
             doc.Setups.Add(EmSetupPersistence.ToEmbedded(s));
         edit?.Invoke(doc, path);

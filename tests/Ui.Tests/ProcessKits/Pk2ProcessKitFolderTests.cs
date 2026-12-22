@@ -121,6 +121,20 @@ public sealed class Pk2ProcessKitFolderTests : IDisposable
         Assert.Contains("2 to 8", off.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A workspace created on a kit that is ALSO in the libraries handed to New Workspace, under another name — the user's
+    /// own list remembers a kit by its folder's name, the kit adds itself under its own — references the kit once. Twice
+    /// listed every one of its parts twice.
+    /// </summary>
+    [Fact]
+    public void AKitAlsoInTheNewWorkspaceLibraries_IsReferencedOnce()
+    {
+        string kit = MakeKit();
+        var ws = WorkspaceCreate.Create(_dir, "ws", null, vendorLibraries: [("remembered-name", kit)], processKitDir: kit);
+        var refs = WorkspacePersistence.LoadFromFile(ws.CwsPath).VendorLibraries ?? [];
+        Assert.Single(refs);
+    }
+
     // ── R-pk2-7, R-pk2-4 ────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -134,7 +148,7 @@ public sealed class Pk2ProcessKitFolderTests : IDisposable
                              + "MIMCAP:C1 a b W=50um L=50um\nSPIRAL:L1 b 0 N=2.5 W=10um S=10um Din=100um\n");
 
         var (lib, tb) = CnlTechnologyBinding.ReadFile(cnl);
-        Assert.Equal("7.5", tb.Instances.Single(i => i.Reference == "MIMCAP").Overrides.Single(o => o.Name == "Er").Expression);
+        Assert.Equal("6.8", tb.Instances.Single(i => i.Reference == "MIMCAP").Overrides.Single(o => o.Name == "Er").Expression);
         var s = SParameterEngine.Run(new Elaborator(lib).Elaborate(tb), [1e9, 5e9]).Cubes["S"].ComplexValues;
         Assert.All(s, v => Assert.True(double.IsFinite(v.Real) && double.IsFinite(v.Imaginary)));
         Assert.Contains(s, v => v.Magnitude > 1e-3 && v.Magnitude < 1 - 1e-3);
@@ -166,6 +180,36 @@ public sealed class Pk2ProcessKitFolderTests : IDisposable
         Assert.Equal(Path.Combine(moved, Kit + ".ctech"), WorkspaceRefs.ResolveExternalRef(cws.DefaultTechRef!, wsDir));
         Assert.NotNull(VendorModelRefs.Resolve(reference, schDir, wsDir, out string? refusal));
         Assert.Null(refusal);
+    }
+
+    // ── A kit added to a workspace that already exists ──────────────────────────────────────
+
+    [Fact]
+    public void AnExistingWorkspace_TakesTheKitThroughThePdkDoor_AndADifferentTechnologyIsAnsweredNotReplaced()
+    {
+        string kit = MakeKit();
+        // Every folder door classifies first: a process kit must not reach the foundry-kit reader.
+        Assert.Equal(VendorLibraryRefs.FolderKind.ProcessKit, VendorLibraryRefs.Classify(kit).Kind);
+
+        string wsDir = Path.Combine(_dir, "ws");
+        Assert.Equal(0, RunCli("new", "workspace", wsDir, "--tech", "mmic-GaAs_2LM_100um").ExitCode);
+        string cwsPath = Path.Combine(wsDir, WorkspacePersistence.FileName);
+        string before = WorkspacePersistence.LoadFromFile(cwsPath).DefaultTechRef!;
+
+        var asked = RunCli("import", "pdk", kit, "--into", wsDir);
+        Assert.Equal(1, asked.ExitCode);
+        Assert.Contains("--keep-technology", asked.StdErr);
+        Assert.Null(WorkspacePersistence.LoadFromFile(cwsPath).VendorLibraries);   // a refusal writes nothing
+
+        Assert.Equal(0, RunCli("import", "pdk", kit, "--into", wsDir, "--keep-technology").ExitCode);
+        var kept = WorkspacePersistence.LoadFromFile(cwsPath);
+        Assert.Equal(before, kept.DefaultTechRef);
+        Assert.Contains(kept.VendorLibraries!, r => r.Name == Kit);
+
+        Assert.Equal(0, RunCli("import", "pdk", kit, "--into", wsDir, "--technology").ExitCode);
+        var taken = WorkspacePersistence.LoadFromFile(cwsPath);
+        Assert.Equal(Path.Combine(kit, Kit + ".ctech"), WorkspaceRefs.ResolveExternalRef(taken.DefaultTechRef!, wsDir));
+        Assert.Single(taken.VendorLibraries!, r => r.Name == Kit);
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────────────────

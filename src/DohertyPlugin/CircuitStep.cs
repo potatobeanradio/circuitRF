@@ -1,0 +1,588 @@
+// Phase 5 (DOH-12, §9.1): Place writes the design as cells — a block for each device, input and output network, the
+// combiner and the bias, the amplifier around them and the drive-up bench — and Update Schematic changes the named values
+// the tool wrote there (X7), listing a value changed by hand as a conflict and keeping it (D-8).
+using System.Globalization;
+using System.Text.Json.Nodes;
+using CircuitRF.Doherty;
+
+namespace CircuitRF.Doherty.Plugin;
+
+internal static class CircuitStep
+{
+    private static string F(double v, string fmt) => v.ToString(fmt, CultureInfo.InvariantCulture);
+
+    /// <summary>The design Place writes: the Input step's design applied to the phase-4 output, through its splitter when
+    /// the Input step designed one (an ideal transformer to each gate's source resistance, assumed), else as two
+    /// drives, each gate with its own source as the evaluator drives it.</summary>
+    public static PlaceSpec Spec(Inputs inp, Phase4 p4, Phase4In q)
+    {
+        var problem = q.Designed is { } ds ? InputDesign.Apply(q.Matched, ds.Vars) : q.Matched;
+        // packaged (DOH-13): the input was matched through the product's gate path; the bare amplifier is placed from the
+        // lumped network, and the evaluator's packaged model is kept for the packaged bench
+        DohertyProblem? packaged = null;
+        if (q.Package is not null && q.BareNetwork is { } bare) { packaged = problem; problem = problem with { Network = bare }; }
+        return new PlaceSpec
+        {
+            Name = Name(inp), Problem = problem, Output = p4.Design, Packaged = packaged, Dies = [inp.MainDies, inp.PeakDies],
+            Frequencies = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 5), Drives = Evaluator.Linspace(0.1, 1, 10),
+            Splitter = q.Split?.Design, Driver = DriverStep.Placed(inp, p4, q),
+            // the scoreboard's two goals: peak power within its tolerance, efficiency at the back-off above the floor
+            Goals = new OptimizeGoals(inp.PeakPower * Math.Pow(10, -inp.TolDb / 10), inp.Floor / 100),
+            // L3 and L4 (DOH-15) at the specified average output power
+            Dpd = new DpdBench(10 * Math.Log10(inp.AveragePower * 1000), inp.DpdIter, Model: inp.DpdModel),
+        };
+    }
+
+    private static string Drives(Phase4In q) => q.Split is null
+        ? "two drives (no splitter designed, assumed)" : "through the splitter, ideal transformer to each gate (assumed)";
+
+    public static string Name(Inputs inp) => string.IsNullOrWhiteSpace(inp.PlaceName) ? "Doherty" : inp.PlaceName.Trim();
+
+    /// <summary>Cells whose values Update Schematic keeps in step: the blocks (the amplifier and bench hold the designer's
+    /// own choices once placed).</summary>
+    private static IEnumerable<PlacedCell> Blocks(IReadOnlyList<PlacedCell> cells) => cells.Where(c => c.Role == "block");
+
+    /// <summary>The <c>placed</c> answer: each cell's netlist staged, leaves first, and the state recording what was written.</summary>
+    public static JsonObject Commit(JsonNode? id, Inputs inp, Heavy h, Phase4 p4, Phase4In q, JsonNode? state, string staging)
+    {
+        var placed = new JsonObject { ["type"] = "placed", ["id"] = id?.DeepClone() };
+        IReadOnlyList<PlacedCell> cells;
+        var notes = new JsonArray();
+        try
+        {
+            var spec = Spec(inp, p4, q);
+            cells = Placement.Cells(spec);
+            // packaged (§8.10): the dies, capacitors, package and wires as one product cell, placed by circuitRF in the package's frame
+            if (inp.Package.Trim().Length > 0 && Networks.PackagedPlan(inp, h, id) is { } plan)
+            {
+                if (plan.Misfit is { } misfit) notes.Add(Designer.Msg("warning", $"Packaged: {misfit}."));
+                var pkgCells = PackagedPlacement.Cells(new PackagedSpec
+                {
+                    Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Networks.Loops(p4, state),
+                    Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
+                });
+                cells = [.. cells, .. pkgCells];
+                notes.Add(Designer.Msg("info", $"Packaged as {pkgCells.First(c => c.Role == "product").Name}, wired in {pkgCells.First(c => c.Role == "amplifier").Name}, in {plan.Frame.Type}: GaAs die technology, 44 mil board lines, wires {F(1e3 * 0.3e-3, "0.#")} mm over the higher foot (assumed); "
+                    + (q.Package is null ? "input match to the bare gate (Design input again to match through the package)." : $"input matched through the package; the bare amplifier {spec.Name} has the same match without the package path.")));
+            }
+        }
+        catch (ArgumentException e)
+        {
+            placed["cells"] = new JsonArray();
+            placed["messages"] = new JsonArray(Designer.Msg("error", e.Message));
+            return placed;
+        }
+        var list = new JsonArray();
+        foreach (var c in cells)
+        {
+            string file = Path.Combine(staging, c.Name + ".cnl");
+            File.WriteAllText(file, c.Cnl);
+            var files = new JsonArray(c.Name + ".cnl");
+            foreach (var (fname, text) in c.Files) { File.WriteAllText(Path.Combine(staging, fname), text); files.Add(fname); }
+            var entry = new JsonObject { ["name"] = c.Name, ["files"] = files };
+            if (c.Derive is { } derive) entry["derive"] = JsonNode.Parse(derive);
+            list.Add(entry);
+        }
+        placed["cells"] = list;
+        notes.Insert(0, Designer.Msg("info",
+            $"Placed {cells.Count} cells; level-1 devices, {Drives(q)}. Open {Name(inp)}_driveup to simulate."));
+        placed["messages"] = notes;
+        var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
+        merged["p12"] = new JsonObject { ["name"] = Name(inp), ["written"] = Written(Blocks(cells)), ["conflicts"] = new JsonArray() };
+        placed["state"] = merged;
+        return placed;
+    }
+
+    private static JsonObject Written(IEnumerable<PlacedCell> cells)
+    {
+        var w = new JsonObject();
+        foreach (var c in cells)
+        {
+            var o = new JsonObject();
+            foreach (var (k, v) in c.Values) o[k] = v;
+            w[c.Name] = o;
+        }
+        return w;
+    }
+
+    /// <summary>Every value the tool would write now that differs from what it last wrote: (cell, name, written, now).</summary>
+    private static List<(string Cell, string Name, string Was, string Now)> Changes(Inputs inp, Phase4 p4, Phase4In q, JsonObject p12)
+    {
+        var list = new List<(string, string, string, string)>();
+        if (p12["written"] is not JsonObject written) return list;
+        IReadOnlyList<PlacedCell> cells;
+        try { cells = Placement.Cells(Spec(inp, p4, q)); } catch (ArgumentException) { return list; }
+        foreach (var c in Blocks(cells))
+        {
+            if (written[c.Name] is not JsonObject was) { list.Add((c.Name, "(cell)", "", "new block: place again")); continue; }
+            foreach (var (k, v) in c.Values)
+                if ((string?)was[k] != v) list.Add((c.Name, k, (string?)was[k] ?? "", v));
+        }
+        return list;
+    }
+
+    /// <summary>Update Schematic (<c>update</c>), "use the tool's" on the listed conflicts (<c>useTool</c>), keep the
+    /// schematic's values and pin them (<c>keepSchematic</c>), and read the placed values back (<c>readBack</c>).</summary>
+    public static JsonObject? Act(string action, JsonNode? id, Inputs inp, Phase4 p4, Phase4In q, JsonNode? state, JsonArray messages)
+    {
+        if (action == "runBench") return Run(id, inp, p4, q, state, messages);
+        if (action == "runDpd") return Run(id, inp, p4, q, state, messages, "DPD");
+        if (state?["p12"] is not JsonObject p12) { messages.Add(Designer.Msg("warning", "Place the design first.")); return null; }
+        p12 = (JsonObject)p12.DeepClone();
+        var written = (JsonObject)p12["written"]!;
+        var conflicts = p12["conflicts"] as JsonArray ?? new JsonArray();
+        if (Designer.Host is null) { messages.Add(Designer.Msg("error", "Update Schematic runs inside circuitRF.")); return null; }
+
+        if (action == "keepSchematic")
+        {
+            var pinned = p12["pinned"] as JsonObject ?? new JsonObject();
+            foreach (var c in conflicts.OfType<JsonObject>())
+            {
+                string cell = (string)c["cell"]!, name = (string)c["name"]!;
+                ((JsonObject)written[cell]!)[name] = c["found"]?.DeepClone();
+                (pinned[cell] ??= new JsonObject()).AsObject()[name] = c["found"]?.DeepClone();
+            }
+            p12["pinned"] = pinned;
+            p12["conflicts"] = new JsonArray();
+            return new JsonObject { ["p12"] = p12 };
+        }
+        if (action == "readBack")
+        {
+            var rows = new JsonArray();
+            Dictionary<string, IReadOnlyDictionary<string, string>> now = [];
+            try { foreach (var c in Blocks(Placement.Cells(Spec(inp, p4, q)))) now[c.Name] = c.Values; } catch (ArgumentException) { }
+            foreach (var (cell, was) in written)
+            {
+                var r = Designer.Host(id, new JsonObject { ["call"] = "cell", ["action"] = "read", ["cell"] = cell });
+                if ((string?)r["error"] is { } err) { messages.Add(Designer.Msg("warning", err)); continue; }
+                foreach (var (k, v) in r["values"]!.AsObject())
+                    if (was![k] is { } w && (string?)w != (string?)v)
+                        rows.Add(new JsonObject { ["cell"] = cell, ["name"] = k, ["expected"] = w.DeepClone(), ["found"] = v?.DeepClone(),
+                            ["value"] = now.GetValueOrDefault(cell)?.GetValueOrDefault(k) ?? (string?)w });
+            }
+            p12["conflicts"] = rows;
+            messages.Add(Designer.Msg("info", rows.Count == 0 ? "The schematic holds what the tool wrote." : $"{rows.Count} values differ in the schematic."));
+            return new JsonObject { ["p12"] = p12 };
+        }
+
+        // update / useTool: one cell call per cell, each one write after one restore point
+        bool force = action == "useTool";
+        var todo = force
+            ? conflicts.OfType<JsonObject>().Select(c => ((string)c["cell"]!, (string)c["name"]!, (string?)c["expected"] ?? "", (string)c["value"]!)).ToList()
+            : Changes(inp, p4, q, p12).Where(c => c.Name != "(cell)").Select(c => (c.Cell, c.Name, c.Was, c.Now)).ToList();
+        var pinnedNow = p12["pinned"] as JsonObject;
+        if (!force) todo = [.. todo.Where(t => pinnedNow?[t.Item1]?[t.Item2] is null)];
+        var newConflicts = new JsonArray();
+        int applied = 0;
+        foreach (var group in todo.GroupBy(t => t.Item1))
+        {
+            var changes = new JsonArray([.. group.Select(t => (JsonNode)new JsonObject
+            { ["name"] = t.Item2, ["expected"] = t.Item3, ["value"] = t.Item4, ["force"] = force })]);
+            var r = Designer.Host(id, new JsonObject { ["call"] = "cell", ["action"] = "update", ["cell"] = group.Key, ["changes"] = changes });
+            if ((string?)r["error"] is { } err) { messages.Add(Designer.Msg("error", err)); continue; }
+            foreach (var a in r["applied"]!.AsArray())
+            {
+                ((JsonObject)written[group.Key]!)[(string)a!] = group.First(t => t.Item2 == (string)a!).Item4;
+                applied++;
+            }
+            foreach (var c in r["conflicts"]!.AsArray().OfType<JsonObject>())
+            {
+                var row = (JsonObject)c.DeepClone();
+                row["cell"] = group.Key;
+                newConflicts.Add(row);
+            }
+        }
+        p12["conflicts"] = newConflicts;
+        messages.Add(Designer.Msg(newConflicts.Count > 0 ? "warning" : "info",
+            $"{applied} values updated" + (newConflicts.Count > 0 ? $"; {newConflicts.Count} changed by hand, kept." : ".")));
+        return new JsonObject { ["p12"] = p12 };
+    }
+
+    private static readonly Dictionary<string, (string Kind, string? Analysis)> Benches = new()
+    {
+        ["Drive-up"] = ("driveup", "SWF"), ["Device check"] = ("device", "SWF"), ["Map"] = ("map", "SWP"),
+        ["Stability"] = ("stab", null), ["Modulated"] = ("env", null), ["Packaged"] = ("pkg_driveup", "SWF"),
+        ["Lineup"] = ("lineup", "SWF"), ["DPD"] = ("dpd", "DPD1"),
+    };
+
+    /// <summary>The Run button (R-doh12-3): the chosen bench of the design as Place would write it now, staged and run
+    /// by circuitRF through the simulate host call, with the action's progress and Stop; never from an update. The
+    /// summary is kept in the state, so the table stays until the next run.</summary>
+    private static JsonObject? Run(JsonNode? id, Inputs inp, Phase4 p4, Phase4In q, JsonNode? state, JsonArray messages, string? benchName = null)
+    {
+        if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Run works inside circuitRF.")); return null; }
+        string benchChoice = benchName ?? inp.Bench;
+        var (kind, analysis) = Benches.GetValueOrDefault(benchChoice, ("driveup", "SWF"));
+        IReadOnlyList<PlacedCell> cells;
+        var spec = Spec(inp, p4, q);
+        try
+        {
+            cells = Placement.Cells(spec);
+            if (kind == "pkg_driveup")
+            {
+                if (spec.Packaged is null || Networks.PackagedPlan(inp, Designer.HeavyNow!, id) is not { } plan)
+                {
+                    messages.Add(Designer.Msg("warning", "Packaged needs a package type and Design input."));
+                    return null;
+                }
+                cells = PackagedPlacement.Cells(new PackagedSpec
+                {
+                    Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Networks.Loops(p4, state),
+                    Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
+                });
+                spec = spec with { Problem = spec.Packaged };
+            }
+        }
+        catch (ArgumentException e) { messages.Add(Designer.Msg("warning", e.Message)); return null; }
+        JsonObject? extra = null;
+        if (cells.FirstOrDefault(c => c.Name == $"{Name(inp)}_{kind}") is not { } bench)
+        {
+            messages.Add(Designer.Msg("warning", kind switch
+            {
+                "env" or "dpd" => $"{benchChoice} needs the splitter: Design input first.",
+                "lineup" => "Lineup needs a driver (Stages: with driver) and the splitter.",
+                _ => $"No {benchChoice} bench.",
+            }));
+            return null;
+        }
+        string file = Path.Combine(Designer.Staging, bench.Name + ".cnl");
+        File.WriteAllText(file, bench.Cnl);
+        var call = new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetFileName(file) };
+        if (analysis is not null) call["analysis"] = analysis;
+        var reply = Designer.Host(id, call);
+        if ((string?)reply["error"] is { } err) { messages.Add(Designer.Msg("error", $"{benchChoice}: {err}")); return null; }
+        string result = (string)reply["result"]!;
+        var npy = new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging, result));
+        if (kind == "dpd") return Dpd(inp, spec, npy, bench.Name, messages);
+        var rows = new JsonArray();
+        string[] head;
+        if (kind == "stab")
+        {
+            head = ["", "min", "at GHz"];
+            var (k, _) = npy.Reals("K_");
+            var (mu, _) = npy.Reals("mu_");
+            var f = Evaluator.Linspace(0.05 * p4.Design.Centre, 3 * p4.Design.Centre, k.Length);
+            foreach (var (label, v) in new[] { ("K", k), ("μ", mu) })
+            {
+                int at = Array.IndexOf(v, v.Min());
+                rows.Add(new JsonArray(label, F(v[at], "0.###"), F(f[at] / 1e9, "0.###")));
+            }
+        }
+        else
+        {
+            var (pw, shape) = npy.Reals("Pout_W");
+            var (eff, _) = npy.Reals("Eff");
+            int inner = shape.Length > 0 ? shape[^1] : 1, outer = Math.Max(1, pw.Length / Math.Max(1, inner));
+            head = kind switch
+            {
+                "env" => ["", "Pout W", "η %"],
+                "device" => ["GHz", "Main R Ω", "Main X Ω", "Peak R Ω", "Peak X Ω"],
+                "map" => ["HB / ev: split, Δφ °", "best ΔVg V", "avg η %", "AM-AM dB", "AM-PM °"],
+                "lineup" => ["HB / ev: GHz", "Pout W", "η %", "Zt Ω", "Zt VSWR", "worst ΔP %"],
+                _ => ["HB / ev: GHz", "Peak W", "η peak %", "η back-off %", "worst ΔP %"],
+            };
+            if (kind == "env") rows.Add(new JsonArray("Average", F(pw[0], "0.#"), F(100 * eff[0], "0.#")));
+            else if (kind == "device")
+            {
+                // the load each device's current generator sees at full drive, per frequency
+                var gen = new[] { "Rgen_main", "Xgen_main", "Rgen_peak", "Xgen_peak" }.Select(n => npy.Reals(n).Values).ToArray();
+                var fs = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, outer);
+                for (int r = 0; r < outer; r++)
+                    rows.Add(new JsonArray([F(fs[r] / 1e9, "0.###"), .. gen.Select(g => (JsonNode)F(g[r * inner + inner - 1], "0.0"))]));
+            }
+            else if (kind == "map") extra = Map(inp, spec, npy, rows);
+            else if (kind == "lineup") Lineup(inp, p4, q, spec, npy, rows, messages);
+            else extra = DriveUp(inp, spec, q, npy, rows);
+        }
+        messages.Add(Designer.Msg("info", $"{benchChoice} run by circuitRF ({bench.Name})."));
+        head[0] = head[0].Length == 0 ? benchChoice : $"{benchChoice}, {head[0]}";
+        var run = new JsonObject { ["head"] = new JsonArray([.. head.Select(h => (JsonNode)h)]), ["rows"] = rows };
+        if (extra is not null) run[kind] = extra;
+        // the other bench's curves stay until that bench runs again
+        if (state?["run12"] is JsonObject last)
+            foreach (string other in new[] { "driveup", "map" })
+                if (other != kind && last[other] is { } keep) run[other] = keep.DeepClone();
+        return new JsonObject { ["run12"] = run };
+    }
+
+    /// <summary>L3 and L4 (DOH-15): the DPD analysis's two states, no DPD and DPD, at the stated output power, with the
+    /// conditions they were run under, kept in the state as <c>run15</c> for the Linearized step, the ledger and the
+    /// scoreboard.</summary>
+    private static JsonObject Dpd(Inputs inp, PlaceSpec spec, Npy npy, string bench, JsonArray messages)
+    {
+        string? Name(string cube) => npy.Names.FirstOrDefault(n => n == cube || n.EndsWith("." + cube, StringComparison.Ordinal));
+        double[] Vals(string cube) => Name(cube) is { } n ? npy.Reals(n).Values : [];
+        var pout = Vals("Pavg_dBm");
+        var de = Vals("DE_pct");
+        var aclr = Vals("ACLR");
+        var evm = Vals("EVM_pct");
+        int ns = pout.Length;
+        var states = new JsonArray();
+        for (int k = 0; k < ns; k++)
+        {
+            // ACLR per state: Pch, ACPR1L, ACPR1U, ACPR2L, ACPR2U of the first carrier
+            int a0 = aclr.Length / Math.Max(1, ns) * k;
+            double acpr = aclr.Length >= a0 + 3 ? Math.Max(aclr[a0 + 1], aclr[a0 + 2]) : double.NaN;
+            double ev = evm.Length >= ns ? evm[evm.Length / ns * k] : double.NaN;
+            states.Add(new JsonObject
+            {
+                ["name"] = k == 0 ? "L3 no DPD" : "L4 DPD", ["poutDbm"] = pout[k], ["de"] = k < de.Length ? de[k] : double.NaN,
+                ["acpr1"] = acpr, ["evm"] = ev,
+            });
+        }
+        var d = spec.Dpd!;
+        string cond = $"{F(spec.Problem.Centre / 1e6, "0")} MHz, {F(d.PoutDbm, "0.0")} dBm; NR 20 MHz 64QAM, CFR 8 dB\n"
+                      + $"{d.Model} K9 M4, {d.Iterations} iteration{(d.Iterations == 1 ? "" : "s")}, {F(d.RecordS * 1e3, "0.#")} ms; 1 Ω H2 short (assumed)";
+        messages.Add(Designer.Msg("info", $"DPD run by circuitRF ({bench})."));
+        return new JsonObject { ["run15"] = new JsonObject { ["f"] = spec.Problem.Centre, ["states"] = states, ["conditions"] = cond } };
+    }
+
+    private static string Pair(double hb, double ev, string fmt) => $"{F(hb, fmt)} / {F(ev, fmt)}";
+
+    private static string Zs(System.Numerics.Complex z) => $"{F(z.Real, "0.00")}{(z.Imaginary < 0 ? "−" : "+")}j{F(Math.Abs(z.Imaginary), "0.00")}";
+
+    /// <summary>The lineup bench (DOH-13): HB over the band and the driver's drive beside the evaluator's lineup with the
+    /// same driver and interstage, its loss 0 dB since the placed interstage is lossless. The bench sweeps the driver's
+    /// drive past the Doherty's full drive; each row compares at the bench's highest driver drive the evaluator reaches
+    /// (the Doherty at full drive or below): the output, the lineup's efficiency, Zt (the driver's load at the contours'
+    /// plane), and over every compared drive the worst VSWR between the two Zt and the worst output difference.</summary>
+    private static void Lineup(Inputs inp, Phase4 p4, Phase4In q, PlaceSpec spec, Npy npy, JsonArray rows, JsonArray messages)
+    {
+        if (DriverStep.Compute(inp, p4, q, null, []) is not { Contours: not null } d) return;
+        double[] fs = [.. spec.Frequencies];
+        var fin = Evaluator.Solve(d.Lineup.Final.Problem, fs, Evaluator.Linspace(0.02, 1, 50));
+        var lu = DriverStage.Solve(fin, d.Split, d.Spec, d.Net, 0);
+        var (pw, shape) = npy.Reals("Pout_W");
+        var pdc = npy.Reals("Pdc_W").Values;
+        var (zr, zi) = (npy.Reals("Zt_re").Values, npy.Reals("Zt_im").Values);
+        int inner = shape.Length > 0 ? shape[^1] : 1, outer = Math.Min(fs.Length, pw.Length / Math.Max(1, inner));
+        double top = Math.Clamp(spec.Driver?.TopDrive ?? 1, 0.05, 1);
+        var vn = Evaluator.Linspace(top / 20, top, inner);
+        for (int fi = 0; fi < outer; fi++)
+        {
+            var pts = Enumerable.Range(0, fin.Nx).Select(xi => lu.At(fi, xi)).Where(pt => !pt.DriverLimits).ToArray();
+            double worstV = 1, worstP = 0;
+            int last = -1;
+            (double P, double Pdc, System.Numerics.Complex Z) ev = default;
+            for (int k = 0; k < inner; k++)
+            {
+                int j = Array.FindIndex(pts, pt => pt.DriverDrive >= vn[k]);
+                if (j <= 0) continue;
+                var (a, b) = (pts[j - 1], pts[j]);
+                double t = (vn[k] - a.DriverDrive) / Math.Max(1e-12, b.DriverDrive - a.DriverDrive);
+                var z = a.DriverLoad + t * (b.DriverLoad - a.DriverLoad);
+                // the output in amplitude: linear in power it misreads the square law at small drive
+                double ra = Math.Sqrt(a.PoutW), po = Math.Pow(ra + t * (Math.Sqrt(b.PoutW) - ra), 2), pd = a.PdcW + t * (b.PdcW - a.PdcW);
+                int i = fi * inner + k;
+                var zh = new System.Numerics.Complex(zr[i], zi[i]);
+                worstV = Math.Max(worstV, RfVswr(zh, z));
+                worstP = Math.Max(worstP, Math.Abs(pw[i] / po - 1));
+                last = k; ev = (po, pd, z);
+            }
+            if (last < 0) { rows.Add(new JsonArray(F(fs[fi] / 1e9, "0.###"), "—", "—", "—", "—", "—")); continue; }
+            int h = fi * inner + last;
+            rows.Add(new JsonArray(F(fs[fi] / 1e9, "0.###"), Pair(pw[h], ev.P, "0"), Pair(100 * pw[h] / pdc[h], 100 * ev.P / ev.Pdc, "0.0"),
+                $"{Zs(new(zr[h], zi[h]))} / {Zs(ev.Z)}", F(worstV, "0.0000"), F(100 * worstP, "0.00")));
+        }
+        messages.Add(Designer.Msg("info", "Lineup: evaluator with 0 dB interstage loss (placed lossless)."));
+    }
+
+    /// <summary>The VSWR between two impedances: s = (z₂ − z₁)/(z₂ + z₁*).</summary>
+    private static double RfVswr(System.Numerics.Complex z1, System.Numerics.Complex z2)
+    {
+        double m = ((z2 - z1) / (z2 + System.Numerics.Complex.Conjugate(z1))).Magnitude;
+        return (1 + m) / (1 - m);
+    }
+
+    /// <summary>The problem the evaluator solves for the placed design: through the splitter (its loading included) when
+    /// one is placed.</summary>
+    private static DohertyProblem Solved(PlaceSpec spec) => spec.Splitter is { } sd ? Splitter.Apply(spec.Problem, sd) : spec.Problem;
+
+    /// <summary>Drive-up (R-doh12-4): HB over the band and drive read as a grid, beside the evaluator's answer for the same
+    /// design on the same grid (D-1); each cell of the table is "HB / evaluator".</summary>
+    private static JsonObject DriveUp(Inputs inp, PlaceSpec spec, Phase4In q, Npy npy, JsonArray rows)
+    {
+        var p = Solved(spec);
+        double[] fs = [.. spec.Frequencies], xs = [.. spec.Drives];
+        var hb = Grid.FromRuns(p, fs, xs, npy.Reals("Pout_W").Values, npy.Reals("Pdc_W").Values, Phasors(npy));
+        var ev = Evaluator.Solve(p, fs, xs);
+        double back = p.SpecifiedPeak / TwoWay.Lambda(inp.OboDb);
+        for (int fi = 0; fi < fs.Length; fi++)
+        {
+            double worst = 0;
+            for (int xi = 0; xi < xs.Length; xi++)
+                worst = Math.Max(worst, Math.Abs(hb.Pout[hb.Index(fi, xi)] / ev.Pout[ev.Index(fi, xi)] - 1));
+            int top = xs.Length - 1;
+            rows.Add(new JsonArray(F(fs[fi] / 1e9, "0.###"), Pair(hb.Pout[hb.Index(fi, top)], ev.Pout[ev.Index(fi, top)], "0"),
+                Pair(100 * hb.Efficiency(fi, top), 100 * ev.Efficiency(fi, top), "0.0"),
+                Pair(100 * hb.EfficiencyAtPower(fi, back).Efficiency, 100 * ev.EfficiencyAtPower(fi, back).Efficiency, "0.0"), F(100 * worst, "0.00")));
+        }
+        return new JsonObject
+        {
+            ["f"] = Arr(fs), ["x"] = Arr(xs), ["hbP"] = Arr(hb.Pout), ["hbE"] = Arr([.. hb.Pout.Select((v, i) => hb.Pdc[i] > 0 ? v / hb.Pdc[i] : 0)]),
+            ["evP"] = Arr(ev.Pout), ["evE"] = Arr([.. ev.Pout.Select((v, i) => ev.Pdc[i] > 0 ? v / ev.Pdc[i] : 0)]),
+        };
+    }
+
+    /// <summary>The bias, split and phase map of §8.1 (R-doh12-4): HB at the centre over the peaking phase offset, split,
+    /// gate bias and drive, two sources at the gates; at each point the average efficiency for the signal, AM-AM and AM-PM,
+    /// HB beside the evaluator's answer for the same changes. The design's point is the first row.</summary>
+    private static JsonObject Map(Inputs inp, PlaceSpec spec, Npy npy, JsonArray rows)
+    {
+        var p = spec.Problem;
+        double[] xs = [.. spec.Drives], fc = [p.Centre];
+        var (pw, _) = npy.Reals("Pout_W");
+        var (pd, _) = npy.Reals("Pdc_W");
+        var vo = Phasors(npy);
+        double[] ph = Placement.MapPhases, sp = Placement.MapSplits, vb = Placement.MapBiases;
+        int nx = xs.Length, nPts = ph.Length * sp.Length * vb.Length;
+        double avgPower = p.SpecifiedPeak / TwoWay.Lambda(inp.Distribution.PaprDb);
+        var hbAvg = new double[nPts]; var evAvg = new double[nPts];
+        var am = new (double Hb, double Ev)[nPts]; var pm = new (double Hb, double Ev)[nPts];
+        for (int m = 0; m < nPts && (m + 1) * nx <= pw.Length; m++)
+        {
+            int a = m / (sp.Length * vb.Length), b = m / vb.Length % sp.Length, c = m % vb.Length;
+            var pm_ = Point(p, ph[a], sp[b], vb[c]);
+            var hb = Grid.FromRuns(pm_, fc, xs, pw[(m * nx)..((m + 1) * nx)], pd[(m * nx)..((m + 1) * nx)], vo[(m * nx)..((m + 1) * nx)]);
+            var ev = Evaluator.Solve(pm_, fc, xs);
+            hbAvg[m] = 100 * hb.AverageEfficiency(0, avgPower, inp.Distribution).Efficiency;
+            evAvg[m] = 100 * ev.AverageEfficiency(0, avgPower, inp.Distribution).Efficiency;
+            var (h1, h2) = InputDesign.Spread(hb, 0);
+            var (e1, e2) = InputDesign.Spread(ev, 0);
+            am[m] = (h1, e1); pm[m] = (h2, e2);
+        }
+        int Idx(int a, int b, int c) => (a * sp.Length + b) * vb.Length + c;
+        void Row(string label, int i, string bias) => rows.Add(new JsonArray(label, bias, Pair(hbAvg[i], evAvg[i], "0.0"),
+            Pair(am[i].Hb, am[i].Ev, "0.00"), Pair(pm[i].Hb, pm[i].Ev, "0.0")));
+        int design = Idx(ph.Length / 2, sp.Length / 2, vb.Length / 2);
+        Row("design", design, "0");
+        for (int b = 0; b < sp.Length; b++)
+            for (int a = 0; a < ph.Length; a++)
+            {
+                int best = Enumerable.Range(0, vb.Length).MaxBy(c => hbAvg[Idx(a, b, c)]);
+                Row($"{F(sp[b], "0.0")}, {F(ph[a], "+0;-0;0")}", Idx(a, b, best), F(vb[best], "+0.0;-0.0;0"));
+            }
+        // the plot: average efficiency against the bias at the design's split, one curve per phase
+        var hbS = new double[ph.Length * vb.Length]; var evS = new double[ph.Length * vb.Length];
+        for (int a = 0; a < ph.Length; a++)
+            for (int c = 0; c < vb.Length; c++) { hbS[a * vb.Length + c] = hbAvg[Idx(a, sp.Length / 2, c)]; evS[a * vb.Length + c] = evAvg[Idx(a, sp.Length / 2, c)]; }
+        return new JsonObject { ["ph"] = Arr(ph), ["vb"] = Arr(vb), ["hb"] = Arr(hbS), ["ev"] = Arr(evS) };
+    }
+
+    /// <summary>One point of the map: the peaking device's EMF times <paramref name="split"/>, its drive lag plus
+    /// <paramref name="dph"/> degrees and its gate bias plus <paramref name="dvg"/> volts — what the bench's split, dph and
+    /// Vg_peak do.</summary>
+    private static DohertyProblem Point(DohertyProblem p, double dph, double split, double dvg)
+    {
+        var devs = p.Devices.ToArray();
+        var drives = p.Drives.ToArray();
+        var d = (Level1Device)devs[1];
+        devs[1] = d with { GateBias = d.GateBias + dvg, Input = d.Input with { Emf = d.Input.Emf * split } };
+        drives[1] = drives[1] with { PhaseDeg = drives[1].PhaseDeg + dph };
+        return p with { Devices = devs, Drives = drives };
+    }
+
+    private static System.Numerics.Complex[] Phasors(Npy npy)
+    {
+        if (!npy.Has("Vo_re")) return new System.Numerics.Complex[npy.Reals("Pout_W").Values.Length];
+        var (re, _) = npy.Reals("Vo_re");
+        var (im, _) = npy.Reals("Vo_im");
+        return [.. re.Select((r, i) => new System.Numerics.Complex(r, im[i]))];
+    }
+
+    private static JsonArray Arr(IEnumerable<double> v) => new([.. v.Select(x => (JsonNode)x)]);
+
+    /// <summary>The run's curves, HB laid over the evaluator (D-1): η against output power at each band-map frequency, and
+    /// average efficiency against the peaking bias at each phase offset (§8.1's map, at the design's split).</summary>
+    public static void Views(JsonNode? state, JsonObject views, List<double> payload)
+    {
+        static double[] D(JsonNode? a) => a is JsonArray arr ? [.. arr.Select(v => (double)v!)] : [];
+        var run = state?["run12"] as JsonObject;
+        if (run?["driveup"] is JsonObject du)
+        {
+            double[] fs = D(du["f"]), xs = D(du["x"]);
+            int nx = xs.Length;
+            var curves = new[] { (D(du["hbP"]), D(du["hbE"])), (D(du["evP"]), D(du["evE"])) };
+            double top = curves.SelectMany(c => c.Item1).DefaultIfEmpty(1).Max(), bottom = curves.SelectMany(c => c.Item1).Where(v => v > 0).DefaultIfEmpty(1).Min();
+            double lo = Math.Floor(10 * Math.Log10(bottom * 1000)), hi = Math.Ceiling(10 * Math.Log10(top * 1000));
+            var pout = Enumerable.Range(0, (int)((hi - lo) / 0.25) + 1).Select(i => lo + 0.25 * i).ToArray();
+            var d = new PlotData(payload).Axis("fhb", "Hz", fs).Axis("phb", "dBm", pout);
+            string[] names = ["EffHB", "EffEv"];
+            for (int c = 0; c < 2; c++)
+            {
+                var (P, E) = curves[c];
+                var cube = new double[fs.Length * pout.Length];
+                for (int fi = 0; fi < fs.Length && (fi + 1) * nx <= P.Length; fi++)
+                {
+                    // along the drive, the output power made monotone (its running maximum), as the evaluator's plots read it
+                    var pw = new List<double>(); var ef = new List<double>();
+                    for (int xi = 0; xi < nx; xi++)
+                    {
+                        double v = P[fi * nx + xi];
+                        if (v <= 0 || (pw.Count > 0 && v <= pw[^1])) continue;
+                        pw.Add(v); ef.Add(E[fi * nx + xi]);
+                    }
+                    for (int j = 0; j < pout.Length; j++)
+                    {
+                        double w = Math.Pow(10, pout[j] / 10) / 1000;
+                        cube[fi * pout.Length + j] = pw.Count > 1 && w >= pw[0] && w <= pw[^1] ? 100 * Lerp(w, pw, ef) : double.NaN;
+                    }
+                }
+                d.Real(names[c], ["fhb", "phb"], cube);
+            }
+            views["hbDrive"] = d.View(new JsonObject
+            {
+                ["title"] = "Drive-up: HB and evaluator", ["x"] = new JsonObject { ["label"] = "Pout (dBm)" },
+                ["y"] = new JsonObject { ["label"] = "η (%)", ["min"] = 0, ["max"] = 90 },
+                ["traces"] = new JsonArray(new JsonObject { ["cube"] = "EffHB", ["label"] = "HB" }, new JsonObject { ["cube"] = "EffEv", ["label"] = "evaluator" }),
+            });
+        }
+        if (run?["map"] is JsonObject mp)
+        {
+            double[] ph = D(mp["ph"]), vb = D(mp["vb"]);
+            var d = new PlotData(payload).Axis("dph", "°", ph).Axis("dvg", "V", vb).Real("AvgHB", ["dph", "dvg"], D(mp["hb"])).Real("AvgEv", ["dph", "dvg"], D(mp["ev"]));
+            views["hbMap"] = d.View(new JsonObject
+            {
+                ["title"] = "Map at the design's split: one curve per Δφ", ["x"] = new JsonObject { ["label"] = "Peaking ΔVg (V)" },
+                ["y"] = new JsonObject { ["label"] = "Average η (%)" },
+                ["traces"] = new JsonArray(new JsonObject { ["cube"] = "AvgHB", ["label"] = "HB" }, new JsonObject { ["cube"] = "AvgEv", ["label"] = "evaluator" }),
+            });
+        }
+    }
+
+    private static double Lerp(double x, List<double> xs, List<double> ys)
+    {
+        int j = 1;
+        while (j < xs.Count - 1 && xs[j] < x) j++;
+        double t = (x - xs[j - 1]) / (xs[j] - xs[j - 1]);
+        return ys[j - 1] + t * (ys[j] - ys[j - 1]);
+    }
+
+    public static void Readouts(Inputs inp, Phase4 p4, Phase4In q, JsonNode? state, JsonObject ro, JsonObject steps)
+    {
+        RunTable(state, ro);
+        if (state?["p12"] is not JsonObject p12)
+        {
+            ro["placeInfo"] = "Not placed. Place in workspace writes the cells.";
+            ro["conflicts"] = Designer.Table(["Cell", "Value", "Tool wrote", "Schematic", "Tool now"], ["", "", "", "", ""], []);
+            steps["circuit"] = "notStarted";
+            return;
+        }
+        var changes = Changes(inp, p4, q, p12);
+        var conflicts = (p12["conflicts"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        int pinned = (p12["pinned"] as JsonObject)?.Sum(c => c.Value!.AsObject().Count) ?? 0;
+        ro["placeInfo"] = $"Placed as {(string?)p12["name"]}. " + (changes.Count == 0 ? "Up to date." : $"Out of date: {changes.Count} values.")
+            + (pinned > 0 ? $" {pinned} pinned." : "") + $"\nLevel 1; {Drives(q)}.";
+        ro["conflicts"] = Designer.Table(["Cell", "Value", "Tool wrote", "Schematic", "Tool now"], ["", "", "", "", ""],
+            [.. conflicts.Select(c => new[] { (string)c["cell"]!, (string)c["name"]!, (string?)c["expected"] ?? "", (string?)c["found"] ?? "missing", (string?)c["value"] ?? "" })]);
+        steps["circuit"] = conflicts.Count > 0 || changes.Count > 0 ? "attention" : "done";
+    }
+
+    private static void RunTable(JsonNode? state, JsonObject ro)
+    {
+        if (state?["run12"] is not JsonObject run) { ro["runInfo"] = Designer.Table(["", ""], ["", ""], []); return; }
+        var head = run["head"]!.AsArray().Select(h => (string)h!).ToArray();
+        ro["runInfo"] = Designer.Table(head, [.. head.Select(_ => "")],
+            [.. run["rows"]!.AsArray().Select(r => r!.AsArray().Select(c => (string)c!).ToArray())]);
+    }
+}

@@ -1,0 +1,3 @@
+V_Expr:VX z 0 Expr="sin(2*pi*1e8*time)"
+R:Rz z 0 R=1k
+analysis TR1 type=tran Stop=1n Step=1p

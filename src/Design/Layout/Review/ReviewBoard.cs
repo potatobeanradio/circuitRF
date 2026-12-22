@@ -2,7 +2,7 @@
 //
 // The board is read off the outline layers the way Crop to Rectangle reads it, by the same code: the
 // outline's shapes unioned (LayoutBooleans), turned into polygons (PlanarExtractor) and classified by
-// Em3dLayoutSolids.Builder.BoardRegions — a closed region is the board as drawn, a LINE drawn round the
+// BoardShape.Read — a closed region is the board as drawn, a LINE drawn round the
 // board (a Gerber profile's strokes, merged) is read through its holes, and a stroked outline's edge is
 // its CENTRE line, so the holes are grown back by half the stroke as the crop grows them. Holes in the
 // board (slots, milled openings) are edges too (brief-review-4 D3). Never the outline's bounding box: a
@@ -57,18 +57,15 @@ internal sealed class ReviewBoard
             return new([], $"Nothing is drawn on the board outline ({names}), so there is no board edge to measure from — "
                          + "draw the board's outline there.");
 
-        var merged = LayoutBooleans.Union(outline, tech).Shapes;
-        var drawn = merged.SelectMany(s => PlanarExtractor.ToPolygons(s, tech, 1.0)).ToList();
-        var boards = Em3dLayoutSolids.Builder.BoardRegions(drawn, out int lines);
         // A line that does not close has no hole, so BoardRegions keeps it as a region — the strokes
         // themselves. A board is never a strip: one as thin as a line is an outline with a gap in it.
-        boards.RemoveAll(b =>
+        var boards = BoardShape.Read(outline, tech, 1.0, inflateLines: true, notBoard: b =>
         {
             if (b.HoleRings.Count > 0) return false;
             var (x0, y0, x1, y1) = b.Bounds();
             return Em3dLayoutSolids.Builder.CharacteristicWidth(b)
                  < Em3dLayoutSolids.Builder.OutlineLineFraction * Math.Min(x1 - x0, y1 - y0);
-        });
+        }).Regions;
 
         var paths = new Paths64();
         foreach (var b in boards)
@@ -76,8 +73,6 @@ internal sealed class ReviewBoard
             paths.Add(Oriented(b.Outer, positive: true));
             foreach (var h in b.HoleRings) paths.Add(Oriented(h, positive: false));
         }
-        if (lines > 0 && outline.OfType<PathShape>().MaxBy(p => p.Width) is { Width: > 0 } line)
-            paths = Clipper.InflatePaths(paths, line.Width / 2.0, JoinType.Miter, EndType.Polygon);
         var region = paths.Count == 0 ? [] : Clipper.BooleanOp(ClipType.Union, paths, [], LayoutClipper.Rule);
 
         if (region.Count > 0) return new(region, null);

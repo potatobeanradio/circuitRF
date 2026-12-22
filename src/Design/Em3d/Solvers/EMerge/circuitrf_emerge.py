@@ -188,6 +188,7 @@ def main(argv):
             gmsh.clear()
         except Exception as e:  # EMerge's or Gmsh's own refusal, reported as the run's
             fail(named(e))
+    write_mesh(gmsh)
     if argv[2] == "mesh":
         if model["waves"]:
             counts["wavePorts"] = wave_conditions(sim, model["waves"])
@@ -657,6 +658,20 @@ def quoted(name):
 # the mesh to metres once it is made, and everything EMerge reads from it is in metres as it always was. What the driver
 # hands Gmsh or EMerge's mesher itself -- a coordinate, a size -- is in model units, so it is multiplied by MODEL_SCALE.
 MODEL_SCALE = 1e6        # model units per metre
+
+
+def write_mesh(gmsh):
+    """The mesh as model.msh in the run directory, for the 3D view. There only once it is whole; a run never stops for want of it."""
+    try:
+        for option, value in (("Mesh.MshFileVersion", 2.2), ("Mesh.Binary", 1), ("Mesh.SaveAll", 1),
+                              ("Mesh.ScalingFactor", MODEL_SCALE)):     # EMerge has put the mesh in metres by now
+            gmsh.option.setNumber(option, value)
+        gmsh.write("making.msh")
+        gmsh.option.setNumber("Mesh.ScalingFactor", 1)
+        os.replace("making.msh", "model.msh")
+    except Exception as e:
+        print(f"circuitRF: the mesh could not be written for the 3D view: {e}", flush=True)
+
 
 
 def points(gmsh, ring):

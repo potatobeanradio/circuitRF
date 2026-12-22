@@ -1,0 +1,5 @@
+#!/usr/bin/perl
+use POSIX;
+if (POSIX::setsid() < 0) { my $p = fork(); if ($p) { waitpid($p, 0); exit($? >> 8); } POSIX::setsid(); }
+exec { $ARGV[0] } @ARGV;
+exit 127;

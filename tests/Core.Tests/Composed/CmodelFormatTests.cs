@@ -64,7 +64,7 @@ public sealed class CmodelFormatTests
     public void ANewerFormatVersion_IsRefused()
     {
         var ex = Assert.Throws<CmodelFormatException>(
-            () => ReadEdited("\"FormatVersion\": 1", "\"FormatVersion\": 2"));
+            () => ReadEdited("\"FormatVersion\": 1", "\"FormatVersion\": 3"));
         Assert.Equal("FormatVersion", ex.Field);
         Assert.Contains("newer", ex.Message);
     }

@@ -592,7 +592,9 @@ public sealed partial class Viewer3DViewModel
         // brief-dfr34-1 R-dfr34-1-2 — Object mode: a port ranks first, as in the layout editor. Its sheet is thin and sits inside
         // metal and dielectric, so the ID pass's front object is almost never it: a port within a few pixels of the cursor on
         // screen is what a click selects, wherever it is in depth, and a second press at the same point steps behind it.
-        else if (SelectMode == Scene3DSelectMode.Object && PortNearCursor() is { } port)
+        // A bond wire under the cursor in FRONT of the port is the exception: a port sheet often lies under the wires that land
+        // across it, and ranking it first there turned a (Shift-)click on any wire over it into a pick of the port.
+        else if (SelectMode == Scene3DSelectMode.Object && PortNearCursor() is { } port && !WireInFrontOf(id, port))
             item = Scene3DItem.OfObject(port);
         // 3D editor round 5 — Object mode: a bond wire within a few pixels of the cursor is what a click selects, unless
         // what IS under the cursor stands in front of it. Only the hover's item: the pick itself (the snap, a tool's pad)
@@ -628,6 +630,17 @@ public sealed partial class Viewer3DViewModel
         // brief-em3d-46 — an operation's preview and a measurement's rubber band follow the cursor from here.
         MeasureFollow();
         CursorResolved?.Invoke();
+    }
+
+    /// <summary>The ID pass's object <paramref name="under"/> the cursor is a selectable bond wire standing in front of port
+    /// <paramref name="port"/> along the cursor's ray, or the ray misses the port's sheet (seen edge-on, it is a line beside the
+    /// wire): the wire is what the click means.</summary>
+    private bool WireInFrontOf(uint under, uint port)
+    {
+        if (under == 0 || Scene.Object(under) is not { Kind: Scene3DKind.Wire, Selectable: true }) return false;
+        float px = View.CursorX - 0.5f, py = View.CursorY - 0.5f;
+        if (Scene3DPicking.RayDistance(Scene, View.Camera, px, py, _viewW, _viewH, port) is not { } portAt) return true;
+        return Scene3DPicking.RayDistance(Scene, View.Camera, px, py, _viewW, _viewH, under) is { } wireAt && wireAt <= portAt;
     }
 
     /// <summary>brief-dfr34-1 R-dfr34-1-2 — the visible, selectable port sheet nearest the cursor on screen within the snap
@@ -1004,19 +1017,21 @@ public sealed partial class Viewer3DViewModel
 
     /// <summary>
     /// 3D menu cleanup — 3D ▸ Select All Objects, and Ctrl/Cmd+A on the pane: Object mode, then every object that is SHOWN —
-    /// solids, sheets, wires and instances' parts. A hidden object is left out (Select All is what a marquee over the whole
-    /// view would take); ports, the air box's faces and air are not objects to act on, so they are left out too.
+    /// solids, sheets, wires, instances' parts and ports. A port is on the metal it feeds: a Move of everything that left it
+    /// behind took it off its copper. A hidden object is left out (Select All is what a marquee over the whole view would
+    /// take); the air box's faces and air are not objects to act on, so they are left out too.
     /// </summary>
     public void SelectAllObjects()
     {
         SelectMode = Scene3DSelectMode.Object;
         HitCycle.Reset();
         CycleText = "";
-        SetSelection(Scene.Objects
-            .Where(o => o.Pickable && !o.PickLast && o.Kind is not (Scene3DKind.Port or Scene3DKind.Boundary or Scene3DKind.Air)
-                        && View.IsVisible(o.Id))
-            .Select(o => Scene3DItem.OfObject(o.Id)));
+        SetSelection(Scene.Objects.Where(IsShownObject).Select(o => Scene3DItem.OfObject(o.Id)));
     }
+
+    /// <summary>Whether <paramref name="o"/> is one Select All takes.</summary>
+    internal bool IsShownObject(Scene3DObject o)
+        => o.Pickable && !o.PickLast && o.Kind is not (Scene3DKind.Boundary or Scene3DKind.Air) && View.IsVisible(o.Id);
 
     public void ShowAll()
     {

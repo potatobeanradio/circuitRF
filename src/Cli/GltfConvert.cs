@@ -22,7 +22,7 @@ internal static class GltfConvert
     /// <summary>The aspect a Look's Camera frames at: <c>render</c>'s default picture's.</summary>
     internal const float CameraAspect = (float)Render.DefaultWidth / Render.DefaultHeight;
 
-    public static int Export(string input, string output, bool assembly, string? fieldName, string? region)
+    public static int Export(string input, string output, bool assembly, string? fieldName, string? region, bool lights = true)
     {
         Console.Error.WriteLine("[circuitRF] 3d -> glTF");
         C3dDocument doc;
@@ -64,7 +64,7 @@ internal static class GltfConvert
 
         RunHost.Control?.BeginStage("write");
         var result = GltfExport.Build(new GltfExportSource(scene, visible, e, doc, Path.GetFileNameWithoutExtension(input)),
-                                      new GltfExportOptions { Assembly = assembly, Field = field, Camera = camera }, RunHost.Cancellation);
+                                      new GltfExportOptions { Assembly = assembly, Field = field, Camera = camera, Lights = lights }, RunHost.Cancellation);
         if (result.Objects == 0 && field is null) return JsonRun.Fail(CliDiagnostics.ConvertGltfNothing(input));
         string written;
         try { written = GltfExport.Write(result, output); }

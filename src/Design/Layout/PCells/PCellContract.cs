@@ -341,6 +341,9 @@ public enum PCellDimension
 /// it decides the UNIT the parameter is shown and typed in, and its <see cref="PCellDimension.None"/>
 /// default is a real answer, not an absent one.</para>
 ///
+/// <para><paramref name="Listed"/> is said by the host too: the choices are a built-in part's own list, offered as the
+/// dropdown its schematic parameter editor offers, never folded into a checkbox.</para>
+///
 /// <para><paramref name="Hint"/> is said by the HOST, not the generator: a line for the editor's
 /// tooltip about whose units a value is in (a gdsfactory kit's floats are the kit's own numbers —
 /// brief-gdf-2, overview D3). Nothing on the wire carries it.</para>
@@ -355,7 +358,8 @@ public sealed record PCellParameterInfo(
     double? Maximum = null,
     bool Computed = false,
     PCellDimension Dimension = PCellDimension.None,
-    string? Hint = null)
+    string? Hint = null,
+    bool Listed = false)
 {
     /// <summary>What to show beside the field — the generator's own label when it gave one that says
     /// more than the name already does, else the name.</summary>
@@ -371,7 +375,7 @@ public sealed record PCellParameterInfo(
     /// on/off, and the t/nil some kits inherit from their scripting language.</para>
     /// </summary>
     public bool IsYesNoPair =>
-        Kind != PCellValueKind.Bool && Choices is { Count: 2 } &&
+        !Listed && Kind != PCellValueKind.Bool && Choices is { Count: 2 } &&
         TruthOf(Choices[0]) is { } a && TruthOf(Choices[1]) is { } b && a != b;
 
     /// <summary>The choice that means "checked" for a <see cref="IsYesNoPair"/> parameter.</summary>

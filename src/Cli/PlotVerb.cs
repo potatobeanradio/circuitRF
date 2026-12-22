@@ -96,6 +96,11 @@ internal static class PlotVerb
         };
         // brief-yield-8 R-ya8-6 — the statistical pictures, rewritten through the trace card's own function.
         public TraceDrawStyle? Style;
+        // brief S2L-4: how the line is drawn, so a file and a model of it are told apart where one lies on the other.
+        public LineType? Line;
+        public int?    Color;    // an index of TraceProperties.ColorLUT
+        public double? Width;
+        public double? Opacity;
         public TraceStatistic? Stat;
         public int?    Bins;
         public bool    Percent;
@@ -140,6 +145,7 @@ internal static class PlotVerb
         public FreqUnit        FreqUnit = FreqUnit.GHz;
         public string?         Title;
         public string?         XLabel, YLabel, Y2Label;
+        public double?         TitleSize;
         public (double Lo, double Hi)? X, Y, Y2;
         public int?            Width, Height;
         public double          Scale = 1.0;
@@ -329,7 +335,7 @@ internal static class PlotVerb
         Console.Error.WriteLine(
             "Usage: circuitrf plot <result.npy|.sNp> -o <out.svg|.pdf|.png> --trace <spec> [--trace <spec>]...\n" +
             "                     [--type rect|smith|polar] [--freq-unit Hz|kHz|MHz|GHz]\n" +
-            "                     [--title T] [--xlabel T] [--ylabel T] [--y2label T]\n" +
+            "                     [--title T] [--title-size %] [--xlabel T] [--ylabel T] [--y2label T]\n" +
             "                     [--x lo:hi] [--y lo:hi] [--y2 lo:hi]\n" +
             "                     [--size WxH] [--scale n | --dpi n] [--variant light|dark]\n" +
             "                     [--background opaque|transparent] [--write-cdd out.cdd]\n" +
@@ -339,6 +345,7 @@ internal static class PlotVerb
             "  a trace spec is comma-separated key=value: cube=S i=2 j=1 y=db20 axis=left|right\n" +
             "  file=<result> on a trace reads that result instead of the command's, so two runs share one plot\n" +
             "                      label=\"As built\" names the trace in the legend, axis and marker box\n" +
+            "                      color=blue line=solid|dashed|dotted width=1.5 opacity=0.4\n" +
             "  an antenna pattern: cube=farfield.U (F1.farfield.U from a fields analysis) cut=<phi deg>|all [port=<n>] [freq=2.45G]; decibels unless y= says\n" +
             "                      cut=<deg> is the PLANE at that phi — theta swept, and the phi+180\n" +
             "                      branch drawn at -theta, on a --radial db polar plot\n" +
@@ -412,6 +419,11 @@ internal static class PlotVerb
                     continue;
 
                 case "--title"   when i + 1 < args.Length: o.Title   = args[++i]; continue;
+                case "--title-size" when i + 1 < args.Length:
+                    if (!double.TryParse(args[++i].TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out double ts) || !(ts is >= 30 and <= 200))
+                        return JsonRun.Fail(CliDiagnostics.PlotTitleSizeMalformed(args[i]));
+                    o.TitleSize = ts;
+                    continue;
                 case "--xlabel"  when i + 1 < args.Length: o.XLabel  = args[++i]; continue;
                 case "--ylabel"  when i + 1 < args.Length: o.YLabel  = args[++i]; continue;
                 case "--y2label" when i + 1 < args.Length: o.Y2Label = args[++i]; continue;
@@ -693,6 +705,30 @@ internal static class PlotVerb
                         case "step": spec.Style = TraceDrawStyle.Step; break;
                         default: return (null, JsonRun.Fail(CliDiagnostics.PlotTraceStyleUnknown(raw, value)));
                     }
+                    break;
+                case "line":
+                    switch (value.ToLowerInvariant())
+                    {
+                        case "solid":  spec.Line = LineType.Solid; break;
+                        case "dashed": spec.Line = LineType.Dashed; break;
+                        case "dotted": spec.Line = LineType.Dotted; break;
+                        default: return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "line", value, "solid, dashed or dotted")));
+                    }
+                    break;
+                case "color":
+                    if (!TraceColors.TryGetValue(value.ToLowerInvariant(), out int colour))
+                        return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "color", value, string.Join(", ", TraceColors.Keys))));
+                    spec.Color = colour;
+                    break;
+                case "width":
+                    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lw) || !(lw is > 0 and <= 10))
+                        return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "width", value, "a line width above 0 and up to 10")));
+                    spec.Width = lw;
+                    break;
+                case "opacity":
+                    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double op) || !(op is > 0 and <= 1))
+                        return (null, JsonRun.Fail(CliDiagnostics.PlotTraceLineUnknown(raw, "opacity", value, "above 0 and up to 1")));
+                    spec.Opacity = op;
                     break;
                 case "stat":
                     switch (value.ToLowerInvariant())
@@ -1377,6 +1413,13 @@ internal static class PlotVerb
     }
 
     /// <summary>The nth trace's colour, from the order the window rotates through.</summary>
+    /// <summary><c>color=</c>'s names: the trace card's own colours, less the ones a light or a dark plot hides.</summary>
+    private static readonly Dictionary<string, int> TraceColors = new(StringComparer.Ordinal)
+    {
+        ["blue"] = 1, ["brown"] = 2, ["cyan"] = 4, ["gray"] = 5, ["green"] = 6, ["indigo"] = 7, ["mint"] = 8, ["orange"] = 9,
+        ["pink"] = 10, ["purple"] = 11, ["red"] = 12, ["teal"] = 13, ["cornflower"] = 16,
+    };
+
     private static int WheelColor(int index)
         => TraceProperties.LineColorOrder[index % TraceProperties.LineColorOrder.Length];
 
@@ -1513,6 +1556,7 @@ internal static class PlotVerb
         if (o.ColorMap is { } cmap) container.SurfaceColorMap = cmap;
 
         if (o.Title   is { } title)  { container.CustomTitle   = title;  container.CustomTitleOn   = true; }
+        if (o.TitleSize is { } size and not 100) container.TitleSize = size;
         if (o.XLabel  is { } xl)     { container.CustomXLabel  = xl;     container.CustomXLabelOn  = true; }
         if (o.YLabel  is { } yl)     { container.CustomYLabel  = yl;     container.CustomYLabelOn  = true; }
         if (o.Y2Label is { } y2l)    { container.CustomY2Label = y2l;    container.CustomY2LabelOn = true; }
@@ -1547,6 +1591,10 @@ internal static class PlotVerb
             var (tc, refusal) = BuildTrace(o.Traces[i], data, sourceName, i, o.Type);
             if (refusal is { } r) return (null, r);
             tc!.Label = o.Traces[i].Label;
+            if (o.Traces[i].Line is { } lineType) tc.Properties.LineType = lineType;
+            if (o.Traces[i].Color is { } chosen) tc.Properties.LineColorIndex = tc.Properties.MarkerColorIndex = chosen;
+            if (o.Traces[i].Width is { } width) tc.Properties.LineWidth = width;
+            if (o.Traces[i].Opacity is { } opacity and not 1) tc.Properties.LineOpacity = opacity;
             var (perCorner, cornerRefusal) = PinCorners(o.Traces[i], tc!, data, i);
             if (cornerRefusal is { } cr) return (null, cr);
             foreach (var one in perCorner!)

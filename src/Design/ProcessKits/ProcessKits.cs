@@ -35,6 +35,14 @@ namespace CircuitRF.Design.ProcessKits;
 /// <summary>What a created process kit is, in paths.</summary>
 public sealed record ProcessKitCreateResult(string KitDir, string CtechPath, string ModelsDir, string FitsDir);
 
+/// <summary>What adding a process kit to a workspace did.</summary>
+/// <param name="Name">The kit's name, which is also the part library its devices are placed from.</param>
+/// <param name="TechnologyPath">The kit's <c>.ctech</c>.</param>
+/// <param name="Parts">The published devices the workspace can now place; 0 when the kit has none yet.</param>
+/// <param name="TechnologyChanged">Whether the workspace's default technology was re-pointed at the kit's.</param>
+/// <param name="Notes">What the caller should tell the user.</param>
+public sealed record ProcessKitAddResult(string Name, string TechnologyPath, int Parts, bool TechnologyChanged, IReadOnlyList<string> Notes);
+
 /// <summary>A placed kit device whose parameter is outside the range its process validates.</summary>
 /// <param name="Instance">The schematic instance.</param>
 /// <param name="Message">The sentence, naming the parameter, its value and the validated range.</param>
@@ -207,22 +215,69 @@ public static class ProcessKits
     /// </summary>
     public static string ApplyTo(CwsFile cws, string workspaceDir, string kitDir, out IReadOnlyList<string> notes)
     {
+        var added = AddTo(cws, workspaceDir, kitDir, useTechnology: true);
+        notes = added.Notes;
+        return added.TechnologyPath;
+    }
+
+    /// <summary>How a workspace's default technology stands against a kit's, which decides whether adding the kit has
+    /// anything to ask.</summary>
+    public enum TechnologyState
+    {
+        /// <summary>The workspace has no default technology, or one that no longer resolves: taking the kit's changes the
+        /// meaning of nothing.</summary>
+        None,
+        /// <summary>The default already is the kit's <c>.ctech</c>.</summary>
+        Same,
+        /// <summary>The default is another technology, which layouts may already follow.</summary>
+        Different,
+    }
+
+    /// <summary>Where <paramref name="cws"/>'s default technology stands against the kit at <paramref name="kitDir"/>.</summary>
+    public static TechnologyState TechnologyStateOf(CwsFile cws, string workspaceDir, string kitDir)
+    {
+        if (cws.DefaultTechRef is not { Length: > 0 } stored || TechnologyPath(kitDir) is not { } kitTech) return TechnologyState.None;
+        try
+        {
+            string current = WorkspaceRefs.ResolveExternalRef(stored, workspaceDir) ?? CircuitRF.Core.RefPath.Resolve(workspaceDir, stored);
+            if (!File.Exists(current)) return TechnologyState.None;
+            return string.Equals(Path.GetFullPath(current), Path.GetFullPath(kitTech), StringComparison.OrdinalIgnoreCase)
+                ? TechnologyState.Same
+                : TechnologyState.Different;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return TechnologyState.None; }
+    }
+
+    /// <summary>
+    /// Adds the kit at <paramref name="kitDir"/> to a workspace that already exists — the same two halves New Workspace
+    /// gives one created on a kit: its published devices as a part library under <see cref="NameOf"/>, and, when
+    /// <paramref name="useTechnology"/>, its <c>.ctech</c> as the default technology. Keeping the current technology is a
+    /// real choice, not a failure: the devices still place and simulate, and only layouts draw on another process. Every
+    /// door that takes a folder — Manage Libraries ▸ Add, File ▸ Import ▸ PDK, Add Vendor Library and
+    /// <c>circuitrf import pdk</c> — calls this, so a kit added late is the same workspace as one created on it.
+    /// </summary>
+    public static ProcessKitAddResult AddTo(CwsFile cws, string workspaceDir, string kitDir, bool useTechnology)
+    {
         kitDir = Path.GetFullPath(kitDir);
         if (Problem(kitDir) is { } why) throw new ArgumentException(why, nameof(kitDir));
         string techPath = TechnologyPath(kitDir)!;
         var said = new List<string>();
-        cws.DefaultTechRef = WorkspaceRefs.ToStoredRef(techPath, workspaceDir);
+        bool technologyChanged = false;
+        if (useTechnology && TechnologyStateOf(cws, workspaceDir, kitDir) != TechnologyState.Same)
+        {
+            cws.DefaultTechRef = WorkspaceRefs.ToStoredRef(techPath, workspaceDir);
+            technologyChanged = true;
+        }
 
         string name = NameOf(kitDir);
         var refs = cws.VendorLibraries ?? [];
-        if (VendorLibraryRefs.AddOrRepair(workspaceDir, refs, kitDir, name, out string? problem) is null)
+        var build = VendorLibraryRefs.AddOrRepair(workspaceDir, refs, kitDir, name, out _);
+        if (build is null)
             said.Add($"The process kit '{name}' has no published device yet, so it adds no parts — only its technology. "
                    + "Publish a device (export part <model> --library <kit> --category Devices --part <device>) and add the kit again.");
         else
             cws.VendorLibraries = refs;
-        _ = problem;
-        notes = said;
-        return techPath;
+        return new ProcessKitAddResult(name, techPath, build?.Entries.Count ?? 0, technologyChanged, said);
     }
 
     /// <summary>
@@ -305,15 +360,74 @@ public static class ProcessKits
     /// library that is a process kit whose <c>Devices</c> has an entry of that name. Null for any other reference, and for
     /// a library or technology that does not resolve (the part's own resolution reports that).
     /// </summary>
-    public static ProcessDevice? DeviceOf(string? cellRef, string? workspaceRoot)
+    public static ProcessDevice? DeviceOf(string? cellRef, string? workspaceRoot) => DeviceOf(cellRef, workspaceRoot, out _);
+
+    /// <inheritdoc cref="DeviceOf(string?, string?)"/>
+    /// <param name="kitTechnology">The name of the technology the device belongs to — its kit's; null when none was found.</param>
+    public static ProcessDevice? DeviceOf(string? cellRef, string? workspaceRoot, out string? kitTechnology)
     {
+        kitTechnology = null;
         if (workspaceRoot is null || !VendorModelRefs.TryParse(cellRef, out string library, out string rel, out _)) return null;
         if (VendorLibraryRefs.ResolveLibraryRoot(workspaceRoot, library, out _) is not { } root || !IsKit(root)) return null;
         Technology tech;
         try { tech = TechPersistence.LoadFromFile(TechnologyPath(root)!); }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException) { return null; }
+        // The part's own name, unless its part.cpart names the device it is a model of: a kit's second model of a device
+        // (a native one beside the fitted one) draws that device's artwork.
         string deviceName = rel.Split('/')[^1];
-        return tech.Devices?.FirstOrDefault(d => string.Equals(d.Name, deviceName, StringComparison.OrdinalIgnoreCase));
+        string cpart = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar), ModelFolder.PartFileName);
+        if (File.Exists(cpart) && ModelPartManifest.Read(cpart).Manifest?.Device is { Length: > 0 } named) deviceName = named.Trim();
+        var device = tech.Devices?.FirstOrDefault(d => string.Equals(d.Name, deviceName, StringComparison.OrdinalIgnoreCase));
+        if (device is not null) kitTechnology = tech.Name;
+        return device;
+    }
+
+    /// <summary>
+    /// The part a process kit's device drawn by <paramref name="generatorId"/> is placed as — <see cref="DeviceOf(string?, string?)"/>
+    /// read in reverse: the <c>vendormodel://</c> reference of a model part in one of the workspace's part libraries that is a kit
+    /// whose <c>Devices</c> entry names this generator as its <c>Layout</c>. The part named after the device wins over a second model
+    /// of it. Null when no kit of the workspace draws the generator, or the device has no part.
+    /// <para>Read by Update Schematic from Layout: a device placed in a layout first carries only its generator id, and, for a
+    /// generator several devices share (the transistor cell), the <paramref name="deviceName"/> its parameters name. A shared
+    /// generator with no device named is ambiguous and answers null.</para>
+    /// </summary>
+    public static string? PartRefForLayout(string? generatorId, string? deviceName, string? workspaceRoot)
+    {
+        if (string.IsNullOrEmpty(generatorId) || workspaceRoot is null) return null;
+        CwsFile cws;
+        try { cws = WorkspacePersistence.LoadFromFile(Path.Combine(workspaceRoot, WorkspacePersistence.FileName)); }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { return null; }
+
+        foreach (var lib in cws.VendorLibraries ?? [])
+        {
+            if (lib.Name is not { Length: > 0 } library
+                || VendorLibraryRefs.ResolveLibraryRoot(workspaceRoot, library, out _) is not { } root || !IsKit(root)) continue;
+            Technology tech;
+            try { tech = TechPersistence.LoadFromFile(TechnologyPath(root)!); }
+            catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException) { continue; }
+            var drawn = (tech.Devices ?? []).Where(d => string.Equals(d.Layout, generatorId, StringComparison.Ordinal)
+                && (deviceName is not { Length: > 0 } || string.Equals(d.Name, deviceName, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (drawn.Count != 1) continue;
+            var device = drawn[0];
+
+            List<string> parts;
+            try
+            {
+                parts = Directory.EnumerateFiles(root, ModelFolder.PartFileName, SearchOption.AllDirectories)
+                                 .Select(f => Path.GetRelativePath(root, Path.GetDirectoryName(f)!).Replace('\\', '/'))
+                                 .Order(StringComparer.Ordinal).ToList();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+
+            // Each candidate is checked through DeviceOf, so the answer is exactly a part that resolves back to this device.
+            foreach (string rel in parts.OrderBy(r => string.Equals(r.Split('/')[^1], device.Name, StringComparison.OrdinalIgnoreCase) ? 0 : 1))
+            {
+                string cellRef = VendorModelRefs.RefFor(library, rel);
+                if (DeviceOf(cellRef, workspaceRoot) is { } back && string.Equals(back.Name, device.Name, StringComparison.OrdinalIgnoreCase))
+                    return cellRef;
+            }
+        }
+        return null;
     }
 
     private static string Range(ProcessDeviceParameter p)

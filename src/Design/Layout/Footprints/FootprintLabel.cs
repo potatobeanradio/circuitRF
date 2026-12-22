@@ -369,7 +369,8 @@ public static class FootprintLabel
     /// The designators of the parts INSIDE a placed module — <paramref name="inst"/>'s cell's own placements, theirs,
     /// and so on down — carried into the parent's frame through <paramref name="inst"/>'s placement, every element of
     /// an array. <paramref name="inst"/>'s OWN designator is not among them: that is <see cref="ShapeFor"/>'s, and
-    /// switching it off (a module is not a part) leaves its parts' designators standing.
+    /// switching it off (a module is not a part) leaves its parts' designators standing. Those have a switch of their own,
+    /// <see cref="LayoutInstance.ShowInnerRefDes"/>, off for a chip.
     ///
     /// <para><b>For the FLAT readings only</b> — the screen and <c>LayoutDesignFlatten</c> (Gerber, DRC,
     /// <c>check</c>). A hierarchical export (GDSII, DXF) asks <see cref="ShapesFor"/> of every cell and must not have
@@ -408,6 +409,7 @@ public static class FootprintLabel
         // here — so no technology is needed to swap one (brief-bsp-1 R-bsp1-7).
         var res = CellLayoutResolver.Resolve(inst, parentLayoutDir, tech: null);
         if (res.SourceView is not { } cell || res.ResolvedCellDir is not { } cellDir || cell.Instances.Count == 0) return;
+        if (!ChipCells.InnerDesignatorsShown(inst, cell, cellDir, technology)) return;
         if (!visiting.Add(cellDir)) return;   // a cycle draws nothing more; the geometry walk reports it
         try
         {

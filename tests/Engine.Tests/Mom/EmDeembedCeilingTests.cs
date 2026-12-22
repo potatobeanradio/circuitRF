@@ -235,9 +235,11 @@ public class EmDeembedCeilingTests(ITestOutputHelper output)
     /// <see cref="PlanarCalibrationSettings.QuasiStaticBelowCrossover"/> off, which is exactly what
     /// that switch exists for and what <c>IncludePassiveNeighbours</c> and <c>IncludeDrivenGroups</c>
     /// already do for PCAL2's own refusals.</para>
+    /// <para>Its standards are also the uniform ones: grown to the line's own cell, the wide port's long standard falls
+    /// under the dense ceiling, and these tests are about the run that does not.</para>
     /// </summary>
     private static readonly PlanarCalibrationSettings PreQsc =
-        PlanarCalibrationSettings.Default with { QuasiStaticBelowCrossover = false };
+        PlanarCalibrationSettings.Default with { QuasiStaticBelowCrossover = false, GradedFill = false };
 
     private static readonly PlanarMeshSettings TaperMesh =
         new(Auto: false, CellsPerWavelength: 5, EdgeMesh: true, EdgeCells: 3, MeshFrequencyHz: 500e6);
@@ -323,6 +325,38 @@ public class EmDeembedCeilingTests(ITestOutputHelper output)
                    z => Assert.True(z.Mesh.Bases.Count <= SurfaceMesher.AcceleratedUnknownCeiling));
         _out.WriteLine($"end run {endRun} cells; accelerated ceiling clears every standard");
         Assert.NotNull(accelerated.Fill!.Aim);
+    }
+
+    /// <summary>
+    /// The same port with its standards' long middle grown to the line's own cell: every standard fits the dense ceiling,
+    /// each is the length it was, and the port's own end runs are reproduced gridline for gridline.
+    /// </summary>
+    [Fact]
+    public void GrownToTheLinesOwnCell_TheWidePortsStandardsFitTheDenseCeiling_AndKeepTheirEndRuns()
+    {
+        var (_, _, ports) = WidePortFixture();
+        var slab = Ro4350;
+        var uniform = PlanarCalibration.BuildSet(ports[0], slab, 0.55e9, 5e9, PreQsc);
+        var grown   = PlanarCalibration.BuildSet(ports[0], slab, 0.55e9, 5e9, PreQsc with { GradedFill = true });
+        _out.WriteLine($"uniform N = {string.Join(" / ", uniform.Select(z => z.Mesh.Bases.Count.ToString("N0")))}; " +
+                       $"grown N = {string.Join(" / ", grown.Select(z => z.Mesh.Bases.Count.ToString("N0")))}");
+
+        Assert.Contains(uniform, z => z.Mesh.Bases.Count > SurfaceMesher.UnknownCeiling);
+        Assert.All(grown, z => Assert.True(z.Mesh.Bases.Count <= SurfaceMesher.UnknownCeiling));
+
+        bool alongX = ports[0].Direction == PlanarBasisDirection.X;
+        for (int i = 0; i < grown.Length; i++)
+        {
+            var g = alongX ? grown[i].Mesh.GridX : grown[i].Mesh.GridY;
+            var u = alongX ? uniform[i].Mesh.GridX : uniform[i].Mesh.GridY;
+            Assert.Equal(u[^1] - u[0], g[^1] - g[0], 1e-12);
+            int k = grown[i].EndRunCells;
+            for (int j = 0; j <= k; j++)
+            {
+                Assert.Equal(u[j], g[j]);
+                Assert.Equal(u[^1] - u[^(j + 1)], g[^1] - g[^(j + 1)], 1e-12);
+            }
+        }
     }
 
     /// <summary>

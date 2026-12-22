@@ -358,7 +358,7 @@ public static class PassiveStep
         var (doc, data, s) = Open(cmcPath, rc);
         var result = Fit(cmcPath, doc, data, s, rc);
         rc?.ThrowIfCancellationRequested();
-        CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, s, result.Record), StepName, CmcStamps.DataDigest(cmcPath, doc)));
+        CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, s, result.Record), StepName, CmcStamps.DataDigest(cmcPath, doc), cmcPath));
         return result;
     }
 

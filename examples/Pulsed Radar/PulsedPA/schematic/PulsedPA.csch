@@ -126,7 +126,7 @@
       "Parameters": [
         {
           "Name": "L",
-          "Expression": "0.6",
+          "Expression": "0.68",
           "Unit": "nH",
           "ShowOnSchematic": true,
           "Dimension": "Inductance"
@@ -545,7 +545,7 @@
       "Parameters": [
         {
           "Name": "L",
-          "Expression": "0.932",
+          "Expression": "0.975",
           "Unit": "nH",
           "ShowOnSchematic": true,
           "Dimension": "Inductance"

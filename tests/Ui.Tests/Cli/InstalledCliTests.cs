@@ -43,6 +43,9 @@ public sealed class InstalledCliTests
         int dispatch = body.IndexOf("CliEntry.IsVerb(args[0])", StringComparison.Ordinal);
         Assert.True(dispatch >= 0, "Program.Main no longer dispatches to CliEntry.IsVerb");
         Assert.Contains("Environment.Exit(CircuitRF.Cli.CliEntry.Run(args))", body[dispatch..]);
+        // Without this a verb typed in a Windows console runs and prints nothing: the executable is a GUI-subsystem one.
+        int attach = body.IndexOf("WindowsConsole.AttachForCommandLine()", StringComparison.Ordinal);
+        Assert.InRange(attach, dispatch, body.IndexOf("CliEntry.Run(args)", StringComparison.Ordinal));
 
         // The FIRST statement, not merely an early one — after only the Verilog-A link launcher (vendorlib-18 R-vl18-1),
         // a process started as clang/ld/link.exe that links and exits before anything of the application or the CLI runs.
@@ -50,6 +53,8 @@ public sealed class InstalledCliTests
         int dispatchAt = body.IndexOf(dispatchIf, StringComparison.Ordinal);
         Assert.True(dispatchAt > 0, "the CLI dispatch is not an if on args[0]");
         var prelude = body[1..dispatchAt].Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        // …and one assignment that says where this copy is installed, which the verbs read and which runs nothing.
+        prelude.RemoveAll(l => l.StartsWith("CircuitRF.Design.Circuit.Snp2leModels.InstallRoot = () =>", StringComparison.Ordinal));
         Assert.All(prelude, l => Assert.Contains("VerilogALinkDriver", l, StringComparison.Ordinal));
 
         foreach (string later in new[]

@@ -116,9 +116,9 @@ public sealed class SolverInstaller
     /// <summary>How long a download may receive nothing before it is abandoned.</summary>
     public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(60);
 
-    /// <summary>Outer work units an install of <paramref name="recipe"/> reports — each step, then the
-    /// check. What a caller gives <see cref="RunControl.Total"/>.</summary>
-    public static long WorkUnits(SolverRecipe recipe) => recipe.Steps.Count + 1;
+    /// <summary>Outer work units an install of <paramref name="recipe"/> reports — the prerequisites, each
+    /// step, then the check. What a caller gives <see cref="RunControl.Total"/>.</summary>
+    public static long WorkUnits(SolverRecipe recipe) => recipe.Steps.Count + 2;
 
     public string HomeFor(SolverRecipe recipe) => Target.Distribution is null
         ? SolverHomes.Home(Root, recipe.Tool, recipe.Version)
@@ -164,17 +164,20 @@ public sealed class SolverInstaller
     }
 
     /// <summary>
-    /// Whether <i>Update to … </i> is offered: what discovery found is circuitRF's own install, on this machine, of a version older
-    /// on the tested list than the recipe it would install now. On every platform that has a recipe. The update is the ordinary
+    /// Whether <i>Update to … </i> is offered: what discovery found is circuitRF's own install, on this machine or in its Linux
+    /// subsystem, of a version older on the tested list than <paramref name="recipe"/>, the one that installs beside it. The update is the ordinary
     /// install of that recipe, beside the older home: discovery takes the newest, a failed install leaves the older one working,
     /// and the older one stays until it is removed (R-em3d25-3). Named routes are the user's own choice and are not offered one.
     /// </summary>
     public static bool OffersUpdate(SolverDiscovery discovery, SolverInstallation? found, SolverRecipe? recipe)
     {
-        if (found is not { HowFound: SolverHowFound.Installed, Distribution: null } || recipe is null || recipe.Version == found.Version) return false;
+        if (found is not { HowFound: SolverHowFound.Installed } || recipe is null) return false;
+        // Palace and openEMS print a git hash, so the release it is known as comes first.
+        string? version = found.Release ?? found.Version;
+        if (recipe.Version == version) return false;
         var tested = discovery.ValidatedVersions.Select(v => v.Release).ToList();
         int newest = tested.IndexOf(recipe.Version);
-        return newest >= 0 && tested.IndexOf(found.Version ?? "") < newest;
+        return newest >= 0 && tested.IndexOf(version ?? "") < newest;
     }
 
     // ── R-em3d24-2a: consent ─────────────────────────────────────────────────────────────────────
@@ -182,7 +185,7 @@ public sealed class SolverInstaller
     /// <summary>
     /// What the user is agreeing to, before anything is fetched: the program and version, every upstream
     /// URL, where it goes, what it cost when measured and on what machine, the ParMETIS sentence for
-    /// Palace, and that it runs in the background and can be cancelled.
+    /// Palace, and that it can be cancelled.
     /// </summary>
     public string Consent(SolverRecipe recipe)
     {
@@ -209,14 +212,15 @@ public sealed class SolverInstaller
         if (Target.Distribution is null)
             foreach (var older in new SolverUninstaller([Root]) { Discovery = Discovery }.Installed(recipe.Tool).Where(r => r.Version != recipe.Version))
                 sb.AppendLine($"{name} {older.Version}, already installed, stays where it is. New runs use {recipe.Version}, and Settings ▸ Solvers offers to remove {older.Version}.");
-        if (recipe.Tool == SolverTool.Palace) sb.AppendLine(ParmetisNote);
+        // From 0.20 ParMETIS is optional, and circuitRF's recipe leaves it out.
+        if (recipe.Tool == SolverTool.Palace && recipe.SpackSpec?.Contains("~parmetis", StringComparison.Ordinal) != true) sb.AppendLine(ParmetisNote);
         foreach (string note in recipe.ConsentNotes) sb.AppendLine(note);
         if (recipe.EmulationNote is { } emulated) sb.AppendLine(emulated);
         // brief-emi-3 R-emi3-2 — the optional tail is part of what is agreed to here; nothing asks again later.
         foreach (var (when, steps) in recipe.OptionalGroups)
             sb.AppendLine($"Only with {when.Name}: {string.Join("; ", steps.Select(st => st.Name))}. Without {when.Name} these are " +
                           $"skipped, and circuitRF runs them later without asking again, as soon as it finds {when.Name}.");
-        sb.AppendLine("It runs in the background and can be cancelled at any point. Cancelling leaves nothing " +
+        sb.AppendLine("It can be cancelled at any point. Cancelling leaves nothing " +
                       "circuitRF would find, and the next attempt removes what it left.");
         return sb.ToString().TrimEnd();
     }
@@ -246,16 +250,50 @@ public sealed class SolverInstaller
             : $"Time and download: not yet measured — {boot.Measured.Source}.");
         foreach (string note in boot.Notes) sb.AppendLine(note);
         foreach (string note in recipe.ConsentNotes) sb.AppendLine(note);
-        sb.AppendLine("It runs in the background and can be cancelled at any point.");
+        sb.AppendLine("It can be cancelled at any point.");
         return sb.ToString().TrimEnd();
     }
+
+    /// <summary>The minutes measured for <paramref name="recipe"/>, or null.</summary>
+    public static double? ExpectedMinutes(SolverRecipe recipe) => recipe.Measured.Minutes;
+
+    /// <summary>How long an install of <paramref name="recipe"/> takes, as a sentence: measured for it, or else the range measured
+    /// for the same program elsewhere, installed the same way (built, or unpacked).</summary>
+    public static string ExpectedTime(SolverRecipe recipe)
+    {
+        if (recipe.Measured.Minutes is { } own) return $"Expect {TimeWords(own)}.";
+        bool builds = Builds(recipe);
+        var others = SolverRecipes.All.Where(r => r.Tool == recipe.Tool && Builds(r) == builds)
+                                      .Select(r => r.Measured.Minutes).OfType<double>().ToList();
+        if (others.Count == 0) return "How long it takes has not been measured on this kind of computer.";
+        double lo = others.Min(), hi = others.Max();
+        return Math.Round(lo) == Math.Round(hi) || hi < 1.5
+            ? $"Expect {TimeWords(hi)}, as measured on another kind of computer."
+            : $"Expect between {Math.Max(1, lo):0} and {hi:0} minutes, as measured on other kinds of computer.";
+
+        static bool Builds(SolverRecipe r) => r.Steps.Any(s => s.Kind == RecipeStepKind.Run);
+    }
+
+    /// <summary>brief VCK-1 R-vck1-3 — whether the recipe compiles its program on this computer (it runs a build tool) rather than
+    /// unpacking upstream's.</summary>
+    public static bool BuildsFromSource(SolverRecipe recipe) => recipe.Steps.Any(s => s.Kind == RecipeStepKind.Run);
+
+    /// <summary>brief VCK-1 R-vck1-3/4 — what the row says of a source build: that it is one, and its measured time and disk.</summary>
+    public static string BuildsFromSourceSentence(SolverRecipe recipe)
+    {
+        var m = recipe.Measured;
+        string cost = m.Minutes is { } min && m.DiskGB is { } gb ? $" It takes {TimeWords(min)} and {(gb < 1 ? $"{gb * 1024:0} MB" : $"{gb:0.#} GB")} of disk."
+                    : " Its time and disk have not been measured yet.";
+        return $"Upstream publishes no build for this computer, so circuitRF builds it from source here.{cost}";
+    }
+
+    private static string TimeWords(double min)
+        => min >= 90 ? $"about {min / 60:0.#} hours" : min < 1.5 ? "about a minute" : $"about {min:0} minutes";
 
     private static string DescribeMeasured(RecipeMeasured m)
     {
         if (m.Minutes is null && m.DiskGB is null) return $"Time and disk: not yet measured — {m.Source}.";
-        string time = m.Minutes is { } min
-            ? min >= 90 ? $"about {min / 60:0.#} hours" : min < 1.5 ? "about a minute" : $"about {min:0} minutes"
-            : "an unmeasured time";
+        string time = m.Minutes is { } min ? TimeWords(min) : "an unmeasured time";
         string disk = m.DiskGB is { } gb ? (gb < 1 ? $"{gb * 1024:0} MB" : $"{gb:0.#} GB") : "an unmeasured amount of disk";
         return $"Measured: {time} and {disk} ({m.Source}).";
     }
@@ -473,11 +511,13 @@ public sealed class SolverInstaller
                 return new(InstallStatus.Refused, $"{name}'s recipe {recipe.Id} downloads archives onto this machine, which an install " +
                                                   "inside the Linux subsystem cannot use.", null, null);
 
+            control.BeginStage("Checking what it needs");
             var prereqs = CheckPrerequisites(recipe);
             if (!prereqs.Ok) return new(InstallStatus.Refused, DescribePrerequisites(recipe, prereqs), null, null);
 
             // R-em3d24-2d — whatever an earlier attempt left goes now: a .partial, or a home with no record.
             string partial = SolverHomes.Partial(home);
+            if (Target.Exists(partial) || Target.Exists(home)) control.SetStageDetail("removing what an earlier attempt left");
             Target.DeleteTree(partial);
             Target.DeleteTree(home);
 
@@ -497,6 +537,7 @@ public sealed class SolverInstaller
             var sources = new List<InstallSource>();
             try
             {
+                control.Tick();
                 foreach (var step in recipe.Steps.Where(st => !st.Optional))
                 {
                     control.ThrowIfCancellationRequested();
@@ -562,6 +603,7 @@ public sealed class SolverInstaller
                     if (!sources.Any(x => x.Url == s.Url))
                         sources.Add(new InstallSource(s.Url, s.FetchedBy, s.Sha256, Verified: false, s.ChecksumNote));
 
+                run.EndStep();
                 // Publish. The record is written with the FINAL paths; for a relocatable home, the rename is
                 // the publication, and for an in-place one the record's own atomic write is.
                 var record = new InstallRecord
@@ -581,7 +623,7 @@ public sealed class SolverInstaller
                     Optional         = optional.Count > 0 ? optional : null,
                 };
                 Target.WriteRecord(record, Target.Combine(build, SolverHomes.RecordFile));
-                if (recipe.Relocatable) Target.Move(partial, home);
+                if (recipe.Relocatable) Publish(partial, home, control);
                 Published?.Invoke(record);
                 log.WriteLine($"published: {home} ({record.SizeBytes:N0} bytes, {clock.Elapsed:hh\\:mm\\:ss})");
 
@@ -591,9 +633,16 @@ public sealed class SolverInstaller
             {
                 run.KillRunning();
                 log.WriteLine("cancelled");
+                // brief VCK-1 R-vck1-3 — a source build is several GB and never resumed, so it goes now (the log, beside the homes, stays)
+                bool discarded = false;
+                if (recipe.DiscardOnCancel)
+                    try { Target.DeleteTree(build); discarded = true; }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log.WriteLine($"could not remove {build}: {e.Message}"); }
                 return new(InstallStatus.Cancelled,
-                           $"The install of {name} {recipe.Version} was cancelled. Nothing was published; what it left in " +
-                           $"{build} is removed at the next attempt. The log is {logPath}.", null, logPath);
+                           discarded
+                               ? $"The install of {name} {recipe.Version} was cancelled. Nothing was published, and what it had built was removed. The log is {logPath}."
+                               : $"The install of {name} {recipe.Version} was cancelled. Nothing was published; what it left in " +
+                                 $"{build} is removed at the next attempt. The log is {logPath}.", null, logPath);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
             {
@@ -601,6 +650,26 @@ public sealed class SolverInstaller
             }
         }
     }
+
+    /// <summary>
+    /// The rename that publishes a relocatable home, tried again while Windows refuses it. A virus scanner, or the program the
+    /// check just started, holds a file of the new tree for some seconds, and Windows refuses to rename a folder while one is
+    /// open: the install was complete and reported as failed, every time, on the machine it was found on.
+    /// </summary>
+    private void Publish(string partial, string home, RunControl control)
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+            try { Target.Move(partial, home); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && waited.Elapsed < PublishPatience)
+            {
+                control.SetStageDetail("waiting for Windows to release the new files");
+                if (control.Token.WaitHandle.WaitOne(500)) control.ThrowIfCancellationRequested();
+            }
+    }
+
+    /// <summary>How long the rename is tried for. Nothing holds a file this way off Windows.</summary>
+    private static readonly TimeSpan PublishPatience = OperatingSystem.IsWindows() ? TimeSpan.FromMinutes(2) : TimeSpan.Zero;
 
     /// <summary>One group of optional steps, run in order; the first failure ends the group and is its record.</summary>
     private static OptionalStepsRecord RunOptional(Execution run, RecipePrerequisite when, IReadOnlyList<RecipeStep> steps,
@@ -829,7 +898,8 @@ public sealed class SolverInstaller
         sb.Append(recipe.Tool == SolverTool.Palace ? " and every capability probe." : ".");
         var found = discovery.Find(out _);
         // brief TRN-7 — ngspice is run by a transient analysis, not a 3D one
-        string run = recipe.Tool == SolverTool.Ngspice ? "A transient run with Solver=ngspice" : "A 3D run";
+        string run = recipe.Tool == SolverTool.Ngspice ? "A transient run with Solver=ngspice"
+                   : recipe.Tool == SolverTool.Vacask ? "A run with Solver=vacask" : "A 3D run";
         if (found is { HowFound: SolverHowFound.Installed } && found.Distribution == record.Distribution
             && (record.Distribution is null ? PathsEqual(found.Path, record.Program) : found.Path == record.Program))
             sb.Append($" {run} now finds it (installed by circuitRF).");
@@ -914,6 +984,9 @@ public sealed class SolverInstaller
         private Action? _stop;
 
         public string? CurrentStep { get; private set; }
+
+        /// <summary>The steps are over: a failure from here on is not the last one's.</summary>
+        public void EndStep() => CurrentStep = null;
 
         public string Expand(string text, string? homeOverride = null)
         {
@@ -1199,10 +1272,14 @@ public sealed class SolverInstaller
         private static readonly Regex BuildingLine  = new(@"^\[ \]\s+[a-z0-9]{7}\s+(\S+?)@\S*\s+(\S+)", RegexOptions.Compiled);
         private readonly HashSet<string> _toBuild = [];
         private readonly HashSet<string> _done = [];
+        private readonly List<(string Package, string Phase)> _building = [];
 
         public long ToBuild => _toBuild.Count;
 
-        public void OnLine(string line)
+        // Both output streams call this, each on its own thread.
+        public void OnLine(string line) { lock (_done) Read(line); }
+
+        private void Read(string line)
         {
             if (step.Progress == RecipeProgress.SpackConcretize)
             {
@@ -1214,14 +1291,27 @@ public sealed class SolverInstaller
                 string token = done.Groups[1].Value;
                 string pkg = token.Contains('@') ? token[..token.IndexOf('@')]
                            : Regex.Replace(Path.GetFileName(token.TrimEnd('/')), @"-[a-z0-9]{32}$", "");
+                _building.RemoveAll(b => b.Package == pkg);
                 if (!_done.Add(pkg)) return;
                 string label = total > 0 ? $"{step.Name}: package {_done.Count} of {total} — {pkg}" : $"{step.Name}: {pkg} installed";
                 control.TickStage(1, label);
+                ShowBuilding();
                 return;
             }
             if (BuildingLine.Match(line) is { Success: true } b)
-                control.SetStageDetail($"building {b.Groups[1].Value} ({b.Groups[2].Value})");
+            {
+                _building.RemoveAll(x => x.Package == b.Groups[1].Value);
+                _building.Add((b.Groups[1].Value, b.Groups[2].Value));
+                ShowBuilding();
+            }
         }
+
+        // Every package being built, not the last one that said something: one library can compile for ten minutes without a
+        // line of its own while three others come and go.
+        private void ShowBuilding()
+            => control.SetStageDetail(_building.Count == 0 ? "" : "building " +
+                   string.Join(", ", _building.Take(4).Select(b => $"{b.Package} ({b.Phase})")) +
+                   (_building.Count > 4 ? $" and {_building.Count - 4} more" : ""));
     }
 
     // ── the environment and ${…} ─────────────────────────────────────────────────────────────────

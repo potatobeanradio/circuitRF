@@ -4,6 +4,12 @@ One `##` section per piece of completed work, sparingly — only findings that a
 surprising, and would cost someone real time to rediscover. Mirrors `src/WBond/Mom/RESOLVED.md` and
 `src/Ui/RESOLVED.md`.
 
+## A plane of its own for an array (2026-12-17)
+
+`WireArray.PlaneZNm`, `docs/design/wbond.md` WB20b. The plane is subtracted where a mesh is built (`WireMesh`, `WireMomMesh`) and nowhere later, so
+every kernel keeps its plane at z = 0. A new reader of a wire's height over ground must subtract `WBondDesign.PlaneZNmOf`, as `CouplingAudit` does.
+A foot exactly on the plane is fine; a whole segment in it is the singular case below.
+
 ## A wire lying in the ground plane, and the crash it caused mid-drag (2026-08-19)
 
 Owner: *"I was dragging a wire in the wBond host layout, but circuitRF crashed"* —

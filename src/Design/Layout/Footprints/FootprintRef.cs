@@ -2,6 +2,8 @@
 //
 //     smt:<case>            density defaults to N
 //     smt:<case>@<density>  density is M, N or L
+//     smt:<package>@<density>:<pads>  which pads are which port (PadAssignment)
+//     smt:<package>+20mil@<density>   a DFN's or QFN's frame thickness, where it is not the type's own (PackageFlange)
 //
 // The parser is TOTAL: it returns a refusal sentence, never throws and never falls back. An unknown
 // case lists the codes it does know, which is the rule `--tech` already follows.
@@ -14,10 +16,95 @@
 namespace CircuitRF.Design.Layout.Footprints;
 
 /// <summary>
-/// A reference to one of circuitRF's built-in land patterns: a case size and a density level.
+/// A reference to one of circuitRF's built-in land patterns: a two-terminal case size, a multi-pin surface-mount package or a package
+/// that sits in a board cutout, and a density level. Exactly one of <see cref="Case"/>, <see cref="Package"/> and
+/// <see cref="Cutout"/> is set.
 /// </summary>
-public sealed record FootprintRef(SmtCase Case, DensityLevel Density)
+public sealed record FootprintRef
 {
+    public FootprintRef(SmtCase c, DensityLevel density) { Case = c; Density = density; }
+    public FootprintRef(SmtPackage p, DensityLevel density) { Package = p; Density = density; }
+    public FootprintRef(PackageBody cutout, DensityLevel density) { Cutout = cutout; Density = density; }
+
+    /// <summary>The two-terminal case, or null for a package.</summary>
+    public SmtCase? Case { get; }
+
+    /// <summary>The multi-pin surface-mount package, or null for anything else.</summary>
+    public SmtPackage? Package { get; }
+
+    /// <summary>The package that sits in a board cutout, or null for anything else. Its flange is grounded by the carrier, so its
+    /// pattern has a pad for each lead and none for <c>S</c>.</summary>
+    public PackageBody? Cutout { get; }
+
+    /// <summary>Whether this is a package of either sort rather than a two-terminal case.</summary>
+    public bool IsPackage => Package is not null || Cutout is not null;
+
+    public DensityLevel Density { get; init; }
+
+    /// <summary>Which pads are which port, in <see cref="PadAssignment.Canonical"/>'s spelling; null when pad k is port k.</summary>
+    public string? Pads { get; private init; }
+
+    /// <summary>The pads of each port in port order, or null when pad k is port k.</summary>
+    public IReadOnlyList<IReadOnlyList<int>>? PadsByPort
+        => Pads is not null && PadAssignment.TryParse(Pads, PadCount, out var ports, out _) ? ports : null;
+
+    /// <summary>How many ports a part on this pattern has: its pads, or the ports they are assigned to.</summary>
+    public int PortCount => PadsByPort?.Count ?? PadCount;
+
+    /// <summary>This pattern with the pads assigned as <paramref name="text"/> says; blank is pad k to port k. Null and a
+    /// sentence when the text does not read.</summary>
+    public FootprintRef? WithPads(string? text, out string? refusal)
+    {
+        refusal = null;
+        if (string.IsNullOrWhiteSpace(text)) return this with { Pads = null };
+        if (Package is null) { refusal = $"{Code} has one pad for each port."; return null; }
+        return PadAssignment.TryParse(text, PadCount, out var ports, out refusal)
+            ? this with { Pads = PadAssignment.Canonical(ports, PadCount) } : null;
+    }
+
+    /// <summary>This pattern carrying what else <paramref name="other"/> states: its pad assignment where both have the same pads to
+    /// assign, and its flange where both are one package.</summary>
+    public FootprintRef WithChoicesOf(FootprintRef? other)
+    {
+        var r = other?.Pads is { } pads && Package is not null && other.PadCount == PadCount ? this with { Pads = pads } : this;
+        return other?.FlangeMil is { } mil && other.Code == Code ? r.WithFlange(mil) : r;
+    }
+
+    /// <summary>A leadless package's frame thickness in mils; null where it is the type's own. The land pattern is the same: this is the
+    /// body that stands on it.</summary>
+    public int? FlangeMil { get; private init; }
+
+    /// <summary>The frame thicknesses this package can have are <see cref="PackageFlange.Mils"/>; false where it has no such choice.</summary>
+    public bool HasFlangeChoice => Package is not null && PackageBodies.Find(Package.Code)?.FlangeMil is not null;
+
+    /// <summary>This pattern with a frame <paramref name="mil"/> thick; null, or the type's own thickness, states none.</summary>
+    public FootprintRef WithFlange(int? mil)
+        => this with { FlangeMil = HasFlangeChoice && mil != PackageBodies.Find(Package!.Code)!.FlangeMil ? mil : null };
+
+    /// <summary>The body that stands on this pattern, or null for a two-terminal case.</summary>
+    public PackageBody? Body => PackageBodies.Find(PackageName)?.WithFlange(FlangeMil);
+
+    /// <summary>The case code or the package's name: what a label on a drawing reads.</summary>
+    public string Code => PackageName ?? Case!.Code;
+
+    /// <summary>The package type's name, or null for a two-terminal case.</summary>
+    public string? PackageName => Package?.Code ?? Cutout?.Name;
+
+    /// <summary>The picker's row, with no density in it.</summary>
+    public string BodyDisplay => Package?.Display ?? Cutout?.Display ?? Case!.Display;
+
+    /// <summary>How many pads the pattern has.</summary>
+    public int PadCount => Package?.PadCount ?? Cutout?.Leads.Count ?? 2;
+
+    /// <summary>Every built-in pattern at the default density: the case sizes, then the packages.</summary>
+    public static IReadOnlyList<FootprintRef> All { get; } =
+        [.. SmtCaseTable.All.Select(c => new FootprintRef(c, DefaultDensity)), .. SmtPackageTable.All.Select(p => new FootprintRef(p, DefaultDensity)),
+         .. PackageBodies.All.Where(b => b.Cutout).Select(b => new FootprintRef(b, DefaultDensity))];
+
+    /// <summary>The package type <paramref name="type"/>'s land pattern.</summary>
+    public static FootprintRef For(PackageType type, DensityLevel density = DefaultDensity)
+        => type.Surface is { } surface ? new(surface, density) : new(PackageBodies.Find(type.Name)!, density);
+
     /// <summary>
     /// Reserved (R-fp1-5c). A user's own <c>.clay</c> named <c>smt:something</c> cannot exist —
     /// <c>:</c> is not a path character on Windows and is a foot-gun on the others — so the built-in
@@ -44,11 +131,11 @@ public sealed record FootprintRef(SmtCase Case, DensityLevel Density)
     /// <summary>The canonical spelling, density always stated: <c>smt:0402@N</c>. This is the
     /// generator id, so two densities of one case are two ids and therefore two generated cells
     /// (R-fp1-2b) rather than one that silently serves both.</summary>
-    public override string ToString() => $"{Scheme}{Case.Code}@{DensityCode}";
+    public override string ToString() => $"{Scheme}{Code}{(FlangeMil is { } mil ? $"+{mil}mil" : "")}@{DensityCode}{(Pads is null ? "" : ":" + Pads)}";
 
     /// <summary>What a list, a tooltip or a refusal reads — the case's own §1e spelling with the
     /// density named.</summary>
-    public string Display => $"{Case.Display}   density {DensityCode}";
+    public string Display => $"{BodyDisplay}   density {DensityCode}";
 
     public static string CodeOf(DensityLevel d) => d switch
     {
@@ -95,6 +182,9 @@ public sealed record FootprintRef(SmtCase Case, DensityLevel Density)
             return false;
         }
 
+        string? pads = null;
+        if (body.IndexOf(':') is >= 0 and var colon) (body, pads) = (body[..colon].TrimEnd(), body[(colon + 1)..]);
+
         string casePart = body;
         var density = DefaultDensity;
 
@@ -119,21 +209,37 @@ public sealed record FootprintRef(SmtCase Case, DensityLevel Density)
             }
         }
 
+        int? flange = null;
+        if (casePart.IndexOf('+') is >= 0 and var plus)
+        {
+            string stated = casePart[(plus + 1)..].Trim();
+            casePart = casePart[..plus].Trim();
+            if (!PackageFlange.TryParse(stated, out flange) || flange is null)
+            {
+                refusal = $"'{stated}' is not a flange thickness. The choices are {string.Join(", ", PackageFlange.Mils.Select(m => $"+{m}mil"))}.";
+                return false;
+            }
+        }
+
         if (casePart.Length == 0)
         {
             refusal = $"'{s}' names no case size. " + CodeList();
             return false;
         }
 
-        var found = SmtCaseTable.Find(casePart);
-        if (found is null)
+        if (SmtCaseTable.Find(casePart) is { } found) reference = new FootprintRef(found, density);
+        else if (SmtPackageTable.Find(casePart) is { } package) reference = new FootprintRef(package, density);
+        else if (PackageBodies.Find(casePart) is { } cutout) reference = new FootprintRef(cutout, density);
+        else refusal = $"'{casePart}' is not a case size or package circuitRF knows. " + CodeList();
+        if (flange is not null && reference is { HasFlangeChoice: false })
         {
-            refusal = $"'{casePart}' is not a case size circuitRF knows. " + CodeList();
+            refusal = $"{reference.Code} has no choice of flange thickness: only a DFN or QFN has.";
+            reference = null;
             return false;
         }
-
-        reference = new FootprintRef(found, density);
-        return true;
+        if (flange is not null) reference = reference?.WithFlange(flange);
+        if (reference is not null && pads is not null) reference = reference.WithPads(pads, out refusal);
+        return reference is not null;
     }
 
     /// <summary>The reference for a case at a density, with no parsing — for a picker, which has the
@@ -154,7 +260,8 @@ public sealed record FootprintRef(SmtCase Case, DensityLevel Density)
     }
 
     private static string CodeList()
-        => "The case sizes circuitRF generates are: " + string.Join(", ", SmtCaseTable.Codes) + ".";
+        => "The case sizes circuitRF generates are: " + string.Join(", ", SmtCaseTable.Codes) +
+           ". The packages are: " + string.Join(", ", PackageBodies.All.Select(b => b.Name)) + ".";
 
     private static string DensityList()
         => "IPC-7351B density levels are M (most land protrusion), N (nominal — the default) and " +

@@ -48,7 +48,7 @@
             <Setter Property="Foreground"   Value="{DynamicResource CrfWarningBrush}"/>
         </Style>
         <Style Selector="Border.card">
-            <Setter Property="Background"      Value="{DynamicResource SystemChromeLowColor}"/>
+            <Setter Property="Background"      Value="{DynamicResource CrfCardBrush}"/>
             <Setter Property="BorderBrush"     Value="{DynamicResource CrfTileBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius"    Value="6"/>

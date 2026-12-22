@@ -1,0 +1,8 @@
+Vdc:V1 a 0 Vdc=1
+R:R1 a b R=100
+IProbe:IP1 b 0
+CCCS:F1 k 0 F=2 Probe="IP1"
+R:Rk k 0 R=1k
+CCVS:H1 m 0 H=50 Probe="IP1"
+R:Rm m 0 R=1k
+analysis TR1 type=tran Stop=1n Step=1p

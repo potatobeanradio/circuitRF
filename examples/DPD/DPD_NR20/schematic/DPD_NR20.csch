@@ -1,0 +1,1030 @@
+{
+  "FormatVersion": 2,
+  "CellName": "DPD_NR20",
+  "GridSize": 100,
+  "GridSnap": true,
+  "AuthorGridDivisor": 20,
+  "Components": [
+    {
+      "InstanceName": "C1",
+      "Symbol": "Capacitor",
+      "X": -1000,
+      "Y": -300,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "100",
+          "Unit": "pF",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "L1",
+      "Symbol": "Inductor",
+      "X": -400,
+      "Y": -1000,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "L",
+          "Expression": "100",
+          "Unit": "nH",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          -325,
+          -350
+        ],
+        [
+          -325,
+          -350
+        ],
+        [
+          -325,
+          -350
+        ],
+        [
+          -325,
+          -350
+        ],
+        [
+          -325,
+          -350
+        ],
+        [
+          -325,
+          -350
+        ],
+        [
+          -325,
+          -350
+        ],
+        [
+          -325,
+          -350
+        ],
+        [
+          -325,
+          -350
+        ]
+      ]
+    },
+    {
+      "InstanceName": "L2",
+      "Symbol": "Inductor",
+      "X": 300,
+      "Y": -1000,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "L",
+          "Expression": "100",
+          "Unit": "nH",
+          "ShowOnSchematic": true,
+          "Dimension": "Inductance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          220,
+          -350
+        ],
+        [
+          220,
+          -350
+        ],
+        [
+          220,
+          -350
+        ],
+        [
+          220,
+          -350
+        ],
+        [
+          220,
+          -350
+        ],
+        [
+          220,
+          -350
+        ],
+        [
+          220,
+          -350
+        ],
+        [
+          220,
+          -350
+        ],
+        [
+          220,
+          -350
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GND3",
+      "Symbol": "Ground",
+      "X": -1300,
+      "Y": -800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND4",
+      "Symbol": "Ground",
+      "X": 1300,
+      "Y": -800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "GND2",
+      "Symbol": "Ground",
+      "X": -1400,
+      "Y": 100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "C2",
+      "Symbol": "Capacitor",
+      "X": 1200,
+      "Y": -300,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "100",
+          "Unit": "pF",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "V1",
+      "Symbol": "Vdc",
+      "X": -1300,
+      "Y": -1000,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Vdc",
+          "Expression": "-3.05",
+          "Unit": "V",
+          "ShowOnSchematic": true,
+          "Dimension": "Voltage"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ]
+      ]
+    },
+    {
+      "InstanceName": "V2",
+      "Symbol": "Vdc",
+      "X": 1300,
+      "Y": -1000,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Vdc",
+          "Expression": "VDD",
+          "Unit": "V",
+          "ShowOnSchematic": true,
+          "Dimension": "Voltage"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          0,
+          60
+        ]
+      ]
+    },
+    {
+      "InstanceName": "X1",
+      "Symbol": "Generic",
+      "X": 0,
+      "Y": -300,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Periphery_mm",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "CellRef": "../../FET",
+      "LabelOffsets": [
+        [
+          -60,
+          175
+        ],
+        [
+          -60,
+          175
+        ],
+        [
+          -60,
+          175
+        ],
+        [
+          -60,
+          175
+        ],
+        [
+          -60,
+          175
+        ],
+        [
+          -60,
+          175
+        ],
+        [
+          -60,
+          175
+        ],
+        [
+          -60,
+          175
+        ],
+        [
+          -60,
+          175
+        ]
+      ]
+    },
+    {
+      "InstanceName": "Iout",
+      "Symbol": "IProbe",
+      "X": 800,
+      "Y": -400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": []
+    },
+    {
+      "InstanceName": "Iin",
+      "Symbol": "IProbe",
+      "X": -600,
+      "Y": -400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": []
+    },
+    {
+      "InstanceName": "IDC",
+      "Symbol": "IProbe",
+      "X": 900,
+      "Y": -1300,
+      "Rotation": "R0",
+      "MirrorX": true,
+      "Disable": "None",
+      "Parameters": []
+    },
+    {
+      "InstanceName": "C3",
+      "Symbol": "Capacitor",
+      "X": 300,
+      "Y": -100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "0.3",
+          "Unit": "pF",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          220,
+          -305
+        ],
+        [
+          220,
+          -305
+        ],
+        [
+          220,
+          -305
+        ],
+        [
+          220,
+          -305
+        ],
+        [
+          220,
+          -305
+        ],
+        [
+          220,
+          -305
+        ],
+        [
+          220,
+          -305
+        ],
+        [
+          220,
+          -305
+        ],
+        [
+          220,
+          -305
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GND1",
+      "Symbol": "Ground",
+      "X": 300,
+      "Y": 100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "C4",
+      "Symbol": "Capacitor",
+      "X": -300,
+      "Y": 300,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "1",
+          "Unit": "pF",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          -265,
+          -315
+        ],
+        [
+          -265,
+          -315
+        ],
+        [
+          -265,
+          -315
+        ],
+        [
+          -265,
+          -315
+        ],
+        [
+          -265,
+          -315
+        ],
+        [
+          -265,
+          -315
+        ],
+        [
+          -265,
+          -315
+        ],
+        [
+          -265,
+          -315
+        ],
+        [
+          -265,
+          -315
+        ]
+      ]
+    },
+    {
+      "InstanceName": "GND6",
+      "Symbol": "Ground",
+      "X": -300,
+      "Y": 500,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "R1",
+      "Symbol": "Resistor",
+      "X": -300,
+      "Y": -100,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "10",
+          "Unit": "Ω",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          -265,
+          -135
+        ],
+        [
+          -265,
+          -135
+        ],
+        [
+          -265,
+          -135
+        ],
+        [
+          -265,
+          -135
+        ],
+        [
+          -265,
+          -135
+        ],
+        [
+          -265,
+          -135
+        ],
+        [
+          -265,
+          -135
+        ],
+        [
+          -265,
+          -135
+        ],
+        [
+          -265,
+          -135
+        ]
+      ]
+    },
+    {
+      "InstanceName": "C5",
+      "Symbol": "Capacitor",
+      "X": -100,
+      "Y": -1400,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "C",
+          "Expression": "0.01",
+          "Unit": "pF",
+          "ShowOnSchematic": true,
+          "Dimension": "Capacitance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "GND5",
+      "Symbol": "Ground",
+      "X": 2600,
+      "Y": 100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "ShowTypeLabel": false,
+      "ShowInstanceName": false
+    },
+    {
+      "InstanceName": "SRC1",
+      "Symbol": "ModSource",
+      "X": -1400,
+      "Y": -100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Fc",
+          "Expression": "RFfreq",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Frequency"
+        },
+        {
+          "Name": "Pavg",
+          "Expression": "Pin",
+          "Unit": "dBm",
+          "ShowOnSchematic": true,
+          "Dimension": "Power"
+        },
+        {
+          "Name": "Z",
+          "Expression": "50",
+          "Unit": "Ω",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        },
+        {
+          "Name": "Carrier[1]",
+          "Expression": "\"NR;BW=20MHz;SCS=30kHz;Mod=64QAM;Off=0;P=0;Seed=1\"",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Record",
+          "Expression": "0.001",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Shaping",
+          "Expression": "-80",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          0,
+          115
+        ],
+        [
+          0,
+          115
+        ],
+        [
+          0,
+          115
+        ],
+        [
+          0,
+          115
+        ],
+        [
+          0,
+          115
+        ],
+        [
+          0,
+          115
+        ],
+        [
+          0,
+          115
+        ],
+        [
+          0,
+          115
+        ],
+        [
+          0,
+          115
+        ]
+      ]
+    },
+    {
+      "InstanceName": "RL",
+      "Symbol": "Resistor",
+      "X": 2600,
+      "Y": -100,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "50",
+          "Unit": "Ω",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ]
+    },
+    {
+      "InstanceName": "VAR1",
+      "Symbol": "Var",
+      "X": -2200,
+      "Y": -200,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Pin",
+          "Expression": "20",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "RFfreq",
+          "Expression": "2",
+          "Unit": "GHz",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "VDD",
+          "Expression": "48",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "MeasPA",
+      "Symbol": "Meas",
+      "X": -2200,
+      "Y": 1200,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Pin_del_dBm",
+          "Expression": "dBm(ENV1.P(\"Iin\"))                     ; delivered into the gate network",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Gp_dB",
+          "Expression": "dBm(ENV1.P(\"Iout\")) - Pin_del_dBm      ; power gain, delivered to delivered",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "PAE_pct",
+          "Expression": "100*(ENV1.P(\"Iout\") - ENV1.P(\"Iin\"))/ENV1.P(\"IDC\", 0)",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ]
+    }
+  ],
+  "Wires": [
+    {
+      "Points": [
+        [
+          -200,
+          -300
+        ],
+        [
+          -400,
+          -300
+        ],
+        [
+          -400,
+          -800
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -1300,
+          -1200
+        ],
+        [
+          -400,
+          -1200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -1200,
+          -300
+        ],
+        [
+          -1400,
+          -300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1000,
+          -300
+        ],
+        [
+          900,
+          -300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          300,
+          -300
+        ],
+        [
+          800,
+          -300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -800,
+          -300
+        ],
+        [
+          -600,
+          -300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -500,
+          -300
+        ],
+        [
+          -200,
+          -300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1300,
+          -1200
+        ],
+        [
+          900,
+          -1200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          300,
+          -1200
+        ],
+        [
+          800,
+          -1200
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          300,
+          -800
+        ],
+        [
+          300,
+          -300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          300,
+          -300
+        ],
+        [
+          200,
+          -300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1400,
+          -300
+        ],
+        [
+          2600,
+          -300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -300,
+          -1400
+        ],
+        [
+          -300,
+          -300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          100,
+          -1400
+        ],
+        [
+          200,
+          -1400
+        ],
+        [
+          200,
+          -300
+        ]
+      ]
+    }
+  ],
+  "NetLabels": [
+    {
+      "X": 608.0997358826346,
+      "Y": -320,
+      "Name": "Vout",
+      "OwnerWireIndex": 4,
+      "SegmentIndex": 0,
+      "AlongT": 0.6161994717652691,
+      "OffsetX": 0,
+      "OffsetY": -20
+    },
+    {
+      "X": -728.5552704154293,
+      "Y": -320,
+      "Name": "Vin",
+      "OwnerWireIndex": 5,
+      "SegmentIndex": 0,
+      "AlongT": 0.3572236479228536,
+      "OffsetX": 0,
+      "OffsetY": -20
+    },
+    {
+      "X": 1022.7649962836228,
+      "Y": -1220,
+      "Name": "VDD",
+      "OwnerWireIndex": 7,
+      "SegmentIndex": 0,
+      "AlongT": 0.6930875092909429,
+      "OffsetX": 0,
+      "OffsetY": -20
+    }
+  ],
+  "Dots": [],
+  "CanvasObjects": [],
+  "View": {
+    "PanX": 0,
+    "PanY": 0,
+    "Zoom": 1
+  },
+  "Analyses": [
+    {
+      "Type": "env",
+      "Name": "ENV1",
+      "Enabled": false,
+      "MaxMixOrderExpr": "7",
+      "MaxHarmonicExpr": "5",
+      "TolExpr": "1e-6",
+      "EnvStop": "200e-6",
+      "EnvStep": "auto",
+      "EnvAccuracy": "standard",
+      "EnvSegments": "auto",
+      "EnvWarmup": "auto",
+      "EnvStart": "0",
+      "EnvSaveWaveforms": "yes"
+    },
+    {
+      "Type": "dpd",
+      "Name": "DPD1",
+      "Enabled": true,
+      "Dpd": {
+        "Envelope": "ENV1",
+        "Output": "Iout"
+      }
+    }
+  ]
+}

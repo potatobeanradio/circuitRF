@@ -7,17 +7,17 @@ namespace CircuitRF.Design.Em3d.Install;
 /// <see cref="Of"/></b>, so the window and the terminal cannot disagree about a machine.
 /// </summary>
 /// <param name="Summary">The row's sentence — <see cref="SolverDiscovery.DescribeForSettings"/>.</param>
-/// <param name="Capabilities">Each capability a run could ask, probed — empty unless a run would use the
-/// program (<see cref="SolverDiscovery.Runs"/>; an unvalidated build is not probed, as a run does not probe it).</param>
+/// <param name="Capabilities">Each capability a run could ask, probed — empty when no program was found.</param>
 /// <param name="Recipe">The recipe this machine would install, or null when it has none.</param>
 /// <param name="OfferInstall">Whether <i>Install …</i> is offered — <see cref="SolverInstaller.OfferFor"/>'s rule.</param>
 public sealed record SolverStatus(
     SolverTool Tool, string Name, SolverInstallation? Found, IReadOnlyList<string> Rejected, string Summary,
     IReadOnlyList<SolverCapabilityVerdict> Capabilities, SolverRecipe? Recipe, bool OfferInstall)
 {
-    /// <summary>Whether <i>Update to …</i> is offered in place of <i>Install …</i>: <see cref="SolverInstaller.OffersUpdate"/>, for
-    /// EMerge, whose install takes minutes. <see cref="Recipe"/> is what it installs.</summary>
-    public bool OfferUpdate { get; init; }
+    /// <summary>What <i>Update to …</i> installs, offered in place of <i>Install …</i>, or null when no update is offered:
+    /// <see cref="SolverInstaller.OffersUpdate"/>, for EMerge and Palace. Not always <see cref="Recipe"/>: a Palace in the Linux
+    /// subsystem is updated by the Linux recipe, and Windows has none of its own.</summary>
+    public SolverRecipe? Update { get; init; }
 
     /// <summary>True when the program found is one circuitRF installed — the only kind brief 25 may remove.</summary>
     public bool InstalledByCircuitRf => Found?.HowFound == SolverHowFound.Installed;
@@ -39,7 +39,7 @@ public sealed record SolverStatus(
         var found = d.Find(out var rejected);
         var asked = SolverInstaller.CapabilitiesToCheck(tool).ToList();
         if (gpu && tool == SolverTool.Palace) asked.Add(SolverCapability.Gpu);
-        var capabilities = found is not null && d.Runs(found)
+        var capabilities = found is not null
             ? asked.Select(c => d.Probe(found, c)).ToList()
             : [];
         var recipe = SolverRecipes.For(tool);
@@ -51,12 +51,26 @@ public sealed record SolverStatus(
         bool foundEnough = found is { Validated: true } || (tool == SolverTool.Ngspice && found is not null);
         if (recipe is null && !SolverInstallPlan.HasRoute(tool) && !foundEnough && SolverRecipes.ByHand(tool) is { } byHand)
             summary += " " + byHand;
+        // brief VCK-1 R-vck1-4 — VACASK has no macOS build, so there circuitRF compiles it: the row says so, with what that cost when measured.
+        if (tool == SolverTool.Vacask && found is null && recipe is { } built && SolverInstaller.BuildsFromSource(built))
+            summary += " " + SolverInstaller.BuildsFromSourceSentence(built);
         // brief TRN-7 R-trn7-2 — an x64 build on arm64 Windows says that it runs under emulation.
         if (recipe?.EmulationNote is { } emulated && (found is null || found.HowFound == SolverHowFound.Installed))
             summary += " " + emulated;
+        var update = tool is SolverTool.Emerge or SolverTool.Palace ? RecipeBeside(d, found, recipe) : null;
         return new SolverStatus(tool, d.Name, found, rejected, summary, capabilities, recipe, offer)
         {
-            OfferUpdate = tool == SolverTool.Emerge && SolverInstaller.OffersUpdate(d, found, recipe),
+            Update = SolverInstaller.OffersUpdate(d, found, update) ? update : null,
         };
+    }
+
+    /// <summary>The recipe that installs beside <paramref name="found"/>: this computer's, or Linux's when circuitRF installed it
+    /// in a Linux subsystem distribution.</summary>
+    private static SolverRecipe? RecipeBeside(SolverDiscovery d, SolverInstallation? found, SolverRecipe? here)
+    {
+        if (found is not { HowFound: SolverHowFound.Installed, Distribution: { } distribution }) return here;
+        return d.Subsystem is { } wsl && new Wsl.WslSession(wsl, distribution).Architecture() is { } architecture
+            ? SolverRecipes.For(d.Tool, null, RecipePlatform.Linux, architecture, SolverRecipes.All)
+            : null;
     }
 }

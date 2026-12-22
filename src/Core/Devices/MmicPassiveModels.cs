@@ -139,12 +139,12 @@ public sealed class ThinFilmResistorModel : ComponentModel, IReportsWarnings
 
 /// <summary>
 /// <c>SPIRAL</c> — a square spiral inductor, and <c>OSPIRAL</c>, the octagonal one. Terminal 1 is the
-/// OUTER end, terminal 2 the INNER end, brought out over the turns on the bridge metal.
+/// OUTER end, terminal 2 the INNER end, brought out over the turns on the bridge metal. <c>RSPIRAL</c>
+/// is a rectangular one, given by its side lengths.
 ///
-/// <para><b>Topology.</b> The usual π: the coil's <c>R(f) + jωL</c> between the terminals, with the
-/// crossing's overlap capacitance across it, and half the trace's capacitance through the substrate
-/// to node 0 at each end. The inductance is the partial-inductance sum over the drawn path and its
-/// image in the ground plane (<see cref="PartialInductance"/>) — an ESTIMATE; an EM extraction of the
+/// <para><b>Topology.</b> A node at every corner and a branch per side (<see cref="SpiralNetwork"/>), so the
+/// coil is followed past its first resonance. The inductance is the partial-inductance sum over the drawn path
+/// and its image in the ground plane (<see cref="PartialInductance"/>) — an ESTIMATE; an EM extraction of the
 /// drawn coil is the reference.</para>
 /// </summary>
 public sealed class SpiralInductorModel : ComponentModel, IReportsWarnings
@@ -171,13 +171,15 @@ public sealed class SpiralInductorModel : ComponentModel, IReportsWarnings
 
     /// <summary>The drawn coil's centreline length, m.</summary>
     public double TraceLength { get; }
+    /// <summary>The coil's capacitance to ground, F: fringing included, less what each turn shields of the next.</summary>
     public double ShuntCapacitance { get; }
     public double CrossingCapacitance { get; }
+    private readonly SpiralNetwork _network;
     private readonly LumpedValidityWarning _warning;
 
     public SpiralInductorModel(double turns, double w, double s, double din, double sigma, double t,
                                double substrateH, double substrateEpsR, double bridgeH, double bridgeEpsR,
-                               bool octagonal = false)
+                               bool octagonal = false, SpiralCorrections? corrections = null)
     {
         Turns = turns; W = w; S = s; Din = din; Sigma = sigma; T = t; Octagonal = octagonal;
         // The DRAWN part: the walk the layout generator draws, its escape and its landing pad, summed
@@ -190,11 +192,33 @@ public sealed class SpiralInductorModel : ComponentModel, IReportsWarnings
         // the bridge metal and the pad is a lead, so neither is counted.
         TraceLength = 0;
         for (int i = 0; i < path.Count - 2; i++) TraceLength += path[i].Length;
-        ShuntCapacitance = MmicPassiveFormulas.ParallelPlateCapacitance(substrateEpsR, TraceLength, w, substrateH);
         int crossings = octagonal ? OctagonalCrossings(turns) : Crossings(turns);
         CrossingCapacitance = crossings * MmicPassiveFormulas.ParallelPlateCapacitance(bridgeEpsR, w, w, bridgeH);
-        _warning = new LumpedValidityWarning(octagonal ? "OSPIRAL" : "SPIRAL", "trace", TraceLength, (substrateEpsR + 1) / 2);
+        _network = new SpiralNetwork(path, path.Count - 2, octagonal ? 8 : 4, w, s, t, sigma, substrateH, substrateEpsR,
+                                     new SpiralBridge(w, t, sigma, bridgeH, bridgeEpsR), corrections ?? SpiralCorrections.None);
+        ShuntCapacitance = _network.GroundCapacitance;
+        _warning = Warning(octagonal ? "OSPIRAL" : "SPIRAL", path, substrateEpsR);
     }
+
+    /// <summary><c>RSPIRAL</c>: a rectangular coil of <paramref name="sides"/> sides, the first three and the last stated and
+    /// each other one a pitch shorter than the side two before it, brought out from the middle of the opening straight over
+    /// the turns and <paramref name="exitBeyond"/> past the outermost one.</summary>
+    public SpiralInductorModel(int sides, double l1, double l2, double l3, double ln, double w, double s, double exitBeyond,
+                               double sigma, double t, double substrateH, double substrateEpsR, SpiralBridge bridge,
+                               SpiralCorrections corrections)
+    {
+        W = w; S = s; Sigma = sigma; T = t; Turns = sides / 4.0;
+        var path = SpiralWalk.Rectangular(sides, l1, l2, l3, ln, w + s, w / 2 + exitBeyond, bridge.Height);
+        Inductance = PartialInductance.OfPath(path, w, t, substrateH);
+        for (int i = 0; i < sides; i++) TraceLength += path[i].Length;
+        CrossingCapacitance = (sides - 1) / 4 * MmicPassiveFormulas.ParallelPlateCapacitance(bridge.EpsR, w, bridge.W, bridge.Height);
+        _network = new SpiralNetwork(path, sides, 4, w, s, t, sigma, substrateH, substrateEpsR, bridge, corrections);
+        ShuntCapacitance = _network.GroundCapacitance;
+        _warning = Warning("RSPIRAL", path, substrateEpsR);
+    }
+
+    private static LumpedValidityWarning Warning(string token, List<PartialInductance.Segment> path, double epsR)
+        => new(token, "longest side", path.Max(p => p.Length), (epsR + 1) / 2);
 
     /// <summary>An octagonal coil drawn in whole SIDES: <paramref name="turns"/> rounded to the nearest
     /// eighth turn, at least one side. The layout generator draws exactly this many.</summary>
@@ -215,23 +239,12 @@ public sealed class SpiralInductorModel : ComponentModel, IReportsWarnings
     /// drawn. The layout generator draws exactly this crossing.</summary>
     public static int Crossings(double turns) => (Sides(turns) - 1) / 4;
 
-    /// <summary>The coil's series resistance at <paramref name="freqHz"/>, Ω.</summary>
-    public double Resistance(double freqHz)
-    {
-        double te = MmicPassiveFormulas.EffectiveThickness(freqHz, T, Sigma);
-        return Sigma > 0 && te > 0 && W > 0 ? TraceLength / (W * Sigma * te) : 1e-9;
-    }
-
     public IReadOnlyList<(string Key, string Message)> DrainWarnings() => _warning.Drain();
 
-    public (Complex Y11, Complex Y12, Complex Y22) Admittance(double omega)
-    {
-        double f = omega / (2 * Math.PI);
-        Complex z = new(Math.Max(Resistance(f), 1e-9), omega * Inductance);
-        Complex ys = 1 / z + new Complex(0, omega * CrossingCapacitance);
-        Complex half = new(0, omega * ShuntCapacitance / 2);
-        return (ys + half, -ys, ys + half);
-    }
+    /// <summary>The coil's series resistance at <paramref name="freqHz"/>, Ω, its way out left out.</summary>
+    public double Resistance(double freqHz) => Math.Max(SpiralNetwork.Resistance(freqHz, TraceLength, W, T, Sigma), 1e-9);
+
+    public (Complex Y11, Complex Y12, Complex Y22) Admittance(double omega) => _network.Admittance(omega);
 
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
     {

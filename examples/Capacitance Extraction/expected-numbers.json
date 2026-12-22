@@ -139,8 +139,8 @@
   "Derived": [
     {
       "Name": "CprimeCalculator",
-      "Value": 121.81,
-      "Readme": "121.8 pF/m"
+      "Value": 119.1,
+      "Readme": "119.1 pF/m"
     },
     {
       "Name": "CprimeSolved",

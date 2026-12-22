@@ -70,6 +70,10 @@ internal sealed class DeferredProgressRow
         _row.Update(_text, _counter, _percent, _indeterminate);
     }
 
+    /// <summary>The row out of the panel until the scope is disposed (<see cref="IProgressMessage.Withdraw"/>); nothing to do
+    /// while it has not appeared. UI thread.</summary>
+    public IDisposable Withdraw() => _row?.Withdraw() ?? NoScope.Instance;
+
     /// <summary>Reports progress from the working thread. Cheap when the row has not appeared yet —
     /// it only records the state.</summary>
     public void Report(string text, string? counter = null, double? percent = null, bool indeterminate = false)
@@ -103,6 +107,19 @@ internal sealed class DeferredProgressRow
         if (_row is null) return false;
         _row.Complete(level, outcome);
         _ = filePath;   // the live row carries no file link; the caller posts one if it needs it
+        return true;
+    }
+
+    /// <summary>As <see cref="Finish"/>, the settled row carrying a button (<see cref="IProgressMessage.CompleteWithAction"/>).
+    /// False when the row never appeared: the caller posts the line, and its button, itself.</summary>
+    public bool FinishWithAction(MessageLevel level, string outcome, string actionLabel, System.Func<System.Threading.Tasks.Task> action)
+    {
+        _appear.Stop();
+        if (_settled) return _row is not null;
+        _settled = true;
+
+        if (_row is null) return false;
+        _row.CompleteWithAction(level, outcome, actionLabel, action);
         return true;
     }
 }

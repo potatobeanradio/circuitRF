@@ -53,6 +53,31 @@ public sealed record PluginOutcome<T>(T? Value, PluginFailure? Failure) where T 
 public sealed record PluginMessage(string Severity, string Text)
 {
     public bool IsError => Severity == "error";
+    /// <summary>The parameter the message is about (X2): a table's row messages name it, with <see cref="Row"/>
+    /// (1-based) and optionally <see cref="Column"/>. Null for a message about the whole design.</summary>
+    public string? Param { get; init; }
+    public int? Row { get; init; }
+    public string? Column { get; init; }
+}
+
+/// <summary>Every parameter's text and the plugin's state, as one value (X1): an undo step, or what a document
+/// holds.</summary>
+public sealed record PluginDocumentSnapshot(IReadOnlyDictionary<string, string> Values, JsonNode? State)
+{
+    /// <summary>Whether two snapshots hold the same document — the dirty mark's question.</summary>
+    public bool SameAs(PluginDocumentSnapshot other)
+        => Values.Count == other.Values.Count && Values.All(kv => other.Values.TryGetValue(kv.Key, out var v) && v == kv.Value)
+           && JsonNode.DeepEquals(State, other.State);
+}
+
+/// <summary>The states a step may be in (X3), as a reply's <c>steps</c> spells them. The last four (<c>apiVersion</c> 4) judge a result
+/// against what was asked for — green, yellow, orange, red — and are also what a table cell's <c>state</c> may be.</summary>
+public static class PluginStepStates
+{
+    public const string NotStarted = "notStarted", InProgress = "inProgress", Done = "done", Attention = "attention";
+    public const string Good = "good", Fair = "fair", Poor = "poor", Bad = "bad";
+    public static bool IsKnown(string s) => s is NotStarted or InProgress or Done or Attention || IsJudged(s);
+    public static bool IsJudged(string? s) => s is Good or Fair or Poor or Bad;
 }
 
 /// <summary>What <c>hello</c> agreed.</summary>
@@ -66,7 +91,36 @@ public sealed record PluginReply(
     /// (<c>pcell-wire-schema.md</c> §4.3). Empty when the frame carried none.</summary>
     public ReadOnlyMemory<long> Payload { get; init; }
 
+    /// <summary><c>state</c> (X1): the plugin's own state, saved in its document and sent back with every request.
+    /// <see cref="HasState"/> says whether the reply carried the field at all — absent keeps the state, null clears it.</summary>
+    public JsonNode? State { get; init; }
+    public bool HasState { get; init; }
+    /// <summary><c>steps</c> (X3): each step's state by id, complete each time; null when the reply names none.</summary>
+    public JsonObject? Steps { get; init; }
+    /// <summary><c>sliders</c> (<c>apiVersion</c> 4): what each slider named shows, by parameter; null when the reply names none.</summary>
+    public JsonObject? Sliders { get; init; }
+
     public bool HasError => Messages.Any(m => m.IsError);
+}
+
+/// <summary>
+/// What a reply's <c>sliders</c> puts on one slider, in base SI: <c>{"min", "max", "notches": [...]}</c>, each optional. The range is the
+/// part of the parameter's own that is shown; a notch is marked on the track, and a drag that comes near is taken to it.
+/// </summary>
+public sealed record PluginSliderMarks(double? Min, double? Max, IReadOnlyList<double> Notches)
+{
+    public static readonly PluginSliderMarks None = new(null, null, []);
+
+    public bool Same(PluginSliderMarks o) => Min == o.Min && Max == o.Max && Notches.SequenceEqual(o.Notches);
+
+    /// <summary>Reads one slider's object; anything in it that is not a finite number is left out.</summary>
+    public static PluginSliderMarks Read(JsonNode? body)
+    {
+        if (body is not JsonObject o) return None;
+        return new(Number(o["min"]), Number(o["max"]), [.. (o["notches"] as JsonArray ?? []).Select(Number).OfType<double>().Order()]);
+
+        static double? Number(JsonNode? n) => n is JsonValue v && v.TryGetValue(out double d) && double.IsFinite(d) ? d : null;
+    }
 }
 
 /// <summary>One cell a plugin staged: its suggested name (null takes the id's tail) and its files, each already
@@ -76,12 +130,42 @@ public sealed record PluginPlacedCell(string? Name, IReadOnlyList<string> Files)
     /// <summary>A <c>layout</c> view whose shapes and ports become the cell's <c>.clay</c> (brief-plg-3 §3): circuitRF
     /// writes it, so what is placed is what the preview drew. Null when the plugin names none.</summary>
     public string? LayoutView { get; init; }
+    /// <summary>DOH-12: what circuitRF makes from the placed schematic (<see cref="PlacedDerive"/>): layout, parts placed in a
+    /// package's frame, wires carried onto it, 3D view. Null when the plugin asks for none.</summary>
+    public PlacedDerive? Derive { get; init; }
+    /// <summary>The schematic instance this cell takes the place of (brief S2L-2 R-s2l2-1), as <c>placed.replaces</c> names it, or null.</summary>
+    public PluginReplaces? Replaces { get; init; }
+    /// <summary>What the plugin says the cell was made from (brief S2L-2 R-s2l2-3), which circuitRF writes into the <c>.ccell</c>, or null.</summary>
+    public PluginDerivedFrom? DerivedFrom { get; init; }
+    /// <summary>A line of text written on the sheet circuitRF draws from the cell's <c>.cnl</c> (brief S2L-4), or null.</summary>
+    public string? Note { get; init; }
 }
+
+/// <summary>One file a <c>commit</c> made that is not a cell's (brief S2L-4 R-s2l4-7) — a netlist for another program — resolved to a full
+/// path in the staging folder. circuitRF writes it where the person asked; the plugin never does.</summary>
+public sealed record PluginExport(string File);
+
+/// <summary><c>placed.replaces</c>: the schematic (a workspace-relative or absolute path) and the instance in it that the placed cell replaces.</summary>
+public sealed record PluginReplaces(string Schematic, string Instance);
+
+/// <summary>
+/// <c>placed.derivedFrom</c> (brief S2L-2 R-s2l2-3): what a plugin reports about how the cell was made. <c>kind</c> defaults to the replaced
+/// instance's type and <c>file</c> to its file; <c>toolVersion</c>, <c>options</c> and <c>fit</c> are the plugin's own, kept as it wrote them.
+/// </summary>
+public sealed record PluginDerivedFrom(string? Kind, string? File, string? ToolVersion, JsonNode? Options, JsonNode? Fit);
 
 /// <summary>A plugin's answer to <c>commit</c>.</summary>
 public sealed record PluginPlaced(IReadOnlyList<PluginPlacedCell> Cells, IReadOnlyList<PluginMessage> Messages)
 {
     public bool HasError => Messages.Any(m => m.IsError);
+    /// <summary><c>placed.exports</c> (brief S2L-4): the files it made that are not a cell's.</summary>
+    public IReadOnlyList<PluginExport> Exports { get; init; } = [];
+    /// <summary><c>placed.report</c>: what the plugin says of what it made (a fit's figures), passed on as it wrote it.</summary>
+    public JsonObject? Report { get; init; }
+    /// <summary>DOH-12: a document plugin's state after placing (what it wrote, so it can update the cells later), as a
+    /// reply's <c>state</c> is. <see cref="HasState"/> false leaves the document's state as it was.</summary>
+    public bool HasState { get; init; }
+    public JsonNode? State { get; init; }
 }
 
 /// <summary>A <c>progress</c> frame, for the busy bar.</summary>
@@ -101,6 +185,10 @@ public sealed record PluginDeadlines(TimeSpan? Hello = null, TimeSpan? Update = 
 /// <summary>What circuitRF did with a <c>window</c> plugin's <c>placed</c>: the cells it placed, or why not.</summary>
 public sealed record PluginWindowAnswer(IReadOnlyList<string> Cells, string? Error);
 
+/// <summary>A question a host call puts to the person before it goes on.</summary>
+/// <param name="Confirm">The button that says yes.</param>
+public sealed record PluginQuestion(string Heading, string Text, string Confirm);
+
 /// <summary>Everything <see cref="PluginSession.Start"/> needs. Preferences are arguments, never read here.</summary>
 public sealed record PluginStartOptions
 {
@@ -114,6 +202,8 @@ public sealed record PluginStartOptions
     public JsonObject? Context { get; init; }
     /// <summary><c>interactive</c> for a window, <c>headless</c> for <c>plugin run</c>.</summary>
     public string Mode { get; init; } = "interactive";
+    /// <summary>The unit Settings shows a frequency in (<c>"MHz"</c>), for the text a plugin writes itself; null says nothing.</summary>
+    public string? FrequencyUnit { get; init; }
     /// <summary>Keep the staging folder after the session — Keep staging, for plugin authors.</summary>
     public bool KeepStaging { get; init; }
     /// <summary>The Python interpreter to run a <c>python</c> plugin with; null discovers one.</summary>
@@ -127,11 +217,14 @@ public sealed record PluginStartOptions
     /// <summary>circuitRF's own verbs, which <c>simulate</c>, a <c>reference</c> and an expression in a document are
     /// answered with (<see cref="IPluginVerbs"/>); null refuses those calls.</summary>
     public IPluginVerbs? Verbs { get; init; }
+    /// <summary>Asks the person before a host call reaches the network (<c>requirements</c>, brief S2L-4). Null refuses such a call:
+    /// there is nobody to ask.</summary>
+    public Func<PluginQuestion, CancellationToken, Task<bool>>? Ask { get; init; }
     /// <summary>A <c>window</c> plugin's <c>placed</c> (brief-plg-4 §3): places the cells, as §6.3 places a commit's.
     /// Null refuses it.</summary>
     public Func<PluginPlaced, Task<PluginWindowAnswer>>? WindowPlaced { get; init; }
-    /// <summary>A <c>window</c> plugin's <c>open</c>: opens a staged or workspace document, already checked to be one;
-    /// returns null, or why it could not. Null refuses it.</summary>
+    /// <summary>A plugin's <c>open</c> (a window's, or a panel's during a request): opens a staged or workspace document,
+    /// already checked to be one; returns null, or why it could not. Null refuses it.</summary>
     public Func<string, Task<string?>>? WindowOpen { get; init; }
 }
 
@@ -214,9 +307,13 @@ public sealed class PluginSession : IPluginPanelSession
     public PluginFailure? Fatal { get { lock (_gate) return _fatal; } }
 
     private sealed record Answer(JsonObject? Message, PluginFailure? Failure, ReadOnlyMemory<long> Payload = default);
-    private sealed record Pending(string Type, string Expect, TaskCompletionSource<Answer> Done, DateTime Sent);
+    private sealed record Pending(string Type, string Expect, TaskCompletionSource<Answer> Done, DateTime Sent)
+    {
+        /// <summary>Asked to give up (<see cref="AbandonUpdate"/>).</summary>
+        public volatile bool Abandoned;
+    }
 
-    private PluginSession(Process process, PluginManifest manifest, string pluginDir, string staging, PluginStartOptions options)
+    private PluginSession(Process process, PluginManifest manifest, string pluginDir, string staging, PluginStartOptions options, PluginIdentity? identity)
     {
         _process = process;
         _manifest = manifest;
@@ -225,7 +322,7 @@ public sealed class PluginSession : IPluginPanelSession
         StagingDirectory = staging;
         _stdin = process.StandardInput.BaseStream;
         _stdout = new RecordingStream(process.StandardOutput.BaseStream, QuoteBytes);
-        _host = new PluginHostServices(staging, options.WorkspaceDir, options.Verbs);
+        _host = new PluginHostServices(staging, options.WorkspaceDir, options.Verbs) { Plugin = identity, Ask = options.Ask, Log = options.Log };
 
         process.ErrorDataReceived += (_, e) =>
         {
@@ -292,6 +389,24 @@ public sealed class PluginSession : IPluginPanelSession
     }
 
     /// <summary>
+    /// The Python a <c>python</c> plugin runs with, and the arguments before its own: the one the caller names, the environment its
+    /// requirements were installed into (brief-plg-6 §3) — the shared one or its own — or, with none, the shared Python itself, found as
+    /// PDK kits find it. Null with the reason when there is no Python.
+    /// </summary>
+    internal static (string? Command, IReadOnlyList<string> Arguments, string? Refusal) PythonFor(PluginEntry entry, PluginStartOptions options)
+    {
+        if (options.PythonCommand is { } named) return (named, options.PythonArguments, null);
+        if (entry.Source == PluginSource.Installed
+            && PluginPythonEnvironment.InterpreterFor(entry.Directory, PluginInstaller.RecordFor(entry.Directory)?.Environment) is { } env && File.Exists(env))
+            return (env, [], null);
+        if (File.Exists(PluginPythonEnvironment.Interpreter(entry.Directory))) return (PluginPythonEnvironment.Interpreter(entry.Directory), [], null);
+        var found = PythonInterpreterDiscovery.Find(null, null, out var rejected);
+        return found is null
+            ? (null, [], $"{entry.DisplayName} needs Python, and none was found: {PythonInterpreterDiscovery.DescribeFailure(rejected)}")
+            : (found.Command, found.Arguments, null);
+    }
+
+    /// <summary>
     /// Starts <paramref name="entry"/>'s program, or refuses — policy first, then permission, then the contract
     /// version, then a build for this machine — with no process started for any refusal. The staging folder is
     /// created before the process and named in <c>hello</c>.
@@ -305,22 +420,8 @@ public sealed class PluginSession : IPluginPanelSession
         ProcessStartInfo info;
         if (how.IsPython)
         {
-            string? command = options.PythonCommand;
-            IReadOnlyList<string> prefix = options.PythonArguments;
-            // The environment its requirements were installed into (brief-plg-6 §3): the shared one or its own. With none,
-            // the shared Python itself, found below as PDK kits find it.
-            if (command is null && entry.Source == PluginSource.Installed
-                && PluginPythonEnvironment.InterpreterFor(entry.Directory, PluginInstaller.RecordFor(entry.Directory)?.Environment) is { } env && File.Exists(env))
-                (command, prefix) = (env, []);
-            else if (command is null && File.Exists(PluginPythonEnvironment.Interpreter(entry.Directory)))
-                (command, prefix) = (PluginPythonEnvironment.Interpreter(entry.Directory), []);
-            if (command is null)
-            {
-                var found = PythonInterpreterDiscovery.Find(null, null, out var rejected);
-                if (found is null)
-                    return Refuse(PluginFailureKind.StartFailed, $"{manifest.Name} needs Python, and none was found: {PythonInterpreterDiscovery.DescribeFailure(rejected)}");
-                (command, prefix) = (found.Command, found.Arguments);
-            }
+            var (command, prefix, noPython) = PythonFor(entry, options);
+            if (command is null) return Refuse(PluginFailureKind.StartFailed, noPython!);
             info = new ProcessStartInfo(command);
             foreach (string a in prefix) info.ArgumentList.Add(a);
             info.ArgumentList.Add("-u");
@@ -366,7 +467,7 @@ public sealed class PluginSession : IPluginPanelSession
             return Refuse(PluginFailureKind.StartFailed, $"{manifest.Name} could not be started.");
         }
 
-        return PluginOutcome<PluginSession>.Of(new PluginSession(process, manifest, entry.Directory, staging, options));
+        return PluginOutcome<PluginSession>.Of(new PluginSession(process, manifest, entry.Directory, staging, options, PluginIdentity.Of(entry, options)));
 
         static PluginOutcome<PluginSession> Refuse(PluginFailureKind kind, string sentence)
             => PluginOutcome<PluginSession>.Fail(new PluginFailure(kind, sentence, []));
@@ -388,6 +489,7 @@ public sealed class PluginSession : IPluginPanelSession
             ["context"]    = _options.Context?.DeepClone(),
             ["mode"]       = _options.Mode,
         };
+        if (_options.FrequencyUnit is { } unit) body["frequencyUnit"] = unit;
         var answer = await RequestAsync("hello", body, "hello", _options.Deadlines.Hello ?? TimeSpan.FromSeconds(30), ct);
         if (answer.Failure is { } f) return PluginOutcome<PluginHello>.Fail(f);
 
@@ -402,31 +504,68 @@ public sealed class PluginSession : IPluginPanelSession
 
     /// <summary><c>update</c> with the current parameters.</summary>
     public Task<PluginOutcome<PluginReply>> UpdateAsync(JsonObject parameters, CancellationToken ct = default)
-        => ReplyAsync("update", new JsonObject { ["params"] = parameters.DeepClone() },
+        => UpdateAsync(parameters, null, ct);
+
+    /// <summary>The state last sent (X1): a <c>commit</c> carries it, so a placement is made from the design shown.</summary>
+    private JsonNode? _lastState;
+
+    /// <summary>The state the last <c>placed</c> carried (DOH-12), for a panel to take into its document.</summary>
+    public JsonNode? PlacedState { get; private set; }
+    public bool HasPlacedState { get; private set; }
+
+    /// <summary>Takes the state the last <c>placed</c> carried, once.</summary>
+    public bool TakePlacedState(out JsonNode? state)
+    {
+        state = PlacedState; bool had = HasPlacedState;
+        PlacedState = null; HasPlacedState = false;
+        return had;
+    }
+
+    private JsonObject WithState(JsonObject body, JsonNode? state)
+    {
+        if (state is not null) { body["state"] = state.DeepClone(); _lastState = state.DeepClone(); }
+        return body;
+    }
+
+    /// <summary><c>update</c>, with the document's <c>state</c> beside the parameters when there is one (X1).</summary>
+    public Task<PluginOutcome<PluginReply>> UpdateAsync(JsonObject parameters, JsonNode? state, CancellationToken ct = default)
+        => ReplyAsync("update", WithState(new JsonObject { ["params"] = parameters.DeepClone() }, state),
                       _options.Deadlines.Update ?? Seconds(_manifest.Timeouts.Update) ?? TimeSpan.FromSeconds(30), ct);
 
     /// <summary><c>event</c> (<c>plugins.md</c> §6.2): a bound marker or a handle was dragged, an image clicked.
     /// <paramref name="fields"/> are the event's own (<c>marker</c>, <c>x</c>, <c>param</c>, <c>value</c>, …), sent beside
     /// <c>view</c>, <c>kind</c> and the parameters. Its deadline is an <c>update</c>'s: it answers a gesture.</summary>
     public Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, CancellationToken ct = default)
+        => EventAsync(view, kind, fields, parameters, null, ct);
+
+    /// <summary>The same, with the document's state. An event about no view — <c>reference</c>, a referred-to document
+    /// changed (X1) — carries no <c>view</c>.</summary>
+    public Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, JsonNode? state, CancellationToken ct = default)
     {
         var body = (JsonObject)fields.DeepClone();
-        body["view"] = view;
+        if (view.Length > 0) body["view"] = view;
         body["kind"] = kind;
         body["params"] = parameters.DeepClone();
-        return ReplyAsync("event", body, _options.Deadlines.Update ?? Seconds(_manifest.Timeouts.Update) ?? TimeSpan.FromSeconds(30), ct);
+        return ReplyAsync("event", WithState(body, state), _options.Deadlines.Update ?? Seconds(_manifest.Timeouts.Update) ?? TimeSpan.FromSeconds(30), ct);
     }
 
     /// <summary><c>action</c>: a named button.</summary>
     public Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, CancellationToken ct = default)
-        => ReplyAsync("action", new JsonObject { ["name"] = name, ["params"] = parameters.DeepClone() },
+        => ActionAsync(name, parameters, null, ct);
+
+    public Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, JsonNode? state, CancellationToken ct = default)
+        => ReplyAsync("action", WithState(new JsonObject { ["name"] = name, ["params"] = parameters.DeepClone() }, state),
                       _options.Deadlines.Action ?? Seconds(_manifest.Timeouts.Action) ?? TimeSpan.FromMinutes(10), ct);
 
     /// <summary><c>commit</c>: asks for the documents. Every file named is resolved inside the staging folder, and
     /// one outside it refuses the answer by name.</summary>
-    public async Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, CancellationToken ct = default)
+    public Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, CancellationToken ct = default)
+        => CommitAsync(parameters, _lastState, ct);
+
+    /// <summary><c>commit</c> with the document's state; without one given, the state the last request carried.</summary>
+    public async Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, JsonNode? state, CancellationToken ct = default)
     {
-        var answer = await RequestAsync("commit", new JsonObject { ["params"] = parameters.DeepClone() }, "placed",
+        var answer = await RequestAsync("commit", WithState(new JsonObject { ["params"] = parameters.DeepClone() }, state), "placed",
                                         _options.Deadlines.Commit ?? Seconds(_manifest.Timeouts.Commit) ?? TimeSpan.FromMinutes(10), ct);
         if (answer.Failure is { } f) return PluginOutcome<PluginPlaced>.Fail(f);
         return ParsePlaced(answer.Message!);
@@ -454,9 +593,42 @@ public sealed class PluginSession : IPluginPanelSession
                         files.Add(full!);
                     }
                 string? layoutView = cell["layout"] is JsonValue lv && lv.TryGetValue<string>(out var ln) && ln.Length > 0 ? ln : null;
-                cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView });
+                var derive = PlacedDerive.Parse(cell["derive"], out string? deriveProblem);
+                if (deriveProblem is not null) return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer}'s placed {name}: {deriveProblem}"));
+                PluginReplaces? replaces = null;
+                if (cell["replaces"] is { } rep)
+                {
+                    if (rep is not JsonObject ro || ro["schematic"] is not JsonValue sv || !sv.TryGetValue<string>(out var rs) || rs.Trim().Length == 0
+                        || ro["instance"] is not JsonValue iv || !iv.TryGetValue<string>(out var ri) || ri.Trim().Length == 0)
+                        return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol,
+                            $"{Peer}'s placed {name}: replaces is {{\"schematic\": path, \"instance\": name}}."));
+                    replaces = new PluginReplaces(rs.Trim(), ri.Trim());
+                }
+                PluginDerivedFrom? derivedFrom = null;
+                if (cell["derivedFrom"] is { } df)
+                {
+                    if (df is not JsonObject dobj)
+                        return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer}'s placed {name}: derivedFrom is an object."));
+                    string? Text(string key) => dobj[key] is JsonValue v && v.TryGetValue<string>(out var t) && t.Trim().Length > 0 ? t.Trim() : null;
+                    derivedFrom = new PluginDerivedFrom(Text("kind"), Text("file"), Text("toolVersion"), dobj["options"]?.DeepClone(), dobj["fit"]?.DeepClone());
+                }
+                string? note = cell["note"] is JsonValue nt && nt.TryGetValue<string>(out var words) && words.Trim().Length > 0 ? words.Trim() : null;
+                cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView, Derive = derive, Replaces = replaces, DerivedFrom = derivedFrom, Note = note });
             }
-        return PluginOutcome<PluginPlaced>.Of(new PluginPlaced(cells, Messages(msg)));
+        var exports = new List<PluginExport>();
+        if (msg["exports"] is JsonArray made)
+            foreach (var e in made)
+            {
+                if (e is not JsonValue ev || !ev.TryGetValue<string>(out var named))
+                    return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer}'s placed lists an export that is not a path."));
+                var (full, refusal) = PluginStaging.Resolve(StagingDirectory, named);
+                if (refusal is not null) return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.OutsideStaging, Capital(refusal)));
+                if (!File.Exists(full)) return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer} named {named}, which is not in its staging folder."));
+                exports.Add(new PluginExport(full!));
+            }
+        var placed = new PluginPlaced(cells, Messages(msg)) { Exports = exports, Report = (msg["report"] as JsonObject)?.DeepClone().AsObject(), HasState = msg.ContainsKey("state"), State = msg["state"]?.DeepClone() };
+        if (placed.HasState) { PlacedState = placed.State?.DeepClone(); HasPlacedState = true; }
+        return PluginOutcome<PluginPlaced>.Of(placed);
     }
 
     private async Task<PluginOutcome<PluginReply>> ReplyAsync(string type, JsonObject body, TimeSpan deadline, CancellationToken ct)
@@ -479,6 +651,10 @@ public sealed class PluginSession : IPluginPanelSession
             (msg["set"] as JsonObject)?.DeepClone().AsObject())
         {
             Payload = answer.Payload,
+            HasState = msg.ContainsKey("state"),
+            State = msg["state"]?.DeepClone(),
+            Steps = (msg["steps"] as JsonObject)?.DeepClone().AsObject(),
+            Sliders = (msg["sliders"] as JsonObject)?.DeepClone().AsObject(),
         });
     }
 
@@ -503,7 +679,11 @@ public sealed class PluginSession : IPluginPanelSession
 
         var timer = Task.Delay(deadline, ct).ContinueWith(_ => { }, TaskScheduler.Default);
         var winner = await Task.WhenAny(work, timer);
-        if (winner == work) return await work;
+        if (winner == work)
+        {
+            var done = await work;
+            return pending.Abandoned && done.Message is { } m && IsBlank(m) ? new Answer(null, Soft(PluginFailureKind.Cancelled, "Stopped.")) : done;
+        }
 
         if (ct.IsCancellationRequested)
         {
@@ -619,7 +799,8 @@ public sealed class PluginSession : IPluginPanelSession
                 Track(() => AnswerHostAsync(msg, id));
                 return true;
 
-            case "open" when _manifest.Kind == PluginKind.Window:
+            // A panel may open a staged document too (DOH-13: a Chain Budget block); with no WindowOpen it is refused.
+            case "open":
                 Track(() => AnswerOpenAsync(msg));
                 return true;
 
@@ -721,7 +902,7 @@ public sealed class PluginSession : IPluginPanelSession
                 if (simulating && id is { } pid) RaiseProgress(new PluginProgress(pid, null, PluginHostServices.SimulatingText));
                 try
                 {
-                    body = await Task.Run(() => _host.Answer(msg, request is null ? null : Budget(request), cts.Token));
+                    body = await Task.Run(() => _host.Answer(msg, request is null ? null : Budget(request), cts.Token, fromButton: request?.Type == "action"));
                 }
                 finally
                 {
@@ -812,9 +993,10 @@ public sealed class PluginSession : IPluginPanelSession
             _fatal = failure = new PluginFailure(kind, sentence, StderrTail);
             waiting = [.. _pending.Values];
             _pending.Clear();
+            // Killed BEFORE anyone is answered, and while the gate is held: a request made just now reads the failure under it, and a caller
+            // told "it failed" may rightly assume nothing is left running.
+            KillTree();
         }
-        // Killed BEFORE anyone is answered: a caller told "it failed" may rightly assume nothing is left running.
-        KillTree();
         try { _life.Cancel(); } catch (ObjectDisposedException) { }   // and no host call it asked for runs on
         foreach (var p in waiting) p.Done.TrySetResult(new Answer(null, failure));
         if (Volatile.Read(ref _closed) == 0)
@@ -824,6 +1006,25 @@ public sealed class PluginSession : IPluginPanelSession
 
     /// <summary>A failure of one request that leaves the session usable.</summary>
     private PluginFailure Soft(PluginFailureKind kind, string sentence) => new(kind, sentence, StderrTail);
+
+    /// <summary>Asks the plugin to give up on the <c>update</c> it is answering, because a newer value waits. Nothing is dropped: a plugin that
+    /// honours it answers empty, which is reported as cancelled, and one that ignores it answers in full, which is drawn.</summary>
+    public void AbandonUpdate()
+    {
+        long id;
+        lock (_gate)
+        {
+            var match = _pending.Where(p => p.Value.Type == "update" && !p.Value.Abandoned).MaxBy(p => p.Key);
+            if (match.Value is null) return;
+            match.Value.Abandoned = true;
+            id = match.Key;
+        }
+        _ = WriteAsync(new JsonObject { ["type"] = "cancel", ["id"] = id });
+    }
+
+    /// <summary>A reply that says nothing: what a plugin answers a request it gave up on.</summary>
+    private static bool IsBlank(JsonObject reply)
+        => !new[] { "readouts", "views", "messages", "set", "enabled", "steps", "sliders" }.Any(k => reply[k] is JsonObject { Count: > 0 } or JsonArray { Count: > 0 }) && !reply.ContainsKey("state");
 
     /// <summary>
     /// True once every request cancelled so far has been answered (and its answer dropped), or the session has ended;
@@ -853,6 +1054,9 @@ public sealed class PluginSession : IPluginPanelSession
             if (Fatal is null && !_process.HasExited)
             {
                 await WriteAsync(new JsonObject { ["type"] = "bye" });
+                // End of input too: a Python plugin whose reader still waits on it is aborted by the interpreter as it exits, a crash report
+                // each time. The helper no longer waits that way; a plugin carrying an older copy of it still does.
+                try { _stdin.Close(); } catch (IOException) { }
                 try { await _process.WaitForExitAsync(new CancellationTokenSource(2000).Token); } catch (OperationCanceledException) { }
             }
         }
@@ -931,7 +1135,12 @@ public sealed class PluginSession : IPluginPanelSession
                 if (m is JsonObject o && o["text"] is JsonValue tv && tv.TryGetValue<string>(out var text))
                 {
                     string sev = o["severity"] is JsonValue sv && sv.TryGetValue<string>(out var s) ? s.ToLowerInvariant() : "info";
-                    list.Add(new PluginMessage(sev is "error" or "warning" ? sev : "info", text));
+                    list.Add(new PluginMessage(sev is "error" or "warning" ? sev : "info", text)
+                    {
+                        Param = o["param"] is JsonValue pv && pv.TryGetValue<string>(out var pn) ? pn : null,
+                        Row = o["row"] is JsonValue rv && rv.TryGetValue<int>(out int row) ? row : null,
+                        Column = o["column"] is JsonValue cv && cv.TryGetValue<string>(out var cn) ? cn : null,
+                    });
                 }
         return list;
     }

@@ -271,7 +271,7 @@ public sealed partial class WBondViewModel
 
             if (target is null)
             {
-                target = new WireArray { Name = source.Name, FootLengthNm = source.FootLengthNm };
+                target = new WireArray { Name = source.Name, FootLengthNm = source.FootLengthNm, FollowPads = source.FollowPads };
                 _design.Arrays.Add(target);
             }
 
@@ -610,6 +610,33 @@ public sealed partial class WBondViewModel
     {
         if (footLengthNm is <= 0) return false;
         return EditWire3D(wireIndex, w => w.FootLengthNm == footLengthNm, w => w.FootLengthNm = footLengthNm);
+    }
+
+    /// <summary>Whether the group holding wire <paramref name="wireIndex"/> stays stuck to the bond pads its wires land on
+    /// (<see cref="WireArray.FollowPads"/>). Undoable; the host re-reads which pads hold the feet when the design changes.</summary>
+    public bool SetGroupFollowPads(int wireIndex, bool follow)
+    {
+        if (_design.AllWires().ElementAtOrDefault(wireIndex) is not { } wire) return false;
+        if (_design.Arrays.FirstOrDefault(a => a.Wires.Contains(wire)) is not { } array || array.FollowPads == follow) return false;
+
+        PushUndo();
+        array.FollowPads = follow;
+        CommitStructuralChange();
+        return true;
+    }
+
+    /// <summary>Locks or unlocks wires (<see cref="Wire.Locked"/>): a locked wire is not moved, rotated or mirrored with a
+    /// selection, nor carried by a bond pad it lands on. One undo step; returns how many wires changed.</summary>
+    public int SetWiresLocked(IEnumerable<int> wireIndices, bool locked)
+    {
+        var wires = _design.AllWires().ToList();
+        var change = wireIndices.Where(i => i >= 0 && i < wires.Count && wires[i].Locked != locked).Distinct().ToList();
+        if (change.Count == 0) return 0;
+
+        PushUndo();
+        foreach (int i in change) wires[i].Locked = locked;
+        CommitStructuralChange();
+        return change.Count;
     }
 
     private bool EditWire3D(int wireIndex, Func<Wire, bool> unchanged, Action<Wire> edit)

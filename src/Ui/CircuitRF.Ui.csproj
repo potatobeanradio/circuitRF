@@ -276,6 +276,10 @@
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
       <_Parameter1>UpdateLayoutHarness</_Parameter1>
     </AssemblyAttribute>
+    <!-- tools/UiSnapshot: draws what a command draws through the command's own preparation (a 3D view's vector look). -->
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>UiSnapshot</_Parameter1>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <ItemGroup>

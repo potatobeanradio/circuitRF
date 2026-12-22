@@ -126,7 +126,7 @@ public static class EmSolveRegionClip
         var outline = new List<LayoutShape>();
         foreach (var s in shapes)
         {
-            if (outlineKeys.Contains(s.Layer) && LayoutBooleans.IsClipperOperand(s)) outline.Add(s);
+            if (outlineKeys.Contains(s.Layer) && LayoutBooleans.IsClipperOperand(s) && !BoardShape.IsPackageOpening(s)) outline.Add(s);
             else (LayoutBooleans.IsClipOperand(s) ? operands : passThrough).Add(s);
         }
 

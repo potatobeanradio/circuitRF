@@ -25,7 +25,12 @@ public partial class ParameterEditorViewModel
     public bool IsDividerReadoutTarget => _target?.Symbol is SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc
                                           or SymbolKind.Mclc or SymbolKind.Midc or SymbolKind.Mcbl
                                           or SymbolKind.Mgpd or SymbolKind.Mbpd or SymbolKind.Mtpd or SymbolKind.Mlad
-                                          or SymbolKind.Msps or SymbolKind.Mdly or SymbolKind.Mcla or SymbolKind.Mrpad;
+                                          or SymbolKind.Msps or SymbolKind.Mdly or SymbolKind.Mcla or SymbolKind.Mrpad or SymbolKind.Package;
+
+    /// <summary>What the readout's numbers come from.</summary>
+    public string DividerReadoutTip => _target?.Symbol == SymbolKind.Package
+        ? "Estimated from the package's typical dimensions."
+        : "Derived from the specs on the technology's substrate — a readout, not an input.";
 
     /// <summary>The derived numbers, one per line, or empty.</summary>
     public string DividerReadoutText { get; private set; } = "";
@@ -38,7 +43,9 @@ public partial class ParameterEditorViewModel
     private void RefreshDividerReadout()
     {
         string text = "", note = "";
-        if (_target?.LumpedLayout() is not null)
+        if (_target?.PackageType() is { } package)
+            text = PackageReadout(package);
+        else if (_target?.LumpedLayout() is not null)
             (text, note) = LumpedReadout(_target.Symbol);
         else if (_target?.Symbol is SymbolKind.Mblc or SymbolKind.Mrrc)
             (text, note) = HybridReadout(_target.Symbol);
@@ -91,9 +98,27 @@ public partial class ParameterEditorViewModel
         OnPropertyChanged(nameof(IsDividerReadoutTarget));
         OnPropertyChanged(nameof(IsFilterSynthesisTarget));
         OnPropertyChanged(nameof(HasSites));
+        OnPropertyChanged(nameof(DividerReadoutTip));
         OnPropertyChanged(nameof(DividerReadoutText));
         OnPropertyChanged(nameof(DividerReadoutNote));
         OnPropertyChanged(nameof(HasDividerReadoutNote));
+    }
+
+    /// <summary>A package's size and its leads' estimates, a line for each lead size there is.</summary>
+    internal static string PackageReadout(PackageType p)
+    {
+        static string N(double v, string f) => v.ToString(f, CultureInfo.InvariantCulture);
+        string text = $"Body {N(p.BodyXMm, "0.##")} × {N(p.BodyYMm, "0.##")} × {N(p.HeightMm, "0.##")} mm"
+                    + (p.FlangeMm > 0 ? $", flange {N(p.FlangeMm, "0.##")} mm" : "");
+        foreach (var same in p.Leads.Select((l, i) => (Lead: l, Number: i + 1))
+                                    .GroupBy(x => (N(x.Lead.Inductance * 1e9, "0.##"), N(x.Lead.Capacitance * 1e12, "0.##"))))
+        {
+            var names = same.Select(x => x.Lead.Name).ToList();
+            string which = names.Count == p.Leads.Count ? "Each lead" : names.Count > 4 ? $"{names.Count} leads" : string.Join(", ", names);
+            text += $"\n{which}: {same.Key.Item1} nH" + (same.First().Lead.Capacitance > 0 ? $", {same.Key.Item2} pF" : "") + " (estimated)";
+        }
+        return text + (p.Surface is null ? "\nApproximate. Check your part's drawing."
+                                         : "\nTypical size. Check your part's drawing.");
     }
 
     /// <summary>A planned passive with sites, so the readout offers Place Site Parts.</summary>

@@ -28,7 +28,7 @@ public interface IPluginVerbs
 public sealed record PluginVerbRun(int ExitCode, JsonObject? Document);
 
 /// <summary>
-/// The four host calls (brief-plg-4 §2, <c>plugins.md</c> §7): each answers a <c>host</c> message with the body of its
+/// The host calls (brief-plg-4 §2, <c>plugins.md</c> §7): each answers a <c>host</c> message with the body of its
 /// <c>hostReply</c> — the fields, or <c>error</c> with a sentence — and holds no logic of its own. <c>simulate</c>, a
 /// <c>reference</c> and an expression in a document are the CLI's verbs; a technology, a substrate and a cell are the
 /// objects a parameter of that kind delivers (<see cref="PluginParams.ResolveValue"/>); a line is
@@ -39,8 +39,19 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     /// <summary>The refusal for an EM analysis or a <c>.cem</c>: a plugin update must not start a run measured in minutes.</summary>
     public const string EmRefused = "EM runs are placed and run by the user.";
     public const string LoadpullRefused = "Loadpull runs are placed and run by the user.";
+    public const string EnvelopeRefused = "Envelope runs are started from a button.";
+    public const string DpdRefused = "DPD runs are started from a button.";
     public const string SimulatingText = "circuitRF is simulating…";
-    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel"];
+    public static readonly IReadOnlyList<string> Calls = ["simulate", "resolve", "evaluate", "lineModel", "temperature", "read", "package", "cell", "requirements"];
+
+    public const string RequirementsRefused = "A plugin's packages are checked and upgraded from a button.";
+
+    /// <summary>The plugin the calls are answered for, or null when none is named: <c>requirements</c> is about its own packages.</summary>
+    public PluginIdentity? Plugin { get; init; }
+    /// <summary>Asks the person before a call reaches the network; null refuses it.</summary>
+    public Func<PluginQuestion, CancellationToken, Task<bool>>? Ask { get; init; }
+    /// <summary>Where pip's output goes.</summary>
+    public Action<string>? Log { get; init; }
 
     /// <summary>The 20·log10(e) a neper is in decibels.</summary>
     private const double DbPerNeper = 8.685889638065035;
@@ -50,17 +61,24 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
     /// arrived inside); past it the run is stopped and the reply says so. Cancelling <paramref name="ct"/> — the request
     /// was cancelled — stops it too. Never throws for anything a plugin can send.
     /// </summary>
-    public JsonObject Answer(JsonObject call, TimeSpan? budget, CancellationToken ct)
+    /// <param name="fromButton">The call was made inside an <c>action</c> (a button) — or by a person, as <c>plugin host</c>
+    /// is. X5 (DOH-12): only then may <c>simulate</c> start a loadpull or an EM run; an update never does.</param>
+    public JsonObject Answer(JsonObject call, TimeSpan? budget, CancellationToken ct, bool fromButton = false)
     {
         string? name = Text(call, "call");
         try
         {
             return name switch
             {
-                "simulate"  => Simulate(call, budget, ct),
+                "simulate"  => Simulate(call, budget, ct, fromButton),
                 "resolve"   => Resolve(call, ct),
                 "evaluate"  => Evaluate(call, ct),
                 "lineModel" => LineModel(call),
+                "temperature" => Temperature(call),
+                "read"      => Read(call),
+                "package"   => Package(call),
+                "cell"      => Cell(call),
+                "requirements" => Requirements(call, ct, fromButton),
                 null        => Error($"A host message names its call: {string.Join(", ", Calls)}."),
                 _           => Error($"'{name}' is not a host call this circuitRF answers; it answers {string.Join(", ", Calls)}."),
             };
@@ -71,15 +89,66 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         }
     }
 
+    // ── read (DOH-6b) ────────────────────────────────────────────────────────────
+
+    /// <summary>A measured or exported loadpull file (<c>.spl</c>, <c>.lpcwave</c>, <c>.satwave</c>, <c>.sat</c>,
+    /// <c>.cst</c>) staged as the <c>.npy</c> a run writes, read by the reader the Data Display opens it with — so a
+    /// plugin needs no reader of its own for a format circuitRF already reads.</summary>
+    private JsonObject Read(JsonObject call)
+    {
+        if (Text(call, "path") is not { } named) return Error("read names the file as path.");
+        string full = Path.GetFullPath(named, workspaceDir ?? stagingDir);
+        if (!File.Exists(full)) return Error($"{named} does not exist.");
+        if (RfCore.Loadpull.LoadpullFiles.Classify(full) is null)
+            return Error($"read reads a loadpull file ({string.Join(", ", RfCore.Loadpull.LoadpullFiles.Extensions)}); {Path.GetFileName(full)} is not one.");
+        RfCore.Data.DataSet data;
+        try { data = RfCore.Loadpull.LoadpullFiles.Read(full); }
+        catch (FormatException e) { return Error($"{Path.GetFileName(full)} could not be read: {e.Message}"); }
+        string npy = Path.Combine(stagingDir, Path.GetFileNameWithoutExtension(full) + ".read.npy");
+        using (var fs = File.Create(npy)) RfCore.Export.DataSetExporter.ExportNpy(data, fs);
+        var reply = new JsonObject { ["result"] = npy, ["cubes"] = new JsonArray([.. data.Cubes.Keys.Select(n => (JsonNode)JsonValue.Create(n)!)]) };
+        if (RfCore.Loadpull.LoadpullFiles.StatedReferencePlane(data) is { } plane) reply["plane"] = plane;
+        return reply;
+    }
+
+    // ── requirements ────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The plugin's own packages (brief S2L-4 R-s2l4-6): <c>check</c> says the installed version and the newest, <c>upgrade</c> installs the
+    /// newest where it breaks no other plugin (<see cref="PluginPythonEnvironment"/>). Both reach the network, so both need a button and
+    /// ask first; a no is <c>declined</c>, not an error.
+    /// </summary>
+    private JsonObject Requirements(JsonObject call, CancellationToken ct, bool fromButton)
+    {
+        if (!fromButton) return Error(RequirementsRefused);
+        if (Plugin is not { } plugin) return Error("requirements is answered for a Python plugin; this call names none.");
+        if (Text(call, "package") is not { } package) return Error("requirements names a package.");
+        bool upgrade = Text(call, "action") == "upgrade";
+        if (!upgrade && Text(call, "action") != "check") return Error("requirements takes action check or upgrade.");
+        if (Ask is null) return Error("There is nobody to ask before reaching the network. Use the plugin's window.");
+
+        var question = upgrade
+            ? new PluginQuestion($"Upgrade {package}?", $"The newest {package} is downloaded and installed for {plugin.Name}.", "Upgrade")
+            : new PluginQuestion($"Check for a newer {package}?", "This asks the package index, over the network.", "Check");
+        if (!Ask(question, ct).GetAwaiter().GetResult()) return new JsonObject { ["declined"] = true };
+
+        Action<string> log = Log ?? (_ => { });
+        var state = (upgrade ? PluginPythonEnvironment.UpgradeAsync(plugin, package, log, ct)
+                             : PluginPythonEnvironment.CheckAsync(plugin, package, log, ct)).GetAwaiter().GetResult();
+        if (state.Refusal is { } why) return Error(why);
+        return new JsonObject { ["installed"] = state.Installed, ["newest"] = state.Newest, ["newer"] = state.Newer };
+    }
+
     // ── simulate ────────────────────────────────────────────────────────────────
 
-    private JsonObject Simulate(JsonObject call, TimeSpan? budget, CancellationToken ct)
+    private JsonObject Simulate(JsonObject call, TimeSpan? budget, CancellationToken ct, bool fromButton)
     {
         if (Text(call, "cnl") is not { } named) return Error("simulate names its staged netlist as cnl.");
         var (path, outside) = PluginStaging.Resolve(stagingDir, named);
         if (outside is not null) return Error(Capital(outside));
         string ext = Path.GetExtension(path!).ToLowerInvariant();
-        if (ext is ".cem" or ".c3d") return Error(EmRefused);
+        if (ext is ".cem" or ".c3d" && !fromButton) return Error(EmRefused);
+        if (ext is ".cem" or ".c3d") return Em(path!, call, budget, ct);
         if (ext != ".cnl") return Error($"simulate runs a staged .cnl; {Path.GetFileName(path)} is not one.");
         if (!File.Exists(path)) return Error($"{named} is not in the staging folder.");
         if (verbs is null) return Error("This circuitRF cannot simulate for a plugin here.");
@@ -87,6 +156,15 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         TestBench tb;
         try { (_, tb) = CnlTechnologyBinding.ReadFile(path!, out _); }
         catch (Exception e) when (e is not OutOfMemoryException) { return Error($"{Path.GetFileName(path)} could not be read: {e.Message}"); }
+
+        // DOH-16: the staging folder lies in no workspace, so a staged line resolved no technology and took the
+        // standalone default substrate, not the board the same netlist takes in the session's workspace. A staged
+        // netlist naming no technology of its own is given the workspace's default, written into the file, so the run
+        // and anyone who opens the file read the board the workspace resolves.
+        if (tb.Technology is not { Length: > 0 }
+            && CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(path!)) is null
+            && DefaultTechnologyPath() is { } techPath)
+            File.WriteAllText(path!, $"technology \"{techPath.Replace('\\', '/')}\"\n\n" + File.ReadAllText(path!));
 
         // The analysis: the one named, else the file's only chain. A named inner analysis runs its sweep, as every
         // run verb runs it.
@@ -103,20 +181,26 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
             ? $"{Path.GetFileName(path)} has no analysis to run."
             : $"{Path.GetFileName(path)} has {tops.Count} analyses ({Names(tops)}); name one as analysis.");
 
-        if (tb.Analyses.Any(a => ChainSelector.ChainContains(top, a.Name, tb) && a.Model == AnalysisModel.Em)) return Error(EmRefused);
+        if (!fromButton && tb.Analyses.Any(a => ChainSelector.ChainContains(top, a.Name, tb) && a.Model == AnalysisModel.Em)) return Error(EmRefused);
         var base_ = ChainSelector.BaseOfChain(top, tb);
         string? verb = base_ switch
         {
             SParameterAnalysis       => "sparam",
             DcAnalysis               => "dc",
             HarmonicBalanceAnalysis  => "hb",
+            LoadpullAnalysis         => "lp",
+            LoadpullPursuitAnalysis  => "lpp",
+            EnvelopeAnalysis         => "env",
+            DpdAnalysis              => "dpd",
             _                        => null,
         };
-        if (base_ is LoadpullAnalysis or LoadpullPursuitAnalysis) return Error(LoadpullRefused);
+        if (base_ is LoadpullAnalysis or LoadpullPursuitAnalysis && !fromButton) return Error(LoadpullRefused);
+        if (base_ is EnvelopeAnalysis && !fromButton) return Error(EnvelopeRefused);
+        if (base_ is DpdAnalysis && !fromButton) return Error(DpdRefused);
         if (verb is null) return Error($"simulate runs S-parameter, DC and harmonic-balance analyses; {top.Name} is none of them.");
 
         // sparam and dc take no analysis name: they run the file's first chain of their kind, so that must be this one.
-        if (verb is not "hb")
+        if (verb is "sparam" or "dc")
         {
             Func<Analysis, bool> isBase = verb == "sparam" ? a => a is SParameterAnalysis : a => a is DcAnalysis;
             var chosen = ChainSelector.Select(tb, null, isBase, verb, "").Selected;
@@ -130,9 +214,10 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         // swept one has no Touchstone form. Everything else is written by -o.
         bool touchstone = verb == "sparam" && top is SParameterAnalysis;
         var argv = new List<string> { verb, path! };
-        if (verb == "hb") argv.AddRange(["--analysis", top.Name]);
+        if (verb is "hb" or "lp" or "lpp" or "env" or "dpd") argv.AddRange(["--analysis", top.Name]);
         if (!touchstone) argv.AddRange(["-o", npy]);
-        if (workspaceDir is not null && Directory.Exists(workspaceDir)) argv.AddRange(["--workspace", workspaceDir]);
+        // the envelope and DPD verbs resolve nothing from a workspace and take no --workspace
+        if (verb is not ("env" or "dpd") && workspaceDir is not null && Directory.Exists(workspaceDir)) argv.AddRange(["--workspace", workspaceDir]);
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (budget is { } b && b > TimeSpan.Zero && b != Timeout.InfiniteTimeSpan) limit.CancelAfter(b);
@@ -177,6 +262,8 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
             }
             case "cell":
                 return name is null ? Error("resolve cell names the cell.") : Param(PluginParamKind.Cell, name);
+            case "device":
+                return name is null ? Error("resolve device names the device: a .cmodel, a device cell, or \"device : kit\".") : Param(PluginParamKind.Device, name);
             case "reference":
             {
                 if (Text(call, "ref") is not { } reference) return Error("resolve reference names the reference as ref.");
@@ -190,7 +277,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 return new JsonObject { ["resolved"] = explained.DeepClone(), ["messages"] = Diagnostics(run.Document) };
             }
             default:
-                return Error("resolve resolves a technology, a substrate, a cell or a reference, named as what.");
+                return Error("resolve resolves a technology, a substrate, a cell, a device or a reference, named as what.");
         }
 
         JsonObject Param(PluginParamKind kind, string text)
@@ -252,8 +339,8 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         double? gap = Number(call, "gap");
         var freqs = call["freq"] switch
         {
-            JsonArray a => a.Select(n => n is JsonValue v && v.TryGetValue<double>(out double d) ? d : double.NaN).ToList(),
-            JsonValue v when v.TryGetValue<double>(out double d) => [d],
+            JsonArray a => a.Select(n => PluginValueFormat.TryNumber(n, out double d) ? d : double.NaN).ToList(),
+            JsonValue v when PluginValueFormat.TryNumber(v, out double d) => [d],
             _ => new List<double>(),
         };
         if (freqs.Count == 0) return Error("lineModel names its frequencies in hertz, as freq.");
@@ -273,6 +360,64 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
             ["alphaDbPerM"] = Array(points.Select(p => p.AlphaNpPerM * DbPerNeper)),
             ["messages"]    = new JsonArray([.. warnings.Select(w => (JsonNode)new JsonObject { ["severity"] = "warning", ["text"] = w })]),
         };
+    }
+
+    /// <summary>A host message's JSON, read from text (<c>circuitRF plugin host</c>): the object, or null and why.</summary>
+    public static JsonObject? ParseCall(string text, out string? error)
+    {
+        error = null;
+        try
+        {
+            if (JsonNode.Parse(text) is JsonObject o) return o;
+            error = "the call is a JSON object.";
+        }
+        catch (System.Text.Json.JsonException e) { error = $"the call is not JSON: {e.Message}"; }
+        return null;
+    }
+
+    // ── temperature ─────────────────────────────────────────────────────────────
+
+    /// <summary>X9 (brief DOH-9): wires and traces, by the solves the wBond and the line parts run.</summary>
+    private static JsonObject Temperature(JsonObject call)
+    {
+        try { return ConductorTemperatureCall.Answer(call); }
+        catch (ArgumentException e) { return Error(e.Message); }
+    }
+
+    /// <summary>X7 (DOH-12): read a placed cell's named values, or change them where they are still what the plugin
+    /// expects — a different value is returned as a conflict and kept. One restore point before any change.</summary>
+    private JsonObject Cell(JsonObject call)
+    {
+        try { return PlacedCellValues.Answer(call, workspaceDir, $"Update {Text(call, "cell")} from a plugin"); }
+        catch (ArgumentException e) { return Error(e.Message); }
+    }
+
+    private static JsonObject Package(JsonObject call)
+    {
+        try { return PackageCall.Answer(call); }
+        catch (ArgumentException e) { return Error(e.Message); }
+    }
+
+    /// <summary>X5 (DOH-12): an EM run from a button — <c>circuitRF em</c> on a staged <c>.cem</c> or <c>.c3d</c>
+    /// (<c>setup</c> names an embedded one), or its dry run with <c>dryRun</c>. Results are written where the verb writes
+    /// them; the reply carries the verb's report.</summary>
+    private JsonObject Em(string path, JsonObject call, TimeSpan? budget, CancellationToken ct)
+    {
+        if (!File.Exists(path)) return Error($"{Path.GetFileName(path)} is not in the staging folder.");
+        if (verbs is null) return Error("This circuitRF cannot simulate for a plugin here.");
+        var argv = new List<string> { "em", path };
+        if (Text(call, "setup") is { } setup) argv.AddRange(["--setup", setup]);
+        if (call["dryRun"] is JsonValue dv && dv.TryGetValue<bool>(out bool dry) && dry) argv.Add("--dry-run");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (budget is { } b && b > TimeSpan.Zero && b != Timeout.InfiniteTimeSpan) limit.CancelAfter(b);
+        var run = verbs.Run(argv, null, limit.Token);
+        var messages = Diagnostics(run.Document);
+        if (run.ExitCode == 130 || (run.ExitCode != 0 && limit.IsCancellationRequested))
+            return Error(ct.IsCancellationRequested ? "The simulation was stopped." : $"The EM run did not finish within {Describe(budget!.Value)}, so it was stopped.", messages);
+        if (run.ExitCode != 0)
+            return Error(messages.OfType<JsonObject>().Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
+                         ?? $"circuitRF em failed (exit code {run.ExitCode}).", messages);
+        return new JsonObject { ["report"] = run.Document?.DeepClone(), ["messages"] = messages };
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────
@@ -358,7 +503,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         => o[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : null;
 
     private static double? Number(JsonObject o, string key)
-        => o[key] is JsonValue v && v.TryGetValue<double>(out double d) && double.IsFinite(d) ? d : null;
+        => PluginValueFormat.TryNumber(o[key], out double d) && double.IsFinite(d) ? d : null;
 
     private static JsonArray Array(IEnumerable<double> values) => new([.. values.Select(v => (JsonNode)JsonValue.Create(v))]);
 

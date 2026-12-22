@@ -16,6 +16,29 @@ iterate. The etch factor is W₂ = W₁ − 2·T/EF.
 On the coated microstrip the full sweep went from 339 ms to about 100 ms, and the edge-coupled CPWG
 from 3.1 s to about 0.7 s. A Goal Seek that took 19 s takes about 6 s, and it lands within 0.1 Ω on
 every canonical structure. The refactored sweep agrees with the previous one to 0.012 % at worst.
+## A bridge's posts were not joined to a line whose edges the band meshes (2026-12-21)
+
+A vertical basis joins two levels where both have the same cell. With the two-level band on, the band is laid out per level, so on a slanted or curved line the lower level's band
+cells and the upper level's grid had no cell in common over the post, and an air bridge hung open: the part read as a series capacitor, with no message. `BuildBand` now looks at
+each metal-to-metal post after building: where less than half of its two-level metal is joined, the band keeps off that post and the levels are built again. **It is a loop, not one
+pass**, because with one post cleared the band can form again over another. `PlanarMeshConnectivity.UnjoinedPosts` warns of any post still open.
+
+Gate: `PlanarMeshConnectivityTests.ABridgesFeet_AreJoinedToTheLine_WhereTheBandMeshesItsEdges`.
+
+## The grid joined metal across a slanted gap narrower than a cell (2026-12-21)
+
+A grid cell is metal when its centre is, and every pair of filled neighbours got a rooftop. An axis-parallel gap has a row of its own, but a slanted or curved one has
+no gridline, so where cells were wider than the gap its two sides were neighbours and the mesh conducted across it. A curved coil read far too little
+inductance, with nothing said. More cells made it rarer, not right: four across a turn still left a few joins.
+
+- **Band does not cover it.** The conforming band is cut back to the grid at vias, ports, films and stacked regions, and a coil of two strapped metals is a stacked region
+  all the way round.
+- **`RemoveJoinsAcrossGaps`**: two grid cells are joined only when one run of metal, along the line through the middle of their shared face, holds both centres. A convex
+  piece never loses a join, so a slanted trace does not break.
+- **`KeepGapsElementary`**: the local grid could merge cells from the two sides into one block, which joins them with no rooftop at all. Positions beside a gap stay elementary.
+- **Asked only of a level with a slanted edge**, so a Manhattan mesh is unchanged.
+
+Gates: `PlanarMeshConnectivityTests` (`tests/Ui.Tests/Em`).
 
 ## LFE — the low-frequency wall was the edge PORT, and the grounded edge port removes it (2026-10-14)
 
@@ -19591,3 +19614,301 @@ Architecture and layer separation are documented in `docs/design/line-field-solv
 
 **Gates:** `MixedModeSParameterTests` (4/4), `LineFieldSolverTests` (9/9), `LineSolverServiceTests`
 (18/18), `LineCrossSectionRendererTests` (5/5), and `Firewall.Tests` (81/81).
+## A round turn drawn as a stacked line failed the band (2026-12-12)
+
+A round spiral drawn as a regular polygon (two metal levels a fraction of a micron apart, joined by a via ring along the
+turn) failed its planar run with "A band element's ring must be counter-clockwise with a positive area" (area −1.9e-28 m²). Every
+drawn vertex is on the 1 nm grid and nothing in the artwork is degenerate: the sliver's corners are points the mesher
+made. Four defects, each hidden behind the one before it:
+
+1. **A block's columns ignored the post's facets.** A curved-row block cut its arc pair at its own uniform step, a degree
+   or two off the drawn facets, and the via ring's chords crossed those column edges part-way along. `PlanarBandPosts.OnBlockRow`
+   accepted a post chord as a row line when its two ENDS were at a row radius, so the chord was taken as lying on the row
+   when it ran across three cells. It now also requires every cut vertex strictly inside the chord's span to lie on the
+   chord. With that right, every column was dropped and the turn staircased, so a block whose arc pair carries post
+   vertices now cuts at those vertices' angles (`PostCutAngles`, angles within 1e-4 rad merged to their mean), and a facet
+   longer than the step rule wants is split at points ON its chord, so the post's edges stay row lines.
+2. **Triangles spilled into dropped metal.** At the turn's cut end the triangulation followed the outline into corners of
+   metal held by empty grid cells beside a removed cell, and BST-11's area check refused the whole level (a few µm² of
+   excess). An empty cell beside a removed one now gets faces when it holds metal.
+3. **A triangle with no height.** A vertex a rounding error off a constrained edge gives a triangle of zero area, which
+   failed the solve instead of the mesh. Such a triangle (twice its area under 1e-9 of its longest edge squared) now
+   fails its region, which goes back to the grid with the usual warning.
+4. **The close-level gate.** With columns at the facets, the largest cell straddling the gap was a whole facet, past
+   the cell/separation of 200 MIM-14 measured; splitting facets along their chords brought it back inside.
+
+The spiral then meshes as curved rows on two arc pairs, both levels, and runs. `RoundStackedTurnBandTests` builds the
+same shape (a polygonal turn on two levels with a via ring, cut off between vertices) and fails on the old mesher with no
+curved rows on either level.
+
+**The dry run's time was a fiftieth of the run.** `em --dry-run` quoted "about 41 s for 20 points (the factor alone; the
+fill is extra)" for this setup, and the run took 45 minutes in Debug: about 2.3 minutes a point, nearly all of it the
+fill. Measured one point at a time in Release over six shipped examples, the fill cost 0.4 to 70 µs per support pair
+(the larger where vias or close levels add terms), and the core build and calibration standards, also outside the
+figure, were 16 s and 28 s on the Tee against a factor of 0.7 s. No count of N or of pairs predicts that, so the dry run
+no longer totals the factor: it gives the factor a point and says the fill is not estimated, and the run states the
+measured time of a point, and the rest of the sweep at that rate, after its second point (`PlanarSolve.PointTimeNote`;
+the second, because the first also builds the cores).
+
+## BST-15 — the band's low-frequency 1/f error: the grounded port read a strip as its cell (2026-12-12)
+
+Brief: `docs/briefs/brief-bst-15-band-low-frequency.md`. Harness: `tools/PcmBandSpike --bst15 table|conserve|wcheck|setup`
+(`Bst15.cs`), Release, one solve at a time under the RSS watchdog. Fixture: `RoundStackedTurnFixture` (a half turn of a
+24-sided polygon, 14 µm wide, on two levels joined by a via ring, a straight stacked feed and a raw grounded edge port
+at each end). Apparent L is Im(−1/Y12)/ω.
+
+### 1. The cause
+
+**The grounded edge port's update and the band fill test the removed port pulse over different areas.**
+
+- `PlanarGroundedEdgePort.Solve` removes each port rooftop's outer pulse by a low-rank update whose column W = D P S it
+  forms from `PlanarBasisFunctions.Halves`: every basis's two halves as WHOLE cells.
+- The band fill puts a band basis's pulse on its own half. Where a band element meets a grid cell on part of that
+  cell's side, the half on the grid cell is the STRIP of it the shared edge spans (PCM-4), not the cell.
+- For those bases the update subtracts the outer pulse's potential averaged over the cell, and the matrix holds it
+  averaged over the strip. The difference stays in the system as the potential of a charge I/(jω) at the port, seen by
+  those rows only, so it reads as a series reactance in 1/ω. It is positive: a negative series capacitance.
+- The sensitivity is what makes a small mismatch large. The outer cell's self potential times 1/ω is tens of kΩ at
+  1 GHz, so a part in 10⁴ of it left on a few rows is of the order of the turn's own reactance.
+
+`--bst15 wcheck` forms W both ways on the same factorisation (lossless fill settings). On the fixture with 10 µm feeds,
+28 bases (14 a level, every one a grid cell against a triangle) differ, by at most 2.9e-4 of the outer cell's self
+potential, and no other basis differs at all:
+
+| W | L at 0.5 / 1 / 3 GHz, nH |
+|---|---|
+| as the solve forms it (whole cells) | 0.3675 / 0.2003 / 0.1363 |
+| from the band fill's own halves | 0.1252 / 0.1253 / 0.1270 |
+
+The round spiral that prompted the brief gives the same result: its 1/f term goes when W is formed from the fill's
+halves, and nothing else was changed.
+
+**What it is not.** Not a non-conserving junction, not the close-level scalar terms, not the facet subdivision or the
+post cut angles, not the band verticals. Two levels matter only through the mesh: the two-level turn has grid cells
+inside the turn that meet triangles on part of a side, and the one-level turn at two cells across has none (at five
+across it has two, and the term: §3).
+
+**The fixture needed short feeds to show it.** The mismatch is the difference of a potential over a strip and over its
+cell, so it falls with distance from the port. The 1/f² coefficient of L against feed length (from 0.5 and 3 GHz):
+
+| feed | 5 µm | 10 µm | 20 µm | 35 µm | 60 µm |
+|---|---|---|---|---|---|
+| nH·GHz² | 0.074 | 0.076 | 0.043 | 0.016 | none measurable |
+
+A de-embedded run keeps the band off each port's calibrated end run, so its strips are farther from the port than any
+of these. Not measured here.
+
+### 2. The brief's table
+
+Gap 0.2 µm, 10 µm feeds, two cells across unless stated. Band L / staircase L in nH; VSWR is the complex VSWR between
+the band's and the staircase's S11 (S22 is the same to four decimals).
+
+| row | 1 GHz | 2 GHz | 3 GHz | 10 GHz | VSWR 1 / 2 / 3 / 10 GHz | \|ΔS21\| 1 … 10 GHz |
+|---|---|---|---|---|---|---|
+| the fixture | 0.2088 / 0.1560 | 0.1495 / 0.1553 | 0.1376 / 0.1549 | 0.1277 / 0.1537 | 1.0072 / 1.0033 / 1.0072 / 1.0339 | 3.7e-3 … 1.6e-2 |
+| 60 µm feeds | 0.2005 / 0.2082 | 0.1964 / 0.2092 | 0.1947 / 0.2089 | 0.1917 / 0.2074 | 1.0013 / 1.0033 / 1.0055 / 1.0203 | 6.4e-4 … 9.6e-3 |
+| 2. one level | 0.1286 / 0.1460 | 0.1283 / 0.1530 | 0.1281 / 0.1542 | 0.1276 / 0.1548 | 1.0074 / 1.0094 / 1.0120 / 1.0351 | 3.7e-3 … 1.7e-2 |
+| 3. gap 1 µm | 0.2327 / 0.1448 | 0.1529 / 0.1441 | 0.1369 / 0.1436 | 0.1236 / 0.1423 | 1.0112 / 1.0031 / 1.0034 / 1.0245 | 5.7e-3 … 1.1e-2 |
+| 3. gap 3 µm | 0.2420 / 0.1353 | 0.1508 / 0.1346 | 0.1325 / 0.1342 | 0.1172 / 0.1329 | 1.0135 / 1.0044 / 1.0018 / 1.0205 | 6.8e-3 … 9.6e-3 |
+| 4. no facet subdivision | 0.3528 / 0.1560 | 0.1853 / 0.1553 | 0.1535 / 0.1549 | 0.1291 / 0.1537 | 1.0250 / 1.0078 / 1.0029 / 1.0325 | 1.2e-2 … 1.5e-2 |
+| 4. and no post cut angles | the same figures | | | | | |
+| 6. verticals at the minimum (2) | 0.2088 / 0.1560 | 0.1495 / 0.1553 | 0.1376 / 0.1549 | 0.1277 / 0.1537 | as the fixture | |
+| 6. every vertical kept (142) | 0.2089 / 0.1560 | 0.1496 / 0.1553 | 0.1374 / 0.1549 | 0.1277 / 0.1537 | 1.0072 / 1.0033 / 1.0073 / 1.0338 | 3.7e-3 … 1.6e-2 |
+
+- **Row 1, charge conservation**: 696 band bases; every half's flux through its shared edge is 1 to 7e-15, nothing
+  leaves through another side, no hanging vertex and no side covered by bases over part of its length. The mesh
+  conserves. The strip halves are conforming; it is the port update that reads them as cells.
+- **Row 2**: the one-level turn at two cells across has no strip half and no 1/f term.
+- **Row 3**: the term does not shrink as the gap opens (0.080, 0.108 and 0.123 nH·GHz² at 0.2, 1 and 3 µm, from the
+  1 and 3 GHz columns).
+- **Row 4**: without the subdivision the band has more triangles against grid cells and the term is larger.
+- **Row 5, BST-13's 15° stacked line** (`R15_05`, raw, 350 µm feeds): band 0.7985 / 0.7867 nH at 1 / 3 GHz against the
+  staircase's 0.8119 / 0.7997. No 1/f term; its band is far from its ports. The BST-12/13 fixtures all have such feeds.
+- **Row 6**: the verticals do not move it.
+
+**The staircase at two cells across is not a reference for this turn.** Away from the 1/f term the band reads 17 %
+below it (10 GHz, and the one-level row at every frequency). On the one-level turn the staircase converges on the band:
+0.1281 / 0.1297 / 0.1286 nH at 1 / 3 / 10 GHz at four across and 0.1223 / 0.1288 / 0.1280 at eight, against the band's
+0.1286 / 0.1281 / 0.1276 at two. A gate that compares the two needs the staircase at four across or more.
+
+**Side defect, not fixed**: with the lower level's turn inset by exactly the post's enclosure (its edge on the via's
+edge) the band mesh of this fixture grows to about 100,000 cells.
+
+### 3. Part B — the fix (2026-12-12)
+
+**A band basis's row of W is the band fill's own.** `PlanarBandFill.PortRows` returns, for a band basis with a half on
+a strip of a grid cell, `Σ_h div_h·∫_h∫_outer G_q / A_outer` over its own two halves: the moments its row of Z was
+filled from. `PlanarGroundedEdgePort.Solve` takes it as `ownRow` and forms every other row from whole cells as before
+(a grid basis, a vertical, a wall, a band basis on whole supports), so a mesh with no strip half solves as it did.
+`PlanarSolveContext` passes it on all four band paths (one level and several, dense and accelerated). The seam
+`PlanarGroundedEdgePort.WholeCellRowsForTest` (spike variant `cellrows`) keeps the old rows measurable.
+
+**The fixture** (gap 0.2 µm, 10 µm feeds, band at two cells across), L in nH:
+
+| GHz | 0.5 | 1 | 2 | 3 | 10 | 20 |
+|---|---|---|---|---|---|---|
+| band, whole-cell rows | 0.4346 | 0.2088 | 0.1495 | 0.1376 | 0.1277 | |
+| band, its own rows | 0.1318 | 0.1310 | 0.1296 | 0.1287 | 0.1269 | 0.1259 |
+| staircase, four across | 0.1294 | 0.1271 | 0.1275 | 0.1279 | 0.1274 | 0.1265 |
+| staircase, eight across | 0.1324 | 0.1292 | 0.1274 | 0.1265 | 0.1252 | 0.1243 |
+| VSWR, band against four across | 1.0008 | 1.0009 | 1.0006 | 1.0005 | 1.0004 | 1.0008 |
+
+The band is within 1.4 / 1.7 / 1.7 % of the staircase at eight across at 1 / 2 / 3 GHz (3.1 / 1.7 / 0.6 % at four
+across, whose 1 GHz figure is its own scatter: it reads lower at 1 GHz than at 0.5 and 2). What is left of the band's
+fall with frequency is in the staircase too.
+
+**One level has the defect wherever it has a strip.** The one-level turn at five cells across has two such bases:
+
+| GHz | 0.25 | 0.5 | 1 | 2 | 3 |
+|---|---|---|---|---|---|
+| whole-cell rows | 0.3118 | 0.1794 | 0.1417 | 0.1311 | 0.1285 |
+| its own rows | 0.1287 | 0.1286 | 0.1283 | 0.1276 | 0.1269 |
+
+`Bst15GroundedPortOnBandTests` solves that mesh at 0.5 and 1 GHz (4 s) and asks for one inductance to 2 %: the ratio
+is 1.266 with whole-cell rows and 1.002 with the basis's own. The two-level fixture is the same measurement at 74 s
+in Debug, so the routine test is the one-level one.
+
+**The 3D reference.** `testdata/bst/T10` is the fixture's artwork on the shipped technology's own levels (6 µm between
+them), and `results/T10 Ref.emerge.s2p` an EMerge solve of it with full-height lumped ports (`testdata/bst/README.md`).
+Band at two across, staircase at eight, L in nH and the pairwise complex VSWR on S11 (S22 is the same to three
+decimals) with |ΔS21|:
+
+| GHz | band | staircase | EMerge | band \| staircase | band \| EMerge | staircase \| EMerge |
+|---|---|---|---|---|---|---|
+| 1 | 0.1130 | 0.1113 | 0.2096 | 1.0006, 2.6e-4 | 1.0088, 7.7e-3 | 1.0091, 7.8e-3 |
+| 2 | 0.1119 | 0.1096 | 0.2079 | 1.0008, 3.4e-4 | 1.0176, 1.5e-2 | 1.0183, 1.6e-2 |
+| 3 | 0.1115 | 0.1095 | 0.2071 | 1.0010, 3.5e-4 | 1.0264, 2.3e-2 | 1.0273, 2.3e-2 |
+| 5 | 0.1108 | 0.1091 | 0.2062 | 1.0013, 4.2e-4 | 1.0443, 3.8e-2 | 1.0456, 3.9e-2 |
+| 10 | 0.1100 | 0.1085 | 0.2047 | 1.0024, 7.4e-4 | 1.0898, 7.6e-2 | 1.0924, 7.7e-2 |
+| 15 | 0.1094 | 0.1081 | 0.2029 | 1.0033, 8.9e-4 | 1.1362, 1.1e-1 | 1.1399, 1.1e-1 |
+| 20 | 0.1089 | 0.1077 | 0.2006 | 1.0041, 1.1e-3 | 1.1826, 1.5e-1 | 1.1874, 1.5e-1 |
+
+- **Band against staircase**: L within 1.5 / 2.1 / 1.8 % at 1 / 2 / 3 GHz, VSWR at most 1.0041 from 1 to 20 GHz. With
+  whole-cell rows the band read 0.1904 / 0.1319 / 0.1205 nH at 1 / 2 / 3 GHz.
+- **Band against EMerge: within VSWR 1.10 to 10 GHz, 1.14 at 15 GHz and 1.18 at 20 GHz. The gate of 1.10 is not met
+  above 10 GHz, and the staircase misses it by the same amount.** The difference is the reference's ports, not the turn:
+  EMerge reads 0.098 nH more than both planar meshes at every frequency, the series inductance of its two 100 µm port
+  sheets, which the planar edge port does not have. With 98 pH taken off the reference (half at each port) it reads
+  0.1116 / 0.1099 / 0.1092 / 0.1085 / 0.1078 / 0.1074 / 0.1071 nH, the band within 1.3 to 2.1 % of it, and the VSWR is
+  1.0035 / 1.0072 / 1.0109 / 1.0182 / 1.0365 / 1.0548 / 1.0729: under 1.10 throughout, and still rising as f, a shunt
+  term of about 11 fF at each port sheet.
+- With whole-cell rows the band agreed with the raw reference at 1 GHz to VSWR 1.0009. That was the 1/f term standing
+  in for the port sheets' inductance at one frequency.
+
+**The accelerated solve takes the same rows.** With the accelerator on, the one-level turn at five across reads
+0.1794 / 0.1417 / 0.1285 nH at 0.5 / 1 / 3 GHz with whole-cell rows and 0.1286 / 0.1283 / 0.1269 with its own: the dense
+figures.
+
+**The BST-12/13 fixtures at 1 GHz** (raw, grounded edge ports, band against staircase at the product mesh, L in nH).
+Their gates were measured at 10 to 30 GHz; their feeds are 200 µm or longer and none shows a 1/f term:
+
+| fixture | band, 1 / 3 GHz | staircase, 1 / 3 GHz |
+|---|---|---|
+| `R15_05` | 0.7985 / 0.7867 | 0.8119 / 0.7997 |
+| `R30_05` | 0.7934 / 0.7816 | 0.8071 / 0.7980 |
+| `R45_05` | 0.7852 / 0.7735 | 0.8040 / 0.7920 |
+| `F2` | 0.6195 / 0.6115 | 0.6323 / 0.6238 |
+
+`R15_05` reads the same figures with whole-cell rows (§2, row 5).
+
+The round spiral that prompted the brief has no 1/f term with the fix.
+
+**Tests.** `Bst15GroundedPortOnBandTests`, `RoundStackedTurnBandTests`, `Pcm5RimBandMesherTests`,
+`Pcm5bBandSpeedAndCostTests`, `Pcm6ConsumerTests`, `Pcm6bBandGeneralKernelTests`, `Pcm6bBandAimTests`,
+`Pcm7ViaWallTests`, `Bst10`–`Bst13`, `GroundedEdgePortTests`, `Bst6StackedFeedTests`, `Bst8PostVerticalsTests`,
+`MimThinLayerTests` and `RunNoteTests` pass, run by class.
+
+**Open.**
+- A de-embedded run's strips are farther from its ports than any feed measured here; its residue before the fix was
+  not measured.
+- `testdata/bst`'s `.gitignore` had no line for an EMerge run folder: a workspace made before that solver keeps the
+  ignore list it was made with. Added by hand there.
+
+## A stacked feed drawn to one width was refused for its thickness growth (2026-12-20)
+
+- A via-stacked line whose two levels are drawn to the SAME width was refused by BST-6's stacked-feed rule ("other level's
+  metal lies outside the port's own width") whenever the two metals were of different thickness: the extractor's
+  thickness correction grows each level by its own ΔW/2, so the thicker
+  level came out wider than the port. `PlanarConductorLayer.ThicknessGrowthPerSideM` now carries each level's growth and
+  `PlanarPorts.MeasureFeedClearance` forgives exactly the difference of the two levels' growths on the port's own stacked
+  conductor; an overhang wider than that is still refused. The line then calibrates, and reads lower series L than
+  either level alone, as a stacked line should.
+- Gate: `Bst6StackedFeedTests.AStackedFeedWiderOnlyByItsLevelsGrowth_IsNoBreach`.
+
+## The quasi-static calibration's static solve ran on one core (2026-12-20)
+
+- `PlanarDeembed.StaticChargeComplex` and `StaticCapacitanceMatrixComplex` factored the dense static potential P with
+  NumFlat's general LU, on ONE core. P is complex-symmetric by construction (one triangle filled, then mirrored), so both now
+  take `SymmetricFactorization.Factor(p, st)` — the dense solve's own parallel LDLᵀ under the run's one core cap. A small
+  capacitor's quasi-static calibration had sat in that LU for over 20 minutes at 100 % of one core; it now uses every core.
+- **Still open — the standards are the cost, not the structure.** Beside a small part the standards can reach ten times
+  the DUT's unknowns, nearly all of the run's memory. A standard's middle is filled at `PlanarPortResolution.BulkCellM`,
+  the largest cell of the DUT's OWN feed run, which beside a small plate is a few µm, so the quasi-static separation of 6
+  substrate heights is hundreds of cells long. The answer itself is sound. Filling the middle at a pitch set by the line
+  rather than by the DUT's feed, graded from the end run, would take this to a few thousand unknowns; it changes every
+  standard's discretisation, so it needs its own measurement before it ships.
+
+## A standard's long middle grows to the line's own cell (2026-12-20)
+
+Closes the "still open" item above.
+
+- **The fault.** `LongitudinalPartition` filled every standard's middle with uniform cells of `PlanarPortResolution.BulkCellM`, the
+  largest cell of the DUT's own feed run. On a chip-scale layout that cell is the chip's finest grid (a few µm), so a
+  long standard was several hundred gridlines, a dozen gigabytes a point. That was several times the DUT's unknowns and
+  nearly all of the run's memory, for a section of uniform line that needs only what its wavelength and width ask for.
+- **The change.** `PlanarCalibration.GradedFill` grows the middle out of the end run's innermost cell by
+  `FillGrowthRatio` (1.5). It grows up to `FillCellCapM`, which is the mesher's own cap for a line of the port's width at
+  the top of the band: λ_g/`CellsPerWavelength`, and no more than `MaxCellAspect` times its across pitch. The middle
+  then shrinks back down symmetrically. The end runs are reproduced gridline for gridline as before, and each standard's
+  length is unchanged, so the separations Δℓ the plan asked for are the same.
+- **Where it applies.** It applies only where the uniform middle would be more than `FillGradingMinCells` (48) cells
+  and the cap is at least twice the bulk cell. Every shipped board example's middle is 6–29 cells, so their standards,
+  and their results, are bit-identical to before. All four builders take it (plain, neighbour, coplanar, group). The
+  memory pricing in `PlanarRunMemory` builds the same graded set, so a dry run's estimate falls with it.
+- **Measured both ways** on a chip-scale two-port, one run each with graded and uniform standards. The de-embedded S
+  agreed far inside the solver's own refinement change (VSWR 1.0000 at every point), and run time and peak memory both
+  fell by about a third. On a small capacitor that a uniform set priced at many times the machine's memory, the graded
+  set fits.
+- `PlanarCalibrationSettings.GradedFill` (init-only, default on) turns grading off. `EmDeembedCeilingTests` sets it off,
+  because those tests are about a standard past the dense ceiling, and grading takes that fixture's long standard from
+  11,044 unknowns to 3,829.
+- Gate: `EmDeembedCeilingTests.GrownToTheLinesOwnCell_TheWidePortsStandardsFitTheDenseCeiling_AndKeepTheirEndRuns`.
+
+## A via's near entries are one integral over the cells' offset (2026-12-20)
+
+- **Where a stacked line's time went.** A wall-clock profile of one frequency point of a via-joined two-level spiral put
+  about two thirds of the point in the fill, and about half of the point's wall time in `MixedEntry`: the via × rooftop
+  (ẑû) block. The images between the two closely spaced levels (`ShallowImageCore`) were about a tenth, the geometric
+  cores and the factorisation each under a sixth. On a stacked line the via footprint runs under the whole line, so
+  nearly every via cell is NEAR a row of rooftops on both levels. A near half took the graded four-dimensional rule,
+  (TouchPanels·NearNodes)² nodes on EACH cell: 810,000 samples per half at the defaults, against 625 for a mid-range one.
+- **The change.** `PlanarFillSettings.ReducedNearMixed`, in `PlanarMixedReduced.cs`. The integrand depends on the two
+  points only through their offset Δ, and the rooftop's weight is a function of one axis. So for two whole rectangles
+  the entry is exactly ∫ j dG(|Δ|) Δu/|Δ| · K_x(Δx) K_y(Δy) dΔ, where each K is the overlap of two intervals, or the
+  integral of |x′ − E| over that overlap, over the two lengths: closed form, and a polynomial of degree ≤ 2 between known
+  breakpoints. The two-dimensional integral is taken on the rectangles those breakpoints and Δ = 0 cut out.
+  - Where the origin is a corner, a Duffy rule removes the 1/ρ. A long corner rectangle first gives up its corner square.
+  - Any other rectangle is halved until it is no nearer the origin than its own diameter, then takes NearNodes² Gauss
+    points.
+  - It is a few thousand samples instead of 810,000, through the same `IMixedSink`, so `ReuseViaWeights` collects its
+    weights from it unchanged. A cut half (strips) keeps the four-dimensional rule.
+- **Measured.** On a stacked-line fixture, the via block agrees with the direct rule to 1.4e-9 of its largest entry at 4
+  near nodes (the gate), and to 6.6e-10 at 10 on a longer line; no other entry moves. Raising either rule's own node count moves BOTH by the same
+  2e-5, so that residue is common to the two and not the rewrite's. A full-size stacked spiral point, solved both ways
+  through the whole product path, gave |ΔS| 7.4e-10 (VSWR 1.0000000015) in about a third of the wall time. The baseline
+  was taken under a stack sampler, so the ratio is approximate.
+- **Defaults.** Engine default OFF, so every pinned fill digest is unchanged. `EmRunService` turns it on for every run,
+  with no `.cem` key: it changes no answer beyond round-off of the integral.
+- **What is left on a stacked line**: the geometric cores, the factorisation, and the cross-level shallow images, each
+  of the same order. Merging the middle of a narrow stacked turn would remove vias outright and compound with this.
+- Gate: `ReducedNearMixedTests.OnAStackedLine_TheViaBlockIsTheDirectRulesIntegral` (3 s).
+
+## A post's cut columns multiplied a round via's unknowns (2026-12-21)
+
+The round-turn fix of 2026-12-12 cut a column at every vertex of a post in the band. A via drawn finer than the step rule's columns
+(a 64-gon) then made a column of every facet: the stacked Wilkinson (F3) went from 20,556 unknowns to 63,653.
+- **Cuts only for a post with fewer facets than the rule's columns** (`PlanarBandMesher`, `postCuts.Length < nRule`). A finer
+  outline is the row line flattened again, as the drawn metal is.
+- **`AlongRowLine` accepts a chord under half a column** (`PlanarBandPosts`) as lying on the row line, for the same reason.
+- F3 is 21,195 now, 2.5 % over the staircase's 20,668: where a via's outline has facets longer than half a column, that
+  column is still dropped. The BST-14 gate allows 3 %. F2 is 6,403 and R45 4,721.

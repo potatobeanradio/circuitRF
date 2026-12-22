@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Synthesis.Filters;
 using CircuitRF.Core.Systems;
@@ -128,15 +129,35 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
     /// <param name="placeTarget">With no <paramref name="schematic"/>: asked at Place for the schematic to place into
     /// (Tools ▸ Filter Designer… gives the one active then, else a new cell), so a Designer opened before any schematic
     /// was can still place. Null leaves Place greyed with no schematic.</param>
+    /// <summary>The specification the Designer opened on, while its own first choice may still be polished (<see cref="PolishOnOpen"/>);
+    /// null once that is done or the user has moved on.</summary>
+    private (FilterSpec Spec, IFilterRealiser? Realiser)? _polishOn;
+
+    /// <summary>True from opening (with polishOnOpen) until the user edits the specification: picking a realiser then loads
+    /// its own example (<see cref="FilterExamples"/>) and polishes it, so each realiser shows a filter it builds well.</summary>
+    private bool _examples;
+
+    /// <summary>The realiser a <see cref="Refresh"/> selects in place of its own first choice: the one whose example it loads.</summary>
+    private IFilterRealiser? _prefer;
+
+    /// <summary>The realisation <see cref="PolishOnOpen"/> is polishing, while it does: its checks show "–", not the fails
+    /// the polish is about to fix.</summary>
+    private FilterRealisation? _openingPolishOf;
+
+    /// <param name="polishOnOpen">Polish the Designer's own first choice once, on the specification it opens on, when its bench
+    /// misses a check (<see cref="PolishOnOpen"/>): the window asks for it, so the Designer opens on a filter that passes.</param>
     public FilterDesignerViewModel(SchematicViewModel? schematic, SymbolKind? family = null,
         IReadOnlyList<IFilterRealiser>? realisers = null, Technology? technology = null,
-        Func<SchematicViewModel?>? placeTarget = null)
+        Func<SchematicViewModel?>? placeTarget = null, bool polishOnOpen = false)
     {
         _schematic = schematic;
         _placeTarget = schematic is null ? placeTarget : null;
         _all = realisers ?? FilterRealisers.All;
         _technology = schematic is null ? technology : SchematicTechnology.Of(schematic.EditModel) ?? technology;
-        _substrate = FilterSynthesisService.Substrate(_technology, null, null, out _);
+        // No technology: the board a microstrip part simulates on in a schematic without one (MicrostripSubstrateInjection
+        // injects nothing, so the part keeps ComponentModelFactory's defaults), so what is designed here simulates the same
+        // once placed. A technology whose stack gives no substrate still refuses, and says why.
+        _substrate = _technology is null ? NoTechnologyBoard : FilterSynthesisService.Substrate(_technology, null, null, out _);
         _container = PlotHost.AddPlot(PlotType.Rect, FreqUnit.GHz, left: 0, top: 0, width: 640, height: 400);
         _progress = new Progress<RunProgress>(p =>
         {
@@ -148,6 +169,7 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
         if (family == SymbolKind.Mlad) { Band = FilterBand.Lowpass; F1 = "1 GHz"; }
         _ready = true;
         Refresh();
+        if (polishOnOpen) (_polishOn, _examples) = ((_spec!, null), true);
     }
 
     public string Title => "Filter Designer" + (_schematic is null ? "" : " — " + _schematic.DocumentName);
@@ -159,9 +181,21 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
             ? "Put the part and a part on each of its sites into the active schematic, as one undo step; with no schematic open, into a new cell"
             : "No schematic was open when the Designer started: open one, then start the Designer from it to place the filter.";
 
+    /// <summary>The board a microstrip part simulates on with no technology: <see cref="ComponentModelFactory"/>'s defaults,
+    /// made to a standard PCB process's 6 mil width and spacing.</summary>
+    internal static readonly MicrostripSubstrate NoTechnologyBoard = new(ComponentModelFactory.DefaultSubstrateHMeters,
+        ComponentModelFactory.DefaultSubstrateTMeters, ComponentModelFactory.DefaultSubstrateEpsR,
+        ComponentModelFactory.DefaultSubstrateSigmaSPerM, ComponentModelFactory.DefaultSubstrateTanD)
+    {
+        MinWidthMeters = FilterSynthesisService.StandardPcbMinimum,
+        MinSpacingMeters = FilterSynthesisService.StandardPcbMinimum,
+    };
+
     /// <summary>What the stack gives the realisers, or that there is none.</summary>
     public string SubstrateText => _substrate is { } s
-        ? $"{_technology?.Name}: H {s.HMeters * 1e3:0.####} mm, εr {s.EpsR:0.###}"
+        ? (_technology is null
+            ? "No technology: the board a microstrip part simulates on without one, "
+            : $"{_technology.Name}: ") + string.Create(CultureInfo.InvariantCulture, $"H {s.HMeters * 1e3:0.####} mm, εr {s.EpsR:0.###}")
         : "No technology substrate: a realiser that needs one refuses.";
 
     public static IReadOnlyList<FilterResponse> Responses { get; } = Enum.GetValues<FilterResponse>();
@@ -187,8 +221,10 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
     [ObservableProperty] private FilterResponse _response = FilterResponse.Chebyshev;
     [ObservableProperty] private FilterBand _band = FilterBand.Bandpass;
     [ObservableProperty] private string _order = "3";
-    [ObservableProperty] private string _f1 = "2.2 GHz";
-    [ObservableProperty] private string _f2 = "2.6 GHz";
+    // The default is one the first choice (AutoOrder) builds to pass every check once polished (Polish on open): a 4 % band
+    // at 2.4 GHz. The 17 % band it replaced was too wide for any hairpin, and no realiser built it within the checks.
+    [ObservableProperty] private string _f1 = "2.35 GHz";
+    [ObservableProperty] private string _f2 = "2.45 GHz";
     [ObservableProperty] private string _ripple = "0.1";
     [ObservableProperty] private string _stop = "40";
     [ObservableProperty] private string _z0 = "50";
@@ -197,14 +233,79 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
     [ObservableProperty] private string _parametersText = "";
 
     // A choice runs at once; a typed field waits for the typing to pause (EditDelay).
-    partial void OnResponseChanged(FilterResponse value) => Refresh();
-    partial void OnBandChanged(FilterBand value) => Refresh();
-    partial void OnOrderChanged(string value) => Refresh(debounce: true);
-    partial void OnF1Changed(string value) => Refresh(debounce: true);
-    partial void OnF2Changed(string value) => Refresh(debounce: true);
-    partial void OnRippleChanged(string value) => Refresh(debounce: true);
-    partial void OnStopChanged(string value) => Refresh(debounce: true);
-    partial void OnZ0Changed(string value) => Refresh(debounce: true);
+    partial void OnResponseChanged(FilterResponse value) { Edited(); Refresh(); }
+    partial void OnBandChanged(FilterBand value) { Edited(); Refresh(); }
+    partial void OnOrderChanged(string value) { Edited(); Refresh(debounce: true); }
+    partial void OnF1Changed(string value) { Edited(); Refresh(debounce: true); }
+    partial void OnF2Changed(string value) { Edited(); Refresh(debounce: true); }
+    partial void OnRippleChanged(string value) { Edited(); Refresh(debounce: true); }
+    partial void OnStopChanged(string value) { Edited(); Refresh(debounce: true); }
+    partial void OnZ0Changed(string value) { Edited(); Refresh(debounce: true); }
+
+    /// <summary>The user typed or chose a field: the specification is theirs from now on, and nothing polishes by itself.</summary>
+    private void Edited()
+    {
+        if (!_ready) return;   // the constructor's own defaults, or an example being loaded
+        (_examples, _polishOn) = (false, null);
+    }
+
+    /// <summary>
+    /// <paramref name="example"/> in the fields, and <paramref name="realiser"/> selected on it rather than the list's first
+    /// choice: what picking a realiser does while the specification is still the Designer's own.
+    /// </summary>
+    private void LoadExample(FilterSpec example, IFilterRealiser realiser)
+    {
+        _ready = false;
+        Response = example.Response;
+        Band = example.Band;
+        Order = example.Order.ToString(CultureInfo.InvariantCulture);
+        F1 = Frequency(example.F1Hz);
+        if (example.Band is FilterBand.Bandpass or FilterBand.Bandstop) F2 = Frequency(example.F2Hz);
+        Ripple = example.RippleDb.ToString("0.###", CultureInfo.InvariantCulture);
+        _ready = true;
+        _prefer = realiser;
+        Refresh();
+    }
+
+    private int _pick;
+
+    /// <summary>The latest pick of a realiser's example (<see cref="PickExampleAsync"/>): done once it is loaded, or once the
+    /// user has picked again or edited. A test awaits it; the window never does.</summary>
+    public Task Picking { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// <paramref name="row"/>'s first example (<see cref="FilterExamples"/>) that it builds on this board, loaded and polished:
+    /// a realiser picked while the specification is still the Designer's own shows a filter it builds well rather than one it
+    /// was never meant for. When this board builds none of them, the specification stays, the realiser realises it as any
+    /// pick does, and the status says why its example cannot be made here.
+    /// </summary>
+    private async Task PickExampleAsync(FilterRealiserRow row, IReadOnlyList<FilterSpec> examples)
+    {
+        int pick = ++_pick;
+        Status = $"{row.Name}: loading its example…";
+        string? refusal = null;
+        foreach (var example in examples)
+        {
+            var result = await RealisedAsync(example, row.Realiser, CancellationToken.None);
+            if (pick != _pick || !_examples || !ReferenceEquals(Selected, row)) return;
+            if (result?.Realisation is not null)
+            {
+                _polishOn = (example, row.Realiser);
+                LoadExample(example, row.Realiser);
+                return;
+            }
+            refusal ??= result?.Refusal;
+        }
+        Realise(debounce: false, auto: false);
+        await Realising;
+        if (pick == _pick && ReferenceEquals(Selected, row))
+            Status = $"{row.Name}: its example ({FilterSynthesisService.Describe(examples[0])}) cannot be made on this board: {refusal}";
+    }
+
+    /// <summary>A frequency as the fields take it: "2.35 GHz", "950 MHz".</summary>
+    internal static string Frequency(double hz)
+        => hz >= 1e9 ? (hz / 1e9).ToString("0.####", CultureInfo.InvariantCulture) + " GHz"
+                     : (hz / 1e6).ToString("0.###", CultureInfo.InvariantCulture) + " MHz";
     partial void OnFamilyChanged(string value) => Refresh();
 
     public bool IsBand => Band is FilterBand.Bandpass or FilterBand.Bandstop;
@@ -216,7 +317,18 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
     {
         get => _selected;
         // _ready is false while Refresh rebuilds the list, whose own clearing of the selection is no choice
-        set { if (SetProperty(ref _selected, value) && _ready) Realise(debounce: false, auto: false); }
+        set
+        {
+            if (!SetProperty(ref _selected, value) || !_ready) return;
+            if (_examples && value is not null && FilterExamples.For(value.Name) is { Count: > 0 } examples
+                && !(_spec is { } current && examples.Contains(current)))
+            {
+                Picking = PickExampleAsync(value, examples);
+                return;
+            }
+            if (_examples && value is not null && _spec is { } spec) _polishOn = (spec, value.Realiser);
+            Realise(debounce: false, auto: false);
+        }
     }
 
     /// <summary>The plot's host: one Data Display container, as the Match Designer's two are.</summary>
@@ -260,13 +372,38 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
                 Realisers.Add(row);
             }
         _ready = true;
-        _selected = Realisers.FirstOrDefault(r => r.Supported);
+        var preferred = _prefer is { } p ? Realisers.FirstOrDefault(r => r.Supported && ReferenceEquals(r.Realiser, p)) : null;
+        _prefer = null;
+        _selected = preferred ?? FirstChoice();
         OnPropertyChanged(nameof(Selected));
         int check = ++_check;
         Checking = _spec is { } s ? CheckAsync(check, s, debounce, _cancel.Token) : Task.CompletedTask;
-        Realise(debounce, auto: true);
+        Realise(debounce, auto: preferred is null);
         if (why is not null) Status = why;
     }
+
+    /// <summary>
+    /// The realisers the Designer selects by itself, best first: the hairpins and open loops, which Polish settles fastest,
+    /// before the edge-coupled and zig-zag lines; a realiser not named here follows them, in list order. The first that
+    /// builds the specification within the board's rules is selected: on the default one, the coupled-feed hairpin on
+    /// 1.6 mm FR-4 and the tapped hairpin on 20 mil RO4350B, whose 6 mil spacing the coupled feed's gap is under.
+    /// </summary>
+    internal static readonly string[] AutoOrder =
+    [
+        "Hairpin bandpass, coupled feed (MCRC)",
+        "Stepped-impedance hairpin bandpass (MCRC)",
+        "Hairpin bandpass, tapped feed (MCRC)",
+        "Open-loop bandpass, inline (MCRC)",
+        "Open-loop bandpass, cross-coupled (MCRC)",
+        "Edge-coupled bandpass (MCRC)",
+        "Zig-zag bandpass (MCRC)",
+    ];
+
+    /// <summary>The row the Designer selects by itself: the first that can build the specification in <see cref="AutoOrder"/>.</summary>
+    private FilterRealiserRow? FirstChoice()
+        => Realisers.Where(r => r.Supported)
+                    .OrderBy(r => Array.IndexOf(AutoOrder, r.Name) is var i and >= 0 ? i : AutoOrder.Length)
+                    .FirstOrDefault();
 
     private FilterSpec? Spec(out string? why)
     {
@@ -309,7 +446,7 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
         var substrate = _substrate;
         return Realisations[key] = Task.Run<FilterRealised?>(() =>
         {
-            try { return new FilterRealised(realiser.Realise(spec, substrate, cancel), null); }
+            try { return new FilterRealised(FilterSynthesisService.Realise(realiser, spec, substrate, cancel), null); }
             catch (OperationCanceledException) { return null; }
             catch (Exception ex) when (ex is not OutOfMemoryException) { return new FilterRealised(null, ex.Message); }
         });
@@ -436,7 +573,7 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
                     break;
                 }
                 outcome = new Outcome(ideals, null, null, "", $"{row.Name} cannot build it: {result.Refusal}{ideals.Note}");
-                if (!auto || Realisers.FirstOrDefault(r => r.Supported) is not { } next) break;
+                if (!auto || FirstChoice() is not { } next) break;
                 row = _selected = next;
                 OnPropertyChanged(nameof(Selected));
                 Status = $"{row.Name}: realising…";
@@ -458,6 +595,23 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
         OnPropertyChanged(nameof(Realisation));
         PlaceCommand.NotifyCanExecuteChanged();
         MakePCellCommand.NotifyCanExecuteChanged();
+        PolishOnOpen(spec, auto);
+    }
+
+    /// <summary>
+    /// The Designer's own first choice on the specification it opened on, or the realiser the user picked on its example,
+    /// polished once when its bench misses a check, so it shows a filter that passes: what pressing Polish would do. Once
+    /// for each, and never after the user has changed the specification.
+    /// </summary>
+    private void PolishOnOpen(FilterSpec spec, bool auto)
+    {
+        if (_polishOn is not { } on) return;
+        bool now = spec == on.Spec && (on.Realiser is null ? auto : ReferenceEquals(Selected?.Realiser, on.Realiser));
+        _polishOn = null;
+        if (!(now && _circuit?.Filter is { } x && x.Checks.Any(c => !c.Pass) && PolishCommand.CanExecute(null))) return;
+        _openingPolishOf = _realisation;
+        ShowMetrics();
+        Polish();
     }
 
     /// <summary>Every listed realiser that says it can build <paramref name="spec"/>, realised one at a time in list order
@@ -643,7 +797,14 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
         var em = Em;
         bool onEm = ShowEm && em is not null;
         var metrics = onEm ? em!.Metrics : _circuit;
-        if (metrics?.Filter is { } x)
+        if (metrics?.Filter is { } pending && !onEm && _openingPolishOf is { } polishing && ReferenceEquals(_realisation, polishing))
+        {
+            // Polished on open: no verdict until the polished part's own bench is in (the realisation is replaced then).
+            SpecRows = [.. FilterMetricRow.SpecRows(pending, _shown.Ideals?.Qu).Select(r => r.Verdict == "" ? r : r with { Verdict = "–" })];
+            MatrixRows = [.. FilterMetricRow.MatrixRows(pending).Select(r => r with { Verdict = "–" })];
+            MetricsNote = "Circuit bench: polishing…";
+        }
+        else if (metrics?.Filter is { } x)
         {
             SpecRows = FilterMetricRow.SpecRows(x, _shown.Ideals?.Qu);
             MatrixRows = FilterMetricRow.MatrixRows(x);
@@ -682,19 +843,22 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
 
     public string PolishTip => _substrate is null ? "No technology substrate: Polish runs the bench on one."
         : _realisation is null ? "Polish corrects the selected realisation, once it is realised."
-        : FilterPolish.Refusal(_realisation)?.Message ?? "Correct the gaps, the tap and the lengths until the bench extracts to "
-          + "the synthesised matrix, in three passes. The polished part replaces this realisation, and Place puts it down.";
+        : _spec is not { Band: FilterBand.Bandpass } ? "Polish tunes a bandpass filter to its coupling matrix; a lowpass, highpass "
+          + "or bandstop filter is judged by its plot."
+        : FilterPolish.Refusal(_realisation)?.Message ?? "Tune the gaps, the tap, the lengths, the widths and any parts until the "
+          + "bench extracts to the synthesised matrix. The polished part replaces this realisation, and Place puts it down.";
 
-    public string CalibrateTip => _realisation is not null && _substrate is not null && FilterPolish.Refusal(_realisation) is null
+    public string CalibrateTip => _realisation is not null && _substrate is not null && FilterPolish.CalibrationRefusal(_realisation) is null
         && Em is null ? "Run Planar EM first: this corrects the part against its EM response."
-        : _realisation is not null && _substrate is not null && FilterPolish.Refusal(_realisation) is null
+        : _realisation is not null && _substrate is not null && FilterPolish.CalibrationRefusal(_realisation) is null
             ? "One Polish pass against the Planar EM response in place of the bench's, and one more EM run. The corrected part "
               + "replaces this realisation."
-            : PolishTip;
+            : _realisation is not null && FilterPolish.CalibrationRefusal(_realisation) is { } no ? no.Message : PolishTip;
 
     private bool CanRunEm() => !Busy && _realisation is not null && _substrate is not null && _emRefusal is null;
-    private bool CanPolish() => !Busy && _realisation is not null && _substrate is not null && FilterPolish.Refusal(_realisation) is null;
-    private bool CanCalibrate() => CanPolish() && Em is not null;
+    private bool CanPolish() => !Busy && _realisation is not null && _substrate is not null && _spec is { Band: FilterBand.Bandpass }
+        && FilterPolish.Refusal(_realisation) is null;
+    private bool CanCalibrate() => CanPolish() && Em is not null && FilterPolish.CalibrationRefusal(_realisation!) is null;
     private bool CanCancelWork() => Busy;
 
     private void NotifyWork()
@@ -793,7 +957,12 @@ public sealed partial class FilterDesignerViewModel : ObservableObject
         try { Status = await work(_work.Token); }
         catch (OperationCanceledException) { Status = $"{what} cancelled."; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Status = $"{what} failed: {ex.Message}"; }
-        finally { Busy = false; }
+        finally
+        {
+            Busy = false;
+            // An opening polish that was cancelled, failed, or left another realiser selected: verdicts again.
+            if (_openingPolishOf is not null) { _openingPolishOf = null; ShowMetrics(); }
+        }
     }
 
     private bool CanPlace() => _realisation is not null && (_schematic is not null || _placeTarget is not null);

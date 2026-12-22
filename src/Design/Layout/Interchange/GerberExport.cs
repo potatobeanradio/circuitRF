@@ -95,6 +95,13 @@ public static class GerberExport
         IReadOnlyDictionary<string, IReadOnlyList<LayerMappingRow>>? resolvedCrossTechMappings = null)
     {
         var flatten = LayoutDesignFlatten.Flatten(rootView, rootCellDir, rootTech, resolveTechAt, resolvedCrossTechMappings);
+        // A chip in its own technology is not board artwork: it is left out of the board's files, not mapped onto its layers.
+        if (flatten.Chips is { Count: > 0 } chips)
+            flatten = flatten with
+            {
+                PendingCrossTechMappings = flatten.PendingCrossTechMappings.Where(p => !chips.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value),
+                Notes = [.. flatten.Notes ?? [], .. chips.Select(c => $"\"{Path.GetFileName(c)}\" is a chip in its own technology and is not in the board's files.")],
+            };
 
         var defaultFormat = new GerberFormat(GerberUnits.DefaultIntegerDigits, 6);
 

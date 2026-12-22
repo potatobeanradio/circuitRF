@@ -171,7 +171,7 @@ public sealed class PortEdgeWidthTests : IDisposable
         Assert.Null(made.Refusal);
         Assert.Empty(made.SetupsCopied);
         Assert.Equal([1, 2], made.Document!.Ports.Select(p => p.Number));
-        Assert.Contains("default driven setup", made.PortsNote, StringComparison.Ordinal);
+        Assert.Contains($"given a driven setup '{C3dHierarchy.DrivenSetupName}'", made.PortsNote, StringComparison.Ordinal);
     }
 
     /// <summary>A board-edge launch's inner ground pulled back from the line's end, 300 µm on a 300 µm line, beyond the
@@ -313,6 +313,45 @@ public sealed class PortEdgeWidthTests : IDisposable
         var stale = Assert.Single(C3dHierarchy.StalePorts(doc, C3dHierarchy.PortsFromLayouts(doc, c3d, cws)));
         Assert.True(stale.SinceTaken);
         Assert.Equal((Um(3000), Um(1016)), (stale.OldWidthDbu, stale.NewWidthDbu));
+    }
+
+    /// <summary>Update Ports from Layout on the shipped Passivated Pad, whose wave ports were drawn over the whole box face: with the
+    /// layout as it was they are left alone, and with the layout moved they move with it, still wave ports of that size.</summary>
+    [Theory]
+    [InlineData("2 Probe Pad")]
+    [InlineData("4 Bonded Pad")]
+    public void AWavePortDrawnHere_KeepsItsSizeAndType_AndMovesWithItsLayout(string cell)
+    {
+        string dir = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(dir, "circuitRF.slnx"))) dir = Path.GetDirectoryName(dir)!;
+        string ws = Path.Combine(dir, "examples", "Passivated Pad");
+        string c3d = Path.Combine(ws, cell, "3d", cell + ".c3d"), cws = Path.Combine(ws, ".cws");
+        string clay = Path.Combine(ws, "2 Probe Pad", "layout", "2 Probe Pad.clay");
+        var doc = C3dPersistence.LoadFromFile(c3d);
+        string ports = C3dPersistence.SerializePorts(doc.Ports);
+        var p1 = doc.Ports.Single(p => p.Number == 1);
+        var (min, size) = (p1.Rect.Min, p1.Rect.Size);
+
+        Assert.False(C3dHierarchy.UpdatePorts(doc, C3dHierarchy.PortsFromLayouts(doc, c3d, cws)).Changed);
+        Assert.Equal(ports, C3dPersistence.SerializePorts(doc.Ports));
+
+        var layout = LayoutPersistence.LoadFromFile(clay);
+        foreach (var s in layout.Shapes)
+            switch (s)
+            {
+                case RectShape r: r.X1 += 174800; r.X2 += 174800; r.Y1 -= 26325; r.Y2 -= 26325; break;
+                case LabelShape l: l.X += 174800; l.Y -= 26325; break;
+                default: Assert.Fail(s.GetType().Name); break;
+            }
+        foreach (var i in layout.Instances) { i.X += 174800; i.Y -= 26325; }
+        var now = C3dHierarchy.PortsFromLayouts(doc, c3d, cws, null, new Dictionary<string, LayoutView> { [Path.GetFullPath(clay)] = layout });
+        Assert.Equal(new C3dPoint3(174800, -26325, 0), Assert.Single(C3dHierarchy.StalePorts(doc, now)).Moved);
+
+        var update = C3dHierarchy.UpdatePorts(doc, now);
+        Assert.Equal([1], update.Kept);
+        Assert.Equal(Em3dPortKind.Wave, p1.Kind);
+        Assert.Equal((174800L, new C3dPoint2(min.U - 26325, min.V), size), (p1.Offset, p1.Rect.Min, p1.Rect.Size));
+        Assert.Empty(C3dHierarchy.StalePorts(doc, now));
     }
 
     /// <summary>No shipped example's 3D view reports a stale port when it is opened.</summary>

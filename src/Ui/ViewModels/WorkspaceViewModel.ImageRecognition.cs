@@ -672,7 +672,8 @@ public partial class WorkspaceViewModel : IImageDialogHost
             if (vm.Window.DataDisplay is not { } display) return;
             for (int i = 0; i < types.Count; i++)
             {
-                var container = i == 0 && display.Plots.FirstOrDefault() is { } first ? first : display.AddPlot(types[i]);
+                var container = i == 0 && display.Plots.FirstOrDefault() is { } first ? first : display.AddPlot(
+                    types[i], card: CircuitRF.Ui.DataDisplay.PlotCardPreference.NewPlots);
                 if (container.Inspector.PlotType != types[i]) container.Inspector.PlotType = types[i];
                 if (container.Inspector.AddTraceCommand.CanExecute(null)) container.Inspector.AddTraceCommand.Execute(null);
             }

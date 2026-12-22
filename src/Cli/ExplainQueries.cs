@@ -644,18 +644,18 @@ internal static class ExplainQueries
             string? resolvedTo = r.State switch
             {
                 FootprintCatalog.FootprintState.BuiltIn =>
-                    $"{r.Case!.Display}, {DensityVariant.Label(r.Density)} — generated",
+                    $"{r.BuiltIn!.BodyDisplay}, {DensityVariant.Label(r.Density)} — generated",
                 FootprintCatalog.FootprintState.Cell => r.ResolvedPath,
                 _ => null,
             };
 
             rows.Add(new ExplainFootprintJson(
                 who, stored, r.State.ToString().ToLowerInvariant(), r.Walk,
-                r.PadCount, comp.EffectivePortCount, resolvedTo,
+                r.PadCount, comp.BoardPortCount, resolvedTo,
                 r.State == FootprintCatalog.FootprintState.BuiltIn
                     ? techName ?? "nothing resolved: no workspace default"
                     : null,
-                r.Refusal));
+                r.Refusal, r.PortCount));
         }
 
         walks.Add(new ResolutionStepJson(

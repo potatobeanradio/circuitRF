@@ -50,7 +50,7 @@ public sealed class FootprintCliTests : IDisposable
         Assert.Contains("C2", all, StringComparison.Ordinal);
         Assert.Contains("smt:9999", all, StringComparison.Ordinal);
         Assert.Contains("S4P1", all, StringComparison.Ordinal);
-        Assert.Contains("2 pad", all, StringComparison.Ordinal);
+        Assert.Contains("for 2 port", all, StringComparison.Ordinal);
         Assert.Contains("4 port", all, StringComparison.Ordinal);
 
         // And the one that resolves is not reported at all.

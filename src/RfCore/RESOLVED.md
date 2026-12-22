@@ -1738,3 +1738,18 @@ skips `BEGIN`/`END` and reads a `%` line as the column titles, mapping the MDIF 
 `LoadpullFiles.Classify` calls such a file `Satwave` when a header line states load impedances AND a `BEGIN`
 follows: a multi-bias MDIF states none, so the two stay apart. Gate:
 `ScalarPowerSweepTests.TheSweepAsAnMdifBlock_ReadsAsTheTitlesForm`.
+
+## A non-finite axis value made a `.npy` unreadable (issue #122, 2026-12-11)
+
+Model Composer's Export PDF crashed the application on Windows: the report's `report.npy` could not be read back. Both
+`NpyWriter.BuildMetaJson` and `MatWriter.BuildAxesJson` wrote axis values with `ToString("G17")`, which spells NaN as a
+bare `NaN` (and an infinity as `∞`) — not JSON, so `JsonDocument.Parse` refused the whole `__meta__` header. The
+writer had never been asked to hold one: a measured file's axes are what put a NaN there. Three fixes:
+- **Writers**: `NpyWriter.AppendJsonDouble` (used by both) writes a non-finite value as the STRING `"NaN"`,
+  `"Infinity"` or `"-Infinity"` — System.Text.Json's named-literal spelling, which Python's `float()` and
+  `np.array(values, float)` also read, so the documented consumer recipe is unchanged.
+- **Reader**: `NpyReader.JsonDouble` reads either form.
+- **A header that still does not parse is an `InvalidDataException`**, not a `JsonException`. Every caller of
+  `DataSetImporter.Import` filters on `IOException`/`InvalidDataException`; the `JsonException` passed every filter,
+  and Export PDF's was on the UI thread, so a damaged file was a crash instead of a message.
+Gate: `tests/RfCore.Tests/NpyNonFiniteAxisTests.cs` (round trip of NaN/±∞, and the old file's bytes as InvalidData).

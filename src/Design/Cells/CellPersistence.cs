@@ -381,6 +381,13 @@ public sealed class CcellFile
     public string? MatchDesign { get; set; }
 
     /// <summary>
+    /// The library part this symbol-only cell stands for, when an ABL import made it (R-abl-32): what an ABL export writes
+    /// an instance of the cell back as. Null on every other cell, and omitted from the file.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CcellLibraryPart? LibraryPart { get; set; }
+
+    /// <summary>
     /// Where this cell came from, when an importer built it rather than a person drawing it.
     /// <c>WhenWritingNull</c>, so every hand-drawn cell's <c>.ccell</c> stays byte-identical.
     /// </summary>
@@ -394,6 +401,15 @@ public sealed class CcellFile
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CcellCopyProvenance? CopiedFrom { get; set; }
+
+    /// <summary>
+    /// The file this cell was derived from by a plugin, and how (brief S2L-2 R-s2l2-3): what <c>check</c> compares the file's SHA-256 against
+    /// (<c>derived.stale</c>), what Convert Again opens the plugin on, and what Revert to S-Parameters puts back. Written by circuitRF from the
+    /// plugin's <c>placed</c> message; the plugin cannot write the <c>.ccell</c>. <c>WhenWritingNull</c>, so every other <c>.ccell</c> stays
+    /// byte-identical.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CcellDerivedFrom? DerivedFrom { get; set; }
 
     /// <summary>
     /// Which layout pin is which schematic port (<c>brief-lvs-1-terminal-map.md</c> R-lvs1-1). Null —
@@ -509,6 +525,24 @@ public sealed class CcellImportProvenance
     public string ContentHash { get; set; } = "";
 }
 
+/// <summary>A part of a library that came with no drawing and no model: its library and cell, its pins in the order of the
+/// cell's symbol, and the names of its parameters.</summary>
+public sealed class CcellLibraryPart
+{
+    public string Library { get; set; } = "";
+    public string Cell    { get; set; } = "";
+    public string View    { get; set; } = "";
+    public List<CcellLibraryPin> Pins { get; set; } = [];
+    public List<string> Parameters { get; set; } = [];
+}
+
+public sealed class CcellLibraryPin
+{
+    public string Terminal { get; set; } = "";
+    public int    Number   { get; set; }
+    public string Pin      { get; set; } = "";
+}
+
 /// <summary>Which library model a cell was copied from (brief vendorlib-12 R-vl12-3c): the library by name, the part
 /// number, and the model's <c>Revision</c> and <c>PublishedHash</c> as they were at the copy.</summary>
 public sealed class CcellCopyProvenance
@@ -517,6 +551,45 @@ public sealed class CcellCopyProvenance
     public string Part          { get; set; } = "";
     public int    Revision      { get; set; }
     public string PublishedHash { get; set; } = "";
+}
+
+/// <summary>One parameter of the instance a derived cell replaced, as it was written, so Revert can put the instance back.</summary>
+public sealed class CcellDerivedParameter
+{
+    public string Name       { get; set; } = "";
+    public string Expression { get; set; } = "";
+    public string Unit       { get; set; } = "";
+}
+
+/// <summary>
+/// Where a plugin-derived cell came from (brief S2L-2 R-s2l2-3).
+/// </summary>
+public sealed class CcellDerivedFrom
+{
+    /// <summary>What the source file is: <c>snp</c> for a Touchstone file.</summary>
+    public string Kind          { get; set; } = "";
+    /// <summary>The source file, relative to the workspace (<c>/</c>-separated), or as written when it is outside it.</summary>
+    public string File          { get; set; } = "";
+    /// <summary>The file's SHA-256 when the cell was placed, lower-case hex.</summary>
+    public string Sha256        { get; set; } = "";
+    /// <summary>The plugin that placed it, by id and version.</summary>
+    public string Plugin        { get; set; } = "";
+    public string PluginVersion { get; set; } = "";
+    /// <summary>The program the plugin ran, as the plugin reports it (its version), or null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ToolVersion  { get; set; }
+    /// <summary>The conversion options, as the plugin reports them: what Convert Again hands back.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public System.Text.Json.Nodes.JsonNode? Options { get; set; }
+    /// <summary>How well the result fits the file, as the plugin reports it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public System.Text.Json.Nodes.JsonNode? Fit     { get; set; }
+    /// <summary>The component type of the instance the cell replaced (<c>SnP</c>), and its parameters as written: Revert puts that instance back.
+    /// Null when the cell replaced nothing.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReplacedType { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<CcellDerivedParameter>? ReplacedParameters { get; set; }
 }
 
 // ── Serializer ────────────────────────────────────────────────────────────────

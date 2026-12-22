@@ -154,9 +154,7 @@ public sealed record SmtCase(
 
 /// <summary>
 /// Every case size circuitRF generates a land pattern for (R-fp1-1). <b>Two lands on every row</b> —
-/// §8 of the brief: a multi-pin package is a different land-pattern problem, and Component Import
-/// already covers it for anyone who has the data. <c>FootprintCatalog.BuiltInPadCount</c> is the one
-/// place that number is written down.
+/// a multi-pin package is a row of <see cref="SmtPackageTable"/>, whose lands are sized by another rule.
 /// </summary>
 public static class SmtCaseTable
 {

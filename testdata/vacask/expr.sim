@@ -1,0 +1,19 @@
+circuitRF deck: bench expr
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net z = z
+//   instance b_vx = VX
+//   instance Rz = Rz
+
+load "resistor.osdi"
+model vsource vsource
+model resistor resistor
+
+b_vx (z 0) v=sin(((((2)*3.141592653589793)*(100000000))*$abstime)) // VX
+Rz (z 0) resistor r=1000.0 // Rz
+
+control
+  options temp=26.85 tnom=26.85
+  options reltol=0.001 vntol=1E-06 abstol=1E-12 tran_method="trap"
+  analysis TR1 tran stop=1E-09 step=1E-12 start=0.0 maxstep=1E-12 icmode="op"
+endc

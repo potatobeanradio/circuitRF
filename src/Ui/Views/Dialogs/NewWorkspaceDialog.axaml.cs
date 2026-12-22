@@ -48,7 +48,9 @@ public partial class NewWorkspaceDialog : Window
 
     public NewWorkspaceDialog() => InitializeComponent();
 
-    public NewWorkspaceDialog(string defaultParentDir) : this()
+    /// <param name="technologyId">The technology to open on in place of the default: Settings ▸ Technology's
+    /// Create New Workspace… on one row.</param>
+    public NewWorkspaceDialog(string defaultParentDir, string? technologyId = null) : this()
     {
         _parentDir = defaultParentDir;
         UpdateSuggestedName();
@@ -69,11 +71,41 @@ public partial class NewWorkspaceDialog : Window
         _techItems = items;
         TechCombo.ItemsSource = items;
 
-        string defaultId = TechnologyCatalog.DefaultId;
-        TechCombo.SelectedItem = items.FirstOrDefault(i => i.Id == defaultId) ?? items[0];
+        string openOn = technologyId ?? TechnologyCatalog.DefaultId;
+        TechCombo.SelectedItem = items.FirstOrDefault(i => string.Equals(i.Id, openOn, StringComparison.OrdinalIgnoreCase))
+                              ?? items.FirstOrDefault(i => i.Id == TechnologyCatalog.DefaultId) ?? items[0];
 
         UpdateView();
         NameBox.Focus();
+    }
+
+    /// <summary>
+    /// The dialog asking only for a name and a location — Save As Cell / View in New Workspace…, whose technology is the
+    /// copied design's own. The name opens on <paramref name="suggestedName"/>, or the first free numbered form of it.
+    /// The result's <see cref="NewWorkspaceResult.TechnologyId"/> is always null.
+    /// </summary>
+    public NewWorkspaceDialog(string? defaultParentDir, string title, string suggestedName) : this()
+    {
+        Title = title;
+        _withoutTechnology = true;
+        TechLabel.IsVisible = TechCombo.IsVisible = TechNoneHint.IsVisible = KitHint.IsVisible = false;
+        _parentDir = defaultParentDir;
+        _settingSuggested = true;
+        try { NameBox.Text = _parentDir is null ? suggestedName : NextFreeName(_parentDir, suggestedName); }
+        finally { _settingSuggested = false; }
+        _userOverrodeName = true;   // a new location keeps the name rather than turning it into Untitled-Workspace-N
+        UpdateView();
+        NameBox.Focus();
+    }
+
+    private readonly bool _withoutTechnology;
+
+    private static string NextFreeName(string parentDir, string name)
+    {
+        if (!Directory.Exists(Path.Combine(parentDir, name))) return name;
+        for (int n = 2; n <= 9999; n++)
+            if (!Directory.Exists(Path.Combine(parentDir, $"{name}-{n}"))) return $"{name}-{n}";
+        return name;
     }
 
     private async void OnChooseClick(object? sender, RoutedEventArgs e)
@@ -171,6 +203,12 @@ public partial class NewWorkspaceDialog : Window
         if (_parentDir is null) return;
         if (File.Exists(Path.Combine(_parentDir, ".cws"))) return;
         if (Directory.Exists(Path.Combine(_parentDir, name))) return;
+
+        if (_withoutTechnology)
+        {
+            Close(new NewWorkspaceResult(_parentDir, name, null));
+            return;
+        }
 
         var item = TechCombo.SelectedItem as NewWorkspaceTechItem;
         if (item is { PicksKit: true }) return;

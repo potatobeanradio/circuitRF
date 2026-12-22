@@ -54,8 +54,10 @@ sealed class Program
         // same switch Run dispatches on. A double-click delivers a full path or, on macOS, an Apple
         // Event with no argument at all, so opening a document never reaches this branch.
         // ProgramHarmonica and ProgramWBond deliberately do not do this (out of AUT-13's scope).
+        CircuitRF.Design.Circuit.Snp2leModels.InstallRoot = () => Updates.UpdateInstallSite.Detect().Root;
         if (args.Length > 0 && CircuitRF.Cli.CliEntry.IsVerb(args[0]))
         {
+            WindowsConsole.AttachForCommandLine();   // before anything prints
             // `plugin` refuses on an administrator's no-plugins marker beside the install, found as the window finds it.
             CircuitRF.Cli.CliEntry.InstallRoot = () => Updates.UpdateInstallSite.Detect().Root;
             CircuitRF.Cli.CliEntry.ReleasePublicKey = Updates.ReleaseKeys.PublicKeySpkiBase64;

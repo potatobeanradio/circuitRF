@@ -25,7 +25,7 @@
 
     <Border IsVisible="{Binding MeasureReadout, Converter={x:Static ObjectConverters.IsNotNull}}"
             Padding="8,6" CornerRadius="4" BorderThickness="1" Opacity="0.95"
-            Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+            Background="{DynamicResource CrfCardBrush}"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
         <StackPanel Spacing="2">
             <DockPanel>

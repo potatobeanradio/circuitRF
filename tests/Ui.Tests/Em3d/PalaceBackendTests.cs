@@ -115,10 +115,7 @@ public sealed class PalaceBackendTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void Gate2_BothConfigGoldens_ValidateAgainstTheCommittedPalaceSchema_AndAPlantedKeyDoesNot()
     {
-        using var schemaDoc = JsonDocument.Parse(File.ReadAllText(
-            Path.Combine(RepoRoot(), "testdata", "em3d", "palace-schema", "0.18.1.json")));
-        var schema = new DraftSevenSchema(schemaDoc.RootElement);
-        Assert.Equal("urn:palace:schema:1-7-0", schemaDoc.RootElement.GetProperty("$id").GetString());
+        var schema = Schema("0.18.1");
 
         foreach (string name in new[] { "microstrip", "via" })
         {
@@ -141,6 +138,29 @@ public sealed class PalaceBackendTests(ITestOutputHelper output) : IDisposable
                 Assert.NotEmpty(schema.Validate(planted.RootElement));
             }
         }
+    }
+
+    /// <summary>The schema a tested Palace release installs.</summary>
+    internal static DraftSevenSchema Schema(string release)
+        => new(JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "testdata", "em3d", "palace-schema", release + ".json"))).RootElement);
+
+    /// <summary>Palace 0.20.0 (schema 6-0-0): the configuration is the older one but for "Crack" on its metal, which 0.18.1's
+    /// schema refuses, and each is accepted by the Palace it was written for.</summary>
+    [Theory]
+    [InlineData("microstrip")]
+    [InlineData("via")]
+    public void Gate2b_ANewerPalacesConfiguration_IsAcceptedByItsOwnSchema_AndOnlyAddsCrack(string name)
+    {
+        var (problem, settings) = Lowerable(name);
+        var low = GmshGeoWriter.Write(problem, settings);
+        string old = PalaceConfigWriter.Write(problem, low.Groups, settings, conventions: PalaceConventions.Of("1-7-0")).Json!;
+        string now = PalaceConfigWriter.Write(problem, low.Groups, settings, conventions: PalaceConventions.Of("6-0-0")).Json!;
+        Assert.Empty(Schema("0.18.1").Validate(JsonDocument.Parse(old).RootElement));
+        Assert.Empty(Schema("0.20.0").Validate(JsonDocument.Parse(now).RootElement));
+        Assert.NotEmpty(Schema("0.18.1").Validate(JsonDocument.Parse(now).RootElement));
+        Assert.All(JsonDocument.Parse(now).RootElement.GetProperty("Boundaries").GetProperty("Conductivity").EnumerateArray(),
+                   c => Assert.True(c.GetProperty("Crack").GetBoolean()));
+        Assert.Equal(old, Regex.Replace(now, @",\s*""Crack"": true", ""));
     }
 
     // ── 3. Entity check, planted ────────────────────────────────────────────────────────────────
@@ -682,28 +702,6 @@ public sealed class PalaceBackendTests(ITestOutputHelper output) : IDisposable
     }
 
     // ── 11. Refusals before work ────────────────────────────────────────────────────────────────
-
-    /// <summary>An unvalidated Palace is refused with brief 6's own sentence, and no mesher starts —
-    /// run as a PROCESS so the fake program is named by an environment variable no other test sees.</summary>
-    [Fact]
-    public void Gate11a_AnUnvalidatedPalace_IsRefusedWithBrief6sText_AndNothingIsMeshed()
-    {
-        if (OperatingSystem.IsWindows()) return;   // the fake Palace is a shell script
-        string fake = Path.Combine(_root, "fake-palace");
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(fake, "#!/bin/sh\necho 'Palace version: 1234abc'\necho 'Schema version: 1-7-0'\n");
-        File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-
-        string cem = SmallWorkspace("unvalidated");
-        var (code, _, stderr) = CliProcess.Run(RepoRoot(), [("CIRCUITRF_PALACE", fake)], "em", cem);
-        Assert.Equal(1, code);
-
-        var d = SolverDiscovery.Create(SolverTool.Palace);
-        Assert.True(d.TryProbe(fake, SolverHowFound.Environment, "named by CIRCUITRF_PALACE", out var install, out _));
-        string brief6 = d.DescribeUnvalidated(install!);
-        Assert.Contains(brief6, stderr.Replace("\r", "").Replace("\n", " "));
-        Assert.False(Directory.Exists(Path.Combine(Path.GetDirectoryName(cem)!, "results", "ms.palace")));
-    }
 
     /// <summary>A missing Gmsh, with a working Palace: refused naming Gmsh, and Gmsh started 0 times.</summary>
     [PalaceFact]

@@ -351,7 +351,15 @@ public sealed partial class OptimizerPanelViewModel : ObservableObject, ITunable
         {
             bool opt = setup?.Variables.Any(v => v.Key == key && v.Opt) == true;
             if (opt == on) continue;
-            if (catalog.Find(key) is not { } t) continue;
+            if (catalog.Find(key) is not { } t)
+            {
+                // A variable gone from the schematic can still be let go of, as the Tuning panel's Remove lets it go.
+                if (on) continue;
+                setup = TuningSetupEdits.WithoutOpt(setup, key);
+                _unticked.Add(key);
+                changed++;
+                continue;
+            }
             var next = TuningSetupEdits.WithOpt(setup, t, on);
             if (on && t.Part is not null && ComplexRegion.Conflict(next, key, t.WholeUnit) is { } why)
             {

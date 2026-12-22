@@ -390,6 +390,26 @@ public static class CellCreate
     {
         string dir = CellFolder.SubFolderPath(cellDir, type);
         Directory.CreateDirectory(dir);
-        return Path.Combine(dir, fileNameWithoutExt + CellFolder.ViewExtension(type));
+        string path = Path.Combine(dir, fileNameWithoutExt + CellFolder.ViewExtension(type));
+        KeepSolePrimary(cellDir, type, Path.GetFileName(path));
+        return path;
+    }
+
+    /// <summary>
+    /// A cell whose only file of a view is primary by being the only one would have NO primary once a second is written
+    /// beside it: Open &lt;view&gt; and everything else that opens a cell's primary would find nothing. So before the second
+    /// file is written, the first is named primary in the <c>.ccell</c> and stays primary. A cell with no <c>.ccell</c>, a
+    /// primary already named, or a file being written over itself is left as it is.
+    /// </summary>
+    private static void KeepSolePrimary(string cellDir, ViewType type, string fileName)
+    {
+        string ccellPath = Path.Combine(cellDir, CellFolder.CcellFileName);
+        if (!File.Exists(ccellPath)) return;
+        var pr = CellFolder.ResolvePrimary(cellDir, type);
+        if (pr.State != PrimaryState.SoleFile || pr.ResolvedName is not { } sole
+            || string.Equals(sole, fileName, StringComparison.OrdinalIgnoreCase)) return;
+        var ccell = CellPersistence.LoadFromFile(ccellPath);
+        ccell.SetPrimary(type, sole);
+        CellPersistence.SaveToFile(ccellPath, ccell);
     }
 }

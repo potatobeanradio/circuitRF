@@ -213,7 +213,7 @@ public sealed class MetalPrecedenceTests
     }
 
     [Fact]
-    public void TheViewport_GivesAViaFaceOverItsPad_AndAPortOverBoth()
+    public void TheViewport_GivesAPadOverTheViaFlushWithIt_AndAPortOverBoth()
     {
         var (scene, pad, via, port) = Stack();
         var cam = Camera3D.Fit(scene.ContentMin, scene.ContentMax, 1, Projection3D.Orthographic);
@@ -221,7 +221,7 @@ public sealed class MetalPrecedenceTests
         const int w = 201, h = 201;
         (float X, float Y) At(double x, double y) { var q = cam.Project(scene.ToLocal(x, y, 0.2 * mm), w, h); return (q.X, q.Y); }
 
-        foreach (var (x, y, want) in new[] { (0.0, 0.0, via), (0.2 * mm, 0.0, port), (-0.2 * mm, 0.0, pad) })
+        foreach (var (x, y, want) in new[] { (0.0, 0.0, pad), (0.2 * mm, 0.0, port), (-0.2 * mm, 0.0, pad) })
         {
             var (px, py) = At(x, y);
             Assert.Equal(want, Scene3DPicking.PairAtPixel(scene, cam, px, py, w, h, default).Id);
@@ -245,8 +245,81 @@ public sealed class MetalPrecedenceTests
         Assert.Equal(Scene3DDepthTie.None, TieOf(pad));
         Assert.Equal(Scene3DDepthTie.Via, TieOf(via));
         Assert.Equal(Scene3DDepthTie.Port, TieOf(port));
-        Assert.True(Scene3DFramePlan.DepthBias(Scene3DDepthTie.Port).Constant < Scene3DFramePlan.DepthBias(Scene3DDepthTie.Via).Constant);
-        Assert.True(Scene3DFramePlan.DepthBias(Scene3DDepthTie.Via).Constant < 0 && Scene3DFramePlan.DepthBias(Scene3DDepthTie.Behind).Constant > 0);
+        // apart by a slope as well as a constant, from the metal and from the dielectric: a constant alone speckles on an oblique face
+        var (viaBias, slab) = (Scene3DFramePlan.DepthBias(Scene3DDepthTie.Via), Scene3DFramePlan.DepthBias(Scene3DDepthTie.Behind));
+        Assert.True(Scene3DFramePlan.DepthBias(Scene3DDepthTie.Port).Constant < 0 && viaBias.Constant > 0 && slab.Constant > viaBias.Constant);
+        Assert.True(viaBias.Slope > 0 && slab.Slope > viaBias.Slope);
+    }
+
+    /// <summary>
+    /// A via flush with metal, and a via flush with a dielectric, drawn on the GPU from many directions and zooms: the metal hides the
+    /// first and the second hides the dielectric at every pixel. The two faces are different triangulations of one plane, so without
+    /// enough offset between them they speckle, worst seen obliquely. With the edges drawn, the hidden via's rim is not.
+    /// </summary>
+    [Theory]
+    [InlineData(Projection3D.Orthographic, false)]
+    [InlineData(Projection3D.Perspective, false)]
+    [InlineData(Projection3D.Orthographic, true)]
+    public void AViaFlushWithAFace_NeverSpeckles(Projection3D projection, bool edges)
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        Em3dSolid Plate(string name, Em3dRole role, double x0, double y0, double z0, double x1, double y1, double z1, int order)
+            => new(name, role == Em3dRole.Dielectric ? "FR4" : "Cu", role, new Em3dBox(new(x0 * mm, y0 * mm, z0 * mm), new(x1 * mm, y1 * mm, z1 * mm)), order);
+        var p = Problem(coverLast: false);
+        p = p with
+        {
+            Ports = [],
+            Solids = [Plate("slab", Em3dRole.Dielectric, -2, -1, 0, 2, 1, 0.3, 0), Plate("pad", Em3dRole.Conductor, -1.7, -0.8, 0.2, -0.1, 0.8, 0.3, 1),
+                      // wholly inside the pad, its top on the pad's and its bottom too
+                      Plate("hidden", Em3dRole.Conductor, -1.31, -0.43, 0.2, -0.52, 0.37, 0.3, 2),
+                      // its top on the slab's, once as a via and once as a plain conductor
+                      Plate("via", Em3dRole.Conductor, 0.31, -0.63, 0.1, 1.52, 0.57, 0.3, 3), Plate("metal", Em3dRole.Conductor, 0.31, -0.63, 0.1, 1.52, 0.57, 0.3, 4)],
+        };
+        var origins = new Dictionary<string, Em3dObjectOrigin> { ["hidden"] = new(Em3dObjectKind.Via, null, null, null), ["via"] = new(Em3dObjectKind.Via, null, null, null) };
+        var scene = Scene3DBuilder.Build(p, 1, origins, options: new Scene3DBuildOptions(Transparency: _ => new Scene3DTransparency(0)));
+        for (int i = 0; i < scene.Vertices.Length; i++)   // the two inner blocks in a colour nothing else has
+            if (scene.Objects[scene.Vertices[i].Id - 1].Name is "hidden" or "via" or "metal") scene.Vertices[i].Rgba = 0xFF2020FF;
+        const int w = 480, h = 360;
+        using var m = new CircuitRF.Ui.Viewer3D.Metal.MetalViewer3DBackend();
+        m.CreateOffscreenImages(w, h, 1);
+        var session = new CircuitRF.Ui.Viewer3D.Viewer3DSession(() => m);
+        session.EnsureBackend();
+        var view = new Viewer3DViewState { ShowEdges = edges };
+        view.Adopt(scene, null);
+        ulong frame = 0;
+        byte[] Draw(params string[] shown)
+        {
+            for (int i = 0; i < scene.Objects.Length; i++) view.Visible[i] = shown.Contains(scene.Objects[i].Name);
+            var plan = new Scene3DFramePlan();
+            plan.Plan(scene, view, w, h, m.FlipY, false, Scene3DOverlay.None, Scene3DOverlay.None, Scene3DOverlay.None);
+            session.Frame(0, plan, ++frame, scene, Scene3DOverlay.None, Scene3DOverlay.None, Scene3DOverlay.None, false);
+            return m.ReadImage(0).ToArray();
+        }
+        static bool Same(byte[] a, byte[] b, int i) => Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) <= 30;
+
+        int seen = 0, overMetal = 0, underSlab = 0; string where = "";
+        foreach (float zoom in new[] { 1f, 0.3f })
+            foreach (int pitch in new[] { 90, 60, 35, 15, 6 })
+                foreach (int yaw in new[] { -90, -71, -40, 13, 128 })
+                {
+                    var cam = Camera3D.Fit(scene.ContentMin, scene.ContentMax, (float)w / h, projection);
+                    cam.Yaw = yaw * MathF.PI / 180; cam.Pitch = pitch * MathF.PI / 180; cam.Distance *= zoom;
+                    view.Camera = cam;
+                    byte[] bare = Draw("slab", "pad"), all = Draw("slab", "pad", "hidden", "via"), plain = Draw("slab", "pad", "metal");
+                    // The via's own face, as a plain conductor shows it; a pixel on that face's outline may fall to either side.
+                    bool Metal(int x, int y) => !Same(plain, bare, 4 * (y * w + x));
+                    for (int y = 1; y < h - 1; y++)
+                        for (int x = 1; x < w - 1; x++)
+                        {
+                            bool metal = Metal(x, y);
+                            if (metal) seen++;
+                            if (metal != Same(all, bare, 4 * (y * w + x)) || metal != Metal(x - 1, y) || metal != Metal(x + 1, y) || metal != Metal(x, y - 1) || metal != Metal(x, y + 1)) continue;
+                            if (metal) underSlab++; else { overMetal++; where += $" {zoom}/{pitch}/{yaw}:{x},{y}"; }
+                        }
+                }
+        Assert.True(seen > 100_000, $"{seen} pixels of via");
+        // one pixel in all these views falls on the rim itself, where the wall below it meets the face: rounding, not speckle
+        Assert.True(overMetal + underSlab <= 2, $"via pixels over the metal or outside its face {overMetal}, lost to the dielectric {underSlab}, of {seen}{where}");
     }
 
     [Fact]

@@ -536,6 +536,117 @@ public sealed class SmithChartLookTests(ITestOutputHelper output)
         Assert.Contains(clips, c => c.X <= cx - r && c.Y <= cy - r && c.X + c.W >= cx + r && c.Y + c.H >= cy + r);
     }
 
+    /// <summary>
+    /// <b>A gripper on the rim is drawn whole.</b> On a Smith plot the viewport is the square around the
+    /// unit circle, so a handle at Γ = −1 sat half outside it and lost that half; the overlay now draws
+    /// in the viewport grown by <see cref="PlotRenderer.OverlayBleedPx"/>. A rectangular plot keeps the
+    /// viewport exactly, so a filter mask or a lasso still stops at its edge.
+    /// </summary>
+    [Theory]
+    [InlineData(PlotType.Smith, true)]
+    [InlineData(PlotType.Rect, false)]
+    public void AnOverlayOnTheRim_IsDrawnWholeOnASmithPlotOnly(PlotType type, bool whole)
+    {
+        var plot = type == PlotType.Smith ? SmithPlot() : new Plot(PlotType.Rect, FreqUnit.GHz);
+        if (type == PlotType.Rect) plot.Axes.Window = new PlotRect(-1, -1, 2, 2);
+
+        SKRect clip = default;
+        SKPoint at  = default;
+        using var bmp = new SKBitmap(520, 520);
+        using var c   = new SKCanvas(bmp);
+        PlotRenderer.Draw(c, (520, 520), plot, PlotDetail.Full, RenderTheme.Light, watermarkOpacity: 0f,
+            overlay: (canvas, tf) =>
+            {
+                clip = PlotRenderer.ViewportClipRect(tf.Viewport, (520, 520));
+                at   = tf.PrimaryToCanvas(-1.0, 0.0);
+                using var red = new SKPaint { Color = SKColors.Red, IsAntialias = false };
+                canvas.DrawCircle(at.X, at.Y, 4.5f, red);
+            });
+
+        var outside = bmp.GetPixel((int)Math.Floor(clip.Left) - 3, (int)Math.Round(at.Y));
+        output.WriteLine($"viewport left {clip.Left:F2}, Γ = −1 at x {at.X:F2}; pixel 3 px outside: {outside}");
+        Assert.Equal(whole, outside == SKColors.Red);
+    }
+
+    /// <summary>
+    /// <b>A thick curve along the rim is drawn whole.</b> A selected element's trajectory is the thick
+    /// one; a near-short shunt L runs it down the rim into Γ = −1, where the half of its width outside
+    /// the viewport square was clipped off. Each trace on a Smith plot now clips to the viewport grown
+    /// by its own half-width (<see cref="PlotRenderer.TraceBleedPx"/>).
+    /// </summary>
+    [Fact]
+    public void AThickCurveAlongTheRim_IsDrawnWhole()
+    {
+        var d = new SmithDesign();
+        d.Generator.Rows.Add(new SmithGeneratorRow(2e9, 50.0, 0.0));
+        var l = new SmithElement { Kind = SmithElementKind.L, Placement = SmithPlacement.Shunt, Name = "L1" };
+        l.Values.LHenry = 1.2407794645764063e-12;
+        d.Elements.Add(l);
+
+        var plot  = SmithPlotBuilder.NewChartPlot();
+        var keys  = SmithPlotBuilder.Fill(plot, SmithPlotBuilder.BuildScene(d, null, Canvas, null), d, autoscale: true);
+        SmithPlotBuilder.ApplyElementHighlight(keys, 0);
+
+        SKRect clip = default;
+        SKPoint rim = default, below = default;
+        using var bmp = new SKBitmap((int)Canvas.W, (int)Canvas.H);
+        using var c   = new SKCanvas(bmp);
+        c.Clear(SKColors.White);
+        PlotRenderer.Draw(c, Canvas, plot, PlotDetail.Full, RenderTheme.Light, watermarkOpacity: 0f,
+            overlay: (_, tf) =>
+            {
+                clip  = PlotRenderer.ViewportClipRect(tf.Viewport, Canvas);
+                rim   = tf.PrimaryToCanvas(-0.999, 0.045);   // on the curve, where it runs down the rim
+                below = tf.PrimaryToCanvas(-0.999, -0.3);    // no curve here
+            });
+
+        int x = (int)Math.Floor(clip.Left) - 1;
+        SKColor onCurve = bmp.GetPixel(x, (int)Math.Round(rim.Y)), empty = bmp.GetPixel(x, (int)Math.Round(below.Y));
+        output.WriteLine($"viewport left {clip.Left:F2}; 1 px outside it: on the curve {onCurve}, below it {empty}");
+        Assert.NotEqual(empty, onCurve);
+    }
+
+    /// <summary>
+    /// <b>A load point's label stays inside the chart.</b> Two frequencies at a near-short shunt L put
+    /// both load points on the rim at Γ ≈ −1; their boxes were centred on the points, so half of each
+    /// hung past the chart's square and its first characters were clipped. Every label's text now
+    /// starts inside the viewport.
+    /// </summary>
+    [Fact]
+    public void ALoadLabelAtTheRim_StaysInsideTheChart()
+    {
+        var d = new SmithDesign();
+        d.Generator.Rows.Add(new SmithGeneratorRow(2.0e9, 50.0, 0.0));
+        d.Generator.Rows.Add(new SmithGeneratorRow(2.2e9, 50.0, 0.0));
+        var l = new SmithElement { Kind = SmithElementKind.L, Placement = SmithPlacement.Shunt, Name = "L1" };
+        l.Values.LHenry = 9.043772493217721e-13;
+        d.Elements.Add(l);
+
+        var plot  = SmithPlotBuilder.NewChartPlot();
+        var scene = SmithPlotBuilder.BuildScene(d, null, Canvas, null);
+        SmithPlotBuilder.Fill(plot, scene, d, autoscale: true);
+
+        SKRect view = default;
+        using var stream = new SKDynamicMemoryWStream();
+        using (var canvas = SKSvgCanvas.Create(SKRect.Create(0, 0, (float)Canvas.W, (float)Canvas.H), stream))
+            PlotRenderer.Draw(canvas, Canvas, plot, PlotDetail.Full, RenderTheme.Light, watermarkOpacity: 0f,
+                overlay: (c, tf) =>
+                {
+                    view = PlotRenderer.ViewportClipRect(tf.Viewport, Canvas);
+                    SmithChartChrome.Draw(c, tf, RenderTheme.Light, scene, d, new SmithChromeState(-1, -1, null, null));
+                });
+        string svg = Encoding.UTF8.GetString(stream.DetachAsData().ToArray());
+
+        var labels = Regex.Matches(svg, @"<text[^>]*\bx=""([-0-9.eE]+)[^""]*""[^>]*>\s*(2(?:\.2)? GHz)\s*</text>");
+        Assert.Equal(2, labels.Count);
+        foreach (System.Text.RegularExpressions.Match m in labels)
+        {
+            double x = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            output.WriteLine($"'{m.Groups[2].Value}' starts at x {x:F2}; the chart's square starts at {view.Left:F2}");
+            Assert.True(x >= view.Left, $"'{m.Groups[2].Value}' starts at {x:F2}, left of the chart at {view.Left:F2}");
+        }
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     //  Frame time
     // ═════════════════════════════════════════════════════════════════════════

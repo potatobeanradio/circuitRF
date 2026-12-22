@@ -1,0 +1,301 @@
+// Phase 4, input (DOH-11): the inputs designed with the output solved together (D-12) on level-1 devices, the match point
+// as a visible choice, the splitter fitted to the lag wanted across the band, §8.8's checks, the gate bias and threshold
+// spread, §8.1's theory, and the two-drive benchmark. Every number comes from src/Doherty; this file lays it out.
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json.Nodes;
+using CircuitRF.Doherty;
+
+namespace CircuitRF.Doherty.Plugin;
+
+internal sealed record Phase4In(
+    DohertyProblem Matched, InputResult AsMatched, InputResult? Designed, double MatchDrive, double BreakDrive, double[] Fs,
+    SplitterFit? Split, double[]? Wanted, IReadOnlyList<InputCheck> Checks, double ThetaPm, IReadOnlyList<BiasRow> Bias,
+    (double Low, double High) Spread, string Key, double TurnOnDrive, InputResult Now, string Loading)
+{
+    /// <summary>The product's gate and drain paths when the input was designed to the packaged gate (DOH-13), else null.</summary>
+    public PackagedPaths? Package { get; init; }
+    /// <summary>The phase-4 network as designed (lumped), which the bare amplifier is placed from.</summary>
+    public INetwork? BareNetwork { get; init; }
+}
+
+internal static class InputStep
+{
+    private static string F(double v, string fmt) => v.ToString(fmt, CultureInfo.InvariantCulture);
+    private static double Deg(double d) => ((d % 360) + 360) % 360;
+    private static readonly double[] Drives = Evaluator.Linspace(0.04, 1, 25);
+
+    private static (InputMatch How, double Drive) Match(Inputs inp, double brk) => inp.JMatch switch
+    {
+        "Cgs only" => (InputMatch.CgsOnly, brk),
+        "at peak" => (InputMatch.Peak, 1),
+        "between" => (InputMatch.AtDrive, Math.Clamp(inp.JBetween, brk, 1)),
+        _ => (InputMatch.BreakPoint, brk),
+    };
+
+    private static InputGoal Goal(Inputs inp) => new() { AmPmDeg = inp.JHold, MaxDriveDb = inp.JMaxDrive };
+
+    private static string Key(Inputs inp, OutputDesign d) => string.Join("|", inp.Package.Trim(), F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"), F(d.PeakingDrive.PhaseDeg, "R"),
+        F(d.PeakingDrive.TurnOn, "R"), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture), inp.PerMm.ToString(), inp.JMatch, F(inp.JBetween, "R"),
+        F(inp.JHold, "R"), F(inp.JMaxDrive, "R"));
+
+    /// <summary>What the packaged gate paths depend on: the design, the package, the dies and the wires.</summary>
+    private static string PkgKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4.Design) + "|" + string.Join(",", Networks.Loops(p4, state).Select(kv => $"{kv.Key}:{F(kv.Value, "R")}"));
+
+    private static string PkgKey(Inputs inp, OutputDesign d) => string.Join("|", inp.Package.Trim(), F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"),
+        inp.MainDies, inp.PeakDies, inp.Arrangement, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"),
+        string.Join(",", inp.Wires.Select(w => $"{w.Array}:{w.Count}:{F(w.Mil, "R")}")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>The product's paths kept in the state by Design input, when they are this design's.</summary>
+    public static PackagedPaths? Paths(Inputs inp, Phase4 p4, JsonNode? state) =>
+        inp.Package.Trim().Length > 0 && state?["p13pkg"] is JsonObject o && (string?)o["key"] == PkgKey(inp, p4, state) ? PackagedPaths.FromJson(o["paths"]) : null;
+
+    public static Phase4In Compute(Inputs inp, Phase4 p4, JsonNode? state)
+    {
+        var d = p4.Design;
+        double brk = d.PeakingDrive.TurnOn;
+        var (how, at) = Match(inp, brk);
+        var pkg = Paths(inp, p4, state);
+        var matched = InputDesign.FromOutput(d, inp.PerMm, how, at, pkg);
+        double[] fs = [p4.Spec.Low, p4.Spec.Centre, p4.Spec.High];
+        var goal = Goal(inp);
+        var asMatched = InputDesign.Judge(matched, new InputVars(), goal, fs, Drives);
+        string key = Key(inp, d);
+        InputResult? designed = null; double[]? wanted = null; SplitterFit? fit = null;
+        if (state?["p11"] is JsonObject o && (string?)o["key"] == key && o["vars"] is JsonArray va)
+        {
+            designed = InputDesign.Judge(matched, InputVars.From([.. va.Select(n => (double)n!)]), goal, fs, Drives);
+            if (o["wanted"] is JsonArray wa)
+            {
+                wanted = [.. wa.Select(n => (double)n!)];
+                var devs = designed.Problem.Devices.Cast<Level1Device>().ToArray();
+                double ratio = devs[1].Input.AvailablePower / devs[0].Input.AvailablePower;
+                var fw = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, wanted.Length);
+                fit = Splitter.Fit(inp.Splitter.StartsWith("coupler") ? SplitterKind.Coupler : SplitterKind.Wilkinson, d.Centre, ratio, fw, wanted);
+                designed = InputDesign.Judge(Splitter.Apply(designed.Problem, fit.Design), new InputVars(), goal, fs, Drives) with { Vars = designed.Vars };
+            }
+        }
+        var now = designed ?? asMatched;
+        if (inp.EtBias != 0) now = InputDesign.Judge(InputTheory.WithEnvelopeBias(now.Problem, inp.EtBias), new InputVars(), goal, fs, Drives) with { Vars = now.Vars };
+        int fc = 1;
+        var g = now.Grid;
+        double on = Enumerable.Range(0, g.Nx).Select(xi => g.Drives[xi]).FirstOrDefault(x => g.Current[g.Index(fc, Array.IndexOf(g.Drives, x)) * 2 + 1].Magnitude
+            > 0.02 * g.Current[g.Index(fc, g.Nx - 1) * 2 + 1].Magnitude, brk);
+        var checks = InputChecks.At(g, fc, Math.Max(0.04, on - 0.04)).Concat(InputChecks.At(g, fc, 1)).ToList();
+        var probe = InputTheory.WithBias(now.Problem, 1, inp.BiasScale);
+        var bias = InputTheory.Bias(now.Problem, [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3], inp.Distribution);
+        var spread = (Avg(InputTheory.ThresholdShift(probe, inp.VtSigma), inp), Avg(InputTheory.ThresholdShift(probe, -inp.VtSigma), inp));
+        string loading = "";
+        if (fit is not null)
+        {
+            // at the band edge, where the splitter is furthest from ideal
+            var (_, gm, _, _) = InputDesign.Trajectory(g, 0, 0, brk);
+            var (_, gp, _, _) = InputDesign.Trajectory(g, 0, 1, brk);
+            if (gm.Length > 0 && gp.Length > 0)
+            {
+                var (rat, lag, loop) = Splitter.Loaded(fit.Design, g.Frequencies[0], gm[^1], gp[^1]);
+                loading = $"Gates load the splitter at {Designer.Fq(g.Frequencies[0])}, peak: ratio {F(rat, "+0.00;-0.00")} dB, lag {F(lag, "+0;-0")}°; loop {(loop < -80 ? "< −80" : F(loop, "0"))} dB";
+            }
+        }
+        return new Phase4In(matched, asMatched, designed, at, brk, fs, fit, wanted, checks, InputDesign.ThetaPm(g, fc, on), bias, spread, key, on, now, loading)
+        {
+            Package = pkg, BareNetwork = pkg is null ? null : Level1.FromIdeal(d.Problem(), [d.Main.Mm, d.Peaking.Mm], inp.PerMm with { Cds = 0 }, absorbOutput: false).Network,
+        };
+    }
+
+    private static double Avg(DohertyProblem p, Inputs inp)
+    {
+        var g = Evaluator.Solve(p, [p.Centre], Evaluator.Linspace(0.02, 1, 40));
+        return g.AverageEfficiency(0, p.SpecifiedPeak / TwoWay.Lambda(inp.Distribution.PaprDb), inp.Distribution).Efficiency;
+    }
+
+    /// <summary>Design input: the search at the band's ends and centre, then the lag wanted at seven frequencies.</summary>
+    public static JsonObject? Act(string action, Inputs inp, Heavy h, JsonNode? id, Phase4 p4, JsonNode? state, JsonArray messages)
+    {
+        if (action != "designInput") return null;
+        var d = p4.Design;
+        var (how, at) = Match(inp, d.PeakingDrive.TurnOn);
+        // packaged: the product's gate and drain paths from circuitRF first, so the match is made through them
+        var pkg = Paths(inp, p4, state);
+        JsonObject? pkgState = null;
+        if (pkg is null && inp.Package.Trim().Length > 0)
+        {
+            pkg = Extract(inp, h, id, p4, state, messages);
+            if (pkg is not null) pkgState = new JsonObject { ["key"] = PkgKey(inp, p4, state), ["paths"] = pkg.ToJson() };
+        }
+        var matched = InputDesign.FromOutput(d, inp.PerMm, how, at, pkg);
+        double[] fs = [p4.Spec.Low, p4.Spec.Centre, p4.Spec.High];
+        var r = InputDesign.Search(matched, Goal(inp), fs, Drives);
+        var wanted = InputDesign.WantedLag(r.Problem, Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 7), Drives, Goal(inp));
+        messages.Add(Designer.Msg("info", $"Input designed{(pkg is null ? "" : " to the packaged gate")}: worst η {F(100 * r.WorstEfficiency, "0")} %, peak {F(r.PeakW, "0")} W, AM-PM {F(r.AmPmDeg, "0")}°."));
+        return new JsonObject
+        {
+            ["p13pkg"] = pkgState ?? state?["p13pkg"]?.DeepClone(),
+            ["p11"] = new JsonObject
+            {
+                ["key"] = Key(inp, d), ["vars"] = new JsonArray([.. r.Vars.ToArray().Select(v => (JsonNode)JsonValue.Create(v))]),
+                ["wanted"] = new JsonArray([.. wanted.Select(v => (JsonNode)JsonValue.Create(v))]),
+            },
+        };
+    }
+
+    /// <summary>The product's S-parameters with its dies taken out (DOH-13), run by circuitRF through the simulate host
+    /// call over the band ±10 %, reduced to each device's gate and drain path. Null, with a message, when it cannot run.</summary>
+    private static PackagedPaths? Extract(Inputs inp, Heavy h, JsonNode? id, Phase4 p4, JsonNode? state, JsonArray messages)
+    {
+        if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("warning", "Package paths need circuitRF: input designed to the bare gate.")); return null; }
+        if (Networks.PackagedPlan(inp, h, id) is not { } plan) { messages.Add(Designer.Msg("warning", $"{inp.Package}: no inside to place in; input designed to the bare gate.")); return null; }
+        var d = p4.Design;
+        var spec = new PlaceSpec
+        {
+            Name = CircuitStep.Name(inp), Problem = InputDesign.FromOutput(d, inp.PerMm, InputMatch.CgsOnly, 1), Output = d,
+            Dies = [inp.MainDies, inp.PeakDies], Frequencies = [d.Centre], Drives = [1],
+        };
+        var (cnl, ports) = PackagedPlacement.PathBench(new PackagedSpec
+        {
+            Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Networks.Loops(p4, state),
+            Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
+        }, 0.9 * p4.Spec.Low, 1.1 * p4.Spec.High, PathPoints);
+        string file = Path.Combine(Designer.Staging, spec.Name + "_pkg_paths.cnl");
+        File.WriteAllText(file, cnl);
+        var reply = Designer.Host(id, new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetFileName(file), ["analysis"] = "SP1" });
+        if ((string?)reply["error"] is { } err) { messages.Add(Designer.Msg("error", $"Package paths: {err}")); return null; }
+        string result = (string)reply["result"]!;
+        var npy = new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging, result));
+        var (f, s) = npy.SMatrix("S", ports.Count);
+        return PackagedPaths.FromS(f.Length == s.Count ? f : Evaluator.Linspace(0.9 * p4.Spec.Low, 1.1 * p4.Spec.High, s.Count), s, ports);
+    }
+
+    private const int PathPoints = 41;
+
+    public static void Readouts(Inputs inp, Phase4 p4, Phase4In q, JsonObject r)
+    {
+        var d = p4.Design;
+        var info = new List<string>();
+        string at = inp.JMatch == "between" ? $"at drive {F(q.MatchDrive, "0.00")}" : inp.JMatch;
+        info.Add($"Level 1 on the output network, matched {at}.");
+        info.Add(q.Designed is null ? "Not designed yet." : q.Split is null ? "Designed." : $"Designed, through the {inp.Splitter}.");
+        if (q.Split is { } sp)
+            info.Add($"Line {F(Math.Abs(sp.Design.LineDeg), "0")}° in the {(sp.Design.LineDeg >= 0 ? "peaking" : "main")} input ({F(Math.Abs(sp.DelaySeconds) * 1e12, "0")} ps); worst error {F(sp.WorstErrorDeg, "0")}°");
+        if (q.Loading.Length > 0) info.Add(q.Loading);
+        if (inp.EtBias != 0) info.Add($"Envelope bias {F(inp.EtBias, "+0.0;-0.0")} V at peak: its bandwidth is the signal's ({inp.Signal}).");
+        info.Add($"θPM {F(q.ThetaPm, "0")}°: {(q.ThetaPm >= 0 ? "helps" : "hurts")} this branch.");
+        if (q.Checks.FirstOrDefault(c => c.Device == "peaking" && c.Drive < 0.99) is { } pc)
+            info.Add($"Peaking on at drive {F(q.TurnOnDrive, "0.00")} (break {F(q.BreakDrive, "0.00")}); drain to gate {F(pc.FeedthroughPct, "0.0")} %"
+                     + (q.TurnOnDrive < q.BreakDrive - 0.05 ? " ✗ early" : " ✓"));
+        info.Add("Cgd loop at peak: " + string.Join(", ", q.Checks.Where(c => c.Drive >= 0.99)
+            .Select(c => $"{c.Device} {F(c.LoopGain, "0.00")}∠{F(c.LoopDeg, "0")}°{(c.LoopGain > 0.5 ? " ✗" : "")}")));
+        info.Add($"Threshold ±{F(inp.VtSigma, "0.##")} V: avg η {F(100 * q.Spread.Low, "0.0")} / {F(100 * q.Spread.High, "0.0")} %");
+        info.Add($"Assumed: +{F(inp.JMaxDrive, "0.#")} dB drive max; ideal 50 Ω splitter.");
+        r["inInfo"] = string.Join("\n", info);
+
+        string[] Row(string name, InputResult x) =>
+            [name, F(x.PeakW, "0"), F(100 * x.WorstEfficiency, "0.0"), F(x.AmAmDb, "0.0"), F(x.AmPmDeg, "0"), F(x.GainDb, "0.0"),
+             F(20 * Math.Log10(x.Vars.Drive), "0.0"), F(20 * Math.Log10(x.Vars.Drive * x.Vars.Split), "0.0")];
+        var rows = new List<string[]> { Row("as matched", q.AsMatched) };
+        if (q.Designed is { } ds) rows.Add(Row(q.Split is null ? "designed" : "with splitter", ds));
+        if (inp.EtBias != 0) rows.Add(Row("envelope bias", q.Now));
+        r["inTable"] = Designer.Table(["Input", "Peak W", $"η@{F(inp.OboDb, "0.#")} dB %", "AM-AM dB", "AM-PM °", "Gain dB", "Main drive +dB", "Peaking +dB"],
+            ["", "", "", "", "", "", "", ""], [.. rows]);
+
+        if (q.Split is { } s)
+        {
+            double[]? two = inp.TwoDrives ? TwoDrives.AtBackoff(d.Problem(), s.Frequencies).LagDeg : null;
+            r["splitTable"] = Designer.Table(two is null ? ["MHz", "Wanted °", "Splitter °", "Error °", "Ratio err dB", "Isolation dB"] : ["MHz", "Wanted °", "Splitter °", "Error °", "Ratio err dB", "Isolation dB", "Two drives °"],
+                two is null ? ["", "", "", "", "", ""] : ["", "", "", "", "", "", ""],
+                [.. s.Frequencies.Select((f, i) =>
+                {
+                    string[] row = [F(f / 1e6, "0"), F(Deg(s.WantedDeg[i]), "0"), F(Deg(s.GivenDeg[i]), "0"), F(s.ErrorDeg[i], "0"), F(s.RatioErrorDb[i], "0.00"), F(s.IsolationDb[i], "0")];
+                    return two is null ? row : [.. row, F(two[i], "0")];
+                })]);
+        }
+        else r["splitTable"] = Designer.Table(["MHz", "Wanted °", "Splitter °", "Error °", "Ratio err dB", "Isolation dB"], ["", "", "", "", "", ""], []);
+
+        r["biasTable"] = Designer.Table(["Turn-on ×", $"η@{F(inp.OboDb, "0.#")} dB %", "Average η %", "AM-AM dB"], ["", "", "", ""],
+            [.. q.Bias.Select(b => new[] { F(b.Scale, "0.0"), F(100 * b.BreakEfficiency, "0.0"), F(100 * b.AverageEfficiency, "0.0"), F(b.AmAmDb, "0.00") })]);
+
+        double alpha = d.PeakingPeakCurrent / d.MainPeakCurrent, size = d.Peaking.Mm / d.Main.Mm;
+        var th = new[] { InputTheory.Split(inp.OboDb, alpha, size, inp.SupplyRatio), InputTheory.Split(inp.OboDb, alpha, InputTheory.Split(inp.OboDb, alpha, 1, inp.SupplyRatio).CapabilityNeeded, inp.SupplyRatio) };
+        r["theory"] = Designer.Table(["Peaking size ×", "βB", "Capability needed ×", "Used", "Input ratio dB", "Gain given up dB"], ["", "", "", "", "", ""],
+            [.. th.Select(t => new[] { F(t.SizeRatio, "0.00"), F(t.TurnOn, "0.000"), F(t.CapabilityNeeded, "0.00"), F(t.Used, "0.00"), F(t.InputRatioDb, "0.0"), F(t.GainGivenUpDb, "0.0") })]);
+    }
+
+    private static string? _ghKey;
+    private static IReadOnlyList<(double Level, double PhaseDeg, double PeakDb, double Average)>? _gh;
+
+    /// <summary>R-doh11-7: the gate's second harmonic (§8.4) — what 10 and 20 % would cost or give at their best and worst
+    /// phase on the phase-4 design, and the impedance each intrinsic gate sees at 2f0 through its input as built.</summary>
+    public static (JsonObject Table, string Gates) GateTable(Inputs inp, Phase4 p4, Phase4In q)
+    {
+        var d = p4.Design;
+        string key = string.Join("|", F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"), F(d.PeakingDrive.TurnOn, "R"), F(d.SpecifiedPeak, "R"), F(inp.Distribution.PaprDb, "R"));
+        if (_ghKey != key || _gh is null) { _gh = GateHarmonics.Table(d.Problem(), [0.1, 0.2], inp.Distribution); _ghKey = key; }
+        var rows = _gh.Select((r, i) => new[] { r.Level == 0 ? "none" : $"{F(100 * r.Level, "0")} %, {(i % 2 == 1 ? "best" : "worst")}",
+            r.Level == 0 ? "—" : F(r.PhaseDeg, "0"), F(r.PeakDb, "+0.0;-0.0;0.0"), F(100 * r.Average, "0.0") }).ToList();
+        var now = q.Designed ?? q.AsMatched;
+        double f2 = 2 * d.Centre, w2 = 2 * Math.PI * f2;
+        var zs = new List<string>();
+        foreach (var dv in now.Problem.Devices.OfType<Level1Device>())
+        {
+            var c = Element.Chain(dv.Input.Elements, f2, d.Centre);
+            double rs = dv.Input.SourceR;
+            var z = 1 / (1 / ((c.B + rs * c.D) / (c.A + rs * c.C) + dv.Rin) + new Complex(0, w2 * (dv.Cgs + dv.Cgd)));
+            zs.Add($"{dv.Name} {Designer.Z(z)} Ω");
+        }
+        return (Designer.Table(["2nd harmonic at gates", "Phase °", "Peak dB", "Average η %"], ["", "", "", ""], [.. rows]),
+                $"Gate at 2f0: {string.Join(", ", zs)}");
+    }
+
+    public static void Views(Inputs inp, Phase4 p4, Phase4In q, JsonObject views, List<double> payload)
+    {
+        // the reflection each source sees from the break point to peak, at the centre; the drive it was matched at marked
+        var now = q.Now;
+        var data = new PlotData(payload);
+        var traces = new JsonArray();
+        var markers = new JsonArray();
+        foreach (int k in new[] { 0, 1 })
+        {
+            var (xs, gam, _, _) = InputDesign.Trajectory(now.Grid, 1, k, q.BreakDrive);
+            if (xs.Length == 0) continue;
+            string name = k == 0 ? "Main" : "Peaking", ax = k == 0 ? "xm" : "xp";
+            data.Axis(ax, "", xs).Cx(name, [ax], gam);
+            traces.Add(new JsonObject { ["cube"] = name, ["label"] = k == 0 ? "Main" : "Peaking" });
+            int j = Array.IndexOf(xs, xs.OrderBy(x => Math.Abs(x - q.MatchDrive)).First());
+            markers.Add(new JsonObject { ["trace"] = name, ["x"] = xs[j] });
+        }
+        views["inSmith"] = data.View(new JsonObject
+        {
+            ["title"] = $"Input Γ, break point to peak; marked: drive {F(q.MatchDrive, "0.00")}", ["traces"] = traces, ["markers"] = markers,
+        });
+
+        var b = q.Bias;
+        var bd = new PlotData(payload).Axis("s", "", [.. b.Select(r => r.Scale)])
+            .Real("Break", ["s"], [.. b.Select(r => 100 * r.BreakEfficiency)]).Real("Avg", ["s"], [.. b.Select(r => 100 * r.AverageEfficiency)])
+            .Real("AmAm", ["s"], [.. b.Select(r => r.AmAmDb)]);
+        views["inBias"] = bd.View(new JsonObject
+        {
+            ["title"] = "Peaking turn-on × nominal", ["x"] = new JsonObject { ["label"] = "Turn-on ×" }, ["y"] = new JsonObject { ["label"] = "η (%)" },
+            ["y2"] = new JsonObject { ["label"] = "AM-AM (dB)" },
+            ["traces"] = new JsonArray(new JsonObject { ["cube"] = "Break", ["label"] = $"η@{F(inp.OboDb, "0.#")} dB" }, new JsonObject { ["cube"] = "Avg", ["label"] = "average η" },
+                new JsonObject { ["cube"] = "AmAm", ["label"] = "AM-AM", ["axis"] = "right" }),
+        });
+
+        // R-doh11-4: two drives, a benchmark curve on η vs f, never on the scoreboard
+        if (inp.TwoDrives && views["effF"] is JsonObject ef && ef["data"]?["cubes"] is JsonObject cubes && ef["plot"]?["traces"] is JsonArray tr
+            && ef["data"]?["axes"]?["freq"] is JsonObject)
+        {
+            var axis = ef["data"]!["axes"]!["freq"]!["values"]!;
+            int at = (int)axis["at"]!, count = (int)axis["count"]!;
+            var freq = payload.Skip(at).Take(count).ToArray();
+            var prob = p4.Design.Problem();
+            var (e2, _) = TwoDrives.AtBackoff(prob, freq);
+            var g1 = Evaluator.Solve(prob, freq, Evaluator.Linspace(0.02, 1, 50));
+            double target = prob.SpecifiedPeak / TwoWay.Lambda(prob.OboDb);
+            var extra = new PlotData(payload).Real("OneInput", ["freq"], [.. freq.Select((_, i) => 100 * g1.EfficiencyAtPower(i, target).Efficiency)])
+                .Real("TwoDrives", ["freq"], [.. e2.Select(v => 100 * v)]).View(new JsonObject());
+            foreach (var c in new[] { "OneInput", "TwoDrives" }) cubes[c] = extra["data"]!["cubes"]![c]!.DeepClone();
+            tr.Add(new JsonObject { ["cube"] = "OneInput", ["label"] = $"one input, η@{F(prob.OboDb, "0.#")} dB" });
+            tr.Add(new JsonObject { ["cube"] = "TwoDrives", ["label"] = "two drives (research)" });
+        }
+    }
+}

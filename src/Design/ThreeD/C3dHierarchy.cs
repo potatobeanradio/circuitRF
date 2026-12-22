@@ -111,7 +111,10 @@ public sealed record C3dLayoutPorts(IReadOnlyList<C3dLayoutPort> Ports, IReadOnl
 /// <summary>R-pw1-4 — one <c>.c3d</c> port whose rectangle differs from what its layout's port label now translates to.</summary>
 /// <param name="SinceTaken">True: the record's link remembers the label's sheet and the LABEL has changed since, so the widths are
 /// the label's then and now; false: a link without that memory, so the widths are the record's own and the label's now.</param>
-public sealed record C3dStalePort(int Number, long OldWidthDbu, long NewWidthDbu, C3dLayoutPort Translated, bool SinceTaken = false);
+/// <param name="Moved">How far the label's sheet has moved since the record was taken from it, centre to centre, in the view's axes;
+/// zero when the link has no memory of it.</param>
+public sealed record C3dStalePort(int Number, long OldWidthDbu, long NewWidthDbu, C3dLayoutPort Translated, bool SinceTaken = false,
+                                  C3dPoint3 Moved = default);
 
 /// <summary>brief-lcp-5 R-lcp5-1 — a layout's 3D view for one setup, in memory: the document, the path it would have had, or why
 /// none can be made; and what translating its ports noted.</summary>
@@ -126,6 +129,10 @@ public sealed record C3dSetupView(C3dDocument? Document, string Path, string? Re
 /// each with the number it got (different from the label's own when that number was taken).</summary>
 public sealed record C3dPortUpdate(IReadOnlyList<int> Updated, IReadOnlyList<(C3dLayoutPort From, int Number)> Added)
 {
+    /// <summary>Those of <see cref="Updated"/> that had been resized, moved or given another kind here: they moved with their label and
+    /// kept that, so they are not the sheet the layout's own run would build.</summary>
+    public IReadOnlyList<int> Kept { get; init; } = [];
+
     public bool Changed => Updated.Count + Added.Count > 0;
 
     /// <summary>One sentence for the status line and the Messages panel.</summary>
@@ -133,7 +140,9 @@ public sealed record C3dPortUpdate(IReadOnlyList<int> Updated, IReadOnlyList<(C3
     {
         if (!Changed) return "Every port the placed layouts state already matches.";
         var parts = new List<string>();
-        if (Updated.Count > 0) parts.Add($"updated port(s) {string.Join(", ", Updated)}");
+        var taken = Updated.Except(Kept).ToList();
+        if (taken.Count > 0) parts.Add($"updated port(s) {string.Join(", ", taken)}");
+        if (Kept.Count > 0) parts.Add($"moved port(s) {string.Join(", ", Kept)} with the layout, keeping the size and type set here");
         if (Added.Count > 0)
             parts.Add("added " + string.Join(", ", Added.Select(a => a.Number == a.From.LayoutNumber
                 ? $"{a.From.Instance}'s port {a.Number}"
@@ -528,6 +537,13 @@ public static class C3dHierarchy
                 if (values is null || C3dProblemAssembly.ObjectMaterial(tech, n) is not null) stated = false;
                 // One new material per row, named after it, even where rows agree: each slab keeps saying which row it is. A
                 // second flatten of the same cell finds them by name and adds nothing.
+                // A package's material is the generic library's, so it is added whole, with what a thermal run reads.
+                else if (e.PackageMaterials.Contains(n) && PackageSolids.Materials.FindMaterial(n.Split('@')[0]) is { } generic)
+                {
+                    var copy = MaterialLibraryPersistence.Deserialize(MaterialLibraryPersistence.Serialize([generic]))[0];
+                    copy.Name = n;
+                    missing.Add(copy);
+                }
                 else missing.Add(MaterialOf(n, values));
             }
             else rename[n] = match;
@@ -557,6 +573,7 @@ public static class C3dHierarchy
             if (made is null) return C3dFlattenResult.Refuse($"'{NameOf(item)}' of '{inst.Name}' has a shape a 3D view's objects cannot hold.");
             made.Name = Unique(Flat(NameOf(item)), used);
             made.Material = rename[made.Material!];
+            if (e.ShownPackageSolids.Contains(NameOf(item))) made.Model = false;             // a body that was only drawn stays so
             made.DrawingLayer = e.Origins.GetValueOrDefault(NameOf(item))?.DrawingLayer;   // drawn in its layer's colour, as it was
             made.FlattenedFrom = inst.CellRef;                                               // brief-sdl-8 D2: a copy, said so
             objects.Add(made);
@@ -947,6 +964,8 @@ public static class C3dHierarchy
 
         var (tech, _) = TechnologyResolver.ResolveForDocument(view.TechRef, clay, workspaceCws, cache);
         var doc = DocumentFor(view, cellDir, c3dPath, tech);
+        // A wire landing on a package lead is built only with the package's body in the solve: the one setting this view can run with.
+        if (WiresLandOnAPackage(view, clay, tech.Tech)) doc.Instances[0].PackageBodies = C3dPackageBodies.InSolve;
 
         // Every .cem naming this layout: the workspace's own finder when there is a workspace, else the cell's em/ folder.
         IEnumerable<string> cems = workspaceCws is { } cws && File.Exists(cws)
@@ -996,9 +1015,27 @@ public static class C3dHierarchy
         if (copied.Count == 0 && tech.Tech is { } t &&
             view.Shapes.OfType<LabelShape>().Any(l => l.IsPort))
         {
-            TranslateWith(DefaultPortSetup(clay), new EmLayoutSource(clay, view, t, view.DbuPerMicron), t, view, null,
+            var driven = DefaultPortSetup(clay);
+            TranslateWith(driven, new EmLayoutSource(clay, view, t, view.DbuPerMicron), t, view, null,
                           ports, leftOut, moved);
-            portsNote = DefaultSetupNote(ports.Count);
+            // brief DOH-8: the setup the ports were translated with is the view's own, so a view made with no hand edit can be
+            // solved: driven, over the band of the cell's schematic's first S-parameter analysis when it states one in numbers
+            // (EmSetupFromSchematic's rule), else the new-setup sweep; the first installed solver unless one was named.
+            if (ports.Count > 0)
+            {
+                driven.Name = DrivenSetupName;
+                driven.Solver3D = solver3D is { IsNone: false } preferred ? preferred : (solver3D = Em3dSolvers.DefaultInstalled());
+                string? band = null;
+                if (SchematicBand(cellDir) is { Count: > 0 } plan)
+                {
+                    driven.Frequency = plan[0];
+                    driven.AdditionalFrequencies = [.. plan.Skip(1)];
+                    band = "the schematic's S-parameter sweep";
+                }
+                doc.Setups.Add(EmSetupPersistence.ToEmbedded(driven));
+                portsNote = DefaultSetupNote(ports.Count, band);
+            }
+            else portsNote = DefaultSetupNote(ports.Count, null);
         }
         foreach (var (n, p) in ports) p.FromLayout = C3dPortSource.Of(doc.Instances[0].Name, n, p);
         doc.Ports = [.. ports.OrderBy(p => p.Key).Select(p => p.Value)];
@@ -1006,6 +1043,19 @@ public static class C3dHierarchy
         var linked = view.GeneratedPlacements.Count > 0 ? AddLinkedVariables(doc, cellDir) : [];
         return new C3dFromLayout(doc, null, copied, leftOut)
             { PortsNote = portsNote, PortsMoved = moved, LinkedVariables = linked, Setups = setups };
+    }
+
+    private static bool WiresLandOnAPackage(LayoutView view, string clay, Technology? tech)
+    {
+        if (WBondCell.Resolve(clay).Path is not { } path) return false;
+        try
+        {
+            var bonds = CircuitRF.Design.Layout.Footprints.PackageBonds.Of(view, clay, tech);
+            return bonds.Any && CircuitRF.WBond.WBondIo.ReadFile(path).AllWires().Where(w => w.Points.Count > 1)
+                .SelectMany(w => new[] { w.Points[0], w.Points[^1] })
+                .Any(f => bonds.At(LayoutUnits.NmToDbu(f.X, view.DbuPerMicron), LayoutUnits.NmToDbu(f.Y, view.DbuPerMicron), f.Z) is not null);
+        }
+        catch (Exception e) when (e is IOException or JsonException or InvalidDataException) { return false; }
     }
 
     /// <summary>The document New 3D View from Layout starts from: one instance <c>U1</c> of the cell's layout at the origin, the
@@ -1091,6 +1141,7 @@ public static class C3dHierarchy
         string c3dPath = Path.Combine(CellFolder.SubFolderPath(cellDir, ViewType.ThreeD), cellName + C3dPersistence.Extension);
         var (resolved, _) = TechnologyResolver.ResolveForDocument(source.View.TechRef, clay, workspaceCws, cache ?? new TechnologyCache());
         var doc = DocumentFor(source.View, cellDir, c3dPath, resolved);
+        doc.Instances[0].PackageBodies = C3dPackageBodies.Hidden;   // a .cem has no such choice: it is solved without them
 
         var ports = new Dictionary<int, C3dPort>();
         var leftOut = new List<string>();
@@ -1172,9 +1223,34 @@ public static class C3dHierarchy
         Name = "ports", LayoutRef = layoutPath, Solver3D = Em3dSolvers.Default, Frequency = EmSetup.NewSetupFrequency(),
     }.WithNewSetupSolverDefaults();
 
-    private static string DefaultSetupNote(int count) =>
+    /// <summary>The name of the driven setup a view made from a layout no 3D setup names is given.</summary>
+    public const string DrivenSetupName = "Driven";
+
+    private static string DefaultSetupNote(int count, string? band) => count == 0
+        ? "No 3D setup names this layout, and its port labels gave no port, so the view has no setup."
+        : $"No 3D setup names this layout, so its port labels were brought in as {count} port(s) and the view was given a driven " +
+          $"setup '{DrivenSetupName}' over {band ?? "the default sweep"}. Each port is the sheet a 3D run of the layout would build; " +
+          "delete any you do not want.";
+
+    private static string PortsOnlyNote(int count) =>
         $"No 3D setup names this layout, so its port labels were brought in with a default driven setup ({count} " +
         "port(s)). Each is the sheet a 3D run of the layout would build; delete any you do not want.";
+
+    /// <summary>The frequency plan of the first S-parameter analysis of <paramref name="cellDir"/>'s primary schematic, when it
+    /// is written in numbers; null otherwise (<c>EmSetupFromSchematic.FrequencyPlanOf</c>).</summary>
+    private static IReadOnlyList<CircuitRF.Core.Design.FrequencySpec>? SchematicBand(string cellDir)
+    {
+        try
+        {
+            if (CellFolder.ResolvePrimary(cellDir, ViewType.Schematic).ResolvedName is not { } name) return null;
+            string path = Path.Combine(CellFolder.SubFolderPath(cellDir, ViewType.Schematic), name);
+            if (!File.Exists(path)) return null;
+            var (model, _, _) = CircuitRF.Design.Schematic.SchematicPersistence.LoadFromFile(path);
+            return CircuitRF.Design.Layout.SchematicSync.EmSetupFromSchematic.FrequencyPlanOf(
+                CircuitRF.Design.Schematic.NetExtractor.Extract(model, "tb", null), out _);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { return null; }
+    }
 
     /// <summary>
     /// Designer round 36 — what is said of ports that could not be translated, with the way back: a view made without one needs only
@@ -1239,7 +1315,7 @@ public static class C3dHierarchy
                 if (tech.Tech is not { } t) { leftOut.Add($"{inst.Name}: its layout's technology does not resolve"); continue; }
                 TranslateWith(DefaultPortSetup(clay), new EmLayoutSource(clay, view, t, view.DbuPerMicron), t, view, placement,
                               mine, leftOut, notes);
-                notes.Add($"{inst.Name}: " + DefaultSetupNote(mine.Count));
+                notes.Add($"{inst.Name}: " + PortsOnlyNote(mine.Count));
             }
             foreach (var (n, p) in mine.OrderBy(m => m.Key))
             {
@@ -1295,7 +1371,8 @@ public static class C3dHierarchy
             if (port.FromLayout?.Taken is { } taken)
             {
                 if (!taken.SameAs(now.Port))
-                    stale.Add(new C3dStalePort(port.Number, Width(taken.Size), Width(now.Port.Rect.Size), now, SinceTaken: true));
+                    stale.Add(new C3dStalePort(port.Number, Width(taken.Size), Width(now.Port.Rect.Size), now, SinceTaken: true,
+                                               MovedSince(taken, now.Port)));
             }
             else if (!SamePlace(port, now.Port))
                 stale.Add(new C3dStalePort(port.Number, Width(port.Rect.Size), Width(now.Port.Rect.Size), now));
@@ -1303,10 +1380,56 @@ public static class C3dHierarchy
         return stale;
     }
 
+    /// <summary>How far a label's sheet has moved, centre to centre, in world axes; zero when it changed plane.</summary>
+    private static C3dPoint3 MovedSince(C3dPortSheet taken, C3dPort now)
+    {
+        if (taken.Plane != now.Plane) return default;
+        long u = Shift(taken.Min.U, taken.Size.U, now.Rect.Min.U, now.Rect.Size.U);
+        long v = Shift(taken.Min.V, taken.Size.V, now.Rect.Min.V, now.Rect.Size.V);
+        long n = now.Offset - taken.Offset;
+        return now.Plane switch
+        {
+            C3dPlane.XY => new C3dPoint3(u, v, n),
+            C3dPlane.YZ => new C3dPoint3(n, u, v),
+            _           => new C3dPoint3(u, n, v),
+        };
+    }
+
+    private static long Shift(long min0, long size0, long min1, long size1) => min1 - min0 + (size1 - size0) / 2;
+
+    /// <summary>
+    /// A record resized or moved in this view, following its label: along each axis of its plane, a side still as the label made it
+    /// takes the label's side, and one set here keeps its size and moves as far as the label's centre did. Its kind is kept.
+    /// Null when the label is on another plane now, or the record is: there is nothing to follow along.
+    /// </summary>
+    private static (long Offset, C3dRect Rect)? Followed(C3dPort record, C3dPortSheet taken, C3dPort now)
+    {
+        if (record.Plane != taken.Plane || now.Plane != taken.Plane) return null;
+        static (long Min, long Size) Axis(long min, long size, long min0, long size0, long min1, long size1) =>
+            min == min0 && size == size0 ? (min1, size1) : (min + Shift(min0, size0, min1, size1), size);
+        var (r, t, n) = (record.Rect, taken, now.Rect);
+        var u = Axis(r.Min.U, r.Size.U, t.Min.U, t.Size.U, n.Min.U, n.Size.U);
+        var v = Axis(r.Min.V, r.Size.V, t.Min.V, t.Size.V, n.Min.V, n.Size.V);
+        // An expression stays on a coordinate that did not change; on one that did, it would put the port back.
+        Dictionary<string, C3dExpr?[]>? exprs = null;
+        void Keep(string name, bool keepU, bool keepV)
+        {
+            if (r.Exprs?.GetValueOrDefault(name) is not { Length: 2 } was) return;
+            C3dExpr?[] slots = [keepU ? was[0] : null, keepV ? was[1] : null];
+            if (slots.Any(x => x is not null)) (exprs ??= [])[name] = slots;
+        }
+        Keep(nameof(C3dRect.Min), u.Min == r.Min.U, v.Min == r.Min.V);
+        Keep(nameof(C3dRect.Size), u.Size == r.Size.U, v.Size == r.Size.V);
+        return (record.Offset + now.Offset - taken.Offset,
+                new C3dRect { Min = new C3dPoint2(u.Min, v.Min), Size = new C3dPoint2(u.Size, v.Size), Exprs = exprs });
+    }
+
     /// <summary>
     /// R-pw1-5 — Update Ports from Layout, on <paramref name="doc"/>. Every record that stands for a label
     /// (<see cref="MatchOf"/>) takes the label's sheet and kind — its number, name, Z0, stated conductors and Model flag
-    /// are kept — and is linked to it. Every label no record stands for is added: at its own number when that is free,
+    /// are kept — and is linked to it. A record resized, moved or given another kind here keeps that and moves with its label
+    /// (<see cref="Followed"/>), and one whose label has not changed is left alone: a wave port drawn over the box face must not
+    /// become the lumped sheet the label alone makes. Every label no record stands for is added: at its own number when that is free,
     /// else at the smallest free one (a terminal's number counts as taken), which is how a second placed layout's port 1
     /// comes in. Records no label stands for are left alone.
     /// </summary>
@@ -1314,12 +1437,33 @@ public static class C3dHierarchy
     {
         var claimed = new HashSet<C3dLayoutPort>();
         var updated = new List<int>();
+        var kept = new List<int>();
         foreach (var record in doc.Ports)
         {
             if (MatchOf(record, translated, claimed) is not { } now) continue;
             claimed.Add(now);
+            var taken = record.FromLayout?.Taken;
             record.FromLayout = C3dPortSource.Of(now.Instance, now.LayoutNumber, now.Port);
             if (record.Angle != 0 || (SamePlace(record, now.Port) && record.Kind == now.Port.Kind)) continue;
+            if (taken is not null)
+            {
+                if (taken.SameAs(now.Port)) continue;
+                // A kind that differs while the label's size has not changed was chosen here.
+                bool setHere = !taken.SameAs(record) || (record.Kind != now.Port.Kind && taken.Size == now.Port.Rect.Size);
+                if (setHere && Followed(record, taken, now.Port) is { } to)
+                {
+                    if (record.VoltagePath is { } path)
+                    {
+                        long du = to.Rect.Min.U - record.Rect.Min.U, dv = to.Rect.Min.V - record.Rect.Min.V;
+                        path.From = new C3dPoint2(path.From.U + du, path.From.V + dv);
+                        path.To = new C3dPoint2(path.To.U + du, path.To.V + dv);
+                    }
+                    (record.Offset, record.Rect) = to;
+                    updated.Add(record.Number);
+                    kept.Add(record.Number);
+                    continue;
+                }
+            }
             record.Plane = now.Port.Plane; record.Offset = now.Port.Offset; record.Kind = now.Port.Kind;
             record.Rect = new C3dRect { Min = now.Port.Rect.Min, Size = now.Port.Rect.Size };
             updated.Add(record.Number);
@@ -1342,7 +1486,7 @@ public static class C3dHierarchy
             added.Add((label, n));
         }
         if (updated.Count + added.Count > 0) doc.Ports = [.. doc.Ports.OrderBy(p => C3dPorts.Numbers(p).DefaultIfEmpty(0).Min())];
-        return new C3dPortUpdate(updated, added);
+        return new C3dPortUpdate(updated, added) { Kept = kept };
     }
 
     /// <summary>The setup's generated ports as brief 49's parent-level records (one per number, the first setup's wins),
@@ -1379,7 +1523,10 @@ public static class C3dHierarchy
             if (!strict) setup.SolveRegion = null;
             setup.ComponentPorts = [];
         }
-        var g = Em3dGenerator.Generate(setup, source, tech, portsEach: !strict);
+        // A port is a sheet on the layout's own copper, so the wires are not built for it: one landing on a lead this pass does not
+        // draw would otherwise refuse the generation and leave every port out.
+        var g = Em3dGenerator.Generate(setup, source, tech, portsEach: !strict,
+                                       wires: strict ? null : new Em3dWireSource(new CircuitRF.WBond.WBondDesign(), WireBondWorkspace.None, null));
         if (g.Problem is not { } problem)
         {
             if (strict) return g.Refusal ?? "the setup's ports could not be built.";

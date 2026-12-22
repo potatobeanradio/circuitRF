@@ -1,9 +1,9 @@
 // brief-em3d-7 R-em3d7-4 — the Palace lowering's physics half: the resolved problem and the mesh
 // groups GmshGeoWriter assigned, as Palace's JSON configuration.
 //
-// WRITTEN AGAINST THE PINNED VERSION'S SCHEMA (R-em3d7-4a; em-3d.md §5.3; F0 Q10). The schema Palace
-// 0.18.1 installs is committed at testdata/em3d/palace-schema/0.18.1.json, and the gate validates this
-// writer's goldens against it. Every key below is that schema's, never one from memory or from an
+// WRITTEN AGAINST THE TESTED VERSIONS' SCHEMAS (R-em3d7-4a; em-3d.md §5.3; F0 Q10). The schema each tested Palace
+// installs is committed under testdata/em3d/palace-schema/, and the gate validates this writer's goldens against
+// them. What differs between versions is PalaceConventions'. Every key below is that schema's, never one from memory or from an
 // example: Palace says its configuration is not compatible across versions, and its schema rejects an
 // unknown key (additionalProperties: false) — which is the behaviour this writer wants, since a key
 // read differently is a plausible wrong answer.
@@ -40,8 +40,10 @@ public static class PalaceConfigWriter
     /// it cannot be); false writes exactly the bytes written before the pattern existed.</param>
     /// <param name="device">brief-em3d-136 — <c>Solver.Device</c>, in both Solver blocks. A machine setting the run
     /// passes in, never a <see cref="PalaceSettings"/> field (R-em3d136-1b).</param>
+    /// <param name="conventions">What the Palace that will read it expects (<see cref="PalaceConventions"/>); null is 0.18's.</param>
     public static PalaceConfig Write(Em3dProblem problem, IReadOnlyList<Em3dGroup> groups, PalaceSettings settings,
-                                     bool farField = false, PalaceDevice device = PalaceDevice.Cpu)
+                                     bool farField = false, PalaceDevice device = PalaceDevice.Cpu,
+                                     PalaceConventions? conventions = null)
     {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(groups);
@@ -158,7 +160,7 @@ public static class PalaceConfigWriter
             w.WriteEndObject();
 
             if (problem.IsStatic) WriteStatic(w, problem, groups, settings, device);
-            else WriteDriven(w, problem, groups, settings, materials, farField, device);
+            else WriteDriven(w, problem, groups, settings, materials, farField, device, conventions ?? PalaceConventions.Legacy);
 
             w.WriteEndObject();
         }
@@ -168,7 +170,7 @@ public static class PalaceConfigWriter
     /// <summary>The Boundaries and Solver of a driven problem: brief-em3d-7's, unchanged.</summary>
     private static void WriteDriven(Utf8JsonWriter w, Em3dProblem problem, IReadOnlyList<Em3dGroup> groups,
                                     PalaceSettings settings, Dictionary<string, Em3dMaterial> materials, bool farField,
-                                    PalaceDevice device)
+                                    PalaceDevice device, PalaceConventions conventions)
     {
         // ── Boundaries ─────────────────────────────────────────────────────────────────────
         var pec        = new List<int>();
@@ -230,6 +232,9 @@ public static class PalaceConfigWriter
                 // A sheet carries its real thickness, and a thin conductor its h, in the mesh's length unit.
                 if (g.ThicknessM is { } t && t > 0)
                     w.WriteNumber("Thickness", Math.Round(t / GmshGeoWriter.LengthUnitM, 9));
+                // Two faces, each with its own current: the metal is thicker than a skin depth. Read only where the surface is
+                // inside the model.
+                if (conventions.CrackKey) w.WriteBoolean("Crack", true);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

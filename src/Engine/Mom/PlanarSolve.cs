@@ -315,8 +315,9 @@ public sealed class PlanarSolveContext
                                                       FactorProgress);
             return Excite(LastAccelerator,
                           () => _band is { } ab
-                              ? PlanarBandFill.PulsePotential(ab.Value, k.Scalar, SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar))
-                              : SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar),
+                              ? BandPort(ab.Value, PlanarBandFill.BandPairings.Single(ab.Value, null, k.Scalar),
+                                         SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar))
+                              : (SingleLevelPulse(_aimGeometry.Value.EntryCores, k.Scalar), null),
                           omega);
         }
 
@@ -327,12 +328,13 @@ public sealed class PlanarSolveContext
             // its rooftops see every cell's pulse).
             var bandSystem = PlanarSystem.Build(bandCores.Value, k.VectorPotential, k.Scalar, omega);
             return Excite(bandSystem,
-                          () => PlanarBandFill.PulsePotential(bandCores.Value, k.Scalar, SingleLevelPulse(EntryCores, k.Scalar)),
+                          () => BandPort(bandCores.Value, PlanarBandFill.BandPairings.Single(bandCores.Value, null, k.Scalar),
+                                         SingleLevelPulse(EntryCores, k.Scalar)),
                           omega);
         }
 
         var system = PlanarSystem.Build(Cores, k.VectorPotential, k.Scalar, omega);
-        return Excite(system, () => SingleLevelPulse(EntryCores, k.Scalar), omega);
+        return Excite(system, () => (SingleLevelPulse(EntryCores, k.Scalar), null), omega);
     }
 
     // ── LFE — the grounded edge port ───────────────────────────────────────────────────────────
@@ -343,15 +345,30 @@ public sealed class PlanarSolveContext
     // brief-icp-2a — an Uncalibrated Port is grounded at EVERY frequency: where the run grounds no edge port (SeriesGap, or
     // above the de-embedded run's crossover) the update is applied to the uncalibrated ports alone. A raw series-gap edge
     // port is an open circuit, and the crossover exists for calibration standards this port does not have.
-    private PlanarPortSolution Excite(IPlanarOperator op, Func<Func<int, int, Complex>> pulse, double omega)
+    // BST-15 — on a band mesh the update also takes the band fill's own rows (PlanarBandFill.PortRows): a band basis whose
+    // half is a strip of a grid cell holds the outer pulse's potential over the strip, not over the cell.
+    private PlanarPortSolution Excite(IPlanarOperator op,
+                                      Func<(Func<int, int, Complex> Pulse, Func<int, int, Complex?>? OwnRow)> port, double omega)
     {
         if (Settings.EdgePortGroundedAt(omega / (2.0 * Math.PI)) && _hasGroundedEdgePort)
-            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse(), omega);
+        {
+            var (pulse, ownRow) = port();
+            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse, omega, ownRow: ownRow);
+        }
         if (_hasUncalibratedPort || _hasAlwaysGroundedPort)
-            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse(), omega,
-                                                p => p.Uncalibrated || Settings.EdgePortAlwaysGrounded(p.Number));
+        {
+            var (pulse, ownRow) = port();
+            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse, omega,
+                                                p => p.Uncalibrated || Settings.EdgePortAlwaysGrounded(p.Number), ownRow);
+        }
         return PlanarExcitation.Solve(op, Ports);
     }
+
+    /// <summary>The grounded edge port's two readings of a band mesh at one frequency: the on-demand cell-pulse potential
+    /// and the band rows' own column entries, on the same pairings.</summary>
+    private static (Func<int, int, Complex> Pulse, Func<int, int, Complex?>? OwnRow) BandPort(
+        PlanarBandCores cores, PlanarBandFill.BandPairings pr, Func<int, int, Complex> grid)
+        => (PlanarBandFill.PulsePotential(cores, pr, grid), PlanarBandFill.PortRows(cores, pr));
 
     private readonly bool _hasGroundedEdgePort;
     private readonly bool _hasUncalibratedPort;
@@ -423,9 +440,9 @@ public sealed class PlanarSolveContext
                 _aimGeometry.Value, bset, Levels, 2.0 * Math.PI * fHz, factorProgress: FactorProgress);
             return Excite(LastBorderedAccelerator,
                           () => _band is { } ab
-                              ? PlanarBandFill.PulsePotential(ab.Value, PlanarBandFill.Pairings(ab.Value, bset, Levels),
-                                                              MultiLevelPulse(_aimGeometry.Value.EntryCores, bset))
-                              : MultiLevelPulse(_aimGeometry.Value.EntryCores, bset),
+                              ? BandPort(ab.Value, PlanarBandFill.Pairings(ab.Value, bset, Levels),
+                                         MultiLevelPulse(_aimGeometry.Value.EntryCores, bset))
+                              : (MultiLevelPulse(_aimGeometry.Value.EntryCores, bset), null),
                           2.0 * Math.PI * fHz);
         }
 
@@ -438,12 +455,12 @@ public sealed class PlanarSolveContext
             double w = 2.0 * Math.PI * fHz;
             var bandSystem = PlanarSystem.BuildMultiLevel(bandCores.Value, mset, Levels, w);
             return Excite(bandSystem,
-                          () => PlanarBandFill.PulsePotential(bandCores.Value, PlanarBandFill.Pairings(bandCores.Value, mset, Levels),
-                                                              MultiLevelPulse(EntryCores, mset)),
+                          () => BandPort(bandCores.Value, PlanarBandFill.Pairings(bandCores.Value, mset, Levels),
+                                         MultiLevelPulse(EntryCores, mset)),
                           w);
         }
         var system = PlanarSystem.BuildMultiLevel(Cores, mset, Levels, 2.0 * Math.PI * fHz);
-        return Excite(system, () => MultiLevelPulse(EntryCores, mset), 2.0 * Math.PI * fHz);
+        return Excite(system, () => (MultiLevelPulse(EntryCores, mset), null), 2.0 * Math.PI * fHz);
     }
 
     /// <summary>The raw s-parameters at the ports' own declared reference impedances.</summary>
@@ -701,7 +718,7 @@ public sealed class PlanarPortCalibrator
         var set = standards is null
                 ? PlanarCalibration.BuildSet(port, slab, _plan,
                                              PlanarCalibration.SuggestLengths(slab, fLoHz, fHiHz, calibration).Short,
-                                             calibration, standardLayerName)
+                                             calibration, standardLayerName, fHiHz)
                 : [.. standards];
         Standards = set;
 
@@ -1724,6 +1741,14 @@ public sealed record PlanarSolveSettings(
     /// no provenance hash: it decides whether a run starts, never what it computes.
     /// </summary>
     public Func<PlanarRunSize, string?>? Admit { get; init; }
+
+    /// <summary>
+    /// Called after each full-wave point is solved, with every point solved so far as it would be published (de-embedded,
+    /// ascending frequency), so a caller can keep them on disk while the sweep goes on: a run killed part way keeps what it
+    /// solved. On an adaptive sweep these are the solved points only, never the interpolant. Null asks nothing. Outside the
+    /// positional list and in no provenance hash: it changes no answer.
+    /// </summary>
+    public Action<IReadOnlyList<(double FrequencyHz, Mat<Complex> S)>>? SolvedSoFar { get; init; }
 }
 
 /// <summary>What <see cref="PlanarSolveSettings.Admit"/> is asked about: the structure's own mesh.</summary>
@@ -2522,7 +2547,8 @@ public static class PlanarSolve
                     drivenRequiredM:  drivenM,
                     passiveRequiredM: passiveM,
                     slabHeightM:      slab.HeightM,
-                    conductors:       conductors);
+                    conductors:       conductors,
+                    growthPerSideM:   [.. problem.Layers.Select(l => l.ThicknessGrowthPerSideM)]);
 
             // ── PCAL4/R-pcal4-1 — A DRIVEN BREACH IS A CALIBRATION GROUP, NOT A RUN TO REFUSE ────
             //
@@ -2993,7 +3019,7 @@ public static class PlanarSolve
                     var stdSet  = PlanarCalibration.BuildSet(
                         ports[i], slab, stdPlan,
                         PlanarCalibration.SuggestLengths(slab, fLo, fHi, st.Calibration).Short,
-                        st.Calibration, stdLayerName);
+                        st.Calibration, stdLayerName, fHi);
 
                     for (int si = 0; si < stdSet.Length; si++)
                     {
@@ -3327,8 +3353,8 @@ public static class PlanarSolve
                 // `Board()`, and gated by `TheBandAndTheEdgeMeshAreTheTwoLevERS`:
                 //
                 //     edge mesh OFF (N = 48):   200-400 MHz  0.405° REFUSED
-                //                               200-800 MHz  1.29°  publishes
-                //                               100 MHz-1 GHz 1.31° publishes
+                //                               200-800 MHz  1.30°  publishes
+                //                               100 MHz-1 GHz 1.30° publishes
                 //     edge mesh ON  (N = 424):  200-400 MHz  0.96°  publishes
                 //                               200-800 MHz  0.155° REFUSED
                 //
@@ -3366,7 +3392,7 @@ public static class PlanarSolve
                           "RULE — try it and read this figure back from the run. Measured on this " +
                           "series' own coupled pair, all at the same 200 MHz: with the edge mesh OFF " +
                           "a 200 MHz - 400 MHz band reads 0.405° and refuses while 200 MHz - 800 MHz " +
-                          "reads 1.29° and publishes; with the edge mesh ON the same two bands read " +
+                          "reads 1.30° and publishes; with the edge mesh ON the same two bands read " +
                           "0.96° (publishes) and 0.155° (refuses). Separating the feeds by at least " +
                           "the driven clearance also works, by removing the group altogether."
                         : "Separate the feeds by at " +
@@ -3499,10 +3525,12 @@ public static class PlanarSolve
         // inside DeembedAt. Their wall clock and the DUT's overlap once the cap allows it, so each is
         // measured on its own Stopwatch and the two no longer sum to the point's elapsed time. Note
         // that `sw` is the driver's SHARED stopwatch and must never be restarted from a work item.
+        int pointsSolved = 0;
         (PlanarFrequencyKernel Kernel, Mat<Complex> Raw, Vec<Complex>[] Currents, Mat<Complex> Y,
          double KernelMs, double DutMs, double StandardsMs)
         SolveRawAt(double f)
         {
+            var pointClock = Stopwatch.StartNew();
             // The kernel fit is sequential and cheap (~0.2 s, L8c's Tier 8) and everything below
             // needs it, so it is not part of the fan-out.
             // What will ACTUALLY be filled here, not how many standards exist: a calibrator solves the
@@ -3561,6 +3589,10 @@ public static class PlanarSolve
             foreach (var w in pending) w.Commit();
 
             var r = PlanarExcitation.RawScattering(sol!.Y, z0);
+            if (++pointsSolved == 1 && freqs.Length > 1)
+                control?.Notes?.Invoke(new RunNote(false, FirstPointTimeNote(pointClock.Elapsed.TotalSeconds)));
+            else if (pointsSolved == 2 && freqs.Length > 2)
+                control?.Notes?.Invoke(new RunNote(false, PointTimeNote(pointClock.Elapsed.TotalSeconds, freqs.Length - 2, st.Adaptive is not null)));
             return (k, r, sol.Currents.ToArray(), sol.Y, kMs, dMs, sMs);
         }
 
@@ -3827,6 +3859,7 @@ public static class PlanarSolve
 
                 points.Add(new PlanarFrequencyPoint(
                     f, s, raw, cals, kernelMs, dutMs, standardsMs + calMs));
+                st.SolvedSoFar?.Invoke([.. points.Select(q => (q.FrequencyHz, q.S))]);
                 control?.Tick();
             }
         }
@@ -3877,13 +3910,20 @@ public static class PlanarSolve
                 timeByIndex[i]     = (r.KernelMs, r.DutMs, r.StandardsMs);
                 currentsByIndex[i] = r.Currents;
                 yByIndex[i]        = r.Y;
+                // The solved points as a replay publishes them. Replay starts every calibrator's branch state afresh,
+                // so this extra one changes nothing the sweep's own replays compute; its standards come from the cache.
+                if (st.SolvedSoFar is { } report)
+                {
+                    var soFar = Replay(stage: false);
+                    report([.. solved.Select(k => (freqs[k], soFar[k].S))]);
+                }
             }
 
             // R-adf-3 — the calibration is REPLAYED in ascending frequency order from a fresh branch
             // state after every insertion, so the answer never depends on the order the adaptive
             // scheme happened to discover the points in. No solve is repeated: the calibrator's own
             // cache serves every replayed frequency.
-            Dictionary<int, (Mat<Complex> S, List<PlanarPortCalibration> Cals, double CalMs)> Replay()
+            Dictionary<int, (Mat<Complex> S, List<PlanarPortCalibration> Cals, double CalMs)> Replay(bool stage = true)
             {
                 foreach (var c in calibrators) c.RestartBranchContinuation();
                 flaggedBand.Clear();
@@ -3891,11 +3931,11 @@ public static class PlanarSolve
                 var outp = new Dictionary<int, (Mat<Complex>, List<PlanarPortCalibration>, double)>();
                 // One stage for the whole replay — most of it is cache hits, so per-point stages here
                 // would flicker through every frequency for no information.
-                control?.BeginStage("replaying calibration", solved.Count, "point(s)");
+                if (stage) control?.BeginStage("replaying calibration", solved.Count, "point(s)");
                 foreach (int i in solved)
                 {
                     outp[i] = DeembedAt(freqs[i], rawByIndex[i], () => kernelByIndex[i], ownStage: false);
-                    control?.TickStage();
+                    if (stage) control?.TickStage();
                 }
                 return outp;
             }
@@ -5740,6 +5780,22 @@ public static class PlanarSolve
             ? $"{SpanWords(p.Pair.LoA, p.Pair.HiA, p.GroundA, fmt)} with each other"
             : $"{SpanWords(p.Pair.LoA, p.Pair.HiA, p.GroundA, fmt)} with {SpanWords(p.Pair.LoB, p.Pair.HiB, p.GroundB, fmt)}") +
         $" ({fmt(p.SeparationM)}, ρ/λ {p.RhoOverLambda:G3} against {p.Limit})";
+
+    /// <summary>The time a run will take, measured rather than estimated: the dry run's figure is the factor's alone, and on
+    /// most meshes the fill, the calibration standards and the kernel fit are the larger part of a point (on a two-level
+    /// stacked spiral, the factor was a fiftieth of it). Taken from the SECOND point, because the first also builds the
+    /// frequency-independent cores, once.</summary>
+    /// <summary>The first point's time, said as soon as it is known: on a mesh whose fill takes most of an hour a point, waiting for
+    /// the second left a run silent for two. It includes the frequency-independent cores, built once, so it is an upper bound.</summary>
+    internal static string FirstPointTimeNote(double seconds) =>
+        $"The first frequency point took {Seconds(seconds)}, including the parts built once for the whole sweep; " +
+        "the time per point follows after the second.";
+
+    internal static string PointTimeNote(double secondsPerPoint, int remaining, bool adaptive) =>
+        $"A frequency point takes about {Seconds(secondsPerPoint)}; " +
+        (adaptive
+            ? $"the adaptive sweep solves at most {remaining} more, about {Seconds(secondsPerPoint * remaining)} at most."
+            : $"the remaining {remaining} take about {Seconds(secondsPerPoint * remaining)}.");
 
     private static string Seconds(double s) =>
         s < 90 ? $"{s:0} s" : s < 5400 ? $"{s / 60:0} min" : $"{s / 3600:0.0} h";

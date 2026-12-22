@@ -26,13 +26,16 @@ public sealed partial class ModelReportViewModel : ObservableObject
     public ModelReportViewModel(ModelComposerViewModel owner)
     {
         Owner = owner;
+        HasNoise = ModelValidationReport.HasNoiseMeasurements(owner.Document);
         Load(ModelValidationReport.Options(owner.Document));
         var c = owner.ReportChoicesNow();
         FrequencyChoices = [.. c.FrequenciesGHz.Select(N)];
         VgsChoices = [.. c.Vgs.Select(N)];
         VdsChoices = [.. c.Vds.Select(N)];
-        FrequencyPlaceholder = $"{N(c.DefaultFrequencyGHz)} — the S data's median";
+        // Words first, then the values themselves once the report's own resolution has run off the UI thread.
         VdsPlaceholder = $"{N(c.DefaultVds)} — half the largest measured";
+        _loaded = true;
+        RefreshPaPlaceholders();
 
         SBiasItems = Picks(c.SBiases.Select(b => $"{N(b.Vgs)}, {N(b.Vds)}"), SBiases, ';', () => SBiases = Join(SBiasItems!, "; "),
                            t => t.Split(',', StringSplitOptions.TrimEntries) is [var g, var d] ? $"Vgs {g} V, Vds {d} V" : t);
@@ -65,10 +68,50 @@ public sealed partial class ModelReportViewModel : ObservableObject
     public IReadOnlyList<string> VgsChoices { get; }
     public IReadOnlyList<string> VdsChoices { get; }
 
-    /// <summary>What an empty frequency or drain voltage means, as the value the report will take.</summary>
-    public string FrequencyPlaceholder { get; }
-    public string VdsPlaceholder { get; }
-    public const string VgsPlaceholder = "Class B: Id at 2 % of the largest";
+    /// <summary>What an empty PA field means, as the value the report will take and where it comes from — resolved by the
+    /// report's own function (<see cref="ModelValidationReport.ResolvePaConditions"/>) with the other fields as they stand,
+    /// so a stated Vds moves the Vgs, frequency, R_opt and source shown with it.</summary>
+    [ObservableProperty] private string _frequencyPlaceholder = "fT/8";
+    [ObservableProperty] private string _vgsPlaceholder = "class AB, Id at 2 % of Imax";
+    [ObservableProperty] private string _vdsPlaceholder = "half the largest measured";
+    [ObservableProperty] private string _roptPlaceholder = "from the knee";
+    [ObservableProperty] private string _sourcePlaceholder = "conjugate match";
+
+    private bool _loaded;
+    private int _paVersion;
+
+    /// <summary>The resolution running for the placeholders, or null — what a test awaits.</summary>
+    public Task? PaPlaceholdersTask { get; private set; }
+
+    partial void OnFrequencyGHzChanged(string value) => RefreshPaPlaceholders();
+    partial void OnVgsChanged(string value) => RefreshPaPlaceholders();
+    partial void OnVdsChanged(string value) => RefreshPaPlaceholders();
+    partial void OnRoptChanged(string value) => RefreshPaPlaceholders();
+
+    /// <summary>Resolves the PA conditions the fields now describe, off the UI thread; the latest edit wins. A field that does
+    /// not read, an unsaved document or one with no model yet keeps the words.</summary>
+    private void RefreshPaPlaceholders()
+    {
+        if (!_loaded || Owner.DocumentPath is not { } path || Options() is not { } o) return;
+        int version = ++_paVersion;
+        var doc = Owner.Document;
+        var data = Owner.Loaded.Data;
+        PaPlaceholdersTask = Resolve();
+
+        async Task Resolve()
+        {
+            await Task.Delay(250);                     // typing: resolve once the field settles
+            if (version != _paVersion) return;
+            var d = await Task.Run(() => ModelValidationReport.ResolvePaConditions(path, doc, data, o));
+            if (version != _paVersion || d is null) return;
+            static string S(double v) => v.ToString("G3", CultureInfo.InvariantCulture);
+            FrequencyPlaceholder = $"{S(d.FrequencyHz / 1e9)} — {d.FrequencyHint}";
+            VgsPlaceholder = $"{S(d.Vgs)} — {d.VgsHint}";
+            VdsPlaceholder = $"{S(d.Vds)} — {d.VdsHint}";
+            RoptPlaceholder = $"{S(d.RoptOhms)} — {d.RoptHint}";
+            SourcePlaceholder = $"{S(d.SourceZ.Real)}, {S(d.SourceZ.Imaginary)} — {d.SourceHint}";
+        }
+    }
 
     /// <summary>The S data's biases, "vgs, vds", then any chosen earlier that the data does not have.</summary>
     public IReadOnlyList<PickItem> SBiasItems { get; }
@@ -178,7 +221,23 @@ public sealed partial class ModelReportViewModel : ObservableObject
     private static string Join(IEnumerable<PickItem> items, string separator) =>
         string.Join(separator, items.Where(i => i.IsChecked).Select(i => i.Text));
 
-    [ObservableProperty] private bool _dc, _thermal, _charge, _capacitanceSlices, _sParams, _paModes;
+    [ObservableProperty] private bool _dc, _thermal, _charge, _capacitanceSlices, _sParams, _paModes, _noise;
+
+    /// <summary>Why the PA class boxes are disabled: the PA classes section is off. Shared with the Model Comparison dialog.</summary>
+    public const string PaClassesOffTip =
+        "PA classes are turned off in the Sections.  Enable them in Sections panel to pick your PA classes.";
+
+    /// <summary>The PA class boxes' tooltip: none while the section is on, else why they are disabled.</summary>
+    public string? PaClassesTip => PaModes ? null : PaClassesOffTip;
+
+    partial void OnPaModesChanged(bool value) => OnPropertyChanged(nameof(PaClassesTip));
+
+    /// <summary>Whether the document lists noise measurements: the Noise box is disabled without, and unticked.</summary>
+    public bool HasNoise { get; }
+
+    /// <summary>The Noise box's tooltip.</summary>
+    public string NoiseTip => HasNoise ? "Each noise measurement the Noise step lists, against the model"
+                                       : "No noise measurements: the Noise step lists none";
     [ObservableProperty] private bool _classB, _classJ, _classJStar, _classF, _classFInverse;
     [ObservableProperty] private string _sBiases = "", _fixedVds = "", _fixedVgs = "";
     [ObservableProperty] private string _frequencyGHz = "", _vgs = "", _vds = "", _ropt = "", _sourceZ = "", _source2f0 = "";
@@ -194,6 +253,7 @@ public sealed partial class ModelReportViewModel : ObservableObject
     private void Load(ReportOptions o)
     {
         Dc = o.Dc; Thermal = o.Thermal; Charge = o.Charge; CapacitanceSlices = o.CapacitanceSlices; SParams = o.SParams; PaModes = o.PaModes;
+        Noise = HasNoise && o.Noise;
         ClassB = o.Modes.Contains(PaClass.B); ClassJ = o.Modes.Contains(PaClass.J); ClassJStar = o.Modes.Contains(PaClass.JStar);
         ClassF = o.Modes.Contains(PaClass.F); ClassFInverse = o.Modes.Contains(PaClass.FInverse);
         SBiases = o.SEveryBias ? "all" : string.Join("; ", o.SBiases.Select(b => $"{N(b.Vgs)}, {N(b.Vds)}"));
@@ -220,6 +280,8 @@ public sealed partial class ModelReportViewModel : ObservableObject
             return ReportOptions.Default with
             {
                 Dc = Dc, Thermal = Thermal, Charge = Charge, CapacitanceSlices = CapacitanceSlices, SParams = SParams, PaModes = PaModes,
+                // Without measurements the box is off but the setting is kept, so noise data added later is reported.
+                Noise = !HasNoise || Noise,
                 Modes = modes,
                 SEveryBias = SBiases.Trim() == "all",
                 SBiases = SBiases.Trim() == "all" ? [] : [.. SBiases.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

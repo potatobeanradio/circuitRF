@@ -40,8 +40,12 @@ public sealed record FieldSolution(FieldProblemKind Kind, int Excitation, double
     public FieldPortDrive? Drive { get; init; }
 
     /// <summary>The complex scale this solution's arrays are loaded with: an openEMS dump's referral to its incident wave
-    /// (R-em3d100-1), 1 otherwise.</summary>
+    /// (R-em3d100-1), a Palace step's to <see cref="CircuitRF.Design.Em3d.PalaceDrive.IncidentPowerW"/>, 1 otherwise.</summary>
     public Complex DumpScale => Drive?.DumpScale ?? Complex.One;
+
+    /// <summary>What a Palace step's energy densities and Poynting vector are loaded with
+    /// (<see cref="CircuitRF.Design.Em3d.PalaceConventions"/>); 1 for every other step.</summary>
+    public double PowerScale { get; init; } = 1;
 
     /// <summary>brief-sar-6 — the arrays this solution's step holds, when it is one of a SAR run's (its SAR volumes, or its B1
     /// volumes), so a plot of SAR10g picks it and a plot of E picks the field dump at the same frequency and port. Null for an
@@ -86,7 +90,11 @@ public sealed partial class FieldRun
     /// <c>postpro/</c>), or null when Palace saved none there.
     /// </summary>
     public static FieldRun? OpenPalace(string runDir, double defaultToMetres = 1e-6)
-        => OpenParaview(runDir, "Palace", LengthUnit(runDir) ?? defaultToMetres, steps => NameTerminals(runDir, FieldDrive.Palace(runDir, steps)));
+        => OpenParaview(runDir, "Palace", LengthUnit(runDir) ?? defaultToMetres, steps => NameTerminals(runDir, FieldDrive.Palace(runDir, ModeScale(runDir, steps))));
+
+    private static IReadOnlyList<FieldSolution> ModeScale(string runDir, IReadOnlyList<FieldSolution> steps)
+        => CircuitRF.Design.Em3d.PalaceConventions.ReadIn(runDir).ModePowerScale is var k && k == 1 ? steps
+           : [.. steps.Select(s => s.Kind == FieldProblemKind.Eigenmode ? s with { PowerScale = k } : s)];
 
     /// <summary>
     /// brief-dfr31-3 — the terminals an electrostatic run solved, by name, in its solutions' order: its configuration's
@@ -283,6 +291,7 @@ public sealed partial class FieldStep
     public required FieldMesh Mesh { get; init; }
     public required IReadOnlyList<FieldArrayInfo> Arrays { get; init; }
 
+    private double _amplitude = 1, _power = 1;
     private readonly Dictionary<string, FieldArray> _loaded = new(StringComparer.Ordinal);
 
     public FieldArrayInfo? Info(string name) => Arrays.FirstOrDefault(a => a.Name == name);
@@ -299,9 +308,10 @@ public sealed partial class FieldStep
     /// <summary>
     /// brief-em3d-100 — <see cref="Open(string, double)"/>, an openEMS dump's arrays multiplied by <paramref name="dumpScale"/>
     /// as they are rebuilt (the solution's <see cref="FieldSolution.DumpScale"/>: its referral to the port's incident wave). A
-    /// Palace step takes 1. Every caller drawing a solution passes its scale, so no openEMS field is drawn unreferred.
+    /// Palace step's field strengths are multiplied by its magnitude as they are read, and its energy densities and Poynting
+    /// vector by <paramref name="powerScale"/>. Every caller drawing a solution passes both, so no field is drawn unreferred.
     /// </summary>
-    public static FieldStep Open(string pvtu, double toMetres, Complex dumpScale)
+    public static FieldStep Open(string pvtu, double toMetres, Complex dumpScale, double powerScale = 1)
     {
         if (pvtu.EndsWith("_abs.vtr", StringComparison.Ordinal)) return OpenOpenEms(pvtu, toMetres, dumpScale);
         if (IsSarStep(pvtu)) return OpenSar(pvtu, toMetres, dumpScale);
@@ -372,7 +382,7 @@ public sealed partial class FieldStep
             Shape = shape, Order = order, NodesPerCell = Math.Max(npc, 0), Points = points, Cells = conn ?? [],
             Attribute = attribute, ToMetres = toMetres,
         };
-        return new FieldStep { Pvtu = pvtu, Pieces = pieces, Mesh = mesh, Arrays = List(pieces[0]) };
+        return new FieldStep { Pvtu = pvtu, Pieces = pieces, Mesh = mesh, Arrays = List(pieces[0]), _amplitude = dumpScale.Magnitude, _power = powerScale };
     }
 
     /// <summary>
@@ -438,7 +448,7 @@ public sealed partial class FieldStep
         if (pieces.Count != Pieces.Count || pieces.Zip(Pieces).Any(p => p.First.NumberOfPoints != p.Second.NumberOfPoints ||
                                                                           p.First.NumberOfCells != p.Second.NumberOfCells))
             throw new FieldReadException($"'{pvtu}' is not a step of the mesh '{Pvtu}' was read on.");
-        return new FieldStep { Pvtu = pvtu, Pieces = pieces, Mesh = Mesh, Arrays = List(pieces[0]) };
+        return new FieldStep { Pvtu = pvtu, Pieces = pieces, Mesh = Mesh, Arrays = List(pieces[0]), _amplitude = _amplitude, _power = _power };
     }
 
     /// <summary>A step held in memory — a synthetic mesh with its arrays already loaded, for the tests that build one.</summary>
@@ -491,6 +501,10 @@ public sealed partial class FieldStep
             if (im is not null) VtuReader.ReadFloats(p, Need(p, imName), im.AsSpan(at * per, n * per));
             at += n;
         }
+        double k = FieldNames.DriveExponent(name) switch { 0.5 => _amplitude, 1 => _power, _ => 1 };
+        if (k != 1)
+            foreach (var values in new[] { re, im })
+                for (int i = 0; i < (values?.Length ?? 0); i++) values![i] = (float)(values[i] * k);
         var array = new FieldArray { Info = info, Re = re, Im = im };
         lock (_loaded) _loaded[name] = array;
         return array;

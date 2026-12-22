@@ -66,23 +66,45 @@ public static class CmcStamps
 
     /// <summary>
     /// <paramref name="doc"/> with <c>Steps.&lt;step&gt;</c> stamped with the current network digest and
-    /// <paramref name="dataDigest"/> — what each step's <c>FitFile</c> calls as it writes.
+    /// <paramref name="dataDigest"/> — what each step's <c>FitFile</c> calls as it writes. <paramref name="cmcPath"/> lets the
+    /// digest read the network's laws.
     /// </summary>
-    public static CmcDocument Stamp(CmcDocument doc, string step, string dataDigest)
+    public static CmcDocument Stamp(CmcDocument doc, string step, string dataDigest, string? cmcPath = null)
     {
         var steps = doc.Steps is JsonObject s ? (JsonObject)JsonNode.Parse(s.ToJsonString())! : new JsonObject();
         if (steps[step] is not JsonObject o) return doc;
-        o[NetworkKey] = NetworkFit.Digest(CmcExtrinsic.Network(doc));
+        o[NetworkKey] = cmcPath is null ? NetworkFit.Digest(CmcExtrinsic.Network(doc)) : NetworkFit.Digest(cmcPath, doc);
         o[DataKey] = dataDigest;
         return doc with { Steps = steps };
     }
 
-    /// <summary>The network block with its fit's record stamped with <paramref name="dataDigest"/>.</summary>
-    public static CmcDocument StampNetwork(CmcDocument doc, string dataDigest)
+    /// <summary>The network block with its fit's record stamped with <paramref name="dataDigest"/>, and with the network's laws
+    /// when it has any: coefficients fitted to one law are not those of another.</summary>
+    public static CmcDocument StampNetwork(CmcDocument doc, string dataDigest, string? cmcPath = null)
     {
         var n = CmcExtrinsic.Network(doc);
-        return n.Result is { } r ? CmcExtrinsic.With(doc, n with { Result = r with { Data = dataDigest } }) : doc;
+        return n.Result is { } r ? CmcExtrinsic.With(doc, n with { Result = r with { Data = WithLaws(cmcPath, doc, dataDigest) } }) : doc;
     }
+
+    /// <summary><paramref name="doc"/> with every step but those in <paramref name="stale"/> stamped as computed through the
+    /// network as it is now: for an edit that writes the same network another way.</summary>
+    internal static CmcDocument Restamp(string cmcPath, CmcDocument doc, IReadOnlyList<string> stale)
+    {
+        if (doc.Steps is JsonObject s)
+        {
+            var steps = (JsonObject)JsonNode.Parse(s.ToJsonString())!;
+            string now = NetworkFit.Digest(cmcPath, doc);
+            foreach (var (name, node) in steps)
+                if (node is JsonObject o && o[NetworkKey] is not null && !stale.Contains(name)) o[NetworkKey] = now;
+            doc = doc with { Steps = steps };
+        }
+        return CmcExtrinsic.Network(doc).Result is { Data: not null } && !stale.Contains("Network")
+            ? StampNetwork(doc, DataDigest(cmcPath, doc), cmcPath) : doc;
+    }
+
+    private static string WithLaws(string? cmcPath, CmcDocument doc, string dataDigest) =>
+        cmcPath is not null && NetworkFit.SizingKey(cmcPath, doc) is { Length: > 0 } laws
+            ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(dataDigest + "\n" + laws)))[..16] : dataDigest;
 
     /// <summary>
     /// Every stale step, by name, in document order (R-mc11-1): a step through another network, or one whose data digest
@@ -93,8 +115,8 @@ public static class CmcStamps
         var stale = new List<string>();
         string? data = null;
         string Data() => data ??= DataDigest(cmcPath, doc);
-        if (CmcExtrinsic.Network(doc).Result is { Data: { } nd } && nd != Data() && !EveryValueHeld(cmcPath, doc)) stale.Add("Network");
-        foreach (string name in NetworkFit.StaleSteps(doc)) if (!stale.Contains(name)) stale.Add(name);
+        if (CmcExtrinsic.Network(doc).Result is { Data: { } nd } && nd != WithLaws(cmcPath, doc, Data()) && !EveryValueHeld(cmcPath, doc)) stale.Add("Network");
+        foreach (string name in NetworkFit.StaleSteps(doc, cmcPath)) if (!stale.Contains(name)) stale.Add(name);
         if (doc.Steps is JsonObject steps)
             foreach (var (name, node) in steps)
                 if (node is JsonObject o && o[DataKey] is JsonValue v && v.TryGetValue<string>(out var d) && d != Data()
@@ -122,7 +144,7 @@ public static class CmcStamps
         if (net.Schematic is null) return false;
         try
         {
-            var network = SixPinNetwork.Load(DataImport.ResolveSource(Path.GetDirectoryName(cmcPath)!, net.Schematic));
+            var network = SixPinNetwork.Load(DataImport.ResolveSource(Path.GetDirectoryName(cmcPath)!, net.Schematic), DeviceSizes.Base(doc));
             return network.Variables.All(v => net.Variables.TryGetValue(v.Name, out var s) && (s.Lock || s.Tie is not null));
         }
         catch (Exception ex) when (ex is IOException or ModelingException or UnauthorizedAccessException) { return false; }

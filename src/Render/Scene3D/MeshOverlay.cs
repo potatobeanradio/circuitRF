@@ -16,6 +16,10 @@ public static class MeshOverlay
     private static readonly (byte R, byte G, byte B)[] GroupColours =
         [(40, 40, 45), (200, 60, 60), (40, 110, 200), (40, 150, 70), (170, 90, 200), (200, 130, 30), (30, 150, 160)];
 
+    /// <summary>The first group's colour on a light background and on a dark one (<see cref="BoundaryWireframe"/>'s <c>dark</c>): a
+    /// vector picture painted in the other variant swaps them.</summary>
+    public static readonly (byte R, byte G, byte B) LightInk = (40, 40, 45), DarkInk = (220, 220, 225);
+
     /// <summary>A scene-local position of mesh node <paramref name="i"/>. The mesh is in the problem's
     /// units scaled by <paramref name="toMetres"/> (Gmsh meshes in the .geo's units).</summary>
     private static Vector3 Node(MshMesh m, int i, Scene3DModel scene, double toMetres)
@@ -41,7 +45,7 @@ public static class MeshOverlay
         for (int g = 0; g < groups.Count; g++)
         {
             var c = GroupColours[g % GroupColours.Length];
-            if (dark && g == 0) c = (220, 220, 225);
+            if (dark && g == 0) c = DarkInk;
             colour[groups[g]] = Scene3DVertex.Pack(c.R, c.G, c.B, 255);
         }
         var seen = new HashSet<long>(mesh.TriangleCount * 3 / 2, EdgeKeys.Instance);

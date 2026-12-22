@@ -369,6 +369,23 @@ public sealed partial class PaletteTool
     private string Header(string text, VendorPartSort column)
         => column != VendorSort ? text : text + (VendorSortDescending ? " ▼" : " ▲");
 
+    /// <summary>Whether the sort headers are shown — off by default, since the palette is narrow; the choice is kept.</summary>
+    public bool ShowVendorSortHeaders
+    {
+        get => _showVendorSortHeaders ??= CircuitRF.Ui.Theming.AppPreferencesIo.Load().ShowLibrarySortHeaders ?? false;
+        private set
+        {
+            if (_showVendorSortHeaders == value) return;
+            _showVendorSortHeaders = value;
+            CircuitRF.Ui.Theming.AppPreferencesIo.Update(p => p.ShowLibrarySortHeaders = value ? true : null);
+            OnPropertyChanged();
+        }
+    }
+    private bool? _showVendorSortHeaders;
+
+    [RelayCommand]
+    private void ToggleVendorSortHeaders() => ShowVendorSortHeaders = !ShowVendorSortHeaders;
+
     // ── Arming ────────────────────────────────────────────────────────────────
 
     private void ArmRow(VendorPartRowVm row)

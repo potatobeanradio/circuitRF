@@ -96,6 +96,12 @@ internal static class ValidationBench
         return sb.ToString();
     }
 
+    /// <summary>KN-3: the S-parameter bench with the noise analysis on — the device between <paramref name="z0"/> ports through
+    /// ideal tees, as a noise measurement is taken.</summary>
+    internal static string Noise(string set, string device, double ambientC, double vgs, double vds, double[] f, double z0) =>
+        SParams(set, device, ambientC, vgs, vds, f, z0).Replace("; Model Composer validation — S-parameters,", "; Model Composer validation — noise parameters,")
+                                                        .TrimEnd('\n') + " Noise=yes\n";
+
     /// <summary>R-mccg-7: the same measurement taken common gate — the gate is node 0, port 1 on the source and port 2 on the
     /// drain, each biased through its own tee so the device sits at the model's Vgs and Vds (Vs = −Vgs, Vd = Vds − Vgs).
     /// The device line must put its gate on 0 and its source on <c>s</c>. A gate-bias resistor in the model is in the bench

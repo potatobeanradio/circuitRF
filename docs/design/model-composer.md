@@ -274,9 +274,9 @@ periphery `N·(W+ΔW)` or its inverse:
 
 | Rule | Factor | Typically |
 |---|---|---|
-| `fixed` (the default) | 1 | pad capacitances, feed and manifold inductances, mutuals |
-| `perFinger` | `N/N0` | per-finger manifold and pad parasitics |
-| `perFingerInverse` | `N0/N` | a per-finger resistance in parallel |
+| `fixed` (the default) | 1 | pads and leads that are the same at every size |
+| `perFinger` | `N/N0` | per-finger manifold and pad parasitics; pad capacitances that grow with the fingers |
+| `perFingerInverse` | `N0/N` | a per-finger resistance in parallel; lead inductances, when wires and vias are added with the fingers |
 | `perPeriphery` | `N·W/(N0·W0)` | the intrinsic capacitances, which grow with the gate's total periphery |
 | `perPeripheryInverse` | `N0·W0/(N·W)` | the source and drain access resistances |
 | `perWidthPerFingerInverse` | `W·N0/(W0·N)` | the gate resistance: a finger's own grows with its length, and the fingers are in parallel |
@@ -287,7 +287,9 @@ periphery `N·(W+ΔW)` or its inverse:
 Every rule is 1 at the base periphery; the three that read no `W` are the finger-count rules they always were, so a
 `.cmodel` written before PK-6 means what it meant. The stock networks choose the periphery rules for a new document:
 gate resistance `perWidthPerFingerInverse`, access resistances `perPeripheryInverse`, the GaN two-shell's inner
-capacitances `perPeriphery`. `N` must be a positive whole number; anything else is refused with a sentence saying `N` is
+capacitances `perPeriphery`. The GaN two-shell's outer shell follows the finger count, pad capacitances `perFinger`, lead inductances
+and their mutual `perFingerInverse`: it is the network of a power bar, whose bond pads grow with its fingers and take more
+wires and vias. The other stock networks leave theirs `fixed`, which suits cells measured in one pad frame. `N` must be a positive whole number; anything else is refused with a sentence saying `N` is
 a finger count.
 
 **The core** scales by `N·W/(N0·W0)` — its currents and charges with total periphery — by construction, or by
@@ -312,6 +314,26 @@ under a shared law. Two rules whose factors coincide at every measured size (siz
 `perFinger` from `perPeriphery`) are a tie: the variable keeps its rule if it is among them, and the report names
 them. A variable with a non-positive value at any size, missing from a size, or tied to another is left alone and said
 so. A best rule above 25 % RMS is reported as not explaining the variable. Export again to use the rules.
+
+**Laws drawn in the network (MC-SIZE).** A named rule is one factor on a whole value; a value that is a fixed part plus a
+scaled part follows none. The network cell may therefore take the device's size as cell parameters, `N`, `W`, `N0`, `W0`
+(`NetworkSize`), declared in its `.ccell`, and a variable whose expression reaches one of them is a **law**
+(`NetworkLaws.Of`, used by the composer and by the `.cmodel` reader alike). Declaration decides: a `N` drawn in the schematic
+with no such parameter is an ordinary variable. A law is computed, never fitted, locked, tied or ruled; the variables it reads are
+its coefficients, whose only rule is `fixed`, since a rule on top would scale them twice. Everything else keeps the named rules.
+
+- `PinNetwork.AtSize` is the one function that gives a network at a size, rules and laws both; `ComposedNetworkTemplate`
+  is its counterpart for a `.cmodel`, and the order there is: size, ruled values, laws in dependency order, elements.
+- The `.cmodel` carries the network as drawn with `Network.SizeParameters` and is then format 2, so an older reader refuses it
+  instead of reading every law at the base size. A network without size parameters writes format 1, byte for byte as before.
+- A fit at one size tests whether its data can separate the free coefficients of each law at that size
+  (`CoefficientCheck`), before any solve, and names the pair and what would separate them.
+- The family fit leaves coefficients out of the rule choice, and starts them from the sizes' own fitted values of the law.
+  How well the split comes back depends on the rules around it: on the synthetic switch family, a fixed and a per-finger part
+  of a lead return within 0.2 % from 2, 4 and 8 fingers of one width, but 9 to 15 % low from 2, 4 and 16, where one drain-source pad
+  capacitance was given `fixed` instead of `perFinger`; with the rules stated, 2, 4 and 8 fingers of mixed width are within 0.2 % too.
+- `NetworkLawRewrite` (`model laws`, the panel's *fx*) writes the rules as laws and checks every element value before and after, at the base
+  size and away from it, before it keeps the files.
 
 **The multiplier.** `m` identical devices in parallel multiplies every admittance by `m`. Inductors and
 mutuals are branch elements, which the device multiplier refuses, so their values (`L`, `M`) are divided
@@ -1285,6 +1307,12 @@ still never judged against the tickle.
 testbenches, and the `ReportCard`); `Write` → a folder with `report.npy` (one group per section), `report.json` (the
 card), `summary.txt` (the card as text) and `testbenches/`. The options (`ReportOptions`) live in
 `Steps.Report.Settings`.
+
+A comparison with another model (`ModelComparison.Generate`, `model compare`) runs from the Validate step too. What it
+compares with and under which conditions live in `Steps.Compare.Settings` (`CompareSettings`: `Versus`, relative to the
+`.cmc`; `Conditions` `Measured` or `Stated` with `FrequencyHz`, `Vds`, `Vgs` or `Idq`, `Size`; `RoptOhms`, `SourceZ`,
+`Sections`, `Modes`), applied over the report's options by `ModelComparison.Options`, which both the window and the verb
+call. A null model A is the document's current fit, exported into its cache as validation exports it.
 
 The report has two readers — the model's developer and its user, the designer, who may work elsewhere — and the card
 (`ModelReportCard.cs`) is written for the second:

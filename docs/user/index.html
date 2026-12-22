@@ -108,6 +108,7 @@ page to reach the end without coming back here.</p>
 <li><a href="reference/vias.html">Vias</a> <span>VIA and VIAGND: a via&#39;s L, R and C from the stackup, the formulas, and how they compare with a 3D solve.</span></li>
 <li><a href="reference/spice-import.html">Importing a SPICE Model</a> <span>Importing a SPICE .model card or .subckt: what is carried, what is not, and why.</span></li>
 <li><a href="reference/schematic-import.html">Importing a schematic</a> <span>A schematic from another editor as a cell of its own: what becomes a native part, what stays a symbol, and the connectivity check.</span></li>
+<li><a href="reference/abl-interchange.html">ABL libraries</a> <span>Importing the cells of an ABL library and writing a schematic to one: what is carried each way, and what each part becomes.</span></li>
 <li><a href="reference/system-components.html">System Components</a> <span>The ideal blocks a system diagram is drawn out of, and where passive intermod comes from.</span></li>
 <li><a href="reference/dynamic-symbols.html">Dynamic Symbols (SDD, ZPort, SnP)</a> <span>Components whose symbol changes with their parameters.</span></li>
 <li><a href="reference/symbol-editor.html">Symbol Editor</a> <span>Drawing and editing a symbol.</span></li>
@@ -117,15 +118,19 @@ page to reach the end without coming back here.</p>
 <li><a href="reference/match.html">The Match Component</a> <span>Direct synthesis of a bandpass matching network that absorbs both terminations.</span></li>
 <li><a href="reference/filter-designer.html">Filter Designer</a> <span>A filter from its specification: the realisers that can build it, its response, and the part placed with its site parts.</span></li>
 <li><a href="reference/plugins.html">Using Plugins</a> <span>Tools other people write that circuitRF draws: opening one, allowing it, installing, updating and removing them.</span></li>
+<li><a href="reference/snp2le.html">Convert to Lumped Element</a> <span>An S-parameter block turned into a cell of lumped elements with the snp2le plugin.</span></li>
 <li><a href="reference/writing-plugins.html">Writing a Plugin</a> <span>Writing a plugin: the manifest, the panel, every message, view and host call, in Python or a compiled language.</span></li>
 <li><a href="reference/chain-budget.html">RF Chain Budget</a> <span>A receive chain&#39;s budget stage by stage, an array included, and its transfer to test benches that check every number.</span></li>
 <li><a href="reference/propagation-channel.html">The Propagation Channel: a radio link in one schematic</a> <span>The radio link between two antennas: which propagation model to pick, fading and drops, the far end&#39;s errors, beams, satellites.</span></li>
 <li><a href="reference/lc-filter-designer.html">The LC Filter Designer</a> <span>An LC ladder from a filter specification: lowpass, highpass, bandpass and bandstop, on the Data Display&#39;s own plots.</span></li>
+<li><a href="reference/doherty-designer.html">The Doherty Designer</a> <span>A Doherty amplifier from its specification to a placed, simulated and linearized circuit, with the working behind every number.</span></li>
 </ul>
 <h3>Simulate</h3>
 <ul>
 <li><a href="reference/simulations.html">Simulations</a> <span>DC, S-parameters, harmonic balance, parametric sweeps, loadpull and pursuit.</span></li>
+<li><a href="reference/dpd.html">Digital Predistortion</a> <span>Digital predistortion of the amplifier in a schematic: models, learning, several carriers and impairments, with ACPR and EVM before and after.</span></li>
 <li><a href="reference/transient.html">Transient</a> <span>The circuit in time: pulses, start-up and settling, ngspice as a second solver, and harmonic balance started from a transient run.</span></li>
+<li><a href="reference/vacask.html">VACASK</a> <span>VACASK as a second solver: installing it, what it runs, S-parameter blocks on it, and exporting its deck.</span></li>
 <li><a href="reference/measurements.html">Measurements</a> <span>Post-processing a run into named quantities.</span></li>
 <li><a href="reference/netlist.html">The Netlist (.cnl) Format</a> <span>The .cnl elaborated-netlist format.</span></li>
 <li><a href="reference/data-display.html">The Data Display</a> <span>Plots, tables, trace cards and markers.</span></li>
@@ -148,6 +153,7 @@ page to reach the end without coming back here.</p>
 <li><a href="reference/create-from-image.html">Create from Image</a> <span>A picture of a layout traced into a layout, or read as a schematic, checked on the picture itself.</span></li>
 <li><a href="reference/pcells.html">PCells</a> <span>Parameterised cells — placing one, driving it, and its parameter handles.</span></li>
 <li><a href="reference/pcell-designer.html">PCell Designer</a> <span>A parameterised cell made from circuitRF&#39;s own primitives and drawn copper, exported as a PCell package any workspace places.</span></li>
+<li><a href="reference/kits-and-libraries.html">Kits and Libraries</a> <span>PDKs, process kits and vendor part libraries: how they differ, and the one way to add any of them.</span></li>
 <li><a href="reference/pdk-integration.html">PDK Integration</a> <span>Importing a kit and simulating the parts it supplies.</span></li>
 <li><a href="reference/pdk-authoring.html">PDK Authoring</a> <span>Authoring a kit: the OpenPDK layout, Python PCells, models and artwork.</span></li>
 <li><a href="reference/model-library-format.html">Model Library Format</a> <span>A model library&#39;s folder format: every key, what a reader must do, and an example.</span></li>
@@ -160,6 +166,8 @@ page to reach the end without coming back here.</p>
 <li><a href="reference/em-cells.html">EM Cells</a> <span>Simulating a schematic by EM of its own layout, at whatever values its variables have — and reusing it as a part.</span></li>
 <li><a href="reference/em-solvers.html">EM Solvers: MoM, FEM and FDTD</a> <span>MoM, FEM and FDTD: what each solver is, what it costs, and which to use for which problem.</span></li>
 <li><a href="reference/em-3d.html">3D EM</a> <span>3D EM with Palace and openEMS: when to use it, getting the solvers, the 3D view, and a worked example.</span></li>
+<li><a href="reference/remote-runs.html">Remote Simulation</a> <span>Sending a simulation to a faster computer over ssh, leaving it, and collecting the results from anywhere.</span></li>
+<li><a href="reference/remote-host.html">Setting up a remote host</a> <span>Setting up that computer, for whoever looks after it: accounts, keys, solvers, limits and the queue.</span></li>
 <li><a href="reference/palace-windows.html">Installing Palace on Windows</a> <span>Installing Palace on Windows, step by step: what each step changes, what you will see, and how to undo it.</span></li>
 <li><a href="reference/drawing-in-3d.html">The 3D Editor</a> <span>The 3D editor: drawing a cell in 3D — solids, placed cells, bond wires and ports — with no solver needed to draw.</span></li>
 <li><a href="reference/thermal.html">Thermal: temperature on the 3D model</a> <span>Temperature on the 3D model: heat sources, probes, contacts, Rth and Z_th, taught through two worked examples.</span></li>
@@ -200,6 +208,7 @@ page to reach the end without coming back here.</p>
 <li><a href="app-notes/an03-extracting-capacitance.html">AN-03 — Extracting capacitance</a> <span>AN-03: when an electrostatic solve is the right way to get a capacitance, which metal is ground and which floats, the Maxwell matrix against the circuit one, and the answer in a schematic.</span></li>
 <li><a href="app-notes/an04-model-from-a-reference-kit.html">AN-04 — A nonlinear FET model from a reference kit</a> <span>AN-04: a nonlinear FET model from another simulator&#39;s design kit - what to sample, at which plane, what each Model Composer step does with it, and how to check the model against the kit.</span></li>
 <li><a href="app-notes/an05-process-kit-from-foundry-documents.html">AN-05 — Building a process kit from a foundry&#39;s documents</a> <span>AN-05: a semiconductor process turned into a process kit from its foundry&#39;s documents - what the delivery holds, the steps and their checks, what the fitted transistor is, and keeping the kit private.</span></li>
+<li><a href="app-notes/an06-em-of-spirals-and-mim-capacitors.html">AN-06 — EM of planar spirals and MIM capacitors</a> <span>AN-06: setting up a spiral inductor or a MIM capacitor for the planar and 3D solvers - the leads, the port for each, the air box, the mesh, and the checks.</span></li>
 </ul>
 </div>
 <div class="callout note">

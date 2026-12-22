@@ -66,8 +66,10 @@ Fourteen verbs run no analysis, so none of §3-§6 applies to them and §7's exi
 | `new workspace` | a directory | `WorkspaceCreate.Create` | a `.cws` and, unless `--tech none`, a copied `.ctech` |
 | `new cell` | a workspace + a name | `CellCreate.Create` | a cell folder and one empty-but-valid file per `--views` |
 | `new view3d` | a cell folder + `--from-layout` [`--name`] | `C3dHierarchy.NewFromLayout` + `CellCreate.WriteThreeDView` | a `.c3d` placing the cell's layout as an instance with View Layout, its 3D setups embedded, each Planar `.cem` with component ports made a 3D setup carrying that list (LCP-6; one note per setup says what came across), and its port labels as ports — Design ▸ New 3D View from Layout (brief-emb-1) |
+| `new layout` | a cell folder or `.csch` + `--from-schematic` [`--no-connect`] [`--em-setup`] [`--place U1=x,y[,deg]`]… | `LayoutFromSchematic.Run` (+ `PackagePlacement.Place`) | the cell's `.clay` (and `.wBond`), as Update Layout from Schematic writes it — §49 |
+| `new schematic` | a cell folder or `.clay` + `--from-layout` | `SchematicFromLayout.Run` | the cell's `.csch`, as Update Schematic from Layout writes it — §49 |
 | `import part` | a component file or folder | `ComponentRead` + `ComponentImport.Import` | a cell folder holding the land patterns and the symbol |
-| `import schematic` | a schematic design file (`.kicad_sch`, EDIF 2.0.0, a binary `.DSN`) + `--into` | `SchematicImport.Read` + `SchematicImport.Import` | a cell folder with its schematic, and a `<stem>_parts/` folder of symbol cells beside it — §30 |
+| `import schematic` | a schematic design file (`.kicad_sch`, EDIF 2.0.0, a binary `.DSN`, or an ABL library, §3) + `--into` | `SchematicImport.Read` + `SchematicImport.Import` | a cell folder with its schematic, and a `<stem>_parts/` folder of symbol cells beside it — §30 |
 | `import pdk` | a kit folder + `--into <workspace>` | `PdkWorkspaceImport.Import` | the `.cws` kit reference, and the kit's parametric-cell declaration when it ships one — §34 |
 | `import voxels` | a label volume (`.nii[.gz]`, DiscMaterial `.h5`, raw, or a `.node`/`.ele` mesh voxelised) + `--into x.c3d` | `AnatomyImport.PlanVoxels` + `ApplyVoxels` | the volume copied beside the `.c3d` and one `VoxelBody` (sar.md §13) |
 | `import surfaces` | closed surfaces (STL, OBJ, PLY) or a folder of them + `--into x.c3d` | `AnatomyImport.PlanSurfaces` + `ApplySurfaces` | each file copied beside the `.c3d` and one `Mesh` per surface, outermost first |
@@ -247,6 +249,16 @@ nothing; both flags on another source are refused (`convert.ipc2581.step-flags`)
 File ▸ Import ▸ IPC-2581 calls, a source scan holds that, and the tree it writes is compared byte for byte with the
 in-process call. `check` names such a file through `DocumentKinds.Classify` as interchange. A refused or cancelled import
 into a folder it created leaves no folder, for every source.
+
+**ABL carries schematics through `convert`, so it never meets the layout readers and writers** (brief ABL-1 R-abl-72).
+`src/Cli/AblVerb.cs` answers both directions before the layout flow starts: a source is `AblReader.Read` and
+`AblImport.Import` into a folder of cells, a target is `AblExport.Write` from a cell folder, a `.csch` or every cell of a
+workspace. A source is found by its root element; a target needs `--to abl`. An ABL source with a layout target is
+refused (`convert.abl.target`), and so are the layout and technology flags (`convert.abl.flags`). `--cell` picks one cell
+and those it places; `--list-cells` lists them. `--map PART=COMPONENT` (repeatable; `PART=symbol` for no model) is the
+dialog's Becomes list, and a part or component nobody has is a refusal. `import schematic` sends an ABL library to the same verb, where `--cell`
+picks rather than names, `--list` lists the cells and what each part becomes, and `--port`, `--symbol-cell` and `--codepage` are refused. A schematic
+that does not have the nets the file names exits 1 with the cells written, as `import schematic` does.
 
 ## 3. The anatomy of a run verb
 
@@ -547,7 +559,7 @@ symptom and not the cause.
 | 130 | stopped — `em`, `fields`, `render`, `rail`, `smith`, `snp`, `lvs`, `opt`, `yield` and `recognize`, and only when the run was cancelled at a work boundary (§8.4, §28.3, §13.6, §17.5, §18.6, §19.4, §24.3, §25.3, §26.5, §33). All of them write NOTHING on a cancellation |
 
 `2` is deliberately **not** the same test for every verb. `hb` and `dc` fail on any non-converged
-solve. A loadpull grid in which some points do not converge is a normal, useful result — the edge of
+solve, and `tran` on a run that stopped before its Stop time (§45). A loadpull grid in which some points do not converge is a normal, useful result — the edge of
 a Γ grid routinely will not — so `lp` returns `2` only when **every** grid point failed, and `lpp`
 only when neither optimum converged and there is no follow-on grid. A rule that failed the whole run
 on one bad point would make the exit code useless in a script.
@@ -937,7 +949,10 @@ sentence about imported outlines when they make it low) and the memory limits. O
 `em.dry-run.estimate`, restates those numbers in a line, which is what the MCP server sends as an `em`
 run's first progress notification (§11.6). The planar factor time is the dense `c·N³` the mesh budget
 quotes, or the accelerated solve's near-field factor; the fill is not in it, and Palace has no solve-time
-estimate to state. A 3D setup's size row does give the geometry build's time when it passes a minute,
+estimate to state. The line gives the factor time a point and no sweep total, and says the fill is not estimated:
+the fill, the core build and the calibration standards depend on the geometry far more than on N, and a factor-only
+total once read 41 s for a 45-minute run. The run itself states the measured time of a point, and the rest of the
+sweep at that rate, after its second point. A 3D setup's size row does give the geometry build's time when it passes a minute,
 from the script's outline points, and names Crop to New Cell past ten. It solves nothing and writes nothing; a planar dry run meshes as `check` does.
 `--component`, `--bands` and `--solver` are refused beside it (`cli.em.dry-run-needs-setup`): the first
 two are not one setup file, and `explain` sizes the setup's own solver. MCP: `run analysis=em
@@ -1153,6 +1168,7 @@ rather than missing; what `src/Cli/Check.cs` adds is the WALK and the reporting,
 | `LayoutPersistence` (`LayoutView.LoadFindings`, built by `LayoutLoadAudit`) | `src/Design/Layout` | what reading a `.clay` IGNORED — a key the reader does not know (a warning: a newer file carries some) — and a `Poly`/`Path`/`Curve` with too few vertices to be a shape (an error). The GUI posts the same findings on a fresh load |
 | `NameValidator` | `src/Design/Cells` | a cell name the GUI would reject |
 | `TechValidation.Analyze` | `src/Design/Layout` | a `.ctech`'s problems, already typed as `TechProblem` |
+| `DeviceDrawingCheck.Run` | `src/Design/Layout/PCells` | whether the generators a `.ctech`'s `Devices` and `PartLayouts` name exist — asked of the kit's own script, under §23.3's trust |
 | `TechnologyResolver.ResolveForDocument` | `src/Design/Layout` | the technology walk-up |
 | `EmSetupResolver.Resolve` | `src/Design/Layout/Em` | a `.cem`'s layout and technology, and its refusals |
 | `EmRunService.Preflight` | `src/Design/Layout/Em` | a `.cem`'s EXTRACTION and MESH — everything wrong with a run that is knowable before the first frequency point is solved |
@@ -2822,6 +2838,7 @@ they carry is full of commas.
 | `stat` | `histogram`, `cdf`, `quantile` or `yieldsens` — rewrites the trace exactly as the trace card's Statistics menu does (`TraceStatistics.Build`, brief-yield-8); the `.cdd` written carries the same expression, style and origin. |
 | `over`, `bins`, `percent`, `param`, `fit` | the statistic's options: the axis (default `trial`), the bin count (default Freedman–Diaconis), `percent=1`, a yield sensitivity's statistical variable (`R1.R`), `fit=normal` for a histogram's fitted normal. Refused without `stat=` (a fit is also accepted on a typed `histogram(…)`). |
 | `style` | `line`, `bars` or `step`. |
+| `line`, `color`, `width` | `solid`, `dashed` or `dotted`; a colour's name (`blue`, `brown`, `cyan`, `gray`, `green`, `indigo`, `mint`, `orange`, `pink`, `purple`, `red`, `teal`, `cornflower`); the line's width, 0 to 10. |
 | `colorby` | colour a family's members (or a scatter's points) by a per-member cube (brief-yield-9 R-ya9-1): `pass` (the result's `trials.pass`), `corner` (a family over `corner`, one colour each), or any cube on the family axis such as `trials.goal:S21:pass`. Passes draw in the trace's colour at reduced opacity, fails in the fail colour after them, a trial that did not evaluate not at all; the legend counts them. |
 | `envelope` | `minmax`, `p:<p>` (the Pp–P(100−p) band) or `sigma:<k>` (mean ± kσ): a shaded band per X point from `pctl_over`/`median_over`/`mean_over`/`std_over` over the family axis, the median (or mean) as a line. A Rect plot's only. |
 | `curves`, `nominal` | `0` draws the envelope without the members; `nominal=0` hides the nominal's curve that a yield result's family draws over its trials. Both default to `1`. |
@@ -2833,6 +2850,9 @@ result that records none is refused (`plot.spec-lines.no-goals`) rather than dra
 `HistogramPlotParityTests` compares the verb's SVG of a histogram with spec lines to the in-process composer's, byte
 for byte. `TrialPlotParityTests` does the same for a pass/fail family with a P1–P99 envelope (brief-yield-9
 R-ya9-7). Selecting a trial is the window's alone — a picture has no one to click it.
+
+**`--title-size <%>`** is Plot Properties' title size, 30 to 200 % of the ordinary one (`plot.title-size.malformed`); 100 is not written to the
+`.cdd`. A trace takes `opacity=`, above 0 and up to 1, as its card does.
 
 **`--legend off|inside|below`** is the Plot Inspector's Legend (brief-dfr26-6 R-dfr26-6-2): each trace's line beside its
 name, in the plot box's top-right corner or in a band under the plot, on a rect, Smith or polar plot. Absent is
@@ -3577,6 +3597,13 @@ Two routes reach the CLI on Windows, and `packaging/windows/stub/circuitrf-stub.
 2. **A person typing `circuitrf` in cmd or PowerShell.** A GUI-subsystem executable gets no console
    and neither shell waits for it. So the same source is compiled a second time with `-DCRF_CONSOLE`
    for the CONSOLE subsystem and installed as `circuitRF.com` beside `circuitRF.exe` in both scopes.
+   **Windows starts the GUI-subsystem child with NO console and drops the console handles it is
+   given** (they arrive as 0), so `Program.Main` attaches to the caller's console before a verb runs
+   (`src/Ui/WindowsConsole.cs`): the parent's, else the shell behind the per-user launcher stub. Only
+   missing handles are replaced, so a pipe, a file and `NUL` are untouched, and text goes through
+   `WriteConsoleW`, so no code page is changed. It lives in the application because an update never
+   replaces the `.com`. The `.com` ignores Ctrl+C while the child is attached to its console, so the
+   child cancels cleanly; with a child that is not (the window), Ctrl+C ends both as before.
    `PATHEXT` puts `.COM` before `.EXE`, so a typed `circuitrf` reaches it, while shortcuts, every
    association (`TargetFile="CircuitRfExe"`) and `CreateProcess("circuitrf")` — which appends `.exe`
    — still reach the `.exe`. With no `current` file (a per-machine install) it starts the
@@ -3585,6 +3612,9 @@ Two routes reach the CLI on Windows, and `packaging/windows/stub/circuitrf-stub.
    the direct child, so the GUI's own Relaunch successor and the device workers are never killed
    with it. Both stub builders read the subsystem back out of the PE and refuse a wrong one — 2 for
    the stub, 3 for the `.com`.
+Checked from a real console on Windows 11 arm64 (2026-12-17): cmd and PowerShell, per-user and
+per-machine layouts, the `.com` and the `.exe` typed, `>file`, `2>nul`, `| findstr`, the exit code,
+and Ctrl+C on a running install.
 
 Both MSIs add `INSTALLFOLDER` to `PATH` (`Part="last"`): the user's for per-user, the system's for
 per-machine, removed on uninstall. It is the folder that never changes across updates — never an
@@ -3708,10 +3738,16 @@ parsing, the consent refusal, progress on stderr and reporting; a comment-stripp
 - **A missing prerequisite is a refusal before any download**, naming the one command the user runs for
   the detected distribution (`solver.install.refused`). circuitRF never runs `sudo`.
 - **Progress** is one stderr row per stage, keyed on the stage's name, and the stage's live figure (bytes
-  downloaded, the Spack package being built) at most every two seconds. A Palace build prints
-  *package k of N*, N from Spack's own plan.
+  downloaded, the Spack packages being built) at most every two seconds. A Palace build prints
+  *package k of N*, N from Spack's own plan. Every row carries the time so far, and **nothing is ever
+  quiet for more than 30 s**: a `still running:` row follows (`InstallProgress`). Before anything slow
+  it says what it is doing (the Linux subsystem can take a minute to answer), and once the install
+  starts, how long to expect: the recipe's measured time, else the range measured for the same program
+  installed the same way elsewhere (`SolverInstaller.ExpectedTime`). `list` and `remove` say what they
+  are doing too. An update says *Updating Palace 0.18.1 to 0.20.0*.
 - **Ctrl-C cancels cleanly**: the running step's process tree is stopped and nothing is published. A
-  second Ctrl-C ends the process at once.
+  second Ctrl-C ends the process at once. On Windows this needs the `circuitRF.com` of a current
+  installer (§20.3); an older one ends the command at once.
 - **Exit codes.** 0 installed or already installed (the program's path on stdout and in `--json`
   `outputs`); 1 refused or failed, with the report on stderr (`solver.install.failed` carries `step` and
   `log`); 130 cancelled.
@@ -4638,6 +4674,13 @@ nothing else; the model is exported again by `export`. Every document must be Ac
 network; two documents of one size are a refusal naming both. Over MCP it is the `model` tool's `scale` mode. Gate:
 `Pk6TransistorFamiliesTests`.
 
+### 31.5b `laws`: the rules written as laws (MC-SIZE R-mcsize-6)
+
+`model laws <doc.cmc> [--make-cell]` calls `NetworkLawRewrite.RunFile` (`src/Design/Modeling`), the function the Network panel's
+*fx* button calls. One line per law, one per rule that stays a rule, and one per other document on the same network cell; the
+files written follow. A loose `.csch` is a refusal naming the choice the window asks for, which `--make-cell` answers. Any refusal leaves
+every file as it was. Over MCP it is the `model` tool's `laws` mode. Gate: `NetworkLawTests`.
+
 ### 31.6 The gate
 
 `tests/Ui.Tests/ModelComposer/`: `ModelCliVerbTests` (the verb as a process against the in-process functions, byte for
@@ -4901,6 +4944,14 @@ workspace OPEN goes through the same class (`ReadReferenced`).
   anything, and a character that splits a part reference splits it however the name arrived. The refusal
   names `--name`; in the GUI the report says so (rename the folder) and nothing is recorded.
 
+- **A circuitRF process kit folder** (`ProcessKits.IsKit`) is not read by the importer at all: it goes to
+  `ProcessKits.AddTo`, the call Manage Libraries ▸ Add, File ▸ Import ▸ PDK and Add Vendor Library make, which
+  adds the kit's published devices as a part library under the kit's name and, when asked, points the
+  workspace's default technology at the kit's `.ctech`. The one question the GUI asks — whether the kit's
+  technology replaces a DIFFERENT one the workspace already has — is a refusal naming `--technology` (take it)
+  and `--keep-technology` (devices only). A workspace with no technology, or already on the kit's, has nothing
+  to ask. `--name` cannot rename a process kit: its devices are placed under the kit's own name. Stdout is the
+  kit's name and folder, the device count, and `technology: <ref>` when it changed.
 - **Stdout** is the kit's name and folder, the import's tally, the "can anything be placed" sentence, the
   corner axes it declares and the layer technology it found. **Stderr** carries every finding of the
   import report and every note and diagnostic of the install, each at its own level
@@ -5220,11 +5271,24 @@ which the panel's Place in workspace calls too. A comment-stripped source scan o
   `commit` stages; an existing cell is `cli.plugin.cell-exists`, naming `--replace` and `--new-name <name>` (the question
   the window's dialog asks). `--workspace` is the workspace parameters resolve against (it defaults to `--place`'s), and
   `--context <path>` is `hello`'s `context` — a folder is a cell, a `.clay` a layout, a `.ctech` a technology, a Touchstone
-  file or `.npy` a result.
+  file or `.npy` a result. `--instance <schematic>#<instance>` opens the plugin on a schematic instance instead (S2L-1): `context` carries the
+  instance exactly as the schematic's right-click gives it (`plugins.md` §6.2), after circuitRF's own refusals of the instance (a de-embedding
+  block, S-parameter entry offsets, an unreadable file, an active file with its σ_max) and a refusal when the plugin does not claim the type.
+  It excludes `--context`. `--replace-instance <schematic>#<instance>` (with `--place`) makes the placed cell take that instance's place (S2L-2, `plugins.md`
+  §6.3): one restore point, a symbol derived from the instance's, every net kept, a port count that is not the instance's pin count refused with nothing
+  written. `circuitrf history` restores it like any placement. It implies `--instance` for the same instance unless one is given.
 - **`--set name=value`** is the panel's text: a quantity with an SI prefix or an expression, a `choice` option, and a
   substrate, technology, cell or result by its picker text or its short name (a conductor, a folder) when that names one
   choice. An unknown name lists the parameters; a value out of range states the range; a picker value that names nothing
   lists what the workspace offers.
+- **A plugin document** (DOH-3). `run <file>` — a positional that is an existing file, or `--document <file>` — opens a
+  plugin document: `PluginDocument.Read` and `.Against`, the plugin the file names (a stated id that differs is a
+  refusal), its texts the starting values and its `state` sent with the update. After a successful run the document is
+  written back by `PluginDocument.Write` — the panel's Save — with the values sent and the state the plugin returned,
+  or to `--save-as <file>` (which with no document makes a new one; on a plugin with no document type it is a refusal).
+  The path is printed and is an output of kind `document`. `--set name[row].column=value` sets one table cell (rows
+  1-based; one past the last appends a row with the columns' defaults; any other row is a refusal naming the count),
+  and `--set name=[[…],…]` a whole table. A reference loop is the parameter's refusal, naming every document in it.
 - **There is no `allow`, on purpose** (owner decision, 2026-11-10). Permission to run someone else's program with the
   user's own permissions is granted only by the person, in the window — the prompt when they open the plugin from
   Tools ▸ Plugins, or Settings ▸ Plugins. Anything that can type a command line can be an agent, so the command line can
@@ -5325,7 +5389,8 @@ a global before elaboration.
   ngspice the run is refused with the sentence naming Settings ▸ Solvers and `circuitrf solver install ngspice`, never run native; an
   element the deck cannot write exactly, a non-zero exit, a missing rawfile or vector are refusals carrying ngspice's last message.
   Ctrl-C kills ngspice and everything it started (exit 130).
-- **Exit codes:** 0 ran · 1 refused or failed · 130 cancelled.
+- **Exit codes:** 0 reached Stop · 1 refused or failed · 2 stopped before Stop · 130 cancelled. A run the step floor stopped prints and
+  writes what it has, `Tran.StoppedAt_s` (s) included, and then exits 2; under `--json` its status is `not-converged`.
 - `explain --analysis` adds the solver, the step bound and its reason, the steps that bound implies over Stop, and the circuit's slowest time
   constant against Stop (`TransientEngine.Plan`: the run's own setup with nothing solved, so a refusal there is the run's word for word).
 - MCP: `run analysis=tran` (`ToolCatalog`'s `tran` sub-verb, the same options).
@@ -5354,6 +5419,114 @@ taken without it, none is a refusal.
 Gate: `tests/Ui.Tests/Transient/SpiceDeckWriterTests.cs` (the verb as a process writes the in-process writer's bytes; a refusal exits 1
 and writes nothing; the round trip through circuitRF's own reader; the refusals; names; the TXL/CPL extraction; the discontinuity table;
 a comment-stripped scan finding the dialect written only by `SpiceDeckWriter`).
+
+### 46a. `netlist -o out.sim` — the bench as a VACASK deck (brief-vck-2)
+
+`circuitrf netlist <bench> -o out.sim [--dialect vacask|ngspice] [--analysis A1,A2]` writes the bench as one flat deck in VACASK's
+netlist dialect (`docs/design/vacask-and-snp2le.md` §2.5, §2.8). `.sim` picks VACASK and `.cir` picks ngspice; **`--dialect` says it
+outright and overrides the extension** (and needs `-o`). `VacaskDeckVerb` is argument handling and reporting; every byte is
+`VacaskDeckWriter.Write`'s, on the bench elaborated as `check` elaborates it, and **Generate Netlist writes the same bytes**
+(`ExternalDecks.WriteBeside`, in `src/Design`, which the GUI command calls and which holds the one rule for which analysis belongs to
+which solver).
+
+- **Every analysis VACASK can run is written by default, whatever its card's solver** — a user exporting a deck wants the deck:
+  DC as `op`, S-parameters as `acsp` (each top-level Port, Term or P1Tone a 0 V `vsource` plus its series resistor; a complex or
+  frequency-dependent Z is refused), transient as `tran`. One `control` block holds them all, each writing `<analysis>.raw`.
+  `--analysis` limits them. An analysis the dialect cannot run is **listed on stderr as skipped**; a bench with none is a refusal
+  (`netlist.deck.vacask-no-analysis`).
+- **A `parametric_sweep` is written as its inner analysis at the bench's own values**, with a stderr note: the sweep re-elaborates the
+  bench at each point and the deck holds resolved values, so there is nothing for VACASK's own `sweep` to vary. circuitRF runs a sweep
+  one VACASK process per point (VCK-3), which is why this is not a limitation of the run.
+- **Beside the deck:** the Verilog-A sources it loads (a circuitRF Verilog-A device is loaded from its `.va`, found beside the
+  compiled model; one with no source is refused by device) and a one-line `README` naming the bench and circuitRF's version. An existing
+  `README` that is not circuitRF's is left alone.
+- **Exact or refused (D7), every refusal at once, nothing written** (`netlist.deck.vacask-untranslatable`). A placed SPICE file is
+  refused (VACASK reads its own dialect), as is IC on an inductor, a negative coupling, a zero rise or fall on a pulse, a repeating
+  PWL that does not start at 0 and return to its first value, a coupled line, and — because VACASK has no TXL or CPL —
+  `SpiceLines=rlgc`. `SpiceFit=yes` is written for VACASK as it is for ngspice, with the same notes.
+- **S-parameter blocks follow `SnpAs`** (`snp2le`, `fit`, `refuse`; `vacask-and-snp2le.md` §5) in both dialects, and `file` in ngspice's DC, S-parameter and AC decks: the include of each converted
+  file is written beside the deck. `check` says `check.touchstone` per block (converted when it runs, already converted, or the refusal) and converts
+  nothing; `explain --analysis` names each block's route.
+- **`check`** reports the same refusals as `check.vacask.untranslatable` for each analysis whose `Solver` is `vacask`.
+- MCP: `netlist` takes `dialect` and `analysis` (comma-separated for `.sim`); `output` may end `.sim`.
+
+Gate: `tests/Ui.Tests/Vacask/VacaskDeckWriterTests.cs` (a golden deck per element-table row under `testdata/vacask/`; the refusals; the
+verb as a process; Generate Netlist's extra file) and, unchanged, `SpiceDeckWriterTests` for ngspice. Regenerate the goldens with
+`CRF_REGEN_VACASK=1`, and read the diff: the decks are the contract. The live gate runs every golden under VACASK and skips when none is
+found (`CRF_VACASK` names one).
+
+### 46b. `dc`, `sparam` and `tran` on VACASK (brief-vck-3)
+
+`circuitrf dc|sparam|tran <bench>` runs each analysis on the solver its directive names: `Solver=native|vacask` on `dc` and `sparam`,
+`native|ngspice|vacask` on `tran`, absent meaning native. There is no flag: the key is the bench's, so a bench runs the same in the GUI,
+on the CLI and on another machine. With `Solver=vacask` the verb writes the deck `netlist -o x.sim` writes, runs VACASK on it and prints
+and exports the cubes it always does; stderr says `solved by VACASK 0.3.4 (<program>); its deck: <path>`. **With none found the run
+is refused, naming `circuitrf solver install vacask`, and is never run natively.** A value the type cannot use (`Solver=ngspice` on
+`sparam`) is refused by name. A `parametric_sweep` around a VACASK analysis runs one VACASK process per point, each on that point's own
+netlist. Cancelling exits 130 and leaves no process.
+
+- **`check`** reports `check.solver.invalid` for a value the type cannot use, `check.vacask.found` or `check.vacask.not-found` for
+  the VACASK a run would use, and `check.vacask.untranslatable` for each element the writer would refuse.
+- **`explain --analysis`** adds `Solver: vacask 0.3.4 at <path>, method acsp`, or that none is found with the install verb, or the
+  refusal. A native analysis adds no line.
+- **MCP `run`** takes the same benches; `host=` sends a bench that names VACASK to a host that has one, and refuses before anything is
+  sent to one that has none.
+
+Gate: `tests/Ui.Tests/Vacask/VacaskRunnerTests.cs`, whose live tests run against the VACASK discovery finds and skip with their reason
+when there is none.
+
+### 46c. `ac` — the small-signal response (brief-vck-4)
+
+`circuitrf ac <bench>` runs the bench's AC analyses (`analysis AC1 type=ac Start=1k Stop=10G Points=201 Log=yes`), on the five-step
+anatomy of a run verb. It owns no simulation: the run is `CircuitEvaluation`'s, as Simulate's. `-a`, `--set`, `-o`, `--all` are the
+other run verbs'; `--start`, `--stop`, `--points`, `--log`/`--linear` and `--solver` **replace the directive** (§5), so every point of a
+wrapping `parametric_sweep` re-resolves them. A sweep names its band as the S-parameter directive does (`Unit=`, `startUnit=`, inline
+units), because both read it through one function.
+
+- **The stimulus** is each independent source's `AcMag` (V or A, default 0) and `AcPhase` (degrees, default 0), on `Vdc`, `Idc`, the
+  tone sources and the waveform sources. They are taken off the instance line at elaboration (`ElaboratedComponent.AcStimulus`), so no
+  model reads them and **no other analysis changes**. In an AC run every source plays only its stimulus: its DC value, a tone or a
+  waveform is not excitation, so a source with `AcMag=0` is off (a short, or an open).
+- **Native**: the DC operating point (refused when it does not converge: the response is about it), then the S-parameter engine's
+  assembly with every nonlinear device linearised there, ports as their `1/Z0` terminations and the sources' AC values as the
+  right-hand side. Cubes `V[freq, node]` and `I[freq, branch]` (complex; every labelled net, every IProbe, as a transient records
+  them) and `OP.V[node]`. A bench with no stimulus is refused, naming `AcMag`; exit 1.
+- **`Solver=ngspice|vacask`**: the decks gain `.op` + `.ac` / `analysis ... op` + `analysis ... ac`, and each stimulus is a second source
+  in series (a current source's, beside it), so it holds whatever form the source's own line takes. **ngspice's `.ac` has no list**: a
+  grid no one linear, per-decade or per-octave line reproduces to 1e-9 is written as several `.ac` lines, which come back as several plots. The cubes are the native run's.
+- **`check`** reports `check.ac.refused` (no stimulus, or the writer's refusal for the solver the directive names). **`explain
+  --analysis`** names the verb that dispatches it.
+
+Gates: `tests/Engine.Tests/AcAnalysisTests.cs` (closed forms to 1e-9; a BJT stage's gain against the S-parameter run's S21/2 to 1e-9) and
+`tests/Ui.Tests/Ac/` (the RLC against ngspice and VACASK to 1e-6, each skipped with its reason where not discovered; the decks; the verb
+as a process against Simulate's bytes).
+
+### 46d. `hb` and `osc` on VACASK (brief-vck-5)
+
+`circuitrf hb|osc <bench>` runs on the solver the directive names: `Solver=native|vacask` on both, `Method=hb|shooting` on `hb` and
+`TStab=` on both, with `--solver`, `--method` and `--tstab` replacing the directive (§5). **`Method` and `TStab` are VACASK's keys:
+with `Solver=native` they are refused by name**, and `Method=hb` with a `TStab` is refused (hb has no stabilisation). Shown by `check`
+(`check.solver.invalid`), by `explain --analysis` (`method hb`, `pss (shooting)` or `pss (shooting, free-running)`) and by a run.
+
+- **`Method=hb`** writes `hb` with the bench's tones, `MaxHarm` as `nharm` (one tone, `samplefac=1 shift=0`: the colocation points a plain
+  FFT has) or the diamond order `MaxMixOrder` as `immax` (several). Its phasors land in the native cubes by frequency: a frequency
+  the two grids do not share is a refusal naming it, never an interpolation.
+- **`Method=shooting`** writes `pss driven=1` with `tper` the fundamental's period and `tstab` (default ten periods). One period has
+  to contain the drive: tones must be whole multiples of one fundamental (the HB engine's own rule, 1 Hz), else it is refused; the
+  retained products may reach at most harmonic 1000 of it. The waveform's harmonics 0…K (K = `MaxHarm`, or the highest retained
+  product's for several tones) are taken by the trapezoid rule over VACASK's own points and written as `V[node, harmonic]`; several
+  commensurate tones are read onto the mixing indices as the native run reads such a set. The period itself is `Period.V` [time, node]
+  and `Period.I`.
+- **`osc`** writes `pss` with the period of `Fguess`, `TStab` (default a hundred periods) and an initial condition at the OscProbe's net
+  (`KickV`, as the native seed's). `Fosc` is the converged period's reciprocal, `Aosc` the fundamental across a shunt probe (the loop
+  current through a series one), and the phase reference is the probe's fundamental, as the native run's. A run that converges to the
+  circuit's own DC solution (no oscillation) is refused.
+- **Tolerances.** hb and pss decks carry `reltol=1e-6 vntol=1e-9 abstol=1e-12` and `pss_minpts` of at least 2000: under the transient's
+  1e-3 a shooting run's harmonics are good to 0.02 dB, under these to 0.002 dB.
+- **Not here**: the small-signal sweep, noise, S-parameters under drive and phase noise are refused by name (the noise brief); loadpull
+  and pursuit are native only. The result has no `INl` and no device-port currents: those are circuitRF's own internals.
+
+Gate: `tests/Ui.Tests/Vacask/VacaskPeriodicTests.cs`, live against VACASK where one is discovered (and skipped with its reason where not).
 
 ## 47. `pcell` — the PCell Designer, headless (brief-pcd-7)
 
@@ -5391,3 +5564,67 @@ calls, so the two write the same bytes.
 Gate: `tests/Ui.Tests/PCellDesigner/Pcd7PCellVerbTests.cs` (each noun as a process against the in-process call, byte
 for byte; a comment-stripped scan that `PCellVerb.cs` holds no logic), and `ServeProtocolAdapterTests`' tool list and
 argument probe.
+
+## 48. `simulate`, `remote`, and `--host` — runs on a remote host (brief-em3d-145, 146)
+
+`circuitrf remote check|status|config|runs|mesh|collect|stop|later|remove [--host <host>] …`, `em --host <host>|local` and
+`solver list --host <host>`. `em-3d.md` §7.5 is the design.
+
+- **The verb owns nothing.** `src/Cli/Remote.cs` parses, refuses and reports. `check` is `Em3dHostSolvers.CheckHost`, `status` and `config`
+  are `HostReport` and `HostConf`, `runs`/`stop`/`later`/`remove` are `RemoteRuns`, `mesh` is `HostMesh` and `collect` is `Em3dCollect.Run`: the functions
+  Settings ▸ Remote calls.
+- **Which host.** `--host` is a saved host's name or an ssh destination, and an unsaved one works. With none, the host 3D EM runs use, then the only one
+  saved. `check` alone takes none to mean this computer, since that is how a host's own administrator runs it.
+- **`em` follows the saved choice with no flag**, as Simulate does, and `--host local` overrides it. A planar or thermal run follows the
+  choice for its own kind. Ctrl-C cancels on the host too. A process killed any other way leaves the run going, and its record is what `collect` finds. Ctrl-C during `remote collect`
+  stops the following and not the run, which can be collected again; `remote stop` ends it.
+- **`--dry-run` sends nothing.** It asks the host for its memory and queue and judges the estimate against them.
+- **`check` exits 1 only for a required step.** Its steps are the sections of the page *Setting up a remote host*, in order, with the same ids; a test
+  holds the two together.
+- **An administrator's command is printed, never run.**
+- **MCP:** the `remote` tool, `action=` the noun, and `host` on `run analysis=em` and `solver`. `--set key=value` is `config`'s positional in the
+  spelling a repeated tool option needs.
+
+### 48.1 `simulate`
+
+Every other run verb runs one analysis. This one is the window's Simulate: `CircuitEvaluation`'s plan and execute, and `ResultsWriter.WriteRun` for the
+file. `--dry-run` is `CircuitRunEstimate`: nodes, points and memory, or no memory where only the solve can tell. Exit 0, 1, 2 and 130 as the other run
+verbs have them.
+
+### 48.2 What a host runs
+
+One call of `serve` in the host's own circuitRF (`HostServe`), started by the same supervisor as a 3D solver's step and with its input and output
+kept as files. So it has its place in the queue, outlives the connection, and is read again from any line. `HostCircuitRun`, `HostEmRun` and `HostStudy` say
+what is sent for each kind.
+
+### 48.3 `--host` on a circuit verb
+
+`src/Cli/HostVerb.cs` knows no verb: it sends the file the command names with everything it reads (`RunInputs`), runs the same arguments there, and
+prints what that printed with this computer's paths in it. A flag that changes the design is refused.
+
+- **Versions.** `HostFit` looks up what the design uses in the tables the host's `reference` and `tools/list` give. A key at its default is dropped. One that is set is
+  a refusal, unless `--host-ignore-unknown`. An unknown analysis or component is always one.
+- **`--send-kit <name>`** answers the question the window asks before a kit's files are copied.
+
+### 48.4 `job action=stop|pause|resume`
+
+`stop` ends after the batch in flight and keeps the best point or the finished trials; on a planar EM sweep it keeps the solved points. `pause` and `resume` are for
+an optimization and a yield run. A corner run has none of them, here as in the panel. A run offers its `RunHold` through `RunHost.Offer`, and the panels use the
+same call for a run on a host. `circuitrf.data` in a progress notification is the run's own progress record, which is what a panel reads.
+
+Gate: `tests/Ui.Tests/Remote/RemoteCliTests.cs`, `RemoteAgentTests.cs`, `HostCircuitTests.cs`, `HostEmTests.cs` and `HostStudyTests.cs`.
+
+## 49. `new layout --from-schematic --place` and `new schematic --from-layout` (brief DOH-8)
+
+Both are the GUI's update commands, run on files: `LayoutFromSchematic.Run` and `SchematicFromLayout.Run` in `src/Design`, which
+Design ▸ Update Layout from Schematic and Update Schematic from Layout call through their undoable wrappers. `new schematic` is the
+mirror noun of `new layout`, not a new verb.
+
+`--place U1=-4.445mm,-1.302mm,0` puts a part the schematic draws inside a package at a pose in that package's frame (mm offset from
+its origin, degrees; units required, as on a layout everywhere). It is a flag of Update Layout rather than a `place-instance` verb
+because it edits nothing the schematic does not already hold: the part, its cell and its package all come from the schematic, the
+instance is linked to its part like every other one Update Layout draws, and a part that is not inside a package is a warning, not
+a placement. Repeat it per part; a second run moves a placed part. MCP: `create what=layout place=[...]`, `create what=schematic
+fromLayout=true`.
+
+Gate: `tests/Ui.Tests/SchematicSync/PackageAndPinPlacementTests.cs`, `AuthoringCliVerbTests`' source scan.

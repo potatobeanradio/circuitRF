@@ -303,6 +303,8 @@ public sealed class EnvelopeEngineMt
         var (iprobes, iprobeRows, iprobeNodes) = EnvelopeEngine.IProbesOf(_nl);
         var (wbonds, wbondRows) = EnvelopeWireTemperature.Rows(_nl);
         var wOut = new Complex[wbonds.Length > 0 ? nSteps + 1 : 0][][];
+        var traces = EnvelopeTraceTemperature.Rows(_nl, lines);
+        var tTraces = new Complex[traces.Length > 0 ? nSteps + 1 : 0][][];
         var limitNodes = LimitCheck.Rows(_nl);
         var lOut = new Complex[limitNodes.Length > 0 ? nSteps + 1 : 0][][];
         var iOut = new Complex[nSteps + 1][][];
@@ -320,6 +322,8 @@ public sealed class EnvelopeEngineMt
             tOut[o] = o * h;
             if (wbonds.Length > 0)
                 wOut[o] = EnvelopeWireTemperature.Sample(wbondRows, M, (m, row) => prods[m].Neg ? Complex.Conjugate(prods[m].Xm1[row]) : prods[m].Xm1[row]);
+            if (traces.Length > 0)
+                tTraces[o] = EnvelopeTraceTemperature.Sample(traces, M, (m, row) => prods[m].Neg ? Complex.Conjugate(prods[m].Xm1[row]) : prods[m].Xm1[row]);
             if (limitNodes.Length > 0)
                 lOut[o] = [.. limitNodes.Select(n => Enumerable.Range(0, M)
                     .Select(m => prods[m].Neg ? Complex.Conjugate(prods[m].Xm1[n - 1]) : prods[m].Xm1[n - 1]).ToArray())];
@@ -539,6 +543,7 @@ public sealed class EnvelopeEngineMt
             SupplyNames = Array.Empty<string>(), SupplyCurrent = Enumerable.Range(0, nSteps + 1).Select(_ => Array.Empty<double>()).ToArray(),
             SupplyVoltage = Array.Empty<double>(), IProbeNames = iprobes, IProbeCurrent = iOut, IProbeVoltage = ivOut,
             WBondPaths = wbonds, WBondCurrent = wOut,
+            TracePaths = [.. traces.Select(t => t.Path)], TraceSamples = tTraces,
             LimitNodes = [.. limitNodes.Select(_nl.Nodes.NameOf)], LimitSpectra = lOut,
             Drive = dOut, DriveRe = sources.SelectMany(s => Enumerable.Repeat(s.Z.Real, T)).ToArray(),
             F0Hz = tones[0], StepS = h, MaxHarm = M - 1, SignalRateHz = rate, Sources = sources,

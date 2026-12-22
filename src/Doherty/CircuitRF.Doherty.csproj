@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    CircuitRF.Doherty: the Doherty Designer's calculation library (docs/design/doherty-designer.md §11, §12; brief DOH-2).
+
+    It REFERENCES NOTHING OF OURS and no UI framework. A problem is devices, drive laws and an N-port network at each
+    frequency; the evaluator turns it into currents, voltages, powers and efficiencies over a frequency x drive grid,
+    with the swing limit applied. The plugin (src/DohertyPlugin) is a thin shell over it. If the tool becomes built
+    in, this library moves into src/Design unchanged, so it follows that project's rules: no drawing, no docking, no
+    canvas, and tests/Firewall.Tests gates it.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>CircuitRF.Doherty</RootNamespace>
+  </PropertyGroup>
+
+</Project>

@@ -193,6 +193,8 @@ public partial class ModelComposerWindow : Window, ICrfDocumentWindow
         vm.AskSaveChanges = question => new SaveChangesDialog(question, saveLabel: "Save", dontSaveLabel: "Don't Save",
                                                               cancelLabel: "Cancel", title: "Unsaved Changes")
                                         .ShowDialog<SaveChangesResult>(this);
+        vm.AskMakeCell = file => TextConfirmDialog.AskAsync(this, "Write Rules as Laws", "Make the network a cell?",
+            $"{file} is a loose schematic. A law reads the device's size, which a cell declares.\n\nThe cell is made beside it, and the file is left as it is.", "Make Cell");
         vm.ShowImporter = importer => new ModelImportDialog(importer).ShowDialog<CmcDataSet?>(this);
         vm.NetworkCopySink = async model =>
         {
@@ -219,6 +221,16 @@ public partial class ModelComposerWindow : Window, ICrfDocumentWindow
                                                      "Verilog-A source", "*.va", Path.GetDirectoryName(suggested));
         vm.PickPdfPath = name => PickSave(vm, "Export the report as PDF", name, "PDF", "*.pdf");
         vm.ShowReportDialog = report => new ModelReportDialog(report).ShowDialog(this);
+        vm.ShowCompareDialog = compare => new ModelCompareDialog(compare).ShowDialog(this);
+        vm.PickFolder = async title =>
+        {
+            IStorageFolder? start = vm.DocumentFolder is { } folder ? await StorageProvider.TryGetReachableFolderAsync(folder) : null;
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = title, AllowMultiple = false, SuggestedStartLocation = start,
+            });
+            return folders.Count > 0 ? folders[0].Path.LocalPath : null;
+        };
 
         vm.PropertyChanged += (_, e) =>
         {

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>circuitRF — Remote Simulation</title>
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/circuitrf-docs.css">
+<!--
+  GENERATED FILE - do not edit. Edit the Markdown source named below and re-run:
+      dotnet run [project tools/DocGen] [flag out] docs/user
+  (XML comments cannot contain a double hyphen; the flags are ordinary ones.)
+  Source: docs/user/src/reference/remote-runs.md
+-->
+</head>
+<body>
+
+<header class="doc-header">
+  <a class="brand" href="../index.html"><img class="logo" src="../assets/img/favicon.svg" alt="circuitRF"><span class="wordmark">circuitRF</span></a>
+  <a class="doc-kind" href="index.html">Reference Guide</a>
+  <div class="doc-search" data-crf-search data-root="../" hidden>
+    <input type="search" class="search-input" autocomplete="off" spellcheck="false"
+           aria-label="Search the documentation" placeholder="Search docs"
+           role="combobox" aria-expanded="false" aria-autocomplete="list">
+    <div class="search-panel" role="listbox" hidden></div>
+  </div>
+</header>
+<hr class="doc-headrule">
+
+<main class="page">
+  <div class="page-top">
+    <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Remote Simulation</p>
+    <nav class="page-nav-top" aria-label="Previous and next page">
+      <a class="prev" href="em-3d.html" title="Previous: 3D EM"><span class="arrow">‹</span><span class="name">3D EM</span></a>
+      <a class="next" href="remote-host.html" title="Next: Setting up a remote host"><span class="name">Setting up a remote host</span><span class="arrow">›</span></a>
+    </nav>
+  </div>
+
+  <h1>Remote Simulation</h1>
+  <p class="lede">Send a simulation, an optimization or an EM solve to a faster computer you can reach with ssh, keep working or close circuitRF while it runs, and collect the results from wherever you are.</p>
+
+<nav class="toc">
+<h2>On this page</h2>
+<ol>
+<li><a href="#account">Whose login is used</a></li>
+<li><a href="#key">A key, so that nothing asks for a password</a></li>
+<li><a href="#add">Adding the host</a></li>
+<li><a href="#what-runs-where">What runs where</a></li>
+<li><a href="#versions">When local and host circuitRF versions differ</a></li>
+<li><a href="#queue">When the host is busy</a></li>
+<li><a href="#leaving">Leaving a run, and collecting it later</a></li>
+<li><a href="#memory">Memory, cores and limits</a></li>
+<li><a href="#cli">From a terminal</a></li>
+<li><a href="#problems">When it does not connect</a></li>
+</ol>
+</nav>
+<h2 id="account">Whose login is used</h2>
+<p><strong>You sign in with your own account on that machine, the one you would use with <code>ssh</code>.</strong> circuitRF has no
+login of its own. It runs the <code>ssh</code> program on your computer, with the keys and settings you already have,
+and stores no password.</p>
+<p>Ask whoever looks after the workstation for two things: an ordinary account, and the computer's name or
+address. They can set it up from <a href="remote-host.html">Setting up a remote host</a>. It needs no administrator rights
+from you, and circuitRF never asks for any.</p>
+<h2 id="key">A key, so that nothing asks for a password</h2>
+<p>A run connects many times, so <code>ssh</code> must connect without asking for anything. That takes a key. If you already have one
+on that computer, go on to the check at the end of this section.</p>
+<p><strong>1. Make a key</strong> on your own computer. The command is the same in a terminal on macOS and Linux and in PowerShell on
+Windows:</p>
+<pre><code>ssh-keygen -t ed25519
+</code></pre>
+<p>Press Enter to accept the file it suggests. A passphrase protects the key if somebody copies it.</p>
+<p><strong>2. Put the public half on the host.</strong> You type your password there once.</p>
+<p>On macOS and Linux:</p>
+<pre><code>ssh-copy-id you@lab-box
+</code></pre>
+<p>On Windows, in PowerShell:</p>
+<pre><code>type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh you@lab-box &quot;mkdir -p ~/.ssh &amp;&amp; chmod 700 ~/.ssh &amp;&amp; cat &gt;&gt; ~/.ssh/authorized_keys &amp;&amp; chmod 600 ~/.ssh/authorized_keys&quot;
+</code></pre>
+<p><strong>3. With a passphrase</strong>, let the system's key agent hold the key, so that it is asked for once:</p>
+<ul>
+<li><strong>macOS:</strong> <code>ssh-add --apple-use-keychain ~/.ssh/id_ed25519</code></li>
+<li><strong>Linux:</strong> <code>ssh-add</code>. Most desktops run an agent already.</li>
+<li><strong>Windows:</strong> as administrator once, <code>Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent</code>, then <code>ssh-add</code>.</li>
+</ul>
+<p><strong>Check it.</strong> This must print the host's name and ask for nothing:</p>
+<pre><code>ssh you@lab-box hostname
+</code></pre>
+<p>The first time, <code>ssh</code> asks whether you trust the host's key. Answer it there: circuitRF does not answer for you.</p>
+<h2 id="add">Adding the host</h2>
+<ol>
+<li>Open <strong>Settings ▸ Remote</strong> and press <strong>Add Host…</strong>.</li>
+<li>Type what you type after <code>ssh</code>: <code>you@lab-box</code>, or a name from your ssh configuration. <strong>Show as</strong> is an optional shorter name.</li>
+<li>The host is tested at once: the connection, its cores and memory, its circuitRF, and which of Palace, EMerge and openEMS it has. <strong>Test</strong> asks again.</li>
+<li>Under <strong>Run on</strong>, choose the host for each kind of work that should go there: <strong>Circuit simulation</strong>, <strong>Planar EM</strong>, <strong>Thermal</strong> and <strong>3D EM</strong>. The Optimizer and
+Yield follow <strong>Circuit simulation</strong>.</li>
+</ol>
+<p>From then on <strong>Simulate</strong> solves there. <strong>Simulate ▸ Run On</strong> changes the same choice: a short run is faster on this computer, since sending it takes seconds. The EM Setup panel and the 3D view show <strong>on lab-box</strong> beside their Simulate button. Click it to
+change where runs go. <em>This computer</em> under <strong>Run on</strong> brings everything back.</p>
+<p><strong>Settings ▸ Solvers</strong> is about solving on this computer only.</p>
+<h2 id="what-runs-where">What runs where</h2>
+<table>
+<thead>
+<tr>
+<th>Kind of work</th>
+<th>What the host needs</th>
+<th>What this computer does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Circuit simulation, Optimizer, Yield</td>
+<td>circuitRF, and <a href="vacask.html#remote">VACASK</a> or ngspice for an analysis that names it</td>
+<td>Writes the netlist, as for a run here</td>
+</tr>
+<tr>
+<td>Planar EM</td>
+<td>circuitRF</td>
+<td></td>
+</tr>
+<tr>
+<td>Thermal</td>
+<td>circuitRF</td>
+<td>Makes the mesh when the host has no <a href="em-setup.html#install-3d-solvers">Gmsh</a></td>
+</tr>
+<tr>
+<td>3D EM with EMerge or openEMS</td>
+<td>The solver</td>
+<td>Builds the model</td>
+</tr>
+<tr>
+<td>3D EM with Palace</td>
+<td>Palace</td>
+<td>Builds the model. Makes the mesh too when the host has no Gmsh</td>
+</tr>
+</tbody>
+</table>
+<p><strong>circuitRF does not have to be open on the host</strong>, only installed: each run starts it without a window, and it closes when the run ends. A Windows host needs
+circuitRF for every kind of run, and does not run Palace.</p>
+<p>When the host has circuitRF as well as the solver, and Gmsh for Palace, everything is computed on the host (including the mesh) and your local machine needs no
+solver or Gmsh installed.</p>
+<p><strong>A solver the host does not have is reported at once</strong>, before anything is meshed or sent. When the <code>.c3d</code> has other setups that need one it lacks, they are named
+too, so a list of solves does not stop at the third while you are away.</p>
+<p><strong>Tuning</strong> always runs here.</p>
+<h3 id="mesh">The mesh</h3>
+<p>The host makes the mesh, and it stays there while the host solves on it. Without Gmsh there, the mesh of a Palace or a thermal run is made on this computer, which
+then needs Gmsh, and is sent. A thermal run needs Gmsh on the host when it takes its currents from a circuit, or when the host's circuitRF is too old to take
+a mesh; the run says so before anything is sent.</p>
+<p>To look at the mesh before the solve is done, use the buttons on the run's row in Messages, or
+on its row in Settings ▸ Remote:</p>
+<ul>
+<li><strong>Job Status</strong> asks the host how the run is doing, and whether its mesh is ready.</li>
+<li><strong>Retrieve Mesh</strong> copies the mesh here. It is greyed out until the host has made one. The button then reads <strong>Plot Mesh</strong>, and shows it in the 3D view.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Solver</th>
+<th>Mesh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Palace, EMerge, thermal</td>
+<td>Retrieved from the host</td>
+</tr>
+<tr>
+<td>openEMS</td>
+<td>Its grid is worked out on this computer, so <strong>Plot Mesh</strong> is there from the start</td>
+</tr>
+<tr>
+<td>Planar EM</td>
+<td>Made on this computer when you press <strong>Plot Mesh</strong>, and shown in the layout</td>
+</tr>
+</tbody>
+</table>
+<p>A run on this computer has <strong>Plot Mesh</strong> too, from the moment its mesh is made. In a terminal: <code>circuitrf remote mesh &lt;run&gt;</code>.</p>
+<p><strong>The files.</strong> What a run reads is sent, not the workspace: the netlist and the files it names, or the layout, its technology and the setup. Unsaved changes go as they are in
+the window. The folder on the host is readable by your account only, and is deleted when the results are here. Results land where a run here puts them. A
+file the host returns that is no result of the run, such as one that would replace a schematic, is not copied here, and the run names it.</p>
+<ul>
+<li>A <strong>compiled model</strong> needs its source, or a build for the host's system beside it. Otherwise the run is refused and the model is named.</li>
+<li>Files of a <strong>process kit</strong> are sent only after you agree, once for each kit and host. Check that the kit's licence allows it.</li>
+</ul>
+<p>A run says where it is: each stage ends in <em>this computer</em> or the host's name. The result's Touchstone file names the host too.</p>
+<p>The results come back first. The saved fields, which can be many gigabytes, are copied after the results are written. If that copy
+fails, the results stand and the run says that there is no field to plot.</p>
+<h3 id="panels">The Optimizer and Yield</h3>
+<p>The whole run is on the host, and the panel follows it as it would a run here: the cost, the best values, the goals and the trials. <strong>Stop</strong>, <strong>Pause</strong> and <strong>Resume</strong> work there. The status
+line names the host and the cores it uses. Curves of the best point come at most every two seconds.</p>
+<p>Nothing on the host changes your design. <strong>Push</strong>, presets and corners are yours to use when the results are back. If a value has changed since the run was
+sent, <strong>Push</strong> names it and asks first.</p>
+<h2 id="versions">When local and host circuitRF versions differ</h2>
+<p>The run goes ahead, and one note says which version made it. Before it is sent, circuitRF compares what <strong>your design</strong> uses with what the host's version knows:</p>
+<table>
+<thead>
+<tr>
+<th>The host's version does not know</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Something your design leaves at its default</td>
+<td>Nothing. The result is the same without it.</td>
+</tr>
+<tr>
+<td>A setting your design uses</td>
+<td>You are asked: <strong>Run Anyway</strong> without it, <strong>Run Here</strong> or <strong>Cancel</strong>.</td>
+</tr>
+<tr>
+<td>An analysis or a component your design uses</td>
+<td>The run is refused, and names it.</td>
+</tr>
+</tbody>
+</table>
+<p>Two versions can differ in a result's last digits. For the same version on both, use <strong>Install</strong> <em>version</em> <strong>on</strong> <em>host</em> in Settings ▸ Remote: it needs no administrator. On a Mac host, install it there.</p>
+<h2 id="queue">When the host is busy</h2>
+<p>A host solves one run at a time unless its limits say otherwise. The others wait their turn. Before a run that would wait is sent, circuitRF
+says how many are ahead and when yours would start, and offers <strong>Send</strong>, <strong>Run Here</strong> and <strong>Cancel</strong>.</p>
+<ul>
+<li>The times come from earlier runs on that host, so a host that has solved nothing like yours says that the time is unknown.</li>
+<li>A small run, under 2 GB and under five minutes, may go beside a large one.</li>
+<li>When a run ends, the next one starts. Nobody has to collect anything first.</li>
+</ul>
+<p>Settings ▸ Remote lists your runs there, with <strong>Collect</strong>, <strong>Move Back</strong> and <strong>Stop</strong>.</p>
+<h2 id="leaving">Leaving a run, and collecting it later</h2>
+<p><strong>A run does not need a network connection after it starts.</strong> Close your laptop, lose the network connection or quit circuitRF, and the host continues solving. Quitting asks whether to leave
+the run going or stop it.</p>
+<p><strong>The results come back when circuitRF can reach the host again:</strong></p>
+<ul>
+<li>while circuitRF is open, by itself, as soon as the connection is back;</li>
+<li>after a restart, when you open the workspace the run belongs to;</li>
+<li>at any time, from <strong>Settings ▸ Remote ▸ Collect</strong>, or <code>circuitrf remote collect</code>.</li>
+</ul>
+<p><strong>The network does not matter.</strong> Start a run at work and collect it at home: if <code>ssh you@lab-box</code> works there, through a VPN for instance, so does this.</p>
+<p>You can go on editing. The results are those of the design as it was when you pressed Simulate, and they say so if it has changed since.</p>
+<p><strong>Two times to know</strong>, both set by the host:</p>
+<ul>
+<li>A finished run is kept for <strong>7 days</strong>, then deleted (<code>keep_results_days</code>).</li>
+<li>A run nobody has connected to for <strong>3 days</strong> is stopped (<code>unattended_days</code>). Time in the queue does not count.</li>
+</ul>
+<p>An openEMS run ends a port once its signals have died away, and that is decided on your computer. With no connection, a port can go on to its step limit,
+or until openEMS's own energy criterion ends it, and then the next port starts.</p>
+<h2 id="memory">Memory, cores and limits</h2>
+<p>The memory check is made against <strong>the host's</strong> memory. A run too large for it is refused with both figures before it takes a place there. Where the size is known
+only from the mesh, as with EMerge, the host makes the mesh, checks it and refuses the run before it solves. Nothing starts past a host's limit, whatever you answer.</p>
+<p>The <strong>Cores</strong> and <strong>Memory limit</strong> settings are for this computer only. A host has its own limits, shown under <strong>Host Configuration</strong> in Settings ▸ Remote. You can
+change the ones its administrator has not set. They apply to every run there under your account, from any computer. <a href="remote-host.html#limits">Setting up a remote host</a> lists them.</p>
+<h2 id="cli">From a terminal</h2>
+<pre><code>circuitrf simulate amp.csch --host lab-box       what Simulate runs, there
+circuitrf opt amp.csch --host lab-box            an optimization there; yield too
+circuitrf em board.cem --host lab-box            solve there, whatever Settings says
+circuitrf em board.cem --host local              solve here
+circuitrf em board.cem --host lab-box --dry-run  its size, against that host's memory and queue; sends nothing
+circuitrf solver list --host lab-box             which solvers it has
+circuitrf remote status                          cores, memory and the queue
+circuitrf remote runs                            your runs there
+circuitrf remote collect all                     bring back everything that is done, waiting for the rest
+</code></pre>
+<p><code>--host</code> takes a saved host's name or whatever you would type after <code>ssh</code>. <a href="cli.html">The command line</a> has the rest.</p>
+<p>A setting the host's version does not know is a refusal here, unless <code>--host-ignore-unknown</code> is given, and so are a process kit's files without <code>--send-kit &lt;kit&gt;</code>.</p>
+<h2 id="problems">When it does not connect</h2>
+<p>A run is never moved to this computer by itself. The message says why the host did not take it, and offers <strong>Run Here</strong>.</p>
+<p>Try <code>ssh you@lab-box hostname</code> in a terminal first. circuitRF runs the same program, so what goes wrong there goes wrong here.</p>
+<table>
+<thead>
+<tr>
+<th>It says</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The host asked for a password</td>
+<td>Put your <a href="#key">key</a> there. With a passphrase, add the key to the agent</td>
+</tr>
+<tr>
+<td>The host's key is not known yet</td>
+<td>Run <code>ssh you@lab-box</code> once and answer its question</td>
+</tr>
+<tr>
+<td>The host's key has changed</td>
+<td>Ask whoever looks after it whether the computer was reinstalled before you accept the new key</td>
+</tr>
+<tr>
+<td>It was not found, or does not answer</td>
+<td>Check the name, and whether you need the VPN</td>
+</tr>
+<tr>
+<td>There is no <code>ssh</code> program</td>
+<td>On Windows: Settings ▸ System ▸ Optional features ▸ <strong>OpenSSH Client</strong></td>
+</tr>
+<tr>
+<td>It ends runs when the connection ends</td>
+<td>The host's administrator runs one command: <a href="remote-host.html#logout">After logout</a></td>
+</tr>
+</tbody>
+</table>
+
+<nav class="page-nav">
+  <a class="prev" href="em-3d.html"><span class="dir">Previous</span><span class="name">3D EM</span></a>
+  <a class="next" href="remote-host.html"><span class="dir">Next</span><span class="name">Setting up a remote host</span></a>
+</nav>
+</main>
+
+<footer class="doc-footer">
+  <img src="../assets/img/circuitRF-mark.svg" alt="">
+  <span>circuitRF — RF circuit simulator</span>
+  <span class="spacer"></span>
+  <a href="../index.html">Documentation home</a>
+</footer>
+
+<script src="../assets/js/search-index.js" defer></script>
+<script src="../assets/js/docs-search.js" defer></script>
+</body>
+</html>

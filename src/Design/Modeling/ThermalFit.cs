@@ -117,7 +117,7 @@ public static class ThermalFit
         var intrinsic = new IntrinsicExtraction(cmcPath).Run(doc, data, rc: rc);
         var result = Run(doc, data, intrinsic, Settings(doc), rc);
         rc?.ThrowIfCancellationRequested();
-        CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, result), StepName, CmcStamps.DataDigest(cmcPath, doc)));
+        CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, result), StepName, CmcStamps.DataDigest(cmcPath, doc), cmcPath));
         return result;
     }
 
@@ -238,6 +238,7 @@ public static class ThermalFit
         // Each DC point's junction temperature, where the isothermal model gives its current.
         var points = new List<(double Vgs, double Vds, double P, double Tamb, double Rise)>();
         var all = new List<(double Vgs, double Vds, double Ig, double Id, double Tamb)>();
+        var forSplit = new List<GateBranches.Point>();
         foreach (var set in dcSets)
         {
             if (!intrinsic.Sets.TryGetValue(set.Name, out var ds))
@@ -249,8 +250,10 @@ public static class ThermalFit
             {
                 if (ex[k] != 0 || !double.IsFinite(vgs[k]) || !double.IsFinite(vds[k]) || double.IsNaN(id[k])) continue;
                 all.Add((vgs[k], vds[k], double.IsNaN(ig[k]) ? 0 : ig[k], id[k], CurrentFit.AmbientOf(set, pts?[k])));
+                forSplit.Add(CurrentFit.BranchPoint(set.Name, vgs[k], vds[k], ig[k], id[k], all[^1].Tamb));
             }
         }
+        var branches = GateBranches.Of(current.GateSplit, forSplit, current.Symmetry == DrainSourceSymmetry.Exchange);
         double pMax = all.Count > 0 ? all.Max(p => CurrentFit.Power(p.Vgs, p.Vds, p.Ig, p.Id)) : 0;
         if (!(pMax > 0)) throw new ModelingException(StepName, "the DC data dissipates no power, so it carries no temperature rise.");
         int low = 0, unresolved = 0;
@@ -261,7 +264,7 @@ public static class ThermalFit
             rc?.TickStage();
             double power = CurrentFit.Power(p.Vgs, p.Vds, p.Ig, p.Id);
             if (power < settings.MinPower * pMax) { low++; continue; }
-            double channel = p.Id + CurrentFit.GateDrainBranch(p.Ig, p.Vds, current.GateSplit);
+            double channel = p.Id + branches.Drain(p.Ig, p.Vds, p.Tamb);
             if (JunctionTemperature(iso, p.Vgs, p.Vds, channel, p.Tamb) is { } tj) points.Add((p.Vgs, p.Vds, power, p.Tamb, tj - p.Tamb));
             else unresolved++;
         }

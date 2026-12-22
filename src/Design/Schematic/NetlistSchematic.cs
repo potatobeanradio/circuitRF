@@ -60,6 +60,11 @@ public sealed record ExactPlacement
     /// netlist line binds.</summary>
     public IReadOnlyDictionary<string, ExactCell> Cells { get; init; } = new Dictionary<string, ExactCell>();
 
+    /// <summary>Instances drawn as the component given, by instance name: its kind and parameters are kept as they are, and the
+    /// netlist line binds one net per pin it DRAWS, in pin order. For a source that says which component it is (brief ABL-1),
+    /// where the line alone would not: several kinds share one engine type.</summary>
+    public IReadOnlyDictionary<string, ExactPart> Parts { get; init; } = new Dictionary<string, ExactPart>();
+
     /// <summary>Nets drawn without a net label when one connected group of their wires reaches every pin — a net the
     /// source never named, whose name here is only the netlist's handle for it.</summary>
     public IReadOnlySet<string> QuietNets { get; init; } = new HashSet<string>();
@@ -81,6 +86,9 @@ public readonly record struct BoardHint(long X, long Y, double? AxisDeg = null);
 /// <summary>A cell instance an <see cref="ExactPlacement"/> draws: the <c>CellRef</c> it stores and its symbol's pins,
 /// local, in port order.</summary>
 public sealed record ExactCell(string CellRef, IReadOnlyList<(float X, float Y)> Pins);
+
+/// <summary>A component made by the source's reader, and its drawn pins in port order.</summary>
+public sealed record ExactPart(EditableComponent Component, IReadOnlyList<(float X, float Y)> Pins);
 
 /// <summary>
 /// A drawn schematic from a netlist (brief-agent-authoring-overview.md AA-6): every instance placed
@@ -283,6 +291,12 @@ public static class NetlistSchematic
                 if (cell.Pins.Count == inst.NetBindings.Count) items.Add(CellItem(inst, cell));
                 else refusals.Add($"{inst.InstanceName}: its cell's symbol has {cell.Pins.Count} pin(s) and the line binds "
                                 + $"{inst.NetBindings.Count} net(s).");
+                continue;
+            }
+            if (exact is not null && exact.Parts.TryGetValue(inst.InstanceName, out var made))
+            {
+                if (made.Pins.Count == inst.NetBindings.Count) items.Add(new Item { Comp = made.Component, Nets = [.. inst.NetBindings], Local = [.. made.Pins] });
+                else refusals.Add($"{inst.InstanceName}: its symbol has {made.Pins.Count} pin(s) and the line binds {inst.NetBindings.Count} net(s).");
                 continue;
             }
             if (MapInstance(inst, schematicDirectory, out string? why) is { } item) items.Add(item);
@@ -635,8 +649,26 @@ public static class NetlistSchematic
 
         if (reference.Equals("WBond", StringComparison.OrdinalIgnoreCase))
         {
-            why = $"{inst.InstanceName}: a wirebond's pins come from the design file it references, not "
-                + "from a built-in symbol, so it cannot be drawn from its netlist line.";
+            // DOH-12: a line carrying its design (Design=, as the extraction writes it) has its pins there — one pair per
+            // array — so it is drawn as that wBond. A line naming only a File is refused, as before.
+            string? payload = inst.Overrides.FirstOrDefault(o => o.Name == WBondPlacement.DesignParameter)?.Expression.Trim('"');
+            if (!CircuitRF.WBond.WBondEmbedding.TryDecode(payload, out var design) || design is null)
+            {
+                why = $"{inst.InstanceName}: a wirebond's pins come from the design file it references, not "
+                    + "from a built-in symbol, so it cannot be drawn from its netlist line.";
+                return null;
+            }
+            var wb = WBondPlacement.BuildCarrying(design, inst.InstanceName);
+            foreach (var o in inst.Overrides.Where(o => o.Name is not (WBondPlacement.DesignParameter or WBondPlacement.ArraysParameter)))
+            {
+                if (wb.Parameters.FirstOrDefault(p => p.Name == o.Name) is { } have) have.Expression = o.Expression;
+                else wb.Parameters.Add(new EditableParameter { Name = o.Name, Expression = o.Expression, Unit = o.Unit ?? "" });
+            }
+            // its pins are its generated symbol's (one pair per array), in port order
+            var sym = wb.ExternalSymbolRef is { } wbRef ? WBondSymbolProvider.Resolve(wbRef, schematicDirectory).Symbol : null;
+            var wbPins = sym?.Pins.OrderBy(p => p.PortIndex).Select(p => ((float)p.LocalX, (float)p.LocalY)).ToArray() ?? [];
+            if (wbPins.Length == inst.NetBindings.Count) return new Item { Comp = wb, Nets = [.. inst.NetBindings], Local = wbPins };
+            why = $"{inst.InstanceName}: its design has {wbPins.Length} pin(s) and the line binds {inst.NetBindings.Count} net(s).";
             return null;
         }
 
@@ -720,7 +752,8 @@ public static class NetlistSchematic
             // brief-paa-3 — a Phased Antenna Array's Record is a path, made relative as every File is; its Off a list, stored bare and
             // quoted again at extraction.
             if (kind == SymbolKind.PhasedArray && o.Name == "Record") expr = RelativeFile(expr, FileBase(schematicDirectory));
-            if (kind == SymbolKind.PhasedArray && o.Name == "Off") expr = expr.Trim('"');
+            if (kind == SymbolKind.PhasedArray && o.Name == "Off" || kind == SymbolKind.Package && o.Name == CircuitRF.Core.Devices.PackageModel.FlangeParameter)
+                expr = expr.Trim('"');
             // A layer NAME is stored bare in a schematic — the extraction reads it raw and quotes it as it writes the
             // .cnl — so the .cnl's quotes are its line syntax, not part of the name ("Top Copper (1 oz)").
             if (IsLayerName(o.Name) && expr.Length >= 2 && expr[0] == '"' && expr[^1] == '"')
@@ -830,7 +863,7 @@ public static class NetlistSchematic
         // the symbol has no other way to know how many pins to draw.
         if (ComponentTypeRegistry.PortCountParameter(kind) is { } countParam
             && kind is not (SymbolKind.Switch or SymbolKind.SwitchD or SymbolKind.WBond or SymbolKind.PhasedArray or SymbolKind.Mlad
-                            or SymbolKind.Mcla or SymbolKind.PropagationChannel or SymbolKind.MShape)
+                            or SymbolKind.Mcla or SymbolKind.PropagationChannel or SymbolKind.MShape or SymbolKind.Package)
             && !comp.Parameters.Any(p => p.Name == countParam))
         {
             int n = kind is SymbolKind.Sdd or SymbolKind.ZPort ? nets.Count / 2

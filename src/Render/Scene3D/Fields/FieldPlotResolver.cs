@@ -155,21 +155,34 @@ public static class FieldPlotResolver
     /// <summary>Where a ClipPlane plot's plane is along its axis, world metres.</summary>
     public static double PlaneMetres(C3dFieldPlot p, int dbuPerMicron) => C3dLowering.Metres(p.Offset ?? 0, dbuPerMicron);
 
-    /// <summary>A Faces plot's faces by the scene's indices; a face <paramref name="objectNamed"/> no longer has is left out.</summary>
+    /// <summary>A Faces plot's faces by the scene's indices, <c>object/*</c> as every face the object has now; a face
+    /// <paramref name="objectNamed"/> no longer has is left out, and a face named twice is painted once.</summary>
     public static List<PaintedFieldFace> SceneFaces(C3dFieldPlot p, Func<string, Scene3DObject?> objectNamed)
     {
         var list = new List<PaintedFieldFace>();
+        var seen = new HashSet<(string, int)>();
         foreach (var f in p.Faces)
-            if (SceneFace(f, objectNamed) is { } i)
-                list.Add(new PaintedFieldFace(i.Object, i.Face, f.Side switch { C3dFieldSide.Top => 1, C3dFieldSide.Bottom => -1, _ => 0 }));
+        {
+            int side = f.Side switch { C3dFieldSide.Top => 1, C3dFieldSide.Bottom => -1, _ => 0 };
+            if (f.IsWholeObject)
+            {
+                if (objectNamed(f.Parts.Object) is not { } so) continue;
+                for (int i = 0; i < Math.Max(so.FaceNames.Count, 1); i++)
+                    if (seen.Add((so.Name, i))) list.Add(new PaintedFieldFace(so.Name, i, side));
+            }
+            else if (SceneFace(f, objectNamed) is { } at && seen.Add(at))
+                list.Add(new PaintedFieldFace(at.Object, at.Face, side));
+        }
         return list;
     }
 
-    /// <summary><c>object/face</c> as the scene's object and face index, or null when the scene has no such face.</summary>
+    /// <summary><c>object/face</c> as the scene's object and face index, or null when the scene has no such face; <c>object/*</c>
+    /// as the object's first face, or null when the scene has no such object.</summary>
     public static (string Object, int Face)? SceneFace(C3dFieldPlotFace f, Func<string, Scene3DObject?> objectNamed)
     {
         var (obj, face) = f.Parts;
         if (objectNamed(obj) is not { } so) return null;
+        if (f.IsWholeObject) return (so.Name, 0);
         for (int i = 0; i < Math.Max(so.FaceNames.Count, 1); i++)
             if (so.FaceName(i) == face) return (so.Name, i);
         return null;

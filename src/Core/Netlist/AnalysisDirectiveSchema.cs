@@ -1,3 +1,4 @@
+using System.Linq;
 namespace CircuitRF.Core.Netlist;
 
 /// <summary>
@@ -106,9 +107,11 @@ public static partial class AnalysisDirectiveSchema
     [
         new("dc", ["operating_point", "op"],
         [
-            // DcAnalysis carries nothing but its name — the bias point is a property of the circuit,
-            // not of the directive. Listing no keys is the honest statement of that, and it is what
+            // DcAnalysis carries nothing but its name and its solver — the bias point is a property of the circuit,
+            // not of the directive. Listing no other keys is the honest statement of that, and it is what
             // makes `type=dc Start=0` a refusal rather than a silently ignored line.
+            new("Solver", Default: "native", Summary: "native (circuitRF's own engine), ngspice (.op) or vacask (the bench written as a deck and run there)."),
+            new("SnpAs", Default: "", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). file (the default on ngspice): ngspice reads the block's own file, as it is; it makes no noise. snp2le (the default on VACASK): the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
         ]),
 
         new("sparam", ["sp", "s_param", "sparameter", "s_parameters"],
@@ -128,6 +131,24 @@ public static partial class AnalysisDirectiveSchema
             new("PassiveParams", Summary: "Instance parameters, spelled <instance>.<parameter>, that the passive assembly re-elaborates at 0 — the only route into a compiled or external model."),
             new("Noise", Default: "no", Summary: "yes adds small-signal noise: the noise-wave correlation Cs (W/Hz) of the outgoing waves with every port in its own noiseless Z0, and for a two-port NF and NFmin (dB, at T0 = 290 K), Fn and Fmin (the same, linear), Te and Tmin (K), Rn (ohm), Sopt (on Re Z0 of port 1) and Zopt (ohm). Passive parts are thermal at their own temperature (Temp, Dtemp, else the ambient); a part with no noise model is noiseless and named in a warning, and a part with its own Noise=no is noiseless and not warned about. A two-port also gets NFc [freq, part] (each part's share of F - 1, so F - 1 is their sum) and NFpct (the same as a percentage of F - 1), the part axis labelled by instance path. Needs every port Z0 with a positive real part."),
             new("NoiseContrib", Default: "no", Summary: "yes adds NCs [freq, part, i, j] (W/Hz) to a Noise=yes run: each noisy part's share of Cs, labelled by instance path (a Mutual and its inductors are one entry, joined by '+'); the shares sum to Cs. Its size is parts x frequencies x ports^2 complex values, which explain --analysis states."),
+            new("Solver", Default: "native", Summary: "native (circuitRF's own engine), ngspice (.sp) or vacask (acsp): the bench written as a deck and run there."),
+            new("SnpAs", Default: "", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). file (the default on ngspice): ngspice reads the block's own file, as it is; it makes no noise. snp2le (the default on VACASK): the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
+        ], BareWords: ["log"]),
+
+        // brief VCK-4 — the native AC analysis (docs/design/vacask-and-snp2le.md §3); the frequency keys are sparam's own
+        new("ac", ["ac_analysis", "small_signal"],
+        [
+            new("start",     Required: true,  Summary: "First frequency. Bare number in Hz unless a unit follows or Unit=/startUnit= is given."),
+            new("stop",      Required: true,  Summary: "Last frequency, same spelling rules as start."),
+            new("Points",                     Summary: "Point count (spaced linearly, or logarithmically with log). Wins over step."),
+            new("step",      Default: "1e8",  Summary: "Step size of a linear sweep, used when Points is absent."),
+            new("Unit",                       Summary: "Sets startUnit, stopUnit and stepUnit at once. Any one of those given individually overrides it."),
+            new("startUnit", Default: "Hz",   Summary: "Unit for start, when it is not written inline."),
+            new("stopUnit",  Default: "Hz",   Summary: "Unit for stop."),
+            new("stepUnit",  Default: "Hz",   Summary: "Unit for step."),
+            new("log",       Default: "no",   Summary: "yes (or the bare word log) spaces the points logarithmically; Log=no is linear."),
+            new("Solver", Default: "native", Summary: "native (circuitRF's own engine: the DC operating point, then the linear solve with every source's AcMag/AcPhase as the excitation), ngspice (.ac) or vacask (ac)."),
+            new("SnpAs", Default: "", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). file (the default on ngspice): ngspice reads the block's own file, as it is; it makes no noise. snp2le (the default on VACASK): the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
         ], BareWords: ["log"]),
 
         new("env", ["envelope", "circuit_envelope"],
@@ -168,17 +189,25 @@ public static partial class AnalysisDirectiveSchema
             new("ITol",         Default: "1e-12",Summary: "Absolute current tolerance (A)."),
             new("InitialState", Default: "op",   Summary: "op: start from the DC operating point, with every IC net held during the solve and released at t = 0. zero: every unknown starts at 0 except the IC nets, with no DC solve."),
             new("IC",           Default: "",     Summary: "Net voltages held during the operating-point solve, comma-separated: IC=\"out=0, bias=1.2\"."),
-            new("Solver",       Default: "native", Summary: "native (circuitRF's transient engine) or ngspice."),
+            new("Solver",       Default: "native", Summary: "native (circuitRF's transient engine), ngspice or vacask."),
+            new("SnpAs", Default: "snp2le", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). snp2le: the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
             new("SaveSteps",    Default: "no",   Summary: "yes adds the engine's own accepted steps (Steps.time, Steps.V) beside the output grid."),
             new("MaxSteps",     Default: CircuitRF.Core.Design.TransientAnalysis.MaxStepsDefault, Summary: "A refusal before the run when Stop/MaxStep exceeds it."),
             new("SpiceOptions", Default: "",     Summary: "ngspice only: written verbatim as one .options line."),
             new("SpiceLines",   Default: "refuse", Summary: "ngspice only: rlgc writes lines as ngspice's lossy lines fitted at SpiceLineFreq, each with its error reported."),
             new("SpiceLineFreq",Default: "auto", Summary: "ngspice only: the frequency rlgc lines match circuitRF's model at; auto is the highest source frequency."),
-            new("SpiceFit",     Default: "no",   Summary: "ngspice only: yes writes frequency-defined elements as subcircuits of circuitRF's rational fit, labelled."),
+            new("SpiceFit",     Default: "no",   Summary: "ngspice and VACASK: yes writes frequency-defined elements (a filter, a bend, a lossy line) as circuitRF's own fit, labelled. An S-parameter block follows SnpAs, and SpiceFit=yes with no SnpAs is SnpAs=fit."),
+            new("Noise",        Default: "no",   Summary: "VACASK only: yes injects the devices' own noise in the time domain. Refused with native and ngspice."),
+            new("NoiseFMax",    Default: "",     Summary: "VACASK only, with Noise=yes: the highest frequency of the generated noise; blank is the highest frequency the output grid resolves."),
+            new("NoiseSeed",    Default: "0",    Summary: "VACASK only, with Noise=yes: the random seed; the same seed repeats the record."),
             new("Store",        Default: "auto", Summary: "auto, baseband or rf. baseband keeps the envelopes about a MOD_Source's Fc at the signal's rate and measures them as the envelope analysis does (PSD, ACLR, EVM); rf keeps every output point. auto is baseband when the bench has a MOD_Source."),
             new("StoreHarm",    Default: "3",    Summary: "Baseband storage: the harmonics of Fc kept, 0 to this."),
             new("MeasureFrom",  Default: "auto", Summary: "Baseband storage: where the measurements start (s); auto is after the largest MOD_Source Ramp."),
         ]),
+
+        // docs/design/dpd.md §7 — digital predistortion around an envelope analysis; the keys are DpdAnalysis.Keys
+        new("dpd", ["predistortion"],
+            [.. CircuitRF.Core.Design.DpdAnalysis.Keys.Select(k => new AnalysisDirectiveKey(k.Name, Default: k.Default, Summary: k.Summary))]),
 
         new("hb", ["harmonic_balance", "harmonicbalance"],
         [
@@ -220,6 +249,10 @@ public static partial class AnalysisDirectiveSchema
             new("SeedPeriods",Default: "auto", Summary: "auto runs the seed until it settles, at most 200 periods; a number runs that many."),
             new("SeedFastBias",Default: "yes", Summary: "yes scales each RF choke whose |X| is more than 50x the impedance it sees at the fundamental (at the DC point), and each block whose |X| is less than 1/50 of it, in the seed run only, to exactly 50x (1/50), so it settles in about eight periods. Harmonic balance solves the unscaled circuit."),
             new("SParams",    Default: "no",  Summary: "yes adds S [ssfreq, i, j] and Z0 [port]: the ports' S-parameters under drive at each small-signal frequency (needs SSStart/SSStop), each port referred to the termination it presents there, every other port and sideband terminated as the run terminates it. K(), mu() and the other two-port metrics read it. Offset the grid from f0: at f0 the answer depends on the small wave's phase and is NaN."),
+            new("Solver",     Default: "native", Summary: "native (circuitRF's harmonic balance) or vacask (the bench written as a deck and solved by VACASK's hb or, with Method=shooting, its pss)."),
+            new("SnpAs", Default: "snp2le", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). snp2le: the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
+            new("Method",     Default: "",       Summary: "VACASK only: hb (the default) or shooting, the periodic steady state found by integrating one period in time, which suits hard-switching circuits. Refused with Solver=native."),
+            new("TStab",      Default: "",       Summary: "VACASK, Method=shooting: the stabilisation transient's length, s. Blank is ten periods of the fundamental. Refused with Solver=native."),
         ], RequiredOneOf: [["Tone", "Tone[1]"]]),
 
         new("loadpull", ["lp"],
@@ -353,6 +386,10 @@ public static partial class AnalysisDirectiveSchema
             new("SeedPeriods",   Default: "auto", Summary: "As HB's: auto runs until steady, at most 200 periods after the oscillation has grown; a number runs that many periods in all."),
             new("SeedFastBias",  Default: "yes", Summary: "As HB's, at the small-signal start-up frequency."),
             new("KickV",         Default: "auto", Summary: "The kick at the OscProbe's node, held through the DC solve and released at t = 0+, volts. auto is 1 % of the largest DC supply."),
+            new("Solver",        Default: "native", Summary: "native (circuitRF's oscillator analysis) or vacask (the bench written as a deck and solved by VACASK's pss of a free-running circuit, kicked at the OscProbe's node by KickV)."),
+            new("SnpAs", Default: "snp2le", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). snp2le: the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
+            new("Method",        Default: "",       Summary: "VACASK only, and only shooting: the one method VACASK has for a free-running circuit. Refused with Solver=native."),
+            new("TStab",         Default: "",       Summary: "VACASK only: the stabilisation transient that lets the oscillation build up, s. Blank is a hundred periods of Fguess. Refused with Solver=native."),
         ]),
     ];
 

@@ -87,15 +87,9 @@ public partial class SettingsView : Window
         _originalTheme    = ThemeService.Active;
 
         InitializeComponent();
+        BuildTopicList();
         Loaded    += OnLoaded;
         Activated += OnActivatedRefresh;
-    }
-
-    /// <summary>brief-em3d-64 R-em3d64-5b — opens on the tab whose header is <paramref name="header"/> (the refusal on open's
-    /// <i>Open Settings ▸ Solvers</i>); an unknown header leaves the first tab selected.</summary>
-    public void SelectTab(string header)
-    {
-        if (Tabs.Items.OfType<TabItem>().FirstOrDefault(t => t.Header as string == header) is { } tab) Tabs.SelectedItem = tab;
     }
 
     /// <summary>
@@ -190,14 +184,33 @@ public partial class SettingsView : Window
             SyncThemeButtons(prefs.Appearance ?? AppearanceMode.System);
 
             RealisticOnOpenCheck.IsChecked = Realistic3DPreference.OnOpen;
+            ShowEdgesCheck.IsChecked = CircuitRF.Ui.Viewer3D.Edges3DPreference.Show;
             PlotsAsCardsCheck.IsChecked = CircuitRF.Ui.DataDisplay.PlotCardPreference.NewPlots;
             HertzonInteractivityCheck.IsChecked = CircuitRF.Ui.Viewer3D.Interaction3DPreference.Hertzon;
             SoftwarePresentCheck.IsChecked = prefs.View3DSoftwarePresent ?? true;
 
-            CopyColorCombo.ItemsSource   = new[] { "Follow System", "Force Light", "Force Dark" };
+            // Index == CopyColorMode ordinal. "As on Screen" is FollowSystem: the variant circuitRF is drawing in now
+            // (ThemeService.CurrentVariant), which Appearance ▸ Theme can pin regardless of the system.
+            CopyColorCombo.ItemsSource   = new[] { "As on Screen", "Light", "Dark" };
             CopyColorCombo.SelectedIndex = (int)(prefs.CopyColorMode ?? CopyColorMode.FollowSystem);
 
             TransparentBgCheck.IsChecked = prefs.CopyTransparentBackground ?? true;
+
+            // brief-wsc — Text's index == its enum ordinal; Format and 3D views have their own row order.
+            var capture = CircuitRF.Ui.Capture.WindowCaptureSettings.From(prefs);
+            bool onWindows = CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows;
+            CaptureFormatCombo.ItemsSource = WindowCaptureChoices.FormatFor(onWindows);
+            CaptureFormatCombo.SelectedIndex = Array.IndexOf(WindowCaptureChoices.FormatOrderFor(onWindows), capture.Format);
+            CaptureTextCombo.ItemsSource = WindowCaptureChoices.Text;
+            if (CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows && ToolTip.GetTip(CaptureTextCombo) is string tip
+                && !tip.Contains("EMF", StringComparison.Ordinal))
+                ToolTip.SetTip(CaptureTextCombo, tip + " EMF always uses Outlines.");
+            Capture3DCombo.ItemsSource = WindowCaptureChoices.ThreeD;
+            Capture3DCombo.SelectedIndex = Array.IndexOf(WindowCaptureChoices.ThreeDOrder, capture.ThreeD);
+            ShowCaptureText(capture.Format, capture.Text);
+            CaptureBandsCombo.ItemsSource = WindowCaptureChoices.Bands;
+            CaptureBandsCombo.SelectedIndex = Array.IndexOf(CircuitRF.Render.Em3dFieldBands.Choices, capture.FieldBands);
+            CaptureTitle.Text = $"Copy Window ({CircuitRF.Ui.Capture.WindowCaptureShortcut.Text})";
 
             CheckDrcOnExportCheck.IsChecked = prefs.CheckDrcOnExport ?? true;
 
@@ -207,6 +220,7 @@ public partial class SettingsView : Window
             LinkOrientationCheck.IsChecked = prefs.LinkSchematicLayoutOrientation ?? true;
             ConnectPartsCheck.IsChecked = prefs.ConnectPartsOnUpdateLayout ?? true;
             EmSetupOnUpdateCheck.IsChecked = prefs.EmSetupOnUpdateLayout ?? false;
+            ShowWirePanelsCheck.IsChecked = prefs.ShowWirePanelsOnNewWires ?? true;
 
             CoalesceRasterFillCheck.IsChecked = prefs.CoalesceRasterFillOnImport ?? true;
 
@@ -279,6 +293,13 @@ public partial class SettingsView : Window
         Realistic3DPreference.OnOpen = RealisticOnOpenCheck.IsChecked == true;
     }
 
+    // Takes effect at once: every open 3D view redraws.
+    private void OnShowEdgesChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_updatingGeneral) return;
+        CircuitRF.Ui.Viewer3D.Edges3DPreference.Show = ShowEdgesCheck.IsChecked == true;
+    }
+
     // Takes effect at once: every 3D view reads it on each press.
     private void OnHertzonInteractivityChanged(object? sender, RoutedEventArgs e)
     {
@@ -328,6 +349,65 @@ public partial class SettingsView : Window
         AppPreferencesIo.Update(p => p.CopyColorMode = (CopyColorMode)CopyColorCombo.SelectedIndex);
     }
 
+    /// <summary>brief-wsc — the Window Capture combos' rows. Positional: index == the enum's ordinal, which is what
+    /// preferences.json stores, so a row is APPENDED with its member, never inserted.</summary>
+    internal static class WindowCaptureChoices
+    {
+        public static readonly string[] Format = ["SVG", "PDF", "EMF", "Bitmap"];
+
+        /// <summary>The rows offered: EMF is Windows only.</summary>
+        public static string[] FormatFor(bool windows) => windows ? Format : ["SVG", "PDF", "Bitmap"];
+
+        /// <summary>Each <see cref="FormatFor"/> row's value.</summary>
+        public static CircuitRF.Ui.Capture.WindowCaptureFormat[] FormatOrderFor(bool windows) => windows
+            ? [CircuitRF.Ui.Capture.WindowCaptureFormat.Svg, CircuitRF.Ui.Capture.WindowCaptureFormat.Pdf,
+               CircuitRF.Ui.Capture.WindowCaptureFormat.Emf, CircuitRF.Ui.Capture.WindowCaptureFormat.Bitmap]
+            : [CircuitRF.Ui.Capture.WindowCaptureFormat.Svg, CircuitRF.Ui.Capture.WindowCaptureFormat.Pdf,
+               CircuitRF.Ui.Capture.WindowCaptureFormat.Bitmap];
+        public static readonly string[] Text = ["Text", "Outlines"];
+        /// <summary>The 3D rows, best first; <see cref="ThreeDOrder"/> is each row's value (the enum's values are saved, so they
+        /// keep their order and the combo has its own).</summary>
+        public static readonly string[] ThreeD = ["Filled Lines", "Lines", "Bitmap"];
+        public static readonly CircuitRF.Ui.Capture.WindowCapture3D[] ThreeDOrder =
+            [CircuitRF.Ui.Capture.WindowCapture3D.FilledLines, CircuitRF.Ui.Capture.WindowCapture3D.Lines, CircuitRF.Ui.Capture.WindowCapture3D.Bitmap];
+        public static readonly string[] Bands = [.. CircuitRF.Render.Em3dFieldBands.Choices.Select(b => b.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+    }
+
+    /// <summary>EMF draws text as outlines, so the Text combo shows Outlines and is disabled while EMF is chosen; a Bitmap
+    /// copy has no text, so Text is disabled while it is chosen. 3D views and Field bands stay: Copy as Vector uses both. The saved Text choice is
+    /// left alone and comes back when SVG or PDF is chosen again.</summary>
+    private void ShowCaptureText(CircuitRF.Ui.Capture.WindowCaptureFormat format, CircuitRF.Ui.Capture.WindowCaptureText saved)
+    {
+        bool emf = format == CircuitRF.Ui.Capture.WindowCaptureFormat.Emf;
+        bool bitmap = format == CircuitRF.Ui.Capture.WindowCaptureFormat.Bitmap;
+        bool was = _updatingGeneral;
+        _updatingGeneral = true;
+        try
+        {
+            CaptureTextCombo.SelectedIndex = (int)(emf ? CircuitRF.Ui.Capture.WindowCaptureText.Outlines : saved);
+            CaptureTextCombo.IsEnabled = !emf && !bitmap;
+        }
+        finally { _updatingGeneral = was; }
+    }
+
+    private void OnWindowCaptureChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingGeneral) return;
+        if (CaptureFormatCombo.SelectedIndex < 0 || CaptureTextCombo.SelectedIndex < 0 || Capture3DCombo.SelectedIndex < 0
+            || CaptureBandsCombo.SelectedIndex < 0) return;
+        var format = WindowCaptureChoices.FormatOrderFor(CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows)[CaptureFormatCombo.SelectedIndex];
+        if (ReferenceEquals(sender, CaptureFormatCombo))
+            ShowCaptureText(format, CircuitRF.Ui.Capture.WindowCaptureSettings.Current().Text);
+        bool textShown = format is not (CircuitRF.Ui.Capture.WindowCaptureFormat.Emf or CircuitRF.Ui.Capture.WindowCaptureFormat.Bitmap);
+        AppPreferencesIo.Update(p =>
+        {
+            p.WindowCaptureFormat = format;
+            if (textShown) p.WindowCaptureText = (CircuitRF.Ui.Capture.WindowCaptureText)CaptureTextCombo.SelectedIndex;
+            p.WindowCapture3D = WindowCaptureChoices.ThreeDOrder[Capture3DCombo.SelectedIndex];
+            p.WindowCaptureFieldBands = CircuitRF.Render.Em3dFieldBands.Choices[CaptureBandsCombo.SelectedIndex];
+        });
+    }
+
     private void OnTransparentBgChanged(object? sender, RoutedEventArgs e)
     {
         if (_updatingGeneral) return;
@@ -362,6 +442,12 @@ public partial class SettingsView : Window
     {
         if (_updatingGeneral) return;
         AppPreferencesIo.Update(p => p.EmSetupOnUpdateLayout = EmSetupOnUpdateCheck.IsChecked);
+    }
+
+    private void OnShowWirePanelsChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_updatingGeneral) return;
+        AppPreferencesIo.Update(p => p.ShowWirePanelsOnNewWires = ShowWirePanelsCheck.IsChecked);
     }
 
     private void OnCoalesceRasterFillChanged(object? sender, RoutedEventArgs e)
@@ -863,7 +949,11 @@ public partial class SettingsView : Window
         Close();
     }
 
-    private void OnCloseClick(object? sender, RoutedEventArgs e)
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => CloseKeepingChanges();
+
+    /// <summary>What Close does. Also a page's action that goes on elsewhere, such as Technology's Create New
+    /// Workspace…, which opens a new window.</summary>
+    internal void CloseKeepingChanges()
     {
         // Persist the current active theme as the user preference.
         var activeName = ThemeService.Active.Name;

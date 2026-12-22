@@ -82,8 +82,9 @@ the line. On a small pad over a thick laminate, fringing is not a correction. It
 The line's capacitance to ground is **2,429 fF** over 20 mm, which is **121.5 pF/m**. A lossless line's
 capacitance per metre is C′ = √εeff/(c·Z₀). The line calculator (`circuitrf impedance --tech
 tech/two-layer-fr4.ctech --layer "Top Copper (1 oz)" --width 0.92mm`, or the parameter dialog of an MLIN) gives
-Z₀ 49.95 Ω and εeff 3.327 in its circuit-model column. That is **121.8 pF/m**, 0.3 % from the solve. Two
-different methods agree on a number every RF designer already trusts, so the setup is right.
+Z₀ 50.51 Ω and εeff 3.253 in its circuit-model column, and its cross-section column agrees to 0.1 %. That is
+**119.1 pF/m**, 2 % below the solve, whose finite-element mesh reads a capacitance a little high. Different
+methods agree on a number every RF designer already trusts, so the setup is right.
 
 ### The gap sweep
 

@@ -15,10 +15,14 @@ public static class EmSolverPreference
     internal static bool TestOverrideActive;
     internal static string? TestLayoutStore, TestThreeDStore;
 
-    /// <summary>The 3D solvers a setting can name, in the order the Settings combos list them after Planar: the registry's
-    /// solvers, FEM first (a stable sort, so each method keeps the registry's order).</summary>
+    /// <summary>The solver a new <c>.c3d</c> setup starts on when nobody has chosen one, and the first the Settings combos list
+    /// (owner, 2026-12-10): EMerge, the easiest to install on every platform.</summary>
+    public static Em3dSolverId DefaultThreeD => EmergeSolver.Id;
+
+    /// <summary>The 3D solvers a setting can name, in the order the Settings combos list them after Planar: EMerge, then the
+    /// registry's other solvers, FEM first (a stable sort, so each method keeps the registry's order).</summary>
     public static IReadOnlyList<Em3dSolverId> ThreeDChoices { get; } =
-        [.. Em3dSolvers.All.OrderBy(d => d.Method == Em3dSolverFit.Fem ? 0 : 1).Select(d => d.Id)];
+        [.. Em3dSolvers.All.OrderBy(d => d.Id == DefaultThreeD ? 0 : d.Method == Em3dSolverFit.Fem ? 1 : 2).Select(d => d.Id)];
 
     /// <summary>A combo row's words: <c>Palace (FEM)</c>, <c>EMerge (FEM)</c>, <c>openEMS (FDTD)</c>.</summary>
     public static string Label(Em3dSolverId id) => $"{Em3dSolvers.Get(id).DisplayName} ({Em3dSolvers.Get(id).MethodName})";
@@ -55,20 +59,20 @@ public static class EmSolverPreference
         else AppPreferencesIo.Update(p => p.EmPreferred3DSolver = stored);
     }
 
-    /// <summary>A new <c>.c3d</c> EM setup's solver: Palace (<see cref="Em3dSolvers.Default"/>) unless another is stored. With
-    /// Thermal preferred it is Palace: a setup that must solve the EM problem (one made from a Planar .cem's component ports)
-    /// still needs an EM solver.</summary>
     /// <summary>brief-icp-10 — the 3D solver a user chose in Settings, or null when none is stored (a new setup then takes the
     /// first installed one, <see cref="Em3dSolvers.DefaultInstalled"/>).</summary>
     public static Em3dSolverId? ThreeDStated => FromStored(ThreeDStored);
 
+    /// <summary>A new <c>.c3d</c> EM setup's solver: <see cref="DefaultThreeD"/> (EMerge) unless another is stored. With
+    /// Thermal preferred it is EMerge: a setup that must solve the EM problem (one made from a Planar .cem's component ports)
+    /// still needs an EM solver.</summary>
     public static Em3dSolverId ThreeD
     {
-        get => FromStored(ThreeDStored) ?? Em3dSolvers.Default.Reference;
-        set => StoreThreeD(value == Em3dSolvers.Default.Reference ? null : ToStored(value));
+        get => FromStored(ThreeDStored) ?? DefaultThreeD;
+        set => StoreThreeD(value == DefaultThreeD ? null : ToStored(value));
     }
 
-    /// <summary>Thermal is the 3D preference: the editor's Add makes a thermal setup. Setting it false stores the default (Palace).</summary>
+    /// <summary>Thermal is the 3D preference: the editor's Add makes a thermal setup. Setting it false stores the default (EMerge).</summary>
     public static bool ThreeDIsThermal
     {
         get => string.Equals(ThreeDStored, ThermalStored, StringComparison.OrdinalIgnoreCase);

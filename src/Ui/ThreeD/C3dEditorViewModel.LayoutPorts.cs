@@ -71,21 +71,33 @@ public sealed partial class C3dEditorViewModel
             if (!_postedStalePorts.Contains(text)) PostMessage?.Invoke(text, true);
         }
         _postedStalePorts = now;
+        // A refused port's row says when it is out of step, which is usually why it is refused.
+        if (_recordsView is not null) RebuildRecordsTree();
         LayoutPortsChecked?.Invoke();
     }
 
     private string StalePortSentence(C3dStalePort s)
     {
         string Len(long dbu) => LayoutUnits.Format(dbu, DisplayUnit, Document.DbuPerMicron) + " " + LayoutUnits.Suffix(DisplayUnit);
+        string By(int sign)
+        {
+            string Num(long dbu) => LayoutUnits.Format(sign * dbu, DisplayUnit, Document.DbuPerMicron);
+            var axes = new[] { ("X", s.Moved.X), ("Y", s.Moved.Y), ("Z", s.Moved.Z) }.Where(a => a.Item2 != 0).Select(a => $"{a.Item1} {Num(a.Item2)}");
+            return string.Join(", ", axes) + " " + LayoutUnits.Suffix(DisplayUnit);
+        }
+        bool moved = s.Moved != default;
+        // Moving the port is no cure when the whole layout slid away from what this view draws round it: the instance is what to move.
+        string back = moved ? $"If all of {s.Translated.Instance} moved, move it by {By(-1)} to line it up with this view again. Otherwise right-click" : "Right-click";
         string widths = s.SinceTaken
             ? (s.OldWidthDbu == s.NewWidthDbu
-                ? $"the label has moved since the port was taken from it, still {Len(s.NewWidthDbu)} wide"
+                ? (moved ? $"the label has moved by {By(1)} since the port was taken from it"
+                         : "the label's sheet has changed since the port was taken from it")
                 : $"the label was {Len(s.OldWidthDbu)} wide when the port was taken from it and is {Len(s.NewWidthDbu)} now")
             : s.OldWidthDbu == s.NewWidthDbu
                 ? $"both {Len(s.OldWidthDbu)} wide, in a different place"
                 : $"{Len(s.OldWidthDbu)} wide here and {Len(s.NewWidthDbu)} as the layout builds it now";
         return $"Port {s.Number} of '{Path.GetFileName(FilePath)}' no longer matches its layout's port label: {widths}. " +
-               "Right-click the port's row in the object tree, its instance, or the view ▸ Update Ports from Layout to replace it; " +
+               $"{back} the port's row in the object tree, its instance, or the view ▸ Update Ports from Layout to update the port; " +
                "nothing is changed until then.";
     }
 
@@ -99,7 +111,7 @@ public sealed partial class C3dEditorViewModel
                Tip: (StaleLayoutPorts.Count > 0
                         ? $"{(StaleLayoutPorts.Count == 1 ? "Port " + StaleLayoutPorts[0].Number + " no longer matches" : $"Ports {string.Join(", ", StaleLayoutPorts.Select(p => p.Number))} no longer match")} the layout. "
                         : "") +
-                    "Replace this view's ports with what the placed layouts' port labels build now. Ports the layouts do not state are kept. Undoable.");
+                    "Move this view's ports with the placed layouts' port labels, and add any label that has no port. A size or type you set here is kept. Undoable.");
 
     /// <summary>
     /// R-pw1-5 — Update Ports from Layout (<see cref="C3dHierarchy.UpdatePorts"/>), as one undo entry: each record that
@@ -116,13 +128,15 @@ public sealed partial class C3dEditorViewModel
         var translated = C3dHierarchy.PortsFromLayouts(Document, FilePath, _workspaceCws(), _technologies);
         C3dPortUpdate? update = null;
         ChangeRecords("Update ports from layout", d => update = C3dHierarchy.UpdatePorts(d, translated));
-        foreach (string note in translated.Notes) PostMessage?.Invoke(note, false);
+        // The notes say what a label's own sheet is, which is news only when a port took one.
+        if (update!.Added.Count > 0 || update.Updated.Count > update.Kept.Count)
+            foreach (string note in translated.Notes) PostMessage?.Invoke(note, false);
         if (translated.LeftOut.Count > 0)
             PostMessage?.Invoke(C3dHierarchy.PortsLeftOutSentence(translated.LeftOut), true);
         _layoutPortStamp = null;
         _postedStalePorts.Clear();
         StaleLayoutPorts = [];
-        string said = update!.Describe();
+        string said = update.Describe();
         if (update.Added.Any(a => a.Number != a.From.LayoutNumber)) PostMessage?.Invoke(said, false);
         StatusMessage = said;
         return said;

@@ -262,19 +262,19 @@ public sealed partial class YieldPanelViewModel
         ShowCentred();
     }
 
-    private void RunCentering(PreparedCircuit circuit, string? source)
+    /// <param name="options">The setup in it is null: the one the bench netlists with, the schematic's own tuning block, as the verb reads it.</param>
+    private void RunCentering(PreparedCircuit circuit, string? source, CenteringOptions options)
     {
         var cts = new System.Threading.CancellationTokenSource();
         string? path = source is null ? null : StatisticalRun.ResultPathFor(source);
         CenteringRun? run = null;
-        run = CenteringRun.Create(circuit, new CenteringOptions
+        options = options with
         {
-            // The setup the bench netlists with — the schematic's own tuning block, as `yield center` reads it.
-            Setup        = null,
             Cancellation = cts.Token,
             ResultPath   = path,
             Progress     = p => { var r = run; PostToUi(() => ApplyCenterProgress(r, p)); },
-        });
+        };
+        run = CenteringRun.Create(circuit, options);
         if (run.Refusal is { } refusal)
         {
             Problem($"Refused: {refusal.Render()}");
@@ -291,11 +291,12 @@ public sealed partial class YieldPanelViewModel
         HasRunReadouts = true;
         foreach (var note in run.Notes) ReportMessages?.Invoke($"Centering: {note.Render()}", []);
 
+        var host = AskHost(circuit, cts.Token);
         _task = StartBackground(() =>
         {
             CenteringResult? result = null;
             string? crash = null;
-            try { result = run.Run(); }
+            try { result = There<CenteringResult, CenteringProgress>(host, circuit, options, path, run.Hold, options.Progress) ?? run.Run(); }
             catch (Exception ex) { crash = ex.Message; }
             PostToUi(() => FinishCentering(run, result, crash));
         });
@@ -407,9 +408,16 @@ public sealed partial class YieldPanelViewModel
 
     /// <summary>Push (TO-4 R-to4-8): the centred nominals into the documents that own them, one undo step per document.</summary>
     [RelayCommand(CanExecute = nameof(CanKeepCentred))]
-    private void PushCentred()
+    private async Task PushCentred()
     {
         if (_tuned is null || KeptCentred() is not { } values || Catalog is not { } catalog) return;
+        // R-em3d146-29 — the design was free while the run was on its host: what changed since is named before it is written over.
+        if (_drawnThen is { } then && ConfirmPush is { } ask)
+        {
+            var changed = then.Where(t => catalog.FindValue(t.Key) is { } now && now.ValueText != t.Value).Select(t => $"{t.Key} was {t.Value} and is now {catalog.FindValue(t.Key)!.ValueText}").ToList();
+            if (changed.Count > 0 && !await ask($"The schematic has changed since this run was sent: {string.Join("; ", changed)}. Push writes the run's values over {(changed.Count == 1 ? "it" : "them")}.")) return;
+        }
+        _drawnThen = null;
         var report = TuningPush.Push(catalog, values, _tuned, SessionForDrawing ?? (_ => null));
         if (report.UndoSession(_tuned) is { } undo) EditCommitted?.Invoke(undo);
         _catalog = null;

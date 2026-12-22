@@ -428,6 +428,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "chain.option.unknown",
         "chain.path.not-a-chain",
         "chain.transfer.refused",
+        "check.ac.refused",
         "check.analysis.none",
         "check.args.multiple-paths",
         "check.args.path-required",
@@ -500,6 +501,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "check.model.library-summary",
         "check.model.library-unreadable",
         "check.name.invalid",
+        "check.ngspice.untranslatable",
         "check.noise.evm-split-nothing",
         "check.noise.inert-switch",
         "check.noise.keys",
@@ -547,15 +549,19 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         // Recorded here late: the id shipped with brief 1 of the Smith series and this list was not
         // updated with it, which is exactly the omission this test exists to report.
         "check.smith.summary",
+        "check.solver.invalid",   // brief VCK-3
+        "check.symbol.unknown-field",
         "check.tech.problem",
         "check.technology.none",
         // Touchstone file health (2026-09-06). Data rather than a design, which is why passivity,
         // reciprocity and causality are warnings carrying a measured number rather than errors:
         // nothing in an `.sNp` says whether the part is meant to be passive or reciprocal.
         "check.technology.none-3d",
+        "check.touchstone",
         "check.touchstone.bad-z0",
         "check.touchstone.causality-skipped",
         "check.touchstone.frequency-order",
+        "check.touchstone.misread",
         "check.touchstone.not-causal",
         "check.touchstone.not-passive",
         "check.touchstone.not-reciprocal",
@@ -566,6 +572,9 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "check.tran.keys",   // the TRN review: the transient's own key resolution
         "check.tran.line-fit",
         "check.tran.untranslatable",
+        "check.vacask.found",
+        "check.vacask.not-found",
+        "check.vacask.untranslatable",   // brief VCK-2
         "check.view.defect",
         "check.wasm.rule-invalid",
         "check.workspace.ref-unresolved",
@@ -590,8 +599,11 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "cli.em.dry-run-needs-setup",   // EMB-5 R-emb5-1/R-emb5-2
         "cli.em.freq-without-component",
         "cli.em.memory-limit",
+        "cli.em.mesh-malformed",
         "cli.em.mesh-only-needs-3d",
         "cli.em.mesh-only-takes",
+        "cli.em.mesh-overridden",
+        "cli.em.mesh-override",
         "cli.em.model-refused",           // brief-sdl-6 R-sdl6-1/2
         "cli.em.setup-unreadable",
         "cli.em.solver-on-planar",
@@ -639,6 +651,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "cli.plugin.cell-exists",
         "cli.plugin.disabled",
         "cli.plugin.failed",
+        "cli.plugin.host-refused",
         "cli.plugin.install-cancelled",
         "cli.plugin.install-refused",
         "cli.plugin.not-found",
@@ -674,6 +687,13 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "cli.yield.trial-no-values",
         "cli.yield.trial-required",
         "cli.yield.vars-not-statistical",
+        "convert.abl.bad-map",
+        "convert.abl.flags",
+        "convert.abl.map",
+        "convert.abl.no-cell",
+        "convert.abl.not-matched",
+        "convert.abl.refused",
+        "convert.abl.target",
         "convert.args.arc-tolerance",
         "convert.args.drill-format",
         "convert.args.drill-units",
@@ -894,6 +914,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "impedance.tech.none",
         "impedance.tech.not-found",
         "impedance.tech.unreadable",
+        "import.abl.flags",
         // brief-sar-11 — `import voxels` / `import surfaces`: an argument missing or unparsable, the sentence whole.
         "import.anatomy.args",
         "import.args.into-required",
@@ -928,6 +949,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "import.schematic.not-matched",
         "import.source.not-found",
         "import.variant.not-found",
+        "limits.summary",
         // AUT-9 R-aut9-4/5/6 — what the shape of a loadpull result says about the run. All three are
         // warnings: a grid with dead points in it is an ordinary result, and these exist because
         // `status` alone was not a diagnosis.
@@ -948,6 +970,8 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "lvs.path.not-found",
         // AUT-11 R-aut11-1: `netlist`, the extraction the GUI's own Simulate performs, as a
         // document. Without it nothing headless could simulate a design anyone had drawn.
+        "netlist.args.dialect",   // brief VCK-2
+        "netlist.args.dialect-output",
         "netlist.args.multiple-paths",
         "netlist.args.path-required",
         "netlist.args.unknown-option",
@@ -965,6 +989,9 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "netlist.deck.failed",
         "netlist.deck.no-analysis",
         "netlist.deck.untranslatable",
+        "netlist.deck.vacask-failed",
+        "netlist.deck.vacask-no-analysis",
+        "netlist.deck.vacask-untranslatable",
         "netlist.extract.failed",
         "netlist.flatten.nested",
         "netlist.flatten.no-match",
@@ -992,6 +1019,8 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "new.args.layout",
         "new.args.multiple-directories",
         "new.args.noun-required",
+        "new.args.process-kit-required",
+        "new.args.schematic",
         "new.args.unknown-noun",
         "new.args.unknown-option",
         // brief-emb-1 R-emb1-1: `new view3d <cell> --from-layout`.
@@ -1009,7 +1038,12 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "new.parent.created",
         "new.parent.not-created",
         "new.parent.not-found",
+        "new.process-kit.from-kit",
+        "new.process-kit.note",
+        "new.process-kit.with-tech",
         "new.refused",
+        "new.schematic.note",
+        "new.schematic.warning",
         "new.tech.unknown",
         // brief vendorlib-1 R-vl1-4c: `new workspace --vendor-library <name>=<folder>`.
         "new.vendor-library.malformed",
@@ -1065,6 +1099,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "plot.size.malformed",
         // brief-yield-8 R-ya8-6 — the statistical pictures.
         "plot.spec-lines.no-goals",
+        "plot.title-size.malformed",
         "plot.trace.axis-unknown",
         "plot.trace.axis-value-malformed",
         "plot.trace.cube-is-scalar",
@@ -1074,6 +1109,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "plot.trace.db-ambiguous",
         "plot.trace.field-malformed",
         "plot.trace.freq-malformed",
+        "plot.trace.line-unknown",
         "plot.trace.no-port-axis",
         "plot.trace.no-such-cube",
         "plot.trace.port-malformed",
@@ -1203,9 +1239,14 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "reference.args.unknown-option",
         "reference.component.unknown",
         "reference.example.unknown",
+        "reference.package.unknown",
         "reference.resource.unknown",
         "reference.technology.unknown",
         "reference.topic.unknown",
+        "remote.args",
+        "remote.estimate",
+        "remote.failed",
+        "remote.host",
         // RND-4's `.cdd` half (brief-render-4-data-display.md), recorded here late: they were added
         // with the verb and this list was not, so the first change after them is what found it.
         "render.all-tabs.single-page",
@@ -1233,6 +1274,8 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "render.cell.no-view",
         "render.cell.view-required",
         "render.component-ports",
+        "render.control.malformed",
+        "render.control.not-set",
         "render.data.binds-nothing",
         "render.data.not-found",
         "render.data.unreadable",
@@ -1301,6 +1344,9 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "render.look.supersample-malformed",
         "render.look.unknown",
         "render.margin.malformed",
+        "render.marker.malformed",
+        "render.marker.not-found",
+        "render.marker.not-placed",
         "render.output.unknown-format",
         "render.output.write-failed",
         "render.path.not-drawable",
@@ -1379,6 +1425,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         // means (src/Cli/RESOLVED.md, RND-5).
         "serve.image.too-large",
         "serve.image.unreadable",
+        "serve.job.cannot-hold",
         "serve.job.not-finished",   // EMB-5 R-emb5-1/R-emb5-2
         "serve.job.unknown",   // EMB-5 R-emb5-1/R-emb5-2
         "serve.path.outside-root",

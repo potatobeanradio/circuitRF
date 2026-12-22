@@ -1,0 +1,715 @@
+{
+  "FormatVersion": 2,
+  "CellName": "Doherty",
+  "GridSize": 100,
+  "GridSnap": true,
+  "AuthorGridDivisor": 20,
+  "Components": [
+    {
+      "InstanceName": "XID",
+      "Symbol": "Generic",
+      "X": 800,
+      "Y": 4900,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          280,
+          -289
+        ]
+      ],
+      "CellRef": "../../Doherty_drv_in"
+    },
+    {
+      "InstanceName": "XBD",
+      "Symbol": "Generic",
+      "X": 1000,
+      "Y": 3600,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "CellRef": "../../Doherty_bias"
+    },
+    {
+      "InstanceName": "XDD",
+      "Symbol": "Generic",
+      "X": 1200,
+      "Y": 2400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "F",
+          "Expression": "F",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "CellRef": "../../Doherty_drv_dev"
+    },
+    {
+      "InstanceName": "RWD",
+      "Symbol": "Resistor",
+      "X": 0,
+      "Y": 1900,
+      "Rotation": "R180",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "R",
+          "Expression": "1e-5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "Resistance"
+        }
+      ],
+      "LabelOffsets": [
+        [
+          260,
+          -325
+        ]
+      ]
+    },
+    {
+      "InstanceName": "WSD",
+      "Symbol": "WSProbe",
+      "X": 0,
+      "Y": 1200,
+      "Rotation": "R270",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          265,
+          -332
+        ]
+      ]
+    },
+    {
+      "InstanceName": "XAB",
+      "Symbol": "Generic",
+      "X": 0,
+      "Y": 500,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          280,
+          -289
+        ]
+      ],
+      "CellRef": "../../Doherty_drv_out"
+    },
+    {
+      "InstanceName": "IIS",
+      "Symbol": "IProbe",
+      "X": -800,
+      "Y": 1100,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": []
+    },
+    {
+      "InstanceName": "XIS",
+      "Symbol": "Generic",
+      "X": -900,
+      "Y": 3100,
+      "Rotation": "R90",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [],
+      "LabelOffsets": [
+        [
+          280,
+          -289
+        ]
+      ],
+      "CellRef": "../../Doherty_inter"
+    },
+    {
+      "InstanceName": "XDH",
+      "Symbol": "Generic",
+      "X": -200,
+      "Y": 4300,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "F",
+          "Expression": "F",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        }
+      ],
+      "CellRef": "../../Doherty_doh"
+    },
+    {
+      "InstanceName": "PIN1",
+      "Symbol": "Pin",
+      "X": -2400,
+      "Y": 400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "1",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "RF",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN2",
+      "Symbol": "Pin",
+      "X": -2400,
+      "Y": 800,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "2",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "OUT",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN3",
+      "Symbol": "Pin",
+      "X": -2400,
+      "Y": 1200,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "3",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VDD",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN4",
+      "Symbol": "Pin",
+      "X": -2400,
+      "Y": 1600,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "4",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VGMAIN",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN5",
+      "Symbol": "Pin",
+      "X": -2400,
+      "Y": 2000,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "5",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VGPEAK",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    },
+    {
+      "InstanceName": "PIN6",
+      "Symbol": "Pin",
+      "X": -2400,
+      "Y": 2400,
+      "Rotation": "R0",
+      "MirrorX": false,
+      "Disable": "None",
+      "Parameters": [
+        {
+          "Name": "Num",
+          "Expression": "6",
+          "Unit": "",
+          "ShowOnSchematic": true,
+          "Dimension": "None"
+        },
+        {
+          "Name": "Name",
+          "Expression": "VGDRV",
+          "Unit": "",
+          "ShowOnSchematic": false,
+          "Dimension": "None"
+        }
+      ]
+    }
+  ],
+  "Wires": [
+    {
+      "Points": [
+        [
+          1400,
+          2500
+        ],
+        [
+          1700,
+          2500
+        ],
+        [
+          1700,
+          3300
+        ],
+        [
+          -600,
+          3300
+        ],
+        [
+          -600,
+          4300
+        ],
+        [
+          -400,
+          4300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          800,
+          3600
+        ],
+        [
+          600,
+          3600
+        ],
+        [
+          600,
+          4500
+        ],
+        [
+          800,
+          4500
+        ],
+        [
+          800,
+          4700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          0,
+          2100
+        ],
+        [
+          0,
+          2300
+        ],
+        [
+          800,
+          2300
+        ],
+        [
+          800,
+          2100
+        ],
+        [
+          1600,
+          2100
+        ],
+        [
+          1600,
+          2300
+        ],
+        [
+          1400,
+          2300
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          1000,
+          2400
+        ],
+        [
+          800,
+          2400
+        ],
+        [
+          800,
+          3200
+        ],
+        [
+          1400,
+          3200
+        ],
+        [
+          1400,
+          3500
+        ],
+        [
+          1200,
+          3500
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -900,
+          1200
+        ],
+        [
+          -1100,
+          1200
+        ],
+        [
+          -1100,
+          2700
+        ],
+        [
+          -900,
+          2700
+        ],
+        [
+          -900,
+          2900
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -900,
+          3300
+        ],
+        [
+          -900,
+          3900
+        ],
+        [
+          -400,
+          3900
+        ],
+        [
+          -400,
+          4100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          0,
+          1200
+        ],
+        [
+          0,
+          1700
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          0,
+          300
+        ],
+        [
+          0,
+          100
+        ],
+        [
+          -300,
+          100
+        ],
+        [
+          -300,
+          900
+        ],
+        [
+          0,
+          900
+        ],
+        [
+          0,
+          1100
+        ]
+      ]
+    },
+    {
+      "Points": [
+        [
+          -300,
+          900
+        ],
+        [
+          -1100,
+          900
+        ],
+        [
+          -1100,
+          1100
+        ],
+        [
+          -900,
+          1100
+        ]
+      ]
+    }
+  ],
+  "NetLabels": [
+    {
+      "X": -700,
+      "Y": 900,
+      "Name": "dw",
+      "OwnerWireIndex": 8,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 0,
+      "Y": 1400,
+      "Name": "wd",
+      "OwnerWireIndex": 6,
+      "SegmentIndex": 0,
+      "AlongT": 0.4,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 400,
+      "Y": 2300,
+      "Name": "dd",
+      "OwnerWireIndex": 2,
+      "SegmentIndex": 1,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -1100,
+      "Y": 1900,
+      "Name": "it",
+      "OwnerWireIndex": 4,
+      "SegmentIndex": 1,
+      "AlongT": 0.4666666666666667,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -700,
+      "Y": 3900,
+      "Name": "rfd",
+      "OwnerWireIndex": 5,
+      "SegmentIndex": 1,
+      "AlongT": 0.4,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1100,
+      "Y": 3200,
+      "Name": "gd",
+      "OwnerWireIndex": 3,
+      "SegmentIndex": 2,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 600,
+      "Y": 3300,
+      "Name": "VDD",
+      "OwnerWireIndex": 0,
+      "SegmentIndex": 2,
+      "AlongT": 0.4782608695652174,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 700,
+      "Y": 3600,
+      "Name": "ad",
+      "OwnerWireIndex": 1,
+      "SegmentIndex": 0,
+      "AlongT": 0.5,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 1200,
+      "Y": 3700,
+      "Name": "VGDRV",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 800,
+      "Y": 5100,
+      "Name": "RF",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 0,
+      "Y": 4200,
+      "Name": "OUT",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": 0,
+      "Y": 4400,
+      "Name": "VGMAIN",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -400,
+      "Y": 4500,
+      "Name": "VGPEAK",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -2300,
+      "Y": 400,
+      "Name": "RF",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -2300,
+      "Y": 800,
+      "Name": "OUT",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -2300,
+      "Y": 1200,
+      "Name": "VDD",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -2300,
+      "Y": 1600,
+      "Name": "VGMAIN",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -2300,
+      "Y": 2000,
+      "Name": "VGPEAK",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    {
+      "X": -2300,
+      "Y": 2400,
+      "Name": "VGDRV",
+      "SegmentIndex": 0,
+      "AlongT": 0,
+      "OffsetX": 0,
+      "OffsetY": 0
+    }
+  ],
+  "Dots": [],
+  "CanvasObjects": [],
+  "View": {
+    "PanX": 0,
+    "PanY": 0,
+    "Zoom": 1
+  }
+}

@@ -456,8 +456,9 @@ public class EmPanelDeclutterTests
         Assert.True(warnings > 0 && fileErrs > warnings, "warnings must still be reported, first");
         Assert.True(theError > fileErrs, "the run's own error must be posted last");
 
-        // And nothing at all after it.
-        Assert.DoesNotContain("Messages.", block[(theError + "Messages.Error(result.Error".Length)..],
+        // And nothing after it but the offer to run here what a remote host did not (R-em3d146-18), which is an action.
+        Assert.DoesNotContain("Messages.", block[(theError + "Messages.Error(result.Error".Length)..]
+                                  .Replace("Messages.PostAction(MessageLevel.Info, $\"{label} '{setup.Name}' was not run on", "", StringComparison.Ordinal),
                               StringComparison.Ordinal);
 
         // The retired second line. Comment-only lines are stripped first — this repo has been caught

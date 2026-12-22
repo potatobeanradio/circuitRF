@@ -246,16 +246,18 @@ public class InstancesPanelTests
         Assert.Equal(2, src.Split("FindInstanceCommand.NotifyCanExecuteChanged()").Length - 1);
     }
 
-    /// <summary>Tools ▸ Phased Array is greyed unless a schematic is the active document, and is re-asked from both fan-outs — with a
-    /// README in focus it was offered and then did nothing.</summary>
+    /// <summary>Tools ▸ Phased Array is greyed unless the active document is a schematic holding an array, and is re-asked from both
+    /// fan-outs and as Tools opens — with a README, or a schematic holding no array, in focus it was offered and then did nothing.</summary>
     [Fact]
-    public void PhasedArrayTool_IsGatedOnAnActiveSchematic_FromBothFanOuts()
+    public void PhasedArrayTool_IsGatedOnAnActiveSchematicHoldingAnArray_FromBothFanOuts()
     {
-        var gate = RepoFile("src/Ui/ViewModels/WorkspaceViewModel.PhasedArray.cs");
-        Assert.Contains("[RelayCommand(CanExecute = nameof(IsSchematicDocumentActive))]\n    private async Task OpenPhasedArrayTool()",
-                        gate.ReplaceLineEndings("\n"));
+        var gate = RepoFile("src/Ui/ViewModels/WorkspaceViewModel.PhasedArray.cs").ReplaceLineEndings("\n");
+        Assert.Contains("[RelayCommand(CanExecute = nameof(ActiveSchematicHoldsPhasedArray))]\n    private async Task OpenPhasedArrayTool()", gate);
+        Assert.Contains("c.Symbol == SymbolKind.PhasedArray", gate);
         var src = RepoFile("src/Ui/ViewModels/WorkspaceViewModel.cs");
         Assert.Equal(2, src.Split("OpenPhasedArrayToolCommand.NotifyCanExecuteChanged()").Length - 1);
+        var window = RepoFile("src/Ui/Views/WorkspaceWindow.axaml.cs");
+        Assert.Equal(2, window.Split("_vm?.RefreshToolsMenu()").Length - 1);   // in-window SubmenuOpened + native NeedsUpdate
     }
 
     // ── R-fi-2/R-fi-3: following the focused document ───────────────────────

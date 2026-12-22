@@ -124,7 +124,18 @@ namespace CircuitRF.Render.DataDisplay
 
         // ---- Label styling (state now; richer render deferred) -------------
         // DEFERRED (AppSettings): defaults come from ContourDefaults; SettingsView override is a future pass.
-        public SKColor LabelBackground { get; set; } = SKColors.White;
+        /// <summary>The iso-line label background: the one set, or the colormap's default until one is.</summary>
+        public SKColor LabelBackground
+        {
+            get => _labelBackground ?? DefaultLabelBackground(ColorMap);
+            set => _labelBackground = value;
+        }
+        private SKColor? _labelBackground;
+
+        /// <summary>The label background a contour starts with on this colormap.</summary>
+        public static SKColor DefaultLabelBackground(ContourColorMap map)
+            => map == ContourColorMap.Bone ? new SKColor(204, 210, 217) : SKColors.White;
+
         public double  LabelSpacing    { get; set; } = 30.0;
 
         // ---- Colormap -------------------------------------------------------

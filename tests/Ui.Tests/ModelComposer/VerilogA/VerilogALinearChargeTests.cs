@@ -41,7 +41,15 @@ public sealed class VerilogALinearChargeTests : IDisposable
         ["SelfHeating"] = VaStateModels.SelfHeating(ModelTemperature.Range(0, 150), ModelThermal.Single(50, 1e-9)),
         ["Ann"] = VaTestModels.AnnModel(AnnActivation.Tanh),
         ["Drift"] = VaTestModels.Drift(),
+        ["TransitTime"] = SelfHeatingWithTransit(),
+        ["AmbientCharge"] = SelfHeatingWithTransit(atAmbient: true),
     };
+
+    private static ComposedModel SelfHeatingWithTransit(bool atAmbient = false)
+    {
+        var m = VaStateModels.SelfHeating(ModelTemperature.Range(0, 150), ModelThermal.Single(50, 1e-9));
+        return m with { Core = m.Core with { TransitTime = 5e-12, Qg = atAmbient ? VaStateModels.AmbientCharge().Core.Qg : m.Core.Qg } };
+    }
 
     [CompilerTheory]
     [InlineData("SelfHeating", "LinearC=1")]
@@ -54,6 +62,10 @@ public sealed class VerilogALinearChargeTests : IDisposable
     [InlineData("Ann", "LinearCgs=1 LinearCds=1")]
     [InlineData("Drift", "LinearC=1")]
     [InlineData("Drift", "LinearCdg=1 LinearCm=1")]
+    [InlineData("TransitTime", "LinearC=1")]
+    [InlineData("AmbientCharge", "LinearC=1")]
+    [InlineData("AmbientCharge", "LinearCgs=1")]
+    [InlineData("TransitTime", "LinearCdg=1 LinearCm=1")]
     public void AtTheFrozenPoint_SAndHbToCompressionAgree(string model, string switches)
     {
         var (cmodel, va) = Files("Linear" + model, Models[model]);

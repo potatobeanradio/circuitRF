@@ -3,6 +3,7 @@ using CircuitRF.Design.Layout.PCells;
 using CircuitRF.Ui.Layout.PCells;
 using CircuitRF.Design.Layout.PCells.Wire;
 using CircuitRF.Ui.ViewModels;
+using CircuitRF.Design.Layout;
 using Xunit;
 
 namespace CircuitRF.Ui.Tests;
@@ -218,6 +219,42 @@ public sealed class PCellParameterEditorKindTests : IDisposable
         // follows the declaration, not the control.
         Row(props, "calculate").IsChecked = false;
         Assert.Equal(PCellValueKind.Bool, ResolveOrigin(vm).Parameters["calculate"].Kind);
+    }
+
+    /// <summary>A built-in declares nothing, but BONDPAD's Opening is a closed set: the inspector offers the schematic
+    /// editor's dropdown (not a text box, and not a checkbox), and a choice regenerates the pad.</summary>
+    [Fact]
+    public void ABuiltInsNamedValue_IsTheSchematicsDropdown()
+    {
+        PCellRegistry.ClearResolvers();
+        string clayPath = Path.Combine(_root, "Pad", "layout", "main.clay");
+        var tech = ShippedTechnologies.Load("mmic-GaAs_2LM_100um");
+        var vm = new LayoutEditorViewModel(new LayoutView { DbuPerMicron = 1000, SnapDbu = 1000 }, clayPath)
+            { ActiveTool = LayoutEditorViewModel.Tool.Select, Technology = tech };
+        var props = new LayoutShapePropertiesViewModel();
+        props.SetContext(vm);
+        var p = new Dictionary<string, PCellValue> { ["W"] = 100e-6, ["L"] = 100e-6, ["Opening"] = "Yes", ["StackTo"] = "" };
+        string cellDir = GeneratedCellStore.GetOrCreate(_root, BondPadPCell.GeneratorId, p, tech, null, PCellLayerSelection.Default);
+        vm.Model.Instances.Add(new LayoutInstance { CellRef = Path.GetRelativePath(vm.InstanceBaseDir, cellDir), Mag = 1.0 });
+        vm.OnPointerPressed(0, 0, Avalonia.Input.KeyModifiers.None);
+
+        var row = Row(props, "Opening");
+        Assert.True(row.IsChoice);
+        Assert.Equal(["Yes", "No"], row.Choices);
+        Assert.Equal("Yes", row.SelectedChoice);
+        row.SelectedChoice = "No";
+        Assert.Equal("No", ResolveOrigin(vm).Parameters["Opening"].AsText());
+
+        // A layer is the technology's conductors, the empty default first, as the parameter dialog names it.
+        string[] conductors = [.. tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Conductor).Select(l => l.Name)];
+        var stack = Row(props, "StackTo");
+        Assert.True(stack.IsChoice);
+        Assert.Equal(["(Default)", .. conductors], stack.Choices);
+        Assert.Equal("(Default)", stack.SelectedChoice);
+        stack.SelectedChoice = conductors[^1];
+        Assert.Equal(conductors[^1], ResolveOrigin(vm).Parameters["StackTo"].AsText());
+        Row(props, "StackTo").SelectedChoice = "(Default)";
+        Assert.Equal("", ResolveOrigin(vm).Parameters["StackTo"].AsText());
     }
 
     [Fact]

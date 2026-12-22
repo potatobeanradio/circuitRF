@@ -27,7 +27,7 @@
 
         <!-- WB33: the cells that lose parametricity are named BEFORE the save, not after. -->
         <Border x:Name="FlattenPanel" IsVisible="False"
-                Background="{DynamicResource SystemChromeLowColor}"
+                Background="{DynamicResource CrfCardBrush}"
                 BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="1"
                 CornerRadius="6" Padding="10,8">
             <StackPanel Spacing="4">
@@ -40,7 +40,7 @@
         </Border>
 
         <Border x:Name="UnresolvedPanel" IsVisible="False"
-                Background="{DynamicResource SystemChromeLowColor}"
+                Background="{DynamicResource CrfCardBrush}"
                 BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="1"
                 CornerRadius="6" Padding="10,8">
             <StackPanel Spacing="4">

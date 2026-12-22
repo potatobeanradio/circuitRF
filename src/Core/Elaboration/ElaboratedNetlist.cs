@@ -3,6 +3,9 @@ using CircuitRF.Core.Expressions;
 
 namespace CircuitRF.Core.Elaboration;
 
+/// <summary>One <c>InitC</c>: the voltage (over ground) a transient run starts <paramref name="Node"/> at.</summary>
+public sealed record InitialVoltage(string Path, int Node, double Volts);
+
 /// <summary>
 /// The flattened, resolved result of elaborating a TestBench.
 /// This is what the engine consumes. Nothing here is symbolic.
@@ -20,10 +23,11 @@ public sealed class ElaboratedNetlist : IDisposable
     /// </summary>
     public ElaboratedNetlist Copy(Func<ElaboratedComponent, ElaboratedComponent?>? replace = null, Func<string, bool>? skipKey = null)
     {
-        var copy = new ElaboratedNetlist { Nodes = Nodes.Copy(), AmbientC = AmbientC, StatisticalCalls = StatisticalCalls,
+        var copy = new ElaboratedNetlist { Nodes = Nodes.Copy(), AmbientC = AmbientC, BaseDirectory = BaseDirectory, StatisticalCalls = StatisticalCalls,
                                            StatisticalProblems = StatisticalProblems };
         foreach (var c in Components) copy.AddComponent(replace?.Invoke(c) ?? c);
         copy.Limited.AddRange(Limited);
+        copy.InitialVoltages.AddRange(InitialVoltages);
         foreach (var (k, v) in _resolvedGlobals) copy._resolvedGlobals[k] = v;
         copy._globalsWithExplicitUnit.UnionWith(_globalsWithExplicitUnit);
         var skipped = _keyedWarnings.Where(w => skipKey?.Invoke(w.Key) == true).ToList();
@@ -55,6 +59,10 @@ public sealed class ElaboratedNetlist : IDisposable
     /// </summary>
     public double AmbientC { get; internal set; } = Devices.Temperature.NominalC;
 
+    /// <summary>What the bench's relative file references were resolved against (<see cref="Elaborator.BaseDirectory"/>): the workspace, when it
+    /// has one. Null when none was given.</summary>
+    public string? BaseDirectory { get; internal set; }
+
     /// <summary>
     /// Every distribution call (<c>agauss</c>, <c>gauss</c>, …) the elaboration evaluated, once per stream, with
     /// whether it is a process or a mismatch draw — the "this design has statistics" signal the run report and
@@ -76,6 +84,25 @@ public sealed class ElaboratedNetlist : IDisposable
     /// <summary>The cell instances that carry device limits (<see cref="DeviceLimits"/>), in netlist order; empty for a
     /// netlist that states none, which is what keeps its runs' DataSets unchanged.</summary>
     public List<LimitedInstance> Limited { get; } = [];
+
+    /// <summary>The net voltages the design's <c>InitC</c> parts start a transient run at. Read by nothing else.</summary>
+    public List<InitialVoltage> InitialVoltages { get; } = [];
+
+    /// <summary>
+    /// The starting voltage of every node an <c>InitC</c> states, less the nodes in <paramref name="stated"/>, which the
+    /// analysis's own <c>IC</c> gives. Two InitC on one node with different values are an <see cref="InvalidOperationException"/>;
+    /// asked here and not at elaboration, so a design only other analyses run is not refused for it.
+    /// </summary>
+    public IReadOnlyDictionary<int, double> StartingVoltages(IReadOnlySet<int> stated)
+    {
+        var first = new Dictionary<int, InitialVoltage>();
+        foreach (var iv in InitialVoltages)
+        {
+            if (stated.Contains(iv.Node) || first.TryAdd(iv.Node, iv) || first[iv.Node].Volts == iv.Volts) continue;
+            throw new InvalidOperationException(InitialConditionDiagnostics.Disagree(first[iv.Node], iv, Nodes.NameOf(iv.Node)).Render());
+        }
+        return first.ToDictionary(kv => kv.Key, kv => kv.Value.Volts);
+    }
 
     /// <summary>Indices into Components whose Model is nonlinear (HB partition seed).</summary>
     public IReadOnlyList<int> NonlinearComponents => _nonlinearComponents;

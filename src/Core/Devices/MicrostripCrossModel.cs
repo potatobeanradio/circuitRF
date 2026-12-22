@@ -5,43 +5,29 @@ using CircuitRF.Core.Elaboration;
 namespace CircuitRF.Core.Devices;
 
 /// <summary>
-/// MCROSS — microstrip cross-junction, 4-port (arms at ±X/±Y from centre — R-pc-3's own
-/// symmetric-junction convention; arm1=+X/right, arm2=-Y/up, arm3=-X/left, arm4=+Y/down).
+/// MCROSS — microstrip cross-junction, 4-port (arms at ±X/±Y from centre; arm1 = −X/left, arm2 = +X/right,
+/// arm3 = down, arm4 = up — MTEE's numbering, its through arms first and then its branch side, with the fourth arm
+/// opposite the branch. Until 2026-12-18 the arms ran counter-clockwise from the right: GitHub #131).
 ///
 /// <b>Gap closed (2026-07-29): the C/L1/L2/L3 closed forms were located and confirmed.</b> Source:
 /// Gupta, Garg &amp; Chadha, <i>Computer-Aided Design of Microwave Circuits</i>, Artech House, 1981,
-/// §6.2.7 "Cross-Junction", eqs (6.44)-(6.45) (<c>docs/sonnet-briefs/extract.pdf</c>, image-only
-/// scan, transcribed directly from the page images at up to 1200 DPI per R1/R19 — the circuit
-/// topology in particular (below) was re-verified against three independent high-resolution crops
-/// of Fig. 6.3(e) before being trusted, specifically because it turned out to be asymmetric in a
-/// way that is easy to misread). The earlier "ideal junction" stamp (Garg-Bahl's own cross-junction
-/// paper being unobtainable at the time) is retired.
+/// §6.2.7 "Cross-Junction", eqs (6.44)-(6.45). The earlier "ideal junction" stamp is retired.
 ///
-/// <b>Topology (Fig. 6.3(e) — CONFIRMED ASYMMETRIC, not a misreading):</b> a single internal star
-/// node (the junction centre) plus ONE extra internal node on the arm2 side only:
+/// <b>Topology:</b> each line has its own midpoint, and <c>L3</c> joins the two midpoints.
 /// <list type="bullet">
-/// <item>arm1 (through) — shunt <c>C</c> at the port, series <c>L1</c> to the centre.</item>
-/// <item>arm3 (through) — shunt <c>C</c> at the port, series <c>L1</c> (the SAME value) to the
-/// centre.</item>
-/// <item>arm4 (stub) — shunt <c>C</c> at the port, series <c>L2</c> DIRECTLY to the centre.</item>
-/// <item>arm2 (stub) — shunt <c>C</c> at the port, series <c>L2</c> (the SAME value as arm4's) to
-/// an extra internal node, then series <c>L3</c> from there to the centre.</item>
+/// <item>arms 1 and 2 (through) — shunt <c>C</c> at the port, series <c>L1</c> to the through line's midpoint.</item>
+/// <item>arms 3 and 4 (stubs) — shunt <c>C</c> at the port, series <c>L2</c> to the stubs' midpoint.</item>
+/// <item><c>L3</c> (negative) — between the two midpoints, so turning a corner is electrically shorter than
+/// crossing straight over.</item>
 /// </list>
-/// The source draws <c>L3</c> once, on the arm2 side only — confirmed by two independent
-/// high-resolution crops of the figure (arm4's path shows exactly one coil between the centre and
-/// the port; arm2's shows two, with the shunt <c>C</c> at the port in both cases). This asymmetry
-/// is the source's own equivalent-circuit choice (a reference-plane/fitting convenience), not
-/// something this implementation introduces or could "correct" toward apparent symmetry without
-/// fabricating data — arm2 vs. arm4 is this component's own arbitrary-but-fixed mapping of that
-/// choice onto ±Y, recorded here so it is never silently re-derived differently later.
+/// Opposite arms are therefore alike, and a cross of four equal widths is the same from every arm. An earlier
+/// version put <c>L3</c> in arm 4 alone, which broke both (src/Core/RESOLVED.md).
 ///
-/// <b>Y-matrix derivation (own algebra, not transcribed — only C/L1/L2/L3 are from the source):</b>
-/// with a1=1/(jωL1), a2=1/(jωL2), a3=1/(jωL3), yc=jωC, sum23=a2+a3,
-/// E = 2·a1·sum23 + a2·(a2+2·a3), k1=a1·sum23/E, k2=a2·a3/E, k4=a2·sum23/E, the reduced 4×4 port
-/// admittance block (eliminating both internal nodes via KCL) is:
-/// Y11=Y33=yc+a1·(1−k1); Y13=Y31=−a1·k1; Y12=Y21=Y23=Y32=−a1·a2·a3/E;
-/// Y14=Y41=Y34=Y43=−a1·a2·sum23/E; Y22=yc+a2·a3·(1−k2)/sum23; Y44=yc+a2·(1−k4);
-/// Y24=Y42=−a2²·a3/E. Confirmed reciprocal (every off-diagonal pair equal) before use.
+/// <b>Y-matrix derivation (own algebra — only C/L1/L2/L3 are from the source):</b> with a1=1/(jωL1),
+/// a2=1/(jωL2), a3=1/(jωL3), yc=jωC and D = 4·a1·a2 + 2·a3·(a1+a2), eliminating the two midpoints gives
+/// (t, t' the through arms; s, s' the stubs)
+/// Ytt=yc+a1−a1²(2a2+a3)/D; Ytt'=−a1²(2a2+a3)/D; Yss=yc+a2−a2²(2a1+a3)/D; Yss'=−a2²(2a1+a3)/D;
+/// Yts=−a1·a2·a3/D for all four corners.
 ///
 /// <b>R11/R22 (microstrip-models.md): the source's own model is parameterised by exactly TWO
 /// widths</b> — a uniform through-line width and a uniform stub width (its own "W1"/"W2",
@@ -60,11 +46,11 @@ namespace CircuitRF.Core.Devices;
 ///
 /// <b>Arms (brief DFR26-5 R-dfr26-5-3): the cross simulates the arms it draws</b>, as
 /// <see cref="MicrostripTeeModel"/> does. <c>L1</c>-<c>L4</c> run from the centre to each pin
-/// (<c>MCrossPCell</c>); arms 1/3 carry MLIN sections of <c>L − max(W2, W4)/2</c> and arms 2/4 of
-/// <c>L − max(W1, W3)/2</c>, with the junction between them (<see cref="JunctionArms"/>). When BOTH
+/// (<c>MCrossPCell</c>); arms 1/2 carry MLIN sections of <c>L − max(W3, W4)/2</c> and arms 3/4 of
+/// <c>L − max(W1, W2)/2</c>, with the junction between them (<see cref="JunctionArms"/>). When BOTH
 /// arms of one pair have no metal past the other pair, the drawn shape is a straight line with the
 /// short pair's pins on it: the cross is then the other pair's two full lines meeting at those pins,
-/// with no junction (arms 2/4 are tested first). One short arm alone is a tee-shaped cross and still
+/// with no junction (arms 3/4 are tested first). One short arm alone is a tee-shaped cross and still
 /// carries the junction. A cross declaring no length is the junction alone, as it always simulated,
 /// reported once.
 /// </summary>
@@ -85,8 +71,8 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
     private readonly MicrostripLineModel?[] _arms = new MicrostripLineModel?[4];
     private readonly string? _unmodelledArms;
 
-    /// <summary>Which pair forms a straight line with no junction: 0 = none, 1 = arms 1/3 (arms 2/4
-    /// have no metal past them), 2 = arms 2/4.</summary>
+    /// <summary>Which pair forms a straight line with no junction: 0 = none, 1 = arms 1/2 (arms 3/4
+    /// have no metal past them), 2 = arms 3/4.</summary>
     public int StraightLinePair { get; }
 
     /// <summary>The length of line each arm carries (m) — 0 for an arm with none.</summary>
@@ -126,17 +112,17 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
         }
         else
         {
-            double halfX = Math.Max(w2Meters, w4Meters) / 2.0;   // the ±Y arms cross arms 1/3 here
-            double halfY = Math.Max(w1Meters, w3Meters) / 2.0;   // and the ±X arms cross arms 2/4
-            double PastPlane(int k) => (declared[k] ?? 0.0) - (k % 2 == 0 ? halfX : halfY);
+            double halfX = Math.Max(w3Meters, w4Meters) / 2.0;   // the ±Y arms cross arms 1/2 here
+            double halfY = Math.Max(w1Meters, w2Meters) / 2.0;   // and the ±X arms cross arms 3/4
+            double PastPlane(int k) => (declared[k] ?? 0.0) - (k < 2 ? halfX : halfY);
             bool NoMetalPast(int k) => declared[k] is not null && PastPlane(k) <= JunctionArms.ZeroLengthMeters;
 
-            StraightLinePair = NoMetalPast(1) && NoMetalPast(3) ? 1
-                : NoMetalPast(0) && NoMetalPast(2) ? 2
+            StraightLinePair = NoMetalPast(2) && NoMetalPast(3) ? 1
+                : NoMetalPast(0) && NoMetalPast(1) ? 2
                 : 0;
             for (int k = 0; k < 4; k++)
             {
-                bool longPair = StraightLinePair != 0 && k % 2 == StraightLinePair - 1;
+                bool longPair = StraightLinePair != 0 && k / 2 == StraightLinePair - 1;
                 bool shortPair = StraightLinePair != 0 && !longPair;
                 lengths[k] = shortPair ? 0.0
                     : longPair ? Math.Max(0.0, declared[k] ?? 0.0)
@@ -155,15 +141,15 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
     }
 
     /// <summary>True when the R11 opposing-pair-mean approximation is in effect for this
-    /// instance's parameters (W1≠W3 or W2≠W4) — exposed for direct testing of the report gate
+    /// instance's parameters (W1≠W2 or W3≠W4) — exposed for direct testing of the report gate
     /// independent of the runtime stderr warning.</summary>
-    public bool UsesOpposingMeanApproximation(out double w13DivergenceFraction, out double w24DivergenceFraction)
+    public bool UsesOpposingMeanApproximation(out double throughDivergenceFraction, out double stubDivergenceFraction)
     {
-        double w13Mean = (_w1 + _w3) / 2.0;
-        double w24Mean = (_w2 + _w4) / 2.0;
-        w13DivergenceFraction = w13Mean > 0 ? Math.Abs(_w1 - _w3) / w13Mean : 0.0;
-        w24DivergenceFraction = w24Mean > 0 ? Math.Abs(_w2 - _w4) / w24Mean : 0.0;
-        return _w1 != _w3 || _w2 != _w4;
+        double throughMean = (_w1 + _w2) / 2.0;
+        double stubMean = (_w3 + _w4) / 2.0;
+        throughDivergenceFraction = throughMean > 0 ? Math.Abs(_w1 - _w2) / throughMean : 0.0;
+        stubDivergenceFraction = stubMean > 0 ? Math.Abs(_w3 - _w4) / stubMean : 0.0;
+        return _w1 != _w2 || _w3 != _w4;
     }
 
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
@@ -190,10 +176,10 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
             // first short pin, and the second is tied to it.
             double freqHz = omega / (2.0 * Math.PI);
             int[] n = [n1, n2, n3, n4];
-            int a = StraightLinePair - 1, mid = a == 0 ? 1 : 0;
+            int a = 2 * (StraightLinePair - 1), mid = a == 0 ? 2 : 0;
             JunctionArms.StampLine(mna, n[a], n[mid], _arms[a], freqHz);
-            JunctionArms.StampLine(mna, n[mid], n[a + 2], _arms[a + 2], freqHz);
-            JunctionArms.StampTie(mna, n[mid], n[mid + 2]);
+            JunctionArms.StampLine(mna, n[mid], n[a + 1], _arms[a + 1], freqHz);
+            JunctionArms.StampTie(mna, n[mid], n[mid + 1]);
             return;
         }
 
@@ -208,31 +194,32 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
     }
 
     /// <summary>brief TRN-6 R-trn6-10 — the cross network alone, when the instance has no arm lines: C from each pin to ground,
-    /// L1 from pins 1 and 3 to the centre, L2 from pin 4 to the centre and from pin 2 to an inner node, L3 from there to the
-    /// centre (Fig. 6.3(e)). Null with any arm.</summary>
+    /// L1 from pins 1 and 2 to the through line's midpoint, L2 from pins 3 and 4 to the stubs' midpoint, L3 between the
+    /// midpoints. Null with any arm.</summary>
     public LumpedNetwork? Lumped
     {
         get
         {
             if (StraightLinePair != 0 || _arms.Any(a => a is not null)) return null;
             var (cCap, l1, l2, l3) = JunctionValues();
-            const int centre = 4, inner = 5;
+            const int through = 4, stubs = 5;
             return new LumpedNetwork(4, 2,
             [
                 new LumpedElement('C', 0, LumpedNetwork.Ground, cCap),
                 new LumpedElement('C', 1, LumpedNetwork.Ground, cCap),
                 new LumpedElement('C', 2, LumpedNetwork.Ground, cCap),
                 new LumpedElement('C', 3, LumpedNetwork.Ground, cCap),
-                new LumpedElement('L', 0, centre, l1),
-                new LumpedElement('L', 2, centre, l1),
-                new LumpedElement('L', 3, centre, l2),
-                new LumpedElement('L', 1, inner, l2),
-                new LumpedElement('L', inner, centre, l3),
+                new LumpedElement('L', 0, through, l1),
+                new LumpedElement('L', 1, through, l1),
+                new LumpedElement('L', 2, stubs, l2),
+                new LumpedElement('L', 3, stubs, l2),
+                new LumpedElement('L', through, stubs, l3),
             ]);
         }
     }
 
-    /// <summary>The Gupta-Garg-Chadha cross network on its four reference-plane nodes.</summary>
+    /// <summary>The cross network on its four reference-plane nodes: <paramref name="n1"/> and <paramref name="n2"/> the
+    /// through arms, <paramref name="n3"/> and <paramref name="n4"/> the stubs.</summary>
     private void StampJunction(IMnaContext mna, int n1, int n2, int n3, int n4, double omega)
     {
         var (cCap, l1, l2, l3) = JunctionValues();
@@ -241,42 +228,28 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
         var a2 = 1.0 / (Complex.ImaginaryOne * omega * l2);
         var a3 = 1.0 / (Complex.ImaginaryOne * omega * l3);
         var yc = new Complex(0.0, omega * cCap);
-        var sum23 = a2 + a3;
-        var e = 2.0 * a1 * sum23 + a2 * (a2 + 2.0 * a3);
-        var k1 = a1 * sum23 / e;
-        var k2 = a2 * a3 / e;
-        var k4 = a2 * sum23 / e;
+        var d = 4.0 * a1 * a2 + 2.0 * a3 * (a1 + a2);
 
-        var yThroughThrough = yc + a1 * (1.0 - k1);      // Y11 = Y33
-        var yThroughAcross = -a1 * k1;                    // Y13 = Y31
-        var yThroughStub2 = -(a1 * a2 * a3) / e;           // Y12=Y21=Y23=Y32 (arm2, the L3-bearing stub)
-        var yThroughStub4 = -(a1 * a2 * sum23) / e;        // Y14=Y41=Y34=Y43 (arm4, the direct stub)
-        var y22 = yc + a2 * a3 * (1.0 - k2) / sum23;       // Y22
-        var y44 = yc + a2 * (1.0 - k4);                    // Y44
-        var y24 = -(a2 * a2 * a3) / e;                     // Y24 = Y42
+        var through = -a1 * a1 * (2.0 * a2 + a3) / d;
+        var across = -a2 * a2 * (2.0 * a1 + a3) / d;
+        var corner = -a1 * a2 * a3 / d;
 
-        // Diagonal.
-        mna.AddBlockAdmittance(n1, n1, yThroughThrough);
-        mna.AddBlockAdmittance(n3, n3, yThroughThrough);
-        mna.AddBlockAdmittance(n2, n2, y22);
-        mna.AddBlockAdmittance(n4, n4, y44);
+        mna.AddBlockAdmittance(n1, n1, yc + a1 + through);
+        mna.AddBlockAdmittance(n2, n2, yc + a1 + through);
+        mna.AddBlockAdmittance(n3, n3, yc + a2 + across);
+        mna.AddBlockAdmittance(n4, n4, yc + a2 + across);
 
-        // Off-diagonal, both directions (reciprocal).
-        mna.AddBlockAdmittance(n1, n3, yThroughAcross);
-        mna.AddBlockAdmittance(n3, n1, yThroughAcross);
-
-        mna.AddBlockAdmittance(n1, n2, yThroughStub2);
-        mna.AddBlockAdmittance(n2, n1, yThroughStub2);
-        mna.AddBlockAdmittance(n3, n2, yThroughStub2);
-        mna.AddBlockAdmittance(n2, n3, yThroughStub2);
-
-        mna.AddBlockAdmittance(n1, n4, yThroughStub4);
-        mna.AddBlockAdmittance(n4, n1, yThroughStub4);
-        mna.AddBlockAdmittance(n3, n4, yThroughStub4);
-        mna.AddBlockAdmittance(n4, n3, yThroughStub4);
-
-        mna.AddBlockAdmittance(n2, n4, y24);
-        mna.AddBlockAdmittance(n4, n2, y24);
+        void Both(int a, int b, Complex y)
+        {
+            mna.AddBlockAdmittance(a, b, y);
+            mna.AddBlockAdmittance(b, a, y);
+        }
+        Both(n1, n2, through);
+        Both(n3, n4, across);
+        Both(n1, n3, corner);
+        Both(n1, n4, corner);
+        Both(n2, n3, corner);
+        Both(n2, n4, corner);
     }
 
     /// <summary>C, L1, L2 and L3 (F, H, H, H): eqs 6.44-6.45, of the widths and h alone.</summary>
@@ -295,15 +268,15 @@ public sealed class MicrostripCrossModel : ComponentModel, IReportsWarnings, ILu
         {
             _reporter.ReportOnce($"MCROSS:Asymmetry:{_instancePath}",
                 $"opposing arms are not equal-width " +
-                $"(W1={_w1:G3}m/W3={_w3:G3}m diverge {d13:P1}; W2={_w2:G3}m/W4={_w4:G3}m diverge {d24:P1}) " +
+                $"(W1={_w1:G3}m/W2={_w2:G3}m diverge {d13:P1}; W3={_w3:G3}m/W4={_w4:G3}m diverge {d24:P1}) " +
                 "— the source's own cross-junction model (microstrip-models.md R11/R22) requires opposing " +
                 "arms equal; this uses the arithmetic-mean-of-each-pair approximation, valid only while " +
                 "opposing widths are similar.");
             _warnedAsymmetry = true;
         }
 
-        double wThrough = (_w1 + _w3) / 2.0;
-        double wStub = (_w2 + _w4) / 2.0;
+        double wThrough = (_w1 + _w2) / 2.0;
+        double wStub = (_w3 + _w4) / 2.0;
         double u1 = wThrough / _h; // source's own "W1/h" (through)
         double u2 = wStub / _h;    // source's own "W2/h" (stub)
 

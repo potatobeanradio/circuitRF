@@ -6,6 +6,7 @@ using CSparse.Storage;
 using CircuitRF.Core;
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.External;
+using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Elaboration;
 
 namespace CircuitRF.Engine;
@@ -127,6 +128,11 @@ public sealed class NonlinearDcEngine
         /// where and how <see cref="ProbeCurrents"/> reads an IProbe's row. Empty when the circuit holds no wBond.
         /// </summary>
         public IReadOnlyDictionary<string, double[]> WBondArrayCurrents { get; internal init; } =
+            new Dictionary<string, double[]>();
+
+        /// <summary>brief DOH-9 — each heated line's DC current into pin 1 (A, one line of its multiplier), per strip (one for a
+        /// single line), keyed by instance path. Empty when no line has a board conductivity.</summary>
+        public IReadOnlyDictionary<string, double[]> TraceDcCurrents { get; internal init; } =
             new Dictionary<string, double[]>();
 
         internal DcResult(double[] v, bool converged, int iters, double residual,
@@ -270,6 +276,7 @@ public sealed class NonlinearDcEngine
     private readonly int   _nodeCount;     // non-ground voltage unknowns
     private readonly int   _systemSize;    // nodeCount + branch unknowns
     private readonly Dictionary<int, string> _branchOwners = [];  // matrix row → owning component
+    private readonly Dictionary<string, int[]> _traceShortRows = new(StringComparer.Ordinal);  // DOH-9: each heated strip's DC short
     private readonly double[,] _gAug;      // linear conductance / branch matrix (constant)
     private readonly double[]  _bSource;   // RHS source vector (scaled by sourceFrac)
 
@@ -360,6 +367,13 @@ public sealed class NonlinearDcEngine
             catch (NotImplementedException) { }
             for (int b = before; b < mna.Size; b++)
                 _branchOwners[b] = $"{ec.ComponentType}:{ec.InstancePath}";
+            if (TraceTemperatureCubes.IsHeated(ec) && ec.Model is IDcShortedTerminals shorts && mna.Size > before)
+            {
+                // DcLineShorts' order: one row per pair, none for a pair on one node
+                int next = before;
+                _traceShortRows[ec.InstancePath] =
+                    [.. shorts.DcShortedTerminals.Select(p => ec.Nodes[p.A] == ec.Nodes[p.B] ? -1 : next++)];
+            }
 
             nl.DrainModelWarnings(ec.Model);
         }
@@ -859,6 +873,33 @@ public sealed class NonlinearDcEngine
 
     /// <summary>R-wbt-4a0 — every wBond's array currents at <paramref name="x"/>, as <see cref="ExtractProbeCurrents"/>
     /// reads an IProbe's: the branch row the model's last Stamp was given.</summary>
+    /// <summary>brief DOH-9 — each heated line's DC current into pin 1 per strip, per line of its multiplier: its DC shorts'
+    /// branch rows (m shorts in parallel are one short, so a row carries all m), or for a line with no short, its own DC stamp's
+    /// current.</summary>
+    private IReadOnlyDictionary<string, double[]> ExtractTraceDcCurrents(double[] x)
+    {
+        var map = new Dictionary<string, double[]>(StringComparer.Ordinal);
+        double M(ElaboratedComponent ec) => Math.Max(1.0, ec.Multiplicity);
+        foreach (var ec in _nl.Components)
+        {
+            if (!TraceTemperatureCubes.IsHeated(ec)) continue;
+            if (_traceShortRows.TryGetValue(ec.InstancePath, out var rows))
+            {
+                map[ec.InstancePath] = [.. rows.Select(br => br >= 0 && br < x.Length ? x[br] / M(ec) : 0.0)];
+                continue;
+            }
+            System.Numerics.Complex V(int node) => node > 0 && node - 1 < x.Length ? x[node - 1] : 0.0;
+            map[ec.InstancePath] = ec.Model switch
+            {
+                ICoupledTraceHeated c => [.. c.PinCurrents(0.0, [.. c.StripPins.Select(p => V(ec.Nodes[p.Near]))],
+                                                                [.. c.StripPins.Select(p => V(ec.Nodes[p.Far]))]).Select(i => i.Real)],
+                ITraceHeated line => [line.PinCurrent(0.0, V(ec.Nodes[0]), ec.Nodes.Length > 1 ? V(ec.Nodes[1]) : 0.0).Real],
+                _ => [],
+            };
+        }
+        return map;
+    }
+
     private IReadOnlyDictionary<string, double[]> ExtractWBondArrayCurrents(double[] x)
     {
         var map = new Dictionary<string, double[]>(StringComparer.Ordinal);
@@ -999,10 +1040,39 @@ public sealed class NonlinearDcEngine
     private DcResult SolveIfNecessary()
     {
         var direct = SolveDirect(throwOnFailure: false);
-        if (direct.Converged) return direct;
+        if (direct.Converged) return _unsettled is null ? direct : SolveSettledRamp(direct);
         // Direct failed — fall back to ramped continuation.
         return SolveRamped();
     }
+
+    /// <summary>
+    /// For a direct solve that met the residual tolerance at a point Newton's next step still leaves: the ramp, settled at
+    /// every step, so a node held by a very large resistance never gets far from its answer. When that does not settle
+    /// either, the direct point is returned as before, with a warning naming the unknown that is still moving.
+    /// </summary>
+    private DcResult SolveSettledRamp(DcResult direct)
+    {
+        string moving = _unsettled!;
+        bool deferred = _deferFailureReport;
+        string? held = _deferredFailureReport;
+        _deferFailureReport = _settleEveryStep = true;
+        var ramped = SolveRamped();
+        _settleEveryStep = false;
+        _deferFailureReport = deferred;
+        _deferredFailureReport = held;
+        if (ramped.Converged && _unsettled is null) return ramped;
+        CaptureControlBias(_unsettledX);
+        _nl.AddWarningOnce("dc-unsettled", $"DC: the currents balance, but {moving}. The operating point may be wrong: a node " +
+            "held only by a very large resistance settles better with a smaller one to the node it should follow.");
+        return direct;
+    }
+
+    /// <summary>The unknown the last full-bias solve left moving, or null when it settled.</summary>
+    private string? _unsettled;
+    private double[] _unsettledX = [];
+
+    /// <summary>Settle each step of the ramp, not only full bias.</summary>
+    private bool _settleEveryStep;
 
     /// <summary>
     /// Direct cold-start Newton solve (sources at full bias, single-step attempt).
@@ -1020,8 +1090,9 @@ public sealed class NonlinearDcEngine
         double[] nodeV  = xNew[.._nodeCount];
         // A point the models refuse has no residual to report — asking for one throws the refusal
         // back out of the engine, which turns "did not converge" into an unhandled exception.
-        double finalRes = SafeResidualVector(xNew, 1.0) is { } fv ? L2(fv) : double.PositiveInfinity;
-        bool converged  = ok && finalRes < _settings.NonlinearAbsTol;
+        double[]? fv    = SafeResidualVector(xNew, 1.0);
+        double finalRes = fv is not null ? L2(fv) : double.PositiveInfinity;
+        bool converged  = ok && fv is not null && ResidualConverged(xNew, fv);
 
         if (!converged && throwOnFailure)
             throw new NonlinearDcNotConvergedException(iters, finalRes);
@@ -1033,7 +1104,7 @@ public sealed class NonlinearDcEngine
         // bias the solve did not reach is worse than reporting none.
         return new DcResult(nodeV, converged, iters, finalRes, trace, ExtractProbeCurrents(xNew),
                             operatingPointVars: converged ? CollectOperatingPointVars(xNew) : null)
-            { WBondArrayCurrents = ExtractWBondArrayCurrents(xNew) };
+            { WBondArrayCurrents = ExtractWBondArrayCurrents(xNew), TraceDcCurrents = ExtractTraceDcCurrents(xNew) };
     }
 
     /// <summary>
@@ -1066,7 +1137,7 @@ public sealed class NonlinearDcEngine
                 return new DcResult(nvOut, false, totalIters,
                                     fOverrun.Length > 0 ? L2(fOverrun) : double.PositiveInfinity, trace,
                                     ExtractProbeCurrents(x), fOverrun, _branchOwners)
-                    { WBondArrayCurrents = ExtractWBondArrayCurrents(x) };
+                    { WBondArrayCurrents = ExtractWBondArrayCurrents(x), TraceDcCurrents = ExtractTraceDcCurrents(x) };
             }
 
             double nextFrac = Math.Min(targetFrac + stepFrac, 1.0);
@@ -1096,7 +1167,7 @@ public sealed class NonlinearDcEngine
                 return new DcResult(nv, false, totalIters,
                                     fFail.Length > 0 ? L2(fFail) : double.PositiveInfinity, trace,
                                     ExtractProbeCurrents(x), fFail, _branchOwners)
-                    { WBondArrayCurrents = ExtractWBondArrayCurrents(x) };
+                    { WBondArrayCurrents = ExtractWBondArrayCurrents(x), TraceDcCurrents = ExtractTraceDcCurrents(x) };
             }
         }
 
@@ -1108,13 +1179,13 @@ public sealed class NonlinearDcEngine
         double[] fFinal  = SafeResidualVector(x, 1.0) ?? [];
         double   finalRes = fFinal.Length > 0 ? L2(fFinal) : double.PositiveInfinity;
 
-        bool converged = finalRes < _settings.NonlinearAbsTol;
+        bool converged = fFinal.Length > 0 && ResidualConverged(x, fFinal);
 
         CaptureControlBias(x);   // seed SDD.ControlBias for a downstream S-param linearization
         return new DcResult(nodeV, converged, totalIters, finalRes, trace,
                             ExtractProbeCurrents(x), fFinal, _branchOwners,
                             converged ? CollectOperatingPointVars(x) : null)
-            { WBondArrayCurrents = ExtractWBondArrayCurrents(x) };
+            { WBondArrayCurrents = ExtractWBondArrayCurrents(x), TraceDcCurrents = ExtractTraceDcCurrents(x) };
     }
 
     /// <summary>
@@ -1232,8 +1303,147 @@ public sealed class NonlinearDcEngine
     /// <summary>The iterate the report above reads its values from — set alongside every call.</summary>
     private double[] _lastX = [];
 
+    /// <summary>
+    /// One point solved to the residual tolerance and, at full bias, then settled (<see cref="Settle"/>).
+    /// </summary>
     private (bool OK, int Iters, double[] X, List<IterationRecord> Trace)
         NewtonAtFrac(double[] xStart, double frac)
+    {
+        var solved = NewtonToResidual(xStart, frac);
+        _unsettled = null;
+        if (!solved.OK || (frac < 1.0 && !_settleEveryStep)) return solved;
+        var (x, extra) = Settle(solved.X, frac);
+        return (true, solved.Iters + extra, x, solved.Trace);
+    }
+
+    /// <summary>The largest change another Newton step may still make, as volts (or amperes, or °C) plus a share of the value.</summary>
+    private const double SettledAbs = 1e-6, SettledRel = 1e-9;
+    private const int MaxSettleSteps = 8;
+
+    /// <summary>
+    /// Newton steps from a point whose residual already passes, until a step no longer moves any unknown.
+    ///
+    /// <para><b>Why the residual is not enough.</b> It is a current. A node joined to the rest only through 1e12 Ω leaves
+    /// 1e-12 A for each volt it is wrong by, far under any tolerance, so the solve stopped with the node wherever the last
+    /// step had put it. When that node also steers a device, the device's current is then simply wrong: a transistor read
+    /// as off that conducts milliamperes. The size of the next step sees what the residual cannot.</para>
+    ///
+    /// <para>Plain steps settle an ordinary circuit in one. When they do not, <see cref="FollowInTime"/> takes over. Only a
+    /// point that settles with its residual still passing replaces the one given; anything else leaves it as it was.</para>
+    /// </summary>
+    private (double[] X, int Steps) Settle(double[] solved, double frac)
+    {
+        double[] x = solved;
+        int[]? perm = null;
+        int worst = -1;
+        double move = 0;
+        for (int step = 0; step < MaxSettleSteps; step++)
+        {
+            if (!TryBuildResidualAndJacobian(x, frac, out var f, out var j)) break;
+            if (step > 0 && L2(f) >= _settings.NonlinearAbsTol) break;
+            if (NewtonStep(f, j, ref perm) is not { } dx) return (solved, step);   // singular: nothing more to learn
+            if (IsSettled(x, dx)) return (x, step);
+            worst = IndexOfLargest(dx);
+            move = dx[worst];
+            x = Advance(x, dx, 1.0);
+        }
+        var (followed, builds) = FollowInTime(solved, frac);
+        if (followed is null && worst >= 0)
+        {
+            _unsettled = $"{(worst < _nodeCount ? $"node '{NodeName(worst)}'" : "a branch current")} still moves by {Math.Abs(move):G3} a step";
+            _unsettledX = solved;
+        }
+        return (followed ?? solved, MaxSettleSteps + builds);
+    }
+
+    private static int IndexOfLargest(double[] dx)
+    {
+        int at = 0;
+        for (int i = 1; i < dx.Length; i++) if (Math.Abs(dx[i]) > Math.Abs(dx[at])) at = i;
+        return at;
+    }
+
+    private static bool IsSettled(double[] x, double[] dx)
+    {
+        for (int i = 0; i < dx.Length; i++)
+            if (!(Math.Abs(dx[i]) <= SettledAbs + SettledRel * Math.Abs(x[i]))) return false;
+        return true;
+    }
+
+    /// <summary>The Newton step of a residual and its Jacobian, or null where the matrix is singular.</summary>
+    private double[]? NewtonStep(double[] f, List<(int, int, double)> j, ref int[]? perm)
+    {
+        try
+        {
+            var csc = AssembleCsc(j, _systemSize);
+            perm ??= AMD.Generate(csc, ColumnOrdering.MinimumDegreeAtA);
+            if (SparseLU.Create(csc, perm, 1.0) is not { } lu) return null;
+            var rhs = new double[_systemSize];
+            for (int i = 0; i < _systemSize; i++) rhs[i] = -f[i];
+            var dx = new double[_systemSize];
+            lu.Solve(rhs, dx);
+            return Array.TrueForAll(dx, double.IsFinite) ? dx : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Residual-and-Jacobian builds <see cref="FollowInTime"/> may spend on one point.</summary>
+    private const int MaxFollowBuilds = 400;
+
+    /// <summary>
+    /// The operating point a circuit drifts to from <paramref name="start"/>, or null when it is not reached.
+    ///
+    /// <para>Every node is given the same capacitance to ground and time is stepped forward, each step implicit and longer
+    /// than the last, until the capacitance no longer matters. It is for the node Newton's method walks the wrong way on:
+    /// one that turns a device off as it moves away from its answer, so that its residual falls while its error grows. In
+    /// time such a node goes where its current pushes it.</para>
+    /// </summary>
+    private (double[]? X, int Builds) FollowInTime(double[] start, double frac)
+    {
+        const int MaxInner = 12;
+        double[] held = start;
+        double g = 1e-3;   // the capacitance over the time step, in siemens
+        int builds = 0;
+        int[]? perm = null;
+
+        while (builds < MaxFollowBuilds)
+        {
+            double[]? next = null;
+            int inner = 0;
+            var y = held;
+            for (; inner < MaxInner && builds < MaxFollowBuilds; inner++)
+            {
+                builds++;
+                if (!TryBuildResidualAndJacobian(y, frac, out var f, out var j)) break;
+                if (g > 0)
+                    for (int i = 0; i < _nodeCount; i++)
+                    {
+                        f[i] += g * (y[i] - held[i]);
+                        j.Add((i, i, g));
+                    }
+                if (NewtonStep(f, j, ref perm) is not { } dx) break;
+                if (IsSettled(y, dx)) { next = y; break; }
+                y = Advance(y, dx, 1.0);
+            }
+
+            if (next is null)
+            {
+                g = g > 0 ? g * 4 : 1e-15;
+                if (g > 1e3) return (null, builds);
+                continue;
+            }
+            held = next;
+            if (g <= 0) return (L2OfResidual(held, frac) < _settings.NonlinearAbsTol ? held : null, builds);
+            g = g < 1e-15 ? 0 : g * (inner <= 4 ? 0.1 : 0.5);
+        }
+        return (null, builds);
+    }
+
+    private double L2OfResidual(double[] x, double frac)
+        => SafeResidualVector(x, frac) is { } f ? L2(f) : double.PositiveInfinity;
+
+    private (bool OK, int Iters, double[] X, List<IterationRecord> Trace)
+        NewtonToResidual(double[] xStart, double frac)
     {
         double[] x        = (double[])xStart.Clone();
         int[]?   perm     = null;
@@ -1634,6 +1844,35 @@ public sealed class NonlinearDcEngine
         foreach (var (r, c, v) in triples) tri.At(r, c, v);
         return SparseMatrix.OfIndexed(tri);
     }
+
+    /// <summary>
+    /// Whether the residual <paramref name="f"/> at <paramref name="x"/> is converged: its norm under
+    /// <c>NonlinearAbsTol</c>, or else every row at the rounding floor of the terms it sums.
+    ///
+    /// <para><b>Why the norm alone is not enough.</b> A microstrip junction is one node at DC and
+    /// stamps it as a 1e9 S conductance (a tee, cross, bend, step, plan). With 2.8 A through it, its
+    /// rows sum terms near 3e10 A, and the nearest representable answer leaves about 1e-6 A in them: a
+    /// linear 28 V bias tee into a 10 Ω port stopped every Newton step at 1e-15 V and was still
+    /// reported as not converged, residual 1.08e-6. A row is accepted when what is left is within
+    /// <see cref="RoundoffRows"/> roundings of the largest of its terms, which no solve in double
+    /// precision can improve on.</para>
+    /// </summary>
+    private bool ResidualConverged(double[] x, double[] f)
+    {
+        if (L2(f) < _settings.NonlinearAbsTol) return true;
+        if (!TryBuildResidualAndJacobian(x, 1.0, out _, out var j)) return false;
+        var scale = new double[f.Length];
+        foreach (var (row, col, v) in j)
+            if (row < scale.Length && col < x.Length) scale[row] = Math.Max(scale[row], Math.Abs(v * x[col]));
+        double rowTol = _settings.NonlinearAbsTol / Math.Sqrt(f.Length);
+        for (int i = 0; i < f.Length; i++)
+            if (Math.Abs(f[i]) > rowTol + RoundoffRows * DoubleEpsilon * scale[i]) return false;
+        return true;
+    }
+
+    /// <summary>How many roundings of a row's largest term its residual may keep and still be converged.</summary>
+    private const double RoundoffRows = 64.0;
+    private const double DoubleEpsilon = 2.220446049250313e-16;
 
     private static double L2(double[] v)
     {

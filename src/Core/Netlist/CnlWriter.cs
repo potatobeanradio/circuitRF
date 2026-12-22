@@ -92,6 +92,8 @@ public static class CnlWriter
                                 (analysis.EmSetup is { Length: > 0 } es ? " emSetup=" + (es.Contains(' ') ? $"\"{es}\"" : es) : "");
                 text = string.Join("\n", text.Split('\n').Select(l => l + suffix));
             }
+            if (analysis.SnpAs.Trim() is { Length: > 0 } snpAs)
+                text = string.Join("\n", text.Split('\n').Select(l => l + " SnpAs=" + snpAs));
             sb.AppendLine(text);
         }
 
@@ -374,7 +376,10 @@ public static class CnlWriter
         // PATH may well have a space in it, and a .cnl is whitespace-delimited, so an unquoted one
         // would make the reader treat its tail as a unit and refuse the whole line. Quoted only
         // when it has to be, so the common case still reads as itself.
-        if (ArtworkParameters.IsArtworkOnly(ov.Name)
+        // The same for the EM setup and cell an instance names (`DFN Thru#EMerge`): references, which the elaborator unquotes.
+        if ((ArtworkParameters.IsArtworkOnly(ov.Name)
+             || ov.Name.Equals(Devices.External.ParametricModelRegistry.SetupParameter, StringComparison.OrdinalIgnoreCase)
+             || ov.Name.Equals(Devices.External.ParametricModelRegistry.CellParameter, StringComparison.OrdinalIgnoreCase))
             && !IsQuoted(ov.Expression)
             && ov.Expression.AsSpan().ContainsAny(' ', '\t'))
             return $"{ov.Name}=\"{ov.Expression}\"";
@@ -405,8 +410,10 @@ public static class CnlWriter
         LoadpullPursuitAnalysis lpp   => FormatLoadpullPursuitAnalysis(lpp),
         ParametricSweepAnalysis ps    => FormatParametricSweepAnalysis(ps),
         SParameterAnalysis sp         => FormatSParameterAnalysis(sp),
-        DcAnalysis dc                 => $"analysis {dc.Name} type=dc",
+        AcAnalysis ac                 => FormatAcAnalysis(ac),
+        DcAnalysis dc                 => $"analysis {dc.Name} type=dc" + (Analysis.SolverOf(dc) != Analysis.SolverNative ? $" Solver={dc.Solver.Trim()}" : ""),
         TransientAnalysis tr          => FormatTransientAnalysis(tr),
+        DpdAnalysis dpd               => FormatDpdAnalysis(dpd),
         FieldsAnalysis fa             => $"analysis {fa.Name} type=fields block={fa.Block} freq=\"{fa.FreqExpr}\" freqUnit={fa.FreqUnit} " +
                                          $"drive={fa.DriveExpr} {(fa.WeightsExpr.Length > 0 ? $"weights=\"{fa.WeightsExpr}\" " : "")}norm={fa.Norm} average={fa.AverageExpr}" +
                                          (fa.FromHarmonicBalance ? $" waves={fa.Waves.Trim()}" : "") +
@@ -422,6 +429,9 @@ public static class CnlWriter
                                          (osc.AguessExpr.Length > 0 ? $" Aguess=\"{osc.AguessExpr}\"" : "") +
                                          SeedKeys(osc.InitialGuess, osc.SeedTolExpr, osc.SeedPeriodsExpr, osc.SeedFastBias) +
                                          (osc.KickVExpr.Trim() != Analysis.KickVDefault && osc.KickVExpr.Trim().Length > 0 ? $" KickV=\"{osc.KickVExpr.Trim()}\"" : "") +
+                                         (Analysis.SolverOf(osc) != Analysis.SolverNative ? $" Solver={osc.Solver.Trim()}" : "") +
+                                         (osc.Method.Trim().Length > 0 ? $" Method={osc.Method.Trim()}" : "") +
+                                         (osc.TStab.Trim().Length > 0 ? $" TStab=\"{osc.TStab.Trim()}\"" : "") +
                                          // Brief NZ-10: written only when asked for, so an oscillator without it writes what it did before.
                                          (osc.PhaseNoise
                                              ? $" PhaseNoise=yes PnStart=\"{osc.PnStartExpr}\" PnStop=\"{osc.PnStopExpr}\" PnNpts=\"{osc.PnNptsExpr}\"" +
@@ -432,6 +442,16 @@ public static class CnlWriter
                                          (trl.FixtureB.Length > 0 ? $" fixtureB=\"{trl.FixtureB}\"" : ""),
         _                             => $"analysis {analysis.Name}",
     };
+
+    /// <summary>docs/design/dpd.md §7 — a dpd directive: only the keys that differ from their default, so a line written by hand
+    /// round-trips to what it said.</summary>
+    private static string FormatDpdAnalysis(DpdAnalysis d)
+    {
+        var sb = new StringBuilder($"analysis {d.Name} type=dpd");
+        foreach (var kv in d.NonDefault())
+            sb.Append($" {kv.Key}={(kv.Value.IndexOfAny([' ', '\t', ',', '=']) >= 0 ? $"\"{kv.Value}\"" : kv.Value)}");
+        return sb.ToString();
+    }
 
     /// <summary>brief-trn-1 — a tran directive: Stop always, every other key only when it differs from its default, so a
     /// line written by hand round-trips to what it said.</summary>
@@ -458,6 +478,9 @@ public static class CnlWriter
         Opt("SpiceLines", t.SpiceLines, TransientAnalysis.SpiceLinesDefault);
         Opt("SpiceLineFreq", t.SpiceLineFreq, TransientAnalysis.SpiceLineFreqDefault);
         Opt("SpiceFit", t.SpiceFit, TransientAnalysis.SpiceFitDefault);
+        Opt("Noise", t.NoiseExpr, Analysis.NoiseDefault);
+        Opt("NoiseFMax", t.NoiseFMaxExpr, "");
+        Opt("NoiseSeed", t.NoiseSeedExpr, TransientAnalysis.NoiseSeedDefault);
         Opt("Store", t.Store, TransientAnalysis.StoreAuto);
         Opt("StoreHarm", t.StoreHarmExpr, TransientAnalysis.StoreHarmDefault);
         Opt("MeasureFrom", t.MeasureFromExpr, TransientAnalysis.MeasureFromDefault);
@@ -525,6 +548,9 @@ public static class CnlWriter
         if (hb.NoiseContribExpr != Analysis.NoiseContribDefault) sb.Append($" NoiseContrib={hb.NoiseContribExpr}");
         sb.Append(SeedKeys(hb.InitialGuess, hb.SeedTolExpr, hb.SeedPeriodsExpr, hb.SeedFastBias));
         if (hb.SParamsExpr != Analysis.NoiseDefault) sb.Append($" SParams={hb.SParamsExpr}");
+        if (Analysis.SolverOf(hb) != Analysis.SolverNative) sb.Append($" Solver={hb.Solver.Trim()}");
+        if (hb.Method.Trim().Length > 0) sb.Append($" Method={hb.Method.Trim()}");
+        if (hb.TStab.Trim().Length > 0) sb.Append($" TStab=\"{hb.TStab.Trim()}\"");
 
 #pragma warning disable CS0618
         if (hb.SweepVarName is not null)
@@ -653,6 +679,19 @@ public static class CnlWriter
         return $"analysis {ps.Name} type=parametric_sweep Var={ps.SweepVarName} Values={values} Inner={ps.InnerAnalysisName}";
     }
 
+    /// <summary>brief VCK-4 — an ac directive: the sweep in an S-parameter directive's own spelling, Points for the count.</summary>
+    private static string FormatAcAnalysis(AcAnalysis ac)
+    {
+        var f = ac.Freq;
+        var line = new StringBuilder($"analysis {ac.Name} type=ac");
+        if (f.Kind == SweepKind.Log) line.Append(" log");
+        line.Append($" start=\"{f.StartExpr}\" startUnit={f.StartUnit} stop=\"{f.StopExpr}\" stopUnit={f.StopUnit}");
+        if (f.Mode == FreqSpecMode.PointCount) line.Append($" Points={f.NumPoints}");
+        else line.Append($" step=\"{f.StepExpr}\" stepUnit={f.StepUnit}");
+        if (Analysis.SolverOf(ac) != Analysis.SolverNative) line.Append($" Solver={ac.Solver.Trim()}");
+        return line.ToString();
+    }
+
     private static string FormatSParameterAnalysis(SParameterAnalysis sp)
     {
         // Emit one "analysis" line per segment, all with the same name.
@@ -683,6 +722,8 @@ public static class CnlWriter
                 line.Append($" Noise={sp.NoiseExpr}");
             if (lines.Length == 0 && sp.NoiseContribExpr != Analysis.NoiseContribDefault)
                 line.Append($" NoiseContrib={sp.NoiseContribExpr}");
+            if (lines.Length == 0 && Analysis.SolverOf(sp) != Analysis.SolverNative)
+                line.Append($" Solver={sp.Solver.Trim()}");
             if (lines.Length > 0) lines.Append('\n');
             lines.Append(line);
         }

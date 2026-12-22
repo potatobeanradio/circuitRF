@@ -84,7 +84,7 @@ public sealed class EmCliVerbTests(ITestOutputHelper output) : IDisposable
     /// <summary>The built CLI, in whichever configuration this test assembly was built in — read from
     /// the <c>CliDir</c> assembly metadata the `.csproj` stamps, so a Release test run cannot silently
     /// exercise a stale Debug CLI.</summary>
-    private static string CliDll()
+    internal static string CliDll()
     {
         string cliDir = System.Reflection.CustomAttributeExtensions
             .GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>(typeof(EmCliVerbTests).Assembly)

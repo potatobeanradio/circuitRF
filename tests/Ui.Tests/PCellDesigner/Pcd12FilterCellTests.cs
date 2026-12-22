@@ -1,5 +1,5 @@
-// Owner: PCD-12 (brief-pcd-12 R-pcd12-2 to R-pcd12-4). A three-pole tapped hairpin, 0.1 dB Chebyshev, 2.2 to 2.6 GHz (the
-// Filter Designer's default specification), on the microstrip-0508 scratch workspace.
+// Owner: PCD-12 (brief-pcd-12 R-pcd12-2 to R-pcd12-4). A three-pole tapped hairpin, 0.1 dB Chebyshev, 2.25 to 2.55 GHz (the
+// band whose gaps the board's 6 mil minimum allows), on the microstrip-0508 scratch workspace.
 
 using CircuitRF.Cli;
 using CircuitRF.Core.Synthesis.Filters;
@@ -18,7 +18,7 @@ namespace CircuitRF.Ui.Tests.PCellDesigner;
 [Collection(PCellResolverCollection.Name)]
 public class Pcd12FilterCellTests(Xunit.Abstractions.ITestOutputHelper output)
 {
-    private static readonly FilterSpec Spec = new(FilterResponse.Chebyshev, FilterBand.Bandpass, 3, 2.2e9, 2.6e9, 0.1);
+    private static readonly FilterSpec Spec = new(FilterResponse.Chebyshev, FilterBand.Bandpass, 3, 2.25e9, 2.55e9, 0.1);   // a gap the board allows (6 mil minimum)
     private static readonly TappedHairpinRealiser Realiser = new();
 
     /// <summary>The hairpin realised once for the process, on the workspace's board.</summary>
@@ -40,8 +40,9 @@ public class Pcd12FilterCellTests(Xunit.Abstractions.ITestOutputHelper output)
         var vm = new FilterDesignerViewModel(null, realisers: [Realiser], technology: ws.Tech) { WorkspaceRoot = () => ws.Root };
         string? opened = null;
         vm.OpenDesigner = (cell, _) => opened = cell;
+        (vm.F1, vm.F2) = ("2.25 GHz", "2.55 GHz");   // Spec, not the Designer's default
         await vm.Realising;
-        Assert.True(vm.MakePCellCommand.CanExecute(null), vm.MakePCellTip);
+        Assert.True(vm.MakePCellCommand.CanExecute(null), vm.MakePCellTip + " " + vm.Status);
         vm.MakePCellCommand.Execute(null);
         await vm.Work;
         string cell = Path.Combine(ws.Root, "FilterPCell1");
@@ -79,7 +80,7 @@ public class Pcd12FilterCellTests(Xunit.Abstractions.ITestOutputHelper output)
         // The verb: the same parameters, from the same realiser on the same board.
         using (JsonRun.Isolate())
         {
-            int exit = FilterVerb.Run(["--band", "bandpass", "--order", "3", "--f1", "2.2GHz", "--f2", "2.6GHz",
+            int exit = FilterVerb.Run(["--band", "bandpass", "--order", "3", "--f1", "2.25GHz", "--f2", "2.55GHz",
                 "--realiser", Realiser.Name, "--pcell", Path.Combine(ws.Root, "HairpinCli")], [Realiser]);
             Assert.True(exit == 0, string.Join("\n", JsonRun.CapturedDiagnostics.Select(d => d.Message)));
         }

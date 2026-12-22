@@ -141,6 +141,24 @@ public sealed class LayoutDocument : Document, IUndoableDocument, IActivatableDo
     public IReadOnlyList<(LayoutEditorViewModel Session, string Label)> NavFrames
         => _frames.Select(f => (f.Session, f.Label)).ToList();
 
+    // Sub-cells popped back out of with unsaved edits: still this tab's to ask about when it closes.
+    private readonly List<LayoutEditorViewModel> _poppedDirty = [];
+
+    /// <summary>Every sub-cell session edited through this tab: those it is pushed into, and those it was popped out of with
+    /// unsaved edits. Closing the tab asks about the ones no other tab holds.</summary>
+    public IReadOnlyList<LayoutEditorViewModel> SubCellSessions
+        => _frames.Skip(1).Select(f => f.Session).Concat(_poppedDirty).Distinct().ToList();
+
+    /// <summary>Unsaved edits to this document's OWN cell, whichever level is on screen. <see cref="IsDirty"/> is the level on
+    /// screen, so a tab pushed into a clean sub-cell reads clean there with its own edits still unsaved.</summary>
+    public bool HasOwnUnsavedWork => NavDepth == 0 ? IsDirty : ViewModel.IsDirty;
+
+    private void NotePopped(LayoutEditorViewModel popped)
+    {
+        _poppedDirty.RemoveAll(s => !s.IsDirty || ReferenceEquals(s, popped));
+        if (popped.IsDirty) _poppedDirty.Add(popped);
+    }
+
     /// <summary>
     /// Ordered breadcrumb items for the layout editor's breadcrumb bar. Rebuilt on every
     /// <see cref="PushIn"/>, <see cref="PopOut"/>, or <see cref="PopTo"/>. The last item has
@@ -232,6 +250,7 @@ public sealed class LayoutDocument : Document, IUndoableDocument, IActivatableDo
         if (!CanPopOut) return null;
         var popped = _frames[^1].Session;
         _frames.RemoveAt(_frames.Count - 1);
+        NotePopped(popped);
         RebindActiveVm(ActiveViewModel);
         RaiseRetargetEvents();
         return popped;
@@ -249,6 +268,7 @@ public sealed class LayoutDocument : Document, IUndoableDocument, IActivatableDo
         {
             popped.Add(_frames[^1].Session);
             _frames.RemoveAt(_frames.Count - 1);
+            NotePopped(popped[^1]);
         }
         if (popped.Count > 0)
         {

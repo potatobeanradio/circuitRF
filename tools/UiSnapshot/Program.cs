@@ -44,7 +44,8 @@ using CircuitRF.Design.Layout;
 // UiSnapshot --cem <file.cem> -o <out.png> [--size WxH] [steps]
 // UiSnapshot --review-panel checks|result|many|mmic -o <out.png> [--size WxH]
 // UiSnapshot --symbol <stem> [-o <dir>]
-// UiSnapshot --cmc <file.cmc|new:|new:Passive|new:Active|new:Diode> -o <out.png> [--import <data>] [--step <name>] [--run <key>] [--marker]... [--library-button] [--size WxH] [steps]
+// UiSnapshot --footprint-picker <row, e.g. 0402 or QFN-4x4-20> -o <out.png>
+// UiSnapshot --cmc <file.cmc|new:|new:Passive|new:Active|new:Diode> -o <out.png> [--import <data>] [--step <name>] [--run <key>] [--marker]... [--library-button] [--report-dialog] [--size WxH] [steps]
 //
 // Opens the display through DisplayWindowViewModel.LoadAllAsync — the GUI's own Open — and photographs one
 // real view: the plot canvas of the active tab, plot n's Plot Inspector (its trace cards), or the whole Data
@@ -156,6 +157,7 @@ var impedanceLayers = new List<string>();
 bool impedancePanel = false;
 string? reviewPanel = null;
 string? netsPanel = null;
+string? tabMenu = null;
 string? ipc2581Steps = null, ipc2581Report = null;
 string? netsHighlight = null;
 // --figure <id>: one row of the docs' figure catalogue (FigureCatalog), rendered as DocGen renders it, light unless --dark.
@@ -166,9 +168,13 @@ bool planarMemoryDialog = false;
 string? readme = null;            // --readme <file.md>: a README as the workspace opens it, pictures included
 string? dxfMappingDialog = null;     // brief DFR38-1: the Layer Mapping dialog and its preview on a DXF
 string? dxfMappingTech = null, dxfMappingMap = null;
+bool gltfExportDialog = false;                                   // File > Export > glTF
 string? hznExportDialog = null, hznInto = null, hznName = null;   // HZN-4: File > Export > Hertzon Project
+string? pluginInstanceMenu = null;   // brief S2L-1: the instance menu's plugin rows in one of four states
 bool unsavedSetupDialog = false;     // the question New 3D View from Layout asks of an EM setup with unsaved edits
 bool settingsGeneral = false;
+string? settingsTopic = null, settingsSearch = null;
+string? settingsHost = null;
 bool settingsSolvers = false;
 bool reviewRun = false;
 bool solverGeometry = false;          // brief-icp-7: with --component-ports, the layout's solver-geometry preview on
@@ -195,9 +201,12 @@ bool yieldRun = false, yieldSnpOff = false, yieldDisplay = false, yieldGenerate 
 var yieldExclude = new List<string>();
 string? ctech = null;
 bool optimize = false;
-string? cmc = null, cmcImport = null, cmcStep = null, cmcRun = null;
+string? cmc = null, cmcImport = null, cmcStep = null, cmcRun = null, cmcPlotTab = null, cmcPlane = null;
 bool cmcCommonGate = false;   // brief-mc-cg: the importer's Measured as set to common gate
 bool cmcLibraryButton = false;
+bool cmcReportDialog = false;   // the Model Validation Report dialog on the document, its PA hints resolved
+bool cmcCompareDialog = false;  // the Model Comparison dialog on the document, its kit list and measurement read
+string? cmcCompareKit = null;   // --compare-kit <dir>: the process kit the comparison dialog lists models from
 // File ▸ Export Data… over a results folder (its .npy files are the datasources); --button picks a format.
 string? exportData = null;
 string? image = null, imageTech = null;
@@ -220,6 +229,10 @@ var pluginSets = new Dictionary<string, string>(StringComparer.Ordinal);
 bool pluginShiftCheck = false;
 int? pluginTab = null; double? pluginDragMarker = null, pluginDragHandle = null;   // brief-plg-3
 string? pluginAction = null;   // brief-plg-4
+string? pluginDoc = null; int? pluginStep = null;   // DOH-3
+(string Name, string Text)? pluginType = null;      // --plugin-type <param>=<text>: a slider's value typed in place, checked
+string? pluginDrag = null;      // --plugin-drag <param>: its slider dragged across, a pixel at a time
+string? pluginWindow = null;      // --plugin-window <id>: one of ui.windows in place of the panel
 string? settingsPlugins = null; bool pluginAddressDialog = false, pluginInstallProgress = false;   // brief-plg-6
 string? processKitDialog = null;   // brief-pk-2
 string? analysisBody = null;   // LP-1: lp | lpp; R-hbv-1: hb
@@ -244,6 +257,9 @@ string? projectTree = null, revealPath = null;
 bool filterOpen = false, filterAllOff = false;
 // HZN-3: --tree-expand <row> (repeatable) and --tree-menu <row> on --project-tree; --hzn-open <file.hzn> --hzn-design <name>.
 var treeExpand = new List<string>();
+bool wbondWire = false;   // --wbond-wire: the wBond wire panel on one wire bonded to a pad, its group following pads
+bool wbondWireMulti = false;   // --wbond-wire-multi: the same panel on two selected wires, one of them locked
+string? c3dLook = null;   // --c3d-look <file.c3d>: that view's Look panel (the realistic view's Show rows, lighting, fields)
 bool hznLook = false;   // --hzn-look: the opened design's Look panel instead of the editor (what a .hzn design opens showing)
 string? treeMenu = null, hznOpen = null, hznDesign = null, hznSaveDialog = null;   // HZN-5: --hzn-save-dialog changed|refused
 CircuitRF.Ui.ViewModels.Dock.ProjectTreeTool? projectTreeTool = null;
@@ -309,16 +325,22 @@ for (int i = 0; i < args.Length; i++)
         // brief vendorlib-17: connects Model Composer's Export to Library… to a stand-in for the workspace, so the button
         // shows the state an open workspace gives it (without it, the button says it needs one).
         case "--library-button": cmcLibraryButton = true; break;
+        case "--report-dialog": cmcReportDialog = true; break;
+        case "--compare-dialog": cmcCompareDialog = true; break;
+        case "--compare-kit": cmcCompareKit = args[++i]; break;
         case "--image" when i + 1 < args.Length: image = Path.GetFullPath(args[++i]); break;
         case "--tech" when i + 1 < args.Length: imageTech = Path.GetFullPath(args[++i]); break;
         case "--digitise": digitise = true; break;
         case "--make-schematic": makeSchematic = true; break;
         case "--strip-geometry": stripGeometry = true; break;
         case "--scale-points" when i + 1 < args.Length: imageScalePoints = args[++i]; break;
-        case "--import" when i + 1 < args.Length: cmcImport = Path.GetFullPath(args[++i]); break;
+        // `--import none` photographs the importer before a file is chosen.
+        case "--import" when i + 1 < args.Length: cmcImport = args[++i] == "none" ? "none" : Path.GetFullPath(args[i]); break;
         case "--common-gate": cmcCommonGate = true; break;
         case "--export-data" when i + 1 < args.Length: exportData = Path.GetFullPath(args[++i]); break;
         case "--step" when i + 1 < args.Length: cmcStep = args[++i]; break;
+        case "--plot-tab" when i + 1 < args.Length: cmcPlotTab = args[++i]; break;
+        case "--plane" when i + 1 < args.Length: cmcPlane = args[++i]; break;
         // A bare --run (nothing after it, or another flag) is the Yield panel's Run; with a value, the composer's key.
         case "--run" when i + 1 >= args.Length || args[i + 1].StartsWith('-'): yieldRun = true; break;
         case "--run" when i + 1 < args.Length: cmcRun = args[++i]; break;
@@ -330,6 +352,7 @@ for (int i = 0; i < args.Length; i++)
         case "--impedance-panel": impedancePanel = true; break;
         case "--review-panel" when i + 1 < args.Length: reviewPanel = args[++i]; break;
         case "--nets-panel" when i + 1 < args.Length: netsPanel = args[++i]; break;
+        case "--tab-menu" when i + 1 < args.Length: tabMenu = args[++i]; break;
         case "--ipc2581-steps" when i + 1 < args.Length: ipc2581Steps = Path.GetFullPath(args[++i]); break;
         case "--ipc2581-report" when i + 1 < args.Length: ipc2581Report = Path.GetFullPath(args[++i]); break;
         case "--nets" when i + 1 < args.Length: netsHighlight = args[++i]; break;
@@ -342,10 +365,19 @@ for (int i = 0; i < args.Length; i++)
         case "--dxf-mapping-tech" when i + 1 < args.Length: dxfMappingTech = args[++i]; break;
         case "--dxf-mapping-map" when i + 1 < args.Length: dxfMappingMap = args[++i]; break;
         case "--unsaved-setup-dialog": unsavedSetupDialog = true; break;
+        case "--plugin-instance-menu" when i + 1 < args.Length: pluginInstanceMenu = args[++i]; break;
+        case "--gltf-export-dialog": gltfExportDialog = true; break;
         case "--hzn-export-dialog" when i + 1 < args.Length: hznExportDialog = Path.GetFullPath(args[++i]); break;
         case "--hzn-into" when i + 1 < args.Length: hznInto = Path.GetFullPath(args[++i]); break;
         case "--hzn-name" when i + 1 < args.Length: hznName = args[++i]; break;
         case "--settings-general": settingsGeneral = true; break;
+        // The Settings dialog on one topic (its title, e.g. "Copy / Image Export"), and/or with a search typed.
+        case "--settings-topic" when i + 1 < args.Length: settingsGeneral = true; settingsTopic = args[++i]; break;
+        case "--settings-search" when i + 1 < args.Length: settingsGeneral = true; settingsSearch = args[++i]; break;
+        // brief-wsc: Settings ▸ General's Window Capture group as Windows shows it (EMF offered, and the default).
+        case "--capture-as-windows": CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows = true; break;
+        // brief-em3d-145: with CRF_STATE_DIR on a scratch folder, adds this host, sends 3D EM to it, presses Test and waits for the answers.
+        case "--settings-host" when i + 1 < args.Length: settingsHost = args[++i]; break;
         case "--settings-solvers": settingsSolvers = true; break;
         case "--settings-technology" when i + 1 < args.Length: settingsTechKit = Path.GetFullPath(args[++i]); break;
         case "--analysis-dialog" when i + 1 < args.Length: analysisDialog = Path.GetFullPath(args[++i]); break;
@@ -389,6 +421,11 @@ for (int i = 0; i < args.Length; i++)
         case "--plugin-drag-marker" when i + 1 < args.Length: pluginDragMarker = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--plugin-drag-handle" when i + 1 < args.Length: pluginDragHandle = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--plugin-action" when i + 1 < args.Length: pluginAction = args[++i]; break;
+        case "--plugin-doc" when i + 1 < args.Length: pluginDoc = Path.GetFullPath(args[++i]); break;
+        case "--plugin-type" when i + 1 < args.Length: { var kv = args[++i].Split('=', 2); pluginType = (kv[0], kv[1]); break; }
+        case "--plugin-drag" when i + 1 < args.Length: pluginDrag = args[++i]; break;
+        case "--plugin-window" when i + 1 < args.Length: pluginWindow = args[++i]; break;
+        case "--plugin-step" when i + 1 < args.Length: pluginStep = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--plugin-image" when i + 1 < args.Length: pluginImage = Path.GetFullPath(args[++i]); break;
         case "--plugin-click" when i + 1 < args.Length:
             { var xy = args[++i].Split(','); pluginClick = (double.Parse(xy[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(xy[1], System.Globalization.CultureInfo.InvariantCulture)); break; }
@@ -426,7 +463,7 @@ for (int i = 0; i < args.Length; i++)
         case "--pick" when i + 1 < args.Length: csymPick = args[++i]; break;
         case "--dark": dark = true; break;
         case "--figure" when i + 1 < args.Length: figureId = args[++i]; break;
-        case "--messages" or "--film-prompt" or "--run-progress": break;
+        case "--messages" or "--film-prompt" or "--run-progress" or "--copy-midway" or "--run-buttons": break;
         case "--run-messages" when i + 1 < args.Length: i++; break;
         case "--category" when i + 1 < args.Length: paletteCategory = args[++i]; break;
         case "--search" when i + 1 < args.Length: paletteSearch = args[++i]; break;
@@ -445,6 +482,9 @@ for (int i = 0; i < args.Length; i++)
         case "--hzn-open" when i + 1 < args.Length: hznOpen = Path.GetFullPath(args[++i]); break;
         case "--hzn-design" when i + 1 < args.Length: hznDesign = args[++i]; break;
         case "--hzn-look": hznLook = true; break;
+        case "--c3d-look" when i + 1 < args.Length: c3dLook = Path.GetFullPath(args[++i]); break;
+        case "--wbond-wire": wbondWire = true; break;
+        case "--wbond-wire-multi": wbondWire = true; wbondWireMulti = true; break;
         case "--hzn-save-dialog" when i + 1 < args.Length: hznSaveDialog = args[++i]; break;
         case "--filter-all-off": filterAllOff = true; break;
         case "--add-vendor-library" when i + 1 < args.Length: addVendorLibrary = Path.GetFullPath(args[++i]); break;
@@ -480,7 +520,23 @@ for (int i = 0; i < args.Length; i++)
         case "--cell" when i + 1 < args.Length: gdsfactoryCell = args[++i]; break;
         case "--workspace" when i + 1 < args.Length: gdsfactoryWorkspace = Path.GetFullPath(args[++i]); break;
         case "--scroll-end": scrollEnd = true; break;
+        // brief-wsc — Edit ▸ Copy Window's own path (WindowCapture.Record + Build) instead of the docs figures':
+        // -o out.svg or out.pdf chooses the format, and the fallback PNG and the outlined SVG are written beside it.
+        case "--float-capture" when i + 1 < args.Length: i++; break;
+        case "--copy-async": break;
+        case "--copy-vector": break;   // with --float-capture: the 3D view's Copy as Vector, and where its report went   // with --float-capture: Edit ▸ Copy Window's own CopyAsync too, and what it said
+        case "--window-capture": SnapshotSave.WindowCapture = SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default; break;
+        case "--capture-text" when i + 1 < args.Length:
+            SnapshotSave.WindowCapture = (SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default)
+                with { Text = Enum.Parse<CircuitRF.Ui.Capture.WindowCaptureText>(args[++i], ignoreCase: true) };
+            break;
+        case "--capture-3d" when i + 1 < args.Length:
+            SnapshotSave.WindowCapture = (SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default)
+                with { ThreeD = Enum.Parse<CircuitRF.Ui.Capture.WindowCapture3D>(args[++i], ignoreCase: true) };
+            break;
         case "--open-expanders": openExpanders = true; break;
+        case "--dpd-tab" when i + 1 < args.Length: OpenComboArg.DpdTab = args[++i]; break;
+        case "--open-combo" when i + 1 < args.Length: OpenComboArg.Name = args[++i]; break;
         case "--size" when i + 1 < args.Length:
             var wh = args[++i].Split('x');
             width = double.Parse(wh[0]); height = double.Parse(wh[1]);
@@ -515,8 +571,16 @@ if (figureId is not null && output is not null)
     Console.WriteLine($"wrote {output} ({row.Caption})");
     return 0;
 }
+// --float-capture <c3d>: the .c3d's tab torn off, and Copy Window on its floating window (FloatCapture.cs).
+if (Array.IndexOf(args, "--float-capture") is int floatAt and >= 0 && floatAt + 1 < args.Length && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    return FloatCapture.Run(Path.GetFullPath(args[floatAt + 1]), output, SnapshotSave.WindowCapture ?? CircuitRF.Ui.Capture.WindowCaptureSettings.Default,
+                            copyAsync: args.Contains("--copy-async"), copyVector: args.Contains("--copy-vector"));
+}
 // An .svg output: controls that rasterise for live-frame speed draw as geometry, as in a docs figure.
-if (output is not null && SnapshotSave.IsSvg(output))
+if (output is not null && SnapshotSave.IsSvg(output) && SnapshotSave.WindowCapture is null)
 {
     CircuitRF.Ui.Diagnostics.UiArtworkGenerator.HeadlessCapture = true;
     SnapshotApp.DocsRemap = true;
@@ -534,11 +598,37 @@ if (args.Contains("--film-prompt") && output is not null)
     Console.WriteLine($"wrote {output}");
     return 0;
 }
+// --change-tech <workspace>: the technology picker's rows for that workspace (its own .ctech files, then the process kits it
+// references), through the picker's no-layout form, which lists the same choices.
+if (args.SkipWhile(a => a != "--change-tech").Skip(1).FirstOrDefault() is { } changeTechWs && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    var picker = new CircuitRF.Ui.Views.Dialogs.ChangeTechnologyDialog("Choose the technology this layout is drawn with.", Path.GetFullPath(changeTechWs), []);
+    picker.Show();
+    Dispatcher.UIThread.RunJobs();
+    picker.CaptureRenderedFrame()!.Save(output);
+    Console.WriteLine($"wrote {output}");
+    return 0;
+}
 if ((ipc2581Steps ?? ipc2581Report) is { } ipcFile && output is not null)
 {
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     return ipc2581Steps is not null ? ShowIpc2581Steps(ipcFile, output) : ShowIpc2581Report(ipcFile, output, sizeGiven ? width : 760, sizeGiven ? height : 420);
+}
+if (args.SkipWhile(a => a != "--footprint-picker").Skip(1).FirstOrDefault() is { } pickerRow && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    var picker = new CircuitRF.Ui.Views.Dialogs.FootprintPickerDialog();
+    picker.Show();
+    Dispatcher.UIThread.RunJobs();
+    var list = picker.FindControl<ListBox>("CaseList")!;
+    list.SelectedItem = list.Items.Cast<string>().FirstOrDefault(r => r.StartsWith(pickerRow, StringComparison.OrdinalIgnoreCase)) ?? list.SelectedItem;
+    for (int k = 0; k < 5; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); picker.UpdateLayout(); }
+    picker.CaptureRenderedFrame()!.Save(output);
+    return 0;
 }
 if (args.SkipWhile(a => a != "--run-messages").Skip(1).FirstOrDefault() is { } runMessagesCsch && output is not null)
 {
@@ -558,6 +648,7 @@ if (args.Contains("--messages") && output is not null)
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     if (dark && Application.Current is { } darkApp) darkApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+    if (args.Contains("--run-buttons")) return ShowRunButtons(output, sizeGiven ? width : 860, sizeGiven ? height : 330);
     return ShowMessagesPanel(output, sizeGiven ? width : 700, sizeGiven ? height : 260);
 }
 if (dxfMappingDialog is not null && output is not null)
@@ -579,11 +670,23 @@ if (planarMemoryDialog && output is not null)
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     return ShowPlanarMemoryDialog(output, args.Contains("--accelerated"));
 }
+if (gltfExportDialog && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    return GltfExportSnapshot.Show(output);
+}
 if (hznExportDialog is not null && output is not null)
 {
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     return HznExportSnapshot.Show(hznExportDialog, hznInto, hznName, output);
+}
+if (pluginInstanceMenu is { } menuState && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    return PluginInstanceMenuSnapshot.Show(menuState, output);
 }
 if (unsavedSetupDialog && output is not null)
 {
@@ -677,7 +780,8 @@ if (pluginPanel is not null && output is not null)
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     if (dark && Application.Current is { } panelApp) panelApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     return PluginPanelSnapshot.Run(pluginPanel, pluginState ?? "idle", pluginSets, pluginWorkspace, pluginShiftCheck,
-                                   sizeGiven ? width : null, sizeGiven ? height : null, output, pluginTab, pluginDragMarker, pluginDragHandle, pluginAction);
+                                   sizeGiven ? width : null, sizeGiven ? height : null, output, pluginTab, pluginDragMarker, pluginDragHandle, pluginAction,
+                                   pluginDoc, pluginStep, pluginWindow, pluginType, pluginDrag);
 }
 // brief-plg-3 — a plugin's image view, in a one-view panel scripted here (--plugin-image <png|svg> [--plugin-click fx,fy]).
 if (pluginImage is not null && output is not null)
@@ -828,13 +932,19 @@ if (settingsGeneral && output is not null)
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     if (dark && Application.Current is { } darkApp) darkApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
-    return ShowSettingsGeneral(output, sizeGiven ? width : 0, sizeGiven ? height : 0);
+    return ShowSettingsGeneral(output, sizeGiven ? width : 0, sizeGiven ? height : 0, settingsTopic, settingsSearch, settingsHost);
 }
 if (reviewPanel is not null && output is not null)
 {
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     return ShowReviewPanel(reviewPanel, output, sizeGiven ? width : 420, sizeGiven ? height : 760);
+}
+if (tabMenu is not null && output is not null)
+{
+    AppBuilder.Configure<SnapshotApp>().UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+    return TabMenuSnapshot.Show(tabMenu, output, sizeGiven ? width : 360, sizeGiven ? height : 520);
 }
 if (netsPanel is not null && output is not null)
 {
@@ -844,7 +954,7 @@ if (netsPanel is not null && output is not null)
     return ShowSeededNetsPanel(netsPanel, output, sizeGiven ? width : 320, sizeGiven ? height : 460);
 }
 bool vendorMode = placeInstance3d is not null || projectTree is not null || palette is not null || schematic is not null || archive is not null || manageLibraries is not null || addVendorLibrary is not null || exportToLibrary is not null || importSchematic is not null || gdsfactory is not null || csym is not null || repointQuestion is not null;
-if ((cdd is null && c3dSetups is null && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && lineSolverKind is null && filterForm is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
+if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && lineSolverKind is null && filterForm is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
 {
     Console.Error.WriteLine("usage: UiSnapshot <file.cdd> -o <out.png> [--view canvas|inspector|display|display-properties] [--plot n] [--size WxH] "
                           + "[--results <dir>] [--click x,y] [--drag x0,y0:x1,y1] [--key <Key>] [--shot <png>] ...\n"
@@ -925,6 +1035,47 @@ else if (hznOpen is not null)
 {
     host = SnapshotHzn.Open(hznOpen, hznDesign ?? throw new InvalidOperationException("--hzn-open needs --hzn-design"),
                             sizeGiven ? width : 1100, sizeGiven ? height : 700, hznLook);
+    host.Show();
+    Pump();
+}
+else if (wbondWire)
+{
+    const long mil = 25_400;
+    var wbDesign = new CircuitRF.WBond.WBondDesign();
+    var wbWire = CircuitRF.WBond.LoopShape.CreateSeedWire(new CircuitRF.WBond.Point3(0, 0, 0), new CircuitRF.WBond.Point3(60 * mil, 0, 4 * mil),
+                                                          diameterNm: mil, material: "Gold", loopHeightNm: 10 * mil);
+    wbWire.StartPad = new CircuitRF.WBond.PadBond("U1/BP1", 0, 0);
+    wbDesign.Arrays.Add(new CircuitRF.WBond.WireArray { Name = "RF", Wires = [wbWire] });
+    if (wbondWireMulti)
+    {
+        var second = CircuitRF.WBond.LoopShape.CreateSeedWire(new CircuitRF.WBond.Point3(0, 8 * mil, 0), new CircuitRF.WBond.Point3(60 * mil, 8 * mil, 4 * mil),
+                                                              diameterNm: mil, material: "Gold", loopHeightNm: 10 * mil);
+        second.Locked = true;
+        wbDesign.Arrays[0].Wires.Add(second);
+    }
+    var wbVm = new CircuitRF.Ui.WBond.WBondViewModel(wbDesign)
+    {
+        Selection = new CircuitRF.WBond.WireSelection { Wires = wbondWireMulti ? [0, 1] : [0] },
+    };
+    var wbPanel = new CircuitRF.Ui.WBond.WBondWirePropertiesViewModel();
+    wbPanel.SetContext(wbVm);
+    host = new Window
+    {
+        Width = sizeGiven ? width : 320, Height = sizeGiven ? height : 560,
+        Content = new CircuitRF.Ui.Views.Properties.WBondWirePropertiesView { DataContext = wbPanel },
+    };
+    host.Show();
+    Pump();
+}
+else if (c3dLook is not null)
+{
+    var lookVm = new CircuitRF.Ui.ThreeD.C3dEditorViewModel(c3dLook, CircuitRF.Design.ThreeD.C3dPersistence.LoadFromFile(c3dLook),
+        CircuitRF.Ui.Viewer3D.Viewer3DBackends.Create, () => null, a => Dispatcher.UIThread.Post(a));
+    host = new Window
+    {
+        Width = sizeGiven ? width : 360, Height = sizeGiven ? height : 900,
+        Content = new CircuitRF.Ui.Views.ThreeD.LookPanel { DataContext = lookVm.LookPanel },
+    };
     host.Show();
     Pump();
 }
@@ -1031,6 +1182,7 @@ else if (clay is not null)
     layoutVm.Technology = resolution.Tech;   // ApplyTechResolution is internal; TechRefFrom falls back to the stored TechRef
     layoutVm.OpenCreatedLayout = p => { Console.WriteLine($"opens {p}"); return Task.CompletedTask; };
     layoutVm.ShowLayerList = layerList;
+    CircuitRF.Ui.WBond.WBondCellAttach.TryAttach(layoutVm, clay, Console.WriteLine);   // the cell's bond wires, as opening the layout brings them
     foreach (var (name, hide) in layerToggles)
     {
         // The Ports row (brief-dfr33-1) governs every port label whatever its layer; it is not one of LayerRows.
@@ -1331,11 +1483,33 @@ else if (cmc is not null)
     {
         // The importer as Import a data set opens it: the document's path, or null for an unsaved document.
         var importer = new CircuitRF.Ui.ModelComposer.ModelImportViewModel(composer.DocumentPath, composer.Document);
-        importer.SetSources([cmcImport]);
+        if (cmcImport != "none") importer.SetSources([cmcImport]);
         if (cmcCommonGate) importer.MeasuredAs = "common gate";
         Console.WriteLine($"importer: .cmc {importer.CmcPath} (provisional {importer.IsProvisional}); sources {string.Join(", ", importer.Sources)}");
         Console.WriteLine($"importer: pattern '{importer.Pattern}', refused {importer.Refused}: {importer.Line}");
         host = new CircuitRF.Ui.Views.ModelComposer.ModelImportDialog(importer);
+        if (sizeGiven) { host.Width = width; host.Height = height; }
+    }
+    else if (cmcCompareDialog)
+    {
+        if (cmcCompareKit is { } kitDir)
+            composer.CompareKitsSource = () => [(Path.GetFileName(Path.GetFullPath(kitDir).TrimEnd('/', '\\')), Path.GetFullPath(kitDir))];
+        var compare = new CircuitRF.Ui.ModelComposer.ModelCompareViewModel(composer);
+        Await(compare.LoadTask);
+        if (compare.SelectedModel is null && compare.Models.Count > 0) compare.SelectedModel = compare.Models[^1];
+        Console.WriteLine($"compare dialog: {compare.Models.Count} model(s), selected '{compare.SelectedModel?.Name}'; measured {compare.HasMeasured}: " +
+                          $"{compare.ConditionsNote} | frequency '{compare.FrequencyPlaceholder}', Vds '{compare.VdsPlaceholder}', " +
+                          $"bias '{compare.BiasPlaceholder}', size '{compare.SizePlaceholder}'");
+        host = new CircuitRF.Ui.Views.ModelComposer.ModelCompareDialog(compare);
+        if (sizeGiven) { host.Width = width; host.Height = height; }
+    }
+    else if (cmcReportDialog)
+    {
+        var report = new CircuitRF.Ui.ModelComposer.ModelReportViewModel(composer);
+        if (report.PaPlaceholdersTask is { } pa) Await(pa);
+        Console.WriteLine($"report dialog: frequency '{report.FrequencyPlaceholder}', Vgs '{report.VgsPlaceholder}', Vds '{report.VdsPlaceholder}', " +
+                          $"R_opt '{report.RoptPlaceholder}', source '{report.SourcePlaceholder}', drive start {report.PinStart}");
+        host = new CircuitRF.Ui.Views.ModelComposer.ModelReportDialog(report);
         if (sizeGiven) { host.Width = width; host.Height = height; }
     }
     else
@@ -1351,7 +1525,7 @@ else if (cmc is not null)
     }
     host.Show();
     Pump();
-    if (cmcImport is null)
+    if (cmcImport is null && !cmcReportDialog && !cmcCompareDialog)
     {
         if (cmcStep is not null)
             composer.SelectedStep = composer.Steps.FirstOrDefault(st => st.Name == cmcStep)
@@ -1361,6 +1535,27 @@ else if (cmc is not null)
         {
             Console.WriteLine($"--run {cmcRun}: {(Await2(composer.RunKey(cmcRun)) ? "ok" : "false")}");
             WaitIdle(composer);
+        }
+        if (cmcPlotTab is not null)
+        {
+            WaitIdle(composer);
+            // A model step's plot data is computed off the UI thread after the step is chosen: wait for it to land. A step
+            // that builds none (Data, Pads) has no task to wait for; counting builds instead waited the whole two minutes there.
+            for (var until = DateTime.UtcNow.AddSeconds(120); composer.PlotsTask is { IsCompleted: false } && DateTime.UtcNow < until; Thread.Sleep(5))
+                Dispatcher.UIThread.RunJobs();
+            Pump();
+            composer.SelectedPlotTab = composer.PlotTabs.FirstOrDefault(t => t == cmcPlotTab)
+                ?? throw new InvalidOperationException($"--plot-tab '{cmcPlotTab}': the tabs are {string.Join(", ", composer.PlotTabs)}");
+            if (cmcPlane is not null) composer.LoadpullPlane = cmcPlane.Equals("z", StringComparison.OrdinalIgnoreCase) ? CircuitRF.Ui.ModelComposer.ModelComposerViewModel.ImpedancePlane : CircuitRF.Ui.ModelComposer.ModelComposerViewModel.GammaPlane;
+            Pump();
+            WaitIdle(composer);
+            Pump();
+            var shown = composer.ShowsSmithPlot ? composer.SmithPlot : composer.RectPlot;
+            var w = shown.Axes.Window;
+            Console.WriteLine($"step plots built {composer.StepPlotBuilds}, data {(composer.StepPlots is null ? "none" : "yes")}, status: {composer.StatusText}");
+            Console.WriteLine($"plot tab '{composer.SelectedPlotTab}': {shown.Traces.Count} trace(s), window x {w.Left:G4}..{w.Left + w.Width:G4}, y {w.Y:G4}..{w.Y + w.Height:G4}, legend {shown.Legend}, title {shown.CustomTitle}, step {composer.StepName}, tabs {string.Join("/", composer.PlotTabs)}");
+            foreach (var ct in shown.Traces.Where(t => t.IsContourTrace))
+                Console.WriteLine($"  contour {ct.CubeName}: grid {(ct.ContourData?.Grid is { } g ? $"{g.XSpace.Length}x{g.YSpace.Length}" : "none")}, \u0393 plane {ct.ContourData?.GammaPlane}, status {ct.ContourData?.Status ?? "ok"}");
         }
         // A marker per --marker on the rectangular plot's first data trace, its box placed as a new marker's is.
         var markedTrace = composer.RectPlot.Traces.FirstOrDefault(t => !t.IsAnnotation && t.Points.Count > 8);
@@ -2851,6 +3046,14 @@ void OpenImportSchematic(string file)
     // Into a throwaway folder: the dialog only reads until Import is pressed.
     string into = Path.Combine(Path.GetTempPath(), "crf-snap-import-" + Guid.NewGuid().ToString("N")[..8]);
     Directory.CreateDirectory(into);
+    if (CircuitRF.Design.Interchange.Abl.AblReader.LooksLikeAbl(file))
+    {
+        var abl = new CircuitRF.Ui.ViewModels.ImportAblViewModel(file, into);
+        _ = new CircuitRF.Ui.Views.Dialogs.ImportAblDialog(abl).ShowDialog<object?>(host);
+        for (int k = 0; k < 1500 && !abl.Loaded.IsCompleted; k++) { Pump(); Thread.Sleep(20); }
+        for (int k = 0; k < 50; k++) { Pump(); Thread.Sleep(20); }
+        return;
+    }
     var vm = new CircuitRF.Ui.ViewModels.ImportSchematicViewModel(file, into);
     _ = new CircuitRF.Ui.Views.Dialogs.ImportSchematicDialog(vm).ShowDialog<object?>(host);
     for (int k = 0; k < 1500 && !vm.Loaded.IsCompleted; k++) { Pump(); Thread.Sleep(20); }
@@ -3198,20 +3401,87 @@ static int ShowRunProgress(string path, double w, double h)
     return 0;
 }
 
+// --run-buttons: a run's row in Messages in each state of its two buttons, and the same run's row in Settings ▸ Remote.
+static int ShowRunButtons(string path, double w, double h)
+{
+    var tool = new MessagesTool();
+    void Row(string text, string? host, Action<CircuitRF.Ui.Messages.RunMeshButtons> state, bool settle = false)
+    {
+        var live = tool.BeginProgress(text);
+        live.Update(text, "solving", 40);
+        var b = new CircuitRF.Ui.Messages.RunMeshButtons(host, () => null, () => tool, () => Task.CompletedTask, a => a());
+        live.SetButtons(b.All);
+        state(b);
+        if (settle) live.Finish(MessageLevel.Success, "solved 1 point", keepBar: false);
+    }
+    tool.Post(MessageLevel.Info, "Plain message before");
+    Row("EM 'patch'", null, b => b.Over(true), settle: true);
+    tool.Post(MessageLevel.Info, "Plain message between");
+    Row("EM 'local, meshing'", null, _ => { });
+    Row("EM 'local, meshed'", null, b => b.Here());
+    Row("EM 'remote, meshing'", "lab-box", _ => { });
+    Row("EM 'remote, meshed'", "lab-box", b => b.There(new("in", 45_300_000, "/tmp")));
+    Row("EM 'remote, mesh here'", "lab-box", b => b.Here());
+    var rows = new StackPanel { Margin = new(12), Spacing = 4 };
+    var settings = new CircuitRF.Ui.Views.Dialogs.RemoteSettingsView();
+    foreach (var (title, state, words) in new[] { ("patch", CircuitRF.Design.Remote.RemoteRunState.Running, "running"), ("filter", CircuitRF.Design.Remote.RemoteRunState.Waiting, "waiting, 1 ahead") })
+        rows.Children.Add(settings.RunRow(new(new(title, CircuitRF.Design.Remote.RemoteHost.Parse("lab-box", null, out _)!, CircuitRF.Design.Remote.RemoteWork.Em3d, title, DateTimeOffset.Now), state, words, null)));
+    var window = new Window { Width = w, Height = h, Content = new DockPanel { Children = { rows, new CircuitRF.Ui.Views.Messages.MessagesView { DataContext = tool } } } };
+    DockPanel.SetDock(rows, Avalonia.Controls.Dock.Bottom);
+    window.Show();
+    for (int k = 0; k < 8; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
+    window.CaptureRenderedFrame()!.Save(path);
+    Console.WriteLine($"wrote {path}");
+    return 0;
+}
+
 static int ShowMessagesPanel(string path, double w, double h)
 {
     var tool = new MessagesTool();
     tool.Post(MessageLevel.Info, "Plain message before");
     tool.Post(MessageLevel.Info, "Wrote results to", "/tmp/demo/results/SP1.s2p");
-    tool.Post(MessageLevel.Info, "Plain message between");
+    tool.Post(MessageLevel.Info, "Plain message between ▸ a glyph Inter lacks");
     tool.PostAction(MessageLevel.Info, "circuitRF 1.6.3 installed", "Relaunch", () => Task.CompletedTask);
     tool.Post(MessageLevel.Info, "Plain message after");
+    tool.PostAction(MessageLevel.Info, "Copied the window as SVG (412 kB).", CircuitRF.Ui.Capture.WindowCaptureSnapshot.SaveLabel, () => Task.CompletedTask);
     tool.PostItems(MessageLevel.Warning, "Three places need attention", [new("one"), new("two"), new("three")]);
     var live = tool.BeginProgress("S-parameter analysis SP1");
     live.Update("S-parameter analysis SP1", "12 / 51", 24);
     var window = new Window { Width = w, Height = h, Content = new CircuitRF.Ui.Views.Messages.MessagesView { DataContext = tool } };
+    if (Environment.GetCommandLineArgs().Contains("--install-rows"))
+    {
+        // A solver install's and a removal's live rows (SolverInstallRunner.LiveRow), mid-build and settled.
+        var update = new CircuitRF.Ui.Views.Dialogs.SolverInstallRunner.LiveRow(tool.BeginProgress("Update Palace"), "Update Palace 0.18.1 to 0.20.0", 24);
+        update.Report(new CircuitRF.Engine.RunProgress("Build Palace and its dependencies: package 13 of 24 — libxsmm", 13, 16, 13, 24,
+                                                      "package(s)", "building openmpi (autoreconf), libxsmm (install)"));
+        var gmsh = tool.BeginProgress("Install Gmsh");
+        using (var row = new CircuitRF.Ui.Views.Dialogs.SolverInstallRunner.LiveRow(gmsh, "Install Gmsh 4.15.2", 0.5))
+            row.Report(new CircuitRF.Engine.RunProgress("Download Gmsh 4.15.2", 1, 4, StageDetail: "19.2 MB of 34.6 MB"));
+        for (int k = 0; k < 3; k++) Dispatcher.UIThread.RunJobs();
+        gmsh.Complete(MessageLevel.Success, "Installed Gmsh 4.15.2 at ~/.circuitRF/solvers/gmsh/4.15.2/bin/gmsh, in 18 s (0.10 GB). It passed the version check.");
+        var pending = tool.BeginProgress("Install Palace");
+        pending.Update("Install Palace", "checking the Linux subsystem", indeterminate: true);
+    }
     window.Show();
     for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
+    if (Environment.GetCommandLineArgs().Contains("--copy-midway"))
+    {
+        // Copy Window asked for with the panel scrolled to its top; the copy takes long enough for its progress row to appear,
+        // which scrolls the panel to its end. The capture must show neither.
+        for (int k = 1; k <= 30; k++) tool.Post(MessageLevel.Info, $"Filler message {k}");
+        for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
+        var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First();
+        scroller.Offset = default;
+        window.UpdateLayout();
+        var scrolls = CircuitRF.Ui.Capture.ScrollSnapshot.Take(window);
+        var copying = tool.BeginProgress("Copying the window");
+        for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
+        Console.WriteLine($"asked at offset 0; while copying the panel is at {scroller.Offset.Y:0} of {scroller.Extent.Height - scroller.Viewport.Height:0}");
+        SnapshotSave.Midway = (scrolls, copying);
+        SnapshotSave.Save(window, path);
+        Console.WriteLine($"after the copy the panel is at {scroller.Offset.Y:0}; the row is {(tool.Messages.Contains(((CircuitRF.Ui.Messages.LiveProgressMessage)copying).Entry) ? "back" : "missing")}");
+        return 0;
+    }
     foreach (var item in window.GetVisualDescendants().OfType<ListBoxItem>())
     {
         var entry = (MessageEntry)item.DataContext!;
@@ -3228,7 +3498,7 @@ static int ShowMessagesPanel(string path, double w, double h)
         Console.WriteLine($"row '{entry.Text}': y {row.Y:0.0}, height {item.Bounds.Height:0.0}; text y {textAt.Y:0.0} height {text.Bounds.Height:0.0} "
                         + $"(centre {textAt.Y + text.Bounds.Height / 2:0.0}){inline}");
     }
-    window.CaptureRenderedFrame()!.Save(path);
+    SnapshotSave.Save(window, path);
     Console.WriteLine($"wrote {path}");
     return 0;
 }
@@ -3323,6 +3593,11 @@ static int ShowAnalysisDialog(string csch, string? name, string path, double? he
     // --size: the height, so a long analysis body is seen whole — the dialog sizes to its content up to a MaxHeight,
     // which a snapshot lifts.
     if (height is double h) { dialog.MaxHeight = h; dialog.Height = h; }
+    if (OpenComboArg.DpdTab is { } dt)
+    {
+        vm.DpdBody.SelectedTab = int.Parse(dt.Split(':')[0]);
+        if (dt.EndsWith(":orx")) vm.DpdBody.ShowOrx = true; else if (dt.EndsWith(":iq")) vm.DpdBody.ShowIq = true;
+    }
     dialog.Show();
     // Enough frames for an open Expander's reveal to finish: at six, a long one is drawn part-way through it.
     for (int k = 0; k < 40; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); dialog.UpdateLayout(); }
@@ -3345,6 +3620,27 @@ static int ShowAnalysisDialog(string csch, string? name, string path, double? he
     if (vm.IsFields)
         foreach (var row in vm.FieldsBody.Drives)
             Console.WriteLine($"Drive: {row.Driver}; amplitude: '{row.Weight}'; list: {string.Join(" | ", row.Items)}; problem: {row.Problem ?? "none"}");
+    if (OpenComboArg.Name is { } comboName)
+    {
+        // --open-combo model|learning|solver|drive|plant|rfpoints|simulateby: that DPD card list opened, captured with its drop-down
+        var source = comboName.ToLowerInvariant() switch
+        {
+            "learning" => (object)CircuitRF.Ui.ViewModels.DpdBodyViewModel.LearningOptions,
+            "solver" => CircuitRF.Ui.ViewModels.DpdBodyViewModel.SolverOptions,
+            "drive" => CircuitRF.Ui.ViewModels.DpdBodyViewModel.DriveOptions,
+            "plant" => CircuitRF.Ui.ViewModels.DpdBodyViewModel.PlantOptions,
+            "rfpoints" => vm.DpdBody.RfPointsOptions,
+            "simulateby" => vm.SimulateByOptions,
+            _ => CircuitRF.Ui.ViewModels.DpdBodyViewModel.ModelOptions,
+        };
+        var combo = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(dialog).OfType<Avalonia.Controls.ComboBox>()
+            .First(c => ReferenceEquals(c.ItemsSource, source));
+        combo.IsDropDownOpen = true;
+        for (int k = 0; k < 20; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); dialog.UpdateLayout(); }
+        SnapshotSave.Save(dialog, path);
+        Console.WriteLine($"wrote {path}");
+        return 0;
+    }
     dialog.CaptureRenderedFrame()!.Save(path);
     Console.WriteLine($"wrote {path}");
     return 0;
@@ -3396,14 +3692,21 @@ static int ShowSettingsSolvers(string path, double w, double h)
     // The rows ask discovery off the UI thread, and EMerge's probe starts a Python: pump until its row has answered.
     var install = view.FindControl<Button>("EmergeInstall")!;
     var status = view.FindControl<SelectableTextBlock>("EmergeStatus")!;
-    for (int k = 0; k < 600 && (string.IsNullOrEmpty(status.Text) || status.Text == "Checking…"); k++) { Dispatcher.UIThread.RunJobs(); System.Threading.Thread.Sleep(100); }
+    var palace = view.FindControl<SelectableTextBlock>("PalaceStatus")!;
+    // The rows are asked twice as the view opens, so an answer counts once it has stood for two seconds.
+    for (int k = 0, stood = 0; k < 1800 && stood < 20; k++)
+    {
+        stood = new[] { status, palace }.Any(t => string.IsNullOrEmpty(t.Text) || t.Text == "Checking…") ? 0 : stood + 1;
+        Dispatcher.UIThread.RunJobs();
+        System.Threading.Thread.Sleep(100);
+    }
     for (int k = 0; k < 20; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); System.Threading.Thread.Sleep(50); }
     status.BringIntoView();
     for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
     window.CaptureRenderedFrame()!.Save(path);
     Console.WriteLine($"wrote {path}: install button '{install.Content}', visible {install.IsVisible}");
     // The preferred-solver combos (owner request, 2026-11-08): each row, whether it can be chosen, and which one is selected.
-    foreach (string name in new[] { "PreferredLayoutSolverBox", "Preferred3DSolverBox" })
+    foreach (string name in new[] { "PreferredLayoutSolverBox", "Preferred3DSolverBox", "PreferredCircuitSolverBox" })
     {
         var box = view.FindControl<ComboBox>(name)!;
         Console.WriteLine($"{name}: " + string.Join(", ", box.Items.OfType<ComboBoxItem>().Select(i =>
@@ -3412,19 +3715,79 @@ static int ShowSettingsSolvers(string path, double w, double h)
     return 0;
 }
 
-static int ShowSettingsGeneral(string path, double w, double h)
+static int ShowSettingsGeneral(string path, double w, double h, string? topic = null, string? search = null, string? host = null)
 {
-    CircuitRF.Ui.AppDataRoot.RedirectTo(Path.Combine(Path.GetTempPath(), "crf-settings-" + Guid.NewGuid().ToString("N")[..8]));
+    if (host is not null && Environment.GetEnvironmentVariable("CRF_STATE_DIR") is not { Length: > 0 })
+    {
+        Console.Error.WriteLine("--settings-host writes the host into Settings: set CRF_STATE_DIR to a scratch folder first.");
+        return 2;
+    }
+    if (host is null) CircuitRF.Ui.AppDataRoot.RedirectTo(Path.Combine(Path.GetTempPath(), "crf-settings-" + Guid.NewGuid().ToString("N")[..8]));
+    else if (host.Length > 0)
+        CircuitRF.Design.Remote.RemoteSettings.Update(s =>
+        {
+            var h = CircuitRF.Design.Remote.RemoteHost.Parse(host, null, out _)!;
+            s.Add(h);
+            s.Choose(CircuitRF.Design.Remote.RemoteWork.Em3d, h);
+        });
     CircuitRF.Ui.Theming.AppPreferencesIo.Update(p => p.EmSetupOnUpdateLayout = true);
     var settings = new CircuitRF.Ui.Views.Dialogs.SettingsView(null);
     if (w > 0) { settings.Width = w; settings.Height = h; }
     settings.Show();
     void Settle() { for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); settings.UpdateLayout(); } }
     Settle();
-    settings.FindControl<CheckBox>("EmSetupOnUpdateCheck")?.BringIntoView();
+    bool asWindows = CircuitRF.Ui.Capture.WindowCaptureSettings.OnWindows && !OperatingSystem.IsWindows();
+    if (topic is not null || search is not null)
+    {
+        if (topic is not null) settings.SelectTab(topic);
+        if (search is not null) settings.FindControl<TextBox>("SearchBox")!.Text = search;
+        Settle();
+        if (host is { Length: > 0 })
+        {
+            settings.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Content is "Test")?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Settle();
+            settings.CaptureRenderedFrame()!.Save(Path.ChangeExtension(path, ".testing.png"));
+            for (var end = DateTime.UtcNow.AddSeconds(25); DateTime.UtcNow < end;) { Thread.Sleep(50); Settle(); }
+        }
+        settings.CaptureRenderedFrame()!.Save(path);
+        Console.WriteLine($"wrote {path}; hits per topic: {string.Join(", ", settings.SearchHitCounts)}; "
+                          + $"status '{settings.FindControl<TextBlock>("SearchStatus")!.Text}'");
+        return 0;
+    }
+    if (asWindows) settings.FindControl<ComboBox>("CaptureFormatCombo")?.BringIntoView();
+    else settings.FindControl<CheckBox>("EmSetupOnUpdateCheck")?.BringIntoView();
     Settle();
     settings.CaptureRenderedFrame()!.Save(path);
     Console.WriteLine($"wrote {path}");
+    if (asWindows)
+    {
+        // The Window Capture group before and after choosing SVG: Text is Outlines and disabled under EMF only.
+        var format = settings.FindControl<ComboBox>("CaptureFormatCombo")!;
+        var text = settings.FindControl<ComboBox>("CaptureTextCombo")!;
+        var threeD = settings.FindControl<ComboBox>("Capture3DCombo")!;
+        var bands = settings.FindControl<ComboBox>("CaptureBandsCombo")!;
+        string State() => $"format {format.SelectedItem}, text {text.SelectedItem} ({(text.IsEnabled ? "enabled" : "disabled")}), "
+                          + $"3D views {threeD.SelectedItem} ({(threeD.IsEnabled ? "enabled" : "disabled")}), "
+                          + $"bands {bands.SelectedItem} ({(bands.IsEnabled ? "enabled" : "disabled")})";
+        Console.WriteLine("as Windows: " + State());
+        format.SelectedIndex = 0;
+        Settle();
+        string after = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path) + ".svg-chosen.png");
+        settings.CaptureRenderedFrame()!.Save(after);
+        Console.WriteLine($"SVG chosen: {State()}; wrote {after}");
+        format.SelectedIndex = 2;
+        Settle();
+        Console.WriteLine("EMF again: " + State());
+        // Bitmap: Text disabled, showing its saved choice; 3D views and Field bands stay, for Copy as Vector.
+        format.SelectedIndex = 3;
+        Settle();
+        string bitmap = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path) + ".bitmap-chosen.png");
+        settings.CaptureRenderedFrame()!.Save(bitmap);
+        Console.WriteLine($"Bitmap chosen: {State()}; wrote {bitmap}");
+        format.SelectedIndex = 0;
+        Settle();
+        Console.WriteLine("SVG again: " + State());
+    }
     return 0;
 }
 
@@ -3573,3 +3936,6 @@ sealed class ConsoleSink : IMessageSink
     public void Post(MessageLevel level, string text, string? filePath = null) => Console.WriteLine($"[{level}] {text}");
     public void Clear() { }
 }
+
+/// <summary>--open-combo: the DPD card list to show opened in --analysis-dialog.</summary>
+static class OpenComboArg { public static string? Name; /* --dpd-tab n[:orx|iq]: the DPD card's tab, and its Impairments page */ public static string? DpdTab; }

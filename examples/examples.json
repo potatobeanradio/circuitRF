@@ -52,6 +52,16 @@
       "Summary": "The same GaN amplifier driven by an NR 20 MHz signal from a MOD_Source: ACPR1/ACPR2, spectrum, AM-AM/AM-PM and efficiency from one envelope run, and ACPR against drive from a sweep."
     },
     {
+      "Folder": "DPD",
+      "Title": "DPD (digital predistortion)",
+      "Summary": "The GaN amplifier from the Envelope example linearised by digital predistortion: CFR, a memory-polynomial DPD learned by indirect learning through the envelope engine, the drive set from the 4 dB compression point backed off by the PAPR, and ACLR, EVM, spectrum, AM-AM/AM-PM and CCDF without and with DPD."
+    },
+    {
+      "Folder": "DPD Two Carriers",
+      "Title": "DPD, two carriers over 400 MHz",
+      "Summary": "The GaN amplifier driven by two NR 20 MHz carriers 380 MHz apart and linearised by a dual-band DPD on the lattice envelope, with the spectrum, the EVM and constellation of the whole signal, ACPR, and the learning without and with DPD."
+    },
+    {
       "Folder": "Pulsed Radar",
       "Title": "Pulsed Radar (pulsed CW)",
       "Summary": "A 48 V S-band GaN stage driven by 100 µs pulses at 10 % duty from a pulsed-CW source: pulse droop from channel heating and supply sag, pulse-to-pulse spread from drain lag, rise and fall, from one envelope run. The device is a synthetic radar-class GaN model with a three-pole thermal ladder."
@@ -60,6 +70,24 @@
       "Folder": "Loadpull",
       "Title": "Loadpull and Pursuit",
       "Summary": "The same device swept over a polar load grid (LP), and again with the pursuit search walking to the optimum (LPP)."
+    },
+    {
+      "Folder": "Doherty Packaged",
+      "Title": "Doherty, a packaged device on a board",
+      "MenuTitle": "A Packaged Device on a Board",
+      "Summary": "A two-way Doherty for bands 3 and 1, placed by the Doherty Designer in a four-lead cutout package with shunt wires and a baseband network: dies, capacitors, wires, package and board lines in schematic, layout and 3D, and a drive-up bench in harmonic balance. It reaches at most about 27 W at the band centre where the design asked for 540 W, and the README says why."
+    },
+    {
+      "Folder": "Doherty MMIC",
+      "Title": "Doherty, an MMIC",
+      "MenuTitle": "An MMIC",
+      "Summary": "A two-way Doherty for n78 on 28 V GaN, 5 W average, with no wires or leads between the devices and the combining node, placed by the Doherty Designer as a schematic: devices, networks, splitter and combiner, and a drive-up bench in harmonic balance. It reaches 38.8 W and 65 % at the band centre where the design asked for 32 W, and the README says what is not on a die."
+    },
+    {
+      "Folder": "Doherty Module",
+      "Title": "Doherty, a module with its driver",
+      "MenuTitle": "A Module with its Driver",
+      "Summary": "A two-way Doherty for band 41 on 28 V GaN, 8 W average, with a class-AB driver in front of the splitter and each path's leadless-package pad in its chain, placed by the Doherty Designer as a schematic with a lineup bench in harmonic balance. Driver and Doherty reach 63.3 W and 51 % from one supply at the band centre where the design asked for 50 W, and the README says what is not yet in a package."
     },
     {
       "Folder": "Model Composer",
@@ -154,7 +182,7 @@
     {
       "Folder": "3D Package",
       "Title": "3D Package (the 3D editor)",
-      "Summary": "An MMIC die placed from its layout into a lidded ceramic package drawn in circuitRF's 3D editor, with bond wires, ports and a driven sweep and the lid's resonance for Palace. Drawing needs no solver; the README lists the gestures that drew it."
+      "Summary": "A GaAs die in a DFN package on a PCB with a via farm, carried as one cell from schematic to layout to 3D, with S21 from the circuit model and from EMerge side by side. Beside it, a lidded ceramic package drawn in circuitRF's 3D editor and solved with Palace."
     },
     {
       "Folder": "3D Connector",
@@ -281,7 +309,8 @@
     { "Title": "Linear and Calibration", "Examples": ["S-Parameters", "TRL and De-embedding", "Smith Chart"] },
     { "Title": "Design Flow", "Examples": ["Hierarchy", "Optimization", "Yield"] },
     { "Title": "Noise", "Examples": ["S-Parameter Noise", "Receiver Noise"] },
-    { "Title": "Nonlinear", "Examples": ["Harmonic Balance", "Envelope", "Pulsed Radar", "Loadpull"] },
+    { "Title": "Nonlinear", "Examples": ["Harmonic Balance", "Envelope", "DPD", "DPD Two Carriers", "Pulsed Radar", "Loadpull"] },
+    { "Title": "Doherty Designer", "Examples": ["Doherty Packaged", "Doherty MMIC", "Doherty Module"] },
     { "Title": "Models", "Examples": ["Model Composer", "Process Kit", "Symbolically Defined Device (SDD)"] },
     { "Title": "Layout and Interchange", "Examples": ["PDK PCells", "PCell Designer", "LVS", "Artwork to Schematic"] },
     { "Title": "Power Distribution Networks", "Examples": ["Power Rail"] },

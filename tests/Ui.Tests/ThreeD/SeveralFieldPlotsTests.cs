@@ -146,7 +146,8 @@ public sealed class SeveralFieldPlotsTests : IDisposable
         // one plot draws exactly as one plot always did: its own buffer and version, one range, colour block 0
         Assert.Same(b.Geometry.Vertices, vm.Viewer.FieldDrawn.Vertices);
         Assert.Equal(b.Geometry.Version, vm.Viewer.FieldDrawn.Version);
-        Assert.Equal([new FieldLayerRange(0, b.Geometry.Vertices.Length, 0)], vm.Viewer.FieldDrawn.Layers);
+        // (a slice through the model's middle, so a section: it cuts through the faces it meets)
+        Assert.Equal([new FieldLayerRange(0, b.Geometry.Vertices.Length, 0, Section: true)], vm.Viewer.FieldDrawn.Layers);
     }
 
     [Fact]

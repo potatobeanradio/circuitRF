@@ -38,7 +38,7 @@ public static class LayoutConvert
     /// second rule for it — an interchange file they could not name would read as a file circuitRF
     /// does not handle, when in fact `convert` handles it.
     /// </summary>
-    internal enum Fmt { Clay, Gdsii, Dxf, Gerber, Board, Step, Gltf, Oasis, Image, Ipc2581 }
+    internal enum Fmt { Clay, Gdsii, Dxf, Gerber, Board, Step, Gltf, Oasis, Image, Ipc2581, Abl }
 
     private sealed class Options
     {
@@ -53,6 +53,9 @@ public static class LayoutConvert
         public bool ListSteps;
         public Fmt? From, To;
         public bool ListCells;
+
+        /// <summary>An ABL source's <c>--map PART=COMPONENT</c> choices.</summary>
+        public readonly List<string> PartMap = [];
         public int DbuPerMicron = 1000;
 
         // brief-oasis-gdstk.md §7d — which GDSII reader or writer a gdsii source or target goes through.
@@ -109,7 +112,7 @@ public static class LayoutConvert
         public StepExportView StepView = StepExportView.Auto;
 
         // brief-em3d-111 R-em3d111-3c — glTF export: the Export glTF dialog's options, one flag each.
-        public bool GltfAssembly, GltfFlags;
+        public bool GltfAssembly, GltfFlags, GltfNoLights;
         public string? GltfField;
 
         // --region: a glTF target's region name, or a picture source's pixel rectangle (brief-img-11 R-im11-1).
@@ -153,6 +156,7 @@ public static class LayoutConvert
                 case "--cell" when i + 1 < args.Length: o.Cell = args[++i]; break;
                 case "--name" when i + 1 < args.Length: o.Name = args[++i]; break;
                 case "--list-cells": o.ListCells = true; break;
+                case "--map" when i + 1 < args.Length: o.PartMap.Add(args[++i]); break;
                 case "--step" when i + 1 < args.Length: o.Ipc2581Step = args[++i]; break;
                 case "--list-steps": o.ListSteps = true; break;
                 case "--tech" when i + 1 < args.Length: o.TechPath = args[++i]; break;
@@ -259,6 +263,7 @@ public static class LayoutConvert
                 case "--thicken-sheets": o.StepThicken = o.StepExportFlags = true; break;
                 case "--include-airbox": o.StepAirBox = o.StepExportFlags = true; break;
                 case "--gltf-assembly": o.GltfAssembly = o.GltfFlags = true; break;
+                case "--gltf-no-lights": o.GltfNoLights = o.GltfFlags = true; break;
                 case "--gltf-field" when i + 1 < args.Length: o.GltfField = args[++i]; o.GltfFlags = true; break;
                 case "--region" when i + 1 < args.Length: o.Region = args[++i]; break;
                 case "--design" when i + 1 < args.Length: o.Hzn.Design = args[++i]; break;
@@ -298,6 +303,18 @@ public static class LayoutConvert
         JsonRun.InputPath = o.Input;
         if (!File.Exists(o.Input) && !Directory.Exists(o.Input))
             return JsonRun.Fail(CliDiagnostics.ConvertInputNotFound(o.Input));
+
+        // brief ABL-1 R-abl-72: schematics, not artwork, so neither end goes through the layout readers and writers below.
+        if (o.To == Fmt.Abl) return AblVerb.Export(o.Input, o.Output, o.Cell);
+        if ((o.From ?? DetectSource(o.Input)) == Fmt.Abl)
+        {
+            if (o.To is not (null or Fmt.Clay)) return JsonRun.Fail(CliDiagnostics.ConvertAblTarget(Name(o.To.Value)));
+            if (o.TechPath is not null || o.IntoTech is not null || o.Crop is not null || o.Name is not null || o.KeepCells is not null)
+                return JsonRun.Fail(CliDiagnostics.ConvertAblFlags());
+            return AblVerb.Import(o.Input, o.Output, o.Cell, o.ListCells, o.PartMap);
+        }
+
+        if (o.PartMap.Count > 0) return JsonRun.Fail(CliDiagnostics.ConvertPartMapWrongKind());
 
         // R-gt-7. Refused as a PAIR with --tech rather than ordered, and refused BY FORMAT for anything that is
         // not a Gerber set or a board file, before anything is read: every other importer already keeps the
@@ -795,7 +812,7 @@ public static class LayoutConvert
         string input = Path.GetFullPath(o.Input!);
         var kind = DocumentKinds.Classify(input);
         if (kind != DocumentKind.ThreeD) return JsonRun.Fail(CliDiagnostics.ConvertGltfSource(o.Input!, DocumentKinds.Name(kind)));
-        return GltfConvert.Export(input, o.Output, o.GltfAssembly, o.GltfField, o.Region);
+        return GltfConvert.Export(input, o.Output, o.GltfAssembly, o.GltfField, o.Region, lights: !o.GltfNoLights);
     }
 
     /// <summary>A glTF path, binary or not (<c>.gltf</c> is refused as a target by name, D1).</summary>
@@ -1342,7 +1359,7 @@ public static class LayoutConvert
                 var cache = new TechnologyCache();
                 var plan = GerberExport.Analyze(src.CellDir, src.Tech, src.DbuPerMicron, src.View,
                     resolveTechAt: (techRef, cellLayoutDir) =>
-                        TechnologyResolver.ResolveForDocument(techRef, cellLayoutDir, o.Cws, cache).Resolution);
+                        TechnologyResolver.ResolveForDocument(techRef, Path.Combine(cellLayoutDir, "x.clay"), o.Cws, cache).Resolution);
 
                 foreach (var d in plan.Diagnostics)
                 { Console.Error.WriteLine($"error: {d}"); JsonRun.Note(CliDiagnostics.ConvertGerberDiagnostic(d)); }
@@ -1509,6 +1526,7 @@ public static class LayoutConvert
         "gerber" or "rs274x" or "excellon" => Fmt.Gerber,
         "board" or "kicad_pcb" => Fmt.Board,   // the extension is a data format; the bare product name is not ours to use
         "ipc2581" => Fmt.Ipc2581,
+        "abl" => Fmt.Abl,
         "step" or "stp" => Fmt.Step,
         "gltf" or "glb" => Fmt.Gltf,
         "image" or "picture" => Fmt.Image,
@@ -1523,50 +1541,32 @@ public static class LayoutConvert
     internal static string Name(Fmt f) => f switch
     {
         Fmt.Clay => "clay", Fmt.Gdsii => "GDSII", Fmt.Oasis => "OASIS", Fmt.Dxf => "DXF",
-        Fmt.Gerber => "Gerber", Fmt.Step => "STEP", Fmt.Gltf => "glTF", Fmt.Image => "picture", Fmt.Ipc2581 => "IPC-2581", _ => "board",
+        Fmt.Gerber => "Gerber", Fmt.Step => "STEP", Fmt.Gltf => "glTF", Fmt.Image => "picture", Fmt.Ipc2581 => "IPC-2581", Fmt.Abl => "ABL", _ => "board",
     };
 
-    internal static Fmt? DetectSource(string path)
+    /// <summary>The source format, by <see cref="InterchangeDetect"/> — the rule File ▸ Open File… uses too.</summary>
+    internal static Fmt? DetectSource(string path) => From(InterchangeDetect.Detect(path));
+
+    private static Fmt? DetectTarget(string path) => From(InterchangeDetect.ByExtension(path));
+
+    private static Fmt? From(InterchangeFormat? f) => f switch
     {
-        if (Directory.Exists(path)) return Fmt.Gerber;
-        if (ByExtension(path) is { } byExt) return byExt;
-
-        // No telling extension. Gerber and Excellon files are named however the toolchain that wrote
-        // them felt like, so the answer comes from the content — through the classifier the import
-        // itself uses, never a second rule. A STEP file says so on its first line (ISO 10303-21's
-        // header), which StepImport reads — the one line of STEP text read outside the worker.
-        if (StepImport.LooksLikeStep(path)) return Fmt.Step;
-        // An OASIS file says so in its first 13 bytes (brief-oasis-gdstk.md §10a); nothing else begins that way.
-        if (StreamInterchange.LooksLikeOasis(path)) return Fmt.Oasis;
-        // By its root element, whatever the file is called (R-ipx4-3a). Before the Gerber classifier, which reads text.
-        if (Ipc2581Reader.LooksLikeIpc2581(path)) return Fmt.Ipc2581;
-        try
-        {
-            var kind = GerberFileClassifier.Classify(path).Kind;
-            if (kind is GerberFileKind.Artwork or GerberFileKind.Drill or GerberFileKind.JobFile) return Fmt.Gerber;
-        }
-        catch (IOException) { /* fall through to "cannot tell" */ }
-        return null;
-    }
-
-    private static Fmt? DetectTarget(string path) => ByExtension(path);
-
-    private static Fmt? ByExtension(string path) => Path.GetExtension(path).ToLowerInvariant() switch
-    {
-        ".clay" => Fmt.Clay,
-        ".gds" or ".gdsii" or ".gds2" => Fmt.Gdsii,
-        ".oas" or ".oasis" => Fmt.Oasis,
-        ".dxf" => Fmt.Dxf,
-        ".kicad_pcb" => Fmt.Board,
-        ".cvg" => Fmt.Ipc2581,
-        ".step" or ".stp" => Fmt.Step,
-        _ => null,
+        InterchangeFormat.Clay    => Fmt.Clay,
+        InterchangeFormat.Gdsii   => Fmt.Gdsii,
+        InterchangeFormat.Oasis   => Fmt.Oasis,
+        InterchangeFormat.Dxf     => Fmt.Dxf,
+        InterchangeFormat.Gerber  => Fmt.Gerber,
+        InterchangeFormat.Board   => Fmt.Board,
+        InterchangeFormat.Step    => Fmt.Step,
+        InterchangeFormat.Ipc2581 => Fmt.Ipc2581,
+        InterchangeFormat.Abl     => Fmt.Abl,
+        _                         => null,
     };
 
     private static int Usage()
     {
         Console.Error.WriteLine("Usage: circuitrf convert <input> -o <output> [--from f] [--to f] [--cell name]");
-        Console.Error.WriteLine("       formats: clay | gdsii | oasis | dxf | gerber | board | step | gltf | ipc2581 (a source only)");
+        Console.Error.WriteLine("       formats: clay | gdsii | oasis | dxf | gerber | board | step | gltf | ipc2581 (a source only) | abl (schematics)");
         Console.Error.WriteLine("       --engine native|gdstk  the GDSII reader or writer for a gdsii source or target (default native)");
         Console.Error.WriteLine("       oasis target:  --oas-compression 0-9  --oas-validation none|crc32|checksum32  --oas-standard-properties");
         Console.Error.WriteLine("       step source (-o <new>.c3d):  --material <part>=<name> (repeatable)  --part <path>[#<solid>] (repeatable)  --tech <path.ctech>");
@@ -1575,7 +1575,7 @@ public static class LayoutConvert
         Console.Error.WriteLine("              --assembly  --as-drawn  --thicken-sheets  --include-airbox  --schema ap214|ap242  --view 3d|layout  --tech <path.ctech>");
         Console.Error.WriteLine("       hertzon project (.hzn; -o <cell folder>):  --design <name> (when it holds several 3D designs)  --add-materials  --replace");
         Console.Error.WriteLine("       an import:  --crop x0,y0,x1,y1 (each with its unit: Crop to Rectangle on what was imported)");
-        Console.Error.WriteLine("       gltf target (-o <file>.glb; from a .c3d):  --gltf-assembly  --gltf-field <plot>  --region <name>");
+        Console.Error.WriteLine("       gltf target (-o <file>.glb; from a .c3d):  --gltf-assembly  --gltf-field <plot>  --region <name>  --gltf-no-lights");
         Console.Error.WriteLine("       hertzon target (-o <new>.hzn, or --into <project>.hzn; from a .c3d or a cell):  --design-name <name>");
         Console.Error.WriteLine("       --no-coalesce  keep a painted pour's individual strokes");
         Console.Error.WriteLine("       --arc-tolerance <len>  a gerber source's arc flattening, with its unit (default 1um)");
@@ -1584,6 +1584,7 @@ public static class LayoutConvert
         Console.Error.WriteLine("       --join-tolerance <len>  with --layer-map: how far apart two open ends may close (default 1um)");
         Console.Error.WriteLine("       gerber, board or ipc2581 source, clay target:  --into-tech <path.ctech>  import into that technology and write none");
         Console.Error.WriteLine("       ipc2581 source (found by its root element, or .cvg):  --step <name>  --list-steps  every step with its layers and nets, writing nothing");
+        Console.Error.WriteLine("       abl source (found by its root element; -o <folder>):  --cell <name>  --list-cells  --map PART=COMPONENT    abl target (from a cell, .csch or workspace):  --to abl");
         Console.Error.WriteLine("       picture source (png, jpeg, bmp, gif, webp; --from image):  --scale <len>/px | --dpi <n> |");
         Console.Error.WriteLine("              --scale-points x0,y0,x1,y1=<len> | --scale auto   --tech <id|path.ctech>");
         Console.Error.WriteLine("              --layer-map \"#rrggbb=<layer>|drill|outline|silk|ignore,...\"  --preset <name>");

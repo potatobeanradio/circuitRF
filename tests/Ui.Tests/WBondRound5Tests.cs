@@ -1331,9 +1331,8 @@ public class WBondRound5Tests
     }
 
     /// <summary>
-    /// <b>The two toolbar buttons appear only where they can do something</b>: on a wirebond cell, and
-    /// only with a dock to put a panel in. The second half is what keeps them out of the standalone wBond
-    /// app (owner, 2026-08-17), whose window hosts both panels inline and has no dock at all.
+    /// <b>The wire tools are always on the toolbar, never hidden</b>, so the row does not shift: the panel
+    /// buttons are enabled with a dock to put a panel in, the wire-acting ones once there are wires.
     /// </summary>
     [Fact]
     public void TheWirePanelButtons_AreGatedOnWiresAndOnAWorkspace()
@@ -1343,13 +1342,11 @@ public class WBondRound5Tests
         int at = code.IndexOf("private void UpdateWirePanelButtonStates", StringComparison.Ordinal);
         Assert.True(at >= 0);
 
-        string body = code[at..(at + 700)];
-        Assert.Contains("HasWireDesign == true", body, StringComparison.Ordinal);
-        Assert.Contains("workspace is not null", body, StringComparison.Ordinal);
-
-        // All three chrome elements come and go together — a separator left behind is a stray line.
-        foreach (var name in new[] { "WirePanelSeparator", "WireProfileBtn", "WireInductanceBtn" })
-            Assert.Contains($"{name}.IsVisible = show;", body, StringComparison.Ordinal);
+        string body = code[at..(at + 1000)];
+        Assert.Contains("UpdateWireToolStates();", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(".IsVisible", body, StringComparison.Ordinal);
+        foreach (var name in new[] { "WireProfileBtn", "WireInductanceBtn" })
+            Assert.Contains($"{name}.IsEnabled = workspace is not null;", body, StringComparison.Ordinal);
 
         // …and the two buttons say whether their panel is on screen (owner, 2026-08-17), read from the
         // dock tree rather than tracked here — a panel is also closed by its own tab X.
@@ -1434,7 +1431,7 @@ public class WBondRound5Tests
         // The two panel ids moved into ShowWBondPanels on 2026-08-17, which ARRANGES them the first
         // time this installation ever needs them rather than floating two windows over the layout.
         string body = code[at..(at + 200)];
-        Assert.Contains("ShowWBondPanels()", body, StringComparison.Ordinal);
+        Assert.Contains("ShowWBondPanelsOnNewWires()", body, StringComparison.Ordinal);
 
         // ShowToolPanel, never ToggleToolPanel: a reveal must not CLOSE a panel that happens to be open.
         var panels = Read("src", "Ui", "ViewModels", "WorkspaceViewModel.WBondPanels.cs");

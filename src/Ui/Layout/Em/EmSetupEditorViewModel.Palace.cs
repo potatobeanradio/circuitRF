@@ -69,6 +69,12 @@ public sealed partial class EmSetupEditorViewModel
     /// <summary>True when this setup is a 3D one: the planar controls below are kept but not read.</summary>
     public bool Is3DSetup => !Solver3DChoice.Value.IsNone || IsThermalSetup;
 
+    /// <summary>Which kind of run this setup is to Settings ▸ Remote, which says where it goes.</summary>
+    public CircuitRF.Design.Remote.RemoteWork HostWork => IsThermalSetup ? CircuitRF.Design.Remote.RemoteWork.Thermal : Is3DSetup ? CircuitRF.Design.Remote.RemoteWork.Em3d : CircuitRF.Design.Remote.RemoteWork.Planar;
+
+    /// <summary>Cores is a setting of this computer, so it is off while the setup is solved on another one.</summary>
+    public bool CoresApply => EmRunHost.For(HostWork) is null;
+
     // What a 3D run does NOT read is hidden while one is chosen, rather than shown and ignored. What
     // it DOES read stays: the frequency sweep, each port's Z0 (EmSetup.ResolvePortZ0), the solve region
     // and the core cap. The hidden fields stay in the .cem untouched, so switching back to Planar finds
@@ -108,7 +114,7 @@ public sealed partial class EmSetupEditorViewModel
     public string? MeshBlockedReason => Is3DSetup ? CircuitRF.Design.Em3d.Em3dRunService.MeshButtonRefusal(Working) : null;
 
     public string MeshButtonTip => MeshBlockedReason ?? (Is3DSetup
-        ? "Make the mesh a run would solve on, with no solve. An unchanged mesh is reused, by this and by Simulate."
+        ? "Make the mesh a run would solve on, with no solve" + (CoresApply ? "" : ", on this computer") + ". An unchanged mesh is reused, by this and by Simulate."
         : "Compute the mesh only — no solve.");
 
     /// <summary>The Stackup group. A .c3d setup has no layout and no technology — its geometry is the 3D model — so
@@ -176,20 +182,6 @@ public sealed partial class EmSetupEditorViewModel
     /// <summary>True when openEMS's section is shown (brief-em3d-9 R-em3d9-6).</summary>
     public bool IsOpenEmsSetup => !IsThermalSetup && Working.Solver3D.Runs(CircuitRF.Design.Em3d.OpenEmsSolver.Id);
 
-    private const string PlanarHiddenNote =
-        "The planar-only settings are hidden; they are kept, and come back if you switch to Planar.";
-
-    public string Solver3DDescription => Solver3DChoice.IsThermal
-        ? "Temperature, solved by circuitRF's own thermal solver on a mesh Gmsh makes (Settings ▸ Solvers): the heat sources, " +
-          "boundaries and probes drawn in this view, their values below."
-        : Solver3DChoice.Value is { IsNone: true } ? "circuitRF's own planar and cross-section solvers, chosen under Analysis."
-        : Working.Solver3D.IsCompare
-            ? "Generates one 3D model from the layout, its technology and any bond wires and solves it with " +
-              string.Join(", then with ", CircuitRF.Design.Em3d.Em3dSolvers.Of(Working.Solver3D).Select(d => d.DisplayName)) +
-              " (Settings ▸ Solvers), writing each solver's result and a comparison of each against the reference, " +
-              CircuitRF.Design.Em3d.Em3dSolvers.Get(Working.Solver3D.Reference).DisplayName + ". " + PlanarHiddenNote
-            : CircuitRF.Design.Em3d.Em3dSolvers.Get(Working.Solver3D.Reference).SetupDescription + " " + PlanarHiddenNote;
-
     partial void OnSolver3DChoiceChanged(Em3dSolverPickerRow value)
     {
         RaiseSolverDependents();
@@ -220,10 +212,13 @@ public sealed partial class EmSetupEditorViewModel
         Refresh();
     }
 
-    /// <summary>What the solver choice decides on screen: the sections shown, the description, and the Run gate.</summary>
+    /// <summary>What the solver choice decides on screen: the sections shown and the Run gate.</summary>
     private void RaiseSolverDependents()
     {
         OnPropertyChanged(nameof(Is3DSetup));
+        OnPropertyChanged(nameof(HostWork));
+        OnPropertyChanged(nameof(CoresApply));
+        OnPropertyChanged(nameof(SolveCoresNote));
         OnPropertyChanged(nameof(IsPalaceSetup));
         OnPropertyChanged(nameof(IsOpenEmsSetup));
         OnPropertyChanged(nameof(IsEmergeSetup));
@@ -231,7 +226,6 @@ public sealed partial class EmSetupEditorViewModel
         OnPropertyChanged(nameof(ShowOpenEmsTitle));
         OnPropertyChanged(nameof(ShowEmergeTitle));
         OnPropertyChanged(nameof(IsSarSetup));
-        OnPropertyChanged(nameof(Solver3DDescription));
         OnPropertyChanged(nameof(IsCompareSetup));
         OnPropertyChanged(nameof(CompareBlockingReason));
         OnPropertyChanged(nameof(BlockingReason));

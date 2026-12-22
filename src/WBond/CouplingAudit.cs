@@ -83,16 +83,16 @@ public static class CouplingAudit
         double worstK = 0.0;
         double closest = double.MaxValue;
 
-        foreach (var wireA in a.Design.AllWires())
+        foreach (var (wireA, planeA) in OverPlanes(a.Design))
         {
             if (wireA.Points.Count < 2) continue;
 
-            foreach (var wireB in b.Design.AllWires())
+            foreach (var (wireB, planeB) in OverPlanes(b.Design))
             {
                 if (wireB.Points.Count < 2) continue;
 
                 double d = LateralSeparation(wireA, wireB);
-                double h = 0.5 * (MeanHeight(wireA) + MeanHeight(wireB));
+                double h = 0.5 * (MeanHeight(wireA, planeA) + MeanHeight(wireB, planeB));
                 double radius = 0.5 * (wireA.RadiusMetres + wireB.RadiusMetres);
 
                 closest = Math.Min(closest, d);
@@ -134,11 +134,14 @@ public static class CouplingAudit
         return Math.Clamp(k, 0.0, 1.0);
     }
 
-    /// <summary>Mean height of a wire's points above the ground plane, metres.</summary>
-    private static double MeanHeight(Wire wire)
+    private static IEnumerable<(Wire Wire, long PlaneNm)> OverPlanes(WBondDesign design)
+        => design.Arrays.SelectMany(a => a.Wires.Select(w => (w, design.PlaneZNmOf(a))));
+
+    /// <summary>Mean height of a wire's points above the ground plane under it, metres.</summary>
+    private static double MeanHeight(Wire wire, long planeNm)
     {
         double sum = 0.0;
-        foreach (var p in wire.Points) sum += WBondUnits.ToMetres(p.Z);
+        foreach (var p in wire.Points) sum += WBondUnits.ToMetres(p.Z - planeNm);
         return sum / wire.Points.Count;
     }
 

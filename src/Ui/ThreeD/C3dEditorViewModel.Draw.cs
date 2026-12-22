@@ -439,6 +439,20 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
         return pitch > 0 ? (long)Math.Round(w / pitch, MidpointRounding.AwayFromZero) * pitch : (long)Math.Round(w, MidpointRounding.AwayFromZero);
     }
 
+    public C3dPoint3? MovePoint(C3dPoint3 from, in C3dDrawInput input)
+    {
+        if (input.Snap is { } s && input.SnapOnGeometry) return s;
+        if (!input.HasRay) return null;
+        var plane = new DrawingPlane(_plane.Plane, _plane.W(from));
+        if (plane.IsEdgeOn(input.RayDirection!.Value) || plane.Hit(input.RayOrigin!.Value, input.RayDirection!.Value, Document.DbuPerMicron) is not { } hit)
+            return DepthPoint(from, input);
+        // From the ray, not from a grid snap: that one is on the drawing plane until the first frame after the base was taken.
+        double per = C3dLowering.Metres(1, Document.DbuPerMicron);
+        long pitch = Viewer.SnapEnabled && Viewer.SnapGridOn ? SnapPitch : 0;
+        long R(double m) => pitch > 0 ? (long)Math.Round(m / per / pitch, MidpointRounding.AwayFromZero) * pitch : (long)Math.Round(m / per, MidpointRounding.AwayFromZero);
+        return plane.Project(new C3dPoint3(R(hit.X), R(hit.Y), R(hit.Z)));
+    }
+
     public C3dPoint3? DepthPoint(C3dPoint3 through, in C3dDrawInput input)
     {
         if (input.Snap is { } s && input.SnapOnGeometry) return s;
@@ -814,6 +828,7 @@ public sealed partial class C3dEditorViewModel : IC3dDrawHost
         foreach (var item in HierarchyMenuItems()) yield return item;
         foreach (var item in SimulateMenuItems()) yield return item;
         foreach (var item in FieldMenuItems()) yield return item;         // brief-em3d-82 — beside Plot Temperature
+        foreach (var item in SelectionPlotMenuItems()) yield return item; // the selected objects or faces, each whole object's every face
         foreach (var item in SectionMenuItems()) yield return item;       // brief-dfr34-3 — Section Through…, with a field present
         foreach (var item in ThermalMenuItems()) yield return item;
         foreach (var item in WireMenuItems()) yield return item;

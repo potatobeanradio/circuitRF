@@ -10,9 +10,9 @@
 [![UI: Avalonia](https://img.shields.io/badge/UI-Avalonia%2012-7B68EE.svg)](https://avaloniaui.net/)
 
 circuitRF is a full-featured EDA tool for RF and microwave design — schematic capture + nonlinear analysis, layout and
-EM and thermal simulation in one cross-platform application. **DC**, **S-parameter**, **harmonic-balance** and
+EM and thermal simulation in one cross-platform application. **DC**, **AC**, **S-parameter**, **harmonic-balance** and
 **circuit envelope** analyses with first-class **loadpull / sourcepull**, over designs from a handful of components to
-hierarchical, multi-port ones with thousands. A **layout editor** for PCB and MMIC work, with
+hierarchical, multi-port ones with thousands. A **layout editor** for PCB, RFIC and MMIC design, with
 substrate-aware microstrip components, schematic↔layout generation, **DRC** and **LVS**, and two-way
 interchange with **Gerber + Excellon**, **GDSII**, **DXF** and `.kicad_pcb` boards. A **2.5D
 electromagnetic solver** over the layout's own substrate stackup. **3D editor** for FEM / FDTD EM solutions (using Palace
@@ -24,31 +24,36 @@ electromagnetic solver** over the layout's own substrate stackup. **3D editor** 
 
 **📖 [Read the user documentation online](https://potatobeanradio.github.io/circuitRF/)**
 
-circuitRF is for RF practitioners or researchers who can't justify the cost of traditional tools (or find those tools too heavy for a quick investigation): **power-amplifier, LNA, and mixer designers; RF EDA and device-modeling engineers; antenna systems designers; academic researchers; and capable hobbyists.** It was built largely **AI-assisted** (see
-[AI-assisted development](#ai-assisted-development)).
+circuitRF is for RF practitioners and researchers: **power-amplifier, LNA, mixer and RF SIP designers; RF EDA and device-modeling engineers; antenna systems designers; academic researchers; and capable hobbyists.** It was built largely **AI-assisted** (see [AI-assisted development](#ai-assisted-development)).
 
 ## Features
-- schematic + circuit simulation (DC, S-param, HB, Loadpull, Envelope, Transient)
-- noise analysis (noise figure, noise circles, phase noise)
-- 2D layout editor (imports and exports Gerber, GDSII, OASIS, DXF, .kicad_pcb)
-- 3D geometry editor (imports / exports Step)
-- hierarchy for all cell view types (including 3D)
-- support for PDKs
-- bondwire geometry editor and mutual inductance calculator
-- Tuning and Optimization
-- Monte Carlo, yield, corners, design centering and DOE
-- 2.5D MoM
-- 3D FEM and FDTD (using [Palace](https://github.com/awslabs/palace), [EMerge](https://github.com/FennisRobert/EMerge) and [openEMS](https://github.com/thliebig/openEMS))
-- 3D FEM thermal solver
-- phased array antenna design and analysis
-- RF systems design and analysis (RF chain, link budget, etc.)
-- filter synthesis (microstrip and lumped LC, Butterworth, Chebyshev, elliptic, etc.)
-- optimal impedance matching (single, dual and tri-band LC networks - all automated)
-- one integrated design flow, from system spec design to schematic, layout and EM
-- command line and MCP server ([use it from an AI agent](#use-circuitrf-from-an-ai-agent))
-- customizable plug-in architecture (add your own tools in Python or C#)
-- [ngspice](https://ngspice.sourceforge.io/) integration (as optional transient solver)
-- Documentation with examples
+- [schematic](https://potatobeanradio.github.io/circuitRF/reference/schematic-editor.html) + [circuit simulation](https://potatobeanradio.github.io/circuitRF/reference/simulations.html) (DC, AC, S-param, HB, Loadpull, Envelope, Transient)
+- [noise analysis](https://potatobeanradio.github.io/circuitRF/reference/simulations.html#noise) (noise figure, noise circles, phase noise)
+- [2D layout editor](https://potatobeanradio.github.io/circuitRF/reference/layout-editor.html) (imports and exports Gerber, GDSII, OASIS, DXF, .kicad_pcb)
+- [3D geometry editor](https://potatobeanradio.github.io/circuitRF/reference/drawing-in-3d.html) (imports / exports Step)
+- [hierarchy](https://potatobeanradio.github.io/circuitRF/reference/schematic-editor.html#hierarchy) for all cell view types ([including 3D](https://potatobeanradio.github.io/circuitRF/reference/drawing-in-3d.html#hierarchy))
+- support for [PDKs](https://potatobeanradio.github.io/circuitRF/reference/pdk-integration.html) from 3rd party vendors
+- [nonlinear FET modeling](https://potatobeanradio.github.io/circuitRF/reference/model-composer.html) (and automated validation reports)
+- [bondwire geometry editor](https://potatobeanradio.github.io/circuitRF/reference/wbond.html) and mutual inductance calculator
+- [Tuning and Optimization](https://potatobeanradio.github.io/circuitRF/reference/optimization.html)
+- [Monte Carlo, yield, corners, design centering and DOE](https://potatobeanradio.github.io/circuitRF/reference/yield.html)
+- [2.5D Method of Moments (MoM) solver](https://potatobeanradio.github.io/circuitRF/reference/mom-engine.html)
+- [3D FEM and FDTD](https://potatobeanradio.github.io/circuitRF/reference/em-solvers.html) (using [Palace](https://github.com/awslabs/palace), [EMerge](https://github.com/FennisRobert/EMerge) and [openEMS](https://github.com/thliebig/openEMS))
+- 3D FEM [thermal solver](https://potatobeanradio.github.io/circuitRF/reference/thermal.html)
+- reference [packages](https://potatobeanradio.github.io/circuitRF/reference/footprints.html#packages) (2D layout, 3D and schematic model)
+- [phased array antenna design and analysis](https://potatobeanradio.github.io/circuitRF/reference/phased-array.html)
+- [RF systems design and analysis](https://potatobeanradio.github.io/circuitRF/reference/chain-budget.html) (RF chain, link budget, etc.)
+- [filter synthesis](https://potatobeanradio.github.io/circuitRF/reference/filter-designer.html) (microstrip and [lumped LC](https://potatobeanradio.github.io/circuitRF/reference/lc-filter-designer.html), Butterworth, Chebyshev, elliptic, etc.)
+- [optimal impedance matching](https://potatobeanradio.github.io/circuitRF/reference/match.html) (single, dual and tri-band LC networks - all automated)
+- customizable [plug-in](https://potatobeanradio.github.io/circuitRF/reference/plugins.html) architecture (add your own tools in Python or C#)
+- integration of [ngspice](https://ngspice.sourceforge.io/) and [VACASK](https://codeberg.org/arpadbuermen/VACASK) ([as optional circuit solvers](https://potatobeanradio.github.io/circuitRF/reference/vacask.html))
+- [digital predistortion (DPD) linearization](https://potatobeanradio.github.io/circuitRF/reference/dpd.html)
+- supports [heterogeneous integration](https://potatobeanradio.github.io/circuitRF/reference/drawing-in-3d.html#example) / Multi-Technology Assembly design
+- one integrated [design flow](https://potatobeanradio.github.io/circuitRF/examples/index.html#design-flow), from system spec design to schematic, layout and EM
+- workspace and document [revision control](https://potatobeanradio.github.io/circuitRF/reference/history.html) (using git)
+- [remote solve](https://potatobeanradio.github.io/circuitRF/reference/remote-runs.html) (EM, thermal or schematic)
+- [Documentation](https://potatobeanradio.github.io/circuitRF/index.html) with [examples](https://potatobeanradio.github.io/circuitRF/examples/index.html)
+- [command line](https://potatobeanradio.github.io/circuitRF/reference/cli.html) and [MCP server](https://potatobeanradio.github.io/circuitRF/reference/mcp-server.html) ([use it from an AI agent](#use-circuitrf-from-an-ai-agent))
 
 ---
 
@@ -92,28 +97,28 @@ their schematic parameters, hierarchy with arrays, and export to GDSII, DXF and 
 
 | Platform | Download |
 |---|---|
-| Windows, Intel/AMD | [circuitRF-1.10.4-win-x64-user.msi](https://github.com/potatobeanradio/circuitRF/releases/download/1.10.4/circuitRF-1.10.4-win-x64-user.msi) |
-| Windows, ARM | [circuitRF-1.10.4-win-arm64-user.msi](https://github.com/potatobeanradio/circuitRF/releases/download/1.10.4/circuitRF-1.10.4-win-arm64-user.msi) |
-| Windows, 32-bit | [circuitRF-1.10.4-win-x86-user.msi](https://github.com/potatobeanradio/circuitRF/releases/download/1.10.4/circuitRF-1.10.4-win-x86-user.msi) |
+| Windows, Intel/AMD | [circuitRF-1.11.2-win-x64-user.msi](https://github.com/potatobeanradio/circuitRF/releases/download/1.11.2/circuitRF-1.11.2-win-x64-user.msi) |
+| Windows, ARM | [circuitRF-1.11.2-win-arm64-user.msi](https://github.com/potatobeanradio/circuitRF/releases/download/1.11.2/circuitRF-1.11.2-win-arm64-user.msi) |
+| Windows, 32-bit | [circuitRF-1.11.2-win-x86-user.msi](https://github.com/potatobeanradio/circuitRF/releases/download/1.11.2/circuitRF-1.11.2-win-x86-user.msi) |
 |  |  |
-| macOS, Apple Silicon | [circuitRF-1.10.4-arm64.dmg](https://github.com/potatobeanradio/circuitRF/releases/download/1.10.4/circuitRF-1.10.4-arm64.dmg) |
-| macOS, Intel | [circuitRF-1.10.4-x64.dmg](https://github.com/potatobeanradio/circuitRF/releases/download/1.10.4/circuitRF-1.10.4-x64.dmg) |
+| macOS, Apple Silicon | [circuitRF-1.11.2-arm64.dmg](https://github.com/potatobeanradio/circuitRF/releases/download/1.11.2/circuitRF-1.11.2-arm64.dmg) |
+| macOS, Intel | [circuitRF-1.11.2-x64.dmg](https://github.com/potatobeanradio/circuitRF/releases/download/1.11.2/circuitRF-1.11.2-x64.dmg) |
 |  |  |
-| Linux, Intel/AMD | [circuitRF-1.10.4-linux-x64.tar.gz](https://github.com/potatobeanradio/circuitRF/releases/download/1.10.4/circuitRF-1.10.4-linux-x64.tar.gz) |
-| Linux, ARM | [circuitRF-1.10.4-linux-arm64.tar.gz](https://github.com/potatobeanradio/circuitRF/releases/download/1.10.4/circuitRF-1.10.4-linux-arm64.tar.gz) |
-| Linux, Intel/AMD, AppImage | [circuitRF-1.10.4-linux-x64.AppImage](https://github.com/potatobeanradio/circuitRF/releases/download/1.10.4/circuitRF-1.10.4-linux-x64.AppImage) |
-| Linux, ARM, AppImage | [circuitRF-1.10.4-linux-arm64.AppImage](https://github.com/potatobeanradio/circuitRF/releases/download/1.10.4/circuitRF-1.10.4-linux-arm64.AppImage) |
+| Linux, Intel/AMD | [circuitRF-1.11.2-linux-x64.tar.gz](https://github.com/potatobeanradio/circuitRF/releases/download/1.11.2/circuitRF-1.11.2-linux-x64.tar.gz) |
+| Linux, ARM | [circuitRF-1.11.2-linux-arm64.tar.gz](https://github.com/potatobeanradio/circuitRF/releases/download/1.11.2/circuitRF-1.11.2-linux-arm64.tar.gz) |
+| Linux, Intel/AMD, AppImage | [circuitRF-1.11.2-linux-x64.AppImage](https://github.com/potatobeanradio/circuitRF/releases/download/1.11.2/circuitRF-1.11.2-linux-x64.AppImage) |
+| Linux, ARM, AppImage | [circuitRF-1.11.2-linux-arm64.AppImage](https://github.com/potatobeanradio/circuitRF/releases/download/1.11.2/circuitRF-1.11.2-linux-arm64.AppImage) |
 
 
 **Linux** — unpack and run `install.sh`. It writes only inside `~/.local`, puts `circuitrf` on your PATH
 and registers the menu entry and file types; `--uninstall` removes it and leaves your work alone.
 
 ```sh
-tar xzf circuitRF-1.10.4-linux-x64.tar.gz
-./circuitRF-1.10.4/install.sh
+tar xzf circuitRF-1.11.2-linux-x64.tar.gz
+./circuitRF-1.11.2/install.sh
 ```
 
-**Linux AppImage**: download it, make it executable (`chmod +x circuitRF-1.10.4-linux-x64.AppImage`)
+**Linux AppImage**: download it, make it executable (`chmod +x circuitRF-1.11.2-linux-x64.AppImage`)
 and run it. AppImageUpdate can update it too. Use the tarball if you want updates
 installed automatically.
 

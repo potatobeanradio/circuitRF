@@ -140,7 +140,7 @@
                  toolbar and its per-button manifest through (src/Ui/Diagnostics/ToolbarCatalog.cs).
                  Renaming it silently drops a documentation figure, so it is named rather than found
                  by shape. -->
-            <StackPanel x:Name="DocsToolbar" Orientation="Horizontal" Spacing="2" Classes="Toolbar">
+            <shared:ToolbarScaleBox><WrapPanel x:Name="DocsToolbar" Orientation="Horizontal" ItemSpacing="2" LineSpacing="2" Classes="Toolbar">
 
                 <!-- Zoom to Fit -->
                 <Button Click="OnZoomToFit"
@@ -385,7 +385,7 @@
                     <mi:MaterialIcon Kind="PackageVariantClosedPlus" Width="16" Height="16"/>
                 </Button>
 
-            </StackPanel>
+            </WrapPanel></shared:ToolbarScaleBox>
         </Border>
 
         <!-- ── Breadcrumb bar — visible only when pushed in (CanPopOut) ─────── -->

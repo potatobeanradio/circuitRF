@@ -45,7 +45,7 @@
                        IsVisible="False"
                        TextWrapping="Wrap"/>
 
-            <TextBlock Text="Technology:" FontSize="12" Margin="0,4,0,0"/>
+            <TextBlock x:Name="TechLabel" Text="Technology:" FontSize="12" Margin="0,4,0,0"/>
             <ComboBox x:Name="TechCombo" FontSize="12" HorizontalAlignment="Stretch"
                       SelectionChanged="OnTechSelectionChanged"/>
             <!-- R-misc-12: None has defined semantics (pcell-contract.md §5's own "supported state,

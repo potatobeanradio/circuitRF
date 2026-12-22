@@ -750,7 +750,7 @@ measure  margin  = wsp_stability_margin(SP1.wsp, SP1.idx(&quot;GATE&quot;))
 <tr>
 <td><code>wsp_unstable_freq_kurokawa(T)</code></td>
 <td>Eq. 107, 108</td>
-<td>the crossing frequencies, in Hz</td>
+<td>the crossing frequencies, in Hz. <code>T</code> is <code>H0</code> or <code>Y0</code> itself, not its inverse: the function inverts it. Check both</td>
 </tr>
 <tr>
 <td><code>encirculations(SP)</code>, <code>enc(SP)</code></td>
@@ -1884,7 +1884,7 @@ needs one run rather than two.</p>
 <code>ndf</code>. <code>-o out.npy</code> / <code>.mat</code> / <code>.txt</code> carry every cube.</p>
 <p><strong>Measure anything on this page</strong>, evaluated identically in the window and headlessly:</p>
 <pre><code class="language-text">measure  SMgate  = wsp_stability_margin(SP1.wsp, SP1.idx(&quot;GATE&quot;))
-measure  fosc    = wsp_unstable_freq_kurokawa(1 / SP1.H0(&quot;GATE&quot;))
+measure  fosc    = wsp_unstable_freq_kurokawa(SP1.H0(&quot;GATE&quot;))
 measure  Kin     = wsp_yparam2(SP1.wsp, SP1.idx(&quot;G1&quot;), SP1.idx(&quot;D1&quot;), &quot;inner&quot;)
 </code></pre>
 <p><strong>See what will happen before it does:</strong></p>

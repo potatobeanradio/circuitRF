@@ -52,6 +52,7 @@ public sealed class C3dLook
     public bool? ShowPorts { get; set; }
     public bool? ShowBoundaries { get; set; }
     public bool? ShowImages { get; set; }
+    public bool? ShowProbes { get; set; }
 
     // ── brief-em3d-107 R-em3d107-4 — how objects sit on each other (each on unless stated false) ──────────────────────
 
@@ -96,7 +97,7 @@ public sealed class C3dLook
     [
         nameof(Environment), nameof(Rotation), nameof(Intensity), nameof(Exposure), nameof(Background),
         nameof(ShowEdges), nameof(ShowGrid), nameof(ShowOverlays), nameof(ShowAirBox), nameof(ShowPorts), nameof(ShowBoundaries),
-        nameof(ShowImages), nameof(Shadows), nameof(AmbientOcclusion), nameof(Ground), nameof(Camera), nameof(FieldStyle),
+        nameof(ShowImages), nameof(ShowProbes), nameof(Shadows), nameof(AmbientOcclusion), nameof(Ground), nameof(Camera), nameof(FieldStyle),
         nameof(FieldOpacity),
     ];
 
@@ -104,7 +105,7 @@ public sealed class C3dLook
     [JsonIgnore]
     public bool IsEmpty => Environment is null && Rotation is null && Intensity is null && Exposure is null && Background is null
                         && ShowEdges is null && ShowGrid is null && ShowOverlays is null && ShowAirBox is null && ShowPorts is null
-                        && ShowBoundaries is null && ShowImages is null && Shadows is null && AmbientOcclusion is null && Ground is null
+                        && ShowBoundaries is null && ShowImages is null && ShowProbes is null && Shadows is null && AmbientOcclusion is null && Ground is null
                         && Camera is null && FieldStyle is null && FieldOpacity is null && Unread is not { Count: > 0 };
 
     /// <summary>The Look a NEW <c>.c3d</c> is written with: every chrome row but the air box shown. A key's default (null, hidden)
@@ -112,13 +113,14 @@ public sealed class C3dLook
     public static C3dLook ForNewDocument() => new()
     {
         ShowEdges = true, ShowGrid = true, ShowOverlays = true, ShowPorts = true, ShowBoundaries = true, ShowImages = true,
+        ShowProbes = true,
     };
 
     public C3dLook Clone() => new()
     {
         Environment = Environment, Rotation = Rotation, Intensity = Intensity, Exposure = Exposure, Background = Background,
         ShowEdges = ShowEdges, ShowGrid = ShowGrid, ShowOverlays = ShowOverlays, ShowAirBox = ShowAirBox, ShowPorts = ShowPorts,
-        ShowBoundaries = ShowBoundaries, ShowImages = ShowImages, Shadows = Shadows, AmbientOcclusion = AmbientOcclusion, Ground = Ground,
+        ShowBoundaries = ShowBoundaries, ShowImages = ShowImages, ShowProbes = ShowProbes, Shadows = Shadows, AmbientOcclusion = AmbientOcclusion, Ground = Ground,
         Camera = Camera?.Clone(), FieldStyle = FieldStyle, FieldOpacity = FieldOpacity,
         Unread = Unread is null ? null : new Dictionary<string, JsonElement>(Unread),
     };

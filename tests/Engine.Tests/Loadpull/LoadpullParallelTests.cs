@@ -57,7 +57,7 @@ public sealed class LoadpullParallelTests : IDisposable
         return File.ReadAllText(Hero3("hero3.cnl"))
             .Replace("Grid=\"hero3_load.gam\"", $"Grid=\"{LoadpullCostTests.Gam(gammas)}\"").Replace("Tickle=-50", "Tickle=off")
             .Replace("PinStart=-20", "PinStart=20").Replace("Compression=3", "Compression=30").Replace("PinMax=10", "PinMax=45")
-            .Replace("MaxIter=100", "MaxIter=10");
+            .Replace("MaxIter=100", "MaxIter=15");
     }
 
     internal static void AssertSame(Outcome serial, Outcome parallel)

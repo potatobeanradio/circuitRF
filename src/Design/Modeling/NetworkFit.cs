@@ -158,7 +158,7 @@ public static class NetworkFit
         data ??= new CmcCache(cmcPath).Open(doc, rc).Data;
         var result = Run(cmcPath, doc, data, rc);
         rc?.ThrowIfCancellationRequested();
-        CmcFile.Write(cmcPath, CmcStamps.StampNetwork(Apply(doc, result), CmcStamps.DataDigest(cmcPath, doc)));
+        CmcFile.Write(cmcPath, CmcStamps.StampNetwork(Apply(doc, result), CmcStamps.DataDigest(cmcPath, doc), cmcPath));
         return result;
     }
 
@@ -175,13 +175,33 @@ public static class NetworkFit
     }
 
     /// <summary>
+    /// The digest with the network's laws in it, which the settings alone do not hold: an edited law gives every other size
+    /// another network whatever it gives the base. A network without laws digests as <see cref="Digest(NetworkSettings)"/> does.
+    /// </summary>
+    public static string Digest(string cmcPath, CmcDocument doc)
+    {
+        string values = Digest(CmcExtrinsic.Network(doc)), laws = SizingKey(cmcPath, doc);
+        return laws.Length == 0 ? values : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(values + "\n" + laws)))[..16];
+    }
+
+    /// <summary><see cref="PinNetwork.SizingKey"/> of the document's network; empty when it has no law or cannot be read (which
+    /// whatever reads it next says). A network whose cell declares no size parameter is not read at all.</summary>
+    internal static string SizingKey(string cmcPath, CmcDocument doc)
+    {
+        if (CmcExtrinsic.Network(doc).Schematic is not { } schematic) return "";
+        string dir = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!, path = DataImport.ResolveSource(dir, schematic);
+        try { return File.Exists(path) && NetworkCell.Declared(path).Count > 0 ? SixPinNetwork.Load(path, DeviceSizes.Base(doc)).SizingKey : ""; }
+        catch (Exception ex) when (ex is IOException or ModelingException or UnauthorizedAccessException) { return ""; }
+    }
+
+    /// <summary>
     /// The steps whose result was computed through a different network (R-mc5-5): an entry of the document's
     /// <c>Steps</c> object that records a <c>Network</c> digest other than the current one.
     /// </summary>
-    public static IReadOnlyList<string> StaleSteps(CmcDocument doc)
+    public static IReadOnlyList<string> StaleSteps(CmcDocument doc, string? cmcPath = null)
     {
         if (doc.Steps is not JsonObject steps) return [];
-        string now = Digest(CmcExtrinsic.Network(doc));
+        string now = cmcPath is null ? Digest(CmcExtrinsic.Network(doc)) : Digest(cmcPath, doc);
         var stale = new List<string>();
         foreach (var (name, node) in steps)
             if (node is JsonObject o && o["Network"] is JsonValue v && v.TryGetValue<string>(out var d) && d != now)
@@ -301,6 +321,7 @@ internal sealed class NetworkFitProblem
     internal NetworkFitSettings Settings => _settings;
     internal IReadOnlyList<SizeGroup> Groups => _groups;
     internal DeviceSize? BaseSize => _base;
+    internal SixPinNetwork Network => _network;
     internal List<string> Notes => _notes;
     internal long Evaluations => _counter.Count;
 
@@ -337,7 +358,7 @@ internal sealed class NetworkFitProblem
 
     private double[] CoreStartAll(double[] all)
     {
-        var states = _groups.Select(g => Prepare(g.IsBase ? all : Scale(all, g))).ToArray();
+        var states = _groups.Select(g => Prepare(all, g)).ToArray();
         double c22 = 1e-14;
         try { if (SharedPinchCore(states) is { } cm && cm[3] > 0) c22 = cm[3]; }
         catch (Exception ex) when (BoxLeastSquares.Failure(ex)) { }
@@ -361,6 +382,7 @@ internal sealed class NetworkFitProblem
         for (int i = 0; i < _rules.Length; i++)
         {
             if (i != variable && _v.TieOf(i) != variable) continue;
+            if (_network.Sizing.IsCoefficient(_v.Vars[i].Name)) continue;   // its law is its scaling
             _rules[i] = rule;
             foreach (var g in _groups)
                 if (!g.IsBase) g.Factors[i] = DeviceSizes.Factor(rule, g.Size!, _base!);
@@ -387,12 +409,17 @@ internal sealed class NetworkFitProblem
         var net = CmcExtrinsic.Network(doc);
         if (net.Schematic is null)
             throw new ModelingException("Network", "there is no extrinsic network to fit; choose one first.");
-        var network = SixPinNetwork.Load(DataImport.ResolveSource(dir, net.Schematic));
+        var network = SixPinNetwork.Of(dir, doc)!;
         var settings = net.Fit ?? NetworkFitSettings.Default;
         var notes = new List<string>();
 
         // Variables: start, bounds, ties, locks (R-mc5-1.3, R-mc5-2).
         var fv = FitVariables.Build(network.Variables, net.Variables, v => SixPinNetwork.DefaultFor(v), "Network.Variables", notes, starts);
+        if (only is not null && network.SizeParameters.Count > 0)
+        {
+            var held = CoefficientCheck.HeldInProportion(network, fv, net.Variables, only);
+            if (held != net.Variables) fv = FitVariables.Build(network.Variables, held, v => SixPinNetwork.DefaultFor(v), "Network.Variables", [], starts);
+        }
         if (fv.Free.Length == 0) throw new ModelingException("Network", "every variable is locked or tied; there is nothing to fit.");
 
         // The data at the device plane, each point with its size.
@@ -497,6 +524,8 @@ internal sealed class NetworkFitProblem
             });
         }
 
+        if (only is null) CoefficientCheck.Refuse(network, fv, [.. groups.Select(g => g.Size)]);
+
         var first = groups[0];
         var resolved = settings with
         {
@@ -578,7 +607,7 @@ internal sealed class NetworkFitProblem
         var r = new List<double>();
         double share = 1.0 / _groups.Length;
         var states = new GroupState[_groups.Length];
-        for (int i = 0; i < _groups.Length; i++) states[i] = Prepare(_groups[i].IsBase ? all : Scale(all, _groups[i]));
+        for (int i = 0; i < _groups.Length; i++) states[i] = Prepare(all, _groups[i]);
         for (int i = 0; i < _groups.Length; i++) GroupResiduals(_groups[i], states[i], terms, share, core, r);
         // A non-finite residual makes the trial point a failed evaluation (Evaluate catches it); it reaches no one.
         foreach (double x in r)
@@ -607,9 +636,11 @@ internal sealed class NetworkFitProblem
         }
     }
 
-    private GroupState Prepare(double[] all)
+    private GroupState Prepare(double[] all, SizeGroup g)
     {
-        var values = _v.Named(all);
+        var values = _v.Named(g.IsBase ? all : Scale(all, g));
+        // A network with laws: this size's N and W, and the laws over them. A size fitted alone is still its own N and W.
+        if (_network.SizeParameters.Count > 0) values = (Dictionary<string, double>)_network.Complete(values, g.Size);
         // |k| < 1 for every mutual (R-mc5-2): the network is solved with each coupling held to MaxCoupling — the
         // engine is never handed a non-physical one — and the excess is a penalty that is zero inside.
         var penalties = new List<double>();
@@ -788,7 +819,7 @@ internal sealed class NetworkFitProblem
         var lines = new List<string>();
         foreach (var g in _groups)
         {
-            var st = Prepare(g.IsBase ? all : Scale(all, g));
+            var st = Prepare(all, g);
             var worst = new double[3];
             var count = new int[3];
             foreach (var p in g.Every)
@@ -1046,7 +1077,7 @@ internal sealed class NetworkFitProblem
         foreach (var g in _groups)
         {
             var r = new List<double>();
-            GroupResiduals(g, Prepare(g.IsBase ? all : Scale(all, g)), terms, 1, core, r);
+            GroupResiduals(g, Prepare(all, g), terms, 1, core, r);
             list.Add((g.Size, r.Sum(x => x * x)));
         }
         return list;

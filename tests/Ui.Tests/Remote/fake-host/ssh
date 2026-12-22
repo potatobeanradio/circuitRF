@@ -1,0 +1,50 @@
+#!/bin/sh
+# A host with no network: runs the remote command in a local shell, with a home folder and a few programs of its own.
+#   CRF_FAKE_HOST   the folder that stands for the host: home/, bin/, and the files that change how it answers
+# Killing a process listed in pids/ cuts that connection.
+# Files in it: `fail` (what ssh would say; exit 255), `down` (no answer), `truncate` (bytes of a copy that arrive), `noise` (what a login script prints), `log` (every call),
+# `eats` (a startup file that reads what standard input has brought it within a moment, as the account's .bashrc might).
+R=${CRF_FAKE_HOST:?}
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --) shift; break ;;
+    -o|-p|-i) [ "$2" = BatchMode=yes ] && batch=1; shift 2 ;;
+    *) shift ;;
+  esac
+done
+host=$1; shift
+[ "$batch" = 1 ] || { echo "fake ssh: BatchMode was not asked for" >&2; exit 99; }
+printf '%s %s\n' "$host" "$*" | head -c 300 | tr '\n' ' ' >> "$R/log"; echo >> "$R/log"
+[ -f "$R/fail" ] && { cat "$R/fail" >&2; exit 255; }
+[ -f "$R/down" ] && { echo "ssh: connect to host $host port 22: Connection refused" >&2; exit 255; }
+[ -f "$R/eats" ] && { dd bs=1 count=4 of=/dev/null 2>/dev/null <&0 & e=$!; sleep 0.3; kill $e 2>/dev/null; wait $e 2>/dev/null; }
+echo $$ > "$R/pids/$$"
+[ -f "$R/noise" ] && { cat "$R/noise"; cat "$R/noise" >&2; }
+HOME="$R/home"; export HOME
+PATH="$R/bin:$PATH"; export PATH
+CIRCUITRF_ETC="$R/etc"; export CIRCUITRF_ETC
+CIRCUITRF_ROOT="$R"; export CIRCUITRF_ROOT
+CIRCUITRF_QUEUE="$R/shared-queue"; export CIRCUITRF_QUEUE
+[ -f "$R/env" ] && . "$R/env"
+cd "$HOME" || exit 255
+# `truncate`: a copy that comes back ends after that many bytes, with nothing said.
+[ -f "$R/truncate" ] && case "$*" in *-cf*) sh -c "$*" | head -c "$(cat "$R/truncate")"; rm -f "$R/pids/$$"; exit 0 ;; esac
+# `windows`: cmd knows no sh, and runs PowerShell, whose script starts the circuitRF it finds. What the script would do is done here.
+if [ -f "$R/windows" ]; then
+  case "$*" in
+    powershell*)
+      w=$(printf '%s' "${*##* }" | base64 -D 2>/dev/null | tr -d '\000' | sed -n "s/.*remote hosted \([A-Za-z0-9_-]*\)'.*/\1/p")
+      CIRCUITRF_HOST_APP="$HOME/.local/bin/circuitrf"; export CIRCUITRF_HOST_APP
+      [ -x "$CIRCUITRF_HOST_APP" ] || { echo circuitrf-not-installed >&2; rm -f "$R/pids/$$"; exit 90; }
+      set -- "'$CIRCUITRF_HOST_APP' remote hosted $w" ;;
+    *) echo "'sh' is not recognized as an internal or external command," >&2; rm -f "$R/pids/$$"; exit 1 ;;
+  esac
+fi
+# As sshd does: every argument joined by spaces and handed to the account's shell. TERM is the connection being cut.
+sh -c "$*" <&0 &
+c=$!
+trap 'kill -9 $c; exit 255' TERM
+wait $c
+x=$?
+rm -f "$R/pids/$$"
+exit $x

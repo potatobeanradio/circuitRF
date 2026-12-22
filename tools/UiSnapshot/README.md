@@ -38,6 +38,15 @@ exactly as the steps left it; light unless `--dark`. An SVG run also merges the 
 brush does not become an opaque slab; a PNG run takes neither. A lint finding is printed (`lint: …`) rather than
 thrown. The 3D view (`--c3d`) is a GPU capture and stays a PNG.
 
+**Copy Window's own path** (brief-wsc): add `--window-capture` to any window capture and the window goes
+through `WindowCapture.Record` and `WindowCapture.Build`, exactly what Edit ▸ Copy Window puts on the
+clipboard, instead of the docs path above. `-o` ending in `.svg` or `.pdf` picks the format, and `<out>.fallback.png`
+(the bitmap fallback) is written beside it; `.png` is the Bitmap format, the bitmap alone.
+`--capture-text text|outlines` and `--capture-3d picture|lines` set the other two choices. Nothing is merged or set
+for the whole run: the capture's own scopes do it, as they do in the application. Notes (a field plot left out of
+Lines, a paint the SVG lost) are printed as `note: …`. `--messages --copy-midway` copies the Messages panel as a slow copy finds it: scrolled to its end by the copy's own
+progress row after being asked for at its top; the picture must show the top and no "Copying the window" row.
+
 **A docs figure**, by its catalogue id (`FigureCatalog`), rendered by the same `Build` and `RenderScene` call DocGen
 makes, into any path — for a picture of a view this tool does not otherwise open (the Match Designer, the Analyses
 panel):
@@ -121,7 +130,7 @@ greyed entry, and why), each variable row's discrete text, range and best value,
 
 ```
 dotnet run --project tools/UiSnapshot --no-build -- --cmc <file.cmc|new:|new:Passive|new:Active|new:Diode> -o out.png \
-    [--step <name>] [--run <key>] [--marker]... [--import <data>] [--size WxH] [steps]
+    [--step <name>] [--plot-tab <name>] [--plane gamma|z] [--run <key>] [--marker]... [--import <data>|none] [--size WxH] [steps]
 ```
 
 | Option | Means |
@@ -130,6 +139,10 @@ dotnet run --project tools/UiSnapshot --no-build -- --cmc <file.cmc|new:|new:Pas
 | `--run <key>` | Runs one of the step's tasks (`propose`, `analyse`, `fit`, ...) to the end, then prints the status line, any proposal note and the proposals. |
 | `--marker` | Adds a marker on the S plot's first trace, its info box placed as a new marker's is. Repeat for several. |
 | `--import <data>` | Photographs the Import Data dialog instead, with `<data>` chosen as its source. On a `new:` document the importer works against its provisional `.cmc` beside the data, and prints it. |
+| `--import none` | The Import Data dialog before any source is chosen. |
+| `--compare-dialog` | Photographs the Model Comparison dialog on the document once its kit list and measurement are read, and prints the models offered and each condition's placeholder. `--compare-kit <dir>` lists that kit's models in place of the ones Settings names. |
+| `--plot-tab <name>` | Selects a plot tab once the step's plot data has landed, and prints the plot's traces, window and legend placement. |
+| `--plane gamma\|z` | With `--plot-tab Loadpull`, the plane the contours are drawn on: the Smith chart (the default) or R and X in ohms. |
 
 Without `--size` it takes the window's own size; `--size 1400x866` shows the whole window.
 
@@ -174,6 +187,11 @@ Update Layout from Schematic ticked, scrolled to the Layout group's options:
 dotnet run --project tools/UiSnapshot --no-build -- --settings-general -o out.png [--dark] [--size WxH]
 CRF_STATE_DIR=<scratch> dotnet run --project tools/UiSnapshot --no-build -- --settings-solvers -o out.png [--dark] [--size WxH]
 ```
+
+`--capture-as-windows` with `--settings-general` shows the Window Capture group as Windows has it (EMF offered and the
+default), scrolled to it. It writes a second picture, `<out>.svg-chosen.png`, after choosing SVG, and a third,
+`<out>.bitmap-chosen.png`, after choosing Bitmap, and prints the Text, 3D views and Field bands combos' values and whether each is
+enabled at each step.
 
 **The technology editor** opens on a `.ctech` as the workspace opens one (the file's own content, its libraries
 resolved by the editor — copy a `.cmat` it names beside it). `--tab n` picks the section (0 Layers, 1 Stackup, 2 DRC
@@ -418,6 +436,25 @@ category filter's flyout, and `--filter-all-off` turns its All switch off first.
 `--tree-expand <row name>` (repeatable) expands every row of that name — a `.hzn` row expands to its designs — and
 `--tree-menu <row name>` opens that row's context menu, its items answering as the workspace's own actions do.
 
+**A document tab's context menu**: `--tab-menu <file> -o out.png [--size WxH]` — the application's own tab menu opened
+on a file-backed document of that path, with no workspace (so Reveal in Workspace Tree and Save hide). It prints the
+visible items; the Open and Create Schematic View / Symbol View / Layout View / 3D View entries, and on a `.clay` the New 3D View and
+EM Setup entries, answer from the file's cell (and the `.cws` above it) as on a real tab.
+
+**The wBond wire panel**: `--wbond-wire -o out.png [--size WxH]` — the Properties panel of a wire in a layout's wBond, one
+wire selected, its start bonded to a pad. `--wbond-wire-multi` selects two wires instead, one of them locked.
+
+**A 3D view's Look panel**: `--c3d-look <file.c3d> -o out.png [--size WxH]` — the panel over that document's Look (its Show
+rows, lighting and field-plot settings), as the flyout beside the Realistic toggle shows it.
+
+**File ▸ Export ▸ glTF…** (`GltfExportSnapshot.cs`):
+
+```
+dotnet run --project tools/UiSnapshot --no-build -- --gltf-export-dialog -o out.png
+```
+
+The dialog as it opens, over an empty scene: its own layout (the choices, their defaults), not an export's summary.
+
 **A Hertzon design in the 3D editor** (`SnapshotHzn.cs`):
 
 ```
@@ -525,6 +562,8 @@ any state. `--plugin-drag-marker <x>` drops the first plot's bound marker 0 at t
 waits for the reply and prints what it answered; `--plugin-drag-handle <metres>` drags the first layout's first grip that
 far along its axis. `--plugin-image <png|svg>` draws an `image` view in a one-view panel scripted by the harness, and
 `--plugin-click fx,fy` clicks it at that fraction of the frame and prints the event it sent.
+`--plugin-doc <file>` opens a plugin document in its panel as File ▸ Open does (DOH-3; `--plugin-set` still applies
+after it), and `--plugin-step <n>` selects that step of the panel's step list.
 
 ```
 dotnet run --project tools/UiSnapshot --no-build -- --plugin-panel tools/plugin-examples/stub --plugin-workspace "examples/Patch Antenna" --plugin-tab 3 -o out.png
@@ -554,3 +593,14 @@ save refused with its reasons. Edits are made to a scratch copy; the given file 
 
 `--analysis-body lp|lpp -o out.png [--size WxH] [--dark]` hosts the loadpull or pursuit analysis body as the analysis
 dialog does, its Advanced section open and scrolled to, with *Grid points at once* set to 4.
+
+## Plugin rows of the instance menu
+
+```
+dotnet run --project tools/UiSnapshot --no-build -- --plugin-instance-menu none|vetted|installed|deembed -o out.png
+```
+
+The rows a right-click on an SnP instance adds after the schematic menu's own items, in one of four states: no plugin and no
+vetted entry (no rows), a vetted entry not installed (disabled, with its install tooltip, and the row that opens Settings ▸
+Plugins), an installed plugin (enabled), and an installed plugin on an instance circuitRF refuses (disabled, the reason as its
+tooltip). The tooltips are printed, since a headless frame cannot show one.

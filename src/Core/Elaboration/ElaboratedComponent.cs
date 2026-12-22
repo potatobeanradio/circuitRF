@@ -46,11 +46,30 @@ public sealed class ElaboratedComponent(
     public bool NoiseOff { get; init; }
 
     /// <summary>
+    /// A microstrip part's own <c>Step=no</c>: no width step goes in at any of its pins
+    /// (<see cref="MicrostripStepInsertion"/>). Taken off the instance line at elaboration, as <c>Noise</c> is.
+    /// </summary>
+    public bool StepOff { get; init; }
+
+    /// <summary>
+    /// A microstrip part's own <c>OpenEnd=no</c>: no open-end capacitance goes on its free ends
+    /// (<see cref="MicrostripStepInsertion"/>).
+    /// </summary>
+    public bool OpenEndOff { get; init; }
+
+    /// <summary>
     /// The part's own <c>Noise=yes</c>, stated. Every noisy part is noisy without it; it matters on a source with an
     /// impedance (P1Tone, PnTone, MOD_Source), which is noiseless by default and with it has a thermal impedance in an
     /// envelope run (brief NZ-7 follow-up).
     /// </summary>
     public bool NoiseOn { get; init; }
+
+    /// <summary>
+    /// A source's own <c>AcMag</c>/<c>AcPhase</c> as a phasor (volts or amps), or null when it states none. Taken off the instance line at
+    /// elaboration (<see cref="Elaborator.TakeAcStimulus"/>) so no model sees it as a parameter, and read by the AC analysis alone (brief
+    /// VCK-4): every other analysis runs a source as it always did.
+    /// </summary>
+    public System.Numerics.Complex? AcStimulus { get; init; }
 
     private bool HasMultiplier => Multiplicity != 1.0;
 

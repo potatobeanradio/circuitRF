@@ -939,12 +939,17 @@ public sealed class NdfTests(ITestOutputHelper output)
         ["MicrostripGapModel"]    = Activity.Passive,
         ["MicrostripTaperModel"]  = Activity.Passive,
         ["MicrostripKlopfModel"]  = Activity.Passive,
+        // The width steps and open ends the elaborator inserts: a lossless L and C.
+        ["MicrostripStepModel"]   = Activity.Passive,
+        ["MicrostripOpenModel"]   = Activity.Passive,
         ["ViaModel"]              = Activity.Passive,
         ["ViaGroundModel"]        = Activity.Passive,
         // TESTPAD (brief-dfr26-7): a via's L split by its barrel and pad C to ground — lossless and passive.
         ["TestPadModel"]          = Activity.Passive,
+        ["BondPadModel"]          = Activity.Passive,
         // GSGPAD (brief REV-6): MLIN twice, the pad's half and the line, cascaded — passive as MLIN is.
         ["GsgPadModel"]           = Activity.Passive,
+        ["PackageModel"]          = Activity.Passive,
         // The four MMIC passives (AA-1): R, L and C networks of non-negative elements with a
         // dielectric loss, all stamped as a plain admittance block — passive by construction.
         ["MimCapModel"]           = Activity.Passive,
@@ -952,6 +957,7 @@ public sealed class NdfTests(ITestOutputHelper output)
         ["SpiralInductorModel"]   = Activity.Passive,
         ["AirbridgeModel"]        = Activity.Passive,
         ["ShortModel"]            = Activity.Passive,
+        ["MShapeModel"]           = Activity.Passive,   // drawn metal: open, or an ideal junction
         ["IProbeModel"]           = Activity.Passive,
         ["WSProbeModel"]          = Activity.Passive,
         ["OscProbeModel"]         = Activity.Passive,   // idle outside the oscillator analysis: a short (series) or an open (shunt)
@@ -964,6 +970,8 @@ public sealed class NdfTests(ITestOutputHelper output)
 
         // Sources: off in this assembly already; the two that carry an impedance stamp it.
         ["VdcModel"]              = Activity.Passive,
+        ["NoiseCurrentModel"]     = Activity.Passive,   // an open circuit
+        ["NoiseVoltageModel"]     = Activity.Passive,   // a short circuit
         ["ToneSourceModel"]       = Activity.Passive,
         ["CurrentToneSourceModel"] = Activity.Passive,
         ["PnToneModel"]           = Activity.Passive,
@@ -1013,6 +1021,8 @@ public sealed class NdfTests(ITestOutputHelper output)
         ["ZPortModel"]            = Activity.ActiveExact,   // Re Z → |Re Z| on the diagonal
         ["VccsModel"]             = Activity.ActiveExact,   // G → 0
         ["VcvsModel"]             = Activity.ActiveExact,   // E → 0 (the branch stays: a short)
+        ["CccsModel"]             = Activity.ActiveExact,   // F → 0
+        ["CcvsModel"]             = Activity.ActiveExact,   // H → 0 (the branch stays: a short)
         ["AmplifierModel"]        = Activity.ActiveExact,   // forward gain → 0, isolation kept
         ["MixerModel"]            = Activity.ActiveExact,   // conversion → 0
         ["OpAmpModel"]            = Activity.ActiveExact,   // A → 0 (the output stays, 0 V behind Rout)

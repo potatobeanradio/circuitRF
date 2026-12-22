@@ -53,9 +53,10 @@ and the height the medium continues to above Metal2. They took 17 s and 21 s on 
 
 ## 2 · A probe pad through an opening
 
-A 200 µm square pad at the end of a 95 µm wide, 300 µm long feed, on a 650 × 500 µm piece of die. The pad is stacked, as a GaAs bond pad is
-built: Metal1 under the Metal2 pad, joined over the whole pad by the Metal1–Metal2 post, so the pad is metal from the GaAs
-up. `PAD_OPEN` is drawn 10 µm inside the pad's edge, so both covers overlap the pad's rim and the rest of the pad is bare.
+A 200 µm square pad at the end of a 95 µm wide, 300 µm long feed, on a 650 × 500 µm piece of die. The pad is a **BONDPAD**,
+`BP1`, placed from the Library with **Inset** 10 µm and **StackTo** Metal1. It is stacked, as a GaAs bond pad is built:
+Metal1 under the Metal2 pad, joined over the whole pad by the Metal1–Metal2 post, so the pad is metal from the GaAs up.
+Its `PAD_OPEN` is 10 µm inside the pad's edge, so both covers overlap the pad's rim and the rest of the pad is bare.
 
 ![The probe pad in its 3D view: the covers over the whole die, and the gold pad exposed through the opening in both.](pictures/probe-pad-3d.png)
 
@@ -65,7 +66,7 @@ up. `PAD_OPEN` is drawn 10 µm inside the pad's edge, so both covers overlap the
   opening, and its notes say so with the fraction of the layout that is opened: 32.4 %.
 
 With its feed, the pad reads 144.0 fF at 1 GHz in 3D and 140.5 fF in the planar run, and the two S11 phases are 2.1°
-apart at 40 GHz. The 3D run took 30 s and the planar one 3 min 41 s: the post makes it a two-level run, and two levels
+apart at 40 GHz. The 3D run took 15 s and the planar one 3 min 41 s: the post makes it a two-level run, and two levels
 6 µm apart cost close to two minutes per frequency on this stack.
 
 ## 3 · A via through two dielectrics
@@ -88,10 +89,14 @@ trace on it. A 1 mil gold wire, `w1`, bonds a ball onto the pad, inside the open
 
 The ball lands on `U1/Metal2/1`, the pad's metal, at its top, below the two covers; `explain` lists the wire as running from
 `U1/Metal2/1` to `trace`. The path through it loses 0.02 dB at 1 GHz and 0.69 dB at 40 GHz, where the wire's inductance
-has brought the return loss down to 8.3 dB. About a minute, on EMerge at **Accurate**.
+has brought the return loss down to 8.3 dB. About 35 s, on EMerge at **Accurate**.
 
-**A bond reaches bare metal only.** Draw the wire onto a pad the covers still hide, here by deleting the `PAD_OPEN`
-rectangle from `2 Probe Pad`'s layout, and `check` and the run warn that `w1`'s start lands under `Passivation` and
+**The wire stays on the pad.** Its ball is bonded to `BP1`, so move or turn `U1`, or move the pad in `2 Probe Pad`'s
+layout, and `w1` goes with it, its loop height kept. The run's notes say the wire was re-routed. Untick **Follow bond
+pads** in the wire's properties to leave it where it is.
+
+**A bond reaches bare metal only.** Draw the wire onto a pad the covers still hide, here by setting `BP1`'s **Opening** to No
+in `2 Probe Pad`'s layout, and `check` and the run warn that `w1`'s start lands under `Passivation` and
 `Polyimide`, naming both ways out. The wire is still built, so the run would connect it through the dielectric.
 
 The ball and wedge sizes are circuitRF's built-in starting values, and the run's notes say so. Put the real ones on the

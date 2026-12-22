@@ -86,7 +86,12 @@ public static class PlacementOverlaps
         long reach = Math.Max(1, view.DbuPerMicron);   // the partition's hairline: closer than this is joined
         var pieces = new List<Piece>();
         var partNets = new Dictionary<int, HashSet<string>>();
-        for (int i = 0; i < view.Instances.Count; i++) AddInstance(i, view.Instances[i]);
+        // A part standing inside a package is above the board, on the package's pad: it touches nothing of the board but by a wire.
+        var packages = Footprints.PlacedPackages.Of(view.Instances, layoutBaseDir, technology).Where(p => !p.Path.Contains('/')).ToList();
+        var inside = packages.Count == 0 ? [] : Footprints.InsideParts.Find(view.Instances, layoutBaseDir, technology, packages, view.DbuPerMicron)
+                                                       .Where(f => f.Package is not null).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        for (int i = 0; i < view.Instances.Count; i++)
+            if (!inside.Contains(LayoutDesignFlatten.PathOf(view.Instances[i], i))) AddInstance(i, view.Instances[i]);
         AddDrawn();
         if (pieces.Count < 2) return [];
 
@@ -175,9 +180,12 @@ public static class PlacementOverlaps
                 var cellPins = CellPins.Resolve(cell, technology);
                 for (int k = 1; k <= nets.Count; k++)
                 {
-                    if (nets[k - 1] is not { Length: > 0 } net || SchematicLayoutOrientation.CellPinFor(k, cellPins) is not { } pin) continue;
-                    var (x, y) = LayoutInstanceTransform.TransformPoint(pin.X, pin.Y, inst, 0, 0);
-                    pins.Add((x, y, pin.Layer, net));
+                    if (nets[k - 1] is not { Length: > 0 } net) continue;
+                    foreach (var pin in SchematicLayoutOrientation.CellPinsFor(k, cellPins))
+                    {
+                        var (x, y) = LayoutInstanceTransform.TransformPoint(pin.X, pin.Y, inst, 0, 0);
+                        pins.Add((x, y, pin.Layer, net));
+                    }
                 }
                 partNets[i] = pins.Select(p => p.Net).ToHashSet(StringComparer.Ordinal);
             }

@@ -67,13 +67,13 @@ public sealed class PCellHandleContractTests : IDisposable
         //
         // MTEE (branch direction), MBEND (the hexagon outline, then arms ending at the model's reference
         // planes, then pin 2's cap built round the rounded pin) and MKLOPF (SmoothSteps' end blend
-        // clamped rather than skipped) are each >1 for their own pre-existing reason — a fix that
+        // clamped rather than skipped) and MCROSS (its pins renumbered, GitHub #131) are each >1 for their own pre-existing reason — a fix that
         // genuinely moved geometry, which is exactly what the field is for. They are asserted here by
         // NAME so that a bump for a real geometry change stays deliberate and visible, rather than
         // this test simply being deleted the first time one is needed.
         Assert.Equal("1", PCellRegistry.GeneratorContentKey("MLIN"));
         Assert.Equal("1", PCellRegistry.GeneratorContentKey("MTAPER"));
-        Assert.Equal("1", PCellRegistry.GeneratorContentKey("MCROSS"));
+        Assert.Equal("2", PCellRegistry.GeneratorContentKey("MCROSS"));
         Assert.Equal("2", PCellRegistry.GeneratorContentKey("MTEE"));
         Assert.Equal("4", PCellRegistry.GeneratorContentKey("MBEND"));
         Assert.Equal("2", PCellRegistry.GeneratorContentKey("MKLOPF"));
@@ -264,8 +264,8 @@ public sealed class PCellHandleContractTests : IDisposable
 
         // The ±X arms are edited vertically; the ±Y arms horizontally.
         Assert.Equal([90d, 270d], handles.Where(h => h.Parameter == "W1").Select(h => h.AxisDeg).Order().ToArray());
-        Assert.Equal([0d, 180d],  handles.Where(h => h.Parameter == "W2").Select(h => h.AxisDeg).Order().ToArray());
-        Assert.Equal([90d, 270d], handles.Where(h => h.Parameter == "W3").Select(h => h.AxisDeg).Order().ToArray());
+        Assert.Equal([90d, 270d], handles.Where(h => h.Parameter == "W2").Select(h => h.AxisDeg).Order().ToArray());
+        Assert.Equal([0d, 180d],  handles.Where(h => h.Parameter == "W3").Select(h => h.AxisDeg).Order().ToArray());
         Assert.Equal([0d, 180d],  handles.Where(h => h.Parameter == "W4").Select(h => h.AxisDeg).Order().ToArray());
 
         Assert.All(handles, h => Assert.Equal(PCellHandleQuantity.Length, h.Quantity));

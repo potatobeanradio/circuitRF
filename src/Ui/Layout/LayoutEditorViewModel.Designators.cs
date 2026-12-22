@@ -317,6 +317,28 @@ public sealed partial class LayoutEditorViewModel
         RebuildOverlay();
     }
 
+    /// <summary>Whether the designators inside an instance's cell are drawn, or null when it places no parts to have any.</summary>
+    public bool? InnerDesignatorsShown(LayoutInstance inst)
+        => CellLayoutResolver.Resolve(inst, InstanceBaseDir, Technology) is { SourceView: { Instances.Count: > 0 } cell, ResolvedCellDir: { } dir }
+           ? ChipCells.InnerDesignatorsShown(inst, cell, dir, Technology) : null;
+
+    /// <summary>Shows or hides the designators inside the selected instances. The cell's default is stored as no value.</summary>
+    public void SetSelectedInstancesShowInnerRefDes(bool shown)
+    {
+        var edits = new List<(int, LayoutInstance, LayoutInstance)>();
+        foreach (int i in _selectedInstanceIndices)
+        {
+            if (i < 0 || i >= Model.Instances.Count || InnerDesignatorsShown(Model.Instances[i]) is not { } now || now == shown) continue;
+            var after = LayoutGeometry.Clone(Model.Instances[i]);
+            after.ShowInnerRefDes = null;
+            if (InnerDesignatorsShown(after) != shown) after.ShowInnerRefDes = shown;
+            edits.Add((i, Model.Instances[i], after));
+        }
+        if (edits.Count == 0) return;
+        Execute(new SetInstanceLabelsCommand(Model, edits, shown ? "Show Inner Designators" : "Hide Inner Designators"));
+        RebuildOverlay();
+    }
+
     /// <summary>
     /// Sets the selected instance's OWN designator — the hand-placed case only. An instance with a
     /// <see cref="LayoutInstance.SchematicId"/> is refused silently rather than diverted into

@@ -259,7 +259,7 @@ public sealed class MatchRound2Tests
 
         Assert.Contains("Selector=\"Border.pane\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Selector=\"Border.card\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("SystemChromeMediumLowColor", xaml, StringComparison.Ordinal);
+        Assert.Contains("CrfCardBrush", xaml, StringComparison.Ordinal);
         Assert.Contains("SystemChromeLowColor", xaml, StringComparison.Ordinal);
         Assert.Contains("CrfTileBorderBrush", xaml, StringComparison.Ordinal);
 

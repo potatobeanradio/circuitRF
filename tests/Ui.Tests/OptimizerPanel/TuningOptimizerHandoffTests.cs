@@ -21,6 +21,26 @@ public sealed class TuningOptimizerHandoffTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(20);
 
+    /// <summary>A variable deleted from the schematic leaves its optimizer row behind; Remove lets it go, as the Tuning
+    /// panel's Remove does, though the catalog no longer offers it.</summary>
+    [Fact]
+    public void Remove_LetsGoOfAVariableTheSchematicNoLongerHas()
+    {
+        const string cnl = """
+            A = 10
+            Port:P1 in 0 Num=1 Z=50 Ohm
+            R:R1 in 0 R=50 Ohm
+            """;
+        var setup = new TuningSetup { Variables = [OptimizerPanelFixture.Var("A", "1", "100"), OptimizerPanelFixture.Var("B", "1", "100")] };
+        var f = new OptimizerPanelFixture(cnl, setup, ("A", "10", ""));
+
+        f.Row("B").RemoveCommand.Execute(null);
+
+        Assert.DoesNotContain(f.Panel.Variables, r => r.Key == "B");
+        Assert.DoesNotContain(f.Top.EditModel.Tuning!.Variables, v => v.Key == "B");
+        Assert.Contains(f.Panel.Variables, r => r.Key == "A");
+    }
+
     [Fact]
     public void SliderMode_IsOneChoice_LogClearsTheStep_SeriesStepsRungs()
     {

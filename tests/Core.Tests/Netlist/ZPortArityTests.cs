@@ -26,6 +26,35 @@ public class ZPortArityTests
         Assert.Null(inst.RefNetBinding);
     }
 
+    /// <summary>A stated port count is checked against the nets, never read as one; an equation on a line of its
+    /// own is refused, where skipping it left a device that carried no current.</summary>
+    [Fact]
+    public void AStatedPortCountIsNotANet_AndAStrayEquationIsRefused()
+    {
+        var (_, tb) = new CnlReader().Read("Z_Port:Z1  a 0  NumPorts=1  Z[1,1]=50");
+        Assert.Equal(["a", "0"], Assert.Single(tb.Instances).NetBindings.ToList());
+        Assert.Throws<CnlReadException>(() => new CnlReader().Read("Z_Port:Z1  a 0  NumPorts=2  Z[1,1]=50"));
+
+        var stray = Assert.Throws<CnlReadException>(() => new CnlReader().Read("SDD:X1 g 0 d 0\n  I[2,0] = 0.1*_v1"));
+        Assert.Contains("backslash", stray.Message);
+        var (_, joined) = new CnlReader().Read("SDD:X1 g 0 d 0 \\\n  I[2,0]=0.1*_v1");
+        Assert.Contains(Assert.Single(joined.Instances).Overrides, o => o.Name == "I[2,0]");
+    }
+
+    /// <summary>The noise switch is read wherever it stands on the line, and reaches the elaborated part.</summary>
+    [Theory]
+    [InlineData("Z_Port:Z1  a 0  Noise=no  Z[1,1]=50+j*freq")]
+    [InlineData("Z_Port:Z1  a 0  Z[1,1]=50+j*freq  Noise=no")]
+    public void ZPort_TakesTheNoiseSwitch(string line)
+    {
+        var (lib, tb) = new CnlReader().Read(line);
+        var inst = Assert.Single(tb.Instances);
+        Assert.Equal(["a", "0"], inst.NetBindings.ToList());
+        Assert.Equal("50+j*freq", inst.Overrides.Single(o => o.Name == "Z[1,1]").Expression);
+        using var nl = new Elaborator(lib).Elaborate(tb);
+        Assert.True(Assert.Single(nl.Components).NoiseOff);
+    }
+
     // ── Test 2: Odd net count → ±-pair arity error ───────────────────────────
 
     [Fact]

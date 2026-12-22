@@ -168,8 +168,24 @@ struct VO {
     o.id = v.id + mx.id.x;
     o.col = v.col;
     o.face = v.face;
+    // Show Edges (Scene3DFramePlan.EdgeInkFlag): an object's feature edges in the ink mx.id.z carries, pulled a hair towards the
+    // eye (EdgePull of the clip depth) so the face they lie on never wins half their pixels; the face sentinel has fs_line clip them
+    if ((mx.id.y & 4u) != 0u) {
+        o.col = unpack4x8unorm(mx.id.z);
+        o.pos = vec4f(o.pos.xy, o.pos.z - EDGE_PULL * o.pos.w, o.pos.w);
+        o.face = EDGE_FACE;
+    }
+    // the air box's edges (Scene3DFramePlan.AirPullFlag): pulled twice as far, so where an inked edge or a face lies on one the
+    // air box is what shows
+    if ((mx.id.y & 8u) != 0u) {
+        o.pos = vec4f(o.pos.xy, o.pos.z - 2.0 * EDGE_PULL * o.pos.w, o.pos.w);
+    }
     return o;
 }
+
+// Scene3DFramePlan.EdgePull and the face an edge-pass fragment carries (no edge vertex packs it: its low half is FaceUnknown)
+const EDGE_PULL: f32 = 2e-5;
+const EDGE_FACE: u32 = 0xFFFFFFFEu;
 
 // Flag bits: 1 = clip on, 2 = draw back faces flat (the cut solid's cap).
 fn clipped(w: vec3f) -> bool {
@@ -239,6 +255,7 @@ fn highlight(rgb: vec3f, id: u32, face: u32) -> vec3f {
 }
 
 @fragment fn fs_line(i: VO) -> @location(0) vec4f {
+    if (i.face == EDGE_FACE && clipped(i.world)) { discard; }
     return vec4f(i.col.rgb, 1.0);
 }
 

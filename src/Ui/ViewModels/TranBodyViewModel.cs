@@ -8,9 +8,9 @@ namespace CircuitRF.Ui.ViewModels;
 /// <summary>
 /// The Transient analysis card body (type=tran, brief-trn-1 R-trn1-12). Every field is the directive's raw text, resolved at run
 /// time. Stop, Step, Method, Initial state and Solver are on the card; every other key under More (brief TRN-5 R-trn5-4), the
-/// ngspice-only ones enabled only with that solver. brief TRN-7 R-trn7-7 — the ngspice choice is enabled only while discovery finds
-/// a usable ngspice (<see cref="NgspiceAvailability"/>), and follows it live; a bench that already says ngspice while none is found
-/// keeps saying it, greyed, with the note beneath, and its run is refused rather than run native.
+/// ngspice-only ones enabled only with that solver. brief VCK-3 R-vck3-2 — the Solver row (<see cref="SolverRow"/>) is shown only
+/// while some external solver is discovered or the bench names one, and follows discovery live; a bench that already names a solver
+/// while none is found keeps saying it, greyed, with the note beneath, and its run is refused rather than run native.
 /// </summary>
 public sealed partial class TranBodyViewModel : ObservableObject
 {
@@ -28,39 +28,24 @@ public sealed partial class TranBodyViewModel : ObservableObject
         "zero — every voltage and current starts at 0 (the IC nets at their values), with no DC solve",
     ];
 
-    /// <summary>The tooltip on the disabled ngspice choice, and the note's tooltip under a bench that already names it, when none is
-    /// found.</summary>
-    public const string NgspiceMissing =
-        "No usable ngspice was found. Install it, or name the one you have, in Settings ▸ Solvers. Until then a run with Solver=ngspice is refused.";
-
-    /// <summary>The note itself: one line, so it fits the space kept for it.</summary>
-    public const string NgspiceMissingNote = "No usable ngspice was found: install it, or name yours, in Settings ▸ Solvers.";
-
     public TranBodyViewModel()
     {
-        _availabilityChanged = OnAvailabilityChanged;
-        NgspiceAvailability.Subscribe(_availabilityChanged);
+        SolverRow.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(SolverRowViewModel.Selected)) return;
+            OnPropertyChanged(nameof(IsNgspice));
+            OnPropertyChanged(nameof(IsExternal));
+            OnPropertyChanged(nameof(IsVacask));
+        };
     }
 
-    // held here: NgspiceAvailability keeps only a weak reference, so a closed card is not kept alive by it
-    private readonly Action _availabilityChanged;
-
-    private void OnAvailabilityChanged()
-    {
-        OnPropertyChanged(nameof(NgspiceAvailable));
-        OnPropertyChanged(nameof(NgspiceTooltip));
-        OnPropertyChanged(nameof(NgspiceLabel));
-        OnPropertyChanged(nameof(SolverNote));
-        OnPropertyChanged(nameof(SolverNoteTip));
-        OnPropertyChanged(nameof(SolverGreyed));
-    }
+    /// <summary>The Solver row: native, ngspice and VACASK, each offered only while it is discovered (brief VCK-3 R-vck3-2).</summary>
+    public SolverRowViewModel SolverRow { get; } = new(Analysis.SolverNgspice, Analysis.SolverVacask);
 
     [ObservableProperty] private string _stop = "1e-6";
     [ObservableProperty] private string _step = "";
     [ObservableProperty] private string _method = TransientAnalysis.MethodTrap;
     [ObservableProperty] private string _initialState = TransientAnalysis.InitialOp;
-    /// <summary>0 native, 1 ngspice.</summary>
-    [ObservableProperty] private int _solverIndex;
     [ObservableProperty] private string _start = "0";
     [ObservableProperty] private string _maxStep = "auto";
     [ObservableProperty] private string _relTol = "1e-3";
@@ -81,7 +66,7 @@ public sealed partial class TranBodyViewModel : ObservableObject
     public static readonly string[] SpiceFitOptions = [TransientAnalysis.SpiceFitDefault, "yes"];
     public static readonly string[] SpiceFitHelp =
     [
-        "no — a frequency-defined element (an S-parameter file, a filter) is not written for ngspice; the run names it",
+        "no — a filter, or another frequency-defined element, is not written; the run names it",
         "yes — each written as a subcircuit of circuitRF's own rational fit, labelled in the result",
     ];
 
@@ -91,41 +76,29 @@ public sealed partial class TranBodyViewModel : ObservableObject
     [ObservableProperty] private string _spiceFit = TransientAnalysis.SpiceFitDefault;
 
     /// <summary>Whether the ngspice-only keys apply: the solver is ngspice.</summary>
-    public bool IsNgspice => SolverIndex == 1;
+    public bool IsNgspice => SolverRow.Selected == Analysis.SolverNgspice;
+
+    // brief VCK-6: transient noise, VACASK's alone — under More, enabled only with that solver.
+    [ObservableProperty] private bool _noise;
+    [ObservableProperty] private string _noiseFMax = "";
+    [ObservableProperty] private string _noiseSeed = TransientAnalysis.NoiseSeedDefault;
+
+    /// <summary>Whether the VACASK-only keys apply: the solver is VACASK.</summary>
+    public bool IsVacask => SolverRow.Selected == Analysis.SolverVacask;
+
+    /// <summary>Whether an external solver runs it: the keys both decks read (the fit of a frequency-defined element) apply.</summary>
+    public bool IsExternal => SolverRow.Selected != Analysis.SolverNative;
 
     public string SpiceLinesDescription => SpiceLinesHelp[Math.Max(0, Array.IndexOf(SpiceLinesOptions, SpiceLines))];
     partial void OnSpiceLinesChanged(string value) => OnPropertyChanged(nameof(SpiceLinesDescription));
 
     public string SpiceFitDescription => SpiceFitHelp[Math.Max(0, Array.IndexOf(SpiceFitOptions, SpiceFit))];
-    partial void OnSpiceFitChanged(string value) => OnPropertyChanged(nameof(SpiceFitDescription));
-
-    /// <summary>Whether the ngspice choice can be picked: while discovery finds a usable ngspice.</summary>
-    public bool NgspiceAvailable => NgspiceAvailability.Current is not null;
-
-    /// <summary>The ngspice choice's text: its discovered version when there is one.</summary>
-    public string NgspiceLabel => NgspiceAvailability.Current is { } p ? $"ngspice {p.Version}" : "ngspice";
-
-    public string NgspiceTooltip => NgspiceAvailability.Current is { } p
-        ? $"ngspice {p.Version}, at {p.Path}: the bench is written as a SPICE deck and solved by ngspice"
-        : NgspiceMissing;
-
-    /// <summary>The line under the solver: empty unless the bench says ngspice and none is found (its space kept, so nothing below
-    /// moves).</summary>
-    public string SolverNote => SolverGreyed ? NgspiceMissingNote : "";
-
-    /// <summary>The note's tooltip: the whole sentence, or none.</summary>
-    public string? SolverNoteTip => SolverGreyed ? NgspiceMissing : null;
-
-    /// <summary>The bench says ngspice and none is found: the Solver box shows that value greyed.</summary>
-    public bool SolverGreyed => SolverIndex == 1 && !NgspiceAvailable && NgspiceAvailability.Known;
-
-    partial void OnSolverIndexChanged(int value)
+    partial void OnSpiceFitChanged(string value)
     {
-        OnPropertyChanged(nameof(SolverNote));
-        OnPropertyChanged(nameof(SolverNoteTip));
-        OnPropertyChanged(nameof(SolverGreyed));
-        OnPropertyChanged(nameof(IsNgspice));
+        OnPropertyChanged(nameof(SpiceFitDescription));
+        SolverRow.SnpAsUnstated = Analysis.SnpAsOf(new TransientAnalysis("") { SpiceFit = value });
     }
+
 
     // ── brief MTR-2/MTR-3: what a modulated run keeps ──────────────────────
     public static readonly string[] StoreOptions = [TransientAnalysis.StoreAuto, TransientAnalysis.StoreBaseband, TransientAnalysis.StoreRf];
@@ -205,12 +178,11 @@ public sealed partial class TranBodyViewModel : ObservableObject
         OnPropertyChanged(nameof(StoreWarning));
     }
 
-    public static TranBodyViewModel FromAnalysis(TransientAnalysis a) => new()
+    public static TranBodyViewModel FromAnalysis(TransientAnalysis a) => new TranBodyViewModel
     {
         Stop = a.StopExpr, Step = a.StepExpr,
         Method = Array.IndexOf(MethodOptions, a.Method.Trim().ToLowerInvariant()) >= 0 ? a.Method.Trim().ToLowerInvariant() : a.Method,
         InitialState = Array.IndexOf(InitialOptions, a.InitialState.Trim().ToLowerInvariant()) >= 0 ? a.InitialState.Trim().ToLowerInvariant() : a.InitialState,
-        SolverIndex = a.Solver.Trim().Equals(TransientAnalysis.SolverNgspice, StringComparison.OrdinalIgnoreCase) ? 1 : 0,
         Start = a.StartExpr, MaxStep = a.MaxStepExpr, RelTol = a.RelTolExpr, VTol = a.VTolExpr, ITol = a.ITolExpr, Ic = a.IcExpr,
         SaveSteps = a.SaveStepsOn, MaxSteps = a.MaxStepsExpr,
         SpiceOptions = a.SpiceOptions,
@@ -219,13 +191,20 @@ public sealed partial class TranBodyViewModel : ObservableObject
         SpiceFit = Array.IndexOf(SpiceFitOptions, a.SpiceFit.Trim().ToLowerInvariant()) >= 0 ? a.SpiceFit.Trim().ToLowerInvariant() : a.SpiceFit,
         Store = Array.IndexOf(StoreOptions, a.Store.Trim().ToLowerInvariant()) >= 0 ? a.Store.Trim().ToLowerInvariant() : a.Store,
         StoreHarm = a.StoreHarmExpr, MeasureFrom = a.MeasureFromExpr,
-    };
+        Noise = a.Noise, NoiseFMax = a.NoiseFMaxExpr, NoiseSeed = a.NoiseSeedExpr,
+    }.WithSolver(a.Solver);
+
+    private TranBodyViewModel WithSolver(string solver)
+    {
+        SolverRow.Selected = solver.Trim().Length == 0 ? Analysis.SolverNative : solver.Trim().ToLowerInvariant();
+        return this;
+    }
 
     public TransientAnalysis BuildAnalysis(string name, bool enabled) => new(name)
     {
         Enabled = enabled,
         StopExpr = Stop.Trim(), StepExpr = Step.Trim(), Method = Method, InitialState = InitialState,
-        Solver = SolverIndex == 1 ? TransientAnalysis.SolverNgspice : TransientAnalysis.SolverNative,
+        Solver = SolverRow.Selected,
         StartExpr = Blank(Start, "0"), MaxStepExpr = Blank(MaxStep, "auto"), RelTolExpr = Blank(RelTol, "1e-3"),
         VTolExpr = Blank(VTol, "1e-6"), ITolExpr = Blank(ITol, "1e-12"), IcExpr = Ic.Trim(),
         SaveSteps = SaveSteps ? "yes" : Analysis.NoiseDefault, MaxStepsExpr = Blank(MaxSteps, TransientAnalysis.MaxStepsDefault),
@@ -234,12 +213,16 @@ public sealed partial class TranBodyViewModel : ObservableObject
         SpiceOptions = Ng ? SpiceOptions.Trim() : "",
         SpiceLines = Ng ? Blank(SpiceLines, TransientAnalysis.SpiceLinesDefault) : TransientAnalysis.SpiceLinesDefault,
         SpiceLineFreq = Ng ? Blank(SpiceLineFreq, TransientAnalysis.SpiceLineFreqDefault) : TransientAnalysis.SpiceLineFreqDefault,
-        SpiceFit = Ng ? Blank(SpiceFit, TransientAnalysis.SpiceFitDefault) : TransientAnalysis.SpiceFitDefault,
+        SpiceFit = IsExternal ? Blank(SpiceFit, TransientAnalysis.SpiceFitDefault) : TransientAnalysis.SpiceFitDefault,
         Store = Blank(Store, TransientAnalysis.StoreAuto), StoreHarmExpr = Blank(StoreHarm, TransientAnalysis.StoreHarmDefault),
         MeasureFromExpr = Blank(MeasureFrom, TransientAnalysis.MeasureFromDefault),
+        // the noise keys are VACASK's; the other solvers refuse them, so switching away puts them back to their defaults
+        NoiseExpr = IsVacask && Noise ? "yes" : Analysis.NoiseDefault,
+        NoiseFMaxExpr = IsVacask && Noise ? NoiseFMax.Trim() : "",
+        NoiseSeedExpr = IsVacask && Noise ? Blank(NoiseSeed, TransientAnalysis.NoiseSeedDefault) : TransientAnalysis.NoiseSeedDefault,
     };
 
-    private bool Ng => SolverIndex == 1;
+    private bool Ng => IsNgspice;
 
     private static string Blank(string v, string def) => v.Trim().Length == 0 ? def : v.Trim();
 }

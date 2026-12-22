@@ -130,18 +130,18 @@ public sealed class PulsedRadarExampleAuthoring(ITestOutputHelper output)
 
     /// <summary>
     /// The stage both benches share: the 12 mm device (N = 48 of the 2 mm cell) at 3 GHz, 48 V class AB. In: a DC block, a
-    /// low-pass L match (shunt C, series L) to about 1.5 + j4.5 Ω, and the stabilisation a stage this size needs: 1 Ω in
+    /// low-pass L match (shunt C, series L) to about 1.7 + j3.7 Ω, and the stabilisation a stage this size needs: 1 Ω in
     /// series, 10 Ω ∥ 50 pF, 5 Ω + 20 pF to ground at the gate, and 50 Ω in the gate feed. Without them it is unstable from
     /// 0.1 to 8 GHz (K &lt; 1, |S11| &gt; 0 dB near 0.4 GHz) and its gain is set by the regeneration, not the device.
     /// Out: the drain choke from the supply node, which the 0.2 Ω supply and a 470 µF storage capacitor feed (the
-    /// supply sag), a 3 Ω + 1 nF damper, and an L match to about 4 + j4 Ω at the drain, the truth's power optimum on a
-    /// 16-load scan at 36 dBm (5.5 + j6 Ω is its efficiency optimum, and dissipates half as much). The T pin is the net <c>tj</c>, left unwired: its voltage is the junction's rise above
+    /// supply sag), a 3 Ω + 1 nF damper, and an L match to about 4 + j4.8 Ω at the drain, near
+    /// the power optimum (5.5 + j6.8 Ω is near the efficiency optimum, and dissipates half as much). The T pin is the net <c>tj</c>, left unwired: its voltage is the junction's rise above
     /// <c>temp</c>, in °C, which both benches read.
     /// </summary>
     public const string Stage = """
         C:CBI  in  a  C=100 pF
         C:CMI  a  0  C=5.6 pF
-        L:LMI  a  g1  L=0.6 nH
+        L:LMI  a  g1  L=0.68 nH
         R:RGS  g1  g2  R=1 Ohm
         R:RPAR  g2  g  R=10 Ohm
         C:CPAR  g2  g  C=50 pF
@@ -160,7 +160,7 @@ public sealed class PulsedRadarExampleAuthoring(ITestOutputHelper output)
         R:RSUP  vs  dsup  R=0.2 Ohm
         IProbe:IDC  VDD  vs
         Vdc:VS  VDD  0  Vdc=VDD V
-        L:LMO  d  m  L=0.932 nH
+        L:LMO  d  m  L=0.975 nH
         C:CMO  m  0  C=3.598 pF
         C:CBO  m  out  C=100 pF
         R:RL  out  0  R=50 Ohm
@@ -256,7 +256,7 @@ public sealed class PulsedRadarExampleAuthoring(ITestOutputHelper output)
             Plot("rise", 660, 0, "--trace", "cube=real(V[:,\"tj\",0])", "--title", "Junction temperature rise",
                  "--ylabel", "Rise above 25 °C (K)", "--xlabel", "Time (s)");
             Plot("top", 0, 420, "--trace", "cube=Pout_t_dBm[\"Iout\",:]", "--title", "Pulse 1, its top",
-                 "--ylabel", "Pout (dBm)", "--xlabel", "Time (s)", "--x", "0.000008:0.000114", "--y", "48.7:49.4");
+                 "--ylabel", "Pout (dBm)", "--xlabel", "Time (s)", "--x", "0.000008:0.000114", "--y", "48.8:49.6");
             Plot("table", 660, 420, "--type", "table", "--trace", "cube=PulseTop_dBm[\"Iout\",:]", "--trace", "cube=PulseDroop_dB[\"Iout\",:]",
                  "--trace", "cube=PulsePhaseDroop_deg[\"Iout\",:]", "--trace", "cube=PulseRise_s[\"Iout\",:]",
                  "--trace", "cube=PulseFall_s[\"Iout\",:]", "--title", "Per pulse");

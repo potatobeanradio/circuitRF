@@ -494,6 +494,7 @@
       "Epsr": 3.66,
       "TanD": 0.0037,
       "Mur": 1,
+      "ThermalK": 0.69,
       "Color": "#ebe8df"
     }
   ]

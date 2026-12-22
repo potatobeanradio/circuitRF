@@ -65,8 +65,8 @@ public static class HammerstadJensen
     /// attributed to Hammerstad &amp; Jensen's own paper by both independent sources checked
     /// (nodeloop.org, scikit-rf's own source comment "Hammerstad and Jensen Article"). Two
     /// separately-corrected widths: <paramref name="u1"/> (undilated by dielectric, feeds
-    /// <see cref="StaticZ0Air"/>) and <paramref name="uR"/> (dielectric-weighted, feeds
-    /// <see cref="StaticEeff"/>) — using the SAME corrected width for both would double-count the
+    /// the air line's inductance) and <paramref name="uR"/> (dielectric-weighted, feeds
+    /// <see cref="StaticEeff"/> and the filled line's impedance) — using the SAME corrected width for both would double-count the
     /// dielectric weighting embedded in <paramref name="uR"/>'s own extra factor.
     /// </summary>
     public static void ThicknessCorrectedWidths(double wOverH, double tOverH, double epsR, out double u1, out double uR)
@@ -106,10 +106,12 @@ public static class HammerstadJensen
 
         ThicknessCorrectedWidths(wOverH, tOverH, epsR, out double u1, out double uR);
 
-        double eeff = StaticEeff(uR, epsR);
-        double z0Air = StaticZ0Air(u1);
-        double z0 = z0Air / Math.Sqrt(eeff);
-        return (z0, eeff);
+        // The line's inductance is the air line's at u1; its dielectric-filled impedance is taken at uR. So
+        // Z0 = Z01(uR)/√ε(uR) and εeff = ε(uR)·[Z01(u1)/Z01(uR)]²: the metal's side walls add capacitance through air,
+        // which must not be multiplied by the substrate's permittivity. At t = 0 the ratio is 1.
+        double eR = StaticEeff(uR, epsR), zR = StaticZ0Air(uR);
+        double ratio = tOverH > 0 ? StaticZ0Air(u1) / zR : 1.0;
+        return (zR / Math.Sqrt(eR), eR * ratio * ratio);
     }
 
     /// <summary>

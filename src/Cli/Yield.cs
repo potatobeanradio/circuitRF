@@ -148,6 +148,7 @@ internal static partial class Yield
             Usage();
             return code;
         }
+        if (HostedStudy.IsHere) return HostVerb.Study(args[^1]);
         string noun = args[0].ToLowerInvariant();
         if (noun is not ("mc" or "estimate" or "trial" or "corners" or "center" or "doe" or "sens"))
         {
@@ -341,6 +342,7 @@ internal static partial class Yield
             : PreparedCircuit.FromFile(full, Path.GetDirectoryName(full));
         if (circuit.ReadError is not null || circuit.Lib is null || circuit.Tb is not { } tb)
             return JsonRun.Fail(CliDiagnostics.RunFailed(circuit.ReadError ?? "the design could not be read"));
+        if (output is not null) CliEntry.EnsureOutputDirectory(output);
 
         if (noun == "sens")
             return RunSens(input, full, circuit, tb, sets, output, quiet, vars, goals, new SensFlags(factors, step, sigma, ports, responses, parallel, top, snp, snpExclude, by, em));
@@ -438,6 +440,7 @@ internal static partial class Yield
         Console.Error.WriteLine($"[circuitRF] {(mode == StatisticalMode.Yield ? "yield" : "Monte Carlo")}: " +
                                 $"{run.Entries.Count} statistical entr{(run.Entries.Count == 1 ? "y" : "ies")}, " +
                                 $"{run.KitCalls.Count} kit stream(s), {run.Goals.Count} goal(s), up to {run.Settings.EffectiveTrials} trials");
+        RunHost.Offer(run.Hold);
         var result = run.Run();
         foreach (var note in result.Notes.Skip(reported)) Report(note);
 

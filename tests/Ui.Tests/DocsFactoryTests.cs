@@ -917,13 +917,13 @@ public class DocsFactoryTests
     {
         // The ceiling is for the failure, not for the prose: a geometry leak is two orders of
         // magnitude (~100 MB), while the prose grows with the docs — 1.46 MB of text over 55 pages
-        // when the original 1.5 MB ceiling (set at ~33 pages) was outgrown. The path-data look
-        // below is what proves the content is prose.
+        // when the original 1.5 MB ceiling (set at ~33 pages) was outgrown, and 4.0 MB over 161 pages
+        // when the 4 MB one was. The path-data look below is what proves the content is prose.
         var root = SearchIndexJson();
         var pages = root.GetProperty("p").EnumerateArray().Select(p => p[0].GetString()!).ToList();
 
         long bytes = new FileInfo(SearchIndexPath()).Length;
-        Assert.True(bytes < 4_000_000,
+        Assert.True(bytes < 6_000_000,
             $"search-index.js is {bytes:N0} bytes for {pages.Count} pages of prose; this size means "
           + "figure geometry is being indexed as text.");
 

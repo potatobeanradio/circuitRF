@@ -1,0 +1,5 @@
+Vdc:V1 a 0 Vdc=3
+R:R1 a c R=1k
+Vdc:V2 b 0 Vdc=0.7
+BJT_NPN:Q1 c b 0 Is=1e-16 Bf=100
+analysis TR1 type=tran Stop=1n Step=1p

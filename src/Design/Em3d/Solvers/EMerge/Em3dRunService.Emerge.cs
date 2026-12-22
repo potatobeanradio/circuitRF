@@ -38,11 +38,12 @@ public static partial class Em3dRunService
         {
             var (readiness, log, setup) = (run.Readiness, run.Log, run.Setup);
             var found = readiness.Single(r => r.Tool == SolverTool.Emerge);
-            log.Notes.Add($"Solver: EMerge {found.Installation!.DescribeVersion()} at {found.Installation.Path}.");
+            log.Notes.Add($"Solver: EMerge {found.Installation!.DescribeVersion()} at {found.Installation.Where}.");
             // An untested EMerge runs, and the run says so among its Warnings (R-emi2-6 as the owner amended it).
             if (found.Warning is { } untested) log.Warnings.Add(untested);
             // R-emi3-3 — the faster solver is finished here when it is due, and the run uses what that leaves.
-            _emerge = EmergeAccelerator.BeforeRun(found.Installation, log.Notes, log.Warnings);
+            _emerge = run.Host is null ? EmergeAccelerator.BeforeRun(found.Installation, log.Notes, log.Warnings) : found.Installation;
+            if (run.Host is { } away) log.Notes.Add($"EMerge meshes and solves on {away.Host}; the results come back to the run directory here.");
             if (setup.Problem3D == Em3dProblemType.Eigenmode) log.Notes.Add(EmergeAccelerator.EigenmodeNote);
             // brief-emi-9 R-emi9-3 — where it factorises: the machine's preference, the problem and what is installed.
             bool gpu = _emerge.Emerge?.Gpu == true;
@@ -50,8 +51,8 @@ public static partial class Em3dRunService
             if (run.EmergeDevice == EmergeDevice.Gpu && setup.Problem3D == Em3dProblemType.Eigenmode)
                 log.Notes.Add(EmergeAccelerator.EigenmodeGpuNote);
             else if (run.EmergeDevice == EmergeDevice.Gpu && !gpu)
-                log.Warnings.Add("Device GPU was asked for, but EMerge's GPU sparse solver is not installed here, so this run solves on " +
-                                 "the CPU. " + (EmergeAccelerator.GpuSentence(_emerge) ?? ""));
+                log.Warnings.Add($"Device GPU was asked for, but EMerge's GPU sparse solver is not installed {(run.Host is { } h ? "on " + h.Host : "here")}, so this run solves on " +
+                                 "the CPU. " + (run.Host is null ? EmergeAccelerator.GpuSentence(_emerge) : ""));
             _settings = EmergeSettings.Resolve(setup.Emerge);
             // brief-emi-12 R-emi12-3 — the setting names a solver the run will not use: say so rather than leave it unexplained.
             if (_settings.Iterative && setup.Problem3D == Em3dProblemType.Eigenmode)
@@ -145,7 +146,11 @@ public static partial class Em3dRunService
         var (setup, log, control) = (run.Setup, run.Log, run.Control);
         var wall = Stopwatch.StartNew();
         bool eigen = problem.Type == Em3dProblemType.Eigenmode;
-        long physical = MachineMemory.PhysicalBytes;
+        IEmergeRunner runner = run.Host is { } there
+            ? new SshEmergeRunner(there, emerge, [EmergeScriptWriter.DriverFile, EmergeScriptWriter.ProblemFile, .. lowering.Files.Select(f => f.FileName)], run.MaxCores,
+                                  $"emerge {emerge.DescribeVersion()} {problem.Type} o{settings.ElementOrder}".ToLowerInvariant())
+            : new NativeEmergeRunner(emerge.Path, run.MaxCores);
+        long physical = runner.Memory?.Bytes ?? MachineMemory.PhysicalBytes;
 
         string dir = RunDirectory(run.ResultsRoot, setup, Me);
         var tier = emerge.Emerge?.Tier ?? EmergeSpeedTier.Unknown;
@@ -160,7 +165,7 @@ public static partial class Em3dRunService
             {
                 // An earlier run's arrays would be read as this one's if this one stopped before writing its own.
                 Directory.CreateDirectory(dir);
-                foreach (string old in new[] { EmergeResults.FrequencyFile, EmergeResults.SFile, EmergeResults.Z0File,
+                foreach (string old in new[] { GmshGeoWriter.MeshFile, EmergeResults.FrequencyFile, EmergeResults.SFile, EmergeResults.Z0File,
                                                EmergeResults.GammaFile, EmergeResults.ModesFile, EmergeResults.QFile, EmergeResults.RunFile,
                                                EmergeTerminalS.TVFile, EmergeTerminalS.WFile, EmergeTerminalS.GpFile, EmergeTerminalS.VFile,
                                                EmergeScattering.FarFile, EmergeScattering.ThetaFile, EmergeScattering.PhiFile,
@@ -180,26 +185,28 @@ public static partial class Em3dRunService
             string? tooBig = null;
             EmergeStageTracker tracker = null!;
             var check = new EmergeMeshCheck(run.Memory, log, settings, tier, eigen, scattering, from, emerge.Emerge?.Iterative == true, physical,
-                                            analysisAvailable: emerge.Emerge?.DirectSolver == EmergeProbe.SpartaSolverClass);
+                                            analysisAvailable: emerge.Emerge?.DirectSolver == EmergeProbe.SpartaSolverClass, runner: runner);
             void After()
             {
                 tooBig = check.Refusal;
                 tookIterative ??= check.TookIterative;
                 if (tooBig is not null) throw new OperationCanceledException();
             }
+            void MeshMade()
+            {
+                string made = Path.Combine(dir, GmshGeoWriter.MeshFile);
+                if (run.Host is not null) control?.MeshMadeElsewhere?.Invoke(); else if (File.Exists(made)) control?.MeshMade?.Invoke(made);
+            }
             tracker = new EmergeStageTracker(control, eigen)
             {
-                OnMeshed = mesh => { check.Admit(mesh, tracker); After(); },
+                OnMeshed = mesh => { MeshMade(); check.Admit(mesh, tracker); After(); },
                 OnAnalyzed = analysis => { check.AdmitAnalysis(analysis, tracker); After(); },
             };
             bool meshOnly = control?.MeshOnly == true;
-            var psi = EmergeRun.StartInfo(emerge.Path, dir,
-                                          EmergeThreads.Environment(run.MaxCores, PhysicalCores.Count, Environment.ProcessorCount), from, meshOnly,
-                                          ask: true);
             PalaceRun.ProcessRun ran;
             // brief-emi-10 — meshing is EMerge's own until it reports its mesh, and it is the stage a runaway happens in.
             var limits = run.Limits(physical);
-            try { ran = EmergeRun.Solve(psi, control, run.Ct, tracker, physical, limits); }
+            try { ran = runner.Solve(dir, from, meshOnly, control, run.Ct, tracker, physical, limits); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 return (Failed($"EMerge could not be started in '{dir}' ({e.Message})."), null);
@@ -229,6 +236,7 @@ public static partial class Em3dRunService
             // brief-icf-1 R-icf1-8 — a mesh-only run stops with the driver's mesh: the count and EMerge's warnings, no solve.
             if (meshOnly)
             {
+                MeshMade();
                 var made = EmergeLog.MeshReport(ran.Tail);
                 return (new Leg(Me, EmRunStatus.Ok, null, null, null, null, $"EMerge {emerge.Release ?? ""}".TrimEnd())
                 {
@@ -252,12 +260,22 @@ public static partial class Em3dRunService
         if (IterativeNote(facts) is { } iterations) log.Notes.Add(iterations);
         control?.BeginStage(ReadingLabel);
         string version = facts.Version ?? emerge.Release ?? "(version unreported)";
+        // The saved fields come over once the results are written, never before: they only feed the 3D view's field plots.
+        void BringFields(string? written)
+        {
+            run.Host?.BringMesh(dir, control, run.Ct);
+            if (!runner.FieldsPending(dir)) return;
+            if (written is not null) log.Notes.Add($"The results are written to {written}; the saved fields come next.");
+            var copied = runner.BringFields(dir, control, run.Ct);
+            if (copied.Note is not null) log.Notes.Add(copied.Note);
+            if (copied.Warning is not null) log.Warnings.Add(copied.Warning);
+        }
         if (problem.PlaneWave is not null)
-            return FinishEmergeScattered(problem, setup, run.Paths(Me).NpyPath, dir, facts, tier, version, peak, wall.Elapsed, log);
+            return FinishEmergeScattered(problem, setup, run.Paths(Me).NpyPath, dir, facts, tier, version, peak, wall.Elapsed, log, emerge);
         return eigen
-            ? FinishEmergeEigen(problem, setup, run.Paths(Me).NpyPath, dir, facts, tier, version, peak, wall.Elapsed, log)
+            ? FinishEmergeEigen(problem, setup, run.Paths(Me).NpyPath, dir, facts, tier, version, peak, wall.Elapsed, log, emerge, BringFields)
             : FinishEmergeDriven(problem, setup, run, dir, settings, lowering, facts, tier, version,
-                                 peak, wall, log, run.Dc);
+                                 peak, wall, log, emerge, BringFields, run.Dc);
     }
 
     /// <summary>
@@ -271,7 +289,7 @@ public static partial class Em3dRunService
     /// analyze" at the mesh and <see cref="AdmitAnalysis"/> judges the run there.</remarks>
     internal sealed class EmergeMeshCheck(MemoryGate memory, RunLog log, EmergeSettings settings, EmergeSpeedTier tier, bool eigenmode,
                                           bool scattering, long? gpuFrom, bool iterativeAvailable, long physicalBytes,
-                                          bool analysisAvailable = false)
+                                          bool analysisAvailable = false, IEmergeRunner? runner = null)
     {
         private EmergeMeshCounts? _mesh;
 
@@ -308,8 +326,11 @@ public static partial class Em3dRunService
         private void Judge(EmergeLinearSolve solve, EmergeAnalysis? analysis, EmergeStageTracker tracker)
         {
             var mesh = _mesh!;
-            Verdict = EmergeMemory.Verdict(mesh, settings, solve, physicalBytes, iterativeAvailable, eigenmode, scattering, analysis);
+            Verdict = EmergeMemory.Verdict(mesh, settings, solve, physicalBytes, iterativeAvailable, eigenmode, scattering, analysis, runner?.Memory);
             Refusal = memory.Admit(Verdict, log);
+            if (Refusal is null)
+                runner?.Sized(EmergeMemory.Unknowns(mesh.Edges, mesh.Triangles, settings.ElementOrder),
+                              (memory.UseIterative ? Verdict.Remedies.FirstOrDefault(r => r.Iterative)?.EstimateBytes : null) ?? Verdict.EstimateBytes ?? 0);
             if (Refusal is not null || solve == EmergeLinearSolve.Corvid || !memory.UseIterative || eigenmode || scattering) return;
             tracker.Iterative = EmergeSettings.IterativeTolerance;
             TookIterative = IterativeRemedyNote(Verdict, solve);
@@ -336,7 +357,8 @@ public static partial class Em3dRunService
 
     private static Leg FinishEmergeDriven(Em3dProblem problem, EmSetup setup, RunContext run, string dir,
                                           EmergeSettings settings, EmergeLowering lowering, EmergeRunFacts facts, EmergeSpeedTier tier,
-                                          string version, long? peak, Stopwatch wall, RunLog log, Em3dDcResult? dc = null)
+                                          string version, long? peak, Stopwatch wall, RunLog log, SolverInstallation emerge,
+                                          Action<string?> bringFields, Em3dDcResult? dc = null)
     {
         const Em3dSolverId Me = EmergeSolver.Id;
         var ports = problem.Ports.OrderBy(p => p.Number).ToList();
@@ -470,11 +492,12 @@ public static partial class Em3dRunService
         var published = PublishDriven(run, Me, problem, data, version, facts.Device?.ToString().ToLowerInvariant(),
                                       new EmResultMesh(facts.Tetrahedra, "tetrahedra", facts.Unknowns),
                                       (stagedBase, stamp) => EmergeResults.WriteSnp(data, stagedBase, setup, problem, lowering, settings, facts, version,
-                                                                                    wall.Elapsed, peak, DateTimeOffset.Now, dcLines, stamp, wallLines));
+                                                                                    wall.Elapsed, peak, DateTimeOffset.Now, [.. emerge.HeaderLines(), .. dcLines], stamp, wallLines));
+        bringFields(published.Snp ?? published.Npy);
 
         // R-emi5-4c — the one line a user reads first of what the run cost, the last thing the run says.
-        log.Notes.Add(EmergeCompletionSummary(version, tier, facts, peak, setup, wall.Elapsed, eigenmode: false, EmergeFields.Bytes(dir)));
-        return new Leg(Me, EmRunStatus.Ok, null, data, published.Npy, published.Snp, "EMerge " + version, EmergeComparisonFacts(problem, settings, facts),
+        log.Notes.Add(EmergeCompletionSummary(version + On(emerge), tier, facts, peak, setup, wall.Elapsed, eigenmode: false, EmergeFields.Bytes(dir)));
+        return new Leg(Me, EmRunStatus.Ok, null, data, published.Npy, published.Snp, "EMerge " + version + On(emerge), EmergeComparisonFacts(problem, settings, facts),
                        NotConverged: notConverged, RecordPath: published.Record);
     }
 
@@ -563,7 +586,8 @@ public static partial class Em3dRunService
 
     /// <summary>R-emi5-4b — the modes, as Palace's eigenmode run reports them (f, Q), with what EMerge does not report left out.</summary>
     private static Leg FinishEmergeEigen(Em3dProblem problem, EmSetup setup, string npyTarget, string dir, EmergeRunFacts facts,
-                                         EmergeSpeedTier tier, string version, long? peak, TimeSpan wall, RunLog log)
+                                         EmergeSpeedTier tier, string version, long? peak, TimeSpan wall, RunLog log,
+                                         SolverInstallation emerge, Action<string?> bringFields)
     {
         const Em3dSolverId Me = EmergeSolver.Id;
         var read = EmergeResults.ReadModes(dir, out string? error);
@@ -609,13 +633,15 @@ public static partial class Em3dRunService
                       $"tetrahedra, {Count(facts.Unknowns)} unknowns.");
 
         string? npyPath = WriteNpy(npyTarget, data, log);
-        log.Notes.Add(EmergeCompletionSummary(version, tier, facts, peak, setup, wall, eigenmode: true, EmergeFields.Bytes(dir)));
-        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "EMerge " + version);
+        bringFields(npyPath);
+        log.Notes.Add(EmergeCompletionSummary(version + On(emerge), tier, facts, peak, setup, wall, eigenmode: true, EmergeFields.Bytes(dir)));
+        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "EMerge " + version + On(emerge));
     }
 
     /// <summary>brief-hzn-12 R-hzn12-4 — a scattering run's radar cross-section, and what EMerge built of the wave.</summary>
     private static Leg FinishEmergeScattered(Em3dProblem problem, EmSetup setup, string npyTarget, string dir, EmergeRunFacts facts,
-                                             EmergeSpeedTier tier, string version, long? peak, TimeSpan wall, RunLog log)
+                                             EmergeSpeedTier tier, string version, long? peak, TimeSpan wall, RunLog log,
+                                             SolverInstallation emerge)
     {
         const Em3dSolverId Me = EmergeSolver.Id;
         var wave = problem.PlaneWave!;
@@ -631,8 +657,8 @@ public static partial class Em3dRunService
         Scalar("DegreesOfFreedom", facts.Unknowns);
         log.Notes.Add(EmergeScattering.Headline(data));
         string? npyPath = WriteNpy(npyTarget, data, log);
-        log.Notes.Add(EmergeCompletionSummary(version, tier, facts, peak, setup, wall, eigenmode: false));
-        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "EMerge " + version);
+        log.Notes.Add(EmergeCompletionSummary(version + On(emerge), tier, facts, peak, setup, wall, eigenmode: false));
+        return new Leg(Me, EmRunStatus.Ok, null, data, npyPath, null, "EMerge " + version + On(emerge));
     }
 
     /// <summary>brief-emi-7 R-emi7-3 — the reported modes' participation [mode, material] and lumped ports' external Q
@@ -685,6 +711,8 @@ public static partial class Em3dRunService
         if (fieldBytes is > 0 and var f) parts.Add($"field files {MachineMemory.Format(f)}");
         return string.Join(" · ", parts) + ".";
     }
+
+    private static string On(SolverInstallation emerge) => emerge.Host is { } h ? " on " + h.Display : "";
 
     /// <summary>brief-emi-7 — the .pvd collections of the steps the driver wrote; a failure costs the plots, not the result.</summary>
     private static void WriteFieldCollections(string dir, EmergeFieldFacts fields, IReadOnlyList<int>? modeSources, RunLog log)

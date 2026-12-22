@@ -33,7 +33,7 @@ public static class MicrostripSubstrateInjection
 {
     private static readonly HashSet<SymbolKind> MicrostripKinds =
         [SymbolKind.Mlin, SymbolKind.MCLine, SymbolKind.MCLineN, SymbolKind.MBend, SymbolKind.MCurve, SymbolKind.MMiter, SymbolKind.MGap, SymbolKind.MTee, SymbolKind.MCross,
-         SymbolKind.Mtaper, SymbolKind.Mklopf, SymbolKind.GsgPad, SymbolKind.Mwpd, SymbolKind.Mblc, SymbolKind.Mrrc,
+         SymbolKind.Mtaper, SymbolKind.Mklopf, SymbolKind.GsgPad, SymbolKind.BondPad, SymbolKind.Mwpd, SymbolKind.Mblc, SymbolKind.Mrrc,
          SymbolKind.Mclc, SymbolKind.Midc, SymbolKind.Mcbl, SymbolKind.MRadial,
          SymbolKind.Mgpd, SymbolKind.Mbpd, SymbolKind.Mtpd,
          SymbolKind.Mcrc, SymbolKind.Mlad, SymbolKind.Msps, SymbolKind.Mdly, SymbolKind.Mcla, SymbolKind.Mrpad];
@@ -76,8 +76,13 @@ public static class MicrostripSubstrateInjection
         if (FootprintRef.IsBuiltInReference(footprint))
         {
             if (!FootprintRef.TryParse(footprint, out var reference, out refusal)) return null;
+            if (reference!.Case is not { } smtCase)
+            {
+                refusal = $"footprint '{footprint}' has {reference.PadCount} pins; a site's part has two";
+                return null;
+            }
             int dbuPerMicron = LayoutUnits.DefaultDbuPerMicron;
-            var pattern = LandPattern.For(reference!.Case, reference.Density, dbuPerMicron);
+            var pattern = LandPattern.For(smtCase, reference.Density, dbuPerMicron);
             // Pad centres ±pitch/2, each pad ±width/2 about its centre, in whole DBU as the generator draws them.
             return (2 * (pattern.PadPitchDbu / 2) + 2 * (pattern.PadWidthDbu / 2)) / (dbuPerMicron * 1e6);
         }
@@ -180,7 +185,7 @@ public static class MicrostripSubstrateInjection
     }
 
     /// <summary>
-    /// Builds the H/T/Er/Sigma/TanD overrides for one microstrip instance. Values are emitted as
+    /// Builds the H/T/Er/Sigma/TanD overrides for one microstrip instance (with Roughness and Kth when the technology states them). Values are emitted as
     /// bare numbers (no <see cref="ParameterAssignment"/> unit) since they are already resolved SI
     /// values — applying a unit on top would double-scale them.
     ///
@@ -218,8 +223,15 @@ public static class MicrostripSubstrateInjection
         // unchanged. An instance's OWN Roughness wins over this (NetExtractor drops the injected one).
         if (substrate.RoughnessRmsMeters > 0)
             overrides.Add(new(RoughnessParameter, Fmt(substrate.RoughnessRmsMeters)));
+        // brief DOH-9 — the board's thermal conductivity, only when the technology's dielectric states one; it turns on a line
+        // part's TraceTemp. An instance's own Kth wins, as its Roughness does.
+        if (substrate.ThermalKWPerMK is > 0 and var kth)
+            overrides.Add(new(ThermalKParameter, Fmt(kth)));
         return overrides;
     }
+
+    /// <summary>The engine parameter a line part reads the board's thermal conductivity from, W/(m·K) (brief DOH-9).</summary>
+    public const string ThermalKParameter = "Kth";
 
     /// <summary>The engine parameter MLIN and MCURVE read the RMS roughness from (metres).</summary>
     public const string RoughnessParameter = "Roughness";
@@ -429,6 +441,8 @@ public static class MicrostripSubstrateInjection
         // MCRC's geometry is one design, every number of it chosen with the others; widths and lengths carried to another
         // substrate are synthesis's to redo, not this rule's.
         if (kind == SymbolKind.Mcrc) return;
+        // A bond pad is sized for the wire, in µm, and no substrate changes that.
+        if (kind == SymbolKind.BondPad) return;
         if (kind == SymbolKind.GsgPad) ApplyProbePadDefaults(parameters, technology);
         string targetUnit = SchematicLengthUnit(technology.DefaultDisplayUnit);
         double step = RoundStepFor(targetUnit);

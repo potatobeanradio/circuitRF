@@ -198,7 +198,7 @@ namespace CircuitRF.Render.DataDisplay
 
             if (!props.MarkerEnabled) return;
             float ms = lw * (float)props.MarkerSize;
-            using var stroke = new SKPaint { Color = new SKColor(0, 0, 0, 200), StrokeWidth = lw / 2f, Style = SKPaintStyle.Stroke, IsAntialias = true };
+            using var stroke = new SKPaint { Color = new SKColor(0, 0, 0, 200), StrokeWidth = MarkerGlyph.OutlineWidth(lw, ms), Style = SKPaintStyle.Stroke, IsAntialias = true };
             using var fillP  = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true };
 
             void Dot(int k, double dim, float size)

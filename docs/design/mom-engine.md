@@ -1334,12 +1334,10 @@ vs quadrature and vs a finite difference of each other; (1) coax `2πε₀/ln(b/
 dielectric interface, plus a fully-filled coax and a lossy fill for the complex-ε* path; then (3) H-J.
 Two of these caught real defects that the ±2% H-J gate had passed.
 
-**And H-J is not the arbiter where it is itself extrapolated.** Its finite-thickness correction widens
-W, which *raises* εeff; a boundary-element solve of the real rectangle sees the strip's side faces in
-air, so a thicker strip *lowers* εeff. At t/W ≈ 0.2 — ordinary 35 µm copper on a narrow strip — the two
-disagree by ~5% and H-J is the one outside its regime. Gate against it at a thin strip across the full
-W/h span, and against real metal only where t/W is small. Same lesson for `MicrostripLoss`'s
-`α_c = R_s/(Z₀W)`: it is a wide-strip asymptote that over-counts the ground plane, and the right check
+**H-J holds on thick metal too, when both its widths are used.** A thicker strip's side faces are in air, so it
+*lowers* εeff; H-J's correction says the same, and the solve and H-J agree within 0.1 % on εeff at t/W ≈ 0.2. The
+wide-strip loss form
+`α_c = R_s/(Z₀W)` is an asymptote that over-counts the ground plane, and the right check
 is that a proper Wheeler computation approaches it monotonically from below as W/h → ∞ (measured 0.40
 at W/h = 0.3, 0.96 at W/h = 50), not a fixed tolerance band at one geometry.
 

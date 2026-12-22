@@ -180,6 +180,9 @@ shows trials done, elapsed time and an estimate of the time left. In Yield mode 
 yield, its interval as a bar with the target marked on it, and how many trials did not evaluate. Every
 open Data Display holding the result follows the run live, with a **Yield** chip.
 
+**On another computer.** With **Settings ▸ Remote ▸ Run on ▸ Circuit simulation** set to a host, every mode runs there and this panel follows it.
+[Remote Simulation](remote-runs.html#panels).
+
 **Reading the yield.** The yield is the fraction of trials that met every spec, and the interval
 around it is where the true yield lies, at the chosen confidence, given only that many trials: 86.4 %
 [83.1 %, 89.3 %] from 500 trials. The interval narrows with the square root of the trial count — four

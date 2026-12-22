@@ -125,13 +125,20 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNotEmptyState));
         OnPropertyChanged(nameof(ShowFootprintRow));
         OnPropertyChanged(nameof(ShowNoiseRow));
+        OnPropertyChanged(nameof(ShowStepRow));
+        OnPropertyChanged(nameof(ShowOpenEndRow));
     }
 
     // ── Noise switch (brief NZ-1) ─────────────────────────────────────────────
 
     /// <summary>The Noise row: a check box in the part's own parameter list, on the kinds the noise analysis can make
     /// noisy (<see cref="ComponentTypeRegistry.HasNoiseSwitch"/>).</summary>
-    public bool ShowNoiseRow => IsNotEmptyState && _target is not null && ComponentTypeRegistry.HasNoiseSwitch(_target.Symbol);
+    public bool ShowNoiseRow => IsNotEmptyState && _target is not null && HasNoiseRow(_target);
+
+    /// <summary>Whether a part gets the Noise row: a kind the registry names, or an instance of a cell, which the switch quiets
+    /// whole (a kit's native part around an external model, or any subcircuit).</summary>
+    private static bool HasNoiseRow(EditableComponent comp) =>
+        ComponentTypeRegistry.HasNoiseSwitch(comp.Symbol) || comp.CellRef is { Length: > 0 };
 
     /// <summary>The row's default when the part says nothing (<see cref="ComponentTypeRegistry.NoiseSwitchDefault"/>): ticked
     /// on a part, unticked on a source with an impedance.</summary>
@@ -192,6 +199,74 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         PartNoise = NoiseDefault ? !off : on;
         ShowNoiseLabel = param?.ShowOnSchematic ?? false;
         _isRefreshing = was;
+    }
+
+    // ── Width-step switch ─────────────────────────────────────────────────────
+
+    /// <summary>The Step row: a check box on the microstrip parts the elaborator puts width steps between
+    /// (<see cref="ComponentTypeRegistry.HasStepSwitch"/>).</summary>
+    public bool ShowStepRow => IsNotEmptyState && _target is not null && ComponentTypeRegistry.HasStepSwitch(_target.Symbol);
+
+    /// <summary>Ticked: the default, a step where this part meets a microstrip part of another width that leaves its own
+    /// ticked too. Unticked: <c>Step=no</c>.</summary>
+    [ObservableProperty] private bool _partStep = true;
+
+    /// <summary>The row's display box: draw <c>Step = no</c> on the symbol. Off by default, as on any row.</summary>
+    [ObservableProperty] private bool _showStepLabel;
+
+    partial void OnPartStepChanged(bool oldValue, bool newValue) => WriteStepParameter();
+    partial void OnShowStepLabelChanged(bool oldValue, bool newValue) => WriteStepParameter();
+
+    /// <summary>The Open end row: a check box on the microstrip parts whose free ends take an open end
+    /// (<see cref="ComponentTypeRegistry.HasOpenEndSwitch"/>).</summary>
+    public bool ShowOpenEndRow => IsNotEmptyState && _target is not null && ComponentTypeRegistry.HasOpenEndSwitch(_target.Symbol);
+
+    /// <summary>Ticked: the default, an open end on each of this part's unconnected pins. Unticked: <c>OpenEnd=no</c>.</summary>
+    [ObservableProperty] private bool _partOpenEnd = true;
+
+    /// <summary>The row's display box: draw <c>OpenEnd = no</c> on the symbol.</summary>
+    [ObservableProperty] private bool _showOpenEndLabel;
+
+    partial void OnPartOpenEndChanged(bool oldValue, bool newValue)
+        => WriteMicrostripSwitch(ComponentTypeRegistry.OpenEndParameter, PartOpenEnd, ShowOpenEndLabel);
+    partial void OnShowOpenEndLabelChanged(bool oldValue, bool newValue)
+        => WriteMicrostripSwitch(ComponentTypeRegistry.OpenEndParameter, PartOpenEnd, ShowOpenEndLabel);
+
+    /// <summary>The two boxes as the instance's <c>Step</c> parameter: nothing while ticked and not displayed, so a part
+    /// nobody touched carries no key; otherwise <c>Step=yes|no</c> with the display box as its show-on-schematic flag.</summary>
+    private void WriteStepParameter() => WriteMicrostripSwitch(ComponentTypeRegistry.StepParameter, PartStep, ShowStepLabel);
+
+    /// <summary>A yes/no switch row as the instance's parameter <paramref name="name"/>: nothing while on and not displayed,
+    /// otherwise <c>name=yes|no</c> with the display box as its show-on-schematic flag.</summary>
+    private void WriteMicrostripSwitch(string name, bool on, bool show)
+    {
+        if (_isRefreshing || _target is null || _schematicVm is null) return;
+        var updated = _target.Parameters.Select(p => p.Clone())
+                             .Where(p => !p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                             .ToList();
+        if (!on || show)
+            updated.Add(new EditableParameter { Name = name, Expression = on ? "yes" : "no", ShowOnSchematic = show });
+        _schematicVm.Execute(new SetParametersCommand(_schematicVm.EditModel, _target, updated));
+    }
+
+    /// <summary>The box from the instance, the elaborator's own reading: unticked only on a recognisable no.</summary>
+    private void RefreshStepRow()
+    {
+        OnPropertyChanged(nameof(ShowStepRow));
+        OnPropertyChanged(nameof(ShowOpenEndRow));
+        if (_target is null) return;
+        bool was = _isRefreshing;
+        _isRefreshing = true;
+        (PartStep, ShowStepLabel) = ReadMicrostripSwitch(ComponentTypeRegistry.StepParameter);
+        (PartOpenEnd, ShowOpenEndLabel) = ReadMicrostripSwitch(ComponentTypeRegistry.OpenEndParameter);
+        _isRefreshing = was;
+    }
+
+    private (bool On, bool Show) ReadMicrostripSwitch(string name)
+    {
+        var param = _target!.Parameters.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        string raw = (param?.Expression ?? "").Trim().Trim('"');
+        return (!BooleanParameter.FalseSpellings.Contains(raw, StringComparer.OrdinalIgnoreCase), param?.ShowOnSchematic ?? false);
     }
 
     // ── Header ────────────────────────────────────────────────────────────────
@@ -332,8 +407,29 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     /// by what the part physically is, not a list of kinds that happen to have no default (R-fp2-2
     /// still holds for everything else).
     /// </summary>
-    public bool ShowFootprintRow => IsNotEmptyState && !IsWBond
+    public bool ShowFootprintRow => IsNotEmptyState && !IsWBond && _target?.Symbol != SymbolKind.Package   // its Package row names it
+        && !TargetDrawsKitArtwork
         && (_target is null || FootprintDefaults.IsOffered(_target.Symbol) || IsSiteFootprintTarget);
+
+    /// <summary>A process kit's device whose kit draws its artwork (its Devices entry names a layout generator): Update
+    /// Layout places that artwork, so there is no footprint to choose. Asked once per reference — it reads the kit's technology.</summary>
+    private bool TargetDrawsKitArtwork
+    {
+        get
+        {
+            string? cellRef = _target?.CellRef, root = _schematicVm?.KitWorkspaceRoot;
+            string key = cellRef + "|" + root;
+            if (!string.Equals(key, _kitArtworkRef, StringComparison.Ordinal))
+            {
+                _kitArtworkRef = key;
+                _kitArtwork = cellRef is { Length: > 0 }
+                    && CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf(cellRef, root) is { Layout.Length: > 0 };
+            }
+            return _kitArtwork;
+        }
+    }
+    private string? _kitArtworkRef;
+    private bool _kitArtwork;
 
     /// <summary>A planned passive whose <c>Footprint</c> names the part on its sites and sets their span
     /// (<see cref="MicrostripSubstrateInjection.HasSiteFootprint"/>): the row offers two-pad lands, and None keeps Gap.</summary>
@@ -431,8 +527,8 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
                 _ = PickFootprintFileAndApplyAsync(oldValue);
                 return;
 
-            case FootprintSection.BuiltIn when choice.Case is { } smtCase:
-                ApplyFootprint(FootprintRef.For(smtCase, DensityAt(FootprintDensityIndex)).ToString());
+            case FootprintSection.BuiltIn when choice.BuiltIn is { } builtIn:
+                ApplyFootprint((builtIn with { Density = DensityAt(FootprintDensityIndex) }).WithChoicesOf(StoredFootprint).ToString());
                 return;
 
             // A workspace cell's density is the VIEW it is, not a control — an imported part's three
@@ -448,8 +544,90 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         if (_isRefreshing || _target is null || _schematicVm is null) return;
         // R-fp2-4c: the density writes the '@' suffix of the SAME parameter. There is no second one.
         if ((uint)FootprintIndex >= (uint)_footprintRows.Count) return;
-        if (_footprintRows[FootprintIndex] is not { Section: FootprintSection.BuiltIn, Case: { } c }) return;
-        ApplyFootprint(FootprintRef.For(c, DensityAt(newValue)).ToString());
+        if (_footprintRows[FootprintIndex] is not { Section: FootprintSection.BuiltIn, BuiltIn: { } builtIn }) return;
+        ApplyFootprint((builtIn with { Density = DensityAt(newValue) }).WithChoicesOf(StoredFootprint).ToString());
+    }
+
+    // ── Which pads are which port ─────────────────────────────────────────────
+
+    /// <summary>The Pads row: for a package. A two-pad chip has one pad for each port and nothing to say.</summary>
+    [ObservableProperty] private bool _showFootprintPads;
+
+    /// <summary>The assignment as stored, <c>4/5-9/1-3</c>; blank is one pad for each port, in order.</summary>
+    [ObservableProperty] private string _footprintPadsText = "";
+
+    /// <summary>What the assignment says in words, or what is missing or wrong with it.</summary>
+    [ObservableProperty] private string _footprintPadsNote = "";
+
+    private FootprintRef? StoredFootprint => FootprintRef.TryParse(_footprintStored, out var parsed, out _) ? parsed : null;
+
+    /// <summary>Writes the Pads box. Text that does not read stays in the box with the reason under it, and nothing is stored.</summary>
+    public void CommitFootprintPads(string? text)
+    {
+        if (_isRefreshing || _target is null || _schematicVm is null || StoredFootprint is not { Package: not null } stored) return;
+        if (stored.WithPads(text, out string? refusal) is not { } next) { FootprintPadsNote = char.ToUpperInvariant(refusal![0]) + refusal[1..]; return; }
+        if (next.Pads == stored.Pads) { RefreshFootprintPads(stored); return; }
+        ApplyFootprint(next.ToString());
+    }
+
+    private void RefreshFootprintPads(FootprintRef? stored)
+    {
+        ShowFootprintPads = stored?.Package is not null && _target?.Symbol != SymbolKind.Package;   // a package's pads are its pins
+        FootprintPadsText = stored?.Pads ?? "";
+        ShowFootprintFlange = ShowFootprintPads && stored!.HasFlangeChoice;
+        FootprintFlangeIndex = FlangeIndexOf(stored);
+        FootprintPadsNote = stored?.Package is null || _target is null ? "" : PadsNote(stored, PortNamesOf(_target));
+    }
+
+    // ── A DFN's or QFN's frame thickness, for the body in 3D ──────────────────
+
+    /// <summary>The Flange row: for a footprint that is a DFN or a QFN.</summary>
+    [ObservableProperty] private bool _showFootprintFlange;
+    [ObservableProperty] private int _footprintFlangeIndex;
+
+    public static string[] FootprintFlangeOptions { get; } = [.. PackageFlange.Names];
+
+    /// <summary>The thickness at a row of <see cref="FootprintFlangeOptions"/>; null for the type's own.</summary>
+    internal static int? FlangeAt(int index) => index > 0 && index <= PackageFlange.Mils.Count ? PackageFlange.Mils[index - 1] : null;
+
+    internal static int FlangeIndexOf(FootprintRef? reference)
+        => reference?.FlangeMil is { } mil ? PackageFlange.Mils.ToList().IndexOf(mil) + 1 : 0;
+
+    partial void OnFootprintFlangeIndexChanged(int value)
+    {
+        if (_isRefreshing || _target is null || _schematicVm is null || StoredFootprint is not { HasFlangeChoice: true } stored) return;
+        ApplyFootprint(stored.WithFlange(FlangeAt(value)).ToString());
+    }
+
+    /// <summary>A Package part's Flange row, greyed for a type that has no such choice.</summary>
+    private void ConfigurePackageRows()
+    {
+        if (_target?.PackageType() is not { } type) return;
+        foreach (var row in Rows.Where(r => r.Name == CircuitRF.Core.Devices.PackageModel.FlangeParameter))
+        {
+            string? reason = PackageBodies.Find(type.Name)?.FlangeMil is null ? "DFN and QFN only." : null;
+            row.SetDisabledByMode(reason is not null, reason);
+        }
+    }
+
+    private IReadOnlyList<string> PortNamesOf(EditableComponent comp)
+    {
+        var symbol = comp.ExternalSymbolRef is { } symRef
+            ? CellSymbolResolver.Resolve(symRef, _schematicVm?.EditModel.SchematicDirectory) : null;
+        return [.. comp.ToRenderComponent(null, symbol).Ports.Select(p => p.Name ?? "")];
+    }
+
+    /// <summary>The line under the Pads box: each port's pads and the unused ones, or the two counts when they differ.</summary>
+    internal static string PadsNote(FootprintRef reference, IReadOnlyList<string> portNames)
+    {
+        int ports = portNames.Count;
+        if (reference.PortCount != ports)
+            return $"{reference.PadCount} pads, {ports} ports. " + (ports == 3 ? "Example: 4/5-8/1-3" : "List each port's pads: 1/2-4/…");
+        if (reference.PadsByPort is not { } assigned) return "";
+        string Port(int i) => portNames[i].Length == 0 ? (i + 1).ToString() : portNames[i];
+        var left = Enumerable.Range(1, reference.PadCount).Except(assigned.SelectMany(p => p)).ToList();
+        return string.Join("   ", assigned.Select((pads, i) => $"{Port(i)}: {PadAssignment.Pads(pads)}"))
+             + (left.Count == 0 ? "" : $"   Unused: {PadAssignment.Pads(left)}");
     }
 
     private static DensityLevel DensityAt(int index) => index switch
@@ -519,6 +697,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
     private void RefreshFootprintPanel()
     {
         RefreshNoiseRow();
+        RefreshStepRow();
         if (_target is null) return;
         OnPropertyChanged(nameof(ShowFootprintRow));   // a type change can move a part into or out of the line kinds
 
@@ -537,7 +716,8 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         var catalog = FootprintCatalog.Build(
             _schematicVm?.KitWorkspaceRoot,
             _schematicVm?.EditModel.SchematicDirectory,
-            IsSiteFootprintTarget ? 2 : _target.EffectivePortCount);
+            IsSiteFootprintTarget ? 2 : _target.BoardPortCount,
+            sharedPads: !IsSiteFootprintTarget && !FootprintDefaults.IsDiscreteRlc(_target.Symbol));
 
         FootprintOptions.Clear();
         _footprintRows.Clear();
@@ -558,8 +738,8 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
             if (FootprintRef.TryParse(stored, out var parsed, out _))
             {
                 int caseIndex = IndexOfRow(c =>
-                    c.Section == FootprintSection.BuiltIn && c.Case is { } sc &&
-                    string.Equals(sc.Code, parsed!.Case.Code, StringComparison.OrdinalIgnoreCase));
+                    c.Section == FootprintSection.BuiltIn && c.BuiltIn is { } b &&
+                    string.Equals(b.Code, parsed!.Code, StringComparison.OrdinalIgnoreCase));
                 if (caseIndex >= 0) { index = caseIndex; density = parsed!.Density; isBuiltIn = true; }
             }
             else
@@ -602,6 +782,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         // R-fp2-4c: the density is meaningless for None, a workspace cell and Custom, so it is
         // disabled there rather than reading a value that writes nothing.
         IsFootprintDensityEnabled = isBuiltIn;
+        RefreshFootprintPads(isBuiltIn ? StoredFootprint : null);
 
         // The machine spelling, plus anything the row itself has to say: a view that is not its
         // cell's primary cannot be placed as it stands, and a walk that stopped at its depth bound
@@ -1229,6 +1410,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
             if (comp.Symbol == SymbolKind.SpiceModel) AdoptSpiceModelDeclaredParameters(comp);
             if (comp.Symbol == SymbolKind.ComposedFET) AdoptComposedFetSwitches(comp);
             if (comp.Symbol == SymbolKind.Tfr) AdoptTfrFilm(comp);
+            AdoptInitialCondition(comp);
 
             var built = new List<ParameterRowViewModel>();
             foreach (var param in comp.Symbol == SymbolKind.Filter ? FilterRowParameters(comp) : comp.Parameters)
@@ -1265,8 +1447,13 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
                     param.Name.Equals(ComponentModelFactory.VerilogAOpVarsParam,
                                       StringComparison.OrdinalIgnoreCase)) continue;
                 // The Noise row owns `Noise` (brief NZ-1), on every kind that has one.
-                if (ComponentTypeRegistry.HasNoiseSwitch(comp.Symbol) &&
+                if (HasNoiseRow(comp) &&
                     param.Name.Equals(ComponentTypeRegistry.NoiseParameter, StringComparison.OrdinalIgnoreCase)) continue;
+                // The Step row owns `Step` on the microstrip parts.
+                if (ComponentTypeRegistry.HasStepSwitch(comp.Symbol) &&
+                    param.Name.Equals(ComponentTypeRegistry.StepParameter, StringComparison.OrdinalIgnoreCase)) continue;
+                if (ComponentTypeRegistry.HasOpenEndSwitch(comp.Symbol) &&
+                    param.Name.Equals(ComponentTypeRegistry.OpenEndParameter, StringComparison.OrdinalIgnoreCase)) continue;
                 // …and its symbol picker owns `Symbol` and `Terminals` (brief-vendorlib-7).
                 if (comp.Symbol == SymbolKind.VerilogA && IsVerilogASymbolPanelParameter(param.Name)) continue;
 
@@ -1281,6 +1468,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
                 if (IsVendorModelComponent(comp) && param.Name == CellCorner.SelectorParameter) continue;
 
                 var row = new ParameterRowViewModel(param, _schematicVm, comp.Symbol, comp);
+                if (comp.Symbol == SymbolKind.Package && param.Name[0] is 'L' or 'C') row.ExpressionPlaceholder = "estimated";
                 if (row.IsFilePathParam) row.PickFileAsync = IsArrayRecordRow(row) ? PickArrayRecordAsync : PickModelFileAsync;
                 if (comp.Symbol == SymbolKind.WBond)
                 {
@@ -1331,6 +1519,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
             foreach (var row in built.Where(r => !r.IsFilePathParam && !IsFloatedChoice(r))) Rows.Add(row);
             foreach (var row in built.Where(IsOwnOverride)) Rows.Add(row);
             ConfigureTestPadRows();
+            ConfigurePackageRows();
             ConfigureFilterRows();
             GroupRows(comp.Symbol);
         }
@@ -1449,6 +1638,18 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
             Unit            = d.Unit,
             Dimension       = d.Dimension,
             ShowOnSchematic = d.ShowOnSchematic,
+        });
+    }
+
+    /// <summary>Offers a capacitor's starting voltage or an inductor's starting current as a blank row, which is the part as it
+    /// is. Same rule as <see cref="AdoptDefaultSnpParameters"/>: no undo entry, and an existing value is never touched.</summary>
+    private static void AdoptInitialCondition(EditableComponent comp)
+    {
+        if (ComponentTypeRegistry.InitialConditionParameter(comp.Symbol) is not { } d || !string.IsNullOrEmpty(comp.CellRef)) return;
+        if (comp.Parameters.Any(p => p.Name.Equals(d.Name, StringComparison.OrdinalIgnoreCase))) return;
+        comp.Parameters.Add(new EditableParameter
+        {
+            Name = d.Name, Expression = d.Expression, Unit = d.Unit, Dimension = d.Dimension, ShowOnSchematic = d.ShowOnSchematic,
         });
     }
 
@@ -2479,6 +2680,7 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         foreach (var row in Rows.Concat(SwitchRows).Concat(VariableRows))
             row.RefreshFromModel();
         ConfigureTestPadRows();
+        ConfigurePackageRows();
         ConfigureFilterRows();
         _isRefreshing = false;
         // A READOUT of the instance, so it follows every change to it — including an undo of a

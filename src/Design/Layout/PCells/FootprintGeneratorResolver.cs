@@ -33,7 +33,7 @@ public sealed class FootprintGeneratorResolver : Wire.IPCellGeneratorResolver
     /// both would offer the same artwork twice under two names.</summary>
     public IReadOnlyCollection<string> KnownGeneratorIds => ChipLandPatternGenerator.GeneratorIds;
 
-    public string Describe() => "circuitRF's built-in SMT land patterns (smt:<case>[@<density>])";
+    public string Describe() => "circuitRF's built-in SMT land patterns (smt:<case or package>[@<density>])";
 
     /// <summary>Empty for an id this resolver owns, which is what makes a built-in footprint
     /// PLACEABLE with no parameters — a land pattern's case and density are its identity, not its
@@ -50,7 +50,10 @@ public sealed class FootprintGeneratorResolver : Wire.IPCellGeneratorResolver
     /// the built-ins' hand-maintained version table exists to prevent.
     /// </summary>
     public string? ContentKeyFor(string generatorId)
-        => Owns(generatorId) ? "smt" + ChipLandPatternGenerator.AlgorithmVersion : null;
+        => !FootprintRef.TryParse(generatorId, out var r, out _) ? null
+         : r!.Cutout is not null ? "cutout" + CutoutLandPatternGenerator.AlgorithmVersion
+         : r.Package is null ? "smt" + ChipLandPatternGenerator.AlgorithmVersion
+         : "smtpkg" + PackageLandPatternGenerator.AlgorithmVersion;
 
     private static bool Owns(string generatorId)
         => FootprintRef.TryParse(generatorId, out _, out _);

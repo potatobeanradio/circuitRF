@@ -98,7 +98,7 @@ public sealed class C3dRunInputs
     /// <paramref name="document"/> (at <paramref name="documentPath"/>) and <paramref name="filesRead"/> hashed now. A path that
     /// is not a file is left out: nothing was read from it.
     /// </summary>
-    public static C3dRunInputs Take(C3dDocument document, string documentPath, IEnumerable<string> filesRead)
+    public static C3dRunInputs Take(C3dDocument document, string documentPath, IEnumerable<string> filesRead, Func<string, string>? original = null)
     {
         string? root = C3dRunDocument.WorkspaceRootOf(documentPath);
         var files = new SortedDictionary<string, C3dRunInput>(StringComparer.Ordinal);
@@ -110,11 +110,14 @@ public sealed class C3dRunInputs
             if (C3dRunDocument.HashOf(full, form) is not { } hash) continue;
             // A library that does not read as one is hashed by its bytes, and says so.
             if (form == C3dRunInput.Physics && !C3dRunDocument.HasPhysicsForm(full)) form = C3dRunInput.Content;
-            string stored = C3dRunDocument.Store(full, root);
+            string stored = C3dRunDocument.Store(original?.Invoke(full) ?? full, root);
             files[stored] = new C3dRunInput(stored, hash, form);
         }
         return new C3dRunInputs(C3dPersistence.SerializeForRun(document), [.. files.Values]);
     }
+
+    /// <summary><paramref name="document"/> with inputs hashed earlier.</summary>
+    internal static C3dRunInputs Of(C3dDocument document, IReadOnlyList<C3dRunInput> files) => new(C3dPersistence.SerializeForRun(document), files);
 
     /// <summary>These inputs with <paramref name="more"/>'s files added (a circuit's, for a circuit-driven thermal run).</summary>
     public C3dRunInputs With(C3dRunInputs more)
@@ -266,10 +269,10 @@ public static class C3dRunDocument
             ? full : rel.Replace(Path.DirectorySeparatorChar, '/');
     }
 
-    private static string Resolve(string stored, string? root)
+    internal static string Resolve(string stored, string? root)
         => Path.IsPathRooted(stored) || root is null ? stored : Path.GetFullPath(Path.Combine(root, stored.Replace('/', Path.DirectorySeparatorChar)));
 
-    private static C3dRunDocument.Manifest? ReadManifest(string runDirectory)
+    internal static C3dRunDocument.Manifest? ReadManifest(string runDirectory)
     {
         string f = InputsPathIn(runDirectory);
         if (!File.Exists(f)) return null;

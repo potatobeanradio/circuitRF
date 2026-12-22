@@ -668,16 +668,15 @@ public static class HarmonicaPanelRenderer
         float labelPadX = 4f * lw / IsoLabelBaseLw;
         float labelPadY = 3f * lw / IsoLabelBaseLw;
 
-        int ringIndex = 0;
+        byte AlphaOf(double level)
+            => IsoLineAlphaRamp.AlphaByte(IsoLineAlphaRamp.RankOf(level, levels), Math.Max(levels.Count, 1),
+                                          theme.IsoAlphaFloor, theme.IsoAlphaExponent);
 
         foreach (var poly in d.Contours)
         {
-            if (poly.Points.Count < 2) { ringIndex++; continue; }
+            if (poly.Points.Count < 2) continue;
 
-            int rank = IsoLineAlphaRamp.RankOf(poly.Level, levels);
-            byte a   = IsoLineAlphaRamp.AlphaByte(rank, Math.Max(levels.Count, 1),
-                                                  theme.IsoAlphaFloor, theme.IsoAlphaExponent);
-            paint.Color = theme.Isoline.WithAlpha(ScaleAlpha(theme.Isoline.Alpha, a));
+            paint.Color = theme.Isoline.WithAlpha(ScaleAlpha(theme.Isoline.Alpha, AlphaOf(poly.Level)));
 
             using var path = new SKPath();
             var p0 = tf.PrimaryToCanvas(poly.Points[0].X, poly.Points[0].Y);
@@ -689,20 +688,25 @@ public static class HarmonicaPanelRenderer
             }
             if (poly.Closed) path.Close();
             canvas.DrawPath(path, paint);
+        }
 
-            if (showIsoLineLabels)
-            {
-                labelPaint!.Color = theme.Isoline.WithAlpha(ScaleAlpha(theme.Isoline.Alpha, a));
-                bgPaint!.Color    = theme.Background.WithAlpha(ScaleAlpha(theme.Background.Alpha, a));
-                bgStroke!.Color   = new SKColor(0, 0, 0, ScaleAlpha(120, a));
+        if (!showIsoLineLabels) return;
 
-                ContourRenderer.DrawIsoLineLabel(
-                    canvas, poly.Points, tf.PrimaryToCanvas,
-                    poly.Level, IsoLabelSpacingGamma, ringIndex,
-                    labelFont!, labelPaint, bgPaint, bgStroke, labelPadX, labelPadY);
-            }
+        // Every line first, then every label, so no line crosses one.
+        for (int ringIndex = 0; ringIndex < d.Contours.Count; ringIndex++)
+        {
+            var poly = d.Contours[ringIndex];
+            if (poly.Points.Count < 2) continue;
 
-            ringIndex++;
+            byte a = AlphaOf(poly.Level);
+            labelPaint!.Color = theme.Isoline.WithAlpha(ScaleAlpha(theme.Isoline.Alpha, a));
+            bgPaint!.Color    = theme.Background.WithAlpha(ScaleAlpha(theme.Background.Alpha, a));
+            bgStroke!.Color   = new SKColor(0, 0, 0, ScaleAlpha(120, a));
+
+            ContourRenderer.DrawIsoLineLabel(
+                canvas, poly.Points, tf.PrimaryToCanvas,
+                poly.Level, IsoLabelSpacingGamma, ringIndex,
+                labelFont!, labelPaint, bgPaint, bgStroke, labelPadX, labelPadY);
         }
     }
 

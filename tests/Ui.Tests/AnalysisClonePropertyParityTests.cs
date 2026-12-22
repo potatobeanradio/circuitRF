@@ -55,7 +55,7 @@ public sealed class AnalysisClonePropertyParityTests
             Enabled = false, StopExpr = "tstop", StepExpr = "1n", StartExpr = "2n", MaxStepExpr = "5n", Method = TransientAnalysis.MethodGear2,
             RelTolExpr = "1e-4", VTolExpr = "1e-7", ITolExpr = "1e-13", InitialState = TransientAnalysis.InitialZero, IcExpr = "out=0, b=1.2",
             Solver = TransientAnalysis.SolverNgspice, SaveSteps = "yes", MaxStepsExpr = "1000", SpiceOptions = "gmin=1e-15",
-            SpiceLines = "rlgc", SpiceLineFreq = "2e9", SpiceFit = "yes",
+            SpiceLines = "rlgc", SpiceLineFreq = "2e9", SpiceFit = "yes", NoiseExpr = "yes", NoiseFMaxExpr = "5e6", NoiseSeedExpr = "7",
             Store = TransientAnalysis.StoreRf, StoreHarmExpr = "5", MeasureFromExpr = "200n",
         },
 
@@ -64,6 +64,13 @@ public sealed class AnalysisClonePropertyParityTests
             Enabled = false, Probe = "X1.OP", FguessExpr = "fv*1.1", FstartExpr = "0.8", FstopExpr = "1.4", Unit = "MHz",
             MaxHarmonicExpr = "11", FFTOverSampleExpr = "2", TolExpr = "1e-9", AguessExpr = "0.3",
             PhaseNoise = true, PnStartExpr = "1 kHz", PnStopExpr = "fs/4", PnNptsExpr = "31", PnLog = false, PnPortExpr = "2",
+        },
+
+        [typeof(DpdAnalysis)] = new DpdAnalysis("DPD1")
+        {
+            Enabled = false,
+            Values  = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                      { ["Envelope"] = "ENV2", ["Model"] = "GMP", ["K"] = "7", ["Cfr"] = "7.5", ["CorrectionBW"] = "100MHz" },
         },
 
         [typeof(EnvelopeAnalysis)] = new EnvelopeAnalysis("ENV1")
@@ -79,6 +86,11 @@ public sealed class AnalysisClonePropertyParityTests
         {
             Enabled = false, MarginThresholdExpr = "-20", NdfExpr = "yes", PassiveVarsExpr = "gm",
             PassiveParamsExpr = "X1.gmscale", NoiseExpr = "yes", NoiseContribExpr = "yes",
+        },
+
+        [typeof(AcAnalysis)] = new AcAnalysis("AC1", new FrequencySpec("1", "2", 11, SweepKind.Log, "GHz", "GHz"))
+        {
+            Enabled = false, Solver = Analysis.SolverNgspice,
         },
 
         [typeof(HarmonicBalanceAnalysis)] = new HarmonicBalanceAnalysis("HB1")

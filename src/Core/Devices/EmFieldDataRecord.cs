@@ -161,7 +161,7 @@ public static class EmResultIntegrity
     }
 
     /// <summary>The files whose size and write time decide whether a kept verdict still stands.</summary>
-    internal static List<string> FilesOf(string recordPath, string snp, string npy, string? fields)
+    public static List<string> FilesOf(string recordPath, string snp, string npy, string? fields)
     {
         string dir = Path.GetDirectoryName(Path.GetFullPath(recordPath))!;
         var list = new List<string> { recordPath, Path.GetFullPath(Path.Combine(dir, snp)), Path.GetFullPath(Path.Combine(dir, npy)) };

@@ -207,12 +207,38 @@ public static class SchematicLayoutOrientation
     /// </summary>
     public static LayoutPin? CellPinFor(int terminal, IReadOnlyList<LayoutPin> cellPins)
     {
+        if (SharedPads(cellPins) is { } shared)
+            return Array.IndexOf(shared, terminal) is >= 0 and var first ? cellPins[first] : null;
+
         var byNumber = new Dictionary<int, LayoutPin>();
         foreach (var pin in cellPins)
             if (TrailingNumber(pin.Name) is { } n) byNumber.TryAdd(n, pin);
         return byNumber.Count == cellPins.Count ? byNumber.GetValueOrDefault(terminal)
              : terminal >= 1 && terminal <= cellPins.Count ? cellPins[terminal - 1] : null;
     }
+
+    /// <summary>Every pin of terminal <paramref name="terminal"/>: one, or several where the cell's pads share ports.</summary>
+    public static IReadOnlyList<LayoutPin> CellPinsFor(int terminal, IReadOnlyList<LayoutPin> cellPins)
+        => SharedPads(cellPins) is { } shared ? [.. cellPins.Where((_, i) => shared[i] == terminal)]
+         : CellPinFor(terminal, cellPins) is { } pin ? [pin] : [];
+
+    /// <summary>
+    /// The terminal each pin is, for a cell whose pads share ports: every pin is named by a port number, the numbers run from 1
+    /// with none missing, and at least one is used twice. Null for every other cell, where one pin is one terminal.
+    /// </summary>
+    public static int[]? SharedPads(IReadOnlyList<LayoutPin> cellPins)
+    {
+        var terminals = new int[cellPins.Count];
+        for (int i = 0; i < terminals.Length; i++)
+            if (!int.TryParse(cellPins[i].Name, System.Globalization.NumberStyles.None,
+                              System.Globalization.CultureInfo.InvariantCulture, out terminals[i]))
+                return null;
+        int count = terminals.Distinct().Count();
+        return count < terminals.Length && terminals.Min() == 1 && terminals.Max() == count ? terminals : null;
+    }
+
+    /// <summary>How many ports a part on this cell has: its pins, pads that share a port counted once.</summary>
+    public static int TerminalCount(IReadOnlyList<LayoutPin> cellPins) => SharedPads(cellPins)?.Max() ?? cellPins.Count;
 
     private static int? TrailingNumber(string name)
     {

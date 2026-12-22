@@ -42,11 +42,7 @@ Three rules make it a PCell rather than a drawing:
   handles in the layout, regeneration when a value changes, an identity in [LVS](lvs.html) and copper in EM. It goes to
   another workspace as one file, a **PCell package** (`.cpcell`).
 
-<figure class="figure">
-<img src="../../images/pcell-designer/designer.png" alt="The PCell Designer on the PadTee cell: the toolbar along the top, the layout at the current values on the left (a 50 ohm line with a bend, a tee, an open stub and a rectangular pad at the stub's end), the parameter table on the right with W, L1, Lstub and Lpad, the circuit response below it, and the cell's netlist text along the bottom." style="width:100%;height:auto">
-<figcaption>The <b>PadTee</b> cell of the <b>PCell Designer</b> example: a 50 Ω line with a bend and a tee, the tee's
-stub ending in a drawn pad whose length is the parameter <code>Lpad</code>.</figcaption>
-</figure>
+{{ui: pcell-designer}}
 
 ## Opening it {#open}
 
@@ -118,10 +114,7 @@ so changing a **Value** moves them and their labels. They come from what the cel
 When the expression combines terms, the label is the expression and its value (`Lstub/2 = 2 mm`). The unit is the
 parameter's own.
 
-<figure class="figure">
-<img src="../../images/pcell-designer/dimensions.png" alt="The PCell Designer on the PadTee cell with Dimensions on: rulers over the layout labelled W = 1.1 mm, L1 = 3 mm, Lstub = 4 mm and Lpad = 300 µm." style="width:100%;height:auto">
-<figcaption>The <b>PadTee</b> cell with <b>Dimensions</b> on: each parameter drawn where it acts on the copper.</figcaption>
-</figure>
+{{ui: pcell-designer-dimensions}}
 
 ## Operations {#operations}
 
@@ -164,10 +157,7 @@ circuit model as an approximation. Operations are geometry, so they are not in t
 LVS compares a cell with operations by which ports each piece of its copper joins. Placed in another design, the cell is
 compared as one part, like any PCell.
 
-<figure class="figure">
-<img src="../../images/pcell-designer/operations.png" alt="The PCell Designer on a copy of the PadTee cell with a square tool on the line TL3 and one operation, op1 Subtract TL3 minus SH9, in the Operations panel; the line has a square notch where the tool was, and the response line says the cell has no circuit model." style="width:100%;height:auto">
-<figcaption>A <b>Subtract</b> in the history: a square tool cut out of <code>TL3</code>.</figcaption>
-</figure>
+{{ui: pcell-designer-subtract}}
 
 ## Where each part goes {#placement}
 
@@ -279,11 +269,7 @@ itself. On the example's bench (Planar, 2,700 unknowns, 6-8 GHz at 3 points), `e
 `X1.Lpad` at 200 µm; `em=direct` with the `pattern` algorithm and a budget of 8 solves moved it to 600 µm in about nine
 minutes, the worst |S11| from −0.22 dB to −0.13 dB.
 
-<figure class="figure">
-<img src="../../images/pcell-designer/bench-layout.png" alt="The Bench layout: two PadTee cells joined by a 50 ohm line between two ports, the first with a 200 micrometre pad, the second with a 400 micrometre pad." style="width:100%;height:auto">
-<figcaption>The example's <b>Bench</b> after <b>Update Layout from Schematic</b>: <code>X1</code> with
-<code>Lpad = 200 um</code> and <code>X2</code> with <code>Lpad = 400 um</code>, each its own copper.</figcaption>
-</figure>
+{{ui: pcell-designer-bench}}
 
 ## Running it headless {#headless}
 
@@ -314,12 +300,7 @@ circuit models:
 - the input match is −40 dB and every output's −30 dB or better;
 - the isolation between outputs is −39 dB or better.
 
-<figure class="figure">
-<img src="../../images/pcell-designer/wilkinson3.png" alt="The PCell Designer on the 3-way Wilkinson: two Wilkinson rings in a row, an 0603 across each ring's gap, a phase line rising past the second ring to port 2, and the circuit response from 1.5 to 3.5 GHz." style="width:100%;height:auto">
-<figcaption><code>Wilkinson3</code> in the designer. The first ring <code>W1</code> divides one third to two thirds, the
-second <code>W2</code> halves the two thirds, and <code>D1</code>-<code>D3</code> carry port 2 past it. The response
-shows the three outputs near −5 dB and the input match at 2.45 GHz.</figcaption>
-</figure>
+{{ui: pcell-designer-wilkinson3}}
 
 **A symmetric 3-way divider** (`Wilkinson3Sym`, 2.45 GHz). A cross feeds three quarter-wave arms of 86.6 Ω: one
 turns up, one down, and the middle one runs on through a serpentine. Resistors only between neighbouring outputs
@@ -330,12 +311,7 @@ makes the three a delta of 150 Ω. The copper each resistor spans is of fixed si
 - every match is −29.9 dB or better and every isolation −31 dB or better;
 - placed at `Re = 86.6 Ω` with the bridge left off (`Rb = 1 GΩ`, the second bench), S33 and S42 rise to −15 dB.
 
-<figure class="figure">
-<img src="../../images/pcell-designer/wilkinson3-sym.png" alt="The PCell Designer on the symmetric 3-way divider: a cross at the input, an arm turning up and one turning down, a serpentine middle arm, two small resistors between neighbouring outputs and a long one bridging the middle output line, and the circuit response from 1.5 to 3.5 GHz." style="width:100%;height:auto">
-<figcaption><code>Wilkinson3Sym</code> in the designer. <code>R23</code> and <code>R34</code> join neighbouring outputs at
-the arm ends; <code>R24</code> joins ports 2 and 4 across the middle line <code>O3</code>. <code>Lm</code>, the
-serpentine's leg, trims the middle arm.</figcaption>
-</figure>
+{{ui: pcell-designer-wilkinson3-sym}}
 
 **A spurline bandstop** (`Spurline`). A 50 Ω line with an L-shaped slit, drawn as one polygon with `Model = "none"`,
 so it is simulated by EM only. The slit's far end follows `Ls` by Stretch by Parameter, so `Ls` is a drag handle
@@ -343,11 +319,7 @@ wherever the cell is placed. A Planar sweep in 25 MHz steps puts the notch at 5.
 estimate of 5.45 GHz. Two `em=direct` passes on `X1.Ls`, the second over a narrowed range, found `Ls = 9.21 mm`, which
 the bench ships with: its notch is at 4.99 GHz.
 
-<figure class="figure">
-<img src="../../images/pcell-designer/spurline.png" alt="The PCell Designer on the spurline: a straight line with a long slit along its axis that turns out through one edge." style="width:100%;height:auto">
-<figcaption><code>Spurline</code>: one drawn polygon between two feed lines. The slit's far end is tied to
-<code>Ls</code>.</figcaption>
-</figure>
+{{ui: pcell-designer-spurline}}
 
 **A dual-mode patch bandpass** (`DualModePatch`). A square patch with one corner cut, fed along two adjacent edges
 across a gap. No net joins the feeds and the patch, so they are placed by offset: the patch from the first feed's end,
@@ -355,11 +327,7 @@ the second feed from the patch's pin. A Planar sweep shows the two modes the cut
 either side of the unperturbed patch's 5.22 GHz. The feeds couple across a gap at the board's spacing rule, which
 leaves them under-coupled: S21 peaks at −7.3 dB, and `em=direct` on the gap and the cut gained only 1 dB.
 
-<figure class="figure">
-<img src="../../images/pcell-designer/dual-mode-patch.png" alt="The PCell Designer on the dual-mode patch: a square patch with its top right corner cut, a feed along its left edge and a feed along its bottom edge." style="width:100%;height:auto">
-<figcaption><code>DualModePatch</code>. The patch and the second feed are placed by offset, the gap <code>s</code> from
-the feeds.</figcaption>
-</figure>
+{{ui: pcell-designer-dual-mode-patch}}
 
 **A slotline divider** (`Slotline`, 5 GHz). A slot is cut in the ground, and three microstrips cross it: the input at
 its middle and two outputs either side, each crossing a quarter-wave microstrip-to-slotline transition. One output
@@ -369,8 +337,4 @@ unbroken plane, so the bench solves in its 3D view, which turns the drawn ground
 EMerge solve on its Standard mesh (11 points over 4-6 GHz, 42 s) gives −5.95 and −5.94 dB at 5 GHz, 179-180° apart
 across the band. Most of the loss is the slot radiating.
 
-<figure class="figure">
-<img src="../../images/pcell-designer/slotline.png" alt="The PCell Designer on the slotline divider: three microstrips crossing a long slot in the drawn ground, the input in the middle and an output at each side." style="width:100%;height:auto">
-<figcaption><code>Slotline</code>. The slot runs across the drawn ground <code>SH1</code>; each microstrip runs on past it
-to an open end.</figcaption>
-</figure>
+{{ui: pcell-designer-slotline}}

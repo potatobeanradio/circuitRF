@@ -79,12 +79,13 @@ public static class EmergeRun
         foreach (string key in psi.Environment.Keys.ToList())
             if (key.StartsWith("PYTHON", StringComparison.OrdinalIgnoreCase) || key.Equals("VIRTUAL_ENV", StringComparison.OrdinalIgnoreCase))
                 psi.Environment.Remove(key);
-        foreach (var (k, v) in threads) psi.Environment[k] = v;
-        psi.Environment["MPLBACKEND"] = "Agg";
-        psi.Environment["PYVISTA_OFF_SCREEN"] = "true";
-        psi.Environment["EMERGE_STD_LOGLEVEL"] = "INFO";
+        foreach (var (k, v) in Variables(threads)) psi.Environment[k] = v;
         return psi;
     }
+
+    /// <summary>What a run sets, wherever it is: <paramref name="threads"/>, and no window to draw to.</summary>
+    public static IReadOnlyDictionary<string, string> Variables(IReadOnlyDictionary<string, string> threads)
+        => new Dictionary<string, string>(threads) { ["MPLBACKEND"] = "Agg", ["PYVISTA_OFF_SCREEN"] = "true", ["EMERGE_STD_LOGLEVEL"] = "INFO" };
 
     /// <summary>Runs <paramref name="psi"/> to its end, every line through <paramref name="tracker"/>, the log in
     /// <c>emerge.log</c> beside the input. Started to ask (<see cref="AskArgument"/>), its standard input is the tracker's to answer

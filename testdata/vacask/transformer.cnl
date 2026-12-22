@@ -1,0 +1,4 @@
+Vdc:V1 a 0 Vdc=1
+Transformer:T1 a 0 n 0 N=2
+R:Rn n 0 R=50
+analysis TR1 type=tran Stop=1n Step=1p

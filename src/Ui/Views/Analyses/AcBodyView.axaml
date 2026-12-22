@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:CircuitRF.Ui.ViewModels"
+             xmlns:ctl="using:CircuitRF.Ui.Controls"
+             xmlns:local="using:CircuitRF.Ui.Views.Analyses"
+             x:Class="CircuitRF.Ui.Views.Analyses.AcBodyView"
+             x:DataType="vm:AcBodyViewModel">
+
+    <StackPanel Spacing="4">
+        <!-- brief VCK-4 R-vck4-4: ngspice and VACASK appear only while discovered or named by the bench; otherwise no row, no space. -->
+        <local:SolverRowView DataContext="{Binding SolverRow}" Margin="8,0,8,2"/>
+        <ctl:FrequencyPlanEditor Segments="{Binding Segments}" ShowAddSegment="False"/>
+        <TextBlock FontSize="11" Margin="8,0,8,0" TextWrapping="Wrap" Opacity="0.7"
+                   Text="Excited by the sources' AcMag and AcPhase, about the DC operating point."/>
+        <Expander Header="More" FontSize="11" HorizontalAlignment="Stretch" Margin="8,4,8,0" IsVisible="{Binding SolverRow.IsExternal}">
+            <local:TouchstoneRowView DataContext="{Binding SolverRow}" Margin="0,8,0,0"/>
+        </Expander>
+    </StackPanel>
+
+</UserControl>

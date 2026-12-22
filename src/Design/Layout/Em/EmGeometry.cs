@@ -68,7 +68,7 @@ public static class EmGeometry
         var components = EmPlanarComponentPorts.Of(setup, source);
         var flat = components?.Cut is { } cut
             ? new Result(cut.Shapes, cut.Notes, cut.GeneratorIds)
-            : Flatten(source.View, source.AbsolutePath, source.Technology);
+            : Flatten(source.View, source.AbsolutePath, source.Technology, source.Without);
 
         // brief-lcp-1 R-lcp1-4: a component port on a planar run is a strip joining the part's pads, in the solved problem
         // only. Added here so every caller that hands geometry to an extractor sees the same strips.

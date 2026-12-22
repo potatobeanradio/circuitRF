@@ -148,11 +148,25 @@ namespace RfCore.Data
             }
             // Group not found — fall back to bare-resolving the whole spec so that
             // default-group cubes literally named "a.b" still resolve.
-            if (BindsAnalysisNamesToFlatCubes && !HasAnalysisGroup()
+            if (BindsToFlatCubes
                 && _groups.TryGetValue(DefaultGroup, out var flat) && !flat.ContainsKey(spec) && flat.TryGetValue(cube, out var bare))
                 return bare;
             return BareResolve(spec);
         }
+
+        /// <summary>
+        /// The group a cube named <paramref name="spec"/> is read from: its own prefix, or <see cref="DefaultGroup"/>
+        /// when it has none or binds to this source's flat cubes (<see cref="BindsAnalysisNamesToFlatCubes"/>).
+        /// </summary>
+        public string GroupOf(string spec)
+        {
+            int dot = spec.IndexOf('.');
+            if (dot < 0) return DefaultGroup;
+            string group = spec[..dot];
+            return !_groups.ContainsKey(group) && BindsToFlatCubes ? DefaultGroup : group;
+        }
+
+        private bool BindsToFlatCubes => BindsAnalysisNamesToFlatCubes && !HasAnalysisGroup();
 
         private bool HasAnalysisGroup()
             => _groupOrder.Any(g => g != DefaultGroup && g != MeasurementsGroup && _groups[g].Count > 0);

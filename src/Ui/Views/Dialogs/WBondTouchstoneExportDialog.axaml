@@ -21,7 +21,7 @@
                Text="One port per wire array — port k is that array's own two terminals. The off-diagonals are the coupling between arrays, which is the whole reason to export the array rather than the wires."/>
 
     <!-- Ports -->
-    <Border Background="{DynamicResource SystemChromeLowColor}"
+    <Border Background="{DynamicResource CrfCardBrush}"
             BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="1"
             CornerRadius="6" Padding="10,8">
       <StackPanel Spacing="6">
@@ -136,7 +136,7 @@
     </Grid>
 
     <!-- Frequency grid -->
-    <Border Background="{DynamicResource SystemChromeLowColor}"
+    <Border Background="{DynamicResource CrfCardBrush}"
             BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="1"
             CornerRadius="6" Padding="10,8">
       <StackPanel Spacing="8">

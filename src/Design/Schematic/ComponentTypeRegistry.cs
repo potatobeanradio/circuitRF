@@ -274,6 +274,13 @@ public static class ComponentTypeRegistry
             SearchTerms: ["Expression", "I_Expr", "behavioural", "time", "transient", "current"]),
         [SymbolKind.Idc] = new("Idc", "I", Category: ComponentCategory.Sources,
             SearchTerms: ["Idc", "DC current", "current source", "bias", "I"]),
+        // The white noise sources: seen only by the noise analyses, an open circuit and a short to everything else.
+        [SymbolKind.Inoise] = new("Inoise", "N", Category: ComponentCategory.Sources,
+            SearchTerms: ["Inoise", "noise", "noise current", "current noise", "white noise", "shot noise", "A/rtHz"],
+            IsCommon: false),
+        [SymbolKind.Vnoise] = new("Vnoise", "N", Category: ComponentCategory.Sources,
+            SearchTerms: ["Vnoise", "noise", "noise voltage", "voltage noise", "white noise", "V/rtHz"],
+            IsCommon: false),
         // brief-trn-3 — the voltage-controlled switch, under Sources beside the controlled sources ("S", the dialect's letter).
         [SymbolKind.VSwitch] = new("VSwitch", "S", Category: ComponentCategory.Sources,
             SearchTerms: ["VSwitch", "switch", "voltage-controlled switch", "VSWITCH", "Ron", "Roff", "transient", "converter"]),
@@ -288,6 +295,15 @@ public static class ComponentTypeRegistry
         [SymbolKind.Vcvs]          = new("VCVS", "E",
             Category: ComponentCategory.Sources,
             SearchTerms: ["VCVS", "E", "voltage gain", "controlled", "dependent", "amplifier", "vcvs"],
+            IsCommon: false),
+        // The current-controlled pair (brief S2L-3): "F" and "H", the SPICE letters. The control is the IProbe the Probe parameter names.
+        [SymbolKind.Cccs]          = new("CCCS", "F",
+            Category: ComponentCategory.Sources,
+            SearchTerms: ["CCCS", "F", "current gain", "current-controlled", "controlled", "dependent", "cccs", "current mirror"],
+            IsCommon: false),
+        [SymbolKind.Ccvs]          = new("CCVS", "H",
+            Category: ComponentCategory.Sources,
+            SearchTerms: ["CCVS", "H", "transresistance", "current-controlled", "controlled", "dependent", "ccvs"],
             IsCommon: false),
         // Op-amp / OpAmp5: ONE engine component ("OpAmp"), two tiles differing only in whether the
         // supply pins are drawn — the Mixer/MixerD arrangement. "U" is the prefix every drawing of
@@ -459,6 +475,10 @@ public static class ComponentTypeRegistry
             Category: ComponentCategory.Terminals,
             SearchTerms: ["VProbe", "V", "voltmeter", "voltage", "probe", "meter", "net name", "label"],
             IsCommon: true),
+        // InitC: a net's initial voltage in a transient run. One pin, placed like a VProbe; stamps nothing.
+        [SymbolKind.InitC]         = new("InitC", "InitC",
+            Category: ComponentCategory.Terminals,
+            SearchTerms: ["InitC", "IC", "initial condition", "initial voltage", "V0", "transient", "start", "uic"]),
         // WSProbe: the stability probe of T. A. Winslow, General Circuit Analysis Using The WSProbe
         // (2023). Electrically an IProbe — a 0 V series short — but its value is the run's `wsp`
         // matrix and every quantity the document derives from it. Instance name (WSP1, WSP2, ...) is
@@ -550,6 +570,11 @@ public static class ComponentTypeRegistry
         // ComponentCategory.Other, per the brief's own instruction not to invent a category for one
         // component. It is neither a data file (the `.wBond` is a design, not measured data) nor a
         // lumped element, and a "Packaging" category with a single member reads as an oversight.
+        // A device package: its leads between the board and the bond wires, and its land pattern. Beside the wire it is used with.
+        [SymbolKind.Package]       = new("Package", "PKG",
+            Category: ComponentCategory.Other,
+            SearchTerms: ["Package", "lead frame", "leadframe", "QFN", "DFN", "SOIC", "SOT", "TO-248", "TO-270", "TO-272",
+                          "TO-288", "OM-1230", "ceramic", "air cavity", "overmold", "flange", "exposed pad", "footprint"]),
         [SymbolKind.WBond]         = new("wBond", "W",
             Category: ComponentCategory.Other,
             SearchTerms: ["wBond", "wirebond", "wire bond", "bondwire", "bond wire", "wire",
@@ -994,6 +1019,13 @@ public static class ComponentTypeRegistry
             SearchTerms: ["GSGPAD", "GSG", "ground signal ground", "probe pad", "RF probe", "on-wafer", "wafer probe",
                           "pitch", "probe", "pad", "launch"],
             ExtraCategories: [ComponentCategory.Mmic]),
+        // A bond pad (BONDPAD): with the microstrip parts, since it is MLIN under the hood, and in the MMIC group, where
+        // most bond pads are.
+        [SymbolKind.BondPad]      = new("BONDPAD", "BP",
+            Category: ComponentCategory.Microstrip,
+            SearchTerms: ["BONDPAD", "bond pad", "bondpad", "wire bond", "wirebond", "bond wire", "pad", "passivation",
+                          "pad opening", "opening", "die pad", "MMIC"],
+            ExtraCategories: [ComponentCategory.Mmic]),
         [SymbolKind.MimCap]       = new("MIMCAP", "MIM",
             Category: ComponentCategory.Mmic,
             SearchTerms: ["MIMCAP", "MIM", "MIM capacitor", "metal insulator metal", "capacitor", "MMIC",
@@ -1064,7 +1096,13 @@ public static class ComponentTypeRegistry
     /// nothing from this: the two move by the same delta, so the pin is still on the wire when the
     /// gesture ends. This governs only the case where they move by DIFFERENT amounts.</para>
     /// </summary>
-    public static bool DetachesFreely(SymbolKind kind) => kind is SymbolKind.VProbe;
+    /// <remarks>An <see cref="SymbolKind.InitC"/> too: it is placed and picked up the same way, and one left on nothing is
+    /// reported at extraction likewise.</remarks>
+    public static bool DetachesFreely(SymbolKind kind) => AttachesLikeALabel(kind);
+
+    /// <summary>The one-pin parts that mark a net and stamp nothing. Their pin joins a wire anywhere along it, as a net label
+    /// does, where a device's pin joins only at a vertex; and one on nothing is reported and left out of the netlist.</summary>
+    public static bool AttachesLikeALabel(SymbolKind kind) => kind is SymbolKind.VProbe or SymbolKind.InitC;
 
     /// <summary>
     /// True when this component type owns a "Num" parameter that must be unique across the WHOLE
@@ -1133,6 +1171,8 @@ public static class ComponentTypeRegistry
         SymbolKind.Mlad                                      => "Sections",
         // Drawn metal: one pin per PinX[k] row, k = 1, 2, … to the first missing one (MShapeModel.PinCountOf).
         SymbolKind.MShape                                    => "PinX[k]",
+        // Two pins per lead and for the pad, outside and inside: the package type says how many.
+        SymbolKind.Package                                   => CircuitRF.Core.Devices.PackageModel.PackageParameter,
         _                                                    => null,
     };
 
@@ -1178,6 +1218,10 @@ public static class ComponentTypeRegistry
         SymbolKind.MCLineN =>
             "Terminals 1 to N are the strips' near ends, top strip first, and N + 1 to 2N their far ends, so strip k "
           + "runs from terminal k to terminal N + k and N sets how many there are.",
+
+        SymbolKind.Package =>
+            "The outside of every lead in pin order, then the exposed pad or flange: the board's side. Then the inside of each in the "
+          + "same order, named with an i (1i, 2i, G1i): where the bond wires land.",
 
         SymbolKind.Atten or SymbolKind.Filter or SymbolKind.Delay or SymbolKind.PhaseShifter =>
             "The two terminals are interchangeable — this block is symmetric, and its parameters "
@@ -1329,6 +1373,9 @@ public static class ComponentTypeRegistry
             "Not interchangeable: terminal 1 is where the probe's signal tip lands, the middle of the signal pad, "
           + "and terminal 2 the far end of the line. Put the measurement port on terminal 1.",
 
+        SymbolKind.BondPad =>
+            "One terminal, the pad's centre, where a bond wire lands. A line joining the pad joins it there.",
+
         SymbolKind.TestPad =>
             "Not interchangeable: terminal 1 is the feed — the via on ViaFrom, or the end of the side stub — and "
           + "terminal 2 is the pad centre. Leave 2 open for a test point that is not in use, or continue it to a "
@@ -1395,6 +1442,9 @@ public static class ComponentTypeRegistry
         SymbolKind.IPulse or SymbolKind.IPwl or SymbolKind.IExp or SymbolKind.ISffm or SymbolKind.IExpr or SymbolKind.Idc =>
             "A positive value is delivered INTO the + terminal and drawn out of the −, as the arrow on the + lead shows.",
 
+        SymbolKind.Inoise or SymbolKind.Vnoise =>
+            "A noise source has no sign: its density is the same whichever way round it is placed.",
+
         SymbolKind.P1Tone or SymbolKind.PnTone or SymbolKind.ModSource =>
             "+ is the RF output and − the reference, normally ground — Term's own convention, since "
           + "this is a source with Term's internal resistance in front of it. The source's internal "
@@ -1412,6 +1462,9 @@ public static class ComponentTypeRegistry
             "One terminal, at the arrow's tip. It taps the net it touches and names it after the "
           + "instance; there is no second terminal to get the wrong way round, and nothing it can "
           + "short together.",
+
+        SymbolKind.InitC =>
+            "One terminal, at the arrow's tip: the net a transient run starts at V, over ground.",
 
         SymbolKind.WSProbe =>
             "G is the generator-side terminal, L the load-side. ZG looks out of G, ZL out of L; "
@@ -1457,9 +1510,13 @@ public static class ComponentTypeRegistry
         SymbolKind.ISffm         => "I_SFFM",
         SymbolKind.IExpr         => "I_Expr",
         SymbolKind.Idc           => "Idc",
+        SymbolKind.Inoise        => "Inoise",
+        SymbolKind.Vnoise        => "Vnoise",
         SymbolKind.VSwitch       => VSwitchModel.TypeName,
         SymbolKind.Vccs          => "VCCS",
         SymbolKind.Vcvs          => "VCVS",
+        SymbolKind.Cccs          => CccsModel.TypeName,
+        SymbolKind.Ccvs          => CcvsModel.TypeName,
         SymbolKind.OpAmp         => "OpAmp",
         SymbolKind.OpAmp5        => "OpAmp",  // SAME engine component as OpAmp, Pins=5
         SymbolKind.Transformer   => "Transformer",
@@ -1494,6 +1551,7 @@ public static class ComponentTypeRegistry
         // line DOES reach the .cnl and the elaborator -- unlike VAR/MEAS -- but the elaborator turns
         // it into a net-name alias and builds no model, which is what makes it free of the circuit.
         SymbolKind.VProbe        => "VProbe",
+        SymbolKind.InitC         => "InitC",  // likewise: the elaborator records a starting voltage and builds no model
         SymbolKind.Sdd           => "SDD",
         SymbolKind.ZPort         => "Z_Port",
         SymbolKind.Ground        => "GND",
@@ -1540,6 +1598,8 @@ public static class ComponentTypeRegistry
         SymbolKind.ViaGnd        => "VIAGND",
         SymbolKind.TestPad       => "TESTPAD",
         SymbolKind.GsgPad        => "GSGPAD",
+        SymbolKind.BondPad       => "BONDPAD",
+        SymbolKind.Package       => CircuitRF.Core.Devices.PackageModel.TypeName,
         SymbolKind.Mwpd          => ComponentModelFactory.WilkinsonTypeName,
         SymbolKind.Mblc          => ComponentModelFactory.BranchLineTypeName,
         SymbolKind.Mrrc          => ComponentModelFactory.RatRaceTypeName,
@@ -1700,7 +1760,32 @@ public static class ComponentTypeRegistry
     /// the user can choose, not a typing slip to revert.
     /// </summary>
     public static bool HasEmptyDefault(SymbolKind kind, string parameterName)
-        => DefaultParameters(kind, 2).Any(d => string.Equals(d.Name, parameterName, StringComparison.Ordinal) && d.Expression.Length == 0);
+        => InitialConditionParameter(kind) is { } ic && ic.Name == parameterName
+           || DefaultParameters(kind, 2).Any(d => string.Equals(d.Name, parameterName, StringComparison.Ordinal) && d.Expression.Length == 0);
+
+    /// <summary>
+    /// The starting state a capacitor (volts) or an inductor (amperes) may state for a transient run, or null for a kind that
+    /// stores none. Offered blank by the parameter editor and not among <see cref="DefaultParameters"/>: a placed part carries
+    /// no row for it until its editor is opened. Blank is the absent key, dropped at extraction and drawn nowhere; a set value is drawn only
+    /// when its Show on Schematic box is ticked, which it is not by default.
+    /// </summary>
+    public static DefaultParam? InitialConditionParameter(SymbolKind kind) => kind switch
+    {
+        SymbolKind.Capacitor => new("IC", "", "V", false, UnitDimension.Voltage),
+        SymbolKind.Inductor  => new("IC", "", "A", false, UnitDimension.Current),
+        _ => null,
+    };
+
+    private static string InitialConditionDescription(SymbolKind kind, string parameterName) => (kind, parameterName) switch
+    {
+        (SymbolKind.Capacitor, "IC") => "Initial voltage, pin 1 over pin 2, a transient analysis starts from. Blank: the operating "
+                                      + "point's own. Every other analysis ignores it.",
+        (SymbolKind.Inductor, "IC") => "Initial current, pin 1 to pin 2, a transient analysis starts from. Blank: the operating "
+                                     + "point's own. Every other analysis ignores it.",
+        (SymbolKind.InitC, "V") => "The voltage over ground this net starts a transient analysis at: held while the operating point is "
+                                 + "solved, released at t = 0. Every other analysis ignores it.",
+        _ => "",
+    };
 
     /// <summary>
     /// The parameter a part's noise switch is written as: <c>Noise=no</c> makes it noiseless in the S-parameter noise
@@ -1728,7 +1813,7 @@ public static class ComponentTypeRegistry
         or SymbolKind.CLine or SymbolKind.MCLine or SymbolKind.BCLine or SymbolKind.MBCLine or SymbolKind.MCLineN
         or SymbolKind.Via or SymbolKind.ViaGnd or SymbolKind.WBond or SymbolKind.Match
         or SymbolKind.MimCap or SymbolKind.Spiral or SymbolKind.OctSpiral or SymbolKind.Tfr or SymbolKind.Airbridge
-        or SymbolKind.TestPad or SymbolKind.GsgPad or SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc
+        or SymbolKind.TestPad or SymbolKind.GsgPad or SymbolKind.BondPad or SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc
         or SymbolKind.Mclc or SymbolKind.Midc or SymbolKind.Mcbl or SymbolKind.Mgpd or SymbolKind.Mbpd or SymbolKind.Mtpd
         or SymbolKind.Mcrc
         or SymbolKind.Mlad
@@ -1746,9 +1831,35 @@ public static class ComponentTypeRegistry
         or SymbolKind.FetCurtice or SymbolKind.FetCurticeCubic or SymbolKind.FetStatz or SymbolKind.FetMaterka
         or SymbolKind.FetAngelov or SymbolKind.PFetCurtice or SymbolKind.PFetStatz or SymbolKind.PFetMaterka
         or SymbolKind.ComposedFET
+        // The noise sources: their whole purpose.
+        or SymbolKind.Inoise or SymbolKind.Vnoise
         // A source with an impedance (brief NZ-7 follow-up): noiseless by default, its impedance thermal in an envelope run
         // when ticked (NoiseSwitchDefault).
         or SymbolKind.P1Tone or SymbolKind.PnTone or SymbolKind.ModSource;
+
+    /// <summary>
+    /// The parameter a microstrip part's width-step switch is written as: <c>Step=no</c> leaves out the step where it meets a
+    /// microstrip part of another width (<see cref="CircuitRF.Core.Elaboration.MicrostripStepInsertion"/>); absent, it is in,
+    /// when the other part leaves its own on too. The elaborator's own spelling.
+    /// </summary>
+    public const string StepParameter = CircuitRF.Core.Elaboration.MicrostripStepInsertion.StepParamName;
+
+    /// <summary>Whether the parameter editor offers <see cref="StepParameter"/> as a check box on this kind: the parts with a
+    /// strip's width at their pins, which the elaborator puts steps between.</summary>
+    public static bool HasStepSwitch(SymbolKind kind) => kind is
+        SymbolKind.Mlin or SymbolKind.MBend or SymbolKind.MCurve or SymbolKind.MMiter or SymbolKind.MGap or SymbolKind.MTee
+        or SymbolKind.MCross or SymbolKind.Mtaper or SymbolKind.Mklopf or SymbolKind.MCLine or SymbolKind.MCLineN
+        or SymbolKind.MRadial or SymbolKind.GsgPad;
+
+    /// <summary>The parameter a microstrip part's open-end switch is written as: <c>OpenEnd=no</c> leaves out the open-end
+    /// capacitance on the part's unconnected ends. The elaborator's own spelling.</summary>
+    public const string OpenEndParameter = CircuitRF.Core.Elaboration.MicrostripStepInsertion.OpenEndParamName;
+
+    /// <summary>Whether the parameter editor offers <see cref="OpenEndParameter"/> as a check box on this kind: the parts
+    /// whose free ends are a strip's open end.</summary>
+    public static bool HasOpenEndSwitch(SymbolKind kind) => kind is
+        SymbolKind.Mlin or SymbolKind.MBend or SymbolKind.MCurve or SymbolKind.MMiter or SymbolKind.MTee or SymbolKind.MCross
+        or SymbolKind.Mtaper or SymbolKind.Mklopf or SymbolKind.MCLine or SymbolKind.MCLineN;
 
     /// <summary>
     /// What the Noise row means when the part says nothing: noisy (true) for every part the noise analysis can make noisy,
@@ -1842,7 +1953,9 @@ public static class ComponentTypeRegistry
          : TlineParameterDescription(kind, parameterName) is { Length: > 0 } tlDesc ? tlDesc
          : DeviceNoiseParameterDescription(kind, parameterName) is { Length: > 0 } nzDesc ? nzDesc
          : PhaseNoiseParameterDescription(kind, parameterName) is { Length: > 0 } pnDesc ? pnDesc
+         : AcParameterDescription(kind, parameterName) is { Length: > 0 } acDesc ? acDesc
          : WaveformParameterDescription(kind, parameterName) is { Length: > 0 } wfDesc ? wfDesc
+         : InitialConditionDescription(kind, parameterName) is { Length: > 0 } icDesc ? icDesc
          : kind is SymbolKind.ComposedFET ? ComposedFetParameterDescription(parameterName)
          : kind is SymbolKind.Deembed ? DeembedParameterDescription(parameterName)
          : kind is SymbolKind.PropagationChannel ? ChannelParameterDescription(parameterName)
@@ -1874,6 +1987,12 @@ public static class ComponentTypeRegistry
             "Transconductance: the output current per volt across the control pair.",
         (SymbolKind.Vcvs, "E") =>
             "Voltage gain: the output voltage per volt across the control pair.",
+        (SymbolKind.Cccs, "F") =>
+            "Current gain: the output current per ampere through the probe. Positive draws current in at out+ and out at out-.",
+        (SymbolKind.Ccvs, "H") =>
+            "Transresistance: the output voltage, in ohms, per ampere through the probe.",
+        (SymbolKind.Cccs or SymbolKind.Ccvs, "Probe") =>
+            "The IProbe whose current controls it, by instance name: an IProbe placed in the branch the control is measured in.",
         (SymbolKind.Vccs or SymbolKind.Vcvs, "T") =>
             "Delay applied to the gain, as a time: the transfer becomes gain x e^(-jwT), a phase that "
           + "grows in proportion to frequency. 0 is no delay, and DC is unaffected.",
@@ -2159,6 +2278,15 @@ public static class ComponentTypeRegistry
         (SymbolKind.Mrpad, "SignalLayer") => "The conductor the interconnect is on. Empty: the technology's top conductor.",
         (SymbolKind.Mrpad, "GroundReference") => "The plane under it. Empty: the nearest ground-designated conductor below the "
                                                + "signal layer.",
+        (SymbolKind.Package, "Package") => "The package type. Its leads, its symbol and its land pattern follow it.",
+        (SymbolKind.Package, "Density") => "Land size on the board: Nominal, Most or Least solder.",
+        (SymbolKind.Package, "Flange") => "DFN and QFN: thickness of the exposed pad and contacts. Check your part's drawing.",
+        (SymbolKind.Package, "L") => "Inductance of every lead. Empty: estimated from each lead's size.",
+        (SymbolKind.Package, "C") => "Capacitance of every lead to the pad. Empty: estimated.",
+        (SymbolKind.Package, var p) when p.StartsWith("L[", StringComparison.Ordinal) =>
+            "This pin's own inductance, by pin number. Empty: estimated.",
+        (SymbolKind.Package, var p) when p.StartsWith("C[", StringComparison.Ordinal) =>
+            "This lead's own capacitance to the pad, by pin number. Empty: estimated.",
         (SymbolKind.GsgPad, "W") => "Width of the line leaving the signal pad. Placed: the 50 Ω width on the technology.",
         (SymbolKind.GsgPad, "L") => "Length of the line, from the signal pad's edge to terminal 2.",
         (SymbolKind.GsgPad, "Pitch") => "Probe pitch: centre of the signal pad to the centre of each ground pad. The probe's, "
@@ -2170,6 +2298,16 @@ public static class ComponentTypeRegistry
         (SymbolKind.GsgPad, "SignalLayer") => "The conductor the pads and the line are on. Empty: the technology's top conductor.",
         (SymbolKind.GsgPad, "GroundReference") => "The plane under the line, which the ground vias land on. Empty: the nearest "
                                                 + "ground-designated conductor below the signal layer.",
+        (SymbolKind.BondPad, "W") => "Width of the pad.",
+        (SymbolKind.BondPad, "L") => "Length of the pad.",
+        (SymbolKind.BondPad, "Opening") => "Yes: an opening in the passivation over the pad, on the layer the technology opens it "
+                                         + "with, so a wire can bond to the metal.",
+        (SymbolKind.BondPad, "Inset") => "How far inside the pad's edge the opening stops. The passivation covers the rim.",
+        (SymbolKind.BondPad, "StackTo") => "A conductor below the pad to draw it on too, joined to it by the technology's via "
+                                         + "over the whole pad. Empty: one metal.",
+        (SymbolKind.BondPad, "SignalLayer") => "The conductor the pad is on. Empty: the technology's top conductor.",
+        (SymbolKind.BondPad, "GroundReference") => "The plane under the pad. Empty: the nearest ground-designated conductor "
+                                                 + "below the signal layer.",
         (SymbolKind.MGap, "W") => "Width of the line on each side of the gap. Both lines are this width.",
         (SymbolKind.MGap, "S") => "The gap: edge to edge, from one line's end to the other's. Must be greater than zero. "
                                 + "Smaller is more coupling across it; the closed form covers S/W from 0.1 to 1.",
@@ -2311,7 +2449,7 @@ public static class ComponentTypeRegistry
             "MCLIN, the pair the layout draws: Kirschning-Jansen even and odd modes (0.1 <= W/H, S/H <= 10, er <= 18), "
           + "each mode at its own velocity. W and S are synthesised for Coupling and Z0 at F, L is a quarter wave in the "
           + "modes' mean permittivity. Microstrip's odd mode is faster, so directivity is finite (about 11 dB at 10 dB "
-          + "coupling on 20 mil RO4350B). Sections: one MCLIN per section, the width steps between them not modelled. "
+          + "coupling on 20 mil RO4350B). Sections: one MCLIN per section, with the width steps between them. "
           + "Broadside: BCLIN or MBCLIN, their quasi-static solve. Tandem: two MCLINs and MLIN/MMITER leads. "
           + "Compensation: the end capacitors or series MLIN sections are exact in the circuit; Wiggly's teeth are only "
           + "a longer odd-mode path.",
@@ -2324,7 +2462,7 @@ public static class ComponentTypeRegistry
             "The plan's MCLIN pairs, MLIN lines, MMITER corners, MCURVEs, MTEE taps and MGAPs stamped together, with "
           + "each free end's open-end capacitance. Each strip couples only to the neighbour it is placed against: a "
           + "hairpin's own arms, strips further over and the corners are uncoupled (an EM run of the artwork has them). "
-          + "Kirschning-Jansen's range applies to every coupled pair; a width step has no step model. Coupling = Full "
+          + "Kirschning-Jansen's range applies to every coupled pair; the width steps are included. Coupling = Full "
           + "stamps each coupled region through the N-line model instead (quasi-static, no dispersion): pairs of any "
           + "widths, and a hairpin's arms all coupled to one another.",
         SymbolKind.Msps =>
@@ -2347,8 +2485,8 @@ public static class ComponentTypeRegistry
           + "interconnect alone (MTEE and MLIN); the inductors and capacitors are the parts on its sites.",
         SymbolKind.Mlad =>
             "MLIN, MGAP, MTAPER, MTEE and MCROSS, the pieces the layout draws, with each one's validity, stamped together "
-          + "and reduced to the pins; an open stub's end is Kirschning-Jansen-Koster's extension. The step between two "
-          + "widths is not modelled, nor the coupling between neighbouring stubs. MTEE's and MCROSS's closed forms are "
+          + "and reduced to the pins; an open stub's end is Kirschning-Jansen-Koster's extension. The steps between "
+          + "widths are included; the coupling between neighbouring stubs is not. MTEE's and MCROSS's closed forms are "
           + "calibrated at er 9.9 and say so on any other board. A radial or butterfly end is MRADIAL. A site is open in "
           + "the model: its part, a via or an R, L or C on the G pins, is an ordinary one.",
         SymbolKind.MShape =>
@@ -2359,10 +2497,17 @@ public static class ComponentTypeRegistry
             "MTEE, MLIN and MBEND, the interconnect the layout draws, stamped together; the resistors are the parts on its "
           + "sites. MTEE's closed forms are calibrated at εr 9.9 and say so on any other board. The site values are the "
           + "matched pads' closed forms, exact with the interconnect left out.",
+        SymbolKind.Package =>
+            "AN ESTIMATE, from typical dimensions. Each lead is a series L (and 1 mΩ) with its C to the pad or flange, half at each "
+          + "end; a package with no pad has no C until one is stated. No coupling between leads. Set L and C from a measurement "
+          + "or an EM solve where it matters.",
         SymbolKind.GsgPad =>
             "MLIN, twice: half the signal pad (PadW wide, PadL/2 long, from the tip to its edge), then the line, "
           + "cascaded, with MLIN's validity. The ground pads are ideal ground at the probe's reference plane; their "
           + "vias are artwork, not circuit. A microstrip, never a coplanar line.",
+        SymbolKind.BondPad =>
+            "MLIN, as two open stubs: fed at the centre, two lines W wide and L/2 long in parallel, each with MLIN's open-end "
+          + "capacitance, stamped to ground. The opening in the passivation is artwork, not circuit.",
         SymbolKind.Cpwg =>
             "Quasi-static: Ghione-Naldi's conductor-backed coplanar map with the slot walls' capacitance for the "
           + "copper's thickness, or MLIN's Hammerstad-Jensen where its air capacitance is the larger (a far "
@@ -3314,6 +3459,26 @@ public static class ComponentTypeRegistry
         new("PhaseNoiseFloor", "", "", false, UnitDimension.None),
     ];
 
+    /// <summary>
+    /// A source's AC stimulus rows (brief VCK-4), placed blank on a DC and a tone source: <c>AcMag</c> (volts or amps) and <c>AcPhase</c>
+    /// (degrees) are what an AC analysis excites the circuit with. Blank rows are dropped at extraction. Any other independent source
+    /// takes them as a parameter added by hand.
+    /// </summary>
+    private static DefaultParam[] AcRows(bool current) =>
+    [
+        new("AcMag",   "", current ? "mA" : "V", false, current ? UnitDimension.Current : UnitDimension.Voltage),
+        new("AcPhase", "", "deg", false, UnitDimension.Angle),
+    ];
+
+    private static string AcParameterDescription(SymbolKind kind, string parameterName) =>
+        kind is not (SymbolKind.Vdc or SymbolKind.Idc or SymbolKind.ToneSource or SymbolKind.CurrentToneSource) ? "" : parameterName switch
+        {
+            "AcMag" => "What an AC analysis excites the circuit with: this source's magnitude. 0 or blank: not a stimulus in the AC analysis. "
+                     + "No other analysis reads it.",
+            "AcPhase" => "The phase of the AC stimulus, degrees. Blank: 0.",
+            _ => "",
+        };
+
     public static IReadOnlyList<DefaultParam> DefaultParameters(SymbolKind kind, int portCount)
     {
         switch (kind)
@@ -3321,6 +3486,7 @@ public static class ComponentTypeRegistry
             case SymbolKind.Resistor:  return [new("R",   "1", "Ω",   true, UnitDimension.Resistance)];
             case SymbolKind.Inductor:  return [new("L",   "1", "nH",  true, UnitDimension.Inductance)];
             case SymbolKind.Capacitor: return [new("C",   "1", "pF",  true, UnitDimension.Capacitance)];
+            case SymbolKind.InitC:     return [new("V",   "0", "V",   true, UnitDimension.Voltage)];
             // SRLC / PRLC carry all three, all shown: the reason to place one instead of a plain C
             // is that the R and the L are the interesting numbers, so hiding either would defeat it.
             case SymbolKind.Srlc:
@@ -3339,7 +3505,7 @@ public static class ComponentTypeRegistry
             case SymbolKind.Slc:
             case SymbolKind.Plc:       return [new("L",   "1", "nH",  true, UnitDimension.Inductance),
                                                new("C",   "1", "pF",  true, UnitDimension.Capacitance)];
-            case SymbolKind.Vdc:       return [new("Vdc", "0", "V",   true, UnitDimension.Voltage)];
+            case SymbolKind.Vdc:       return [new("Vdc", "0", "V",   true, UnitDimension.Voltage), .. AcRows(false)];
             // V and Freq match V_1Tone factory keys (V= amplitude, Freq= frequency in Hz).
             // Vdc (hidden) provides a DC bias offset on the tone source.
             //
@@ -3353,7 +3519,7 @@ public static class ComponentTypeRegistry
                                                 new("Freq",  "1", "GHz", true,  UnitDimension.Frequency),
                                                 new("Phase", "0", "deg", false, UnitDimension.Angle),
                                                 new("Vdc",   "0", "V",   false, UnitDimension.Voltage),
-                                                .. PhaseNoiseRows];
+                                                .. AcRows(false), .. PhaseNoiseRows];
             // ITone mirrors ToneSource exactly, with I/Idc for V/Vdc — I and Freq match the
             // I_1Tone factory keys, Idc (hidden) is the DC offset.
             case SymbolKind.CurrentToneSource:
@@ -3361,7 +3527,7 @@ public static class ComponentTypeRegistry
                                                 new("Freq",  "1", "GHz", true,  UnitDimension.Frequency),
                                                 new("Phase", "0", "deg", false, UnitDimension.Angle),
                                                 new("Idc",   "0", "mA",  false, UnitDimension.Current),
-                                                .. PhaseNoiseRows];
+                                                .. AcRows(true), .. PhaseNoiseRows];
             // brief-trn-2 — the waveform sources: each type's own keys (docs/design/transient.md §6.1), levels and timing shown.
             // Dc is not seeded: unset, every analysis but transient uses the waveform at t = 0.
             case SymbolKind.VPulse:     return [new("V1", "0", "V", true, UnitDimension.Voltage), new("V2", "1", "V", true, UnitDimension.Voltage),
@@ -3389,7 +3555,9 @@ public static class ComponentTypeRegistry
                                                 new("Signal", "1", "MHz", true, UnitDimension.Frequency)];
             case SymbolKind.VExpr:      return [new("Expr", "\"sin(2*pi*1e6*time)\"", "", true, UnitDimension.None)];
             case SymbolKind.IExpr:      return [new("Expr", "\"1e-3*sin(2*pi*1e6*time)\"", "", true, UnitDimension.None)];
-            case SymbolKind.Idc:        return [new("Idc", "1", "mA", true, UnitDimension.Current)];
+            case SymbolKind.Idc:        return [new("Idc", "1", "mA", true, UnitDimension.Current), .. AcRows(true)];
+            case SymbolKind.Inoise:     return [new("I", "1", "pA", true, UnitDimension.Current)];
+            case SymbolKind.Vnoise:     return [new("V", "1", "nV", true, UnitDimension.Voltage)];
             // brief-trn-3 — the switch's four; Hyst and TransitionPoints are added by hand when wanted.
             case SymbolKind.VSwitch:    return [new("Ron", "1", "Ω", true, UnitDimension.Resistance),
                                                 new("Roff", "1", "GΩ", true, UnitDimension.Resistance),
@@ -3404,6 +3572,11 @@ public static class ComponentTypeRegistry
             // Dimensionless, so it carries no unit at all rather than a blank one.
             case SymbolKind.Vcvs:       return [new("E", "1", "",   true,  UnitDimension.None),
                                                 new("T", "0", "ps", false, UnitDimension.Time)];
+            // CCCS and CCVS (brief S2L-3): the gain, and the IProbe it senses, by instance name as a Mutual names its inductors.
+            case SymbolKind.Cccs:       return [new("F", "1", "",  true,  UnitDimension.None),
+                                                new("Probe", "\"IP1\"", "", true, UnitDimension.None)];
+            case SymbolKind.Ccvs:       return [new("H", "1", "Ω", true,  UnitDimension.Resistance),
+                                                new("Probe", "\"IP1\"", "", true, UnitDimension.None)];
             // Op-amp / OpAmp5: A=0 is the ideal op-amp (infinite gain — see OpAmpModel for why zero
             // spells it), Rout the output resistance, and Pins the tile's own fixed count.
             case SymbolKind.OpAmp:      return [new("A",    "0", "",  false, UnitDimension.None),
@@ -4753,7 +4926,7 @@ public static class ComponentTypeRegistry
 
             // MTee: microstrip T-junction — W1/W2 (through arms, may differ), W3 (branch), and each
             // arm's own drawn length L1/L2/L3. MicrostripTeeModel simulates them as MLIN sections from
-            // each pin to the junction's reference planes at the crossing arm's edge (brief DFR26-5), so
+            // each pin to the junction's reference planes (brief DFR26-5), so
             // the same geometry gives the same answer as an MLIN. They must be declared rather than
             // derived: deriving arm length from arm width, as this cell used to, makes a width gripper
             // move the junction and the other two pins along the perpendicular axis.
@@ -5019,6 +5192,13 @@ public static class ComponentTypeRegistry
                         new("C",    "1",   "pF", false, UnitDimension.Capacitance),
                         new("G",    "0.5", "mm", false, UnitDimension.Length),
                         .. SignalGroundLayerParams];
+            // L and C are blank: the type's own estimate, lead by lead.
+            case SymbolKind.Package:
+                return [new(CircuitRF.Core.Devices.PackageModel.PackageParameter, PackageTypes.DefaultName, "", true, UnitDimension.None),
+                        new(CircuitRF.Core.Devices.PackageModel.DensityParameter, "Nominal", "", false, UnitDimension.None),
+                        new(CircuitRF.Core.Devices.PackageModel.FlangeParameter, PackageFlange.Typical, "", false, UnitDimension.None),
+                        new("L", "", "nH", false, UnitDimension.Inductance),
+                        new("C", "", "pF", false, UnitDimension.Capacitance)];
             case SymbolKind.GsgPad:
                 return [new("W",     "2.9", "mm", true, UnitDimension.Length),
                         new("L",     "100", "µm", true, UnitDimension.Length),
@@ -5026,6 +5206,14 @@ public static class ComponentTypeRegistry
                         new("PadW",  "80",  "µm", true, UnitDimension.Length),
                         new("PadL",  "80",  "µm", true, UnitDimension.Length),
                         new("NVia",  "1",   "",   true, UnitDimension.None),
+                        .. SignalGroundLayerParams];
+            // BONDPAD: a die's pad in µm, which no technology rewrites — the pad is sized for the wire, not for 50 Ω.
+            case SymbolKind.BondPad:
+                return [new("W",       "100", "µm", true,  UnitDimension.Length),
+                        new("L",       "100", "µm", true,  UnitDimension.Length),
+                        new("Opening", BondPadPCell.OpeningYes, "", true, UnitDimension.None),
+                        new("Inset",   "5",   "µm", true,  UnitDimension.Length),
+                        new("StackTo", "",    "",   false, UnitDimension.None),
                         .. SignalGroundLayerParams];
             case SymbolKind.MimCap:
                 return [new("W", "50", "µm", true, UnitDimension.Length),
@@ -5096,8 +5284,12 @@ public static class ComponentTypeRegistry
             case "VTONE":  kind = SymbolKind.ToneSource;    return true;
             case "ITONE":  kind = SymbolKind.CurrentToneSource; return true;
             case "IDC":    kind = SymbolKind.Idc;           return true;
+            case "INOISE": kind = SymbolKind.Inoise;        return true;
+            case "VNOISE": kind = SymbolKind.Vnoise;        return true;
             case "VCCS":
             case "G":      kind = SymbolKind.Vccs;          return true;
+            case "CCCS":   kind = SymbolKind.Cccs;          return true;
+            case "CCVS":   kind = SymbolKind.Ccvs;          return true;
             case "MIXER":
             case "MIX":    kind = SymbolKind.Mixer;         return true;
             case "MIXERD":
@@ -5152,6 +5344,7 @@ public static class ComponentTypeRegistry
             case "IP":     kind = SymbolKind.IProbe;        return true;
             case "VPROBE":
             case "VP":     kind = SymbolKind.VProbe;        return true;
+            case "INITC":  kind = SymbolKind.InitC;         return true;
             case "WSPROBE":
             case "WSP":    kind = SymbolKind.WSProbe;       return true;
             case "OSCPROBE":
@@ -5193,8 +5386,12 @@ public static class ComponentTypeRegistry
             case "VIA":      kind = SymbolKind.Via;          return true;
             case "VIAGND":   kind = SymbolKind.ViaGnd;       return true;
             case "TESTPAD":  kind = SymbolKind.TestPad;      return true;
+            case "PACKAGE":
+            case "PKG":      kind = SymbolKind.Package;      return true;
             case "GSGPAD":
             case "GSG":      kind = SymbolKind.GsgPad;       return true;
+            case "BONDPAD":
+            case "BP":       kind = SymbolKind.BondPad;      return true;
             case "MWPD":
             case "WPD":      kind = SymbolKind.Mwpd;         return true;
             case "MBLC":
@@ -5423,6 +5620,16 @@ public static class ComponentTypeRegistry
             FirstAddIndex:   1,
             SkipIndices:     null),
 
+        // Package: one pin's own L and C, blank until typed; "+" adds the next pin's.
+        SymbolKind.Package => new IndexedParamGroup(
+            NameFormats:     ["L[{0}]", "C[{0}]"],
+            DefaultUnits:    ["nH", "pF"],
+            ShowOnSchematic: [false, false],
+            Dimensions:      [UnitDimension.Inductance, UnitDimension.Capacitance],
+            FirstAddIndex:   1,
+            SkipIndices:     null,
+            DefaultExpressions: ["", ""]),
+
         // MSHAPE: its vertices, X[i]/Y[i] in um; "+" adds the next one. The first two stay, as a path needs them.
         SymbolKind.MShape => new IndexedParamGroup(
             NameFormats:     ["X[{0}]", "Y[{0}]"],
@@ -5499,6 +5706,10 @@ public static class ComponentTypeRegistry
     };
 
     // ── Named-value parameters: a closed set of NAMES, offered as a picker ────
+
+    private static readonly string[] PackageDensityOptions = ["Nominal", "Most", "Least"];
+
+    private static readonly string[] BondPadOpeningOptions = [BondPadPCell.OpeningYes, BondPadPCell.OpeningNo];
 
     private static readonly string[] FilterResponseOptions =
         [nameof(FilterResponse.Butterworth), nameof(FilterResponse.Chebyshev),
@@ -5628,6 +5839,10 @@ public static class ComponentTypeRegistry
     public static IReadOnlyList<string>? NamedParamOptions(SymbolKind kind, string paramName) => (kind, paramName) switch
     {
         (SymbolKind.Circulator, "Direction")                      => CirculatorDirectionOptions,
+        (SymbolKind.Package, "Package")                           => PackageTypes.Names,
+        (SymbolKind.Package, "Density")                           => PackageDensityOptions,
+        (SymbolKind.BondPad, "Opening")                           => BondPadOpeningOptions,
+        (SymbolKind.Package, "Flange")                            => PackageFlange.Names,
         (SymbolKind.PhasedArray, "Mode")                          => PhasedArrayModeOptions,
         (SymbolKind.PropagationChannel, _) when ChannelWordOptions(paramName) is { } channelWords => channelWords,
         (SymbolKind.PhasedArray, "Level")                         => PhasedArrayLevelOptions,
@@ -5758,6 +5973,8 @@ public static class ComponentTypeRegistry
         // several, so it is a checklist instead (IsLayerChecklistParameter).
         if (kind == SymbolKind.TestPad)
             return paramName is TestPadInjection.PadLayerParam or TestPadInjection.ViaFromParam ? LayerChoiceKind.Signal : null;
+        // A bond pad's stacked metal takes any conductor.
+        if (kind == SymbolKind.BondPad && paramName == "StackTo") return LayerChoiceKind.Signal;
         // A broadside pair's two strips each take a signal conductor.
         if (BroadsideSubstrateInjection.IsBroadsideKind(kind))
             return BroadsideSubstrateInjection.LayerParams.Contains(paramName) ? LayerChoiceKind.Signal : null;

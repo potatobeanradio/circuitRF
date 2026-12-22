@@ -35,6 +35,11 @@ public interface IProgressMessage
     /// operation is waiting on a question. A row with no bar has nothing to hold.</summary>
     void Hold(bool held) { }
 
+    /// <summary>Takes the row out of the panel until the returned scope is disposed, then puts it back where it was. UI thread.
+    /// For Copy Window: a picture of the window taken while it copies must not show its own "Copying the window" row. A row
+    /// that is not in a panel has nothing to take out.</summary>
+    IDisposable Withdraw() => NoScope.Instance;
+
     /// <summary>
     /// Settles the line: raises it to <paramref name="level"/> and APPENDS the outcome to the END of
     /// the row — after the counter when there is one.
@@ -87,6 +92,9 @@ public interface IProgressMessage
     /// <summary>brief-dfr31-5 R-dfr31-5-5 — what the bar measures, as its tooltip; null for none. A row with no bar
     /// ignores it.</summary>
     void SetProgressTip(string? tip) { }
+
+    /// <summary>Gives the row buttons of its own, which keep working once it has settled. A sink with no row has nowhere for them.</summary>
+    void SetButtons(System.Collections.Generic.IReadOnlyList<MessageButton> buttons) { }
 }
 
 /// <summary>
@@ -106,4 +114,10 @@ internal sealed class PostOnlyProgressMessage(IMessageSink sink) : IProgressMess
     /// which is what a sink with no live-message support could always have had.</summary>
     public void CompleteWithAction(MessageLevel level, string text, string actionLabel, Func<Task> action)
         => sink.PostAction(level, text, actionLabel, action);
+}
+
+internal sealed class NoScope : IDisposable
+{
+    public static readonly NoScope Instance = new();
+    public void Dispose() { }
 }

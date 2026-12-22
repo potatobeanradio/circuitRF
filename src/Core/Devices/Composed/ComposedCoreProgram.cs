@@ -24,6 +24,10 @@ public sealed class ComposedCoreProgram
     /// <summary>The device temperature, °C — an input only of a <see cref="TemperatureMode.Range"/> model.</summary>
     public const string T   = "T";
 
+    /// <summary>The device's own temperature, °C, without the rise a self-heating model's <see cref="T"/> carries: for a
+    /// constituent that follows the surroundings and not the channel.</summary>
+    public const string Tamb = "Tamb";
+
     /// <summary>The seed names in lane order.</summary>
     public IReadOnlyList<string> Seeds { get; }
 
@@ -42,11 +46,17 @@ public sealed class ComposedCoreProgram
     /// <summary>The lane of the first trap state: 2, or 3 with <c>T</c>.</summary>
     public int TrapLane => HasT ? 3 : 2;
 
+    /// <summary>The lane of <see cref="Tamb"/>, after the trap states; −1 when no constituent reads it.</summary>
+    public int AmbientLane => Seeds[^1] == Tamb ? Seeds.Count - 1 : -1;
+
     /// <summary>The drain–source symmetry option (R-mc2-4).</summary>
     public DrainSourceSymmetry Symmetry { get; }
 
     /// <summary>[P1] eq. 6.52's time constant, seconds, when the model carries <c>IdRF</c>; else null.</summary>
     public double? DispersionTau { get; }
+
+    /// <summary><see cref="CoreConstituents.TransitTime"/>, seconds; 0 for none.</summary>
+    public double TransitTime { get; private set; }
 
     // One compiled function per payload entry, in a fixed order the core reads by field. IdRF is null
     // unless the model is dispersive, and then Id is the DC current.
@@ -70,12 +80,16 @@ public sealed class ComposedCoreProgram
         Id = id; IgGs = igGs; IgGd = igGd; Qg = qg; Qd = qd; IdRF = idRf; DispersionTau = tau; Drift = drift;
     }
 
+    private static bool ReadsAmbient(CoreConstituents k)
+        => new[] { k.Id, k.Ig, k.Qg, k.Qd, k.IdRF, k.Noise?.Tg?.Function, k.Noise?.Td?.Function, k.Noise?.TgRi?.Function }
+            .Any(c => c is not null && c.Inputs.Contains(Tamb));
+
     /// <summary>Compiles a model already checked by <see cref="CmodelFile.Validate"/>.</summary>
     public static ComposedCoreProgram Compile(ComposedModel model, string label)
     {
         bool hasT = model.Temperature.Mode == TemperatureMode.Range;
         var traps = model.Traps is { } tb ? TrapModels.Build(tb, label) : null;
-        IReadOnlyList<string> seeds = [Vgs, Vds, .. (hasT ? (string[])[T] : []), .. traps?.States ?? []];
+        IReadOnlyList<string> seeds = [Vgs, Vds, .. (hasT ? (string[])[T] : []), .. traps?.States ?? [], .. (ReadsAmbient(model.Core) ? (string[])[Tamb] : [])];
 
         ComposedFunction One(Constituent c, string name, string key, double[]? ownBranch, bool drain = false)
         {
@@ -109,10 +123,12 @@ public sealed class ComposedCoreProgram
             k.IdRF is { } rf ? One(rf, "IdRF", rf.PayloadKey, Branch(rf.Inputs, vgs: 0, vds: 1), drain: true) : null,
             k.Dispersion?.Tau,
             k.Qg.Method == Constituent.DriftMethod ? DriftCharges.Build(model) : null);
+        program.TransitTime = k.TransitTime;
         if (noise is not null)
         {
             program.NoiseTg = Temp(noise.Tg, "Tg");
             program.NoiseTd = Temp(noise.Td, "Td");
+            program.NoiseTgRi = Temp(noise.TgRi, "TgRi");
         }
         return program;
     }
@@ -121,13 +137,17 @@ public sealed class ComposedCoreProgram
     /// a constant or an absent one.</summary>
     internal ComposedFunction? NoiseTg { get; private set; }
     internal ComposedFunction? NoiseTd { get; private set; }
+    internal ComposedFunction? NoiseTgRi { get; private set; }
 
     /// <summary>
     /// The seeds of a DC operating point: <paramref name="vgs"/>, <paramref name="vds"/>, <paramref name="t"/> (°C) when
     /// it is a lane, and every trap state at its DC value — what a caller outside the core evaluates a constituent at.
     /// </summary>
-    public void DcSeeds(double vgs, double vds, double t, Span<double> seeds)
+    /// <param name="ambientC">The device's own temperature where <paramref name="t"/> carries a rise; <paramref name="t"/>
+    /// itself when absent.</param>
+    public void DcSeeds(double vgs, double vds, double t, Span<double> seeds, double? ambientC = null)
     {
+        if (AmbientLane is >= 0 and var ambient) seeds[ambient] = ambientC ?? t;
         seeds[0] = vgs;
         seeds[1] = vds;
         if (HasT) seeds[2] = t;
@@ -194,20 +214,32 @@ public sealed class ComposedCoreProgram
     /// </summary>
     public (double Qg, double Qd) Charges(ReadOnlySpan<double> seeds, Span<double> gQg, Span<double> gQd)
     {
-        if (Drift is not { } drift) return (Eval(Qg, "Qg", seeds, gQg), Eval(Qd, "Qd", seeds, gQd));
         Span<double> g = stackalloc double[RuntimeEvaluator.MaxInputs];
+        if (Drift is not { } drift)
+        {
+            double q = Eval(Qg, "Qg", seeds, gQg), d = Eval(Qd, "Qd", seeds, gQd);
+            if (TransitTime != 0) Transit(Drain(seeds, g), g, ref d, gQd);
+            return (q, d);
+        }
         double id = DriftChannel(seeds, g);
         drift.Evaluate(seeds[0], seeds[1], id, g, Width, out double qg, gQg, out double qd, gQd);
         return (qg, qd);
     }
 
+    /// <summary>Takes <c>τ·Id</c> off the drain charge and its gradient, from the channel current's.</summary>
+    internal void Transit(double id, ReadOnlySpan<double> gId, ref double qd, Span<double> gQd)
+    {
+        qd -= TransitTime * id;
+        for (int k = 0; k < Width; k++) gQd[k] -= TransitTime * gId[k];
+    }
+
     /// <summary>
     /// Both charges' Hessians over <c>(vgs, vds)</c>, <c>[h00, h01, h11]</c> each, the other lanes held: what the branch
-    /// linearisation (brief-modelcomposer-22 R-mc22-2) reads. False where a payload forms none exactly — a drift charge, or a
+    /// linearisation (brief-modelcomposer-22 R-mc22-2) reads. False where a payload forms none exactly — a drift charge, a transit time, or a
     /// table or ANN outside its training domain — and the caller differences the gradients instead.
     /// </summary>
     internal bool ChargeHessians(ReadOnlySpan<double> seeds, Span<double> hQg, Span<double> hQd)
-        => Drift is null && Qg.Hessian(seeds, hQg) && Qd.Hessian(seeds, hQd);
+        => Drift is null && TransitTime == 0 && Qg.Hessian(seeds, hQg) && Qd.Hessian(seeds, hQd);
 
     /// <summary>The current a drift charge reads: <see cref="Channel"/> without the shift, which no charge takes (R-mc19-1).</summary>
     internal double DriftChannel(ReadOnlySpan<double> seeds, Span<double> grad)

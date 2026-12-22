@@ -426,6 +426,31 @@ public sealed class ContourPlotRendererTests
         ContourRenderer.DrawOptimaMarkers(canvas, cd, tf, (400.0, 400.0));
     }
 
+    /// <summary>A label under an MXP/MXE disc slides along its line to the nearest clear place, past a label in the way.</summary>
+    [Fact]
+    public void IsoLineLabel_UnderAnOptimum_SlidesAlongItsLine()
+    {
+        var tf = new TransformSet
+        {
+            Primary    = (400.0, -400.0, 0.0, 400.0),
+            Secondary  = (400.0, -400.0, 0.0, 400.0),
+            CanvasSize = (400, 400),
+            Viewport   = new PlotRect(0, 0, 1, 1),
+        };
+        var line = new IsoPolyline(40.7, new[] { (0.5, 0.0), (0.5, 1.0) }, false);
+        SKPoint from = tf.ToCanvas(0.5, 0.5, useSecondary: false);
+        var half = new SKSize(15, 8);
+        SKPoint Place(params SKRect[] taken) => ContourRenderer.ClearPlaceOnLine(
+            line, tf, from, half, [from], 9f, taken, new SKRect(0, 0, 400, 400), 1f);
+
+        var free = Place();
+        Assert.Equal(from.X, free.X, 0.01f);
+        Assert.InRange(Math.Abs(free.Y - from.Y), 17f, 18.5f);   // half the box and the disc, and no further
+
+        var both = new[] { new SKRect(from.X - 15, from.Y + 12, from.X + 15, from.Y + 30), new SKRect(from.X - 15, from.Y - 60, from.X + 15, from.Y - 12) };
+        Assert.InRange(Place(both).Y - from.Y, 38f, 39.5f);      // the nearer side past the labels there
+    }
+
     // ── T26 — §1: FillGrid property exists on ContourData ────────────────────
     [Fact]
     public void ContourData_FillGrid_PropertyExists()

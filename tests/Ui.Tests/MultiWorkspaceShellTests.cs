@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using CircuitRF.Ui.Docking;
 using CircuitRF.Ui.ViewModels;
 using CircuitRF.Ui.ViewModels.Dock;
 using Xunit;
@@ -311,5 +312,112 @@ public sealed class MultiWorkspaceShellTests
         Assert.True(FloatingPanelsOnTop.FloatsWhile(a, a));
         Assert.False(FloatingPanelsOnTop.FloatsWhile(b, a));
         Assert.False(FloatingPanelsOnTop.FloatsWhile(null, a));
+    }
+
+    /// <summary>A dialog stays above its owner while the owner, the dialog, or a dialog of the dialog is active; not while another window or
+    /// another application is.</summary>
+    [Fact]
+    public void AnOwnedWindow_IsOnTopWhileItsOwnGroupIsActive()
+    {
+        var owners = new Dictionary<string, string?> { ["shell"] = null, ["other"] = null, ["settings"] = "shell", ["picker"] = "settings" };
+        bool OnTop(string? active, string window) => CircuitRF.Ui.Views.OwnedWindowsOnTop.OnTopWhile(active, window, w => owners[w]);
+
+        foreach (var active in new[] { "shell", "settings", "picker" }) Assert.True(OnTop(active, "settings"), active);
+        Assert.False(OnTop("other", "settings"));
+        Assert.False(OnTop(null, "settings"));
+        Assert.False(OnTop("shell", "shell"));
+    }
+
+    // ── Messages takes the panels tabbed with it ─────────────────────────────────────────────
+
+    private static WorkspaceViewModel Shell(CwsDockLayout layout)
+    {
+        var ws = new WorkspaceViewModel();
+        Call(ws, "ApplyDockLayout", layout, null, null, true);
+        return ws;
+    }
+
+    private static object? Call(WorkspaceViewModel ws, string name, params object?[] args)
+        => typeof(WorkspaceViewModel).GetMethod(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(ws, args);
+
+    /// <summary>The bottom group's tabs, in order, the front one starred.</summary>
+    private static string Bottom(WorkspaceViewModel ws) => string.Join(" ", ws.CaptureDockLayout()!.Panels
+        .Where(p => p.Open && p.Side == DockSide.Bottom).OrderBy(p => p.Group).ThenBy(p => p.Order).Select(p => p.Id + (p.Active ? "*" : "")));
+
+    private static void PressMessages(WorkspaceViewModel ws) => ws.ToggleToolPanelCommand.Execute(DockPanelIds.Messages);
+
+    /// <summary>The Wire Profile and Array Inductance buttons show and hide their panels in the live dock tree: the shell is
+    /// never rebuilt, which re-creates every view and flashes the whole window.</summary>
+    [Theory]
+    [InlineData(DockPanelIds.WBondProfile)]
+    [InlineData(DockPanelIds.WBondInductance)]
+    public void AWirePanelToggle_NeverRebuildsTheShell(string panelId)
+    {
+        var ws = Shell(DockLayoutDefaults.ProjectTreeAndLibrary());
+        var root = ws.Layout;
+        var documents = ws.Factory.DocumentDock;
+
+        foreach (bool showing in new[] { true, false, true })
+        {
+            ws.ToggleToolPanelCommand.Execute(panelId);
+            Assert.Equal(showing, ws.IsToolPanelShowing(panelId));
+            Assert.Same(root, ws.Layout);
+            Assert.Same(documents, ws.Factory.DocumentDock);
+        }
+        Assert.Single(ws.CaptureDockLayout()!.Panels, p => p.Id == panelId && p.Open);
+    }
+
+    /// <summary>A press empties the whole lower section, so the documents get its room, and the next brings the same tabs back.</summary>
+    [Fact]
+    public void Messages_HidesAndRestoresEveryPanelTabbedWithIt()
+    {
+        var ws = Shell(DockLayoutDefaults.ProjectTreeAndLibrary());
+        string before = Bottom(ws);
+        Assert.Equal("Messages* Drc Lvs", before);
+
+        for (int cycle = 0; cycle < 2; cycle++)
+        {
+            PressMessages(ws);
+            Assert.Equal("", Bottom(ws));
+            Assert.False(ws.IsMessagesPanelShowing);
+            PressMessages(ws);
+            Assert.Equal(before, Bottom(ws));
+            Assert.True(ws.IsMessagesPanelShowing);
+        }
+
+        // One the user closed on its own stays closed.
+        Assert.True(ws.CloseToolPanel(ws.Factory.LvsTool!));
+        PressMessages(ws);
+        PressMessages(ws);
+        Assert.Equal("Messages* Drc", Bottom(ws));
+    }
+
+    /// <summary>A DRC run while the section is hidden shows its results docked, not in a window over the layout.</summary>
+    [Fact]
+    public void APanelHiddenWithMessages_OpensDockedWhenItIsAskedFor()
+    {
+        var ws = Shell(DockLayoutDefaults.ProjectTreeAndLibrary());
+        PressMessages(ws);
+        ws.ShowToolPanelCommand.Execute(DockPanelIds.Drc);
+        Assert.Equal("Drc*", Bottom(ws));
+        Assert.Empty(ws.CaptureDockLayout()!.FloatingWindows);
+        PressMessages(ws);
+        Assert.Equal("Messages* Drc Lvs", Bottom(ws));
+    }
+
+    /// <summary>Saved hidden and reopened: the first press brings back all of them.</summary>
+    [Fact]
+    public void Messages_RestoresItsGroup_InTheNextSession()
+    {
+        var ws = Shell(DockLayoutDefaults.ProjectTreeAndLibrary());
+        PressMessages(ws);
+        var json = System.Text.Json.JsonSerializer.Serialize((CwsDockLayout)Call(ws, "CaptureDockLayoutForPersistence")!);
+
+        var saved = System.Text.Json.JsonSerializer.Deserialize<CwsDockLayout>(json)!;
+        var next = Shell(saved);
+        Call(next, "SeedPanelHomesFrom", saved);
+        Assert.Equal("", Bottom(next));
+        PressMessages(next);
+        Assert.Equal("Messages* Drc Lvs", Bottom(next));
     }
 }

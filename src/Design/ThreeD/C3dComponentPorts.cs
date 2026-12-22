@@ -278,7 +278,8 @@ public static class C3dComponentPorts
 
             // Which pads pair: R-emb1-5, the rule a layout's .cem follows too (EmPartPads.Pair).
             string? pairWhy = EmPartPads.Pair(rd, lands, l => l.Pad, l => l.Solid.Name, isGround,
-                                              (a, b) => Math.Abs(Top(a.Solid) - Top(b.Solid)) < 1e-9, entry.Reference, out var pairs);
+                                              (a, b) => Math.Abs(Top(a.Solid) - Top(b.Solid)) < 1e-9,
+                                              (a, b) => ReferenceEquals(a.Solid, b.Solid), entry.Reference, out var pairs);
             if (pairWhy is not null) { results.Add(Refused(rd, pairWhy)); continue; }
 
             foreach (var (pos, neg) in pairs)
@@ -296,7 +297,7 @@ public static class C3dComponentPorts
                 results.Add(new C3dComponentPort(rd, pos.Pad.Pin, neg.Pad.Pin, null, draft.GapM, draft.WidthM, draft.AlongX, draft.Landings,
                                                  null, connector)
                 {
-                    PartPins = [.. part.Pads.Select(pd => pd.Pin)], SchematicId = part.SchematicId,
+                    PartPins = [.. part.Pads.Select(pd => pd.Pin).Distinct(StringComparer.OrdinalIgnoreCase)], SchematicId = part.SchematicId,
                     SchematicChain = part.Placed.SchematicChain, ClayPath = part.Frame.DocumentPath,
                 });
             }

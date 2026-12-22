@@ -1,0 +1,71 @@
+{
+  "FormatVersion": 1,
+  "DbuPerMicron": 1000,
+  "DisplayUnit": "Um",
+  "SnapDbu": 1000,
+  "AngleMode": "AnyAngle",
+  "TechRef": "../../tech/mmic-gaas.ctech",
+  "Pins": [
+    {
+      "Name": "T",
+      "X": 0,
+      "Y": 0,
+      "WidthDbu": 2611886,
+      "OutwardDeg": 90,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      }
+    }
+  ],
+  "Shapes": [
+    {
+      "$type": "Rect",
+      "X1": -1355943,
+      "Y1": -250000,
+      "X2": 1355943,
+      "Y2": 250000,
+      "Layer": {
+        "Layer": 20,
+        "Datatype": 0
+      }
+    },
+    {
+      "$type": "Rect",
+      "X1": -1355943,
+      "Y1": -250000,
+      "X2": 1355943,
+      "Y2": 250000,
+      "Layer": {
+        "Layer": 9,
+        "Datatype": 0
+      }
+    },
+    {
+      "$type": "Rect",
+      "X1": -1305943,
+      "Y1": -200000,
+      "X2": 1305943,
+      "Y2": 200000,
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      }
+    },
+    {
+      "$type": "Label",
+      "X": 0,
+      "Y": 0,
+      "Text": "T",
+      "Height": 20000,
+      "Rotation": "R0",
+      "IsPort": true,
+      "PortDirection": "R0",
+      "Style": "Regular",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      }
+    }
+  ]
+}

@@ -106,7 +106,7 @@ public class LadderPlanTests
         var down = plan.Sections.OfType<PlanTee>().Single(t => t.RotationDeg == 0.0);
         Assert.Equal(3, down.Nodes[2]);
         var shorted = plan.Sections.OfType<PlanCross>().Last();
-        Assert.Equal((4, 5), (shorted.Nodes[1], shorted.Nodes[3]));
+        Assert.Equal((4, 5), (shorted.Nodes[3], shorted.Nodes[2]));
     }
 
     /// <summary>Every plan node is one point, and the ladder runs from pin 1 at the origin to pin 2 at the sum of its
@@ -141,10 +141,10 @@ public class LadderPlanTests
         var tee = d.Plan.Sections.OfType<PlanTee>().Single();
         Assert.Equal(-(1e-3 + 8e-3), at[tee.Nodes[2]].Y, 12);   // the wider through arm, 2 mm, sets the plane
         var cross = d.Plan.Sections.OfType<PlanCross>().Single();
-        Assert.Equal(1e-3 + 8e-3, at[cross.Nodes[1]].Y, 12);
-        Assert.Equal(-(1e-3 + 8e-3), at[cross.Nodes[3]].Y, 12);
-        Assert.Equal((0.5e-3, 1e-3, 2e-3, 1e-3), (cross.W1, cross.W2, cross.W3, cross.W4));
-        Assert.True(cross.L1 - cross.W2 / 2.0 > JunctionArmsZeroLength);
+        Assert.Equal(1e-3 + 8e-3, at[cross.Nodes[3]].Y, 12);
+        Assert.Equal(-(1e-3 + 8e-3), at[cross.Nodes[2]].Y, 12);
+        Assert.Equal((2e-3, 0.5e-3, 1e-3, 1e-3), (cross.W1, cross.W2, cross.W3, cross.W4));
+        Assert.True(cross.L1 - cross.W3 / 2.0 > JunctionArmsZeroLength);
 
         // The readout: each section's own impedance and length at F, a stub's at the junction it stands on.
         Assert.Equal(5, d.AtF.Count);
@@ -178,7 +178,7 @@ public class LadderPlanTests
             (double X, double Y)[] local = section switch
             {
                 PlanTee t => [(0, 0), (t.L1 + t.L2, 0), (t.L1, -t.L3)],
-                PlanCross c => [(c.L1, 0), (0, c.L2), (-c.L3, 0), (0, -c.L4)],
+                PlanCross c => [(-c.L1, 0), (c.L2, 0), (0, -c.L3), (0, c.L4)],
                 PlanLine l => [(0, 0), (l.L, 0)],
                 PlanGap g => [(0, 0), (g.S, 0)],
                 PlanTaper t => [(0, 0), (t.L, 0)],

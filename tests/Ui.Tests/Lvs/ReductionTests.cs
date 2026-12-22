@@ -66,6 +66,22 @@ public sealed class ReductionTests
         Assert.Equal(1, log.DevicesAfter);
     }
 
+    // ══ 1b — two land patterns standing for capacitors, of different sizes, on one net pair ══════════════
+    //
+    // A 12 pF 0603 beside a 10 uF 1206 is one parallel capacitor on the schematic. Keyed by land pattern the two placements
+    // stayed two on the board, and the comparison reported one part missing on each side.
+
+    [Fact]
+    public void TwoLandPatternsStandingForCapacitorsInParallelBecomeOne()
+    {
+        var b = new Build().Boundary("in");
+        b.Device("C1", DeviceKind.Cell, ["in", "0"]).Land("/lib/smt-0603", DeviceKind.Capacitor);
+        b.Device("C2", DeviceKind.Cell, ["0", "in"]).Land("/lib/smt-1206", DeviceKind.Capacitor);
+
+        var merged = Assert.Single(LvsReduce.Apply(b.Netlist()).Reduced.Devices);
+        Assert.Equal(["C1", "C2"], merged.Group);
+    }
+
     // ══ 2 — two in series through a bare node ════════════════════════════════════════════════════
     //
     // R-lvs6-2's third row, both directions of the arithmetic: R and L sum, C adds as 1/C.
@@ -552,6 +568,16 @@ public sealed class ReductionTests
             _devices.Add(new LvsDevice(
                 path, path, new DeviceType(kind, null, kind.ToString()), terminals, parameters,
                 new LvsProvenance("fixture", path, 0, 0)));
+            return this;
+        }
+
+        /// <summary>The last device is a land pattern in <paramref name="cellDir"/> that its counterpart says is a <paramref name="kind"/>.</summary>
+        public Build Land(string cellDir, DeviceKind kind)
+        {
+            _devices[^1] = _devices[^1] with
+            {
+                Type = new DeviceType(DeviceKind.Cell, cellDir, "land"), StandsFor = kind, Interchangeable = true,
+            };
             return this;
         }
 

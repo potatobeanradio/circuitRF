@@ -240,8 +240,8 @@ public sealed class DeembedTests(ITestOutputHelper output) : IDisposable
             TV0 = 3.5
             B   = 0.02
             Sc  = 0.3
-            SDD:M1  g 0  d 0  Ports=2
-              I[1,0]=0
+            SDD:M1  g 0  d 0  Ports=2 \
+              I[1,0]=0 \
               I[2,0]=if(_v1+TV0>0, B*(_v1+TV0)^2*tanh(Sc*_v2), 0)
             V_1Tone:Vs gb 0 Vdc=-3 Freq=2e9 V=0.4 Phase=0
             L:Lg gb g L=1 R=0

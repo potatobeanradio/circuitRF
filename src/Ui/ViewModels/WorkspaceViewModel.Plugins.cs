@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CircuitRF.Design.Plugins;
 using CircuitRF.Ui.Plugins;
@@ -16,11 +17,44 @@ namespace CircuitRF.Ui.ViewModels;
 // brief-plg-1 — Tools ▸ Plugins: ask once, open the parameter dialog, run the plugin, place what it staged. Every step
 // that is not drawing — the session, the parameters, the placement — is src/Design/Plugins, which the command line
 // calls too.
-public partial class WorkspaceViewModel
+public partial class WorkspaceViewModel : IPluginInstanceHost
 {
+    /// <summary>A schematic instance's right-click row: the plugin starts with <paramref name="context"/> in <c>hello</c> (brief S2L-1).</summary>
+    public void OpenPluginOnInstance(PluginEntry entry, JsonObject context) => _ = OpenPluginAsync(entry, null, context);
+
+    /// <summary>
+    /// <b>Revert to S-Parameters</b> (brief S2L-2 R-s2l2-5): the instance goes back to the part its cell replaced, under its own restore point,
+    /// and the schematic's tab is read again. The cell stays in the workspace.
+    /// </summary>
+    public void RevertToSParameters(string schematicPath, string instanceName)
+    {
+        if (WorkspaceRootDir is not { } root) { Messages.Warning("Revert to S-Parameters needs an open workspace."); return; }
+        _ = Task.Run(async () =>
+        {
+            var result = PluginRevert.Revert(root, schematicPath, instanceName);
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                if (!result.Ok) { Messages.Warning($"{instanceName} was not reverted: {result.Refusal}"); return; }
+                Messages.Info($"{instanceName} is an S-parameter block again. The cell is still in the workspace." + (result.Checkpoint is null ? "" : " One restore undoes it."), schematicPath);
+                await ReloadDocumentsAt([Path.GetFullPath(schematicPath)]);
+            });
+        });
+    }
+
+    /// <summary>The instance menu's "get this plugin" row: Settings ▸ Plugins, on that listed plugin.</summary>
+    public void OpenPluginSettingsAt(string pluginId)
+    {
+        if (ResolveOwner(null) is not { } owner) return;
+        var settings = new SettingsView(CurrentWorkspacePath is { } ws ? Path.GetDirectoryName(ws) : null);
+        settings.SelectPlugin(pluginId);
+        settings.Show(owner);
+    }
+
     /// <summary>Opens <paramref name="entry"/> from the menu: refuses what cannot run here, asks permission the first
     /// time, then opens a <c>panel</c> plugin's window (brief-plg-2) or an <c>action</c> plugin's parameter dialog.</summary>
-    internal async Task OpenPluginAsync(PluginEntry entry)
+    /// <param name="documentPath">A plugin document to open in the panel (X1), or null.</param>
+    /// <param name="context">What <c>hello.context</c> carries when the plugin was offered from a schematic instance (brief S2L-1), or null.</param>
+    internal async Task OpenPluginAsync(PluginEntry entry, string? documentPath = null, JsonObject? context = null)
     {
         if (ResolveOwner(null) is not { } window) return;
         // Re-read, so a plugin edited in a linked folder starts as it now stands.
@@ -48,12 +82,13 @@ public partial class WorkspaceViewModel
             Messages.Warning($"{entry.DisplayName} is not allowed to run on this machine. Settings ▸ Plugins changes that.");
             return;
         }
+        if (await PluginAllow.PrepareLinkedAsync(window, entry) is { } notReady) { Messages.Warning($"{entry.DisplayName} cannot start: {notReady}"); return; }
 
         string? workspaceDir = CurrentWorkspacePath is { } cws ? Path.GetDirectoryName(cws) : null;
-        if (entry.Manifest!.Kind == PluginKind.Panel) { OpenPluginPanel(window, entry, trust, workspaceDir); return; }
-        if (entry.Manifest.Kind == PluginKind.Window) { await OpenWindowPluginAsync(window, entry, trust, workspaceDir); return; }
+        if (entry.Manifest!.Kind == PluginKind.Panel) { OpenPluginPanel(window, entry, trust, workspaceDir, documentPath, context); return; }
+        if (entry.Manifest.Kind == PluginKind.Window) { await OpenWindowPluginAsync(window, entry, trust, workspaceDir, context); return; }
         await PluginActionDialog.ShowAsync(window, entry, workspaceDir,
-            (values, keep, progress, cancel) => RunPluginAsync(window, entry, trust, workspaceDir, values, keep, progress, cancel));
+            (values, keep, progress, cancel) => RunPluginAsync(window, entry, trust, workspaceDir, values, keep, progress, cancel, context));
     }
 
     /// <summary>Tools ▸ Plugins ▸ Manage Plugins… — Settings, open on its Plugins tab (brief-plg-6 §4).</summary>
@@ -67,14 +102,14 @@ public partial class WorkspaceViewModel
 
     private async Task<PluginRunAnswer> RunPluginAsync(
         Window window, PluginEntry entry, PluginTrustStore trust, string? workspaceDir,
-        JsonObject values, bool keepStaging, Action<PluginProgress> progress, CancellationToken cancel)
+        JsonObject values, bool keepStaging, Action<PluginProgress> progress, CancellationToken cancel, JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
         using var log = PluginLog.Open(manifest.Id);
         var started = PluginSession.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, KeepStaging = keepStaging,
-            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance,
+            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
         });
         if (started.Failure is { } refused) return Failed(refused);
 
@@ -89,7 +124,7 @@ public partial class WorkspaceViewModel
         if (reply.Failure is { } uf) return Failed(uf);
         if (reply.Value!.HasError) return new PluginRunAnswer(false, reply.Value.Messages);
 
-        return await PlacePluginAsync(window, entry, workspaceDir, session, values, reply.Value.Messages, cancel);
+        return await PlacePluginAsync(window, entry, workspaceDir, session, values, reply.Value.Messages, cancel, null, context);
 
         PluginRunAnswer Failed(PluginFailure f) => PluginFailedAnswer(manifest, f);
     }
@@ -113,7 +148,8 @@ public partial class WorkspaceViewModel
     /// <c>layout</c> names (brief-plg-3 §3). Null for an action plugin, which has no views.</param>
     private async Task<PluginRunAnswer> PlacePluginAsync(
         Window window, PluginEntry entry, string? workspaceDir, IPluginPanelSession session, JsonObject values,
-        IReadOnlyList<PluginMessage> replyMessages, CancellationToken cancel, Func<string, PluginLayoutView?>? layoutView = null)
+        IReadOnlyList<PluginMessage> replyMessages, CancellationToken cancel, Func<string, PluginLayoutView?>? layoutView = null,
+        JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
         if (workspaceDir is null)
@@ -121,24 +157,39 @@ public partial class WorkspaceViewModel
 
         var placed = await session.CommitAsync(values, cancel);
         if (placed.Failure is { } cf) return PluginFailedAnswer(manifest, cf);
-        return await PlaceStagedAsync(window, entry, workspaceDir, placed.Value!, layoutView);
+        return await PlaceStagedAsync(window, entry, workspaceDir, placed.Value!, layoutView, context);
     }
 
     /// <summary>§6.3's placement of cells a plugin staged — a commit's answer, or a <c>window</c> plugin's own
     /// <c>placed</c> (brief-plg-4 §3).</summary>
     private async Task<PluginRunAnswer> PlaceStagedAsync(
-        Window window, PluginEntry entry, string workspaceDir, PluginPlaced placed, Func<string, PluginLayoutView?>? layoutView)
+        Window window, PluginEntry entry, string workspaceDir, PluginPlaced placed, Func<string, PluginLayoutView?>? layoutView,
+        JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
         if (placed.HasError) return new PluginRunAnswer(false, placed.Messages);
         if (placed.Cells.Count == 0) return new PluginRunAnswer(false, [.. placed.Messages, new PluginMessage("warning", $"{manifest.Name} placed nothing.")]);
 
         var names = new List<string>();
+        var swapped = new List<string>();
         string? last = null;
+        // Convert Again (brief S2L-2 R-s2l2-5): the plugin was opened on a derived cell's instance, and what it places goes over that cell
+        string? placeOver = context?["convertAgain"]?["cell"]?.GetValue<string>();
         foreach (var cell in placed.Cells)
         {
+            // A cell that replaces an instance rewrites that schematic: an unsaved edit in its tab would be lost to the reload, so it is saved first.
+            if (cell.Replaces is { } replaces)
+            {
+                string target = Path.GetFullPath(Path.IsPathRooted(replaces.Schematic) ? replaces.Schematic : Path.Combine(workspaceDir, replaces.Schematic));
+                if (_openDocsByPath.FirstOrDefault(kv => string.Equals(Path.GetFullPath(kv.Key), target, StringComparison.OrdinalIgnoreCase)).Value
+                        is CircuitRF.Ui.Schematic.SchematicDocument { IsDirty: true })
+                    return new PluginRunAnswer(false, [new PluginMessage("error",
+                        $"Save {Path.GetFileName(target)} first: placing {cell.Name ?? manifest.IdTail} replaces {replaces.Instance} in it, and the file is read again afterwards.")]);
+            }
             var request = new PluginPlacementRequest(workspaceDir, manifest, cell, placed.Messages,
-                Layout: cell.LayoutView is { } lv ? layoutView?.Invoke(lv) : null);
+                Layout: cell.LayoutView is { } lv ? layoutView?.Invoke(lv) : null,
+                CellName: placeOver is not null && placed.Cells.Count == 1 ? placeOver : null,
+                Replace: placeOver is not null && placed.Cells.Count == 1);
             var result = await Task.Run(() => PluginPlacement.Place(request));
             while (result.Outcome == PluginPlacementOutcome.NameTaken)
             {
@@ -154,11 +205,17 @@ public partial class WorkspaceViewModel
             if (result.Outcome == PluginPlacementOutcome.Refused)
                 return new PluginRunAnswer(false, [.. result.Refusals.Select(r => new PluginMessage("error", r))]);
             names.Add(result.CellName);
+            swapped.AddRange(result.Written.Where(w => w.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)
+                                                       && cell.Replaces is not null && w == Path.GetFullPath(Path.IsPathRooted(cell.Replaces.Schematic) ? cell.Replaces.Schematic : Path.Combine(workspaceDir, cell.Replaces.Schematic))));
+            foreach (string note in result.Notes)
+                Messages.Post(CircuitRF.Ui.Messages.MessageLevel.Warning, $"{manifest.Name}, {result.CellName}: {note}");
             last = result.CellDir;
         }
 
         _factory.ProjectTreeTool?.Refresh();
         if (last is not null) _factory.ProjectTreeTool?.Reveal(last);
+        // the schematic the swap rewrote is read again, so its tab shows the cell where the part was
+        if (swapped.Count > 0) await ReloadDocumentsAt(swapped);
         foreach (var m in placed.Messages.Where(m => !m.IsError))
             Messages.Post(m.Severity == "warning" ? CircuitRF.Ui.Messages.MessageLevel.Warning : CircuitRF.Ui.Messages.MessageLevel.Info, $"{manifest.Name}: {m.Text}");
         string done = $"{manifest.Name} {manifest.Version} placed {(names.Count == 1 ? "cell" : "cells")} {string.Join(", ", names)}.";
@@ -171,18 +228,18 @@ public partial class WorkspaceViewModel
     /// sends — <c>placed</c> places as a commit does, <c>open</c> opens a document, <c>host</c> calls are answered — until
     /// it exits. One at a time per plugin; a second start says it is running, since its window is not ours to raise.
     /// </summary>
-    private async Task OpenWindowPluginAsync(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir)
+    private async Task OpenWindowPluginAsync(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
         var log = PluginLog.Open(manifest.Id);
         var started = PluginWindows.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
-            Verbs = CircuitRF.Cli.PluginVerbs.Instance,
+            Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
             WindowPlaced = placed => Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 if (workspaceDir is null) return new PluginWindowAnswer([], "Open a workspace to place what this plugin makes.");
-                var answer = await PlaceStagedAsync(owner, entry, workspaceDir, placed, null);
+                var answer = await PlaceStagedAsync(owner, entry, workspaceDir, placed, null, context);
                 foreach (var m in answer.Messages.Where(m => m.IsError)) Messages.Error($"{manifest.Name}: {m.Text}");
                 return answer.Close
                     ? new PluginWindowAnswer(answer.Cells, null)
@@ -227,16 +284,34 @@ public partial class WorkspaceViewModel
     /// a crash by the controller. Its deadlines are the panel's, not the process host's — past one the panel says so
     /// and offers Stop rather than killing the plugin — so the session waits indefinitely for an update or action.
     /// </summary>
-    private void OpenPluginPanel(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir)
+    private void OpenPluginPanel(Window owner, PluginEntry entry, PluginTrustStore trust, string? workspaceDir, string? documentPath = null, JsonObject? context = null)
     {
         var manifest = entry.Manifest!;
-        if (_pluginWindows.TryGetValue(manifest.Id, out var open)) { open.Activate(); return; }
+        // One window per document, and one per plugin with no document type. An untitled document is a window of its own. A plugin
+        // opened on a schematic instance is one window per instance: the same plugin on another instance is not the window already open.
+        string key = context?["instance"] is JsonObject inst ? $"{manifest.Id}|instance|{inst["schematic"]}#{inst["name"]}"
+                   : manifest.Document is null ? manifest.Id
+                   : documentPath is not null ? $"{manifest.Id}|{Path.GetFullPath(documentPath)}"
+                   : $"{manifest.Id}|untitled-{++_untitledPluginDocuments}";
+        if (_pluginWindows.TryGetValue(key, out var open)) { open.Activate(); return; }
 
         var (layout, diagnostics) = PluginLayoutReader.Read(manifest);
         if (layout is null)
         {
             Messages.Error($"{manifest.Name}'s panel cannot be drawn: {string.Join("; ", diagnostics.Where(d => d.IsError))}");
             return;
+        }
+
+        // X1: a document opens with its own values and state; an untitled one starts where the panel last left off.
+        PluginDocumentContent? doc = null;
+        if (documentPath is not null)
+        {
+            var (read, error) = PluginDocument.Read(documentPath);
+            if (read is null) { Messages.Error($"{Path.GetFileName(documentPath)} {error}"); return; }
+            if (read.PluginId != manifest.Id) { Messages.Error($"{Path.GetFileName(documentPath)} is a {read.PluginId} document, not {manifest.Name}'s."); return; }
+            doc = PluginDocument.Against(read, manifest);
+            if (doc.Unknown.Count > 0)
+                Messages.Warning($"{Path.GetFileName(documentPath)} sets {string.Join(", ", doc.Unknown)}, which {manifest.Name} {manifest.Version} no longer has; saving drops {(doc.Unknown.Count == 1 ? "it" : "them")}.");
         }
 
         var log = PluginLog.Open(manifest.Id);
@@ -251,25 +326,42 @@ public partial class WorkspaceViewModel
             {
                 Trust = PluginHost.Trust(), Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
                 Deadlines = new PluginDeadlines(Update: Timeout.InfiniteTimeSpan, Action: Timeout.InfiniteTimeSpan),
-                Verbs = CircuitRF.Cli.PluginVerbs.Instance,
+                Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
+                Ask = (question, _) => Dispatcher.UIThread.InvokeAsync(() => window is null ? Task.FromResult(false)
+                    : CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(window, manifest.Name, question.Heading, question.Text, question.Confirm)),
+                WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>
+                    OpenDocumentByPath(path) ? null : $"circuitRF could not open {Path.GetFileName(path)}.").GetTask(),
             });
             return started.Ok ? PluginOutcome<IPluginPanelSession>.Of(started.Value!) : PluginOutcome<IPluginPanelSession>.Fail(started.Failure!);
         }, new PluginPanelOptions
         {
             Context = new PluginParamContext(workspaceDir),
-            Initial = PluginHost.LastParams(manifest.Id, workspaceDir),
-            Post = a => Dispatcher.UIThread.Post(a),
+            Initial = doc?.Texts ?? PluginHost.LastParams(manifest.Id, workspaceDir),
+            InitialState = doc?.State,
+            DocumentPath = documentPath is null ? null : Path.GetFullPath(documentPath),
+            // below input: a slider under the pointer is never behind the replies it asks for
+            Post = a => Dispatcher.UIThread.Post(a, DispatcherPriority.Background),
             Sent = values => lastSent = values,
             Commit = (session, values, cancel) => Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 if (window is null) return (IReadOnlyList<PluginMessage>)[];
                 var answer = await PlacePluginAsync(window, entry, workspaceDir, session, values, [], cancel, name =>
-                    PluginPlacement.LayoutViewFor(controller.State.ViewBodies.GetValueOrDefault(name), name, manifest, workspaceDir, values));
+                    PluginPlacement.LayoutViewFor(controller.State.ViewBodies.GetValueOrDefault(name), name, manifest, workspaceDir, values), context);
                 return answer.Messages;
             }),
         });
 
-        window = new PluginWindow(layout, controller, workspaceDir, PluginHost.WindowMemory(manifest.Id), OpenDocumentByPath)
+        PluginDocumentCommands? commands = manifest.Document is null ? null : new PluginDocumentCommands(
+            New: () => { OpenPluginPanel(owner, entry, trust, workspaceDir, null, context); return Task.CompletedTask; },
+            Open: async () =>
+            {
+                if (window is null || await PickPluginDocumentAsync(window, manifest, workspaceDir) is not { } path) return;
+                await OpenPluginAsync(entry, path);
+            },
+            Save: async () => window is not null && await SavePluginDocumentAsync(window, controller, manifest, workspaceDir, saveAs: false),
+            SaveAs: async () => window is not null && await SavePluginDocumentAsync(window, controller, manifest, workspaceDir, saveAs: true));
+
+        window = new PluginWindow(layout, controller, workspaceDir, PluginHost.WindowMemory(manifest.Id), OpenDocumentByPath, commands)
         {
             Remember = (memory, _) =>
             {
@@ -277,10 +369,10 @@ public partial class WorkspaceViewModel
                 if (lastSent is not null) PluginHost.RecordLastParams(manifest.Id, workspaceDir, lastSent);
             },
         };
-        _pluginWindows[manifest.Id] = window;
+        _pluginWindows[key] = window;
         window.Closed += (_, _) =>
         {
-            _pluginWindows.Remove(manifest.Id);
+            _pluginWindows.Remove(key);
             owner.Closed -= CloseWithOwner;
             // The log outlives the window by the plugin's 2 s to say goodbye.
             _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => log.Dispose(), TaskScheduler.Default);
@@ -291,6 +383,84 @@ public partial class WorkspaceViewModel
         controller.Open();
 
         void CloseWithOwner(object? _, EventArgs __) => window.Close();
+    }
+
+    private int _untitledPluginDocuments;
+
+    /// <summary>
+    /// Opens <paramref name="path"/> as a plugin document (X1) when an installed plugin declares its extension: the
+    /// plugin is asked about as Tools ▸ Plugins asks, and its panel opens on the document. False when none does.
+    /// </summary>
+    internal bool TryOpenPluginDocument(string path)
+    {
+        var entries = PluginHost.Discover();
+        if (!PluginDocument.IsPluginDocument(entries, path) && PluginDocument.PluginFor(entries, path) is null) return false;
+        if (PluginDocument.PluginFor(entries, path) is not { } entry)
+        {
+            Messages.Warning($"{Path.GetFileName(path)} belongs to a plugin that is not installed here.");
+            return true;
+        }
+        _ = OpenPluginAsync(entry, path);
+        return true;
+    }
+
+    /// <summary>A plugin document picked to open, or null.</summary>
+    private static async Task<string?> PickPluginDocumentAsync(Window window, PluginManifest manifest, string? workspaceDir)
+    {
+        var type = manifest.Document!;
+        var start = workspaceDir is null ? null : await window.StorageProvider.TryGetFolderFromPathAsync(new Uri(workspaceDir));
+        var files = await window.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            AllowMultiple = false, SuggestedStartLocation = start,
+            FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType(type.Name) { Patterns = ["*" + type.Extension] }],
+        });
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+    }
+
+    /// <summary>
+    /// Save and Save As for a plugin document (X1): the parameters as their controls hold them and the plugin's state,
+    /// written whole by <see cref="PluginDocument.Write"/> — the function <c>circuitRF plugin run</c> writes with. An
+    /// untitled document, and Save As, ask where; the window then holds the new path.
+    /// </summary>
+    private async Task<bool> SavePluginDocumentAsync(PluginWindow window, PluginPanelController controller, PluginManifest manifest,
+                                                     string? workspaceDir, bool saveAs)
+    {
+        var type = manifest.Document!;
+        string? path = saveAs ? null : controller.DocumentPath;
+        if (path is null)
+        {
+            var start = controller.DocumentPath is { } dp ? Path.GetDirectoryName(dp) : workspaceDir;
+            var folder = start is null ? null : await window.StorageProvider.TryGetFolderFromPathAsync(new Uri(start));
+            var file = await window.StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+            {
+                SuggestedStartLocation = folder, DefaultExtension = type.Extension.TrimStart('.'),
+                SuggestedFileName = PluginDocument.Stem(controller.DocumentPath is { } cur ? Path.GetFileNameWithoutExtension(cur) : manifest.IdTail, type.Extension),
+                FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType(type.Name) { Patterns = ["*" + type.Extension] }],
+            });
+            if (file?.TryGetLocalPath() is not { } picked) return false;
+            path = Path.Combine(Path.GetDirectoryName(picked)!, PluginDocument.Stem(Path.GetFileName(picked), type.Extension) + type.Extension);
+        }
+        try
+        {
+            var snap = controller.Snapshot();
+            PluginDocument.Write(path, manifest, snap.Values, snap.State);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Messages.Error($"{Path.GetFileName(path)} could not be written: {e.Message}");
+            return false;
+        }
+        string? was = controller.DocumentPath;
+        controller.DocumentPath = Path.GetFullPath(path);
+        if (was is null || !string.Equals(was, controller.DocumentPath, StringComparison.OrdinalIgnoreCase))
+        {
+            string? oldKey = _pluginWindows.FirstOrDefault(kv => ReferenceEquals(kv.Value, window)).Key;
+            if (oldKey is not null) _pluginWindows.Remove(oldKey);
+            _pluginWindows[$"{manifest.Id}|{controller.DocumentPath}"] = window;
+        }
+        window.History?.MarkSaved();
+        window.UpdateTitle();
+        return true;
     }
 
     /// <summary>A document open from inside <paramref name="cellDir"/>, or null — Replace would change it under its editor.</summary>

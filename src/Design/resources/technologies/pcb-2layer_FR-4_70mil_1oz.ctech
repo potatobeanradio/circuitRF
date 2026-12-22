@@ -221,6 +221,7 @@
         "Kind": "Dielectric",
         "Name": "FR-4",
         "ThicknessDbu": 1778000,
+        "Material": "FR-4",
         "Epsr": 4.4,
         "TanD": 0.02,
         "Mur": 1,

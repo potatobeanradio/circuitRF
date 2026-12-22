@@ -1,0 +1,19 @@
+{
+  "FormatVersion": 1,
+  "Parameters": [],
+  "PrimarySchematic": "DFN Thru.csch",
+  "IsTestBench": false,
+  "Terminals": [
+    {
+      "Port": 1,
+      "Name": "IN",
+      "LayoutPin": "IN"
+    },
+    {
+      "Port": 2,
+      "Name": "OUT",
+      "LayoutPin": "OUT"
+    }
+  ],
+  "NumPorts": 2
+}

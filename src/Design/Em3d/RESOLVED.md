@@ -423,3 +423,74 @@ as `PortReceiveWeights` does on a source node.
 
 Gates: `FarFieldCosimTests.AModSource_DrivesAsAP1ToneOfTheSamePowerAndZ`,
 `PhasedArrayReceiveTests.TheReceivePattern_IsTheTransmitOne_OnAReciprocalArray_AndBehindLnasIsRaisedByTheirGain`.
+
+## Palace 0.20.0 (2026-12-16)
+
+Palace 0.20.0 (changeset `517fb78`, schema 6-0-0) was installed beside 0.18.1 (`0dc74cd`, schema 1-7-0) by circuitRF's own recipe
+(macOS arm64, 24 min, 1.06 GB) and compared with it. No Palace version is refused any more; the tested list only decides the wording.
+
+**The Linux recipes were run up to the start of compiling, not to a finished Palace** (2026-12-16, Ubuntu 24.04 containers, arm64 native and
+x64 emulated, cancelled on purpose). With no tools installed (tried on
+arm64), the install names what is missing and downloads nothing. On both: the one command it prints is enough; every clone, commit check, pin and patch passes; the plan is Palace `517fb78` with no ParMETIS (73 and 72
+packages, GCC 13.3); compiling starts. Cancelling ends every build process and leaves nothing circuitRF finds. Not shown: that MFEM,
+libCEED and Palace compile there, the last two steps (find and check the program), and a solve.
+
+**Four things differ**, all read off the schema version in `PalaceConventions` and recorded in the run folder:
+
+| What 0.20 does | Without a change here | Handled in |
+|---|---|---|
+| drives a port at 1 W time-averaged (0.18: 0.5 W) | driven fields and V_wp √2 high | `DrivenAmplitudeScale` |
+| writes energies and Poynting as time averages | an eigenmode's U and S half of what was shown | `ModePowerScale` |
+| (from 0.19) does not split an interior metal sheet | the loss of a current on one side halves | `"Crack": true` per conductor |
+| reads a wave port's modal S off the unconjugated reaction, its boundary term from the complex kₙ | terminal S not reciprocal | `ReactionPairing` |
+
+**The comparison.** One mesh per case, both versions, 10 processes:
+
+| Case | 0.18.1 against 0.20.0 | Time, s |
+|---|---|---|
+| Port Types, Microstrip Lumped (1, 5.5, 10 GHz) | max ΔS 1e-9, VSWR 1.00000; E, S and U_e plots the same | 104 / 68 |
+| 3D Eigenmode, Cavity | mode 1 f to 1e-8, Q 539.08 / 539.02; modes 2 and 3 f to 1.1e-4; peak E 0.4 %, U_e 0.9 % | 67 / 52 |
+| Test Pad Capacitance, Fixed (Draft) | 2.350927 pF, every printed digit | 9 / 9 |
+| 3D Wave Ports, Coupled Microstrip cut to 3 mm (7 GHz, Draft) | max ΔS 1.7e-3 (S24), VSWR 1.0018 to 1.0031 | 13 / 7 |
+
+**The 1.7e-3 is 0.18.1's error, not a lost convention.** On that lossy line 0.18.1's MODAL S is not reciprocal (2.1e-3) and 0.20.0's is
+(5e-9). The difference grows with loss: at order 3, 2.4e-3 at the example's loss and 2.7e-2 with tan δ 0.03 and copper at 1/400 of its conductivity.
+
+**Pairing.** 0.20 normalises a mode so that ∫(E × H)·n is real, so modal currents are M⁻ᵀ d, not M⁻ᴴ d. Terminal reciprocity went from
+1.2e-3 to 5e-9 on the case above. The two are one when M is real, which is why a lossless case cannot show it.
+
+**K stays real.** 0.20's source builds its port condition from the complex kₙ, which suggests K = k₁/kₙ complex. Measured on the uniform
+line at order 3 (K = (2 − d)/C, d from the line's own telegrapher relation), mode 2's K was 1.0595 − 0.0001j at the example's loss and
+1.088 − 0.027j at the high one; the complex form predicts +0.0005j and +0.005j, the real form 0. Neither gives the real part (1.052 and
+1.043): that 0.8 % was there with 0.18.1 too. An ungrouped lossy wave port still renormalises from Re Z_PV.
+
+**Two log lines changed**, and only a real log showed it: an adaptive sweep's online phase prints `Sweeping excitation index k:` without
+`(i/n)`, and `It k/N, excitation e: …`. The parser counts the ports itself there.
+
+**On Windows the update was never offered in Settings** (found 2026-12-17, shipped that way in 1.10.12). `OffersUpdate` took only an install
+outside a distribution and this computer's own recipe. A Palace on Windows is always in a distribution and Windows has no Palace recipe, so
+both tests failed; the test covered macOS only. `SolverStatus.Update` now holds the recipe for where the older install is (Linux's, at the
+distribution's architecture), and the Settings row and `solver list` both read it. With Location on Automatic the install went to the DEFAULT
+distribution even when the older Palace was in another, where discovery could go on finding the old one; `SolverInstallPlan.SubsystemLocation`
+now sends it beside the older one. Seen in the real Settings page over a fake `wsl.exe`; not run on Windows.
+
+## A wall port beside another wall-port face planned standards NaN mm long (2026-12-20)
+
+- A microstrip wall port whose section has a PEC side wall — the face of another wall port, as on any two-port with ports
+  on two adjacent faces — planned its line standards as `0.3, NaN, NaN mm`; the run solved the first and then refused the
+  second for a zero-length solid. The section's C′ was NaN because the side wall, a 1 µm conductor from the floor to the
+  box top, touched the ground plane at y = 0, which kernel A takes by images: a conductor touching its own image is
+  singular. Crossing the substrate/air interface is fine. `Section.Solve` now starts any conductor that stands on the plane
+  a hair (1/1000 of the box height, at most 0.1 µm) above it; it is grounded either way.
+- Gate: `WallPortTests.AMicrostripSectionBesideAPecSideWall_HasAFiniteCapacitance` (fails without the fix).
+
+## A wall port's C′ read up to twice the line's where the section's slabs left a gap (2026-12-20)
+
+- Kernel A's dielectric regions must tile the height with no gap (`EmDielectricRegion`'s contract); `Section.Solve` passed the
+  section's slabs as they stood. A gap appears wherever a film is drawn only somewhere else (a patterned film absent under
+  the line, the air under a line held up by a film it does not have). It was not read as air: a 25 nm film between two gaps
+  raised ε_eff by half, and dielectric added ABOVE a line lowered it. On a line over such a stack the wall calibration's Z_c
+  came out half the line's, which split a series part's shunt capacitance very unevenly between two identical leads and gave
+  it a negative resistance. Every gap is air now, and the 2D ε_eff is close to what the 3D standards measure.
+- The planar cross-section and thickness-correction builders already tiled their regions; only the wall section did not.
+- Gate: `WallPortTests.AGapBetweenTwoDielectricsIsAir_SoAThinFilmBarelyMovesTheLine` (fails without the fix, ratio 1.51).

@@ -1,0 +1,89 @@
+{
+  "FormatVersion": 6,
+  "GridSize": 100,
+  "PortCount": 2,
+  "Primitives": [
+    {
+      "$type": "Rect",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "Filled": false,
+      "Cx": 0,
+      "Cy": 0,
+      "W": 200,
+      "H": 120
+    },
+    {
+      "$type": "Line",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "X1": -100,
+      "Y1": 0,
+      "X2": -200,
+      "Y2": 0
+    },
+    {
+      "$type": "Text",
+      "Content": "A",
+      "AnchorX": -85,
+      "AnchorY": 0,
+      "FontSize": 18,
+      "FontStyle": "Regular",
+      "Align": "Left",
+      "VAlign": "Middle",
+      "Rotation": "R0",
+      "ForceReadable": true,
+      "ColorRole": "SymbolLine"
+    },
+    {
+      "$type": "Line",
+      "ColorRole": "SymbolLine",
+      "StrokeTier": "Normal",
+      "X1": 100,
+      "Y1": 0,
+      "X2": 200,
+      "Y2": 0
+    },
+    {
+      "$type": "Text",
+      "Content": "B",
+      "AnchorX": 85,
+      "AnchorY": 0,
+      "FontSize": 18,
+      "FontStyle": "Regular",
+      "Align": "Right",
+      "VAlign": "Middle",
+      "Rotation": "R0",
+      "ForceReadable": true,
+      "ColorRole": "SymbolLine"
+    },
+    {
+      "$type": "Text",
+      "Content": "die",
+      "AnchorX": 0,
+      "AnchorY": 30,
+      "FontSize": 14,
+      "FontStyle": "Regular",
+      "Align": "Center",
+      "VAlign": "Middle",
+      "Rotation": "R0",
+      "ForceReadable": true,
+      "ColorRole": "SymbolLine"
+    }
+  ],
+  "Pins": [
+    {
+      "LocalX": -200,
+      "LocalY": 0,
+      "PortIndex": 0,
+      "Name": "A"
+    },
+    {
+      "LocalX": 200,
+      "LocalY": 0,
+      "PortIndex": 1,
+      "Name": "B",
+      "NameAlign": "Right"
+    }
+  ]
+}

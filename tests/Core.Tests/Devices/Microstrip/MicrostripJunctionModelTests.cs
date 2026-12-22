@@ -30,18 +30,20 @@ public class MicrostripJunctionModelTests
         var mna = new CapturingMnaContext();
         model.Stamp(mna, MakeEc(model, "MTEE", [1, 2, 3]), 2 * Math.PI * 3e9);
 
-        Assert.Equal(mna.Entries[(1, 2)], mna.Entries[(2, 1)]);
-        Assert.Equal(mna.Entries[(1, 3)], mna.Entries[(3, 1)]);
-        Assert.Equal(mna.Entries[(2, 3)], mna.Entries[(3, 2)]);
+        // To the rounding of eliminating the star node.
+        Assert.True((mna.Entries[(1, 2)] - mna.Entries[(2, 1)]).Magnitude < 1e-12);
+        Assert.True((mna.Entries[(1, 3)] - mna.Entries[(3, 1)]).Magnitude < 1e-12);
+        Assert.True((mna.Entries[(2, 3)] - mna.Entries[(3, 2)]).Magnitude < 1e-12);
         // The two main-line self-terms are equal (both through legs use the same L1).
-        Assert.Equal(mna.Entries[(1, 1)], mna.Entries[(2, 2)]);
+        Assert.True((mna.Entries[(1, 1)] - mna.Entries[(2, 2)]).Magnitude < 1e-12);
     }
 
     [Fact]
     public void MTee_Stamp_IsPurelyImaginary_LosslessNetwork()
     {
+        // The star is lossless; the copper its through arms share with the branch is line, so it is given no resistance here.
         var model = new MicrostripTeeModel(1.0e-3, 1.0e-3, 0.6e-3, HMeters, TMeters, ErAlumina,
-            5.8e7, 0.0, "MTEE:X1");
+            1e30, 0.0, "MTEE:X1");
         var mna = new CapturingMnaContext();
         model.Stamp(mna, MakeEc(model, "MTEE", [1, 2, 3]), 2 * Math.PI * 3e9);
 
@@ -77,7 +79,7 @@ public class MicrostripJunctionModelTests
     [Fact]
     public void MCross_Stamp_IsReciprocal()
     {
-        var model = new MicrostripCrossModel(1.0e-3, 0.8e-3, 1.0e-3, 0.8e-3, HMeters, TMeters,
+        var model = new MicrostripCrossModel(1.0e-3, 1.0e-3, 0.8e-3, 0.8e-3, HMeters, TMeters,
             ErAlumina, 5.8e7, 0.0, "MCROSS:X1");
         var mna = new CapturingMnaContext();
         model.Stamp(mna, MakeEc(model, "MCROSS", [1, 2, 3, 4]), 2 * Math.PI * 3e9);
@@ -89,10 +91,10 @@ public class MicrostripJunctionModelTests
         Assert.Equal(mna.Entries[(2, 4)], mna.Entries[(4, 2)]);
         Assert.Equal(mna.Entries[(3, 4)], mna.Entries[(4, 3)]);
         // Symmetric widths: the two through-line self-terms match, and both stub-coupling terms
-        // from arm1 match those from arm3 (the through arms are electrically equivalent).
-        Assert.Equal(mna.Entries[(1, 1)], mna.Entries[(3, 3)]);
-        Assert.Equal(mna.Entries[(1, 2)], mna.Entries[(3, 2)]);
-        Assert.Equal(mna.Entries[(1, 4)], mna.Entries[(3, 4)]);
+        // from arm1 match those from arm2 (the through arms are electrically equivalent).
+        Assert.Equal(mna.Entries[(1, 1)], mna.Entries[(2, 2)]);
+        Assert.Equal(mna.Entries[(1, 3)], mna.Entries[(2, 3)]);
+        Assert.Equal(mna.Entries[(1, 4)], mna.Entries[(2, 4)]);
     }
 
     [Fact]
@@ -108,18 +110,30 @@ public class MicrostripJunctionModelTests
     }
 
     [Fact]
-    public void MCross_Arm2AndArm4_HaveDifferentSelfAndCouplingTerms_ConfirmingTheAsymmetricTopology()
+    public void MCross_OppositeArmsAreAlike_AndFourEqualArmsAreOneArm()
     {
-        // arm2 (up) carries the extra L3 hop; arm4 (down) connects directly — Fig 6.3(e)'s own
-        // confirmed asymmetry (see the class doc comment). If this ever collapsed to Y22==Y44 the
-        // asymmetric-topology reading would have been silently lost.
-        var model = new MicrostripCrossModel(1.0e-3, 0.8e-3, 1.0e-3, 0.8e-3, HMeters, TMeters,
-            ErAlumina, 5.8e7, 0.0, "MCROSS:X1");
-        var mna = new CapturingMnaContext();
-        model.Stamp(mna, MakeEc(model, "MCROSS", [1, 2, 3, 4]), 2 * Math.PI * 3e9);
+        Complex[,] Y(double through, double stub)
+        {
+            var mna = new CapturingMnaContext();
+            var model = new MicrostripCrossModel(through, through, stub, stub, HMeters, TMeters,
+                ErAlumina, 5.8e7, 0.0, "MCROSS:X1");
+            model.Stamp(mna, MakeEc(model, "MCROSS", [1, 2, 3, 4]), 2 * Math.PI * 3e9);
+            var y = new Complex[5, 5];
+            for (int r = 1; r <= 4; r++)
+                for (int c = 1; c <= 4; c++) y[r, c] = mna.Entries[(r, c)];
+            return y;
+        }
+        void Same(Complex a, Complex b) => Assert.True((a - b).Magnitude < 1e-12 * a.Magnitude, $"{a} against {b}");
 
-        Assert.NotEqual(mna.Entries[(2, 2)], mna.Entries[(4, 4)]);
-        Assert.NotEqual(mna.Entries[(1, 2)], mna.Entries[(1, 4)]);
+        var u = Y(1.0e-3, 0.8e-3);
+        Same(u[1, 1], u[2, 2]);
+        Same(u[3, 3], u[4, 4]);
+        Same(u[1, 3], u[1, 4]);
+        Same(u[1, 3], u[2, 4]);
+
+        var e = Y(1.0e-3, 1.0e-3);
+        Same(e[1, 1], e[3, 3]);
+        Same(e[1, 2], e[3, 4]);
     }
 
     [Fact]

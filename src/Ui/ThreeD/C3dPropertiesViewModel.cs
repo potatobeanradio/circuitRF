@@ -244,6 +244,12 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
     [ObservableProperty] private BondStyle _wireStartStyle;
     [ObservableProperty] private BondStyle _wireEndStyle;
 
+    /// <summary>Whether the wire's ends on a BONDPAD move with it (<see cref="C3dWire.FollowPads"/>).</summary>
+    [ObservableProperty] private bool _wireFollowPads = true;
+
+    /// <summary>The pads the wire's ends are bonded to ("U1/BP1 to U2/BP3"); empty when neither is.</summary>
+    [ObservableProperty] private string _wirePadNames = "";
+
     /// <summary>3D editor round 4 — the wire's loop height (pad top to wire top, em-3d.md §6.6) and its foot-to-foot span in
     /// plan, in the display unit: the two a wBond or Layout wire offers, edited the same way.</summary>
     [ObservableProperty] private string _wireLoopHeight = "";
@@ -544,6 +550,7 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
         ClearTransparency();
         ClearAppearanceGroup();
         ClearModel();
+        ClearPackageBodies();
         ClearOneSided();
         ClearImage();
         ClearFaceImage();
@@ -705,6 +712,7 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
                 LoadTransparency([], [ii], editor.Document.Instances[ii].Name);
                 LoadAppearance([], [ii], editor.Document.Instances[ii].Name, o);   // brief-em3d-108 — and its appearance
                 LoadModel([], [ii], editor.Document.Instances[ii].Name);      // brief-em3d-93 — the instance's, in this document
+                LoadPackageBodies(ii);
             }
             return;
         }
@@ -754,6 +762,7 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
         LoadTransparency([], [index], inst.Name);
         LoadAppearance([], [index], inst.Name);
         LoadModel([], [index], inst.Name);
+        LoadPackageBodies(index);
     }
 
     /// <summary>brief-em3d-92 — the index of the instance a part's instance path starts with (<c>U1[0,1,0]/U3</c> is U1's), or −1.</summary>
@@ -1235,6 +1244,8 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
         WireSection = C3dWires.SectionOf(wire);
         WireStartStyle = wire.Start.Style;
         WireEndStyle = wire.End.Style;
+        WireFollowPads = wire.FollowPads;
+        WirePadNames = wire.Start.Pad is null && wire.End.Pad is null ? "" : $"On {wire.Start.Pad ?? "—"} to {wire.End.Pad ?? "—"}";
         string L(long dbu) => Tools.C3dDimension.Spell(dbu, editor.Document.DisplayUnit, editor.Document.DbuPerMicron);
         // brief-em3d-135 — a held field shows what holds it (an expression, with its value listed under the row); an unheld
         // one shows the shape's own number.
@@ -1398,6 +1409,8 @@ public sealed partial class C3dPropertiesViewModel(C3dEditorViewModel editor) : 
     partial void OnWireStartStyleChanged(BondStyle value) => ChangeWire("Start bond", w => w.Start.Style = value);
 
     partial void OnWireEndStyleChanged(BondStyle value) => ChangeWire("End bond", w => w.End.Style = value);
+
+    partial void OnWireFollowPadsChanged(bool value) => ChangeWire("Follow pads", w => w.FollowPads = value);
 
     private void ChangeWire(string what, Action<C3dWire> mutate)
     {

@@ -66,8 +66,11 @@ came from. When a placed layout's port changes afterwards (its **Width** or **Us
 opening the 3D view, or saving the layout while it is open, posts one message per port that no longer matches; nothing
 is rewritten. A port whose label has moved is usually refused, drawn only as a red outline that cannot be clicked.
 **Update Ports from Layout** — on the port's row in the object tree, on the placed layout's row, and on the view's own
-right-click menu while any port is out of step — replaces those ports with what the
-layouts build now and brings in any label no port stands for yet, as one step you can undo. Two placed layouts often
+right-click menu while any port is out of step — updates those ports to what the
+layouts build now and brings in any label no port stands for yet, as one step you can undo. A port you resized, moved or
+gave another type in the 3D view keeps that and only moves with its label; to take the layout's own sheet instead, delete
+the port and update again. When the whole layout has moved away from what the 3D view draws around it, move the placed
+layout back instead: the message says by how much. Two placed layouts often
 both number a port 1: the later one's comes in at the next free number, and the Messages panel says which became
 which. Ports the layouts do not state are left alone.
 
@@ -214,7 +217,11 @@ it, **Shift**-click adds or removes, **Esc** clears.
   **Properties** panel shows the selection's name, material, dimensions and position, every one of them
   editable. The eye buttons in its header **hide or show every row it lists**, records included — heat sources,
   probes, mesh regions, effective blocks, symmetry planes, thermal boundaries and field plots — as one undo step. An
-  object's tick is saved with the document; a record's tick (a place, a boundary, a plane) is this view's alone.
+  object's tick is saved with the document, and so is a place's (a heat source, a probe, a mesh region, an effective
+  block, a lumped element); a hidden place still takes part in a run, so hiding one leaves a result current. A
+  boundary's or a symmetry plane's tick is this view's alone. Which groups and rows are open or closed is saved too,
+  so the document reopens with the tree as you left it; opening or closing one marks the document changed but is not an
+  undo step.
 
 ## Snapping {#snapping}
 
@@ -990,14 +997,14 @@ The first time a studio is used in a session it is prepared in the background, a
 usual; the status line says *Realistic · preparing …* and then names the environment and the exposure.
 
 **What steps aside.** The CAD chrome is hidden: the edge lines, the drawing grid, the mesh, FDTD-grid and section
-overlays, the air box, ports, boundaries and face tints, and reference images. The selected object's outline and the
+overlays, the air box, ports, boundaries and face tints, reference images, and thermal probes. The selected object's outline and the
 face-mode highlights stay, because it is still the editor. A [field plot](#simulate) is drawn exactly as in the
 ordinary view unless you choose otherwise (see [Field plots in the realistic view](#realistic-fields)). An object's stated [transparency](#transparency) still applies;
 a dielectric's ordinary see-through look does not, because the appearance's `Transmission` decides that here.
 *Copy* and *Export Picture…* draw the realistic view without the hover or the selection.
 
 A new 3D view is created with a `Look` that brings all of that chrome back except the air box: its `ShowEdges`,
-`ShowGrid`, `ShowOverlays`, `ShowPorts`, `ShowBoundaries` and `ShowImages` are `true`. Untick any of them in the
+`ShowGrid`, `ShowOverlays`, `ShowPorts`, `ShowBoundaries`, `ShowImages` and `ShowProbes` are `true`. Untick any of them in the
 [Look panel](#look-panel). A `.c3d` with no `Look` block hides them all.
 
 **The `Look` block.** How the scene is lit is saved in the `.c3d`, so a picture can be made again later. Every key is
@@ -1021,7 +1028,7 @@ optional; an omitted key takes the default shown:
 | `Intensity` | 0–10, the environment's brightness |
 | `Exposure` | −10 to +10 EV |
 | `Background` | `Theme` (the view's own colour), `#rrggbb`, `"#rrggbb,#rrggbb"` (a vertical gradient, top colour first) or `Environment` (the studio itself) |
-| `ShowEdges`, `ShowGrid`, `ShowOverlays`, `ShowAirBox`, `ShowPorts`, `ShowBoundaries`, `ShowImages` | `true` brings that item back, drawn exactly as the ordinary view draws it |
+| `ShowEdges`, `ShowGrid`, `ShowOverlays`, `ShowAirBox`, `ShowPorts`, `ShowBoundaries`, `ShowImages`, `ShowProbes` | `true` brings that item back, drawn exactly as the ordinary view draws it |
 | `Shadows` | `false` turns off the key light's shadows (default on) |
 | `AmbientOcclusion` | `false` turns off the contact shading where surfaces meet (default on) |
 | `Ground` | `false` removes the shadow-catching floor under the model (default on) |
@@ -1149,11 +1156,32 @@ An object given a [transparency](#transparency) above 0 **hides nothing** in a v
 behind it are drawn as solid lines, as seeing through it means on paper, while it keeps its own edges. A section fills
 it at its transparency.
 
+*Copy as Vector* and *Export as Vector…* also draw what the view shows of a solved model:
+
+- **Field plots**, surface and clip-plane alike, as **32 bands of colour**, each the colour map's colour at the middle
+  of its band, with the hidden parts removed as edges are. An opaque plot is solid, with no gaps between its bands; a
+  plot given a transparency draws each band at it. The plot's colour bar is drawn where the view shows it. An opaque
+  plot hides the edges behind it, and an object it is drawn on in place of is left out, as the view leaves it out.
+- **The mesh**, when it is showing, as thin lines in the view's colours with the hidden ones removed. A very fine mesh
+  is left out, and the message after the copy says so.
+- **The clip plane**: what the view cuts away is left out of the lines and the surface plots. A clip-plane plot is never
+  cut, and the mesh is drawn whole, as the view draws them.
+
+A model too large to work out what is hidden leaves its plots and mesh out, and the message says so.
+
+The plots' number of bands, and whether each object is also **filled** with its colour where it shows (shaded by the way
+each face is turned), follow the **Field bands** and **Draw as** settings of
+[3D Views in Settings ▸ Copy / Image Export](settings.html#capture-3d): they fill unless that is *Lines* (with *Bitmap*, which is for Copy Window, they fill too), and their outlines follow
+[Show Edges](settings.html#view-3d) — near-black with it on, as the view draws them, and none with it off. A large model can take
+a while to draw: the drawing is made in the background, and if it takes longer than a second a progress row appears in
+the Messages panel; right-click it and choose **Cancel** to stop it.
+
 Every picture carries what the toolbar's middle group shows: the **axis indicator**, the **drawing grid** and
 the **scale legend** (the scale bar, bottom right; also *3D ▸ View ▸ Scale Legend*) — turn one off and it
 leaves the pictures too. *Copy* and *Export Picture…* also keep a measurement with its numbers and the
-selection's highlight; neither keeps the cursor's hover label, the snap marker or the move handles. A vector
-picture has no drawing grid.
+selection's highlight; neither keeps the cursor's hover label, the snap marker or the move handles. *Copy as
+Vector* and *Export as Vector…* draw no drawing grid; **Edit ▸ Copy Window** with its 3D views drawn as lines draws it
+when it is showing, hidden by the objects above it as the view hides it.
 
 ### Export Drawing… {#export-drawing}
 
@@ -1209,11 +1237,17 @@ The dialog offers:
 - **Flattened** or **Assembly**. With Assembly on, a placed cell is a node and its parts' meshes are written once,
   however often it is placed.
 - **Include camera**: the current view as the file's camera, so the other renderer opens on the same framing.
-- **Include field plot**: a drawn Surfaces or Faces plot as a separate mesh, coloured per vertex at the current
+- **Include lights** (on by default): three directional lights, a key, a fill and a back light, turned by the Look's
+  environment rotation and scaled by its intensity. glTF cannot carry the environment the realistic view lights with,
+  and a renderer that lights only with the file's own lights (a photoreal preview, for one) draws a model without them
+  black. Turn it off for a renderer that brings its own environment, where they would light the model twice. The
+  key light is 3 lux, a shaded look; raise the Look's intensity for a brighter one (about 3.3 gives 10 lux, where a
+  field's colours start to wash out).
+- **Include field plot**: a drawn Surfaces or Faces plot as a separate mesh, coloured by a colour-map texture at the current
   phase and range, with an *unlit* material so a renderer that honours it shows the colours unshaded, as the view
   does. The parts the plot stands in for are left out, as the view leaves them out. The view colours each pixel from
-  the field's value, but a file can only colour the corners of triangles, so the export divides each field triangle
-  until no edge spans more than a sixteenth of the colour range, up to four times. The summary says how many
+  the field's value, but a file carries the value only at the corners of triangles, so the export divides each field
+  triangle until no edge spans more than a sixteenth of the colour range, up to four times. The summary says how many
   triangles that made.
 
 The summary line counts the objects, triangles and materials and names the extensions the file will use, before
@@ -1297,7 +1331,10 @@ one layout.
   the wire keeps the shape it has. A name that isn't defined is refused and the field keeps its value, as in
   every Inspector field: add the variable in Variables first. While a span is held, only the start's x and y can hold an expression;
   while a loop height is held, the points between the ends can't have an expression in z.
-- **A wire does not follow its pad.** Re-routing would change its inductance without telling you, so a
+- **An end on a [BONDPAD](components.html#bondpad) follows it.** Move or turn the die, or move the pad in
+  the die's layout, and the wire goes with it, its loop height kept; the run's notes say it was re-routed.
+  Properties names the pads; untick **Follow bond pads** to leave the wire where it is.
+- **Any other end does not follow its pad.** Re-routing would change its inductance without telling you, so a
   wire whose pad has moved is drawn red, flagged in the tree, and refused by a run. *Re-Seat Wire Ends*
   puts each end back on the pad now under it.
 - Clicking a pad **through the lid** lands on the lid, which is metal too. Hide the lid first, or draw the
@@ -1572,7 +1609,11 @@ document, edited in the Properties Inspector (see {{anchor: em-3d.html#view|the 
 setup draws the temperature on every exposed face when it finishes, unless a temperature plot is already drawn. A Data
 Display opens only when the result holds a curve to plot (a sweep, Z_th or a line probe); a run with no probes and no sweep
 holds only single numbers, and the field is in the 3D view. After a run of the active thermal setup, right-click a face, *Plot Temperature*, to add that face to the temperature plot being drawn, or start one
-with it (again to take it off; several faces accumulate); *3D ▸ View ▸ Temperature ▸ All Faces* draws a plot on every
+with it (again to take it off; several faces accumulate). Right-click an object, or several selected objects or faces,
+in the view or in the object tree, and *Plot Temperature* adds every face of each object and each face picked, in one
+undo step; when all of them are shown already, it takes them off. With an EM setup active, the right-click *Plot
+Temperature* reads a thermal setup that has a result (the one a drawn temperature plot reads, otherwise the one run last),
+and the plot it makes is tied to that setup; the active setup does not change. *3D ▸ View ▸ Temperature ▸ All Faces* draws a plot on every
 exposed face, and *On Clip Plane* one on the clip plane's section — the way to see a channel under a field plate. The
 items are greyed, with the reason, when there is no thermal result or the model has changed since it ran. The colour
 range is the **true** minimum and maximum of what is painted — the peak is the answer, so it is never clipped — and the
@@ -1583,7 +1624,9 @@ another point: one control per swept variable, labelled with its value and unit 
 points as it passes them, and letting go keeps the point shown as the plot's *Solution*, one undo step. ◀ and ▶ move one point
 each. The probe table, the line plots and the hot spot follow it. Hover a painted face for the temperature there (interpolated, not the nearest
 node); a ring marks the **hot spot** with its temperature and its object. A bond wire whose run tabulated its temperature
-is coloured along its length, and hovering it names the wire and the distance along it.
+is coloured along its length, and hovering it names the wire and the distance along it. A plot that names a wire
+(right-click the wire, *Plot Temperature*) colours that wire and no other, so selecting two wires compares those two;
+a plot that names none colours every wire.
 
 **Along a line.** *Along…* on the toolbar (or *3D ▸ View ▸ Temperature ▸ Temperature Along…*) takes two points and plots
 the temperature between them, with both end temperatures and their difference — Rth by hand, with nothing added to the
@@ -1660,7 +1703,7 @@ Every step above has a command-line spelling, and none of them needs a solver ex
 |---|---|
 | **O**, **E**, **F**, **V** | Select objects, edges (Edge mode, for Fillet… and Chamfer…), faces, vertices |
 | **B**, **Shift+B** | The next thing behind the selection; back toward you |
-| **Ctrl/Cmd+A** | Select every shown object (*3D ▸ Select All Objects*); hidden ones are left out |
+| **Ctrl/Cmd+A** | Select every shown object and port (*3D ▸ Select All Objects*); hidden ones are left out. A Move then takes the ports along |
 | **H** | Hide the selection; show it if any of it is hidden (*3D ▸ Hide / Show Selection*). In the view or the object tree |
 | **Shift+A** then a letter | Box, Sheet, polyGon, polyLine, cYlinder, sphEre, ellipsOid, Port, Capacitor (lumped element), Wire, Heat source, Temperature probe, Mesh region |
 | **W** | The Wire tool; again puts it away |
@@ -1737,7 +1780,8 @@ order a pane presents them, with the rules each one follows.
   moved, rotated and copied from its right-click menu or *3D ▸ Modify*. **G** moves it: click a **base
   point**, then a **target point**, both snapped, and the selection moves by the difference — two clicks
   put a pad's corner exactly on a trace's corner. Pressed with the cursor over the selection, **G** takes the
-  snapped point under the cursor as the base at once. While moving, **X**, **Y** or **Z** holds the move to
+  snapped point under the cursor as the base at once. With nothing to snap to, the selection slides parallel to
+  the drawing plane at the base point's own height, and a dot marks where the base point has got to. While moving, **X**, **Y** or **Z** holds the move to
   that axis (a snap still decides how far) and **Shift+X/Y/Z** to the plane across it; press the same key to
   let go. Type a digit to enter the distance (`dx`, `dy`, `dz`, or one distance along a held axis). **R**
   rotates about the drawing plane's normal (X, Y or Z changes the axis) through the selection's centre, or

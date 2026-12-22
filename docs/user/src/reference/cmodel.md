@@ -188,18 +188,19 @@ Numbers are in base SI units — volts, amps, coulombs, siemens, seconds, ohms �
 
 | Field | What it holds |
 |---|---|
-| `FormatVersion` | `1`. A file from a newer circuitRF is refused, saying so. |
+| `FormatVersion` | `1`, or `2` when `Network.SizeParameters` is present. A file from a newer circuitRF is refused, saying so. |
 | `Kind`, `Terminals` | `Fet`; `G`, `D`, `S` — the symbol's pins 1, 2 and 3. Both are required and take exactly these values. |
 | `BasePeriphery` | `Fingers` (N0) and `UnitWidth` (`"125 um"`, a number, a space and a length unit) of the device the constituents describe. Optionally `WidthOffset` (`"1.5 um"`, more than −W0/2): the width each finger conducts beyond its drawn width, so the four constituents scale by `N·(W + ΔW)/(N0·(W0 + ΔW))` instead of `N·W/(N0·W0)`. The network's rules and the thermal network stay on the drawn periphery. |
 | `Temperature` | `{ "Mode": "Single", "T0": 25 }` — valid at one temperature, with no temperature input — or `{ "Mode": "Range", "Tmin": …, "Tmax": … }`, in °C. |
 | `Thermal` | Self-heating, on a `Range` model only: `{ "Rth": …, "Cth": … }` in °C/W and J/°C, or a `Ladder` of up to five such poles, at the base periphery; optionally `RthSlope` (°C/W per °C) and `Tref` (°C) for a thermal resistance that varies with the ambient. The device then has a thermal node `t` whose voltage is the temperature rise, into which it puts its dissipated power, with `Rth ∥ Cth` (or the ladder) from it to ground; every constituent is evaluated at the run's temperature plus that rise. A symbol's pin 4 is that node, so a heatsink network attached there is in parallel with the model's own. `Rth` scales by N0·W0/(N·W) and `Cth` by N·W/(N0·W0). |
-| `Traps` | Trapping: `Model` (`CaptureEmission`, `Custom`, or another installed model), `States` (the enabled ones: `phi1` gate-lag, `phi2` drain-lag), the model's `Parameters` and the `Levels` each state was trained at, in volts. Each state is a node of the device whose voltage is the state; the states are inputs of `Id` and `Qd`, never of `Ig` or `Qg`. `Coupling` is `Trained` (the default, never written) or `Shift`: under `Shift`, `Id` takes no state and is evaluated at a shifted gate voltage, `Id(vgs − ΔV, vds, T)` with `ΔV = ShiftDrain·(phi2 − vds) + ShiftGate·(vgs − phi1)` over the enabled states, so it equals the trap-free current at every DC bias; `ShiftDrain` and `ShiftGate` (V/V) are then in `Parameters`, one per enabled state. `Shift` is refused for a model other than `CaptureEmission`, with an `Id` that takes a trap state, and with a strength that is missing or not finite. `CaptureEmission`'s parameters are `TauCapt1`/`TauCapt2` and `TauEmit1`/`TauEmit2` (s), `Xref` and `Vc` (V), and with thermally activated emission `Ea1`/`Ea2` (eV) and `Tref` (°C). A `Custom` model adds `Expressions`: per state its `Dynamics` (dphi/dt, in V/s) and `Dc` (its DC value) over the state, `vgs`, `vds`, `T` (°C) and its parameters — the `Dc` without the state itself; the `Dc` must be a fixed point of the `Dynamics`. Absent: no traps. Not combined with `Core.Dispersion` or `Core.Symmetry: Exchange`. |
-| `Network` | `Netlist`: `.cnl` text holding one `define` block with exactly six pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its element values as variables. `Scaling`: each variable's rule, `fixed` (the default), `perFinger`, `perFingerInverse`, `perPeriphery`, `perPeripheryInverse` or `perWidthPerFingerInverse`. See [The extrinsic network](#network). |
-| `Core.Constituents` | `Id`, `Ig`, `Qg` and `Qd`, each `{ "Method", "Inputs", … }`, the method one of `Equation`, `Table` or `ANN` (and `Drift` for the two charges). An `Equation` carries `Expression` and `Parameters` (named constants). A `Table` names its arrays in `Table` — a grid of values and the coefficients of the smooth spline through them — and records its `Smoothing`. An `ANN` names its arrays in `Network` and its hidden layers' `Activation`, `Tanh` or `Sigmoid`. `Ig` carries two of whichever its method uses, `IgGs` and `IgGd`. Inputs are `vgs` and `vds` in volts, `T` in °C for a `Range` model, and the trap states in volts for a model with `Traps`. Currents are in A, charges in C. An optional `IdRF` is the drain current at RF, with `Core.Dispersion`. |
+| `Traps` | Trapping: `Model` (`CaptureEmission`, `Custom`, or another installed model), `States` (the enabled ones: `phi1` gate-lag, `phi2` drain-lag), the model's `Parameters` and the `Levels` each state was trained at, in volts. Each state is a node of the device whose voltage is the state; the states are inputs of `Id` and `Qd`, of `Ig` where a gate trap holds back the forward gate current, and of `Qg` where trapped charge sets Cgs and Cgd. `Coupling` is `Trained` (the default, never written) or `Shift`: under `Shift`, neither current takes a state: `Id` is evaluated at a shifted gate voltage, `Id(vgs − ΔV, vds, T)` with `ΔV = ShiftDrain·(phi2 − vds) + ShiftGate·(vgs − phi1)` over the enabled states, so it equals the trap-free current at every DC bias; `ShiftDrain` and `ShiftGate` (V/V) are then in `Parameters`, one per enabled state. `Shift` is refused for a model other than `CaptureEmission`, with an `Id` that takes a trap state, and with a strength that is missing or not finite. `CaptureEmission`'s parameters are `TauCapt1`/`TauCapt2` and `TauEmit1`/`TauEmit2` (s), `Xref` and `Vc` (V), and with thermally activated emission `Ea1`/`Ea2` (eV) and `Tref` (°C). A `Custom` model adds `Expressions`: per state its `Dynamics` (dphi/dt, in V/s) and `Dc` (its DC value) over the state, `vgs`, `vds`, `T` (°C) and its parameters — the `Dc` without the state itself; the `Dc` must be a fixed point of the `Dynamics`. Absent: no traps. Not combined with `Core.Dispersion` or `Core.Symmetry: Exchange`. `SizeExponents` is optional: per state, the power `e` of the size ratio its effect follows. Every constituent that takes the state reads it times `(N·W/(N0·W0))^e`, while the state itself stays in volts; without it a state acts the same at every size. It is refused under `Shift`. |
+| `Network` | `Netlist`: `.cnl` text holding one `define` block with exactly six pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its element values as variables. `Scaling`: each variable's rule, `fixed` (the default), `perFinger`, `perFingerInverse`, `perPeriphery`, `perPeripheryInverse` or `perWidthPerFingerInverse`. `SizeParameters` (format 2): which of `N`, `W`, `N0`, `W0` the block takes as the device's size, so its variables may be expressions of them. See [The extrinsic network](#network). |
+| `Core.Constituents` | `Id`, `Ig`, `Qg` and `Qd`, each `{ "Method", "Inputs", … }`, the method one of `Equation`, `Table` or `ANN` (and `Drift` for the two charges). An `Equation` carries `Expression` and `Parameters` (named constants). A `Table` names its arrays in `Table` — a grid of values and the coefficients of the smooth spline through them — and records its `Smoothing`. An `ANN` names its arrays in `Network` and its hidden layers' `Activation`, `Tanh` or `Sigmoid`. `Ig` carries two of whichever its method uses, `IgGs` and `IgGd`. Inputs are `vgs` and `vds` in volts, `T` and `Tamb` in °C for a `Range` model, and the trap states in volts for a model with `Traps`. Currents are in A, charges in C. An optional `IdRF` is the drain current at RF, with `Core.Dispersion`. |
 | `Transform` (Table, ANN current) | `{ "Kind": "Asinh", "Scale": I0 }`: the arrays hold `u`, and the current is `I0·sinh(u)` — straight through zero within ±I0 and logarithmic beyond, so a current spanning many decades is held to the same ratio throughout. |
 | `ZeroAt` (Table, ANN current) | `{ "Input": "vds", "Value": 0 }`: the current is the payload less the payload with that input held at that value, so it is exactly zero along that line, inside the domain and beyond it. |
 | `Drift` (`Qg`, `Qd`) | The charges as a gate–source and a gate–drain depletion charge, a drain–source charge, and a drift charge that depends on the gate–drain voltage and the drain current: `Qg = QGS + QGD + Qdrift`, `Qd = −QGD − (1 − Lambda)·Qdrift + QDS`. Both charges are `Drift` or neither. `Qg` names the networks `QGS`, `QGD` and `Qdrift`, `Qd` names `QGD`, `Qdrift` and `QDS` and carries `Parameters: { "Lambda": … }`, between 0 and 1. The `Domain`'s `Box` holds each network's training interval: `QGS`, `QGD`, `QDS`, `Qdrift.vgd` and `Qdrift.Id`. |
 | `Core.Dispersion` | `{ "Tau": τ }`, in seconds, present exactly when `IdRF` is: the drain current follows `Id` at DC and `IdRF` well above 1/(2πτ), moving between them as one pole. |
+| `Core.TransitTime` | Optional, in seconds: the channel current reaches the drain this much later than the voltages that set it. It adds `−τ·Id` to the drain charge, beside `Qd`'s own, and is the same at every periphery. Absent: no delay. Not combined with `Drift` charges, `Core.Dispersion` or a `Shift` coupling. |
 | `Domain` (Table, ANN) | Where the constituent was trained: `Polygon`, a convex list of `[vgs, vds]` vertices, and `Box`, an interval per other input. Outside it the constituent is continued in a straight line from the nearest point of the domain; a current also gains a conductance that grows with the distance. |
 | `Core.Symmetry` | `Exchange`: the constituents describe `vds ≥ 0`, and a negative `vds` is the same device with drain and source exchanged. Absent for an asymmetric device. |
 | `Extrapolation` | `Gx`: for each table or ANN current (`Id`, `IgGs`, `IgGd`, `IdRF`), the conductance in S that current gains outside its domain. `Mode`: `Local` makes that conductance ten times the current's own conductance at the edge it leaves, with `Gx` its cap; `Tangent` adds none, so a current continues along its slope at the edge; absent or `Global`, it is `Gx` at every edge. |
@@ -246,7 +247,8 @@ finger.
 
 - **The payload key** is `Expression` for `Id`, `Qg`, `Qd` and `IdRF`, and the pair `IgGs`, `IgGd` for `Ig`. Both of
   `Ig`'s are required; write `"0"` for a branch the device does not have.
-- **`Inputs`** names the voltages the expression may read: `vgs`, `vds`, and `T` (°C) on a `Range` model. An
+- **`Inputs`** names what the expression may read: `vgs`, `vds`, `T` and `Tamb` (°C) on a `Range` model, and the trap
+  states where the constituent takes them. An
   expression may read only its inputs, its `Parameters`, `pi` and `e`. Any other name is refused, naming it.
 - **`Parameters`** are named numbers, and may be left out when there are none. A parameter may not share an input's
   name.
@@ -282,7 +284,24 @@ end extrinsic
   `perEffectivePeripheryInverse` (its inverse), with `W` the instance's unit gate width, `W0` the base periphery's and
   ΔW its `WidthOffset` (0 when none is stated). The usual choice is the gate
   resistance `perWidthPerFingerInverse`, source and drain resistances `perPeripheryInverse`, intrinsic capacitances
-  `perPeriphery`, and pad capacitances and inductances `fixed`. A rule naming no variable is refused.
+  `perPeriphery`, and pad capacitances and lead inductances `fixed` when every size has the same pads, or `perFinger` and
+  `perFingerInverse` when bond pads and wires grow with the fingers. A rule naming no variable is refused.
+- **`SizeParameters`**, such as `["N", "W", "N0", "W0"]`, names the block's parameters that are the device's size: `N` and
+  `W` the instance's fingers and unit gate width, `N0` and `W0` the base periphery's. The reader gives them their values,
+  in fingers and metres; the numbers on the `parameters` line are only defaults. A variable whose expression reads one of them
+  is a **law**, evaluated at the size of each instance, with functions and conditionals if it needs them:
+
+  ```netlist
+  define extrinsic (G D S gi di si)
+    parameters N=4  N0=4  Lfix=1E-11 H  Lf=4.2E-11 H  …
+    Ld = Lfix + Lf*N0/N
+    L:LD  D d1  L=Ld
+    …
+  ```
+
+  A rule on a size parameter, on a law or on a variable a law reads is refused. A law that is not a finite number at an instance's
+  size is refused where the device is placed, naming both. Without `SizeParameters` a variable called `N` is an
+  ordinary one. An older circuitRF refuses a format 2 file rather than reading its network at the base size.
 - **Use R, L, C and `Mutual`.** With `m` on the instance, inductors and mutuals are divided by it and every other
   element carries it as its device multiplier, which the engine refuses on a branch element such as a source.
 - **Reserved names.** An internal net may not be called `gi`, `di` or `si` unless it is one of pins 4–6, and the first
@@ -584,6 +603,9 @@ Model Composer chapter:
   temperatures — set `temp` in the bench to `T0` to run it at its own temperature. See
   [Temperature](model-composer.html#temperature).
 - **Self-heating** (`Thermal`) needs a `Range` model. See [Temperature](model-composer.html#temperature).
+- **`Tamb`** is the device's temperature without its own rise, in °C, where `T` includes the rise. Without self-heating
+  the two are equal. A constituent may read either or both: capacitances away from the channel, for example, can follow
+  the ambient while the current follows the channel.
 - **Traps** (`Traps`) add one internal node per state, `phi1` for gate lag and `phi2` for drain lag, whose voltages are
   inputs of `Id` and `Qd`. See [How traps work in the model](model-composer.html#trap-model).
 - **Dispersion** (`IdRF` and `Core.Dispersion`) is a second drain current that applies above `1/(2πτ)`.

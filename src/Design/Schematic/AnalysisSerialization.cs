@@ -16,7 +16,7 @@ namespace CircuitRF.Design.Schematic;
 //    - Id never persisted
 //    - format_version reject-on-mismatch (enforced by the CschFile wrapper)
 //
-//  Type discriminator: CschAnalysis.Type is "dc" / "sp" / "hb" / "sweep" / "lp" / "lpp" / "fields" / "trl" / "osc" / "tran".
+//  Type discriminator: CschAnalysis.Type is "dc" / "sp" / "hb" / "sweep" / "lp" / "lpp" / "fields" / "trl" / "osc" / "tran" / "dpd".
 //  Loadpull ("lp") and Loadpull-Pursuit ("lpp") round-trip here (authoring forms: briefs 05-06).
 //  Their tone serializes as LpToneExpr + LpToneUnit — the same coefficient+unit pair HB uses, so a
 //  VAR tone with or without a unit resolves correctly via the var-unit-wins rule (brief 04b).
@@ -54,7 +54,7 @@ public sealed class CschFrequencySpec
 /// </summary>
 public sealed class CschAnalysis
 {
-    /// <summary>Type tag: "dc" | "sp" | "hb" | "sweep" | "lp" | "lpp" | "fields" | "trl" | "osc" | "tran".  Unknown tags are skipped on load.</summary>
+    /// <summary>Type tag: "dc" | "sp" | "hb" | "sweep" | "lp" | "lpp" | "fields" | "trl" | "osc" | "tran" | "dpd".  Unknown tags are skipped on load.</summary>
     public string Type    { get; set; } = "";
     public string Name    { get; set; } = "";
     /// <summary>False = skip at run time (VendorC "enabled" pattern). Defaults true; absent on old files → true.</summary>
@@ -128,6 +128,10 @@ public sealed class CschAnalysis
     public string?   HbNoiseSidebandExpr { get; set; }
     public string?   HbNoiseContribExpr  { get; set; }
     public string?   HbSParamsExpr       { get; set; }
+    /// <summary><c>Method=</c> and <c>TStab=</c> of an HB or oscillator analysis (brief VCK-5, VACASK only); absent means blank. The solver
+    /// is <see cref="Solver"/>.</summary>
+    public string?   PeriodicMethod      { get; set; }
+    public string?   PeriodicTStab       { get; set; }
     // brief-sar-9 — a fields analysis ("fields"): the EM block, the frequency, the drive port, the normalisation, averaging.
     public string?   FieldsBlock       { get; set; }
     public string?   FieldsFreqExpr    { get; set; }
@@ -161,15 +165,24 @@ public sealed class CschAnalysis
     public string?   TranInitialState  { get; set; }
     public string?   TranIc            { get; set; }
     public string?   TranSolver        { get; set; }
+    /// <summary><c>Solver=</c> of a DC or S-parameter analysis (brief VCK-3); absent means native.</summary>
+    public string?   Solver            { get; set; }
     public string?   TranSaveSteps     { get; set; }
     public string?   TranMaxSteps      { get; set; }
     public string?   TranSpiceOptions  { get; set; }
     public string?   TranSpiceLines    { get; set; }
     public string?   TranSpiceLineFreq { get; set; }
     public string?   TranSpiceFit      { get; set; }
+    /// <summary><c>SnpAs=</c>, on any analysis with an external solver (brief VCK-7).</summary>
+    public string?   SnpAs             { get; set; }
+    public string?   TranNoise         { get; set; }   // brief VCK-6
+    public string?   TranNoiseFMax     { get; set; }
+    public string?   TranNoiseSeed     { get; set; }
     public string?   TranStore         { get; set; }   // brief MTR-2
     public string?   TranStoreHarm     { get; set; }
     public string?   TranMeasureFrom   { get; set; }
+    // docs/design/dpd.md §7 — a predistortion analysis ("dpd"): the keys that differ from DpdAnalysis.Keys' defaults, null when none do.
+    public Dictionary<string, string>? Dpd { get; set; }
     // Brief NZ-9 — an oscillator ("osc"): MaxHarm, FFTOverSample and Tol reuse the HB fields above.
     public string?   OscProbe          { get; set; }
     public string?   OscFguess         { get; set; }
@@ -427,12 +440,13 @@ public static class AnalysisSerialization
         var dto = ToDtoCore(a);
         dto.Model   = a.Model == AnalysisModel.Em ? "em" : null;
         dto.EmSetup = NullIfBlank(a.EmSetup);
+        dto.SnpAs   = NullIfBlank(a.SnpAs);
         return dto;
     }
 
     private static CschAnalysis ToDtoCore(Analysis a) => a switch
     {
-        DcAnalysis => new CschAnalysis { Type = "dc", Name = a.Name, Enabled = a.Enabled },
+        DcAnalysis dc => new CschAnalysis { Type = "dc", Name = a.Name, Enabled = a.Enabled, Solver = Nd(dc.Solver, Analysis.SolverNative) },
         FieldsAnalysis f => new CschAnalysis
         {
             Type = "fields", Name = a.Name, Enabled = a.Enabled, FieldsBlock = f.Block, FieldsFreqExpr = f.FreqExpr,
@@ -458,6 +472,7 @@ public static class AnalysisSerialization
             SeedInitialGuess = Analysis.IsDcStart(o.InitialGuess) ? null : o.InitialGuess.Trim(),
             SeedTol = NullIfDefault(o.SeedTolExpr, Analysis.SeedTolDefault), SeedPeriods = NullIfDefault(o.SeedPeriodsExpr, Analysis.SeedPeriodsDefault),
             SeedFastBias = NullIfDefault(o.SeedFastBias, Analysis.SeedFastBiasDefault), OscKickV = NullIfDefault(o.KickVExpr, Analysis.KickVDefault),
+            Solver = Nd(o.Solver, Analysis.SolverNative), PeriodicMethod = NullIfBlank(o.Method), PeriodicTStab = NullIfBlank(o.TStab),
         },
 
         TransientAnalysis tr => new CschAnalysis
@@ -472,8 +487,16 @@ public static class AnalysisSerialization
             TranSpiceLines = Nd(tr.SpiceLines, TransientAnalysis.SpiceLinesDefault),
             TranSpiceLineFreq = Nd(tr.SpiceLineFreq, TransientAnalysis.SpiceLineFreqDefault),
             TranSpiceFit = Nd(tr.SpiceFit, TransientAnalysis.SpiceFitDefault),
+            TranNoise = Nd(tr.NoiseExpr, Analysis.NoiseDefault), TranNoiseFMax = Nd(tr.NoiseFMaxExpr, ""),
+            TranNoiseSeed = Nd(tr.NoiseSeedExpr, TransientAnalysis.NoiseSeedDefault),
             TranStore = Nd(tr.Store, TransientAnalysis.StoreAuto), TranStoreHarm = Nd(tr.StoreHarmExpr, TransientAnalysis.StoreHarmDefault),
             TranMeasureFrom = Nd(tr.MeasureFromExpr, TransientAnalysis.MeasureFromDefault),
+        },
+
+        DpdAnalysis dp => new CschAnalysis
+        {
+            Type = "dpd", Name = a.Name, Enabled = a.Enabled,
+            Dpd = dp.NonDefault().Any() ? dp.NonDefault().ToDictionary(kv => kv.Key, kv => kv.Value) : null,
         },
 
         TrlAnalysis t => new CschAnalysis
@@ -496,6 +519,13 @@ public static class AnalysisSerialization
             PassiveParamsExpr = sp.PassiveParamsExpr.Length > 0 ? sp.PassiveParamsExpr : null,
             NoiseExpr = sp.NoiseExpr != Analysis.NoiseDefault ? sp.NoiseExpr : null,
             NoiseContribExpr = sp.NoiseContribExpr != Analysis.NoiseContribDefault ? sp.NoiseContribExpr : null,
+            Solver = Nd(sp.Solver, Analysis.SolverNative),
+        },
+
+        // brief VCK-4 — the AC analysis: its one sweep rides the same list the S-parameter analysis keeps
+        AcAnalysis ac => new CschAnalysis
+        {
+            Type = "ac", Name = ac.Name, Enabled = ac.Enabled, Sweeps = [ToDto(ac.Freq)], Solver = Nd(ac.Solver, Analysis.SolverNative),
         },
 
         EnvelopeAnalysis env => new CschAnalysis
@@ -559,6 +589,7 @@ public static class AnalysisSerialization
             HbNoiseSidebandExpr = hb.NoiseSidebandExpr != HarmonicBalanceAnalysis.NoiseSidebandDefault ? hb.NoiseSidebandExpr : null,
             HbNoiseContribExpr  = hb.NoiseContribExpr != Analysis.NoiseContribDefault ? hb.NoiseContribExpr : null,
             HbSParamsExpr       = hb.SParamsExpr != Analysis.NoiseDefault ? hb.SParamsExpr : null,
+            Solver = Nd(hb.Solver, Analysis.SolverNative), PeriodicMethod = NullIfBlank(hb.Method), PeriodicTStab = NullIfBlank(hb.TStab),
 #pragma warning disable CS0618
             SweepVarName      = hb.SweepVarName,
             SweepStartExpr    = hb.SweepStartExpr,
@@ -696,12 +727,13 @@ public static class AnalysisSerialization
         if (a is null) return null;
         a.Model   = Analysis.ParseModel(dto.Model);
         a.EmSetup = NullIfBlank(dto.EmSetup);
+        a.SnpAs   = dto.SnpAs ?? "";
         return a;
     }
 
     private static Analysis? FromDtoCore(CschAnalysis dto) => dto.Type switch
     {
-        "dc" => new DcAnalysis(dto.Name) { Enabled = dto.Enabled },
+        "dc" => new DcAnalysis(dto.Name) { Enabled = dto.Enabled, Solver = dto.Solver ?? Analysis.SolverNative },
         "fields" => new FieldsAnalysis(dto.Name)
         {
             Enabled = dto.Enabled, Block = dto.FieldsBlock ?? "", FreqExpr = dto.FieldsFreqExpr ?? "", FreqUnit = dto.FieldsFreqUnit ?? "Hz",
@@ -721,6 +753,7 @@ public static class AnalysisSerialization
             InitialGuess = dto.SeedInitialGuess ?? Analysis.InitialGuessDc, SeedTolExpr = dto.SeedTol ?? Analysis.SeedTolDefault,
             SeedPeriodsExpr = dto.SeedPeriods ?? Analysis.SeedPeriodsDefault, SeedFastBias = dto.SeedFastBias ?? Analysis.SeedFastBiasDefault,
             KickVExpr = dto.OscKickV ?? Analysis.KickVDefault,
+            Solver = dto.Solver ?? Analysis.SolverNative, Method = dto.PeriodicMethod ?? "", TStab = dto.PeriodicTStab ?? "",
         },
 
         "tran" => new TransientAnalysis(dto.Name)
@@ -734,8 +767,16 @@ public static class AnalysisSerialization
             SpiceLines = dto.TranSpiceLines ?? TransientAnalysis.SpiceLinesDefault,
             SpiceLineFreq = dto.TranSpiceLineFreq ?? TransientAnalysis.SpiceLineFreqDefault,
             SpiceFit = dto.TranSpiceFit ?? TransientAnalysis.SpiceFitDefault,
+            NoiseExpr = dto.TranNoise ?? Analysis.NoiseDefault, NoiseFMaxExpr = dto.TranNoiseFMax ?? "",
+            NoiseSeedExpr = dto.TranNoiseSeed ?? TransientAnalysis.NoiseSeedDefault,
             Store = dto.TranStore ?? TransientAnalysis.StoreAuto, StoreHarmExpr = dto.TranStoreHarm ?? TransientAnalysis.StoreHarmDefault,
             MeasureFromExpr = dto.TranMeasureFrom ?? TransientAnalysis.MeasureFromDefault,
+        },
+
+        "dpd" => new DpdAnalysis(dto.Name)
+        {
+            Enabled = dto.Enabled,
+            Values = new Dictionary<string, string>((dto.Dpd ?? []).Where(kv => DpdAnalysis.IsKey(kv.Key)), StringComparer.OrdinalIgnoreCase),
         },
 
         "trl" => new TrlAnalysis(dto.Name)
@@ -754,7 +795,11 @@ public static class AnalysisSerialization
                 PassiveParamsExpr = dto.PassiveParamsExpr ?? "",
                 NoiseExpr         = dto.NoiseExpr         ?? Analysis.NoiseDefault,
                 NoiseContribExpr  = dto.NoiseContribExpr  ?? Analysis.NoiseContribDefault,
+                Solver            = dto.Solver            ?? Analysis.SolverNative,
             },
+
+        "ac" when dto.Sweeps is { Count: > 0 } =>
+            new AcAnalysis(dto.Name, FromDto(dto.Sweeps[0])) { Enabled = dto.Enabled, Solver = dto.Solver ?? Analysis.SolverNative },
 
         "env" => new EnvelopeAnalysis(dto.Name)
         {
@@ -814,6 +859,9 @@ public static class AnalysisSerialization
             NoiseSidebandExpr = dto.HbNoiseSidebandExpr ?? HarmonicBalanceAnalysis.NoiseSidebandDefault,
             NoiseContribExpr  = dto.HbNoiseContribExpr  ?? Analysis.NoiseContribDefault,
             SParamsExpr       = dto.HbSParamsExpr       ?? Analysis.NoiseDefault,
+            Solver            = dto.Solver              ?? Analysis.SolverNative,
+            Method            = dto.PeriodicMethod      ?? "",
+            TStab             = dto.PeriodicTStab       ?? "",
 #pragma warning disable CS0618
             SweepVarName      = dto.SweepVarName,
             SweepStartExpr    = dto.SweepStartExpr,

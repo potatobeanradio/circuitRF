@@ -52,7 +52,7 @@
       <Setter Property="IsVisible" Value="False"/>
     </Style>
     <Style Selector="Border.group">
-      <Setter Property="Background" Value="{DynamicResource SystemChromeMediumLowColor}"/>
+      <Setter Property="Background" Value="{DynamicResource CrfCardBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource CrfTileBorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="6"/>
@@ -65,7 +65,7 @@
     <!-- Owner request, 2026-11-08 — the solver a new setup starts with (EmSolverPreference). Every solver is listed; one that is
          not installed is greyed and cannot be chosen. Rows are built in code from EmSolverPreference's list. -->
     <Border Classes="group">
-      <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
         <SelectableTextBlock Grid.Row="0" Grid.Column="0" Text="Preferred layout solver" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,6"/>
         <ComboBox Grid.Row="0" Grid.Column="1" Name="PreferredLayoutSolverBox" FontSize="11" MinWidth="160" Margin="0,0,0,6"
                   SelectionChanged="OnPreferredSolverChanged"
@@ -74,6 +74,10 @@
         <ComboBox Grid.Row="1" Grid.Column="1" Name="Preferred3DSolverBox" FontSize="11" MinWidth="160"
                   SelectionChanged="OnPreferredSolverChanged"
                   ToolTip.Tip="The solver a new analysis setup in a 3D view (.c3d) starts with. A solver that is not installed cannot be chosen."/>
+        <SelectableTextBlock Grid.Row="0" Grid.Column="2" Text="Preferred circuit solver" FontSize="12" VerticalAlignment="Center" Margin="24,0,10,6"/>
+        <ComboBox Grid.Row="0" Grid.Column="3" Name="PreferredCircuitSolverBox" FontSize="11" MinWidth="120" Margin="0,0,0,6"
+                  SelectionChanged="OnPreferredSolverChanged"
+                  ToolTip.Tip="The solver a new schematic analysis starts with. A type it does not run starts on circuitRF."/>
       </Grid>
     </Border>
 
@@ -117,6 +121,70 @@
 
     <SelectableTextBlock Text="EM" FontSize="13" FontWeight="SemiBold" Margin="2,6,0,6"/>
 
+    <!-- ── brief-emi-2 R-emi2-4: EMerge ─────────────────────────────────
+         First of the EM solvers (owner, 2026-12-10): the easiest to install on every platform, and the default 3D solver.
+         The program is a Python with EMerge importable. Blank searches CIRCUITRF_EMERGE, then the copy circuitRF
+         installed, and never PATH (SolverDiscovery.InstalledOnly). The status line is the version and whether it is
+         validated, the sparse-solver tier, then where it was found (SolverDiscovery.DescribeForSettings). -->
+    <Border Classes="group">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+          <SelectableTextBlock Text="EMerge (FEM)" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <StackPanel Name="EmergeBadge" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+          <TextBox Grid.Row="0" Grid.Column="0" Name="EmergeBox" FontSize="12"
+                   PlaceholderText="Leave blank to search (CIRCUITRF_EMERGE, then the copy circuitRF installed)"
+                   LostFocus="OnPathCommitted">
+            <ToolTip.Tip>
+              <TextBlock TextWrapping="Wrap" MaxWidth="360"
+                         Text="The Python EMerge is installed in: the interpreter itself, or the folder of its virtual environment. circuitRF asks it which EMerge it has and which sparse solver EMerge would use, and keeps the answer until that environment changes. A Python on PATH is never used on its own."/>
+            </ToolTip.Tip>
+          </TextBox>
+          <Button Grid.Row="0" Grid.Column="1" Content="Browse…" FontSize="11" Padding="8,3" Margin="6,0,0,0"
+                  Tag="EmergeBox" Click="OnBrowse" ToolTip.Tip="Pick the environment's Python from disk"/>
+          <Button Grid.Row="1" Grid.Column="1" Name="EmergeReveal" Classes="reveal" Tag="Emerge" Click="OnReveal"/>
+          <SelectableTextBlock Grid.Row="1" Grid.Column="0" Name="EmergeStatus" FontSize="11" Opacity="0.75"
+                     TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                     Margin="0,4,0,0" Text="Not checked yet.">
+            <SelectableTextBlock.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Copy" Click="OnCopyStatusClick"/>
+                <MenuItem Header="Copy All" Click="OnCopyAllStatusClick"/>
+              </ContextMenu>
+            </SelectableTextBlock.ContextMenu>
+          </SelectableTextBlock>
+          <!-- brief-emi-3 R-emi3-4: beside the status line, the prerequisite's own installer when the faster sparse solver
+               is waiting for it (EmergeAccelerator.InstallerFor). Its label is the recipe's prerequisite name. -->
+          <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+            <Button Name="EmergeInstall" Content="Install EMerge…" FontSize="11" Padding="8,3"
+                    HorizontalAlignment="Left" IsVisible="False" Tag="Emerge" Click="OnInstall"
+                    ToolTip.Tip="Download a Python of its own, EMerge and every package it needs, each pinned and checked, into a folder of circuitRF's. Shows what it will fetch and where it will go before anything is downloaded."/>
+            <Button Name="EmergeAccelerate" FontSize="11" Padding="8,3" HorizontalAlignment="Left" IsVisible="False"
+                    Click="OnEmergeAccelerate"
+                    ToolTip.Tip="Starts that installer, which asks you itself. When it has finished, circuitRF builds EMerge's faster sparse solver on its own: there is nothing else to press."/>
+            <!-- brief-emi-9 R-emi9-2b: when the GPU sparse solver waits only for a Rust toolchain (EmergeAccelerator.GpuEnableFor). -->
+            <Button Name="EmergeEnableGpu" Content="Enable GPU solving…" FontSize="11" Padding="8,3" HorizontalAlignment="Left"
+                    IsVisible="False" Click="OnEmergeEnableGpu"
+                    ToolTip.Tip="Fetches Rust's minimal toolchain into EMerge's own folder, builds EMerge's GPU sparse solver with it, then deletes the toolchain. Shows what it will fetch first. Your shell, PATH and any Rust you install yourself are not touched."/>
+          </StackPanel>
+          <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Name="EmergeRemovals" Spacing="4"/>
+          <!-- brief-emi-9 R-emi9-4: where EMerge factorises, per machine (EmEmergeDevicePreference). -->
+          <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+            <SelectableTextBlock Text="Device" FontSize="11" VerticalAlignment="Center"/>
+            <!-- Disabled, with the reason as its tooltip, until the row finds an EMerge (code-behind, Refresh). -->
+            <ComboBox Name="EmergeDeviceBox" FontSize="11" MinWidth="110" SelectionChanged="OnEmergeDeviceChanged"
+                      IsEnabled="False" ToolTip.ShowOnDisabled="True"
+                      ToolTip.Tip="Where EMerge solves. Install EMerge, or name one above, to choose.">
+              <ComboBoxItem Content="Automatic" Tag="auto"/>
+              <ComboBoxItem Content="CPU" Tag="cpu"/>
+              <ComboBoxItem Content="GPU" Tag="gpu"/>
+            </ComboBox>
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+
     <!-- ── Palace ─────────────────────────────────────────────────────── -->
     <Border Classes="group">
       <StackPanel>
@@ -149,7 +217,7 @@
           <!-- R-em3d6-4b: the ParMETIS sentence, once, in the row, in plain words. Not a dialog. -->
           <SelectableTextBlock Grid.Row="2" Grid.ColumnSpan="2" Name="ParmetisNote" FontSize="11" Opacity="0.6"
                      TextWrapping="Wrap" Margin="0,4,0,0"
-                     Text="A default Palace build includes ParMETIS, whose licence allows commercial use for evaluation only. If you build Palace, you accept those terms."/>
+                     Text="Up to 0.19, a default Palace build includes ParMETIS, whose licence allows commercial use for evaluation only. If you build one, you accept those terms."/>
           <!-- brief-em3d-26 R-em3d26-1d — where Palace is looked for. Windows only: elsewhere there is one location. -->
           <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Name="PalaceLocationRow" Orientation="Horizontal" Spacing="6"
                       Margin="0,6,0,0" IsVisible="False">
@@ -277,76 +345,13 @@
       </StackPanel>
     </Border>
 
-    <!-- ── brief-emi-2 R-emi2-4: EMerge ─────────────────────────────────
-         The program is a Python with EMerge importable. Blank searches CIRCUITRF_EMERGE, then the copy circuitRF
-         installed, and never PATH (SolverDiscovery.InstalledOnly). The status line is the version and whether it is
-         validated, the sparse-solver tier, then where it was found (SolverDiscovery.DescribeForSettings). -->
-    <Border Classes="group">
-      <StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
-          <SelectableTextBlock Text="EMerge (FEM)" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-          <StackPanel Name="EmergeBadge" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"/>
-        </StackPanel>
-        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
-          <TextBox Grid.Row="0" Grid.Column="0" Name="EmergeBox" FontSize="12"
-                   PlaceholderText="Leave blank to search (CIRCUITRF_EMERGE, then the copy circuitRF installed)"
-                   LostFocus="OnPathCommitted">
-            <ToolTip.Tip>
-              <TextBlock TextWrapping="Wrap" MaxWidth="360"
-                         Text="The Python EMerge is installed in: the interpreter itself, or the folder of its virtual environment. circuitRF asks it which EMerge it has and which sparse solver EMerge would use, and keeps the answer until that environment changes. A Python on PATH is never used on its own."/>
-            </ToolTip.Tip>
-          </TextBox>
-          <Button Grid.Row="0" Grid.Column="1" Content="Browse…" FontSize="11" Padding="8,3" Margin="6,0,0,0"
-                  Tag="EmergeBox" Click="OnBrowse" ToolTip.Tip="Pick the environment's Python from disk"/>
-          <Button Grid.Row="1" Grid.Column="1" Name="EmergeReveal" Classes="reveal" Tag="Emerge" Click="OnReveal"/>
-          <SelectableTextBlock Grid.Row="1" Grid.Column="0" Name="EmergeStatus" FontSize="11" Opacity="0.75"
-                     TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
-                     Margin="0,4,0,0" Text="Not checked yet.">
-            <SelectableTextBlock.ContextMenu>
-              <ContextMenu>
-                <MenuItem Header="Copy" Click="OnCopyStatusClick"/>
-                <MenuItem Header="Copy All" Click="OnCopyAllStatusClick"/>
-              </ContextMenu>
-            </SelectableTextBlock.ContextMenu>
-          </SelectableTextBlock>
-          <!-- brief-emi-3 R-emi3-4: beside the status line, the prerequisite's own installer when the faster sparse solver
-               is waiting for it (EmergeAccelerator.InstallerFor). Its label is the recipe's prerequisite name. -->
-          <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
-            <Button Name="EmergeInstall" Content="Install EMerge…" FontSize="11" Padding="8,3"
-                    HorizontalAlignment="Left" IsVisible="False" Tag="Emerge" Click="OnInstall"
-                    ToolTip.Tip="Download a Python of its own, EMerge and every package it needs, each pinned and checked, into a folder of circuitRF's. Shows what it will fetch and where it will go before anything is downloaded."/>
-            <Button Name="EmergeAccelerate" FontSize="11" Padding="8,3" HorizontalAlignment="Left" IsVisible="False"
-                    Click="OnEmergeAccelerate"
-                    ToolTip.Tip="Starts that installer, which asks you itself. When it has finished, circuitRF builds EMerge's faster sparse solver on its own: there is nothing else to press."/>
-            <!-- brief-emi-9 R-emi9-2b: when the GPU sparse solver waits only for a Rust toolchain (EmergeAccelerator.GpuEnableFor). -->
-            <Button Name="EmergeEnableGpu" Content="Enable GPU solving…" FontSize="11" Padding="8,3" HorizontalAlignment="Left"
-                    IsVisible="False" Click="OnEmergeEnableGpu"
-                    ToolTip.Tip="Fetches Rust's minimal toolchain into EMerge's own folder, builds EMerge's GPU sparse solver with it, then deletes the toolchain. Shows what it will fetch first. Your shell, PATH and any Rust you install yourself are not touched."/>
-          </StackPanel>
-          <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Name="EmergeRemovals" Spacing="4"/>
-          <!-- brief-emi-9 R-emi9-4: where EMerge factorises, per machine (EmEmergeDevicePreference). -->
-          <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
-            <SelectableTextBlock Text="Device" FontSize="11" VerticalAlignment="Center"/>
-            <!-- Disabled, with the reason as its tooltip, until the row finds an EMerge (code-behind, Refresh). -->
-            <ComboBox Name="EmergeDeviceBox" FontSize="11" MinWidth="110" SelectionChanged="OnEmergeDeviceChanged"
-                      IsEnabled="False" ToolTip.ShowOnDisabled="True"
-                      ToolTip.Tip="Where EMerge solves. Install EMerge, or name one above, to choose.">
-              <ComboBoxItem Content="Automatic" Tag="auto"/>
-              <ComboBoxItem Content="CPU" Tag="cpu"/>
-              <ComboBoxItem Content="GPU" Tag="gpu"/>
-            </ComboBox>
-          </StackPanel>
-        </Grid>
-      </StackPanel>
-    </Border>
-
     <!-- ── HZN-8 R-hzn8-1: Hertzon's command line (code-built: HertzonSettingsRow) ── -->
     <dlg:HertzonSettingsRow/>
 
     <!-- ── brief-em3d-25 R-em3d25-2: every circuitRF-installed solver, one confirmation ── -->
     <Button Name="RemoveAll" Content="Remove all solvers…" FontSize="11" Padding="8,3" Margin="0,4,0,0"
             HorizontalAlignment="Left" IsVisible="False" Click="OnRemoveAll"
-            ToolTip.Tip="Remove every solver circuitRF installed for this account: ngspice and the 3D solvers. Lists each with its size first; nothing is removed if any is in use. Your documents are not touched."/>
+            ToolTip.Tip="Remove every solver circuitRF installed for this account: ngspice, VACASK and the 3D solvers. Lists each with its size first; nothing is removed if any is in use. Your documents are not touched."/>
     <!-- Where removing circuitRF runs none of its code (the macOS Trash, a .deb), the solvers stay behind
          (em-3d.md §7.2 point 4); this is where that user gets the space back. Hidden on Windows, whose
          Apps-list uninstall removes them. -->
@@ -411,6 +416,43 @@
                   Margin="0,6,0,0" HorizontalAlignment="Left" IsVisible="False" Tag="Ngspice" Click="OnInstall"
                   ToolTip.Tip="Download ngspice's own published build for this computer. Shows what it will fetch and where it will go before anything is downloaded."/>
           <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Name="NgspiceRemovals" Spacing="4"/>
+        </Grid>
+
+        <!-- brief VCK-1 R-vck1-4: VACASK, the third circuit solver, under ngspice. Its row also says whether its Verilog-A compiler was
+             found, and on macOS (where it is built from source) lists what is missing with a Copy button per remedy. -->
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,14,0,4">
+          <SelectableTextBlock Text="VACASK (Solver=vacask)" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <StackPanel Name="VacaskBadge" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+          <TextBox Grid.Row="0" Grid.Column="0" Name="VacaskBox" FontSize="12"
+                   PlaceholderText="Leave blank to search (CIRCUITRF_VACASK, the copy circuitRF installed, PATH, the usual folders)"
+                   LostFocus="OnPathCommitted">
+            <ToolTip.Tip>
+              <TextBlock TextWrapping="Wrap" MaxWidth="360"
+                         Text="The vacask program. VACASK has no version option, so circuitRF starts it with -dp, which prints its version and where its Verilog-A compiler is. A program that does not start, or that needs a newer C library than this computer has, is reported as broken."/>
+            </ToolTip.Tip>
+          </TextBox>
+          <Button Grid.Row="0" Grid.Column="1" Content="…" FontSize="11" Padding="8,3" Margin="6,0,0,0"
+                  Tag="VacaskBox" Click="OnBrowse" ToolTip.Tip="Pick the vacask program from disk"/>
+          <Button Grid.Row="1" Grid.Column="1" Name="VacaskReveal" Classes="reveal" Tag="Vacask" Click="OnReveal"/>
+          <SelectableTextBlock Grid.Row="1" Grid.Column="0" Name="VacaskStatus" FontSize="11" Opacity="0.75"
+                     TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"
+                     Margin="0,4,0,0" Text="Not checked yet.">
+            <SelectableTextBlock.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Copy" Click="OnCopyStatusClick"/>
+                <MenuItem Header="Copy All" Click="OnCopyAllStatusClick"/>
+              </ContextMenu>
+            </SelectableTextBlock.ContextMenu>
+          </SelectableTextBlock>
+          <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Name="VacaskPrerequisites" Spacing="4" Margin="0,6,0,0" IsVisible="False"/>
+          <Button Grid.Row="3" Grid.ColumnSpan="2" Name="VacaskInstall" Content="Install VACASK…" FontSize="11" Padding="8,3"
+                  Margin="0,6,0,0" HorizontalAlignment="Left" IsVisible="False" Tag="Vacask" Click="OnInstall"
+                  ToolTip.Tip="Download VACASK's own published build for this computer, or on a Mac build it from source. Shows what it will fetch, where it will go and what it costs before anything is downloaded."/>
+          <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Name="VacaskRemovals" Spacing="4"/>
+          <CheckBox Grid.Row="5" Grid.ColumnSpan="2" Name="AutoConvertTouchstone" Content="Auto Convert Touchstone" FontSize="12"
+                    Margin="0,6,0,0" ToolTip.ShowOnDisabled="True" IsCheckedChanged="OnAutoConvertTouchstone"/>
         </Grid>
       </StackPanel>
     </Border>

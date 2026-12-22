@@ -35,15 +35,20 @@
     running off the screen edge.
   -->
 
-  <StackPanel Spacing="0">
+  <!-- Each section is a Border.group box with a groupTitle, the General page's look (owner, 2026-12-13); both
+       styles are declared by SettingsView, the only host. -->
+  <StackPanel Spacing="8">
 
+    <Border Classes="group">
+    <StackPanel>
+    <TextBlock Classes="groupTitle" Text="Git"/>
     <!-- The git path row, and the ONE thing on this tab that stays live when there is no git
          (owner, 2026-09-07). It is the remedy: it is how somebody with git in an unusual location,
          or none at all, sees what circuitRF found and fixes it. A greyed Detect would leave a
          machine unable to answer its own question. It is still its own control because it was once
          hosted on Security & Permissions too — that second host is gone with the rule that created
          it, since a tab that is never hidden needs no fallback for hiding it. -->
-    <dlg:GitPathSettingsView Name="GitPath"/>
+    <dlg:GitPathSettingsView Name="GitPath" ShowSectionHeader="False"/>
 
     <!-- Shown INSTEAD of the controls being usable, when there is no git on this machine (owner,
          2026-09-07). The tab is always here; without a git everything below it is greyed and this
@@ -52,11 +57,13 @@
          same false belief the design is written against, reached from the other side. -->
     <TextBlock Name="NoGitNotice" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
                Opacity="0.85" IsVisible="False" Text=""/>
+    </StackPanel>
+    </Border>
 
     <!-- Everything that needs a git to mean anything. Disabled as ONE block rather than row by row,
          so a row added later cannot be forgotten: the git-path control above is outside it, which is
          the whole of the rule. -->
-    <StackPanel Name="HistoryControls" Spacing="0">
+    <StackPanel Name="HistoryControls" Spacing="8">
 
       <!-- ── Commit identity ────────────────────────────────────────────────────────────────
            §4.4. A per-USER preference, applying to every workspace this person opens on this
@@ -69,8 +76,9 @@
 
            Pre-filled from the user's existing global git identity if they have one. Reading it is
            unobjectionable; only writing it was ever the problem. -->
-      <TextBlock Text="Commit Identity" FontSize="11" FontWeight="SemiBold"
-                 Opacity="0.55" Margin="0,24,0,6"/>
+      <Border Classes="group">
+      <StackPanel>
+      <TextBlock Classes="groupTitle" Text="Commit Identity"/>
       <Grid ColumnDefinitions="155,*" RowDefinitions="Auto,6,Auto,Auto">
         <TextBlock Grid.Row="0" Grid.Column="0" Text="Your name:"
                    VerticalAlignment="Center" FontSize="12"/>
@@ -91,6 +99,8 @@
                    Name="IdentityRequiredText"
                    Text="Both are needed before circuitRF starts keeping a history. Nothing is recorded until they are filled in."/>
       </Grid>
+      </StackPanel>
+      </Border>
 
       <!-- ── What is kept ───────────────────────────────────────────────────────────────────
            The two switches answer DIFFERENT questions: the preference answers "do I want this at
@@ -103,8 +113,9 @@
            greyed there rather than quietly claiming to keep something.
 
            Rule 2 applies to BOTH, and the wording differs only in scope. -->
-      <TextBlock Text="What Is Kept" FontSize="11" FontWeight="SemiBold"
-                 Opacity="0.55" Margin="0,24,0,6"/>
+      <Border Classes="group">
+      <StackPanel>
+      <TextBlock Classes="groupTitle" Text="What Is Kept"/>
       <Grid ColumnDefinitions="155,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
         <CheckBox  Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
                    Name="KeepHistoryCheck" FontSize="12"
@@ -145,13 +156,16 @@
                    Opacity="0.6" TextWrapping="Wrap" Margin="0,4,0,0"
                    Name="WorkspaceRevisionScope" IsVisible="False" Text=""/>
       </Grid>
+      </StackPanel>
+      </Border>
 
       <!-- ── Restore points ─────────────────────────────────────────────────────────────────
            Retention (§5.6). The count floor is the rule that makes a wrong clock harmless, and it
            is the reason the age field is not dangerous: a machine whose clock jumps a century
            forward would otherwise expire everything on the next sweep. -->
-      <TextBlock Text="Restore Points" FontSize="11" FontWeight="SemiBold"
-                 Opacity="0.55" Margin="0,24,0,6"/>
+      <Border Classes="group">
+      <StackPanel>
+      <TextBlock Classes="groupTitle" Text="Restore Points"/>
       <Grid ColumnDefinitions="155,*" RowDefinitions="Auto,Auto,6,Auto,Auto,Auto,Auto,Auto,Auto">
         <TextBlock Grid.Row="0" Grid.Column="0" Text="Keep them for:"
                    VerticalAlignment="Center" FontSize="12"/>
@@ -224,14 +238,17 @@
                    Opacity="0.6" TextWrapping="Wrap" Margin="0,4,0,0"
                    Text="Always on, and shown here so you never have to wonder whether it is happening."/>
       </Grid>
+      </StackPanel>
+      </Border>
 
       <!-- ── Disk space ─────────────────────────────────────────────────────────────────────
            Ordinary users never touch either row. They exist because a history accumulates and
            somebody eventually asks where the disk went — and because the two answers to that
            question are completely different: packing stores the same history compactly and reclaim
            destroys states that were already thinned. -->
-      <TextBlock Text="Disk Space" FontSize="11" FontWeight="SemiBold"
-                 Opacity="0.55" Margin="0,24,0,6"/>
+      <Border Classes="group">
+      <StackPanel>
+      <TextBlock Classes="groupTitle" Text="Disk Space"/>
       <Grid ColumnDefinitions="155,*" RowDefinitions="Auto,Auto,6,Auto,Auto,Auto">
         <TextBlock Grid.Row="0" Grid.Column="0" Text="Compact above:"
                    VerticalAlignment="Center" FontSize="12"/>
@@ -273,6 +290,8 @@
                    Opacity="0.75" TextWrapping="Wrap" Margin="0,6,0,0"
                    Name="ReclaimStatusText" IsVisible="False" Text=""/>
       </Grid>
+      </StackPanel>
+      </Border>
 
     </StackPanel>
 

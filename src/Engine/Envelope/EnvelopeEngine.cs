@@ -109,6 +109,11 @@ public sealed class EnvelopeRunResult
     /// <summary>[step][wBond][product · arrays + array] each array's branch current (A, peak phasors), product 0 real
     /// (<see cref="EnvelopeWireTemperature"/>).</summary>
     public Complex[][][] WBondCurrent { get; init; } = [];
+    /// <summary>Every microstrip line stating Kth, by instance path; empty when none does (brief DOH-9).</summary>
+    public string[] TracePaths { get; init; } = [];
+    /// <summary>[step][line][product · 3 + {V1, V2, I1}] (V, A, peak phasors; I1 NaN for a line with no branch row)
+    /// (<see cref="EnvelopeTraceTemperature"/>).</summary>
+    public Complex[][][] TraceSamples { get; init; } = [];
     /// <summary>The nets the device-limit check reads (<see cref="LimitCheck.Rows"/>), by name; empty when it reads none.</summary>
     public string[] LimitNodes { get; init; } = [];
     /// <summary>[step][net][product] each of <see cref="LimitNodes"/>' voltage (V, peak phasors), product 0 real.</summary>
@@ -475,6 +480,7 @@ public sealed class EnvelopeEngine
         var supplyV = supplies.Select(c => c.Parameters.TryGetValue("Vdc", out var v) && v.Kind == Core.Expressions.ValueKind.Real ? v.AsReal() : 0.0).ToArray();
         var (iprobes, iprobeRows, iprobeNodes) = IProbesOf(_nl, p.Blocks);
         var (wbonds, wbondRows) = EnvelopeWireTemperature.Rows(_nl);
+        var traces = EnvelopeTraceTemperature.Rows(_nl, lines);
         // ponytail: every step is kept and later synthesised for the limit check (steps × 128 evaluations per limited device);
         // decimate steps here if that is measured to be slow.
         var limitNodes = LimitCheck.Rows(_nl);
@@ -486,6 +492,7 @@ public sealed class EnvelopeEngine
         var iOut = new Complex[nSteps + 1][][];
         var ivOut = new Complex[nSteps + 1][][];
         var wOut = new Complex[wbonds.Length > 0 ? nSteps + 1 : 0][][];
+        var tTraces = new Complex[traces.Length > 0 ? nSteps + 1 : 0][][];
         var lOut = new Complex[limitNodes.Length > 0 ? nSteps + 1 : 0][][];
         var dOut = new Complex[sources.Length][];
         for (int s = 0; s < sources.Length; s++) dOut[s] = new Complex[nSteps + 1];
@@ -495,6 +502,7 @@ public sealed class EnvelopeEngine
             if (o < 0) return;
             tOut[o] = o * h;
             if (wbonds.Length > 0) wOut[o] = EnvelopeWireTemperature.Sample(wbondRows, K + 1, (k, row) => products[k].Xm1[row]);
+            if (traces.Length > 0) tTraces[o] = EnvelopeTraceTemperature.Sample(traces, K + 1, (k, row) => products[k].Xm1[row]);
             if (limitNodes.Length > 0) lOut[o] = [.. limitNodes.Select(n => Enumerable.Range(0, K + 1).Select(k => products[k].Xm1[n - 1]).ToArray())];
             var pr = new Complex[probeNodes.Length][];
             for (int pi = 0; pi < probeNodes.Length; pi++)
@@ -715,6 +723,7 @@ public sealed class EnvelopeEngine
             Time = tOut, ProbeNames = probeNodes.Select(x => x.name).ToArray(), Probe = pOut,
             SupplyNames = supplies.Select(c => c.InstancePath).ToArray(), SupplyCurrent = sOut, SupplyVoltage = supplyV,
             IProbeNames = iprobes, IProbeCurrent = iOut, IProbeVoltage = ivOut, WBondPaths = wbonds, WBondCurrent = wOut,
+            TracePaths = [.. traces.Select(t => t.Path)], TraceSamples = tTraces,
             LimitNodes = [.. limitNodes.Select(_nl.Nodes.NameOf)], LimitSpectra = lOut,
             Drive = dOut, DriveRe = sources.Select(s => s.Z.Real).ToArray(),
             F0Hz = f0, StepS = h, MaxHarm = K, SignalRateHz = rate, Sources = sources,

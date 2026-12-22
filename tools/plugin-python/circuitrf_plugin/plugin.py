@@ -15,6 +15,7 @@ Everything here follows docs/user/src/reference/writing-plugins.md; nothing in i
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import queue
@@ -101,11 +102,16 @@ class Placed:
     ``files`` are paths relative to the staging folder (stage them with :meth:`Context.stage`). ``layout`` names a
     ``layout`` view of the last reply instead of a staged ``.clay``: circuitRF writes that view as the cell's layout.
     A commit handler may return a plain list of cells instead.
+
+    ``exports`` are staged files that are not a cell's, for ``circuitRF plugin run --export``, and ``report`` is a dict
+    passed on with them (``apiVersion`` 3).
     """
 
-    def __init__(self, cells: list, messages: Optional[list] = None):
+    def __init__(self, cells: list, messages: Optional[list] = None, exports: Optional[list] = None, report: Optional[dict] = None):
         self.cells = list(cells)
         self.messages = list(messages or [])
+        self.exports = list(exports or [])
+        self.report = report
 
 
 def _message(m) -> dict:
@@ -256,6 +262,15 @@ class Context:
             args["gap"] = float(gap)
         return self.host("lineModel", **args)
 
+    def temperature(self, wires=None, traces=None) -> dict:
+        """Wire and trace temperatures, by circuitRF's own solves: ``{wires: [...], traces: [...]}``, each entry's ``tempC``."""
+        args: dict[str, Any] = {}
+        if wires is not None:
+            args["wires"] = wires
+        if traces is not None:
+            args["traces"] = traces
+        return self.host("temperature", **args)
+
     def host(self, call: str, **args) -> dict:
         """Any host call by name. Returns circuitRF's answer, or raises :class:`HostError` with its sentence."""
         if self.request_id is None:
@@ -328,7 +343,8 @@ class Plugin:
         stderr - the plugin's log - before any handler runs.
         """
         self._out = stdout if stdout is not None else _claim_stdout()
-        source = stdin if stdin is not None else sys.stdin.buffer
+        # Unbuffered: at exit this thread is still waiting in a read, and Python aborts when it finds a standard stream locked.
+        source = stdin if stdin is not None else io.FileIO(0, closefd=False)
         threading.Thread(target=self._read, args=(source,), name="circuitrf-plugin-reader", daemon=True).start()
 
         hello = self._next()
@@ -377,6 +393,10 @@ class Plugin:
                 body: dict[str, Any] = {"type": "placed", "id": rid, "cells": placed.cells}
                 if placed.messages:
                     body["messages"] = [_message(m) for m in placed.messages]
+                if placed.exports:
+                    body["exports"] = placed.exports
+                if placed.report is not None:
+                    body["report"] = placed.report
                 self._send(body)
                 return
             handler = self._update

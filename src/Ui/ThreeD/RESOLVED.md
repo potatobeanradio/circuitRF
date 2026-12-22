@@ -654,3 +654,68 @@ panels set no TabIndex), and focused again in the rebuilt panel when focus was l
 this half (`tabOnly`). Not covered: a box rewritten in place while it is typed in (the parameter
 editor's wBond control rows' `Pull`, which runs only inside a commit). The 3D Properties panel keeps its own, more exact
 handling above. Verified headlessly; Ui.Tests has no headless window to drive it from.
+
+## A field plot's picker refilled inside its own pick ended the application (2026-12-10)
+
+A pick in the field-plot Inspector commits, and the commit reloads the panel from inside the ComboBox's own selection
+change. Rows equal to the ones shown were already kept, but a pick that made its own picker's rows differ refilled them
+there: a plot moved to a thermal setup kept its EM quantity as a "(not offered)" row, and picking the temperature dropped
+that row while the ComboBox was enumerating its selection by index. The `ArgumentOutOfRangeException` came out of the UI
+toolkit, unhandled. The picked picker's rows are now refilled after the pick has returned (`Picking`, posted `Reload`), and
+the Solution picker finds its row by value rather than by an index into rows that may be the old ones. Gate:
+`FieldPlotTests.APickThatDropsItsOwnStaleRow_RefillsThatPickerOnlyAfterThePick`.
+
+## Shift-click on a bond wire added the port under it; right-click Plot Temperature greyed with an EM setup active (2026-12-10)
+
+- **A port ranks first in the pick at any depth** (brief-dfr34-1), because its sheet usually sits inside metal and dielectric. A
+  lumped port's sheet also often lies UNDER the bond wires that land across it, so a click on any wire above the sheet picked the
+  port, and a Shift-click added the port and left the wire out. Whether it happened depended on where along the wire the click
+  landed, so it looked intermittent. A wire directly under the cursor now wins when it stands in front of the port along the
+  cursor's ray, or when the ray misses the sheet (a sheet seen edge-on is a line beside the wire). Away from a wire the port still
+  ranks first. Ports are drawn only while an EM setup is active, so a test of this needs one active, and a lumped port only resolves,
+  and so is only drawn, with a conductor at each end. A test with neither passes for the wrong reason.
+- **Right-click Plot Temperature read only the ACTIVE setup**, so with the EM setup active it was greyed out even when every thermal
+  run was on disk. It now reads the thermal setup a drawn temperature plot reads, or else the one whose run wrote its field last,
+  and ties the new plot to it (the plot's own Setup, brief-em3d-83); the active setup is left alone. A setup from `C3dSetups.Read`
+  has no run directory until it passes through `C3dSetups.ForRun(s, RunPath)`, so without that step every thermal result reads as
+  missing.
+
+## A place's tick was not saved; an object plotted whole speckled in an exported glTF (2026-12-10)
+
+- **Heat sources, probes, mesh regions, effective blocks and lumped elements kept their tree tick in a view-only set**, so every
+  one was shown again when the file was reopened. Each now has a saved `Hidden` (the `IC3dPlace` interface walks all five),
+  written only when true, through `ChangeRecords`, as one undo entry for the whole gesture. Its records snapshot (`C3dRecordsEdit.Of`)
+  already held all five lists, so undo needed nothing more. `SerializeForRun` clears it, as it clears an object's, because a
+  hidden probe still reads: without that, hiding one would mark the result stale.
+- **A Faces plot paints each face nudged a hair outward**, in front of the object's own face. In the 3D view that holds, but an
+  exported glTF opened in a viewer with a coarser depth buffer drew the two fighting. An object EVERY face of which is named
+  (`object/*`, or each face listed) is now painted as All Faces paints one: its region's whole boundary, not nudged, with the
+  object covered (left out of the view and of the export, as a wire with a T(s) is).
+- **The exported field is coloured by a texture now, not COLOR_0.** glTF has a viewer multiply per-vertex colours into the base
+  colour, but one widely installed viewer ignores them and drew the field white. A base-colour texture is read everywhere: one row
+  of the colour map, 256 texels, sRGB, sampled linearly and clamped, with TEXCOORD_0's u the vertex's place in the range
+  (`GltfExport.MapU`, texel centres at both ends). Interpolating u interpolates the VALUE, as the view does. A texture of the
+  vertices' own colours, ordered any other way, speckles, because interpolating u then passes through unrelated colours.
+- **The field's material is double-sided.** A region's boundary (`FieldSurfaces.RegionBoundary`) is not wound one way: on a pad's
+  top, 1,887 triangles faced out and 1,814 in. The view draws a field from both sides, so it never showed, but glTF's default is
+  single-sided, and a viewer culled the inward half, speckling the pad with what lay under it.
+- **The export carries lights.** glTF's core has none, and the environment the realistic view lights with travels in no widely
+  read extension, so a renderer that lights only with the file's own lights (a photoreal preview) drew the model as a silhouette.
+  Three directional lights now go in through `KHR_lights_punctual` (`GltfExport.LightRig`), turned by the Look's Rotation and
+  scaled by its Intensity. They are on by default; the dialog's Include lights and the CLI's `--gltf-no-lights` turn them off.
+  A light's node carries an `extensions` key and draws nothing, so a test that lists the drawn nodes must leave those out.
+  The key's 3 lux was judged in one viewer's photoreal mode: 1 lux too dark, 3 shaded, 10 bright and already washing out the
+  field's colours, so nothing above 10 for that file. Lux are read differently from viewer to viewer; the Look's Intensity
+  scales all three.
+- **The object tree's expanders are saved** (`C3dDocument.TreeExpanded`): only rows that differ from the default (a group open,
+  everything else closed), under the editor's own `ExpansionKey`, in ordinal order so a save is stable. Not an undo step: a user's
+  open/close marks the file changed as choosing the active setup does; revealing a selection (`OpenTreeTo`) writes it without
+  marking the file changed, since the user selected rather than opened. `SerializeForRun` clears it.
+- **Probes are a realistic-view Show row** (`Scene3DChrome.Probes`, `ShowProbes`): the probe overlay is gated as the port labels are.
+  New views get it on with the rest; a document whose Look never states it hides probes in the realistic view, like every row.
+- **A clip-plane plot drew a dark line down a solid's face** (its edge lies in the domain's outer faces, here a flange's side).
+  Every field draw took the bias of a plot lying ON a face: a constant plus a slope term toward the eye, clamped. A slice that cuts
+  THROUGH faces is not that case, and the slope term let a band of the slice behind the face win, from one side only. A slice on a
+  world axis with no object's bounding face on its plane is now `FieldSurface.Section` and draws with the `Via` tie (a constant step,
+  no slope); one lying on a face keeps the field's tie, which it needs to win there. The layer's draw range is split per run of
+  section/non-section surfaces (`FieldLayerRange.Section`).

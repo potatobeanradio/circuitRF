@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using CircuitRF.Ui.Layout;
 
 namespace CircuitRF.Ui.Schematic;
@@ -35,17 +36,31 @@ internal static class CellDuplicate
         IReadOnlyList<(LayoutEditorViewModel Vm, string? ClayPath)> layouts)
     {
         CopyDirectoryRecursive(sourceDir, destDir);
+        return WriteOpenEdits(
+            Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories)
+                     .Select(src => (src, Path.Combine(destDir, Path.GetRelativePath(sourceDir, src)))),
+            schematics, layouts);
+    }
 
+    /// <summary>
+    /// Writes each open, dirty schematic and layout among <paramref name="copies"/>' sources over its copy — the second
+    /// step of <see cref="Copy"/>, shared with Save As Cell / View in New Workspace…, which copies its own file set.
+    /// Returns the copies written from an open editor.
+    /// </summary>
+    public static IReadOnlyList<string> WriteOpenEdits(
+        IEnumerable<(string Source, string Copy)> copies,
+        SchematicSessionRegistry schematics,
+        IReadOnlyList<(LayoutEditorViewModel Vm, string? ClayPath)> layouts)
+    {
         var dirtyLayouts = new Dictionary<string, LayoutEditorViewModel>(StringComparer.OrdinalIgnoreCase);
         foreach (var (vm, clay) in layouts)
             if (clay is not null && vm.IsDirty)
                 dirtyLayouts[Path.GetFullPath(clay)] = vm;
 
         var written = new List<string>();
-        foreach (var src in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+        foreach (var (src, dst) in copies)
         {
             var key = Path.GetFullPath(src);
-            var dst = Path.Combine(destDir, Path.GetRelativePath(sourceDir, src));
 
             if (src.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)
                 && schematics.IsDirty(key) && schematics.TryGet(key, out var svm) && svm is not null)

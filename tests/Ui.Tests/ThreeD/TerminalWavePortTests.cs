@@ -180,7 +180,8 @@ public sealed class TerminalWavePortTests(ITestOutputHelper output) : IDisposabl
     public void Gate5_EveryShippedAndFixtureC3d_ReSavesUnchanged()
     {
         string repo = PalaceBackendTests.RepoRoot();
-        var files = new[] { "examples", "testdata" }.SelectMany(d => Directory.EnumerateFiles(Path.Combine(repo, d), "*.c3d", SearchOption.AllDirectories)).ToList();
+        var files = new[] { "examples", "testdata" }.SelectMany(d => Directory.EnumerateFiles(Path.Combine(repo, d), "*.c3d", SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}results{Path.DirectorySeparatorChar}", StringComparison.Ordinal)).ToList();   // not a run's copy
         Assert.NotEmpty(files);
         int written = 0;
         foreach (string f in files)

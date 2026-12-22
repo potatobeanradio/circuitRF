@@ -7,7 +7,7 @@ namespace CircuitRF.Ui.Views.Dialogs;
 /// brief-em3d-24 R-em3d24-2a — the consent step before the install assistant fetches anything. The text is
 /// <c>SolverInstaller.Consent</c>'s, the same the CLI prints without <c>--yes</c>: the program and version,
 /// every upstream URL, where it goes, what it cost when measured and on what machine, the ParMETIS sentence
-/// for Palace, and that it runs in the background and can be cancelled. <b>Nothing is downloaded before
+/// for Palace, and that it can be cancelled. <b>Nothing is downloaded before
 /// Install is pressed</b>; Cancel (or closing the window) creates nothing.
 ///
 /// <para>Selectable, because the URLs are the part a cautious user — or their IT department — will want to

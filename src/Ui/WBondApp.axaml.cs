@@ -43,6 +43,12 @@ public partial class WBondApp : Application
         // A tooltip never outlives the click that opens a dialog, or its window losing activation.
         Controls.ToolTipDismissGuard.Install();
 
+        // Clicking a window with a dialog open over it must not flash the dialog.
+        Views.OwnedWindowsOnTop.Install();
+
+        // brief-wsc — Copy Window's shortcut, in every window this process opens.
+        Capture.WindowCaptureShortcut.Install();
+
         // The built-in .ccolor provider is NOT registered here any more (R-rnd1-5):
         // ThemeResolver reads the shipped Default.ccolor out of CircuitRF.Render's own
         // manifest resources by default, in every process, with or without an app host.

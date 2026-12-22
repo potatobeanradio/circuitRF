@@ -659,6 +659,13 @@ namespace CircuitRF.Render.DataDisplay
         public bool ExcludeFromAxisLabels { get; set; }
 
         /// <summary>
+        /// What the legend calls this trace, in place of the name its axis gives it; null is that name. For a host that
+        /// lists one entry for a group of look-alike curves (the Model Composer's one-colour families) and leaves the
+        /// rest of the group out with <see cref="ExcludeFromAxisLabels"/>.
+        /// </summary>
+        public string? LegendLabel { get; set; }
+
+        /// <summary>
         /// True where the plot's OWNER computed this trace's values and handed them to
         /// <c>SetCubeData</c> — there is no data source behind it to resolve against.
         /// </summary>
@@ -4587,6 +4594,17 @@ namespace CircuitRF.Render.DataDisplay
 
         public List<(string Text, bool Bold)> BuildMarkerBoxLines(Marker m, FreqUnit freqUnit,
             bool showFilePrefix = true, IReadOnlyList<Trace>? plotTraces = null, List<int>? coordinateIndices = null)
+        {
+            var lines = MarkerBoxLines(m, freqUnit, showFilePrefix, plotTraces, coordinateIndices);
+            // A marker at another's frequency says whose, as a linked trace's label does: "freq=2.4 GHz @ m1".
+            if (m.FollowedName is { Length: > 0 } leader
+                && lines.FindIndex(l => l.Text.StartsWith("freq=", StringComparison.Ordinal)) is >= 0 and var row)
+                lines[row] = ($"{lines[row].Text} @ {leader}", lines[row].Bold);
+            return lines;
+        }
+
+        private List<(string Text, bool Bold)> MarkerBoxLines(Marker m, FreqUnit freqUnit,
+            bool showFilePrefix, IReadOnlyList<Trace>? plotTraces, List<int>? coordinateIndices)
         {
             if (m.Unavailable) return [(m.MarkerString, true), ("No visible samples", false)];
             // A FREELY-PLACED MARKER READS ITS OWN POSITION, in the two spellings that position has

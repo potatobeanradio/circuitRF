@@ -22,12 +22,14 @@ using CircuitRF.Design.Workspace;
 using CircuitRF.Engine.Em3d;
 using CircuitRF.Render.Scene3D;
 using CircuitRF.Render.Scene3D.Edit;
+using CircuitRF.Ui.ThreeD.Operations;
 using CircuitRF.Ui.ThreeD.Tools;
 using CircuitRF.Ui.Viewer3D;
 using CircuitRF.Ui.WBond;
 using CircuitRF.WBond;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Point3 = CircuitRF.Engine.Em3d.Point3;
+using WPoint3 = CircuitRF.WBond.Point3;
 
 namespace CircuitRF.Ui.ThreeD;
 
@@ -202,6 +204,73 @@ public sealed partial class C3dEditorViewModel : IC3dWireHost
         var r = C3dWires.Resolve(candidate, candidate.Name, C3dTransform.Identity, Document.DbuPerMicron, WirePads(), PerDbu,
                                  WireWorkspace(), LayoutUnits.AsciiSuffix(Document.DisplayUnit));
         return r.Resolution?.Report is { } report ? report.AssemblyLoopHeightM / PerDbu : null;
+    }
+
+    // ── Wires stuck to the BONDPADs they land on (C3dBondPads) ───────────────────────────────────
+
+    private readonly TechnologyCache _padTechnologies = new();
+
+    /// <summary>Where each bonded end's pad put it at the last resolve, so a resolve can tell a pad that moved (the end
+    /// follows) from an end that was moved off it (the end lets go).</summary>
+    private readonly Dictionary<(string Wire, bool Start), C3dPoint3> _padAtLastResolve = [];
+
+    /// <summary>
+    /// Run on every resolve, before a held shape: each bonded end whose pad moved goes with it, the wire re-shaped to its feet
+    /// (no undo entry of its own: what moved the pad is the entry, and undoing it brings the end back the same way), then
+    /// every end is bonded to the pad now under it. The first resolve after opening follows every pad, so a die moved while
+    /// the view was closed takes its wires with it.
+    /// </summary>
+    private void FollowBondPads()
+    {
+        var wires = Document.Objects.OfType<C3dWire>().ToList();
+        if (wires.Count == 0 || !Document.Instances.Any(i => i.View == C3dInstanceView.Layout)) { _padAtLastResolve.Clear(); return; }
+        var pads = C3dBondPads.Of(Document, FilePath, WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(FilePath)) ?? _workspaceCws(),
+                                  _padTechnologies);
+        C3dBondPads.Follow(wires, pads, Document.DisplayUnit, Document.DbuPerMicron,
+                           (w, start, at) => !_padAtLastResolve.TryGetValue((w.Name, start), out var was) || was != at);
+        C3dBondPads.Bind(wires, pads);
+        _padAtLastResolve.Clear();
+        foreach (var w in wires)
+        {
+            if (C3dBondPads.Where(pads, w.Start) is { } s) _padAtLastResolve[(w.Name, true)] = s;
+            if (C3dBondPads.Where(pads, w.End) is { } e) _padAtLastResolve[(w.Name, false)] = e;
+        }
+    }
+
+    /// <summary>While a move or turn previews: each wire with an end on a pad of a moving instance, re-shaped to where the
+    /// pad is going (the same arithmetic the drop's resolve applies), drawn as its line. Its solid is hidden till the drop.</summary>
+    private List<IReadOnlyList<C3dPoint3>>? _padFollowPreview;
+
+    private void PreviewPadFollow(IReadOnlyList<C3dTarget> targets, C3dTransform move, bool keepsOriginal)
+    {
+        _padFollowPreview = null;
+        if (keepsOriginal) return;
+        var moving = targets.Where(t => t.Instance && t.Index < Document.Instances.Count).Select(t => Document.Instances[t.Index].Name + "/").ToList();
+        if (moving.Count == 0) return;
+        var movingObjects = targets.Where(t => !t.Instance).Select(t => t.Index).ToHashSet();
+        bool On(C3dWireEnd e) => e.Pad is { } pad && moving.Any(m => pad.StartsWith(m, StringComparison.Ordinal));
+        static long R(double v) => (long)Math.Round(v, MidpointRounding.AwayFromZero);
+        WPoint3 Moved(C3dPoint3 p) { var (x, y, z) = move.Apply(p); return new WPoint3(R(x), R(y), R(z)); }
+
+        var lines = new List<IReadOnlyList<C3dPoint3>>();
+        var hide = new List<uint>();
+        for (int i = 0; i < Document.Objects.Count; i++)
+        {
+            if (Document.Objects[i] is not C3dWire { FollowPads: true, Span: null, Hidden: false } w || w.Points.Count < 2 || movingObjects.Contains(i)) continue;
+            bool start = On(w.Start), end = On(w.End);
+            if (!start && !end) continue;
+            WPoint3 P(C3dPoint3 p) => new(p.X, p.Y, p.Z);
+            var points = WireEdits.MoveFeet([.. w.Points.Select(P)], start ? Moved(w.Points[0]) : P(w.Points[0]), end ? Moved(w.Points[^1]) : P(w.Points[^1]));
+            var shaped = new C3dWire { Name = w.Name, Points = [.. points.Select(p => new C3dPoint3(p.X, p.Y, p.Z))], Array = w.Array };
+            foreach (var (name, axis) in C3dWires.ElementAxes(shaped))
+            {
+                lines.Add(axis);
+                hide.AddRange(SceneObjectsNamed(name).Select(o => o.Id));
+            }
+        }
+        if (lines.Count == 0) return;
+        _padFollowPreview = lines;
+        Viewer.HideForPreview(hide);
     }
 
     // ── Re-seat Wire Ends (R-em3d50-3c) ──────────────────────────────────────────────────────
@@ -403,6 +472,8 @@ public sealed partial class C3dEditorViewModel : IC3dWireHost
         int dbu = Document.DbuPerMicron;
         bool vertex = Viewer.SelectMode == Scene3DSelectMode.Vertex;
         var refused = Elaboration?.WireRefusals;
+        if (_padFollowPreview is { } follow && Viewer.View.Preview is not null)
+            foreach (var line in follow) DrawGeometry.Chain(line, false, dbu, overlay.Rubber);
         foreach (var w in Document.Objects.OfType<C3dWire>())
         {
             if (w.Hidden || w.Points.Count < 2) continue;

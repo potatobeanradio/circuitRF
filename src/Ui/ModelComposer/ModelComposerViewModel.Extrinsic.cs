@@ -14,6 +14,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using CircuitRF.Core.Devices.Composed;
+using CircuitRF.Design.Cells;
 using CircuitRF.Design.Modeling;
 using CircuitRF.Design.Schematic;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -102,7 +103,7 @@ public sealed partial class ModelComposerViewModel
     [ObservableProperty] private SchematicModel? _networkDrawing;
 
     private SixPinNetwork? _six;
-    private (string Path, DateTime Stamp)? _sixKey;
+    private (string Path, DateTime Stamp, DateTime Cell, DeviceSize? Base)? _sixKey;
 
     [RelayCommand]
     private async Task ChooseStock(string title)
@@ -194,7 +195,7 @@ public sealed partial class ModelComposerViewModel
 
     public ObservableCollection<NetworkValueRow> NetworkValues { get; } = [];
 
-    public IReadOnlyList<string> ScalingRules { get; } = PeripheryScaling.Known;
+    private static readonly IReadOnlyList<string> FixedOnly = [PeripheryScaling.Fixed];
 
     // ── the fit method ───────────────────────────────────────────────────────
 
@@ -289,6 +290,7 @@ public sealed partial class ModelComposerViewModel
             }
             LoadNetworkFile();
             RefreshValueRows();
+            RefreshNetworkNote();
             foreach (string n in new[]
                      {
                          nameof(PadsKind), nameof(PadsOpenShort), nameof(PadsTwoPorts), nameof(PadsOpen), nameof(PadsShort),
@@ -312,11 +314,14 @@ public sealed partial class ModelComposerViewModel
             return;
         }
         var stamp = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
-        if (_sixKey is { } k && k.Path == path && k.Stamp == stamp) return;
-        _sixKey = (path, stamp);
+        string? cell = NetworkCell.FolderOf(path) is { } folder ? Path.Combine(folder, CellFolder.CcellFileName) : null;
+        var b = DeviceSizes.Base(Document);
+        var key = (path, stamp, cell is null ? DateTime.MinValue : File.GetLastWriteTimeUtc(cell), b);
+        if (_sixKey == key) return;
+        _sixKey = key;
         try
         {
-            _six = SixPinNetwork.Load(path);
+            _six = SixPinNetwork.Load(path, b);
             NetworkRefusal = "";
         }
         catch (ModelingException ex)
@@ -331,14 +336,28 @@ public sealed partial class ModelComposerViewModel
     private void RefreshValueRows()
     {
         var vars = _six?.Variables ?? [];
-        if (!vars.Select(v => v.Name).SequenceEqual(NetworkValues.Select(r => r.Name)))
+        // The values, then what the network computes from the size: each law, and each element value that reads it itself.
+        (string Name, NetworkElementKind Kind, string Law)[] rows =
+        [
+            .. vars.Select(v => (v.Name, v.Kind, "")),
+            .. _six?.Laws.Select(l => (l.Name, l.Kind, l.Text)) ?? [],
+            .. _six?.Sizing.OnElements.Select(e => ($"{e.Element}.{e.Parameter}", KindOf(e.Parameter), e.Expression)) ?? [],
+        ];
+        if (!rows.SequenceEqual(NetworkValues.Select(r => (r.Name, r.Kind, r.Law))))
         {
             NetworkValues.Clear();
-            foreach (var v in vars) NetworkValues.Add(new NetworkValueRow(v.Name, v.Kind, CommitValueCell));
+            foreach (var (name, kind, law) in rows) NetworkValues.Add(new NetworkValueRow(name, kind, CommitValueCell, law));
         }
+        var computed = rows.Length > vars.Count ? Computed() : null;
         var result = _network.Result;
         foreach (var row in NetworkValues)
         {
+            if (row.IsLaw)
+            {
+                row.Load(computed?.TryGetValue(row.Name, out double x) == true ? ModelValueFormat.Eng(x, row.Unit) : "", false, "", "", "",
+                         PeripheryScaling.Fixed, "", false, "");
+                continue;
+            }
             var v = vars.First(x => x.Name == row.Name);
             var s = Settings(v);
             string unit = row.Unit;
@@ -357,12 +376,97 @@ public sealed partial class ModelComposerViewModel
                 poor = true;
                 tip = line;
             }
+            string rule = s.Scaling ?? PeripheryScaling.Fixed;
+            row.Rules = !_six!.Sizing.IsCoefficient(row.Name) ? PeripheryScaling.Known
+                : rule == PeripheryScaling.Fixed ? FixedOnly : [PeripheryScaling.Fixed, rule];
             row.Load(ModelValueFormat.Eng(s.Value ?? v.Value, unit), s.Lock,
                      s.Min is { } mn ? ModelValueFormat.Eng(mn, unit) : "",
                      s.Max is { } mx ? ModelValueFormat.Eng(mx, unit) : "",
                      s.Tie is { } t ? (t.Factor == 1 ? t.To : $"{t.To} × {ModelValueFormat.G(t.Factor)}") : "",
-                     s.Scaling ?? PeripheryScaling.Fixed, error, poor, tip);
+                     rule, error, poor, tip);
         }
+    }
+
+    private static NetworkElementKind KindOf(string parameter) => parameter switch
+    {
+        "R" => NetworkElementKind.Resistance, "L" => NetworkElementKind.Inductance, "C" => NetworkElementKind.Capacitance,
+        "M" => NetworkElementKind.Mutual, _ => NetworkElementKind.Other,
+    };
+
+    /// <summary>What the network computes at the base size with the values in use; null when one of them is no number there.</summary>
+    private IReadOnlyDictionary<string, double>? Computed()
+    {
+        try
+        {
+            var all = new Dictionary<string, double>(_six!.AtSize(_six.Values(_network.Values), DeviceSizes.Rules(_network), null), StringComparer.Ordinal);
+            foreach (var (k, v) in _six.ElementValues(all)) all.TryAdd(k, v);
+            return all;
+        }
+        catch (ModelingException) { return null; }
+    }
+
+    /// <summary>What the panel says about the network's size, under the drawing: a rule stated where the network already scales
+    /// the value, a cell whose defaults are another size, or settings left from before a value was drawn as a law.</summary>
+    [ObservableProperty] private string _networkNote = "";
+
+    /// <summary>Whether <see cref="NetworkNote"/> is about the cell's defaults, which one button sets.</summary>
+    [ObservableProperty] private bool _networkDefaultsDiffer;
+
+    private void RefreshNetworkNote()
+    {
+        string? mismatch = _six is null ? null : NetworkCell.Mismatch(_six), note = mismatch;
+        if (_six is not null)
+        {
+            try { _six.Check(_network); }
+            catch (ModelingException ex) { note = ex.Message; }
+            if (note is null && _six.StatedLaws(_network) is { Count: > 0 } left)
+                note = $"{string.Join(", ", left)}: drawn as a law, so the settings the document holds are not read.";
+        }
+        NetworkDefaultsDiffer = mismatch is not null && note == mismatch;
+        NetworkNote = note ?? "";
+        WriteRulesAsLawsCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Sets the network cell's size defaults to the document's base periphery. The cell's file, so not an undo step of
+    /// the document.</summary>
+    [RelayCommand]
+    private void SetNetworkDefaults()
+    {
+        if (_six?.Base is not { } b || NetworkPath() is not { } path || NetworkCell.FolderOf(path) is not { } cell) return;
+        try
+        {
+            NetworkCell.Declare(cell, _six.SizeParameters, b);
+            Info($"{Path.GetFileName(cell)}: its defaults are now {b}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Error(ex.Message); }
+        RefreshExtrinsic();
+    }
+
+    /// <summary>Asks whether to make a loose network schematic a cell — the window's dialog.</summary>
+    public Func<string, Task<bool>>? AskMakeCell { get; set; }
+
+    private bool CanWriteRulesAsLaws() => IsActive && _six is not null && DocumentPath is not null && NetworkLawRewrite.Applies(_network);
+
+    /// <summary>The named rules written as laws in the network's schematic: one undo step, the schematic and its cell with it.</summary>
+    [RelayCommand(CanExecute = nameof(CanWriteRulesAsLaws))]
+    private async Task WriteRulesAsLaws()
+    {
+        if (IsRunning) { Warn("A step is running; write the rules as laws when it has finished."); return; }
+        if (NetworkPath() is not { } path || DocumentPath is not { } cmc) return;
+        bool loose = NetworkCell.FolderOf(path) is null;
+        if (loose && (AskMakeCell is null || !await AskMakeCell(Path.GetFileName(path)))) return;
+        try
+        {
+            var old = _network;
+            var r = NetworkLawRewrite.Run(cmc, Document, makeCell: loose);
+            var next = CmcExtrinsic.Network(r.Document);
+            var before = r.Files;
+            var after = r.Files.Select(f => (f.Path, (byte[]?)File.ReadAllBytes(f.Path))).ToList();
+            Apply(new CmcEdit("Network: rules written as laws", d => NetworkLawRewrite.Swap(cmc, d, next, after),
+                              d => NetworkLawRewrite.Swap(cmc, d, old, before)));
+            foreach (var line in r.Lines.Where(l => l.Kind is "document" or "rule")) Warn(line.Text);
+        }
+        catch (Exception ex) when (ex is ModelingException or IOException or UnauthorizedAccessException) { Error(ex.Message); }
     }
 
     private NetworkVariableSettings Settings(NetworkVariable v) =>
@@ -395,9 +499,11 @@ public sealed partial class ModelComposerViewModel
                 break;
             case nameof(NetworkValueRow.Tie):
                 if (!TryTie(text, out var tie)) { Refuse($"{row.Name}: '{text}' is not a tie; write another value's name, or name × factor."); return; }
+                if (tie is not null && _six.TieRefusal(row.Name, tie.To) is { } no) { Refuse(no); return; }
                 next = s with { Tie = tie };
                 break;
             default:
+                if (_six.RuleRefusal(row.Name, text) is { } why) { Refuse(why); return; }
                 next = s with { Scaling = text };
                 break;
         }

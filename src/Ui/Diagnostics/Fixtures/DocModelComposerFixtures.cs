@@ -113,6 +113,43 @@ public static class DocModelComposerFixtures
         return new FigureScene(new Border { Padding = margin, Child = content }) { Cleanup = cleanup };
     }
 
+    /// <summary>
+    /// The Model Comparison dialog on the Process Kit example's fit, which sits in its kit and states a large-signal
+    /// measurement: the kit's own models listed, the first chosen, and the conditions taken from the measurement. Only the
+    /// kit the document sits in is listed — a kit added in this machine's Settings would otherwise appear in the figure.
+    /// </summary>
+    public static FigureScene CompareDialog()
+    {
+        string root = ExampleWorkspaces.ResolveRoot()
+            ?? throw new InvalidOperationException("No examples/ tree beside the generator or above it, so the comparison figure has no document.");
+        string dir = Directory.CreateTempSubdirectory("crf-doc-mc-").FullName;
+        Copy(Path.Combine(root, "Process Kit"), dir);
+        var vm = ModelComposerViewModel.OpenFile(Path.Combine(dir, "ExampleGaAs", "fits", "fet-a_4x50.cmc"));
+        vm.RunOffThread = (work, _) => Task.FromResult(work());
+        vm.BeginLoad();
+        string kit = Path.Combine(dir, "ExampleGaAs");
+        vm.CompareKitsSource = () => [("ExampleGaAs", kit)];
+        var compare = new ModelCompareViewModel(vm);
+        DocDataDisplayFixtures.Await(compare.LoadTask);
+        compare.SelectedModel = compare.Models.FirstOrDefault(m => m.Name == "FET-A")
+            ?? throw new InvalidOperationException("The Process Kit example's kit lists no FET-A part.");
+        if (!compare.HasMeasured)
+            throw new InvalidOperationException($"The Process Kit example's fit states no large-signal measurement: {compare.ConditionsNote}");
+        var dialog = new ModelCompareDialog(compare);
+        var content = Lift(dialog);
+        content.DataContext = compare;
+        var margin = content.Margin;
+        content.Margin = default;
+        return new FigureScene(new Border { Padding = margin, Child = content })
+        {
+            Cleanup = () =>
+            {
+                vm.Dispose();
+                try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+            },
+        };
+    }
+
     private static void Tick(System.Collections.Generic.IReadOnlyList<PickItem> items, params string[] texts)
     {
         foreach (string t in texts)

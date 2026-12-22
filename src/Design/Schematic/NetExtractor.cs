@@ -575,7 +575,7 @@ public static class NetExtractor
         // class; before naming, so the probe's net is the run's net.
         foreach (var comp in model.Components)
         {
-            if (comp.Symbol != SymbolKind.VProbe) continue;
+            if (!ComponentTypeRegistry.AttachesLikeALabel(comp.Symbol)) continue;   // an InitC likewise
             if (comp.Disable is DisableState.Open or DisableState.Short) continue;
             var vdefs = GetEffectivePortDefs(model, comp, cellRefResolutions);
             if (vdefs.Count == 0 || comp.IsPortDetached(vdefs[0].PortIndex)) continue;
@@ -660,6 +660,11 @@ public static class NetExtractor
             {
                 conflicts.Add(
                     $"VProbe {comp.InstanceName} is not connected and will not report any results.");
+                continue;
+            }
+            if (comp.Symbol == SymbolKind.InitC && !IsVProbeConnected(model, comp, uf, QK, cellRefResolutions))
+            {
+                conflicts.Add($"InitC {comp.InstanceName} is not connected and sets no initial voltage.");
                 continue;
             }
 
@@ -2606,7 +2611,7 @@ public static class NetExtractor
 
         private static readonly HashSet<string> ReservedInstanceTypes = new(StringComparer.OrdinalIgnoreCase)
         {
-            "V", "SDD", "Z_Port", "Tuner", "Pin", "VProbe", ExtDeviceReference,
+            "V", "SDD", "Z_Port", "Tuner", "Pin", "VProbe", "InitC", ExtDeviceReference,
         };
 
         /// <summary>Library name → cell key, for every cell named during this extraction.</summary>
@@ -3309,7 +3314,7 @@ public static class NetExtractor
         foreach (var other in model.Components)
         {
             if (ReferenceEquals(other, probe))     continue;
-            if (other.Symbol == SymbolKind.VProbe) continue;
+            if (ComponentTypeRegistry.AttachesLikeALabel(other.Symbol)) continue;
             if (other.Disable is DisableState.Open) continue;
             foreach (var d in GetEffectivePortDefs(model, other, cellRefResolutions))
             {
@@ -3756,17 +3761,27 @@ public static class NetExtractor
             .Where(p => !(comp.Symbol is SymbolKind.Amp or SymbolKind.Mixer or SymbolKind.MixerD
                           or SymbolKind.FetCurtice or SymbolKind.FetCurticeCubic or SymbolKind.FetStatz
                           or SymbolKind.FetMaterka or SymbolKind.FetAngelov
+                          or SymbolKind.PFetCurtice or SymbolKind.PFetStatz or SymbolKind.PFetMaterka
                           && string.IsNullOrWhiteSpace(p.Expression)))
             // NFType qualifies an NF; with no NF it says nothing, and is dropped so a placed mixer's default adds no key.
             .Where(p => !(comp.Symbol is SymbolKind.Mixer or SymbolKind.MixerD && p.Name == "NFType"
                           && string.IsNullOrWhiteSpace(comp.Parameters.FirstOrDefault(q => q.Name == "NF")?.Expression)))
             // A source's phase-noise mask (brief NZ-7) is placed blank and dropped the same way.
             .Where(p => !(p.Name is "PhaseNoise" or "PhaseNoiseFloor" && string.IsNullOrWhiteSpace(p.Expression)))
+            // Its AC stimulus rows (brief VCK-4) are placed blank and dropped the same way.
+            .Where(p => !(p.Name is "AcMag" or "AcPhase" && string.IsNullOrWhiteSpace(p.Expression)))
+            // A capacitor's or inductor's IC is offered blank (no starting value) and dropped likewise, as is an InitC's cleared V.
+            .Where(p => !comp.IsBlankInitialCondition(p) && !(comp.Symbol == SymbolKind.InitC && string.IsNullOrWhiteSpace(p.Expression)))
             // A Phased Antenna Array's Level, Off and Z0 are placed blank (blank = follow the record, none off) and dropped likewise.
             .Where(p => !(comp.Symbol == SymbolKind.PhasedArray && string.IsNullOrWhiteSpace(p.Expression)))
+            // A package's L and C are placed blank (blank = the type's own estimate) and dropped likewise.
+            .Where(p => !(comp.Symbol == SymbolKind.Package && string.IsNullOrWhiteSpace(p.Expression)))
             .Select(p =>
             {
                 var unit = UnitNormalizer.ToEngineUnit(p.Unit);
+                // A package's flange is a name with a space in it, "20 mil": quoted, so it is not read as a length.
+                if (comp.Symbol == SymbolKind.Package && p.Name == Core.Devices.PackageModel.FlangeParameter && !p.Expression.TrimStart().StartsWith('"'))
+                    return new ParameterAssignment(p.Name, "\"" + p.Expression.Trim() + "\"", null);
                 // A Phased Antenna Array's Record is a path, and its Off a list that may hold spaces: both quoted, as an SnP's File is.
                 if (comp.Symbol == SymbolKind.PhasedArray && p.Name is "Record" or "Off" && !p.Expression.TrimStart().StartsWith('"'))
                     return new ParameterAssignment(p.Name, "\"" + p.Expression.Trim() + "\"", null);
@@ -3913,13 +3928,19 @@ public static class NetExtractor
                 microstripTech, out var warning, signalOverride, groundOverride);
             // A Roughness the instance states itself is a deliberate per-part value and wins over the
             // technology's.
-            bool ownRoughness = comp.Parameters.Any(p => p.Name == MicrostripSubstrateInjection.RoughnessParameter
-                                                         && !string.IsNullOrWhiteSpace(p.Expression));
-            overrides2.AddRange(ownRoughness
-                ? substrateOverrides.Where(o => o.Name != MicrostripSubstrateInjection.RoughnessParameter)
-                : substrateOverrides);
+            // So is a Kth (brief DOH-9).
+            bool Own(string name) => comp.Parameters.Any(p => p.Name == name && !string.IsNullOrWhiteSpace(p.Expression));
+            bool ownRoughness = Own(MicrostripSubstrateInjection.RoughnessParameter);
+            bool ownKth = Own(MicrostripSubstrateInjection.ThermalKParameter);
+            overrides2.AddRange(substrateOverrides.Where(o =>
+                !(ownRoughness && o.Name == MicrostripSubstrateInjection.RoughnessParameter) &&
+                !(ownKth && o.Name == MicrostripSubstrateInjection.ThermalKParameter)));
             if (warning is not null)
                 warningsOut?.Add($"{comp.InstanceName}: {warning}");
+
+            // A bond pad's opening and stacking are artwork: the model reads W and L only.
+            if (comp.Symbol == SymbolKind.BondPad)
+                overrides2.RemoveAll(o => CircuitRF.Design.Layout.PCells.BondPadPCell.ArtworkParams.Contains(o.Name));
 
             // A planned passive's Footprint sets its site span (Gap), here with the substrate, so the run, LVS and a
             // netlist written from this read the span the land pattern gives.

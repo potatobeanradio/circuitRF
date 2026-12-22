@@ -32,7 +32,12 @@ namespace CircuitRF.Engine;
 /// stage change ignores it; a progress row shows it after the stage. Cleared by every new stage.</param>
 public sealed record RunProgress(
     string Stage, long Completed, long Total, long StageCompleted = 0, long StageTotal = 0,
-    string StageUnit = "", string StageDetail = "");
+    string StageUnit = "", string StageDetail = "")
+{
+    /// <summary>The run's own account of itself, where it has one beyond these numbers: an optimization's best values, a yield's
+    /// trials. For a circuitRF that shows the run from another computer (brief-em3d-146).</summary>
+    public System.Text.Json.Nodes.JsonObject? Data { get; init; }
+}
 
 /// <summary>
 /// brief-dfr27-5 R-dfr27-5-3 — one sentence a run has to say, the moment it is known: a note (the run explaining itself) or a
@@ -116,13 +121,23 @@ public sealed class RunControl
     /// and nothing else — which is exactly what <see cref="Child"/> produces.</summary>
     public IProgress<RunProgress>? Progress { get; init; }
 
+    /// <summary>Called on the run's thread with the mesh file, the moment there is a whole one on this computer: it can be looked at while
+    /// the solve goes on.</summary>
+    public Action<string>? MeshMade { get; init; }
+
+    /// <summary>The same for a planar run, whose mesh is in memory: called once it is the one the sweep solves.</summary>
+    public Action<Mom.PlanarMeshReport>? PlanarMeshMade { get; init; }
+
+    /// <summary>Called on the run's thread when the mesh is made on another computer and stays there.</summary>
+    public Action? MeshMadeElsewhere { get; init; }
+
     /// <summary>brief-dfr27-5 R-dfr27-5-3 — where a run's notes and warnings go as they are known, on the run's own thread.
     /// Null keeps them for the result only. A run whose steps can take hours (a 3D solver) said nothing until it ended:
     /// which solver, where each port went, why the grid is the size it is — all arrived at once, after a Cancel's own line.</summary>
     public Action<RunNote>? Notes { get; init; }
 
     /// <summary>Total leaf work units for the WHOLE run, across every analysis. 0 = indeterminate.</summary>
-    public long Total { get; init; }
+    public long Total { get; set; }
 
     /// <summary>
     /// Floor on how often an observation is actually delivered. A 20,000-point sweep completing in
@@ -148,6 +163,10 @@ public sealed class RunControl
             ReportNow();
         }
     }
+
+    /// <summary>How a stage is written for whoever watches, when its own name is not all there is to say: a run whose stages are on
+    /// two computers names the computer. Null: as it is. <see cref="Stage"/> stays the stage's own name.</summary>
+    public Func<string, string>? ShownStage { get; set; }
 
     /// <summary>Units finished so far, across every analysis in the run.</summary>
     public long Completed => Interlocked.Read(ref _completed);
@@ -253,13 +272,24 @@ public sealed class RunControl
     /// the point it was given to completion.</para>
     public RunControl Child() => new() { Token = Token, Total = Total };
 
+    /// <summary>Shows progress made elsewhere as this run's own: a host's, which counts there.</summary>
+    public void Show(RunProgress p)
+    {
+        Total = p.Total;
+        Interlocked.Exchange(ref _completed, p.Completed);
+        Interlocked.Exchange(ref _stageCompleted, p.StageCompleted);
+        Interlocked.Exchange(ref _stageTotal, p.StageTotal);
+        (_stage, _stageUnit, _stageDetail) = (p.Stage, p.StageUnit, p.StageDetail);
+        ReportNow();
+    }
+
     private void ReportNow() => ReportNow(Completed);
 
     private void ReportNow(long done)
     {
         _sinceLastReport.Restart();
         Progress?.Report(new RunProgress(
-            _stage, done, Total,
+            ShownStage?.Invoke(_stage) ?? _stage, done, Total,
             Interlocked.Read(ref _stageCompleted), Interlocked.Read(ref _stageTotal), _stageUnit, _stageDetail));
     }
 }

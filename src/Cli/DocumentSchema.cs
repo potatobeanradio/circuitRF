@@ -296,6 +296,26 @@ internal static class DocumentSchema
         A DrcRule with RegionA measures that region; its Layer is still required, as the layer its
         violations are marked on: set it to one of the region's layers.
 
+        A layer expression (a rule's RegionA and RegionB, a DeviceRules Body) is text: a layer written
+        layer/datatype, or an operation on expressions. Distances are DBU and areas square DBU, both
+        whole numbers. A range is two slots, either of which may be empty: `with_area(1/0, 100, )` is
+        "at least 100".
+
+          and(A, B)  or(A, B)  xor(A, B)   intersection, union, covered by exactly one
+          not(A, B)                        A with B removed; there is no complement
+          sized(A, d)                      grown by d on every side, shrunk when d is negative; mitred corners
+          merged(A)                        touching shapes joined into one polygon
+          holes(A)                         the holes of A, as solid shapes
+        These keep whole polygons of A, never a part of one:
+          interacting(A, B)                those touching or overlapping B; interacting(A, B, min, max)
+                                           counts the distinct B polygons each one touches
+          not_interacting(A, B)            those touching no B
+          inside(A, B)  outside(A, B)      those wholly inside B; those that neither overlap nor touch B
+          covering(A, B)  not_covering(A, B)  those that wholly contain a polygon of B, or none
+          near(A, B, d)                    those within d of B; near(A, B, d, min, max) counts them
+          with_area(A, min, max)  with_perimeter(A, min, max)  by size, bounds included
+          same_net(A, B)  on_ground(A)     those on a net B is also on; those on the ground net
+
         Every field the reader understands follows, with its default.
         """;
 
@@ -854,6 +874,15 @@ internal static class DocumentSchema
             A field plot (FieldPlots) states one of its own, in the same range: what lies behind and
             under the plot shows through it, while its values, range and legend stay as they are;
             omitted, it is opaque. The realistic view's FieldOpacity multiplies onto it.
+          * A Faces plot (a FieldPlots entry with On "Faces") lists what it paints in Faces, each
+            {"Face": "object/face"}, with Side Top or Bottom on a sheet. "object/*" paints every face
+            the object has, and still covers it after an edit changes its faces; the name is split at
+            the last "/", so an object inside an instance ("U1/wire/Out/4/*") reads too. A temperature
+            plot that names a bond wire colours the wires it names and no other; one that names none
+            colours every wire the run tabulated.
+          * Hidden: true on a heat source, a probe, a mesh region, an effective block or a lumped element
+            is its object-tree tick, as an object's Hidden is: drawing only, written only when true, and a
+            run reads the place as if it were shown, so it changes no result.
           * Appearance on an object or an instance overrides its material's appearance (the .cmat
             format's Appearance keys) FIELD BY FIELD: {"Like": "Gold"} draws a copper trace gold-
             plated, {"Roughness": 0.1} polishes it, and every field it does not state is the
@@ -866,9 +895,9 @@ internal static class DocumentSchema
             read), Rotation (degrees about +z, default 30), Intensity (0 to 10, default 1), Exposure
             (EV, -10 to +10, default 0), Background (Theme, #rrggbb, "#rrggbb,#rrggbb" a vertical
             gradient top first, or Environment). The realistic view hides the edges, the drawing grid,
-            the mesh/FDTD/section overlays, the air box, ports, boundaries and face tints, and
-            reference images; ShowEdges, ShowGrid, ShowOverlays, ShowAirBox, ShowPorts, ShowBoundaries
-            and ShowImages (true) each bring one back, drawn exactly as the default view draws it. A
+            the mesh/FDTD/section overlays, the air box, ports, boundaries and face tints, reference
+            images, and thermal probes; ShowEdges, ShowGrid, ShowOverlays, ShowAirBox, ShowPorts,
+            ShowBoundaries, ShowImages and ShowProbes (true) each bring one back, drawn exactly as the default view draws it. A
             Show key never shows what the default view hides (a hidden air box stays hidden).
             Shadows (the key light's shadows), AmbientOcclusion (contact shading where surfaces
             meet) and Ground (a shadow-catching floor under the model's lowest point, which draws

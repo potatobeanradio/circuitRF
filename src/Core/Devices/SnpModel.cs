@@ -205,6 +205,7 @@ public sealed class SnpModel : ComponentModel, IReportsWarnings
         }
 
         const double Tol = 1e-6;
+        _sigmaMax = double.PositiveInfinity;
         try
         {
             // The PERTURBED matrix on the file's grid (brief-sens-2 R-sens2-2): a step that makes a passive file active
@@ -214,6 +215,7 @@ public sealed class SnpModel : ComponentModel, IReportsWarnings
             for (int k = 0; k < sig.Length; k++)
                 if (sig[k] > worst) { worst = sig[k]; at = k; }
 
+            _sigmaMax = worst;
             if (worst <= 1.0 + Tol)
             {
                 _passivationNote = $"σ_max = {worst:G4} ≤ 1 over its {sig.Length} sampled point(s)";
@@ -232,6 +234,20 @@ public sealed class SnpModel : ComponentModel, IReportsWarnings
             return Activity.BlackBox;
         }
     }
+
+    private double _sigmaMax = double.PositiveInfinity;
+
+    /// <summary>σ_max a file may reach and still be a passive part for noise: 0.009 dB of gain, the size of an EM solver's or a
+    /// Touchstone file's rounding on a nearly lossless part, and far below any amplifier.</summary>
+    private const double NoiseGainTol = 1e-3;
+
+    /// <summary>
+    /// Whether the noise analysis takes this block as thermal: passive to within <see cref="NoiseGainTol"/>. The passivation
+    /// contract (<see cref="ActivityFor"/>) keeps its own, far tighter, test: there a wrong "passive" changes an answer, while
+    /// here calling a feed line noiseless for one part in 10⁴ of rounding drops all of its loss from the noise figure.
+    /// </summary>
+    public bool IsThermalOver(ElaboratedComponent c, IReadOnlyList<double> freqsHz) =>
+        !Inverse && (ActivityFor(c, freqsHz) == Activity.Passive || _sigmaMax <= 1.0 + NoiseGainTol);
 
     private List<(string Key, string Message)>? _queued;
 
@@ -269,7 +285,7 @@ public sealed class SnpModel : ComponentModel, IReportsWarnings
         double hz  = omega / (2.0 * Math.PI);
 
         // Interpolate the stored S-parameters to this frequency, then convert to Z.
-        var sMat = SAt(c, hz);
+        var sMat = StampedS(c, hz);
         var zMat = RFNetwork.SToZ(sMat, snp.Z0);
 
         int n       = _portCount;
@@ -400,6 +416,22 @@ public sealed class SnpModel : ComponentModel, IReportsWarnings
     public NumFlat.Mat<Complex> SAt(ElaboratedComponent c, double hz)
         => SnpPerturbation.Apply(LoadInterpolator(c).Evaluate(hz), Offsets, hz);
 
+    /// <summary>
+    /// <see cref="SAt"/>, real at 0 Hz. A file that starts above 0 Hz answers DC with its lowest row, whose imaginary parts are
+    /// that frequency's reactances and mean nothing at DC. They have to go HERE, in S: the DC solver keeps the real part of the
+    /// matrix it is handed, and the real part of a Z is not the Z of the real part of S. A through with no path to ground has a Z
+    /// of nearly pure, enormous reactance, so what was left of it was rounding, and it leaked milliamps to ground.
+    /// </summary>
+    private NumFlat.Mat<Complex> StampedS(ElaboratedComponent c, double hz)
+    {
+        var s = SAt(c, hz);
+        if (hz != 0) return s;
+        var re = new NumFlat.Mat<Complex>(s.RowCount, s.ColCount);
+        for (int i = 0; i < s.RowCount; i++)
+            for (int j = 0; j < s.ColCount; j++) re[i, j] = s[i, j].Real;
+        return re;
+    }
+
     // ── Noise data, for the S-parameter noise analysis ───────────────────────
 
     private (double Hz, TwoPortNoise Noise)[]? _noise;
@@ -450,7 +482,7 @@ public sealed class SnpModel : ComponentModel, IReportsWarnings
     public bool StampsAsWaves(ElaboratedComponent c, double hz, out NumFlat.Mat<Complex> s, out Complex z0)
     {
         var snp = LoadSnp(c);
-        s = SAt(c, hz);
+        s = StampedS(c, hz);
         z0 = snp.Z0;
         var z = RFNetwork.SToZ(s, snp.Z0);
         return !AllFinite(z) || MaxMagnitude(z) > IllConditionedZOverZ0 * snp.Z0.Magnitude;

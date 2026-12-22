@@ -389,6 +389,10 @@ public static class ComponentCatalog
                    "The net its one terminal touches is reported under this instance's name as well " +
                    "as its own, and nothing is stamped.";
 
+        if (token is "InitC")
+            return "Not a component: an instance line the elaborator turns into a net's starting voltage for transient "
+                 + "analyses. Nothing is stamped, and every other analysis ignores it.";
+
         return "Not simulatable under this name: the symbol resolves to something else before the " +
                "engine sees it, so no primitive of this name exists.";
     }

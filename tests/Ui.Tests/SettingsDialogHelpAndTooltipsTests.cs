@@ -100,30 +100,29 @@ public class SettingsDialogHelpAndTooltipsTests
     }
 
     /// <summary>
-    /// Help at the leading edge, everything that ACTS on the dialog at the trailing one. Revert moved
-    /// across to join Cancel and Close: it throws the colour edits away, and the bottom-left corner is
-    /// where a reader looks for documentation rather than for a destructive button.
+    /// Every footer button at the trailing edge, Help (the "?") first and then Revert, Cancel, Close. Help was alone at the
+    /// leading edge until the dialog widened and it became hard to find there (owner, 2026-12-13). Revert stays with Cancel
+    /// and Close: it throws the colour edits away.
     /// </summary>
     [Fact]
-    public void HelpIsLeftAndRevertMovedToTheRightGroup()
+    public void HelpLeadsTheTrailingButtonGroup()
     {
-        // The FOOTER only. "DockPanel.Dock" also appears in the Color Theme tab's variant toggle,
+        // The FOOTER only. "DockPanel.Dock" also appears in the Color Theme page's variant toggle,
         // and comparing offsets across the whole file would compare two unrelated panels.
         string xaml   = Dialog("SettingsView.axaml");
         int    start  = xaml.LastIndexOf("<DockPanel Grid.Row=\"1\"", StringComparison.Ordinal);
         Assert.True(start >= 0, "The Settings dialog no longer has a footer DockPanel in Grid.Row 1.");
         string footer = xaml[start..];
 
-        int help   = footer.IndexOf("Name=\"HelpButton\"", StringComparison.Ordinal);
         int right  = footer.IndexOf("DockPanel.Dock=\"Right\"", StringComparison.Ordinal);
+        int help   = footer.IndexOf("Name=\"HelpButton\"", StringComparison.Ordinal);
         int revert = footer.IndexOf("Content=\"Revert\"", StringComparison.Ordinal);
         int cancel = footer.IndexOf("Content=\"Cancel\"", StringComparison.Ordinal);
 
         Assert.True(help >= 0, "The Settings dialog has no Help button in its footer.");
-        Assert.Contains("DockPanel.Dock=\"Left\"", footer[..help]);
-        Assert.True(right > help,   "Help must be declared at the leading edge, before the trailing group.");
-        Assert.True(revert > right, "Revert must sit inside the trailing button group, not on the left.");
-        Assert.True(revert < cancel, "Revert leads the trailing group: Revert, Cancel, Close.");
+        Assert.DoesNotContain("DockPanel.Dock=\"Left\"", footer);
+        Assert.True(right >= 0 && help > right, "Help must sit inside the trailing button group.");
+        Assert.True(help < revert && revert < cancel, "The trailing group is Help, Revert, Cancel, Close.");
     }
 
     /// <summary>
@@ -154,16 +153,16 @@ public class SettingsDialogHelpAndTooltipsTests
     {
         string page = Read("docs", "user", "src", "reference", "settings.md");
 
-        foreach (var id in new[] { "settings-general", "settings-technology", "settings-security", "settings-plugins",
-                                   "settings-revision-control", "settings-color-theme",
-                                   "settings-wirebonds", "settings-3d-em" })
+        foreach (var id in new[] { "settings-general", "settings-technology", "settings-vendor-libraries", "settings-3d-em", "settings-remote", "settings-copy-export",
+                                   "settings-layout", "settings-security", "settings-revision-control", "settings-plugins",
+                                   "settings-color-theme", "settings-wirebonds" })
         {
             Assert.Contains(FigureCatalog.Catalog, r => r.Id == id);
             Assert.Contains("{{ui: " + id + "}}", page);
         }
 
         int tabs = Occurrences(Dialog("SettingsView.axaml"), "<TabItem Header=");
-        Assert.Equal(8, tabs);
+        Assert.Equal(12, tabs);
     }
 
     /// <summary>

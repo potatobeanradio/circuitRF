@@ -419,6 +419,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // cell resolving to the wrong kit's script — is silent.
         ResetPCellGenerators(dir);
 
+        // An unsaved document belongs to whichever workspace is open, and one can outlive the workspace change. A
+        // schematic re-reads the root on its rebuild (SchematicViewModel.RebuildRenderModel); a layout holds a copy.
+        foreach (var scratch in _scratchDocs) scratch.ViewModel.TriggerRebuild();
+        foreach (var scratch in _scratchLayouts)
+            scratch.ViewModel.FallbackWorkspaceTechDir = dir is null ? null : Path.Combine(dir, "tech");
+
         // A workspace's `.cws`/`.cwsuser` are dot-named, so macOS gives them no type and Finder opened them in a text editor;
         // marking them on open reaches every workspace that existed before the mark did (WorkspaceOpenWith). Not on a
         // read-only workspace, which writes nothing (SL2).
@@ -427,6 +433,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         NewCellInWorkspaceCommand.NotifyCanExecuteChanged();
         NewThreeDDesignCommand.NotifyCanExecuteChanged();
         NewPhasedArrayCommand.NotifyCanExecuteChanged();
+        OpenPCellDesignerCommand.NotifyCanExecuteChanged();   // Tools ▸ PCell Designer needs a workspace
         RaiseImageCommandsChanged();   // brief-img-6 R-im6-1/2: enabled whenever a workspace is open
         NewFolderInWorkspaceCommand.NotifyCanExecuteChanged();
         ExportDataCommand.NotifyCanExecuteChanged();
@@ -442,6 +449,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         ImportBoardCommand.NotifyCanExecuteChanged();
         ImportGerberCommand.NotifyCanExecuteChanged();
         ImportIpc2581Command.NotifyCanExecuteChanged();
+        ImportAblCommand.NotifyCanExecuteChanged();
         ImportComponentCommand.NotifyCanExecuteChanged();
         ImportSchematicCommand.NotifyCanExecuteChanged();
         ImportDataCommand.NotifyCanExecuteChanged();
@@ -526,7 +534,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         _factory.IsDirtyForClose       = IsDockableDirtyForClose; // a floating document window's close box
         WireDockArrangementPersistence();
         WireDirtyWindowTitle();
-        _factory.DockableClosed += (_, args) => { if (args.Dockable is not null) OnDockableClosed(args.Dockable); };
+        _factory.DockableClosed += (_, args) =>
+        {
+            if (args.Dockable is not null) OnDockableClosed(args.Dockable);
+            RefreshWindowTitle();   // after the closed document has been forgotten: before, its declined work still counts
+        };
 
         // Owner report, 2026-08-14: "Document tabs did not update/render when a document was
         // docked." Docking (e.g. dragging a torn-off document's tab back into a tab strip) moves a
@@ -1611,7 +1623,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     // ---- File commands -------------------------------------------------------
 
     [RelayCommand]
-    private async Task NewWorkspace(Window? owner)
+    private Task NewWorkspace(Window? owner) => NewWorkspaceAsync(owner, technologyId: null);
+
+    /// <param name="technologyId">The technology the dialog opens on, or null for the default.</param>
+    private async Task NewWorkspaceAsync(Window? owner, string? technologyId)
     {
         var window = ResolveOwner(owner);
         if (window is null) return;
@@ -1625,13 +1640,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 "Open a new window instead — circuitRF will ask there for the new workspace's name "
                 + "and folder, and this window keeps the run, its progress and its Stop button.",
                 "New Window",
-                NewWorkspaceInNewWindow))
+                () => NewWorkspaceInNewWindow(technologyId)))
             return;
 
         if (HasAnyDirtyWork(includeFloated: false) && !await PromptSaveBeforeClose(window, "creating a new workspace", includeFloated: false))
             return;
 
-        var result = await new NewWorkspaceDialog(_lastWorkspaceParentDir).ShowDialog<NewWorkspaceResult?>(window);
+        var result = await new NewWorkspaceDialog(_lastWorkspaceParentDir, technologyId).ShowDialog<NewWorkspaceResult?>(window);
         if (result is null) return;
 
         var workspaceDir = Path.Combine(result.ParentDir, result.Name);
@@ -2798,6 +2813,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // nothing and writes nothing, which is what keeps a colleague's glance at a folder on a share
         // from starting a history in somebody else's directory.
         OnWorkspaceOpenedForRevision();
+
+        TakeUpRemoteRuns(cwsPath);
     }
 
     /// <summary>
@@ -3378,6 +3395,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // reassignment and must be explicitly preserved in our own tracking, or later code (Save All,
         // the quit prompt, HasAnyDirtyWork) would treat it as closed when its window is still open.
         var stillOpenScratchDocs         = _scratchDocs.Where(d         => !IsDockableDocked(d)).ToList();
+        // The docked ones close with the workspace, after its save prompt: their recovery copies go too (OnDockableClosed).
+        foreach (var gone in _scratchDocs.Except(stillOpenScratchDocs)) _recovery.ClearDoc(gone);
         var stillOpenScratchSymbols      = _scratchSymbols.Where(d      => !IsDockableDocked(d)).ToList();
         var stillOpenScratchLayouts      = _scratchLayouts.Where(d      => !IsDockableDocked(d)).ToList();
         var stillOpenScratchDataDisplays = _scratchDataDisplays.Where(d => !IsDockableDocked(d)).ToList();
@@ -3849,6 +3868,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     [RelayCommand]
     private void ResetLayout() => PerformLayoutReset("Layout reset to default.");
 
+    /// <summary>View ▸ Reset Toolbar Size — every document toolbar back to its default height.</summary>
+    [RelayCommand]
+    private void ResetToolbarSize() => CircuitRF.Ui.Views.Shared.ToolbarSize.Reset();
+
     // Per ui-design.md's own definition: "Fit Windows to Frame — reset/fit the dock layout to the
     // frame." Shares ResetLayout's mechanism (re-host the existing panels into a fresh proportional
     // skeleton, documents preserved) — the two toolbar affordances describe the same operation.
@@ -3925,7 +3948,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case WBond.WBondDocument wbd: wbd.RequestZoomToFit(); break;
             // General designer feedback round 14 — a 3D view answered "no document is focused": it is the 3D pane's own Fit.
             case ThreeD.C3dEditorDocument or Viewer3D.Viewer3DDocument: ThreeDFit(); break;
-            default: Messages.Info("Zoom to Fit: no document is focused."); break;
+            case DataDisplay.DataDisplayDocument dd: dd.ViewModel.Window.FitAllCommand.Execute(null); break;      // its toolbar's Fit All
+            case null: Messages.Info("Zoom to Fit: no document is focused."); break;
+            default: Messages.Info("Zoom to Fit does not apply to this document."); break;
         }
     }
     // HideShowDockers lives in WorkspaceViewModel.Docking.cs — it is a real full-canvas toggle now.
@@ -4044,7 +4069,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     private async Task RunSchematicDocAsync(SchematicDocument activeDoc,
-                                            Core.Design.Analysis? onlyAnalysis = null)
+                                            Core.Design.Analysis? onlyAnalysis = null, bool here = false)
     {
         // The Analyses panel's own Run button reaches this directly rather than through
         // RunAnalysisCommand, so its CanExecute gate does not cover this path. One run at a time:
@@ -4151,6 +4176,15 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         foreach (var line in plan.Lines)
             Diagnostics.CrashReporter.Note($"run:   {line}");
 
+        var schematicKey = RunResultsWriter.SchematicKey(activeDoc.FilePath, activeDoc.Id);
+        var remote = here ? null : RemoteFor(CircuitRF.Design.Remote.RemoteWork.Circuit);
+        var sent = remote is null ? null : new HostCircuit(netlistPath, File.ReadAllText(netlistPath), activeDoc.FilePath)
+        {
+            Analyses = onlyAnalysisName is null ? [] : [onlyAnalysisName], Title = runLabel, WorkspaceCws = CurrentWorkspacePath,
+            ResultsKey = schematicKey, ResultsFile = activeDoc.ViewModel.EditModel.ResultsFileName,
+        };
+        if (remote is not null) runLabel += $" on {remote.Host.Display}";
+
         // Step 3: run the engine on a background thread so the UI stays responsive — and so Stop has
         // a thread to interrupt.
         var live = Messages.BeginProgress($"Running '{runLabel}'…");
@@ -4166,7 +4200,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             _runCancellation = cancellation;
             live.BindCancellation(cancellation);
 
-            var control = new RunControl
+            RunControl Control() => new()
             {
                 Token = cts.Token,
                 Total = plan.TotalWorkUnits,
@@ -4174,13 +4208,23 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // on the UI thread without the engine knowing anything about threading.
                 Progress = new Progress<RunProgress>(p => ReportRunProgress(live, runLabel, p)),
             };
+            var control = Control();
+            string inFlight = $"the simulation '{testBenchName}'";
 
             // Set INSIDE the try, so no path between here and the finally can leave the run flagged as
             // in flight — which would disable Run and leave Stop pointing at a completed run forever.
             try
             {
                 SetRunning(cts);
-                result = await Task.Run(() => SchematicRunService.Execute(plan, control));
+                if (remote is not null) { _emWorkInFlight.Add(inFlight); _remoteRuns[inFlight] = (remote, cancellation.Cancel); }
+                var there = remote is null ? null : await Task.Run(() => HostCircuitRun.Execute(remote, sent!, plan, control));
+                if (remote is not null && there is null)
+                {
+                    // Asked, the user would rather have it here.
+                    runLabel = runLabel[..^$" on {remote.Host.Display}".Length];
+                    control = Control();
+                }
+                result = there ?? await Task.Run(() => SchematicRunService.Execute(plan, control));
             }
             catch (Exception ex)
             {
@@ -4197,6 +4241,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 cancellation.Finish();
                 _runCancellation = null;
                 SetRunning(null);
+                if (_remoteRuns.Remove(inFlight)) _emWorkInFlight.Remove(inFlight);
                 Diagnostics.CrashReporter.Note($"run: '{runLabel}' left the engine");
             }
         }
@@ -4206,6 +4251,18 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // trail that stops there.
         Diagnostics.CrashReporter.Note($"run: '{runLabel}' outcome {result.Status}");
 
+        await ShowCircuitRunAsync(result, live, runLabel, baseDir, schematicKey, activeDoc.ViewModel.EditModel.ResultsFileName, activeDoc, runPinNets);
+
+        // R-em3d146-18 — never moved here by itself: it could be hours of work nobody asked this computer to do.
+        if (remote is { NotRun: true })
+            Messages.PostAction(MessageLevel.Info, $"'{testBenchName}' was not run on {remote.Host.Display}.", "Run Here", () => RunSchematicDocAsync(activeDoc, onlyAnalysis, here: true));
+    }
+
+    /// <summary>A circuit run's result: its messages, its results file and the display of it.</summary>
+    /// <param name="activeDoc">The schematic it is of, where it is open: a run collected from a host may be of one that is not.</param>
+    private async Task ShowCircuitRunAsync(RunResult result, IProgressMessage live, string runLabel, string baseDir, string schematicKey, string? resultsFile,
+                                           SchematicDocument? activeDoc, IReadOnlyList<NetExtractor.PinNet> runPinNets)
+    {
         if (result.Status == RunStatus.Cancelled)
         {
             // Appended, not replaced: "…DC1  1,194 / 2,525 - cancelled" says how far it got, which is
@@ -4230,7 +4287,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
         // brief-cosim-pattern-2 R-cp2-8 — a fields analysis refused on a plain SnP: the change, one click, when the result can have a record.
         foreach (var plain in result.PlainSnpFieldsBlocks)
-            if (CircuitRF.Ui.Commands.Schematic.ChangeToEmFieldDataCommand.For(activeDoc.ViewModel, plain) is { } change)
+            if (activeDoc is not null && CircuitRF.Ui.Commands.Schematic.ChangeToEmFieldDataCommand.For(activeDoc.ViewModel, plain) is { } change)
                 Messages.PostAction(MessageLevel.Warning, change.Sentence, "Change to EM Field Data", () =>
                 {
                     change.Apply();
@@ -4262,7 +4319,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case RunStatus.Success:
                 live.Finish(RunMessages.OutcomeLevel(result), result.Summary, keepBar: false);
                 Messages.Info($"Finished '{runLabel}'.");
-                activeDoc.ViewModel.SetDcOperatingPoint(DcOperatingPoint.Build(runPinNets, result.Results));
+                activeDoc?.ViewModel.SetDcOperatingPoint(DcOperatingPoint.Build(runPinNets, result.Results));
 
                 // Loadpull / Loadpull-Pursuit outcome counts. Reported per analysis and only for the
                 // ones that actually swept a termination grid — Describe returns null for every other
@@ -4271,13 +4328,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                     if (LoadpullRunSummary.Describe(ar.Data) is { } summary)
                         Messages.Info($"{ar.Name}: {summary}");
 
-                var schematicKey = RunResultsWriter.SchematicKey(activeDoc.FilePath, activeDoc.Id);
                 var written = RunResultsWriter.WriteRun(
                     baseDir,
                     schematicKey,
                     result.GroupedResults,
                     Messages,
-                    activeDoc.ViewModel.EditModel.ResultsFileName);
+                    resultsFile);
                 await RefreshOpenDataDisplaysAsync(written);
                 ExportDataCommand.NotifyCanExecuteChanged();   // a scratch run's first results make Export ▸ Data usable
                 DataDisplayDocument? runDisplay = null;
@@ -4500,7 +4556,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// in the OS default editor. Enabled only when a schematic document is active. Not undoable.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanGenerateNetlist))]
-    private void GenerateNetlist()
+    private async Task GenerateNetlist()
     {
         if (_factory.DocumentDock?.ActiveDockable is not SchematicDocument activeDoc)
             return; // CanExecute guards this; defensive.
@@ -4517,6 +4573,15 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             foreach (var conflict in conflicts)
                 Messages.Warning($"Extraction: {conflict}");
             Messages.Success("Wrote netlist", netlistPath);
+            // brief VCK-2 R-vck2-5: a deck for each external solver the bench's analyses name, beside the .cnl
+            // (brief VCK-7) off the UI thread: a deck may convert an S-parameter file, which takes seconds
+            foreach (var deck in await Task.Run(() => ExternalDecks.WriteBeside(netlistPath, ExternalDecks.StemOf(testBenchName), AppVersion.Display)))
+            {
+                string solver = deck.Solver == ExternalDecks.VacaskSolver ? "VACASK" : "ngspice";
+                if (deck.Path is { } written) Messages.Success($"Wrote {solver} deck", written);
+                else foreach (var why in deck.Refusals) Messages.Warning($"No {solver} deck: {why}");
+                foreach (var note in deck.Notes) Messages.Info($"{solver} deck: {note}");
+            }
         }
         catch (Exception ex)
         {
@@ -4958,56 +5023,6 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         }
     }
 
-    /// <summary>Opens a .csch file and loads it into a docked Schematic tab — mirrors
-    /// <see cref="OpenLayoutFile"/> exactly. brief-file-menu-restructure.md §1.2: File → Open →
-    /// "Open Schematic…" didn't exist as a menu command before this brief (schematics were previously
-    /// reachable only via the project tree or New Schematic); reuses the existing
-    /// <see cref="OpenOrActivateSchematic"/> path, no new opening logic.</summary>
-    [RelayCommand]
-    private async Task OpenSchematicFile(Window? owner)
-    {
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var result = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title          = "Open Schematic",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("circuitRF Schematic") { Patterns = ["*.csch"] },
-                new FilePickerFileType("All Files")           { Patterns = ["*.*"] },
-            ],
-        });
-
-        if (result.Count == 0) return;
-
-        OpenOrActivateSchematic(result[0].Path.LocalPath);
-    }
-
-    /// <summary>Opens a .clay file and loads it into a docked Layout Editor tab.</summary>
-    [RelayCommand]
-    private async Task OpenLayoutFile(Window? owner)
-    {
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var result = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title          = "Open Layout",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("circuitRF Layout") { Patterns = ["*.clay"] },
-                new FilePickerFileType("All Files")        { Patterns = ["*.*"] },
-            ],
-        });
-
-        if (result.Count == 0) return;
-
-        await OpenOrActivateLayoutAsync(result[0].Path.LocalPath);
-    }
-
     // ── Import GDSII Library (docs/sonnet-briefs/brief-L4a-gdsii-interchange.md §8) ──────────────
     // StreamInterchange.Import does the actual read/reconcile/CellFolder-creation work, through the
     // route the menu entry names (brief-oasis-gdstk.md §7b: circuitRF's own GDSII reader, or gdstk's
@@ -5048,24 +5063,30 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     public string GdstkExportOasisTip => GdstkUnavailableReason ??
         "Write OASIS through gdstk. Requires an active layout document.";
 
-    private async Task ImportStreamLibraryAsync(Window? owner, StreamRoute route)
+    private async Task ImportStreamLibraryAsync(Window? owner, StreamRoute route, string? given = null)
     {
         if (CurrentWorkspacePath is null) return;
         var window = ResolveOwner(owner);
         if (window is null) return;
 
         string title = $"Import {route.DisplayName()}";
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        // File ▸ Open File… hands the path it already has; the menu item asks for one.
+        string? picked = given;
+        if (picked is null)
         {
-            Title          = route == StreamRoute.OasisGdstk ? title : $"{title} Library",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType(route == StreamRoute.OasisGdstk ? "OASIS" : "GDSII Stream") { Patterns = [.. route.FilePatterns()] },
-                new FilePickerFileType("All Files")    { Patterns = ["*.*"] },
-            ],
-        });
-        if (files.Count == 0) return;
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title          = route == StreamRoute.OasisGdstk ? title : $"{title} Library",
+                AllowMultiple  = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType(route == StreamRoute.OasisGdstk ? "OASIS" : "GDSII Stream") { Patterns = [.. route.FilePatterns()] },
+                    new FilePickerFileType("All Files")    { Patterns = ["*.*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+            picked = files[0].Path.LocalPath;
+        }
 
         var workspaceDir = Path.GetDirectoryName(CurrentWorkspacePath)!;
         var techRes = ResolveTechFor(null, null); // the workspace's own default technology
@@ -5080,13 +5101,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // Absent is silent (nearly every kit states nothing); present-but-unreadable is
                 // reported, because those are two different situations needing two different answers.
                 var pinRules = PinInferenceRules.Load(
-                    Path.Combine(Path.GetDirectoryName(files[0].Path.LocalPath)!, PinInferenceRules.FileName),
+                    Path.Combine(Path.GetDirectoryName(picked)!, PinInferenceRules.FileName),
                     out string? rulesProblem);
                 if (rulesProblem is not null)
                     Dispatcher.UIThread.Post(() => Messages.Warning(rulesProblem));
 
                 return StreamInterchange.Import(
-                    route, files[0].Path.LocalPath, workspaceDir, techRes.Tech, LayoutUnits.DefaultDbuPerMicron,
+                    route, picked, workspaceDir, techRes.Tech, LayoutUnits.DefaultDbuPerMicron,
                     preferSourceResolution: false,
                     pinRules: pinRules,
                     resolveLayerMapping: rows =>
@@ -5124,7 +5145,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // "nothing appears" even though the import fully succeeded. Name what happened and where, and
         // open the top-level cell automatically when it's unambiguous.
         var workspaceName = Path.GetFileName(Path.GetDirectoryName(CurrentWorkspacePath));
-        var sourceFileName = Path.GetFileName(files[0].Path.LocalPath);
+        var sourceFileName = Path.GetFileName(picked);
         var cellNames = result.CreatedCellDirs.Select(Path.GetFileName).ToList();
         Messages.Success(
             $"Imported {cellNames.Count} cell(s) from \"{sourceFileName}\" into \"{workspaceName}\": " +
@@ -5280,23 +5301,29 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private Task ImportDxfLibrary(Window? owner) => ImportDxfLibraryAsync(owner);
     private bool CanImportDxfLibrary() => CurrentWorkspacePath is not null;
 
-    private async Task ImportDxfLibraryAsync(Window? owner)
+    private async Task ImportDxfLibraryAsync(Window? owner, string? given = null)
     {
         if (CurrentWorkspacePath is null) return;
         var window = ResolveOwner(owner);
         if (window is null) return;
 
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        // File ▸ Open File… hands the path it already has; the menu item asks for one.
+        string? picked = given;
+        if (picked is null)
         {
-            Title          = "Import DXF Library",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("DXF Drawing")  { Patterns = ["*.dxf"] },
-                new FilePickerFileType("All Files")    { Patterns = ["*.*"] },
-            ],
-        });
-        if (files.Count == 0) return;
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title          = "Import DXF Library",
+                AllowMultiple  = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("DXF Drawing")  { Patterns = ["*.dxf"] },
+                    new FilePickerFileType("All Files")    { Patterns = ["*.*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+            picked = files[0].Path.LocalPath;
+        }
 
         var workspaceDir = Path.GetDirectoryName(CurrentWorkspacePath)!;
         var techRes = ResolveTechFor(null, null); // the workspace's own default technology
@@ -5306,7 +5333,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         {
             result = await Task.Run(() =>
             {
-                using var stream = File.OpenRead(files[0].Path.LocalPath);
+                using var stream = File.OpenRead(picked);
                 return CircuitRF.Design.Layout.Interchange.DxfImport.Import(
                     stream, workspaceDir, techRes.Tech, LayoutUnits.DefaultDbuPerMicron,
                     resolveUnits: rawInsUnits => Dispatcher.UIThread
@@ -5326,7 +5353,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                         : Dispatcher.UIThread
                             .InvokeAsync(() => ResolveDxfMappingAsync(window, techRes.Tech!, request))
                             .GetAwaiter().GetResult(),
-                    importName: Path.GetFileNameWithoutExtension(files[0].Path.LocalPath));
+                    importName: Path.GetFileNameWithoutExtension(picked));
             });
         }
         catch (Exception ex)
@@ -5371,27 +5398,33 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private Task ImportBoard(Window? owner) => ImportBoardAsync(owner);
     private bool CanImportBoard() => CurrentWorkspacePath is not null;
 
-    private async Task ImportBoardAsync(Window? owner)
+    private async Task ImportBoardAsync(Window? owner, string? given = null)
     {
         if (CurrentWorkspacePath is null) return;
         var window = ResolveOwner(owner);
         if (window is null) return;
 
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        // File ▸ Open File… hands the path it already has; the menu item asks for one.
+        string? picked = given;
+        if (picked is null)
         {
-            Title          = "Import Board",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("Board") { Patterns = ["*.kicad_pcb"] },
-                new FilePickerFileType("All Files") { Patterns = ["*.*"] },
-            ],
-        });
-        if (files.Count == 0) return;
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title          = "Import Board",
+                AllowMultiple  = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Board") { Patterns = ["*.kicad_pcb"] },
+                    new FilePickerFileType("All Files") { Patterns = ["*.*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+            picked = files[0].Path.LocalPath;
+        }
 
         var workspaceDir = Path.GetDirectoryName(CurrentWorkspacePath)!;
         var techRes = ResolveTechFor(null, null); // the workspace's own default technology
-        var boardName = Path.GetFileNameWithoutExtension(files[0].Path.LocalPath);
+        var boardName = Path.GetFileNameWithoutExtension(picked);
 
         // Owner, 2026-08-25: one board file can produce dozens of cells, and dropped at the workspace
         // root they bury everything the user actually authored. They go in a folder named after the
@@ -5407,7 +5440,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         {
             result = await Task.Run(() =>
             {
-                using var stream = File.OpenRead(files[0].Path.LocalPath);
+                using var stream = File.OpenRead(picked);
                 return CircuitRF.Design.Layout.Interchange.PcbImport.Import(
                     stream, importDir, boardName, techRes.Tech, LayoutUnits.DefaultDbuPerMicron,
                     // R-rf3-7. The user's own preference, read at the moment of the import rather than
@@ -5461,26 +5494,32 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private Task ImportIpc2581(Window? owner) => ImportIpc2581Async(owner);
     private bool CanImportIpc2581() => CurrentWorkspacePath is not null;
 
-    private async Task ImportIpc2581Async(Window? owner)
+    private async Task ImportIpc2581Async(Window? owner, string? given = null)
     {
         const string Title = "Import IPC-2581";
         if (CurrentWorkspacePath is null) return;
         var window = ResolveOwner(owner);
         if (window is null) return;
 
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        // File ▸ Open File… hands the path it already has; the menu item asks for one.
+        string? picked = given;
+        if (picked is null)
         {
-            Title          = Title,
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("IPC-2581") { Patterns = ["*.xml", "*.cvg"] },
-                new FilePickerFileType("All Files") { Patterns = ["*.*"] },
-            ],
-        });
-        if (files.Count == 0) return;
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title          = Title,
+                AllowMultiple  = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("IPC-2581") { Patterns = ["*.xml", "*.cvg"] },
+                    new FilePickerFileType("All Files") { Patterns = ["*.*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+            picked = files[0].Path.LocalPath;
+        }
 
-        string path = files[0].Path.LocalPath;
+        string path = picked;
         var workspaceDir = Path.GetDirectoryName(CurrentWorkspacePath)!;
         var techRes = ResolveTechFor(null, null); // the workspace's own default technology
         var boardName = Path.GetFileNameWithoutExtension(path);
@@ -5789,39 +5828,45 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private Task ImportGerber(Window? owner) => ImportGerberAsync(owner);
     private bool CanImportGerber() => CurrentWorkspacePath is not null;
 
-    private async Task ImportGerberAsync(Window? owner)
+    private async Task ImportGerberAsync(Window? owner, string? given = null)
     {
         if (CurrentWorkspacePath is null) return;
         var window = ResolveOwner(owner);
         if (window is null) return;
 
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        // File ▸ Open File… hands the path it already has; the menu item asks for one.
+        string? picked = given;
+        if (picked is null)
         {
-            Title          = "Import Gerber",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                // A CONVENIENCE, never a decision: what a file IS is settled by content
-                // (GerberFileClassifier), so nothing here can admit or exclude a file from the import
-                // — a set whose artwork this list misses still imports correctly once picked through
-                // "All Files". The list is worth keeping current anyway, because a set that shows up
-                // as an empty folder reads as "circuitRF cannot open this" and the user never reaches
-                // the second filter. `.gdo` (artwork) and `.ncd` (drill) were added on that basis
-                // after a two-layer board arrived with every file spelled that way, 2026-09-17.
-                new FilePickerFileType("Gerber / Drill")
-                {
-                    Patterns = ["*.gbr", "*.gbrjob", "*.gdo", "*.gtl", "*.gbl", "*.gts", "*.gbs",
-                                "*.gto", "*.gbo", "*.gtp", "*.gbp", "*.gko", "*.gm1",
-                                "*.drl", "*.ncd", "*.xln", "*.txt"],
-                },
-                new FilePickerFileType("All Files") { Patterns = ["*.*"] },
-            ],
-        });
-        if (files.Count == 0) return;
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title          = "Import Gerber",
+                AllowMultiple  = false,
+                FileTypeFilter =
+                [
+                    // A CONVENIENCE, never a decision: what a file IS is settled by content
+                    // (GerberFileClassifier), so nothing here can admit or exclude a file from the import
+                    // — a set whose artwork this list misses still imports correctly once picked through
+                    // "All Files". The list is worth keeping current anyway, because a set that shows up
+                    // as an empty folder reads as "circuitRF cannot open this" and the user never reaches
+                    // the second filter. `.gdo` (artwork) and `.ncd` (drill) were added on that basis
+                    // after a two-layer board arrived with every file spelled that way, 2026-09-17.
+                    new FilePickerFileType("Gerber / Drill")
+                    {
+                        Patterns = ["*.gbr", "*.gbrjob", "*.gdo", "*.gtl", "*.gbl", "*.gts", "*.gbs",
+                                    "*.gto", "*.gbo", "*.gtp", "*.gbp", "*.gko", "*.gm1",
+                                    "*.drl", "*.ncd", "*.xln", "*.txt"],
+                    },
+                    new FilePickerFileType("All Files") { Patterns = ["*.*"] },
+                ],
+            });
+            if (files.Count == 0) return;
+            picked = files[0].Path.LocalPath;
+        }
 
         var workspaceDir = Path.GetDirectoryName(CurrentWorkspacePath)!;
         var techRes = ResolveTechFor(null, null); // the workspace's own default technology
-        string chosen = files[0].Path.LocalPath;
+        string chosen = picked;
 
         // ── ONE live row for the whole thing (owner report, 2026-09-04) ──────────────────────────
         //
@@ -6391,8 +6436,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var window = ResolveOwner(owner);
         if (window is null || CurrentWorkspacePath is null) return;
 
-        string wsRoot = Path.GetDirectoryName(CurrentWorkspacePath)!;
-        var cws  = TryLoadCws(CurrentWorkspacePath);
+        string cwsPath = CurrentWorkspacePath;
+        string wsRoot = Path.GetDirectoryName(cwsPath)!;
+        var cws  = TryLoadCws(cwsPath);
         var refs = cws.PdkRefs ?? [];
         var vendorRefs = cws.VendorLibraries ?? [];
         string VendorKey() => string.Join("\n", vendorRefs.Select(r => r.Name + "\t" + r.Path));
@@ -6401,6 +6447,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // Collected during the dialog and acted on after it closes — see Context.KitAdded for why the
         // offer cannot be made from inside a modal.
         var added = new List<(string Kit, string Path)>();
+        // Process kits added, whose technology is offered on the same terms once the dialog has closed.
+        var processKitsAdded = new List<string>();
 
         await ManagePdksDialog.ShowAsync(window, new ManagePdksDialog.Context(
             WorkspaceRootDir: wsRoot,
@@ -6436,13 +6484,30 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             KitAdded:         (kit, kitPath) => added.Add((kit, kitPath)),
             VendorRefs:        vendorRefs,
             PlacedVendorParts: PlacedVendorParts(),
-            AddVendor:         (dlg, folder, build) => AddVendorLibraryFromAsync(dlg, folder, build, vendorRefs)));
+            AddVendor:         (dlg, folder, build) => AddVendorLibraryFromAsync(dlg, folder, build, vendorRefs),
+            AddProcessKit:     kitDir =>
+            {
+                var r = AddProcessKitParts(wsRoot, kitDir, vendorRefs);
+                if (r.Added is not { } done) return r;
+                lock (processKitsAdded) processKitsAdded.Add(kitDir);
+                string? technology = CircuitRF.Design.ProcessKits.ProcessKits.TechnologyStateOf(TryLoadCws(cwsPath), wsRoot, kitDir) switch
+                {
+                    CircuitRF.Design.ProcessKits.ProcessKits.TechnologyState.Different
+                        => "This workspace uses another technology; whether the kit's replaces it is asked when this dialog closes.",
+                    CircuitRF.Design.ProcessKits.ProcessKits.TechnologyState.None
+                        => "The kit's technology becomes this workspace's when this dialog closes.",
+                    _ => null,
+                };
+                return (technology is null ? done : done with { Notes = [.. done.Notes, technology] }, null);
+            }));
 
         // A library added, removed or repaired changes what placed parts resolve to.
         if (VendorKey() != vendorBefore) RefreshAfterReferenceChange();
 
         foreach (var (kit, kitPath) in added)
             await OfferTechnologyFromKitAsync(window, kit, kitPath);
+        foreach (string kitDir in processKitsAdded)
+            await OfferProcessKitTechnologyAsync(window, kitDir);
     }
 
     private bool HasWorkspaceOpen() => CurrentWorkspacePath is not null;
@@ -6502,7 +6567,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         {
             var folders = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "Import PDK — choose the kit folder",
+                Title = "Import PDK — choose the PDK or process kit folder",
                 AllowMultiple = false,
             });
             if (folders.Count == 0) return;
@@ -6530,6 +6595,22 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         {
             path = await UnpackKitArchiveAsync(window, path);
             if (path is null) return;
+        }
+
+        await ImportPdkFolderAsync(window, path);
+    }
+
+    /// <summary>
+    /// The import for a kit folder already chosen — File ▸ Import ▸ PDK's, and Add Vendor Library's when the folder it was
+    /// given turns out to be a kit. A circuitRF process kit goes to <see cref="AddProcessKitAsync"/>: it is used exactly as
+    /// a PDK is, and the foundry-kit reader cannot read one.
+    /// </summary>
+    private async Task ImportPdkFolderAsync(Window window, string path)
+    {
+        if (CircuitRF.Design.ProcessKits.ProcessKits.IsKit(path))
+        {
+            await AddProcessKitAsync(window, path);
+            return;
         }
 
         if (await ImportPdkPathAsync(path) is not { } imported) return;
@@ -7783,16 +7864,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 if (!File.Exists(libPath)) File.WriteAllText(libPath, json);
             }
 
-            if (result.SetAsDefault)
-            {
-                CwsFile cws;
-                try   { cws = WorkspacePersistence.LoadFromFile(CurrentWorkspacePath); }
-                catch { cws = new CwsFile(); }
-                cws.DefaultTechRef = RefPath.ToStored(Path.GetRelativePath(workspaceDir, techPath));
-                WorkspacePersistence.SaveToFileAtomic(CurrentWorkspacePath, cws);
-                _techCache.Invalidate(techPath);
-                RefreshAllOpenLayoutTech();
-            }
+            // The layouts drawn on the old default change with it, so they are named first, as for Set as Workspace Default.
+            if (result.SetAsDefault && await ConfirmWorkspaceDefaultTechChangeAsync(workspaceDir, techPath))
+                ApplyWorkspaceDefaultTech(workspaceDir, techPath);
 
             _factory.ProjectTreeTool?.Refresh();
             OpenOrActivateTech(techPath);
@@ -7962,55 +8036,6 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// cleanly — is reported to Messages, because a stackup that is silently approximate produces
     /// numbers that converge and are wrong.</para>
     /// </summary>
-    /// <summary>
-    /// Opens a `.ctech` from anywhere — <b>no workspace required</b>.
-    ///
-    /// <para>A technology is a portable, self-contained file. Requiring a workspace to look at one
-    /// was an accident of the only entry points being the project tree and the import flow, not a
-    /// property of the format: <see cref="OpenOrActivateTech"/> has always needed nothing but a
-    /// path. Someone sent a `.ctech` and wanting to read its rules should not have to create a
-    /// workspace first.</para>
-    /// </summary>
-    [RelayCommand]
-    private async Task OpenTechnologyFile(Window? owner)
-    {
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Open Technology",
-            AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Technology") { Patterns = ["*.ctech"] }],
-        });
-        if (files.Count == 0) return;
-
-        OpenOrActivateTech(files[0].Path.LocalPath);
-    }
-
-    /// <summary>
-    /// File ▸ Open ▸ Open Part Library… — R-rail24-1a's "a Part Library row on the same menu the
-    /// other document types are on". Mirrors <see cref="OpenTechnologyFile"/>, which is the closest
-    /// analogue: a file that opens on its own, with or without a workspace.
-    /// </summary>
-    [RelayCommand]
-    private async Task OpenPartLibraryFile(Window? owner)
-    {
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Open Part Library",
-            AllowMultiple = false,
-            FileTypeFilter =
-                [new FilePickerFileType("Part Library") { Patterns = ["*" + PartLibraryIo.Extension] }],
-        });
-        if (files.Count == 0) return;
-
-        OpenOrActivatePartLibrary(files[0].Path.LocalPath);
-    }
-
     [RelayCommand(CanExecute = nameof(HasWorkspaceOpen))]
     private async Task ImportTechnology(Window? owner)
     {
@@ -8104,16 +8129,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             if (await WriteImportedTechnologyAsync(window, techPath, tech, "Import Technology") is not { } written) return;
             tech = written;
 
-            if (choice.SetAsDefault)
-            {
-                CwsFile cws;
-                try   { cws = WorkspacePersistence.LoadFromFile(CurrentWorkspacePath); }
-                catch { cws = new CwsFile(); }
-                cws.DefaultTechRef = RefPath.ToStored(Path.GetRelativePath(workspaceDir, techPath));
-                WorkspacePersistence.SaveToFileAtomic(CurrentWorkspacePath, cws);
-                _techCache.Invalidate(techPath);
-                RefreshAllOpenLayoutTech();
-            }
+            // The layouts drawn on the old default change with it, so they are named first, as for Set as Workspace Default.
+            if (choice.SetAsDefault && await ConfirmWorkspaceDefaultTechChangeAsync(workspaceDir, techPath))
+                ApplyWorkspaceDefaultTech(workspaceDir, techPath);
 
             _factory.ProjectTreeTool?.Refresh();
             OpenOrActivateTech(techPath);
@@ -9348,16 +9366,17 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// File ▸ New Workspace's alternative: a second window, already asking for the new workspace's
     /// name and folder. Posted at Background so it lands after the new window's own deferred
     /// <c>ApplyLayoutPreferences</c> — that call REBUILDS the dock, and a New Workspace running
-    /// against a dock that is about to be replaced is the same defect in a smaller box.
+    /// against a dock that is about to be replaced is the same defect in a smaller box. Also Settings ▸
+    /// Technology's Create New Workspace…, which names the technology the dialog opens on.
     /// </summary>
-    private static void NewWorkspaceInNewWindow()
+    internal static void NewWorkspaceInNewWindow(string? technologyId = null)
     {
         var window = App.NewWorkspaceWindow();
         Dispatcher.UIThread.Post(
             () =>
             {
                 if (window.DataContext is WorkspaceViewModel vm)
-                    _ = vm.NewWorkspaceCommand.ExecuteAsync(window);
+                    _ = vm.NewWorkspaceAsync(window, technologyId);
             },
             DispatcherPriority.Background);
     }
@@ -9467,9 +9486,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
     /// <param name="meshOnly">brief-dfr36-1 — the run's path as far as its mesh: <see cref="RunControl.MeshOnly"/>, and the outcome is the
     /// mesh's size and what a solve of it would need.</param>
+    /// <param name="runHere">What "Run Here" does on a run its host did not make, for a caller with more to do once a run ends.</param>
     private async Task<bool> RunEmSetupAsync(EmSetupEditorViewModel vm, EmSetup? runSetup,
-                                             Func<EmSetup, RunControl, string, EmRunResult>? run, bool meshOnly = false,
-                                             string? resultsRootOverride = null)
+                                             Func<EmSetup, RunControl, string, EmRunPlace, EmRunResult>? run, bool meshOnly = false,
+                                             string? resultsRootOverride = null, CircuitRF.Design.Em3d.RemoteRunRequest? takenUp = null, bool here = false,
+                                             Func<Task>? plotMesh = null, Func<Task>? runHere = null)
     {
         var baseDir = CurrentWorkspacePath is { } cws
             ? Path.GetDirectoryName(cws)!
@@ -9504,12 +9525,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             try { threeD = C3dPersistence.LoadFromFile(cemThreeD!); }
             catch (Exception ex) { Messages.Error($"The 3D view {cemThreeD} cannot be read: {ex.Message}"); return false; }
             string c3dPath = cemThreeD!;
-            run = (s, control, root) => EmRunService.RunThreeDView(s, threeD, c3dPath, CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(c3dPath)), root, default, control,
-                                                                  EmSolveCorePreference.Preferred, ConfirmEmMemory, fromCem: true,
+            run = (s, control, root, place) => EmRunService.RunThreeDView(s, threeD, c3dPath, CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(c3dPath)), root, default, control,
+                                                                  place.Cores, ConfirmEmMemory, fromCem: true,
                                                                   device: EmPalaceDevicePreference.Preferred,
-                                                                  memoryCeilingBytes: EmMemoryLimitPreference.CeilingBytes,
-                                                                  emergeDevice: EmEmergeDevicePreference.Preferred,
-                                                                  target: new EmRunTarget { SetupPath = vm.FilePath });
+                                                                  memoryCeilingBytes: place.MemoryCeiling,
+                                                                  emergeDevice: place.EmergeOn,
+                                                                  target: new EmRunTarget { SetupPath = vm.FilePath, Remote = place.Remote });
         }
         var source = run is null ? ResolveEmLayout(vm.FilePath, vm.Working.LayoutRef) : null;
 
@@ -9545,6 +9566,33 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         _emRunRows.AddRange([sweepLive, stageLive]);
 
         var emWorkDescriptor = $"the {noun} run '{setup.Name}'";
+        // brief-em3d-145 — the computer it is solved on: a run taken up again goes back to its own, and any other follows Settings ▸ Remote.
+        var where = new EmRunPlace(takenUp ?? (here ? null : RemoteFor(setup, meshOnly)));
+
+        PlanarMeshReport? solving = null;
+        var plot = plotMesh;
+        if (plot is null && takenUp is null && !setup.Is3D && !thermal)
+            plot = () =>
+            {
+                // While it solves, the mesh it solves; afterwards its result has brought the mesh, with the currents on it.
+                if (vm.IsRunning && solving is { } made && vm.PlanarMeshReport != made)
+                {
+                    vm.AdoptCurrentDensity(null, []);               // an earlier mesh's, which this one cannot carry
+                    vm.AdoptPlanarResult(made, null);
+                }
+                return ShowPlanarMeshAsync(vm);
+            };
+        var buttons = meshOnly ? null : MeshButtonsFor(vm, setup, where.Remote, plot);
+        if (buttons is not null) sweepLive.SetButtons(buttons.All);
+        var meshesBefore = MeshFiles(setup, resultsRoot);
+        bool meshing = false;
+        // A run by the host's own circuitRF says only its stage: the one after meshing is when there is a mesh to look for.
+        void MeshStage(string stage)
+        {
+            bool now = stage.StartsWith("Meshing", StringComparison.OrdinalIgnoreCase);
+            if (meshing && !now) _ = buttons?.LookAsync();
+            meshing = now;
+        }
 
         EmRunResult result;
         // brief-dfr27-5 R-dfr27-5-3 — what the run says, posted the moment it says it (a 3D run's steps take hours), and
@@ -9563,6 +9611,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             {
                 Token = cts.Token,
                 MeshOnly = meshOnly,
+                MeshMade = _ => buttons?.Here(),
+                MeshMadeElsewhere = () => buttons?.There(),
+                PlanarMeshMade = report => Dispatcher.UIThread.Post(() =>
+                {
+                    solving = report;
+                    buttons?.Here();
+                }),
                 // Adaptive sampling decides how many points it actually solves as it goes, so there
                 // is no honest denominator for it — it is reported indeterminate with a live count
                 // rather than against a budget the run will usually stop well short of.
@@ -9572,8 +9627,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // A thermal run counts its sweep points as stages ("solving point 2 of 5"), never a frequency.
                 Total    = adaptive || setup.Is3D || thermal ? 0 : pointCount,
                 Progress = new Progress<RunProgress>(
-                    p => ReportEmProgress(sweepLive, stageLive, setup.Name, p, adaptive,
-                                          control!.StopRequested, label)),
+                    p =>
+                    {
+                        ReportEmProgress(sweepLive, stageLive, setup.Name, p, adaptive, control!.StopRequested, label);
+                        if (where.Remote is not null) MeshStage(p.Stage);
+                    }),
                 Notes = note =>
                 {
                     if (cts.IsCancellationRequested) return;
@@ -9644,13 +9702,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // synchronous side of the await below, removed in the finally, so the window is
                 // exactly the interval in which the run has a surface to lose.
                 _emWorkInFlight.Add(emWorkDescriptor);
+                if (where.Remote is { } remote) _remoteRuns[emWorkDescriptor] = (remote, cancellation.Cancel);
                 // R-emp-6/R-emcli-3 — the core cap is a MACHINE preference, so it is read HERE, on the
                 // UI side that owns the preferences file, and handed to the run service as an
                 // argument. EmRunService itself lives in CircuitRF.Design and cannot reach it.
-                result = await Task.Run(() => run is not null ? run(setup, control, resultsRoot) : EmRunService.Run(
-                    setup, source, resultsRoot, default, control, EmSolveCorePreference.Preferred, ConfirmEmMemory,
-                    EmPalaceDevicePreference.Preferred, EmMemoryLimitPreference.CeilingBytes, EmEmergeDevicePreference.Preferred,
-                    new EmRunTarget { SetupPath = vm.FilePath }));
+                result = await Task.Run(() => run is not null ? run(setup, control, resultsRoot, where) : EmRunService.Run(
+                    setup, source, resultsRoot, default, control, where.Cores, ConfirmEmMemory,
+                    EmPalaceDevicePreference.Preferred, where.MemoryCeiling, where.EmergeOn,
+                    new EmRunTarget { SetupPath = vm.FilePath, Remote = where.Remote }));
             }
             catch (Exception ex)
             {
@@ -9662,6 +9721,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             {
                 cancellation.Finish();
                 _emWorkInFlight.Remove(emWorkDescriptor);
+                _remoteRuns.Remove(emWorkDescriptor);
                 _emRunRows.Remove(sweepLive);
                 _emRunRows.Remove(stageLive);
                 vm.IsRunning       = false;
@@ -9672,7 +9732,18 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 vm.StopIsCancel    = false;
                 // brief-em3d-28 R-em3d28-3b: a Palace run leaves a mesh; an open 3D view offers it now.
                 if (setup.Is3D || setup.IsThermal) Refresh3DViewOverlays(vm.FilePath);
+                buttons?.Over(setup.Is3D || thermal ? LeftAMesh(setup, resultsRoot, meshesBefore, takenUp?.Collect?.Started.UtcDateTime)
+                                                    : vm.IsPlanarAnalysis);
+                solving = null;          // this row's button, pressed during a later run, must not bring this run's mesh back
             }
+        }
+
+        // The answer to a busy host was to run here instead: nothing was sent, and the run starts again on this computer.
+        if (where.Remote is { RunHere: true } && takenUp is null)
+        {
+            stageLive.Complete(MessageLevel.Info, $"{label} '{setup.Name}' — runs on this computer instead");
+            sweepLive.Complete(MessageLevel.Info, $"{label} '{setup.Name}' — not sent to {where.Remote.Host.Display}");
+            return await RunEmSetupAsync(vm, runSetup, run, meshOnly, resultsRootOverride, here: true, plotMesh: plotMesh);
         }
 
         // ── A FAILED run: the error is the LAST line, and nothing follows it ───────────────────
@@ -9732,6 +9803,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             // A both-run that failed on one solver kept the other's result (brief-em3d-10 R-em3d10-4a):
             // it was rewritten, so an open display of it must show the new numbers.
             await PostKeptEmOutputsAsync(result);
+
+            // R-em3d146-18 — never moved here by itself: it could be hours of work nobody asked this computer to do.
+            if (where.Remote is { NotRun: true } && takenUp is null)
+                Messages.PostAction(MessageLevel.Info, $"{label} '{setup.Name}' was not run on {where.Remote.Host.Display}.", "Run Here",
+                                    runHere ?? (() => RunEmSetupAsync(vm, runSetup, run, meshOnly, resultsRootOverride, here: true, plotMesh: plotMesh)));
             return false;
         }
 
@@ -10102,6 +10178,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 return await new Views.Dialogs.SaveChangesDialog(
                     verdict.Text ?? "", saveLabel: "Run Anyway", dontSaveLabel: null, cancelLabel: "Cancel",
                     title: "This Run May Take a Long Time").ShowDialog<SaveChangesResult>(owner) == SaveChangesResult.Save;
+            // brief-em3d-145 — a run that cannot fit on its host is refused there, so the only question is whether a remedy is taken.
+            if (verdict.Never)
+                return verdict.Applicable is [var remedy, ..] && AnswerEmMemoryWithRemedy(
+                    await new Views.Dialogs.SaveChangesDialog(
+                        verdict.Lead + (verdict.Options.Count > 0 ? "\n\n" + CircuitRF.Design.Em3d.Em3dMemoryVerdict.OptionsHeader : ""),
+                        saveLabel: remedy.Iterative ? "Use the Iterative Solver" : $"Run on {remedy.Processes} Process{(remedy.Processes == 1 ? "" : "es")}",
+                        dontSaveLabel: null, cancelLabel: "Don't Simulate", title: "This Run Does Not Fit in Memory",
+                        bullets: verdict.Options, footer: verdict.Closing).ShowDialog<SaveChangesResult>(owner), verdict, remedy);
             // A run started anyway swaps, and how much room the disk has for that is what decides whether it finishes.
             string? room = verdict.LiftsCeiling && verdict.File is null && CircuitRF.Design.Em3d.DiskFloor.SwapPath is { } swap && verdict.EstimateBytes is { } estimate
                 ? CircuitRF.Design.Em3d.DiskFloor.SwapRoom(estimate, verdict.PhysicalBytes, CircuitRF.Design.Em3d.DiskFloor.Read(swap))
@@ -10346,12 +10430,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // for DC reports its own DC row as modelled. The count and the requested total are then
         // over the same set of points, which is also what makes the comparison below true when a
         // sweep starting at DC solved everything.
-        if (adaptive && result.PlanarSolve is { } ps && ps.SolvedFrequencies.Count > 0)
-            return ps.SolvedFrequencies.Count >= requestedPoints && requestedPoints > 0
+        if (adaptive && result.SolvedPoints is { } solved and > 0)
+            return solved >= requestedPoints && requestedPoints > 0
                 ? $"solved — {points}, every one solved: adjacent points of " +
                   "this sweep differ by more than the adaptive tolerance, so none could be modelled " +
                   "from its neighbours. A finer sweep is where adaptive sampling saves time"
-                : $"solved — {points}, {ps.SolvedFrequencies.Count:N0} solved and the rest " +
+                : $"solved — {points}, {solved:N0} solved and the rest " +
                   "modelled from those";
 
         // Adaptive was ASKED for but the run did not report a solved set — which is what happens when
@@ -12350,63 +12434,6 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         window.Show();
     }
 
-    /// <summary>Opens a .csym file and loads it into a docked Symbol Editor tab.</summary>
-    [RelayCommand]
-    private async Task OpenSymbolFile(Window? owner)
-    {
-        // NativeMenu passes a null owner on macOS ($parent[Window] is null there) — resolve the host
-        // window the same way the other File commands do, or the picker never opens.
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var result = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title          = "Open Symbol",
-            AllowMultiple  = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("circuitRF Symbol") { Patterns = ["*.csym"] },
-                new FilePickerFileType("All Files")        { Patterns = ["*.*"] },
-            ],
-        });
-
-        if (result.Count == 0) return;
-
-        // Delegate to the shared open path so File→Open Symbol gets the same wiring as the project tree:
-        // dedup (don't reopen the same file twice), SymbolSaved/SaveError routing (so save errors surface),
-        // and the cell-dirty hook. This works for an ORPHAN .csym (one not inside a cell) too — it opens
-        // materialized at its own path, so editing and saving writes straight back to that file on disk.
-        OpenOrActivateSymbol(result[0].Path.LocalPath);
-    }
-
-    [RelayCommand]
-    private async Task OpenDataDisplayFile(Window? owner)
-    {
-        var window = ResolveOwner(owner);
-        if (window is null) return;
-
-        var result = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title         = "Open Data Display",
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("circuitRF Data Display") { Patterns = ["*.cdd"] },
-                new FilePickerFileType("All Files")              { Patterns = ["*.*"] },
-            ],
-        });
-
-        if (result.Count == 0) return;
-
-        try
-        {
-            await using var s = await result[0].OpenReadAsync();
-            await OpenDataDisplayFromFileAsync(result[0].Path.LocalPath, s);
-        }
-        catch (InvalidDataException ex) { Messages.Error($"Cannot open Data Display: {ex.Message}"); }
-        catch (Exception ex)            { Messages.Error($"Failed to open Data Display: {ex.Message}"); }
-    }
-
     // ---- ITreeActions — double-click, context-menu actions ------------------
 
     // ── Open / activate (dedup by absolute path) ──────────────────────────────
@@ -12510,6 +12537,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case ".csmith": OpenSmithPath(abs);           return true;
             case ".c3d":   OpenOrActivateC3dEditor(abs);  return true;
             case ".cmc":   OpenModelComposerPath(abs);    return true;
+            // Two the project tree already opens (OpenNode), so a path names them as the tree does.
+            case ".cchain": Views.Chain.ChainBudgetWindow.ShowForFile(abs, Views.WorkspaceLocator.WindowFor(this)); return true;
+            case ".cmat":   OpenOrActivateMaterials(abs); return true;
             // R-rail24-1a — the part library. Deliberately ABSENT from App.OpenFiles' own switch,
             // which is held shut against the three operating systems' type registrations: a `.crlib`
             // is opened from the design that references it, not from a file manager, and claiming the
@@ -12522,7 +12552,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             case CellFolder.CcellFileName when Path.GetDirectoryName(abs) is { } cellDir:
                 OpenOrActivateCellPlaceholder(cellDir, Path.GetFileName(cellDir));
                 return true;
-            default:       return false;
+            // X1 (DOH-3): a plugin's document opens in that plugin's panel.
+            default:       return TryOpenPluginDocument(abs);
         }
     }
 
@@ -12658,6 +12689,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 OpenHznDesign(node);
                 return;
 
+            // X1 (DOH-3): a document of an installed plugin's type opens in its panel.
+            case NodeKind.OtherFile when TryOpenPluginDocument(node.AbsolutePath):
+                return;
+
             default:
                 // Folder nodes, colour themes, other files → no-op (no viewer yet)
                 return;
@@ -12706,7 +12741,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         catch { return null; }
     }
 
-    private void OpenOrActivateSchematic(string absolutePath)
+    internal void OpenOrActivateSchematic(string absolutePath)
     {
         if (ActivateIfOpen(absolutePath)) return;
 
@@ -13520,6 +13555,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     {
         foreach (string path in captured.Schematic) DiscardSessionIfUnreferenced(path);
         foreach (string path in captured.Layout)    DiscardLayoutSessionIfUnreferenced(path);
+        RefreshWindowTitle();
     }
 
     /// <summary>
@@ -13687,6 +13723,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     {
         if (CellDirOfView(absNormalizedClayPath) is { } cellDir)
             RefreshCellDirty(cellDir);
+        RefreshWindowTitle();   // a session with no open tab has no title change to announce it
     }
 
     // ── ILayoutHierarchyHost implementation (L3b) — mirrors IHierarchyHost above exactly ─────────
@@ -13997,6 +14034,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     {
         if (CellDirOfView(absNormalizedCschPath) is { } cellDir)
             RefreshCellDirty(cellDir);
+        RefreshWindowTitle();   // a session with no open tab has no title change to announce it
     }
 
     /// <summary>
@@ -14834,7 +14872,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                      .ToList())
             await SaveMaterializedSymbolDoc(doc, owner);
         foreach (var doc in _openDocsByPath.Values.OfType<LayoutDocument>()
-                     .Where(d => d.IsDirty && d.FilePath is { } lp && IsViewInCell(lp, cellDir))
+                     .Where(d => d.HasOwnUnsavedWork && d.FilePath is { } lp && IsViewInCell(lp, cellDir))
                      .ToList())
             await SaveMaterializedLayoutDoc(doc, owner);
         RefreshCellDirty(cellDir);
@@ -15708,7 +15746,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         string? difference = ExternalWorkspaceGate.CompareTechnologies(currentDefault, newTechPath, _techCache);
         if (difference is null) return true;   // same table: nothing changes meaning
 
-        var affected = ExternalWorkspaceGate.LayoutsFollowingWorkspaceDefault(workspaceDir);
+        // Not the generated cells: each is drawn in the technology of the layout that places it.
+        string generated = Path.Combine(workspaceDir, ReservedFolders.GeneratedCells) + Path.DirectorySeparatorChar;
+        var affected = ExternalWorkspaceGate.LayoutsFollowingWorkspaceDefault(workspaceDir)
+                                            .Where(p => !p.StartsWith(generated, StringComparison.OrdinalIgnoreCase)).ToList();
         if (affected.Count == 0) return true;
 
         var window = ResolveOwner(null);
@@ -15741,10 +15782,13 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// <param name="techPath">The new default, or null to CLEAR it — which is what removing the
     /// current default has to do, since a <c>.cws</c> naming a file in the Trash resolves to nothing
     /// and says so nowhere.</param>
-    private void ApplyWorkspaceDefaultTech(string workspaceDir, string? techPath)
+    /// <param name="storedRef">The spelling to store, when the caller has one — a process kit's technology is stored as
+    /// New Workspace stores it (<see cref="WorkspaceRefs.ToStoredRef"/>: absolute outside the workspace). Null derives a
+    /// relative one from <paramref name="techPath"/>.</param>
+    private void ApplyWorkspaceDefaultTech(string workspaceDir, string? techPath, string? storedRef = null)
     {
-        string? relPath = null;
-        if (techPath is not null)
+        string? relPath = storedRef;
+        if (relPath is null && techPath is not null)
         {
             try   { relPath = RefPath.ToStored(Path.GetRelativePath(workspaceDir, techPath)); }
             catch { relPath = techPath; }
@@ -16606,9 +16650,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <inheritdoc/>
-    public async Task NewSymbolAsync(ProjectTreeNodeViewModel cellNode)
+    public Task NewSymbolAsync(ProjectTreeNodeViewModel cellNode) => NewSymbolInCellAsync(cellNode.AbsolutePath, cellNode.Name);
+
+    /// <summary>New Symbol on the cell folder <paramref name="cellDir"/>: the tree's cell menu and the document tab menu's
+    /// Create Symbol View both come here.</summary>
+    private async Task NewSymbolInCellAsync(string cellDir, string cellName)
     {
-        var cellDir   = cellNode.AbsolutePath;
         // A missing symbol/ sub-folder is not an error — a cell made with only a layout has none,
         // and CellCreate's write creates it, as it does for every view type.
         var symbolDir = CellFolder.SubFolderPath(cellDir, ViewType.Symbol);
@@ -16616,7 +16663,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var mainWindow = ResolveOwner(null);
         if (mainWindow is null) return;
 
-        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellNode.Name, ViewType.Symbol);
+        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellName, ViewType.Symbol);
         var dialog = new InputNameDialog("New Symbol", "Symbol file name (without extension):", suggested);
         var name   = await dialog.ShowDialog<string?>(mainWindow);
         if (name is null) return;
@@ -16664,13 +16711,16 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <inheritdoc/>
-    public async Task NewSchematicAsync(ProjectTreeNodeViewModel cellNode)
+    public Task NewSchematicAsync(ProjectTreeNodeViewModel cellNode) => NewSchematicInCellAsync(cellNode.AbsolutePath, cellNode.Name);
+
+    /// <summary>New Schematic on the cell folder <paramref name="cellDir"/>: the tree's cell menu and the document tab
+    /// menu's Create Schematic View both come here.</summary>
+    private async Task NewSchematicInCellAsync(string cellDir, string cellName)
     {
-        var cellDir    = cellNode.AbsolutePath;
         var mainWindow = ResolveOwner(null);
         if (mainWindow is null) return;
 
-        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellNode.Name, ViewType.Schematic);
+        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellName, ViewType.Schematic);
         var dialog = new InputNameDialog("New Schematic", "Schematic file name (without extension):", suggested);
         dialog.OfferSchematicTemplates(ShippedSchematicTemplates.All);
         var name   = await dialog.ShowDialog<string?>(mainWindow);
@@ -16683,7 +16733,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             return;
         }
 
-        await CreateAndOpenSchematicFileAsync(cellDir, cellNode.Name, name, dialog.SelectedTemplate,
+        await CreateAndOpenSchematicFileAsync(cellDir, cellName, name, dialog.SelectedTemplate,
                                               dialog.IncludeDataDisplay);
     }
 
@@ -16794,15 +16844,18 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <inheritdoc/>
-    public async Task NewLayoutAsync(ProjectTreeNodeViewModel cellNode)
+    public Task NewLayoutAsync(ProjectTreeNodeViewModel cellNode) => NewLayoutInCellAsync(cellNode.AbsolutePath, cellNode.Name);
+
+    /// <summary>New Layout on the cell folder <paramref name="cellDir"/>: the tree's cell menu and the document tab menu's
+    /// Create Layout View both come here.</summary>
+    private async Task NewLayoutInCellAsync(string cellDir, string cellName)
     {
         // A missing layout/ sub-folder is created by CellCreate's write, not refused here.
-        var cellDir   = cellNode.AbsolutePath;
 
         var mainWindow = ResolveOwner(null);
         if (mainWindow is null) return;
 
-        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellNode.Name, ViewType.Layout);
+        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellName, ViewType.Layout);
         var dialog = new InputNameDialog("New Layout", "Layout file name (without extension):", suggested);
         var name   = await dialog.ShowDialog<string?>(mainWindow);
         if (name is null) return;
@@ -16818,14 +16871,17 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <inheritdoc/>
-    public async Task New3DViewAsync(ProjectTreeNodeViewModel cellNode)
+    public Task New3DViewAsync(ProjectTreeNodeViewModel cellNode) => New3DViewInCellAsync(cellNode.AbsolutePath, cellNode.Name);
+
+    /// <summary>New 3D View on the cell folder <paramref name="cellDir"/>: the tree's cell menu and the document tab menu's
+    /// Create 3D View both come here.</summary>
+    private async Task New3DViewInCellAsync(string cellDir, string cellName)
     {
-        var cellDir = cellNode.AbsolutePath;
 
         var mainWindow = ResolveOwner(null);
         if (mainWindow is null) return;
 
-        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellNode.Name, ViewType.ThreeD);
+        var suggested = ViewFileNameSuggestion.Suggest(cellDir, cellName, ViewType.ThreeD);
         var dialog = new InputNameDialog("New 3D View", "3D view file name (without extension):", suggested);
         var name   = await dialog.ShowDialog<string?>(mainWindow);
         if (name is null) return;
@@ -17264,7 +17320,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             // A transient run: its waveforms, the output's spectrum and the measures (R-rdh-2). A harmonic-balance run is NOT
             // given its preset here — it falls through to the one plain seeded trace below (its spectrum, untitled); the HB
             // preset's time-domain waveforms are opt-in from the toolbar.
-            else if (TransientPreset.Available(entry.Data) && newVm.Window.DataDisplay is { } presetDisplay)
+            else if ((TransientPreset.Available(entry.Data) || AcPreset.Available(entry.Data)) && newVm.Window.DataDisplay is { } presetDisplay)
             {
                 populated = (await presetDisplay.AddRunPresetsAsync()).Count > 0;
             }
@@ -17405,7 +17461,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         for (int i = 0; i < metrics.Count; i++)
         {
             var target = i == 0 ? leftPlot : dataDisplay.AddPlot(
-                plotType, left: left0 + w + gap, top: top0, width: w, height: h);
+                plotType, left: left0 + w + gap, top: top0, width: w, height: h,
+                card: CircuitRF.Ui.DataDisplay.PlotCardPreference.NewPlots);   // as the seeded first plot took it
 
             if (i == 0)
             {
@@ -17811,6 +17868,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         RunAnalysisCommand.NotifyCanExecuteChanged();
         StopAnalysisCommand.NotifyCanExecuteChanged();
 
+        RaiseRunOn();
+
         // Design ▸ Check Design Rules is enabled when a layout document is active, and when a wBond
         // document is — a wirebond design is checked through its reference layout.
         CheckDesignRulesCommand.NotifyCanExecuteChanged();
@@ -17841,6 +17900,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // out permanently — the exact failure the comment above warns about, found while adding Board.
         ExportGerberCommand.NotifyCanExecuteChanged();
         ExportBoardCommand.NotifyCanExecuteChanged();
+        ExportAblCommand.NotifyCanExecuteChanged();
         // The three companion tables, in BOTH fan-outs for the reason stated above them — Gerber's
         // own scar is two lines up, and it is the whole reason this comment is here twice.
         ExportBoardNetlistCommand.NotifyCanExecuteChanged();
@@ -17870,7 +17930,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         RestoreRemovedPartsCommand.NotifyCanExecuteChanged();
         CreateSchematicFromArtworkCommand.NotifyCanExecuteChanged();
         DrawGroundPourCommand.NotifyCanExecuteChanged();
+        DrawWirebondCommand.NotifyCanExecuteChanged();
         FlipLayoutSelectionCommand.NotifyCanExecuteChanged();
+        BringLayoutSelectionToFrontCommand.NotifyCanExecuteChanged();
+        SendLayoutSelectionToBackCommand.NotifyCanExecuteChanged();
         ToggleRatsnestCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsRatsnestShown));
         ToggleDcOperatingPointCommand.NotifyCanExecuteChanged();
@@ -18189,6 +18252,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // out permanently — the exact failure the comment above warns about, found while adding Board.
         ExportGerberCommand.NotifyCanExecuteChanged();
         ExportBoardCommand.NotifyCanExecuteChanged();
+        ExportAblCommand.NotifyCanExecuteChanged();
         // The three companion tables, in BOTH fan-outs for the reason stated above them — Gerber's
         // own scar is two lines up, and it is the whole reason this comment is here twice.
         ExportBoardNetlistCommand.NotifyCanExecuteChanged();
@@ -18208,7 +18272,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         RestoreRemovedPartsCommand.NotifyCanExecuteChanged();
         CreateSchematicFromArtworkCommand.NotifyCanExecuteChanged();
         DrawGroundPourCommand.NotifyCanExecuteChanged();
+        DrawWirebondCommand.NotifyCanExecuteChanged();
         FlipLayoutSelectionCommand.NotifyCanExecuteChanged();
+        BringLayoutSelectionToFrontCommand.NotifyCanExecuteChanged();
+        SendLayoutSelectionToBackCommand.NotifyCanExecuteChanged();
         ToggleRatsnestCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsRatsnestShown));
         ToggleDcOperatingPointCommand.NotifyCanExecuteChanged();
@@ -18350,6 +18417,17 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.W, KeyModifiers.Control),                       Command = CloseWindowCommand });
         window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.W, KeyModifiers.Meta),                          Command = CloseWindowCommand });
 
+        // Window ▸ Tile Side by Side / Merge All Documents from inside a torn-off document window: the commands act on the
+        // focused window (WorkspaceViewModel.TileDocuments.cs), and the shell's own bindings never see a key pressed here.
+        // ⌘ is left to the macOS application menu, whose key equivalents already reach this window.
+        window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.OemPipe, KeyModifiers.Control),                      Command = TileSideBySideCommand });
+        window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.OemPipe, KeyModifiers.Control | KeyModifiers.Shift), Command = MergeAllDocumentsCommand });
+        if (!OperatingSystem.IsMacOS())
+        {
+            window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.OemPipe, KeyModifiers.Meta),                      Command = TileSideBySideCommand });
+            window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.OemPipe, KeyModifiers.Meta | KeyModifiers.Shift), Command = MergeAllDocumentsCommand });
+        }
+
         window.Closed += (_, _) =>
         {
             if (stack is not null)       stack.PropertyChanged        -= OnStackChanged;
@@ -18367,11 +18445,11 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     // others either closes silently or never prompts; keep them side by side.
 
     /// <summary>True when closing this dockable would lose unsaved work.</summary>
-    private static bool IsDockableDirtyForClose(IDockable dockable) => dockable switch
+    private bool IsDockableDirtyForClose(IDockable dockable) => UnsavedSubCellsOf(dockable).Count > 0 || dockable switch
     {
-        SchematicDocument d              => d.IsDirty,
+        SchematicDocument d              => d.HasOwnUnsavedWork,
         SymbolEditorDocument d           => d.IsDirty,
-        LayoutDocument d                 => d.IsDirty,
+        LayoutDocument d                 => d.HasOwnUnsavedWork,
         // An EM setup, a technology, a part library and a material library are always materialized.
         EmSetupDocument d                => d.IsDirty,
         TechDocument d                   => d.IsDirty,
@@ -18406,13 +18484,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         switch (dockable)
         {
             case SchematicDocument d:
-                return await SaveSingleDocument(d, window);
+                if (d.HasOwnUnsavedWork && !await SaveSingleDocument(d, window)) return false;
+                return await SaveSubCellsForClose(d, window);
             case SymbolEditorDocument d:
                 await SaveSingleSymbolDocument(d, window);
                 return !d.IsDirty;
             case LayoutDocument d:
-                await SaveSingleLayoutDocument(d, window);
-                return !d.IsDirty;
+                if (d.HasOwnUnsavedWork) await SaveSingleLayoutDocument(d, window);
+                return !d.HasOwnUnsavedWork && await SaveSubCellsForClose(d, window);
             case EmSetupDocument d:
                 d.ViewModel.SaveCommand.Execute(null);
                 return !d.IsDirty;
@@ -18443,10 +18522,16 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <summary>What Don't Save has to undo beyond dropping the tab.</summary>
-    private void DiscardDockableForClose(IDockable dockable)
+    /// <summary>Schematic and layout tabs closed with Don't Save: their sessions (and the wires drawn on a layout's) are dropped
+    /// once the tab has gone. While the tab is open a session is still referenced, so it cannot be dropped at the prompt.</summary>
+    private readonly HashSet<IDockable> _discardOnClose = new(ReferenceEqualityComparer.Instance);
+
+    internal void DiscardDockableForClose(IDockable dockable)
     {
         switch (dockable)
         {
+            // Not kept for the next open: reopening it would show the edits just declined, still dirty.
+            case SchematicDocument or LayoutDocument: _discardOnClose.Add(dockable); break;
             // Open layouts revert to the on-disk technology.
             case TechDocument d:      _techCache.ClearLive(d.FilePath); break;
             // brief-em3d-53 — every technology naming this library re-resolves against the file.
@@ -18465,7 +18550,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         if (!IsDockableDirtyForClose(dockable)) return true; // clean doc — no prompt needed
 
         var dlg = new Views.Dialogs.SaveChangesDialog(
-            $"Save '{CloseLabelOf(dockable)}' before closing?",
+            ClosePromptMessage(CloseLabelOf(dockable), IsOwnWorkUnsaved(dockable), UnsavedSubCellsOf(dockable)),
             title: "Unsaved Changes");
         await dlg.ShowDialog(window);
 
@@ -18492,6 +18577,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private async Task<IReadOnlyCollection<IDockable>> ConfirmCloseDockables(IReadOnlyList<IDockable> targets)
     {
         foreach (var closing in targets.OfType<SchematicDocument>()) StoreLastTuned(closing);
+        // Tabs closing together hold nothing for each other: a sub-cell only they have edited is asked about here.
+        _closingTogether = targets;
+        try { return await ConfirmCloseDockablesCore(targets); }
+        finally { _closingTogether = []; }
+    }
+
+    private async Task<IReadOnlyCollection<IDockable>> ConfirmCloseDockablesCore(IReadOnlyList<IDockable> targets)
+    {
         var dirty = targets.Where(IsDockableDirtyForClose).ToList();
         if (dirty.Count == 0) return targets;
 
@@ -18502,7 +18595,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             return await ConfirmCloseDockable(dirty[0]) ? targets : [];
 
         var dlg = new Views.Dialogs.SaveChangesDialog(
-            BulkCloseMessage(dirty.Select(CloseLabelOf).ToList()),
+            BulkCloseMessage(UnsavedNamesOf(dirty)),
             saveLabel: "Save All",
             title: "Unsaved Changes");
         await dlg.ShowDialog(window);
@@ -18549,8 +18642,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // A paste reading into this document is cancelled with it (IMF-9, R-imf9-6).
         CancelPasteInto(dockable);
         // Remove from scratch-docs lists for any document type.
-        if (dockable is SchematicDocument scratchCandidate)
-            _scratchDocs.Remove(scratchCandidate);
+        // A scratch schematic closed is settled (saved, or Don't Save): its recovery copy goes with it. Left behind, it
+        // stayed until a clean exit, and after any other exit the next launch offered back work the user had declined.
+        if (dockable is SchematicDocument scratchCandidate && _scratchDocs.Remove(scratchCandidate))
+            _recovery.ClearDoc(scratchCandidate);
         if (dockable is SymbolEditorDocument scratchSymbol)
             _scratchSymbols.Remove(scratchSymbol);
         if (dockable is DataDisplayDocument scratchDisplay)
@@ -18616,6 +18711,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // After removing the doc from _openDocsByPath, retire its session if clean + unreferenced.
         if (dockable is SchematicDocument closedSchDoc && closedSchDoc.FilePath is { } closedPath)
             RetireSessionIfUnreferenced(closedPath);
+        if (_discardOnClose.Remove(dockable)) DiscardDeclinedSessions(dockable);
 
         // The Instances panel must not go on listing a document that has gone — a torn-off window's
         // close in particular changes no shell dock's ActiveDockable, so nothing else would clear it.
@@ -18678,9 +18774,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         return active switch
         {
             DataDisplayDocument dd   => dd.ViewModel.Window.HasUnsavedChanges(),
-            SchematicDocument sd     => sd.IsDirty,
+            SchematicDocument sd     => sd.IsDirty || sd.HasOwnUnsavedWork,
             SymbolEditorDocument syd => syd.IsDirty,
-            LayoutDocument ld        => ld.IsDirty,
+            LayoutDocument ld        => ld.IsDirty || ld.HasOwnUnsavedWork,
             TechDocument td          => td.IsDirty,
             EmSetupDocument emd   => emd.IsDirty,
             ThreeD.C3dEditorDocument c3d => c3d.IsDirty,
@@ -18895,18 +18991,18 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             return kept;
         }
 
-        var dirtyScratch = _scratchDocs.Where(d => d.IsDirty).ToList();
+        var dirtyScratch = _scratchDocs.Where(d => d.HasOwnUnsavedWork).ToList();
         var dirtyMaterialized = Writable(_openDocsByPath.Values
             .OfType<SchematicDocument>()
-            .Where(d => d.IsDirty && !d.IsScratch));
+            .Where(d => d.HasOwnUnsavedWork && !d.IsScratch));
         var dirtyScratchSymbols = _scratchSymbols.Where(d => d.IsDirty).ToList();
         var dirtyMaterializedSymbols = Writable(_openDocsByPath.Values
             .OfType<SymbolEditorDocument>()
             .Where(d => d.IsDirty && !d.IsScratch));
-        var dirtyScratchLayouts = _scratchLayouts.Where(d => d.IsDirty).ToList();
+        var dirtyScratchLayouts = _scratchLayouts.Where(d => d.HasOwnUnsavedWork).ToList();
         var dirtyMaterializedLayouts = Writable(_openDocsByPath.Values
             .OfType<LayoutDocument>()
-            .Where(d => d.IsDirty && !d.IsScratch));
+            .Where(d => d.HasOwnUnsavedWork && !d.IsScratch));
         var dirtyTechDocs = Writable(_openDocsByPath.Values
             .OfType<TechDocument>()
             .Where(d => d.IsDirty));
@@ -19193,12 +19289,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // see the note above. Only a foreign float (which survives) is skipped.
         bool Keep(IDockable d) => includeFloated || IsDockableDocked(d) || FloatedDocumentClosesWithWorkspace(d);
 
-        return _scratchDocs.Any(d => d.IsDirty && Keep(d))
-            || _openDocsByPath.Values.OfType<SchematicDocument>().Any(d => d.IsDirty && Keep(d))
+        return _scratchDocs.Any(d => d.HasOwnUnsavedWork && Keep(d))
+            || _openDocsByPath.Values.OfType<SchematicDocument>().Any(d => d.HasOwnUnsavedWork && Keep(d))
             || _scratchSymbols.Any(d => d.IsDirty && Keep(d))
             || _openDocsByPath.Values.OfType<SymbolEditorDocument>().Any(d => d.IsDirty && Keep(d))
-            || _scratchLayouts.Any(d => d.IsDirty && Keep(d))
-            || _openDocsByPath.Values.OfType<LayoutDocument>().Any(d => d.IsDirty && Keep(d))
+            || _scratchLayouts.Any(d => d.HasOwnUnsavedWork && Keep(d))
+            || _openDocsByPath.Values.OfType<LayoutDocument>().Any(d => d.HasOwnUnsavedWork && Keep(d))
             || _openDocsByPath.Values.OfType<TechDocument>().Any(d => d.IsDirty && Keep(d))
             || _openDocsByPath.Values.OfType<EmSetupDocument>().Any(d => d.IsDirty && Keep(d))
             || _openDocsByPath.Values.OfType<ThreeD.C3dEditorDocument>().Any(d => d.IsDirty && Keep(d))
@@ -19229,10 +19325,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // see the note above. Only a foreign float (which survives) is skipped.
         bool Keep(IDockable d) => includeFloated || IsDockableDocked(d) || FloatedDocumentClosesWithWorkspace(d);
 
-        var dirtyScratch = _scratchDocs.Where(d => d.IsDirty && Keep(d)).ToList();
+        var dirtyScratch = _scratchDocs.Where(d => d.HasOwnUnsavedWork && Keep(d)).ToList();
         var dirtyMat     = _openDocsByPath.Values
             .OfType<SchematicDocument>()
-            .Where(d => d.IsDirty && !d.IsScratch && Keep(d))
+            .Where(d => d.HasOwnUnsavedWork && !d.IsScratch && Keep(d))
             .ToList();
         var dirtyScratchSymbols = _scratchSymbols.Where(d => d.IsDirty && Keep(d)).ToList();
         var dirtyMatSymbols     = _openDocsByPath.Values
@@ -19244,10 +19340,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         var dirtyMatDisplays = _openDocsByPath.Values
             .OfType<DataDisplayDocument>()
             .Where(d => d.ViewModel.Window.HasUnsavedChanges() && Keep(d)).ToList();
-        var dirtyScratchLayouts = _scratchLayouts.Where(d => d.IsDirty && Keep(d)).ToList();
+        var dirtyScratchLayouts = _scratchLayouts.Where(d => d.HasOwnUnsavedWork && Keep(d)).ToList();
         var dirtyMatLayouts     = _openDocsByPath.Values
             .OfType<LayoutDocument>()
-            .Where(d => d.IsDirty && !d.IsScratch && Keep(d))
+            .Where(d => d.HasOwnUnsavedWork && !d.IsScratch && Keep(d))
             .ToList();
         var dirtyTechDocs = _openDocsByPath.Values
             .OfType<TechDocument>()
@@ -19603,7 +19699,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
     private void AutoSaveAll()
     {
-        foreach (var doc in _scratchDocs.Where(d => d.IsDirty))
+        foreach (var doc in _scratchDocs.Where(d => d.HasOwnUnsavedWork))
             _recovery.AutoSave(doc);
     }
 
@@ -19695,7 +19791,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // all; it used to run whenever the active document merely wasn't scratch, which silently
         // re-targeted a Save As on a materialized schematic at some other, unrelated scratch tab.
         var doc = ResolveActiveDocumentForCommands() as SchematicDocument
-                  ?? _scratchDocs.FirstOrDefault(d => d.IsDirty);
+                  ?? _scratchDocs.FirstOrDefault(d => d.HasOwnUnsavedWork);
 
         if (doc is null)
         {
@@ -19811,7 +19907,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         switch (offerDialog.Result)
         {
             case SaveChangesResult.Save: // "Create Workspace…" → full plan dialog
-                var dirtyScratch = _scratchDocs.Where(d => d.IsDirty).ToList();
+                var dirtyScratch = _scratchDocs.Where(d => d.HasOwnUnsavedWork).ToList();
                 var builder      = new SavePlanBuilder(null, _lastWorkspaceParentDir,
                                                        dirtyScratch.AsReadOnly());
                 var initialPlan  = builder.Build();

@@ -45,6 +45,10 @@ public sealed record class LayoutOverlay
     public IReadOnlyDictionary<int, LayoutShape> DragOverrides { get; init; } =
         new Dictionary<int, LayoutShape>();
 
+    /// <summary>The ports in <see cref="DragOverrides"/> move with their metal, so each is resolved against the metal
+    /// moved as far as it was: against the metal where it stands, a dragged edge port read as a gap port off it.</summary>
+    public bool DragCarriesPortMetal { get; init; }
+
     /// <summary>Live paste-ghost preview (L1f, docs/sonnet-briefs/brief-L1f-clipboard.md §3):
     /// the fragment's shapes, already translated to the current (snapped) cursor position, or null
     /// when no paste placement is in progress. Unlike <see cref="DragOverrides"/> these shapes have

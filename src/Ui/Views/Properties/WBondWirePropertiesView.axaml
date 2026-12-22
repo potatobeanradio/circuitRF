@@ -27,6 +27,9 @@
                     Click="OnGroupWiresClick"
                     FontSize="11" HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center"/>
+            <CheckBox Content="Locked" IsVisible="{Binding HasSelectedWires}"
+                      IsChecked="{Binding WiresLocked, Mode=OneWay}" IsCheckedChanged="OnLockedChanged"
+                      ToolTip.Tip="Locked wires stay put." FontSize="11"/>
         </StackPanel>
 
         <Grid IsVisible="{Binding !IsEmptyState}" RowDefinitions="Auto,*">
@@ -74,6 +77,24 @@
                               ItemsSource="{Binding Materials}" SelectedItem="{Binding Material}"
                               SelectionChanged="OnMaterialChanged"
                               HorizontalAlignment="Stretch" FontSize="11"/>
+                </Grid>
+
+                <!-- The group's: its wires' feet on a bond pad move with the pad. -->
+                <Grid ColumnDefinitions="62,*">
+                    <TextBlock Grid.Column="0" Text="Pads" VerticalAlignment="Center" FontSize="11"
+                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                    <CheckBox Grid.Column="1" Content="Follow (group)" IsChecked="{Binding FollowPads, Mode=OneWay}"
+                              IsCheckedChanged="OnFollowPadsChanged"
+                              ToolTip.Tip="Feet on a bond pad move with it."
+                              FontSize="11"/>
+                </Grid>
+
+                <Grid ColumnDefinitions="62,*">
+                    <TextBlock Grid.Column="0" Text="Locked" VerticalAlignment="Center" FontSize="11"
+                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                    <CheckBox Grid.Column="1" IsChecked="{Binding WiresLocked, Mode=OneWay}"
+                              IsCheckedChanged="OnLockedChanged"
+                              ToolTip.Tip="Locked wires stay put." FontSize="11"/>
                 </Grid>
 
                 <!-- brief-em3d-4: the 3D model's per-wire fields. Kernel W reads none of them; they

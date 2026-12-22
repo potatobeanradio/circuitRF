@@ -6,6 +6,8 @@ using CircuitRF.Ui.Views.Dialogs;
 /// <summary>
 /// brief-pk-2 — the New Process Kit dialog filled in (<c>--process-kit-dialog new</c>), and New Workspace with a scratch
 /// process kit chosen as its technology (<c>--process-kit-dialog workspace</c>). The kit is made here, in a temp folder.
+/// <c>--process-kit-dialog save-as-new-workspace</c> is the same dialog as Save As Cell in New Workspace… asks it, with a
+/// folder of the suggested name already there, so the numbered suggestion shows.
 /// </summary>
 static class ProcessKitDialogSnapshot
 {
@@ -14,7 +16,13 @@ static class ProcessKitDialogSnapshot
         string scratch = Path.Combine(Path.GetTempPath(), "crf-pk2-snap-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(scratch);
         Window window;
-        if (scenario == "new")
+        if (scenario == "save-as-new-workspace")
+        {
+            // Save As Cell / View in New Workspace…: the same dialog with only a name and a location.
+            Directory.CreateDirectory(Path.Combine(scratch, "Board"));
+            window = new NewWorkspaceDialog(scratch, "Save As Cell in New Workspace", "Board");
+        }
+        else if (scenario == "new")
         {
             var d = new NewProcessKitDialog(scratch);
             d.FindControl<TextBox>("NameBox")!.Text = "ExampleProcess";

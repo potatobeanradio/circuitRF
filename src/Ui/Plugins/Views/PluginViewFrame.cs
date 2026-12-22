@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CircuitRF.Design.Plugins;
+using CircuitRF.Render.DataDisplay;
 
 namespace CircuitRF.Ui.Plugins.Views;
 
@@ -37,14 +38,20 @@ public sealed class PluginViewFrame : Border
     private readonly PluginViewContext _context;
     private readonly PluginViewEvent _event;
     private readonly Func<string, bool>? _openDocument;
+    private readonly bool _openButton;
     private readonly TextBlock _empty;
     private readonly Panel _host = new();
+    private bool _drawn;
+    private RenderTheme? _card;
+    private IDisposable? _frameLine;
     private Control? _control;
     private long _serial = -1;
     private string? _staging;
 
-    public PluginViewFrame(string name, string kind, PluginViewContext context, PluginViewEvent onEvent, Func<string, bool>? openDocument)
+    /// <param name="openButton">Whether a plot draws its own Open in Data Display; false where the toolbar has one for what is shown.</param>
+    public PluginViewFrame(string name, string kind, PluginViewContext context, PluginViewEvent onEvent, Func<string, bool>? openDocument, bool openButton = true)
     {
+        _openButton = openButton;
         _name = name;
         _kind = kind;
         _context = context;
@@ -54,7 +61,7 @@ public sealed class PluginViewFrame : Border
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(4);
         ClipToBounds = true;
-        this.Bind(BorderBrushProperty, this.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
+        ShowCard(null);
         _empty = new TextBlock
         {
             Text = NothingYetText, FontSize = 12, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
@@ -65,6 +72,20 @@ public sealed class PluginViewFrame : Border
     }
 
     public string ViewName => _name;
+
+    /// <summary>Makes the frame the Data Display's card (<see cref="CardStyle"/>) in <paramref name="theme"/>'s colours, or, for null,
+    /// a plain line. A plot's own card is as wide as its labels need, so cards in a row would not line up.</summary>
+    internal void ShowCard(RenderTheme? theme)
+    {
+        if (_drawn && theme == _card) return;
+        (_drawn, _card) = (true, theme);
+        _frameLine?.Dispose();
+        _frameLine = theme is null ? this.Bind(BorderBrushProperty, this.GetResourceObservable("SystemControlForegroundBaseLowBrush")) : null;
+        Background = theme is null ? null : Brush(CardStyle.Fill(theme));
+        if (theme is not null) BorderBrush = Brush(CardStyle.Border(theme));
+
+        static IBrush Brush(SkiaSharp.SKColor c) => new SolidColorBrush(Color.FromArgb(c.Alpha, c.Red, c.Green, c.Blue));
+    }
 
     /// <summary>Why the view is not drawn, for the panel's messages; null when it is.</summary>
     public string? Error { get; private set; }
@@ -120,6 +141,7 @@ public sealed class PluginViewFrame : Border
 
     private void Empty(string text)
     {
+        ShowCard(null);
         _empty.Text = text;
         _empty.IsVisible = true;
         if (_control is not null) _control.IsVisible = false;
@@ -129,7 +151,7 @@ public sealed class PluginViewFrame : Border
     {
         Control? c = view switch
         {
-            PluginPlotView      => new PluginPlotViewControl(_name, _context.Manifest, Raise, _openDocument),
+            PluginPlotView      => new PluginPlotViewControl(_name, _context.Manifest, Raise, _openDocument, _context, _openButton),
             PluginTableView     => new PluginTableViewControl(),
             PluginLayoutView    => new PluginLayoutViewControl(_name, _context, Raise),
             PluginSchematicView => new PluginSchematicViewControl(),

@@ -1,0 +1,8 @@
+Vdc:V1 a 0 Vdc=1
+VCCS:G1 k 0 a 0 G=1m
+VCVS:E1 m 0 a 0 E=2
+R:Rk k 0 R=1k
+R:Rm m f R=1k
+IProbe:IP1 f g
+R:R2 g 0 R=1
+analysis TR1 type=tran Stop=1n Step=1p

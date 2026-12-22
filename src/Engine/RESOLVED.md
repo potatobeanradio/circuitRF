@@ -5,6 +5,88 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## ngspice for DC, S-parameters and noise: what it does without saying (2026-12-21, ngspice 47)
+
+- **Several analysis lines of one kind come back as plots in the reverse of their order, and a plot's name says nothing about its line.** `.sp` plots are matched by
+  their frequency grid; `.noise` plots carry a marker resistor of known density as the first output, which says which way round they are.
+- **`.sp ... 1` (its own noise) is wrong for a two-port with no impedance matrix**, a lone shunt resistor being one. The noise is read through `.noise` and the same
+  sensing outputs the VACASK route uses. `onoise_spectrum` is V/sqrt(Hz). A port source's own resistance adds none.
+- **`.ac lin 2` and `.sp lin 2` run the first point only** (`.noise lin 2` runs both), so two points are two lines.
+- **`.sp` needs two ports**: a one-port bench gets an idle second one. A `.save` naming vectors drops the S vectors, so DC and S-parameter decks have none.
+- **The Touchstone reader (`xfer`) parses the option line's frequency unit and never applies it.** A GHz file gives its last row at every frequency, exit code 0, nothing
+  printed. It also takes the format word in capitals only (so the deck passes `r_i`/`db` itself), ignores `[Two-Port Data Order] 12_21`, and reads a long row of three or
+  more ports wrongly while printing a message on standard output only. circuitRF hands over the file unchanged and warns in red (`WrongResult`,
+  `NgspiceTouchstone.Bug`); `Live_TouchstoneInGHz_Runs_WithARedWarning` fails when ngspice is repaired, which is when the warning should go.
+- **ngspice lower-cases the paths in a deck**, so the file is copied beside it under a lower-case name.
+- **A BJT with a current-dependent base resistance (`Irb`, `Rbm` below `Rb`) differs by some 0.2 % in S21** at an operating point equal to a microvolt: ngspice's
+  linearisation takes the resistance as a constant. With `Rbm=Rb` and `Irb=0` the two agree to 3e-6, so it is the model, not the route.
+- **Not offered:** harmonic balance, loadpull, envelope (ngspice has none), and oscillators (`.pss` did not give a usable answer).
+
+## Two reasons a drain-current network stopped improving (2026-12-21)
+
+- **L-BFGS alone stays far from the least error of a network with several inputs** (bias, temperature, trap states): many more iterations barely lower it. `AnnFinish`
+  is a Levenberg-Marquardt stage after it (`FinishSteps`, 0 by default). Started from random weights it gets stuck; started after L-BFGS it goes well below what L-BFGS
+  reaches in far longer. The normal equations are summed over a fixed number of slices, so the result does not depend on the thread count.
+- **Splitting the gate current by the sign of vds puts junction current in the channel's targets.** With a hard forward gate at small positive vds, part of the gate current
+  leaves through the drain, and `Sign` calls it negative channel current. A few points then hold most of the squared error, and the trained current has false DC
+  solutions near vds = 0. `GateSplit: Junction` shares it as r / (r + exp(vds / V0)). r and V0 change with temperature: one V0 for all temperatures is wrong when cold.
+  The channel's side of that fit is vds times a smooth function of vgs, not one slope per gate-voltage line: behind a source resistance no two points share an intrinsic
+  vgs, and measured lines have jitter.
+- **The RF Gm and Gds of a `SimulatedTables` set were left out of a trapped or self-heating Id's training, in silence**: only `SParams` sets were read, though the charge
+  step read both. An Id that fits its own points well can still have a wrong gm.
+- **A gate charge can follow the traps, not the drain voltage.** CW S cannot show it: there the state IS the bias. The sign is a Cgs and Cgd that no one Q(vgs, vds) reproduces,
+  although charge is conserved while the traps are held. `TrappedQg` with pulsed S fits it. Without it Cgd swings with every RF cycle, which costs large-signal gain and input match.
+- **A small Cgd is lost beside its own peak.** `C12Floor` weighs C12 relative to itself; at high vds that is what sets the gain.
+
+## A fit that would not become passive by one part in a million (2026-12-21)
+
+A filter that reflects everything at DC has two singular values at 1 there. Each step of `RationalPassivity.Enforce` lowers the larger and raises the other, and 40 steps ended
+at σmax = 1.000001, refused. What is left after the steps, up to 1e-4, is taken out by scaling S by a constant below 1, which is passive wherever S was within
+it. The reported perturbation includes it.
+
+## Harmonic balance, shooting and the oscillator on VACASK: four things that cost time (2026-12-21, VCK-5)
+
+- **`bv=0` made VACASK's harmonic balance fail to converge, on a diode that simulated fine in transient.** circuitRF's `Bv=0` is "no
+  breakdown"; VACASK's model reads a written `bv=0` as a breakdown at 0 V. The writer leaves `bv` out when it is 0.
+- **The colocation points decide the accuracy of VACASK's `hb`.** Its defaults (`samplefac=5`, shifted points) gave a diode
+  multiplier's harmonics 0.1–0.3 dB off at 8–32 harmonics; `samplefac=1 shift=0` (exactly the FFT's points) agrees with the native
+  run to 0.002 dB at 32. A single tone takes that; several tones keep VACASK's sampling, which an almost-periodic transform needs.
+- **A shooting run's accuracy is its transient tolerance, not its Newton's.** At the deck's transient `reltol=1e-3` the harmonics were
+  0.02 dB off; the same run at 1e-5 agrees with the native HB to 1e-4 relative.
+- **An oscillator needs a kick that breaks its symmetry, and the node the kick goes on matters.** A kick on a differential pair's common
+  node converges to a spurious zero-differential "oscillation" at a slightly different frequency; a kick forced on a net tied by an ideal
+  inductor to a supply makes VACASK's stabilisation transient fail or hang (its initial state is then inconsistent). The runner refuses a
+  result with no oscillation. The gate oscillator takes its bias through resistors; with inductor-fed nets, kick a net the inductors
+  do not pin, or use `Solver=native`.
+
+## The AC analysis is the S-parameter engine's solve with a different right-hand side (2026-12-20, VCK-4)
+
+`SParameterEngine.RunAc` (a partial of that class, so it shares `StampAll`, the port terminations, the regularisation retry and the
+linearisation) differs in one thing: every independent source is stamped through `AcSourceMna`, which swallows what the source says about
+itself (`AddSourceValue`, `AddCurrentInjection`) and remembers the first branch it allocates, and the engine then states
+`AcMag·e^(jAcPhase)` there. Two things were worth knowing:
+
+- **Do not read the stimulus from the model.** A tone source answers `ExcitationAt(ω)` and plays its tone when the AC frequency equals
+  its own; a `Vdc` stamps its DC value below 1 rad/s. Both would have been an excitation nobody asked for. Swallowing the model's own
+  excitation and stating the AC one is what makes `AcMag=0` mean off in every source type.
+- **An external deck states the stimulus as a second source in series** (a current source's: beside it), not as `AC` keys on the
+  source's own line, because a waveform or a behavioural source has no such line. The source's first net is kept and its second becomes
+  an internal one; `Nets()` in both writers does it, so every form follows.
+
+ngspice's `.ac` has no frequency list (`.ac list` is refused: "Missing DEC, OCT, or LIN"), so its deck is written when a linear, per-decade
+or per-octave grid reproduces the bench's to 1e-9 and refused otherwise. `OP.V` on an external solver comes from an `op` analysis
+written beside the `ac` (VACASK: its own raw file, `VacaskDeck.AcOperatingPoints`; ngspice: the rawfile's first plot).
+
+## A feed line a hair over passive lost all of its noise (2026-12-19)
+
+An S-parameter block is thermal in the noise analysis when it is passive, and "passive" was the NDF passivation test:
+σ_max ≤ 1 + 1e-6 over the file. EM-solved data of a short, nearly lossless line exceeds that at some frequencies by parts in
+10⁵ to 10⁴, so the block was classed as one with gain and no noise data and made noiseless, with the warning that says so. In
+front of a low-noise transistor that is a few hundredths of a dB of NFmin and 0.03 Ω of Rn, for one feed and not its
+neighbour. The two questions are different: for the NDF a wrong "passive" changes the answer, for noise a wrong "active"
+drops the whole loss. `SnpModel.IsThermalOver` takes σ_max ≤ 1.001 (0.009 dB), and `SParameterNoise.NonNegative` drops the
+tiny negative noise power Bosma's formula gives the over-passive direction. `ActivityFor` is unchanged.
+
 ## `LinearDcEngine` — the ω = 0 linear solve, and why it is not `NonlinearDcEngine` (2026-09-18)
 
 Added for railRF brief 5; the full record is in `src/Design/RESOLVED.md` under that brief, and the
@@ -5883,3 +5965,231 @@ infinite voltage. A model validation report over a family model hit both at one 
 an unhandled exception, losing every other section. A non-finite trial point is now refused before any device is
 evaluated, and a composed model's exception is a refusal like an external device's. Gate:
 `tests/Engine.Tests/DcComposedRefusalTests.cs`.
+
+## A transient that stops early exits 2, and its summary no longer copies the result per value (2026-12-15, issues #127 and #128)
+
+- **Exit code.** CircuitEvaluation already marked a run the step floor stopped as not converged, but `circuitrf tran` failed
+  only on an entry with a message, so it exited 0. It now prints and writes what the run has, then exits 2.
+- **A sweep** of transients has no `Converged` cube, so one whose every point stopped counted as unknown and read as converged.
+  `SweepConverged` now reads `Tran.StoppedAt_s`. The stop warning is keyed, since a sweep merges only keyed warnings from its
+  points; before, the sweep never said why.
+- **A sweep where some points stop and others finish** could not be stacked, since their time axes differ, and failed whole with the
+  axis lengths as its message. The points share one output grid, so a stopped one is now NaN past its stop time
+  (`TransientSweep.Align`), `Tran.StoppedAt_s` is NaN where the run reached Stop, and a warning names the stopped points. A cube
+  of a stopped point whose axis is not the start of a finished one's (a spectrum of a shorter baseband record) is all NaN there.
+- **The time that grew with the run** was not in the engine. `DataCube.RealValues` copies the whole cube on every read, and
+  `Tran.Summarise` read it once per point per net, after the solve: (points x nets)². 5,001 points of 62 nets took 131 s, and take
+  0.7 s now; 20,001 points take 1.5 s. `TsvWriter` (`-o out.txt`) did the same per row, for every kind of run.
+- **The rule:** read `RealValues` or `ComplexValues` into a local before a loop.
+- Gates: `TransientCliTests.ARunThatStopsBeforeStop_Exits2_WithItsOutputWritten`, `TransientCliTests.TheSummary_ReadsTheCubeOnce`,
+  `TsvWriterTests.TsvWriter_ReadsTheCubeOnce` (allocated bytes, not time).
+
+## InitC, and where a starting voltage is merged (2026-12-16)
+
+- `InitC` is recorded on the elaborated netlist (`InitialVoltages`) and merged under the analysis's `IC` in `TransientRunner`
+  and `SpiceDeckWriter`, **not in `TransientEngine`**: the engine also runs harmonic balance's transient seed and the
+  oscillator's, which a starting voltage must not move.
+- Two InitCs that disagree are refused when a transient run asks, not at elaboration, so DC, S-parameter and HB runs of the
+  same design are unaffected.
+- A grounded capacitor's `IC` and a held net are the same quantity. Both were held by equal stiff conductances, so when they
+  disagreed the native run started **between the two values without saying so**, where the ngspice deck refused. Both refuse now.
+- LVS read a VProbe as a device with no artwork. `SchematicRead` now leaves out both parts that only mark a net.
+
+## DC: a residual at the rounding floor of its row is converged (2026-12-17)
+
+A 28 V bias tee into a 10 Ω port (two lines and a microstrip tee) reported DC as not converged after 52 iterations, residual
+1.08e-6, while every Newton step had stopped near 1e-15 V. The tee is one node at DC and stamps it as a 1e9 S conductance, as the
+cross, bends, steps, plan and GSG pad do; with amperes through it, its rows sum terms near 1e10 A, and the nearest representable
+answer leaves about 1e-6 A in them, so the absolute norm test (1e-6) could never pass. The final test is now
+`NonlinearDcEngine.ResidualConverged`: the norm under `NonlinearAbsTol`, or else every row within 64 roundings of its largest
+term (plus its share of the tolerance). An HB run's operating point reported the same false failure. Gate:
+`DcRoundingFloorTests.ABiasTeeIntoALowImpedancePortConverges`.
+
+
+## TraceTemp (brief DOH-9)
+
+- **Each run reads a heated line's drive where it already has the solution in hand**, as `WireTemp` does: DC from the
+  line's DC-short branch row (divided by the multiplier — one row carries all m lines), HB from pin 1's voltage and the
+  current the part's own stamp relates to both pin voltages, loadpull per converged step from the step's back-solver
+  (`PinStepResult.TraceResults`), envelope from the record. A coupled line's DC current is one branch row per strip (its
+DC shorts in order). A recomputed MLIN pin current at DC must use the stamp's own sinh
+  clamp, or it disagrees with what HB's k = 0 solve carries by orders of magnitude.
+- **Envelope steps a line as its delay, so the line's own model is not in the netlist during the run.** The trace's
+  current is read from the delay model's branch row I_a and its voltage from node a; a heated line that is not stepped as a
+  delay (MTAPER) is read from both end voltages through its own model. Heat is a quadratic form in (V1, I1), so each
+  product's 2×2 record correlation is factored and handed over as one drive per column (`EnvelopeTraceTemperature`),
+  exactly as wire currents are. A coupled line records every pin's voltage and factors their 2N×2N correlation.
+- A two-tone loadpull reads no line: `TraceTemp` is NaN there, with a warning, as `WireTemp` is.
+
+## HB: a device that refuses a trial point shortens the step (2026-12-19)
+
+At deep overdrive a Newton trial step can put a device far outside its range, where an external or composed model refuses
+to evaluate (NaN, or a stated limit). `HbNewton.Backtrack` let that refusal end the solve, and with it the whole power
+sweep, including the points already solved. A refusal at a trial point is now a step that is too long: the step is
+halved and tried again, up to `MaxRefusals` (40) times, without counting toward `MaxBacktracks`, and only then is the
+refusal raised. A refusal at the starting point, and a device worker that has exited, still end the solve. Gate:
+`HbLineSearchTests.ARefusedTrial_IsAShorterStep_NotTheEndOfTheSolve`. A very deep overdrive point can still fail to
+converge; it is then reported as not converged and the sweep goes on.
+
+## Noise: an ideal choke added more noise than the circuit (2026-12-19)
+
+`SParameterNoise.Bosma` gets every passive part's noise from its terminated impedances, which leaves a lossless part a
+round-off conductance near 1e-16/R of either sign. Across an ideal 0.1 H choke at 10 GHz (6 GΩ) that is a noise voltage
+far above the circuit's own: noise figures of +8 dB and of -0.75 dB on one sweep, the second impossible. A stamp with no
+branch unknown, or one that can be eliminated, now takes `2kT(Y + Yᴴ)` from its own admittance, which is exactly zero for
+an ideal L or C. Shorts, ideal transformers and parts with several branches keep the old route. Gate:
+`SParamNoiseTests.LosslessPart_IsNoiseless`.
+
+## DC: a transistor read as off because one node was not settled (2026-12-19)
+
+The DC solve stopped as soon as the residual was under 1e-6 A. A node joined to the rest through 1e12 Ω leaves 1e-12 A per
+volt of error, so it passed wherever the last step had left it, and when that node also steers a device the device's
+current was wrong: zero instead of milliamperes, with no warning.
+
+- **The residual cannot see it; the size of the next Newton step can.** At full bias the solve now keeps stepping until no
+  unknown moves by more than 1e-6 + 1e-9·|x|. An ordinary circuit pays one factorisation.
+- **More Newton steps are not always the cure.** Where the node turns the device off as it moves away, its residual falls
+  while its error grows: full steps circle for ever, and damped steps circle more slowly. `FollowInTime` gives every node
+  the same capacitance and steps time forward with growing steps, so the node goes where its current pushes it. It runs
+  only when plain steps do not settle.
+- **Steps in time can fail too**, where the resistance that returns the node follows an unknown of its own: the direct
+  solve ended with the channel closed at 0 A and reported it as converged. A point that passes its residual but does not
+  settle now sends the solve up the source ramp, settled at every step, which keeps the node near its answer throughout.
+- A point that still does not settle is returned as it was, so nothing that converged before now fails, with a warning
+  (`dc-unsettled`) naming the unknown that is still moving.
+
+Gate: `DcHighImpedanceNodeTests`. Nine test netlists wrote an SDD's equations on lines of their own, which the reader used
+to skip: their transistor carried no current. They now join the lines with a backslash, and the reader refuses a stray one.
+
+## HB: a sweep point no longer crawls from its neighbour's answer (2026-12-20)
+
+**Symptom.** A power sweep over a transistor with slow internal states (traps, self-heating) spent most of its points
+taking a small fraction of each Newton step until the iteration limit, then ramped the drive up from DC. The Jacobian was exact (finite differences agree);
+the STEPS were refused.
+
+**Why.** A warm start's residual is only the drive's change at the device's ports, which is tiny when the port sits behind
+a soft impedance. The answer can still be kelvin and volts away, and the Newton step to it passes through residuals many
+times the start. Armijo against that tiny start cut every step. The same circuit with the port behind a stiff path started
+from a larger residual, took the same full steps, and converged in a handful.
+
+**Three changes, each only where the old path failed:**
+- **Watchdog** (`HbNewton.WatchdogSteps`, in the single-tone `SolveJudged`). When the FULL step fails sufficient decrease
+  with a finite residual, up to 6 full steps are taken unjudged. They are kept when one lands below the excursion's start
+  (by the same norm the search judges); otherwise the iterate goes back to the start and backtracks as before, and that
+  solve does not try again. A solve whose full steps pass is the same evaluations as before. The way back is one extra
+  evaluation and is counted as a backtrack, so `EvaluationsPerSolve_EqualIterationsPlusBacktracks` still holds.
+- **Prediction** (`ParametricSweepEngine.Predict`, `HbEngine.WarmStartCandidate`). The next point is extrapolated along the
+  line through the last two converged points (refused when the step turns back or more than doubles) and solved from on a
+  20-iteration budget; the neighbour's answer is the fallback. Which start is nearer cannot be read off the residual — the
+  warm start's is small however far the answer moved — hence the budget, not a residual comparison. Without the watchdog,
+  the prediction alone made things much worse: it overshoots a junction into forward conduction.
+- **Walk from the warm start** (`HbEngine.ContinueFromWarmStart`, before the drive ramp). F(V₀) at the warm start is taken
+  off the sources and put back a fraction s at a time; at s = 0 the warm start is exact. In a drive sweep F(V₀) is exactly
+  the change in source current, so the rungs are intermediate drives between the two points, which is what halving the
+  sweep step would do, without knowing what was swept. The drive ramp it precedes restarts from DC and re-crosses every
+  sharp change below the point.
+
+**A loadpull test bench moved.** `LoadpullParallelTests.EnergyBench` relies on some loads landing on a nonphysical root
+(PAE above 100 %) to raise a warning at several loads. With MaxIter=10 the watchdog's path no longer reaches it in
+time and those loads report non-convergence instead; at MaxIter=15 the same root and warning return. The tests are about
+warning order across workers, not that root.
+
+**Still open: the scaled line-search norm can hide a stiff node.** The norm weights each row by 1/|Y_self|. A node joined
+to its neighbour by a very large conductance, or one whose junction is far into forward conduction, gets a weight so
+small that its residual sinks below the second-order change a 1/256 step makes elsewhere, and the search stalls while the
+plain norm would see progress. Judging by either norm, globally or only after a stalled search, was tried: it fixes some
+such stalls but lets other sweeps wander to a NaN iterate that ends the run, so neither was adopted. A device model
+should not put a near-zero resistance between two unknowns; merge the nodes or floor it at something the circuit cannot see.
+
+## VACASK as a solver: DC, S-parameters and transient (VCK-3, 2026-12-21)
+
+`VacaskRunner` (`src/Engine/Vacask`) writes one analysis's deck through `VacaskDeckWriter`, runs VACASK on it in a scratch folder
+under the run's output directory (`vacask/<analysis>-<time>-<pid>-<n>/`, holding `deck.sim`, `names.txt`, the Verilog-A sources and
+`vacask.log`), and reads the analysis's rawfile (`<analysis>.raw`) back into the cubes the native analysis fills: `V`, `I`, `OP.V`
+and the transient's others through `TransientRunner.Pack`; `V`, `I`, `Converged` through `DcResultPacker.Pack`; `S` and `Z0`,
+port numbers included, as `SParameterEngine` builds them. `Solver=native|ngspice|vacask` is on `dc`, `sparam` and `tran`; a value
+the type cannot use is refused by name (`Analysis.SolverRefusal`) in the run, in a sweep's inner analysis and in `check`.
+Measured against the native engine on this Mac (VACASK 0.3.4, built by `circuitrf solver install vacask`):
+
+- **S-parameters:** a lumped two-port with 50 and 75 ohm ports, seven points, 1–4 GHz: the reflections' complex VSWR is 1.000000000
+  and the largest |ΔS| over all four entries is 2.3e-15.
+- **Transient:** RC, 6e-5 V of a 0.99 V swing; RLC, 1.2e-3 V of a 1.35 V swing (two adaptive steppers about a 2 ns edge). Both are on
+  the output grid, which the rawfile's own steps are resampled onto through `NgspiceRunner.Resample`, as the ngspice route does.
+- **Operating point:** a diode's node differs by 2.4e-5 V (0.65838 against 0.65840 V), a BJT's by 2.5e-6 V. The two programs use
+  slightly different physical constants; the gate allows 1e-4 V.
+
+Things the runner depends on, each found by running it:
+
+- **A device's internal nodes are not VACASK's to report.** The elaborator mints `__bjt_Q1_ci` and its kin for a device's series
+  resistances; VACASK's model has them inside, so the rawfile has none. They read 0 in the `V` cube (the packer's row exists, the
+  value is not VACASK's), and the gate compares only the nets a deck has.
+- **Nothing is read from a failed run's output without checking for the words.** VACASK exits 0 on an aborted analysis, so `Run`
+  refuses on `abort`, `error`, `not found`, `failed`, `singular` or `too small` in its output as well as on a non-zero exit, carrying
+  that line as the last message. Its own messages are relayed as notes, prefixed with `VACASK <version>`, minus its banner and
+  progress lines.
+- **A module initializer fills `VacaskRunner.Locator`, and a verb that reaches the runner without touching `src/Design` has to ask.**
+  The `dc` and `sparam` verbs run the engine directly, so they call `VacaskLocator.Ensure()` first; without it the first run said
+  "no usable VACASK" on a machine that has one.
+- **A sweep is one process per point,** and writes a deck from the point's own netlist: `ParametricSweepEngine.RunInner` dispatches a
+  `Solver=vacask` DC or S-parameter inner analysis to the runner, so a swept variable changes each point's deck. A sweep's note is
+  keyed by analysis name, so it says "solved by VACASK" once, not per point.
+- **Cancelling kills VACASK's process tree** and returns nothing; the scratch folder stays, as ngspice's does.
+- **The Verilog-A compiler is checked before the run.** A deck that loads circuitRF's own `.va` sources needs the compiler beside
+  VACASK; a copy with none (`VacaskProgram.CompilerPath` null) refuses such a bench by device and runs every other.
+- **A run with `host=` and `Solver=vacask`** is refused before anything is sent when the host has no VACASK
+  (`HostCircuitRun.VacaskMissing`, through `HostCall.Check`, found by the same `SolverDiscovery.Vacask`); `remote action=check`
+  lists VACASK as a solver, required by no run that does not name it. The host runs its own `circuitrf simulate`, which writes the
+  deck there.
+
+
+## Noise, small-signal and the VACASK that is installed (2026-12-21, VCK-6)
+
+- **VACASK 0.3.4 has no `pac`, `hbnoise` or `pnoise`.** Its analyses are `op`, `dcinc`, `dcxf`, `ac`, `acxf`, `acstb`, `acsp`, `noise`,
+  `tran` (with noise), `pss`, `hb` and `hbac`; the docs and the binary agree. So what the brief names as `pac`, `hbnoise`, `pnoise` and the
+  oscillator's phase noise is refused by name, saying the version (`PeriodicDiagnostics.SmallSignalShooting`, `NoiseMissing`,
+  `PhaseNoise`), and circuitRF estimates nothing in their place. What 0.3.4 can do is written: S-parameters under drive (`hbac`,
+  `Method=hb`), S-parameter noise (`noise`) and transient noise. Nothing in the deck or runner is specific to the version; a VACASK that has
+  the analyses needs the writer and runner extended, not reworked, and the join for phase noise (the brief's R-vck6-5) is still to write.
+- **S-parameter noise: one `noise` analysis per sensing output, assembled by the runner.** VACASK's `noise` gives one output's density.
+  With every port terminated in its own `noisy=0` resistor, port k's outgoing wave is `b_k = V_k/√Z0_k`, so the wave correlation
+  `Cs[k,l] = ⟨b_k·b_l*⟩ = S_kl/√(Z0_k·Z0_l)`, where `S_kl = ⟨V_k·V_l*⟩` is the voltage correlation (V²/Hz, single-sided, as `noise`
+  reports `onoise`; a 50 Ω pair of resistors read 4kT·25 exactly). The deck writes noiseless ideal controlled sources that read
+  `V_k = V(a_k) − V(b_k)` and combine them:
+  - `v_k`: output `V_k` gives `S_kk`.
+  - `p_kl`: output `V_k + V_l` has density `S_kk + S_ll + 2·Re S_kl`.
+  - `q_kl`: output `V_k + X_l`, with `X_l = jωL·g·V_l` from a current source `g·V_l` into an inductor `L` to ground, has density
+    `|V_k + jκV_l|² = S_kk + κ²·S_ll + 2·Re(−jκ·S_kl) = S_kk + κ²·S_ll + 2κ·Im S_kl`, with `κ = ω·L·g = f/f_ref` when `L·g = 1/(2π·f_ref)`.
+  So `Re S_kl = (S_p − S_kk − S_ll)/2` and `Im S_kl = (S_q − S_kk − κ²·S_ll)/(2κ)`. `f_ref` is the geometric mean of the sweep's ends
+  (`VacaskDeckWriter.NoiseQuadratureRefHz`, read by the deck and the runner alike) so κ stays near 1 across the sweep; the sign of the
+  imaginary part is fixed by the direction of the current source (`I_{p→n}` with `p` = ground, so the current enters the inductor's node),
+  and checked by a reactive two-port, whose Cs agrees with `kT(I − S·Sᴴ)` to 3e-7·kT, imaginary parts included. The cubes are then
+  `SParameterNoise.AddCubes`' own, from the same formulas as the native run (`Cs`, `NF`, `Fn`, `NFmin`, `Fmin`, `Te`, `Tmin`, `Rn`, `Sopt`,
+  `Zopt`). **Not written:** `NCs`, `NFc`, `NFpct` — VACASK reports its noise per instance at one output, not per port pair, so
+  `NoiseContrib=yes` is refused by name. Real, positive port impedances only (a complex Z0 is refused as `acsp` already refuses it), and every
+  frequency above 0 Hz. The cost is `N + N(N−1)` `noise` analyses for N ports (4 for a two-port), each a fast linear solve.
+- **S-parameters under drive: one `hbac` per excited port.** Every port source carries `spur={[0]} smag=[0]`; before port j's `hbac` an
+  `alter` sets its `smag` to `2·√Z0` (a unit incident power wave) and afterwards back to 0. The zero-sideband port voltages give
+  `S_kj = V_k/√Z0_k − δ_kj`, the native `HbPortS` read. A single `hbac` could not separate the ports: the small-signal sources share one
+  offset frequency, and a different spur per port only mixes the sidebands. `hbac` reads its large-signal state from the same `hb` line's
+  keys (`freq`, `nharm`, `truncate`, `samplefac=1`, `shift=0`), re-solved once per port. Measured against the native engine: 2e-7 in |ΔS| at
+  0 dBm drive; at 12 dBm into a diode 1.4e-3 (reflection VSWR 1.005), which is the two diode models' large-signal difference (DC 0.03 %,
+  third harmonic 0.1 %, the 50 dB-down fourth harmonic 13 %) carried through, not an hbac error: the linear port's S22 matches to the
+  last digit.
+- **Transient noise: `Noise=yes` on a `Solver=vacask` transient writes `noisefmax` and `noiseseed`.** `noisefmax` defaults to 1/(2·Step),
+  the highest frequency the output grid resolves; VACASK takes `noisefmin = noisefmax/1000`, so **a periodogram below noisefmax/1000 sees no
+  noise** (the 5-20 kHz band of the gate read 12 % low, as it should for a band with a dozen bins and 5 kHz as its floor). VACASK limits its
+  step to 1/(2·6·noisefmax), so a run at the default is six steps per output point. The same seed repeats a record exactly, and the gate
+  checks it. A 186-bin average over 80 kHz-1 MHz of a resistor and a capacitor reads 1.002 of 4kTR/(1+(f/fc)²) against a standard error near
+  2 %.
+- **Another solver is refused the keys by name:** `Noise`, `NoiseFMax` and `NoiseSeed` on a native or ngspice transient say VACASK's alone
+  reads them (`TransientRunner.Resolve`).
+- **The VACASK test classes are one xunit collection now.** `Live_CancelLeavesNoProcessAndNoResult` counts `vacask` processes before and
+  after, and another class's run in the same moment is one; it failed in a filtered run of the three classes together and passed alone.
+
+## A sweep's prediction past a device's range failed the point (2026-12-21)
+
+The sweep predictor and the warm-start walk (both 1.11.2) solved without the refusal catch the plain solve has. A power sweep
+of a compiled model predicted a point where a constituent was NaN (`vds` of 1e223), and the run stopped with that error
+instead of falling back to the warm start. Both now treat an `ExternalDeviceException` (not a worker exit) or a
+`ComposedEvaluationException` as "did not converge": the prediction gives way to the warm start, and a walk rung is halved.
+Gate: `ModelValidationReportTests.LargeSignal_AtTheMeasuredOptimum…`.

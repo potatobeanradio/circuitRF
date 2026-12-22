@@ -35,6 +35,7 @@
     <ProjectReference Include="../../src/Harmonica/CircuitRF.Harmonica.csproj" />
     <ProjectReference Include="../../src/WBond/CircuitRF.WBond.csproj" />
     <ProjectReference Include="../../src/Thermal/CircuitRF.Thermal.csproj" />
+    <ProjectReference Include="../../src/Doherty/CircuitRF.Doherty.csproj" />
   </ItemGroup>
 
   <ItemGroup>

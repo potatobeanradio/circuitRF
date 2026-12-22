@@ -1,0 +1,5 @@
+Vdc:V1 a 0 Vdc=3
+R:R1 a d R=1k
+Vdc:V2 g 0 Vdc=2
+MOS1_N:M1 d g 0 0 Vto=0.7 Kp=1e-4 W=10e-6 L=1e-6
+analysis TR1 type=tran Stop=1n Step=1p

@@ -43,6 +43,8 @@ public sealed record ChargeConstituentSettings
     public IReadOnlyList<int> Hidden { get; init; } = CurrentConstituentSettings.DefaultHidden;
     public AnnActivation Activation { get; init; } = AnnActivation.Tanh;
     public int MaxIterations { get; init; } = DefaultMaxIterations;
+    /// <summary>ANN: the most Levenberg–Marquardt steps after the L-BFGS iterations; 0 for none.</summary>
+    public int FinishSteps { get; init; }
 
     /// <summary>Table: the grid's spacing on both axes, volts; what each capacitance is interpolated by; which path; the
     /// spline's smoothing weight λ. A network is the default interpolant: on the synthetic device through the GaN
@@ -62,7 +64,7 @@ public sealed record ChargeConstituentSettings
     public string Algorithm { get; init; } = CurrentConstituentSettings.DefaultAlgorithm;
 
     private static readonly string[] Keys =
-        ["Method", "Hidden", "Activation", "MaxIterations", "GridStep", "Interpolant", "Path", "Smoothing", "Template",
+        ["Method", "Hidden", "Activation", "MaxIterations", "FinishSteps", "GridStep", "Interpolant", "Path", "Smoothing", "Template",
          "Expression", "Parameters", "Algorithm"];
     private static readonly string[] ParameterKeys = ["Value", "Min", "Max", "Lock"];
 
@@ -88,6 +90,7 @@ public sealed record ChargeConstituentSettings
             Hidden = o["Hidden"] is { } h ? CurrentConstituentSettings.HiddenOf(h, $"{f}.Hidden") : CurrentConstituentSettings.DefaultHidden,
             Activation = CurrentConstituentSettings.Enum<AnnActivation>(o, "Activation", f) ?? AnnActivation.Tanh,
             MaxIterations = (int)(Num(o, "MaxIterations", $"{f}.MaxIterations") ?? DefaultMaxIterations),
+            FinishSteps = (int)(Num(o, "FinishSteps", $"{f}.FinishSteps") ?? 0),
             GridStep = Num(o, "GridStep", $"{f}.GridStep") ?? DefaultGridStep,
             Interpolant = CurrentConstituentSettings.Enum<RegridSource>(o, "Interpolant", f) ?? RegridSource.ANN,
             Path = CurrentConstituentSettings.Enum<IntegrationPath>(o, "Path", f) ?? IntegrationPath.Mean,
@@ -98,6 +101,7 @@ public sealed record ChargeConstituentSettings
             Algorithm = Str(o, "Algorithm", $"{f}.Algorithm", required: false) ?? CurrentConstituentSettings.DefaultAlgorithm,
         };
         if (s.MaxIterations < 1) throw new CmcFormatException($"{f}.MaxIterations", "it is below 1.");
+        if (s.FinishSteps < 0) throw new CmcFormatException($"{f}.FinishSteps", "it is negative.");
         if (!(s.GridStep > 0)) throw new CmcFormatException($"{f}.GridStep", "it is not a positive step in volts.");
         if (s.Smoothing < 0) throw new CmcFormatException($"{f}.Smoothing", "it is negative.");
         if (!CurrentConstituentSettings.Algorithms.Contains(s.Algorithm))
@@ -112,6 +116,7 @@ public sealed record ChargeConstituentSettings
         if (!Hidden.SequenceEqual(CurrentConstituentSettings.DefaultHidden)) o["Hidden"] = new JsonArray([.. Hidden.Select(w => (JsonNode)w)]);
         if (Activation != AnnActivation.Tanh) o["Activation"] = Activation.ToString();
         if (MaxIterations != DefaultMaxIterations) o["MaxIterations"] = MaxIterations;
+        if (FinishSteps != 0) o["FinishSteps"] = FinishSteps;
         if (GridStep != DefaultGridStep) o["GridStep"] = GridStep;
         if (Interpolant != RegridSource.ANN) o["Interpolant"] = Interpolant.ToString();
         if (Path != IntegrationPath.Mean) o["Path"] = Path.ToString();
@@ -247,6 +252,11 @@ public sealed record ChargeFitSettings
     /// <summary>A point whose worse diagonal flatness (<c>C11</c> or <c>C22</c>, MC-4's spread ÷ mean over the band) exceeds
     /// this weighs <c>(limit/flatness)²</c>; the diagonals never cross zero, so their flatness is always defined.</summary>
     public double FlatnessLimit { get; init; } = DefaultFlatnessLimit;
+    /// <summary>Null: an ANN <c>Qg</c> is trained to C12 (−Cgd) in farads, so the few biases where Cgd is largest decide it.
+    /// Set: to C12's own value down to this fraction of the largest |C12|, and to that floor below it.</summary>
+    public double? C12Floor { get; init; }
+    /// <summary>An ANN <c>Qg</c> takes the trap states too, as <c>Qd</c> does, when pulsed S-parameters give them levels.</summary>
+    public bool TrappedQg { get; init; }
     public ulong Seed { get; init; } = 1;
     public int Restarts { get; init; } = CurrentFitSettings.DefaultRestarts;
     public double HeldOutFraction { get; init; } = CurrentFitSettings.DefaultHeldOut;
@@ -259,7 +269,7 @@ public sealed record ChargeFitSettings
     public static ChargeFitSettings Default { get; } = new();
 
     private static readonly string[] Keys =
-        ["DataSets", "Qg", "Qd", "Anchor", "FlatnessLimit", "Seed", "Restarts", "HeldOutFraction", "Drift", "Typed"];
+        ["DataSets", "Qg", "Qd", "Anchor", "FlatnessLimit", "C12Floor", "TrappedQg", "Seed", "Restarts", "HeldOutFraction", "Drift", "Typed"];
 
     public static ChargeFitSettings Parse(JsonNode node, string f)
     {
@@ -272,6 +282,8 @@ public sealed record ChargeFitSettings
             Qd = o["Qd"] is { } qd ? ChargeConstituentSettings.Parse(qd, $"{f}.Qd") : new(),
             Anchor = o["Anchor"] is { } a ? CurrentFitSettings.Pair(a, $"{f}.Anchor") : null,
             FlatnessLimit = Num(o, "FlatnessLimit", $"{f}.FlatnessLimit") ?? DefaultFlatnessLimit,
+            C12Floor = Num(o, "C12Floor", $"{f}.C12Floor"),
+            TrappedQg = Bool(o, "TrappedQg", $"{f}.TrappedQg"),
             Seed = (ulong)(Num(o, "Seed", $"{f}.Seed") ?? 1),
             Restarts = (int)(Num(o, "Restarts", $"{f}.Restarts") ?? CurrentFitSettings.DefaultRestarts),
             HeldOutFraction = Num(o, "HeldOutFraction", $"{f}.HeldOutFraction") ?? CurrentFitSettings.DefaultHeldOut,
@@ -279,6 +291,7 @@ public sealed record ChargeFitSettings
             Typed = o["Typed"] is { } tn ? TypedCharges.Parse(tn, $"{f}.Typed") : null,
         };
         if (!(s.FlatnessLimit > 0)) throw new CmcFormatException($"{f}.FlatnessLimit", "it is not above 0.");
+        if (s.C12Floor is { } cf && !(cf is > 0 and <= 1)) throw new CmcFormatException($"{f}.C12Floor", "it is not above 0 and at most 1.");
         if (s.Restarts < 1) throw new CmcFormatException($"{f}.Restarts", "it is below 1.");
         if (!(s.HeldOutFraction is >= 0 and < 1)) throw new CmcFormatException($"{f}.HeldOutFraction", "it is not at least 0 and below 1.");
         return s;
@@ -292,6 +305,8 @@ public sealed record ChargeFitSettings
         if (Qd.ToJson() is JsonObject qd && qd.Count > 0) o["Qd"] = qd;
         if (Anchor is { } a) o["Anchor"] = new JsonArray(a.Vgs, a.Vds);
         if (FlatnessLimit != DefaultFlatnessLimit) o["FlatnessLimit"] = FlatnessLimit;
+        if (C12Floor is { } cf) o["C12Floor"] = cf;
+        if (TrappedQg) o["TrappedQg"] = true;
         if (Seed != 1) o["Seed"] = Seed;
         if (Restarts != CurrentFitSettings.DefaultRestarts) o["Restarts"] = Restarts;
         if (HeldOutFraction != CurrentFitSettings.DefaultHeldOut) o["HeldOutFraction"] = HeldOutFraction;

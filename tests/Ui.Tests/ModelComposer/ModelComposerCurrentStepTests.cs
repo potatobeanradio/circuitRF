@@ -63,11 +63,13 @@ public sealed class ModelComposerCurrentStepTests
         vm.SweepVgsStart = "-1";
         vm.SweepVgsStop = "0";
         vm.SweepVgsStep = "0.5";
-        var fitted = vm.RectPlot.Traces.Where(x => !x.CubeName!.EndsWith(" beyond", StringComparison.Ordinal)).ToList();
+        var fitted = vm.RectPlot.Traces.Where(x => !x.CubeName!.EndsWith(" beyond the data", StringComparison.Ordinal)).ToList();
         Assert.Equal(["vgs -1 V", "vgs -0.5 V", "vgs 0 V"], fitted.Select(x => x.CubeName));
         Assert.All(fitted, x => Assert.True(x.CubeXValues!.Count >= 101));
-        // What lies beyond the training domain is dashed and frames nothing.
-        Assert.All(vm.RectPlot.Traces.Except(fitted), x => Assert.True(x.ExcludeFromAutoscale && x.Properties.LineType == CircuitRF.Render.DataDisplay.LineType.Dashed));
+        // What lies beyond the training domain is dashed; only its far reach, past the data's currents, frames nothing
+        // (issue #120: a member wholly beyond the domain ran off the top of the plot).
+        Assert.All(vm.RectPlot.Traces.Except(fitted), x => Assert.True(x.Properties.LineType == CircuitRF.Render.DataDisplay.LineType.Dashed
+            && x.ExcludeFromAutoscale == x.CubeName!.EndsWith(" far beyond the data", StringComparison.Ordinal)));
 
         // One family, one colour: every member of the overlay is drawn in the same blue.
         vm.SelectedPlotTab = ModelComposerViewModel.OutputTab;

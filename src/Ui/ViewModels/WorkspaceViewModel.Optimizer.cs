@@ -65,6 +65,7 @@ public partial class WorkspaceViewModel
         panel.EditCommitted    += OnAnalysesEditCommitted;   // ⌘Z with the panel focused (Tuning's rule)
         panel.PrepareCircuit    = tuned => PrepareTunedCircuit(tuned)?.Circuit;
         panel.DisplayFor        = OptimizerDisplayFor;
+        WireStudyHost(panel);
         panel.SessionForDrawing = d => SessionForTunedDrawing(d, openTab: true);
         panel.Ladders           = () => SmithPreferredValueStore.Ladders;
         panel.GoalContext       = GoalContextFor;

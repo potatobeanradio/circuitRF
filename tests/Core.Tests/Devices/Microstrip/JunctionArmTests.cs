@@ -35,12 +35,27 @@ public class JunctionArmTests
     public void Tee_WithARealBranch_IsItsJunctionBehindTheArmLines()
     {
         var tee = (MicrostripTeeModel)Component("T2").Model;
-        Assert.Equal([3.25e-3, 5.25e-3, 3.5e-3], tee.ArmSectionLengths.Select(l => Math.Round(l, 12)));
+        Assert.Equal([4e-3, 6e-3, 3.5e-3], tee.ArmSectionLengths.Select(l => Math.Round(l, 12)));
         AssertSameS(["t2a", "t2b", "t2c"], ["T2"], ["h2a", "h2b", "h2c"], ["TA", "TB", "TC", "TJ"]);
     }
 
+    /// <summary>S at 5 GHz of a 0.6 / 0.6 / 1.2 mm tee with 3 mm arms on 0.635 mm of εr 9.9, against the planar EM solver's. It sees
+    /// where the through arms meet (the branch's centre line) and the sign of the junction's capacitance: with the arms
+    /// stopped at the branch's edge the worst entry is 0.20 off, with the capacitance positive 0.09.</summary>
     [Fact]
-    public void Cross_WithNoStubsPastTheLine_IsTheMlinOfL1PlusL3()
+    public void Tee_AgreesWithThePlanarSolver()
+    {
+        var s = SAt(["e5a", "e5b", "e5c"], ["T5"], 5e9);
+        foreach (var (r, c, em) in new (int, int, Complex)[]
+                 {
+                     (0, 0, new(-0.09377, 0.38687)), (1, 0, new(-0.09192, -0.60921)),
+                     (2, 0, new(0.10504, -0.66724)), (2, 2, new(-0.24512, 0.15247)),
+                 })
+            Assert.True((s[r, c] - em).Magnitude < 0.03, $"S{r + 1}{c + 1} {s[r, c]} vs {em}");
+    }
+
+    [Fact]
+    public void Cross_WithNoStubsPastTheLine_IsTheMlinOfL1PlusL2()
     {
         var cross = (MicrostripCrossModel)Component("X3").Model;
         Assert.Equal(1, cross.StraightLinePair);
@@ -57,7 +72,7 @@ public class JunctionArmTests
     public void NoLengths_SimulatesTheJunctionAlone_AndSaysSo()
     {
         var oldTee = new MicrostripTeeModel(3e-3, 3e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MTEE:TJ");
-        var oldCross = new MicrostripCrossModel(3e-3, 1.5e-3, 3e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MCROSS:XJ");
+        var oldCross = new MicrostripCrossModel(3e-3, 3e-3, 1.5e-3, 1.5e-3, 1.6e-3, 35e-6, 4.4, 5.8e7, 0.02, "MCROSS:XJ");
         foreach (var (name, legacy) in new (string, ComponentModel)[] { ("TJ", oldTee), ("XJ", oldCross) })
         {
             var ec = Component(name);
@@ -70,6 +85,76 @@ public class JunctionArmTests
             var warnings = ((IReportsWarnings)ec.Model).DrainWarnings();
             Assert.Single(warnings, w => w.Message.Contains("arms are not simulated"));
         }
+    }
+
+    /// <summary>A 42 mil line meeting a 500 mil one at 2 GHz, against the planar EM solver's S. The elaborator's step
+    /// takes the worst entry from 0.134 off to 0.028; the lines alone account for most of the rest.</summary>
+    [Fact]
+    public void Step_AgreesWithThePlanarSolver()
+    {
+        var withStep = SAt(["e6a", "e6b"], ["SN6", "SW6", "SN6|SW6"], 2e9);
+        var without = SAt(["e7a", "e7b"], ["SN7", "SW7"], 2e9);
+        double worstWith = 0, worstWithout = 0;
+        foreach (var (r, c, em) in new (int, int, Complex)[]
+                 {
+                     (0, 0, new(-0.25225, 0.88426)), (1, 0, new(-0.18126, -0.33009)), (1, 1, new(-0.88879, -0.25421)),
+                 })
+        {
+            worstWith = Math.Max(worstWith, (withStep[r, c] - em).Magnitude);
+            worstWithout = Math.Max(worstWithout, (without[r, c] - em).Magnitude);
+        }
+        Assert.True(worstWith < 0.035 && worstWithout > 0.1, $"worst |ΔS| with the step {worstWith:F3}, without {worstWithout:F3}");
+    }
+
+    /// <summary>Case 11: an open stub against the planar EM solver's S11, 0.5 to 2.5 GHz. The open end the elaborator puts on
+    /// the free pin is what brings the line to EM.</summary>
+    [Fact]
+    public void OpenEnd_AgreesWithThePlanarSolver()
+    {
+        (double F, Complex S11)[] em =
+        [
+            (0.5e9, new(0.93667, -0.3482)), (1.0e9, new(0.755, -0.65325)), (1.5e9, new(0.47573, -0.87627)),
+            (2.0e9, new(0.13233, -0.98646)), (2.5e9, new(-0.23146, -0.9657)),
+        ];
+        double worstWith = 0, worstWithout = 0;
+        foreach (var (f, s11) in em)
+        {
+            worstWith = Math.Max(worstWith, (SAt(["o11a"], ["OS11", "OS11|open2"], f)[0, 0] - s11).Magnitude);
+            worstWithout = Math.Max(worstWithout, (SAt(["o11a"], ["OS11"], f)[0, 0] - s11).Magnitude);
+        }
+        Assert.True(worstWith < 0.02 && worstWithout > 0.025,
+            $"worst |ΔS11| with the open end {worstWith:F4}, without {worstWithout:F4}");
+    }
+
+    /// <summary>An open end goes on a microstrip pin nothing else is on, unless the part says OpenEnd=no; on a tee's or
+    /// cross's pin only where its arm draws line past the junction.</summary>
+    [Fact]
+    public void OpenEnd_GoesOnlyOnFreeEnds()
+    {
+        var opens = Netlist.Value.Components.Where(c => c.Model is MicrostripOpenModel).Select(c => c.InstancePath).ToHashSet();
+        Assert.Contains("OS11|open2", opens);
+        Assert.Contains("T2|open3", opens);          // a branch of line, open
+        Assert.DoesNotContain("T1|open3", opens);    // no branch past the through line
+        Assert.DoesNotContain("X3|open3", opens);
+        Assert.DoesNotContain("OS12|open2", opens);  // OpenEnd=no
+        Assert.Contains("OS13|open1", opens);
+        Assert.DoesNotContain("OS13|open2", opens);  // a capacitor is on it
+        Assert.Equal(Component("OS11").Nodes[1], Component("OS11|open2").Nodes[0]);
+    }
+
+    /// <summary>A step goes in where two microstrip pins of different widths meet and both parts leave Step on: between two
+    /// lines (at both ends of one, each its own size) and between a tee's arm and a line, not where either says Step=no and
+    /// not where three parts meet. Two lines on
+    /// different substrates get none and a warning.</summary>
+    [Fact]
+    public void Step_GoesInOnlyWhereTwoPartsOfDifferentWidthsMeet()
+    {
+        var steps = Netlist.Value.Components.Where(c => c.Model is MicrostripStepModel).Select(c => c.InstancePath).Order();
+        Assert.Equal(["SN6|SW6", "T8|TL8", "TL15|TL14", "TL15|TL16"], steps);
+        Assert.True(((MicrostripStepModel)Component("TL15|TL16").Model).C > ((MicrostripStepModel)Component("TL15|TL14").Model).C);
+        Assert.Equal(Component("SN6").Nodes[1], Component("SN6|SW6").Nodes[0]);
+        Assert.Equal(Component("SW6").Nodes[0], Component("SN6|SW6").Nodes[1]);
+        Assert.Single(Netlist.Value.Warnings, w => w.Contains("TL12 and TL13 are joined but on different substrates"));
     }
 
     // ── harness ─────────────────────────────────────────────────────────────────────────────────

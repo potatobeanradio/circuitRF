@@ -275,7 +275,7 @@ the starting state, which is what that setting means.
   (`src/Engine/RESOLVED.md`, brief-trn-4b, has the table). The transient then fits the residual directly rather than
   through its minimum phase, since dispersion is a phase with no magnitude, with τ the smallest phase delay in band less
   1.5 periods of `f_max` (a residual at the smallest delay is barely causal and fits badly). Every shipped line at three
-  geometries is realized within |ΔS21| 1e-3 up to 20 GHz; a line that is not, at its run's `f_max`, is refused by name
+  geometries is realized within |ΔS21| 1.5e-3 up to 20 GHz; a line that is not, at its run's `f_max`, is refused by name
   with its error. |ΔS11| is limited by the characteristic impedance, which the dispersive models vary with frequency and
   the realization holds at mid-range; above 1e-2 the run warns, naming the line.
 - **Coupled lines**: lossless coupled lines by modal decomposition into independent delays with the frequency-independent
@@ -383,6 +383,10 @@ as soft breakpoints (the step is limited across them, not forced to land).
 ### 7.2 Initial conditions
 
 `IC=` on a capacitor (its voltage) and on an inductor (its current), applied in the operating-point solve (§4.5).
+`InitC:<name> net V=` states a net's voltage from the schematic. The elaborator records it
+(`ElaboratedNetlist.InitialVoltages`) and builds no model. `TransientRunner` and the deck writer merge it under the analysis's
+`IC`, which wins; harmonic balance's transient seed does not read it. Disagreeing InitCs, or a grounded capacitor whose `IC`
+disagrees with the net's, are refused.
 The SPICE-dialect reader keeps `IC=` instead of noting and dropping it (`spice-models.md` §8.6), and stimuli
 become the matching type instead of `Vdc` at their DC value (§9.3 of that note): `PULSE` → `V_Pulse`, `PWL` → `V_PWL`,
 `EXP` → `V_Exp`, `SFFM` → `V_SFFM`, `SIN` → `V_1Tone` with `Delay` and `Damping`, a DC current source → `Idc`, and the
@@ -518,7 +522,8 @@ lose differently is refused.
 | Microstrip, stripline and coplanar lines; lossy ideal lines | `TXL` (lossy line, per-unit-length R, L, G, C) | no: refused by name unless `SpiceLines=rlgc` (§9.2.3) |
 | Coupled lines of those families | `CPL` (coupled lossy lines, per-unit-length matrices) | no: refused by name unless `SpiceLines=rlgc` (§9.2.3) |
 | Discontinuities (bends, tees, gaps, steps, crosses, opens) | `L`, `C`, `R` | yes where circuitRF's model is a fixed lumped network whose values depend only on geometry; otherwise refused by name unless `SpiceFit=yes` (§9.2.3) |
-| SnP, filters, EM cells, other frequency-defined elements | — | refused by name unless `SpiceFit=yes` (§9.2.3) |
+| SnP, EM cells | a subcircuit of snp2le's model or circuitRF's fit | by `SnpAs` (`vacask-and-snp2le.md` §5) |
+| Filters, other frequency-defined elements | — | refused by name unless `SpiceFit=yes` (§9.2.3) |
 | System blocks, Phased Array, Propagation Channel, Tuner, probes other than `IProbe` | — | refused by name |
 
 #### 9.2.2 Names

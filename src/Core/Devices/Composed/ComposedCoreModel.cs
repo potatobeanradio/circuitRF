@@ -83,6 +83,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     private readonly int    _trapCount;   // the states this instance keeps as nodes
     private readonly int[]  _kept;        // node j holds state _kept[j]
     private readonly int[]  _nodeOf;      // state k's node, or −1 when its lag is switched off
+    private readonly double[] _stateScale;  // state k as Id and Qd read it, over the node's volts: the model's size exponent
     private readonly bool   _dcGradient;  // the dynamics supply DcValue's gradient overload
     private readonly ChargeBranches _branches;   // the branches held at the bias point, none under LinearC
     private Frozen? _frozen;
@@ -135,6 +136,9 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         _allTraps = _traps?.States.Count ?? 0;
 
         _nodeOf = new int[_allTraps];
+        _stateScale = new double[_allTraps];
+        for (int k = 0; k < _allTraps; k++)
+            _stateScale[k] = Math.Pow(_scale, loaded.Model.Traps!.SizeExponentOf(_traps!.States[k]));
         var kept = new List<int>(_allTraps);
         for (int k = 0; k < _allTraps; k++)
         {
@@ -157,7 +161,8 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
 
     /// <summary>
     /// The core's noise sources, from the model's <c>Core.Noise</c>: <c>4k·Td·gds</c> across the intrinsic drain–source
-    /// when <c>Td</c> is stated, and flicker <c>Kf·|Id|^Af / f</c> there when <c>Kf</c> is. <c>Tg</c> is not a source of
+    /// when <c>Td</c> is stated, flicker <c>Kf·|Id|^Af / f</c> there when <c>Kf</c> is, and the gate noise
+    /// <c>4k·TgRi·ω²·Cgs²</c> across the intrinsic gate–source when <c>TgRi</c> is. <c>Tg</c> is not a source of
     /// the core: it is the temperature of the network's <c>Ri</c>, which the noise analysis takes thermal at it
     /// (<see cref="GateNoiseKelvin"/>). No block, or one with neither, declares none.
     /// </summary>
@@ -170,6 +175,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         if (Loaded.Model.Core.Noise is not { } n) return list;
         if (n.Td is not null) list.Add(NoiseSourceDecl.OnPort("thermal_gds", 1));
         if (n.Kf != 0) list.Add(NoiseSourceDecl.OnPort("flicker", 1));
+        if (n.TgRi is not null) list.Add(NoiseSourceDecl.OnPort("gate_cgs", 0));
         return list;
     }
 
@@ -188,7 +194,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         if (value.Constant is { } k) return k;
         Span<double> seeds = stackalloc double[_p.Width];
         Span<double> grad  = stackalloc double[_p.Width];
-        _p.DcSeeds(v[0], v[1], _temperatureC + (_heats ? v[ThermalPort] : 0.0), seeds);
+        _p.DcSeeds(v[0], v[1], _temperatureC + (_heats ? v[ThermalPort] : 0.0), seeds, _temperatureC);
         return _p.Eval(compiled!, "Noise", seeds, grad);
     }
 
@@ -199,10 +205,19 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         int P = PortCount;
         var i = new double[P];
         var dg = new double[P, P];
-        EvaluateInto(v, i, new double[P], dg, new double[P, P]);
+        var dc = new double[P, P];
+        EvaluateInto(v, i, new double[P], dg, dc);
         int k = 0;
         if (n.Td is { } td) into[k++] = NoiseDensity.Thermal(dg[1, 1], NoiseTemperature(td, _p.NoiseTd, v));
-        if (n.Kf != 0) into[k] = NoiseDensity.Flicker(n.Kf, n.Af, i[1]);
+        if (n.Kf != 0) into[k++] = NoiseDensity.Flicker(n.Kf, n.Af, i[1]);
+        if (n.TgRi is { } tgri)
+        {
+            // Cgs = ∂Qg/∂vgs at constant vgd = ∂Qg/∂vgs + ∂Qg/∂vds, already scaled to this instance; TgRi is a resistance
+            // at the base periphery, so it scales by the inverse. The ω² rides the frequency-dependent part, exponent −2.
+            double cgs = Math.Max(0.0, dc[0, 0] + dc[0, 1]);
+            double w2c2 = 4 * Math.PI * Math.PI * cgs * cgs;
+            into[k] = new NoiseDensity(0, 4 * Temperature.Boltzmann * NoiseTemperature(tgri, _p.NoiseTgRi, v) / _scale * w2c2, -2);
+        }
     }
 
     public override int       PortCount => 2 + InternalStateNodeCount + (_thermal ? 1 : 0);
@@ -492,6 +507,15 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
             if (!own) gId.CopyTo(gD);
             drift.Evaluate(s[0], s[1], idD, gD, _p.Width, out qg, gQg, out qd, gQd);
         }
+        else if (_p.TransitTime != 0) _p.Transit(id, gId, ref qd, gQd);
+
+        // A state the model gives a size exponent is read scaled (Inputs), so each gradient by it carries the factor.
+        for (int k = 0; k < _allTraps; k++)
+            if (_stateScale[k] is not 1.0 and var ss)
+            {
+                int lane = trapLane + k;
+                gId[lane] *= ss; gGs[lane] *= ss; gGd[lane] *= ss; gQg[lane] *= ss; gQd[lane] *= ss;
+            }
 
         if (_trapCount < _allTraps)
             for (int k = 0; k < _allTraps; k++)
@@ -523,7 +547,9 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         // the instance lets it, and no column otherwise (T is then the run's constant); a kept trap state's lane is its
         // node's port, a removed one's has been folded away.
         int th = ThermalPort;
+        int ambientLane = _p.AmbientLane;   // a constant of the instance: no node, no gradient
         int Col(int lane) => lane < 2 ? lane
+                           : lane == ambientLane ? -1
                            : lane >= trapLane && _allTraps > 0 ? (_nodeOf[lane - trapLane] is >= 0 and var j ? 2 + j : -1)
                            : _heats ? th : -1;
         int lanes = width;
@@ -641,9 +667,11 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     {
         double temperature = _temperatureC + (_heats ? dT : 0.0);
         if (_hasT) seeds[2] = temperature;
+        if (_p.AmbientLane is >= 0 and var ambient) seeds[ambient] = _temperatureC;
         int trapLane = _p.TrapLane;
         for (int k = 0; k < _allTraps; k++)
-            seeds[trapLane + k] = _nodeOf[k] >= 0 ? state[_nodeOf[k]] : DcState(k, vgs, vds, temperature, dcGrad.Slice(3 * k, 3));
+            seeds[trapLane + k] = _stateScale[k]
+                * (_nodeOf[k] >= 0 ? state[_nodeOf[k]] : DcState(k, vgs, vds, temperature, dcGrad.Slice(3 * k, 3)));
         return temperature;
     }
 
@@ -692,7 +720,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     // ── The training domain, checked on a converged solution ─────────────────
 
     /// <summary>The constituents' inputs in lane order — <c>vgs</c>, <c>vds</c>, <c>T</c> when it is one, then the trap
-    /// states — what <see cref="DomainExcursion"/> writes.</summary>
+    /// states and <c>Tamb</c> — what <see cref="DomainExcursion"/> writes.</summary>
     public IReadOnlyList<string> DomainInputs => _p.Seeds;
 
     /// <summary>Per input lane, the range every table or ANN constituent of <paramref name="part"/> reading it was trained

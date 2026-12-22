@@ -354,6 +354,20 @@ internal static class DrcConnectivity
             }
         }
 
+        // A via on a drawing layer several entries share is ONE of them: the entry landing on metal at both its ends with the
+        // shortest span (ViaLanding). Without this, a via on a capacitor's top plate was also the plain via of the same layer,
+        // whose barrel passes the plate and lands on the bottom plate as well, so the two plates were one net.
+        var sharedVia = ViaLanding.SharedLayers(tech);
+        var viaChoice = new Dictionary<int, StackupLayer>();
+        foreach (var (key, candidates) in sharedVia)
+        {
+            if (!byLayer.TryGetValue(key, out var onShared)) continue;
+            foreach (int v in onShared)
+                viaChoice[v] = ViaLanding.Choose(candidates, tech, conductor =>
+                    conductorLayers.TryGetValue(conductor.Name, out var cl) &&
+                    FirstTouching(pieces, byLayer, cl, v, local, out _) is not null);
+        }
+
         foreach (var via in tech.Stackup.Layers.Where(l => l.Kind == StackupKind.Via))
         {
             if (via.SpanFromLayer is not { Length: > 0 } from ||
@@ -394,6 +408,7 @@ internal static class DrcConnectivity
 
                 foreach (int v in viaPieces)
                 {
+                    if (viaChoice.TryGetValue(v, out var chosen) && !ReferenceEquals(chosen, via)) continue;
                     var touched = new List<int>();
                     foreach (var layers in spanned)
                         if (FirstTouching(pieces, byLayer, layers, v, local, out var meet) is { } hit)

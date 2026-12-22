@@ -307,7 +307,7 @@ public sealed partial class AnalysesListViewModel : ObservableObject
     {
         if (_schematicVm is null) return;
         var vm     = new AnalysisEditorViewModel(_schematicVm.EditModel,
-                         workspaceRoot: _schematicVm.WorkspaceRoot);
+                         workspaceRoot: _schematicVm.WorkspaceRoot, preferredSolver: CircuitSolverPreference.Current);
         var result = await AnalysisEditorDialog.ShowAsync(owner, vm, isEdit: false);
         if (result is null) return;
         ExecuteEdit(new AddAnalysesCommand(_schematicVm.EditModel, result));

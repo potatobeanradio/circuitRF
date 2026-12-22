@@ -162,6 +162,84 @@ public sealed class HbResult
 /// </summary>
 public sealed partial class HbEngine
 {
+    /// <summary>
+    /// A start a single-tone run tries before its warm start: a sweep's prediction of this point from the two before it
+    /// (<c>ParametricSweepEngine.Predict</c>). It is solved from on a budget of <see cref="CandidateIterations"/>, and the
+    /// warm start is solved from as before when that does not converge. The prediction is usually far nearer the answer,
+    /// but where the answer turned sharply at the point before, it overshoots, and a junction driven far forward by it is
+    /// no start at all. Which start is nearer cannot be read off the residual: a warm start's residual is only the drive's
+    /// change at the ports, which is small however far the answer has moved. Ignored without a warm start of the same
+    /// shape, and on every multi-tone path.
+    /// </summary>
+    public Complex[,]? WarmStartCandidate { get; init; }
+
+    /// <summary>The Newton iterations a <see cref="WarmStartCandidate"/> is given: what it costs when the prediction misses.</summary>
+    public const int CandidateIterations = 20;
+
+    /// <summary>
+    /// A warm-started point that did not converge, solved again by walking from its warm start to it: the residual the warm
+    /// start leaves, F(V₀), is taken off the sources and put back a fraction s at a time, so the problem at s = 0 has V₀ as
+    /// its exact answer and the one at s = 1 is this point's. Each rung starts from the last one's answer; a rung that fails
+    /// is halved, and one that converges quickly doubles the next. Null when the walk does not reach s = 1, which leaves the
+    /// drive ramp from DC to try.
+    ///
+    /// <para><b>Why.</b> A sweep point fails from its neighbour's answer when the step between them crosses a sharp change,
+    /// such as the onset of gate conduction, which halving the sweep's own step would carry it across. The walk is that,
+    /// without knowing what was swept: in a drive sweep F(V₀) is exactly the change in the source current, so the rungs
+    /// are drive levels between the two points, and in any other sweep they are the same blend of the two problems. The
+    /// drive ramp it runs before starts again from DC and crosses every change below this point once more.</para>
+    /// </summary>
+    private (Complex[,] V, HbNewton.SolveResult Result)? ContinueFromWarmStart(
+        Complex[,] warmStart, Complex[][,] yNN, Complex[][] iSrc, double f0, int K, int N, int[] ifNodes, int gridN,
+        AnalysisSettings settings, HbAnalysisParams p, ControlCurrentContext? cc, HbConvergenceTrace trace)
+    {
+        Complex[][] f0Spec;
+        try { f0Spec = HbNewton.ResidualSpectrum(warmStart, yNN, iSrc, f0, K, N, _netlist, ifNodes, gridN, cc); }
+        catch (Exception ex) when (ex is CircuitRF.Core.Devices.External.ExternalDeviceException
+                                       and not CircuitRF.Core.Devices.External.DeviceWorkerExitedException
+                                   or CircuitRF.Core.Devices.Composed.ComposedEvaluationException)
+        { return null; }
+
+        var rungSettings = settings.WithMaxIter(Math.Min(settings.HbMaxIter, ContinuationRungIterations));
+        var at = (Complex[,])warmStart.Clone();
+        var iSrcAt = new Complex[K + 1][];
+        for (int k = 0; k <= K; k++) iSrcAt[k] = new Complex[N];
+        double s = 0, ds = 0.25;
+        HbNewton.SolveResult? last = null;
+        while (s < 1)
+        {
+            double next = Math.Min(1.0, s + ds);
+            for (int k = 0; k <= K; k++)
+                for (int n = 0; n < N; n++)
+                    iSrcAt[k][n] = next >= 1.0 ? iSrc[k][n] : iSrc[k][n] - (1.0 - next) * f0Spec[k][n];
+            var v = (Complex[,])at.Clone();
+            HbNewton.SolveResult? r;
+            try
+            {
+                r = HbNewton.Solve(v, yNN, iSrcAt, f0, K, N, _netlist, ifNodes, gridN, rungSettings, p.Tol, p.Lambda,
+                                   p.GuardHarmonic, cc);
+                trace.AddStep(new HbConvergenceTrace.StepRecord(0.0, r.Iterations, r.Converged, r.IterTrace));
+            }
+            catch (Exception ex) when (ex is CircuitRF.Core.Devices.External.ExternalDeviceException
+                                           and not CircuitRF.Core.Devices.External.DeviceWorkerExitedException
+                                       or CircuitRF.Core.Devices.Composed.ComposedEvaluationException)
+            { r = null; }   // a rung that leaves a device's range fails as one that does not converge
+            if (r is { Converged: true })
+            {
+                at = v; s = next; last = r;
+                if (r.Iterations <= ContinuationRungIterations / 4) ds = Math.Min(2 * ds, 0.5);
+            }
+            else if ((ds *= 0.5) < ContinuationMinRung) return null;
+        }
+        return (at, last!);
+    }
+
+    /// <summary>The Newton iterations one rung of <see cref="ContinueFromWarmStart"/> is given before it is halved.</summary>
+    public const int ContinuationRungIterations = 40;
+
+    /// <summary>The smallest rung <see cref="ContinueFromWarmStart"/> takes, as a fraction of the step between the points.</summary>
+    public const double ContinuationMinRung = 1.0 / 64;
+
     private readonly ElaboratedNetlist  _netlist;
     private readonly TestBench          _tb;
     private readonly AnalysisSettings   _settings;
@@ -700,13 +778,56 @@ public sealed partial class HbEngine
         }
         else if (p.DriveStepping != DcBiasSteppingMode.Always)
         {
-            solveResult = HbNewton.Solve(V, yNN, iSrc, f0, K, N,
-                _netlist, ifNodes, gridN, effectiveSettings, p.Tol,
-                p.Lambda, p.GuardHarmonic, cc);
+            // A sweep's prediction of this point first, on a short budget; the warm start as before if it does not get there.
+            if (WarmStartCandidate is { } candidate && warmStart is not null
+                && warmStart.GetLength(0) == N && warmStart.GetLength(1) == K + 1
+                && candidate.GetLength(0) == N && candidate.GetLength(1) == K + 1)
+            {
+                var vc = (Complex[,])candidate.Clone();
+                HbNewton.SolveResult? tried;
+                // A prediction past a device's range (a compiled model's constituent not finite there) is no start: the warm
+                // start is solved from, as it is when the prediction does not converge.
+                try
+                {
+                    tried = HbNewton.Solve(vc, yNN, iSrc, f0, K, N, _netlist, ifNodes, gridN,
+                        effectiveSettings.WithMaxIter(Math.Min(effectiveSettings.HbMaxIter, CandidateIterations)), p.Tol,
+                        p.Lambda, p.GuardHarmonic, cc);
+                }
+                catch (Exception ex) when (ex is CircuitRF.Core.Devices.External.ExternalDeviceException
+                                               and not CircuitRF.Core.Devices.External.DeviceWorkerExitedException
+                                           or CircuitRF.Core.Devices.Composed.ComposedEvaluationException)
+                { tried = null; }
+                if (tried is not null)
+                    trace.AddStep(new HbConvergenceTrace.StepRecord(0.0, tried.Iterations, tried.Converged, tried.IterTrace));
+                if (tried is { Converged: true })
+                {
+                    Array.Copy(vc, V, V.Length);
+                    solveResult = tried;
+                }
+            }
+            if (solveResult is null)
+            {
+                solveResult = HbNewton.Solve(V, yNN, iSrc, f0, K, N,
+                    _netlist, ifNodes, gridN, effectiveSettings, p.Tol,
+                    p.Lambda, p.GuardHarmonic, cc);
 
-            trace.AddStep(new HbConvergenceTrace.StepRecord(
-                0.0, solveResult.Iterations, solveResult.Converged,
-                solveResult.IterTrace));
+                trace.AddStep(new HbConvergenceTrace.StepRecord(
+                    0.0, solveResult.Iterations, solveResult.Converged,
+                    solveResult.IterTrace));
+            }
+        }
+
+        // ── Warm-start continuation: from the neighbour's answer to this one ──
+        if (!seedNow && p.DriveStepping != DcBiasSteppingMode.Never && solveResult is { Converged: false } failed
+            && !double.IsFinite(failed.VacuousToleranceScale)
+            && warmStart is not null && warmStart.GetLength(0) == N && warmStart.GetLength(1) == K + 1)
+        {
+            var reached = ContinueFromWarmStart(warmStart, yNN, iSrc, f0, K, N, ifNodes, gridN, effectiveSettings, p, cc, trace);
+            if (reached is not null)
+            {
+                Array.Copy(reached.Value.V, V, V.Length);
+                solveResult = reached.Value.Result;
+            }
         }
 
         // ── DriveStepping (§11): the drive-ramp fallback ──────────────────────
@@ -992,6 +1113,11 @@ public sealed partial class HbEngine
     /// </summary>
     private void AddWireTemperature(DataSet ds, bool converged, IReadOnlyList<double> frequenciesHz, Func<int, Complex[]> solution)
     {
+        // brief DOH-9 — TraceTemp from the same solutions: each heated line's pin-1 voltage and current at every frequency
+        var traces = TraceTemperatureCubes.Instances(_netlist);
+        if (traces.Count > 0)
+            TraceTemperatureCubes.Add(ds, TraceTemperatureCubes.Compute(_netlist, traces,
+                ec => TraceTemperatureCubes.FromSolution(ec, frequenciesHz, solution), converged, "at this drive"));
         var wbonds = WireTemperatureCubes.Instances(_netlist);
         if (wbonds.Count == 0) return;
         WireTemperatureCubes.Add(ds, WireTemperatureCubes.Compute(_netlist, wbonds,

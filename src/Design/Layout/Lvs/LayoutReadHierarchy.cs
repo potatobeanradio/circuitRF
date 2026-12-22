@@ -53,10 +53,15 @@ internal static class LayoutReadHierarchy
     /// </remarks>
     public static Dictionary<int, string> Classify(
         LayoutView view, IReadOnlyList<PlacedCell> placed, LvsHierarchyContext? hierarchy,
-        List<Diagnostic> notes)
+        List<Diagnostic> notes, Technology? tech = null)
     {
         var modules = new Dictionary<int, string>();
         if (hierarchy is null) return modules;
+
+        // A chip in its own technology is a leaf: its pins are compared here, as a flat run compares them, and its inside
+        // is its own cell's comparison, run on that cell. Descending into a die whose schematic is a model compared the
+        // model's elements against a layout of pads and reported every one missing.
+        var chips = new Dictionary<string, (string Name, int Count)>(StringComparer.Ordinal);
 
         // Once per cell TYPE, for UnclassifiedCell's reason: a module placed forty times is one
         // decision, not forty.
@@ -72,6 +77,12 @@ internal static class LayoutReadHierarchy
             // what would make the two runs' reports differ by construction, and R-lvs9-4b's gate is
             // that they do not.
             if (hierarchy.Flat) continue;
+
+            if (tech is not null && placed[i].View is { } sub && Footprints.ChipCells.IsChip(sub, dir, tech))
+            {
+                chips[dir] = (LvsHierarchyContext.NameOf(dir), chips.GetValueOrDefault(dir).Count + 1);
+                continue;
+            }
 
             string? reason =
                 hierarchy.Descending.Contains(LvsHierarchyContext.IdentityOf(dir))
@@ -92,6 +103,8 @@ internal static class LayoutReadHierarchy
 
         foreach (var (_, entry) in flattened.OrderBy(e => e.Key, StringComparer.Ordinal))
             notes.Add(LvsDiagnostics.CellFlattened(entry.Name, entry.Count, entry.Reason));
+        foreach (var (_, entry) in chips.OrderBy(e => e.Key, StringComparer.Ordinal))
+            notes.Add(LvsDiagnostics.ChipLeaf(entry.Name, entry.Count));
 
         return modules;
     }

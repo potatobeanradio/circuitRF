@@ -1,6 +1,39 @@
 {
   "FormatVersion": 1,
-  "Parameters": [],
+  "Parameters": [
+    {
+      "Name": "N",
+      "DefaultExpression": "4",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": true,
+      "Description": "Fingers of the placed device"
+    },
+    {
+      "Name": "W",
+      "DefaultExpression": "125",
+      "Unit": "um",
+      "Dimension": "Length",
+      "ShowOnSchematic": true,
+      "Description": "Unit gate width of the placed device"
+    },
+    {
+      "Name": "N0",
+      "DefaultExpression": "4",
+      "Unit": "",
+      "Dimension": "None",
+      "ShowOnSchematic": true,
+      "Description": "Fingers of the device the model was built from"
+    },
+    {
+      "Name": "W0",
+      "DefaultExpression": "125",
+      "Unit": "um",
+      "Dimension": "Length",
+      "ShowOnSchematic": true,
+      "Description": "Unit gate width of the device the model was built from"
+    }
+  ],
   "IsTestBench": false,
   "Terminals": [
     {

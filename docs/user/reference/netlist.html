@@ -244,6 +244,9 @@ the results; on a net a label already named, the probe's name is a second name f
 appear. Its name must not collide with a net name or with another VProbe: either refuses the run. A
 VProbe naming a net nothing else reaches reports nothing and says so.</p>
 </li>
+<li><p><code>InitC:InitC1 out V=5.5</code> — net <code>out</code> starts a transient analysis at 5.5 V. It stamps nothing, and every other analysis
+ignores it (<a href="components.html#initc">InitC</a>).</p>
+</li>
 </ul>
 <h4 id="w-phased-array">A Phased Antenna Array line, and a Phase Shifter's</h4>
 <p>The <a href="phased-array.html">Phased Antenna Array</a> is one line. In Feed mode it names one net (<code>F</code>); in Elements mode one net per

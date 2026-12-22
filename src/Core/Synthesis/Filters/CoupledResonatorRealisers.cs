@@ -80,6 +80,13 @@ public abstract class CoupledResonatorRealiser(string name, ResonatorShape shape
                      ("Form", nameof(ResonatorForm.Bandpass)), ("Arrangement", nameof(LoopArrangement.Inline)),
                      ("Coupling", nameof(ResonatorCoupling.Pairs)) })
             v.TryAdd(key, fallback);
+        // The part as solved must be one the part itself draws: a tap that lands on a corner or a coupled side is refused
+        // here, with the part's own reason, rather than offered and then refused by the bench.
+        try { CoupledResonatorPlan.Build(CoupledResonatorDesign.Spec(v), s); }
+        catch (ParameterRefusalException e)
+        {
+            throw CoupledResonatorDesign.Refusal("unbuildable", "the solved part does not draw: {why}", ("why", e.Message));
+        }
         return new FilterRealisation(ComponentModelFactory.CoupledResonatorTypeName, Stored(v), [], [note]);
     }
 

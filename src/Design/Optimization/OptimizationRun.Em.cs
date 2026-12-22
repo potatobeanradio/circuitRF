@@ -719,13 +719,7 @@ public sealed partial class OptimizationRun
         {
             // A Pause holds here too, before the next EM solve — not only inside the circuit-model searches, which would
             // let the expensive step go ahead under a run that says it is pausing.
-            if (!_resume.IsSet)
-            {
-                _held.Set();
-                _resume.Wait(ct);
-                _held.Reset();
-            }
-            if (Ctl._stop) { reason = "stopped"; break; }
+            if (Ctl.Hold.Wait(ct)) { reason = "stopped"; break; }
             ct.ThrowIfCancellationRequested();
             // The run's limits span the whole loop. The first EM solve is always made, so there is a verified point to return.
             if (accepted is not null && EmLimitReached(out var limit)) { reason = limit!; break; }
@@ -909,7 +903,7 @@ public sealed partial class OptimizationRun
         progress(new OptimizationProgress(
             _iterations, Evaluations + _innerCounts.Evals, _innerCounts.Failures, _innerCounts.Infeasible, _innerCounts.Hits,
             _sw.Elapsed, row.Cost, best.Row.Cost, best.Row.Values, best.Row.Goals, Variables!.Railed(best.U), best.Data,
-            $"EM solve {solve} of at most {_emBudget}"));
+            $"EM solve {solve} of at most {_emBudget}") { BestOffSeries = BestOffSeries, BestEmKey = BestEmKeySoFar });
     }
 
     private OptimizationResult EmFinish(string reason, CancellationToken ct)

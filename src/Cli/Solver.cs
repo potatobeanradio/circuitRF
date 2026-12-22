@@ -65,7 +65,7 @@ internal static class Solver
     private static int Usage()
     {
         string tools = string.Join("|", ToolIds);
-        Console.Error.WriteLine("usage: circuitrf solver list [--capability gpu]");
+        Console.Error.WriteLine("usage: circuitrf solver list [--capability gpu] [--host <host>]");
         Console.Error.WriteLine($"       circuitrf solver install <{tools}> [--version <v>] [--gpu] [--yes]");
         Console.Error.WriteLine($"       circuitrf solver remove <{tools}> [--version <v>] [--yes]");
         Console.Error.WriteLine("       circuitrf solver remove --all [--yes]");
@@ -81,6 +81,7 @@ internal static class Solver
     private static int List(string[] args)
     {
         bool gpu = false;
+        CircuitRF.Design.Remote.RemoteHost? host = null;
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] == "--capability" && i + 1 < args.Length)
@@ -90,8 +91,18 @@ internal static class Solver
                     return JsonRun.Fail(CliDiagnostics.SolverUnknownCapability(asked));
                 gpu = true;
             }
+            else if (args[i] == "--host" && i + 1 < args.Length)
+            {
+                // brief-em3d-145 — what another computer has. The saved choice does not apply: with no --host this lists this one.
+                host = Em3dHostSolvers.HostFor(args[++i], CircuitRF.Design.Remote.RemoteWork.Em3d, out string? why);
+                if (why is not null) return JsonRun.Fail(CliDiagnostics.RemoteArgs("solver list: " + why));
+            }
             else return JsonRun.Fail(CliDiagnostics.SolverUnknownOption("list", args[i]));
         }
+
+        using var progress = new InstallProgress();
+        progress.Say(host is null ? "Looking for the solvers on this computer" : $"Asking {host.Display} which solvers it has");
+        if (host is not null) return ListOn(host);
 
         var report = new List<SolverJson>();
         foreach (var tool in AllTools)
@@ -104,13 +115,13 @@ internal static class Solver
                 [.. s.Capabilities.Select(c => new SolverCapabilityJson(CapabilityId(c.Capability), Describe(c.Capability),
                                                                         c.Available, c.Detail) { Devices = c.Devices })],
                 s.OfferInstall ? $"circuitrf solver install {SolverHomes.ToolId(tool)}" : null)
-                { Tier = s.Found?.Emerge?.TierText, GpuSolving = EmergeGpu(s.Found), Update = s.OfferUpdate ? s.Recipe?.Version : null });
+                { Tier = s.Found?.Emerge?.TierText, GpuSolving = EmergeGpu(s.Found), Update = s.Update?.Version });
             Console.WriteLine($"{s.Name}: {(s.Found is null ? "not found" : s.InstalledByCircuitRf ? "installed by circuitRF" : "found")}");
             Console.WriteLine($"  {s.Summary}");
             if (s.Found is { } found)
             {
-                // brief-em3d-135 — Gmsh's list is of TESTED versions; the JSON key stays "validated" (a contract).
-                Console.WriteLine($"  route: {Route(found.HowFound)}; {SolverDiscovery.For(tool).ListWord}: {(found.Validated ? "yes" : "no")}");
+                // brief-em3d-135 — the list is of TESTED versions; the JSON key stays "validated" (a contract).
+                Console.WriteLine($"  route: {Route(found.HowFound)}; tested: {(found.Validated ? "yes" : "no")}");
                 JsonRun.AddOutput("solver", found.Path);
                 // brief-emi-2 R-emi2-5 — a probed program's own line (EMerge's).
                 if (found.Emerge is { } probe)
@@ -128,8 +139,8 @@ internal static class Solver
                 Console.WriteLine($"  installed by circuitRF: {home.Version} at {home.Home}" +
                                   (home.Distribution is { } d ? $" in the Linux subsystem distribution '{d}'" : "") + "; " +
                                   $"remove: circuitrf solver remove {SolverHomes.ToolId(tool)} --version {home.Version}");
-            if (s.OfferUpdate)
-                Console.WriteLine($"  update: circuitrf solver install {SolverHomes.ToolId(tool)}   ({s.Found?.Version} to {s.Recipe?.Version})");
+            if (s.Update is { } update)
+                Console.WriteLine($"  update: circuitrf solver install {SolverHomes.ToolId(tool)}   ({s.Found?.Release ?? s.Found?.Version} to {update.Version})");
             if (s.OfferInstall)
                 Console.WriteLine($"  install: circuitrf solver install {SolverHomes.ToolId(tool)}" +
                                   (s.Recipe is { } r ? $"   (recipe {r.Id})" : "   (inside the Linux subsystem)"));
@@ -147,6 +158,30 @@ internal static class Solver
         Console.WriteLine($"This machine: {cores.Count} physical core{(cores.Count == 1 ? "" : "s")} ({cores.How}), " +
                           $"{Environment.ProcessorCount} logical, {memoryGB:0.#} GB of memory.");
         Console.WriteLine($"  {coresNote}");
+        return 0;
+    }
+
+    /// <summary>The 3D solvers a host has, as Settings ▸ Remote's Test lists them, and the computer itself.</summary>
+    private static int ListOn(CircuitRF.Design.Remote.RemoteHost host)
+    {
+        var session = new CircuitRF.Design.Remote.SshSession(host);
+        var status = session.Status(out var failure, RunHost.Cancellation);
+        if (status is null) return JsonRun.Fail(CliDiagnostics.RemoteFailed(failure!.Sentence));
+        var report = new List<SolverJson>();
+        foreach (var r in Em3dHostSolvers.Check(session))
+        {
+            string state = r.Installation is null ? "not found" : "found";
+            Console.WriteLine($"{Em3dHostSolvers.Line(r)}{(r.Installation is { } i ? $" at {i.Path}" : "")}");
+            if (r.Installation is not null && r.Refusal is { } why) Console.WriteLine($"  {why}");
+            foreach (var c in r.Capabilities) Console.WriteLine($"  {Describe(c.Capability)}: {(c.Available ? "yes" : "no")} — {c.Detail}");
+            report.Add(new SolverJson(SolverHomes.ToolId(r.Tool), r.Name, state, Em3dHostSolvers.Line(r), r.Installation?.Path, r.Installation?.Version,
+                r.Installation is { } f ? Route(f.HowFound) : null, r.Installation?.Validated,
+                [.. r.Capabilities.Select(c => new SolverCapabilityJson(CapabilityId(c.Capability), Describe(c.Capability), c.Available, c.Detail) { Devices = c.Devices })],
+                null) { Tier = r.Installation?.Emerge?.TierText });
+        }
+        JsonRun.Solvers = report;
+        JsonRun.Remote = Remote.StatusJson(status);
+        Console.WriteLine($"{host.Display}: {CircuitRF.Design.Remote.HostReport.Machine(status)} The mesh for Palace is made on this computer.");
         return 0;
     }
 
@@ -213,6 +248,11 @@ internal static class Solver
             return JsonRun.Fail(CliDiagnostics.SolverUnknownOption($"install {name}", "--gpu"));
 
         string display = SolverDiscovery.For(tool).Name;
+        // Said before anything is asked: the Linux subsystem may have to start, and can take over a minute to answer.
+        using var progress = new InstallProgress();
+        progress.Say(SolverInstallPlan.UsesSubsystem(tool)
+            ? $"Checking the Linux subsystem {display} installs into; starting it can take a minute"
+            : $"Checking what {display} needs on this computer");
         // brief-em3d-26 — on Windows, Palace's plan is the Linux recipe inside a subsystem distribution, and a
         // precondition that stops it (no subsystem, no distribution, WSL 1, …) is refused with its one step.
         if (SolverInstallPlan.For(tool, version, out string? refusal) is not { } plan)
@@ -245,14 +285,19 @@ internal static class Solver
         Console.CancelKeyPress += onCancel;
         try
         {
-            var outcome = installer.Install(recipe, ProgressToStderr(cts.Token, SolverInstaller.WorkUnits(recipe)));
+            progress.Start($"{plan.Title("Installing", "Updating")}. {SolverInstaller.ExpectedTime(recipe)} " +
+                           $"A line is printed at least every {InstallProgress.Quiet.TotalSeconds:0} seconds; Ctrl-C cancels.");
+            var outcome = installer.Install(recipe, new RunControl
+            {
+                Token = cts.Token, Total = SolverInstaller.WorkUnits(recipe), Progress = progress,
+            });
             if (outcome.LogPath is { } log) JsonRun.AddOutput("log", log);
             switch (outcome.Status)
             {
                 case InstallStatus.Installed or InstallStatus.AlreadyInstalled:
                     Console.WriteLine(outcome.Report);
                     JsonRun.AddOutput("solver", outcome.Record!.Program);
-                    return gpu ? EnableEmergeGpu(cts.Token) : 0;
+                    return gpu ? EnableEmergeGpu(cts.Token, progress) : 0;
                 case InstallStatus.Cancelled:
                     JsonRun.Report(CliDiagnostics.SolverInstallCancelled(outcome.Report));
                     return 130;
@@ -273,11 +318,13 @@ internal static class Solver
     /// already here builds it), and otherwise the recipe's toolchain is fetched into the home for the build and deleted after,
     /// exactly as Settings' button does. 0 when the GPU sparse solver is there at the end; 1 when it could not be; 130 cancelled.
     /// </summary>
-    private static int EnableEmergeGpu(CancellationToken ct)
+    private static int EnableEmergeGpu(CancellationToken ct, InstallProgress progress)
     {
+        var control = new RunControl { Token = ct, Progress = progress };
+        progress.Say("Checking whether this computer solves on a GPU");
         var found = SolverDiscovery.Emerge.Find(out _);
         var recipe = EmergeAccelerator.RecordOf(found) is { } r ? SolverRecipes.All.FirstOrDefault(x => x.Id == r.Recipe) : null;
-        foreach (var o in EmergeAccelerator.FinishIfDue(found))
+        foreach (var o in EmergeAccelerator.FinishIfDue(found, control: control))
             Console.WriteLine(EmergeAccelerator.Outcome(o, recipe));
         found = SolverDiscovery.Emerge.Find(out _);
         if (found?.Emerge is { Gpu: true })
@@ -289,7 +336,7 @@ internal static class Solver
             return JsonRun.Fail(CliDiagnostics.SolverInstallRefused(
                 "GPU solving cannot be enabled here. " + (EmergeAccelerator.GpuSentence(found) ?? "")));
 
-        var done = EmergeAccelerator.EnableGpu(gpuRecipe, record, when, ProgressToStderr(ct, 0));
+        var done = EmergeAccelerator.EnableGpu(gpuRecipe, record, when, control);
         foreach (var o in done)
         {
             Console.WriteLine(EmergeAccelerator.Outcome(o, gpuRecipe));
@@ -336,6 +383,8 @@ internal static class Solver
         if (!all && name is null)   return JsonRun.Fail(CliDiagnostics.SolverRemoveTargetRequired());
         if (all && version is not null) return JsonRun.Fail(CliDiagnostics.SolverUnknownOption("remove --all", "--version"));
 
+        using var progress = new InstallProgress();
+        progress.Say("Measuring what would be removed");
         var uninstaller = new SolverUninstaller();
         SolverRemovalPlan plan;
         if (all) plan = uninstaller.PlanAll();
@@ -355,6 +404,7 @@ internal static class Solver
                        : $"circuitrf solver remove {name!.ToLowerInvariant()}";
         if (!yes) return JsonRun.Fail(CliDiagnostics.SolverRemoveConsentRequired(command));
 
+        progress.Say($"Removing {SolverUninstaller.Size(plan.TotalBytes)}");
         var outcome = uninstaller.Remove(plan);
         foreach (string home in outcome.Removed) JsonRun.AddOutput("removed", home);
         switch (outcome.Status)
@@ -372,42 +422,4 @@ internal static class Solver
     private static string Here() => SolverRecipes.Current() is { } h
         ? $"{SolverRecipes.Describe(h.Platform)} {SolverRecipes.Describe(h.Architecture)}"
         : "this platform";
-
-    /// <summary>
-    /// One stderr row per stage change, and the stage's live figure (bytes downloaded, the package being
-    /// built) no more than every two seconds — a Spack build is an hour, and a row per compiler line would
-    /// bury the ones that say where it is. Delivered on the reporting thread so rows stay in order.
-    /// </summary>
-    private static RunControl ProgressToStderr(CancellationToken token, long total)
-    {
-        string lastStage = "";
-        var sinceDetail = System.Diagnostics.Stopwatch.StartNew();
-        var observer = RunHost.Observer;
-        return new RunControl
-        {
-            Token    = token,
-            Total    = total,
-            Progress = new Inline(p =>
-            {
-                observer?.Invoke(p);
-                // Keyed on the stage's NAME: a step finishing moves the counter without starting anything,
-                // and a second row for the same stage would read as the step having run twice.
-                if (p.Stage != lastStage)
-                {
-                    lastStage = p.Stage;
-                    Console.Error.WriteLine($"[{Math.Min(p.Completed + 1, Math.Max(p.Total, 1))}/{p.Total}] {p.Stage}");
-                    sinceDetail.Restart();
-                    return;
-                }
-                if (p.StageDetail.Length == 0 || sinceDetail.Elapsed.TotalSeconds < 2) return;
-                sinceDetail.Restart();
-                Console.Error.WriteLine($"      {p.StageDetail}");
-            }),
-        };
-    }
-
-    private sealed class Inline(Action<RunProgress> report) : IProgress<RunProgress>
-    {
-        public void Report(RunProgress value) => report(value);
-    }
 }

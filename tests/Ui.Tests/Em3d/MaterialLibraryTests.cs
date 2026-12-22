@@ -121,6 +121,8 @@ public sealed class MaterialLibraryTests(ITestOutputHelper output) : IDisposable
             "CircuitRF.Design.Layout.Technology",             // ResolvedMaterials, FindMaterial, LibrarySourceOf
             "CircuitRF.Design.Layout.TechValidation",         // the own list's self rules
             "CircuitRF.Design.Layout.MaterialLibraries",      // the own list as one source of a conflict
+            "CircuitRF.Design.Layout.TechSourcePaths",        // a process kit's Sources paths name the FILE's own records,
+                                                              // Materials[name], so the own list is what they address (brief-pk-1)
             "CircuitRF.Design.Layout.Interchange.PcbStackupMapping", // a WRITE: an import whose technology resolves no Copper
                                                               // (FindMaterial, libraries included) adds the generic record
                                                               // to the own list, which the saved file must carry
@@ -133,6 +135,7 @@ public sealed class MaterialLibraryTests(ITestOutputHelper output) : IDisposable
                                                               // is added to a CLONE's own list for the export (HZN-4)
             "CircuitRF.Design.Interchange.Hzn.HznTranslator", // a WRITE: a translation's technology is built new, from the materials
                                                               // the translated design uses (HZN-2)
+            "CircuitRF.Design.Layout.Em3d.PackageSolids",     // a WRITE: the packages' own material source, built new from the generic library
             "CircuitRF.Design.ThreeD.C3dRunDocument",         // a run input's physics hash: the FILE's records (brief-em3d-105)
             "CircuitRF.Design.ThreeD.Appearance.AppearanceResolver", // a previewed look's technology keeps own and library apart, so
                                                               // the provenance still names the library (brief-em3d-108)

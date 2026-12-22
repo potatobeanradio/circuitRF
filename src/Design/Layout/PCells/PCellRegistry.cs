@@ -62,6 +62,8 @@ public static class PCellRegistry
             { TestPadPCell.GeneratorId,   TestPadPCell.Generate   },
             // A ground-signal-ground probe pad and its line (brief-review-6 follow-up).
             { GsgPadPCell.GeneratorId,    GsgPadPCell.Generate    },
+            // A bond pad and the opening in the covers over it.
+            { BondPadPCell.GeneratorId,   BondPadPCell.Generate   },
             // The MMIC passives (brief-agent-authoring-overview.md AA-1).
             { MimCapPCell.GeneratorId,    MimCapPCell.Generate    },
             { SpiralPCell.GeneratorId,    SpiralPCell.Generate    },
@@ -297,6 +299,9 @@ public static class PCellRegistry
         {
             // R-L5f-5 (brief-L5-followups.md §2): branch direction flipped from +Y to -Y.
             { "MTEE", 2 },
+            // v2 (GitHub #131): the pins are renumbered, 1 and 2 along -X and +X, 3 down and 4 up, so W1-W4 and L1-L4 name
+            // other arms. The copper of a symmetric cross is unchanged; its pins and those of any other are not.
+            { "MCROSS", 2 },
             // The bend outline is now built as one hexagon (two end caps + the real outer and inner
             // corners) instead of a union of two overlapping arm rectangles, so an oblique bend stops
             // rendering as two merged stubs. The 90° shape is unchanged, but the oblique ones are not,
@@ -311,7 +316,8 @@ public static class PCellRegistry
             // when 3x the end width exceeds the taper's own length. Every taper short relative to its
             // end widths — an ordinary impedance transformer on a low-permittivity board — was
             // therefore drawn with the full end step, and a generated cell already on disk carries it.
-            { "MKLOPF", 2 },
+            // v3: see MDLY's v3 below.
+            { "MKLOPF", 3 },
             // A four-port now: the crossed line's segment is two bridge widths long and carries pin 4 on
             // its upper end. A cell on disk from the three-port was drawn without it.
             { "AIRBRIDGE", 2 },
@@ -328,7 +334,10 @@ public static class PCellRegistry
             // reference line, the ring dividers' quarter waves (MGPD, MBPD, MTPD), MRRC's meander and MCLC's tandem leads
             // and inductive sections are resized (shorter where the conductor loss dominates), and a cell on disk carries
             // the old lengths.
-            { "MDLY", 2 }, { "MSPS", 2 }, { "MGPD", 2 }, { "MBPD", 2 }, { "MTPD", 2 }, { "MRRC", 2 }, { "MCLC", 2 },
+            // v3 (1.11.2): the microstrip model they are sized by reads thick, narrow metal differently (HammerstadJensen), so the
+            // planned lines' widths and lengths moved for MDLY, MSPS, the ring dividers, MRRC, MBLC, MRPAD, MWPD and MKLOPF.
+            { "MDLY", 3 }, { "MSPS", 3 }, { "MGPD", 3 }, { "MBPD", 3 }, { "MTPD", 3 }, { "MRRC", 3 }, { "MCLC", 2 },
+            { "MBLC", 2 }, { "MRPAD", 2 }, { "MWPD", 2 },
             // v2 (brief-pk-7): on a technology with enclosure rules the capacitor's posts and MIM via sit inside their metals
             // by those rules, the strap is at least the bridge metal's width, and a top plate that is the capacitor mask is
             // not drawn again over the bottom plate. Unchanged with no technology.

@@ -1,3 +1,4 @@
+using CircuitRF.Design.Layout.Footprints;
 using System;
 using System.Collections.Generic;
 using CircuitRF.WBond;
@@ -144,6 +145,25 @@ public sealed class WBondRenderTheme
 /// </summary>
 public static class WBondRenderer
 {
+    /// <summary>The bond spots of the placed packages, as thin outlines: where a lead or a pad can take a wire.</summary>
+    public static void DrawBondSpots(SKCanvas canvas, LayoutViewport viewport, WBondRenderTheme theme, PackageBonds bonds)
+    {
+        using var pen = new SKPaint { Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true, Color = theme.Vertex.WithAlpha(170) };
+        foreach (var spot in bonds.Spots)
+        {
+            using var path = new SKPath();
+            for (int i = 0; i < spot.Region.Count; i++)
+            {
+                float sx = (float)viewport.WorldToScreenX(spot.Region[i].X), sy = (float)viewport.WorldToScreenY(spot.Region[i].Y);
+                if (i == 0) path.MoveTo(sx, sy); else path.LineTo(sx, sy);
+            }
+            path.Close();
+            // Too small to aim at, and a board full of packages would be speckled with them.
+            if (path.Bounds is { Width: < 4 } or { Height: < 4 }) continue;
+            canvas.DrawPath(path, pen);
+        }
+    }
+
     /// <summary>What one <see cref="Draw"/> call did, for the perf counters (WB17).</summary>
     /// <param name="WiresDrawn">Wires that produced at least one visible segment.</param>
     /// <param name="SegmentsDrawn">Line segments emitted.</param>
@@ -264,6 +284,18 @@ public static class WBondRenderer
 
                 canvas.DrawCircle(px, py, VertexRadiusPx(linePaint.StrokeWidth, thickness), dotPaint);
                 dots++;
+            }
+
+            // A selected locked wire carries the padlock a locked shape or part does, beyond its top-right corner.
+            if (wire.Locked && (wholeSelected || Touches(selection, index)))
+            {
+                float right = float.MinValue, top = float.MaxValue;
+                foreach (var p in wire.Points)
+                {
+                    var (sx, sy) = Screen(p);
+                    right = Math.Max(right, sx); top = Math.Min(top, sy);
+                }
+                LockMark.Draw(canvas, right + VertexRadiusPx(linePaint.StrokeWidth, thickness), top, Fade(theme.Selected, opacity), 1f);
             }
 
             wires++;

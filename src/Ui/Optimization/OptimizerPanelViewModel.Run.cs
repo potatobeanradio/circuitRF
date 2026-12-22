@@ -25,6 +25,7 @@ using CircuitRF.Core.Design;
 using CircuitRF.Design.Circuit;
 using CircuitRF.Design.Matching;
 using CircuitRF.Design.Optimization;
+using CircuitRF.Design.Remote;
 using CircuitRF.Ui.Schematic;
 using CircuitRF.Ui.Tuning;
 using CircuitRF.Ui.ViewModels;
@@ -105,6 +106,17 @@ public sealed partial class OptimizerPanelViewModel
     private IOptimizerDisplay?      _display;
     private CancellationTokenSource? _cts;
     private Task?                   _task;
+
+    /// <summary>Where a run goes that is not for this computer (Settings ▸ Remote, Simulate ▸ Run On). Null, or a null answer: here.</summary>
+    public Func<SchematicViewModel, HostStudyAsk, HostStudy?>? OnHost { get; set; }
+
+    /// <summary>Asked before a Push that would write over values changed since the run was sent. Null: it goes ahead.</summary>
+    public Func<string, Task<bool>>? ConfirmPush { get; set; }
+
+    private RemoteHost? _host;                                      // the host the run in hand was made on
+    private OptimizationOptions? _options;
+    private OptimizationProgress? _told;                            // what it last said of itself, where the run object here cannot know
+    private IReadOnlyDictionary<string, string>? _drawnThen;        // the optimized values as drawn when it was sent
     private bool                    _snapAfterStop;
     private double                  _publishedCost = double.PositiveInfinity;
 
@@ -173,6 +185,9 @@ public sealed partial class OptimizerPanelViewModel
         _circuit = null;
         _display = null;
         _task = null;
+        _host = null;
+        _told = null;
+        _drawnThen = null;
         Result = null;
         _bestValues = null;
         _bestCost = null;
@@ -211,16 +226,34 @@ public sealed partial class OptimizerPanelViewModel
         if (circuit.ReadError is { } readError) { Problem($"Refused: {readError}"); return; }
         circuit = WithStart(circuit);
 
-        var setup = Setup?.Clone() ?? new TuningSetup();
-        var cts   = new CancellationTokenSource();
+        Start(circuit, new OptimizationOptions { Setup = Setup?.Clone() ?? new TuningSetup(), Ladders = Ladders?.Invoke() }, _here ? null : OnHost);
+    }
+
+    private bool _here;
+
+    /// <summary>Run, on this computer whatever Run On says.</summary>
+    internal void RunHere()
+    {
+        _here = true;
+        try { if (RunCommand.CanExecute(null)) RunCommand.Execute(null); } finally { _here = false; }
+    }
+
+    /// <summary>brief-em3d-146 R-em3d146-28 — the run <paramref name="host"/> has of this schematic is followed from where it is, with every
+    /// report it has made.</summary>
+    internal bool TakeUp(RemoteRunRecord record, Func<SchematicViewModel, HostStudyAsk, HostStudy?> host)
+    {
+        if (_tuned is null || IsRunActive) return false;
+        var circuit = HostStudy.CircuitOf(record);
+        var options = (HostStudy.OptionsOf<OptimizationOptions>(record) ?? new()) with { Ladders = Ladders?.Invoke() };
+        Start(circuit, options, host);
+        return IsRunActive;
+    }
+
+    private void Start(PreparedCircuit circuit, OptimizationOptions options, Func<SchematicViewModel, HostStudyAsk, HostStudy?>? onHost)
+    {
+        var cts = new CancellationTokenSource();
         OptimizationRun? run = null;
-        var options = new OptimizationOptions
-        {
-            Setup        = setup,
-            Cancellation = cts.Token,
-            Ladders      = Ladders?.Invoke(),
-            Progress     = p => { var r = run; PostToUi(() => ApplyProgress(r, p)); },
-        };
+        options = options with { Cancellation = cts.Token, Progress = p => { var r = run; PostToUi(() => ApplyProgress(r, p)); } };
         run = OptimizationRun.Create(circuit, options);
         if (run.Refusal is { } refusal)
         {
@@ -229,18 +262,48 @@ public sealed partial class OptimizerPanelViewModel
         }
 
         ClearRunReadouts();
-        TakingDisplay?.Invoke(_tuned);
+        var tuned = _tuned!;
+        TakingDisplay?.Invoke(tuned);
         _run     = run;
         _cts     = cts;
         _circuit = circuit;
-        _display = DisplayFor?.Invoke(_tuned);
+        _options = options;
+        _display = DisplayFor?.Invoke(tuned);
         _snapAfterStop = false;
         StatusText = "";
         State = OptimizerRunState.Running;
         _perPoint = run.EvaluationsPerPoint;
         RunStatusText = _perPoint > 1 ? $"Starting… {_perPoint} evaluations per point ({string.Join(", ", run.CornerNames)})" : "Starting…";
 
-        _task = StartBackground(() => Background(run, circuit, cts.Token, () => run.Run()));
+        var host = onHost?.Invoke(tuned, AskHost(run, circuit, cts.Token));
+        _host = host?.Host;
+        _drawnThen = host?.Drawn;
+        _task = StartBackground(() => Background(run, () => There(host, run, "run") ?? Here(run, circuit, cts.Token, run.Run)));
+    }
+
+    private HostStudyAsk AskHost(OptimizationRun run, PreparedCircuit circuit, CancellationToken ct, RemoteHost? same = null)
+        => new(circuit, "optimize", ct, stage => PostToUi(() => { if (ReferenceEquals(run, _run) && IsRunning) StatusText = stage; }),
+               Catalog is { } catalog && run.Variables is { } varied ? AsDrawn(catalog, varied.ValueKeys) : null, same);
+
+    private (OptimizationResult? Result, DataSet? Full) Here(OptimizationRun run, PreparedCircuit circuit, CancellationToken ct, Func<OptimizationResult> work)
+    {
+        var result = work();
+        if (!ct.IsCancellationRequested && result.Outcome is OptimizationOutcome.GoalsMet or OptimizationOutcome.GoalsUnmet) Interlocked.Increment(ref _finalEvaluations);
+        return (result, HostedStudy.WholeBest(circuit, run, result, ct));
+    }
+
+    /// <summary>The same on the host. Null: there is none, or the user would rather have it here after all.</summary>
+    private (OptimizationResult? Result, DataSet? Full)? There(HostStudy? host, OptimizationRun run, string work, OptimizationResult? from = null)
+    {
+        if (host is null || _options is not { } options || _circuit is not { } circuit) return null;
+        var answer = host.Run<OptimizationResult, OptimizationProgress>(circuit, options, null, run.Hold, options.Progress, data => PostToUi(() => ApplyPicture(run, data)), work, from);
+        if (answer.Result is not { } result)
+        {
+            PostToUi(() => { if (ReferenceEquals(run, _run)) { _host = null; StatusText = ""; } });
+            return null;
+        }
+        run.Adopt(result);
+        return (result, answer.Full);
     }
 
     // Cost honesty across corners (brief-yield-7 R-ya7-5): what one point costs, beside the evaluation count.
@@ -250,35 +313,20 @@ public sealed partial class OptimizerPanelViewModel
     private bool CanRun() => _tuned is not null && !IsRunActive && PrepareCircuit is not null;
 
     /// <summary>The run's thread: the run (or snap), then ONE full evaluation of its best point.</summary>
-    private void Background(OptimizationRun run, PreparedCircuit circuit, CancellationToken ct, Func<OptimizationResult> work)
+    private void Background(OptimizationRun run, Func<(OptimizationResult? Result, DataSet? Full)> work)
     {
         OptimizationResult? result = null;
-        string? crash = null;
-        try { result = work(); }
-        catch (Exception ex) { crash = ex.Message; }
-
         DataSet? full = null;
-        if (result is { Outcome: OptimizationOutcome.GoalsMet or OptimizationOutcome.GoalsUnmet, BestValues.Count: > 0 }
-            && !ct.IsCancellationRequested)
-        {
-            Interlocked.Increment(ref _finalEvaluations);
-            try
-            {
-                // As the run evaluated (brief-sdl-7): an em=off run's best point is plotted by circuit models, not solved by EM.
-                var rr = CircuitEvaluation.Evaluate(circuit, new CircuitEvaluationRequest { Tunables = result.BestValues, Em = run.EvaluatesEm });
-                if (rr.Status == RunStatus.Success) full = rr.GroupedResults;
-            }
-            catch { /* the result stands without its plots */ }
-            // A front is written beside the best point's plots, so a Data Display can draw it as a scatter.
-            if (full is not null && result.History is { } h && h.ContainsGroup(OptimizationRun.ParetoGroup))
-                full.CopyGroupFrom(h, OptimizationRun.ParetoGroup);
-        }
+        string? crash = null;
+        try { (result, full) = work(); }
+        catch (Exception ex) { crash = ex.Message; }
         PostToUi(() => Finish(run, result, full, crash));
     }
 
     private void ApplyProgress(OptimizationRun? run, OptimizationProgress p)
     {
         if (run is null || !ReferenceEquals(run, _run)) return;
+        _told = p;
         Iteration = p.Iteration;
         var parts = new List<string>
         {
@@ -302,6 +350,14 @@ public sealed partial class OptimizerPanelViewModel
             // Partial whatever the scope: an analysis in the goals' scope still leaves out its far-field cubes (brief-cosim-pattern-4 R-cp4-1), which the merge keeps, dimmed.
             display.Publish(data, partial: true);
         }
+    }
+
+    /// <summary>The plots of the best point so far, which come from a host by themselves and not with each report.</summary>
+    private void ApplyPicture(OptimizationRun run, DataSet data)
+    {
+        if (!ReferenceEquals(run, _run) || !IsRunActive || _display is not { } display) return;
+        BestPublishes++;
+        display.Publish(data, partial: true);
     }
 
     private void ShowBest(IReadOnlyDictionary<string, string>? values, double? cost,
@@ -487,7 +543,7 @@ public sealed partial class OptimizerPanelViewModel
     /// <summary>Whether the best values may be WRITTEN somewhere (Lock in, Push, Send to Tuning). Not while
     /// paused with a standard-series row between its rungs — a gradient algorithm searches continuously —
     /// until Stop (or Snap and polish) puts it on them (designer report, round 20).</summary>
-    private bool CanKeepValues() => CanKeep() && !(IsPaused && _run?.BestOffSeries == true);
+    private bool CanKeepValues() => CanKeep() && !(IsPaused && (_host is null ? _run?.BestOffSeries : _told?.BestOffSeries) == true);
 
     /// <summary>The best values as Lock in, Push and Send to Tuning write them: to the panel's digits,
     /// the figures the rows show.</summary>
@@ -507,8 +563,9 @@ public sealed partial class OptimizerPanelViewModel
     /// <summary>Push (TO-4 R-to4-8): the best values into the documents that own them, one undo step
     /// per document.</summary>
     [RelayCommand(CanExecute = nameof(CanKeepValues))]
-    private void Push()
+    private async Task Push()
     {
+        if (await ChangedSinceSent() is false) return;
         // brief-sdl-7 R-sdl7-8 — an EM-verified point is written as it was solved: rounding it to the panel's digits could
         // land it on a neighbouring geometry, which the layout check would then report as not the one EM verified.
         bool byEm = _run is { EmMode: not OptimizerEmMode.Off };
@@ -527,9 +584,19 @@ public sealed partial class OptimizerPanelViewModel
         // brief-sdl-7 R-sdl7-8: an EM-verified result is applied to the layout too, and checked against what was solved.
         // A paused EM run's best is EM-verified too (the circuit model only proposes), checked against the key so far.
         if (report.Written > 0 && byEm && _run is { } emRun
-            && UpdateLayoutAfterEm?.Invoke(_tuned, Result?.BestEmKey ?? emRun.BestEmKeySoFar, Result?.EmSetup ?? emRun.EmSetup) is { } layout)
+            && UpdateLayoutAfterEm?.Invoke(_tuned, Result?.BestEmKey ?? (_host is null ? emRun.BestEmKeySoFar : _told?.BestEmKey), Result?.EmSetup ?? emRun.EmSetup) is { } layout)
             StatusText = report.StatusLine + " · " + layout;
         ResetCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>R-em3d146-29 — the run was made somewhere else, perhaps for hours, and the design was free meanwhile: values that are not as
+    /// they were when it was sent are named before they are written over. False: the user would rather not.</summary>
+    private async Task<bool> ChangedSinceSent()
+    {
+        if (_drawnThen is not { } then || ConfirmPush is not { } ask || Catalog is not { } catalog) return true;
+        var now = AsDrawn(catalog, then.Keys);
+        var changed = then.Where(t => now.GetValueOrDefault(t.Key) is { } v && v != t.Value && !_pushedFrom.ContainsKey(t.Key)).Select(t => $"{t.Key} was {t.Value} and is now {now[t.Key]}").ToList();
+        return changed.Count == 0 || await ask($"The schematic has changed since this run was sent: {string.Join("; ", changed)}. Push writes the run's values over {(changed.Count == 1 ? "it" : "them")}.");
     }
 
     /// <summary>brief-sdl-7 D10 — the last run scanned at least one variable whose layout keeps its connectivity over only
@@ -630,6 +697,10 @@ public sealed partial class OptimizerPanelViewModel
         SnapAndPolishCore();
     }
 
+    /// <summary>More work on a result a host made is that host's too; on one made here, this computer's.</summary>
+    private HostStudy? OnTheSame(OptimizationRun run, PreparedCircuit circuit, CancellationToken ct)
+        => _host is { } same && _tuned is { } tuned ? OnHost?.Invoke(tuned, AskHost(run, circuit, ct, same)) : null;
+
     private void SnapAndPolishCore()
     {
         if (_run is not { } run || _circuit is not { } circuit || _cts is null) return;
@@ -637,7 +708,9 @@ public sealed partial class OptimizerPanelViewModel
         State = OptimizerRunState.Running;
         StatusText = "Snapping…";
         var ct = _cts.Token;
-        _task = StartBackground(() => Background(run, circuit, ct, () => run.SnapAndPolish(ct)));
+        var host = OnTheSame(run, circuit, ct);
+        var from = Result;
+        _task = StartBackground(() => Background(run, () => There(host, run, "snap", from) ?? Here(run, circuit, ct, () => run.SnapAndPolish(ct))));
     }
 
     /// <summary>With no run: the Sensitivity panel on the same schematic (brief-sens-3 R-sens3-8) — one nominal
@@ -662,10 +735,19 @@ public sealed partial class OptimizerPanelViewModel
         if (_run is not { } run || _cts is null) return;
         var ct = _cts.Token;
         StatusText = "Sensitivity…";
+        var circuit = _circuit;
+        var from = Result;
+        var host = from is null || circuit is null ? null : OnTheSame(run, circuit, ct);
         _task = StartBackground(() =>
         {
             SensitivityReport? rep = null;
-            try { rep = run.Sensitivity(ct: ct); } catch { }
+            try
+            {
+                rep = host is not null && _options is { } options && from is not null
+                    ? host.Run<SensitivityReport, OptimizationProgress>(circuit!, options, null, null, null, null, "sensitivity", from).Result
+                    : run.Sensitivity(ct: ct);
+            }
+            catch { }
             PostToUi(() =>
             {
                 if (!ReferenceEquals(run, _run)) return;

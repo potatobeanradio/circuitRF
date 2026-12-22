@@ -44,7 +44,10 @@ public sealed class Em3dPackageExampleTests(ITestOutputHelper output) : IDisposa
     {
         var (errors, warnings) = Check(Root());
         Assert.Empty(errors);
-        Assert.All(warnings, w => Assert.Contains("carry no manufacturable area", w));
+        // A cell's schematic declares no analysis: the Bench does.
+        // The die is GaAs: its Metal1 shares the board's layer number, and is not the board's top copper. It is a chip in its own
+        // technology, checked in its own cell, so the board's check neither checks it nor asks for a layer mapping.
+        Assert.All(warnings, w => Assert.Matches("carry no manufacturable area|no analysis will dispatch", w));
     }
 
     // ── 2. elaboration ──────────────────────────────────────────────────────────────────────────
@@ -190,6 +193,46 @@ public sealed class Em3dPackageExampleTests(ITestOutputHelper output) : IDisposa
 
     /// <summary>The repository's vendor-name gate (WsProbeDocsTests' digests, which name nothing) over every text file
     /// of the example.</summary>
+    // ── 6. the DFN board ────────────────────────────────────────────────────────────────────────
+
+    /// <summary>The DFN board is one cell from schematic to 3D: its layout matches its schematic with the GaAs die inside the package
+    /// read in its own technology; New 3D View from Layout brings both ports in with the package's body in the solve; and running the
+    /// cell by EM cuts out none of the parts that view builds (the package, the die standing in it).</summary>
+    [Fact]
+    public void Gate6_TheDfnBoardIsOneCellFromSchematicTo3D()
+    {
+        string cell = Path.Combine(Root(), "DFN Thru");
+        var lvs = CircuitRF.Design.Layout.Lvs.LvsRun.Run(cell, new CircuitRF.Design.Layout.Lvs.LvsRunOptions { Recognize = true });
+        foreach (var d in lvs.Diagnostics) output.WriteLine($"{d.Severity} {d}");
+        Assert.DoesNotContain(lvs.Diagnostics, d => d.Severity >= CircuitRF.Diagnostics.DiagnosticSeverity.Error);
+        // The die is a leaf: its pins are compared here, and its inside (a through line) is not read as joining them.
+        Assert.Contains(lvs.Diagnostics, d => d.Id == "lvs.hierarchy.chip");
+
+        Directory.CreateDirectory(_tmp);
+        var made = C3dHierarchy.NewFromLayout(cell, Path.Combine(cell, "3d", "x.c3d"), Path.Combine(Root(), ".cws"));
+        Assert.Empty(made.PortsLeftOut);
+        Assert.Equal(2, made.Document!.Ports.Count);
+        Assert.Equal(C3dPackageBodies.InSolve, made.Document.Instances[0].PackageBodies);
+
+        var target = CircuitRF.Design.Layout.Em.ParametricEm.EmCapability.Resolve(cell, null, null, out string? why);
+        Assert.True(target is not null, why);
+        Assert.Empty(target!.RunSetup.ComponentPorts);
+
+        // Update Layout from Schematic leaves the finished layout as it is, and the die on the package's pad is no overlap.
+        string copy = Path.Combine(_tmp, "ws");
+        foreach (string f in Directory.EnumerateFiles(Root(), "*", SearchOption.AllDirectories)
+                                      .Where(f => !Path.GetRelativePath(Root(), f).StartsWith("results", StringComparison.Ordinal)))
+        {
+            string to = Path.Combine(copy, Path.GetRelativePath(Root(), f));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(f, to);
+        }
+        var update = CircuitRF.Design.Layout.SchematicSync.LayoutFromSchematic.Run(Path.Combine(copy, "DFN Thru", "schematic", "DFN Thru.csch"));
+        Assert.Null(update.Refusal);
+        Assert.Equal((0, 0), (update.Added, update.Removed));
+        Assert.DoesNotContain(update.Lines, l => l.Text.Contains("overlaps", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Gate5_NoVendorNameIsInTheExample()
     {

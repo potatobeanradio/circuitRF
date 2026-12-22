@@ -169,6 +169,7 @@ public static class DeviceTypes
             ["VIAGND"] = SymbolKind.ViaGnd,
             ["TESTPAD"] = SymbolKind.TestPad,
             ["GSGPAD"] = SymbolKind.GsgPad,
+            ["BONDPAD"] = SymbolKind.BondPad,
             ["MWPD"]   = SymbolKind.Mwpd,
             ["MBLC"]   = SymbolKind.Mblc,
             ["MRRC"]   = SymbolKind.Mrrc,
@@ -346,7 +347,7 @@ public static class DeviceTypes
         // cross is its terminal COUNT, which the comparison already has, and a line drawn on a layer
         // is the same line whichever model the schematic chose for it (AS-11 swaps between them).
         SymbolKind.Mlin or SymbolKind.MBend or SymbolKind.MCurve or SymbolKind.MMiter or SymbolKind.MGap or SymbolKind.MTee
-            or SymbolKind.MCross or SymbolKind.Mtaper or SymbolKind.Mklopf or SymbolKind.GsgPad or SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc
+            or SymbolKind.MCross or SymbolKind.Mtaper or SymbolKind.Mklopf or SymbolKind.GsgPad or SymbolKind.BondPad or SymbolKind.Mwpd or SymbolKind.Mblc or SymbolKind.Mrrc
             or SymbolKind.Mclc or SymbolKind.Midc or SymbolKind.Mcbl or SymbolKind.MRadial
             // Drawn metal is a conductor on a layer, as a line is; its terminal count tells one from another.
             or SymbolKind.MShape
@@ -388,6 +389,7 @@ public static class DeviceTypes
         // from the default comparison and named here so the exclusion can be STATED rather than
         // guessed at by a second list somewhere else.
         SymbolKind.Vdc or SymbolKind.ToneSource or SymbolKind.CurrentToneSource or SymbolKind.Idc
+            or SymbolKind.Inoise or SymbolKind.Vnoise
             or SymbolKind.VPulse or SymbolKind.VPwl or SymbolKind.VExp or SymbolKind.VSffm or SymbolKind.VExpr
             or SymbolKind.IPulse or SymbolKind.IPwl or SymbolKind.IExp or SymbolKind.ISffm or SymbolKind.IExpr
             or SymbolKind.Term or SymbolKind.TermG or SymbolKind.ZPort

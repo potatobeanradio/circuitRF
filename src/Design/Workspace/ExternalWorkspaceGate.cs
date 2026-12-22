@@ -432,7 +432,7 @@ public static class ExternalWorkspaceGate
     /// workspace-level warning wants (it knows no cell) and what a cell whose layout cannot be read
     /// falls back to.</para>
     /// </summary>
-    private static string? LayerTableDifference(
+    internal static string? LayerTableDifference(
         Technology mine, Technology theirs, IReadOnlySet<LayerKey>? restrictTo = null)
     {
         var mineByKey  = ByKey(mine);

@@ -30,10 +30,11 @@ public sealed record FilterCheck(string Name, double Value, double Target, bool 
 }
 
 /// <summary>
-/// What a bandpass filter's two-port S-parameters say it is (docs/design/filter-synthesis.md §6c). Read off the samples:
-/// the centre (geometric) and width of the band where |S21| is within the ripple (3 dB for a response without one) of
-/// its peak, the ripple and the worst return loss across the spec's band, and the insertion loss at its centre. From the
-/// fit: the unloaded Q, the finite transmission zeros, and the folded N+2 matrix, its main line made positive
+/// What a bandpass filter's two-port S-parameters say it is (docs/design/filter-synthesis.md §6c). Read off the lossless
+/// response (the fit with its loss taken back out), so a lossy filter is judged on its tuning: the centre (geometric) and
+/// width of the band where |S21| is within the ripple (3 dB for a response without one) of its peak, and the ripple and the
+/// worst return loss across the spec's band. Read off the samples: the insertion loss at the centre. From the fit: the
+/// unloaded Q, the finite transmission zeros, and the folded N+2 matrix, its main line made positive
 /// (<see cref="FilterExtraction.Signed"/>), with its Qe, k_ij and resonant frequencies (null for a fully canonical
 /// matrix, whose source–load coupling no external Q carries). <see cref="Checks"/> holds each sample metric against the
 /// spec, then each transmission zero against the spec's, then each matrix entry against the target's.
@@ -87,21 +88,12 @@ public static class FilterExtraction
             throw Refuse("samples", "{near} samples lie within ω = ±{w} and {band} in the band; an order-{n} fit needs {need} "
                 + "and 2.", ("near", near.Length), ("w", Window), ("band", band.Length), ("n", n), ("need", need));
 
-        // ── Off the samples ─────────────────────────────────────────────────────────────────────────────────────────
-        double[] a11 = [.. s11.Select(Db)], a21 = [.. s21.Select(Db)];
-        double level = spec.Response == FilterResponse.Chebyshev ? spec.RippleDb : 10.0 * Math.Log10(2.0);
-        double peak = band.Max(i => a21[i]), edge = peak - level;
-        int lo = Array.FindIndex(near, i => a21[i] >= edge), hi = Array.FindLastIndex(near, i => a21[i] >= edge);
-        // Where |S21| crosses the edge level between a sample outside and one inside, linearly in dB.
-        double Cross(int outside, int inside) => outside < 0 || outside >= near.Length ? double.NaN
-            : fHz[near[outside]] + (fHz[near[inside]] - fHz[near[outside]]) * (edge - a21[near[outside]])
-              / (a21[near[inside]] - a21[near[outside]]);
-        double f1 = Cross(lo - 1, lo), f2 = Cross(hi + 1, hi);
+        // ── Off the samples: the insertion loss, the one metric that is the loss ───────────────────────────────────
+        double[] a21Raw = [.. s21.Select(Db)];
         int c = Array.FindIndex(near, i => fHz[i] >= f0);
         c = Math.Max(1, c < 0 ? near.Length - 1 : c);
-        double il = -(a21[near[c - 1]] + (a21[near[c]] - a21[near[c - 1]]) * (f0 - fHz[near[c - 1]])
+        double il = -(a21Raw[near[c - 1]] + (a21Raw[near[c]] - a21Raw[near[c - 1]]) * (f0 - fHz[near[c - 1]])
                       / (fHz[near[c]] - fHz[near[c - 1]]));
-        double centre = Math.Sqrt(f1 * f2), ripple = peak - band.Min(i => a21[i]), rl = -band.Max(i => a11[i]);
 
         // ── The fit, over x = ω/scale within ±1, then back to s = jω, descending, with E monic ─────────────────────
         double scale = near.Max(i => Math.Abs(W(fHz[i])));
@@ -149,13 +141,35 @@ public static class FilterExtraction
         double[,] m = Signed(CouplingMatrix.Folded(CouplingMatrix.Transversal(
             new ChebyshevPolynomials(CouplingMatrix.ToS(ew), CouplingMatrix.ToS(fw), ps, eps, epsR))));
 
+        // ── Off the lossless response: the extracted matrix's, with no loss, so a lossy filter is judged on its tuning, its
+        // loss being the insertion loss and Qu, which are reported, not checked. (The fit evaluated at s = −δ + jω would be
+        // the same response for an ideal filter, but off the axis it amplifies the fit's error on a real one.) ──────────
+        double[] a11 = new double[fHz.Count], a21 = new double[fHz.Count];
+        foreach (int i in near)
+        {
+            var (r, t) = CouplingMatrix.Response(m, W(fHz[i]));
+            (a11[i], a21[i]) = (Db(r), Db(t));
+        }
+        double level = spec.Response == FilterResponse.Chebyshev ? spec.RippleDb : 10.0 * Math.Log10(2.0);
+        double peak = band.Max(i => a21[i]), edge = peak - level;
+        int lo = Array.FindIndex(near, i => a21[i] >= edge), hi = Array.FindLastIndex(near, i => a21[i] >= edge);
+        // Where |S21| crosses the edge level between a sample outside and one inside, linearly in dB.
+        double Cross(int outside, int inside) => outside < 0 || outside >= near.Length ? double.NaN
+            : fHz[near[outside]] + (fHz[near[inside]] - fHz[near[outside]]) * (edge - a21[near[outside]])
+              / (a21[near[inside]] - a21[near[outside]]);
+        double f1 = Cross(lo - 1, lo), f2 = Cross(hi + 1, hi);
+        double centre = Math.Sqrt(f1 * f2), ripple = peak - band.Min(i => a21[i]), rl = -band.Max(i => a11[i]);
+
         // ── Against the spec, then the target ───────────────────────────────────────────────────────────────────────
         double rlSpec = -10.0 * Math.Log10(1.0 - Math.Pow(10.0, -level / 10.0));
+        // The ripple passes to the ripple whose return loss is the one the return loss passes to, so the two checks, which
+        // read one quantity, agree: 0.108 dB for a 0.1 dB spec (its return loss 16.1 dB, 2 % short of 16.43 dB).
+        double rippleMax = -10.0 * Math.Log10(1.0 - Math.Pow(10.0, -(1.0 - tolerance) * rlSpec / 10.0));
         var checks = new List<FilterCheck>
         {
             new("Centre", centre, f0, Math.Abs(centre - f0) <= tolerance * bw / 2.0),
             new("Bandwidth", f2 - f1, bw, f2 - f1 >= (1.0 - tolerance) * bw),
-            new("Ripple", ripple, level, ripple <= (1.0 + tolerance) * level),
+            new("Ripple", ripple, level, ripple <= rippleMax),
             new("Return loss", rl, rlSpec, rl >= (1.0 - tolerance) * rlSpec),
         };
         double[] zeros = [.. tz.Select(w => { double x = w * fbw / 2.0; return f0 * (Math.Sqrt(x * x + 1.0) + x); })];

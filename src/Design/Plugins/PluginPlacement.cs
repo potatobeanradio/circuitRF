@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CircuitRF.Design.Cells;
+using CircuitRF.Design.Symbol;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Design.Revision;
@@ -19,6 +20,8 @@ namespace CircuitRF.Design.Plugins;
 /// <param name="Replace">Write over an existing cell of that name. Without it an existing cell is a question.</param>
 /// <param name="Layout">The layout view <see cref="PluginPlacedCell.LayoutView"/> names, read from the reply the panel
 /// last drew — written as the cell's <c>.clay</c>. Null when the cell names none, or the caller could not read it.</param>
+/// <param name="Replaces">The schematic instance the cell takes the place of (<c>plugin run --replace-instance</c>), else what <c>placed.replaces</c> named
+/// (brief S2L-2). The swap and the cell are one change under the one restore point.</param>
 public sealed record PluginPlacementRequest(
     string WorkspaceDir,
     PluginManifest Manifest,
@@ -26,7 +29,8 @@ public sealed record PluginPlacementRequest(
     IReadOnlyList<PluginMessage> PluginMessages,
     string? CellName = null,
     bool Replace = false,
-    PluginLayoutView? Layout = null);
+    PluginLayoutView? Layout = null,
+    PluginReplaces? Replaces = null);
 
 /// <summary>How a placement ended.</summary>
 public enum PluginPlacementOutcome
@@ -46,7 +50,12 @@ public sealed record PluginPlacementResult(
     string? CellDir,
     IReadOnlyList<string> Written,
     RestorePoint? Checkpoint,
-    IReadOnlyList<string> Refusals);
+    IReadOnlyList<string> Refusals)
+{
+    /// <summary>DOH-12: what the cell's <see cref="PluginPlacedCell.Derive"/> steps said — a refused step and the warnings
+    /// of the ones run. The cell is placed either way.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+}
 
 /// <summary>
 /// Moves a plugin's staged documents into a workspace as a cell (brief-plg-1 §7, <c>plugins.md</c> §6.3, P-5):
@@ -125,23 +134,70 @@ public static class PluginPlacement
         if (NameValidator.Validate(name) is { } badName) refusals.Add($"The cell name '{name}' cannot be used: {badName}");
         if (refusals.Count > 0) return Refused(refusals);
 
-        // 2. The name.
+        // 1b. A staged netlist with no schematic is drawn as the cell's schematic (DOH-12): a block with its pins and box
+        // symbol, or a circuit whose defined cells are the workspace's. Drawn before anything is written; one the drawing
+        // refuses is placed as the netlist alone, as before.
         string cellDir = Path.Combine(request.WorkspaceDir, name);
+        PlacedNetlistDrawing? drawing = null;
+        string? drawnCnl = cell.Files.Any(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) ? null
+            : cell.Files.FirstOrDefault(f => f.EndsWith(".cnl", StringComparison.OrdinalIgnoreCase));
+        if (drawnCnl is not null)
+        {
+            try { drawing = PlacedNetlist.Draw(drawnCnl, name, request.WorkspaceDir, Path.Combine(cellDir, CellFolder.SchematicSubFolder), cell.Name, cell.Note); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException
+                                          or ArgumentException or InvalidOperationException or CircuitRF.Core.Netlist.CnlReadException)
+            { drawing = null; }
+            // a netlist the drawing refuses is placed as it always was, the netlist alone
+            if (drawing?.Schematic is null) drawing = null;
+        }
+
+        // 1c. A cell that replaces an instance (brief S2L-2 R-s2l2-1), or that places over a cell derived before. Everything that can refuse does
+        // so here, before the restore point and before a byte is written: the instance must exist, and the cell's ports must be the part's pins.
+        var replaces = request.Replaces ?? cell.Replaces;
+        string? swapSchematic = null;
+        EditableComponent? oldPart = null;
+        CircuitRF.Design.Symbol.Symbol? derivedSymbol = null;
+        CcellDerivedFrom? previousDerived = null;
+        IReadOnlyList<string>? ports = PortNames(drawing, cell);
+        if (replaces is not null)
+        {
+            if (cell.Files.Any(f => f.EndsWith(".csym", StringComparison.OrdinalIgnoreCase)))
+                return Refused(["A cell that replaces an instance takes its symbol from that instance, so it stages none."]);
+            swapSchematic = Path.GetFullPath(Path.IsPathRooted(replaces.Schematic) ? replaces.Schematic : Path.Combine(request.WorkspaceDir, replaces.Schematic));
+            if (!File.Exists(swapSchematic) || !swapSchematic.EndsWith(".csch", StringComparison.OrdinalIgnoreCase))
+                return Refused([$"{replaces.Schematic} is not a schematic of this workspace, so {replaces.Instance} cannot be replaced."]);
+            if (!CircuitRF.Design.Workspace.WorkspaceTree.IsInside(swapSchematic, request.WorkspaceDir))
+                return Refused([$"{replaces.Schematic} is outside the workspace, so {replaces.Instance} in it cannot be replaced."]);
+            try { oldPart = SchematicPersistence.LoadFromFile(swapSchematic).model.Components.FirstOrDefault(c => c.InstanceName == replaces.Instance); }
+            catch (Exception e) when (e is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+            { return Refused([$"{Path.GetFileName(swapSchematic)} could not be read: {e.Message}"]); }
+            if (oldPart is null) return Refused([$"{Path.GetFileName(swapSchematic)} has no instance named {replaces.Instance}."]);
+            if (ports is null) return Refused([$"{name} has no ports to give {replaces.Instance}'s pins: stage its netlist as a block whose ports are those pins, the reference pin last."]);
+            int pins = InstanceSwap.PinCount(oldPart);
+            if (pins != ports.Count)
+                return Refused([$"{replaces.Instance} has {pins} pin{(pins == 1 ? "" : "s")} and {name} has {ports.Count} port{(ports.Count == 1 ? "" : "s")}; the cell takes the instance's place only with a port for each pin. Nothing was written."]);
+            derivedSymbol = InstanceSwap.DeriveSymbol(oldPart, ports);
+            if (derivedSymbol is null) return Refused([$"{replaces.Instance} is drawn by no symbol circuitRF can copy, so {name} cannot take its place."]);
+        }
+        else if (Exists(request.WorkspaceDir, name) && Directory.Exists(cellDir))
+        {
+            // A cell a plugin derived keeps its symbol when a plugin places over it (Convert Again): its wires are wherever that symbol's pins are.
+            try { previousDerived = CellPersistence.LoadFromFile(Path.Combine(cellDir, CellFolder.CcellFileName)).DerivedFrom; }
+            catch (Exception e) when (e is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { }
+            if (previousDerived is not null && ports is not null
+                && ExistingSymbol(cellDir) is { } existing && existing.Pins.Count != ports.Count)
+                return Refused([$"{name} was derived with {existing.Pins.Count} pin{(existing.Pins.Count == 1 ? "" : "s")} and the plugin placed {ports.Count} port{(ports.Count == 1 ? "" : "s")}; instances of {name} are wired to the pins it has. Nothing was written."]);
+        }
+
+        // 2. The name.
+
         bool exists = Exists(request.WorkspaceDir, name);
         if (exists && !request.Replace) return new PluginPlacementResult(PluginPlacementOutcome.NameTaken, name, cellDir, [], null, []);
         if (exists && !Directory.Exists(cellDir)) return Refused([$"{name} is a file in the workspace, not a cell, so it cannot be replaced."]);
 
         // 3. A restore point before anything is written — skipped, as every boundary is, when there is no history.
-        RestorePoint? point = null;
-        if (WorkspaceRevisionSetting.Read(WorkspaceRevisionSetting.CwsPathFor(request.WorkspaceDir)) != false
-            && GitCommand.For(request.WorkspaceDir) is { } git && git.IsRepositoryRoot())
-        {
-            var taken = WorkspaceCheckpoints.Take(git, CheckpointOrigin.BeforeBatch,
-                $"Place {request.Manifest.Name} {request.Manifest.Version}", attended: false);
-            if (taken.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } failed)
-                return Refused([$"Nothing was placed: a restore point could not be taken first ({failed.Render()})."]);
-            point = taken.Point ?? RestorePoints.Newest(git);
-        }
+        var (point, pointRefusal) = TakeRestorePoint(request.WorkspaceDir, $"Place {request.Manifest.Name} {request.Manifest.Version}");
+        if (pointRefusal is not null) return Refused([$"Nothing was placed: {pointRefusal}"]);
 
         // 4. Write.
         var written = new List<string>();
@@ -151,6 +207,9 @@ public static class PluginPlacement
 
             if (exists)
                 foreach (string ext in cell.Files.Select(f => Path.GetExtension(f) ?? "").Concat(request.Layout is null ? [] : [".clay"])
+                                                 // a netlist and its drawing are one view: whichever is staged, neither of the old pair stays
+                                                 .Concat(drawing is not null ? [".csch"] : [])
+                                                 .Concat(cell.Files.Any(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) ? [".cnl"] : [])
                                                  .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     string home = Path.Combine(cellDir, Homes[ext]);
@@ -179,10 +238,20 @@ public static class PluginPlacement
                 string home = Path.Combine(cellDir, Homes[ext]);
                 Directory.CreateDirectory(home);
 
+                if (drawing is not null && staged == drawnCnl)
+                {
+                    written.Add(CellCreate.WriteSchematicView(cellDir, name, stem, drawing.Schematic!));
+                    if (drawing.Symbol is { } sym && derivedSymbol is null && previousDerived is null) written.Add(CellCreate.WriteSymbolView(cellDir, name, sym));
+                    PlacedNetlist.WriteParameters(cellDir, drawing.Parameters);
+                    // and the netlist is kept beside it, as a staged netlist always was
+                }
                 if (ext.Equals(".csch", StringComparison.OrdinalIgnoreCase))
                 {
                     // Through CellCreate's own writer, so the schematic records the cell it now belongs to.
                     written.Add(CellCreate.WriteSchematicView(cellDir, name, stem, SchematicPersistence.LoadFromFile(staged).model));
+                    // a sheet with Pins and no symbol anywhere gets the box a drawn netlist gets, or the cell could not be placed
+                    if (ports is not null && derivedSymbol is null && ExistingSymbol(cellDir) is null && !cell.Files.Any(f => f.EndsWith(".csym", StringComparison.OrdinalIgnoreCase)))
+                        written.Add(CellCreate.WriteSymbolView(cellDir, name, PlacedNetlist.BoxSymbol(name, ports)));
                     continue;
                 }
 
@@ -193,6 +262,20 @@ public static class PluginPlacement
                     File.Copy(staged, target, overwrite: true);
                 written.Add(target);
             }
+
+            // The symbol derived from the replaced instance's own: its outline, its pins where they were, in order, named as the ports.
+            if (derivedSymbol is not null) written.Add(CellCreate.WriteSymbolView(cellDir, name, derivedSymbol));
+
+            // Then the swap itself, and the cell's provenance, inside the restore point already taken
+            if (replaces is not null && swapSchematic is not null)
+            {
+                if (InstanceSwap.ReplaceInFile(swapSchematic, replaces.Instance, cellDir) is { } swapRefusal)
+                    return new PluginPlacementResult(PluginPlacementOutcome.Refused, name, cellDir, written, point,
+                        [$"{name} was placed but {replaces.Instance} was not replaced: {swapRefusal}" + (point is null ? "" : " Restore the point taken just before it to undo what was written.")]);
+                written.Add(swapSchematic);
+            }
+            if (replaces is not null || cell.DerivedFrom is not null || previousDerived is not null)
+                WriteProvenance(request, cellDir, name, oldPart, replaces, swapSchematic, previousDerived);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
         {
@@ -200,10 +283,116 @@ public static class PluginPlacement
                 [$"Placing {name} stopped part way: {e.Message}" + (point is null ? "" : " Restore the point taken just before it to undo what was written.")]);
         }
 
-        return new PluginPlacementResult(PluginPlacementOutcome.Placed, name, cellDir, written, point, []);
+        // 5. What the plugin asked circuitRF to make from the placed schematic (DOH-12): each step the GUI command's own function.
+        IReadOnlyList<string> notes = [];
+        if (cell.Derive is { } derive)
+        {
+            string? schematic = written.FirstOrDefault(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase));
+            if (schematic is null) notes = ["Nothing was made from the schematic: the cell has none."];
+            else
+                try { notes = PlacedDerivation.Run(cellDir, schematic, derive, written); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException
+                                              or ArgumentException or InvalidOperationException)
+                { notes = [$"Making {name}'s layout stopped part way: {e.Message}"]; }
+        }
+        return new PluginPlacementResult(PluginPlacementOutcome.Placed, name, cellDir, written, point, []) { Notes = notes };
 
         PluginPlacementResult Refused(IReadOnlyList<string> why) => new(PluginPlacementOutcome.Refused, name, null, [], null, why);
     }
+
+    /// <summary>The restore point taken before a plugin's change is written (<c>null</c> when the workspace keeps no history), or why one could not be
+    /// taken. One function for a placement and for Revert to S-Parameters, so they undo alike.</summary>
+    public static (RestorePoint? Point, string? Refusal) TakeRestorePoint(string workspaceDir, string intent)
+    {
+        if (WorkspaceRevisionSetting.Read(WorkspaceRevisionSetting.CwsPathFor(workspaceDir)) == false
+            || GitCommand.For(workspaceDir) is not { } git || !git.IsRepositoryRoot()) return (null, null);
+        var taken = WorkspaceCheckpoints.Take(git, CheckpointOrigin.BeforeBatch, intent, attended: false);
+        if (taken.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } failed)
+            return (null, $"a restore point could not be taken first ({failed.Render()}).");
+        return (taken.Point ?? RestorePoints.Newest(git), null);
+    }
+
+    /// <summary>The ports of a placed cell in order, as its drawing, its staged symbol or its staged schematic's Pins name them, or null when it states none.</summary>
+    private static IReadOnlyList<string>? PortNames(PlacedNetlistDrawing? drawing, PluginPlacedCell cell)
+    {
+        if (drawing?.Symbol is { } drawn) return [.. drawn.Pins.OrderBy(p => p.PortIndex).Select(p => p.Name ?? "")];
+        if (cell.Files.FirstOrDefault(f => f.EndsWith(".csym", StringComparison.OrdinalIgnoreCase)) is { } csym)
+            try { return [.. SymbolPersistence.LoadFromFile(csym).Pins.OrderBy(p => p.PortIndex).Select(p => p.Name ?? "")]; }
+            catch (Exception e) when (e is IOException or JsonException or InvalidDataException) { }
+        if (cell.Files.FirstOrDefault(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) is { } csch)
+            try { return SheetPorts(SchematicPersistence.LoadFromFile(csch).model); }
+            catch (Exception e) when (e is IOException or JsonException or InvalidDataException) { }
+        return null;
+    }
+
+    /// <summary>A schematic's Pins by number, each by its name (its number when it has none), or null when it has no Pins or their numbers are
+    /// not 1, 2, 3… — which no port list can be read from.</summary>
+    private static IReadOnlyList<string>? SheetPorts(SchematicEditModel sheet)
+    {
+        var pins = sheet.Components.Where(c => c.Symbol == SymbolKind.Pin).Select(c =>
+        {
+            string Text(string name) => c.Parameters.FirstOrDefault(p => p.Name == name)?.Expression.Trim() ?? "";
+            return (Num: int.TryParse(Text("Num"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0, Name: Text("Name"));
+        }).OrderBy(p => p.Num).ToList();
+        if (pins.Count == 0 || pins.Where((p, i) => p.Num != i + 1).Any()) return null;
+        return [.. pins.Select(p => p.Name.Length > 0 ? p.Name : p.Num.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+    }
+
+    /// <summary>The cell's current primary symbol, or null when it has none that reads.</summary>
+    private static CircuitRF.Design.Symbol.Symbol? ExistingSymbol(string cellDir)
+    {
+        try
+        {
+            var primary = CellFolder.ResolvePrimary(cellDir, ViewType.Symbol);
+            return primary.ResolvedName is { } file ? SymbolPersistence.LoadFromFile(Path.Combine(CellFolder.SubFolderPath(cellDir, ViewType.Symbol), file)) : null;
+        }
+        catch (Exception e) when (e is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// The cell's <c>.ccell</c> <c>derivedFrom</c> (brief S2L-2 R-s2l2-3), written by circuitRF from the <c>placed</c> message: the file, as the plugin
+    /// names it or else as the replaced part reads it, relative to the workspace, with its SHA-256; the plugin and its version from the manifest; the
+    /// plugin's own tool version, options and fit; and the part replaced, so Revert can put it back. A cell placed over one derived before keeps the
+    /// part it recorded.
+    /// </summary>
+    private static void WriteProvenance(PluginPlacementRequest request, string cellDir, string cellName, EditableComponent? oldPart,
+                                        PluginReplaces? replaces, string? swapSchematic, CcellDerivedFrom? previous)
+    {
+        var said = request.Cell.DerivedFrom;
+        string workspace = Path.GetFullPath(request.WorkspaceDir);
+        string kind = said?.Kind ?? previous?.Kind ?? (oldPart is not null ? SchematicKind(oldPart) : "file");
+
+        string? absolute = null;
+        if (said?.File is { } named) absolute = Path.GetFullPath(Path.IsPathRooted(named) ? named : Path.Combine(workspace, named));
+        else if (oldPart?.Parameters.FirstOrDefault(p => p.Name == "File")?.Expression is { Length: > 0 } fileText && swapSchematic is not null)
+            absolute = Path.GetFullPath(fileText.Trim().Trim('"'), Path.GetDirectoryName(swapSchematic)!);
+        else if (previous is { File.Length: > 0 }) absolute = Path.GetFullPath(Path.IsPathRooted(previous.File) ? previous.File : Path.Combine(workspace, previous.File));
+
+        string file = "", sha = "";
+        if (absolute is not null)
+        {
+            file = CircuitRF.Design.Workspace.WorkspaceTree.IsInside(absolute, workspace)
+                ? Path.GetRelativePath(workspace, absolute).Replace('\\', '/') : absolute;
+            if (File.Exists(absolute)) sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(absolute))).ToLowerInvariant();
+        }
+
+        string path = Path.Combine(cellDir, CellFolder.CcellFileName);
+        var ccell = CellPersistence.LoadFromFile(path);
+        ccell.DerivedFrom = new CcellDerivedFrom
+        {
+            Kind = kind, File = file, Sha256 = sha,
+            Plugin = request.Manifest.Id, PluginVersion = request.Manifest.Version,
+            ToolVersion = said?.ToolVersion ?? previous?.ToolVersion,
+            Options = said?.Options ?? previous?.Options, Fit = said?.Fit ?? previous?.Fit,
+            ReplacedType = oldPart is not null ? ComponentTypeRegistry.EngineReference(oldPart.Symbol) : previous?.ReplacedType,
+            ReplacedParameters = oldPart is not null
+                ? [.. oldPart.Parameters.Select(p => new CcellDerivedParameter { Name = p.Name, Expression = p.Expression, Unit = p.Unit })]
+                : previous?.ReplacedParameters,
+        };
+        CellPersistence.SaveToFile(path, ccell);
+    }
+
+    private static string SchematicKind(EditableComponent part) => part.Symbol == SymbolKind.Snp ? "snp" : ComponentTypeRegistry.EngineReference(part.Symbol).ToLowerInvariant();
 
     /// <summary>
     /// The layout view a placed cell's <c>layout</c> names, read from the reply that carried it — what the panel's Place

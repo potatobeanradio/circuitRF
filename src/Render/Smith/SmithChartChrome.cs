@@ -434,6 +434,12 @@ public static class SmithChartChrome
         float   limit = first + LabelPushLimit * step;
         float[] ys    = [.. at.Select(p => p.Y)];
 
+        // The chart's square. A label is kept INSIDE it: centred on a glyph at the rim, half the box
+        // hung past the square's edge and was clipped there (owner report, 2026-12-14). Only a glyph
+        // that is itself on screen pulls its label in — a point zoomed or panned out of view keeps its
+        // label beside it, out of view with it, rather than one floating at the edge.
+        var view = PlotRenderer.ViewportClipRect(tf.Viewport, tf.CanvasSize);
+
         for (int k = 0; k < at.Count; k++)
         {
             string text = scene.LoadPoints[index[k]].Label;
@@ -444,9 +450,21 @@ public static class SmithChartChrome
 
             float dir = LabelDirection(ys, k);
 
-            float offset = LabelOffset(at[k], halfW, halfH, dir, taken, first, limit, scale);
-            float cy     = at[k].Y + dir * offset;
-            var   box    = new SKRect(at[k].X - halfW, cy - halfH, at[k].X + halfW, cy + halfH);
+            var  glyph  = at[k];
+            bool inView = glyph.X >= view.Left && glyph.X <= view.Right && glyph.Y >= view.Top && glyph.Y <= view.Bottom;
+            if (inView && view.Width > 2f * halfW)
+                glyph = new SKPoint(Math.Clamp(glyph.X, view.Left + halfW, view.Right - halfW), glyph.Y);
+
+            float offset = LabelOffset(glyph, halfW, halfH, dir, taken, first, limit, scale);
+            if (inView && !Fits(glyph.Y + dir * offset))
+            {
+                float flipped = LabelOffset(glyph, halfW, halfH, -dir, taken, first, limit, scale);
+                if (Fits(glyph.Y - dir * flipped)) { dir = -dir; offset = flipped; }
+            }
+            float cy     = glyph.Y + dir * offset;
+            var   box    = new SKRect(glyph.X - halfW, cy - halfH, glyph.X + halfW, cy + halfH);
+
+            bool Fits(float centreY) => centreY - halfH >= view.Top && centreY + halfH <= view.Bottom;
 
             taken.Add(box);
 

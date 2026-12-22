@@ -9,6 +9,35 @@ Two CLI defects found the same way are recorded where the code lives, not here:
 its own folder.
 
 
+
+## Doherty Packaged: made by the plugin, and where it disagrees with itself (2026-12-18)
+
+The example is the Doherty Designer's Place output, made headless (`plugin run … --place`). Three things had to be dealt
+with. Place keeps a `.cnl` beside every drawn schematic, which an example may not ship; they were deleted, and `check`,
+`lvs` and `hb` read the same. The Designer's advice for the series wires (more of them) puts the outermost feet off the
+die's pad past 24 main and 36 peaking wires, which only LVS shows. And the Designer's own packaged numbers (Design input,
+Run) came from staged netlists outside the workspace, whose board lines took a default substrate; once the host bound the
+workspace's technology to them (DOH-16 part b) the example was re-made through the plugin, its input match designed on
+the right board lines, and every README number moved (centre 24.9 W at full drive before, 27.3 W at most after). Detail in `src/Doherty/RESOLVED.md` and the DOH-16
+brief.
+
+## Doherty MMIC: an MMIC is the chain, not the Build choice (2026-12-18)
+
+Made like Doherty Packaged, headless through the plugin, in a workspace on the shipped GaAs technology. The Designer's
+Build choice (MMIC) is read and used by nothing: the design is identical with any Build. What makes the design an MMIC
+is the Chain table with every wire and lead segment absent. Place, with no package named, writes 18 cells of schematic
+only (ideal lines and lumped parts, level-1 devices) and no die layout, so nothing in the example uses the technology
+and `lvs` has nothing to compare; the README says so. Place's 18 `.cnl` files were deleted as before.
+
+## Doherty Module: a leadless package cannot be named, and the lineup has two unconverged points (2026-12-18)
+
+Made like the other two. A leadless package (the DFN/QFN rows of the package table) cannot be the Designer's package:
+its pads are named by number, and the plugin's packaged path looks for drain leads named D1 and D2 ("no D1 lead"), so
+Place would write no package. The example carries one 7 x 10 mm pad's inductance (0.224 nH, from the `package` host
+call) as each path's Lead row instead, and is placed as schematics only. Its lineup bench (driver and Doherty, 100
+points) does not converge at the 16th drive level at 2544.5 and 2593 MHz, so `hb` exits 2 and takes about 80 s; the
+README says so, and its headline point (the top drive at the centre) converges cold as in the sweep.
+
 ## Dividers and Couplers: layouts placed against generators that have since changed (2026-11-17)
 
 Eleven layouts placed generated cells (MBPD, MGPD, MTPD, MDLY, MWPD, MSPS, MCLC, MRRC) whose generators have changed
@@ -960,7 +989,8 @@ every trace of the three displays. All in under a second.
   opens with the order, and the refusal names the bench to run first (`src/Design/RESOLVED.md`).
 - **`ExampleWorkspacesTests`' file-reference gate** accepts a reference that a TRL analysis of the same example writes, as
   it already accepted one an EM setup writes.
-- **The extrinsic values are the elaborated device's at N=8**, read from `circuitrf elab`; the stored `GaNTwoShell` values
+- **The extrinsic values are the elaborated device's at N=8** (since 2026-12-16 `GaN Extrinsic` holds the model's base values and the laws
+  that scale them, and is placed with `N=8`: the same S-parameters to the last digit), read from `circuitrf elab`; the stored `GaNTwoShell` values
   are per finger and differ from the fitted Lg/Ld/Ls besides. The bias chokes are 10 µH, outside the Deembed; below 1 GHz
   they show in Cgs (10 fF at 0.5 GHz), which the README says.
 - **A unit of `m` on a variable-valued length is milli**, as documented (`reference units`): the first Line Standard was
@@ -1287,3 +1317,18 @@ Process Kit…, Model Composer, Export to Library and Update Layout from Schemat
 - **`check` reports 9 warnings**, each explained in the README (unchecked rules, the 25 °C benches, sub-cells checked at
   the nominal temperature, cells that are not benches). Running one analysis of `Amp Bench` alone (`circuitrf dc`) also
   reports the measures of the analyses not run, as the CLI does by design.
+
+## Open: the divider and hybrid pages' circuit figures predate two model changes (2026-12-19)
+
+The microstrip line's loss and the tee's junction (`src/Core/RESOLVED.md`) both changed, so the **Circuit** column and curves
+in `Dividers and Couplers` are the older model's. At 2.4 GHz the present one reads, against Planar's unchanged figures:
+
+| | Page | Now | Planar |
+|---|---|---|---|
+| Wilkinson \|S11\|, \|S21\|, \|S23\| | −47.5, −3.149, −36.4 dB | −36.4, −3.104, −35.5 dB | −28.2, −3.113, −29.2 dB |
+| Gysel \|S11\|, \|S21\|, \|S23\| | −49.8, −3.18, −45.2 dB | −35.1, −3.14, −42.0 dB | −20.3, −3.16, −29.3 dB |
+| Bagley \|S11\|, \|S21\| | −46.4, −4.92 dB | −30.2, −4.89 dB | −29.8, −4.76 dB |
+| Tee \|S11\|, \|S21\| | −29.3, −4.89 dB | −32.3, −4.84 dB | −33.4, −5.06 dB |
+
+Re-recording the pages needs their Planar, EMerge and Palace results again, since each picture holds all of them.
+`MMIC Wilkinson` and `RFIC Branch-Line` are to be checked with them.

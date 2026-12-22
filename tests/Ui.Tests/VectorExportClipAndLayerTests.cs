@@ -15,6 +15,9 @@
 //      SKClipOperation.Difference; SVG has no difference operator, so the device writes
 //      the raw path and the clip is re-read as an INTERSECT — exactly inverted.
 //
+//   3. 2026-12-13 — a loadpull TopoMap's filled contours were missing from Copy Window's SVG: the bands
+//      were composited through one SaveLayer alpha. A document draws each band once, as its own region.
+//
 //  The first two tests here pin the Skia behaviour itself, because both fixes are
 //  worthless if the premise is wrong and neither premise is documented anywhere. The
 //  rest pin the fixes.
@@ -224,5 +227,40 @@ public sealed class VectorExportClipAndLayerTests
             .ToList();
 
         Assert.NotEmpty(marker);
+    }
+
+    /// <summary>A 3 x 3 grid with v = x over [0, 200]², levels 50 and 150: three bands, side by side.</summary>
+    private static void Topo(SKCanvas canvas)
+    {
+        var grid = new RfCore.Loadpull.SurfaceGrid([0, 100, 200], [0, 100, 200], [0, 100, 200, 0, 100, 200, 0, 100, 200]);
+        var tf = new CircuitRF.Render.DataDisplay.TransformSet { Primary = (1, 1, 0, 0), Secondary = (1, 1, 0, 0), CanvasSize = (200, 200) };
+        CircuitRF.Render.DataDisplay.ContourRenderer.DrawTopoMapFill(canvas, grid, new RfCore.Loadpull.ContourLevelSet([50, 150]), tf,
+            CircuitRF.Render.DataDisplay.ContourColorMap.Hot, RfCore.Loadpull.SurfacePlane.Z);
+    }
+
+    [Fact]
+    public void ATopoMapFill_InADocument_ReachesTheSvg_AndCompositesAsTheScreensLayerDoes()
+    {
+        Assert.DoesNotContain("<path", Svg(Topo));   // the premise: the screen's layer never reaches an SVG
+        string svg;
+        using (CircuitRF.Render.DataDisplay.PlotDocumentScope.Enter()) svg = Svg(Topo);
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(svg, "<path[^>]*fill-opacity").Count);
+
+        SKBitmap Raster(bool document)
+        {
+            var bmp = new SKBitmap(200, 200);
+            using var c = new SKCanvas(bmp);
+            c.Clear(SKColors.White);
+            if (document) { using (CircuitRF.Render.DataDisplay.PlotDocumentScope.Enter()) Topo(c); }
+            else Topo(c);
+            return bmp;
+        }
+        using SKBitmap screen = Raster(false), page = Raster(true);
+        foreach (int x in new[] { 20, 100, 180 })
+        {
+            SKColor a = screen.GetPixel(x, 100), b = page.GetPixel(x, 100);
+            Assert.True(System.Math.Abs(a.Red - b.Red) <= 1 && System.Math.Abs(a.Green - b.Green) <= 1 && System.Math.Abs(a.Blue - b.Blue) <= 1,
+                        $"x = {x}: screen {a}, document {b}");
+        }
     }
 }

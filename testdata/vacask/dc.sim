@@ -1,0 +1,24 @@
+circuitRF deck: bench dc
+// written by circuitRF test
+// names (deck = circuitRF):
+//   net a = a
+//   net b = b
+//   instance V1 = V1
+//   instance I1 = I1
+//   instance R1 = R1
+//   instance R2 = R2
+
+load "resistor.osdi"
+model vsource vsource
+model isource isource
+model resistor resistor
+
+V1 (a 0) vsource dc=1.0 // V1
+I1 (0 b) isource dc=0.001 // I1
+R1 (a b) resistor r=1000.0 // R1
+R2 (b 0) resistor r=1000.0 // R2
+
+control
+  options temp=26.85 tnom=26.85
+  analysis DC1 op
+endc

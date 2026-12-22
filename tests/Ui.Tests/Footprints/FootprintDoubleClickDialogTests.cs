@@ -76,7 +76,7 @@ public sealed class FootprintDoubleClickDialogTests : IDisposable
         // the footprint picker opens on this placement's own case.
         Assert.True(props.IsSingleInstanceSelected);
         Assert.NotEmpty(props.InstanceFootprintOptions);
-        Assert.Equal(reference.Case.Code, vm.SelectedInstanceFootprint?.Case.Code);
+        Assert.Equal(reference.Code, vm.SelectedInstanceFootprint?.Code);
     }
 
     /// <summary>The fix, held where it can actually be held without a display: the dialog hosts the

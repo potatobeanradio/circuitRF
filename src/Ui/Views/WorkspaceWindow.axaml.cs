@@ -266,6 +266,7 @@ public partial class WorkspaceWindow : Window
             _vm.RecentWorkspacesChanged -= RebuildNativeRecentMenu;
             _vm.WindowMenuChanged       -= RebuildNativeWindowMenu;
             _vm.SaveScopeChanged        -= UpdateNativeSaveHeader;
+            _vm.RunOnChanged            -= FillRunOn;
             _vm.DockersCollapsedChanged -= UpdateNativeDockersHeader;
             _vm.ThreeDMenuVisibilityChanged -= RepaintMenuBarForThreeDMenu;
         }
@@ -289,7 +290,28 @@ public partial class WorkspaceWindow : Window
             _vm.ThreeDMenuVisibilityChanged += RepaintMenuBarForThreeDMenu;
             RebuildNativeRecentMenu();
             RebuildNativeExamplesMenu();
+            _vm.RunOnChanged += FillRunOn;
+            CircuitRF.Ui.Layout.Em.EmRunHost.Changed -= OnRunHostChanged;
+            CircuitRF.Ui.Layout.Em.EmRunHost.Changed += OnRunHostChanged;
+            CircuitRF.Ui.Layout.LockedSelection.Changed -= OnLockedSelectionChanged;
+            CircuitRF.Ui.Layout.LockedSelection.Changed += OnLockedSelectionChanged;
+            FillRunOn();
         }
+    }
+
+    private void OnRunHostChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(() => _vm?.RaiseRunOn());
+
+    // Edit ▸ Select Locked Items follows the layout toolbar's padlock, which sets the same value.
+    private void OnLockedSelectionChanged() => _vm?.RaiseSelectLockedItems();
+
+    /// <summary>brief-em3d-146 R-em3d146-17 — Simulate ▸ Run On, on both surfaces.</summary>
+    private void FillRunOn()
+    {
+        if (_vm is not { } vm) return;
+        Shared.RunOnMenu.Fill(RunOnMenuItem, vm.RunOnWork, vm.OpenRemoteSettings);
+        var simulate = NativeMenu.GetMenu(this)?.Items.OfType<NativeMenuItem>().FirstOrDefault(i => i.Header == "Simulate")?.Menu;
+        if (simulate?.Items.OfType<NativeMenuItem>().FirstOrDefault(i => i.Header == Shared.RunOnMenu.Header)?.Menu is { } native)
+            Shared.RunOnMenu.Fill(native, vm.RunOnWork, vm.OpenRemoteSettings);
     }
 
     /// <summary>
@@ -480,6 +502,10 @@ public partial class WorkspaceWindow : Window
         // 2026-09-21, where the window in front was a torn-off document rather than a panel.
         if (ModalPromptFront.HasOpenPrompt(this)) return;
 
+        // Nor while a dialog of this window is open (Settings, Component Parameters): activating each panel and then this window again
+        // reorders the dialog with them, on every click. FloatingPanelsOnTop still brings the panels forward.
+        if (OwnedWindows.Any(w => w.IsVisible && w is not CircuitRF.Ui.ViewModels.Dock.CrfHostWindow)) return;
+
         if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop) return;
 
         var tools = desktop.Windows
@@ -518,6 +544,8 @@ public partial class WorkspaceWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
+        CircuitRF.Ui.Layout.Em.EmRunHost.Changed -= OnRunHostChanged;
+        CircuitRF.Ui.Layout.LockedSelection.Changed -= OnLockedSelectionChanged;
         CircuitRF.Ui.ThreeD.GeometryKernelAvailability.Changed -= OnKernelCapabilityChanged;
 
         // This window's floating TOOL panels go with it. Nothing closed them on any per-window path —
@@ -607,7 +635,10 @@ public partial class WorkspaceWindow : Window
         // whatever it has solved exists only in the process that is about to end. Asked once per
         // window, like the save prompt, and on the same two-pass quit path, so cancelling here leaves
         // every window open (MW1 R-mw1-18).
-        if (_vm.IsEmWorkInFlight && !await _vm.ConfirmDespiteEmWork(
+        // brief-em3d-145 R-em3d145-18 — a run on another computer goes on without circuitRF, so it has a question of its own.
+        var remote = _vm.IsEmWorkInFlight ? await _vm.ConfirmDespiteRemoteRunsAsync(this) : null;
+        if (remote == false) return false;
+        if (remote is null && _vm.IsEmWorkInFlight && !await _vm.ConfirmDespiteEmWork(
                 this,
                 quitting
                     ? "Quitting circuitRF ENDS it. An EM sweep writes nothing until it finishes, so "
@@ -619,6 +650,7 @@ public partial class WorkspaceWindow : Window
                       + "solved so far.",
                 quitting ? "Quit anyway" : "Close it anyway"))
             return false;
+        _vm.LeaveRemoteRunsGoing();
 
         if (!_vm.HasAnyDirtyWork())
         {
@@ -627,7 +659,7 @@ public partial class WorkspaceWindow : Window
             return true;
         }
 
-        if (!await _vm.PromptSaveBeforeClose(this, "closing")) return false;
+        if (!await _vm.PromptSaveBeforeClose(this, "closing")) { _vm.FollowRemoteRuns(); return false; }
 
         _vm.OnCleanExit();
         _closingConfirmed = true;
@@ -975,14 +1007,16 @@ public partial class WorkspaceWindow : Window
                     if (sub is NativeMenuItem { Header: "Plugins", Menu: { } plugins }) _pluginsNativeMenu = plugins;
                 if (_pluginsNativeMenu is null) return;
                 RebuildPluginsMenus();
-                tools.NeedsUpdate += (_, _) => RebuildPluginsMenus();
+                tools.NeedsUpdate += (_, _) => { RebuildPluginsMenus(); _vm?.RefreshToolsMenu(); };
                 return;
             }
     }
 
     private void OnToolsMenuOpened(object? sender, RoutedEventArgs e)
     {
-        if (ReferenceEquals(e.Source, sender)) RebuildPluginsMenus();
+        if (!ReferenceEquals(e.Source, sender)) return;
+        RebuildPluginsMenus();
+        _vm?.RefreshToolsMenu();
     }
 
     /// <summary>Both surfaces from one catalogue read — manifests only, nothing started.</summary>

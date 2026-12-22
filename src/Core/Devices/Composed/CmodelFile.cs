@@ -179,6 +179,14 @@ public static class CmodelFile
             }
         }
 
+        var sizeParameters = new List<string>();
+        if (net.TryGetProperty("SizeParameters", out var sp))
+        {
+            if (sp.ValueKind != JsonValueKind.Array || sp.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String))
+                throw new CmodelFormatException("Network.SizeParameters", "it is not a list of names.");
+            sizeParameters.AddRange(sp.EnumerateArray().Select(e => e.GetString()!));
+        }
+
         var coreObj = Obj(root, "Core");
         var symmetry = DrainSourceSymmetry.None;
         if (coreObj.TryGetProperty("Symmetry", out _))
@@ -201,6 +209,7 @@ public static class CmodelFile
                     throw new CmodelFormatException($"Core.Dispersion.{p.Name}", "it is not a field of Dispersion; the field is Tau.");
             dispersion = new ModelDispersion(Num(dsp, "Tau", "Core.Dispersion.Tau"));
         }
+        double transit = coreObj.TryGetProperty("TransitTime", out _) ? Num(coreObj, "TransitTime", "Core.TransitTime") : 0.0;
         ModelNoise? noise = coreObj.TryGetProperty("Noise", out var nz) ? ParseNoise(nz) : null;
         var core = Obj(coreObj, "Constituents", "Core.Constituents");
         Constituent One(string name, bool optional = false)
@@ -253,19 +262,19 @@ public static class CmodelFile
             Temperature   = temperature,
             Thermal       = thermal,
             Traps         = traps,
-            Network       = new ExtrinsicNetwork(Str(net, "Netlist", "Network.Netlist"), scaling),
+            Network       = new ExtrinsicNetwork(Str(net, "Netlist", "Network.Netlist"), scaling) { SizeParameters = sizeParameters },
             Core          = new CoreConstituents(One("Id"), One("Ig"), One("Qg"), One("Qd"), idRf)
-                            { Symmetry = symmetry, Dispersion = dispersion, Noise = noise },
+                            { Symmetry = symmetry, Dispersion = dispersion, TransitTime = transit, Noise = noise },
             Extrapolation = extrapolation,
             Symbol        = symbol,
             Provenance    = provenance,
         };
     }
 
-    private static readonly string[] NoiseKeys = ["Tg", "Td", "Kf", "Af"];
+    private static readonly string[] NoiseKeys = ["Tg", "Td", "TgRi", "Kf", "Af"];
 
-    /// <summary><c>Core.Noise</c> (brief NZ-4): <c>Tg</c>, <c>Td</c> as a number (kelvin) or a constituent object; <c>Kf</c>,
-    /// <c>Af</c> as numbers.</summary>
+    /// <summary><c>Core.Noise</c> (brief NZ-4): <c>Tg</c>, <c>Td</c> (kelvin) and <c>TgRi</c> (kelvin-ohms) as a number or a
+    /// constituent object; <c>Kf</c>, <c>Af</c> as numbers.</summary>
     private static ModelNoise ParseNoise(JsonElement n)
     {
         if (n.ValueKind != JsonValueKind.Object) throw new CmodelFormatException("Core.Noise", "it is not an object.");
@@ -281,7 +290,7 @@ public static class CmodelFile
         }
         return new ModelNoise(Temp("Tg"), Temp("Td"),
                               n.TryGetProperty("Kf", out _) ? Num(n, "Kf", "Core.Noise.Kf") : 0.0,
-                              n.TryGetProperty("Af", out _) ? Num(n, "Af", "Core.Noise.Af") : 1.0);
+                              n.TryGetProperty("Af", out _) ? Num(n, "Af", "Core.Noise.Af") : 1.0) { TgRi = Temp("TgRi") };
     }
 
     private static readonly string[] ThermalKeys = ["Rth", "Cth", "Ladder", "RthSlope", "Tref"];
@@ -324,7 +333,7 @@ public static class CmodelFile
         };
     }
 
-    private static readonly string[] TrapKeys = ["Model", "Coupling", "States", "Parameters", "Levels", "Expressions"];
+    private static readonly string[] TrapKeys = ["Model", "Coupling", "States", "Parameters", "Levels", "Expressions", "SizeExponents"];
 
     /// <summary><c>Traps</c> (MC-10): the model by name — refused by name when unknown — and its states, parameters, levels
     /// and expressions. A block naming <c>None</c> is no traps. The model's own rules are the validator's.</summary>
@@ -369,12 +378,18 @@ public static class CmodelFile
                     expressions.Add(new($"{st.Name}.{e.Name}", Str(st.Value, e.Name, $"Traps.Expressions.{st.Name}.{e.Name}")));
             }
         }
+        var exponents = new List<KeyValuePair<string, double>>();
+        if (t.TryGetProperty("SizeExponents", out var se))
+        {
+            if (se.ValueKind != JsonValueKind.Object) throw new CmodelFormatException("Traps.SizeExponents", "it is not an object of state → exponent.");
+            foreach (var p in se.EnumerateObject()) exponents.Add(new(p.Name, Num(se, p.Name, $"Traps.SizeExponents.{p.Name}")));
+        }
         return new ModelTraps
         {
             Model = model,
             Coupling = t.TryGetProperty("Coupling", out _) ? Str(t, "Coupling", "Traps.Coupling") : ModelTraps.Trained,
             States = t.TryGetProperty("States", out _) ? Strings(t, "States", "Traps.States") : [],
-            Parameters = parameters, Levels = levels, Expressions = expressions,
+            Parameters = parameters, Levels = levels, Expressions = expressions, SizeExponents = exponents,
         };
     }
 
@@ -533,7 +548,10 @@ public static class CmodelFile
             if (!PeripheryScaling.IsKnown(r.Rule))
                 throw new CmodelFormatException($"Network.Scaling.{r.Variable}",
                     $"'{r.Rule}' is not a known scaling rule; the known rules are {string.Join(", ", PeripheryScaling.Known)}.");
-        var network = ComposedNetworkTemplate.Build(m.Network);
+        if (m.Network.SizeParameters.Count > 0 && m.FormatVersion < ComposedModel.SizedNetworkVersion)
+            throw new CmodelFormatException("Network.SizeParameters",
+                $"a network with size parameters is format {ComposedModel.SizedNetworkVersion}, and this model says {m.FormatVersion}.");
+        var network = ComposedNetworkTemplate.Build(m);
         if (m.Thermal is { } thermal)
         {
             // The names the synthesised cell gives the thermal network must not already mean something in the network.
@@ -550,19 +568,22 @@ public static class CmodelFile
         ValidateTraps(m);
 
         var inputs = new HashSet<string>(StringComparer.Ordinal) { ComposedCoreProgram.Vgs, ComposedCoreProgram.Vds };
-        if (t.Mode == TemperatureMode.Range) inputs.Add(ComposedCoreProgram.T);
-        // The trap states enter Id and Qd only ([X10] eq. 1.5, D10): never the gate current or the gate charge.
+        if (t.Mode == TemperatureMode.Range) inputs.UnionWith([ComposedCoreProgram.T, ComposedCoreProgram.Tamb]);
+        // The trap states enter Id and Qd ([X10] eq. 1.5, D10), the gate current where a gate trap holds back its forward
+        // conduction, and the gate charge where the trapped charge, not the instantaneous voltage, sets Cgs and Cgd.
         var trapped = new HashSet<string>(inputs, StringComparer.Ordinal);
         foreach (string state in m.Traps?.States ?? []) trapped.Add(state);
 
-        // R-mc19-1: under a Shift coupling the core shifts Id's gate voltage, so Id takes no state itself.
-        ValidateConstituent(m, m.Core.Id, "Id", m.Traps is { Shifted: true } ? inputs : trapped);
-        ValidateConstituent(m, m.Core.Ig, "Ig", inputs);
-        ValidateConstituent(m, m.Core.Qg, "Qg", inputs);
+        // R-mc19-1: under a Shift coupling the core shifts Id's gate voltage, so neither current takes a state itself.
+        var currents = m.Traps is { Shifted: true } ? inputs : trapped;
+        ValidateConstituent(m, m.Core.Id, "Id", currents);
+        ValidateConstituent(m, m.Core.Ig, "Ig", currents);
+        ValidateConstituent(m, m.Core.Qg, "Qg", trapped);
         ValidateConstituent(m, m.Core.Qd, "Qd", trapped);
         if (m.Core.IdRF is { } idRf) ValidateConstituent(m, idRf, "IdRF", inputs);
         ValidateDriftPair(m);
         ValidateDispersion(m);
+        ValidateTransitTime(m);
         ValidateExtrapolation(m);
         ValidateNoise(m, inputs, network);
 
@@ -571,7 +592,7 @@ public static class CmodelFile
     }
 
     /// <summary>
-    /// <c>Core.Noise</c>: each temperature a positive finite constant, or an equation or table reading the core's own
+    /// <c>Core.Noise</c>: each temperature (and <c>TgRi</c>) a positive finite constant, or an equation or table reading the core's own
     /// <c>vgs</c>, <c>vds</c> and temperature (no trap state); <c>Kf</c> finite and not negative, <c>Af</c> positive; and a
     /// <c>Tg</c> only where the network has the <c>Ri</c> it heats.
     /// </summary>
@@ -584,7 +605,9 @@ public static class CmodelFile
             string field = $"Core.Noise.{key}";
             if (v.Constant is { } k)
             {
-                if (!(double.IsFinite(k) && k > 0)) throw new CmodelFormatException(field, "it is not a temperature in kelvin above zero.");
+                if (!(double.IsFinite(k) && k > 0))
+                    throw new CmodelFormatException(field, key == "TgRi" ? "it is not a product of kelvin and ohms above zero."
+                                                                         : "it is not a temperature in kelvin above zero.");
                 return;
             }
             var c = v.Function!;
@@ -594,6 +617,7 @@ public static class CmodelFile
         }
         Temp(n.Tg, "Tg");
         Temp(n.Td, "Td");
+        Temp(n.TgRi, "TgRi");
         if (!(double.IsFinite(n.Kf) && n.Kf >= 0)) throw new CmodelFormatException("Core.Noise.Kf", "it is not a flicker coefficient of zero or more.");
         if (!(double.IsFinite(n.Af) && n.Af > 0)) throw new CmodelFormatException("Core.Noise.Af", "it is not a flicker exponent above zero.");
         if (n.Tg is not null && !network.HasElement(ModelNoise.GateResistorName))
@@ -623,11 +647,11 @@ public static class CmodelFile
             if (allowed.Contains(input)) continue;
             string why = input switch
             {
-                ComposedCoreProgram.T => "a single-temperature model has no temperature input",
+                ComposedCoreProgram.T or ComposedCoreProgram.Tamb => "a single-temperature model has no temperature input",
                 _ when m.Traps is null && TrapState(input) => "trap states are inputs only of a model with traps",
-                _ when name == "Id" && m.Traps is { Shifted: true } sh && sh.States.Contains(input)
-                    => $"under a {ModelTraps.Shift} coupling Id takes no trap state; the core shifts its gate voltage by the states",
-                _ when m.Traps is { } own && own.States.Contains(input) => "the trap states are inputs of Id and Qd only, never of the gate current or charge",
+                _ when name is "Id" or "Ig" && m.Traps is { Shifted: true } sh && sh.States.Contains(input)
+                    => $"under a {ModelTraps.Shift} coupling {name} takes no trap state; the core shifts Id's gate voltage by the states",
+                _ when m.Traps is { } own && own.States.Contains(input) => "the trap states are inputs of Id, Ig, Qg and Qd only",
                 _ when m.Traps is { } any && TrapState(input) => $"the model's trap states are {string.Join(", ", any.States)}",
                 _                     => $"the inputs are {string.Join(", ", allowed)}",
             };
@@ -882,6 +906,15 @@ public static class CmodelFile
         if (traps.Model == ModelTraps.None)
             throw new CmodelFormatException("Traps.Model", "a model without traps carries no Traps block.");
         TrapModels.Build(traps, "validation");
+        foreach (var (state, exponent) in traps.SizeExponents)
+        {
+            if (!traps.States.Contains(state))
+                throw new CmodelFormatException($"Traps.SizeExponents.{state}", $"it is not one of the model's states ({string.Join(", ", traps.States)}).");
+            if (!double.IsFinite(exponent)) throw new CmodelFormatException($"Traps.SizeExponents.{state}", "it is not a finite number.");
+            if (traps.Shifted)
+                throw new CmodelFormatException($"Traps.SizeExponents.{state}",
+                    $"a {ModelTraps.Shift} coupling takes none: its shift must be zero at every DC bias, at every size.");
+        }
         if (m.Core.Dispersion is not null || m.Core.IdRF is not null)
             throw new CmodelFormatException("Core.Dispersion",
                 "dispersion and traps are not combined: with traps the DC/RF difference follows from the trap states.");
@@ -901,6 +934,19 @@ public static class CmodelFile
             throw new CmodelFormatException("Core.Dispersion", "there is no IdRF constituent for it to apply to.");
         if (!(double.IsFinite(dsp.Tau) && dsp.Tau > 0))
             throw new CmodelFormatException("Core.Dispersion.Tau", "it is not a positive time in seconds.");
+    }
+
+    /// <summary>The transit time is a delay of the one channel current the drain conducts, so it goes with neither a second
+    /// one, a shifted one, nor a drift charge, which already reads the current.</summary>
+    private static void ValidateTransitTime(ComposedModel m)
+    {
+        double tau = m.Core.TransitTime;
+        if (tau == 0) return;
+        if (!(double.IsFinite(tau) && tau > 0)) throw new CmodelFormatException("Core.TransitTime", "it is not a time in seconds, 0 or more.");
+        string? other = m.Core.Qg.Method == Constituent.DriftMethod ? "a Drift charge"
+                      : m.Core.Dispersion is not null ? "Core.Dispersion"
+                      : m.Traps is { Shifted: true } ? $"a {ModelTraps.Shift} coupling" : null;
+        if (other is not null) throw new CmodelFormatException("Core.TransitTime", $"it is not combined with {other}.");
     }
 
     /// <summary>Every table or ANN current payload has its <c>G_x</c>, and nothing else does.</summary>
@@ -1053,6 +1099,12 @@ public static class CmodelFile
             w.WriteStartObject("Scaling");
             foreach (var r in m.Network.Scaling) w.WriteString(r.Variable, r.Rule);
             w.WriteEndObject();
+            if (m.Network.SizeParameters.Count > 0)
+            {
+                w.WriteStartArray("SizeParameters");
+                foreach (string size in m.Network.SizeParameters) w.WriteStringValue(size);
+                w.WriteEndArray();
+            }
             w.WriteEndObject();
 
             w.WriteStartObject("Core");
@@ -1063,6 +1115,7 @@ public static class CmodelFile
                 w.WriteNumber("Tau", dsp.Tau);
                 w.WriteEndObject();
             }
+            if (m.Core.TransitTime != 0) w.WriteNumber("TransitTime", m.Core.TransitTime);
             w.WriteStartObject("Constituents");
             WriteConstituent(w, "Id", m.Core.Id);
             WriteConstituent(w, "Ig", m.Core.Ig);
@@ -1073,7 +1126,7 @@ public static class CmodelFile
             if (m.Core.Noise is { } noise)
             {
                 w.WriteStartObject("Noise");
-                foreach (var (key, v) in new[] { ("Tg", noise.Tg), ("Td", noise.Td) })
+                foreach (var (key, v) in new[] { ("Tg", noise.Tg), ("Td", noise.Td), ("TgRi", noise.TgRi) })
                 {
                     if (v is null) continue;
                     if (v.Constant is { } k) w.WriteNumber(key, k);
@@ -1165,6 +1218,12 @@ public static class CmodelFile
                 foreach (double l in levels) w.WriteNumberValue(l);
                 w.WriteEndArray();
             }
+            w.WriteEndObject();
+        }
+        if (t.SizeExponents.Count > 0)
+        {
+            w.WriteStartObject("SizeExponents");
+            foreach (var (state, exponent) in t.SizeExponents) w.WriteNumber(state, exponent);
             w.WriteEndObject();
         }
         if (t.Expressions.Count > 0)

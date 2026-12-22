@@ -131,6 +131,10 @@ public sealed record PalaceWaveMode(int Port, int Mode, Complex Kn)
     public double DecayLengthM => Kn.Imaginary == 0 ? double.PositiveInfinity : 1 / Math.Abs(Kn.Imaginary);
 }
 
+/// <summary>Gmsh on the script in <paramref name="stage"/>, somewhere other than here: what it made is in the same folder afterwards, the mesh
+/// only when it has something wrong in it.</summary>
+internal delegate PalaceRun.ProcessRun GmshElsewhere(string stage, string logPath, ProcessWatch watch, CancellationToken ct);
+
 public static class PalaceRun
 {
     public const string MeshHashFile = "model.geo.sha256";
@@ -169,7 +173,15 @@ public static class PalaceRun
     public static PalaceStep Mesh(string runDir, GmshLowering lowering, string gmsh, RunControl? control,
                                   CancellationToken ct, ProcessLimits? limits = null, long physicalBytes = 0,
                                   Func<GmshLowering>? straight = null, double curvingMinutes = CircuitRF.Design.Layout.Em.PalaceSettings.DefaultMeshCurvingMinutes)
+        => Mesh(runDir, lowering, gmsh, control, ct, limits, physicalBytes, straight, curvingMinutes, null);
+
+    /// <param name="elsewhere">Runs Gmsh on the scratch folder it is given, on another computer. Its mesh stays there unless something is
+    /// wrong with it, so nothing after this may take the mesh to be in <paramref name="runDir"/>.</param>
+    internal static PalaceStep Mesh(string runDir, GmshLowering lowering, string gmsh, RunControl? control, CancellationToken ct, ProcessLimits? limits,
+                                    long physicalBytes, Func<GmshLowering>? straight, double curvingMinutes, GmshElsewhere? elsewhere)
     {
+        ProcessRun Gmsh(string stage, string log, ProcessWatch watch) => elsewhere is null
+            ? RunProcess(gmsh, GmshArguments, stage, log, Em3dProcessKind.Mesher, env: null, control, ct, watch) : elsewhere(stage, log, watch, ct);
         ArgumentNullException.ThrowIfNull(lowering);
         if (!lowering.Ok) return new(false, false, true, lowering.Refusal);
         Directory.CreateDirectory(runDir);
@@ -187,7 +199,7 @@ public static class PalaceRun
         foreach (var kernel in lowering.KernelFiles ?? []) kernel.WriteInto(runDir);
         string hash = Sha256(lowering.Geo!);
 
-        bool reuse = HasMeshOf(runDir, lowering, straight, out bool straightSided);
+        bool straightSided = false, reuse = elsewhere is null && HasMeshOf(runDir, lowering, straight, out straightSided);
         string? note = reuse && straightSided ? CurvingNote(curvingMinutes, reused: true) : null;
         if (reuse && HasDelaunaySurfaces(File.ReadAllText(geoPath))) note = Joined(note, FlatElementNote(reused: true));
         if (!reuse)
@@ -209,7 +221,7 @@ public static class PalaceRun
                 WriteText(Path.Combine(stage, GmshGeoWriter.GeoFile), lowering.Geo!);
                 foreach (var kernel in lowering.KernelFiles ?? []) kernel.WriteInto(stage);
                 // brief-em3d-140 R-em3d140-3 — a geometry already built for these same statements: the script reads it and builds nothing.
-                if (HasBuiltGeometry(runDir, lowering))
+                if (elsewhere is null && HasBuiltGeometry(runDir, lowering))
                     foreach (string ext in BuiltExtensions)
                         File.Copy(Path.Combine(runDir, lowering.Built + ext), Path.Combine(stage, lowering.Built + ext), overwrite: true);
 
@@ -237,7 +249,7 @@ public static class PalaceRun
                     };
                 }
                 Interlocked.Increment(ref _gmsh);
-                var run = RunProcess(gmsh, GmshArguments, stage, logPath, Em3dProcessKind.Mesher, env: null, control, ct, watch);
+                var run = Gmsh(stage, logPath, watch);
                 if (run.Cancelled && capped && !ct.IsCancellationRequested && straight!() is { Ok: true } flat)
                 {
                     note = CurvingNote(curvingMinutes, reused: false);
@@ -248,8 +260,7 @@ public static class PalaceRun
                     gmshLog = new GmshLogProgress(control) { GeometryCuts = cuts };
                     gmshLog.Begin();
                     Interlocked.Increment(ref _gmsh);
-                    run = RunProcess(gmsh, GmshArguments, stage, logPath, Em3dProcessKind.Mesher, env: null, control, ct,
-                                     Watch(limits, gmshLog.Line, physicalBytes, stage));
+                    run = Gmsh(stage, logPath, Watch(limits, gmshLog.Line, physicalBytes, stage));
                 }
                 // brief-cxp-5 — curving that left a node with no position (NaN): Gmsh's high-order optimisation can, beside short
                 // facets meeting a curved face, and Palace then fails reading the mesh with "Required mesh-end tag not found",
@@ -266,8 +277,7 @@ public static class PalaceRun
                     gmshLog = new GmshLogProgress(control) { GeometryCuts = cuts };
                     gmshLog.Begin();
                     Interlocked.Increment(ref _gmsh);
-                    run = RunProcess(gmsh, GmshArguments, stage, logPath, Em3dProcessKind.Mesher, env: null, control, ct,
-                                     Watch(limits, gmshLog.Line, physicalBytes, stage));
+                    run = Gmsh(stage, logPath, Watch(limits, gmshLog.Line, physicalBytes, stage));
                 }
                 // A flat tetrahedron the mesher left: once more on the Delaunay surface mesher, from the geometry just saved. A mesh
                 // still holding one is refused by the check the run makes next, with its place.
@@ -283,8 +293,7 @@ public static class PalaceRun
                     gmshLog = new GmshLogProgress(control) { GeometryCuts = cuts };
                     gmshLog.Begin();
                     Interlocked.Increment(ref _gmsh);
-                    run = RunProcess(gmsh, GmshArguments, stage, logPath, Em3dProcessKind.Mesher, env: null, control, ct,
-                                     Watch(limits, gmshLog.Line, physicalBytes, stage));
+                    run = Gmsh(stage, logPath, Watch(limits, gmshLog.Line, physicalBytes, stage));
                 }
                 if (run.Cancelled) return new(false, true, false, null);
                 if (run.Stopped is { } stopped) return new(false, false, false, null) { Stopped = stopped, PeakFootprintBytes = run.PeakFootprint };
@@ -321,6 +330,7 @@ public static class PalaceRun
             return new(false, false, true, refusal + $" The script and its entity table are in {runDir}.");
 
         if (!reuse) WriteText(hashPath, hash + "\n");
+        if (elsewhere is null) control?.MeshMade?.Invoke(mshPath); else control?.MeshMadeElsewhere?.Invoke();
         // R-em3d21-1e — a reused mesh is said, not shown as a meshing stage. Its size is the log it was
         // made with, read by the same reader.
         if (reuse)
@@ -354,6 +364,41 @@ public static class PalaceRun
         straightSided = true;
         return true;
     }
+
+    /// <summary>The files of a mesh sent to a host that has no Gmsh, the script it was made from and what checks it included.</summary>
+    internal static readonly string[] SentFiles =
+        [GmshGeoWriter.GeoFile, GmshGeoWriter.MeshFile, GmshGeoWriter.EntitiesFile, GmshGeoWriter.GroupsFile, MeshHashFile, GmshLogFile];
+
+    /// <summary><paramref name="lowering"/> with the script the mesh sent to <paramref name="runDir"/> was made from, when it is the same
+    /// geometry: another computer's arithmetic may differ in a number's last digit, and nothing else may. Null: it is not, or none was sent.</summary>
+    internal static GmshLowering? OfSentMesh(string runDir, GmshLowering lowering)
+    {
+        string geo = Path.Combine(runDir, GmshGeoWriter.GeoFile);
+        if (lowering.Geo is null || !File.Exists(geo) || !File.Exists(Path.Combine(runDir, GmshGeoWriter.MeshFile))) return null;
+        string sent = File.ReadAllText(geo);
+        return SameScript(sent, lowering.Geo) ? lowering with { Geo = sent } : null;
+    }
+
+    internal static bool SameScript(string a, string b)
+    {
+        if (a == b) return true;
+        var x = ScriptNumber.Matches(a);
+        var y = ScriptNumber.Matches(b);
+        if (x.Count != y.Count) return false;
+        int i = 0, j = 0;
+        for (int n = 0; n < x.Count; n++)
+        {
+            if (!a.AsSpan(i, x[n].Index - i).SequenceEqual(b.AsSpan(j, y[n].Index - j))) return false;
+            (i, j) = (x[n].Index + x[n].Length, y[n].Index + y[n].Length);
+            if (x[n].ValueSpan.SequenceEqual(y[n].ValueSpan)) continue;
+            double p = double.Parse(x[n].ValueSpan, CultureInfo.InvariantCulture), q = double.Parse(y[n].ValueSpan, CultureInfo.InvariantCulture);
+            // The script is in micrometres: what the absolute part lets by is far below an atom.
+            if (!(Math.Abs(p - q) <= 1e-9 + 1e-12 * Math.Max(Math.Abs(p), Math.Abs(q)))) return false;
+        }
+        return a.AsSpan(i).SequenceEqual(b.AsSpan(j));
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ScriptNumber = new(@"(?<![\w.])-?\d+(\.\d+)?([eE][-+]?\d+)?", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static bool HasDelaunaySurfaces(string geo) => geo.EndsWith(GmshGeoWriter.DelaunaySurfacesLine + "\n", StringComparison.Ordinal);
 

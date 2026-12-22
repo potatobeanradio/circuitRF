@@ -12,13 +12,15 @@ run steps the device's thermal and trap states, and the supply's storage capacit
 The transistor is a **synthetic** GaN HEMT, meant to stand in for the kind of 48 V GaN-on-SiC part a
 pulsed S-band amplifier would use: a 12 mm device (`N=48`) carrying about 1 A/mm, with a three-pole
 thermal path from the channel to the flange (1.5 °C/W in all) and drain-lag trapping. No real device was
-measured: `radar-gan/radar_gan_8x250.cmodel` was built with **Tools ▸ Model Composer…** from simulated data.
+measured: `radar-gan/radar_gan_8x250.cmodel` was built with **Tools ▸ Model Composer…** from simulated data. The model
+was built at 8 fingers and is placed at 48, so everything in it scales by 6: the currents and charges up, and the
+resistances, the lead inductances and the thermal resistance down, as a wider device's longer bond pads take more wires.
 
 ## PulsedPA: the stage under CW
 
 The device at `N=48` in a class-AB stage at **3 GHz**, Vgs −2.6 V, Vdd 48 V, matched rather than put into
-50 Ω: a low-pass L match on each side, to about 1.5 + j4.5 Ω at the gate and 4 + j4 Ω at the drain, the
-power optimum (5.5 + j6 Ω is the efficiency optimum, and dissipates half as much). A stage this size needs stabilising: 1 Ω in series and 10 Ω ∥ 50 pF in
+50 Ω: a low-pass L match on each side, to about 1.7 + j3.7 Ω ahead of the gate's stabilisation and 4 + j4.8 Ω at the drain,
+near the power optimum (5.5 + j6.8 Ω is near the efficiency optimum, and dissipates half as much). A stage this size needs stabilising: 1 Ω in series and 10 Ω ∥ 50 pF in
 the gate, 5 Ω + 20 pF from the gate to ground, and 50 Ω in the gate feed. Without them it is unstable from
 0.1 to 8 GHz. The drain is fed through a choke from a **470 µF storage capacitor**, which the 48 V supply
 charges through **0.2 Ω**: both are drawn on the schematic, so the supply sags during a pulse in the
@@ -31,10 +33,10 @@ the solve fails to converge at most drives, so the sweep stops at the design dri
 
 | Pin (dBm) | Pout (dBm) | Gain (dB) | PAE (%) | Junction rise (K) |
 |---|---|---|---|---|
-| 20 | 30.4 | 10.4 | 5.7 | 25 |
-| 30 | 42.3 | 12.3 | 25.6 | 66 |
-| 32 | 45.4 | 13.4 | 36.6 | 78 |
-| 34 | 48.6 | 14.6 | 53.2 | 78 |
+| 20 | 30.1 | 10.1 | 5.4 | 24 |
+| 30 | 42.1 | 12.1 | 24.7 | 65 |
+| 32 | 45.2 | 13.2 | 35.8 | 77 |
+| 34 | 48.6 | 14.6 | 53.2 | 77 |
 
 ## PulsedPA_pCW: the stage on pulses
 
@@ -53,21 +55,21 @@ At the 34 dBm design drive (pulse-top available power):
 
 | | Pulse 1 | Pulse 2 | Pulse 3 |
 |---|---|---|---|
-| Top (dBm) | 49.07 | 49.14 | 49.15 |
-| Droop, 10–90 % of the top (dB) | 0.26 | 0.30 | 0.30 |
-| Phase droop (°) | −0.63 | −0.76 | −0.76 |
-| Rise / fall (ns) | 449 / 422 | 414 / 422 | 414 / 422 |
+| Top (dBm) | 49.15 | 49.24 | 49.24 |
+| Droop, 10–90 % of the top (dB) | 0.29 | 0.33 | 0.33 |
+| Phase droop (°) | −0.64 | −0.75 | −0.75 |
+| Rise / fall (ns) | 443 / 416 | 406 / 416 | 406 / 416 |
 
-- **The junction heats 47 K across the first pulse**, from its 15 K quiescent rise to 63 K, and the
-  storage capacitor sags 0.34 V (0.7 %). Under CW the same drive sits at 78 K.
+- **The junction heats 47 K across the first pulse**, from its 15 K quiescent rise to 62 K, and the
+  storage capacitor sags 0.34 V (0.7 %). Under CW the same drive sits at 77 K.
 - **Most of the heat arrives before the droop window opens.** The channel's own 1 µs pole has heated it
-  within the first few microseconds (the zoomed plot shows the output falling 0.26 dB over the first 10 µs of the top),
+  within the first few microseconds (the zoomed plot shows the output falling 0.31 dB over the first 10 µs of the top),
   and the window, 10–90 % of the top, sees the die's 20 µs pole and the start of the package's 0.5 ms one.
-- **Pulse-to-pulse: 0.08 dB and 0.22°.** After pulse 1 the junction cools to 4.8 K, below its 15 K
+- **Pulse-to-pulse: 0.09 dB and 0.21°.** After pulse 1 the junction cools to 5.0 K, below its 15 K
   quiescent value: the drain-lag state captured at the pulse's peak and emits over a millisecond, so the
   quiescent current is lower until it does. That is current collapse, and it is why pulse 1 differs from
   pulses 2 and 3.
-- `Pin_avg_dBm`, and `Pavg_dBm` and `DE_pct` (50.4 %) at `Iout`, are averages over the whole 3 ms run, off-time
+- `Pin_avg_dBm`, and `Pavg_dBm` and `DE_pct` (50.9 %) at `Iout`, are averages over the whole 3 ms run, off-time
   included. The run ends a whole period after the last pulse's rising edge, so the supply has recharged the
   storage capacitor that pulse drew on: stopped just after a pulse, `DE_pct` counts the capacitor's share of
   the pulse as free and reads high.

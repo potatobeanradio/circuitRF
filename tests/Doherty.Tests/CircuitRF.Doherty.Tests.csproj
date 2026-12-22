@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- DOH-2: the evaluator library, and circuitRF's harmonic balance for the series' one cross-check (§11.3). The
+         library itself references neither; only this test does. -->
+    <ProjectReference Include="../../src/Doherty/CircuitRF.Doherty.csproj" />
+    <!-- DOH-13: a Doherty driver by reference is read in the plugin's answer, so its one test drives that -->
+    <ProjectReference Include="../../src/DohertyPlugin/CircuitRF.Doherty.Plugin.csproj" />
+    <ProjectReference Include="../../src/Core/CircuitRF.Core.csproj" />
+    <ProjectReference Include="../../src/Engine/CircuitRF.Engine.csproj" />
+    <ProjectReference Include="../../src/Design/CircuitRF.Design.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Pins this assembly to en-US before any test runs (brief-localization-groundwork.md R-loc-4). -->
+    <Compile Include="../TestCulture.cs" Link="TestCulture.cs" />
+  </ItemGroup>
+
+</Project>

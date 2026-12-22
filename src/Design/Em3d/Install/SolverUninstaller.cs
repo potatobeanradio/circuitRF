@@ -211,7 +211,7 @@ public sealed class SolverUninstaller
     {
         var sb = new StringBuilder();
         if (GmshDependents(planned) is { } dependents) { sb.AppendLine(dependents); sb.AppendLine(); }
-        if (all && planned.Count > 0) sb.AppendLine("This removes every 3D solver circuitRF installed for this account:");
+        if (all && planned.Count > 0) sb.AppendLine("This removes every solver circuitRF installed for this account:");
         foreach (var p in planned)
             sb.AppendLine(p.Missing
                 ? $"{(all ? "  • " : "Clean up ")}{Discovery(p.Record.Tool).Name} {p.Record.Version} — MISSING: its home in the Linux subsystem " +
@@ -230,8 +230,14 @@ public sealed class SolverUninstaller
         sb.AppendLine("Removal is permanent. Getting a solver back is a reinstall:");
         foreach (var p in planned) sb.AppendLine($"  {Discovery(p.Record.Tool).Name}: {ReinstallCost(p.Record)}");
         sb.AppendLine();
+        // brief VCK-1 R-vck1-4 — VACASK is a circuit solver, and on macOS circuitRF built it with Homebrew's packages, which
+        // other programs may use: they are the user's, and stay as they are.
+        bool circuitOnly = planned.All(p => CircuitSolvers.Tools.Contains(p.Record.Tool));
         sb.Append("Your documents are not touched: setups, meshes, results and run directories live in your workspaces, " +
-                  "and every one of them stays. Solvers you installed yourself stay too. Afterwards a 3D run offers Install … again.");
+                  "and every one of them stays. Solvers you installed yourself stay too. " +
+                  (circuitOnly ? "Afterwards Settings ▸ Solvers offers Install … again." : "Afterwards a 3D run offers Install … again."));
+        if (planned.Any(p => p.Record.Tool == SolverTool.Vacask && p.Record.Distribution is null) && OperatingSystem.IsMacOS())
+            sb.Append(" Homebrew's packages, which VACASK was built with, are left as they are: other programs may use them.");
         // brief-em3d-26 R-em3d26-3c — the distribution, and what the user installed on circuitRF's advice, stay theirs.
         foreach (string d in planned.Where(p => p.Record.Distribution is not null).Select(p => p.Record.Distribution!).Distinct(StringComparer.OrdinalIgnoreCase))
             sb.Append($" The Linux subsystem distribution '{d}' stays, and so do any packages you installed in it on circuitRF's " +
@@ -287,7 +293,8 @@ public sealed class SolverUninstaller
 
     private static string Minutes(double seconds)
         => seconds >= 5400 ? $"about {seconds / 3600:0.#} hours"
-         : seconds >= 60   ? $"{seconds / 60:0} minutes"
+         : seconds >= 90   ? $"{seconds / 60:0} minutes"
+         : seconds >= 60   ? "a minute"
          : $"{seconds:0} seconds";
 
     /// <summary>Bytes as a person reads them.</summary>
@@ -454,7 +461,9 @@ public sealed class SolverUninstaller
         if (left.Count == 0)
         {
             sb.Append($"Removed {string.Join(", ", names)}, freeing {Size(plan.TotalBytes)}. Your documents were not touched. ");
-            sb.Append("A 3D run that needs it now offers Install … again.");
+            sb.Append(plan.Homes.Count > 0 && plan.Homes.All(h => CircuitSolvers.Tools.Contains(h.Record.Tool))
+                ? "Settings ▸ Solvers now offers Install … again."
+                : "A 3D run that needs it now offers Install … again.");
             return sb.ToString();
         }
         sb.AppendLine($"Removed {string.Join(", ", names)} from circuitRF's sight — a run no longer finds " +

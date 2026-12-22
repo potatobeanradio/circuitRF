@@ -31,9 +31,18 @@
 // conductors on the level narrows by ΔW, which is the right direction for the extra sidewall coupling
 // of thick metal.
 //
-// DECLINED, BY NAME, RATHER THAN APPLIED BADLY: a level where growing would close a gap or a slot (two
-// conductors, or two parts of one, closer than ΔW) is left as drawn with a warning — merging them would
-// short two nets, which is not an approximation of anything.
+// NEVER MORE THAN HALF A GAP. ΔW is an isolated strip's. Two edges facing each other across a gap g need less as g
+// shrinks: two strips ten thicknesses t wide, solved as a pair, need 1.6 t at g = 15 t, 1.3 t at 4 t, 1.1 t at 2 t and
+// 0.6 t at 0.8 t. So a level's ΔW is held to half its narrowest gap, which leaves the pair's inductance within 7 % down to
+// g = 1.5 t, where no correction leaves 26 %. Uncapped, a gap as wide as ΔW all but closes, and the mesh of a round coil,
+// staircased near its turns, loses what is left: the coil reads as a short.
+//
+// NOT OVER A THIN FILM. ΔW is fringe, and over metal nearer than what is added per side the added metal is plate instead: a
+// capacitor whose plate is widened by 4 % each way reads 8 % too much capacitance. The outline is held as drawn there.
+//
+// DECLINED, BY NAME, RATHER THAN APPLIED BADLY: Grow still refuses to close a gap or a slot (two conductors, or two
+// parts of one, closer than ΔW), and a gap that would leave almost no correction leaves the level as drawn, with a
+// warning — merging them would short two nets, which is not an approximation of anything.
 
 using Clipper2Lib;
 using CircuitRF.Core.Devices.Microstrip;
@@ -67,6 +76,10 @@ public static class PlanarThicknessCorrection
     /// calibrating on a film-level stack. A judgement and not a measured boundary: the 2-D kernel reads a thick strip below a
     /// sheet at every layer measured under 73 µm, up to 5 µm, which is 6.8 % of it. A thicker layer declines as before.</summary>
     public const double ThinLayerFractionOfWidth = 0.05;
+
+    /// <summary>A level whose narrowest gap allows less than this fraction of ΔW is left as drawn: the gap is a sliver of the
+    /// artwork, not a pair of lines, and it says nothing about the level's own metal.</summary>
+    public const double LeastFractionOfDeltaW = 0.1;
 
     /// <summary>Root-find tolerance on Z0, relative.</summary>
     public const double Z0Tolerance = 1e-5;
@@ -133,11 +146,15 @@ public static class PlanarThicknessCorrection
             var (z0Thick, eThick) = Solve(regions, widthM, stripBottomM, stripTopM);
             if (!double.IsFinite(z0Thick)) return (null, "the 2-D cross-section solve found no capacitance");
 
-            // The reference sheet sits ON the planar sheet's surface, inside the real strip's band.
+            // The reference sheet sits ON the planar sheet's surface, inside the real strip's band — and in the PLANAR
+            // RUN's medium, which fills the band of a sheet at the top with the dielectric below it (BuildMediumStack).
+            // In the strip's own surroundings instead, that sheet stands on air or on the film above, reads far too
+            // high, and ΔW came out two to thirteen times too wide.
             double ts = t * ReferenceSheetFraction;
             bool onTop = Math.Abs(sheetM - stripTopM) < Math.Abs(sheetM - stripBottomM);
             double y0 = onTop ? sheetM - ts : sheetM, y1 = onTop ? sheetM : sheetM + ts;
-            double Z0Sheet(double w) => Solve(regions, w, y0, y1).Z0;
+            var medium = onTop ? FilledFromBelow(regions, stripBottomM, stripTopM) : regions;
+            double Z0Sheet(double w) => Solve(medium, w, y0, y1).Z0;
 
             double z0Drawn = Z0Sheet(widthM);
             if (!double.IsFinite(z0Drawn)) return (null, "the 2-D cross-section solve found no capacitance");
@@ -170,11 +187,11 @@ public static class PlanarThicknessCorrection
 
             // The reference sheet is t/20 thick, not zero, and is itself effectively wider than a true
             // sheet by its own (small) thickness correction — added back from the closed form.
-            double h = sheetM, epsR = regions.First(r => r.YTop > h).Material.EpsR;
+            double h = sheetM, epsR = medium.First(r => r.YTop > y0).Material.EpsR;
             HammerstadJensen.ThicknessCorrectedWidths(w / h, ts / h, Math.Max(epsR, 1.0), out double u1, out _);
             double residual = (u1 - w / h) * h;
 
-            double eSheet = Solve(regions, w, y0, y1).Eeff;
+            double eSheet = Solve(medium, w, y0, y1).Eeff;
             return (new PlanarThicknessCalibration(widthM, t, w - widthM + residual,
                                                    z0Thick, eThick, z0Drawn, eSheet), null);
         }
@@ -182,6 +199,18 @@ public static class PlanarThicknessCorrection
         {
             return (null, $"the 2-D cross-section solve refused: {ex.Message}");
         }
+    }
+
+    /// <summary><paramref name="regions"/> with the band [<paramref name="bottomM"/>, <paramref name="topM"/>] taken by the material under it.</summary>
+    private static IReadOnlyList<EmDielectricRegion> FilledFromBelow(IReadOnlyList<EmDielectricRegion> regions, double bottomM, double topM)
+    {
+        int below = Enumerable.Range(0, regions.Count).First(i => regions[i].YTop >= bottomM - 1e-12);
+        if (regions[below].YTop >= topM) return regions;
+        var result = regions.Take(below).ToList();
+        result.Add(regions[below] with { YTop = topM });
+        for (int i = below + 1; i < regions.Count; i++)
+            if (regions[i].YTop > topM + 1e-12) result.Add(regions[i] with { YBottom = Math.Max(regions[i].YBottom, topM) });
+        return result;
     }
 
     private static (double Z0, double Eeff) Solve(IReadOnlyList<EmDielectricRegion> regions,
@@ -225,6 +254,58 @@ public static class PlanarThicknessCorrection
             if (perimeter > 0) widths.Add(2 * poly.Area() / perimeter);
         }
         return widths.Count > 0 ? Median(widths) : 0;
+    }
+
+    /// <summary>
+    /// <paramref name="grown"/> (what <see cref="Grow"/> made of <paramref name="drawn"/>, in the same order) with nothing added
+    /// over <paramref name="near"/>, metal of a level a thin film away. Null when nothing was held.
+    /// </summary>
+    public static IReadOnlyList<PlanarPolygon>? HeldOver(IReadOnlyList<PlanarPolygon> drawn, IReadOnlyList<PlanarPolygon> grown,
+                                                         IReadOnlyList<PlanarPolygon> near)
+    {
+        var keepOff = Clipper.Union(ToPaths(near), FillRule.NonZero);
+        var result = grown.ToList();
+        bool held = false;
+        for (int i = 0; i < drawn.Count; i++)
+        {
+            var before = ToPaths([grown[i]]);
+            var after = Clipper.Union(ToPaths([drawn[i]]), Clipper.Difference(before, keepOff, FillRule.NonZero), FillRule.NonZero);
+            if (Clipper.Area(before) - Clipper.Area(after) <= 1e-6 * Clipper.Area(before)) continue;
+            held = true;
+            // Beyond the near metal's edge a strip of the addition can be left by itself; only the outline's own piece is the conductor.
+            var outers = after.Where(Clipper.IsPositive).OrderByDescending(Clipper.Area).Take(1).ToList();
+            var holes = after.Where(p => !Clipper.IsPositive(p) && outers.Any(o => Clipper.PointInPolygon(p[0], o) != PointInPolygonResult.IsOutside)).ToList();
+            result[i] = outers.Count != 1 || holes.Count != drawn[i].HoleRings.Count
+                ? drawn[i]
+                : new PlanarPolygon(FromPath(outers[0]), holes.Count == 0 ? null : [.. holes.Select(h => (IReadOnlyList<EmPoint>)FromPath(h))]);
+        }
+        return held ? result : null;
+    }
+
+    /// <summary>
+    /// <paramref name="deltaWM"/>, or half of the narrowest gap on the level when that is less: between two conductors, or
+    /// between two parts of one (the turns of a coil). The gap is found by bisection, to 1 % of ΔW.
+    /// </summary>
+    public static double HeldToGaps(IReadOnlyList<PlanarPolygon> polygons, double deltaWM)
+    {
+        if (!(deltaWM > 0) || polygons.Count == 0) return deltaWM;
+        var drawn = Clipper.Union(ToPaths(polygons), FillRule.NonZero);
+        double area = Clipper.Area(drawn);
+        // The closing Grow tests a conductor with, over the whole level at once: grow and shrink back, and added area is a gap filled.
+        bool Closes(double gapM)
+        {
+            double d = 0.5 * gapM * Scale;
+            var closed = Clipper.InflatePaths(Clipper.InflatePaths(drawn, d, JoinType.Miter, EndType.Polygon), -d, JoinType.Miter, EndType.Polygon);
+            return Clipper.Area(closed) - area > 0.25 * d * d;
+        }
+        if (!Closes(2 * deltaWM)) return deltaWM;
+        double open = 0, shut = 2 * deltaWM;
+        for (int i = 0; i < 8; i++)
+        {
+            double mid = 0.5 * (open + shut);
+            if (Closes(mid)) shut = mid; else open = mid;
+        }
+        return 0.5 * open;
     }
 
     /// <summary>
@@ -323,6 +404,25 @@ public static class PlanarThicknessCorrection
         var p = new Path64(ring.Count);
         foreach (var pt in ring) p.Add(new Point64(Math.Round(pt.X * Scale), Math.Round(pt.Y * Scale)));
         return p;
+    }
+
+    /// <summary>Outers counter-clockwise, holes clockwise.</summary>
+    private static Paths64 ToPaths(IReadOnlyList<PlanarPolygon> polygons)
+    {
+        var paths = new Paths64();
+        foreach (var poly in polygons)
+        {
+            var outer = ToPath(poly.Outer);
+            if (!Clipper.IsPositive(outer)) outer.Reverse();
+            paths.Add(outer);
+            foreach (var hole in poly.HoleRings)
+            {
+                var hp = ToPath(hole);
+                if (Clipper.IsPositive(hp)) hp.Reverse();
+                paths.Add(hp);
+            }
+        }
+        return paths;
     }
 
     private static List<EmPoint> FromPath(Path64 p) => [.. p.Select(pt => new EmPoint(pt.X / Scale, pt.Y / Scale))];

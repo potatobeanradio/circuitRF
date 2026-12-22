@@ -688,8 +688,10 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
     {
         if (Viewer.SelectMode != Scene3DSelectMode.Object) return false;
         if (DeletePlaneWaveIfSelected()) return true;   // brief-hzn-12 — the wave is the setup's: Delete returns it to its ports
+        // Two or three of objects, whole placed cells and ports: all of it goes, as one entry.
+        if (DeleteMixedSelection()) return true;
         // brief-em3d-49 — a selected port is a document record: deleted as one.
-        if (SelectedPorts() is { Count: > 0 } ports) { DeletePorts(ports); return true; }
+        if (SelectedPorts() is { Count: > 0 } ports && !Viewer.SelectedObjects().Any(o => OperandIndexOf(o) >= 0)) { DeletePorts(ports); return true; }
         // brief-em3d-90 — so is a selected boundary's tint: the boundary goes, the face stays
         if (SelectedTints() is { Count: > 0 } tints) { DeleteTints(tints); return true; }
         // brief-em3d-101 R-em3d101-9b — a selected face image is a record: removed as one, its face stays
@@ -716,6 +718,29 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
             return objects.Count > 0;
         }
         DeleteObjects(indices);
+        return true;
+    }
+
+    /// <summary>Deletes a selection of more than one kind: the objects, the placed cells selected whole (their own rows are selected) and
+    /// the ports. False for one kind alone, and inside an entered boolean, whose operands are what Delete is about there.</summary>
+    private bool DeleteMixedSelection()
+    {
+        if (_entered is not null) return false;
+        var ports = SelectedPorts();
+        var members = Viewer.SelectedObjects().Select(DocumentIndex).Where(i => i >= 0 && !IsOperandIndex(i)).Select(i => new C3dMemberRef(false, i))
+            .Concat(SelectedTreeItems.Where(r => r.InstanceIndex >= 0).SelectMany(MembersOfRow))
+            .Concat(SelectedUnits().Where(u => u.IsGroup).SelectMany(u => C3dGroups.MembersOf(Document, u.GroupPath!))).Distinct().ToList();
+        if (members.Count == 0) return false;
+        // Objects with placed cells and no port: one group is deleted by its name below.
+        if (ports.Count == 0 && (members.All(m => m.Instance) || !members.Any(m => m.Instance) || SelectedGroupPath() is not null)) return false;
+        string what = $"Delete {members.Count + ports.Count} items";
+        BeginGroup(what);
+        try
+        {
+            if (ports.Count > 0) DeletePorts(ports);
+            DeleteMembers(members, what);
+        }
+        finally { EndGroup(); }
         return true;
     }
 
@@ -1008,7 +1033,8 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
     /// </summary>
     private void ApplySnapGrid()
     {
-        Viewer.SnapGrid = new Snap3DGrid(_plane.Plane, _plane.OffsetDbu, SnapPitch, Document.DbuPerMicron);
+        // A move's grid is on the plane it moves in, the one through its base (MovePoint): the marker and the status line say where.
+        Viewer.SnapGrid = new Snap3DGrid(_plane.Plane, _moveBase is { } b ? _plane.W(b) : _plane.OffsetDbu, SnapPitch, Document.DbuPerMicron);
         ApplyDrawingGrid();
         RefreshSnapDistance();
     }
@@ -1325,9 +1351,47 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
          : AllTreeItems().FirstOrDefault(t => t.Name == old.Name && !t.IsGroup && t.IsAirBox == old.IsAirBox && t.OperandPath == old.OperandPath &&
                                               (t.Kind == FieldPlotKind) == (old.Kind == FieldPlotKind));
 
-    // 3D editor round 1 — each node's expansion, by key, across rebuilds: written as the user opens and closes nodes,
-    // read when a rebuilt node takes its place. A group starts expanded; everything else closed.
-    private readonly Dictionary<string, bool> _expansion = new(StringComparer.Ordinal);
+    // 3D editor round 1 — each node's expansion, by key, across rebuilds: written as the user opens and closes nodes, read
+    // when a rebuilt node takes its place. A group starts expanded; everything else closed. Kept in the document
+    // (C3dDocument.TreeExpanded, only what differs from that default), so a saved file reopens with its tree as it was, and
+    // a pushed-in child, a reload and an undo each read their own document's.
+    /// <summary>Set while code opens nodes on the user's behalf (revealing a selection): written, but the file is not marked changed.</summary>
+    private bool _quietExpansion;
+
+    /// <summary>A node was opened or closed: the document's <see cref="C3dDocument.TreeExpanded"/> follows, and a change the user
+    /// made marks the file changed (as choosing the active setup does — not an undo step).</summary>
+    private void RecordExpansion(C3dTreeNode n, bool open)
+    {
+        bool byDefault = n is C3dTreeGroup;
+        var map = Document.TreeExpanded is { } m ? new Dictionary<string, bool>(m, StringComparer.Ordinal) : new(StringComparer.Ordinal);
+        bool changed = open == byDefault ? map.Remove(n.ExpansionKey) : !(map.TryGetValue(n.ExpansionKey, out bool was) && was == open);
+        if (!changed) return;
+        if (open != byDefault) map[n.ExpansionKey] = open;
+        Document.TreeExpanded = map.Count == 0 ? null
+            : map.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+        if (_quietExpansion || IsViewOnly) return;
+        _preferenceDirty = true;
+        OnPropertyChanged(nameof(IsDirty));
+    }
+
+    /// <summary>3D editor bugs round 5 — a node the scene selected is brought into view: its group (and, for an instance's part,
+    /// its instance) opened first. Saved like any opening, but it does not mark the file changed: the user selected, they did not
+    /// open anything.</summary>
+    public void OpenTreeTo(C3dTreeItem item)
+    {
+        _quietExpansion = true;
+        try
+        {
+            foreach (var g in Tree)
+            {
+                if (g.Items.Contains(item)) g.IsExpanded = true;
+                else if (g.Items.FirstOrDefault(i => i.Children.Contains(item)) is { } parent) { g.IsExpanded = true; parent.IsExpanded = true; }
+                else continue;
+                break;
+            }
+        }
+        finally { _quietExpansion = false; }
+    }
 
     /// <summary>Stops nodes about to be thrown away from writing their expansion: a container torn down with its node
     /// may push "closed" back through the binding, which is not the user closing it.</summary>
@@ -1360,8 +1424,8 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
         void Restore(C3dTreeNode n, bool open)
         {
             if (n.Memory is not null) return;
-            n.IsExpanded = _expansion.TryGetValue(n.ExpansionKey, out bool o) ? o : open;
-            n.Memory = _expansion;
+            n.IsExpanded = Document.TreeExpanded?.TryGetValue(n.ExpansionKey, out bool o) == true ? o : open;
+            n.Memory = RecordExpansion;
         }
     }
 
@@ -1518,8 +1582,8 @@ public sealed partial class C3dEditorViewModel : ObservableObject, IViewer3DEdit
             {
                 // 3D editor round 5 — every selected object's row is selected in the tree, not only the first's.
                 var rows = Viewer.SelectedObjects().Select(o => IsViewOnly ? ViewTreeItemOf(o) : RowOf(o)).OfType<C3dTreeItem>().Distinct().ToList();
-                // A group selected whole is its own row (C3dGroups).
-                SetTreeRows(CollapseToGroups(rows));
+                // A placed cell selected whole is its own row, and so is a group (C3dGroups).
+                SetTreeRows(CollapseToGroups(CollapseToInstances(rows)));
             }
             finally { _syncingTree = false; }
             if (SelectedTreeItem is { } shown) TreeRevealRequested?.Invoke(shown);
@@ -1636,12 +1700,9 @@ public abstract partial class C3dTreeNode : ObservableObject
     public abstract string ExpansionKey { get; }
 
     /// <summary>Where a change of <see cref="IsExpanded"/> is recorded; null while the node is not (or no longer) shown.</summary>
-    internal Dictionary<string, bool>? Memory { get; set; }
+    internal Action<C3dTreeNode, bool>? Memory { get; set; }
 
-    partial void OnIsExpandedChanged(bool value)
-    {
-        if (Memory is { } m) m[ExpansionKey] = value;
-    }
+    partial void OnIsExpandedChanged(bool value) => Memory?.Invoke(this, value);
 }
 
 /// <summary>A group of the editor's tree. Code finds a group by its <see cref="Role"/>: by material, a header is a

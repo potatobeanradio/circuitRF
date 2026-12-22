@@ -1206,7 +1206,8 @@ name beginning with its letter. `SpiceNameMap` maps both ways.
 | Diode, BJT, MOS 1/3 | `D`, `Q`, `M` and a card | §15.2-15.5 |
 | discontinuities | `L`, `C` | §15.6 |
 | lines | `TXL` / `CPL` with `SpiceLines=rlgc` | §15.7 |
-| SnP, Filter, Duplexer, other frequency-defined | a subcircuit of circuitRF's fit with `SpiceFit=yes` | §15.8 |
+| SnP | snp2le's model or circuitRF's fit, by `SnpAs` | `vacask-and-snp2le.md` §5 |
+| Filter, Duplexer, other frequency-defined | a subcircuit of circuitRF's fit with `SpiceFit=yes` | §15.8 |
 | everything else | refused by name | |
 
 **Expressions** (`SpiceExpressionWriter`): the dialect's behavioural-source `exp` grows linearly past 14 and its `pow`/`^` take
@@ -1363,7 +1364,7 @@ exactly as its `L` and `C`; one whose response varies with frequency is refused 
 | `MBEND` | L-C-L tee: L from each port to a centre node, C to ground (MicrostripBendLC, of W, h, εr) | exactly, as L, L, C |
 | `MGAP` | pi: Cg across, Cp at each end | exactly, as three C |
 | `MTEE` | star: L1, L1, L2 to a centre node, CT to ground (eqs 6.41-6.42) | exactly when it has no arm lengths; with arms (lines) it varies with frequency: refused unless `SpiceFit=yes` |
-| `MCROSS` | C at each port; L1, L1, L2 to the centre; L2 then L3 on arm 2 (eqs 6.44-6.45) | exactly when it has no arm lengths; with arms refused unless `SpiceFit=yes` |
+| `MCROSS` | C at each port; L1 from arms 1 and 2 to one midpoint, L2 from arms 3 and 4 to another, L3 between the two (eqs 6.44-6.45) | exactly when it has no arm lengths; with arms refused unless `SpiceFit=yes` |
 | `MMITER` | MLIN corner section around a lumped excess | its section is a dispersive line: refused unless `SpiceFit=yes` |
 | `MCURVE` | MLIN over an effective length | a line: `TXL` with `SpiceLines=rlgc`, else refused unless `SpiceFit=yes` |
 

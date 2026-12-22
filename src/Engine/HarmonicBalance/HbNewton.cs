@@ -352,6 +352,12 @@ public static class HbNewton
         // `held` is where the last update exceeded its bound, null when it did not or before any step was taken.
         var vcheck = HbUpdateCheck.For(settings);
         HbUpdateExcess? held = null;
+        // The watchdog (WatchdogSteps): the iterate an excursion of full steps started from, the norm it is judged by, the
+        // steps it has left, and whether this solve has already spent its one failed excursion.
+        Complex[,]? wdFrom = null;
+        LineSearchNorm wdNorm = default;
+        int wdLeft = 0;
+        bool wdSpent = false;
         for (int iter = 0; iter < maxIter; iter++)
         {
             watch?.Iteration(iter, fN);
@@ -401,7 +407,7 @@ public static class HbNewton
             // convergence test above stays on ‖F‖ in amperes either way.
             double[]? w = judge != LineSearchJudge.Plain ? LineSearchWeights(J, unknowns) : null;
             var norm = LineSearchNorm.At(F, w, judge);
-            var step = Backtrack(norm.Start, lambda, lam =>
+            double Trial(double lam)
             {
                 Array.Copy(V0, V, V.Length);
                 ApplyUpdate(V, dV, N, K, lam);
@@ -410,8 +416,42 @@ public static class HbNewton
                                       portITime);
                 F = BuildF(V, yNN, iSrc, iNl, qNl, N, K, omega0, higherBuckets);
                 return norm.Of(F);
-            }, fEntry < tol ? () => L2(F) < tol : null);   // R-hbv-1: a step taken only for the update test
-            if (w is not null) step = step with { Residual = L2(F) };
+            }
+            LineSearchStep step;
+            if (wdLeft > 0)
+            {
+                // Inside an excursion: the full step, unjudged, until one lands below where the excursion started.
+                double judged;
+                try { Trial(lambda); judged = wdNorm.Of(F); }
+                catch (Exception ex) when (IsRefusal(ex)) { judged = double.NaN; }
+                wdLeft--;
+                step = new LineSearchStep(L2(F), lambda, 0, false, Watched: true);
+                if (double.IsFinite(judged) && judged <= (1.0 - ArmijoC) * wdNorm.Start) { wdLeft = 0; wdFrom = null; }
+                else if (wdLeft == 0 || !double.IsFinite(judged))
+                {
+                    // It did not: back to where it started, to backtrack from there on the next iteration.
+                    wdLeft = 0; wdSpent = true;
+                    Array.Copy(wdFrom!, V, V.Length);
+                    wdFrom = null;
+                    (iNl, qNl, G, C, higherBuckets) =
+                        EvaluateNonlinear(V, N, K, gridN, netlist, interfaceNodes, cc, iNlLast, out ctrlJac, portITime);
+                    F = BuildF(V, yNN, iSrc, iNl, qNl, N, K, omega0, higherBuckets);
+                    step = new LineSearchStep(L2(F), 0.0, 1, false, Watched: true);   // the way back is one more evaluation
+                }
+            }
+            else
+            {
+                step = Backtrack(norm.Start, lambda, Trial,
+                    fEntry < tol ? () => L2(F) < tol : null,   // R-hbv-1: a step taken only for the update test
+                    wdSpent || fEntry < tol ? null : () => true);
+                if (step.Watched)
+                {
+                    wdFrom = (Complex[,])V0.Clone();
+                    wdNorm = norm;
+                    wdLeft = WatchdogSteps - 1;
+                }
+            }
+            if (w is not null || step.Watched) step = step with { Residual = L2(F) };
             iNlLast = iNl;
             fN      = step.Residual;
             held    = vcheck?.Excess(V, V0);
@@ -459,9 +499,36 @@ public static class HbNewton
     /// </summary>
     public const double ArmijoC = 1e-4;
 
-    /// <summary>The outcome of one line search: the residual reached, and how it got there.</summary>
+    /// <summary>How many trials of one line search a device may refuse before its refusal is the solve's answer: 2⁻⁴⁰ of a
+    /// step is no step, so the iterate itself is refused.</summary>
+    public const int MaxRefusals = 40;
+
+    /// <summary>A device that could not be evaluated at a TRIAL point (a compiled model overflows past its range), which a
+    /// shorter step answers. A worker that exited is not one: every later evaluation fails with it.</summary>
+    private static bool IsRefusal(Exception ex) =>
+        ex is CircuitRF.Core.Devices.External.ExternalDeviceException and not CircuitRF.Core.Devices.External.DeviceWorkerExitedException
+            or CircuitRF.Core.Devices.Composed.ComposedEvaluationException;
+
+    /// <summary>The outcome of one line search: the residual reached, and how it got there. <see cref="Watched"/>: the full step
+    /// failed the sufficient-decrease test and was kept anyway, on the watchdog's terms (<see cref="WatchdogSteps"/>).</summary>
     public readonly record struct LineSearchStep(
-        double Residual, double Lambda, int Backtracks, bool Stalled);
+        double Residual, double Lambda, int Backtracks, bool Stalled, bool Watched = false);
+
+    /// <summary>
+    /// How many full Newton steps the watchdog takes once a full step has failed the sufficient-decrease test, before it
+    /// judges them. They are kept when one of them lands below the residual the excursion started from; otherwise the solve
+    /// goes back to that iterate and backtracks from it as it always has, and does not try again in that solve.
+    ///
+    /// <para><b>Why.</b> A small residual in amperes is not a short distance from the answer. A sweep point warm-started from
+    /// its neighbour starts with a residual of only the drive's change at the device's ports, which is tiny when a port sits
+    /// behind a soft impedance, yet the answer can be kelvin and volts away: a trap state to move, a temperature to rise. The
+    /// Newton step to it passes through residuals far above the start, so the line search cut every step to a small
+    /// fraction and the point crawled to the iteration limit, where the same circuit with its port behind a stiff path,
+    /// which starts from a larger residual, took the same full steps and converged in a handful. Keeping the full steps for a few
+    /// iterations and judging where they end up is the standard cure, and it leaves alone every solve whose full steps pass:
+    /// the first trial is the same evaluation either way.</para>
+    /// </summary>
+    public const int WatchdogSteps = 6;
 
     /// <summary>
     /// The backtracking line search the three HB Newton loops share.
@@ -494,17 +561,31 @@ public static class HbNewton
     /// accepts it. A residual at its noise floor cannot satisfy the sufficient-decrease test, and backtracking it 8 times
     /// cost Hero 2 nine device evaluations for the one step that only had to confirm the update was small. Null: Armijo
     /// alone, as before.</param>
+    /// <param name="keepFullStep">The watchdog's question, asked once, when the FIRST trial (the full step) is rejected with
+    /// a finite residual: true keeps it, unjudged, and returns it marked <see cref="LineSearchStep.Watched"/>. Null: never.</param>
     public static LineSearchStep Backtrack(double f0, double lambdaStart, Func<double, double> trialAt,
-                                           Func<bool>? stillConverged = null)
+                                           Func<bool>? stillConverged = null, Func<bool>? keepFullStep = null)
     {
         ArgumentNullException.ThrowIfNull(trialAt);
 
         double lam = lambdaStart;
+        int refused = 0;
         for (int rejected = 0; ; rejected++)
         {
-            double fT = trialAt(lam);
+            double fT;
+            try { fT = trialAt(lam); }
+            catch (Exception ex) when (IsRefusal(ex) && refused < MaxRefusals)
+            {
+                // The caller's state is half-written, so this trial can never be the one kept: it is halved without
+                // counting toward MaxBacktracks, whose last trial is kept whatever it reads.
+                refused++; rejected--;
+                lam *= 0.5;
+                continue;
+            }
             if (fT <= (1.0 - ArmijoC * lam) * f0 || stillConverged?.Invoke() == true)
                 return new LineSearchStep(fT, lam, rejected, false);
+            if (rejected == 0 && refused == 0 && double.IsFinite(fT) && keepFullStep?.Invoke() == true)
+                return new LineSearchStep(fT, lam, 0, false, Watched: true);
             if (rejected == MaxBacktracks)
                 return new LineSearchStep(fT, lam, rejected, true);
             lam *= 0.5;
@@ -649,6 +730,25 @@ public static class HbNewton
     /// <c>netlist.NonlinearComponents</c> — the order every device pass and
     /// <see cref="ComputeDevicePortCurrents"/> both iterate in.
     /// </summary>
+    /// <summary>The residual F at <paramref name="V"/> as a spectrum, <c>[k][n]</c> in the shape of <c>iSrc</c>: what a
+    /// homotopy subtracts from the sources to make <paramref name="V"/> an exact solution (<see cref="HbEngine"/>'s
+    /// warm-start continuation). One device evaluation.</summary>
+    internal static Complex[][] ResidualSpectrum(Complex[,] V, Complex[][,] yNN, Complex[][] iSrc, double f0, int K, int N,
+        ElaboratedNetlist netlist, int[] interfaceNodes, int gridN, ControlCurrentContext? cc)
+    {
+        var (iNl, qNl, _, _, higher) = EvaluateNonlinear(V, N, K, gridN, netlist, interfaceNodes, cc, new Complex[N, K + 1],
+            out _, AllocPortTerms(netlist, gridN));
+        var F = BuildF(V, yNN, iSrc, iNl, qNl, N, K, 2.0 * Math.PI * f0, higher);
+        var r = new Complex[K + 1][];
+        for (int k = 0; k <= K; k++)
+        {
+            r[k] = new Complex[N];
+            for (int n = 0; n < N; n++)
+                r[k][n] = new Complex(F[Idx(n, k, false, N, K)], k > 0 ? F[Idx(n, k, true, N, K)] : 0.0);
+        }
+        return r;
+    }
+
     internal static PortTermTimes[]? AllocPortTerms(ElaboratedNetlist netlist, int gridN)
     {
         int count = netlist.NonlinearComponents.Count;

@@ -37,6 +37,7 @@ internal static class ExplainEm3d
         if (RunHost.Control is { } control) { control.ThrowIfCancellationRequested(); control.BeginStage("sizing the 3D problem for each solver"); }
         var r = BuildCore(src, device);
         RunHost.Control?.ThrowIfCancellationRequested();
+        if (src.Setup.IsThermal) r = r with { Solver = ExplainThermal.Backend, Size = [ExplainThermal.Size(src)] };
         if (Device(src.Setup, device, r.Solvers, maxCores) is { } d) r = r with { Device = d };
         if (Em3dSolvers.Any(src.Setup.Solver3D, c => c.Gpu)
             && Em3dRunService.PalaceRankRefusal(device, maxCores, CircuitRF.Engine.Em3d.PhysicalCores.Current, r.Device?.Processes) is { } tooMany)
@@ -286,11 +287,11 @@ internal static class ExplainEm3d
         if (!setup.CalibrateWallPorts) { lines.Add("Calibrate wall ports is off: a run publishes the raw S at each gap."); return lines; }
         // A comparison solves each solver's own standards (its structure is calibrated with them), so each is listed. On openEMS the
         // run first widens each gap to whole grid cells (R-pwl6-2), and the standards are built from that problem.
-        var solvers = Em3dSolvers.Of(setup.Solver3D).Select(x => x.Id).DefaultIfEmpty(Em3dSolverId.Palace).ToList();
+        var solvers = Em3dSolvers.Of(setup.Solver3D).Select(x => x.Id).DefaultIfEmpty(PalaceSolver.Id).ToList();
         string root = CircuitRF.Cli.ResultsRoot.For(path, CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(
             System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!));
         var problem = p;
-        if (solvers.Contains(Em3dSolverId.OpenEms))
+        if (solvers.Contains(OpenEmsSolver.Id))
         {
             var (onGrid, gapNote, gapRefusal) = CircuitRF.Design.ThreeD.C3dWallPorts.GapsOnGrid(p, q => Em3dRunService.OpenEmsLinesOf(q, setup));
             if (gapRefusal is not null) { lines.Add($"a run would refuse: {gapRefusal}"); return lines; }
@@ -308,22 +309,22 @@ internal static class ExplainEm3d
             string who = solvers.Count > 1 ? $"{Em3dSolvers.Get(solverId).DisplayName} " : "";
             // Each standard as the run solves it (its own setup: on openEMS the structure's grid round its ports), priced the way the
             // structure is on that solver: Palace's element estimate, openEMS's cells and time; EMerge prices nothing ahead.
-            var structureLines = solverId == Em3dSolverId.OpenEms ? Em3dRunService.OpenEmsLinesOf(problem, setup) : null;
+            var structureLines = solverId == OpenEmsSolver.Id ? Em3dRunService.OpenEmsLinesOf(problem, setup) : null;
             (long Unknowns, long Bytes, string Words)? Price(Em3dProblem q, EmSetup s)
             {
-                if (solverId == Em3dSolverId.OpenEms)
+                if (solverId == OpenEmsSolver.Id)
                 {
                     var g = FdtdGrid.Build(q, CemOpenEms.ResolveGrid(s.OpenEms), long.MaxValue);
                     double sec = OpenEmsTimeEstimate.Seconds(g, q.Ports.Count, OpenEmsTimeEstimate.Cores(null));
                     return (g.Cells, g.MemoryBytes, $"{g.Cells:N0} cells, about {OpenEmsTimeEstimate.Format(sec)}");
                 }
-                if (solverId == Em3dSolverId.Emerge) return null;
+                if (solverId == EmergeSolver.Id) return null;
                 return Em3dRunService.EstimatePalace(q, palace) is { } e ? (e.Unknowns, e.MemoryBytes ?? 0, $"about {e.Unknowns:N0} unknowns") : null;
             }
             var structure = Price(problem, setup);
             long unknowns = structure?.Unknowns ?? 0, peak = structure?.Bytes ?? 0;
             int toSolve = 0;
-            string unit = solverId == Em3dSolverId.OpenEms ? "cells" : "unknowns";
+            string unit = solverId == OpenEmsSolver.Id ? "cells" : "unknowns";
             foreach (var std in cal!.Standards)
             {
                 var stdSetup = Em3dRunService.WallStandardSetup(setup, std, structureLines);
@@ -440,6 +441,9 @@ internal static class ExplainEm3d
                : "A floating conductor carries no source current, only the screening current a perfect conductor carries.");
     }
 
+    /// <summary><c>em --dry-run --host</c>: the computer the run would solve on, whose solvers are then the ones reported.</summary>
+    internal static readonly AsyncLocal<CircuitRF.Design.Remote.SshSession?> SolvingOn = new();
+
     /// <summary>
     /// R-em3d6-4c. Each program the setup's solver needs, through <c>SolverDiscovery.ReadinessFor</c> —
     /// the call the run itself makes at its top, so this says what a run would do rather than restating
@@ -447,7 +451,7 @@ internal static class ExplainEm3d
     /// mesher or a solver (gate 6 counts that).
     /// </summary>
     private static IReadOnlyList<Em3dSolverJson> Solvers(Em3dSolverChoice solver, EmSetup setup, PalaceDevice device)
-        => SolverDiscovery.ReadinessFor(solver, setup, device).Select(r => new Em3dSolverJson(
+        => SolverDiscovery.ReadinessFor(solver, setup, device, SolvingOn.Value).Select(r => new Em3dSolverJson(
                r.Name, r.Installation is not null, r.Installation?.Path, r.Installation?.Version,
                r.Installation?.Release, r.Installation?.Validated ?? false,
                r.Installation?.HowFound switch
@@ -910,8 +914,8 @@ internal static class ExplainEm3d
                 Console.WriteLine($"    {s.Tool,-10} not found");
             else
                 Console.WriteLine($"    {s.Tool,-10} {s.Version}" +
-                                  (s.Release is not { } rel ? (s.Warning is null ? ", NOT validated" : ", not tested")
-                                   : (rel == s.Version ? ", " : $" = {rel}, ") + (s.Tool == SolverDiscovery.Palace.Name ? SolverDiscovery.Palace.ListWord : "tested")) +
+                                  (s.Release is not { } rel ? ", not tested"
+                                   : (rel == s.Version ? ", " : $" = {rel}, ") + "tested") +
                                   $" — {(s.Path is { } path ? SpackInstalls.FoldPadding(path) : null)} ({s.HowFound})");   // --json keeps the full path
             foreach (var c in s.Capabilities)
                 Console.WriteLine($"    {"",-10} {c.Capability}: {(c.Available ? "yes" : "no")}" +

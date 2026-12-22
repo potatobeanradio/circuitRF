@@ -6,14 +6,14 @@
         xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         x:Class="CircuitRF.Ui.Views.Dialogs.SettingsView"
         Title="circuitRF Settings"
-        Width="790"
-        Height="640"
-        MinWidth="790"
+        Width="1000"
+        Height="700"
+        MinWidth="1000"
         MinHeight="440"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
 
-    <Grid RowDefinitions="*,Auto" Margin="14">
+    <Grid RowDefinitions="*,Auto">
 
         <!-- Button.ToolActive — copied from LayoutEditorView.axaml so the Theme buttons are the same
              control the Layout Editor's tool buttons are, down to the accent fill. Scoped, never a
@@ -23,7 +23,8 @@
              factory LIFTS this Grid out of the window and hosts it elsewhere (a Window cannot live
              inside another Window), so a style declared on the Window stops applying the moment the
              figure is captured — the active button would be drawn unaccented in the documentation
-             while being accented in the application, with nothing failing anywhere. -->
+             while being accented in the application, with nothing failing anywhere. The page boxes'
+             Border.group lives here for the same reason. -->
         <Grid.Styles>
             <Style Selector="Button.ToolActive">
                 <Setter Property="Foreground" Value="White"/>
@@ -38,98 +39,93 @@
                     <Setter.Value><SolidColorBrush Color="{DynamicResource SystemAccentColorLight1}"/></Setter.Value>
                 </Setter>
             </Style>
+
+            <Style Selector="Border.group">
+                <Setter Property="Background" Value="{DynamicResource CrfCardBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource CrfTileBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="6"/>
+                <Setter Property="Padding" Value="10,8"/>
+            </Style>
+            <Style Selector="TextBlock.groupTitle">
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Margin" Value="0,0,0,6"/>
+            </Style>
+            <!-- One line under a box's title naming what the box applies to. -->
+            <Style Selector="TextBlock.groupNote">
+                <Setter Property="FontSize" Value="11"/>
+                <Setter Property="Opacity" Value="0.6"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="Margin" Value="0,-3,0,8"/>
+            </Style>
+
+            <!-- The topic list: a row is an icon, the topic, and a reserved slot for the search's hit count. -->
+            <Style Selector="ListBox#TopicList ListBoxItem">
+                <Setter Property="Padding" Value="8,6"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="CornerRadius" Value="4"/>
+            </Style>
+            <Style Selector="ListBox#TopicList ListBoxItem.searchMiss">
+                <Setter Property="Opacity" Value="0.4"/>
+            </Style>
         </Grid.Styles>
 
-        <!-- ── Tabs ───────────────────────────────────────────────────────── -->
-        <TabControl Grid.Row="0" Name="Tabs">
+        <!-- The topic list's panel: its own shade, to the window's left, top and bottom edges. Its width is the list's column plus the
+             margin on its left and half the gap on its right. -->
+        <Border Grid.Row="0" Grid.RowSpan="2" Width="233" HorizontalAlignment="Left"
+                Background="{DynamicResource CrfSidebarBrush}"
+                BorderBrush="{DynamicResource CrfTileBorderBrush}" BorderThickness="0,0,1,0"/>
 
-            <!-- TabControl's DEFAULT ItemsPanel is a WrapPanel, so headers that do not fit SPILL ONTO
-                 A SECOND ROW — they do not clip, and nothing errors. That is exactly how four headers
-                 silently became two rows in TechEditorView as its window narrowed, and adding a fifth
-                 header here brings this dialog to the same edge. The fix is the one already in the
-                 tree at TechEditorView.axaml: a horizontal StackPanel keeps them on one row
-                 unconditionally, and the scoped TabItem style then pins the size explicitly rather
-                 than inheriting the theme's Pivot-scale header metrics — because the panel alone makes
-                 one row a PROMISE and the style is what makes it a FIT.
+        <!-- ── Topics on the left, the chosen topic's page on the right ─────────
+             The list replaced a tab strip that had run out of width at eight headers (owner,
+             2026-12-13): a list grows downwards, so a new topic is one row. The rows are built in
+             code from SettingsView.Topics, in the same order as the TabItems below — the TabControl
+             is kept as the page host with its strip hidden, so each page is still created and shown
+             exactly as before (Solvers still discovers when its page is first shown), and
+             SelectTab, the docs figures and every test that brackets a page by its TabItem keep
+             working. A test holds the two orders together.
 
-                 SCOPED to this TabControl's own Styles, never a global TabItem selector: this dialog
-                 is not the only TabControl in the application.
+             The search box tints every control on every page whose text, list entries or tooltip
+             holds all the words typed, dims the topics with none, and counts each topic's hits in a
+             slot every row reserves, so no row moves as you type. -->
+        <Grid Grid.Row="0" ColumnDefinitions="210,18,*" Margin="14,14,14,0">
 
-                 BOTH HALVES ARE NECESSARY HERE, and that was MEASURED at MinWidth="620" rather than
-                 assumed — a tab strip that fits at 720 and wraps at 620 is the same defect arriving
-                 later. On the theme's own header metrics the five headers measure 850 px against
-                 592 px of usable width, and under the default WrapPanel "Color Theme" and "Wirebonds"
-                 duly land on a SECOND ROW, silently. TechEditorView's values below bring them to
-                 529 px, one row, 63 px spare.
+            <DockPanel Grid.Column="0">
+                <TextBox DockPanel.Dock="Top" Name="SearchBox" Classes="clearButton" FontSize="12"
+                         PlaceholderText="Search settings" Margin="0,0,0,8"
+                         TextChanged="OnSearchTextChanged" KeyDown="OnSearchKeyDown"
+                         ToolTip.Tip="Finds a setting by any word in its name, its choices or its tooltip. The topics that have one show how many; the settings themselves are highlighted.">
+                    <TextBox.InnerLeftContent>
+                        <mi:MaterialIcon Kind="Magnify" Width="14" Height="14" Margin="8,0,0,0" Opacity="0.6"/>
+                    </TextBox.InnerLeftContent>
+                </TextBox>
+                <!-- Always present, so the list does not move when it is filled in. -->
+                <TextBlock DockPanel.Dock="Bottom" Name="SearchStatus" FontSize="11" Opacity="0.6"
+                           TextWrapping="Wrap" MinHeight="30" Margin="4,6,0,0"/>
+                <ListBox Name="TopicList" SelectionMode="Single,AlwaysSelected" Background="Transparent"
+                         SelectionChanged="OnTopicSelected"/>
+            </DockPanel>
 
-                 (Those per-header widths also say the four-tab dialog was ALREADY over the line
-                 before this tab existed: 656 px against 592. It fitted at the 720 default and spilled
-                 as the window narrowed, which is exactly the failure TechEditorView records — nobody
-                 had looked at 620.)
-
-                 MinWidth IS 720 BECAUSE OF THE SIXTH HEADER, and that was measured too, on the same
-                 headless harness: with the style below, General/Technology/Security & Permissions/
-                 Revision Control/Color Theme/Wirebonds measure 68/91/158/119/99/85 = 620 px. The old
-                 MinWidth="620" leaves 592 px usable, so the strip overran it by 28 px — and because
-                 the ItemsPanel is a StackPanel the overrun CLIPS rather than wraps, so the symptom
-                 would have been a "Wirebond" header with its last letters missing, at a width the
-                 user chose and nobody tests at. 720 leaves 692 px usable, 72 px spare. The window
-                 can no longer be dragged narrower than its own tab strip, which is the honest
-                 constraint; a seventh header will need this number raised again, or shorter names.
-
-                 The SEVENTH header took the second route: "Solvers" (brief-em3d-6, first headed "3D EM"),
-                 estimated at ~66 px, ~6 px spare — see that tab's own comment for how the estimate was
-                 made and that it was not measured. An eighth header will not fit at 720.
-
-                 The EIGHTH header is "Plugins" (brief-plg-6), ~62 px by the same estimate, so MinWidth and Width are
-                 790: 762 px usable against ~748 px of headers. -->
-            <TabControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal"/>
-                </ItemsPanelTemplate>
-            </TabControl.ItemsPanel>
+        <!-- Every page is inset the same on all four sides (owner, 2026-12-13), so no box or line of
+             text meets the divider, the window's edge or the footer. -->
+        <TabControl Grid.Column="2" Name="Tabs" Padding="0" Margin="10,4,4,6">
 
             <TabControl.Styles>
-                <Style Selector="TabItem">
-                    <Setter Property="FontSize" Value="13"/>
-                    <Setter Property="Padding" Value="10,4"/>
-                    <Setter Property="MinHeight" Value="0"/>
-                    <Setter Property="VerticalContentAlignment" Value="Center"/>
-                </Style>
-                <!-- Fluent's TabItem draws the selection pipe in the SAME Panel as the header text,
-                     bottom-aligned with a 2 px margin. The theme's MinHeight of 48 leaves room below
-                     the centred text; with MinHeight 0 that Panel is only as tall as the text, so the
-                     pipe of the selected tab crosses its descenders. A bottom margin on the header
-                     keeps a strip below the text for the pipe. Heights only: the widths measured
-                     above are unchanged. -->
-                <Style Selector="TabItem /template/ ContentPresenter#PART_ContentPresenter">
-                    <Setter Property="Margin" Value="0,0,0,5"/>
+                <!-- The page host only: the topic list chooses the page, so the strip is not drawn. -->
+                <Style Selector="TabControl#Tabs /template/ ItemsPresenter#PART_ItemsPresenter">
+                    <Setter Property="IsVisible" Value="False"/>
                 </Style>
             </TabControl.Styles>
 
-            <!-- ── General tab ────────────────────────────────────────────── -->
+            <!-- ── General ─────────────────────────────────────────────────── -->
             <TabItem Header="General">
-                <!-- Owner request (designer feedback round 25): the page is grouped the way the Solvers tab is —
-                     each subject in its own Border.group box, two boxes to a row so the whole page fits the
-                     dialog's default height with no scroll bar. The ScrollViewer stays for a window the user
-                     has made SHORTER than that. Boxes on one row share its height (Grid rows stretch them).
-                     Labels sit in a 110 px column so every ComboBox in a box starts at the same x. -->
-                <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled">
-                    <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,8,Auto,8,Auto,8,Auto">
-                        <Grid.Styles>
-                            <Style Selector="Border.group">
-                                <Setter Property="Background" Value="{DynamicResource SystemChromeMediumLowColor}"/>
-                                <Setter Property="BorderBrush" Value="{DynamicResource CrfTileBorderBrush}"/>
-                                <Setter Property="BorderThickness" Value="1"/>
-                                <Setter Property="CornerRadius" Value="6"/>
-                                <Setter Property="Padding" Value="10,8"/>
-                            </Style>
-                            <Style Selector="TextBlock.groupTitle">
-                                <Setter Property="FontSize" Value="12"/>
-                                <Setter Property="FontWeight" Value="SemiBold"/>
-                                <Setter Property="Margin" Value="0,0,0,6"/>
-                            </Style>
-                        </Grid.Styles>
+                <!-- Each subject in its own Border.group box, two to a row (designer feedback round 25).
+                     The ScrollViewer is for a window the user has made shorter than the page. Boxes on
+                     one row share its height (Grid rows stretch them). Labels sit in a 110 px column so
+                     every ComboBox in a box starts at the same x. -->
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,8,Auto">
 
                         <!-- On Launch -->
                         <Border Grid.Row="0" Grid.Column="0" Classes="group">
@@ -151,7 +147,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Appearance: the light/dark VARIANT (not the Color Theme tab's palette — every palette
+                        <!-- Appearance: the light/dark VARIANT (not the Color Theme page's palette — every palette
                              carries both variants and the two compose), and how the Messages panel stamps its lines.
                              The theme buttons are radio buttons in the Layout Editor's toolbar-button clothes;
                              SyncThemeButtons sets the active one's Button.ToolActive. -->
@@ -188,92 +184,10 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- 3D View: whether a .c3d opens in the realistic view, which is a property of this machine's
-                             GPU rather than of the design (Realistic3DPreference); which mouse and keys steer the 3D views
-                             (Interaction3DPreference); and whether a 3D view with no usable GPU interop draws in software
-                             (View3DSoftwarePresent; Linux only, the one renderer that can). -->
-                        <Border Grid.Row="4" Grid.Column="0" Classes="group">
-                            <StackPanel Spacing="6">
-                                <TextBlock Classes="groupTitle" Text="3D View"/>
-                                <CheckBox  Name="RealisticOnOpenCheck" FontSize="12"
-                                          Content="Open 3D designs in realistic view"
-                                          IsCheckedChanged="OnRealisticOnOpenChanged"
-                                          ToolTip.Tip="Opens every 3D design with the realistic view already on, as if you had pressed its toolbar button. The look itself — environment, exposure, edges, grid — is saved in each design. Leave this off on a machine whose graphics card makes the realistic view slow; the toolbar button still turns it on for one design."/>
-                                <CheckBox  Name="HertzonInteractivityCheck" FontSize="12"
-                                          Content="Use Hertzon interactivity"
-                                          IsCheckedChanged="OnHertzonInteractivityChanged"
-                                          ToolTip.Tip="Steer the 3D views as Hertzon does. Left drag: select everything wholly inside the rectangle (Ctrl/Cmd adds to the selection). Middle drag: orbit; with Ctrl, pan; with Shift, zoom. Shift + left drag: pan. Alt + left drag: orbit; with Shift too, zoom. Right drag: zoom; a right click still opens the menu. Ctrl/Cmd+click adds or removes one object. On by default. Off: a left drag orbits and the middle and right buttons pan, circuitRF's own scheme. Takes effect at once."/>
-                                <CheckBox  Name="SoftwarePresentCheck" FontSize="12" IsVisible="{OnPlatform False, Linux=True}"
-                                          Content="Software 3D without GPU interop"
-                                          IsCheckedChanged="OnSoftwarePresentChanged"
-                                          ToolTip.Tip="Where the window cannot show the graphics card's 3D frames directly — a remote desktop, a virtual machine, a session without GPU acceleration — copies each frame back and draws it in software, more slowly. Turn it off to have the 3D view say so instead. Takes effect when a 3D view next opens."/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Copy / Export -->
-                        <Border Grid.Row="2" Grid.Column="0" Classes="group">
-                            <StackPanel>
-                                <TextBlock Classes="groupTitle" Text="Copy / Export"/>
-                                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="6">
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Copy color:" FontSize="12" VerticalAlignment="Center"/>
-                                    <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left"
-                                          Name="CopyColorCombo" FontSize="12" MinWidth="180"
-                                          SelectionChanged="OnCopyColorChanged"/>
-                                    <CheckBox Grid.Row="1" Grid.ColumnSpan="2"                                           Name="TransparentBgCheck"
-                                          Content="Transparent background" FontSize="12"
-                                          IsCheckedChanged="OnTransparentBgChanged"/>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Design Rules — R16d's own "not mandatory, not silent"; also reachable from the
-                             pre-export prompt itself. brief-lvs-12-gui.md R-lvs12-1e: the LVS offer is DEFAULT OFF —
-                             LVS needs a schematic, and exporting artwork alone is a legitimate thing to do. -->
-                        <Border Grid.Row="4" Grid.Column="2" Classes="group">
-                            <StackPanel Spacing="4">
-                                <TextBlock Classes="groupTitle" Text="Design Rules"/>
-                                <CheckBox  Name="CheckDrcOnExportCheck"
-                                          Content="Run DRC before exporting" FontSize="12"
-                                          IsCheckedChanged="OnCheckDrcOnExportChanged"
-                                          ToolTip.Tip="Runs a design-rule check before writing GDSII, DXF or Gerber. A clean design exports with no interruption; violations are shown first and the export can still go ahead."/>
-                                <CheckBox  Name="CheckLvsOnExportCheck"
-                                          Content="Run LVS before exporting" FontSize="12"
-                                          IsCheckedChanged="OnCheckLvsOnExportChanged"
-                                          ToolTip.Tip="Compares this cell's artwork against its schematic before writing GDSII, DXF or Gerber. Off by default, because an artwork-only export is a legitimate thing to do and LVS needs a drawing to compare against."/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Layout. Link orientation — designer report (round 15): the schematic and the layout
-                             may be drawn independently. The ruler combo's index == RulerSizeMode ordinal, which is
-                             serialized as a number in preferences.json. -->
-                        <Border Grid.Row="6" Grid.Column="0" Classes="group">
-                            <StackPanel Spacing="6">
-                                <TextBlock Classes="groupTitle" Text="Layout"/>
-                                <CheckBox  Name="LinkOrientationCheck"
-                                          Content="Link symbol and footprint orientation" FontSize="12"
-                                          IsCheckedChanged="OnLinkOrientationChanged"
-                                          ToolTip.Tip="On: turning a symbol turns its footprint at the next Update Layout from Schematic, and Create Schematic from Artwork draws each shunt part on the side of its line its copper is on. Off: the schematic and the layout are arranged independently."/>
-                                <CheckBox  Name="ConnectPartsCheck"
-                                          Content="Connect parts on Update Layout from Schematic" FontSize="12"
-                                          IsCheckedChanged="OnConnectPartsChanged"
-                                          ToolTip.Tip="On: lines, tees, bends and crosses the schematic joins are placed so their pins meet, and a loop that does not close is reported. Off: every new part is placed in rows, and the ratsnest shows what joins what."/>
-                                <CheckBox  Name="EmSetupOnUpdateCheck"
-                                          Content="Create or update EM setup on Update Layout from Schematic" FontSize="12"
-                                          IsCheckedChanged="OnEmSetupOnUpdateChanged"
-                                          ToolTip.Tip="On: a layout with no EM setup gets one, with the schematic's port impedances and S-parameter sweep; a layout that has setups gets an impedance for each new port number. An impedance set in a setup by hand is never changed."/>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="Default Ruler Size Mode:" FontSize="12" VerticalAlignment="Center"/>
-                                    <ComboBox  Name="DefaultRulerSizeModeCombo" FontSize="12" MinWidth="100"
-                                          SelectionChanged="OnDefaultRulerSizeModeChanged"
-                                          ToolTip.Tip="The size mode a ruler starts in when it is placed. Fixed: its readout is the same size on screen at every zoom. Scaled: its readout is a height in the layout and grows and shrinks with the artwork. Rulers already placed keep their own mode."/>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
                         <!-- Units — brief-dfr22-1. The unit circuitRF chooses for something NEW; index 0 is
                              Automatic (null in preferences.json), the rest are PreferredUnits' choices in order,
                              stored by NAME. Length also sets the unit the Gerber arc tolerance is shown in. -->
-                        <Border Grid.Row="2" Grid.Column="2" Classes="group">
+                        <Border Grid.Row="2" Grid.Column="0" Classes="group">
                             <StackPanel>
                                 <TextBlock Classes="groupTitle" Text="Units"/>
                                 <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="6"
@@ -290,12 +204,192 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Gerber Import (owner: the two Gerber-specific settings together). Coalesce — R-rf3-7, ON by default: an imported board whose pours arrived as
-                             tens of thousands of painted scanlines is neither editable copper nor meshable; the
-                             switch is for comparing an import against its CAM source or chasing an import bug.
-                             Arc tolerance — designer feedback round 25: shown in the Units box's Length unit,
-                             stored in microns; GerberImport.DefaultArcToleranceMicrons when unset. -->
-                        <Border Grid.Row="6" Grid.Column="2" Classes="group">
+                        <!-- 3D View: whether a .c3d opens in the realistic view, which is a property of this machine's
+                             GPU rather than of the design (Realistic3DPreference); which mouse and keys steer the 3D views
+                             (Interaction3DPreference); whether the default view draws its bodies' edges (Edges3DPreference,
+                             beside the first on one row); and whether a 3D view with no usable GPU interop draws in software
+                             (View3DSoftwarePresent; Linux only, the one renderer that can). -->
+                        <Border Grid.Row="2" Grid.Column="2" Classes="group">
+                            <StackPanel Spacing="6">
+                                <TextBlock Classes="groupTitle" Text="3D View"/>
+                                <StackPanel Orientation="Horizontal" Spacing="24">
+                                    <CheckBox  Name="RealisticOnOpenCheck" FontSize="12"
+                                              Content="Open in Realistic View"
+                                              IsCheckedChanged="OnRealisticOnOpenChanged"
+                                              ToolTip.Tip="Opens every 3D design with the realistic view already on, as if you had pressed its toolbar button. The look itself — environment, exposure, edges, grid — is saved in each design. Leave this off on a machine whose graphics card makes the realistic view slow; the toolbar button still turns it on for one design."/>
+                                    <CheckBox  Name="ShowEdgesCheck" FontSize="12"
+                                              Content="Show Edges"
+                                              IsCheckedChanged="OnShowEdgesChanged"
+                                              ToolTip.Tip="Draws every object's edges as a thin dark line in the 3D view, so its faces stand apart. On by default. Copy Window's Filled Lines and Copy as Vector follow it. The realistic view has its own Edges setting in its look. Takes effect at once."/>
+                                </StackPanel>
+                                <CheckBox  Name="HertzonInteractivityCheck" FontSize="12"
+                                          Content="Use Hertzon interactivity"
+                                          IsCheckedChanged="OnHertzonInteractivityChanged"
+                                          ToolTip.Tip="Steer the 3D views as Hertzon does. Left drag: select everything wholly inside the rectangle (Ctrl/Cmd adds to the selection). Middle drag: orbit; with Ctrl, pan; with Shift, zoom. Shift + left drag: pan. Alt + left drag: orbit; with Shift too, zoom. Right drag: zoom; a right click still opens the menu. Ctrl/Cmd+click adds or removes one object. On by default. Off: a left drag orbits and the middle and right buttons pan, circuitRF's own scheme. Takes effect at once."/>
+                                <CheckBox  Name="SoftwarePresentCheck" FontSize="12" IsVisible="{OnPlatform False, Linux=True}"
+                                          Content="Software 3D without GPU interop"
+                                          IsCheckedChanged="OnSoftwarePresentChanged"
+                                          ToolTip.Tip="Where the window cannot show the graphics card's 3D frames directly — a remote desktop, a virtual machine, a session without GPU acceleration — copies each frame back and draws it in software, more slowly. Turn it off to have the 3D view say so instead. Takes effect when a 3D view next opens."/>
+                            </StackPanel>
+                        </Border>
+
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ── Technology ──────────────────────────────────────────────────
+                 What is on it is about the DESIGNS you make — which technologies File ▸ New Workspace
+                 offers, and which one it opens on. The controls and their handlers live in
+                 TechnologySettingsView, as Revision Control's do. The RULES — what is offered, what an
+                 id collision means, what the default falls back to — are below the firewall in
+                 TechnologyCatalog, because `circuitrf new workspace` has to reach the same answers with
+                 no display attached. -->
+            <TabItem Header="Technology">
+                <dlg:TechnologySettingsView/>
+            </TabItem>
+
+            <!-- ── Vendor Libraries (owner, 2026-12-13) ────────────────────────────
+                 The vendor part libraries this user keeps, and which of them File ▸ New Workspace references.
+                 Per-user, as Technology is; one workspace's own references are File ▸ Manage Libraries. -->
+            <TabItem Header="Vendor Libraries">
+                <dlg:VendorLibrariesSettingsView/>
+            </TabItem>
+
+            <!-- ── Solvers (brief-em3d-6 R-em3d6-4a; first headed "3D EM") ────────
+                 One row per program a 3D EM run can need — Palace, Gmsh, openEMS — each saying what was
+                 found, where, which version, whether circuitRF has validated it and how it was found. The
+                 controls live in Em3dSolverSettingsView. It opens on the preferred solvers for new setups;
+                 it has no heading of its own (owner, 2026-11-08). -->
+            <TabItem Header="Solvers">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <dlg:Em3dSolverSettingsView/>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ── Remote (brief-em3d-145 R-em3d145-8) ─────────────────────────
+                 The computers runs can be sent to, which work goes to one, the runs there and that host's
+                 own limits. Built in code, in RemoteSettingsView. -->
+            <TabItem Header="Remote">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <dlg:RemoteSettingsView/>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ── Copy / Image Export ───────────────────────────────────────────────
+                 Everything that decides what a copied or exported PICTURE looks like, in one place (owner,
+                 2026-12-13) — not artwork: the checks before a GDSII/DXF/Gerber export are on Layout. Two
+                 different copies, and the boxes say which is which: Copied Pictures is
+                 Edit ▸ Copy of a drawing (ClipboardRenderPolicy — colours and background); Copy Window
+                 is the whole window as it is on screen (brief-wsc). 3D Views is shared by Copy Window,
+                 Copy as Vector and Export as Vector. Each capture combo's index == its enum's ordinal
+                 (SettingsView.WindowCaptureChoices), except Format and Draw as, which have their own row
+                 order, and Field bands, which is Em3dFieldBands.Choices. -->
+            <TabItem Header="Copy / Image Export">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,8,Auto">
+
+                        <Border Grid.Row="0" Grid.Column="0" Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Text="Copied Pictures"/>
+                                <TextBlock Classes="groupNote" Text="Edit ▸ Copy in a schematic, symbol or layout, and copied diagrams."/>
+                                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="6">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Colors:" FontSize="12" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left"
+                                          Name="CopyColorCombo" FontSize="12" MinWidth="180"
+                                          SelectionChanged="OnCopyColorChanged"
+                                          ToolTip.Tip="The colours a copied picture is drawn in. As on Screen: light or dark, as circuitRF is showing now. Light and Dark: always that one, whatever circuitRF is showing — Light for pasting into a white document."/>
+                                    <CheckBox Grid.Row="1" Grid.Column="1" Name="TransparentBgCheck"
+                                          Content="Transparent background" FontSize="12"
+                                          IsCheckedChanged="OnTransparentBgChanged"
+                                          ToolTip.Tip="On: the picture has no background, so it takes the colour of whatever it is pasted onto. Off: it carries the background it is drawn on."/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- The title carries the shortcut, set in code (WindowCaptureShortcut). -->
+                        <Border Grid.Row="0" Grid.Column="2" Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Name="CaptureTitle" Text="Copy Window"/>
+                                <TextBlock Classes="groupNote" Text="Edit ▸ Copy Window: the window in front, as it is on screen."/>
+                                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="6">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Format:" FontSize="12" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureFormatCombo"
+                                          FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
+                                          ToolTip.Tip="SVG, PDF and EMF copy the window as a vector picture, with a bitmap beside it for an application that takes no vector format. Bitmap copies a bitmap only, with 3D views as the screen shows them."/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Text:" FontSize="12" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureTextCombo"
+                                          FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
+                                          ToolTip.Tip="Text: the words stay text, searchable and editable, with circuitRF's fonts carried in the copy. Outlines: every letter is a shape, the same everywhere, but no longer text."/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="2" Grid.Column="0" Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Text="3D Views"/>
+                                <TextBlock Classes="groupNote" Text="For Copy Window, Copy as Vector and Export as Vector."/>
+                                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="6">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Draw as:" FontSize="12" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" Name="Capture3DCombo"
+                                          FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
+                                          ToolTip.Tip="Filled Lines: the view as vector lines, hidden edges removed, with each object filled in its colour, its field plots as bands of colour, its mesh and its grid. Lines: the same without the fills. Bitmap: a 3D view as the screen shows it, shading, field plots, mesh and grid included, as an image inside the vector copy. Copy as Vector and Export as Vector are always vector: plain lines when Lines is chosen, filled otherwise."/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Field bands:" FontSize="12" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureBandsCombo"
+                                          FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
+                                          ToolTip.Tip="How many bands of colour a field plot is drawn in when a 3D view is drawn as lines, by Copy Window, Copy as Vector and Export as Vector. More bands follow the field more smoothly and make a larger file."/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ── Layout ──────────────────────────────────────────────────────
+                 Link orientation — designer report (round 15): the schematic and the layout may be drawn
+                 independently. The ruler combo's index == RulerSizeMode ordinal, serialized as a number in
+                 preferences.json. Gerber Import is its own box again (it was folded into Layout while General
+                 was short of height). Coalesce — R-rf3-7, ON by default: an imported board whose pours arrived
+                 as tens of thousands of painted scanlines is neither editable copper nor meshable. Arc
+                 tolerance — designer feedback round 25: shown in General ▸ Units' Length unit, stored in
+                 microns; GerberImport.DefaultArcToleranceMicrons when unset. Before Exporting Artwork is
+                 R16d's own "not mandatory, not silent", also reachable from the pre-export prompt;
+                 brief-lvs-12-gui.md R-lvs12-1e: the LVS offer is DEFAULT OFF. It is here and not on Copy /
+                 Export, whose exports are pictures (owner, 2026-12-13). -->
+            <TabItem Header="Layout">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,8,Auto">
+
+                        <Border Grid.Row="0" Grid.Column="0" Classes="group">
+                            <StackPanel Spacing="6">
+                                <TextBlock Classes="groupTitle" Text="Schematic and Layout"/>
+                                <CheckBox  Name="LinkOrientationCheck"
+                                          Content="Link symbol and footprint orientation" FontSize="12"
+                                          IsCheckedChanged="OnLinkOrientationChanged"
+                                          ToolTip.Tip="On: turning a symbol turns its footprint at the next Update Layout from Schematic, and Create Schematic from Artwork draws each shunt part on the side of its line its copper is on. Off: the schematic and the layout are arranged independently."/>
+                                <CheckBox  Name="ConnectPartsCheck"
+                                          Content="Connect parts on Update Layout from Schematic" FontSize="12"
+                                          IsCheckedChanged="OnConnectPartsChanged"
+                                          ToolTip.Tip="On: lines, tees, bends and crosses the schematic joins are placed so their pins meet, and a loop that does not close is reported. Off: every new part is placed in rows, and the ratsnest shows what joins what."/>
+                                <CheckBox  Name="EmSetupOnUpdateCheck"
+                                          Content="Create or update EM setup on Update Layout from Schematic" FontSize="12"
+                                          IsCheckedChanged="OnEmSetupOnUpdateChanged"
+                                          ToolTip.Tip="On: a layout with no EM setup gets one, with the schematic's port impedances and S-parameter sweep; a layout that has setups gets an impedance for each new port number. An impedance set in a setup by hand is never changed."/>
+                                <CheckBox  Name="ShowWirePanelsCheck"
+                                          Content="Show wire panels when wires are added" FontSize="12"
+                                          IsCheckedChanged="OnShowWirePanelsChanged"
+                                          ToolTip.Tip="On: Wire Profile and Array Inductance open when a layout gets its first wires. Off: open them from the layout toolbar."/>
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                                    <TextBlock Text="Default Ruler Size Mode:" FontSize="12" VerticalAlignment="Center"/>
+                                    <ComboBox  Name="DefaultRulerSizeModeCombo" FontSize="12" MinWidth="100"
+                                          SelectionChanged="OnDefaultRulerSizeModeChanged"
+                                          ToolTip.Tip="The size mode a ruler starts in when it is placed. Fixed: its readout is the same size on screen at every zoom. Scaled: its readout is a height in the layout and grows and shrinks with the artwork. Rulers already placed keep their own mode."/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="0" Grid.Column="2" Classes="group">
                             <StackPanel Spacing="6">
                                 <TextBlock Classes="groupTitle" Text="Gerber Import"/>
                                 <CheckBox  Name="CoalesceRasterFillCheck"
@@ -304,7 +398,7 @@
                                           ToolTip.Tip="Some CAM tools paint a copper pour as thousands of abutting strokes instead of one filled region. Importing Gerber or a board file turns those back into the region they paint, which is the shape that draws quickly, meshes for EM and checks against design rules. Turn it off to get the primitives exactly as they were authored — the import reports every layer it coalesces either way."/>
                                 <StackPanel Orientation="Horizontal" Spacing="8"
                                             ToolTip.Tip="How far a straight segment may stray from a curve when a Gerber import turns an arc into straight segments: round pads and strokes, arcs in pours, holes and thermals. Smaller follows the curve more closely and makes the layout much larger and slower; 1 µm is far finer than any PCB process. Applies to the next import.">
-                                    <TextBlock Text="Gerber arc tolerance:" FontSize="12"
+                                    <TextBlock Text="Arc tolerance:" FontSize="12"
                                                VerticalAlignment="Center"/>
                                     <TextBox   Name="GerberArcToleranceBox" FontSize="12" Width="80"
                                                LostFocus="OnGerberArcToleranceLostFocus"
@@ -314,103 +408,114 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
+
+                        <Border Grid.Row="2" Grid.Column="0" Classes="group">
+                            <StackPanel Spacing="4">
+                                <TextBlock Classes="groupTitle" Text="Before Exporting Artwork"/>
+                                <TextBlock Classes="groupNote" Text="GDSII, DXF and Gerber."/>
+                                <CheckBox  Name="CheckDrcOnExportCheck"
+                                          Content="Run DRC before exporting" FontSize="12"
+                                          IsCheckedChanged="OnCheckDrcOnExportChanged"
+                                          ToolTip.Tip="Runs a design-rule check before writing GDSII, DXF or Gerber. A clean design exports with no interruption; violations are shown first and the export can still go ahead."/>
+                                <CheckBox  Name="CheckLvsOnExportCheck"
+                                          Content="Run LVS before exporting" FontSize="12"
+                                          IsCheckedChanged="OnCheckLvsOnExportChanged"
+                                          ToolTip.Tip="Compares this cell's artwork against its schematic before writing GDSII, DXF or Gerber. Off by default, because an artwork-only export is a legitimate thing to do and LVS needs a drawing to compare against."/>
+                            </StackPanel>
+                        </Border>
+
                     </Grid>
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ── Technology tab ─────────────────────────────────────────────
-                 Immediately after General, and before the three administrative tabs. What is on it is
-                 about the DESIGNS you make — which technologies File ▸ New Workspace offers, and which
-                 one it opens on — and that is the same kind of thing General is about. Security,
-                 Revision Control and Color Theme are about what the application is permitted to do and
-                 what it looks like; a designer looking for "where do I put my fab's stackup" will not
-                 look under any of them.
-
-                 The controls and their handlers live in TechnologySettingsView, as Revision Control's
-                 do, so this file stays about which tabs exist rather than about what is on them. The
-                 RULES — what is offered, what an id collision means, what the default falls back to —
-                 are below the firewall in TechnologyCatalog, because `circuitrf new workspace` has to
-                 reach the same answers with no display attached. -->
-            <TabItem Header="Technology">
-                <dlg:TechnologySettingsView Margin="0,8,0,0"/>
-            </TabItem>
-
-            <!-- ── Security & Permissions tab ─────────────────────────────────
+            <!-- ── Security & Permissions ──────────────────────────────────────
                  Everything that decides what circuitRF is allowed to RUN or to FETCH lives here,
-                 rather than being spread across the tab a feature happened to arrive in. Automatic
+                 rather than being spread across the page a feature happened to arrive in. Automatic
                  updates moved out of General for that reason (owner, 2026-08-25): the checkbox that
                  governs whether the application downloads and installs code from the internet is a
                  security setting first and a convenience second, and a user auditing what this
                  binary is permitted to do should find it in one place. -->
             <TabItem Header="Security &amp; Permissions">
-                <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="0">
+                <!-- Each section in a Border.group box (owner, 2026-12-13). The three views harmonicaRF also hosts
+                     have their own small heading turned off here and take the box's title instead, so harmonicaRF's
+                     dialog, which has no boxes, keeps its headings. -->
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="8">
 
                         <!-- External PDKs: which kits may run their own artwork scripts, one row per
                              kit (PCellTrustSettingsView). The controls and their handlers live there,
-                             as the workers' and updates' do below. -->
-                        <dlg:PCellTrustSettingsView/>
+                             as the workers' and updates' do below. Its title is in its own header row,
+                             beside the filter and Clear All. -->
+                        <Border Classes="group">
+                            <dlg:PCellTrustSettingsView/>
+                        </Border>
 
                         <!-- External device workers. The OTHER kind of program a kit can make
                              circuitRF run: pcell-generators.json ships scripts, device-provider.json
                              ships a worker, and until 2026-08-25 only the first of the two asked.
                              Same one-control-two-hosts arrangement as the Updates section below. -->
-                        <dlg:ExternalWorkerSettingsView Margin="0,24,0,0"/>
+                        <Border Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Text="External Device Workers"/>
+                                <dlg:ExternalWorkerSettingsView ShowSectionHeader="False"/>
+                            </StackPanel>
+                        </Border>
 
                         <!-- Updates. The controls and their handlers live in UpdateSettingsView so
                              that harmonicaRF's own dialog — which does not use SettingsView at all —
                              hosts the SAME implementation rather than a second copy of it. Both read
                              and write the same two AppPreferences properties; neither owns them. -->
-                        <dlg:UpdateSettingsView Margin="0,24,0,0"/>
+                        <Border Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Text="Updates"/>
+                                <dlg:UpdateSettingsView ShowSectionHeader="False"/>
+                            </StackPanel>
+                        </Border>
 
-                        <!-- The Verilog-A compiler, LAST on this tab (owner, 2026-09-03). It belongs
+                        <!-- The Verilog-A compiler, LAST on this page (owner, 2026-09-03). It belongs
                              here at all because it names a program circuitRF is permitted to RUN,
-                             which is the question this tab answers — but it is the one control here
+                             which is the question this page answers — but it is the one control here
                              that most users never touch (blank means "use PATH"), so it sits below
                              the two that govern what runs without being asked. -->
-                        <dlg:VerilogACompilerSettingsView Margin="0,24,0,0"/>
+                        <Border Classes="group">
+                            <StackPanel>
+                                <TextBlock Classes="groupTitle" Text="Verilog-A Compiler"/>
+                                <dlg:VerilogACompilerSettingsView ShowSectionHeader="False"/>
+                            </StackPanel>
+                        </Border>
 
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ── Plugins tab (brief-plg-6 §4) ───────────────────────────────
-                 Between Security & Permissions and Revision Control: whether plugins may run, a box to paste a
-                 GitHub or GitLab link into, the installed plugins with each one's permission, and circuitRF's vetted
-                 list. With the first-run prompt, the ONLY place a plugin is allowed to run (plugins.md §9.4). The
-                 controls live in PluginsSettingsView, built in code beside the other plugin dialogs. The EIGHTH
-                 header, so MinWidth rose from 720 to 790 (see the note at the top of this TabControl). -->
-            <TabItem Header="Plugins">
-                <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled">
-                    <plg:PluginsSettingsView Name="PluginsSettings"/>
-                </ScrollViewer>
-            </TabItem>
+            <!-- ── Revision Control ────────────────────────────────────────────
+                 A page of its own rather than a section of Security & Permissions (owner, 2026-09-06),
+                 which answers exactly one question — what circuitRF is allowed to RUN and to FETCH.
+                 Naming a git executable is the only row here that would fit it; the other nine are
+                 about what is KEPT.
 
-            <!-- ── Revision Control tab ───────────────────────────────────────
-                 Immediately to the right of Security & Permissions (owner, 2026-09-06), and a tab of
-                 its own rather than a section on that one. Security & Permissions answers exactly one
-                 question — what circuitRF is allowed to RUN and to FETCH — and its own header records
-                 that things were collected there for that SHAPE rather than for the tab they arrived
-                 in. Naming a git executable is the only row here that would fit it; the other nine are
-                 about what is KEPT, and a designer looking for "how long are my restore points kept"
-                 will not look under Security.
-
-                 SHOWN ON EVERY MACHINE, whether or not there is a git (owner, 2026-09-07). §4.3 as
-                 first written hid the whole tab when git was absent, so that absence stayed silent —
-                 and hiding it also hid the fact that circuitRF CAN keep a history and is not keeping
-                 one here, which is the same false belief the design is written against reached from
-                 the other side. Without a git the rows are greyed and one sentence says why; the git
-                 path and its Detect stay live, because they are the remedy. See
-                 RevisionTabAvailability. -->
+                 SHOWN ON EVERY MACHINE, whether or not there is a git (owner, 2026-09-07). Without a
+                 git the rows are greyed and one sentence says why; the git path and its Detect stay
+                 live, because they are the remedy. See RevisionTabAvailability. -->
             <TabItem Header="Revision Control" Name="RevisionTab">
-                <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <dlg:RevisionControlSettingsView Name="RevisionSettings"/>
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ── Color Theme tab ────────────────────────────────────────── -->
+            <!-- ── Plugins (brief-plg-6 §4) ────────────────────────────────────
+                 Whether plugins may run, a box to paste a GitHub or GitLab link into, the installed
+                 plugins with each one's permission, and circuitRF's vetted list. With the first-run
+                 prompt, the ONLY place a plugin is allowed to run (plugins.md §9.4). The controls live
+                 in PluginsSettingsView, built in code beside the other plugin dialogs. -->
+            <TabItem Header="Plugins">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <plg:PluginsSettingsView Name="PluginsSettings"/>
+                </ScrollViewer>
+            </TabItem>
+
             <TabItem Header="Color Theme">
-                <Grid RowDefinitions="Auto,*" Margin="0,8,0,0">
+                <Grid RowDefinitions="Auto,*">
 
                     <!-- Theme selector row -->
                     <DockPanel Grid.Row="0" Margin="0,0,0,10">
@@ -532,15 +637,15 @@
                 </Grid>
             </TabItem>
 
-            <!-- ── Wirebonds tab ──────────────────────────────────────────── -->
-            <TabItem Header="Wirebonds">
-                <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled">
+            <!-- ── Wirebond Defaults ───────────────────────────────────────── -->
+            <TabItem Header="Wirebond Defaults">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="0">
 
                         <!-- wbond.md §6.4's creation defaults. Per USER, not per design: they
                              describe how one shop's bonder is set up, and a .wBond arriving from
                              someone else must not change what the next wire you draw looks like. -->
-                        <TextBlock Text="Wirebonds" FontSize="11" FontWeight="SemiBold"
+                        <TextBlock Text="New Wires" FontSize="11" FontWeight="SemiBold"
                                    Opacity="0.55" Margin="0,0,0,6"/>
                         <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,6,Auto,6,Auto,6,Auto,6,Auto,Auto">
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Points per wire:"
@@ -596,7 +701,7 @@
                                        Text="Applies to newly drawn wires. Existing wires keep whatever they were drawn with. Nudge steps stay 1 mil / 5 mil — those are bonder-process quantities, not display settings.&#10;Wire z-height is where BOTH feet of a new wire land — a wire drawn in the layout view, and the wire a new wBond component is created with. The profile view is unaffected: there you click the height you want.&#10;Paste pitch places a pasted wire clear of what is already there, stepping in +y until it lands free. It never re-spaces the wires on the clipboard."/>
                         </Grid>
 
-                        <!-- The built-in assembly rule set's one number. It lives on the WIREBONDS tab
+                        <!-- The built-in assembly rule set's one number. It lives on the WIREBOND DEFAULTS page
                              rather than beside "Run DRC before exporting" because what a
                              user is looking for here is a wire dimension, and it sits next to the
                              other four. -->
@@ -621,38 +726,22 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ── Solvers tab (brief-em3d-6 R-em3d6-4a; renamed from "3D EM", owner, 2026-10-04) ──
-                 LAST, so no per-tab figure index above it moves. One row per program a 3D EM run can
-                 need — Palace, Gmsh, openEMS — each saying what was found, where, which version,
-                 whether circuitRF has validated it and how it was found. The controls live in
-                 Em3dSolverSettingsView, as Revision Control's and Technology's do. It opens on the
-                 preferred solvers for new setups; it has no heading of its own (owner, 2026-11-08).
-
-                 The header is short because of the tab strip's width (see the note at the top of this
-                 TabControl): the six headers before it measured 620 px against 692 usable at MinWidth
-                 720. "Solvers" at FontSize 13 is ~45.6 px of Inter Regular advances (~47 px SemiBold),
-                 against ~40.6 px for the old "3D EM" — so about 66 px with padding, leaving roughly
-                 6 px spare. ESTIMATED from the Inter glyph advances that reproduce "Wirebonds"' and
-                 "General"'s measured widths, NOT measured on the headless harness. -->
-            <TabItem Header="Solvers">
-                <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled">
-                    <dlg:Em3dSolverSettingsView/>
-                </ScrollViewer>
-            </TabItem>
-
         </TabControl>
+        </Grid>
 
-        <!-- ── Footer buttons (shared across all tabs) ─────────────────────
-             Help at the leading edge and everything that ACTS on the dialog at the trailing one,
-             which is the platform convention on all three operating systems. Revert moved across
-             to join them (owner, 2026-09-03): it is a destructive action on the settings, and the
-             bottom-left corner is where a reader looks for the documentation, not for a button
-             that throws their edits away. -->
-        <DockPanel Grid.Row="1" Margin="0,10,0,0">
-            <Button DockPanel.Dock="Left" Name="HelpButton" Content="Help" FontSize="12"
-                    Click="OnHelpClick" Padding="8,4"
-                    ToolTip.Tip="Open the Settings chapter of the circuitRF User Documentation"/>
+        <!-- ── Footer buttons (shared across all pages) ────────────────────
+             All at the trailing edge: Help (the "?" every other circuitRF window's help button is,
+             HelpCircleOutline), then Revert, Cancel, Close. Help was alone at the leading edge until
+             the dialog widened and it became hard to find there (owner, 2026-12-13); a wider gap keeps
+             it from reading as one of the actions. Revert sits with Cancel and Close (owner,
+             2026-09-03): it is a destructive action on the settings. -->
+        <DockPanel Grid.Row="1" Margin="14,10,14,14">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Name="HelpButton" Padding="6,3" VerticalAlignment="Center" Margin="0,0,8,0"
+                        Click="OnHelpClick"
+                        ToolTip.Tip="Help — the Settings chapter of the circuitRF reference">
+                    <mi:MaterialIcon Kind="HelpCircleOutline" Width="16" Height="16"/>
+                </Button>
                 <Button Content="Revert" FontSize="12" Padding="8,4"
                         HorizontalContentAlignment="Center" Click="OnRevertClick"/>
                 <Button Content="Cancel" FontSize="12" Width="80"

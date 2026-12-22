@@ -30,13 +30,18 @@ public class CoupledArraySynthesisTests(ITestOutputHelper output)
         return new(V("H"), V("T"), V("Er"), V("Sigma"), V("TanD"));
     }
 
-    /// <summary>The realisation's part on ports 1 and 2, each via site a short and each C site an ordinary capacitor;
+    /// <summary>The realisation's part on ports 1 and 2, each via site a VIAGND and each C site an ordinary capacitor;
     /// <paramref name="shorted"/> grounds the C sites it names in place of their capacitors.</summary>
     private static string Netlist(FilterRealisation r, string sub, Func<SiteValue, bool>? shorted = null)
     {
-        bool Grounded(SiteValue s) => s.Role == "Via" || shorted?.Invoke(s) == true;
+        // A via site is grounded through a VIAGND, as the Filter Designer's bench and Place ground it: the strips are drawn
+        // short by their vias.
+        double V(string key) => double.Parse(sub.Split(' ').Single(x => x.StartsWith(key + "=")).Split('=')[1], CultureInfo.InvariantCulture);
+        bool Grounded(SiteValue s) => shorted?.Invoke(s) == true;
         string nets = "p1 p2 " + string.Join(" ", r.Sites.Select(s => Grounded(s) ? "0" : s.PinA));
-        string loads = string.Concat(r.Sites.Where(s => !Grounded(s)).Select(s => $"C:C{s.PinA} {s.PinA} 0 C={s.Value:R}\n"));
+        string loads = string.Concat(r.Sites.Where(s => !Grounded(s)).Select(s => s.Role == "Via"
+            ? $"VIAGND:V{s.PinA} {s.PinA} 0 H={V("H"):R} Er={V("Er"):R}\n"
+            : $"C:C{s.PinA} {s.PinA} 0 C={s.Value:R}\n"));
         return "Port:P1 p1 0 Num=1 Z=50 Ohm\nPort:P2 p2 0 Num=2 Z=50 Ohm\n"
              + $"{r.PartType}:A1 {nets} {string.Join(" ", r.Parameters.Select(p => $"{p.Key}={p.Value}"))} {sub}\n{loads}";
     }

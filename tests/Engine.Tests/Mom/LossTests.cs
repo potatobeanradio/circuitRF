@@ -99,9 +99,11 @@ public class LossTests
             Assert.Equal(Math.Sqrt(2.0), alpha[i].Real / alpha[i - 1].Real, 2e-3);
     }
 
+    private static double WideStripLoss(double f, double w, double z0)
+        => MicrostripLoss.SurfaceResistance(f, EmProblemBuilders.CopperSigma) / (z0 * w);
+
     /// <summary>
-    /// The level, against <see cref="MicrostripLoss.ConductorLossNpPerM"/> — the classic
-    /// α_c = R_s/(Z₀·W). <b>That form is the wide-strip asymptote</b>: it assumes the strip current
+    /// The level, against the classic wide-strip form α_c = R_s/(Z₀·W). <b>That form is the wide-strip asymptote</b>: it assumes the strip current
     /// is uniform across exactly W <i>and</i> that the ground plane contributes an equal R_s/W. The
     /// second assumption is the weak one — a real ground-plane current spreads over roughly
     /// ±(W/2 + h), so for a narrow strip it contributes far less. Wheeler's incremental-inductance
@@ -119,7 +121,7 @@ public class LossTests
         double z0 = Math.Sqrt(res.Rlgc.LPerM / res.Rlgc.CPerM);
 
         double got = res.Data["tline.Gamma"].ComplexValues[0].Real;
-        double want = MicrostripLoss.ConductorLossNpPerM(1e9, EmProblemBuilders.CopperSigma, w, z0);
+        double want = WideStripLoss(1e9, w, z0);
         double rel = Math.Abs(got - want) / want;
         Assert.True(rel < 0.20,
             $"W/h={wOverH:G3}: Wheeler α_c = {got:E4} Np/m, MicrostripLoss {want:E4} ({rel:P1})");
@@ -142,7 +144,7 @@ public class LossTests
             var res = Solve(EmProblemBuilders.Microstrip(w, H, T, EpsR, tanD: 0), [1e9]);
             double z0 = Math.Sqrt(res.Rlgc.LPerM / res.Rlgc.CPerM);
             double ratio = res.Data["tline.Gamma"].ComplexValues[0].Real
-                         / MicrostripLoss.ConductorLossNpPerM(1e9, EmProblemBuilders.CopperSigma, w, z0);
+                         / WideStripLoss(1e9, w, z0);
             trace.Add($"W/h={wOverH:G3}→{ratio:F3}");
 
             Assert.True(ratio < 1.0, $"the wide-strip form must be an upper bound — [{string.Join(" ", trace)}]");

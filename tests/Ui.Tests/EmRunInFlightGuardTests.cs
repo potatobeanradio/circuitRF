@@ -94,7 +94,7 @@ public class EmRunInFlightGuardTests
     /// </summary>
     public static TheoryData<string, string> WorkspaceReplacingCommands() => new()
     {
-        { "private async Task NewWorkspace(Window? owner)",        "WorkspaceCreate.Create" },
+        { "private async Task NewWorkspaceAsync(Window? owner, string? technologyId)", "WorkspaceCreate.Create" },
         { "private async Task OpenWorkspace(Window? owner)",       "SwitchToWorkspaceReporting" },
         { "private async Task OpenRecentWorkspace(string? cwsPath)", "SwitchToWorkspaceReporting" },
         { "private async Task CloseWorkspace()",                   "ResetToBlankShell" },

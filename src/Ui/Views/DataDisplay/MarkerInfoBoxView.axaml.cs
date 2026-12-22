@@ -112,6 +112,8 @@ public partial class MarkerInfoBoxView : UserControl
             },
             onVswrToggled:        () => { Vm.RequestRedraw(); Vm.Container.RequestPlotRedraw(); },
             linkTargets:          Vm.Container.LinkTargetsFor(Vm.Marker),
+            frequencySources:     Vm.Container.FrequencySourcesFor(Vm.Marker),
+            setFrequencySource:   id => Vm?.Container.SetSameFrequencyAs(Vm.Marker, id),
             onSnapToggled:        () => { Vm.OnMarkerMoved(); Vm.Container.RequestInfoBoxRebuild(); });
     }
 
@@ -158,7 +160,9 @@ public partial class MarkerInfoBoxView : UserControl
         Action?                                   onShowInfoBoxToggled = null,
         Action?                                   onVswrToggled = null,
         System.Collections.Generic.IReadOnlyList<(string Label, bool IsLinked, Action Toggle)>? linkTargets = null,
-        Action?                                   onSnapToggled = null)
+        Action?                                   onSnapToggled = null,
+        System.Collections.Generic.IReadOnlyList<FrequencySource>? frequencySources = null,
+        Action<string?>?                          setFrequencySource = null)
     {
         menu.Items.Clear();
 
@@ -197,6 +201,34 @@ public partial class MarkerInfoBoxView : UserControl
         // network/cube trace it could be re-pointed onto), so it is never shown for contours.
         if (marker.MarkerKind != MarkerKind.Contour)
             menu.Items.Add(changeItem);
+
+        // Discussion #125: sit at another marker's frequency, and go where it goes. Greyed, not hidden, while this is the
+        // only marker, so it is found by someone about to add the second; the ticked marker, chosen again, lets go.
+        if (frequencySources is not null)
+        {
+            var sameItem = new MenuItem
+            {
+                Header    = "Same Frequency As",
+                Icon      = new MaterialIcon { Kind = MaterialIconKind.SineWave },
+                IsEnabled = frequencySources.Count > 0,
+            };
+            foreach (var source in frequencySources)
+            {
+                var s = source;
+                var sub = new MenuItem
+                {
+                    Header    = s.Refusal ?? s.Label,
+                    IsEnabled = s.Refusal is null,
+                    Icon      = new MaterialIcon
+                    {
+                        Kind = s.IsFollowed ? MaterialIconKind.CheckboxOutline : MaterialIconKind.CheckboxBlankOutline,
+                    },
+                };
+                sub.Click += (_, _) => setFrequencySource?.Invoke(s.IsFollowed ? null : s.Id);
+                sameItem.Items.Add(sub);
+            }
+            menu.Items.Add(sameItem);
+        }
 
         // brief-ddl-2 R-ddl2-2: the plots whose pins this marker can drive — one tick links the pin, from the
         // overview straight to a detail plot that already exists. Only shown when there is somewhere to link.

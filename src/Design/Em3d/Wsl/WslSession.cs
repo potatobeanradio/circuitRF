@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using CircuitRF.Design.Remote;
 using CircuitRF.Engine.Em3d;
 
 namespace CircuitRF.Design.Em3d.Wsl;
@@ -14,7 +15,7 @@ namespace CircuitRF.Design.Em3d.Wsl;
 /// is asked once per session and kept, so a run asks <c>wslpath</c> once however many times it is used
 /// (R-em3d26-4).</para>
 /// </summary>
-public sealed class WslSession(IWsl wsl, string distribution)
+public sealed class WslSession(IWsl wsl, string distribution) : ILinuxSession
 {
     /// <summary>How long one short question may take — the first can start the distribution's VM.</summary>
     public static readonly TimeSpan ExecTimeout = TimeSpan.FromSeconds(90);
@@ -34,6 +35,60 @@ public sealed class WslSession(IWsl wsl, string distribution)
     public IWsl Wsl => wsl;
 
     public string Distribution => distribution;
+
+    public string Name => distribution;
+
+    public string Where => $"in the Linux subsystem distribution '{distribution}'";
+
+    public string CacheKey => "wsl:" + distribution;
+
+    LinuxOutput ILinuxSession.Exec(IReadOnlyList<string> argv, string? cwd, TimeSpan? timeout) => Exec(argv, cwd, timeout);
+
+    LinuxOutput ILinuxSession.RemoveTree(string path) => RemoveTree(path);
+
+    public LinuxCommand Stream(IReadOnlyList<string> argv, string? cwd = null) => new(wsl.StartInfo(Arguments(argv, cwd)), null);
+
+    public IReadOnlySet<string> Existing(IReadOnlyList<string> paths)
+        => paths.Where(Exists).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Linux directories' subdirectories through the share, as Linux paths in name order; none for an absent one.</summary>
+    public IReadOnlyList<string> Directories(IReadOnlyList<string> paths)
+    {
+        var found = new List<string>();
+        foreach (string linuxDir in paths)
+            try
+            {
+                string local = ToWindows(linuxDir);
+                if (Directory.Exists(local))
+                    found.AddRange(Directory.EnumerateDirectories(local).Select(Path.GetFileName).OfType<string>()
+                                            .Order(StringComparer.Ordinal).Select(n => WslPaths.Combine(linuxDir, n)));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        return found;
+    }
+
+    public IReadOnlyDictionary<string, string> ReadTexts(IReadOnlyList<string> paths)
+    {
+        var read = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string p in paths)
+            try { if (File.Exists(ToWindows(p))) read[p] = File.ReadAllText(ToWindows(p)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        return read;
+    }
+
+    public string? WriteText(string path, string text)
+    {
+        try { File.WriteAllText(ToWindows(path), text); return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return e.Message; }
+    }
+
+    /// <summary>The one place a shell runs, with a constant script (<see cref="LoginShellCommandV"/>).</summary>
+    public string? OnLoginPath(string command)
+    {
+        var run = Exec(["bash", "-lc", LoginShellCommandV, "bash", command]);
+        string path = run.Text.Trim().Split('\n').FirstOrDefault()?.Trim() ?? "";
+        return run.Ok && path.StartsWith('/') ? path : null;
+    }
 
     /// <summary>The wsl.exe arguments that run <paramref name="argv"/> inside the distribution.</summary>
     public IReadOnlyList<string> Arguments(IReadOnlyList<string> argv, string? cwd = null)

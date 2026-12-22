@@ -58,7 +58,73 @@ public sealed class ConductorThicknessAndRoughnessTests
         Assert.NotNull(refusal);
     }
 
+    /// <summary>A sheet at the TOP of its band is calibrated in the planar run's medium, which fills the band from below: the
+    /// offset is the thickness's, in the neighbourhood of the sheet-at-the-bottom one. In the strip's own surroundings it
+    /// comes out several times too wide.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCalibration_OfASheetAtTheTop_IsTakenInTheRunsOwnMedium(bool film)
+    {
+        const double u = 1e-6, h = 100 * u, t = 2 * u, w = 20 * u;
+        var body = new EmMaterial(10, 0.001);
+        (double, double, EmMaterial)[] stack = film ? [(0, h, body), (h + t, h + t + 0.2 * u, new EmMaterial(7, 0.001))] : [(0, h, body)];
+        var regions = PlanarThicknessCorrection.RegionsFor(stack, 0, 0, h + 2 * t);
+        var (cal, refusal) = PlanarThicknessCorrection.Calibrate(regions, h, h + t, h + t, w);
+        Assert.True(cal is not null, refusal);
+        HammerstadJensen.ThicknessCorrectedWidths(w / h, t / h, 10, out double u1, out _);
+        Assert.InRange(cal!.DeltaWM / ((u1 - w / h) * h), 0.4, 1.6);
+    }
+
     // ── growing the outlines ─────────────────────────────────────────────────────────────────────
+
+    /// <summary>ΔW is an isolated strip's; a pair of edges across a gap needs less, so it never takes more than half a gap. Two
+    /// conductors and the turns of one are the same question, and a curved gap reads as a straight one.</summary>
+    [Fact]
+    public void TheOffset_IsHeldToHalfTheNarrowestGap()
+    {
+        var a = Rect(0, 0, 1000, 100);
+        Assert.Equal(20e-6, PlanarThicknessCorrection.HeldToGaps([a, Rect(0, 150, 1000, 250)], 20e-6), 12);   // 50 µm apart
+        Assert.InRange(PlanarThicknessCorrection.HeldToGaps([a, Rect(0, 125, 1000, 225)], 20e-6), 12.2e-6, 12.5e-6);
+        var u = new PlanarPolygon([P(0, 0), P(1000, 0), P(1000, 100), P(100, 100), P(100, 125), P(1000, 125), P(1000, 225), P(0, 225)]);
+        Assert.InRange(PlanarThicknessCorrection.HeldToGaps([u], 20e-6), 12.2e-6, 12.5e-6);
+
+        // Two turns of a round coil, 25 µm apart, as one conductor.
+        EmPoint At(double k, double r) => P(r * Math.Cos(Math.PI * k / 90), r * Math.Sin(Math.PI * k / 90));
+        double R(double k) => 300 + 125 * k / 180;
+        var coil = new PlanarPolygon([.. Enumerable.Range(0, 361).Select(k => At(k, R(k) - 50)), .. Enumerable.Range(0, 361).Reverse().Select(k => At(k, R(k) + 50))]);
+        double held = PlanarThicknessCorrection.HeldToGaps([coil], 24.9e-6);
+        Assert.InRange(held, 11e-6, 12.6e-6);
+        var (grown, decline, _) = PlanarThicknessCorrection.Grow([coil], held, []);
+        Assert.Null(decline);
+        Assert.Single(grown!);
+    }
+
+    /// <summary>A capacitor's top plate keeps its drawn area over the bottom one, and the strap that leaves it still widens.</summary>
+    [Fact]
+    public void OverAThinFilm_NothingIsAdded_AndTheStrapStillWidens()
+    {
+        var top = new PlanarPolygon([P(0, 0), P(50, 0), P(50, 20), P(100, 20), P(100, 30), P(50, 30), P(50, 50), P(0, 50)]);
+        var (grown, _, _) = PlanarThicknessCorrection.Grow([top], 1.8e-6, []);
+        var held = Assert.Single(PlanarThicknessCorrection.HeldOver([top], grown!, [Rect(-5, -5, 55, 55)])!);
+        Assert.Equal(0, held.Bounds().MinX, 9);
+        Assert.Equal(50e-6, held.Bounds().MaxY, 9);
+        Assert.True(held.Contains(80e-6, 30.5e-6) && !held.Contains(48e-6, 50.5e-6));
+        Assert.Null(PlanarThicknessCorrection.HeldOver([top], grown!, [Rect(200, 0, 250, 50)]));
+    }
+
+    [Fact]
+    public void ATightGap_HoldsTheOffset_AndTheRunSaysSo()
+    {
+        var shapes = PortedLine(3000, 20000);
+        shapes.Add(new RectShape { Layer = TopCopper, X1 = Um(5000), Y1 = Um(1540), X2 = Um(15000), Y2 = Um(3000) });   // 40 µm from the line
+        var x = PlanarExtractor.Extract(shapes, StarterTechnologies.Pcb2Layer(), Dbu, 5e9,
+                                        EmExtractionSettings.Default with { ConductorThicknessCorrection = true });
+        Assert.True(x.Ok, x.Refusal);
+        var line = Assert.Single(x.Problem!.Layers).Polygons.First(p => p.Bounds().MinY < 0).Bounds();
+        Assert.InRange(line.MaxY - line.MinY - 3000e-6, 19e-6, 20.1e-6);
+        Assert.Contains(x.Notes, n => n.Contains("held to half the narrowest gap", StringComparison.Ordinal));
+    }
 
     [Fact]
     public void Growing_WidensALine_AndHoldsBothPortEdgesWhereTheyAreDrawn()

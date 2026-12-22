@@ -240,7 +240,7 @@ public static class DiodeStep
         var (doc, data, s) = Open(cmcPath, rc);
         var record = Fit(doc, data, s, rc);
         rc?.ThrowIfCancellationRequested();
-        CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, s, record), StepName, CmcStamps.DataDigest(cmcPath, doc)));
+        CmcFile.Write(cmcPath, CmcStamps.Stamp(Apply(doc, s, record), StepName, CmcStamps.DataDigest(cmcPath, doc), cmcPath));
         return record;
     }
 

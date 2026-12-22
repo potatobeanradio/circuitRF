@@ -1,5 +1,26 @@
 # DataDisplay — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## 2026-12-16 — a marker on a loadpull gave no load when the result came from a CLI run
+
+`lp -o` writes one analysis's cubes ungrouped, and `DataSet` lets `LP1.GammaLoad` read `GammaLoad` there.
+`LoadpullLinks` compared the name's own prefix with the file's groups instead, so the marker supplied no position: an At
+marker table read NaN, and a curve linked to the marker stayed at its stored load with nothing said. Both sides now ask
+`DataSet.GroupOf`, the same rule the cube lookup follows.
+
+`render` resolves links only for a display that holds any, and did not count an At marker table or a contour whose
+frequency follows a source (`RenderDataDisplay.HoldsLinks`).
+
+## 2026-12-15 — a table exported as .txt held one row of NaN (issue #126)
+
+`PlotExporter.WriteTabText` walked `Trace.Data.Frequencies`. A trace of a run keeps its values in a cube, and its
+`Data` is a one-frequency placeholder, so the file held a header and a single `1.000 NaN NaN` row. It now writes
+`TableRenderer.BuildCopyGrid`, as Copy Table Data does: the drawn columns, every row. `BuildCopyGrid` no longer takes a
+canvas size and no longer builds a layout, which wrote back the table's scroll position. `ColumnHeader` is the one
+place a header takes its source prefix, for the drawing and the export.
+
+Two Touchstone traces on different frequency grids now export a frequency column each, as the table draws them. They
+used to share one merged column with NaN in the gaps.
+
 ## 2026-11-25 — marker table Lock Position and Card Background; Background cards on by default
 
 The marker table's right-click menu has **Lock Position** (`Plot.MarkerTablePositionLocked`) and **Card Background**

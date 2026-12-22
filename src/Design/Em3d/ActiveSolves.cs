@@ -79,6 +79,26 @@ public static class ActiveSolves
                                 new Entry(Path.GetFileNameWithoutExtension(program), directory, DateTimeOffset.UtcNow, 0));
     }
 
+    /// <summary>
+    /// Registers a solve that runs inside this process (a planar run), as <paramref name="program"/> in <paramref name="directory"/>,
+    /// with this process's working set as its footprint, rewritten every few seconds until disposed. Planar runs did not register,
+    /// so several started side by side each took every core and none said the others were there.
+    /// </summary>
+    public static IDisposable RegisterHere(string program, string directory)
+    {
+        string name = $"{Environment.ProcessId}-here-{Guid.NewGuid():N}.json";
+        var registration = new Registration(Path.Combine(Root, name), new Entry(program, directory, DateTimeOffset.UtcNow, WorkingSet()));
+        var timer = new Timer(_ => registration.Update(WorkingSet()), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+        return new Here(registration, timer);
+
+        static long WorkingSet() { using var self = Process.GetCurrentProcess(); return self.WorkingSet64; }
+    }
+
+    private sealed class Here(Registration registration, Timer timer) : IDisposable
+    {
+        public void Dispose() { timer.Dispose(); registration.Dispose(); }
+    }
+
     /// <summary>Every live tree but <paramref name="self"/>; files no longer rewritten are removed.</summary>
     public static IReadOnlyList<Entry> Others(Registration? self = null)
     {

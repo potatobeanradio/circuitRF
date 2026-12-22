@@ -188,6 +188,32 @@ public sealed class LayoutFirstPartTests : IDisposable
                          c.Parameters.Single(p => p.Name == ArtworkParameters.FootprintName).Expression));
     }
 
+    /// <summary>A package dropped on the board comes back as a Package of that type, and a re-point on the board changes its type:
+    /// its land pattern is its Package and Density, never a Footprint beside them.</summary>
+    [Fact]
+    public void ADroppedPackageBackAnnotatesByItsTypeAndFollowsARePoint()
+    {
+        var cell = Cell("BoardPkg");
+        Assert.True(cell.Vm.CanDropPaletteComponent(SymbolKind.Package, 0));
+        Assert.True(cell.Vm.CommitPaletteDrop(SymbolKind.Package, 0, 0, 0));
+        Run(cell).Command!.Execute();
+
+        var part = Assert.Single(cell.Schematic.Components);
+        Assert.Equal(SymbolKind.Package, part.Symbol);
+        Assert.Equal("QFN-4x4-20", part.PackageType()!.Name);
+        Assert.DoesNotContain(part.Parameters, p => p.Name == ArtworkParameters.FootprintName);
+
+        cell.Vm.SelectInstance(0);
+        Assert.True(cell.Vm.RetargetSelectedInstanceToFootprint(new FootprintRef(CircuitRF.Core.Packages.SmtPackageTable.Find("QFN-5x5-20")!, DensityLevel.Least)));
+        Run(cell).Command!.Execute();
+        Assert.Equal("smt:QFN-5x5-20@L", part.Footprint);
+
+        cell.Vm.SelectInstance(0);
+        Assert.True(cell.Vm.RetargetSelectedInstanceToFootprint(cell.Vm.SelectedInstanceFootprint!.WithFlange(20)));
+        Run(cell).Command!.Execute();
+        Assert.Equal("20 mil", part.Parameters.Single(p => p.Name == "Flange").Expression);
+    }
+
     // ══ 7. Linking TRANSFERS the name; it does not copy it ══════════════════════════════════════
 
     [Fact]
@@ -391,7 +417,7 @@ public sealed class LayoutFirstPartTests : IDisposable
         var inst = Assert.Single(cell.Vm.Model.Instances);
         Assert.Equal("Inductor", inst.PartKind);
         Assert.Equal("L1", inst.DisplayRefDes);
-        Assert.Equal("0603", cell.Vm.SelectedInstanceFootprint?.Case.Code);
+        Assert.Equal("0603", cell.Vm.SelectedInstanceFootprint?.Code);
 
         // And it still becomes the component it always was — at the case the user chose.
         var result = Run(cell);

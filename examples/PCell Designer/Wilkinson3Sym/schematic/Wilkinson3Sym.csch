@@ -16,7 +16,7 @@
       "Parameters": [
         {
           "Name": "W1",
-          "Expression": "0.338",
+          "Expression": "1.1",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"
@@ -30,7 +30,7 @@
         },
         {
           "Name": "W3",
-          "Expression": "1.1",
+          "Expression": "0.338",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"
@@ -51,14 +51,14 @@
         },
         {
           "Name": "L2",
-          "Expression": "0.55",
+          "Expression": "0.6",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"
         },
         {
           "Name": "L3",
-          "Expression": "0.6",
+          "Expression": "0.55",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"
@@ -971,21 +971,21 @@
       "Parameters": [
         {
           "Name": "W1",
-          "Expression": "1.1",
+          "Expression": "0.338",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"
         },
         {
           "Name": "W2",
-          "Expression": "0.8",
+          "Expression": "1.1",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"
         },
         {
           "Name": "W3",
-          "Expression": "0.338",
+          "Expression": "0.8",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"
@@ -1006,14 +1006,14 @@
         },
         {
           "Name": "L2",
-          "Expression": "0.55",
+          "Expression": "0.6",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"
         },
         {
           "Name": "L3",
-          "Expression": "0.6",
+          "Expression": "0.55",
           "Unit": "mm",
           "ShowOnSchematic": true,
           "Dimension": "Length"

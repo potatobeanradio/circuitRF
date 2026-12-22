@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using CircuitRF.Design.Plugins;
 using CircuitRF.Ui.Plugins;
@@ -24,7 +25,8 @@ static class PluginPanelSnapshot
     /// gesture's release does, and waits for the reply that follows — gate 3's drag, in the harness.</summary>
     public static int Run(string pluginDir, string state, IReadOnlyDictionary<string, string> sets, string? workspace,
                           bool shiftCheck, double? width, double? height, string output,
-                          int? tab = null, double? dragMarker = null, double? dragHandle = null, string? action = null)
+                          int? tab = null, double? dragMarker = null, double? dragHandle = null, string? action = null,
+                          string? document = null, int? step = null, string? subWindow = null, (string Name, string Text)? typeInto = null, string? drag = null)
     {
         var entry = PluginCatalog.Read(pluginDir, PluginSource.Linked);
         if (entry.Manifest is not { } manifest) { Console.Error.WriteLine(string.Join("\n", entry.Diagnostics)); return 1; }
@@ -34,6 +36,17 @@ static class PluginPanelSnapshot
 
         string scratch = Path.Combine(Path.GetTempPath(), "crf-plg-snap-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(scratch);
+        // DOH-3: a plugin document opened in the panel, as File ▸ Open does it; --plugin-set changes it after.
+        PluginDocumentContent? doc = null;
+        if (document is not null)
+        {
+            var (read, why) = PluginDocument.Read(document);
+            if (read is null) { Console.Error.WriteLine($"{document} {why}"); return 1; }
+            doc = PluginDocument.Against(read, manifest);
+            var merged = new Dictionary<string, string>(doc.Texts, StringComparer.Ordinal);
+            foreach (var (k, v) in sets) merged[k] = v;
+            sets = merged;
+        }
         var controller = new PluginPanelController(manifest, () =>
         {
             var started = PluginSession.Start(entry, new PluginStartOptions
@@ -52,10 +65,14 @@ static class PluginPanelSnapshot
         {
             Context = new PluginParamContext(workspace),
             Initial = sets.Count > 0 ? sets : null,
-            Post = a => Dispatcher.UIThread.Post(a),
+            Post = a => Dispatcher.UIThread.Post(a, DispatcherPriority.Background),
+            InitialState = doc?.State,
+            DocumentPath = document is null ? null : Path.GetFullPath(document),
         });
 
-        var window = new PluginWindow(layout, controller, workspace, null);
+        var commands = manifest.Document is null ? null
+            : new PluginDocumentCommands(() => Task.CompletedTask, () => Task.CompletedTask, () => Task.FromResult(false), () => Task.FromResult(false));
+        var window = new PluginWindow(layout, controller, workspace, null, documents: commands);
         if (width is { } w) window.Width = w;
         if (height is { } h) window.Height = h;
         window.Show();
@@ -63,9 +80,66 @@ static class PluginPanelSnapshot
         // Text that cannot be sent is marked and never sent, so an error state may have no reply to wait for.
         Pump(window, () => controller.State.Reply is not null || controller.State.FieldErrors.Count > 0, "the first reply");
 
-        if (tab is { } t)
+        if (tab is { } bt && window.ToolbarTabButtons is not null) window.ToolbarTab = bt;
+        else if (tab is { } t)
             foreach (var strip in window.GetVisualDescendants().OfType<TabControl>().Take(1)) strip.SelectedIndex = t;
+        if (step is { } st && window.StepLists.Count > 0) window.StepLists[0].SelectedIndex = st;
         Settle(window);
+        if (drag is not null) DragSlider(window, controller, drag);
+        if (typeInto is { } ti && !TypeIntoSlider(window, controller, ti.Name, ti.Text)) return 1;
+        if (state == "marked")
+        {
+            // S2L-4: the legend dragged off its corner, a marker and a renamed trace on the first plot shown, and a second reply drawn over them.
+            var view = window.Views.Select(v => v.ViewControl).OfType<PluginPlotViewControl>().First(v => v.PlotControl.Bounds.Width > 1 && TopLevel.GetTopLevel(v) is not null);
+            var c = view.Display.Plots[0];
+            var plot = view.Plot!;
+            if (plot.PlotType == CircuitRF.Render.DataDisplay.PlotType.Rect) { c.LiftLegend(40, 60, default); c.EndBoxDrag(); }      // a Smith legend starts in its corner
+            var trace = plot.Traces[^1];
+            var tf = CircuitRF.Render.DataDisplay.PlotRenderer.BuildTransforms(plot, (view.PlotControl.Bounds.Width, view.PlotControl.Bounds.Height));
+            var (px, py) = tf.PrimaryFromCanvas((float)view.PlotControl.Bounds.Width * 0.55f, (float)view.PlotControl.Bounds.Height * 0.5f);
+            var near = trace.FindNearestTraceData(new System.Numerics.Vector2((float)px, (float)py), tf.XLog, tf)!.Value.NearestPoint;
+            var spot = tf.ToCanvas(near.X, near.Y, false);
+            var bound = plot.Traces.SelectMany(t => t.Markers).FirstOrDefault();
+            view.PlotControl.HandleDoubleTapAt(new Point(spot.X, spot.Y));
+            Settle(window);
+            trace.Label = "renamed";
+            // Clicked with the pointer, then stepped and let go from the keyboard, as a person does.
+            var added = trace.Markers[^1];
+            string Said() => $"{CircuitRF.Cli.PluginPlots.XOf(trace, added):R}, {(view.Display.MarkerInfoBoxes.Any(b => b.IsSelected) ? "selected" : "not selected")}";
+            void Press(Key k) { window.KeyPress(k, RawInputModifiers.None, PhysicalKey.None, null); window.KeyRelease(k, RawInputModifiers.None, PhysicalKey.None, null); Settle(window); }
+            void Click(Point at)
+            {
+                var p = view.PlotControl.TranslatePoint(at, window)!.Value;
+                window.MouseMove(p, RawInputModifiers.None);
+                window.MouseDown(p, MouseButton.Left, RawInputModifiers.None);
+                window.MouseUp(p, MouseButton.Left, RawInputModifiers.None);
+                Settle(window);
+            }
+            Press(Key.Escape);
+            Click(new Point(spot.X, spot.Y - 6));
+            Console.Write($"keys: clicked {Said()}");
+            Press(Key.Right); Press(Key.Right); Console.Write($"; right twice {Said()}");
+            Press(Key.Left); Console.Write($"; left {Said()}");
+            Press(Key.Escape); Console.Write($"; escape {Said()}");
+            Press(Key.Right); Console.WriteLine($"; right again {Said()}");
+            if (bound is not null && c.FindMarkerInfoBoxVm(bound) is { } readout)
+            {
+                // The plugin's own marker, bound to a parameter: a step on the keyboard sets it.
+                var reply = controller.State.Reply;
+                string Params() => string.Join(", ", manifest.Params.Select(p => $"{p.Name}={controller.Value(p.Name)}"));
+                Console.WriteLine($"bound: {Params()}");
+                readout.SelectOnly(); view.PlotControl.Focus(); Settle(window);
+                Press(Key.Right);
+                Pump(window, () => !ReferenceEquals(controller.State.Reply, reply) && !controller.State.InFlight, "the reply to the key");
+                Console.WriteLine($"stepped: {Params()}");
+            }
+            Console.WriteLine($"before: legend {plot.Legend}, {view.Display.LegendBoxes.Count} legend box, {plot.Traces.Sum(t => t.Markers.Count)} markers, {view.Display.MarkerInfoBoxes.Count} readouts");
+            var sent = controller.State.Reply;
+            Change(window, controller, manifest);
+            Pump(window, () => !ReferenceEquals(controller.State.Reply, sent) && !controller.State.InFlight, "the second reply");
+            Settle(window);
+            Console.WriteLine($"after:  legend {plot.Legend}, {view.Display.LegendBoxes.Count} legend box, {plot.Traces.Sum(t => t.Markers.Count)} markers, {view.Display.MarkerInfoBoxes.Count} readouts, labels {string.Join(", ", plot.Traces.Select(t => t.Label))}");
+        }
         if (dragMarker is { } mx)
         {
             var plot = window.Views.Select(v => v.ViewControl).OfType<PluginPlotViewControl>().First();
@@ -91,8 +165,17 @@ static class PluginPanelSnapshot
             // brief-plg-4: a button that makes host calls — the stub's "Simulate in circuitRF" — pressed, and its reply drawn.
             var sent = controller.State.Reply;
             controller.RunAction(action);
-            Pump(window, () => !ReferenceEquals(controller.State.Reply, sent) && !controller.State.InFlight, $"the reply to {action}");
+            // DOH-6: an action may run simulations through host calls (an extraction), so it gets minutes, not seconds.
+            Pump(window, () => !ReferenceEquals(controller.State.Reply, sent) && !controller.State.InFlight, $"the reply to {action}", 900);
             foreach (var m in controller.State.Reply!.Messages) Console.WriteLine($"{m.Severity}: {m.Text}");
+            // The state it returned, kept in the document when one was opened, so later pictures need not repeat the run.
+            if (document is not null && controller.DocumentState is { } kept)
+            {
+                var texts = PluginDocument.Read(document).Doc!.Texts.ToDictionary(kv => kv.Key, kv => sets.TryGetValue(kv.Key, out var v) ? v : kv.Value, StringComparer.Ordinal);
+                foreach (var (k, v) in sets) texts[k] = v;
+                PluginDocument.Write(document, manifest, texts, kept);
+                Console.WriteLine($"state kept in {document}");
+            }
         }
 
         Dictionary<string, Rect>? before = null;
@@ -114,7 +197,10 @@ static class PluginPanelSnapshot
                 break;
         }
         for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
-        window.CaptureRenderedFrame()!.Save(output);
+        // a further window of the panel's (ui.windows) in place of the panel
+        Window shot = subWindow is null ? window : window.ShowWindow(subWindow) ?? throw new InvalidOperationException($"no window '{subWindow}'");
+        Settle(shot);
+        SnapshotSave.Save(shot, output);      // with --window-capture, as Copy Window copies it
         Console.WriteLine($"wrote {output}");
 
         int exit = 0;
@@ -133,6 +219,83 @@ static class PluginPanelSnapshot
         _ = controller.CloseAsync();
         return exit;
     }
+
+    /// <summary>A slider's value typed in place, with the pointer and the keyboard: double-clicked and left with Escape, taken with Enter, and
+    /// taken by a click elsewhere. Says what each did, and false when one did not do what it should.</summary>
+    private static bool TypeIntoSlider(PluginWindow window, PluginPanelController controller, string name, string text)
+    {
+        var control = window.ParamControls[name];
+        control.Editor.BringIntoView();
+        Settle(window);
+        var entry = control.Trailing!.GetVisualDescendants().OfType<TextBox>().First(t => t.Name == PluginParamControls.SliderEntryName);
+        void Click(Point p, int times)
+        {
+            window.MouseMove(p, RawInputModifiers.None);
+            for (int i = 0; i < times; i++) { window.MouseDown(p, MouseButton.Left, RawInputModifiers.None); window.MouseUp(p, MouseButton.Left, RawInputModifiers.None); }
+            Settle(window);
+        }
+        bool Open(string typed)
+        {
+            Click(control.Trailing!.TranslatePoint(new Point(control.Trailing.Bounds.Width / 2, control.Trailing.Bounds.Height / 2), window)!.Value, 2);
+            if (!entry.IsVisible) return false;
+            window.KeyTextInput(typed);      // over the selection
+            Settle(window);
+            return true;
+        }
+        void Press(Key k) { window.KeyPress(k, RawInputModifiers.None, PhysicalKey.None, null); Settle(window); }
+
+        string first = control.Read();
+        var at = control.Trailing!.TranslatePoint(default, window);
+        bool ok = Open(text);
+        Press(Key.Escape);
+        bool cancelled = ok && !entry.IsVisible && control.Read() == first;
+        ok &= Open(text);
+        SnapshotSave.Save(window, Path.Combine(Path.GetTempPath(), "crf-slider-entry.png"));
+        Press(Key.Enter);
+        string taken = control.Read();
+        bool entered = ok && !entry.IsVisible && taken != first;
+        ok &= Open(first.Length > 0 ? "" + (control.Editor as Slider)!.Maximum / PluginParamScale(control) : text);
+        Click(new Point(window.Bounds.Width - 40, window.Bounds.Height - 40), 1);
+        bool clicked = ok && !entry.IsVisible && control.Read() != taken;
+        bool still = control.Trailing!.TranslatePoint(default, window) == at;
+        Console.WriteLine($"{name}: {first}; Escape {(cancelled ? "kept it" : "FAILED")}; Enter {(entered ? $"took {taken}" : $"FAILED ({taken})")}; a click elsewhere {(clicked ? $"took {control.Read()}" : $"FAILED ({control.Read()})")}; {(still ? "nothing moved" : "MOVED")}");
+        return cancelled && entered && clicked && still;
+    }
+
+    /// <summary>The slider dragged a pixel at a time across its track (<c>--plugin-drag f</c>): the values it stopped on, and how many moves each held.</summary>
+    private static void DragSlider(PluginWindow window, PluginPanelController controller, string name)
+    {
+        // paced as a hand moves, so what a drag shows is measured: the frames drawn on the way, the longest a move held the UI thread, and
+        // whether Stop lit
+        int replies = 0; string lit = "never"; double longest = 0;
+        object? last = controller.State.Reply;
+        var slider = (PluginSlider)window.ParamControls[name].Editor;
+        double from = slider.XOf(slider.Minimum)!.Value, to = slider.XOf(slider.Maximum)!.Value, y = slider.Bounds.Height / 2;
+        Point At(double x) => slider.TranslatePoint(new Point(x, y), window)!.Value;
+        window.MouseMove(At(from), RawInputModifiers.None);
+        window.MouseDown(At(from), MouseButton.Left, RawInputModifiers.None);
+        var held = new List<(double Value, int Moves)>();
+        for (double x = from; x <= to; x++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            window.MouseMove(At(x), RawInputModifiers.LeftMouseButton);
+            Dispatcher.UIThread.RunJobs();
+            longest = Math.Max(longest, clock.Elapsed.TotalMilliseconds);
+            if (!ReferenceEquals(controller.State.Reply, last)) { last = controller.State.Reply; replies++; }
+            if (controller.State.Busy && lit == "never") lit = $"at {x - from:0} px, after {replies} answers";
+            Thread.Sleep(Math.Max(1, 16 - (int)clock.ElapsedMilliseconds));
+            if (held.Count > 0 && held[^1].Value == slider.Value) held[^1] = (slider.Value, held[^1].Moves + 1); else held.Add((slider.Value, 1));
+        }
+        window.MouseUp(At(to), MouseButton.Left, RawInputModifiers.None);
+        var end = System.Diagnostics.Stopwatch.StartNew();
+        Pump(window, () => !controller.State.InFlight && end.ElapsedMilliseconds > 40, "the drag's last answer");
+        Console.WriteLine($"{replies} answers drawn during the drag; longest move {longest:0} ms on the UI thread; last answer {end.Elapsed.TotalMilliseconds:0} ms after release; busy shown: {lit}");
+        Console.WriteLine($"{name}: {slider.Minimum:G9} to {slider.Maximum:G9} over {to - from:0} px; held longest at {string.Join(", ", held.OrderByDescending(h => h.Moves).Take(4).Select(h => $"{h.Value:G10} ({h.Moves} px)"))}; {held.Count} values");
+    }
+
+    /// <summary>The scale of the unit a slider's value is typed in.</summary>
+    private static double PluginParamScale(PluginParamControl c)
+        => c.Param.Kind == PluginParamKind.Quantity ? CircuitRF.Core.Expressions.Units.SuffixScale(PluginParamControls.ShownUnit(c.Param)) : 1;
 
     /// <summary>Changes the first quantity (or int) by retyping it — what a user does — so a second update goes out.</summary>
     private static void Change(PluginWindow window, PluginPanelController controller, PluginManifest manifest)
@@ -204,7 +367,7 @@ static class PluginPanelSnapshot
             Pump(window, () => session.Events > 0 && !controller.State.InFlight, "the click's reply");
             Settle(window);
         }
-        window.CaptureRenderedFrame()!.Save(output);
+        SnapshotSave.Save(window, output);      // with --window-capture, as Copy Window copies it
         Console.WriteLine($"wrote {output}");
         _ = controller.CloseAsync();
         return 0;
@@ -237,9 +400,9 @@ static class PluginPanelSnapshot
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private static void Pump(Window window, Func<bool> done, string what)
+    private static void Pump(Window window, Func<bool> done, string what, double seconds = 30)
     {
-        var until = DateTime.UtcNow.AddSeconds(30);
+        var until = DateTime.UtcNow.AddSeconds(seconds);
         while (!done())
         {
             if (DateTime.UtcNow > until) throw new TimeoutException($"timed out waiting for {what}");
@@ -301,6 +464,11 @@ static class PluginPanelSnapshot
         }
 
         public Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, CancellationToken ct = default) => inner.ActionAsync(name, parameters, ct);
+        // DOH-3: a document's state reaches the plugin in the states that do not script the reply.
+        public Task<PluginOutcome<PluginReply>> UpdateAsync(JsonObject parameters, JsonNode? docState, CancellationToken ct = default)
+            => state == "idle" ? inner.UpdateAsync(parameters, docState, ct) : UpdateAsync(parameters, ct);
+        public Task<PluginOutcome<PluginReply>> ActionAsync(string name, JsonObject parameters, JsonNode? docState, CancellationToken ct = default) => inner.ActionAsync(name, parameters, docState, ct);
+        public Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, JsonNode? docState, CancellationToken ct = default) => inner.EventAsync(view, kind, fields, parameters, docState, ct);
         public Task<PluginOutcome<PluginReply>> EventAsync(string view, string kind, JsonObject fields, JsonObject parameters, CancellationToken ct = default) => inner.EventAsync(view, kind, fields, parameters, ct);
         public string StagingDirectory => inner.StagingDirectory;
         public Task<PluginOutcome<PluginPlaced>> CommitAsync(JsonObject parameters, CancellationToken ct = default) => inner.CommitAsync(parameters, ct);

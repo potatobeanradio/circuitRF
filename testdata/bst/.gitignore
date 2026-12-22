@@ -30,6 +30,7 @@
 # hundreds of megabytes. Re-run the setup to rebuild it; the S-parameters written beside it
 # are kept.
 *.palace/
+*.emerge/
 *.palace_*/
 *.openems/
 *.thermal/

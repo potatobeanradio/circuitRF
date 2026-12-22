@@ -6,7 +6,8 @@ namespace CircuitRF.Core.Devices;
 
 /// <summary>
 /// GSGPAD — a ground-signal-ground probe pad and the microstrip line leaving it, 2-port. Pin 1 is where the
-/// probe's signal tip lands, the middle of the signal pad; pin 2 is the far end of the line.
+/// probe's signal tip lands, the middle of the signal pad; pin 2 is the far end of the line. Where the pad and the line
+/// differ in width the step between them is included, as two parts drawn end to end get one.
 ///
 /// <para><b>It is MLIN, twice.</b> Half the signal pad — <c>PadL/2</c> of microstrip <c>PadW</c> wide, from the
 /// tip to the pad's edge — then the line, <c>L</c> of microstrip <c>W</c> wide, each evaluated by
@@ -37,10 +38,23 @@ public sealed class GsgPadModel : ComponentModel, IReportsWarnings, IDcShortedTe
             PadSection = new MicrostripLineModel(padWMeters, padLMeters / 2, hMeters, tMeters, epsR, sigmaSPerM, tanD,
                                                  instancePath, roughnessMeters);
         Line = new MicrostripLineModel(wMeters, lMeters, hMeters, tMeters, epsR, sigmaSPerM, tanD, instancePath, roughnessMeters);
+        if (PadSection is not null && MicrostripStep.IsStep(padWMeters, wMeters))
+        {
+            _stepReporter = new MicrostripValidityReporter(instancePath);
+            Step = MicrostripStep.Compute(Math.Min(padWMeters, wMeters), Math.Max(padWMeters, wMeters), hMeters, tMeters, epsR, _stepReporter);
+            _padIsWide = padWMeters > wMeters;
+        }
     }
 
+    /// <summary>The width step where the pad meets the line (<see cref="MicrostripStep"/>), as two parts drawn end to end
+    /// get one: its L on the narrow side, its C at the wide side. Null when the two are one width or there is no pad.</summary>
+    public (double L, double C)? Step { get; }
+
+    private readonly MicrostripValidityReporter? _stepReporter;
+    private readonly bool _padIsWide;
+
     public IReadOnlyList<(string Key, string Message)> DrainWarnings() =>
-        [.. PadSection?.DrainWarnings() ?? [], .. Line.DrainWarnings()];
+        [.. PadSection?.DrainWarnings() ?? [], .. Line.DrainWarnings(), .. _stepReporter?.Drain() ?? []];
 
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
     {
@@ -59,6 +73,13 @@ public sealed class GsgPadModel : ComponentModel, IReportsWarnings, IDcShortedTe
             if (section is null) continue;
             var (z0, gammaLength) = section.LineAt(freqHz);
             total = total.Cascade(MicrostripAbcd.UniformSection(new Complex(z0, 0.0), gammaLength));
+            if (section == PadSection && Step is var (l, cap))
+            {
+                // Pad to line: the shunt C sits on the wide side, the series L on the narrow side.
+                var shunt = new MicrostripAbcd(Complex.One, Complex.Zero, new Complex(0.0, omega * cap), Complex.One);
+                var series = new MicrostripAbcd(Complex.One, new Complex(0.0, omega * l), Complex.Zero, Complex.One);
+                total = _padIsWide ? total.Cascade(shunt).Cascade(series) : total.Cascade(series).Cascade(shunt);
+            }
         }
         var (z11, z12, z21, z22) = total.ToZ();
 

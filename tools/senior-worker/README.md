@@ -295,7 +295,10 @@ defaults.
       "defaults":    { "<parameter>": 1.0 },
       "arguments":   { "<argument>": "<parameter>" },
       "temperature": [ "<argument>" ],
-      "celsius":     [ "<argument>" ]
+      "celsius":     [ "<argument>" ],
+      "thermalNoise": "all",
+      "thermalLoops": [ [<sense>, <drive>, <ohms>] ],
+      "thermalSkip":  [ <terminal>, ... ]
     }
   }
 }
@@ -311,17 +314,51 @@ defaults.
   parameter-function argument takes, in order: the instance's own value; for a `temperature`
   argument, the device temperature in kelvin from `create`; the map's default. With none of these,
   `create` **refuses, naming the argument** — a guessed value would be a different device.
+- **thermalNoise / thermalLoops / thermalSkip** (per model only) give a model that declares no noise
+  thermal noise; see *Thermal noise* below.
 - The create log line tags each argument `(default)`, `(temperature)` or `(celsius)` when it did not come from
   the instance, so `CRF_WORKER_LOG` shows what the model was actually given.
 
 ### Protocol
 
-`describe`, `create` (`typeId`, `params`, `temperatureK`), `eval`, `defaults` (a model's map
-defaults by `typeId`), `destroy`, `shutdown` — the same framing as above. There is no `probe`: the
+`describe`, `create` (`typeId`, `params`, `temperatureK`), `eval`, `noise` and `noise_batch`
+(the forms `tools/osdi-worker/README.md` defines), `defaults` (a model's map defaults by `typeId`),
+`destroy`, `shutdown` — the same framing as above. There is no `probe`: the
 model declares its own branches, so there is nothing to discover. `create` runs one evaluation at
 zero bias before it answers, so a model that cannot evaluate refuses there rather than in the
 solver. A fault inside the library — a bad memory access, a trapped slot, a non-finite value — fails
 that request and the worker carries on.
+
+**Noise.** A model may declare NOISE outputs (output kind `0x386`) and tie each to two terminals with a
+noise-source declaration (context slot `0x138`: its element, two unused words, a name, `n+`, `n-`, the
+noise output, then keyword/value settings the worker does not read). The output's declaration names
+the result-block row its value is written to two words after the kind and the column three after;
+the evaluation writes there the source's single-sided density in A²/Hz, which already includes
+`4kT` at the device temperature the model was given. `describe` runs each model's entry once, with
+no parameters set, and lists the sources as `"noise": [{"name", "nodes": [a, b]}]` (terminal `t` is
+node `t-1`; ground is `-1`); `create` refuses an instance whose sources differ from that list. A
+source naming no noise output, a place outside the result block or a terminal the model lacks is
+also a refusal: dropping one would leave the device quieter than its model with nothing to say so.
+A density carries no frequency, so `noise` returns the same value at each frequency asked. Many
+libraries write zeros unless one of their own parameters turns noise on: that parameter's default
+goes in the map.
+
+**Thermal noise.** A passive model (a switch) commonly declares no noise outputs. `"thermalNoise"` in its
+map section adds sources after its own: a list of terminal pairs `[[a, b], ...]` (0-based, as `describe`
+numbers them), or `"all"` for every pair the model's current branches couple (fill-in through the loops
+included). Each pair's density is `4kT g`, with `g = -(G[a][b] + G[b][a])/2` from the evaluation's own G at
+that bias and T the device temperature (the `temperature` argument's value, else `create`'s). A negative `g`
+is served as 0. Over `"all"` pairs this is `4kT (G + G^T)/2`: the thermal noise of a passive model, exact
+while no pair weight is negative. `"thermalLoops": [[s, d, ohms], ...]` names an element of the wrapper
+that sets terminal `d`'s voltage to `-ohms` times the current into terminal `s` (a delay stand-in: a 1 ohm
+input resistor and a controlled source). A conductance the model routes through it shows up in G only
+once the loop is closed, so the worker first forms
+`G'[k][j] = G[k][j] - R (G[k][s] + G[k][d]) G[s][j] / (1 + R (G[s][s] + G[s][d]))`. The loop's terminals
+are left out of the pairs. `"thermalSkip"` lists terminals no `"all"` pair touches: a heat port, and a
+loop's references on ground. A malformed list, or a terminal the model lacks, refuses every create.
+Such a model's `describe` and `defaults` list one more instance parameter, `thermalNoise` (default 1), unless
+the model has a parameter of that name; `create` with `thermalNoise` 0 serves 0 in each added source's place.
+It exists to reproduce a host that gives the model only the noise it declares.
 
 ### Build and packaging
 
@@ -359,7 +396,8 @@ before it answers (measured with an ad-hoc hardened signature).
 
 `verify-centry.py` drives a built worker against `tools/fake-model-lib/fake_centry.c`, an invented
 import-free library of the same shape: a diode current, a transconductance on a second branch, a
-charge on a third, a callback slot the map binds and one it deliberately does not.
+charge on a third, two noise sources (one thermal, one following the bias), a callback slot the map
+binds and one it deliberately does not.
 
 ```
 python3 verify-centry.py build/centry_worker ../fake-model-lib/build/fake_centry.dll
@@ -367,7 +405,12 @@ python3 verify-centry.py build/centry_worker.exe ../fake-model-lib/build/fake_ce
 ```
 
 It checks describe, defaults and create; the values against the fixture's equations; G and C
-against finite differences; that the trapped slot fails its evaluation, names the slot, and leaves
+against finite differences; the noise sources `describe` lists, their densities through `noise` and
+`noise_batch` against the fixture's equations, and the refusal of a short noise payload; the thermal
+pairs `"all"` finds, their `4kT g` densities with a negative weight served as 0, a listed pair, a loop
+closed through `CRF_CENTRY_CHANNEL` (a six-terminal channel driven from a terminal it senses on), and a
+malformed thermal key refusing the create, and `thermalNoise` 0 serving zero; that the
+trapped slot fails its evaluation, names the slot, and leaves
 the worker serving; destroy; and that a missing default refuses the create naming the argument
 while an instance value supplies it. It passes on macOS, on x86-64 Linux (in a container) and on
 Windows under Wine.

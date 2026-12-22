@@ -222,7 +222,10 @@ public class EmCoreCountTests
                         StringComparison.Ordinal);
 
         string workspace = File.ReadAllText(RepoFile("src/Ui/ViewModels/WorkspaceViewModel.cs"));
-        Assert.Contains("EmSolveCorePreference.Preferred, ConfirmEmMemory", workspace, StringComparison.Ordinal);
+        Assert.Contains("where.Cores, ConfirmEmMemory", workspace, StringComparison.Ordinal);
+        // Cores is the preference for a run on this computer; a remote host decides its own.
+        Assert.Contains("public int? Cores => Remote is null ? EmSolveCorePreference.Preferred : null;",
+                        File.ReadAllText(RepoFile("src/Ui/ViewModels/WorkspaceViewModel.Remote.cs")), StringComparison.Ordinal);
     }
 
     // ── helpers ────────────────────────────────────────────────────────────────────────────────

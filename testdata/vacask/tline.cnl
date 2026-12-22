@@ -1,0 +1,4 @@
+V_1Tone:V1 a 0 Freq=1 GHz V=1
+TLIN:TL1 a e Z=50 E=90 deg F=1 GHz
+R:Re e 0 R=50
+analysis TR1 type=tran Stop=1n Step=1p

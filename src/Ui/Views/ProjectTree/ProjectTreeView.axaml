@@ -683,6 +683,21 @@
                                             <MenuItem.Icon><mi:MaterialIcon Kind="Star" Width="14" Height="14"/></MenuItem.Icon>
                                         </MenuItem>
 
+                                        <!-- A cell view's row: its cell, or the view alone, into a new workspace that then opens. -->
+                                        <Separator IsVisible="False" Tag="{Binding IsCellViewFile}"/>
+                                        <MenuItem Header="Save As Cell in New Workspace…"
+                                                  Command="{Binding SaveCellToNewWorkspaceCommand}"
+                                                  IsVisible="{Binding IsCellViewFile}"
+                                                  ToolTip.Tip="Create a new workspace holding this view's cell and only the files it needs. Kits and libraries are referenced, not copied.">
+                                            <MenuItem.Icon><mi:MaterialIcon Kind="FolderMoveOutline" Width="14" Height="14"/></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Header="Save As View in New Workspace…"
+                                                  Command="{Binding SaveViewToNewWorkspaceCommand}"
+                                                  IsVisible="{Binding IsCellViewFile}"
+                                                  ToolTip.Tip="Create a new workspace holding this view and only the files it needs: the cells it places, its technology and material libraries, and the files it names. Kits and libraries are referenced, not copied.">
+                                            <MenuItem.Icon><mi:MaterialIcon Kind="FolderMoveOutline" Width="14" Height="14"/></MenuItem.Icon>
+                                        </MenuItem>
+
                                         <!-- Separator before the creation actions. There is exactly
                                              ONE, and it rides IsOwnCell: every item it introduces
                                              does, so on a REFERENCED cell they are all hidden and the
@@ -747,6 +762,12 @@
                                                   Command="{Binding RenameCellCommand}"
                                                   IsVisible="{Binding IsOwnCell}">
                                             <MenuItem.Icon><mi:MaterialIcon Kind="FormTextbox" Width="14" Height="14"/></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Header="Save As Cell in New Workspace…"
+                                                  Command="{Binding SaveCellToNewWorkspaceCommand}"
+                                                  IsVisible="{Binding IsOwnCell}"
+                                                  ToolTip.Tip="Create a new workspace holding this cell and only the files it needs: the cells it places, its technology and material libraries, and the files its views name. Kits and libraries are referenced, not copied.">
+                                            <MenuItem.Icon><mi:MaterialIcon Kind="FolderMoveOutline" Width="14" Height="14"/></MenuItem.Icon>
                                         </MenuItem>
                                         <Separator IsVisible="False" Tag="{Binding IsCell}"/>
                                         <MenuItem Header="Edit Parameters"
@@ -892,6 +913,15 @@
                                                   Command="{Binding RemoveAllViewsCommand}"
                                                   IsVisible="{Binding IsOwnViewFolder}">
                                             <MenuItem.Icon><mi:MaterialIcon Kind="TrashCanOutline" Width="14" Height="14"/></MenuItem.Icon>
+                                        </MenuItem>
+
+                                        <!-- The tree header's Close Workspace, on every cell and folder row, last and set off by
+                                             its own separator: closing the workspace is not an action on the row. -->
+                                        <Separator IsVisible="False" Tag="{Binding OffersCloseWorkspace}"/>
+                                        <MenuItem Header="Close Workspace"
+                                                  Command="{Binding CloseWorkspaceCommand}"
+                                                  IsVisible="{Binding OffersCloseWorkspace}">
+                                            <MenuItem.Icon><mi:MaterialIcon Kind="FolderRemoveOutline" Width="14" Height="14"/></MenuItem.Icon>
                                         </MenuItem>
 
                                     </ContextMenu>

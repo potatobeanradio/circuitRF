@@ -156,11 +156,11 @@ public static partial class TrapFit
             var shifted = Run(doc, data, intrinsic, Settings(doc), rc, loaded);
             rc?.ThrowIfCancellationRequested();
             string shiftDigest = CmcStamps.DataDigest(cmcPath, doc);
-            var written = CmcStamps.Stamp(Apply(doc, shifted), StepName, shiftDigest);
+            var written = CmcStamps.Stamp(Apply(doc, shifted), StepName, shiftDigest, cmcPath);
             if (retrained is not null)
             {
                 CurrentFit.WriteArrays(cmcPath, CurrentFit.CacheFolder, retrained.Record.Arrays, retrained.Arrays);
-                written = CmcStamps.Stamp(CurrentFit.Apply(written, retrained), CurrentFit.StepName, shiftDigest);
+                written = CmcStamps.Stamp(CurrentFit.Apply(written, retrained), CurrentFit.StepName, shiftDigest, cmcPath);
             }
             CmcFile.Write(cmcPath, written);
             return (shifted, retrained);
@@ -171,8 +171,8 @@ public static partial class TrapFit
         rc?.ThrowIfCancellationRequested();
         CurrentFit.WriteArrays(cmcPath, CurrentFit.CacheFolder, current.Record.Arrays, current.Arrays);
         string digest = CmcStamps.DataDigest(cmcPath, doc);
-        CmcFile.Write(cmcPath, CmcStamps.Stamp(CmcStamps.Stamp(CurrentFit.Apply(doc, current), StepName, digest),
-                                               CurrentFit.StepName, digest));
+        CmcFile.Write(cmcPath, CmcStamps.Stamp(CmcStamps.Stamp(CurrentFit.Apply(doc, current), StepName, digest, cmcPath),
+                                               CurrentFit.StepName, digest, cmcPath));
         return (traps, current);
     }
 

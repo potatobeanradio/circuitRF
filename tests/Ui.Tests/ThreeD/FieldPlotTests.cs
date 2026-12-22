@@ -203,6 +203,66 @@ public sealed class FieldPlotTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(0, resets);
     }
 
+    /// <summary>Right-click an object ▸ Plot Field: every face it has, saved as ONE entry; one face taken off it leaves the rest
+    /// listed; the object tree's row offers the same item, and once everything is shown it takes it off. One undo entry each.</summary>
+    [Fact]
+    public void PlotFieldOnAnObject_IsOneEntryForEveryFace_FromTheViewAndTheTree()
+    {
+        var vm = Open(Eigenmode());
+        Run(vm);
+        var cavity = vm.Viewer.Scene.Objects.Single(o => o.Name == "cavity");
+        int faces = Math.Max(cavity.FaceNames.Count, 1);
+        Assert.True(faces > 1);
+        vm.Viewer.SelectMode = CircuitRF.Render.Scene3D.Edit.Scene3DSelectMode.Object;
+        vm.Viewer.SetSelection([new CircuitRF.Render.Scene3D.Edit.Scene3DItem(cavity.Id, -1, default)]);
+        List<string> Faces() => [.. vm.Document.FieldPlots.Single().Faces.Select(f => f.Face)];
+
+        int entries = vm.UndoEntries;
+        vm.DrawMenuItems().Single(i => i.Header == "Plot Field").Run!();
+        Assert.Equal(["cavity/*"], Faces());
+        Assert.Equal(faces, CircuitRF.Render.Scene3D.Fields.FieldPlotResolver.SceneFaces(vm.Document.FieldPlots.Single(),
+            n => vm.Viewer.Scene.Objects.FirstOrDefault(o => o.Name == n)).Count);
+        Assert.Equal(entries + 1, vm.UndoEntries);
+
+        Assert.Null(vm.PlotOn([new PlotTarget(cavity.Id, 0)], temperature: false));
+        Assert.Equal(faces - 1, Faces().Count);
+        Assert.DoesNotContain($"cavity/{cavity.FaceName(0)}", Faces());
+
+        var row = vm.Tree.SelectMany(g => g.Items).Single(t => t.Name == "cavity");
+        vm.TreeMenuItems(row).Single(i => i.Header == "Plot Field").Run!();
+        Assert.Equal(["cavity/*"], Faces());
+        vm.TreeMenuItems(row).Single(i => i.Header == "✓ Plot Field").Run!();
+        Assert.Empty(Faces());
+        Assert.Equal(entries + 4, vm.UndoEntries);
+    }
+
+    /// <summary>A pick that makes its own picker's "(not offered)" row stale (a plot moved to a setup whose run lacks its
+    /// quantity, then given one the run has): refilling that picker inside its own selection change shrank the list the
+    /// ComboBox was enumerating by index, which threw out of the UI toolkit and ended the application. The rows change only
+    /// after the pick has returned.</summary>
+    [Fact]
+    public void APickThatDropsItsOwnStaleRow_RefillsThatPickerOnlyAfterThePick()
+    {
+        var vm = Open(Eigenmode());
+        Run(vm);
+        vm.NewFieldPlot();
+        Assert.Null(vm.SetFieldPlot("Field1", "a quantity the run lacks", p => p.Quantity = C3dFieldPlot.TemperatureQuantity));
+        var pr = vm.Properties;
+        Assert.Contains(pr.PlotQuantities, q => q.Label.EndsWith("(not offered)", StringComparison.Ordinal));
+
+        int during = 0;
+        void Count(object? _, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => during++;
+        var offered = pr.PlotQuantities.First(q => !q.Label.EndsWith("(not offered)", StringComparison.Ordinal));
+        pr.PlotQuantities.CollectionChanged += Count;
+        pr.PlotQuantity = offered;
+        pr.PlotQuantities.CollectionChanged -= Count;
+
+        Assert.Equal(0, during);
+        Assert.Equal(offered.Quantity, vm.FieldPlot("Field1")!.Quantity);
+        Until(() => !pr.PlotQuantities.Any(q => q.Label.EndsWith("(not offered)", StringComparison.Ordinal)), "the stale row was never dropped");
+        Assert.Equal(offered, pr.PlotQuantity);
+    }
+
     /// <summary>A re-run whose step offers more than the last one's (brief-emi-11: an EMerge run gaining J_s on its surfaces) lists
     /// the new quantities in the Inspector of the plot already selected: the read after a run refreshes the pickers, not only the
     /// plot's problem sentence, so nobody has to select another row and come back.</summary>

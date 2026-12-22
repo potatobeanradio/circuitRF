@@ -11,7 +11,7 @@
     <Grid RowDefinitions="Auto,Auto,Auto,Auto" Margin="20,16,20,16">
 
         <TextBlock Grid.Row="0" FontSize="12" Opacity="0.7" Margin="0,0,0,10" TextWrapping="Wrap"
-                   Text="Choose a land pattern to place. Every case size reads its metric twin and its body size, because two real case sizes are spelled 0201."/>
+                   Text="Package sizes are typical. Check your part's drawing."/>
 
         <ListBox x:Name="CaseList" Grid.Row="1" MaxHeight="300" FontSize="12"/>
 

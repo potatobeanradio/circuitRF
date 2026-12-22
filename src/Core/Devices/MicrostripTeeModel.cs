@@ -22,7 +22,7 @@ namespace CircuitRF.Core.Devices;
 /// branches — series <c>L1</c> to the through-in port, series <c>L1</c> (the SAME value — the
 /// source's own Fig. 6.3(d) draws one <c>L1</c> reused on both main-line legs, both referenced to
 /// the same <c>Z1</c>) to the through-out port, and series <c>L2</c> to the branch port — plus a
-/// single shunt <c>CT</c> from the star node to ground. No reference-plane shift beyond what the
+/// single shunt <c>CT</c> from the star node to ground, negative at most widths. No reference-plane shift beyond what the
 /// star network itself already represents (R-pc-3's pin positions are unchanged).
 ///
 /// <b>Y-matrix derivation (own algebra, not transcribed — only L1/L2/CT are from the source):</b>
@@ -50,14 +50,15 @@ namespace CircuitRF.Core.Devices;
 /// own quasi-static scope.
 ///
 /// <b>Arms (brief DFR26-5 R-dfr26-5-3): the tee simulates the arms it draws.</b> <c>L1</c>/<c>L2</c>/<c>L3</c>
-/// are each arm's length from the junction centre to its pin, as <c>MTeePCell</c> draws them. The
-/// through arms carry MLIN sections of <c>L1 − W3/2</c> and <c>L2 − W3/2</c> and the branch one of
-/// <c>L3 − max(W1, W2)/2</c> — the reference planes the star network above is referred to — with the
-/// junction between them (<see cref="JunctionArms"/>). When the branch has no metal past the through
+/// are each arm's length from the junction centre to its pin, as <c>MTeePCell</c> draws them. The star
+/// network is what the junction adds to lines that meet at the branch's centre line and at the through
+/// line's edge: that is why its <c>L1</c> is negative. So the through arms carry MLIN sections of the
+/// whole <c>L1</c> and <c>L2</c>, and the branch one of <c>L3 − max(W1, W2)/2</c>, with the star between
+/// them (<see cref="JunctionArms"/>). When the branch has no metal past the through
 /// line, the drawn shape is a straight line with a pin on it, so the tee is two lines <c>L1</c> and
 /// <c>L2</c> meeting at pin 3 and carries no junction: with pin 3 open it IS an MLIN of <c>L1 + L2</c>.
-/// A tee that declares no length (a file from before the lengths existed) is the junction alone, as it
-/// always simulated, reported once.
+/// A tee that declares no length (a file from before the lengths existed) has its pins at the edges of
+/// the copper the arms share: <c>W3/2</c> of line on each through arm and none on the branch, reported once.
 /// </summary>
 public sealed class MicrostripTeeModel : ComponentModel, IReportsWarnings, ILumpedNetwork
 {
@@ -73,9 +74,8 @@ public sealed class MicrostripTeeModel : ComponentModel, IReportsWarnings, ILump
     private bool _warnedAsymmetry;
     private bool _warnedEpsR;
 
-    // The arm sections, pin k → junction port k (null = no line: the pin is the junction's port), or —
-    // in the straight-line limit — the full L1 and L2 lines meeting at pin 3. All null and not straight
-    // when no length is declared: the junction alone.
+    // The arm sections, pin k → star port k (null = no line: the pin is the star's port), or — in the
+    // straight-line limit — the full L1 and L2 lines meeting at pin 3.
     private readonly MicrostripLineModel?[] _arms = new MicrostripLineModel?[3];
     private readonly string? _unmodelledArms;
 
@@ -110,7 +110,12 @@ public sealed class MicrostripTeeModel : ComponentModel, IReportsWarnings, ILump
         _instancePath = instancePath;
         _reporter = new MicrostripValidityReporter(instancePath);
 
-        double[] lengths = [0.0, 0.0, 0.0];
+        MicrostripLineModel? Line(double len, double w)
+            => JunctionArms.Section(len, w, hMeters, tMeters, epsR, sigmaSPerM, tanD, roughnessMeters, instancePath);
+
+        // No arm is shorter than the copper it shares with the one it crosses.
+        double half = w3Meters / 2.0;
+        double[] lengths = [Math.Max(half, l1Meters ?? half), Math.Max(half, l2Meters ?? half), 0.0];
         if (l1Meters is null && l2Meters is null && l3Meters is null)
         {
             _unmodelledArms = "declares no arm lengths (L1, L2, L3), so its arms are not simulated — only the "
@@ -118,19 +123,10 @@ public sealed class MicrostripTeeModel : ComponentModel, IReportsWarnings, ILump
         }
         else
         {
-            MicrostripLineModel? Line(double len, double w)
-                => JunctionArms.Section(len, w, hMeters, tMeters, epsR, sigmaSPerM, tanD, roughnessMeters, instancePath);
-
             double branch = (l3Meters ?? 0.0) - Math.Max(w1Meters, w2Meters) / 2.0;
             IsStraightLine = l3Meters is not null && branch <= JunctionArms.ZeroLengthMeters;
-            lengths = IsStraightLine
-                ? [Math.Max(0.0, l1Meters ?? 0.0), Math.Max(0.0, l2Meters ?? 0.0), 0.0]
-                : [Math.Max(0.0, (l1Meters ?? 0.0) - w3Meters / 2.0),
-                   Math.Max(0.0, (l2Meters ?? 0.0) - w3Meters / 2.0),
-                   Math.Max(0.0, branch)];
-            _arms[0] = Line(lengths[0], w1Meters);
-            _arms[1] = Line(lengths[1], w2Meters);
-            _arms[2] = IsStraightLine ? null : Line(lengths[2], w3Meters);
+            if (IsStraightLine) lengths = [Math.Max(0.0, l1Meters ?? 0.0), Math.Max(0.0, l2Meters ?? 0.0), 0.0];
+            else lengths[2] = Math.Max(0.0, branch);
 
             var missing = new[] { ("L1", l1Meters), ("L2", l2Meters), ("L3", l3Meters) }
                 .Where(a => a.Item2 is null).Select(a => a.Item1).ToArray();
@@ -138,6 +134,9 @@ public sealed class MicrostripTeeModel : ComponentModel, IReportsWarnings, ILump
                 _unmodelledArms = $"declares no {string.Join(", ", missing)}, so "
                     + (missing.Length == 1 ? "that arm is" : "those arms are") + " not simulated.";
         }
+        _arms[0] = Line(lengths[0], w1Meters);
+        _arms[1] = Line(lengths[1], w2Meters);
+        _arms[2] = IsStraightLine ? null : Line(lengths[2], w3Meters);
         for (int k = 0; k < 3; k++) if (_arms[k] is null) lengths[k] = 0.0;
         ArmSectionLengths = lengths;
     }
@@ -274,8 +273,10 @@ public sealed class MicrostripTeeModel : ComponentModel, IReportsWarnings, ILump
         double l2 = l2OverH * _h * 1e-9;
 
         // eq (6.41): CT/W1 (pF/m); W1 here is the source's main-line width (our wMain).
+        // The form gives the size of a capacitance the junction takes AWAY: where the branch joins, the through line's
+        // edge loses its fringing field.
         double ctOverW1 = 100.0 / Math.Tanh(0.0072 * z0Stub) + 0.64 * z0Stub - 261.0;
-        double ct = ctOverW1 * wMain * 1e-12;
+        double ct = -ctOverW1 * wMain * 1e-12;
         return (l1, l2, ct);
     }
 }

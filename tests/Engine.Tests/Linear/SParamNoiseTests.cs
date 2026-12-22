@@ -215,15 +215,18 @@ public sealed class SParamNoiseTests(ITestOutputHelper output) : IDisposable
         Assert.True(d < 1e-10, $"{line}: {d:E2}");
     }
 
-    /// <summary>A lossless part comes out at round-off, with no special case.</summary>
-    [Fact]
-    public void LosslessPart_IsNoiseless()
+    /// <summary>A lossless part adds exactly nothing. A remainder of rounding would not do: across a choke of gigohms it
+    /// is a larger noise voltage than the circuit's own.</summary>
+    [Theory]
+    [InlineData("C:X a b C=1 pF")]
+    [InlineData("L:X a b L=0.1")]
+    public void LosslessPart_IsNoiseless(string line)
     {
-        var nc = SParameterNoise.Bosma(EnvelopeTangentCheck.Stamped(Part("C:X a b C=1 pF"), 2 * Math.PI * 1e9), 300);
-        double scale = 4 * K * 300 / EnvelopeTangentCheck.NodeSReference;
+        var nc = SParameterNoise.Bosma(EnvelopeTangentCheck.Stamped(Part(line), 2 * Math.PI * 10e9), 300);
+        Assert.Equal(2, nc.C.RowCount);
         for (int i = 0; i < nc.C.RowCount; i++)
             for (int j = 0; j < nc.C.ColCount; j++)
-                Assert.True(nc.C[i, j].Magnitude < 1e-12 * scale, $"C[{i},{j}] = {nc.C[i, j]}");
+                Assert.Equal(Complex.Zero, nc.C[i, j]);
     }
 
     /// <summary>
@@ -755,6 +758,27 @@ public sealed class SParamNoiseTests(ITestOutputHelper output) : IDisposable
         double worst = WorstAgainstBosma(r, 300.0);
         output.WriteLine($"passive SnP, no noise data: {worst:E2}");
         Assert.True(worst < 1e-9, $"{worst:E2}");
+    }
+
+    /// <summary>
+    /// A nearly lossless block whose data is a few parts in 10⁵ over passive in one direction, as an EM solver's or a rounded
+    /// file's is, is still thermal: its noise is that of the direction that does lose power, and the other has none. S has
+    /// eigenvalues 1.00005 and −0.98, so <c>Cs22 = kT·(1 − 0.98²)/2</c>.
+    /// </summary>
+    [Fact]
+    public void BlockAHairOverPassive_IsThermal()
+    {
+        string file = Path.Combine(_dir, "over.s2p");
+        File.WriteAllText(file, "# GHz S RI R 50\n1 0.010025 0 0.990025 0 0.990025 0 0.010025 0\n3 0.010025 0 0.990025 0 0.990025 0 0.010025 0\n");
+        var r = RunCnl($"""
+            Port:P1  p1  0  Num=1 Z=50
+            Port:P2  p2  0  Num=2 Z=50
+            SnP:X1  p1  p2  NumPorts=2 File="{file}" Temp=16.85
+            analysis SP1 type=sparam start=1 stop=3 step=1 Unit=GHz Noise=yes
+            """);
+        Assert.Empty(r.Nl.Warnings);
+        double f = 1 + (1 - 0.98 * 0.98) / 2 / (0.990025 * 0.990025);
+        Assert.All(r.Ds["NF"].RealValues, nf => Assert.Equal(10 * Math.Log10(f), nf, 1e-9));
     }
 
     /// <summary>

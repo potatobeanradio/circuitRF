@@ -474,6 +474,22 @@ public static class LvsDiagnostics
             + "site's span. Give {part} footprint {wants}, or change {passive}'s.",
             ("passive", passive), ("site", site), ("part", part), ("wants", wants), ("has", has ?? "None"));
 
+    /// <summary>Parts the schematic draws inside a package, which no copper of the board holds.</summary>
+    public static Diagnostic PackageInside(string package, IReadOnlyList<string> parts)
+        => Diagnostic.Create("lvs.package.inside", DiagnosticSeverity.Info, Schematic.PackageInterior.Left("{package}", parts.Count) + ": {parts}.",
+            ("package", (object?)package), ("parts", string.Join(", ", parts)));
+
+    /// <summary>A part wired to both sides of a package other than through its leads.</summary>
+    public static Diagnostic PackageCrossed(Schematic.PackageInterior.Crossing c)
+        => Diagnostic.Create("lvs.package.crossed", DiagnosticSeverity.Error,
+            "{part} is wired inside {package} (net '{inside}') and to the board (net '{board}'). Only a package's leads join the two.",
+            ("part", (object?)c.Part), ("package", c.Package), ("inside", c.InsideNet), ("board", c.BoardNet));
+
+    /// <summary>A cutout package's flange on a net other than ground: the carrier grounds it and no copper reaches it.</summary>
+    public static Diagnostic PackageFlange(string part, string net)
+        => Diagnostic.Create("lvs.package.flange", DiagnosticSeverity.Warning, "{part} " + Footprints.CutoutPackages.FlangeWarning,
+            ("part", (object?)part), ("net", net));
+
     /// <summary>
     /// R-lvs10-4b. The layout's generator DERIVED this value from the artwork it drew, so it
     /// cannot disagree with the artwork — only with what the schematic asked for.
@@ -770,6 +786,15 @@ public static class LvsDiagnostics
             + "contents were not compared.",
             ("cellName", cellName), ("placements", placements), ("reason", reason));
 
+    /// <summary>A chip in its own technology was read as a leaf: its pins compared, its inside left to its own cell.
+    /// Info, once per cell type, as <see cref="CellFlattened"/>.</summary>
+    public static Diagnostic ChipLeaf(string cellName, int placements)
+        => Diagnostic.Create(
+            "lvs.hierarchy.chip", DiagnosticSeverity.Info,
+            "'{cellName}' ({placements} placement(s)) is a chip in its own technology: its pins were compared here. "
+            + "Run LVS on its cell to compare its inside.",
+            ("cellName", cellName), ("placements", placements));
+
     /// <summary>
     /// R-lvs9-5d, which is <c>DrcEngine</c>'s bargain reused: a pathological design costs a
     /// message, not a hang — and the message says what it would have needed.
@@ -936,6 +961,13 @@ public static class LvsDiagnostics
             + "nothing.",
             ("path", path), ("array", array), ("wire", wire), ("end", end),
             ("where", where), ("x", x), ("y", y));
+
+    /// <summary>A foot on the bond spot of a package that a placed cell holds: that pin is the cell's own, and no net here reaches it.</summary>
+    public static Diagnostic WBondFootInCell(string path, string array, int wire, string end, string pin, long x, long y)
+        => Diagnostic.Create(
+            "lvs.wbond.foot-in-cell", DiagnosticSeverity.Error,
+            "wBond '{path}' array '{array}' wire {wire}: its {end} foot lands on {pin}, inside a placed cell. Draw the wire in that cell.",
+            ("path", path), ("array", array), ("wire", wire), ("end", end), ("pin", pin), ("x", x), ("y", y));
 
     /// <summary>
     /// R-lvs13-4c. The array list moved under a placed instance, so its pins did.

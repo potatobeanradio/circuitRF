@@ -99,7 +99,7 @@ subsystem. The build is long but runs in the background, with its progress in th
 
 <div class="callout note">
 <span class="label">Palace's licence note</span>
-<p>A default Palace build includes ParMETIS, whose licence allows commercial use for evaluation only. If
+<p>Up to 0.19, a default Palace build includes ParMETIS, whose licence allows commercial use for evaluation only. The Palace 0.20.0 circuitRF installs is built without it. If
 you build Palace, you accept those terms. circuitRF distributes no copy of Palace, so it passes on none.</p>
 </div>
 
@@ -108,11 +108,14 @@ it like a Palace on this computer. Gmsh, openEMS and EMerge run natively.
 [Installing Palace on Windows](palace-windows.html) walks through it step by step, and
 [EM Setup ▸ Palace on Windows](em-setup.html#palace-windows) has what each missing piece's message says.
 
+**On another computer.** A Linux workstation you reach with `ssh` can do the solving, with nothing installed here but Gmsh for a
+Palace run. [Remote Simulation](remote-runs.html) sets it up.
+
 **By hand.** If you prefer to build the solvers yourself, circuitRF finds them on `PATH`, in a Spack
 install tree, in a conda environment, or where you name them in **Settings ▸ Solvers**. An EMerge of your
 own is never taken from `PATH`: name its Python, or its virtual environment's folder, in that row or in
-`CIRCUITRF_EMERGE`. It runs only the Palace versions it has validated; any Gmsh, openEMS or EMerge runs,
-with a warning when it is not a version circuitRF has tested. The exact versions and the three build problems met on macOS are in
+`CIRCUITRF_EMERGE`. Any version runs, with a warning when it is not one
+circuitRF has tested. The exact versions and the three build problems met on macOS are in
 [EM Setup ▸ Installing the 3D solvers by hand](em-setup.html#install-3d-solvers).
 
 **Removing them.** **Uninstall …** in **Settings ▸ Solvers**, or `circuitrf solver remove palace --yes`.
@@ -277,9 +280,11 @@ full description.
   PEC face, when that plane is undrawn, or when it is drawn under all the other metal. That holds in a 3D view too: when
   every layout it places leaves its stackup's ground plane undrawn, at one height, with nothing below it, the view's floor
   is that plane, so the ports a layout brings in (and a cut instance's sheets) land on it as they do when the layout runs
-  on its own. When a port's sheet reaches that undrawn floor, the four sides are padded by the port column instead,
-  floor to top metal, wherever that is more than 20 H: on a die with several metal levels over a thick substrate, H is
-  the thin oxide under the top metal, and 20 H put the sides a few µm from a sheet hundreds of µm tall. With a 3D view
+  on its own. When a port's sheet reaches that undrawn floor, the four sides and the top are padded by five times the port
+  column instead, floor to top metal, wherever that is more: on a chip, H is the thin film or gap under the top metal, and 20 H
+  put the sides a few µm from a line whose field spreads by the whole substrate's height. An absorbing face that close lowers a
+  line's inductance ([AN-06](../app-notes/an06-em-of-spirals-and-mim-capacitors.html#three-d)). On a thick die the cap, the
+  structure's largest extent, sets it. With a 3D view
   whose layout draws no board outline, the dielectric slabs then run to the box's sides too, rather than standing as a
   pillar the size of the artwork. The notes say both. A padding the setup states is used as stated. A drawn bottom conductor that
   covers 95 % of the footprint is that floor even when the technology does not mark it as ground, and the notes say so. A hole in that plane is allowed
@@ -621,6 +626,11 @@ setup's refusals and notes, the mesh, the field) are always shown.
   sides are two different pictures. The quantity is never changed for you — a face that cannot show the
   chosen one says why under the view. On an openEMS run the face is read half a grid cell off the metal,
   where openEMS records the field.
+- **Objects, or several at once.** Right-click an object, or several selected objects or faces, in the view or in
+  the object tree: *Plot Field* paints every face of each object and each face picked, in one undo step, and when all
+  of them are shown already it takes them off. An object is saved as one entry, `object/*`, so it still covers the
+  object after an edit changes its faces. A sheet picked this way shows neither side: right-click its face alone to
+  choose one.
 - **Animation.** With the plot drawn selected, the play button at the foot of the Inspector sweeps the phase
   through one cycle and draws the instantaneous field Re{E·e^jφ}. That is the standing wave in a cavity, or
   the current running along a wire. The phase and its speed belong to the view, not the plot: they are not

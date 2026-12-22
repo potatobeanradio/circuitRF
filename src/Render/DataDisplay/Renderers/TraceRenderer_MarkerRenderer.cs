@@ -160,6 +160,14 @@ namespace CircuitRF.Render.DataDisplay
         /// circles drawn over it.</summary>
         public const float UnstableShadeOpacity = 0.14f;
 
+        /// <summary>The trace's line colour at <see cref="UnstableShadeOpacity"/>. Pure black is nudged one bit: an SVG canvas
+        /// writes a black fill without its opacity, which would leave a solid black area.</summary>
+        private static SKColor ShadeColor(Trace trace, RenderTheme theme)
+        {
+            var c = theme.ToSKColor(trace.Properties.LineColor, UnstableShadeOpacity);
+            return c is { Red: 0, Green: 0, Blue: 0 } ? new SKColor(1, 1, 1, c.Alpha) : c;
+        }
+
         /// <summary>
         /// Shades the unstable side of a stability circle on a Smith chart (brief NZ-2): the trace's closed loop of points,
         /// inside it when <see cref="Trace.StableSide"/> is −1 and the rest of the unit circle when it is 1, in the line's
@@ -190,7 +198,7 @@ namespace CircuitRF.Render.DataDisplay
 
             using var paint = new SKPaint
             {
-                Color = theme.ToSKColor(trace.Properties.LineColor, UnstableShadeOpacity),
+                Color = ShadeColor(trace, theme),
                 Style = SKPaintStyle.Fill,
                 IsAntialias = true,
             };
@@ -206,8 +214,9 @@ namespace CircuitRF.Render.DataDisplay
 
         /// <summary>
         /// Shades the unstable side of a derived stability-circle trace (<see cref="Trace.ShadeRegion"/>), clipped to
-        /// |Γ| ≤ 1. Every frequency's region is drawn opaque into one layer laid down at <see cref="UnstableShadeOpacity"/>,
-        /// so where they overlap the shade is their union, not a darker stack: Γ that is unstable at any frequency drawn.
+        /// |Γ| ≤ 1. The frequencies' regions are joined into one path, filled once at <see cref="UnstableShadeOpacity"/>, so
+        /// where they overlap the shade is their union, not a darker stack: Γ that is unstable at any frequency drawn. One
+        /// path rather than a translucent layer, because an SVG canvas draws nothing for a layer.
         /// The side comes from <see cref="Trace.StabilityCircleStableInside"/>. A circle with no radius (the exact
         /// straight-line case) shades nothing, as its line draws nothing.
         /// </summary>
@@ -218,12 +227,8 @@ namespace CircuitRF.Render.DataDisplay
             double px = Math.Abs(tf.ToCanvasPrecise(1, 0, sec).X - o.X);   // pixels per unit of Γ
             using var disk = new SKPath();
             disk.AddCircle((float)o.X, (float)o.Y, (float)px);
-            using var paint = new SKPaint { Color = theme.ToSKColor(trace.Properties.LineColor, 1), Style = SKPaintStyle.Fill, IsAntialias = true };
-            using var layer = new SKPaint { Color = new SKColor(0, 0, 0, (byte)(255 * UnstableShadeOpacity)) };
-
-            canvas.Save();
-            canvas.ClipPath(disk, antialias: true);
-            canvas.SaveLayer(layer);
+            using var paint = new SKPaint { Color = ShadeColor(trace, theme), Style = SKPaintStyle.Fill, IsAntialias = true };
+            var shade = new SKPath();
             for (int i = 0; i < trace.StabilityCircleCentres.Count && i < trace.StabilityCircleStableInside.Count; i++)
             {
                 var c = trace.StabilityCircleCentres[i];
@@ -250,10 +255,13 @@ namespace CircuitRF.Render.DataDisplay
                     }
                     region.Close();
                 }
-                canvas.DrawPath(region, paint);
+                using var within = region.Op(disk, SKPathOp.Intersect);
+                if (within is null || shade.Op(within, SKPathOp.Union) is not { } joined) continue;
+                shade.Dispose();
+                shade = joined;
             }
-            canvas.Restore();   // the layer
-            canvas.Restore();   // the clip
+            canvas.DrawPath(shade, paint);
+            shade.Dispose();
         }
 
         /// <summary>One trace's (or one family curve's) point markers, in its marker colour.</summary>
@@ -271,7 +279,7 @@ namespace CircuitRF.Render.DataDisplay
             using var strokePaint = new SKPaint
             {
                 Color       = new SKColor(0, 0, 0, 200),
-                StrokeWidth = lw / 2f,
+                StrokeWidth = MarkerGlyph.OutlineWidth(lw, ms),
                 Style       = SKPaintStyle.Stroke,
                 IsAntialias = true
             };

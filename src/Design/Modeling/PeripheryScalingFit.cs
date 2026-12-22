@@ -88,9 +88,14 @@ public static class PeripheryScalingFit
 
         var baseSize = docs[0].Size;
         var baseNetwork = CmcExtrinsic.Network(docs[0].Doc);
+        var drawn = SixPinNetwork.Of(Path.GetDirectoryName(docs[0].Path)!, docs[0].Doc)!;
+        foreach (var law in drawn.Laws)
+            notes.Add($"{drawn.LawText(law.Name)} is drawn in the network: no rule is chosen for it" +
+                      (law.Coefficients.Count == 0 ? "." : $" or for {string.Join(", ", law.Coefficients)}."));
         var choices = new List<ScalingChoice>();
         foreach (var (name, settings) in baseNetwork.Variables.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
+            if (drawn.Laws.Any(l => l.Name == name) || drawn.Sizing.IsCoefficient(name)) continue;
             string previous = settings.Scaling ?? PeripheryScaling.Fixed;
             var vs = values.Select(v => v.TryGetValue(name, out double x) ? x : double.NaN).ToList();
             string? skip = null;
@@ -165,13 +170,10 @@ public static class PeripheryScalingFit
     }
 
     /// <summary>Every network variable's value in use: typed or fitted, else the schematic's.</summary>
-    private static Dictionary<string, double> NetworkValues(string cmcPath, CmcDocument doc)
+    private static IReadOnlyDictionary<string, double> NetworkValues(string cmcPath, CmcDocument doc)
     {
         var n = CmcExtrinsic.Network(doc);
-        var schematic = SixPinNetwork.Load(Path.Combine(Path.GetDirectoryName(cmcPath)!, n.Schematic!));
-        var values = schematic.Variables.ToDictionary(v => v.Name, v => v.Value, StringComparer.Ordinal);
-        foreach (var (name, v) in n.Values) values[name] = v;
-        return values;
+        return SixPinNetwork.Load(Path.Combine(Path.GetDirectoryName(cmcPath)!, n.Schematic!), DeviceSizes.Base(doc)).Values(n.Values);
     }
 
     private static double RmsLog(string rule, IReadOnlyList<double> values, IReadOnlyList<ScalingSize> sizes, ScalingSize b)

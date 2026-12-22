@@ -478,7 +478,7 @@ internal static class CliDiagnostics
 
     public static Diagnostic ConvertUnknownFormat(string format) => Diagnostic.Create(
         "convert.args.unknown-format", DiagnosticSeverity.Error,
-        "Unknown format '{format}'. Known: clay, gdsii, oasis, dxf, gerber, board, step, gltf, ipc2581.", ("format", format));
+        "Unknown format '{format}'. Known: clay, gdsii, oasis, dxf, gerber, board, step, gltf, ipc2581, abl.", ("format", format));
 
     /// <summary>The usage text itself, recorded so a document says what stderr said. Both lines,
     /// because both were printed.</summary>
@@ -487,7 +487,7 @@ internal static class CliDiagnostics
         "Usage: circuitrf convert <input> -o <output> [--from f] [--to f] [--cell name]\n" +
         "       formats: clay | gdsii | oasis | dxf | gerber | board; step (a source: -o <new>.c3d)\n" +
         "       step:  --material <part>=<name> (repeatable)  --part <path> (repeatable)  --tech <path.ctech>\n" +
-        "       gltf:  -o <file>.glb from a .c3d  --gltf-assembly  --gltf-field <plot>  --region <name>\n" +
+        "       gltf:  -o <file>.glb from a .c3d  --gltf-assembly  --gltf-field <plot>  --region <name>  --gltf-no-lights\n" +
         "       --engine native|gdstk  the GDSII reader or writer for a gdsii source or target (default native)\n" +
         "       oasis:  --oas-compression 0-9  --oas-validation none|crc32|checksum32  --oas-standard-properties\n" +
         "       --no-coalesce  keep a painted pour's individual strokes\n" +
@@ -537,7 +537,7 @@ internal static class CliDiagnostics
 
     public static Diagnostic ConvertGltfFlagsWithoutGltf() => new(
         "convert.gltf.flags", DiagnosticSeverity.Error,
-        "--gltf-assembly, --gltf-field and --region apply to a glTF target (-o <file>.glb) only.");
+        "--gltf-assembly, --gltf-field, --gltf-no-lights and --region apply to a glTF target (-o <file>.glb) only.");
 
     /// <summary>The .c3d does not elaborate: its first refusal, and how many there are.</summary>
     public static Diagnostic ConvertGltfDoesNotElaborate(string first, int count) => Diagnostic.Create(
@@ -604,7 +604,7 @@ internal static class CliDiagnostics
     public static Diagnostic ConvertTargetUnrecognised(string output) => Diagnostic.Create(
         "convert.target.unrecognised", DiagnosticSeverity.Error,
         "'{output}' does not name a format. Give it a known extension " +
-        "(.clay, .gds, .oas, .dxf, .kicad_pcb) or say --to clay|gdsii|oasis|dxf|gerber|board.", ("output", output));
+        "(.clay, .gds, .oas, .dxf, .kicad_pcb) or say --to clay|gdsii|oasis|dxf|gerber|board|abl.", ("output", output));
 
     public static Diagnostic ConvertClayToClay() => new(
         "convert.clay-to-clay", DiagnosticSeverity.Error,
@@ -752,6 +752,38 @@ internal static class CliDiagnostics
         "convert.ipc2581.target", DiagnosticSeverity.Error,
         "IPC-2581 is import only: circuitRF reads it and does not write it. Nothing was written.");
 
+    public static Diagnostic ConvertAblTarget(string format) => Diagnostic.Create(
+        "convert.abl.target", DiagnosticSeverity.Error,
+        "An ABL library is imported as cells with schematics, and circuitRF reads no layout from one, so it cannot become {format}. "
+        + "Give -o a folder. Nothing was written.", ("format", format));
+
+    public static Diagnostic ConvertAblFlags() => new(
+        "convert.abl.flags", DiagnosticSeverity.Error,
+        "An ABL source takes -o <folder>, --cell, --map and --list-cells; the layout and technology flags do not apply to it. Nothing was written.");
+
+    public static Diagnostic ConvertAblNoCell(string cell, string input) => Diagnostic.Create(
+        "convert.abl.no-cell", DiagnosticSeverity.Error,
+        "{input} has no cell named '{cell}'. Nothing was written.", ("input", input), ("cell", cell));
+
+    public static Diagnostic ConvertPartMapWrongKind() => new(
+        "convert.abl.map", DiagnosticSeverity.Error,
+        "--map says what a part of an ABL library becomes, and this source is not one. Nothing was written.");
+
+    public static Diagnostic ConvertAblBadMap(string text) => Diagnostic.Create(
+        "convert.abl.bad-map", DiagnosticSeverity.Error,
+        "--map takes PART=COMPONENT, for example FET=VCCS, and '{text}' is not that. Nothing was written.", ("text", text));
+
+    public static Diagnostic ImportAblFlags() => new(
+        "import.abl.flags", DiagnosticSeverity.Error,
+        "--port, --symbol-cell and --codepage do not apply to an ABL library. Nothing was written.");
+
+    public static Diagnostic AblRefused(string reason) => Diagnostic.Create(
+        "convert.abl.refused", DiagnosticSeverity.Error, "{reason}", ("reason", reason));
+
+    public static Diagnostic AblNotMatched() => new(
+        "convert.abl.not-matched", DiagnosticSeverity.Error,
+        "An imported schematic does not have the nets the file names. The cells were written; the differences are listed above.");
+
     public static Diagnostic ConvertStepsNeedIpc2581(string format) => Diagnostic.Create(
         "convert.ipc2581.step-flags", DiagnosticSeverity.Error,
         "--step and --list-steps apply to an IPC-2581 source, and this one is {format}.", ("format", format));
@@ -837,6 +869,16 @@ internal static class CliDiagnostics
     public static Diagnostic NewLayoutWarning(string text) => Diagnostic.Create(
         "new.layout.warning", DiagnosticSeverity.Warning, "{text}", ("text", text));
 
+    public static Diagnostic NewSchematicArgs(string why) => Diagnostic.Create(
+        "new.args.schematic", DiagnosticSeverity.Error, "new schematic: {why}", ("why", why));
+
+    /// <summary>One line of Update Schematic from Layout's report, as the Messages panel shows it: a note, or a warning.</summary>
+    public static Diagnostic NewSchematicNote(string text) => Diagnostic.Create(
+        "new.schematic.note", DiagnosticSeverity.Info, "{text}", ("text", text));
+
+    public static Diagnostic NewSchematicWarning(string text) => Diagnostic.Create(
+        "new.schematic.warning", DiagnosticSeverity.Warning, "{text}", ("text", text));
+
     public static Diagnostic NewView3dPortsLeftOut(string text) => Diagnostic.Create(
         "new.view3d.ports-left-out", DiagnosticSeverity.Warning, "Ports left out: {text}.", ("text", text));
 
@@ -901,6 +943,14 @@ internal static class CliDiagnostics
     /// <summary>brief-pk-2: what creating a workspace on a kit noted (a kit with no published device yet).</summary>
     public static Diagnostic NewProcessKitNote(string text) => Diagnostic.Create(
         "new.process-kit.note", DiagnosticSeverity.Info, "{text}", ("text", text));
+
+    /// <summary>The kit was started from another process kit: what came across with the layers.</summary>
+    public static Diagnostic NewProcessKitFromKit(string id, int rules, int devices) => Diagnostic.Create(
+        "new.process-kit.from-kit", DiagnosticSeverity.Warning,
+        "'{id}' is itself a process kit added on this computer. Its technology was copied whole: {rules} design rules, "
+      + "{devices} devices and their sources. If this is a different process, delete the new kit and start from a "
+      + "technology whose origin is shipped.",
+        ("id", id), ("rules", rules), ("devices", devices));
 
     /// <summary><c>new example</c> without its two arguments.</summary>
     public static Diagnostic NewExampleArgsRequired() => new(
@@ -1826,7 +1876,7 @@ internal static class CliDiagnostics
     public static Diagnostic CheckFootprintPadCount(
         string path, string component, string stored, int pads, int ports) => Diagnostic.Create(
         "check.footprint.pad-count", DiagnosticSeverity.Warning,
-        "{path}: '{component}' states footprint '{stored}', which has {pads} pad(s), and the "
+        "{path}: '{component}' states footprint '{stored}', which is for {pads} port(s), and the "
         + "component has {ports} port(s). Update Layout would report it and place nothing.",
         ("path", path), ("component", component), ("stored", stored),
         ("pads", pads), ("ports", ports));
@@ -2106,6 +2156,11 @@ internal static class CliDiagnostics
 
     private static Diagnostic CheckLayoutDegenerateShape(string path, string text) => Diagnostic.Create(
         "check.layout.degenerate-shape", DiagnosticSeverity.Error,
+        "{path}: {text}", ("path", path), ("text", text));
+
+    /// <summary>A key of a <c>.csym</c> the reader ignored; the sentence is <c>SymbolPersistence.UnknownFields</c>'.</summary>
+    public static Diagnostic CheckSymbolUnknownField(string path, string text) => Diagnostic.Create(
+        "check.symbol.unknown-field", DiagnosticSeverity.Warning,
         "{path}: {text}", ("path", path), ("text", text));
 
     private static Diagnostic CheckLayoutUnknownField(string path, string text) => Diagnostic.Create(
@@ -2468,6 +2523,10 @@ internal static class CliDiagnostics
         "reference.example.unknown", DiagnosticSeverity.Error,
         "No example '{name}'. Examples: {known}", ("name", name), ("known", known));
 
+    public static Diagnostic ReferenceUnknownPackage(string name, string known) => Diagnostic.Create(
+        "reference.package.unknown", DiagnosticSeverity.Error,
+        "No package type '{name}'. Package types: {known}", ("name", name), ("known", known));
+
     public static Diagnostic ReferenceUnknownTechnology(string id, string known) => Diagnostic.Create(
         "reference.technology.unknown", DiagnosticSeverity.Error,
         "No shipped technology '{id}'. Technologies: {known}", ("id", id), ("known", known));
@@ -2610,6 +2669,12 @@ internal static class CliDiagnostics
         "serve.job.not-finished", DiagnosticSeverity.Error,
         "job: '{id}' is {state} and has no result yet. Ask job action=status id={id} for its progress, or " +
         "job action=cancel id={id} to stop it.", ("id", id), ("state", state));
+
+    /// <summary>brief-em3d-146 — <c>stop</c>, <c>pause</c> or <c>resume</c> of a run that has none of them.</summary>
+    public static Diagnostic ServeJobCannotHold(string id, string action) => Diagnostic.Create(
+        "serve.job.cannot-hold", DiagnosticSeverity.Error,
+        "job: '{id}' cannot be told to {action}. A running optimization or yield run takes stop, pause and resume, a corner " +
+        "sweep excepted; a planar EM sweep takes stop. job action=cancel ends any run.", ("id", id), ("action", action));
 
     public static Diagnostic ServeCancelled(string tool) => Diagnostic.Create(
         "serve.tool.cancelled", DiagnosticSeverity.Error,
@@ -3567,8 +3632,8 @@ internal static class CliDiagnostics
     /// format, so an extension that is not it is a caller who meant a different verb.</summary>
     public static Diagnostic NetlistOutputNotCnl(string path, string extension) => Diagnostic.Create(
         "netlist.output.not-cnl", DiagnosticSeverity.Error,
-        "netlist: '{path}' has extension '{extension}', and this verb writes a .cnl, or a .cir (a SPICE deck of the bench's "
-      + "transient analysis). `circuitrf render` writes a picture.",
+        "netlist: '{path}' has extension '{extension}', and this verb writes a .cnl, a .cir (a SPICE deck of the bench's "
+      + "transient analysis) or a .sim (a VACASK deck). `circuitrf render` writes a picture.",
         ("path", path), ("extension", extension));
 
     /// <summary>brief TRN-6 R-trn6-11 — the deck could not be written: every refusal, all at once; nothing written.</summary>
@@ -3582,6 +3647,32 @@ internal static class CliDiagnostics
         "netlist.deck.no-analysis", DiagnosticSeverity.Error,
         "netlist: '{path}': {why}", ("path", path), ("why", why));
 
+    /// <summary>brief VCK-2 R-vck2-4 — <c>--dialect</c> named something that is not a dialect.</summary>
+    public static Diagnostic NetlistDialectUnknown(string value) => Diagnostic.Create(
+        "netlist.args.dialect", DiagnosticSeverity.Error,
+        "netlist: --dialect is vacask or ngspice, not '{value}'.", ("value", value));
+
+    /// <summary>brief VCK-2 R-vck2-4 — <c>--dialect</c> or <c>--analysis</c> with nothing to write a deck into.</summary>
+    public static Diagnostic NetlistDialectNeedsOutput() => new(
+        "netlist.args.dialect-output", DiagnosticSeverity.Error,
+        "netlist: --dialect writes a deck, and a deck needs -o.");
+
+    /// <summary>brief VCK-2 R-vck2-4 — the VACASK deck could not be written: every refusal, all at once; nothing written.</summary>
+    public static Diagnostic NetlistVacaskRefused(string path, int count, string refusals) => Diagnostic.Create(
+        "netlist.deck.vacask-untranslatable", DiagnosticSeverity.Error,
+        "netlist: {count} element(s) of '{path}' have no exact translation into VACASK's dialect, so nothing was written:\n{refusals}",
+        ("path", path), ("count", count), ("refusals", refusals));
+
+    /// <summary>brief VCK-2 R-vck2-4 — no analysis of the bench is one a VACASK deck can hold.</summary>
+    public static Diagnostic NetlistVacaskNoAnalysis(string path, string why) => Diagnostic.Create(
+        "netlist.deck.vacask-no-analysis", DiagnosticSeverity.Error,
+        "netlist: '{path}': no analysis a VACASK deck can hold ({why}).", ("path", path), ("why", why));
+
+    /// <summary>brief VCK-2 — the bench could not be read or elaborated for the VACASK deck.</summary>
+    public static Diagnostic NetlistVacaskFailed(string path, string why) => Diagnostic.Create(
+        "netlist.deck.vacask-failed", DiagnosticSeverity.Error,
+        "netlist: '{path}' could not be written as a VACASK deck: {why}", ("path", path), ("why", why));
+
     /// <summary>brief TRN-6 — the bench could not be read or elaborated for the deck.</summary>
     public static Diagnostic NetlistDeckFailed(string path, string why) => Diagnostic.Create(
         "netlist.deck.failed", DiagnosticSeverity.Error,
@@ -3592,6 +3683,50 @@ internal static class CliDiagnostics
         "check.tran.untranslatable", DiagnosticSeverity.Error,
         "{path}: transient '{analysis}' runs on ngspice, and the SPICE dialect has no exact translation of {refusal}",
         ("path", path), ("analysis", analysis), ("refusal", refusal));
+
+    /// <summary>brief VCK-4 R-vck4-3/5 — an AC analysis a run would refuse: no source states an AcMag, or the external solver's deck
+    /// cannot say the bench or its sweep exactly.</summary>
+    public static Diagnostic CheckAcRefused(string path, string analysis, string refusal) => Diagnostic.Create(
+        "check.ac.refused", DiagnosticSeverity.Error,
+        "{path}: AC '{analysis}' would be refused: {refusal}", ("path", path), ("analysis", analysis), ("refusal", refusal));
+
+    /// <summary>brief VCK-3 R-vck3-1 — a Solver value the analysis type cannot use.</summary>
+    public static Diagnostic CheckSolverInvalid(string path, string analysis, string refusal) => Diagnostic.Create(
+        "check.solver.invalid", DiagnosticSeverity.Error,
+        "{path}: {refusal}", ("path", path), ("analysis", analysis), ("refusal", refusal));
+
+    /// <summary>brief VCK-3 R-vck3-6 — an analysis that runs on VACASK, and the VACASK a run would use.</summary>
+    public static Diagnostic CheckVacaskFound(string path, string analyses, string version, string program) => Diagnostic.Create(
+        "check.vacask.found", DiagnosticSeverity.Info,
+        "{path}: '{analyses}' runs on VACASK {version} ({program}).",
+        ("path", path), ("analyses", analyses), ("version", version), ("program", program));
+
+    /// <summary>brief VCK-3 R-vck3-6 — an analysis that runs on VACASK, with none found: a run is refused, never run natively.</summary>
+    public static Diagnostic CheckVacaskNotFound(string path, string analyses, string installVerb) => Diagnostic.Create(
+        "check.vacask.not-found", DiagnosticSeverity.Warning,
+        "{path}: '{analyses}' runs on VACASK, and none was found on this machine; a run is refused and never falls back to the native solver. Install it: {installVerb}",
+        ("path", path), ("analyses", analyses), ("installVerb", installVerb));
+
+    /// <summary>brief VCK-2 R-vck2-4 — under Solver=vacask, an element the deck writer would refuse.</summary>
+    public static Diagnostic CheckVacaskUntranslatable(string path, string analysis, string refusal) => Diagnostic.Create(
+        "check.vacask.untranslatable", DiagnosticSeverity.Error,
+        "{path}: '{analysis}' runs on VACASK, and VACASK's dialect has no exact translation of {refusal}",
+        ("path", path), ("analysis", analysis), ("refusal", refusal));
+
+    /// <summary>brief VCK-7 R-vck7-8 — how an external solver's deck will write an S-parameter block.</summary>
+    public static Diagnostic CheckTouchstone(string path, string analysis, string outlook) => Diagnostic.Create(
+        "check.touchstone", DiagnosticSeverity.Info,
+        "{path}: '{analysis}': {outlook}.", ("path", path), ("analysis", analysis), ("outlook", outlook));
+
+    /// <summary>What ngspice is known to misread in a Touchstone file it is given: the run goes ahead, and this is its warning.</summary>
+    public static Diagnostic CheckTouchstoneMisread(string path, string analysis, string bug) => Diagnostic.Create(
+        "check.touchstone.misread", DiagnosticSeverity.Warning,
+        "{path}: '{analysis}': the result will be wrong: {bug}", ("path", path), ("analysis", analysis), ("bug", bug));
+
+    /// <summary>Under Solver=ngspice, an element of a DC or S-parameter analysis its deck cannot say: the run's own refusal, said first.</summary>
+    public static Diagnostic CheckNgspiceUntranslatable(string path, string analysis, string refusal) => Diagnostic.Create(
+        "check.ngspice.untranslatable", DiagnosticSeverity.Error,
+        "{path}: '{analysis}' cannot run on ngspice: {refusal}", ("path", path), ("analysis", analysis), ("refusal", refusal));
 
     /// <summary>brief TRN-6 R-trn6-9 — under Solver=ngspice with SpiceLines=rlgc, how far a fitted line drifts.</summary>
     public static Diagnostic CheckTranLineFit(string path, string analysis, string sentence) => Diagnostic.Create(
@@ -3867,6 +4002,10 @@ internal static class CliDiagnostics
         "plot: --db-ring '{value}' is not a positive ring spacing in decibels (10 is the default).",
         ("value", value));
 
+    public static Diagnostic PlotTitleSizeMalformed(string value) => Diagnostic.Create(
+        "plot.title-size.malformed", DiagnosticSeverity.Error,
+        "plot: --title-size '{value}' is not a percentage from 30 to 200 (100 is the ordinary size).", ("value", value));
+
     public static Diagnostic PlotLegendMalformed(string value) => Diagnostic.Create(
         "plot.legend.malformed", DiagnosticSeverity.Error,
         "plot: --legend '{value}' is not one of 'off', 'inside' or 'below'. 'inside' draws it in the "
@@ -3958,6 +4097,10 @@ internal static class CliDiagnostics
     public static Diagnostic PlotTraceStyleUnknown(string trace, string value) => Diagnostic.Create(
         "plot.trace.style-unknown", DiagnosticSeverity.Error,
         "plot: in --trace '{trace}', style='{value}' is not line, bars or step.", ("trace", trace), ("value", value));
+
+    public static Diagnostic PlotTraceLineUnknown(string trace, string field, string value, string takes) => Diagnostic.Create(
+        "plot.trace.line-unknown", DiagnosticSeverity.Error,
+        "plot: in --trace '{trace}', {field}='{value}' is not {takes}.", ("trace", trace), ("field", field), ("value", value), ("takes", takes));
 
     public static Diagnostic PlotTraceStatUnknown(string trace, string value) => Diagnostic.Create(
         "plot.trace.stat-unknown", DiagnosticSeverity.Error,
@@ -5249,6 +5392,19 @@ internal static class CliDiagnostics
         "impedance.line.unanswered", DiagnosticSeverity.Warning,
         "impedance: {row}: the {column} has no answer — {why}", ("row", row), ("column", column), ("why", why));
 
+    // ── remote (brief-em3d-145) ───────────────────────────────────────────────────────────────────────
+
+    /// <summary>What was asked of <c>remote</c>, or of <c>--host</c>, cannot be: nothing was contacted or changed.</summary>
+    public static Diagnostic RemoteArgs(string text) => Diagnostic.Create("remote.args", DiagnosticSeverity.Error, "{text}", ("text", text));
+
+    /// <summary>The host was asked and could not answer, or refused.</summary>
+    public static Diagnostic RemoteFailed(string text) => Diagnostic.Create("remote.failed", DiagnosticSeverity.Error, "{text}", ("text", text));
+
+    public static Diagnostic RemoteWarning(string text) => Diagnostic.Create("remote.host", DiagnosticSeverity.Warning, "{text}", ("text", text));
+
+    /// <summary><c>em --dry-run --host</c>: what the host would do with the run.</summary>
+    public static Diagnostic RemoteEstimate(string text) => Diagnostic.Create("remote.estimate", DiagnosticSeverity.Info, "{text}", ("text", text));
+
     // ── solver (brief-em3d-24 R-em3d24-7) ─────────────────────────────────────────────────────────────
 
     public static Diagnostic SolverNounRequired() => Diagnostic.Create(
@@ -5563,6 +5719,10 @@ internal static class CliDiagnostics
     public static Diagnostic PluginUnknownOption(string noun, string option, string takes) => Diagnostic.Create(
         "plugin.args.unknown-option", DiagnosticSeverity.Error,
         "plugin {noun} does not take '{option}'. It takes {takes}.", ("noun", noun), ("option", option), ("takes", takes));
+
+    /// <summary>brief DOH-9 — a host call answered from the command line with a refusal: its own sentence.</summary>
+    public static Diagnostic PluginHostRefused(string call, string sentence) => Diagnostic.Create(
+        "cli.plugin.host-refused", DiagnosticSeverity.Error, "plugin host {call}: {sentence}", ("call", call), ("sentence", sentence));
 
     public static Diagnostic PluginNotFound(string id, string known) => Diagnostic.Create(
         "cli.plugin.not-found", DiagnosticSeverity.Error,

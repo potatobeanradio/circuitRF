@@ -32,6 +32,7 @@ public sealed class ItemTemplateNullItemTests
             {
                 seen++;
                 string item = m.Groups[1].Value;
+                if (item == "_") continue;   // a template that never reads its item cannot fail on a null one
                 // The guard has to come before the item is used, so look only at the template's opening lines.
                 string head = code.Substring(m.Index, Math.Min(400, code.Length - m.Index));
                 Assert.True(head.Contains($"{item} is null", StringComparison.Ordinal),

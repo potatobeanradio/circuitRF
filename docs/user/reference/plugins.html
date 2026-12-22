@@ -32,7 +32,7 @@
     <p class="breadcrumb"><a href="../index.html">Docs</a> › <a href="index.html">Reference</a> › Using Plugins</p>
     <nav class="page-nav-top" aria-label="Previous and next page">
       <a class="prev" href="filter-designer.html" title="Previous: Filter Designer"><span class="arrow">‹</span><span class="name">Filter Designer</span></a>
-      <a class="next" href="writing-plugins.html" title="Next: Writing a Plugin"><span class="name">Writing a Plugin</span><span class="arrow">›</span></a>
+      <a class="next" href="snp2le.html" title="Next: Convert to Lumped Element"><span class="name">Convert to Lumped Element</span><span class="arrow">›</span></a>
     </nav>
   </div>
 
@@ -62,7 +62,8 @@ what the plugin made as a cell in your workspace.</p>
 <p>A plugin is one of three kinds:</p>
 <ul>
 <li><strong>A panel</strong> — a tool window circuitRF builds from the plugin's description: its inputs on the left, its views in
-tabs, recalculated as you type. Markers on its plots and grips on its layout can be dragged, and change the inputs.</li>
+tabs, recalculated as you type. Markers on its plots and grips on its layout can be dragged, and change the inputs.
+Double-click a trace to add a marker of your own, and step it with the arrow keys; double-click a plot for its properties; drag its legend anywhere.</li>
 <li><strong>An action</strong> — a dialog of inputs, then one run that places a cell.</li>
 <li><strong>A window</strong> — the plugin's own program window. circuitRF draws none of it. Its tooltip says &quot;Opens its own window.&quot;</li>
 </ul>
@@ -74,6 +75,9 @@ needs a newer circuitRF, or plugins are turned off. <strong>Manage Plugins…</s
 <p>A panel opens as a tool window, as Match Designer does, and remembers its size and layout per plugin. While the plugin
 works the panel shows a busy bar; <strong>Stop</strong> asks it to stop, and restarts it if it does not. If the plugin fails, the
 panel says so, keeps the last views, and shows the plugin's own log under its messages.</p>
+<p><strong>A plugin with its own documents</strong> has New, Open…, Save, Save As…, Undo and Redo along its top. What you do in it is
+a file (<code>design.ccascade</code>, say), opened again from the Project Tree; the title shows a dot until it is saved, and
+closing it asks first. A document can build on another of its kind; if one changes, the plugin is told.</p>
 <p>A window plugin runs one instance at a time: choosing it again while it is open says it is already running (circuitRF
 cannot bring another program's window forward). When you quit circuitRF, its plugin windows are asked to close.</p>
 <h2 id="permission">Allowing a plugin, and what that means</h2>
@@ -83,7 +87,9 @@ cannot bring another program's window forward). When you quit circuitRF, its plu
 A plugin runs with your permissions and can read and write your files. Allow it only if you trust where it came from.</p>
 </blockquote>
 <p>with its version, author, where it came from, whether it is on the vetted list, and exactly what will run (the program,
-or the Python interpreter and script). <strong>Allow</strong> or <strong>Don't Allow</strong>.</p>
+or the Python interpreter and script). A plugin that states its website shows it as text you can select, with a <strong>Copy</strong>
+button to paste it into your browser; Settings ▸ Plugins shows it too. When the plugin comes with a license, its text is there to read,
+and allowing the plugin accepts it. <strong>Allow</strong> or <strong>Don't Allow</strong>.</p>
 <div class="callout warn">
 <span class="label">A plugin runs as you</span>
 <p>Running in a separate process protects circuitRF from a plugin that crashes; it does <b>not</b> protect your files
@@ -127,11 +133,11 @@ GitLab link</strong>: the repository's page, a clone address, or a link to a rel
 <tbody>
 <tr>
 <td><strong>Install from Folder…</strong></td>
-<td>Copies a plugin folder in</td>
+<td>Copies a plugin folder in. Pick the folder holding <code>plugin.json</code>, or the folder that holds it</td>
 </tr>
 <tr>
 <td><strong>Link Folder…</strong></td>
-<td>Runs a folder in place, for a plugin you are writing: circuitRF re-reads it every time the plugin starts, so an edit takes effect the next time you open it</td>
+<td>Runs a folder in place, for a plugin you are writing: circuitRF re-reads it every time the plugin starts, so an edit takes effect the next time you open it. See <a href="writing-plugins.html#testing">Testing a plugin</a></td>
 </tr>
 <tr>
 <td><strong>Install from Address…</strong></td>
@@ -185,6 +191,8 @@ so two plugins that need the same package share one copy. circuitRF first checks
 fit together with every other plugin's in that environment, and changes it only if they do.</li>
 <li>Only when they conflict does the plugin get an environment of its own; the install log says which requirement could
 not be shared.</li>
+<li>A <strong>linked folder</strong> gets its packages in a <code>.venv</code> inside the folder, when it is allowed and after its
+<code>requirements.txt</code> changes.</li>
 </ul>
 <p>Installing requirements is the one step that reaches the network for a Python plugin, and the install dialog says so.
 Kits keep their own environments: installing a plugin never changes a kit's packages.</p>
@@ -209,16 +217,18 @@ Settings ▸ Plugins then says which one is in force.</p>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitRF plugin list
 <span class="prompt">$ </span>circuitRF plugin describe example.single-stub
 <span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --set rl="75 Ohm" --workspace ws -o out
-<span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --place ws</code></pre>
+<span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --place ws
+<span class="prompt">$ </span>circuitRF plugin run ws/design.ccascade --set "sections[2].z0=60 Ohm"</code></pre>
 <p><code>run</code> writes every view as a file (a plot as its data and a <code>.cdd</code>, a layout as a <code>.clay</code>, a table as CSV, the readouts
-as <code>readouts.json</code>); <code>--place</code> places the cell exactly as the panel's button does. <code>install</code>, <code>uninstall</code>, <code>update</code>,
+as <code>readouts.json</code>); <code>--place</code> places the cell exactly as the panel's button does. Naming a plugin document runs its plugin on it and saves
+it back (<code>--save-as</code> writes another file); <code>name[row].column=value</code> sets one cell of a table. <code>install</code>, <code>uninstall</code>, <code>update</code>,
 <code>rollback</code> and <code>deny</code> manage plugins; there is no <code>allow</code>. The <a href="cli.html#plugin">CLI reference</a> has every option, and
 the <a href="mcp-server.html#tools">MCP server</a>'s <code>plugin</code> tool offers <code>list</code>, <code>describe</code>, <code>run</code>, <code>install</code> and <code>uninstall</code> to an
 agent. A plugin you have not allowed is refused with a message saying that only you can allow it, in circuitRF.</p>
 
 <nav class="page-nav">
   <a class="prev" href="filter-designer.html"><span class="dir">Previous</span><span class="name">Filter Designer</span></a>
-  <a class="next" href="writing-plugins.html"><span class="dir">Next</span><span class="name">Writing a Plugin</span></a>
+  <a class="next" href="snp2le.html"><span class="dir">Next</span><span class="name">Convert to Lumped Element</span></a>
 </nav>
 </main>
 

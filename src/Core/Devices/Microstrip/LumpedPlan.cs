@@ -298,7 +298,7 @@ public static class LumpedPlan
             switch (dirs.Length)
             {
                 case 4:
-                    sections.Add(new PlanCross([Node(E), Node(N), Node(W), Node(S)], cx, cy, 0.0, w, w, w, w, a, a, a, a));
+                    sections.Add(new PlanCross([Node(W), Node(E), Node(S), Node(N)], cx, cy, 0.0, w, w, w, w, a, a, a, a));
                     break;
                 case 3:
                 {

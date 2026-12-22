@@ -320,6 +320,44 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
         return list;
     }
 
+    /// <summary>The markers <paramref name="marker"/> can sit at the frequency of; null when it is not on a frequency
+    /// sweep (discussion #125).</summary>
+    internal IReadOnlyList<FrequencySource>? FrequencySourcesFor(Marker marker)
+        => MarkerFollow.SourcesFor(CurrentLinkDocument(), marker);
+
+    /// <summary>
+    /// <paramref name="marker"/> sits at the frequency of the marker <paramref name="leaderId"/> from now on; null, it stays
+    /// where it is and follows none. One undo step, the move to the leader included.
+    /// </summary>
+    internal void SetSameFrequencyAs(Marker marker, PlotContainerViewModel container, string? leaderId)
+    {
+        if (string.Equals(marker.FreqFrom, leaderId, StringComparison.OrdinalIgnoreCase)) return;
+        CheckpointEdits();   // anything edited before this is its own step
+        if (marker.Function is MarkerFunction.Minimum or MarkerFunction.Maximum
+            && container.PlotVM.Plot.Traces.FirstOrDefault(t => t.Markers.Contains(marker)) is { } trace
+            && container.PlotVM.Plot.ResolveMarker(trace, marker) is { Unavailable: false } shown)
+        {
+            // It has one place to be, and it is the leader's now; with the leader gone it stays where its peak was.
+            (marker.Freq, marker.PositionStatic, marker.Function) = (shown.Freq, shown.PositionStatic, MarkerFunction.Normal);
+        }
+        marker.StopFollowing();
+        marker.FreqFrom = leaderId;
+        FollowLinksNow(container);
+        container.FindMarkerInfoBoxVm(marker)?.RefreshAfterMove();
+        RefreshMarkerTable(container);
+        container.RequestPlotRedraw();   // a saved change: undoable, and dirty
+    }
+
+    /// <summary>A plot's window moved: a Minimum or Maximum marker on it may sit elsewhere now, and whatever is at its
+    /// frequency goes with it.</summary>
+    internal void FollowExtremaOn(PlotContainerViewModel container)
+    {
+        if (container.PlotVM.Plot.Traces.SelectMany(t => t.Markers)
+                     .Any(m => m.Function is MarkerFunction.Minimum or MarkerFunction.Maximum)
+            && CurrentLinkDocument().Markers().Any(s => s.Marker.FreqFrom is not null))
+            RequestLinkFollow(released: false);
+    }
+
     internal void RequestLinkFollow(bool released = true, bool announce = false)
     {
         if (LinkFollowRequested is { } request) request(released, announce);
@@ -339,9 +377,11 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
         _localFollowing = true;
         try
         {
-            var moved = LinkResolve.Resolve(CurrentLinkDocument(), new LibraryDataSources(Library));
+            var doc   = CurrentLinkDocument();
+            var moved = LinkResolve.Resolve(doc, new LibraryDataSources(Library));
             RedrawReadouts();
             if (moved.Count > 0) AfterLinksFollowed(moved, editing);
+            AfterMarkersFollowed(doc.FollowedMarkers, editing);
         }
         finally { _localFollowing = false; }
     }
@@ -372,6 +412,27 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
             c.RequestPlotRedraw();
         }
         return touched;
+    }
+
+    /// <summary>
+    /// Markers a link pass moved to their leader's frequency (<see cref="MarkerFollow"/>): their boxes, table and glyphs
+    /// show the new place, and the edit checkpoint takes <b>those markers alone</b>. Taking the whole plot, as a followed
+    /// trace does, would take the leader's own move with it when both are on one plot, and that drag could not be undone.
+    /// The plot being edited is the exception: the move is part of its step.
+    /// </summary>
+    internal void AfterMarkersFollowed(IReadOnlyCollection<LinkDocument.MarkerSite> followed, PlotContainerViewModel? editing)
+    {
+        if (followed.Count == 0) return;
+        foreach (var c in _plots)
+        {
+            var mine = followed.Where(s => ReferenceEquals(s.Plot, c.PlotVM.Plot)).Select(s => s.Marker).ToList();
+            if (mine.Count == 0) continue;
+            // FIRST, as in AfterLinksFollowed: a redraw reports a content change.
+            if (!ReferenceEquals(c, editing)) CheckpointFollowedMarkers(c, mine);
+            foreach (var box in _markerInfoBoxes.Where(b => b.Container == c)) box.RefreshAfterMove();
+            RefreshMarkerTable(c);
+            c.RequestPlotRedraw();
+        }
     }
 
     /// <summary>
@@ -1208,7 +1269,19 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
     /// a display opened on an HB run shows the plain seeded trace (its spectrum) with no title of ours, because what a user
     /// wants plotted from a schematic cannot be guessed. The HB preset stays one click away on the toolbar.
     /// </summary>
-    public async Task<IReadOnlyList<PlotContainerViewModel>> AddRunPresetsAsync() => await AddTransientAsync();
+    public async Task<IReadOnlyList<PlotContainerViewModel>> AddRunPresetsAsync()
+        => Library?.SelectedEntry is { } e && AcPreset.Available(e.Data) ? await AddAcAsync() : await AddTransientAsync();
+
+    /// <summary>
+    /// brief VCK-4 R-vck4-4 — the <see cref="AcPreset"/> plots of the selected source's AC result: the magnitude (dB) and the phase of the
+    /// first labelled net against frequency. Empty, and nothing added, when the source has no AC result.
+    /// </summary>
+    public async Task<IReadOnlyList<PlotContainerViewModel>> AddAcAsync()
+    {
+        if (Library?.SelectedEntry is not { FilePath: not null } entry || !AcPreset.Available(entry.Data))
+            return [];
+        return await AddPresetGroupAsync(AcPreset.Build(entry.Data!, PresetSourceRef), AcPreset.Gap);
+    }
 
     /// <summary>
     /// R-rdh-1 — the plots of the selected source's run: its presets (<see cref="AddRunPresetsAsync"/>), or, for a run with
@@ -2327,6 +2400,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
             FreqUnit = plot.FreqUnits,
             CustomTitle     = plot.CustomTitle,
             CustomTitleOn   = plot.CustomTitleOn,
+            TitleSize       = plot.TitleSize == 100 ? null : plot.TitleSize,
             Card            = plot.Card,
             Locked          = plot.PositionLocked,
             CustomXLabel    = plot.CustomXLabel,
@@ -2518,6 +2592,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                 LineWidth        = t.Properties.LineWidth,
                 LineColorIndex   = t.Properties.LineColorIndex,
                 LineType         = t.Properties.LineType,
+                LineOpacity      = t.Properties.LineOpacity == 1 ? null : t.Properties.LineOpacity,
                 MarkerEnabled    = t.Properties.MarkerEnabled,
                 MarkerSize       = t.Properties.MarkerSize,
                 MarkerColorIndex = t.Properties.MarkerColorIndex,
@@ -2618,6 +2693,7 @@ public partial class DataDisplayViewModel : ViewModelBase, IDisposable
                 IsMulti               = m.IsMulti,
                 IsDelta               = m.IsDelta,
                 DeltaTo               = m.DeltaTo,
+                FreqFrom              = m.FreqFrom,
                 // Guard every persisted floating-point field to a finite value. System.Text.Json
                 // throws on NaN/±∞ (JsonOpts sets no NumberHandling), and the dirty-check serializes
                 // on every redraw — so a single non-finite marker number would crash the app. The

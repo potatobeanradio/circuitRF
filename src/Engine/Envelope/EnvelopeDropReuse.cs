@@ -212,6 +212,9 @@ public static class EnvelopeDropReuse
             WBondPaths = joint.WBondPaths,
             WBondCurrent = joint.WBondPaths.Length == 0 ? driven.WBondCurrent
                            : Pick(joint.WBondPaths, joint.WBondPaths, driven.WBondPaths, joint.WBondCurrent, driven.WBondCurrent, TxPart),
+            TracePaths = joint.TracePaths,
+            TraceSamples = joint.TracePaths.Length == 0 ? driven.TraceSamples
+                           : Pick(joint.TracePaths, joint.TracePaths, driven.TracePaths, joint.TraceSamples, driven.TraceSamples, TxPart),
             LimitNodes = joint.LimitNodes,
             LimitSpectra = joint.LimitNodes.Length == 0 ? driven.LimitSpectra
                            : Pick(joint.LimitNodes, joint.LimitNodes, driven.LimitNodes, joint.LimitSpectra, driven.LimitSpectra, TxNode),

@@ -99,12 +99,14 @@ internal static partial class Reference
              "with its nets, terminals and every parameter's default, unit and visibility. It is large; " +
              "'component-index' lists the types, and 'components <TYPE>' is one primitive.",
              ByteLength(RenderComponents(catalog))),
-            (TechnologiesTopic, "Shipped technologies",
+            (TechnologiesTopic, "Technologies",
              $"Generated from the {CircuitRF.Design.Layout.ShippedTechnologies.All.Count} .ctech files that " +
-             "ship with circuitRF: the id 'create' and 'new workspace --tech' take, the stackup top to " +
+             "ship with circuitRF and any technology or process kit added under Settings ▸ Technologies on " +
+             "this machine: the id 'create' and 'new workspace --tech' take, the stackup top to " +
              "bottom, the layers drawn on it and the material libraries it names. Name one to get just it.",
              ByteLength(TechnologiesText())),
             (ExamplesTopic, ExamplesTitle, ExamplesSummary, ByteLength(ExamplesText())),
+            (PackagesTopic, PackagesTitle, PackagesSummary, ByteLength(PackagesText())),
             (ShippedMaterialsTopic, "Shipped materials",
              "Generated from the material libraries that ship with circuitRF: every material's name, " +
              "role, electrical and thermal values and source, and how a technology uses one.",
@@ -165,6 +167,9 @@ internal static partial class Reference
 
         if (string.Equals(topic, ExamplesTopic, StringComparison.OrdinalIgnoreCase))
             return Examples(item);
+
+        if (string.Equals(topic, PackagesTopic, StringComparison.OrdinalIgnoreCase))
+            return Packages(item);
 
         if (string.Equals(topic, ShippedMaterialsTopic, StringComparison.OrdinalIgnoreCase))
             return item is null ? ShippedMaterials() : JsonRun.Fail(CliDiagnostics.ReferenceItemNotForTopic(topic));
@@ -230,6 +235,7 @@ internal static partial class Reference
         Console.WriteLine("  circuitrf reference analyses <TYPE>     one analysis directive");
         Console.WriteLine("  circuitrf reference technologies <ID>   one shipped technology");
         Console.WriteLine("  circuitrf reference examples <NAME>     one shipped example workspace");
+        Console.WriteLine("  circuitrf reference packages <NAME>     one package type");
         return 0;
     }
 

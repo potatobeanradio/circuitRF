@@ -474,6 +474,32 @@ public class WBondCompanionMoveTests
         Assert.Equal(x, ShapeX(model));
     }
 
+    /// <summary>A plain click on a part that was not selected deselects the wires, and a plain click on a wire deselects the parts:
+    /// "just this" is a selection, not only a drag that leaves the rest behind.</summary>
+    [Fact]
+    public void APlainClickOnAPart_DeselectsTheWires()
+    {
+        var (_, wires, overlay, model) = Fixture();
+        model.Shapes.Add(new RectShape { Layer = new LayerKey(1, 0), X1 = 0, Y1 = 100_000, X2 = 10_000, Y2 = 110_000 });
+
+        Assert.False(overlay.OnPointerPressed(5_000, 105_000, 100, Avalonia.Input.KeyModifiers.None, 1));   // a part well off the wire
+        overlay.CompanionPressResolvedNewSelection = true;
+        overlay.BeginCompanionMove();
+
+        Assert.True(wires.Selection.IsEmpty);
+    }
+
+    [Fact]
+    public void APlainClickOnAWire_DeselectsTheParts()
+    {
+        var (vm, _, _, _) = Fixture();
+
+        vm.CompanionPressResolvedNewSelection = true;
+        vm.BeginCompanionMove();
+
+        Assert.False(vm.HasSelection);
+    }
+
     [Fact]
     public void TheLayoutReports_WhetherItsPressResolvedANewSelection()
     {

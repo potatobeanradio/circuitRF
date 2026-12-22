@@ -32,9 +32,11 @@ public enum CurrentMethod { ANN, Table, Equation }
 /// <summary>
 /// How the measured gate current is shared between the gate–source and gate–drain branches (R-mc7-1). <see cref="Sign"/>:
 /// for <c>vds ≥ 0</c> a forward (positive) gate current is all <c>IgGs</c> and a reverse one all <c>IgGd</c> (breakdown at
-/// the drain side); for <c>vds &lt; 0</c> the roles exchange.
+/// the drain side); for <c>vds &lt; 0</c> the roles exchange. <see cref="Junction"/>: a forward gate current is shared by the
+/// two junctions smoothly through <c>vds = 0</c>, the share fitted to the data (<see cref="GateBranches"/>); a reverse one as
+/// <see cref="Sign"/>.
 /// </summary>
-public enum GateSplit { Sign, GateSource, GateDrain }
+public enum GateSplit { Sign, GateSource, GateDrain, Junction }
 
 /// <summary>What a table is re-gridded through (R-mc7-2), in order of preference.</summary>
 public enum RegridSource { ANN, RBF }
@@ -62,6 +64,9 @@ public sealed record CurrentConstituentSettings
     public IReadOnlyList<int> Hidden { get; init; } = DefaultHidden;
     public AnnActivation Activation { get; init; } = AnnActivation.Tanh;
     public int MaxIterations { get; init; } = DefaultMaxIterations;
+    /// <summary>ANN: the most Levenberg–Marquardt steps after the L-BFGS iterations; 0 for none. They finish a fit of many
+    /// points on several inputs that the iterations leave short of its best.</summary>
+    public int FinishSteps { get; init; }
 
     /// <summary>Table: the grid's spacing on both axes, volts.</summary>
     public double GridStep { get; init; } = DefaultGridStep;
@@ -93,7 +98,7 @@ public sealed record CurrentConstituentSettings
     public static readonly IReadOnlyList<string> Algorithms = ["cmaes", "de", "lm"];
 
     private static readonly string[] Keys =
-        ["Method", "Hidden", "Activation", "MaxIterations", "GridStep", "Regrid", "Smoothing", "TemperatureStep", "TrapStep", "Template", "Expression",
+        ["Method", "Hidden", "Activation", "MaxIterations", "FinishSteps", "GridStep", "Regrid", "Smoothing", "TemperatureStep", "TrapStep", "Template", "Expression",
          "IgGs", "IgGd", "Parameters", "TemperatureCoefficients", "Algorithm"];
     private static readonly string[] ParameterKeys = ["Value", "Min", "Max", "Lock"];
 
@@ -119,6 +124,7 @@ public sealed record CurrentConstituentSettings
             Hidden = o["Hidden"] is { } h ? HiddenOf(h, $"{f}.Hidden") : DefaultHidden,
             Activation = Enum<AnnActivation>(o, "Activation", f) ?? AnnActivation.Tanh,
             MaxIterations = (int)(Num(o, "MaxIterations", $"{f}.MaxIterations") ?? DefaultMaxIterations),
+            FinishSteps = (int)(Num(o, "FinishSteps", $"{f}.FinishSteps") ?? 0),
             GridStep = Num(o, "GridStep", $"{f}.GridStep") ?? DefaultGridStep,
             Regrid = Enum<RegridSource>(o, "Regrid", f) ?? RegridSource.ANN,
             Smoothing = Num(o, "Smoothing", $"{f}.Smoothing") ?? 0,
@@ -133,6 +139,7 @@ public sealed record CurrentConstituentSettings
             Algorithm = Str(o, "Algorithm", $"{f}.Algorithm", required: false) ?? DefaultAlgorithm,
         };
         if (s.MaxIterations < 1) throw new CmcFormatException($"{f}.MaxIterations", "it is below 1.");
+        if (s.FinishSteps < 0) throw new CmcFormatException($"{f}.FinishSteps", "it is negative.");
         if (!(s.GridStep > 0)) throw new CmcFormatException($"{f}.GridStep", "it is not a positive step in volts.");
         if (s.Smoothing < 0) throw new CmcFormatException($"{f}.Smoothing", "it is negative.");
         if (!(s.TemperatureStep > 0)) throw new CmcFormatException($"{f}.TemperatureStep", "it is not a positive step in °C.");
@@ -149,6 +156,7 @@ public sealed record CurrentConstituentSettings
         if (!Hidden.SequenceEqual(DefaultHidden)) o["Hidden"] = new JsonArray([.. Hidden.Select(w => (JsonNode)w)]);
         if (Activation != AnnActivation.Tanh) o["Activation"] = Activation.ToString();
         if (MaxIterations != DefaultMaxIterations) o["MaxIterations"] = MaxIterations;
+        if (FinishSteps != 0) o["FinishSteps"] = FinishSteps;
         if (GridStep != DefaultGridStep) o["GridStep"] = GridStep;
         if (Regrid != RegridSource.ANN) o["Regrid"] = Regrid.ToString();
         if (Smoothing != 0) o["Smoothing"] = Smoothing;
@@ -296,12 +304,19 @@ public sealed record CurrentFitSettings
     /// step reports where the trained current has a negative conductance (src/Design/RESOLVED.md).
     /// </summary>
     public bool ConductanceFloor { get; init; } = true;
+    /// <summary>
+    /// The trained trap states the gate current takes as inputs, besides the voltages and T; empty (the default) gives Ig
+    /// none. A gate trap that holds back the forward gate current after the gate has swung negative shows in pulsed I–V as
+    /// a forward gate current that depends on the quiescent gate voltage; without the state, Ig is fitted to an average of
+    /// the pulsed sets' currents at their different trap states. Needs trained traps and an ANN or Table Ig.
+    /// </summary>
+    public IReadOnlyList<string> GateStates { get; init; } = [];
 
     public static CurrentFitSettings Default { get; } = new();
 
     private static readonly string[] Keys =
         ["DataSets", "Id", "Ig", "IdFloor", "IgFloor", "GateSplit", "Symmetry", "SmallestSwing", "Seed", "Restarts",
-         "HeldOutFraction", "Dispersion", "Extrapolation", "SConductance", "ConductanceFloor"];
+         "HeldOutFraction", "Dispersion", "Extrapolation", "SConductance", "ConductanceFloor", "GateStates"];
 
     public static CurrentFitSettings Parse(JsonNode node, string f)
     {
@@ -324,6 +339,10 @@ public sealed record CurrentFitSettings
             Extrapolation = CurrentConstituentSettings.Enum<ExtrapolationMode>(o, "Extrapolation", f) ?? ExtrapolationMode.Local,
             SConductance = Bool(o, "SConductance", $"{f}.SConductance"),
             ConductanceFloor = o["ConductanceFloor"] is null || Bool(o, "ConductanceFloor", $"{f}.ConductanceFloor"),
+            GateStates = o["GateStates"] is JsonArray gsa
+                ? [.. gsa.Select((x, i) => x is JsonValue v && v.TryGetValue<string>(out var n) ? n
+                                           : throw new CmcFormatException($"{f}.GateStates[{i}]", "it is not a trap state's name."))]
+                : o["GateStates"] is null ? [] : throw new CmcFormatException($"{f}.GateStates", "it is not a list of trap state names."),
         };
         if (s.Extrapolation == ExtrapolationMode.Global)
             throw new CmcFormatException($"{f}.Extrapolation", "'Global' is the law of models written before the local one; a fit is Local or Tangent.");
@@ -353,6 +372,7 @@ public sealed record CurrentFitSettings
         if (Extrapolation != ExtrapolationMode.Local) o["Extrapolation"] = Extrapolation.ToString();
         if (SConductance) o["SConductance"] = true;
         if (!ConductanceFloor) o["ConductanceFloor"] = false;
+        if (GateStates.Count > 0) o["GateStates"] = new JsonArray([.. GateStates.Select(n => (JsonNode)n)]);
         return o;
     }
 

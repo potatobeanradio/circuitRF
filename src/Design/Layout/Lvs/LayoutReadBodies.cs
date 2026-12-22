@@ -194,7 +194,7 @@ internal sealed class LayoutReadBodies
     /// </summary>
     public void ReadPins(
         IReadOnlyList<PlacedPin> pads, IReadOnlyList<PlacedPinOrigin> origins, CopperPieces pieces,
-        LvsHierarchyContext? hierarchy)
+        LvsHierarchyContext? hierarchy, PackageInsides? insides = null)
     {
         if (!Any) return;
         _pads = pads;
@@ -235,7 +235,9 @@ internal sealed class LayoutReadBodies
         foreach (int p in mine)
         {
             if (hierarchy is not null) hierarchy.Counters.PinQueries++;
-            int piece = LayoutRead.IndexAtPin(pieces, pads[p].X, pads[p].Y, origins[p].Layer, _tech);
+            // One inside a package stands above the board: what is under it there is no copper of its own.
+            bool apart = insides?.Holds(origins[p].Instance) == true;
+            int piece = apart ? -1 : LayoutRead.IndexAtPin(pieces, pads[p].X, pads[p].Y, origins[p].Layer, _tech);
             _pieceOfPad[p] = piece;
 
             int root = Root(p);
@@ -249,7 +251,7 @@ internal sealed class LayoutReadBodies
 
             // The first copper any pin of the junction lands on is the junction's; copper touching the end edge's
             // corners joins it (the file header).
-            foreach (int touched in Touching(p, piece))
+            foreach (int touched in apart ? [] : Touching(p, piece))
             {
                 int net = pieces.NetOfPiece(touched);
                 if (_groupPartition[group] < 0) _groupPartition[group] = net;
@@ -337,6 +339,21 @@ internal sealed class LayoutReadBodies
                 && Math.Abs(_pads[pad].X - x) <= Coincident && Math.Abs(_pads[pad].Y - y) <= Coincident)
                 return TryResolve(pad, nets, out net, out _);
         return false;
+    }
+
+    /// <summary>The net of <paramref name="instance"/>'s pin nearest a point: where a wire that lands on a line or a spiral joins it. -1
+    /// where the placement is no body.</summary>
+    public int NetNearest(int instance, long x, long y, LayoutRead.NetTable nets)
+    {
+        int best = -1;
+        double bestD2 = double.MaxValue;
+        foreach (int pad in _groupOfPad.Keys)
+        {
+            if (_origins[pad].Instance != instance) continue;
+            double dx = _pads[pad].X - (double)x, dy = _pads[pad].Y - (double)y, d2 = dx * dx + dy * dy;
+            if (d2 < bestD2) (best, bestD2) = (pad, d2);
+        }
+        return best >= 0 && TryResolve(best, nets, out int net, out _) ? net : -1;
     }
 
     public bool TryResolve(int pad, LayoutRead.NetTable nets, out int net, out int piece)

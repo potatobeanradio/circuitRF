@@ -160,7 +160,7 @@
                 <TextBlock Grid.Column="0" Text="Position" VerticalAlignment="Center" FontSize="11"
                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                 <CheckBox Grid.Column="1" Content="Locked" FontSize="11" IsChecked="{Binding InstanceLockedValue, Mode=TwoWay}"
-                          ToolTip.Tip="Update Layout from Schematic never moves a locked part. When the schematic changes the length of something between parts, the side holding a locked part stays and the other side moves."/>
+                          ToolTip.Tip="Stays put when the rest of the selection moves, with any shapes selected too. Update Layout from Schematic never moves a locked part; when the schematic changes the length of something between parts, the side holding a locked part stays and the other side moves."/>
             </Grid>
 
             <!-- brief-footprint-4b: the reference designator this placement draws on
@@ -185,6 +185,15 @@
                         ToolTip.Tip="Put the designator back where it is placed automatically — above the part's body, following it when the footprint changes."/>
             </Grid>
 
+            <!-- The designators of the parts inside the placed cell: on for a module, off for a chip. -->
+            <Grid ColumnDefinitions="56,*" ColumnSpacing="4" IsVisible="{Binding InstanceHasInnerParts}">
+                <TextBlock Grid.Column="0" Text="Inside" VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <CheckBox Grid.Column="1" Content="Show designators" FontSize="11"
+                          IsChecked="{Binding InstanceShowInnerRefDesValue, Mode=TwoWay}"
+                          ToolTip.Tip="Draw the designators of the parts inside this cell. They are exported as well as shown."/>
+            </Grid>
+
             <!-- brief-footprint-3 R-fp3-6a: re-point this instance at a built-in land
                  pattern. ItemsSource is declared BEFORE SelectedIndex, deliberately —
                  a ComboBox whose selection is assigned before its items binding
@@ -206,6 +215,14 @@
                           ItemsSource="{Binding InstanceFootprintDensityOptions}"
                           SelectedIndex="{Binding InstanceFootprintDensityIndex, Mode=TwoWay}"
                           ToolTip.Tip="IPC-7351B density level — Most, Nominal or Least land protrusion."/>
+            </Grid>
+            <Grid ColumnDefinitions="56,*" ColumnSpacing="4" IsVisible="{Binding ShowInstanceFlange}">
+                <TextBlock Grid.Column="0" Text="Flange" VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                <ComboBox Grid.Column="1" FontSize="11" Padding="4,2" MinWidth="90"
+                          ItemsSource="{Binding InstanceFlangeOptions}"
+                          SelectedIndex="{Binding InstanceFlangeIndex, Mode=TwoWay}"
+                          ToolTip.Tip="Thickness of the exposed pad and contacts in 3D."/>
             </Grid>
 
             <Grid ColumnDefinitions="56,*">

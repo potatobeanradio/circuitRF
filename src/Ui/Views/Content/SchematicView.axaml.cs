@@ -659,8 +659,97 @@ public partial class SchematicView : UserControl
                                 TopLevel.GetTopLevel(this) as Window);
     }
 
+    /// <summary>
+    /// <b>Convert Again</b> and <b>Revert to S-Parameters</b> on an instance of a cell a plugin derived from a file (brief S2L-2 R-s2l2-5). Convert Again
+    /// opens the plugin that made the cell on the recorded file and options, and what it places goes over the same cell; Revert puts the part back by the
+    /// swap run the other way. Each is disabled, with the reason as its tooltip, when it cannot run: an unsaved schematic (both rewrite the file),
+    /// a plugin that is not installed, a file that is missing, unreadable or active.
+    /// </summary>
+    private void AddDerivedRows(EditableComponent comp, SchematicViewModel vm, SchematicDocument doc, CircuitRF.Ui.Plugins.IPluginInstanceHost host)
+    {
+        if (doc.FilePath is not { } schematic) return;
+        string full = System.IO.Path.GetFullPath(schematic);
+        string? cellDir = CircuitRF.Design.Workspace.ExternalCellRef.ResolveCellDir(comp.CellRef!, System.IO.Path.GetDirectoryName(full)!, out _, out bool exists);
+        if (cellDir is null || !exists || CircuitRF.Design.Cells.DerivedCheck.Recorded(cellDir) is not { } derived) return;
+
+        string? unsaved = doc.IsDirty ? "Save the schematic first: this rewrites it, and the file is read again afterwards." : null;
+        var again = new MenuItem { Header = "Convert Again" };
+        var entry = CircuitRF.Ui.Plugins.PluginHost.Discover().FirstOrDefault(e => e.Manifest?.Id == derived.Plugin);
+        CircuitRF.Design.Plugins.PluginInstanceTarget.Result? target = null;
+        string? againWhy = unsaved
+            ?? (entry is null ? $"Install the {derived.Plugin} plugin to convert again: it made this cell." : null)
+            ?? (entry is not null && CircuitRF.Ui.Plugins.PluginHost.UnavailableReason(entry) is { } u ? $"{entry.DisplayName} {u}." : null);
+        if (againWhy is null)
+        {
+            target = CircuitRF.Design.Plugins.PluginInstanceTarget.ForDerivedCell(vm.EditModel, full, comp.InstanceName, vm.EditModel.HostWorkspaceRoot);
+            againWhy = target.Refusal;
+        }
+        again.IsEnabled = againWhy is null;
+        ToolTip.SetShowOnDisabled(again, true);
+        ToolTip.SetTip(again, againWhy ?? $"Open {entry!.DisplayName} on {derived.File}, with the options it was given, and place over {System.IO.Path.GetFileName(cellDir)}.");
+        if (againWhy is null && target?.Context is { } context)
+            again.Click += (_, _) => host.OpenPluginOnInstance(entry!, (System.Text.Json.Nodes.JsonObject)context.DeepClone());
+
+        var revert = new MenuItem { Header = "Revert to S-Parameters" };
+        string? revertWhy = unsaved ?? (CircuitRF.Design.Schematic.InstanceSwap.CanRevert(derived) ? null : "The cell does not record the part it replaced.");
+        revert.IsEnabled = revertWhy is null;
+        ToolTip.SetShowOnDisabled(revert, true);
+        ToolTip.SetTip(revert, revertWhy ?? $"Put the S-parameter block on {derived.File} back where this instance is. The cell stays in the workspace.");
+        if (revertWhy is null) revert.Click += (_, _) => host.RevertToSParameters(full, comp.InstanceName);
+
+        foreach (Control c in new Control[] { new Separator(), again, revert })
+        {
+            ComponentContextMenu.Items.Add(c);
+            _pluginRows.Add(c);
+        }
+    }
+
+    /// <summary>The rows a plugin adds to the component menu (brief S2L-1), removed and rebuilt at every opening.</summary>
+    private readonly List<Control> _pluginRows = [];
+
+    /// <summary>
+    /// After circuitRF's own items, one row per installed plugin that claims this instance's type; or, for a type only a vetted plugin
+    /// claims, its offer disabled with how to get it and a last row that opens Settings ▸ Plugins there (R-s2l1-3, R-s2l1-4). The
+    /// rows are <see cref="PluginInstanceMenu"/>'s; circuitRF's own refusals of the instance (<see cref="PluginInstanceTarget"/>) disable them.
+    /// </summary>
+    private void AddPluginRows(EditableComponent? comp)
+    {
+        if (comp is null || Vm is not { } vm || DataContext is not SchematicDocument { Hierarchy: CircuitRF.Ui.Plugins.IPluginInstanceHost host } doc) return;
+        if (comp.CellRef is not null) { AddDerivedRows(comp, vm, doc, host); return; }
+        if (CircuitRF.Design.Plugins.PluginInstanceTarget.TypeOf(vm.EditModel, comp.InstanceName) is not { } type) return;
+
+        var entries = CircuitRF.Ui.Plugins.PluginHost.Discover();
+        var index = CircuitRF.Ui.Plugins.PluginHost.Index();
+        bool claimed = entries.Any(en => en.Manifest?.InstanceContexts.Any(c => c.Claims(type)) == true);
+        // The check elaborates the design, so it is made only when an installed plugin could use its answer
+        CircuitRF.Design.Plugins.PluginInstanceTarget.Result? target = null;
+        string? refusal = null;
+        if (claimed)
+        {
+            if (doc.FilePath is not { } path) refusal = "Save the schematic first: the plugin is given its file.";
+            else
+            {
+                target = CircuitRF.Design.Plugins.PluginInstanceTarget.From(vm.EditModel, System.IO.Path.GetFullPath(path), comp.InstanceName, vm.EditModel.HostWorkspaceRoot);
+                refusal = target.Refusal;
+            }
+        }
+        var rows = CircuitRF.Design.Plugins.PluginInstanceMenu.Items(type, entries, index, refusal, CircuitRF.Ui.Plugins.PluginHost.UnavailableReason);
+        if (rows.Count == 0) return;
+
+        var context = target?.Context;
+        foreach (var control in CircuitRF.Ui.Plugins.PluginInstanceRows.Create(rows,
+                     entry => { if (context is not null) host.OpenPluginOnInstance(entry, (System.Text.Json.Nodes.JsonObject)context.DeepClone()); },
+                     host.OpenPluginSettingsAt))
+        {
+            ComponentContextMenu.Items.Add(control);
+            _pluginRows.Add(control);
+        }
+    }
+
     private void OnContextMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        foreach (var stale in _pluginRows) ComponentContextMenu.Items.Remove(stale);
+        _pluginRows.Clear();
         bool hasTarget = !string.IsNullOrEmpty(SchematicCanvasCtrl.ContextMenuTargetId);
 
         // One ContextMenu instance serves two menus: the COMPONENT menu (a right-click that hit
@@ -851,6 +940,8 @@ public partial class SchematicView : UserControl
         CtxShowPinNames.IsVisible = canPinNames;
         if (canPinNames)
             CtxShowPinNames.Icon = MakeEyeIcon(Vm!.PinNamesVisible(ctxId!));
+
+        AddPluginRows(comp);
     }
 
     private static Material.Icons.Avalonia.MaterialIcon MakeEyeIcon(bool visible) =>

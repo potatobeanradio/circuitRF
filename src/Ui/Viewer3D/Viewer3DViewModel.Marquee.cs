@@ -1,6 +1,6 @@
 // Settings ▸ General ▸ 3D View ▸ Use Hertzon interactivity — the selection RECTANGLE (a plain left drag in that scheme), the
 // right-drag zoom, and Fit Selection (Ctrl/Cmd+E, in either scheme: it takes nothing from circuitRF's own). The rectangle takes what lies WHOLLY inside it, as Hertzon's does: in Object mode the
-// objects Select All would take (shown, not ports, boundaries or air), each group only when every shown member is inside; in
+// objects Select All would take (shown, not boundaries or air), each group only when every shown member is inside; in
 // Face, Edge and Vertex mode those parts of the shown, selectable objects. A point the section plane cuts away is not
 // tested, and an object it cuts away entirely is not taken.
 //
@@ -115,7 +115,7 @@ public sealed partial class Viewer3DViewModel
             case Scene3DSelectMode.Object:
             {
                 var candidates = scene.Objects.Where(o => o.Selectable && !o.PickLast && Shown(o.Id)
-                                                          && o.Kind is not (Scene3DKind.Port or Scene3DKind.Boundary or Scene3DKind.Air)).ToList();
+                                                          && o.Kind is not (Scene3DKind.Boundary or Scene3DKind.Air)).ToList();
                 var inside = candidates.Where(o => AllIn(PointsOf(o))).Select(o => o.Id).ToHashSet();
                 foreach (var id in candidates.Select(o => o.Id).Where(inside.Contains))
                 {

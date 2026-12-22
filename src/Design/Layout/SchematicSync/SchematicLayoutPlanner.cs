@@ -234,6 +234,12 @@ public static partial class SchematicLayoutPlanner
             if (target.Instances[i].SchematicId is { Length: > 0 } sid && !existingBySchematicId.ContainsKey(sid))
                 existingBySchematicId[sid] = (i, target.Instances[i]);
 
+        // What is drawn inside a package is not on the board. A part of it the layout already holds, a die that takes bond wires, is kept
+        // up to date like any other.
+        var interior = PackageInterior.Of(model.Components, extraction.TestBench);
+        var placedIds = existingBySchematicId.Keys.ToHashSet(StringComparer.Ordinal);
+        physical.RemoveAll(c => interior.Parts.ContainsKey(c.InstanceName) && !placedIds.Contains(c.InstanceName));
+
         // Every component resolves once, here or in the loop — the rename pairing below needs a
         // newcomer's cell before the loop reaches it, and resolving generates PCell artwork.
         var resolved = new Dictionary<EditableComponent, Resolution>(ReferenceEqualityComparer.Instance);
@@ -256,6 +262,7 @@ public static partial class SchematicLayoutPlanner
         foreach (string id in lockedResnap)
             // Run-level (no instance name), so it is said even when the run changes nothing: it answers the user's own Re-snap.
             lines.Add(new ReportLine("", $"{id} — locked, so Re-snap left it as it is (unlock it to re-snap it)", ReportSeverity.Info) { Ids = [id] });
+        lines.AddRange(InsideReport(interior, placedIds, target, targetLayoutBaseDir, technology));
         var layoutKept = new List<(string SchematicId, string Parameter)>();   // brief-sdl-6 D4
         var noLayoutWarnings = new List<string>();
         var noLayout = new List<EditableComponent>();   // brief-sdl-3: parts joined only through one of these are placed apart
@@ -324,6 +331,14 @@ public static partial class SchematicLayoutPlanner
                     lines.Add(new ReportLine(schematicId, $"{schematicId} — {d}",
                         LandPatternLayers.IsInformational(d) ? ReportSeverity.Info : ReportSeverity.Warning));
 
+            if (comp.PackageType() is { Surface: null } inCutout)
+            {
+                if (CutoutPackages.Pocket(inCutout, technology) is var (text, fits))
+                    lines.Add(new ReportLine(schematicId, $"{schematicId} — {text}", fits ? ReportSeverity.Info : ReportSeverity.Warning));
+                if (CutoutPackages.UngroundedFlange(comp, extraction.TestBench.Instances.FirstOrDefault(i => i.InstanceName == schematicId)?.NetBindings) is { } flangeNet)
+                    lines.Add(new ReportLine(schematicId, $"{schematicId} {CutoutPackages.FlangeWarning.Replace("{net}", flangeNet)}", ReportSeverity.Warning));
+            }
+
             bool hasExisting = existingBySchematicId.TryGetValue(schematicId, out var existing);
 
             // A component renamed in the schematic: its placement is still linked under the OLD name.
@@ -338,10 +353,13 @@ public static partial class SchematicLayoutPlanner
             }
 
             // brief-sdl-4 §2: a part the last run placed and the user has since deleted is not put back; its joints
-            // count as open (D6). Restore Removed Parts asks for it back.
+            // count as open (D6). Restore Removed Parts asks for it back. Said as a line about the RUN (no instance name),
+            // which is posted even when nothing changed: a run whose only outcome is this changes nothing, and a part's own
+            // line is posted only beside a change, so the part simply never appeared and nothing said why. The record is
+            // kept by name, so a part deleted from the schematic and placed again under the same name is held back too.
             if (!hasExisting && !restoreRemoved && EditState.WasRemoved(target, schematicId))
             {
-                lines.Add(new ReportLine(schematicId,
+                lines.Add(new ReportLine("",
                     $"{schematicId} — removed from the layout by hand, so not put back (Layout ▸ Restore Removed Parts " +
                     "puts it back)", ReportSeverity.Info) { Ids = [schematicId] });
                 if (target.GeneratedPlacements[schematicId] is { Removed: false } record)
@@ -689,7 +707,7 @@ public static partial class SchematicLayoutPlanner
         string targetLayoutBaseDir, string? targetLayoutPath, Technology? technology, IReadOnlySet<string> resnap,
         bool restoreRemoved, List<Step> steps, List<ReportLine> lines)
     {
-        if (!model.Components.Any(PortPlacement.IsPort)
+        if (!model.Components.Any(c => PortPlacement.IsPort(c) || PortPlacement.IsCellPin(c))
             && !target.Shapes.Any(s => s is LabelShape { IsPort: true, SchematicId: { Length: > 0 } })) return;
 
         var compById = new Dictionary<string, EditableComponent>(StringComparer.Ordinal);
@@ -712,6 +730,7 @@ public static partial class SchematicLayoutPlanner
         foreach (var (index, before, after) in outcome.Replaced) steps.Add(Step.ReplaceShape(index, before, after));
         foreach (var label in outcome.Added) steps.Add(Step.Shape(label));
         foreach (var (id, record) in outcome.Records) steps.Add(Step.Record(id, record));
+        foreach (var pin in outcome.Pins) steps.Add(Step.Pin(pin));
         lines.AddRange(outcome.Lines);
 
         // D4: the layout as the run leaves it, numbered as an EM run numbers it.
@@ -771,13 +790,14 @@ public static partial class SchematicLayoutPlanner
     /// <summary>One planned change, in application order, before its placement record is known.</summary>
     private sealed class Step
     {
-        private int _kind;   // 0 add, 1 replace, 2 delete, 3 shape, 4 shape replaced, 5 placement record
+        private int _kind;   // 0 add, 1 replace, 2 delete, 3 shape, 4 shape replaced, 5 placement record, 6 layout pin
         private LayoutInstance? _instance, _before;
         private int _index;
         private string? _renamedFrom;
         private IReadOnlyList<int>? _indices;
         private LayoutShape? _shape, _shapeBefore;
         private GeneratedPlacement? _record;
+        private LayoutPin? _pin;
 
         public static Step Add(LayoutInstance inst) => new() { _kind = 0, _instance = inst };
         public static Step Replace(int index, LayoutInstance before, LayoutInstance after, string? renamedFrom) =>
@@ -788,6 +808,7 @@ public static partial class SchematicLayoutPlanner
             new() { _kind = 4, _index = index, _shapeBefore = before, _shape = after };
         public static Step Record(string schematicId, GeneratedPlacement? record) =>
             new() { _kind = 5, _renamedFrom = schematicId, _record = record };
+        public static Step Pin(LayoutPin pin) => new() { _kind = 6, _pin = pin };
 
         /// <summary>The edit, with its placement record. A replaced part keeps the anchor mark its record had (brief-sdl-4:
         /// a part moved to keep the copper joined still anchors its chain).</summary>
@@ -803,6 +824,7 @@ public static partial class SchematicLayoutPlanner
             2 => new SchematicLayoutEdit.DeleteInstances(_indices!),
             4 => new SchematicLayoutEdit.ReplaceShape(_index, _shapeBefore!, _shape!),
             5 => new SchematicLayoutEdit.PlacementRecord(_renamedFrom!, _record),
+            6 => new SchematicLayoutEdit.SetPin(_pin!),
             _ => new SchematicLayoutEdit.AddShape(_shape!),
         };
 
@@ -1615,10 +1637,22 @@ public static partial class SchematicLayoutPlanner
 
             kitGeneratorId = kitGenerator;
         }
-        else if (CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf(comp.CellRef, workspaceRootDir) is { Layout: { Length: > 0 } deviceGenerator } device)
+        else if (CircuitRF.Design.ProcessKits.ProcessKits.DeviceOf(comp.CellRef, workspaceRootDir, out string? kitTechnology)
+                 is { Layout: { Length: > 0 } deviceGenerator } device)
         {
             // A process kit's device whose Devices entry names its layout generator (brief-pk-6 R-pk6-3) is placed as that
             // generator, drawing that device: the model part's own parameters (N, W) as the cell's, and the device's name.
+            // Only on its own kit's technology: on another one the device and its layers are not there, and what came out was
+            // a pad frame with nothing in it, placed as though it were the part.
+            if (!string.Equals(technology?.Name, kitTechnology, StringComparison.OrdinalIgnoreCase))
+            {
+                resolveWarning = technology is null
+                    ? $"it is a device of the process kit \"{kitTechnology}\", and this layout has no technology. Choose " +
+                      $"\"{kitTechnology}\" with Change Technology… (the layout's Technology ▾), then run Update Layout again"
+                    : $"it is a device of the process kit \"{kitTechnology}\", but this layout's technology is \"{technology.Name}\". " +
+                      $"Choose \"{kitTechnology}\" with Change Technology… (the layout's Technology ▾), then run Update Layout again";
+                return null;
+            }
             if (!PCellRegistry.TryGet(deviceGenerator, out _))
             {
                 resolveWarning = $"its process device \"{device.Name}\" is drawn by the generator \"{deviceGenerator}\", which is not " +
@@ -1629,6 +1663,15 @@ public static partial class SchematicLayoutPlanner
             cellParameters = [.. CircuitRF.Design.VendorLibraries.ModelLibrary.VendorModelSymbolProvider.Ccell(comp.CellRef!, schematicDir, workspaceRootDir)?.Parameters ?? [],
                               new CcellParameter { Name = FetPCell.DeviceParam, DefaultExpression = $"\"{device.Name}\"" }];
             generatorCellDir = CircuitRF.Design.VendorLibraries.ModelLibrary.VendorModelRefs.Resolve(comp.CellRef, schematicDir, workspaceRootDir, out _)?.ModelDir;
+        }
+        else if (CircuitRF.Design.VendorLibraries.ModelLibrary.VendorModelRefs.IsRef(comp.CellRef))
+        {
+            // A model-library part is a model, not a cell folder: read as a path it reported "referenced cell not found",
+            // which is false. Its artwork comes from a process kit's device, under the part's name or the one its
+            // part.cpart names in "Device".
+            resolveWarning = "its model part draws no artwork: no device in its kit's technology has a layout generator under " +
+                             "the part's name, and its part.cpart names no \"Device\" that does";
+            return null;
         }
         else if (comp.CellRef is not null)
         {
@@ -2103,15 +2146,18 @@ public static partial class SchematicLayoutPlanner
             return null;
         }
 
-        int ports = comp.EffectivePortCount;
-        if (pads != ports)
+        int ports = comp.BoardPortCount;
+        int terminals = SchematicLayoutOrientation.TerminalCount(view.Pins);
+        if (terminals != ports)
         {
             // R-fp3-5d: reported and skipped, never placed-and-flagged. Artwork on the board with the
             // wrong pad count is artwork somebody routes to.
             footprintRefusal =
                 $"{comp.InstanceName} states footprint {EditableComponent.FootprintDisplayName(footprint)}, " +
-                $"which has {pads} pad{(pads == 1 ? "" : "s")}, and the component has " +
-                $"{ports} port{(ports == 1 ? "" : "s")}. Nothing was placed.";
+                $"which has {pads} pad{(pads == 1 ? "" : "s")}{(terminals == pads ? "" : $" for {terminals} port{(terminals == 1 ? "" : "s")}")}, " +
+                $"and the component has {ports} port{(ports == 1 ? "" : "s")}. Nothing was placed." +
+                (FootprintRef.TryParse(footprint, out var sharing, out _) && sharing!.Package is not null && sharing.PadCount > ports
+                    ? " Set Pads under Footprint." : "");
             return null;
         }
 
@@ -2195,6 +2241,25 @@ public static partial class SchematicLayoutPlanner
                               OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>The parts inside each package that the layout does not hold, one line a package; the ones it holds somewhere else than in
+    /// that package; and those the drawing puts on both sides.</summary>
+    private static IEnumerable<ReportLine> InsideReport(PackageInterior interior, IReadOnlySet<string> placed, LayoutView target,
+                                                        string baseDir, Technology? technology)
+    {
+        foreach (var (package, parts) in interior.NotIn(placed))
+            yield return new ReportLine("", PackageInterior.Left(package, parts.Count), ReportSeverity.Info) { Ids = parts };
+        foreach (var c in interior.Crossings)
+            yield return new ReportLine(c.Part, c.ToString(), ReportSeverity.Warning);
+        if (!interior.Parts.Keys.Any(placed.Contains)) yield break;
+
+        var within = PackageBonds.PartsInside(target, baseDir, technology, PlacedPackages.Of(target.Instances, baseDir, technology))
+                                 .Select(p => p.Path).ToHashSet(StringComparer.Ordinal);
+        for (int i = 0; i < target.Instances.Count; i++)
+            if (target.Instances[i] is { SchematicId: { } id } inst && interior.Parts.TryGetValue(id, out string? package)
+                && target.Instances.Any(p => p.SchematicId == package) && !within.Contains(LayoutDesignFlatten.PathOf(inst, i)))
+                yield return new ReportLine(id, $"{id} is inside {package} in the schematic, and stands on the board in the layout", ReportSeverity.Warning);
+    }
+
     /// <summary>R-as6-7's one run-level line.</summary>
     internal static string FromArtworkNote(int count) =>
         count == 1 ? "1 component models existing artwork — not generated"
@@ -2204,6 +2269,7 @@ public static partial class SchematicLayoutPlanner
         comp.Disable is not (DisableState.Open or DisableState.Short)
         && comp.Symbol is not (SymbolKind.Ground or SymbolKind.Pin or SymbolKind.Var or SymbolKind.Meas
                             or SymbolKind.VProbe   // a name, not a part: no artwork to place
+                            or SymbolKind.InitC    // a transient run's starting voltage, likewise
                             // wbond.md §9.5/WB41: a wBond is emitted as the CELL's own `.wBond`
                             // sidecar (WBondCellSeeding), not as a placed instance — WB23 is explicit
                             // that no wire ever enters a `.clay`. Left in this set it resolved no

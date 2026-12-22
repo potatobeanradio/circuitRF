@@ -125,6 +125,7 @@ usually needs them:
 | `statistics` | before writing a tolerance, a yield spec or a `statistics` line | the distributions and their spreads, `goal … use=yield`, the run's options, exit codes and result layout, with an example per mode |
 | `component-index` | when choosing parts | every component type in one line each: nets, category, name |
 | `components <TYPE>` | before using a component type | its nets, terminals and parameters |
+| `packages` | before placing a device package | every `Package=` type with its body, leads and pad; `packages <name>` gives its pins and lead L and C |
 | `units`, `expressions` | when writing values or measurements | SI suffixes, functions, conditionals |
 | `measurements` | when checking against a spec | named quantities computed from a run |
 | `shipped-materials` | before choosing or defining a material | every material that ships, with its properties |
@@ -132,6 +133,7 @@ usually needs them:
 | `schematic` | before the first `.csch` | components, wires, variables and analyses, with a worked example |
 | `layout` | before the first `.clay` | shapes, layers, nets, ports |
 | `em-setup` | before the first `.cem` | solver, mesh, ports and sweep |
+| `remote-host` | before setting up a Linux, macOS or Windows computer to solve on | each step, its command and its check, and what to ask the person first |
 | `cmc` | before building a model with the Model Composer | the `.cmc` document: its data sets, conditions and every step's settings |
 | `model-data` | before producing or importing a model's data | what a model needs, what to run in another simulator, and every file format with an example |
 | `cmodel` | before writing a FET model without the Model Composer | every field of a `.cmodel`, the arrays' layout, and complete Python and MATLAB scripts |
@@ -255,6 +257,10 @@ verdict. The budget is in the document's `em` entry, so it is there even when `s
 notes. A mesh setting that `Auto` overrides is reported as a warning naming it. Coarsen the mesh, or narrow what is meshed, until the number is
 acceptable, and only then ask circuitRF to run it. [EM Setup](em-setup.html) describes each mesh
 setting. [EM Solvers](em-solvers.html) explains what each solver costs.
+
+A run too large for this computer can go to another, a circuit's as well as an EM one: `run analysis=em host=<host>`. An agent can set that computer up
+too, with the `remote` tool's `action=check` and the page [Setting up a remote host](remote-host.html#agents), which says what it must ask
+for first.
 
 ## Where agents go wrong {#traps}
 

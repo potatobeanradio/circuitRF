@@ -50,6 +50,55 @@ public static class DocumentTabCommands
                 workspace.RevealInWorkspaceTree(d);
         });
 
+    /// <summary>Open Schematic / Open Symbol / Open Layout / Open 3D View — the primary view of that kind of the cell the
+    /// right-clicked document belongs to. Each hides when the cell has no such primary, or when it is the document's own
+    /// view (<see cref="WorkspaceViewModel.RelatedViewPath(IDockable?, ViewType)"/>).</summary>
+    public static IRelayCommand<object?> OpenSchematic { get; } = OpenRelated(ViewType.Schematic);
+    public static IRelayCommand<object?> OpenSymbol    { get; } = OpenRelated(ViewType.Symbol);
+    public static IRelayCommand<object?> OpenLayout    { get; } = OpenRelated(ViewType.Layout);
+    public static IRelayCommand<object?> OpenThreeD    { get; } = OpenRelated(ViewType.ThreeD);
+
+    /// <summary>Create Schematic / Symbol / Layout / 3D View: the tree's New &lt;view&gt; on the right-clicked document's cell,
+    /// shown where the cell has no file of that view (<see cref="WorkspaceViewModel.CreatableViewCell(IDockable?, ViewType)"/>).</summary>
+    public static IRelayCommand<object?> CreateSchematic { get; } = CreateRelated(ViewType.Schematic);
+    public static IRelayCommand<object?> CreateSymbol    { get; } = CreateRelated(ViewType.Symbol);
+    public static IRelayCommand<object?> CreateLayout    { get; } = CreateRelated(ViewType.Layout);
+    public static IRelayCommand<object?> CreateThreeD    { get; } = CreateRelated(ViewType.ThreeD);
+
+    /// <summary>New Empty 3D View / New 3D View from Layout on a layout tab: the Workspace Tree's New ▸ 3D View and New 3D
+    /// View from Layout on the layout's cell.</summary>
+    public static IRelayCommand<object?> NewEmptyThreeD { get; } = NewThreeD(fromLayout: false);
+    public static IRelayCommand<object?> NewThreeDFromLayout { get; } = NewThreeD(fromLayout: true);
+
+    private static IRelayCommand<object?> NewThreeD(bool fromLayout) => new RelayCommand<object?>(
+        dockable =>
+        {
+            if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace)
+                _ = workspace.NewThreeDViewFromLayoutTabAsync(d, fromLayout);
+        });
+
+    /// <summary>Create EM Setup / View EM Setup on a layout tab: the layout toolbar's EM button, for the right-clicked layout.</summary>
+    public static IRelayCommand<object?> LayoutEmSetup { get; } = new RelayCommand<object?>(
+        dockable =>
+        {
+            if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace)
+                workspace.OpenOrCreateLayoutEmSetup(d);
+        });
+
+    private static IRelayCommand<object?> CreateRelated(ViewType view) => new RelayCommand<object?>(
+        dockable =>
+        {
+            if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace)
+                _ = workspace.CreateRelatedViewAsync(d, view);
+        });
+
+    private static IRelayCommand<object?> OpenRelated(ViewType view) => new RelayCommand<object?>(
+        dockable =>
+        {
+            if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace)
+                workspace.OpenRelatedView(d, view);
+        });
+
     /// <summary>
     /// Saves the right-clicked document — the tab it was invoked on, never the active one, which is
     /// the whole difference between this and File ▸ Save.
@@ -86,4 +135,22 @@ public static class DocumentTabCommands
                 await workspace.SaveAsFromTabAsync(d);
         },
         AsyncRelayCommandOptions.AllowConcurrentExecutions);
+
+    /// <summary>Save As Cell in New Workspace… — the right-clicked view's whole cell, with what it needs, into a new
+    /// workspace that then opens. See <c>WorkspaceViewModel.SaveToNewWorkspace.cs</c>.</summary>
+    public static IAsyncRelayCommand<object?> SaveCellToNewWorkspace { get; } = new AsyncRelayCommand<object?>(
+        dockable => ToNewWorkspace(dockable, NewWorkspaceScope.Cell),
+        AsyncRelayCommandOptions.AllowConcurrentExecutions);
+
+    /// <summary>Save As View in New Workspace… — the right-clicked view alone, with what it needs.</summary>
+    public static IAsyncRelayCommand<object?> SaveViewToNewWorkspace { get; } = new AsyncRelayCommand<object?>(
+        dockable => ToNewWorkspace(dockable, NewWorkspaceScope.View),
+        AsyncRelayCommandOptions.AllowConcurrentExecutions);
+
+    private static async Task ToNewWorkspace(object? dockable, NewWorkspaceScope scope)
+    {
+        if (dockable is IDockable d && WorkspaceViewModel.WorkspaceOf(d) is { } workspace
+            && WorkspaceViewModel.CellViewPathOf(d) is { Length: > 0 } path)
+            await workspace.SaveToNewWorkspaceAsync(path, null, scope, workspace.HostWindowOf(d));
+    }
 }

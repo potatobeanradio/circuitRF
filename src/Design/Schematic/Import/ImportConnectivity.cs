@@ -219,7 +219,7 @@ public static class ImportConnectivity
 
     /// <summary>Every cell as a black box: one unconnected <c>Pin</c> per pin its symbol shows, numbered in port order —
     /// what the extraction needs to bind an instance's nets, and nothing it could descend into.</summary>
-    private sealed class BlackBoxCells(SchematicEditModel top) : ICellResolver
+    internal sealed class BlackBoxCells(SchematicEditModel top) : ICellResolver
     {
         public CellResolution? Resolve(EditableComponent cellInstance, SchematicEditModel containingModel)
         {

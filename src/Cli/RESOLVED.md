@@ -3820,3 +3820,58 @@ so once, as a note naming them by analysis (`MeasurementEvaluator`; `Measurement
 `AnalysisNotInRunException` naming the analysis). A measure naming an analysis the bench does not declare is still an
 error. This replaces the warning brief-paa-10 gave such a measure. The application runs every analysis, so it is
 unchanged. Gate: `MeasuresOfAnalysesNotRunTests`.
+
+## `remote`, and a run whose process was killed (brief-em3d-145, 2026-12-15)
+
+- **Ctrl-C and a kill mean different things on a host.** Ctrl-C cancels there too. A killed process leaves the run going, and its record is what
+  `remote collect` finds. The record is written before the first byte is sent, so a run closed during the upload is collected as well.
+- **A repeated MCP option cannot fill a repeated positional.** `remote config key=value …` has no option spelling, so the verb also takes
+  `--set key=value` and the tool advertises that.
+
+---
+
+## `solver install` said nothing on Windows; on every platform it went quiet for minutes (2026-12-17)
+
+**On Windows every verb printed nothing in a console**, `--version` included, and the prompt came back when the command
+ended. The `.com` hands its console handles to `circuitRF.exe` with `STARTF_USESTDHANDLES`, but a GUI-subsystem process
+starts attached to no console and receives those handles as 0 (read back in the child: all three were 0, type 0). Pipes
+were never affected, which is why `CliSmoke` and every MCP client passed. `src/Ui/WindowsConsole.cs` attaches to the caller's
+console before a verb runs. The fix had to be in the application: an update replaces `app-<version>`, never the installed
+`.com`. Detail in `docs/design/cli.md` §20.3.
+
+**Quiet stretches, measured on macOS (Palace 0.20.0):** planning the build 30 s with no line, one package compiling for
+minutes with no line, and on Windows the Linux subsystem's first answer before even the consent text. `InstallProgress`
+puts the time on every row and adds a `still running:` row after 30 s of silence; the Spack detail now lists every package
+being built, not the last one that printed. Both output streams feed the Spack reader, each on its own thread, so it locks.
+
+**A relocatable install always failed on Windows** at the publishing rename, `Access to the path '…\41.partial' is denied`
+(ngspice, 3 of 3), while the same rename by hand a moment later worked: something holds a file of the fresh tree for a few
+seconds after the version check. The rename is retried for up to two minutes on Windows. The failure was also reported
+against the last step ("Unpack"), because the step name outlived the steps.
+
+## `check` and Gerber export resolved a sub-cell's technology from the wrong folder (DOH-7, 2026-12-17)
+
+The `resolveTechAt` callback of the flatten is handed a sub-cell's layout FOLDER, and `check`'s DRC and the Gerber
+export passed that folder to `TechnologyResolver.ResolveForDocument`, which takes a document path and resolves a
+relative `TechRef` from the document's folder: one level too high. A die of another technology then fell back to the
+board's and was flattened as board copper, so `check` reported its pads as board Min Width errors and the Gerber export
+wrote them into the board's top copper. Both now name a file inside the folder, as the GUI does. A cross-technology die
+is reported by `check` as drawn against another technology and not checked, as in the GUI; the 3D Package example's
+`Gate1_CheckIsClean` expects that warning for its die.
+
+## `--host` on `dpd`, and the host option on every tool mode that sends (2026-12-18)
+
+The `dpd` verb arrived with neither half of a remote run: `HostVerb.Verbs` did not list it, so `dpd --host` ran here, and its
+`run` tool mode did not offer `host`. A Simulate sent to a host already ran a DPD analysis (`simulate` dispatches it). The two lists
+had drifted elsewhere too: `env`, `yield mc` and `yield estimate` took `--host` on the command line while the tool modes offered no
+`host`. `ToolCatalogAgreesWithTheParserTests.TheVerbsOfferingAHost_AreTheVerbsHostSends` now holds the two together, `em`
+excepted (it has its own).
+
+## Process kits from the command line (2026-12-19)
+
+- **Update Layout from Schematic placed none of a kit's cells headlessly**: only the rebuild of placed cells loaded the
+  workspace's kits. `GeneratedCells.ForPlacing` loads them first, and names a kit that may not run.
+- **A new kit started from another added kit copied its rules and devices silently.** It now says what came across, and the
+  technology list puts shipped ones first, since a caller takes the first row that fits.
+- **A server tool whose modes share a parameter showed the first mode's description for all of them.** Where they differ,
+  each is listed with its mode.

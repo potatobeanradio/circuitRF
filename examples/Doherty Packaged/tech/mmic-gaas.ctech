@@ -1,0 +1,274 @@
+{
+  "FormatVersion": 1,
+  "Name": "MMIC, GaAs 100 um, two metals",
+  "DefaultDisplayUnit": "Um",
+  "DefaultSnapDbu": 1000,
+  "DefaultFlattenTolDbu": 10,
+  "DefaultLabelHeightDbu": 20000,
+  "DefaultViaPadDbu": 80000,
+  "DefaultViaDrillDbu": 60000,
+  "Layers": [
+    {
+      "Key": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "Name": "Metal1",
+      "Color": {
+        "r": 224,
+        "g": 176,
+        "b": 64,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 8,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 2,
+        "Datatype": 0
+      },
+      "Name": "Plated Metal",
+      "Color": {
+        "r": 192,
+        "g": 128,
+        "b": 32,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 9,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 8,
+        "Datatype": 0
+      },
+      "Name": "Backside Via",
+      "Color": {
+        "r": 32,
+        "g": 32,
+        "b": 96,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 2,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 9,
+        "Datatype": 0
+      },
+      "Name": "Backside Metal",
+      "Color": {
+        "r": 180,
+        "g": 150,
+        "b": 60,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 0,
+      "Purpose": "drawing"
+    },
+    {
+      "Key": {
+        "Layer": 20,
+        "Datatype": 0
+      },
+      "Name": "Die Edge",
+      "Color": {
+        "r": 255,
+        "g": 213,
+        "b": 0,
+        "a": 255
+      },
+      "FillOpacity": 0.35,
+      "ZOrder": 1,
+      "Purpose": "drawing",
+      "Interchange": {
+        "GerberFileFunction": "Profile,NP"
+      }
+    },
+    {
+      "Key": {
+        "Layer": 21,
+        "Datatype": 0
+      },
+      "Name": "Line Marker",
+      "Color": {
+        "r": 0,
+        "g": 170,
+        "b": 170,
+        "a": 255
+      },
+      "FillOpacity": 0.12,
+      "ZOrder": 11,
+      "Purpose": "drawing"
+    }
+  ],
+  "Stackup": {
+    "Top": "Open",
+    "Bottom": "Ground",
+    "Layers": [
+      {
+        "Kind": "Conductor",
+        "Name": "Plated Metal",
+        "ThicknessDbu": 3000,
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 2,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false,
+        "Material": "Gold"
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "Metal1",
+        "ThicknessDbu": 3000,
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 1,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false,
+        "SheetAt": "Top",
+        "Material": "Gold"
+      },
+      {
+        "Kind": "Dielectric",
+        "Name": "GaAs",
+        "ThicknessDbu": 100000,
+        "Epsr": 12.9,
+        "TanD": 0.0006,
+        "Mur": 1,
+        "SigmaSm": 0,
+        "DrawingLayers": [],
+        "IsGroundReference": false,
+        "Material": "GaAs"
+      },
+      {
+        "Kind": "Conductor",
+        "Name": "Backside Metal",
+        "ThicknessDbu": 3000,
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 9,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": true,
+        "Material": "Gold"
+      },
+      {
+        "Kind": "Via",
+        "Name": "Backside Via",
+        "ThicknessDbu": 0,
+        "Epsr": 1,
+        "TanD": 0,
+        "Mur": 1,
+        "SigmaSm": 41000000,
+        "DrawingLayers": [
+          {
+            "Layer": 8,
+            "Datatype": 0
+          }
+        ],
+        "IsGroundReference": false,
+        "Fill": "Plated",
+        "WallThicknessDbu": 3000,
+        "SpanFromLayer": "Metal1",
+        "SpanToLayer": "Backside Metal",
+        "Material": "Gold"
+      }
+    ]
+  },
+  "DrcRules": [
+    {
+      "Name": "Metal1 Min Width",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "ValueDbu": 4000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Metal1 Min Spacing",
+      "Kind": "MinSpacing",
+      "Layer": {
+        "Layer": 1,
+        "Datatype": 0
+      },
+      "ValueDbu": 4000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Plated Metal Min Width",
+      "Kind": "MinWidth",
+      "Layer": {
+        "Layer": 2,
+        "Datatype": 0
+      },
+      "ValueDbu": 4000,
+      "Severity": "Error"
+    },
+    {
+      "Name": "Plated Metal Min Spacing",
+      "Kind": "MinSpacing",
+      "Layer": {
+        "Layer": 2,
+        "Datatype": 0
+      },
+      "ValueDbu": 4000,
+      "Severity": "Error"
+    }
+  ],
+  "DeviceRules": [
+    {
+      "Name": "Microstrip line (Metal1)",
+      "Kind": "TransmissionLine",
+      "Body": "and(1/0, 21/0)",
+      "Terminals": [
+        "1/0"
+      ],
+      "Parameters": {
+        "L": "Length",
+        "W": "Width"
+      },
+      "CopperBody": true
+    }
+  ],
+  "Materials": [
+    {
+      "Name": "Gold",
+      "Sigma20": 41000000,
+      "Alpha20": 0.0034,
+      "DensityKgM3": 19300,
+      "Appearance": { "BaseColor": "#FFE39D", "Metallic": 1, "Roughness": 0.25 }
+    },
+    {
+      "Name": "GaAs",
+      "Epsr": 12.9,
+      "TanD": 0.0006,
+      "Mur": 1
+    }
+  ]
+}

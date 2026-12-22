@@ -46,7 +46,7 @@ An ideal, frequency-independent resistor. `R` is the resistance.
 
 An ideal inductor. `L` is the inductance. Couple two inductors with a [Mutual](#mutual) element.
 `IC` is its starting current in a transient analysis (amperes, flowing from pin 1 to pin 2); every
-other analysis ignores it.
+other analysis ignores it. Left blank, the default, the inductor starts at its operating point. It is not shown on the schematic unless you tick its box.
 
 {{table: components/Inductor}}
 
@@ -56,7 +56,8 @@ other analysis ignores it.
 
 An ideal, linear capacitor. `C` is the capacitance. For a voltage-dependent capacitance, see
 [NonlinearC](#nonlinearc). `IC` is its starting voltage in a transient analysis (pin 1 over pin 2);
-every other analysis ignores it.
+every other analysis ignores it. Left blank, the default, the capacitor starts at its operating point. It is not shown on the schematic unless you tick its box. To set
+a net's starting voltage instead, use an [InitC](#initc).
 
 {{table: components/Capacitor}}
 
@@ -306,6 +307,38 @@ A fixed DC current, the counterpart of [Vdc](#vdc). `Idc` is the current, delive
 circuit at every frequency other than DC.
 
 {{table: components/Idc}}
+
+### Noise Current Source (Inoise) {#inoise}
+
+{{symbol: inoise}}
+
+A white noise current between its two pins. `I` is the rms density in A/√Hz, so its single-sided density is
+`I²` A²/Hz at every frequency. To the signal it is an open circuit: it changes no S-parameter, bias or waveform,
+and only the [S-parameter noise analysis](simulations.html#sp-noise) and harmonic-balance noise see it. Its density
+does not follow any temperature. Use it for a noise a model's elements do not carry, such as a measured excess
+noise, or a noise current element in a netlist written for another simulator. `Noise=no` silences it.
+
+```text
+Inoise:N1  g 0  I=2 pA
+```
+
+{{table: components/Inoise}}
+
+### Noise Voltage Source (Vnoise) {#vnoise}
+
+{{symbol: vnoise}}
+
+A white noise voltage in series between its two pins. `V` is the rms density in V/√Hz, so its single-sided
+density is `V²` V²/Hz at every frequency. To the signal it is a short at DC and at every frequency, so it can be
+placed in series with whatever its noise belongs to without changing the circuit. Only the noise analyses see it,
+and `Noise=no` silences it. Two of them in a loop with nothing else, or one across an ideal voltage source, make
+the circuit unsolvable, as two ideal voltage sources would.
+
+```text
+Vnoise:N2  d x  V=3 nV
+```
+
+{{table: components/Vnoise}}
 
 ### Tone Source (VTone) {#tonesource}
 
@@ -695,6 +728,49 @@ nothing else attached to it has no DC path to ground and the matrix is singular.
 
 {{table: components/Vcvs}}
 
+### Current-Controlled Current Source (CCCS) {#cccs}
+
+{{symbol: cccs}}
+
+An ideal current gain, the SPICE `F` element: the current it delivers is `F` times the current through a named
+[IProbe](#iprobe).
+
+`I = F · I(probe)`
+
+Two terminals — the **output** pair, `out+` at the top and `out−` at the bottom — and a `Probe` parameter naming the
+IProbe whose current controls it, by instance name, as a [Mutual](#mutual) names its inductors: `Probe="IP1"`. The probe is
+placed in the branch the control is measured in; its current flows from its first net to its second, and a positive `F` with a
+positive probe current draws current **in** at `out+` and **out** at `out−`, the [VCCS](#vccs)'s direction, so a CCCS across a
+grounded load is inverting too. `F` is a current ratio and carries no unit.
+
+A `Probe` that names nothing, or names a part that is not an IProbe, is refused when the circuit is built, with its name. The
+source and its probe stand in one place in the hierarchy: the probe is a sibling of the source.
+
+<div class="callout note">
+<span class="label">It is linear, and noiseless</span>
+<p>Like the VCCS the CCCS is a <b>linear</b> device, stamped at every frequency the simulator solves at (DC, S-parameters, AC,
+harmonic balance, and transient), and carries no noise of its own. A source that is a constant times one branch current in a
+SPICE netlist you import — an <code>F</code> or <code>H</code> element, or a behavioural source of that form — is read as a
+CCCS or CCVS rather than an equation-defined device.</p>
+</div>
+
+{{table: components/Cccs}}
+
+### Current-Controlled Voltage Source (CCVS) {#ccvs}
+
+{{symbol: ccvs}}
+
+An ideal transresistance, the SPICE `H` element: the voltage it holds across its output pair is `H` ohms times the current
+through a named [IProbe](#iprobe).
+
+`V(out+) − V(out−) = H · I(probe)`
+
+The terminals and the `Probe` parameter are the [CCCS](#cccs)'s. Like the [VCVS](#vcvs) it carries a branch-current unknown of
+its own, since a relation between a voltage and a current is not something admittances can express; and its output impedance is
+zero. `H` is in ohms.
+
+{{table: components/Ccvs}}
+
 ### Operational Amplifier (OpAmp) {#opamp}
 
 {{symbol: opamp}}
@@ -821,6 +897,27 @@ the same way, and a wire dragged out from under a probe simply leaves it behind.
 Select the probe **and** its wire together and they move as one, so the probe stays on the net.
 
 {{table: components/VProbe}}
+
+### Initial Condition (InitC) {#initc}
+
+{{symbol: initc}}
+
+Sets the voltage a net starts at in a [transient analysis](transient.html#initial). Drop it anywhere on a wire, as you would a
+[VProbe](#vprobe), and set `V`: a number, or an expression of the design's variables or the cell's parameters. The net is
+held at that voltage, over ground, while the operating point is solved, and released at t = 0.
+
+It builds no model, and every other analysis ignores it. It does not name its net. Inside a cell it applies to every instance
+of the cell. To leave it out of a run, disable it.
+
+- If the transient analysis's own `IC` names the same net, the analysis wins, so two analyses can start differently.
+- Two InitCs on one net with different voltages stop the transient run, and so does one that disagrees with the `IC` of a
+  capacitor from that net to ground.
+- One that touches nothing, or sits on ground, sets nothing and is reported in the Messages panel.
+
+For a voltage between two nets, set `IC` on the [capacitor](#capacitor) between them. For a starting current, set `IC` on the
+[inductor](#inductor).
+
+{{table: components/InitC}}
 
 ### Stability Probe (WSProbe) {#wsprobe}
 
@@ -1072,7 +1169,76 @@ would give. The conductor loss also brings the metal's internal inductance, whic
 Neither changes the Z0 or εeff the dialog reports. In a transient analysis these lines run as a delay
 plus a rational fit, as a lossy [TLIN](#tline) does.
 
+**Temperature.** Every DC, harmonic-balance, envelope and loadpull run reports **`TraceTemp`** (°C, axis
+`trace`): the line's hottest place, and **`TraceTempAt`**, its distance from pin 1. The board's thermal
+conductivity comes from the technology's dielectric material; set `Kth` (W/(m·K)) on a part to override it. A
+line with neither reports none. `TempBase` (°C) is the plane under the board, by default the run's ambient
+temperature. Heat is the copper loss, skin effect and roughness included, plus half the dielectric
+loss, at DC and every harmonic, the current taken along the line so a standing wave's peak is found. It leaves
+the trace only down through the board to the plane, spread under the edges; the copper's resistance rises with
+temperature, and a trace that cannot settle reads NaN with a warning. An envelope run reports the temperature
+under the record's average heat.
+
+For example, 0.5 mm of 35 µm copper on a 0.5 mm board of `Kth=0.6` over an 85 °C plate rises 40 K at 5.9 A DC.
+
+It ignores heat carried along the copper and lost to air, so it reads high (safe) near a cooler pad or a
+via. Use a [3D thermal run](thermal.html) when the line is shorter than a few millimetres, sits near a
+die, a via fence or another hot line, or when the board is not uniform under it.
+
+**Width steps.** Where two microstrip parts of different widths meet end to end, a run adds the step between
+them: a series inductance on the narrow side and a capacitance to ground at the step. Two MLINs, an MLIN and an
+MTEE's arm, an MTAPER's end and an MCROSS all get one, and a line between two others of other widths gets one at
+each end. There is no step part to place. Untick **Step** on either part (`Step=no`) to leave that step out. Three
+or more microstrip parts on one node are a junction and get no step; use an MTEE or MCROSS there. Two joined parts
+on different substrates get no step, and a warning names them. The planned parts (MLAD, the couplers, the
+resonators) include the steps between their own sections.
+
+The step from a narrow line `W2` to a wide line `W1` is a series inductance on the narrow side, then a capacitance
+to ground at the step:
+
+```text
+C = Coe(W1) − Coe(W2)                            Coe(W) = Δl(W)·√εeff(W) / (c·Z0(W))
+L = L′(W2)·(W1 − W2)·(0.0555 + 0.1125·W2/W1)     L′(W)  = Z0(W)·√εeff(W) / c
+```
+
+Z0 and εeff are each line's static values from the MLIN model, and Δl(W) is the open-end length below. `C` is the
+wide line's open end less the part of it the narrow line covers; it has no fitted constants. `L` is circuitRF's own
+fit to its planar EM solver: 15 steps of 2:1 to 12:1 on four boards (0.51 mm εr 3.66, 0.635 mm εr 9.9, 1.52 mm εr
+4.4, 0.1 mm εr 12.9), with the narrow line 0.3 to 2.1 substrate heights wide. Each step was taken out of its EM run by
+removing EM runs of its two lines, so the solver's own line error cancels. With EM's lines either side, the model
+agrees with EM to 0.007 in S to 2.5 GHz on the first two boards (the step alone moves S by up to 0.13 there), 0.022
+on the thick one, and 0.006 to 10 GHz on the last. Above 12:1 it is evaluated the same way and the run says so.
+
+**Open ends.** A microstrip part's pin with nothing connected to it is an open end, and a run adds the fringing
+capacitance past the strip's end there. Draw an open stub at its physical length; the end is not part of `L`. Untick
+**Open end** on the part (`OpenEnd=no`) to leave it out, for example on a stub already lengthened by hand. An MTEE's or
+MCROSS's free pin gets one only where its arm has line past the junction. For a shorted stub, end the line on a
+[VIAGND](#viagnd), which adds the via's inductance, or on a ground for an ideal short.
+
+The open end is the capacitance `Coe(W)` above: the charge on a length Δl of the line, where Δl is the Kirschning,
+Jansen and Koster closed form, with u = `W`/`H` and the line's static εeff:
+
+```text
+Δl/H = ξ1·ξ3·ξ5 / ξ4
+ξ1 = 0.434907 · (εeff^0.81 + 0.26)/(εeff^0.81 − 0.189) · (u^0.8544 + 0.236)/(u^0.8544 + 0.87)
+ξ2 = 1 + u^0.371 / (2.358·εr + 1)
+ξ3 = 1 + 0.5274·atan(0.084·u^(1.9413/ξ2)) / εeff^0.9236
+ξ4 = 1 + 0.0377·atan(0.067·u^1.456)·(6 − 5·exp(0.036·(1 − εr)))
+ξ5 = 1 − 0.218·exp(−7.5·u)
+```
+
+It holds for 0.01 ≤ u ≤ 100 and εr ≤ 128; outside that the run says so. It needs no fit: against the planar EM
+solver it is within about 6 % on four boards, and an open 42 mil stub on the board above agrees with EM to 0.014 in
+S11 with it, 0.029 without.
+
 {{table: components/Mlin}}
+
+**References**
+
+> M. Kirschning, R. H. Jansen and N. H. L. Koster, "Accurate model for open end effect of microstrip lines,"
+> *Electronics Letters*, vol. 17, no. 3, pp. 123–125, February 1981.
+> DOI [10.1049/el:19810088](https://doi.org/10.1049/el:19810088). The open-end length Δl, used for open ends and
+> for the width step's capacitance.
 
 ### Grounded Coplanar Waveguide (CPWG) {#cpwg}
 
@@ -1144,6 +1310,10 @@ published range is W/h and S/h from 0.1 to 10 and εr up to 18; outside it the r
 and the run says it is an extrapolation. On placement `W` starts at the workspace's 50 Ω width and `S`
 at the same value.
 
+**Temperature.** It reports `TraceTemp` as an [MLIN](#mlin) does, for its hotter strip. Each strip is a trace with
+its own current, warmed also by the other strip's heat through the board. Heat crossing the gap in the copper or the air
+is not modelled.
+
 {{table: components/MCLine}}
 
 ### N Coupled Microstrip Lines (MCLINN) {#mclinen}
@@ -1169,6 +1339,8 @@ The solver is within about 0.5 % for strips with thickness; strips with `T` = 0 
 impedance, and the run says that too. Against MCLIN on 20 mil RO4350B at 1 GHz, two 1.1 mm strips 0.2 mm apart have
 their even and odd impedances within 1.2 % and their S-parameters within 0.008. On placement `W` starts at the
 workspace's 50 Ω width and `S` at the same value, as MCLIN's.
+
+It reports `TraceTemp` as [MCLIN](#mcline) does, for its hottest strip, each strip warmed by all the others.
 
 {{table: components/MCLineN}}
 
@@ -1224,6 +1396,8 @@ run says it is an extrapolation; below 2W a bend is more than a change of length
 to EM-simulate it. A radius below W/2 cannot be drawn and is refused. The reference planes are the two
 ends of the arc, so an MCURVE butts straight onto an MLIN with no overlap to subtract. In layout it is
 drawn with true arc edges, which EM, DRC and the exporters flatten to the technology's own tolerance.
+
+It reports `TraceTemp` as an [MLIN](#mlin) does, over the curve's effective length.
 
 {{table: components/MCurve}}
 
@@ -1287,15 +1461,15 @@ designed break, not an open.
 A three-port microstrip T-junction. `W1`, `W2` and `W3` are the widths of the three arms, and `L1`,
 `L2` and `L3` their lengths from the junction's centre to each pin — the shape the layout draws.
 
-The arms are simulated as microstrip lines, with the junction model between them. A through arm carries
-`L1 − W3/2` (or `L2 − W3/2`) of line, the branch `L3 − max(W1, W2)/2`: the junction model starts where
-the crossing arm's edge is. When the branch reaches no further than the through line's edge, the tee is
+The arms are simulated as microstrip lines, with the junction model between them. The through arms carry
+all of `L1` and `L2` and meet at the branch's centre line; the branch carries `L3 − max(W1, W2)/2` and
+starts at the through line's edge. When the branch reaches no further than the through line's edge, the tee is
 a straight line with pin 3 on it, and it simulates as exactly that — two lines of `L1` and `L2` meeting
 at pin 3 — so with pin 3 open it gives the same answer as an MLIN of `L1 + L2`. Any longer branch
 brings the junction model in.
 
-A tee with no `L` values (from a file saved before they existed) simulates the junction alone, and the
-run says its arms are not simulated.
+A tee with no `L` values (from a file saved before they existed) has its pins at the edges of the copper
+the arms share, and the run says its arms are not simulated.
 
 {{table: components/MTee}}
 
@@ -1304,13 +1478,16 @@ run says its arms are not simulated.
 {{symbol: mcross}}
 
 A four-port microstrip cross-junction, with a width (`W1`–`W4`) and a length from the centre
-(`L1`–`L4`) per arm.
+(`L1`–`L4`) per arm. Pins are numbered as on the [MTEE](#mtee): 1 left, 2 right, 3 down, 4 up.
 
 The arms are simulated as microstrip lines with the junction model between them, as for the
-[MTEE](#mtee): arms 1 and 3 carry `L − max(W2, W4)/2` of line, arms 2 and 4 `L − max(W1, W3)/2`. When
-arms 2 and 4 both stop at the edge of arms 1 and 3, the cross is a straight line — the lines of `L1` and
-`L3` with pins 2 and 4 on it — and with those pins open it equals an MLIN of `L1 + L3`. The same holds
+[MTEE](#mtee): arms 1 and 2 carry `L − max(W3, W4)/2` of line, arms 3 and 4 `L − max(W1, W2)/2`. When
+arms 3 and 4 both stop at the edge of arms 1 and 2, the cross is a straight line — the lines of `L1` and
+`L2` with pins 3 and 4 on it — and with those pins open it equals an MLIN of `L1 + L2`. The same holds
 the other way round. A cross with no `L` values simulates the junction alone, and says so.
+
+A design saved before 2026-12-18 numbered the arms 1 right, 2 up, 3 left, 4 down. Its crosses keep their
+connections, but an unequal `W` or `L` now applies to a different arm.
 
 {{table: components/MCross}}
 
@@ -1319,6 +1496,8 @@ the other way round. A cross with no `L` values simulates the junction alone, an
 {{symbol: mtaper}}
 
 A linearly tapered microstrip line running from width `W1` to width `W2` over length `L`.
+
+It reports `TraceTemp` as an [MLIN](#mlin) does; the hottest place is usually at the narrow end.
 
 {{table: components/Mtaper}}
 
@@ -1329,6 +1508,8 @@ A linearly tapered microstrip line running from width `W1` to width `W2` over le
 A Klopfenstein-taper microstrip line — the taper profile that gives the shortest line for a stated
 in-band ripple. Specify the two impedances (or the two widths), the maximum reflection `GammaMax`, and
 either a length or a 3 dB corner frequency.
+
+It reports `TraceTemp` as [MTAPER](#mtaper) does.
 
 {{table: components/Mklopf}}
 
@@ -1369,6 +1550,8 @@ resonance falls. A butterfly's two sectors do not see each other in the model.
 **In the layout** the stub is one outline: the narrow end on the pin, facing the feed, and the arc a true arc. A
 butterfly's pin is between its two sectors and faces across them, so on the end of a line its wings spread to either
 side of the line. `Angle` is in degrees, up to 180°; a `Ro` that does not reach past r_i is refused.
+
+It reports `TraceTemp` as an [MLIN](#mlin) does, from its RF current; the hottest place is the narrow end.
 
 {{table: components/MRadial}}
 
@@ -1497,6 +1680,84 @@ of vias needs the room. `NVia = 0` draws no vias, for ground pads grounded some 
 are the probe's, so no technology changes them.
 
 {{table: components/GsgPad}}
+
+### Bond Pad (BONDPAD) {#bondpad}
+
+{{symbol: bondpad}}
+
+A rectangle of metal, `W` × `L`, for a bond wire to land on. The symbol follows its shape: `L` runs across, `W` up, and one
+side is drawn at most three times a square pad's. Its one terminal is the pad's centre, in the schematic
+and in the layout.
+
+**Opening.** With `Opening = Yes` the layout also draws the opening that cuts the covers away over the pad, `Inset`
+inside its edge, on each cover's **Opened by** layer in the technology. A cover with no such layer is named in the
+placement's messages. `No` leaves the pad covered.
+
+**StackTo** names a conductor below to draw the pad on too, joined to it over the whole pad by the technology's via
+between the two, as a die's bond pad is built. Empty: one metal.
+
+**Wires stay on it.** A [wBond](wbond.html#bond-pads) or 3D wire whose end lands on a bond pad is stuck to it: move the
+pad, or the die it is in, and the wire goes with it. The [Passivated Pad](../examples/index.html#ex-passivated-pad) example shows
+both.
+
+The model is MLIN: two open stubs `L/2` long from the centre, each with its open end's capacitance. `W` and `L` are in
+µm and are kept as placed: no technology resizes them.
+
+{{table: components/BondPad}}
+
+### Package (Package) {#package}
+
+{{symbol: package}}
+
+A device package: what connects a die to the board. Choose its type in `Package`; the symbol, the leads' values and the
+land pattern follow it.
+
+Each lead has two pins. The **outside** pin is the board's. The **inside** pin, named with an `i` (`1i`, `G1i`), is where
+the bond wire lands. The filled lead at the bottom is the exposed pad or flange, with two pins as well: put the die's ground
+on the inside one and the board's ground on the outside one. Draw the die and its wires in the open middle.
+
+Pins are numbered counter-clockwise from the top left. Power packages name theirs: `G` gate, `D` drain, `V` video, `S` the flange.
+
+Each lead is a small inductance with a capacitance to the pad, **estimated** from the package's typical dimensions. Type
+`L` or `C` to set every lead, or add `L[k]` and `C[k]` with **+** for pin *k* alone. `0` removes it. A package with no
+exposed pad has no capacitance until you state one. Coupling between leads is not included.
+
+**Update Layout** places the land pattern of a surface-mount package, joined at its outside pins. `Density` sets how much
+solder its lands allow.
+
+**Flange thickness.** A DFN or QFN is made from one sheet of copper, usually 8 mil (0.2 mm) thick. You can
+change the thickness in `Flange`: 8, 10 or 20 mil. *Typical* follows the type. After **Update Layout** the pad and contacts have that thickness in 3D, and a die or a
+bond wire stands on top of it.
+
+**What you draw inside is not on the board.** Every part you can reach from the inside pins, without crossing the package or
+ground, is inside it. Update Layout leaves those parts out and says how many, and LVS does the same. A part wired to the inside
+*and* to the board is reported with its net: only the leads join the two.
+
+**Bond wires.** Wire a [wBond](#wbond) to the inside pins. In the layout each lead and the pad show a thin outline, the spot a
+wire can land on. A foot drawn or dragged near one snaps to it and takes its height, and the status bar names it: *PKG1 G1i*. A
+foot can go anywhere else too; turn off geometry snap to place it by hand. To bond to a die, place the die's cell in the layout
+over the pad. LVS then compares those wires and that die.
+
+<div class="callout note">
+<span class="label">Typical dimensions</span>
+<p>Check your part's own drawing. Power packages (TO-248, TO-288, OM-1230 and ceramic) vary most between makers.</p>
+</div>
+
+**In a board cutout.** Packages with straight leads go through a hole in the board onto a carrier. Their land pattern draws the
+hole and a land for each lead. The flange `S` has no land, because the carrier grounds it: put it on ground. **Update Layout**
+says how deep the carrier's pocket is, and warns when the board is too thick for the flange to reach it.
+
+**In 3D.** A layout placed in a 3D view shows its packages' bodies. Under **Package bodies** in its properties: *Shown* draws
+them and leaves them out of a solve, *In solve* solves them too, *Hidden* does neither. With *In solve*, set `L` and `C` to 0 on
+the schematic, or the leads count twice.
+
+Bond wires stand on the body's own leads and pad. Solving them needs *In solve*.
+
+**Dies.** A die placed in the layout inside a package stands on the pad or flange in 3D, with the thickness its own technology states.
+Where two dies overlap, the one in front stands on the other: **Edit ▸ Bring to Front** and **Send to Back** in the layout editor set
+which. A package with no pad under the die leaves it at the board's height.
+
+{{table: components/Package}}
 
 ### Wirebond (wBond) {#wbond}
 
@@ -2184,8 +2445,8 @@ They are one at a time: the coupler refuses two together by name.
 **Sections.** With Ze·Zo = Z0² in every section, a coupler of TEM lines is matched and isolated at every frequency, and
 its coupled wave is the reflection of the chain of even-mode impedances. circuitRF designs that chain for an equal
 ripple of the coupling over the band, the optimum Cristal and Young tabulate, then finds each section's pair as for one
-section. The sections are drawn in a row about one gap centre line; where they meet, the strips step in width, and the
-step itself is not modelled. On 20 mil RO4350B a 15 dB coupler of three sections, designed for ±0.03 dB over 2:1,
+section. The sections are drawn in a row about one gap centre line; where they meet, the strips step in width, and each
+strip's step is modelled as a single line's, without the coupling across the gap. On 20 mil RO4350B a 15 dB coupler of three sections, designed for ±0.03 dB over 2:1,
 keeps its coupling within 0.23 dB from 1.6 to 3.2 GHz, where one section varies by 1.3 dB. The tightest section is the
 middle one, so a tight coupling over a wide band soon needs a gap the board cannot build.
 
@@ -2678,7 +2939,8 @@ length (an open stub's end extension beside it, and a radial end's reactance), a
 length, a gap's series and end capacitances, and each site's part. Then it lists the sites with their terminals, values
 and spans, which is what Place Site Parts fills them with.
 
-**Limits.** The step between two widths is not modelled, and neither is coupling between neighbouring stubs. The pads a
+**Limits.** The steps between widths are modelled, and the stepped-impedance lowpass is drawn short by what they add;
+coupling between neighbouring stubs is not modelled. The pads a
 lumped ladder stands on are in the model, and their own inductance and capacitance are not in a lumped design's values:
 on 20 mil RO4350B they lower a 1 GHz LC lowpass's cutoff about 5 %, and a 200 MHz one's about 1 %. MTEE's and
 MCROSS's junction formulas are calibrated on alumina (εr 9.9) and say so in Messages on any other board. A closed-form
@@ -2874,6 +3136,34 @@ coil and use the result in its place:</p>
 
 {{table: components/Spiral}}
 
+Each side of the coil is calculated on its own: its inductance, its coupling to every other side, its capacitance to
+ground and to the turns beside it, and the capacitance where the way out crosses a turn. So the part follows the coil
+through its first resonance and the ones after it. It is least certain above the first resonance of a coil with many
+turns, where a small error in capacitance moves the next resonance. Keep the longest side under a tenth of a wavelength.
+
+**A rectangular coil given by its sides: `RSPIRAL`.** This netlist-only part is for process kits and for coils that are not
+square. `Sides` is the number of sides (3 or more), `Len1`, `Len2` and `Len3` the first three lengths along the middle of the line,
+and `LenN` the last one. Every other side is one pitch shorter than the side two before it. `We`, `Te` and `SigmaE` are the
+width, thickness and conductivity of the way out, `Le` how far it runs past the coil's edge, and `Hb` and `Erb` the gap
+under it. `T`, `Sigma`, `H` and `ErSub` are the line's thickness and conductivity and the substrate's height and
+permittivity:
+
+```
+RSPIRAL:L1 a b Sides=11 Len1=90um Len2=180um Len3=180um LenN=50um W=10um S=10um We=10um Le=10um T=3um H=100um ErSub=12.9 Hb=3um Erb=1
+```
+
+**Matching a measured or extracted coil.** `SPIRAL`, `OSPIRAL` and `RSPIRAL` all take these corrections in a netlist. They
+do nothing at the values in brackets. Fit one set over coils of several sizes at once, not one set per coil:
+
+| Name | What it changes |
+| :--- | :--- |
+| `Kg` (1) | Capacitance of a side to ground. |
+| `Ks` (1) | How much the turns beside it take off that capacitance. |
+| `Km` (1) | Capacitance between turns. |
+| `Ma`, `Mb` (0, 0) | Coupling of two neighbouring turns: `Ma + Mb·ln(S/W)` is added to the logarithm of the mutual inductance. |
+| `Lc` (0) | Inductance added to every side, in henries. |
+| `Lx` (0) | Inductance added to the way out, in henries. |
+
 ### Octagonal Spiral Inductor (OSPIRAL) {#octspiral}
 
 {{symbol: ospiral}}
@@ -2902,9 +3192,9 @@ two ends on opposite sides, and an even `N` on the same side.
 Its resistance is the film's sheet resistance times its squares: the straight film between the bends, plus 0.559 of a square for
 each corner. The contacts are not included.
 
-`Film` chooses among the technology's [resistive films](stackup.md#film), and it decides both the sheet resistance and the contact.
+`Film` chooses among the technology's [resistive films](stackup.html#film), and it decides both the sheet resistance and the contact.
 Each row of the combobox says what it gives. On a level with metal the part draws contacts lapping the film's ends, and `L` runs
-between their edges. On a [film level](stackup.md#film-level) it draws a head on the metal at the contact via's far end with a via
+between their edges. On a [film level](stackup.html#film-level) it draws a head on the metal at the contact via's far end with a via
 inside it, and `L` runs between the vias' inner edges. Left at its default it is the first film in the stackup. A name that matches no
 film is a refusal listing the real ones, in the dialog, in `check` and in a run.
 
@@ -2959,6 +3249,9 @@ circuit and interpolated onto the analysis sweep.
   `auto` ties a file whose S(i,j) and S(j,i) agree (every passive file does) and unties one that does
   not (an amplifier).
 
+**As lumped elements.** Right-click it ▸ **Convert to Lumped Element…** puts a cell of ordinary parts in its place
+([Convert to Lumped Element](snp2le.html)). On VACASK, or in an ngspice transient, a run converts the file itself; ngspice reads it directly otherwise ([Touchstone](vacask.html#touchstone)).
+
 **A missing file.** When a run cannot find the file, it says what in the workspace writes it: an EM setup (a `.cem`),
 a 3D view's setup and its solver, or a TRL bench. The Messages row has an **Open** button for that document; run it,
 then simulate again. When that document wrote the file with another port count, the run names that file instead. A
@@ -2976,7 +3269,8 @@ System Filter, a Duplexer and EM cells run with `model=em` are fitted the same w
 **Noise.** In an S-parameter run with [`Noise=yes`](simulations.html#sp-noise), a two-port file's Touchstone noise
 block makes the block noisy by that data. The data is linear between rows, and the end rows are held outside them, with
 a warning. A passive file with no noise block is thermal at the block's own `Temp` (°C), or `Dtemp` above the ambient,
-or else the design's ambient. A file with gain and no noise block is taken as noiseless and named in the run's warning,
+or else the design's ambient, and so is one over passive by no more than the rounding of its data (σ_max up to 1.001). A
+file with gain and no noise block is taken as noiseless and named in the run's warning,
 and so is every [Deembed](#deembed). `Noise=no` makes the block noiseless whatever its file says
 ([Switching a part's noise off](simulations.html#sp-noise)).
 
@@ -4018,8 +4312,11 @@ entries below are the glyph, the pins and the parameter table.</p>
 **Noise.** The extrinsic network is thermal at the device's own temperature, which includes the self-heating rise at
 the operating point; the thermal network (`Rth`, `Cth`) carries heat, not current, and has no noise. The core's noise is
 the model's optional `Noise` block: a drain temperature `Td` (noise current `4k·Td·gds` across the intrinsic
-drain–source), a gate temperature `Tg` (the temperature of the network's element named `Ri`), and `Kf`/`Af`. Each
-temperature is a constant, an equation or a table over the core's `vgs`, `vds` and temperature, in kelvin. A model
+drain–source), a gate noise `TgRi` (noise current `4k·TgRi·ω²·Cgs²` across the intrinsic gate–source, with the core's own
+Cgs at the bias; the gate temperature times an intrinsic resistance in series with Cgs, in kelvin-ohms at the base
+periphery, scaled as a resistance), a gate temperature `Tg` (the temperature of the network's element named `Ri`), and
+`Kf`/`Af`. Each of `Td`, `TgRi` and `Tg` is a constant, an equation or a table over the core's `vgs`, `vds` and
+temperature. A model
 without the block is complete; its core is named as noiseless. The [Model Composer](model-composer.html) fits the block
 from measured noise parameters in its Noise step.
 

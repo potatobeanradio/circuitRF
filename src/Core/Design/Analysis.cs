@@ -60,6 +60,134 @@ public abstract class Analysis(string name)
     public static bool SeedFastBiasOff(string? word)
         => (word ?? "").Trim().ToLowerInvariant() is "no" or "false" or "0" or "off";
 
+    // ── Which program solves it (brief VCK-3 R-vck3-1, docs/design/vacask-and-snp2le.md V-2) ──────────
+
+    /// <summary>The values of the <c>Solver=</c> key: circuitRF's own engine, or an external program that runs a deck.</summary>
+    public const string SolverNative = "native", SolverNgspice = "ngspice", SolverVacask = "vacask";
+
+    /// <summary>The <c>Solver=</c> an analysis names, lower case and trimmed: <c>native</c> when the key is absent or the analysis type
+    /// has none. <b>Only DC, S-parameters, AC and transient carry it for now</b> (the others arrive with VCK-5).</summary>
+    public static string SolverOf(Analysis a)
+    {
+        string s = a switch
+        {
+            TransientAnalysis t => t.Solver,
+            DcAnalysis d => d.Solver,
+            SParameterAnalysis sp => sp.Solver,
+            AcAnalysis ac => ac.Solver,
+            HarmonicBalanceAnalysis hb => hb.Solver,
+            OscillatorAnalysis osc => osc.Solver,
+            _ => SolverNative,
+        };
+        s = s.Trim().ToLowerInvariant();
+        return s.Length == 0 ? SolverNative : s;
+    }
+
+    // ── What stands for an S-parameter block on an external solver (brief VCK-7, V-6) ──────────
+
+    /// <summary>The values of <c>SnpAs=</c>: the block's file itself, read by the solver (ngspice, in a DC, AC or S-parameter analysis: the default there),
+    /// snp2le's model of the file (the default everywhere else), circuitRF's own rational fit, or neither.</summary>
+    public const string SnpAsFile = "file", SnpAsSnp2le = "snp2le", SnpAsFit = "fit", SnpAsRefuse = "refuse";
+
+    /// <summary>Whether <paramref name="solver"/> reads a Touchstone file itself in this kind of analysis: ngspice's <c>xfer</c> does, except in a
+    /// transient, which it does not support.</summary>
+    public static bool ReadsTouchstone(Analysis a, string solver) => solver == SolverNgspice && a is (DcAnalysis or AcAnalysis or SParameterAnalysis);
+
+    /// <summary><c>SnpAs=</c>, verbatim; blank when the directive does not state it. Read through <see cref="SnpAsOf"/>. Only an analysis with an
+    /// external solver reads it.</summary>
+    public string SnpAs { get; set; } = "";
+
+    /// <summary>The <c>SnpAs=</c> in force. Unstated it is <c>file</c> where the solver reads one (<see cref="ReadsTouchstone"/>), else <c>snp2le</c>, except on a transient with <c>SpiceFit=yes</c>, which already asks for
+    /// circuitRF's fit of every frequency-defined element.</summary>
+    public static string SnpAsOf(Analysis a) => SnpAsOf(a, SolverOf(a));
+
+    /// <summary>The same, as a deck for <paramref name="solver"/> reads it, whatever <c>Solver=</c> the analysis names. <c>file</c> stated for a solver
+    /// that cannot read one means nothing to it, so the default stands.</summary>
+    public static string SnpAsOf(Analysis a, string solver)
+    {
+        string s = a.SnpAs.Trim().Trim('"').ToLowerInvariant();
+        if (s.Length > 0 && (s != SnpAsFile || ReadsTouchstone(a, solver))) return s;
+        return ReadsTouchstone(a, solver) ? SnpAsFile : a is TransientAnalysis t && ParseNdf(t.SpiceFit) ? SnpAsFit : SnpAsSnp2le;
+    }
+
+    private static string? SnpAsRefusal(Analysis a)
+    {
+        if (a.SnpAs.Trim().Length == 0) return null;
+        if (SolverOf(a) == SolverNative)
+            return $"'{a.Name}': SnpAs is read by an external solver only; the native solver reads the file itself. Remove it, or set Solver.";
+        bool file = ReadsTouchstone(a, SolverOf(a));
+        return a.SnpAs.Trim().Trim('"').ToLowerInvariant() is var s && (s is SnpAsSnp2le or SnpAsFit or SnpAsRefuse || s == SnpAsFile && file) ? null
+            : $"'{a.Name}': SnpAs must be {(file ? "file, " : "")}snp2le, fit or refuse, not '{a.SnpAs.Trim()}'.";
+    }
+
+    /// <summary>The solvers an analysis type can use: DC, S-parameters, AC and transient take ngspice and VACASK, harmonic balance and the oscillator VACASK. Null for a type
+    /// with no <c>Solver=</c> key.</summary>
+    public static IReadOnlyList<string>? SolversFor(Analysis a) => a switch
+    {
+        DcAnalysis or SParameterAnalysis or AcAnalysis or TransientAnalysis => [SolverNative, SolverNgspice, SolverVacask],
+        HarmonicBalanceAnalysis or OscillatorAnalysis => [SolverNative, SolverVacask],
+        _ => null,
+    };
+
+    /// <summary>The refusal for a <c>Solver=</c> value the analysis type cannot use, or null when it can (brief VCK-3 R-vck3-1).</summary>
+    public static string? SolverRefusal(Analysis a)
+    {
+        if (SolversFor(a) is not { } allowed) return null;
+        string s = SolverOf(a);
+        if (s == SolverNative && PeriodicKeysRefusal(a) is { } periodic) return periodic;
+        if (allowed.Contains(s)) return PeriodicKeysRefusal(a) ?? SnpAsRefusal(a);
+        string kind = a switch { TransientAnalysis => "transient", DcAnalysis => "DC", AcAnalysis => "AC",
+                                 HarmonicBalanceAnalysis => "harmonic balance", OscillatorAnalysis => "oscillator", _ => "S-parameter" };
+        return $"{kind} '{a.Name}': Solver must be {string.Join(", ", allowed.Take(allowed.Count - 1))} or {allowed[^1]}, not '{s}'" +
+               (s is SolverNgspice ? " (ngspice runs DC, S-parameters, AC and transient only)." : ".");
+    }
+
+    // ── Harmonic balance and shooting on VACASK (brief VCK-5) ─────────────────────────────────────────────────
+
+    /// <summary>The values of <c>Method=</c> on an HB analysis: harmonic balance (the default) or shooting, VACASK's time-domain
+    /// periodic steady state.</summary>
+    public const string MethodHb = "hb", MethodShooting = "shooting";
+
+    /// <summary>The method an HB or oscillator analysis runs by when <c>Solver=vacask</c>: lower case, <see cref="MethodHb"/> when blank
+    /// on an HB analysis, and always <see cref="MethodShooting"/> on an oscillator (its only method). Null for any other analysis.</summary>
+    public static string? PeriodicMethodOf(Analysis a)
+    {
+        string m = a switch { HarmonicBalanceAnalysis hb => hb.Method, OscillatorAnalysis osc => osc.Method, _ => "" };
+        m = m.Trim().Trim('"').ToLowerInvariant();
+        return a switch
+        {
+            HarmonicBalanceAnalysis => m.Length == 0 ? MethodHb : m,
+            OscillatorAnalysis => m.Length == 0 ? MethodShooting : m,
+            _ => null,
+        };
+    }
+
+    /// <summary>The refusal for <c>Method=</c> and <c>TStab=</c> on an analysis that cannot read them, or for a <c>Method=</c> this type has
+    /// no such value of; null otherwise (brief VCK-5 R-vck5-1). The two keys are read by VACASK only: with <c>Solver=native</c> they are
+    /// refused rather than ignored, because a bench that says shooting and runs harmonic balance has answered another question.</summary>
+    public static string? PeriodicKeysRefusal(Analysis a)
+    {
+        if (a is not (HarmonicBalanceAnalysis or OscillatorAnalysis)) return null;
+        string kind = a is HarmonicBalanceAnalysis ? "harmonic balance" : "oscillator";
+        string method = a is HarmonicBalanceAnalysis hb ? hb.Method : ((OscillatorAnalysis)a).Method;
+        string tstab = a is HarmonicBalanceAnalysis hb2 ? hb2.TStab : ((OscillatorAnalysis)a).TStab;
+        if (SolverOf(a) == SolverNative)
+        {
+            if (method.Trim().Length > 0) return $"{kind} '{a.Name}': Method is read by VACASK only; with Solver=native it is refused. Remove it, or set Solver=vacask.";
+            if (tstab.Trim().Length > 0) return $"{kind} '{a.Name}': TStab is read by VACASK only; with Solver=native it is refused. Remove it, or set Solver=vacask.";
+            return null;
+        }
+        string m = method.Trim().Trim('"').ToLowerInvariant();
+        bool ok = a is HarmonicBalanceAnalysis ? m is "" or MethodHb or MethodShooting : m is "" or MethodShooting;
+        if (!ok)
+            return a is HarmonicBalanceAnalysis
+                ? $"{kind} '{a.Name}': Method must be hb or shooting, not '{method.Trim()}'."
+                : $"{kind} '{a.Name}': Method must be shooting, VACASK's only method for a free-running circuit, not '{method.Trim()}'.";
+        if (tstab.Trim().Length > 0 && PeriodicMethodOf(a) == MethodHb)
+            return $"{kind} '{a.Name}': TStab is the stabilisation transient of Method=shooting; Method=hb has none.";
+        return null;
+    }
+
     /// <summary>The spelling that turns the margin diagnostic off.</summary>
     public const string MarginThresholdNone = "none";
 
@@ -114,7 +242,39 @@ public abstract class Analysis(string name)
     }
 }
 
-public sealed class DcAnalysis(string name) : Analysis(name);
+/// <summary>
+/// brief VCK-4 — <c>analysis AC1 type=ac Start=… Stop=… Points=… [Log=yes]</c>: the small-signal response of every labelled net and
+/// every <c>IProbe</c> to the sources' <c>AcMag</c>/<c>AcPhase</c>, around the DC operating point. The frequency keys are the S-parameter
+/// directive's own (one segment), so the two read a band the same way.
+/// </summary>
+public sealed class AcAnalysis : Analysis
+{
+    public AcAnalysis(string name, FrequencySpec freq) : base(name) => Freq = freq;
+
+    /// <summary>The sweep, in the S-parameter directive's own terms.</summary>
+    public FrequencySpec Freq { get; }
+
+    /// <summary><c>Solver=</c>: <c>native</c> (the default), <c>ngspice</c> or <c>vacask</c>.</summary>
+    public string Solver { get; init; } = SolverNative;
+
+    /// <summary>The frequency points, in Hz: <see cref="Freq"/> resolved against the run's variables.</summary>
+    public double[] Expand(IReadOnlyDictionary<string, Value>? globals = null, IReadOnlyCollection<string>? globalsWithUnit = null)
+        => Freq.Expand(globals, globalsWithUnit);
+
+    /// <summary>This analysis under <paramref name="name"/>, every key carried across (a duplicate, and an edit of the sweep).</summary>
+    public AcAnalysis With(string name, FrequencySpec? freq = null, string? solver = null) => new(name, freq ?? Freq)
+    {
+        Enabled = Enabled, Model = Model, EmSetup = EmSetup, Solver = solver ?? Solver,
+        SnpAs = (solver ?? Solver).Trim().Equals(SolverNative, StringComparison.OrdinalIgnoreCase) ? "" : SnpAs,
+    };
+}
+
+public sealed class DcAnalysis(string name) : Analysis(name)
+{
+    /// <summary><c>Solver=</c>: <c>native</c> (the default) or <c>vacask</c> (brief VCK-3 R-vck3-1). Verbatim; read through
+    /// <see cref="Analysis.SolverOf"/>.</summary>
+    public string Solver { get; init; } = SolverNative;
+}
 
 /// <summary>
 /// brief-sar-9 R-sar9-3 — the field of an EM block in this circuit: the block's per-port fields (kept beside its <c>.sNp</c> by a
@@ -259,6 +419,13 @@ public sealed class OscillatorAnalysis(string name) : Analysis(name)
     /// blank to ramp up from a small one.</summary>
     public string AguessExpr   { get; init; } = "";
 
+    /// <summary><c>Solver=</c>: <c>native</c> (the default) or <c>vacask</c> (brief VCK-5: its <c>pss</c> of a free-running circuit).</summary>
+    public string Solver { get; init; } = SolverNative;
+    /// <summary><c>Method=</c>: only <c>shooting</c> is possible, and only with VACASK; blank is it. Refused with <c>Solver=native</c>.</summary>
+    public string Method { get; init; } = "";
+    /// <summary><c>TStab=</c>, VACASK only: the stabilisation transient that lets the oscillation build up, s. Blank is a hundred periods of Fguess.</summary>
+    public string TStab { get; init; } = "";
+
     // ── brief TRN-8: transient-assisted harmonic balance (docs/design/transient.md §10) ─────────
 
     /// <summary><c>InitialGuess=</c>: <c>dc</c> (the default: the DC point, the drive stepped up), <c>transient</c> (a native transient
@@ -363,6 +530,9 @@ public sealed class SParameterAnalysis : Analysis
     /// </summary>
     public string NoiseContribExpr { get; init; } = NoiseContribDefault;
 
+    /// <summary><c>Solver=</c>: <c>native</c> (the default) or <c>vacask</c> (brief VCK-3 R-vck3-1).</summary>
+    public string Solver { get; init; } = SolverNative;
+
     /// <summary>Whether <see cref="NoiseContribExpr"/> asks for each part's share of <c>Cs</c>.</summary>
     public bool NoiseContrib => ParseNdf(NoiseContribExpr);
 
@@ -373,10 +543,14 @@ public sealed class SParameterAnalysis : Analysis
     /// <c>NoiseContrib=</c> (its per-part box).
     /// </summary>
     public SParameterAnalysis WithSweeps(string name, IReadOnlyList<FrequencySpec> sweeps, string? noiseExpr = null,
-                                         string? noiseContribExpr = null) => new(name, sweeps)
+                                         string? noiseContribExpr = null, string? solver = null) => new(name, sweeps)
     {
         Enabled             = Enabled,
+        Model               = Model,
+        EmSetup             = EmSetup,
+        SnpAs               = SnpAs,
         MarginThresholdExpr = MarginThresholdExpr,
+        Solver              = solver ?? Solver,
         NdfExpr             = NdfExpr,
         PassiveVarsExpr     = PassiveVarsExpr,
         PassiveParamsExpr   = PassiveParamsExpr,
@@ -488,7 +662,6 @@ public sealed class TransientAnalysis(string name) : Analysis(name)
 {
     public const string MethodTrap = "trap", MethodGear2 = "gear2";
     public const string InitialOp = "op", InitialZero = "zero";
-    public const string SolverNative = "native", SolverNgspice = "ngspice";
     public const string MaxStepsDefault = "10000000";
     public const string SpiceLinesDefault = "refuse", SpiceLineFreqDefault = "auto", SpiceFitDefault = "no";
 
@@ -511,7 +684,7 @@ public sealed class TransientAnalysis(string name) : Analysis(name)
     public string InitialState { get; init; } = InitialOp;
     /// <summary>Net voltages held through the operating-point solve and released at t = 0⁺: <c>out=0, bias=1.2</c>.</summary>
     public string IcExpr { get; init; } = "";
-    /// <summary><c>native</c> or <c>ngspice</c>.</summary>
+    /// <summary><c>native</c>, <c>ngspice</c> or <c>vacask</c>.</summary>
     public string Solver { get; init; } = SolverNative;
     /// <summary><c>yes</c> adds the accepted-step cubes beside the output grid.</summary>
     public string SaveSteps { get; init; } = NoiseDefault;
@@ -525,6 +698,19 @@ public sealed class TransientAnalysis(string name) : Analysis(name)
     public string SpiceLineFreq { get; init; } = SpiceLineFreqDefault;
     /// <summary>ngspice only: <c>yes</c> writes frequency-defined elements as subcircuits of circuitRF's fit.</summary>
     public string SpiceFit { get; init; } = SpiceFitDefault;
+
+    // ── brief VCK-6: transient noise (VACASK only) ────────────────────────
+    /// <summary>The default <c>NoiseSeed=</c>: 0, so a run repeats.</summary>
+    public const string NoiseSeedDefault = "0";
+    /// <summary><c>Noise=</c>, VACASK only: <c>yes</c> injects the devices' own noise sources in the time domain. Refused with the native and ngspice solvers.</summary>
+    public string NoiseExpr { get; init; } = NoiseDefault;
+    /// <summary><c>NoiseFMax=</c>, VACASK only: the highest frequency of the generated noise, Hz. Blank is the highest frequency the output grid
+    /// resolves, 1/(2·Step).</summary>
+    public string NoiseFMaxExpr { get; init; } = "";
+    /// <summary><c>NoiseSeed=</c>, VACASK only: the random generator's seed; the same seed repeats the record.</summary>
+    public string NoiseSeedExpr { get; init; } = NoiseSeedDefault;
+    /// <summary>Whether <see cref="NoiseExpr"/> turns transient noise on.</summary>
+    public bool Noise => ParseNdf(NoiseExpr);
 
     // ── brief MTR-2: the results of a modulated transient ─────────────────
     public const string StoreAuto = "auto", StoreBaseband = "baseband", StoreRf = "rf";
@@ -621,6 +807,15 @@ public sealed class HarmonicBalanceAnalysis(string name) : Analysis(name)
     /// the round trip when that lands.
     /// </summary>
     public string MarginThresholdExpr { get; init; } = MarginThresholdDefault;
+
+    /// <summary><c>Solver=</c>: <c>native</c> (the default) or <c>vacask</c> (brief VCK-5).</summary>
+    public string Solver { get; init; } = SolverNative;
+    /// <summary><c>Method=</c>, VACASK only: <c>hb</c> (its harmonic balance) or <c>shooting</c> (its periodic steady state, one period in
+    /// time). Blank is hb. Refused with <c>Solver=native</c>. Read through <see cref="Analysis.PeriodicMethodOf"/>.</summary>
+    public string Method { get; init; } = "";
+    /// <summary><c>TStab=</c>, VACASK shooting only: the stabilisation transient's length, s. Blank is ten periods of the fundamental.
+    /// Refused with <c>Solver=native</c>.</summary>
+    public string TStab { get; init; } = "";
 
     // ── The small-signal (probe-tickle) sweep — WSP-5 R-wsp5-1 ────────────────
     //

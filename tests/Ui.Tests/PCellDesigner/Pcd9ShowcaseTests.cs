@@ -68,7 +68,9 @@ public sealed class Pcd9ShowcaseTests : IDisposable
         var s = At245(bench);
         double Db(int i, int j) => 20 * Math.Log10(s(i, j).Magnitude);
         double Deg(int i, int j) => s(i, j).Phase * 180 / Math.PI;
-        foreach (int i in new[] { 2, 3, 4 }) Assert.InRange(Db(i, 1), -5.2, -4.77);
+        // One output can take a little more than a third: the tee and cross junctions' reactances (1.11.2) unbalance the three
+        // arms by a few hundredths of a dB.
+        foreach (int i in new[] { 2, 3, 4 }) Assert.InRange(Db(i, 1), -5.2, -4.70);
         foreach (int i in new[] { 3, 4 }) Assert.InRange(Math.IEEERemainder(Deg(i, 1) - Deg(2, 1), 360), -3, 3);
         foreach (var (i, j) in new[] { (3, 2), (4, 2), (4, 3) }) Assert.True(Db(i, j) < -20, $"S{i}{j} = {Db(i, j):F1} dB");
 

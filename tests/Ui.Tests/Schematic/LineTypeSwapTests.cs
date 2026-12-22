@@ -119,7 +119,7 @@ public sealed class LineTypeSwapTests : IDisposable
         var tb = new TestBench("t");
         tb.Instances.Add(new Instance("TL1", "MLIN", ["a", "b"], parameters));
         using var netlist = new Elaborator(new Library("t")).Elaborate(tb);
-        var line = (IPlanarLineModel)netlist.Components.Single().Model;
+        var line = (IPlanarLineModel)netlist.Components.Single(c => c.InstancePath == "TL1").Model;
         Assert.Equal(50.0, line.LineParameters(F).Z0, 1e-4);
     }
 

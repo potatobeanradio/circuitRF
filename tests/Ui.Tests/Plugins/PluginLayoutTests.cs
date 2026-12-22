@@ -110,4 +110,33 @@ public class PluginLayoutTests
         Assert.False(layout!.IsDefault);
         Assert.Equal((460.0, 600.0), layout.Size);
     }
+
+    private const string Version4 = """
+        { "glyphs": { "wave": "M2,12 L22,12 L22,13 L2,13 Z" },
+          "toolbar": [ { "param": "n" }, { "button": "Plan", "icon": "wave", "window": "plan" } ],
+          "windows": [ { "id": "plan", "title": "Plan", "size": [400, 300], "layout": { "note": "x" } } ],
+          "layout": { "tabs": [ { "title": "A", "icon": "wave", "view": "a", "kind": "plot" }, { "title": "B", "icon": "plot", "view": "b", "kind": "plot" } ], "as": "toolbar" } }
+        """;
+
+    /// <summary>Version 4: tabs on the toolbar with the plugin's own glyphs, a parameter beside them, and a button that opens a window.</summary>
+    [Fact]
+    public void TabsParametersAndWindowsGoOnTheToolbar_FromVersion4()
+    {
+        var (manifest, d) = PluginManifestReader.Read(Manifest(Version4).Replace("\"apiVersion\": 1", "\"apiVersion\": 4"));
+        Assert.True(manifest is not null, string.Join("; ", d.Select(x => $"{x.Field}: {x.Message}")));
+        var layout = PluginLayoutReader.Read(manifest!).Layout!;
+        var tabs = Assert.IsType<PluginTabsNode>(layout.Root);
+        Assert.True(tabs.InToolbar);
+        Assert.Equal(["wave", "plot"], tabs.Tabs.Select(x => x.Icon));
+        Assert.Equal("n", Assert.Single(layout.ToolbarParams).Param.Name);
+        Assert.Equal("plan", Assert.Single(layout.Windows).Id);
+
+        Assert.Null(PluginManifestReader.Read(Manifest(Version4)).Manifest);      // version 1 has none of it
+    }
+
+    [Theory]
+    [InlineData("amp.cdoherty", "amp")]
+    [InlineData("amp.cdoherty.cdoherty", "amp")]
+    [InlineData("amp.v2", "amp.v2")]
+    public void ADocumentsStemHasNoneOfItsExtensions(string name, string stem) => Assert.Equal(stem, PluginDocument.Stem(name, ".cdoherty"));
 }

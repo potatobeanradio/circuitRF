@@ -893,6 +893,11 @@ public sealed class ContourTraceCardTests
         Assert.Equal(ContourColorMap.Bone, cd.ColorMap);
     }
 
+    // A .cdd that states no colormap loads as Bone.
+    [Fact]
+    public void ContourTraceConfig_OmittedColorMap_IsBone()
+        => Assert.Equal(ContourColorMap.Bone, JsonSerializer.Deserialize<ContourTraceConfig>("{}")!.ColorMap);
+
     // T43 — §6: Default LabelForeground is Black
     [Fact]
     public void ContourData_Default_LabelForeground_IsBlack()
@@ -901,11 +906,13 @@ public sealed class ContourTraceCardTests
         Assert.Equal(SKColors.Black, cd.LabelForeground);
     }
 
-    // T44 — §6: Default LabelBackground is White
+    // T44 — §6: Default LabelBackground follows the colormap: Bone's own, White on the others
     [Fact]
-    public void ContourData_Default_LabelBackground_IsWhite()
+    public void ContourData_Default_LabelBackground_FollowsColorMap()
     {
         var cd = new ContourData();
+        Assert.Equal(new SKColor(204, 210, 217), cd.LabelBackground);
+        cd.ColorMap = ContourColorMap.Hot;
         Assert.Equal(SKColors.White, cd.LabelBackground);
     }
 

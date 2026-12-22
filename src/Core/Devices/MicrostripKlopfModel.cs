@@ -74,7 +74,7 @@ namespace CircuitRF.Core.Devices;
 /// override always had, and so R-mk-1's own "hoisting changes nothing" claim is directly testable
 /// by comparing an overridden-N stamp before and after this change.
 /// </summary>
-public sealed class MicrostripKlopfModel : ComponentModel, IReportsWarnings
+public sealed class MicrostripKlopfModel : ComponentModel, IReportsWarnings, ITraceHeated
 {
     public override int PortCount => 2;
     public override ModelKind Kind => ModelKind.Linear;
@@ -129,7 +129,7 @@ public sealed class MicrostripKlopfModel : ComponentModel, IReportsWarnings
 
     public MicrostripKlopfModel(double z1Ohms, double z2Ohms, double lengthMeters, double gammaMax,
         double offsetMeters, double hMeters, double tMeters, double epsR, double sigmaSPerM, double tanD,
-        string instancePath, int sectionCountOverride = 0)
+        string instancePath, int sectionCountOverride = 0, TraceThermal? thermal = null)
     {
         KlopfensteinTaper.ValidateGammaMax(z1Ohms, z2Ohms, gammaMax); // R-klp-2, throws if degenerate
 
@@ -145,7 +145,39 @@ public sealed class MicrostripKlopfModel : ComponentModel, IReportsWarnings
         _tanD = tanD;
         _sectionCountOverride = sectionCountOverride;
         _reporter = new MicrostripValidityReporter(instancePath);
+        if (thermal is not null)
+            _trace = new Lazy<TraceLine>(() =>
+            {
+                var key = Key;
+                var table = GetOrBuildSectionTable(key, GetOrBuildGeometry(key).NGeoConverged, nonUniform: true);
+                return new TraceLine(hMeters, tMeters, epsR, sigmaSPerM, tanD, 0.0,
+                                     [.. table.Sections.Select(x => new TraceSection(x.WidthMeters, x.ArcLengthMeters))], thermal);
+            });
     }
+
+    // ── brief DOH-9: trace temperature, as MTAPER's ─────────────────────────────
+
+    private readonly Lazy<TraceLine>? _trace;
+    private const double DcTie = 1.0e9;
+
+    private MklopfGeometryKey Key => new(_z1, _z2, _gammaMax, _length, _offset, _h, _t, _epsR, _sigma, _tanD);
+
+    /// <summary>The cascade's sections along its centre line (the geometry's converged count), or null without <c>Kth</c>.</summary>
+    public TraceLine? Trace => _trace?.Value;
+
+    public Complex PinCurrent(double freqHz, Complex v1, Complex v2)
+    {
+        if (!(freqHz > 0)) return DcTie * (v1 - v2);
+        var key = Key;
+        var (n, nonUniform) = SectionCount(GetOrBuildGeometry(key), freqHz);
+        var (z11, z12, z21, z22) = CascadeAt(GetOrBuildSectionTable(key, n, nonUniform), key, freqHz, _reporter);
+        return (z22 * v1 - z12 * v2) / (z11 * z22 - z12 * z21);
+    }
+
+    private (int N, bool NonUniform) SectionCount(MklopfGeometryData geo, double freqHz)
+        => _sectionCountOverride > 0
+            ? (_sectionCountOverride, false)
+            : (Math.Max(geo.NGeoConverged, MicrostripCascadeSectioning.ElectricalSectionCount(geo.TotalArcMeters, freqHz, geo.EeffMax)), true);
 
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega)
     {
@@ -169,23 +201,11 @@ public sealed class MicrostripKlopfModel : ComponentModel, IReportsWarnings
 
         if (omega <= 0.0)
         {
-            mna.AddAdmittance(n1, n2, new Complex(1.0e9, 0.0));
+            mna.AddAdmittance(n1, n2, new Complex(DcTie, 0.0));
             return;
         }
 
-        int n;
-        bool nonUniform;
-        if (_sectionCountOverride > 0)
-        {
-            n = _sectionCountOverride;
-            nonUniform = false;
-        }
-        else
-        {
-            int nElec = MicrostripCascadeSectioning.ElectricalSectionCount(geo.TotalArcMeters, freqHz, geo.EeffMax);
-            n = Math.Max(geo.NGeoConverged, nElec);
-            nonUniform = true;
-        }
+        var (n, nonUniform) = SectionCount(geo, freqHz);
         LastSectionCount = n;
 
         if (n > SectionCountReportThreshold)
@@ -433,12 +453,14 @@ public sealed class MicrostripKlopfModel : ComponentModel, IReportsWarnings
             var (z0, eeff) = KirschningJansen.Compute(
                 freqHz, sec.WidthMeters / k.HMeters, k.EpsR, k.HMeters, sec.Z0Static, sec.Eeff0, reporter);
 
-            double alphaC = MicrostripLoss.ConductorLossNpPerM(freqHz, k.SigmaSPerM, sec.WidthMeters, z0);
+            double alphaC = MicrostripLoss.ConductorLossNpPerM(freqHz, k.SigmaSPerM, sec.WidthMeters, k.HMeters, k.TMeters, z0);
+            double alphaC0 = MicrostripLoss.ConductorLossNpPerM(
+                Planar.CausalLoss.ConductorFloorHz, k.SigmaSPerM, sec.WidthMeters, k.HMeters, k.TMeters, sec.Z0Static);
             double alphaD = MicrostripLoss.DielectricLossNpPerM(freqHz, k.EpsR, eeff, k.TanD);
             double alphaNpPerM = alphaC + alphaD;
-            // brief-trn-4b: the phase the losses come with (a √f conductor law has no DC floor)
+            // brief-trn-4b: the phase the losses come with, the conductor's above its DC floor
             double betaRadPerM = 2.0 * Math.PI * freqHz / MicrostripLoss.SpeedOfLight * Math.Sqrt(eeff)
-                + Planar.CausalLoss.Phase(freqHz, alphaC, 0, alphaD);
+                + Planar.CausalLoss.Phase(freqHz, alphaC, alphaC0, alphaD);
             var gammaLength = new Complex(alphaNpPerM * sec.ArcLengthMeters, betaRadPerM * sec.ArcLengthMeters);
 
             var section = MicrostripAbcd.UniformSection(new Complex(z0, 0.0), gammaLength);

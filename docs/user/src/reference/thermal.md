@@ -103,14 +103,14 @@ The workspace's second cell, **Eight Fingers**, is the plan of an eight-finger a
 reaches 105.1 °C and the edge one 101.6 °C, 3.5 K cooler (58,032 tetrahedra; it solves in less time than *One Finger*), because the middle of an array has neighbours on both sides.
 
 <figure class="figure fixed"><span class="frame">
-    <img src="../assets/fixed/eight-fingers-temperature-top.png" alt="Eight Fingers seen from above, 1 µm below the surface: eight hot stripes, the middle ones hottest">
-  </span><figcaption>Eight Fingers from above, 1 µm under the surface (85 °C base, 88.9 to 104.7 °C shown): the modelled half,
-  cut at the fingers' mid-length along its lower edge. The middle fingers run hottest.</figcaption></figure>
+    <img src="../assets/fixed/eight-fingers-temperature-top.svg" alt="Eight Fingers seen from above, 1 µm below the surface: eight hot stripes at full length, the middle ones hottest">
+  </span><figcaption>Eight Fingers from above, 1 µm under the surface (85 °C base, 88.9 to 104.7 °C over the die). Each finger is
+  hottest at its mid-length, and the middle fingers run hottest. Half is solved; the 3D view mirrors the other half.</figcaption></figure>
 
 <figure class="figure fixed"><span class="frame">
-    <img src="../assets/fixed/eight-fingers-temperature-section.png" alt="Eight Fingers in cross-section: heat spreading from the fingers through the SiC into the copper-tungsten carrier">
-  </span><figcaption>The same run cut across the fingers at their mid-length (85 to 105.1 °C): 100 µm of SiC over 500 µm of
-  copper-tungsten, the carrier's bottom held at 85 °C. The heat spreads sideways in the SiC before it reaches the carrier.</figcaption></figure>
+    <img src="../assets/fixed/eight-fingers-temperature-section.svg" alt="Eight Fingers in cross-section: heat spreading from the fingers through the SiC into the copper-tungsten carrier">
+  </span><figcaption>The same run cut across the fingers at their mid-length (85 to 105.1 °C), close in on the fingers: 100 µm
+  of SiC over copper-tungsten, whose bottom, below the picture, is held at 85 °C. The heat spreads sideways in the SiC before it reaches the carrier.</figcaption></figure>
 
 ## Rth matrix, Z_th and pulses {#rth}
 
@@ -235,22 +235,22 @@ hottest wire at 944 °C. At 10 A the switches show what drives it: the hottest w
 k(T) off and 157.7 °C with σ(T) off — nearly all of it is gold's resistance rising with temperature.
 
 <figure class="figure fixed"><span class="frame">
-    <img src="../assets/fixed/output-wires-dc-across.svg" alt="The six wires cut across at mid-span at 14 A DC: six hot spots of nearly equal temperature in the mould">
-  </span><figcaption>DC, 14 A, cut across the six wires at mid-span. Each wire's section is coloured from its own solved
-  temperature: at DC they share the current almost equally, and the centre ones run a little hotter.</figcaption></figure>
+    <img src="../assets/fixed/output-wires-dc-across.svg" alt="The six wires seen end-on at 14 A DC, over a cut across the mould: six wires of nearly equal temperature, hot at the top of the loop and cool at the feet">
+  </span><figcaption>DC, 14 A: the six wires end-on, over the mould cut across them at mid-span. Each wire is coloured from
+  its own solved temperature, hot at the top of its loop and cool at its feet. At DC they share the current almost equally, and the centre ones run a little hotter.</figcaption></figure>
 
 **RF, at 2 GHz.** At RF the current divides by the wires' inductance, and **the edge wires carry the most**: at 8 A peak the edge
 wires reach 265.8 °C and the centre ones 198.4 °C; at 12 A, 576.6 °C against 363.2 °C.
 
 <figure class="figure fixed"><span class="frame">
-    <img src="../assets/fixed/output-wires-rf-across.svg" alt="The six wires cut across at 8 A peak RF: the two edge wires much hotter than the four in the middle">
-  </span><figcaption>RF, 8 A peak at 2 GHz on 4 A DC, the same cut. The two edge wires run hottest: the inductive share gives them
+    <img src="../assets/fixed/output-wires-rf-across.svg" alt="The six wires seen end-on at 8 A peak RF: the two edge wires much hotter than the four in the middle">
+  </span><figcaption>RF, 8 A peak at 2 GHz on 4 A DC, the same view. The two edge wires run hottest: the inductive share gives them
   the most current.</figcaption></figure>
 
 <figure class="figure fixed"><span class="frame">
-    <img src="../assets/fixed/output-wires-rf-plan.svg" alt="The same RF run seen from above, cut through the wires' loops: the heat concentrated along the two outer wires">
-  </span><figcaption>The same RF run from above, cut through the wires' loops 330 µm above the flange: each wire crosses the cut twice,
-  and the heat gathers along the outer two.</figcaption></figure>
+    <img src="../assets/fixed/output-wires-rf-plan.svg" alt="The same RF run seen from above: six wires at full length, the two outer ones hottest">
+  </span><figcaption>The same RF run from above: the six wires at full length, over the mould cut 160 µm above the flange, just
+  over the pads. The outer two are the hottest.</figcaption></figure>
 
 **From a power amplifier.** `FromHB` takes its currents from a harmonic-balance drive sweep of the `Amplifier` test bench's schematic — a generic
 FET on this view's EM result, into a 5 Ω load — at every drive level. Both ports are referenced to the flange, so they are solved

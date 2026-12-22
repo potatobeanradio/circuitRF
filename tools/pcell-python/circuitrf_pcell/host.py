@@ -154,7 +154,12 @@ class Parameter:
         if self.default is not None:
             # Encoded exactly as any other value crosses (§3), so a default and an actual value are
             # the same bytes — a second encoding here could disagree with the one that matters.
-            body["default"] = encode(self.default)
+            # A real parameter's whole-number default (a length defaulting to 0) is still a real: encoded as an int, it
+            # would declare the parameter a count.
+            default = self.default
+            if self.kind == "real" and isinstance(default, int) and not isinstance(default, bool):
+                default = float(default)
+            body["default"] = encode(default)
         if self.label:
             body["label"] = str(self.label)
         if self.choices:

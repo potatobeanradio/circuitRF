@@ -57,6 +57,11 @@ public enum C3dAxis { X, Y, Z }
 /// <see cref="C3dInstance.Design"/> the design).</summary>
 public enum C3dInstanceView { ThreeD, Layout, Hertzon }
 
+/// <summary>What a placed layout does with the bodies, leads and pads of its packages (<see cref="Layout.Em3d.PackageSolids"/>).
+/// <see cref="Shown"/> draws them and leaves them out of every run; <see cref="InSolve"/> puts them in the run; <see cref="Hidden"/>
+/// has none.</summary>
+public enum C3dPackageBodies { Shown, InSolve, Hidden }
+
 // ── Placement ─────────────────────────────────────────────────────────────────────────────────
 
 /// <summary>One rotation of a placement: about a world axis through the object's origin, right-handed,
@@ -658,6 +663,14 @@ public sealed class C3dWireEnd
     /// <summary>A wedge's foot length, µm. Omitted: the workspace's assembly rules (<c>.wasm</c>), then about twice
     /// the diameter — and the elaboration says which.</summary>
     public double? FootLengthUm { get; set; }
+
+    /// <summary>The BONDPAD the end is bonded to, named through the layout instance that places it (<c>U1/BP1</c>), when it
+    /// landed on one (<see cref="C3dBondPads"/>). Omitted: none.</summary>
+    public string? Pad { get; set; }
+
+    /// <summary>With <see cref="Pad"/>, where on the pad, nm: x and y in the pad's own frame (from its centre, along its axes),
+    /// z above the placed layout's origin. What keeps the end on the pad when the die moves.</summary>
+    public C3dPoint3? PadAt { get; set; }
 }
 
 /// <summary>
@@ -693,6 +706,11 @@ public sealed class C3dWire : C3dObject
     /// <summary>brief-em3d-135 — a HELD span, DBU: foot to foot in plan, the start pinned and the end moved along the run
     /// to it whenever the document resolves (<see cref="C3dWires.Hold"/>). Omitted, the points are the whole shape.</summary>
     public long? Span { get; set; }
+
+    /// <summary>Whether an end bonded to a BONDPAD stays on it when the die moves (<see cref="C3dWireEnd.Pad"/>). Written only
+    /// when false.</summary>
+    [DefaultValue(true)]
+    public bool FollowPads { get; set; } = true;
 
     /// <summary>A wire is a swept solid with no named faces.</summary>
     public override IReadOnlyList<string> FaceNames() => [];
@@ -1076,6 +1094,10 @@ public sealed class C3dInstance
     [DefaultValue(true)]
     public bool Model { get; set; } = true;
 
+    /// <summary>What becomes of the packages a <see cref="C3dInstanceView.Layout"/> instance's layout places. Omitted: Shown.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public C3dPackageBodies PackageBodies { get; set; }
+
     /// <summary>
     /// brief-em3d-51 R-em3d51-2e — overrides of the placed cell's PARAMETERS, each an expression evaluated in THIS
     /// document's scope (override → parent scope, expressions.md §9). A name that is only a VAR of the child is refused,
@@ -1299,7 +1321,7 @@ public sealed class C3dPort
 /// NOT a port: it is excited by nothing and adds no row to S. Each value is an expression in the document's variables
 /// (<c>C = Ctune</c>), with the unit it was typed in; a value that is absent is not present in the element.
 /// </summary>
-public sealed class C3dLumpedElement
+public sealed class C3dLumpedElement : IC3dPlace
 {
     /// <summary>Unique across the document's objects, instances, ports and other records.</summary>
     public string Name { get; set; } = "";
@@ -1339,6 +1361,12 @@ public sealed class C3dLumpedElement
     /// geometry makes it. Written only when false.</summary>
     [DefaultValue(true)]
     public bool Model { get; set; } = true;
+
+    /// <summary>The place is not drawn: its row's tick in the object tree. Display state exactly as an object's
+    /// <see cref="C3dObject.Hidden"/> is: saved, undoable, and cleared by <see cref="C3dPersistence.SerializeForRun"/>, so it
+    /// changes no result; a hidden probe still reads, a hidden source still heats.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unread { get; set; }
@@ -1518,6 +1546,15 @@ public sealed class C3dDocument
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool EffectiveBlockLabelsHidden { get; set; }
+
+    /// <summary>
+    /// The object tree's expanders, so a reopened document shows the tree as it was saved: each row whose expander differs from
+    /// its default (a group header open, every other row closed), under the editor's own key for the row, true open. Only those
+    /// rows, in ordinal key order; null when none. Display state: not undoable, and cleared by
+    /// <see cref="C3dPersistence.SerializeForRun"/>, so it never makes a result out of date. A key naming no row is ignored.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, bool>? TreeExpanded { get; set; }
 
     /// <summary>
     /// brief-em3d-106 R-em3d106-5 — the realistic view's look: environment, rotation, intensity, exposure, background, and which

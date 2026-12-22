@@ -15,7 +15,20 @@ namespace CircuitRF.Ui.ThreeD;
 public sealed partial class C3dEditorViewModel
 {
     /// <summary>The tree's menu for <paramref name="item"/>, which the caller has just made the selection.</summary>
-    public IReadOnlyList<Viewer3DMenuItem> TreeMenuItems(C3dTreeItem item) => WithClipboard(WithHideShowSelection(TreeMenuItemsOf(item)), [item]);
+    public IReadOnlyList<Viewer3DMenuItem> TreeMenuItems(C3dTreeItem item) => WithClipboard(WithHideShowSelection(WithPlotItems(TreeMenuItemsOf(item), item)), [item]);
+
+    /// <summary>An object row's Plot Field and Plot Temperature, before its Properties: its objects, every face of each.</summary>
+    private IReadOnlyList<Viewer3DMenuItem> WithPlotItems(IReadOnlyList<Viewer3DMenuItem> items, C3dTreeItem item)
+    {
+        var plot = TreePlotMenuItems(item).ToList();
+        if (plot.Count == 0) return items;
+        var list = items.ToList();
+        int at = list.FindLastIndex(i => i.Header == "Properties");
+        if (at < 0) { list.Add(Viewer3DMenuItem.Separator); list.AddRange(plot); return list; }
+        if (at > 0 && list[at - 1].IsSeparator) at--;
+        list.InsertRange(at, [Viewer3DMenuItem.Separator, .. plot]);
+        return list;
+    }
 
     /// <summary>brief-em3d-95 — the tree's menu on several selected rows: the canvas's (Copy Objects among it), and Paste.</summary>
     public IReadOnlyList<Viewer3DMenuItem> TreeSelectionMenuItems() => [.. Viewer.ContextMenuItems(), Viewer3DMenuItem.Separator, PasteItem()];

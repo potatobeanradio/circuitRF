@@ -47,7 +47,8 @@ public sealed record PalaceRefinementIteration(int Iteration) : PalaceLogEvent;
 /// <summary>
 /// <c>Adding excitation index k (i/n):</c> (sampling) or <c>Sweeping excitation index k (i/n):</c>
 /// (frequencies): the i-th of n port excitations begins. Palace prints these only when there is more
-/// than one excitation — and circuitRF excites every port, so any multi-port run has them.
+/// than one excitation — and circuitRF excites every port, so any multi-port run has them. 0.20 leaves <c>(i/n)</c> out of the
+/// online phase's, whose order and number are the sampling phase's.
 /// </summary>
 public sealed record PalaceExcitation(int Index, int Ordinal, int Count, bool Sampling) : PalaceLogEvent;
 
@@ -124,8 +125,8 @@ public sealed class PalaceLogProgress
     private static readonly Regex Amr        = new(@"^Adaptive mesh refinement \(AMR\) iteration (\d+):\s*$", RegexOptions.CultureInvariant);
     private static readonly Regex Greedy     = new($@"^Greedy iteration (\d+) \(n = (\d+)\): \S+ = ({Num}) GHz \({Num}\), error = ({Num}|inf|nan)\b", RegexOptions.CultureInvariant);
     private static readonly Regex Sampling   = new(@"^Adaptive sampling (converged with|reached maximum) (\d+) frequency samples:\s*$", RegexOptions.CultureInvariant);
-    private static readonly Regex Excitation = new(@"^(Adding|Sweeping) excitation index (\d+) \((\d+)/(\d+)\):\s*$", RegexOptions.CultureInvariant);
-    private static readonly Regex Online     = new($@"^It (\d+)/(\d+): \S+ = ({Num}) GHz\b", RegexOptions.CultureInvariant);
+    private static readonly Regex Excitation = new(@"^(Adding|Sweeping) excitation index (\d+)(?: \((\d+)/(\d+)\))?:\s*$", RegexOptions.CultureInvariant);
+    private static readonly Regex Online     = new($@"^It (\d+)/(\d+)(?:, excitation \d+)?: \S+ = ({Num}) GHz\b", RegexOptions.CultureInvariant);
     private static readonly Regex Completed  = new(@"^Completed (\d+) iterations? of adaptive mesh refinement \(AMR\):\s*$", RegexOptions.CultureInvariant);
     private static readonly Regex Indicator  = new($@"^\s*Indicator norm = ({Num}), global unknowns = (\d+)", RegexOptions.CultureInvariant);
     private static readonly Regex MaxIts     = new($@"^\s*Max\. iterations = (\d+), tol\. = ({Num})", RegexOptions.CultureInvariant);
@@ -149,6 +150,7 @@ public sealed class PalaceLogProgress
     private long _completedUnknowns;
     // A phase header seen, and whether the lines it always prints have come.
     private bool _inOffline, _offlineSpoke, _inOnline, _onlineSpoke;
+    private int _excitation, _excitations;     // the last one begun, and how many Palace said there are
 
     /// <summary>True once the log stopped matching (R-em3d21-1d).</summary>
     public bool Unrecognised => _off;
@@ -231,6 +233,7 @@ public sealed class PalaceLogProgress
         {
             if (_inOffline && !_offlineSpoke) return Off("the sampling phase ended without a greedy iteration or its summary");
             (_inOffline, _inOnline, _onlineSpoke) = (false, true, false);
+            _excitation = 0;
             return null;
         }
         if (line.StartsWith("Adding excitation", StringComparison.Ordinal) ||
@@ -238,7 +241,7 @@ public sealed class PalaceLogProgress
         {
             var x = Excitation.Match(line);
             return x.Success
-                ? new PalaceExcitation(I(x.Groups[2].Value), I(x.Groups[3].Value), I(x.Groups[4].Value), x.Groups[1].Value == "Adding")
+                ? Excited(x)
                 : Off($"unreadable excitation line: “{line}”");
         }
         if (line.StartsWith("Greedy iteration", StringComparison.Ordinal))
@@ -331,6 +334,14 @@ public sealed class PalaceLogProgress
         if (_inOnline && !_onlineSpoke) return Off("the frequency sweep ended without an 'It k/N' line");
         (_inOffline, _inOnline) = (false, false);
         return null;
+    }
+
+    private PalaceExcitation Excited(Match x)
+    {
+        bool counted = x.Groups[3].Success;
+        _excitation = counted ? I(x.Groups[3].Value) : _excitation + 1;
+        _excitations = counted ? I(x.Groups[4].Value) : Math.Max(_excitations, _excitation);
+        return new PalaceExcitation(I(x.Groups[2].Value), _excitation, _excitations, x.Groups[1].Value == "Adding");
     }
 
     private PalaceLogUnrecognised Off(string reason)
@@ -433,6 +444,9 @@ public sealed class PalaceStageTracker
 
     public PalaceRunSummary Summary => new(_initialElements, _finalElements, _unknowns, _refinementPasses, _samples,
                                            _peak, _seconds, !_parser.Unrecognised);
+
+    /// <summary>brief-em3d-145 — where Palace runs, after its name in the stage, when that is not this computer: "on lab-box".</summary>
+    public string? Place { get; init; }
 
     /// <summary>The stage every Palace run opens on.</summary>
     public void Begin()
@@ -569,7 +583,7 @@ public sealed class PalaceStageTracker
                 break;
             case PalaceLogUnrecognised u:
                 _degraded = true;
-                _notes.Add($"Palace's log was not in the wording circuitRF reads (Palace 0.18.1's), so the run's progress was " +
+                _notes.Add($"Palace's log was not in the wording circuitRF reads (Palace 0.18.1's and 0.20.0's), so the run's progress was " +
                            $"shown as a count of log lines, with no fraction: at line {u.Line:N0}, {u.Reason}. The run itself " +
                            "is not affected.");
                 _control?.BeginStage(UnrecognisedLabel, 0, "lines");
@@ -637,8 +651,9 @@ public sealed class PalaceStageTracker
 
     private string PassLabel()
     {
-        string pass = TotalPasses > 1 ? $"Solving: refinement pass {_pass} of {TotalPasses}"
-                                      : "Solving: pass 1 of 1 (no refinement)";
+        string solving = Place is { } p ? $"Solving (Palace {p})" : "Solving";
+        string pass = TotalPasses > 1 ? $"{solving}: refinement pass {_pass} of {TotalPasses}"
+                                      : $"{solving}: pass 1 of 1 (no refinement)";
         return _unknowns is { } n ? $"{pass} · {n.ToString("N0", CultureInfo.InvariantCulture)} unknowns" : pass;
     }
 

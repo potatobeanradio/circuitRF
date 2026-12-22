@@ -59,7 +59,8 @@ A process kit is a folder:
 | `Devices/` | Each transistor published as a part: symbol, model and layout generator |
 
 A workspace uses a kit by reference. File ▸ New Workspace…, Technology ▸ Process kit…, makes the kit's technology
-the workspace's, and puts the kit's parts in the library palette under the kit's name. A refit published to the kit
+the workspace's, and puts the kit's parts in the library palette under the kit's name. An existing workspace takes
+the kit as it takes a PDK, through File ▸ Import ▸ PDK… or Manage Libraries ▸ Add…. A refit published to the kit
 reaches every workspace that uses it.
 
 ## The steps, and the check that closes each {#steps}

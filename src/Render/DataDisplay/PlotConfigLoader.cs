@@ -63,6 +63,7 @@ public static class PlotConfigLoader
     {
         plot.CustomTitle     = pc.CustomTitle;
         plot.CustomTitleOn   = pc.CustomTitleOn;
+        plot.TitleSize       = pc.TitleSize ?? 100;
         plot.Card            = pc.Card;
         plot.PositionLocked  = pc.Locked;
         plot.CustomXLabel    = pc.CustomXLabel;
@@ -216,6 +217,7 @@ public static class PlotConfigLoader
                     Id                     = Guid.TryParse(mc.Id, out var id) ? id : Guid.NewGuid(),
                     Name                   = mc.Name,
                     DeltaTo                = mc.DeltaTo,
+                    FreqFrom               = mc.FreqFrom,
                     MatrixFormat           = mc.MatrixFormat,
                     MatrixFormatImpedance  = mc.MatrixFormatImpedance,
                     Style                  = mc.Style,
@@ -296,11 +298,12 @@ public static class PlotConfigLoader
                 DisplayMxe            = ct.DisplayMxe,
                 DisplayGridPoints     = ct.DisplayGridPoints,
                 GridPointColor        = new SKColor(ct.GridPointColor),
-                LabelForeground       = new SKColor(ct.LabelForeground),
+                LabelForeground       = ct.LabelForeground is { } fg ? new SKColor(fg)
+                                        : ct.LabelBackground is null ? SKColors.Black : SKColors.White,
                 LineColor             = new SKColor(ct.LineColor),
                 StrokeWidth           = ct.StrokeWidth,
                 LineColorOverridden   = ct.LineColorOverridden,
-                LabelBackground       = new SKColor(ct.LabelBackground),
+                LabelBackground       = ct.LabelBackground is { } bg ? new SKColor(bg) : ContourData.DefaultLabelBackground(ct.ColorMap),
                 GridPointSize         = ct.GridPointSize,
                 LevelFontSize         = ct.LevelFontSize,
                 FadeLineOpacity       = ct.FadeLineOpacity,
@@ -480,6 +483,7 @@ public static class PlotConfigLoader
         dst.LineWidth        = src.LineWidth;
         dst.LineColorIndex   = src.LineColorIndex;
         dst.LineType         = src.LineType;
+        dst.LineOpacity      = src.LineOpacity ?? 1;
         dst.MarkerEnabled    = src.MarkerEnabled;
         dst.MarkerSize       = src.MarkerSize;
         dst.MarkerColorIndex = src.MarkerColorIndex;

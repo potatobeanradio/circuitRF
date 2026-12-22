@@ -65,13 +65,17 @@ public sealed class FilterExtractionTests(ITestOutputHelper output)
         Assert.Equal(spec.TransmissionZerosHz!, x.TransmissionZerosHz, (a, b) => Math.Abs(a - b) < 1.0);
     }
 
-    [Fact]
-    public void AnIdealChebyshev_ShowsItsSpec()
+    /// <summary>A tuned Chebyshev shows its spec and passes every check, lossless or on a lossy board (Qu 111, the shipped
+    /// board's): the spec's metrics are read off the response with its loss taken out, the loss being the insertion loss.</summary>
+    [Theory]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(111.0)]
+    public void AnIdealChebyshev_ShowsItsSpec(double qu)
     {
         const double fbw = 0.1, ripple = 0.1;
         var spec = Spec(5, fbw, ripple);
         double[,] m = CouplingMatrix.AllPole(LowpassPrototype.GValues(FilterResponse.Chebyshev, 5, ripple));
-        var (f, s11, s21) = Sweep(m, fbw, double.PositiveInfinity);
+        var (f, s11, s21) = Sweep(m, fbw, qu);
         var x = FilterExtraction.Extract(spec, f, s11, s21);
         double rl = -10.0 * Math.Log10(1.0 - Math.Pow(10.0, -ripple / 10.0));
         output.WriteLine($"f0 {x.CentreHz / 1e9:F6} GHz, BW {x.BandwidthHz / 1e6:F3} MHz, ripple {x.RippleDb:F4} dB, "
@@ -81,8 +85,16 @@ public sealed class FilterExtractionTests(ITestOutputHelper output)
         Assert.Equal(1.0, x.BandwidthHz / (spec.F2Hz - spec.F1Hz), 1e-3);
         Assert.Equal(ripple, x.RippleDb, 2e-3);
         Assert.Equal(rl, x.ReturnLossDb, 0.05);
-        Assert.Equal(0.0, x.InsertionLossDb, 1e-3);
-        Assert.True(x.UnloadedQ > 1e5);
+        if (double.IsPositiveInfinity(qu))
+        {
+            Assert.Equal(0.0, x.InsertionLossDb, 1e-3);
+            Assert.True(x.UnloadedQ > 1e5);
+        }
+        else
+        {
+            Assert.True(x.InsertionLossDb > 0.5, $"IL {x.InsertionLossDb} dB");
+            Assert.Equal(1.0, x.UnloadedQ / qu, 0.01);
+        }
         Assert.Equal(5, x.Order);
         Assert.Empty(x.TransmissionZerosHz);
         Assert.All(x.Checks, c => Assert.True(c.Pass, $"{c.Name}: {c.Value} against {c.Target}"));

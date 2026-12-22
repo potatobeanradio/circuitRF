@@ -7,6 +7,7 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
+using CircuitRF.Design.Interchange.Abl;
 
 namespace CircuitRF.Design.Schematic.Import;
 
@@ -20,6 +21,8 @@ public enum SchematicFileKind
     KicadSch,
     /// <summary>EDIF 2.0.0.</summary>
     Edif200,
+    /// <summary>An ABL library: several cells, imported by <see cref="AblImport"/> and not as one <see cref="ForeignSchematic"/>.</summary>
+    Abl,
 }
 
 /// <summary>A classification, with the reason when it is not a format read here.</summary>
@@ -57,6 +60,8 @@ public static class SchematicFileClassifier
     {
         if (head.Length >= 8 && head[..8].SequenceEqual(CfbfSignature))
             return new SchematicFileClass(SchematicFileKind.BinaryDsn);
+
+        if (AblReader.LooksLikeAbl(new MemoryStream(head.ToArray()))) return new SchematicFileClass(SchematicFileKind.Abl);
 
         string text = Encoding.Latin1.GetString(head).TrimStart('﻿', 'ï', '»', '¿', ' ', '\t', '\r', '\n');
         if (text.StartsWith("(kicad_sch", StringComparison.Ordinal)) return new SchematicFileClass(SchematicFileKind.KicadSch);

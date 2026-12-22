@@ -2,9 +2,17 @@
 // metal lifted into an air bridge wherever a lift layer is drawn (StackupLayer.BridgeWithLayer). On invented data, one test
 // per claim.
 
+using CircuitRF.Design.Cells;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Drc;
+using CircuitRF.Design.Layout.Em;
+using CircuitRF.Design.Layout.Em3d;
+using CircuitRF.Engine.Em3d;
 using CircuitRF.Design.Layout.PCells;
+using CircuitRF.Design.ThreeD;
+using CircuitRF.Design.Workspace;
+using CircuitRF.Core.Design;
+using CircuitRF.Engine.Mom;
 
 namespace CircuitRF.Ui.Tests.ProcessKits;
 
@@ -68,6 +76,159 @@ public sealed class TwoMetalCapacitorProcessTests
         Assert.True(stack.TopPlateIsBridge);
         Assert.Equal(("Metal1", "Metal2", "Post", "Lift"), (stack.BaseMetal?.Name, stack.BridgeMetal?.Name, stack.BridgeVia?.Name, stack.BridgeLift?.Name));
         Assert.Equal((1.5e-6, 1.0), (stack.BridgeHeightMeters, stack.BridgeEpsR));
+    }
+
+    /// <summary>A planar EM run lifts the upper metal where the lift is drawn: onto a level of its own at the stated clear
+    /// height above the lower metal, joined to the rest by a post each side, so a crossing is an air bridge rather than a
+    /// film capacitor.</summary>
+    [Fact]
+    public void APlanarRun_LiftsTheUpperMetalOverTheLift_ToItsStatedHeight()
+    {
+        RectShape R(LayerKey l, double x1, double y1, double x2, double y2) =>
+            new() { Layer = l, X1 = Um(x1), Y1 = Um(y1), X2 = Um(x2), Y2 = Um(y2) };
+        LabelShape P(LayerKey l, double x, double y, string t) =>
+            new() { Layer = l, X = Um(x), Y = Um(y), Text = t, Height = Um(2), IsPort = true };
+        LayoutShape[] shapes =
+        [
+            R(M1, -150, -5, 150, 5), R(M2, -5, -150, 5, 150), R(Lift, -10, -8, 10, 8),
+            P(M1, -150, 0, "1"), P(M2, 0, -150, "2"),
+        ];
+        var r = PlanarExtractor.Extract(shapes, Process(), (int)LayoutUnits.DefaultDbuPerMicron, 10e9);
+        Assert.True(r.Ok, r.Refusal);
+        var layers = r.Problem!.Layers;
+        Assert.Equal(["Metal1", "Metal2", "Metal2" + PlanarExtractor.BridgeLevelSuffix], layers.Select(l => l.Name));
+        Assert.Equal(1.5e-6, layers[2].ZM - layers[0].ZM, 9);                  // Metal1 sheets on its top
+        Assert.Single(r.Problem.ViaList, v => v.LowerLayerIndex == 1 && v.UpperLayerIndex == 2);
+    }
+
+    /// <summary>The 3D view lifts the same metal: the crossing is a span at the stated clear height over Metal1, a post
+    /// standing on Metal2 each side of the lift, and no nitride under the span.</summary>
+    [Fact]
+    public void A3dView_LiftsTheUpperMetalOverTheLift_ToItsStatedHeight()
+    {
+        RectShape R(LayerKey l, double x1, double y1, double x2, double y2) =>
+            new() { Layer = l, X1 = Um(x1), Y1 = Um(y1), X2 = Um(x2), Y2 = Um(y2) };
+        var tech = Process();
+        var view = new LayoutView { DbuPerMicron = (int)LayoutUnits.DefaultDbuPerMicron };
+        view.Shapes.AddRange([R(M1, -150, -5, 150, 5), R(M2, -5, -150, 5, 150), R(Lift, -10, -8, 10, 8)]);
+        var r = Em3dLayoutSolids.From(new EmLayoutSource("/nowhere/x.clay", view, tech, (int)LayoutUnits.DefaultDbuPerMicron),
+                                      tech, null, new Em3dLayoutSolidsOptions(10e9, 20, Instance: true));
+        Assert.True(r.Ok, r.Refusal);
+        double Bottom(string name) => r.Solids.Where(s => s.Name == name).Select(s => ((Em3dExtrudedPolygon)s.Primitive).ZBottom)
+                                     .Concat(r.Sheets.Where(s => s.Name == name).Select(s => s.Z)).Single();
+        double m1Top = r.Solids.Where(s => s.Name.StartsWith("Metal1/", StringComparison.Ordinal))
+                               .Select(s => ((Em3dExtrudedPolygon)s.Primitive).ZTop)
+                               .Concat(r.Sheets.Where(s => s.Name.StartsWith("Metal1/", StringComparison.Ordinal)).Select(s => s.Z)).Max();
+        Assert.Equal(1.5e-6, Bottom("Metal2/bridge/1") - m1Top, 9);
+        Assert.Equal(2, r.Solids.Count(s => s.Name.StartsWith("Metal2/bridge post/", StringComparison.Ordinal)));
+        Assert.DoesNotContain(r.Solids, s => s.Name.Contains("Nitride", StringComparison.Ordinal) &&
+                                             s.Primitive is Em3dExtrudedPolygon e && e.Outline.Any(q => Math.Abs(q.Y) < 7e-6));
+    }
+
+    /// <summary>A bridge drawn as several overlapping shapes is one bridge, and no two of its solids, nor one of them and the
+    /// metal it lands on, share a volume. One whose underside is at the landing metal's top is a single piece reaching over
+    /// both landings; one higher or lower is met by a post on each.</summary>
+    [Theory]
+    [InlineData(1.5, 2)]
+    [InlineData(2.2, 0)]   // the landing metal's top is 2.2 um over Metal1
+    [InlineData(3.0, 2)]
+    public void ABridgeDrawnInOverlappingShapes_IsOnePieceSharingNoVolume(double heightUm, int posts)
+    {
+        RectShape R(LayerKey l, double x1, double y1, double x2, double y2) =>
+            new() { Layer = l, X1 = Um(x1), Y1 = Um(y1), X2 = Um(x2), Y2 = Um(y2) };
+        var tech = Process();
+        tech.Stackup.Layers[0].BridgeHeightDbu = Um(heightUm);
+        var view = new LayoutView { DbuPerMicron = (int)LayoutUnits.DefaultDbuPerMicron };
+        view.Shapes.AddRange([R(M1, -150, -5, 150, 5), R(Lift, -10, -8, 10, 8),
+                              R(M2, -5, -150, 5, 150), R(M2, -5, -60, 5, 60), R(M2, -4, -150, 4, -2)]);
+        var r = Em3dLayoutSolids.From(new EmLayoutSource("/nowhere/x.clay", view, tech, (int)LayoutUnits.DefaultDbuPerMicron),
+                                      tech, null, new Em3dLayoutSolidsOptions(null, 20, Instance: true));
+        Assert.True(r.Ok, r.Refusal);
+        var metal = r.Solids.Where(s => s.Name.StartsWith("Metal2/", StringComparison.Ordinal))
+                            .Select(s => (s.Name, E: (Em3dExtrudedPolygon)s.Primitive)).ToList();
+        Assert.Single(metal, m => m.Name.StartsWith("Metal2/bridge/", StringComparison.Ordinal));
+        Assert.Equal(posts, metal.Count(m => m.Name.StartsWith("Metal2/bridge post/", StringComparison.Ordinal)));
+        Assert.Equal(3 + posts, metal.Count);
+        for (int i = 0; i < metal.Count; i++)
+            for (int j = i + 1; j < metal.Count; j++)
+            {
+                var (a, b) = (metal[i].E, metal[j].E);
+                double y = Math.Min(a.Outline.Max(q => q.Y), b.Outline.Max(q => q.Y)) - Math.Max(a.Outline.Min(q => q.Y), b.Outline.Min(q => q.Y));
+                double z = Math.Min(a.ZTop, b.ZTop) - Math.Max(a.ZBottom, b.ZBottom);
+                Assert.False(y > 1e-10 && z > 1e-10, $"{metal[i].Name} and {metal[j].Name} overlap");
+            }
+    }
+
+    /// <summary><c>SheetAt: Top</c> places the planar sheet of a capacitor's lower plate. Solid metal stands on the dielectric below it,
+    /// with that dielectric level with its underside; metal modelled as a sheet still has the dielectric up to the sheet.</summary>
+    [Fact]
+    public void SheetAtTop_DoesNotSinkSolidMetalIntoTheSubstrate()
+    {
+        RectShape R(LayerKey l, double x1, double y1, double x2, double y2) =>
+            new() { Layer = l, X1 = Um(x1), Y1 = Um(y1), X2 = Um(x2), Y2 = Um(y2) };
+        var tech = Process();
+        var view = new LayoutView { DbuPerMicron = (int)LayoutUnits.DefaultDbuPerMicron };
+        view.Shapes.AddRange([R(M1, -150, -20, 150, 20), R(M2, -15, -15, 15, 15)]);
+        (double Substrate, double Metal, double FilmTop, double Plate) At(Em3dConductorMode mode)
+        {
+            var r = Em3dLayoutSolids.From(new EmLayoutSource("/nowhere/x.clay", view, tech, (int)LayoutUnits.DefaultDbuPerMicron),
+                                          tech, null, new Em3dLayoutSolidsOptions(10e9, 20, Instance: true) { Conductors = mode });
+            Assert.True(r.Ok, r.Refusal);
+            Em3dExtrudedPolygon? Solid(string start) => r.Solids.Where(s => s.Name.StartsWith(start, StringComparison.Ordinal))
+                                                                .Select(s => s.Primitive).OfType<Em3dExtrudedPolygon>().FirstOrDefault();
+            double Under(string start) => Solid(start)?.ZBottom ?? r.Sheets.First(s => s.Name.StartsWith(start, StringComparison.Ordinal)).Z;
+            return (Solid("GaAs")!.ZTop, Under("Metal1"), Solid("Nitride")!.ZTop, Under("Metal2"));
+        }
+        var solid = At(Em3dConductorMode.Solids);
+        Assert.Equal(solid.Metal, solid.Substrate, 12);
+        Assert.Equal(solid.Plate, solid.FilmTop, 12);
+        Assert.Equal(1.7e-6, solid.Plate - solid.Metal, 12);          // the lower metal and the film, so the film alone is the gap
+        var sheet = At(Em3dConductorMode.Sheets);
+        Assert.Equal(sheet.Metal, sheet.Substrate, 12);
+        Assert.Equal(0.2e-6, sheet.Plate - sheet.Metal, 12);
+    }
+
+    /// <summary>A bridge stands in air over the top metal and is not the top metal: a 3D view's default air box pads its sides as
+    /// it does with the same metal drawn flat, not by the wavelength.</summary>
+    [Fact]
+    public void ABridge_LeavesA3dViewsDefaultSidePaddingAsItWas()
+    {
+        string root = Directory.CreateTempSubdirectory("bridge-box-").FullName;
+        try
+        {
+            double Side(double? heightUm)
+            {
+                string ws = Path.Combine(root, heightUm is null ? "flat" : "h" + heightUm);
+                Directory.CreateDirectory(ws);
+                var tech = Process();
+                if (heightUm is { } h) tech.Stackup.Layers[0].BridgeHeightDbu = Um(h);
+                else tech.Stackup.Layers[0].BridgeWithLayer = null;
+                TechPersistence.SaveToFile(Path.Combine(ws, "tech.ctech"), tech);
+                WorkspacePersistence.SaveToFile(Path.Combine(ws, ".cws"), new CwsFile { DefaultTechRef = "tech.ctech" });
+                RectShape R(LayerKey l, double x1, double y1, double x2, double y2) =>
+                    new() { Layer = l, X1 = Um(x1), Y1 = Um(y1), X2 = Um(x2), Y2 = Um(y2) };
+                var view = new LayoutView { DbuPerMicron = (int)LayoutUnits.DefaultDbuPerMicron };
+                view.Shapes.AddRange([R(M1, -150, -5, 150, 5), R(M2, -5, -150, 5, 150), R(Lift, -10, -8, 10, 8)]);
+                string cell = CellFolder.CreateCellFolder(ws, "X");
+                CellCreate.WriteLayoutView(cell, "X", view);
+                var setup = new EmSetup { Name = "s", Solver3D = Em3dSolverId.Palace, Frequency = new FrequencySpec("2", "14", 2, SweepKind.Linear, "GHz", "GHz") };
+                var doc = new C3dDocument
+                {
+                    DbuPerMicron = (int)LayoutUnits.DefaultDbuPerMicron, TechRef = "../../tech.ctech",
+                    Instances = [new C3dInstance { Name = "U1", CellRef = "..", View = C3dInstanceView.Layout }],
+                };
+                var e = C3dElaborator.ElaborateOnce(doc, Path.Combine(cell, "3d", "X.c3d"), Path.Combine(ws, ".cws"));
+                Assert.Equal(heightUm is not null, e.BridgeObjects.Count > 0);
+                var box = C3dProblemAssembly.AirBox(setup, e, out string? refusal);
+                Assert.Null(refusal);
+                return box!.Max.X - e.ModelledExtent()!.Value.X1;
+            }
+            double flat = Side(null);
+            Assert.Equal(flat, Side(1.5), 9);
+            Assert.Equal(flat, Side(2.2), 9);
+            Assert.Equal(flat, Side(3.0), 9);
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     /// <summary>The capacitor leaves its top plate on the lift from the plate's own edge, so the capacitor the rules see is

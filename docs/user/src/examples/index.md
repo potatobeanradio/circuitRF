@@ -15,6 +15,7 @@ keywords: examples, example workspaces, sample designs, tutorials, walk-through,
 <li><a href="#design-flow">Design Flow</a></li>
 <li><a href="#noise">Noise</a></li>
 <li><a href="#nonlinear">Nonlinear</a></li>
+<li><a href="#doherty">Doherty Designer</a></li>
 <li><a href="#models">Models</a></li>
 <li><a href="#layout">Layout and Interchange</a></li>
 <li><a href="#pdn">Power Distribution Networks</a></li>
@@ -112,9 +113,21 @@ The Harmonic Balance example's 48 V GaN amplifier driven by an NR 20 MHz, 64QAM 
 
 *Folder:* `Envelope` · *Topics:* envelope simulation, modulated signal, NR, MOD_Source, Signal Designer, ACPR, ACLR, AM-AM, AM-PM, PAPR, power amplifier, two-carrier IMD
 
+### [DPD (digital predistortion)](dpd/index.html) {#ex-dpd}
+
+The Envelope example's 48 V GaN amplifier linearised by digital predistortion with the DPD analysis. The analysis takes the MOD_Source's NR 20 MHz signal as the reference, applies crest-factor reduction to 8 dB PAPR and a smooth band limit, and sets the drive from a probe run: the output power at 4 dB gain compression backed off by the signal's PAPR. A memory polynomial is learned by indirect learning, each iteration one run of the envelope engine with the predistorted signal, and the best iteration is kept. The correction bandwidth is the full DPD rate by default, or a stated bandwidth for the channel and ACPR1 or ACPR2. Its Data Display plots the output spectrum without and with DPD, AM-AM and AM-PM, ACPR1 and NMSE per iteration, the CCDF, and tables of power, gain, efficiency, EVM and ACLR; ACPR1 goes from about -25 dBc to about -85 dBc.
+
+*Folder:* `DPD` · *Topics:* digital predistortion, DPD, memory polynomial, GMP, indirect learning, ILA, ILC, CFR, crest-factor reduction, ACPR, ACLR, EVM, envelope simulation, power amplifier
+
+### [DPD, two carriers over 400 MHz](dpd-two-carriers/index.html) {#ex-dpd-two-carriers}
+
+The same GaN amplifier driven by two NR 20 MHz carriers at -190 and +190 MHz and linearised by a dual-band DPD: one predistorter per carrier, each seeing both carriers' envelopes, learned through the two-fundamental envelope engine. Its Data Display has the single-carrier layout with the EVM and constellation of the whole signal; ACPR1 goes from about -27 dBc to about -79 dBc. The intermodulation products between the carriers are outside both bands and stay.
+
+*Folder:* `DPD Two Carriers` · *Topics:* dual-band DPD, 2-D DPD, multi-band, concurrent dual-band, two carriers, lattice envelope, ACPR, EVM, intermodulation, power amplifier
+
 ### [Pulsed Radar (pulsed CW)](pulsed-radar/index.html) {#ex-pulsed-radar}
 
-A 48 V S-band GaN stage at 3 GHz driven by 100 µs pulses at 10 % duty from a pulsed-CW MOD_Source, solved with the Envelope analysis. The device is a synthetic 12 mm GaN HEMT built with Tools ▸ Model Composer…, with a three-pole thermal ladder and drain-lag trapping, in a matched, stabilised class-AB stage fed from a 470 µF storage capacitor that sags during each pulse. A harmonic-balance drive sweep gives the CW steady state: output power, gain, PAE and junction temperature rise. The 3 ms envelope run, three pulse periods, steps the thermal and trap states and the supply as memory, and gives what harmonic balance cannot: droop across each pulse top, phase droop, rise and fall times, and pulse-to-pulse spread from current collapse. Its Data Display plots output power and junction temperature over the run and a per-pulse table; at the design drive the first pulse droops 0.26 dB. Its README lists the settings traded away for speed and what is not modelled.
+A 48 V S-band GaN stage at 3 GHz driven by 100 µs pulses at 10 % duty from a pulsed-CW MOD_Source, solved with the Envelope analysis. The device is a synthetic 12 mm GaN HEMT built with Tools ▸ Model Composer…, with a three-pole thermal ladder and drain-lag trapping, in a matched, stabilised class-AB stage fed from a 470 µF storage capacitor that sags during each pulse. A harmonic-balance drive sweep gives the CW steady state: output power, gain, PAE and junction temperature rise. The 3 ms envelope run, three pulse periods, steps the thermal and trap states and the supply as memory, and gives what harmonic balance cannot: droop across each pulse top, phase droop, rise and fall times, and pulse-to-pulse spread from current collapse. Its Data Display plots output power and junction temperature over the run and a per-pulse table; at the design drive the first pulse droops 0.29 dB. Its README lists the settings traded away for speed and what is not modelled.
 
 *Folder:* `Pulsed Radar` · *Topics:* pulsed CW, radar, envelope simulation, pulse droop, pulse-to-pulse stability, self-heating, thermal network, drain lag, current collapse, supply sag, GaN
 
@@ -123,6 +136,44 @@ A 48 V S-band GaN stage at 3 GHz driven by 100 µs pulses at 10 % duty from a pu
 Two ways to find a GaN device's optimum load. The Loadpull bench places the device between a SourceTuner and a LoadTuner, bias tees on, and sweeps the load over a polar grid read from a plain-text `.gam` file. At each grid point the engine walks a drive ladder up to 3 dB gain compression and reports the operating point there, which keeps the contours comparable point to point. Its README shows how the grid file's header tags decide whether its numbers are reflection coefficients or impedances, and why a variable's unit belongs in its unit column rather than in the expression. The LoadpullPursuit bench needs no grid: it starts from a guess, walks toward the optimum and draws two constant-VSWR rings around what it found, inside an outer sweep across 1.8–2.2 GHz, with a disabled supply sweep ready for a surface. Both benches carry measurement blocks reading the drain voltage by net name and harmonic index, because a loadpull result is a cube like any other.
 
 *Folder:* `Loadpull` · *Topics:* loadpull, load-pull pursuit, optimum load, load tuner, source tuner, gamma grid, compression, contours, constant VSWR, GaN, harmonic balance
+
+## Doherty Designer {#doherty}
+
+### [Doherty, a packaged device on a board](doherty-packaged/index.html) {#ex-doherty-packaged}
+
+A two-way Doherty for bands 3 and 1 (1805 to 2170 MHz), 100 W average at 8 dB back-off on 48 V GaN, carried from the
+[Doherty Designer](../reference/doherty-designer.html)'s specification to a placed circuit in a four-lead cutout package.
+Every cell was written by the Designer's Place button: two level-1 dies per device, the Cshunt and decoupling
+capacitors, the package, one wire design of 16 arrays seated on the dies' pads, and board lines to the product's pins, in
+schematic, layout and 3D; then the amplifier around it with its input matches, combiner and splitter, and a drive-up bench
+in harmonic balance over the band. The evaluator says the design reaches about 540 W; in the package it reaches at most
+about 27 W at the band centre, because the series and peaking shunt wire inductances the network wants cannot be built there.
+The README lists what Make physical reports for each wire array, how many wires fit on a die's pad, the shunt wires'
+temperature, and how the Designer's own packaged run compares with the placed design.
+
+*Folder:* `Doherty Packaged` · *Topics:* Doherty, power amplifier, package, bond wires, shunt wires, baseband network, plugin, Place, harmonic balance, LVS
+
+### [Doherty, an MMIC](doherty-mmic/index.html) {#ex-doherty-mmic}
+
+A two-way Doherty for n78 (3300 to 3800 MHz), 5 W average at 8 dB back-off on 28 V GaN, designed by the
+[Doherty Designer](../reference/doherty-designer.html) with the access plane at each device's drain metal: every wire
+and lead segment of the chain is absent, so the output networks meet at the combining node directly. Place writes the
+amplifier as a schematic of level-1 devices, ideal lines and lumped parts, with its benches; the drive-up bench reaches
+38.8 W and 65 % drain efficiency at the band centre, where the design asked for 32 W, and 59 to 63 % at 8 dB below each
+frequency's peak. The README gives the command lines that made it and says what is not on a die.
+
+*Folder:* `Doherty MMIC` · *Topics:* Doherty, power amplifier, MMIC, access plane, plugin, Place, harmonic balance
+
+### [Doherty, a module with its driver](doherty-module/index.html) {#ex-doherty-module}
+
+A two-way Doherty for band 41 (2496 to 2690 MHz), 8 W average at 8 dB back-off on 28 V GaN, with a class-AB driver
+stage in front of the splitter, designed by the [Doherty Designer](../reference/doherty-designer.html) with each path's
+lead set to one pad of a leadless package. Place writes the driver, the interstage and the Doherty as one lineup, with a
+bench that drives both stages from one supply: 63.3 W and 51 % at the band centre, where the design asked for 50 W, and
+35 to 38 % at 8 dB below peak against 52 to 62 % for the Doherty alone. The README gives the command lines that made
+it, and says why the package is only a lead inductance so far.
+
+*Folder:* `Doherty Module` · *Topics:* Doherty, power amplifier, driver stage, lineup, module, plugin, Place, harmonic balance
 
 ## Models {#models}
 

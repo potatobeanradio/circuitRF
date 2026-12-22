@@ -1,0 +1,46 @@
+{
+  "$schema": "./recipe.schema.json",
+  "comment": "brief VCK-1 R-vck1-2. Upstream's own Windows x64 package, the .zip, unpacked into the solver home. It carries vacask and its Verilog-A compiler openvaf-r, linked statically: nothing else is needed on the computer. Upstream publishes no arm64 build, so this is the x64 package, which Windows on arm64 runs under its own emulation; the Settings row and the consent say so. Run end to end in that virtual machine (2026-12-20): installed, found with its compiler, uninstalled; the x64 recipe by the x64 build of circuitRF under the same emulation, since no x64 Windows computer was available.",
+  "id": "vacask-0.3.4-windows-arm64",
+  "tool": "vacask",
+  "version": "0.3.4",
+  "platform": "windows",
+  "architecture": "arm64",
+  "emulated": true,
+  "layout": "relocatable",
+  "layoutNote": "Upstream's binary package: one folder holding the program, its device models and the compiler, all found relative to the program, so the home is built in .partial and renamed into place.",
+  "sources": [
+    {
+      "id": "archive",
+      "url": "https://codeberg.org/arpadbuermen/VACASK/releases/download/_0.3.4/vacask_0.3.4_windows-x86_64.zip",
+      "fetchedBy": "circuitRF",
+      "file": "vacask_0.3.4_windows-x86_64.zip",
+      "sha256": "f777e89c82944b2fff5a94e40eb8d0c4845889a065990e46f893741dde4167f7",
+      "checksumNote": "upstream publishes no checksum for its release files, so this one is pinned here, from the file as published for release 0.3.4 (tag _0.3.4)"
+    }
+  ],
+  "prerequisites": [],
+  "consentNotes": [
+    "VACASK is free software under the GNU Affero General Public License, version 3, and its packages carry a Verilog-A compiler (OpenVAF-Reloaded) under its own free licence; circuitRF starts them as separate programs and distributes nothing."
+  ],
+  "steps": [
+    {
+      "name": "Download VACASK 0.3.4",
+      "kind": "download",
+      "source": "archive"
+    },
+    {
+      "name": "Unpack VACASK",
+      "kind": "extract",
+      "source": "archive",
+      "into": "${home}"
+    }
+  ],
+  "program": "${home}/vacask_0.3.4_windows-x86_64/bin/vacask.exe",
+  "measured": {
+    "minutes": 4,
+    "diskGB": 0.08,
+    "source": "Install VACASK in the Windows 11 arm64 virtual machine on an Apple M4 (2026-12-20), the x64 package under its emulation: 4 min, nearly all of it the 26 MB download from upstream's server; 0.08 GB installed"
+  },
+  "knownFailures": []
+}

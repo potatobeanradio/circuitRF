@@ -158,6 +158,9 @@ public static class EnvelopeLineDelay
 
         public bool Any => _lines.Count > 0;
 
+        /// <summary>The lines, with the rows of the last <see cref="Bind"/> (brief DOH-9: the trace temperature reads them).</summary>
+        internal IReadOnlyList<Line> Bound => _lines;
+
         /// <summary>The product being stamped: each line stamps its constant form for it. Null: the steady state.</summary>
         public int? Product { set { foreach (var l in _lines) l.Model.SteppingZc = value is int k ? l.P[k].Zc : null; } }
 

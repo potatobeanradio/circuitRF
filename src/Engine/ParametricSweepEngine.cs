@@ -241,6 +241,9 @@ public static class ParametricSweepEngine
         // whenever a point does not converge (or the inner is non-HB) so a bad seed never propagates.
         bool warmStart = settings?.HbSweepWarmStart ?? true;
         Complex[,]? seed = null;
+        // The point before the seed's, and both points' values, for the predictor (Predict).
+        Complex[,]? seedBefore = null;
+        double seedAt = double.NaN, seedBeforeAt = double.NaN;
 
         // A nested sweep is handed the FULL control so the innermost level is the one that counts leaf
         // points; anything else — an inner HB/DC/S-param/loadpull — gets a cancellation-only child, or
@@ -321,8 +324,12 @@ public static class ParametricSweepEngine
                     thermal.Drive = DriveText(sweep.SweepVarName, val, effUnit, baseUnit, outerDrive);
                     netlist.WireThermal = thermal;
                     datasets.Add(RunInner(inner, lib, tb, netlist, settings, baseDirectory, writeState,
-                        warmStart ? seed : null, out var nextSeed, innerControl, wspCache, runOtherInner));
-                    seed = warmStart ? nextSeed : null;
+                        warmStart ? seed : null, out var nextSeed, innerControl, wspCache, runOtherInner,
+                        warmStart ? Predict(seed, seedAt, seedBefore, seedBeforeAt, val) : null));
+                    seedBefore   = warmStart && nextSeed is not null ? seed : null;
+                    seedBeforeAt = seedAt;
+                    seed   = warmStart ? nextSeed : null;
+                    seedAt = val;
 
                     // Before this netlist goes away with everything the run wrote on it.
                     diagnosticsInto?.MergeDiagnosticsFrom(netlist);
@@ -338,7 +345,7 @@ public static class ParametricSweepEngine
                         $"Sweep '{sweep.Name}' at {at}: {ex.Summary} The point failed; the worker was restarted and the point run again.");
                     seed = null;
                 }
-                catch (Exception ex) when ((runOtherInner is not null || inner is OscillatorAnalysis
+                catch (Exception ex) when ((runOtherInner is not null || inner is OscillatorAnalysis or DpdAnalysis
                                             // a point whose own values the design refuses (a model outside its range there) is
                                             // the sweep's invalid portion: NaN, and the valid points are kept
                                             || ex is CircuitRF.Core.Devices.ParameterRefusalException) && !IsCancellation(ex))
@@ -371,6 +378,9 @@ public static class ParametricSweepEngine
             if (countsLeaves) control?.Tick();
         }
 
+        // docs/design/dpd.md §7 - each dpd point sets its own drive, rate and number of iterations: one set of axes for all of them
+        if (inner is DpdAnalysis) datasets = Dpd.DpdStack.Align(datasets);
+
         if (failedPoints.Count > 0)
         {
             if (failedPoints.Count == datasets.Count)
@@ -385,6 +395,18 @@ public static class ParametricSweepEngine
             var template = datasets.First(d => d is not null);
             for (int i = 0; i < datasets.Count; i++) datasets[i] ??= NaNLike(template);
         }
+
+        // A transient the step floor stopped is shorter than one that reached Stop: NaN past the time it stopped, the others kept.
+        if (inner is TransientAnalysis && Transient.TransientSweep.Stopped(datasets) is { Count: > 0 } stopped)
+        {
+            const int Named = 8;
+            string points = string.Join("; ", stopped.Take(Named).Select(i => DriveText(sweep.SweepVarName, sweepValues[i], effUnit, baseUnit, outerDrive)))
+                          + (stopped.Count > Named ? $"; and {stopped.Count - Named} more" : "");
+            diagnosticsInto?.AddWarningOnce($"tran-sweep-stopped:{sweep.Name}:{outerDrive}",
+                $"'{inner.Name}' stopped before Stop at {stopped.Count} of {datasets.Count} point(s) of sweep '{sweep.Name}': {points}. " +
+                $"Past the time in {Transient.TransientRunner.StoppedCube} those points are NaN.");
+        }
+        datasets = Transient.TransientSweep.Align(datasets);
 
         // Loadpull frequency sweep: when every per-point DataSet carries a __Freq tone carrier and the
         // tone varies across points, the swept variable IS the tone frequency. Stack with a "freq" axis
@@ -836,6 +858,26 @@ public static class ParametricSweepEngine
 
     // ── Inner dispatch ────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// The start for the next HB point of a sweep: the last converged spectrum moved along the line through the last two
+    /// (a secant predictor), or the last one alone when there is only one, or when the next step goes the other way or is
+    /// more than twice as long. The answer moves smoothly along a sweep, so the extrapolated spectrum is much nearer it than
+    /// its neighbour is, most of all where the answer moves fastest, such as the onset of gate conduction in a power sweep.
+    /// Where it is the worse start the solve's own line search and drive stepping still apply.
+    /// </summary>
+    internal static Complex[,]? Predict(Complex[,]? seed, double seedAt, Complex[,]? before, double beforeAt, double at)
+    {
+        if (seed is null || before is null || before.GetLength(0) != seed.GetLength(0) || before.GetLength(1) != seed.GetLength(1))
+            return seed;
+        double r = (at - seedAt) / (seedAt - beforeAt);
+        if (!double.IsFinite(r) || r <= 0 || r > 2) return seed;
+        var v = new Complex[seed.GetLength(0), seed.GetLength(1)];
+        for (int n = 0; n < v.GetLength(0); n++)
+            for (int k = 0; k < v.GetLength(1); k++)
+                v[n, k] = seed[n, k] + r * (seed[n, k] - before[n, k]);
+        return v;
+    }
+
     private static DataSet RunInner(
         Analysis inner,
         Library lib,
@@ -848,8 +890,11 @@ public static class ParametricSweepEngine
         out Complex[,]? hbConvergedSeed,
         RunControl? control = null,
         HarmonicBalance.HbSmallSignalCache? wspCache = null,
-        Func<Analysis, ElaboratedNetlist, RunControl?, DataSet>? runOtherInner = null)
+        Func<Analysis, ElaboratedNetlist, RunControl?, DataSet>? runOtherInner = null,
+        Complex[,]? hbPredicted = null)
     {
+        // brief VCK-3 R-vck3-1 — a Solver the analysis type cannot use is refused by name, never run native
+        if (Analysis.SolverRefusal(inner) is { } badSolver) throw new InvalidOperationException(badSolver);
         // Only an HB inner produces a chainable seed — at ANY tone count since HB-P3 M3; every other
         // inner leaves it null so the sweep does not warm-start across it (continuation is
         // innermost-axis only — §11). The seed is whatever shape that run's interface has
@@ -859,10 +904,18 @@ public static class ParametricSweepEngine
 
         switch (inner)
         {
+            // brief VCK-5 — a point solved by VACASK is one VACASK process on this point's netlist; it chains no seed
+            case HarmonicBalanceAnalysis vhb when Analysis.SolverOf(vhb) == Analysis.SolverVacask:
+                return Vacask.VacaskRunner.RunHb(vhb, netlist, settings, control);
+
+            case OscillatorAnalysis vosc when Analysis.SolverOf(vosc) == Analysis.SolverVacask:
+                return Vacask.VacaskRunner.RunOsc(vosc, netlist, settings, control);
+
             case HarmonicBalanceAnalysis hba:
             {
                 var p  = HbEngine.Resolve(hba, netlist.ResolvedGlobals, netlist.GlobalsWithExplicitUnit);
                 var rr = new HbEngine(netlist, tb, settings, wspCache, lib, baseDirectory, control)
+                         { WarmStartCandidate = ReferenceEquals(hbPredicted, hbWarmStart) ? null : hbPredicted }
                          .Run(p, hbWarmStart);
                 // Chain this point's converged spectrum into the next point's seed. A non-converged
                 // point resets the chain — design §11.1's rule, kept for every tone count: with the
@@ -898,6 +951,41 @@ public static class ParametricSweepEngine
                         $"transient '{tra.Name}': SaveSteps keeps no accepted steps under a parametric sweep — each point takes a different number of them; the output grid is swept as usual.");
                 return ds;
             }
+
+            // docs/design/dpd.md §7 - the predistorter learned again at this point: every elaboration reads the testbench while it holds this
+            // point's value. Its notes go to the point's netlist, which is merged into the caller's.
+            case DpdAnalysis dpa:
+            {
+                object gate = new();
+                ElaboratedNetlist Fresh() { lock (gate) return new Elaborator(lib) { BaseDirectory = baseDirectory }.Elaborate(tb); }
+                string at = netlist.WireThermal?.Drive is { Length: > 0 } drive ? drive + ": " : "";
+                return Dpd.DpdRunner.Run(dpa, Dpd.DpdRunner.EnvelopeFor(dpa, tb), Fresh, control,
+                                         m => netlist.AddNoteOnce("dpd-note:" + at + m, at + m));
+            }
+
+            // brief VCK-3 R-vck3-5 — a point solved by VACASK is one VACASK process, this point's netlist (and so this point's
+            // override of the sweep variable) written as its own deck
+            case AcAnalysis nac when Analysis.SolverOf(nac) == Analysis.SolverNgspice:
+                return Transient.NgspiceRunner.RunAc(nac, netlist, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "");
+
+            case SParameterAnalysis nsp when Analysis.SolverOf(nsp) == Analysis.SolverNgspice:
+                return Transient.NgspiceRunner.RunSParam(nsp, netlist, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "");
+
+            case DcAnalysis ndc when Analysis.SolverOf(ndc) == Analysis.SolverNgspice:
+                return Transient.NgspiceRunner.RunDc(ndc, netlist, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "");
+
+            case AcAnalysis aca when Analysis.SolverOf(aca) == Analysis.SolverVacask:
+                return Vacask.VacaskRunner.RunAc(aca, netlist, settings, control);
+
+            case SParameterAnalysis spa when Analysis.SolverOf(spa) == Analysis.SolverVacask:
+                return Vacask.VacaskRunner.RunSParam(spa, netlist, settings, control);
+
+            case DcAnalysis dca when Analysis.SolverOf(dca) == Analysis.SolverVacask:
+                return Vacask.VacaskRunner.RunDc(dca, netlist, settings, control);
+
+            // brief VCK-4 — the AC analysis at this point's netlist
+            case AcAnalysis aca:
+                return SParameterEngine.RunAc(netlist, aca.Expand(netlist.ResolvedGlobals, netlist.GlobalsWithExplicitUnit), aca.Name, settings, control);
 
             case SParameterAnalysis spa:
                 return RunSParam(spa, lib, tb, netlist, settings, baseDirectory, control);
@@ -948,8 +1036,8 @@ public static class ParametricSweepEngine
                 throw new NotSupportedException(
                     $"ParametricSweepEngine: inner analysis type " +
                     $"'{inner.GetType().Name}' is not supported. " +
-                    $"Supported: HarmonicBalanceAnalysis, OscillatorAnalysis, SParameterAnalysis, DcAnalysis, " +
-                    $"ParametricSweepAnalysis, LoadpullAnalysis, LoadpullPursuitAnalysis.");
+                    $"Supported: HarmonicBalanceAnalysis, OscillatorAnalysis, SParameterAnalysis, AcAnalysis, DcAnalysis, " +
+                    $"ParametricSweepAnalysis, LoadpullAnalysis, LoadpullPursuitAnalysis, DpdAnalysis.");
         }
     }
 

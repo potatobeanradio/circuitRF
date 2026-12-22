@@ -3,6 +3,7 @@
         xmlns:vm="using:CircuitRF.Ui.ViewModels"
         xmlns:s3="using:CircuitRF.Render.Scene3D"
         xmlns:v3="using:CircuitRF.Ui.Viewer3D"
+        xmlns:shared="using:CircuitRF.Ui.Views.Shared"
         xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         xmlns:ctl="using:CircuitRF.Ui.DataDisplay.Controls"
         xmlns:uictl="using:CircuitRF.Ui.Controls"
@@ -71,39 +72,14 @@
                         <NativeMenuItem Header="New Workspace…"  Command="{Binding NewWorkspaceCommand}"      CommandParameter="{Binding $parent[Window]}" Gesture="Meta+N"/>
                         <NativeMenuItem Header="New Window"      Command="{Binding NewWindowCommand}"         Gesture="Meta+Shift+N"/>
                         <NativeMenuItemSeparator/>
+                        <!-- File ▸ Open File…: any file; circuitRF works out what it is (WorkspaceViewModel.OpenAny.cs).
+                             Mirrored in the in-window File menu below. -->
+                        <NativeMenuItem Header="Open File…"      Command="{Binding OpenFileFromMenuCommand}"   CommandParameter="{Binding $parent[Window]}"/>
                         <NativeMenuItem Header="Open Workspace…" Command="{Binding OpenWorkspaceCommand}"      CommandParameter="{Binding $parent[Window]}" Gesture="Meta+O"/>
                         <NativeMenuItem Header="Open Workspace in New Window…" Command="{Binding OpenWorkspaceInNewWindowCommand}" CommandParameter="{Binding $parent[Window]}" Gesture="Meta+Shift+O"/>
                         <NativeMenuItem Header="Open Recent">
                             <NativeMenuItem.Menu>
                                 <NativeMenu/>
-                            </NativeMenuItem.Menu>
-                        </NativeMenuItem>
-                        <NativeMenuItem Header="Open">
-                            <NativeMenuItem.Menu>
-                                <NativeMenu>
-                                    <NativeMenuItem Header="Open Schematic…"    Command="{Binding OpenSchematicFileCommand}"    CommandParameter="{Binding $parent[Window]}"/>
-                                    <NativeMenuItem Header="Open Technology…"   Command="{Binding OpenTechnologyFileCommand}"   CommandParameter="{Binding $parent[Window]}"/>
-                                    <NativeMenuItem Header="Open Symbol…"       Command="{Binding OpenSymbolFileCommand}"       CommandParameter="{Binding $parent[Window]}"/>
-                                    <NativeMenuItem Header="Open Layout…"       Command="{Binding OpenLayoutFileCommand}"       CommandParameter="{Binding $parent[Window]}"/>
-                                    <NativeMenuItem Header="Open Data Display…" Command="{Binding OpenDataDisplayFileCommand}"  CommandParameter="{Binding $parent[Window]}"/>
-                                    <!-- R-rail24-1a — the part library is a document like the others, so
-                                         it is on the menu the others are on. Mirrored in the in-window
-                                         File menu below; the two surfaces are hand-maintained and must
-                                         not drift. -->
-                                    <NativeMenuItem Header="Open Part Library…" Command="{Binding OpenPartLibraryFileCommand}" CommandParameter="{Binding $parent[Window]}"/>
-                                    <!-- Open wBond…: WITHDRAWN FOR v1 (owner, 2026-08-17), for the same
-                                         reason Tools ▸ wBond is — it opens the standalone wirebond
-                                         WINDOW, which is a v2 feature. This was the second entry point
-                                         to it, so leaving it would make the withdrawal a half-measure.
-                                         `OpenWBondFileCommand` and the whole `.wBond` document type stay
-                                         in place; only the way in is deferred. A `.wBond` still reaches
-                                         v1 through the wBond COMPONENT and the wirebond CELL — see
-                                         Schematic ▸ Import Wires from wBond and New ▸ Cell from wBond,
-                                         both unaffected. Mirrored in the in-window File menu below; the
-                                         two surfaces are hand-maintained and must not drift.
-                                    <NativeMenuItem Header="Open wBond…"        Command="{Binding OpenWBondFileCommand}"        CommandParameter="{Binding $parent[Window]}"/>
-                                    -->
-                                </NativeMenu>
                             </NativeMenuItem.Menu>
                         </NativeMenuItem>
                         <NativeMenuItemSeparator/>
@@ -153,6 +129,7 @@
                                     <NativeMenuItem Header="Board…" Command="{Binding ImportBoardCommand}"        CommandParameter="{Binding $parent[Window]}"/>
                                     <NativeMenuItem Header="Gerber…" Command="{Binding ImportGerberCommand}"      CommandParameter="{Binding $parent[Window]}"/>
                                     <NativeMenuItem Header="IPC-2581…" Command="{Binding ImportIpc2581Command}"   CommandParameter="{Binding $parent[Window]}"/>
+                                    <NativeMenuItem Header="ABL…" Command="{Binding ImportAblCommand}" CommandParameter="{Binding $parent[Window]}" ToolTip="Import the cells of an ABL library, each with its schematic. The dialog suggests what each part becomes, and you can choose another component. Requires an open workspace."/>
                                     <NativeMenuItem Header="STEP…" ToolTip="{Binding ThreeDImportStepTip}" Command="{Binding ImportStepCommand}" CommandParameter="{Binding $parent[Window]}"/>
                                     <!-- brief-sar-11: anatomy into the active 3D view. -->
                                     <NativeMenuItem Header="Voxel Model…" ToolTip="{Binding ThreeDImportAnatomyTip}" Command="{Binding ImportVoxelModelCommand}" CommandParameter="{Binding $parent[Window]}"/>
@@ -180,6 +157,7 @@
                                     <NativeMenuItem Header="DXF"    Command="{Binding ExportDxfCommand}"/>
                                     <NativeMenuItem Header="Gerber" Command="{Binding ExportGerberCommand}"/>
                                     <NativeMenuItem Header="Board…" Command="{Binding ExportBoardCommand}"/>
+                                    <NativeMenuItem Header="ABL…" Command="{Binding ExportAblCommand}" CommandParameter="{Binding $parent[Window]}" ToolTip="Write the active schematic as an ABL library. Every component and every cell it places is written. Requires an active schematic."/>
                                     <NativeMenuItem Header="STEP…" ToolTip="{Binding ThreeDExportStepTip}" Command="{Binding ExportStepCommand}" CommandParameter="{Binding $parent[Window]}"/>
                                     <NativeMenuItem Header="glTF…" ToolTip="{Binding ThreeDExportGltfTip}" Command="{Binding ExportGltfCommand}" CommandParameter="{Binding $parent[Window]}"/>
                                     <NativeMenuItem Header="Hertzon Project…" ToolTip="{Binding ThreeDExportHertzonTip}" Command="{Binding ExportHertzonCommand}" CommandParameter="{Binding $parent[Window]}"/>
@@ -214,8 +192,18 @@
                         <NativeMenuItem Header="Copy"       Command="{Binding CopyCommand}"/>
                         <NativeMenuItem Header="Paste"      Command="{Binding PasteCommand}"/>
                         <NativeMenuItemSeparator/>
+                        <!-- brief-wsc. The gesture is the one WindowCaptureShortcut handles in every window; a second request
+                             from the same key press is dropped (WindowCapture.RepeatWindowMs). -->
+                        <NativeMenuItem Header="Copy Window" Command="{Binding CopyWindowCommand}" Gesture="Meta+Alt+Shift+C"
+                                        ToolTip="Copies this window as a picture"/>
+                        <NativeMenuItemSeparator/>
                         <!-- brief-bsp-2. No Gesture: a bare B as a menu key equivalent would take the letter from every text field. -->
                         <NativeMenuItem Header="Flip to Other Side" Command="{Binding FlipLayoutSelectionCommand}" ToolTip="B. The selected parts, and the shapes with them, to the other face of the board. Requires an active layout document."/>
+                        <NativeMenuItem Header="Bring to Front" Command="{Binding BringLayoutSelectionToFrontCommand}" ToolTip="Over the other placed cells. Where parts overlap inside a package, the front one stands on the other in 3D. Requires an active layout document."/>
+                        <NativeMenuItem Header="Send to Back" Command="{Binding SendLayoutSelectionToBackCommand}" ToolTip="Under the other placed cells. Where parts overlap inside a package, the back one is the lower one in 3D. Requires an active layout document."/>
+                        <NativeMenuItemSeparator/>
+                        <NativeMenuItem Header="Select Locked Items" Command="{Binding ToggleSelectLockedItemsCommand}" ToggleType="CheckBox" IsChecked="{Binding IsSelectLockedItems, Mode=OneWay}"
+                                        ToolTip="Off: clicks and drag boxes in a layout skip locked shapes, parts and wires."/>
                         <!-- Paste Image as Schematic / Layout are hidden until the image reader improves; the commands
                              (PasteImageAsSchematicCommand / PasteImageAsLayoutCommand) are kept. Uncomment to restore.
                         <NativeMenuItem Header="Paste Image as Schematic" Command="{Binding PasteImageAsSchematicCommand}" ToolTip="Read the picture on the clipboard as a schematic and paste it, selected, into the schematic in focus, with the picture under it. Enabled when a schematic is in focus and the clipboard holds a picture. Design > Create > Schematic from Image has the options."/>
@@ -244,6 +232,7 @@
                                 </NativeMenu>
                             </NativeMenuItem.Menu>
                         </NativeMenuItem>
+                        <NativeMenuItem Header="Draw Wirebond"                  Command="{Binding DrawWirebondCommand}" ToolTip="Click the start foot, then the end foot. Requires an active layout or 3D editor."/>
                         <NativeMenuItem Header="Draw Ground Pour"               Command="{Binding DrawGroundPourCommand}" ToolTip="Redraws the ground artwork Update Layout from Schematic draws, from where the parts are now: the ground pour under the microstrip lines and ground vias, with a clearance round every via passing through it, and the ground vias following their pads. Copper you drew or edited yourself is left alone. Requires an active layout document."/>
                         <NativeMenuItem Header="Ground Pour Margin…"            Command="{Binding SetGroundPourMarginCommand}" CommandParameter="{Binding $parent[Window]}" ToolTip="How far the ground pour reaches beyond the lines and vias it covers, in substrate heights — recorded in the workspace. Requires an open workspace."/>
                         <NativeMenuItem Header="Clear EM Cache"                 Command="{Binding ClearEmCacheCommand}" ToolTip="Remove the EM results kept for schematics simulated by EM of their own layout (results/em-cache). The next run by EM solves them again. Requires an open workspace."/>
@@ -273,7 +262,7 @@
                         </NativeMenuItem>
                         <!-- 3D menu cleanup — no key equivalent: on macOS one is taken by the menu before any control sees it, so
                              Cmd+A would stop selecting a text box's text while a 3D view is active. The pane answers Cmd+A itself. -->
-                        <NativeMenuItem Header="Select All Objects" ToolTip="Every shown object; hidden ones are left out. Cmd+A in the view. Requires an active 3D document." Command="{Binding ThreeDSelectAllCommand}"/>
+                        <NativeMenuItem Header="Select All Objects" ToolTip="Every shown object and port; hidden ones are left out. Cmd+A in the view. Requires an active 3D document." Command="{Binding ThreeDSelectAllCommand}"/>
                         <!-- brief-em3d-91 — no key equivalent, as Select All: a bare H on the menu would be taken from every text box. -->
                         <NativeMenuItem Header="Hide / Show Selection" ToolTip="Hides the selection when all of it is shown; otherwise shows all of it. H in the view or the object tree. Requires an active 3D document." Command="{Binding ThreeDHideShowSelectionCommand}"/>
                         <NativeMenuItem Header="View" ToolTip="Requires an active 3D document.">
@@ -551,6 +540,7 @@
                         <NativeMenuItemSeparator/>
                         <NativeMenuItem Header="Run"  Command="{Binding RunAnalysisCommand}"  Gesture="Meta+R"/>
                         <NativeMenuItem Header="Stop" Command="{Binding StopAnalysisCommand}" Gesture="Meta+OemPeriod"/>
+                        <NativeMenuItem Header="Run On"><NativeMenuItem.Menu><NativeMenu/></NativeMenuItem.Menu></NativeMenuItem>
                         <NativeMenuItem Header="Mesh Only" Command="{Binding MeshOnlyCommand}"/>
                         <NativeMenuItem Header="Run in Hertzon" Command="{Binding RunInHertzonFromEditorCommand}"/>
                     </NativeMenu>
@@ -621,6 +611,7 @@
                 <NativeMenuItem.Menu>
                     <NativeMenu>
                         <NativeMenuItem Header="Reset Layout"     Command="{Binding ResetLayoutCommand}"/>
+                        <NativeMenuItem Header="Reset Toolbar Size" Command="{Binding ResetToolbarSizeCommand}"/>
                         <!-- Header is relabelled at runtime from DockersMenuHeader by
                              WorkspaceWindow.axaml.cs — a NativeMenuItem is an AvaloniaObject with no
                              DataContext, so it cannot bind. -->
@@ -856,6 +847,13 @@
                     <MenuItem.Icon><mi:MaterialIcon Kind="WindowMaximize" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <Separator/>
+                <!-- File ▸ Open File… — mirrors the NativeMenu row above. -->
+                <MenuItem Header="Open _File…"
+                          Command="{Binding OpenFileFromMenuCommand}"
+                          CommandParameter="{Binding $parent[Window]}"
+                          ToolTip.Tip="Open any file: a workspace or a circuitRF document opens, a Touchstone file opens in the S-Parameter Viewer, a GDSII, DXF, Gerber, board, IPC-2581 or STEP file goes to its import, and a data file joins the workspace's Known Files.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="FileSearchOutline" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
                 <MenuItem Header="Open _Workspace…"
                           Command="{Binding OpenWorkspaceCommand}"
                           CommandParameter="{Binding $parent[Window]}"
@@ -873,50 +871,6 @@
                           IsEnabled="{Binding HasRecentWorkspaces}"
                           ToolTip.Tip="No recent workspaces.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="History" Width="16" Height="16"/></MenuItem.Icon>
-                </MenuItem>
-                <MenuItem Header="_Open">
-                    <MenuItem.Icon><mi:MaterialIcon Kind="FolderOpenOutline" Width="16" Height="16"/></MenuItem.Icon>
-                    <MenuItem Header="Open Sc_hematic…"
-                              Command="{Binding OpenSchematicFileCommand}"
-                              CommandParameter="{Binding $parent[Window]}">
-                        <MenuItem.Icon><mi:MaterialIcon Kind="FolderOpenOutline" Width="16" Height="16"/></MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Open _Technology…"
-                              Command="{Binding OpenTechnologyFileCommand}"
-                              CommandParameter="{Binding $parent[Window]}"
-                              ToolTip.Tip="A technology file opens on its own — no workspace needed.">
-                        <MenuItem.Icon><mi:MaterialIcon Kind="LayersOutline" Width="16" Height="16"/></MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Open S_ymbol…"
-                              Command="{Binding OpenSymbolFileCommand}"
-                              CommandParameter="{Binding $parent[Window]}">
-                        <MenuItem.Icon><mi:MaterialIcon Kind="FolderOpenOutline" Width="16" Height="16"/></MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Open _Layout…"
-                              Command="{Binding OpenLayoutFileCommand}"
-                              CommandParameter="{Binding $parent[Window]}">
-                        <MenuItem.Icon><mi:MaterialIcon Kind="FolderOpenOutline" Width="16" Height="16"/></MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Open Data _Display…"
-                              Command="{Binding OpenDataDisplayFileCommand}"
-                              CommandParameter="{Binding $parent[Window]}">
-                        <MenuItem.Icon><mi:MaterialIcon Kind="FolderOpenOutline" Width="16" Height="16"/></MenuItem.Icon>
-                    </MenuItem>
-                    <!-- R-rail24-1a. Mirrors the NativeMenu row above; the two must not drift. -->
-                    <MenuItem Header="Open _Part Library…"
-                              Command="{Binding OpenPartLibraryFileCommand}"
-                              CommandParameter="{Binding $parent[Window]}"
-                              ToolTip.Tip="A .crlib opens on its own — no workspace needed.">
-                        <MenuItem.Icon><mi:MaterialIcon Kind="FormatListBulletedType" Width="16" Height="16"/></MenuItem.Icon>
-                    </MenuItem>
-                    <!-- Open wBond…: WITHDRAWN FOR v1 (owner, 2026-08-17) — see the NativeMenu's own
-                         note above for why. Mirrored there; the two surfaces must not drift.
-                    <MenuItem Header="Open _wBond…"
-                              Command="{Binding OpenWBondFileCommand}"
-                              CommandParameter="{Binding $parent[Window]}">
-                        <MenuItem.Icon><mi:MaterialIcon Kind="FolderOpenOutline" Width="16" Height="16"/></MenuItem.Icon>
-                    </MenuItem>
-                    -->
                 </MenuItem>
                 <Separator/>
                 <MenuItem Header="{Binding SaveMenuHeader}"
@@ -1095,6 +1049,10 @@
                               Command="{Binding ImportIpc2581Command}"
                               CommandParameter="{Binding $parent[Window]}"
                               ToolTip.Tip="Import one step of an IPC-2581 file as one flat cell and a technology of its own: copper, nets, vias and the stackup. A file is known by its root element, whatever it is called."/>
+                    <MenuItem Header="_ABL…"
+                              Command="{Binding ImportAblCommand}"
+                              CommandParameter="{Binding $parent[Window]}"
+                              ToolTip.Tip="Import the cells of an ABL library, each with its schematic. The dialog suggests what each part becomes, and you can choose another component. Requires an open workspace."/>
                     <MenuItem Header="_STEP…"
                               Command="{Binding ImportStepCommand}"
                               CommandParameter="{Binding $parent[Window]}"
@@ -1170,6 +1128,10 @@
                     <MenuItem Header="_Board…"
                               Command="{Binding ExportBoardCommand}"
                               ToolTip.Tip="Write this layout as a .kicad_pcb board: stackup, nets, tracks, vias, copper zones and footprints. Design rules are never written — set them on the receiving side. Requires an active layout document."/>
+                    <MenuItem Header="_ABL…"
+                              Command="{Binding ExportAblCommand}"
+                              CommandParameter="{Binding $parent[Window]}"
+                              ToolTip.Tip="Write the active schematic as an ABL library. Every component and every cell it places is written. Requires an active schematic."/>
                     <MenuItem Header="_STEP…"
                               Command="{Binding ExportStepCommand}"
                               CommandParameter="{Binding $parent[Window]}"
@@ -1280,6 +1242,14 @@
                     <MenuItem.Icon><mi:MaterialIcon Kind="ContentPaste" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <Separator/>
+                <!-- brief-wsc. InputGesture only DISPLAYS the key; WindowCaptureShortcut handles it in every window. -->
+                <MenuItem Header="Copy _Window"
+                          Command="{Binding CopyWindowCommand}"
+                          InputGesture="Ctrl+Alt+Shift+C"
+                          ToolTip.Tip="Copies this window as a picture">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="MonitorScreenshot" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
                 <!-- brief-bsp-2. InputGesture only DISPLAYS the key; B itself is the layout canvas's. Mirrored in the NativeMenu above. -->
                 <MenuItem Header="_Flip to Other Side"
                           Command="{Binding FlipLayoutSelectionCommand}"
@@ -1287,6 +1257,23 @@
                           ToolTip.Tip="The selected parts, and the shapes with them, to the other face of the board. Requires an active layout document.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="SwapVerticalVariant" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
+                <MenuItem Header="Bring to F_ront"
+                          Command="{Binding BringLayoutSelectionToFrontCommand}"
+                          ToolTip.Tip="Over the other placed cells. Where parts overlap inside a package, the front one stands on the other in 3D. Requires an active layout document.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ArrangeBringToFront" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Send to Bac_k"
+                          Command="{Binding SendLayoutSelectionToBackCommand}"
+                          ToolTip.Tip="Under the other placed cells. Where parts overlap inside a package, the back one is the lower one in 3D. Requires an active layout document.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ArrangeSendToBack" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
+                <!-- Mirrored in the NativeMenu above; the layout toolbar's padlock is the same setting. -->
+                <MenuItem Header="Select _Locked Items"
+                          Command="{Binding ToggleSelectLockedItemsCommand}"
+                          ToggleType="CheckBox"
+                          IsChecked="{Binding IsSelectLockedItems, Mode=OneWay}"
+                          ToolTip.Tip="Off: clicks and drag boxes in a layout skip locked shapes, parts and wires."/>
                 <!-- Paste Image as Schematic / Layout are hidden until the image reader improves; the commands
                      (PasteImageAsSchematicCommand / PasteImageAsLayoutCommand) are kept. Uncomment to restore.
                 brief-img-6 R-im6-2: enabled only when the clipboard holds a picture, asked when this menu opens
@@ -1361,6 +1348,11 @@
                         <MenuItem.Icon><mi:MaterialIcon Kind="ImageEditOutline" Width="16" Height="16"/></MenuItem.Icon>
                     </MenuItem>
                 </MenuItem>
+                <MenuItem Header="Draw _Wirebond"
+                          Command="{Binding DrawWirebondCommand}"
+                          ToolTip.Tip="Click the start foot, then the end foot. Requires an active layout or 3D editor.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="VectorPolyline" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
                 <MenuItem Header="Draw _Ground Pour"
                           Command="{Binding DrawGroundPourCommand}"
                           ToolTip.Tip="Redraws the ground artwork Update Layout from Schematic draws, from where the parts are now: the ground pour under the microstrip lines and ground vias, with a clearance round every via passing through it, and the ground vias following their pads. Copper you drew or edited yourself is left alone. Requires an active layout document.">
@@ -1413,7 +1405,7 @@
                 </MenuItem>
                 <!-- 3D menu cleanup — mirrors the macOS menu's Select All Objects. InputGesture is display-only: the pane answers Ctrl+A. -->
                 <MenuItem Header="Select A_ll Objects" Command="{Binding ThreeDSelectAllCommand}" InputGesture="Ctrl+A"
-                          ToolTip.Tip="Every shown object; hidden ones are left out. Requires an active 3D document.">
+                          ToolTip.Tip="Every shown object and port; hidden ones are left out. Requires an active 3D document.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="SelectAll" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <!-- brief-em3d-91 — InputGesture is display-only: the pane and the object tree answer H. -->
@@ -1726,6 +1718,9 @@
                           Command="{Binding StopAnalysisCommand}">
                     <MenuItem.Icon><mi:MaterialIcon Kind="Stop" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
+                <MenuItem Header="Run _On" x:Name="RunOnMenuItem">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ServerNetwork" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
                 <MenuItem Header="_Mesh Only"
                           Command="{Binding MeshOnlyCommand}"
                           ToolTip.Tip="The mesh a run of the 3D view's active setup would solve on, with no solve.">
@@ -1855,6 +1850,12 @@
                 <MenuItem Header="Reset _Layout"
                           Command="{Binding ResetLayoutCommand}">
                     <MenuItem.Icon><mi:MaterialIcon Kind="ViewDashboardOutline" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <!-- Every toolbar's size, the workspace's and the documents', set by dragging a toolbar's bottom edge (ToolbarSize). -->
+                <MenuItem Header="Reset _Toolbar Size"
+                          Command="{Binding ResetToolbarSizeCommand}"
+                          ToolTip.Tip="Put the toolbars back to their normal size.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="ArrowCollapseVertical" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="{Binding DockersMenuHeader}"
                           Command="{Binding HideShowDockersCommand}"
@@ -2044,7 +2045,8 @@
                 BorderBrush="{DynamicResource SystemBaseLowColor}"
                 BorderThickness="0,0,0,1"
                 Padding="2,2">
-            <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center"
+            <!-- Sized with the document toolbars, and dragged the same way (Views/Shared/ToolbarSize.cs). -->
+            <shared:ToolbarScaleBox><WrapPanel Orientation="Horizontal" ItemSpacing="1" LineSpacing="1" VerticalAlignment="Center"
                         Classes="Toolbar">
 
                 <!-- Start Page / New -->
@@ -2119,7 +2121,7 @@
 
                 <!-- Run / Stop Analysis -->
                 <Button Command="{Binding RunAnalysisCommand}"
-                        ToolTip.Tip="Run Analysis (Ctrl+R)"
+                        ToolTip.Tip="{Binding RunToolTip}"
                         Background="Transparent" BorderThickness="0" Padding="4,2">
                     <mi:MaterialIcon Kind="PlayCircleOutline" Width="18" Height="18"/>
                 </Button>
@@ -2158,7 +2160,7 @@
                 <ToggleButton Classes="PanelToggle"
                               Command="{Binding ToggleToolPanelCommand}" CommandParameter="Messages"
                               IsChecked="{Binding IsMessagesPanelShowing, Mode=OneWay}"
-                              ToolTip.Tip="Messages">
+                              ToolTip.Tip="Messages, and the panels tabbed with it">
                     <mi:MaterialIcon Kind="MessageTextOutline" Width="18" Height="18"/>
                 </ToggleButton>
 
@@ -2186,7 +2188,7 @@
                     <mi:MaterialIcon Kind="History" Width="18" Height="18"/>
                 </ToggleButton>
 
-            </StackPanel>
+            </WrapPanel></shared:ToolbarScaleBox>
         </Border>
 
         <!-- ── Recording indicator (RC-6 R-rc6-9, R-rc6-10) ───────────────

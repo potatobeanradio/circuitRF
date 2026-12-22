@@ -242,6 +242,27 @@ public class SystemBlockElaborationTests
         Assert.DoesNotContain(inst.Overrides, o => o.Name is "NF" or "NFopt" or "Rn" or "Gopt" or "NFType");
     }
 
+    /// <summary>A part as placed writes no key without a value: <c>AcMag= V</c> on a source stopped every analysis of the design, since
+    /// the reader takes the unit that follows as the value.</summary>
+    [Fact]
+    public void NoPartAsPlaced_ExtractsAKeyWithNoValue()
+    {
+        var blank = new List<string>();
+        foreach (var kind in Enum.GetValues<SymbolKind>())
+        {
+            var comp = new EditableComponent { InstanceName = "X1", Symbol = kind, X = 0, Y = 0 };
+            foreach (var dp in ComponentTypeRegistry.DefaultParameters(kind, 2))
+                comp.Parameters.Add(new EditableParameter { Name = dp.Name, Expression = dp.Expression, Unit = dp.Unit, Dimension = dp.Dimension });
+            var model = new SchematicEditModel();
+            model.Components.Add(comp);
+            foreach (var inst in NetExtractor.Extract(model).TestBench.Instances)
+                blank.AddRange(inst.Overrides.Where(o => string.IsNullOrWhiteSpace(o.Expression)).Select(o => $"{kind}.{o.Name}"));
+        }
+        // What the person has to state before the part can run: a file, a model, a channel's two ends.
+        blank.RemoveAll(b => b.EndsWith(".File") || b is "VerilogA.Model" or "PropagationChannel.Tx" or "PropagationChannel.Rx");
+        Assert.True(blank.Count == 0, string.Join(" ", blank));
+    }
+
     /// <summary>Brief NZ-7: a source's phase-noise rows are placed blank and extract to nothing; a mask typed without
     /// quotes reaches the netlist quoted (its spaces and commas would otherwise read as nets) and elaborates verbatim.</summary>
     [Theory]

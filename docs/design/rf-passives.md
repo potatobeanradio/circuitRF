@@ -74,7 +74,8 @@ as a capacitor; the stub below), `PlanSectionsPCellTests` (each draws its own ge
 - **`PlanTaper`, a linear taper.** W1 to W2 over L: `MicrostripTaperModel`'s cascade of MLIN sections and
   `MTaperPCell`'s trapezoid.
 - **`PlanOpen`, an open end.** A line end with nothing attached holds charge in the field fringing past it, and without
-  it every stub and resonator in a plan would resonate high. No term for it existed. MGAP's shunt capacitance levels off
+  it every stub and resonator in a plan would resonate high. (A section's pin left free with no `PlanOpen` now takes
+  the same open end, at static Z0 and εeff, as a placed part's free pin does: `MicrostripPlanModel.AddOpenEnds`.) No term for it existed. MGAP's shunt capacitance levels off
   past S/W = 1, but as a clamp of its even-mode fit rather than an open end: 8.9 fF at W = h = 508 µm on εr 3.66, where
   the gap's own electrostatic reference (`testdata/microstrip-gap`) puts 13.4 fF in one open end, and only for W/h 0.5
   to 2. So `MicrostripOpenEnd` is Kirschning, Jansen and Koster's end extension Δl
@@ -696,7 +697,8 @@ method, which fixes them; Q of a chain is `ChainQ`, Im(B − C)/2 of its ABCD. T
 number is copied from them. The three-section case has a closed form (a cubic minimax, extremes at s1, √((1 + s1 +
 s1²)/3) and 1), and the tests hold the solve to it to 1e-9; five sections are held to an equal ripple on a fine grid.
 Each section is then `CoupledLineSynthesis`'s pair, λg/4 at its own mean εeff, the sections centred on one gap centre
-line. The width steps between sections are not modelled, as MSTEP is not.
+line. The width steps between sections are modelled strip by strip, each as a single line's step
+(`MicrostripStep`), without the coupling across the gap.
 
 **Broadside.** One section kind, `PlanBroadsideLine`: W, O and L and the stack (`BroadsideStack`), stamped by
 `StriplineBroadsideCoupledModel` on a stack with a ground above and below, `MicrostripBroadsideCoupledModel` otherwise,
@@ -1349,8 +1351,8 @@ where Planar does.
 
 **Limits.**
 
-- **The step between widths is not modelled.** There is no MSTEP model, by choice. A stepped-impedance
-  design is its lines cascaded, and the step capacitance is a known limit.
+- **The steps between widths are in the model** (`MicrostripStep`, inside the plan as between placed parts), and the
+  stepped-impedance lowpass is drawn short by the capacitance and inductance they add.
 - **The junctions are MTEE's and MCROSS's fits,** calibrated at εr 9.9. A stub wider than the line it stands on moves a
   zero: +2.9 % for the elliptic example, by MTEE's negative branch inductance.
 - **Nothing checks the layout.** Coupling between neighbouring stubs is not in the model, two stubs on one side closer
@@ -1615,8 +1617,8 @@ Each part's own enhancements are in its subsection (§3.5, §3.6, §3.12, §3.14
 13. **A compensated Schiffman C-section.** The capacitive form's end capacitor, or a wiggly section, as for the coupler.
     Why: the section's mismatch, about −12 dB at F on a board (§3.11), is the mode-velocity difference those forms
     correct.
-14. **The step between coupler sections.** A coupled-line step model. Why: the multi-section coupler's width steps are
-    not modelled, as MSTEP is not, so the circuit joins its sections ideally.
+14. **The step between coupler sections.** A coupled-line step model. Why: each strip's step is a single line's
+    (`MicrostripStep`), which leaves out the coupling across the gap at the step.
 15. **EM cells for the options.** Planar MoM runs of a tandem and a wiggly coupler. Why: theirs are the least exact of
     the coupler's circuit models (the tandem's jumpers, the wiggly coupler's odd-mode correction alone), and the example
     checks only the plain coupler.

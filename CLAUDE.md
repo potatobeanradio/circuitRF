@@ -5,11 +5,10 @@ loadpull/sourcepull). See `docs/PRD.md` for scope - may not be update to date.
 
 ## Searching this repo
 
-**Use `grep` (or ripgrep) directly whenever possible instead of spawning a search agent.** This
-repo's structure is well-known and its files are plain text — a targeted `grep -n` finds a
-symbol, class, or XAML control faster and far cheaper than delegating a "find X" task to an
-agent. Reach for an agent only when the search genuinely needs multi-step reasoning across many
-unrelated locations, not for straightforward lookups.
+Avoid reading the entire repo source code - it is generally not necessary.  Instead, **use `grep` (or ripgrep)
+directly whenever possible to find the general areas in the code.  Also, do not spawn a search agent read the code.** This repo's structure is well-known and its files are plain text — a targeted `grep -n` finds a symbol, class, or XAML control faster and far cheaper than
+delegating a "find X" task to an agent or reading all the code yourself. Reach for an agent only when the search genuinely needs
+multi-step reasoning across many unrelated locations, not for straightforward lookups.
 
 ## Resolving Issues
 If significant findings were found during bug fixes or changes, write to the relevant RESOLVED.md 
@@ -413,6 +412,8 @@ wouldn't even need an opt-in filter) was considered and not done — restructuri
 across 3 files into a standalone project/entry point is more than the brief's "stop and report if not
 cheap" threshold, and the `--settings` opt-in already satisfies the brief's gates without it.
 
+Keep tests to a minimum and keep test time low.
+
 Add `--no-build` after the first build of a session.
 
 ## Architecture — three layers, kept separate
@@ -574,6 +575,7 @@ UI changes require visual verification.  Use tools/UiSnapshot/Program.cs to crea
 - This includes the names of any specific PDK that does not come built into circuitRF
 - The only exception to this rule is ".kicad_pcb" - that is a file name extension for a data format.
 - Also exempt: wireless standard names (Sigfox, LoRa, LoRaWAN, Bluetooth LE) used to name the standard a signal follows — no logos, no trademark notice.
+- Also exempt, as data only: ABL format strings (library names such as `ads_rflib`, the namespace URI).
 - Before any commit, always grep search for these names that could pollute the repo.  Remove them, and indicate what was removed via chat.
 
 ## Licensing

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using CircuitRF.Design.Circuit;
 using CircuitRF.Engine;
 
 namespace CircuitRF.Cli.Serve;
@@ -47,12 +48,22 @@ internal sealed class ServeJobs
         public string? Estimate;
         public JsonObject? Result;
         public int? ExitCode;
+        public RunHold? Hold;
 
         public void Observe(RunProgress p) { lock (this) Last = p; }
     }
 
     private readonly ConcurrentDictionary<string, Job> _jobs = new(StringComparer.Ordinal);
     private int _next;
+
+    /// <summary>The calls a client is waiting on, by their request id, that can be paused and stopped as a job can.</summary>
+    private readonly ConcurrentDictionary<string, RunHold> _waited = new(StringComparer.Ordinal);
+
+    public void Waited(JsonNode? request, RunHold? hold)
+    {
+        string id = request?.ToString() ?? "";
+        if (hold is null) _waited.TryRemove(id, out _); else _waited[id] = hold;
+    }
 
     public Job Create(string tool, string? analysis)
     {
@@ -88,7 +99,10 @@ internal sealed class ServeJobs
         ["description"] =
             "A run or check started with async=true. status: its state, stage, progress, elapsed time and an estimate of "
           + "the time left. cancel: stops it at its next work boundary. result: the same result the call would have "
-          + "returned had it not been started as a job. Jobs last as long as this server.",
+          + "returned had it not been started as a job. pause holds an optimization or a yield run after the batch in "
+          + "flight and resume lets it go on; stop ends it there and keeps the best point or the finished trials, where "
+          + "cancel keeps nothing; a planar EM sweep can be stopped too, keeping its solved points. Those three also take the request id of a run call that is still waiting for its "
+          + "answer. Jobs last as long as this server.",
         ["inputSchema"] = new JsonObject
         {
             ["type"] = "object",
@@ -97,8 +111,8 @@ internal sealed class ServeJobs
                 ["action"] = new JsonObject
                 {
                     ["type"]        = "string",
-                    ["enum"]        = new JsonArray("status", "cancel", "result"),
-                    ["description"] = "status, cancel or result.",
+                    ["enum"]        = new JsonArray("status", "cancel", "result", "stop", "pause", "resume"),
+                    ["description"] = "status, cancel, result, stop, pause or resume.",
                 },
                 ["id"] = new JsonObject
                 {
@@ -120,11 +134,11 @@ internal sealed class ServeJobs
         string? action = Text(arguments, "action");
         string? id     = Text(arguments, "id");
 
-        if (action is not ("status" or "cancel" or "result"))
+        if (action is not ("status" or "cancel" or "result" or "stop" or "pause" or "resume"))
         {
             refusal = action is null
                 ? CliDiagnostics.ServeArgumentRequired(ToolName, "action")
-                : CliDiagnostics.ServeArgumentUnknownValue(ToolName, "action", action, "status, cancel, result");
+                : CliDiagnostics.ServeArgumentUnknownValue(ToolName, "action", action, "status, cancel, result, stop, pause, resume");
             return null;
         }
 
@@ -134,6 +148,22 @@ internal sealed class ServeJobs
             var all = new JsonArray();
             foreach (var j in _jobs.Values.OrderBy(j => j.Id, StringComparer.Ordinal)) all.Add(Status(j));
             return Envelope(new JsonObject { ["jobs"] = all });
+        }
+
+        if (action is "stop" or "pause" or "resume")
+        {
+            var hold = _jobs.TryGetValue(id, out var held) ? held.Hold : _waited.GetValueOrDefault(id);
+            if (hold is { CanPause: false } && action != "stop") hold = null;
+            if (hold is null && (held is not null || _waited.IsEmpty is false))
+            {
+                refusal = CliDiagnostics.ServeJobCannotHold(id, action);
+                return null;
+            }
+            if (hold is not null)
+            {
+                if (action == "stop") hold.Stop(); else if (action == "pause") hold.Pause(); else hold.Resume();
+                return Envelope(new JsonObject { ["job"] = held is null ? new JsonObject { ["id"] = id } : Status(held) });
+            }
         }
 
         if (!_jobs.TryGetValue(id, out var job))
@@ -179,6 +209,7 @@ internal sealed class ServeJobs
             };
             if (job.Analysis is { } a) o["analysis"] = a;
             if (job.Cts.IsCancellationRequested && job.State == "running") o["state"] = "cancelling";
+            else if (job.Hold is { IsHeld: true } && job.State == "running") o["state"] = "paused";
             if (job.Last is { } p)
             {
                 o["stage"] = McpServer.ProgressMessage(p);

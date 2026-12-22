@@ -14,7 +14,11 @@ namespace CircuitRF.Cli;
 /// <param name="Bound">Each bound marker the plugin placed, and the marker object standing for it on the plot.</param>
 public sealed record PluginPlotComposition(
     Plot? Plot, PlotContainerConfig? Container, DataSet? Data, SNP? Snp, string SourceName,
-    IReadOnlyList<(PluginPlotMarker Spec, Marker Marker, Trace Trace)> Bound, string? Problem);
+    IReadOnlyList<(PluginPlotMarker Spec, Marker Marker, Trace Trace)> Bound, string? Problem)
+{
+    /// <summary>The unit of the x axis the traces run along ("" for none): what a cursor's parameter must be in.</summary>
+    public string XUnit { get; init; } = "";
+}
 
 /// <summary>
 /// Composes a plugin's plot view (brief-plg-3 §1) with <c>circuitRF plot</c>'s own code. The plot object is spelled as
@@ -37,10 +41,17 @@ public static class PluginPlots
         return stem.Length == 0 ? "view" : stem.Length > 100 ? stem[..100] : stem;
     }
 
-    private static readonly HashSet<string> PlotFields = new(StringComparer.Ordinal)
-        { "title", "x", "y", "y2", "traces", "markers", "lines", "freqUnit", "legend" };
+    /// <summary>A view's title size where the plugin states none, % of the ordinary one: a little over the axis labels, since a
+    /// panel's plots are small and stand beside their controls.</summary>
+    public const double TitleSize = 60;
 
-    public static PluginPlotComposition Compose(PluginPlotView view, PluginManifest manifest)
+    private static readonly HashSet<string> PlotFields = new(StringComparer.Ordinal)
+        { "title", "titleSize", "x", "y", "y2", "traces", "markers", "lines", "cursors", "freqUnit", "legend" };
+
+    /// <param name="freqUnit">The frequency unit of a plot that names none; null is GHz.</param>
+    /// <param name="edits">The person's changes to the plot, put on its configuration before it is loaded.</param>
+    public static PluginPlotComposition Compose(PluginPlotView view, PluginManifest manifest, string? freqUnit = null,
+                                                Func<PlotContainerConfig, PlotContainerConfig>? edits = null)
     {
         // ── the data: inline, or the file read the way the Data Display reads one ──
         DataSet? data = view.Inline;
@@ -58,7 +69,13 @@ public static class PluginPlots
             if (!PlotFields.Contains(key)) return Fail($"'{key}' is not a plot field circuitRF reads ({string.Join(", ", PlotFields)}).");
 
         // ── the document, by the verb's own parse and composition ──
-        var (args, argsProblem) = Arguments(view, xScale: null);
+        (List<string> Args, string? Problem) ArgumentsAt(double? xScale)
+        {
+            var a = Arguments(view, xScale);
+            if (freqUnit is not null && Text(view.Plot["freqUnit"]) is null) a.Args.AddRange(["--freq-unit", freqUnit]);
+            return a;
+        }
+        var (args, argsProblem) = ArgumentsAt(null);
         if (argsProblem is not null) return Fail(argsProblem);
         var (config, refusal) = PlotVerb.ComposeArguments(args, data, source);
         if (refusal is not null) return Fail(refusal);
@@ -74,7 +91,7 @@ public static class PluginPlots
         if (view.Plot["x"] is JsonObject xo && (xo.ContainsKey("min") || xo.ContainsKey("max")))
         {
             double scale = xUnit == "Hz" ? plot.FreqUnits.Scale() : 1.0;
-            (args, argsProblem) = Arguments(view, scale);
+            (args, argsProblem) = ArgumentsAt(scale);
             if (argsProblem is not null) return Fail(argsProblem);
             (config, refusal) = PlotVerb.ComposeArguments(args, data, source);
             if (refusal is not null) return Fail(refusal);
@@ -91,6 +108,7 @@ public static class PluginPlots
                 Limit = l.Y, XStart = l.XStart * scale, XEnd = l.XEnd * scale,
             })];
         }
+        if (edits is not null) pc = edits(pc);
         plot = PlotConfigLoader.LoadPlot(pc, sources);
         if (plot.Traces.Count == 0) return Fail("none of its traces resolved against its data.");
 
@@ -112,7 +130,16 @@ public static class PluginPlots
             if (m.Bind is not null) bound.Add((m, marker, trace));
         }
 
-        return new PluginPlotComposition(plot, pc, data, snp, source, bound, null);
+        // ── cursors (X4): drawn by the panel over the plot; here only their units are checked ──
+        foreach (var c in view.Cursors)
+        {
+            var p = manifest.Params.First(x => x.Name == c.Bind);
+            string unit = p.Kind == PluginParamKind.Quantity ? p.Unit ?? "" : "";
+            if (unit != xUnit)
+                return Fail($"cursor {c.Index} is bound to '{c.Bind}' in {(unit.Length == 0 ? "no unit" : unit)}, but the plot's x axis is in {(xUnit.Length == 0 ? "no unit" : xUnit)}.");
+        }
+
+        return new PluginPlotComposition(plot, pc, data, snp, source, bound, null) { XUnit = xUnit };
 
         PluginPlotComposition Fail(string why)
             => new(null, null, data, snp, source, [], $"The {view.Name} view cannot be drawn: {why}");
@@ -183,6 +210,7 @@ public static class PluginPlots
         var p = view.Plot;
         var args = new List<string> { "--type", view.IsSmith ? "smith" : "rect" };
         if (Text(p["title"]) is { } title) args.AddRange(["--title", title]);
+        args.AddRange(["--title-size", (PluginViews.NumberOf(p["titleSize"]) ?? TitleSize).ToString("R", CultureInfo.InvariantCulture)]);
         if (Text(p["freqUnit"]) is { } fu) args.AddRange(["--freq-unit", fu]);
         if (Text(p["legend"]) is { } lg) args.AddRange(["--legend", lg]);
 

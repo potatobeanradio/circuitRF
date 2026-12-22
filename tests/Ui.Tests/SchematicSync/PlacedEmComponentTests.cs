@@ -313,6 +313,7 @@ public sealed class PlacedEmComponentTests : IDisposable
         var spacer = new C3dBox { Name = "Spacer", Material = "Laminate", Min = new C3dPoint3(0, 0, 2_000_000), Size = new C3dPoint3(1_000_000, 1_000_000, 0) };
         spacer.Exprs = new() { ["Size"] = [null, null, new C3dExpr("w50", "Mm")] };
         doc.Objects.Add(spacer);
+        doc.Setups.Clear();   // the setup this test states, in place of the one New 3D View from Layout gives
         doc.Setups.Add(EmSetupPersistence.ToEmbedded(new EmSetup
         {
             Name = "Driven1", Solver3D = Em3dSolverChoice.One(Em3dSolverId.Palace),

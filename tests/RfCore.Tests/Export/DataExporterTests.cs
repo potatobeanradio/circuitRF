@@ -148,6 +148,20 @@ public sealed class TsvWriterTests
         Assert.Equal((1.0).ToString("G17", CultureInfo.InvariantCulture), firstRow[3]);
         Assert.Equal((-1.0).ToString("G17", CultureInfo.InvariantCulture), firstRow[4]);
     }
+
+    /// <summary>The export's cost follows the number of rows. It copied the whole cube for every row it wrote (issue #128),
+    /// 800 MB for this 80 kB one.</summary>
+    [Fact]
+    public void TsvWriter_ReadsTheCubeOnce()
+    {
+        const int n = 10_000;
+        var ds = new DataSet();
+        ds.Add("V", new DataCube([new Axis("time", Enumerable.Range(0, n).Select(i => (double)i).ToArray(), "s")], new double[n]));
+        using var tmp = new TempFile(".txt");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        DataSetExporter.Export(ds, tmp.Path, ExportFormat.Tsv);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100L * n * sizeof(double));
+    }
 }
 
 // ── DataSetSubset ─────────────────────────────────────────────────────────────

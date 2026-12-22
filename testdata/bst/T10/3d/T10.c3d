@@ -1,0 +1,136 @@
+{
+ "FormatVersion": 1,
+ "DbuPerMicron": 1000,
+ "DisplayUnit": "Um",
+ "SnapDbu": 0,
+ "TechRef": "../../tech/mmic-GaAs_2LM_100um.ctech",
+ "Objects": [],
+ "Instances": [
+  {
+   "Name": "U1",
+   "CellRef": "..",
+   "View": "Layout"
+  }
+ ],
+ "Ports": [
+  {
+   "Number": 1,
+   "Name": "P1",
+   "Kind": "Lumped",
+   "Plane": "XZ",
+   "Offset": -10000,
+   "Rect": {
+    "Min": [
+     54529,
+     3000
+    ],
+    "Size": [
+     13881,
+     100000
+    ]
+   },
+   "Z0": "50",
+   "FromLayout": {
+    "Instance": "U1",
+    "Port": 1,
+    "Taken": {
+     "Plane": "XZ",
+     "Offset": -10000,
+     "Min": [
+      54529,
+      3000
+     ],
+     "Size": [
+      13881,
+      100000
+     ]
+    }
+   }
+  },
+  {
+   "Number": 2,
+   "Name": "P2",
+   "Kind": "Lumped",
+   "Plane": "XZ",
+   "Offset": -10000,
+   "Rect": {
+    "Min": [
+     -68410,
+     3000
+    ],
+    "Size": [
+     13881,
+     100000
+    ]
+   },
+   "Z0": "50",
+   "FromLayout": {
+    "Instance": "U1",
+    "Port": 2,
+    "Taken": {
+     "Plane": "XZ",
+     "Offset": -10000,
+     "Min": [
+      -68410,
+      3000
+     ],
+     "Size": [
+      13881,
+      100000
+     ]
+    }
+   }
+  }
+ ],
+ "Setups": [
+  {
+   "FormatVersion": 1,
+   "Name": "Ref",
+   "Frequency": {
+    "StartExpr": "1",
+    "StopExpr": "20",
+    "StepExpr": "",
+    "NumPoints": 20,
+    "Mode": "PointCount",
+    "Kind": "Linear",
+    "StartUnit": "GHz",
+    "StopUnit": "GHz",
+    "StepUnit": "GHz"
+   },
+   "Solver3D": "Emerge",
+   "EMerge": {
+    "Quality": "Accurate",
+    "AdaptiveSweep": false,
+    "AdaptiveMesh": 0,
+    "SaveFieldsGHz": [],
+    "EdgeRefinement": 0.012
+   },
+   "AirBox": {
+    "XMin": {
+     "PaddingUm": 300
+    },
+    "XMax": {
+     "PaddingUm": 300
+    },
+    "YMin": {
+     "PaddingUm": 300
+    },
+    "YMax": {
+     "PaddingUm": 300
+    },
+    "ZMax": {
+     "PaddingUm": 300
+    }
+   }
+  }
+ ],
+ "Look": {
+  "ShowEdges": true,
+  "ShowGrid": true,
+  "ShowOverlays": true,
+  "ShowPorts": true,
+  "ShowBoundaries": true,
+  "ShowImages": true,
+  "ShowProbes": true
+ }
+}

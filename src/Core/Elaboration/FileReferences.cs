@@ -59,6 +59,10 @@ public static class FileReferences
         // other path, so a sub-cell's relative file is rebased with it.
         if (WaveformSourceModel.IsTypeName(reference))
             return Named("File") ? FileValueKind.Path : FileValueKind.None;
+        // An Amp's File (Model=Table): its table of measured points, resolved in ResolveParameters as an SnP's is, so a
+        // sub-cell's relative table is rebased with it.
+        if (Is("Amp"))
+            return Named("File") ? FileValueKind.Path : FileValueKind.None;
         if (Is("MOD_Source"))
             return RxCarrier.IsMatch(parameterName) ? FileValueKind.CarrierSpec : FileValueKind.None;
         return FileValueKind.None;

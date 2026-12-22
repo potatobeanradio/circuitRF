@@ -362,6 +362,23 @@ public sealed partial class C3dEditorViewModel
     }
 
     /// <summary>
+    /// Rows for a selection, with every placed cell whose shown parts are all selected as its own row instead of its parts', which are
+    /// out of sight while it is collapsed: Select All looked as if it had missed the cell, and Copy, which takes no part, did miss it.
+    /// One part alone stays that part, though it may be its cell's only one.
+    /// </summary>
+    private IReadOnlyList<C3dTreeItem> CollapseToInstances(IReadOnlyList<C3dTreeItem> rows)
+    {
+        if (IsViewOnly || rows.Count < 2) return rows;
+        var selected = rows.ToHashSet();
+        var cellOf = new Dictionary<C3dTreeItem, C3dTreeItem>();
+        foreach (var cell in AllTreeItems().Where(t => t is { InstanceIndex: >= 0, IsReadOnly: false }))
+            if (cell.Children.Any(selected.Contains) &&
+                cell.Children.All(c => selected.Contains(c) || SceneObject(c.Name) is not { } o || !Viewer.IsShownObject(o)))
+                foreach (var part in cell.Children) cellOf[part] = cell;
+        return cellOf.Count == 0 ? rows : [.. rows.Select(r => cellOf.GetValueOrDefault(r, r)).Distinct()];
+    }
+
+    /// <summary>
     /// Rows for a selection, with every group selected whole shown as its own row instead of its members' — the top-most
     /// such group. Other rows (an operand, a feature, a part, a record) are kept as they are.
     /// </summary>

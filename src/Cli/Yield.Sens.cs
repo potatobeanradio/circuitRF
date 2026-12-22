@@ -89,6 +89,7 @@ internal static partial class Yield
         int reported = run.Notes.Count;   // before Run(): result.Notes is the same list, so a later count skips all
         Console.Error.WriteLine($"[circuitRF] sensitivity: {run.Describe()}");
 
+        RunHost.Offer(run.Hold);
         var result = run.Run();
         foreach (var note in result.Notes.Skip(reported)) Report(note);
         if (result.Outcome == SensitivityOutcome.Cancelled || ct.IsCancellationRequested)

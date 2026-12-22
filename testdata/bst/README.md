@@ -35,6 +35,7 @@ by 2 µm on every side, ends included. Every port is an edge port on Metal1, poi
 | `R*_15` | BST-10: the same with 1.5 mm of oblique line, for a second 0.5 mm difference. |
 | `P45`, `P45_05` | BST-12: `R45` and `R45_05` with a 120 µm × 125 µm plate on both levels below the far feed (x from the feed's end less 235 to less 115 µm, y from its centre-line less 130 to less 5 µm), joined to the line by its metal and stacked by a post that is the union of both inset 2 µm. A Manhattan plate that shares a post with an oblique line: PMS-3 merges the plate while the band takes the line. |
 | `R30w`, `R30w_05` | BST-12: `R30` and `R30_05` with Metal2 24 µm wide over Metal1's 20 µm; the post is still Metal1's outline inset 2 µm. |
+| `T10` | BST-15: a half turn of a 24-sided polygon about the origin (circumradius 55 µm inside, 69 µm outside, vertices at odd multiples of 7.5°) on Metal1 and Metal2, with a 10 µm straight stacked feed below each end (to y = −10 µm). The post is the same outline between circumradii 56 and 68 µm, its ends 1 µm in. It is `RoundStackedTurnFixture.Build(feedUm: 10)`'s artwork on this technology's own levels. Both ports are Uncalibrated edge ports on the feeds' ends, port 1 on Metal2 and port 2 on Metal1. `em/T10.cem` is planar at the product's mesh defaults with two cells across, 1–20 GHz. Measured in `RESOLVED.md` §BST-15. |
 
 ## 3D reference
 
@@ -49,8 +50,18 @@ alone on the machine, with Palace 0.18.1 (0dc74cd): 2 adaptive passes, 118,207 t
 peak 7.8 GB, as its header records. The `.cemr` beside it is the run's record; the `.npy` and the run folder are
 rebuildable and ignored.
 
-Two differences from the planar model are in the 3D view by construction: its GaAs fills up around Metal1's 3 µm
-sidewalls, and its port is a vertical sheet rather than the planar edge port. So the reference ranks planar models
-against each other; it is not a tolerance for any one of them.
+The reference differs from the planar model in two ways: it was solved with GaAs up around Metal1's 3 µm sidewalls,
+and its port is a vertical sheet rather than the planar edge port. So the reference ranks planar models against each
+other; it is not a tolerance for any one of them. T10's reference below was solved with the same GaAs. The 3D views now
+stand Metal1 on the GaAs with air beside it, so solving either again gives a different file (`src/Design/RESOLVED.md`,
+2026-12-21).
+
+`T10/3d/T10.c3d` places T10's layout with one full-height lumped port per edge port (a sheet from the ground plane's top
+to Metal1's bottom, 100 µm tall, on each feed's end face) and one EMerge driven setup `Ref` at 1 to 20 GHz in 1 GHz
+steps, preset Accurate, an air box 300 µm beyond the layout. `results/T10 Ref.emerge.s2p` is the committed reference,
+produced by `circuitrf em T10/3d/T10.c3d` with EMerge 3.0.10: 17,201 tetrahedra, 117,222 unknowns, 46 s, peak 3.7 GB.
+Its rows from 11 GHz up are not passive by up to 0.4 % (σ_max 1.0038 at 20 GHz). The two port sheets put about 98 pH
+in series with the turn's 0.11 nH, which the planar edge port does not have (`RESOLVED.md` §BST-15), so as with F2 the
+reference ranks planar models against each other.
 
 F3 has no 3D reference. The spike's gate (a) failed first, and the brief stops there (`RESOLVED.md` §BST-1 §5).

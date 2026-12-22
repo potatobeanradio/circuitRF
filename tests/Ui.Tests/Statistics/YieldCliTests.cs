@@ -186,9 +186,9 @@ public sealed class YieldReferenceTests
 
         var run = CircuitRF.Cli.Serve.ToolCatalog.Tools.Single(t => t.Name == "run");
         // --result is JsonRun's, read for every verb before the verb's own parser sees the line, so the yield verb's
-        // table does not list it.
+        // table does not list it. --host and what goes with it are HostVerb's, taken off the same way.
         foreach (var mode in run.Modes.Where(m => m.Verb[0] == "yield"))
-            foreach (var o in mode.Options.Where(o => o.Cli != "--result"))
+            foreach (var o in mode.Options.Where(o => o.Cli is not ("--result" or "--host" or "--host-ignore-unknown" or "--send-kit")))
                 Assert.True(CircuitRF.Cli.Yield.Flags.Any(f => f.Flag == o.Cli),
                             $"the run tool's yield mode '{string.Join(" ", mode.Verb)}' offers {o.Cli}, which the yield verb's flag table does not list");
     }

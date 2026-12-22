@@ -83,6 +83,29 @@ namespace CircuitRF.Render.DataDisplay
                 canvas.ClipPath(circlePath, antialias: true);
             }
 
+            // A DOCUMENT (Copy Window, File ▸ Export, circuitrf plot): no layer. Skia's SVG device drops a
+            // layer's contents entirely (src/Render/RESOLVED.md, "SaveLayer content does not reach the file"),
+            // so each band is drawn ONCE as its own region, lo ≤ v < hi, at the layer's alpha. The regions do
+            // not overlap, so what reaches the page is the layer's composite: the grid shows through every band
+            // equally and no band shows through another.
+            if (PlotDocumentScope.IsActive)
+            {
+                using var bandPaint = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true };
+                for (int k = 0; k < nBands; k++)
+                {
+                    double lo = k == 0 ? double.NegativeInfinity : levels.Levels[k - 1];
+                    double hi = k == nBands - 1 ? double.PositiveInfinity : levels.Levels[k];
+                    using var band = BuildBandRegionPath(grid, lo, hi, tf);
+                    // pure black nudged one bit: Skia's SVG device writes a black fill with no paint and drops its
+                    // opacity with it, so the darkest band of a map reached the file as an opaque slab
+                    var c = palette[k] is { Red: 0, Green: 0, Blue: 0 } ? new SKColor(1, 1, 1) : palette[k];
+                    bandPaint.Color = c.WithAlpha(TopoLayerAlpha);
+                    canvas.DrawPath(band, bandPaint);
+                }
+                if (needsClip) canvas.Restore();
+                return;
+            }
+
             // Composite all bands opaquely among themselves, then apply one global
             // alpha so the grid underneath shows through without inter-band blending.
             using var layerPaint = new SKPaint { Color = new SKColor(0, 0, 0, TopoLayerAlpha) };
@@ -161,6 +184,58 @@ namespace CircuitRF.Render.DataDisplay
         }
 
         /// <summary>
+        /// The region lo ≤ v &lt; hi, cell by cell, for a document's layer-free fill (DrawTopoMapFill). Each cell's
+        /// polygon walks its boundary as <see cref="BuildCellGeqPolygon"/> does, keeping the corners inside the band
+        /// and every crossing of lo or hi in the order the edge meets them, so a band's edges are the ≥ paths' edges
+        /// and neighbouring bands meet on them without overlapping.
+        /// </summary>
+        private static SKPath BuildBandRegionPath(SurfaceGrid grid, double lo, double hi, TransformSet tf)
+        {
+            int res  = grid.XSpace.Length;
+            var path = new SKPath { FillType = SKPathFillType.Winding };
+            Span<SKPoint> poly = stackalloc SKPoint[12];
+            for (int yi = 0; yi < res - 1; yi++)
+                for (int xi = 0; xi < res - 1; xi++)
+                {
+                    double vBL = grid.Values[yi * res + xi],       vBR = grid.Values[yi * res + xi + 1];
+                    double vTR = grid.Values[(yi + 1) * res + xi + 1], vTL = grid.Values[(yi + 1) * res + xi];
+                    if (double.IsNaN(vBL) || double.IsNaN(vBR) || double.IsNaN(vTR) || double.IsNaN(vTL)) continue;
+                    double xL = grid.XSpace[xi], xR = grid.XSpace[xi + 1], yB = grid.YSpace[yi], yT = grid.YSpace[yi + 1];
+                    int n = 0;
+                    AddBandEdge(lo, hi, vBL, vBR, xL, yB, xR, yB, tf, poly, ref n); // bottom
+                    AddBandEdge(lo, hi, vBR, vTR, xR, yB, xR, yT, tf, poly, ref n); // right
+                    AddBandEdge(lo, hi, vTR, vTL, xR, yT, xL, yT, tf, poly, ref n); // top
+                    AddBandEdge(lo, hi, vTL, vBL, xL, yT, xL, yB, tf, poly, ref n); // left
+                    if (n < 3) continue;
+                    path.MoveTo(poly[0]);
+                    for (int i = 1; i < n; i++) path.LineTo(poly[i]);
+                    path.Close();
+                }
+            return path;
+        }
+
+        /// <summary>One cell edge of a band: its start corner if inside the band, then each crossing of lo or hi the
+        /// edge makes, nearer first. The crossings use <see cref="AddEdge"/>'s test and interpolation.</summary>
+        private static void AddBandEdge(
+            double lo, double hi, double vStart, double vEnd,
+            double xStart, double yStart, double xEnd, double yEnd,
+            TransformSet tf, Span<SKPoint> outPoly, ref int n)
+        {
+            if (vStart >= lo && vStart < hi) outPoly[n++] = tf.ToCanvas(xStart, yStart, useSecondary: false);
+            double tLo = Crossing(lo), tHi = Crossing(hi);
+            if (tLo > tHi) (tLo, tHi) = (tHi, tLo);
+            if (tLo <= 1) outPoly[n++] = tf.ToCanvas(xStart + tLo * (xEnd - xStart), yStart + tLo * (yEnd - yStart), useSecondary: false);
+            if (tHi <= 1) outPoly[n++] = tf.ToCanvas(xStart + tHi * (xEnd - xStart), yStart + tHi * (yEnd - yStart), useSecondary: false);
+
+            // +∞ for no crossing, so it sorts after a real one and fails the ≤ 1 test
+            double Crossing(double level)
+            {
+                if (double.IsInfinity(level) || (vStart >= level) == (vEnd >= level)) return double.PositiveInfinity;
+                return Math.Clamp((level - vStart) / (vEnd - vStart), 0.0, 1.0);
+            }
+        }
+
+        /// <summary>
         /// Compute the polygon of the ≥level sub-region of one grid cell and write
         /// its canvas-space vertices into <paramref name="outPoly"/>; returns the
         /// vertex count (0 if the cell is entirely below level).  Walks the cell
@@ -226,8 +301,8 @@ namespace CircuitRF.Render.DataDisplay
         // ================================================================
 
         /// <summary>
-        /// Stroke each polyline world-to-canvas and optionally label every line.
-        /// Must be called inside PlotRenderer's viewport clip.
+        /// Stroke each polyline world-to-canvas. Must be called inside PlotRenderer's viewport clip.
+        /// The labels are <see cref="DrawIsoLineLabels"/>, drawn once every line is down so no line crosses a label.
         /// </summary>
         public static void DrawIsoLines(
             SKCanvas                   canvas,
@@ -237,40 +312,62 @@ namespace CircuitRF.Render.DataDisplay
             SKColor                    lineColor,
             bool                       lineColorOverridden,
             float                      strokeWidth,
-            bool                       drawLabels,
-            SKColor                    labelBg,
-            SKColor                    labelFg,
-            double                     labelSpacing,
             ContourColorMap            colorMap        = ContourColorMap.Hot,
-            float                      levelFontSize   = 9f,
             bool                       fadeLineOpacity = false)
         {
             if (polylines == null || polylines.Count == 0) return;
 
-            // Scale stroke and font by canvas-proportional lw so they track zoom
+            // Scale the stroke by canvas-proportional lw so it tracks zoom
             // identically to the Smith/Rect grid lines.
-            float lw                = AxesRenderer.LineWidth(canvasSize);
-            float effectiveStroke   = strokeWidth   * lw / BaseLw;
-            float effectiveFontSize = levelFontSize * lw / BaseLw;
-
-            // Pre-compute level range — needed for both §E colormap contrast and fade.
-            double minLevel = double.MaxValue, maxLevel = double.MinValue;
-            foreach (var pl in polylines)
-            {
-                if (pl.Level < minLevel) minLevel = pl.Level;
-                if (pl.Level > maxLevel) maxLevel = pl.Level;
-            }
-            double levelRange = Math.Max(maxLevel - minLevel, 1e-9);
-
             using var linePaint = new SKPaint
             {
-                StrokeWidth = effectiveStroke,
+                StrokeWidth = strokeWidth * AxesRenderer.LineWidth(canvasSize) / BaseLw,
                 IsAntialias = true,
                 Style       = SKPaintStyle.Stroke,
                 StrokeCap   = SKStrokeCap.Round,
                 StrokeJoin  = SKStrokeJoin.Round,
             };
-            using var labelFont  = new SKFont(SkiaFonts.PlexRegular, effectiveFontSize);
+
+            // §5 — one line color for all iso-lines (per-level variation removed).
+            SKColor baseLineColor = ResolveBaseLineColor(lineColor, lineColorOverridden, colorMap);
+            var     fade          = LevelFade(polylines, fadeLineOpacity);
+
+            foreach (var pl in polylines)
+            {
+                var pts = pl.Points;
+                if (pts.Count < 2) continue;
+
+                linePaint.Color = baseLineColor.WithAlpha((byte)Math.Round(baseLineColor.Alpha * fade(pl.Level)));
+
+                using var path = new SKPath();
+                path.MoveTo(tf.ToCanvas(pts[0].X, pts[0].Y, useSecondary: false));
+                for (int i = 1; i < pts.Count; i++)
+                    path.LineTo(tf.ToCanvas(pts[i].X, pts[i].Y, useSecondary: false));
+                if (pl.Closed) path.Close();
+                canvas.DrawPath(path, linePaint);
+            }
+        }
+
+        /// <summary>Label every polyline. Must be called inside PlotRenderer's viewport clip, after the iso-lines of
+        /// every contour on the plot.</summary>
+        /// <param name="optima">The centres of the MXP/MXE discs drawn over the labels (<see cref="OptimaCentres"/>): a label
+        /// one would touch slides along its own line to the nearest place clear of them, and of the other labels.</param>
+        public static void DrawIsoLineLabels(
+            SKCanvas                   canvas,
+            (double W, double H)       canvasSize,
+            IReadOnlyList<IsoPolyline> polylines,
+            TransformSet               tf,
+            SKColor                    labelBg,
+            SKColor                    labelFg,
+            double                     labelSpacing,
+            float                      levelFontSize   = 9f,
+            bool                       fadeLineOpacity = false,
+            IReadOnlyList<SKPoint>?    optima          = null)
+        {
+            if (polylines == null || polylines.Count == 0) return;
+
+            float lw = AxesRenderer.LineWidth(canvasSize);
+            using var labelFont  = new SKFont(SkiaFonts.PlexRegular, levelFontSize * lw / BaseLw);
             using var labelPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
             using var bgPaint    = new SKPaint { IsAntialias = false, Style = SKPaintStyle.Fill };
             using var bgStroke   = new SKPaint { IsAntialias = false, Style = SKPaintStyle.Stroke, StrokeWidth = 0.75f };
@@ -287,69 +384,148 @@ namespace CircuitRF.Render.DataDisplay
             // spacingW is in world coordinates; a canvas-px guard keeps labels off tiny paths.
             const float  minLabelLenPx = 30f;
             double spacingW = Math.Max(labelSpacing, 1e-6);
-
-            // §5 — one line color for all iso-lines (per-level variation removed).
-            // Derive a single high-contrast color from the colormap midpoint before the loop.
-            SKColor baseLineColor = ResolveBaseLineColor(lineColor, lineColorOverridden, colorMap);
+            var    fade     = LevelFade(polylines, fadeLineOpacity);
 
             int ringIndex = 0;  // stagger counter across all labelled polylines
+
+            var   labels = new List<(IsoPolyline Line, string Text, SKPoint At, SKSize Half, bool Blocked)>();
+            float clear  = OptimumMarkerRadius(canvasSize) + 1.5f * OptimumMarkerRingWidth(canvasSize);
 
             foreach (var pl in polylines)
             {
                 var pts = pl.Points;
                 if (pts.Count < 2) continue;
 
-                // Apply fade alpha on top of base colour.
-                float fadeF = 1.0f;
-                if (fadeLineOpacity)
+                // Canvas-px guard: skip paths too short to read (zoom-invariant intent). This
+                // guard is Data-Display-specific (it needs `tf` to measure in canvas px) and stays
+                // here rather than moving into the shared helper below.
+                if (PathCanvasLength(pts, tf) < minLabelLenPx) { ringIndex++; continue; }
+
+                string text = FormatLevel(pl.Level);
+                var    half = LabelHalfSize(labelFont, text, labelPadX, labelPadY);
+                foreach (var (wx, wy) in ComputeLabelAnchors(pts, spacingW, ringIndex))
                 {
-                    double tFade = (maxLevel - pl.Level) / levelRange;  // 0=peak, 1=edge
-                    fadeF = (float)Math.Max(0.0, 1.0 - tFade);
+                    var at = tf.ToCanvas(wx, wy, useSecondary: false);
+                    labels.Add((pl, text, at, half, optima is not null && Touches(LabelBox(at, half), optima, clear)));
                 }
-                linePaint.Color  = baseLineColor.WithAlpha((byte)Math.Round(baseLineColor.Alpha * fadeF));
-                labelPaint.Color = labelFg.WithAlpha((byte)Math.Round(labelFg.Alpha * fadeF));
-
-                using var path = new SKPath();
-                var p0 = tf.ToCanvas(pts[0].X, pts[0].Y, useSecondary: false);
-                path.MoveTo(p0);
-                for (int i = 1; i < pts.Count; i++)
-                    path.LineTo(tf.ToCanvas(pts[i].X, pts[i].Y, useSecondary: false));
-                if (pl.Closed) path.Close();
-                canvas.DrawPath(path, linePaint);
-
-                if (drawLabels)
-                {
-                    // Canvas-px guard: skip paths too short to read (zoom-invariant intent). This
-                    // guard is Data-Display-specific (it needs `tf` to measure in canvas px) and stays
-                    // here rather than moving into the shared helper below.
-                    float length = PathCanvasLength(pts, tf);
-                    if (length < minLabelLenPx) { ringIndex++; continue; }
-
-                    // Translucent black is the default box, and Skia's SVG writer drops its paint (SvgSafeFill).
-                    bgPaint.Color  = SvgSafeFill.Of(labelBg.WithAlpha((byte)Math.Round(labelBg.Alpha * fadeF)));
-                    bgStroke.Color = new SKColor(0, 0, 0, (byte)Math.Round(120 * fadeF));
-
-                    // R8A §4.1 — the world-unit arc walk + box/text draw, shared with harmonicaRF's
-                    // own DrawContours (HarmonicaPanelRenderer.cs), which had no label-drawing code of
-                    // its own at all. Pure extraction here: byte-identical output to the inline walk
-                    // this replaced.
-                    DrawIsoLineLabel(canvas, pts, (wx, wy) => tf.ToCanvas(wx, wy, useSecondary: false),
-                                     pl.Level, spacingW, ringIndex, labelFont, labelPaint, bgPaint, bgStroke,
-                                     labelPadX, labelPadY);
-
-                    ringIndex++;
-                }
+                ringIndex++;
             }
+
+            // The labels that stay are known before any label moves, so one that moves never lands on one that stays.
+            var taken = labels.Where(l => !l.Blocked).Select(l => LabelBox(l.At, l.Half)).ToList();
+            var view  = PlotRenderer.ViewportClipRect(tf.Viewport, canvasSize);
+            foreach (var l in labels)
+            {
+                var at = l.At;
+                if (l.Blocked)
+                {
+                    at = ClearPlaceOnLine(l.Line, tf, l.At, l.Half, optima!, clear, taken, view, step: lw);
+                    taken.Add(LabelBox(at, l.Half));
+                }
+
+                float fadeF = fade(l.Line.Level);
+                labelPaint.Color = labelFg.WithAlpha((byte)Math.Round(labelFg.Alpha * fadeF));
+                // Translucent black is the default box, and Skia's SVG writer drops its paint (SvgSafeFill).
+                bgPaint.Color    = SvgSafeFill.Of(labelBg.WithAlpha((byte)Math.Round(labelBg.Alpha * fadeF)));
+                bgStroke.Color   = new SKColor(0, 0, 0, (byte)Math.Round(120 * fadeF));
+                DrawLabelBox(canvas, at, l.Text, l.Half, labelFont, labelPaint, bgPaint, bgStroke);
+            }
+        }
+
+        private static SKRect LabelBox(SKPoint at, SKSize half)
+            => new(at.X - half.Width, at.Y - half.Height, at.X + half.Width, at.Y + half.Height);
+
+        /// <summary>Whether a disc of <paramref name="radius"/> about any of <paramref name="centres"/> reaches into <paramref name="box"/>.</summary>
+        private static bool Touches(SKRect box, IReadOnlyList<SKPoint> centres, float radius)
+        {
+            foreach (var p in centres)
+            {
+                float dx = p.X - Math.Clamp(p.X, box.Left, box.Right), dy = p.Y - Math.Clamp(p.Y, box.Top, box.Bottom);
+                if (dx * dx + dy * dy < radius * radius) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The place on <paramref name="line"/> nearest to <paramref name="from"/>, measured along it, where a label is in
+        /// view and clear of the optima and of <paramref name="taken"/>; failing that, clear of the optima alone; failing
+        /// that, <paramref name="from"/>.
+        /// </summary>
+        internal static SKPoint ClearPlaceOnLine(
+            IsoPolyline line, TransformSet tf, SKPoint from, SKSize half, IReadOnlyList<SKPoint> optima, float clear,
+            IReadOnlyList<SKRect> taken, SKRect view, float step)
+        {
+            var pts = line.Points.Select(p => tf.ToCanvas(p.X, p.Y, useSecondary: false)).ToList();
+            if (line.Closed) pts.Add(pts[0]);
+
+            // Arc length at each vertex, and where the label is along it.
+            var   arc  = new float[pts.Count];
+            float home = 0f, best = float.MaxValue;
+            for (int i = 1; i < pts.Count; i++)
+            {
+                var   d   = pts[i] - pts[i - 1];
+                float len = d.Length;
+                arc[i] = arc[i - 1] + len;
+                if (len <= 0f) continue;
+                var   v    = from - pts[i - 1];
+                float t    = Math.Clamp((v.X * d.X + v.Y * d.Y) / (len * len), 0f, 1f);
+                float dist = SKPoint.Distance(from, new SKPoint(pts[i - 1].X + t * d.X, pts[i - 1].Y + t * d.Y));
+                if (dist < best) { best = dist; home = arc[i - 1] + t * len; }
+            }
+
+            float total = arc[^1];
+            step = Math.Max(step, 0.25f);
+            SKPoint? overLabel = null;
+            for (float d = step; d <= total; d += step)
+                foreach (float at in (ReadOnlySpan<float>)[home + d, home - d])
+                {
+                    float s = at;
+                    if (line.Closed) s = (s % total + total) % total;
+                    else if (s < 0f || s > total) continue;
+
+                    int i = Array.BinarySearch(arc, s);
+                    if (i < 0) i = ~i;
+                    i = Math.Clamp(i, 1, pts.Count - 1);
+                    float len = arc[i] - arc[i - 1], t = len > 0f ? (s - arc[i - 1]) / len : 0f;
+                    var   p   = new SKPoint(pts[i - 1].X + t * (pts[i].X - pts[i - 1].X), pts[i - 1].Y + t * (pts[i].Y - pts[i - 1].Y));
+
+                    var box = LabelBox(p, half);
+                    if (!view.Contains(box) || Touches(box, optima, clear)) continue;
+                    if (!taken.Any(box.IntersectsWith)) return p;
+                    overLabel ??= p;
+                }
+            return overLabel ?? from;
+        }
+
+        /// <summary>The opacity of a level's line and label: 1 at the peak level down to 0 at the lowest, or 1 throughout
+        /// when not fading.</summary>
+        private static Func<double, float> LevelFade(IReadOnlyList<IsoPolyline> polylines, bool fade)
+        {
+            if (!fade) return static _ => 1.0f;
+            double min = double.MaxValue, max = double.MinValue;
+            foreach (var pl in polylines)
+            {
+                if (pl.Level < min) min = pl.Level;
+                if (pl.Level > max) max = pl.Level;
+            }
+            double range = Math.Max(max - min, 1e-9);
+            return level => (float)Math.Max(0.0, 1.0 - (max - level) / range);
         }
 
         private static byte LerpByte(byte a, byte b, double t)
             => (byte)Math.Round(a + (b - a) * t);
 
+        /// <summary>Bone's chosen iso-line color, which its MXP disc shares.</summary>
+        private static readonly SKColor BoneLine = new(40, 95, 135);
+
+        /// <summary>Bone's chosen MXE disc color.</summary>
+        private static readonly SKColor BoneMxe = new(120, 135, 157);
+
         /// <summary>
         /// The single iso-line color actually drawn: the user's <paramref name="lineColor"/> when
         /// <paramref name="lineColorOverridden"/>, otherwise a high-contrast color auto-derived from the
         /// colormap midpoint (luminance-inverted then capped at 0.45 so it stays readable) — except Bone, whose
-        /// line is a fixed #0B1F33. Shared with the
+        /// line is a fixed <see cref="BoneLine"/>. Shared with the
         /// trace card's color-swatch so the indicator matches the rendered lines.
         /// </summary>
         internal static SKColor ResolveBaseLineColor(SKColor lineColor, bool lineColorOverridden,
@@ -357,8 +533,8 @@ namespace CircuitRF.Render.DataDisplay
         {
             if (lineColorOverridden) return lineColor;
 
-            // Bone's derived line came out a neutral grey; the owner chose a dark navy instead.
-            if (colorMap == ContourColorMap.Bone) return new SKColor(0x0B, 0x1F, 0x33, lineColor.Alpha);
+            // Bone's derived line came out a neutral grey; a chosen blue is used instead.
+            if (colorMap == ContourColorMap.Bone) return BoneLine.WithAlpha(lineColor.Alpha);
 
             var mapColor = ContourColormaps.Sample(colorMap, 0.5);
             float lum = (0.299f * mapColor.Red + 0.587f * mapColor.Green + 0.114f * mapColor.Blue) / 255f;
@@ -454,6 +630,13 @@ namespace CircuitRF.Render.DataDisplay
             }
         }
 
+        /// <summary>Where <see cref="DrawOptimaMarkers"/> draws this contour's discs, in canvas pixels.</summary>
+        internal static IEnumerable<SKPoint> OptimaCentres(ContourData cd, TransformSet tf)
+        {
+            if (cd.DisplayMxp && cd.MxpCoord is { } mxp) yield return tf.ToCanvas(mxp.Real, mxp.Imaginary, useSecondary: false);
+            if (cd.DisplayMxe && cd.MxeCoord is { } mxe) yield return tf.ToCanvas(mxe.Real, mxe.Imaginary, useSecondary: false);
+        }
+
         /// <summary>Draw MXP / MXE circle markers if enabled and coords are available.</summary>
         public static void DrawOptimaMarkers(
             SKCanvas canvas, ContourData cd, TransformSet tf, (double W, double H) canvasSize)
@@ -509,23 +692,20 @@ namespace CircuitRF.Render.DataDisplay
                 { Color = SKColors.Black, StrokeWidth = sw, IsAntialias = true, Style = SKPaintStyle.Stroke };
             canvas.DrawCircle(pt, r, ring);
 
-            // Centered letter — luminance-based contrast colour
-            float lum = (0.299f * accent.Red + 0.587f * accent.Green + 0.114f * accent.Blue) / 255f;
-            var   textColor = lum > 0.5f ? SKColors.Black : SKColors.White;
-
+            // Centered letter, black on every disc
             using var font    = new SKFont(SkiaFonts.PlexBold, fs);
             var       metrics = font.Metrics;
             float     baselineY = pt.Y - (metrics.Ascent + metrics.Descent) / 2f;
 
-            using var textPaint = new SKPaint { Color = textColor, IsAntialias = true };
+            using var textPaint = new SKPaint { Color = SKColors.Black, IsAntialias = true };
             canvas.DrawText(letter.ToString(), pt.X, baselineY, SKTextAlign.Center, font, textPaint);
         }
 
         private static SKColor MxpAccent(ContourColorMap colorMap)
-            => EnsureBright(ContourColormaps.Sample(colorMap, 0.15));
+            => colorMap == ContourColorMap.Bone ? BoneLine : EnsureBright(ContourColormaps.Sample(colorMap, 0.15));
 
         private static SKColor MxeAccent(ContourColorMap colorMap)
-            => EnsureBright(ContourColormaps.Sample(colorMap, 0.85));
+            => colorMap == ContourColorMap.Bone ? BoneMxe : EnsureBright(ContourColormaps.Sample(colorMap, 0.85));
 
         private static SKColor EnsureBright(SKColor c)
         {
@@ -625,26 +805,28 @@ namespace CircuitRF.Render.DataDisplay
             var anchors = ComputeLabelAnchors(pts, spacingWorld, ringIndex);
             if (anchors.Count == 0) return;
 
-            float  tw        = font.MeasureText(labelText);
-            var    metrics   = font.Metrics;
-            float  capHeight = metrics.Descent - metrics.Ascent;   // ascent is negative
-            float  halfW     = tw / 2f + padX;
-            float  halfH     = capHeight / 2f + padY;
-
+            var half = LabelHalfSize(font, labelText, padX, padY);
             foreach (var (wx, wy) in anchors)
-            {
-                var pm = project(wx, wy);
+                DrawLabelBox(canvas, project(wx, wy), labelText, half, font, labelPaint, bgPaint, bgStroke);
+        }
 
-                // Box centered on the label anchor (pm) in BOTH axes. Text is horizontally centered
-                // (SKTextAlign.Center at pm.X) and vertically centered: baseline offset places the glyph
-                // block's midpoint at pm.Y, so the text sits in the exact center of the box.
-                var bg = new SKRect(pm.X - halfW, pm.Y - halfH, pm.X + halfW, pm.Y + halfH);
-                canvas.DrawRect(bg, bgPaint);
-                canvas.DrawRect(bg, bgStroke);
+        private static SKSize LabelHalfSize(SKFont font, string text, float padX, float padY)
+        {
+            var metrics = font.Metrics;   // ascent is negative
+            return new SKSize(font.MeasureText(text) / 2f + padX, (metrics.Descent - metrics.Ascent) / 2f + padY);
+        }
 
-                float baselineY = pm.Y - (metrics.Ascent + metrics.Descent) / 2f;
-                canvas.DrawText(labelText, pm.X, baselineY, SKTextAlign.Center, font, labelPaint);
-            }
+        /// <summary>One label. The box is centred on <paramref name="pm"/> in both axes and the text in the box: the
+        /// baseline offset places the glyph block's midpoint at <c>pm.Y</c>.</summary>
+        private static void DrawLabelBox(SKCanvas canvas, SKPoint pm, string text, SKSize half,
+                                         SKFont font, SKPaint labelPaint, SKPaint bgPaint, SKPaint bgStroke)
+        {
+            var bg = LabelBox(pm, half);
+            canvas.DrawRect(bg, bgPaint);
+            canvas.DrawRect(bg, bgStroke);
+
+            float baselineY = pm.Y - (font.Metrics.Ascent + font.Metrics.Descent) / 2f;
+            canvas.DrawText(text, pm.X, baselineY, SKTextAlign.Center, font, labelPaint);
         }
 
         /// <summary>

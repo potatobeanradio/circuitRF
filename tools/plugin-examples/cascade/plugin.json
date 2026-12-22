@@ -1,0 +1,61 @@
+{
+  "apiVersion": 2,
+  "id": "example.line-cascade",
+  "name": "Line Cascade",
+  "version": "1.0.0",
+  "summary": "A cascade of ideal line sections into a load, kept as a .ccascade document: its sections as a table, its response with a frequency cursor, and a base cascade it can build on.",
+  "author": "circuitRF examples",
+  "license": "MIT",
+  "minCircuitRF": "1.11.0",
+
+  "run": {
+    "python": { "entry": "cascade.py", "requiresPython": ">=3.8" }
+  },
+
+  "kind": "panel",
+  "menu": "Examples",
+  "document": { "extension": ".ccascade", "name": "Line cascade" },
+  "params": [
+    { "name": "f0",       "label": "Centre",   "kind": "quantity", "unit": "Hz",  "default": "2 GHz", "min": "1 MHz", "max": "100 GHz", "chars": 10 },
+    { "name": "rl",       "label": "Load",     "kind": "quantity", "unit": "Ohm", "default": "100 Ohm", "min": "1 Ohm", "chars": 10 },
+    { "name": "sections", "label": "Sections", "kind": "table", "minRows": 1, "maxRows": 12,
+      "columns": [
+        { "name": "name", "label": "Name",  "kind": "string", "chars": 6, "default": "T" },
+        { "name": "z0",   "label": "Z0",    "kind": "quantity", "unit": "Ohm", "min": "1 Ohm", "chars": 7, "default": "50 Ohm" },
+        { "name": "deg",  "label": "Length °", "kind": "real", "min": 0, "max": 360, "chars": 5, "default": 90 },
+        { "name": "on",   "label": "On",    "kind": "bool", "default": true }
+      ],
+      "default": [["T1", "70.7 Ohm", 90, true]] },
+    { "name": "base",     "label": "Builds on", "kind": "document" },
+    { "name": "f",        "label": "Cursor",   "kind": "quantity", "unit": "Hz", "control": "slider",
+      "min": "1 GHz", "max": "3 GHz", "step": 10000000, "default": "2 GHz" },
+    { "name": "match",    "label": "At cursor", "kind": "readout" },
+    { "name": "kept",     "label": "Kept",      "kind": "readout" }
+  ],
+
+  "ui": {
+    "title": "Line Cascade",
+    "size": [1180, 760],
+    "layout": { "steps": [
+      { "id": "load", "title": "Load", "column": [
+        { "group": "Load", "children": [ { "param": "f0" }, { "param": "rl" }, { "param": "base" } ] },
+        { "messages": true }
+      ]},
+      { "id": "sections", "title": "Sections", "column": [
+        { "param": "sections" },
+        { "messages": true }
+      ]},
+      { "id": "response", "title": "Response", "split": "vertical", "sizes": [3, 1], "children": [
+        { "view": "response", "kind": "plot" },
+        { "column": [
+          { "param": "f" },
+          { "readout": "match" }
+        ]}
+      ]},
+      { "id": "keep", "title": "Keep", "column": [
+        { "readout": "kept", "as": "text" },
+        { "button": "Keep this point", "action": "keep" }
+      ]}
+    ]}
+  }
+}

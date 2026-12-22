@@ -36,7 +36,7 @@ public sealed class CausalLineTests(ITestOutputHelper output)
 
     /// <summary>
     /// Gate 1 — the causality of every shipped single-line model: at f_max = 20 GHz (5 GHz is easier: every case within
-    /// 9.4e-4 in the step-1 measurement) each line is realized within |ΔS21| ≤ 1e-3. A model whose loss had no matching phase
+    /// 9.4e-4 in the step-1 measurement) each line is realized within the tolerance. A model whose loss had no matching phase
     /// fails here: before brief TRN-4b these read 2.8e-3 to 0.22.
     /// </summary>
     [Theory]
@@ -51,7 +51,7 @@ public sealed class CausalLineTests(ITestOutputHelper output)
     [InlineData("CPWG GaAs")]
     [InlineData("TLIN electrical A")]
     [InlineData("TLIN physical Ac Ad")]
-    public void Gate1_EveryShippedLineModel_IsRealizedWithin1e3(string which)
+    public void Gate1_EveryShippedLineModel_IsRealizedWithinTolerance(string which)
     {
         var fit = TransientRealization.FitLossyLine(Line(which), 1, 20e9);
         output.WriteLine($"{which}: τ {fit.Tau * 1e9:G4} ns, order {fit.Order}, |ΔS21| {fit.ErrorS21:G3}, |ΔS11| {fit.ErrorS11:G3}");

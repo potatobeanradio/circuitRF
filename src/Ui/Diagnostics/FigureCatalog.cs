@@ -105,6 +105,19 @@ public static class FigureCatalog
           + "order, and the parametric sweep that wraps it. The dialog sizes to its content up to "
           + "650 px and scrolls past that, which is why the sweep rows run off the bottom."),
 
+        // The DPD analysis editor on the shipped DPD examples, one tab each (the dialog is 520 wide).
+        new("dpd-editor-setup", DocDpdFixtures.Setup, 520, 700,
+            WindowFrame.Titled("Edit Analysis"),
+            "A DPD analysis on the DPD_NR20 bench, Setup tab: the envelope analysis it runs, the output probe, the drive and the CFR."),
+
+        new("dpd-editor-bands", DocDpdFixtures.Bands, 520, 700,
+            WindowFrame.Titled("Edit Analysis"),
+            "The Bands tab on the DPD_2C400 bench: two NR 20 MHz carriers 400 MHz apart, one DPD per carrier."),
+
+        new("dpd-editor-advanced", DocDpdFixtures.Advanced, 520, 712,
+            WindowFrame.Titled("Edit Analysis"),
+            "The Advanced tab: the learning step and stop rules, the solver, how the drive is found, RF points and the model sweep."),
+
         // The panel form of the same view the Setup Analyses dialog hosts, carrying one row of every
         // type. Sized to the dock column an Analyses panel actually gets, not to a dialog.
         new("analyses-all-types", DocSchematicFixtures.AllAnalysisTypes, 430, 330, null,
@@ -625,17 +638,31 @@ public static class FigureCatalog
             "The same panel with a layout resolved: the kernel the registry chose and why, the "
           + "resolved ports, the mesh report and the technology's stackup."),
 
-        // ── Settings, one figure per tab ──────────────────────────────────────────
-        // 720x506 is the dialog's OWN declared size (720x540) less the synthetic title bar, so a
-        // reader is looking at the window their own build opens rather than a re-proportioned one.
-        // The tab strip is in every figure: it is how the page's six sections are told apart.
+        // ── Settings, one figure per topic ────────────────────────────────────────
+        // DocSettingsFixtures.Width x Height is the dialog's OWN declared size less the synthetic title
+        // bar, so a reader is looking at the window their own build opens rather than a re-proportioned
+        // one. The topic list is in every figure, with that figure's topic selected.
 
         new("settings-general", DocSettingsFixtures.General,
             DocSettingsFixtures.Width, DocSettingsFixtures.Height,
             WindowFrame.Titled("circuitRF Settings"),
-            "Settings, General: what circuitRF does on launch, how a copied picture is coloured, "
-          + "whether an export is design-rule checked first, and how the Messages panel stamps its "
-          + "lines. Help at the leading edge of the footer opens this chapter."),
+            "Settings, General: what circuitRF does on launch, light or dark, how the Messages panel "
+          + "stamps its lines, the units new things use, and how the 3D views open and steer. The topics "
+          + "are listed on the left, under the search box. The ? beside Revert opens "
+          + "this chapter."),
+
+        new("settings-copy-export", DocSettingsFixtures.CopyExport,
+            DocSettingsFixtures.Width, DocSettingsFixtures.Height,
+            WindowFrame.Titled("circuitRF Settings"),
+            "Settings, Copy / Image Export: the colours and background of a copied picture, what Copy Window "
+          + "copies, and how a 3D view is drawn as a vector picture."),
+
+        new("settings-layout", DocSettingsFixtures.Layout,
+            DocSettingsFixtures.Width, DocSettingsFixtures.Height,
+            WindowFrame.Titled("circuitRF Settings"),
+            "Settings, Layout: how Update Layout from Schematic places parts, the size mode a new ruler "
+          + "starts in, how a Gerber import turns painted fill and arcs into shapes, and the checks run before "
+          + "artwork is exported."),
 
         new("settings-technology", DocSettingsFixtures.Technology,
             DocSettingsFixtures.Width, DocSettingsFixtures.Height,
@@ -643,6 +670,12 @@ public static class FigureCatalog
             "Settings, Technology: every technology File > New Workspace offers, what the selected "
           + "one is made of, and which one new workspaces open on. Your own .ctech files are added "
           + "here and are offered from then on; the ones circuitRF ships cannot be removed."),
+
+        new("settings-vendor-libraries", DocSettingsFixtures.VendorLibraries,
+            DocSettingsFixtures.Width, DocSettingsFixtures.Height,
+            WindowFrame.Titled("circuitRF Settings"),
+            "Settings, Vendor Libraries: the vendor part libraries you keep, and which of them File > New Workspace "
+          + "references from the start. Empty until a library is added here or to a workspace."),
 
         new("settings-security", DocSettingsFixtures.Security,
             DocSettingsFixtures.Width, DocSettingsFixtures.Height,
@@ -674,7 +707,7 @@ public static class FigureCatalog
         new("settings-wirebonds", DocSettingsFixtures.Wirebonds,
             DocSettingsFixtures.Width, DocSettingsFixtures.Height,
             WindowFrame.Titled("circuitRF Settings"),
-            "Settings, Wirebonds: the defaults a newly drawn wire is created with, and the built-in "
+            "Settings, Wirebond Defaults: the defaults a newly drawn wire is created with, and the built-in "
           + "assembly rule for how close two wires may pass."),
 
         new("settings-3d-em", DocSettingsFixtures.Em3dSolvers,
@@ -682,6 +715,12 @@ public static class FigureCatalog
             WindowFrame.Titled("circuitRF Settings"),
             "Settings, Solvers: one row per program a 3D EM run can need - Palace, Gmsh and openEMS - "
           + "with a path to name it and a line saying what circuitRF found. Blank means search."),
+
+        new("settings-remote", DocSettingsFixtures.Remote,
+            DocSettingsFixtures.Width, 760,
+            WindowFrame.Titled("circuitRF Settings"),
+            "Settings, Remote: a remote host with its cores, memory, circuitRF and solvers, where each kind of work runs, the host's queue, and its configuration, "
+          + "one of them set by its administrator."),
 
         // ── The 3D EM guide: one section through each cell of examples/3D EM/ ─────────────
         // Drawn by Em3dSectionRenderer from the example's own .cem, exactly as `render --section
@@ -934,6 +973,17 @@ public static class FigureCatalog
         new("transient-analysis-card", DocTransientFixtures.AnalysisCard, 520, 560, null,
             "The transient analysis card with ngspice chosen and More open: the run's settings, then the keys only ngspice reads."),
 
+        // ── VACASK and snp2le (brief VCK-8) ──────────────────────────────────────
+        new("vacask-hb-card", DocVacaskFixtures.HbCard, 520, 250, null,
+            "The harmonic balance card with VACASK chosen: Solver, Method and, for shooting, TStab."),
+
+        new("vacask-ac-card", DocVacaskFixtures.AcCard, 520, 330, null,
+            "The AC card with VACASK chosen and More open on Touchstone."),
+
+        new("snp2le-panel", DocSnp2leFixtures.Panel, 1280, 760, WindowFrame.Titled("snp2le"),
+            "The snp2le panel on a spiral inductor's file: the options, the fit's figures, the element values and the schematic the cell will have.",
+            Static: true),
+
         // ── The yield display (brief-yield-16 follow-up) ─────────────────────────
         // Each is one plot of the one-click yield display over the shipped Yield example's bandpass,
         // 500 trials at its own seed — the run the Yield page's example table quotes.
@@ -1129,12 +1179,18 @@ public static class FigureCatalog
             "The Values panel after the network fit: each value with its lock, its bounds, its tie, its scaling rule "
           + "and its standard error."),
 
-        new("model-report-dialog", DocModelComposerFixtures.ReportDialog, 600, 1130,
+        new("model-report-dialog", DocModelComposerFixtures.ReportDialog, 680, 1130,
             WindowFrame.Titled("Model Validation Report"),
             "The Model Validation Report dialog on the example: which sections to write; the S biases as a grid laid "
           + "out like the bias plane, three of them ticked along Vds = 10 V; the C–V voltages, two ticked and none "
           + "for Vgs; the PA classes with their frequency, bias and terminations, each empty field showing the value "
           + "it will take; and the load disc, the drive ladder and the compression."),
+
+        new("model-compare-dialog", DocModelComposerFixtures.CompareDialog, 600, 800,
+            WindowFrame.Titled("Model Comparison"),
+            "The Model Comparison dialog on the Process Kit example's fit: model B chosen from the kit's own models, the "
+          + "conditions taken from the large-signal measurement with each greyed field showing its measured value, the "
+          + "load and source left to their defaults, and the sections and PA classes to compare."),
 
         new("match-form-glyphs", DocMatchFixtures.FormGlyphs, 780, 150, null,
             "The five Match glyphs. A slash across a wave means that part of the spectrum is blocked; "
@@ -1143,6 +1199,72 @@ public static class FigureCatalog
         new("lc-filter-designer-toolbar", DocMatchFixtures.LcFilterDesignerToolbar, 250, 36, null,
             "The LC Filter Designer's toolbar, opened on a placed Filter: Design; Apply to Filter, Place "
           + "filter, Place component and Replace this Filter."),
+
+        // ── The Filter Designer: one filter, designed, placed and laid out ────────
+        new("filter-designer", DocFilterFixtures.Designer, 1240, 860,
+            WindowFrame.Titled("Filter Designer"),
+            "A three-pole 0.1 dB Chebyshev bandpass from 2.3 to 2.5 GHz on the shipped board. The tapped "
+          + "hairpin (MCRC) is selected and polished; its realised response is overlaid on the ideal one, "
+          + "with the metrics read from it below."),
+
+        new("filter-placed-schematic", DocFilterFixtures.PlacedSchematic, 900, 460, null,
+            "The same filter after Place: one MCRC, its widths, gaps and lengths filled in."),
+
+        new("filter-placed-layout", DocFilterFixtures.PlacedLayout, 900, 620, null,
+            "Its copper after Update Layout from Schematic: three hairpins, fed by taps on the outer two."),
+
+        // ── The PCell Designer, on the shipped example's cells ───────────────────
+        new("pcell-designer", DocPCellDesignerFixtures.PadTee, 1200, 800,
+            WindowFrame.Titled("PCell Designer — PadTee"),
+            "The PadTee cell of the PCell Designer example: a 50 Ω line with a bend and a tee, the tee's "
+          + "stub ending in a drawn pad whose length is the parameter Lpad."),
+
+        new("pcell-designer-dimensions", DocPCellDesignerFixtures.PadTeeDimensions, 1200, 800,
+            WindowFrame.Titled("PCell Designer — PadTee"),
+            "The PadTee cell with Dimensions on: each parameter drawn where it acts on the copper."),
+
+        new("pcell-designer-subtract", DocPCellDesignerFixtures.PadTeeSubtract, 1200, 800,
+            WindowFrame.Titled("PCell Designer — PadTee"),
+            "A Subtract in the history: a square tool cut out of TL3."),
+
+        new("pcell-designer-wilkinson3", DocPCellDesignerFixtures.Wilkinson3, 1200, 800,
+            WindowFrame.Titled("PCell Designer — Wilkinson3"),
+            "Wilkinson3 in the designer. The first ring W1 divides one third to two thirds, the second W2 "
+          + "halves the two thirds, and D1-D3 carry port 2 past it. The response shows the three outputs "
+          + "near −5 dB and the input match at 2.45 GHz."),
+
+        new("pcell-designer-wilkinson3-sym", DocPCellDesignerFixtures.Wilkinson3Sym, 1200, 800,
+            WindowFrame.Titled("PCell Designer — Wilkinson3Sym"),
+            "Wilkinson3Sym in the designer. R23 and R34 join neighbouring outputs at the arm ends; R24 "
+          + "joins ports 2 and 4 across the middle line O3. Lm, the serpentine's leg, trims the middle "
+          + "arm."),
+
+        new("pcell-designer-spurline", DocPCellDesignerFixtures.Spurline, 1200, 800,
+            WindowFrame.Titled("PCell Designer — Spurline"),
+            "Spurline: one drawn polygon between two feed lines. The slit's far end is tied to Ls."),
+
+        new("pcell-designer-dual-mode-patch", DocPCellDesignerFixtures.DualModePatch, 1200, 800,
+            WindowFrame.Titled("PCell Designer — DualModePatch"),
+            "DualModePatch. The patch and the second feed are placed by offset, the gap s from the feeds."),
+
+        new("pcell-designer-slotline", DocPCellDesignerFixtures.Slotline, 1200, 800,
+            WindowFrame.Titled("PCell Designer — Slotline"),
+            "Slotline. The slot runs across the drawn ground SH1; each microstrip runs on past it to an "
+          + "open end."),
+
+        new("pcell-designer-bench", DocPCellDesignerFixtures.BenchLayout, 900, 620, null,
+            "The example's Bench after Update Layout from Schematic: X1 with Lpad = 200 um and X2 with "
+          + "Lpad = 400 um, each its own copper."),
+
+        // ── The Smith chart overlays, on two examples' amplifiers ────────────────
+        new("smith-stability-shade", DocSmithOverlayFixtures.StabilityShade, 620, 660, null,
+            "The load stability circles of a potentially unstable amplifier at 1, 2, 3 and 4 GHz, with Shade "
+          + "unstable side on. The centre of the chart is on the clear, stable side of every circle; a load in the "
+          + "shade makes the amplifier unstable at one or more of the four."),
+
+        new("smith-gain-map", DocSmithOverlayFixtures.GainMap, 620, 660, null,
+            "Ga over Γs of a low-noise amplifier at 2.5 GHz: a heat map of the available gain, with a labelled "
+          + "line every dB, closing around the source reflection that gives the most gain."),
 
         new("filter-form-glyphs", DocMatchFixtures.FilterFormGlyphs, 625, 150, null,
             "The four Filter glyphs, one per Form. A slash across a wave means that part of the "

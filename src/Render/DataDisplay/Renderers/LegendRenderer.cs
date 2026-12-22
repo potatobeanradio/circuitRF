@@ -192,7 +192,8 @@ namespace CircuitRF.Render.DataDisplay
                     float cy = pad * 0.5f + rowH * (i + 0.5f);
                     rows.Add(new Row(entries[i].Trace, entries[i].Label, pad, cy, room, SKRect.Create(0, cy - rowH * 0.5f, box.Width, rowH), entries[i].Curve));
                 }
-                DrawFrame(canvas, box, theme, transparentBackground);
+                // on a plot with a card the legend has one too, as its markers' readouts do
+                DrawFrame(canvas, box, theme, transparentBackground && !plot.Card);
                 DrawRows(canvas, rows, m, font, fallback, theme);
             }
             canvas.Restore();
@@ -326,7 +327,7 @@ namespace CircuitRF.Render.DataDisplay
                 int i = plot.Traces.IndexOf(t);
                 string name = i >= 0 && i < minimal.Count ? minimal[i] : t.ShortDescription;
                 name = plot.PlotType == PlotType.Rect ? t.RectYLabel(name, false) : name;
-                string label = curve < 0 ? name : oneTrace ? t.FamilyCurveLabel(curve) : $"{t.FamilyCurveLabel(curve)}: {name}";
+                string label = curve < 0 ? t.LegendLabel ?? name : oneTrace ? t.FamilyCurveLabel(curve) : $"{t.FamilyCurveLabel(curve)}: {name}";
                 list.Add((t, t.IsHidden ? label + " (hidden)" : label, curve));
             }
             return list;
@@ -392,15 +393,7 @@ namespace CircuitRF.Render.DataDisplay
                 // apart by shape (a circle, a diamond, a star) tells them apart too. Never smaller than the dot it replaced.
                 if (props.MarkerEnabled && curve < 0)
                 {
-                    float r = Math.Clamp(lw * (float)props.MarkerSize, lw * 1.5f, lw * 4f);
-                    using var glyph = MarkerGlyph.BuildPath(props.MarkerType, r);
-                    using var fill = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true, Color = theme.ToSKColor(props.MarkerColor, props.MarkerOpacity) };
-                    using var edge = new SKPaint { Style = SKPaintStyle.Stroke, IsAntialias = true, Color = new SKColor(0, 0, 0, 200), StrokeWidth = lw / 2f };
-                    canvas.Save();
-                    canvas.Translate((x0 + x1) / 2f, y);
-                    canvas.DrawPath(glyph, fill);
-                    canvas.DrawPath(glyph, edge);
-                    canvas.Restore();
+                    DrawGlyph(canvas, trace, (x0 + x1) / 2f, y, lw, theme, curve);
                     return;
                 }
                 using var dot = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true, Color = color };
@@ -427,6 +420,26 @@ namespace CircuitRF.Render.DataDisplay
                     canvas.DrawLine(x0, y, x1, y, paint);
                     break;
             }
+            // A line with symbols shows its symbol on the line, as the plot draws it: the line alone left a measured trace
+            // drawn with symbols looking like a model's line in the legend.
+            if (props.MarkerEnabled) DrawGlyph(canvas, trace, (x0 + x1) / 2f, y, lw, theme, curve);
+        }
+
+        /// <summary>The trace's marker glyph at (<paramref name="cx"/>, <paramref name="cy"/>), in its marker colour (a family
+        /// member's own colour) and outlined as the plot draws it. Never smaller than the dot a points-only trace once had.</summary>
+        private static void DrawGlyph(SKCanvas canvas, Trace trace, float cx, float cy, float lw, RenderTheme theme, int curve)
+        {
+            var   props = trace.Properties;
+            float r     = Math.Clamp(lw * (float)props.MarkerSize, lw * 1.5f, lw * 4f);
+            var   color = curve < 0 ? theme.ToSKColor(props.MarkerColor, props.MarkerOpacity) : theme.ToSKColor(trace.FamilyCurveColor(curve), props.MarkerOpacity);
+            using var glyph = MarkerGlyph.BuildPath(props.MarkerType, r);
+            using var fill = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true, Color = color };
+            using var edge = new SKPaint { Style = SKPaintStyle.Stroke, IsAntialias = true, Color = new SKColor(0, 0, 0, 200), StrokeWidth = lw / 2f };
+            canvas.Save();
+            canvas.Translate(cx, cy);
+            canvas.DrawPath(glyph, fill);
+            canvas.DrawPath(glyph, edge);
+            canvas.Restore();
         }
     }
 }

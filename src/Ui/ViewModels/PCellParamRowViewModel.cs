@@ -117,7 +117,7 @@ public sealed partial class PCellParamRowViewModel : ObservableObject
         {
             if (_selectedChoice == value) return;
             SetProperty(ref _selectedChoice, value);
-            if (!_refreshing && value is not null) _owner.CommitPCellParamField(this, value);
+            if (!_refreshing && value is not null) _owner.CommitPCellParamField(this, value == DefaultChoiceLabel ? "" : value);
         }
     }
     private string? _selectedChoice;
@@ -153,12 +153,15 @@ public sealed partial class PCellParamRowViewModel : ObservableObject
         RefreshFromInstance();
     }
 
+    /// <summary>An empty choice, as the schematic's parameter editor names it: the generator's own default.</summary>
+    internal const string DefaultChoiceLabel = "(Default)";
+
     /// <summary>A choice as the text its dropdown shows — the same text the value itself formats to,
     /// so a listed choice and the current value compare equal instead of both being right and looking
     /// different.</summary>
     private static string FormatChoice(PCellValue choice) => choice.Kind switch
     {
-        PCellValueKind.String => choice.AsText(),
+        PCellValueKind.String => choice.AsText() is { Length: > 0 } t ? t : DefaultChoiceLabel,
         PCellValueKind.Bool   => choice.AsBool() ? "true" : "false",
         PCellValueKind.Int    => choice.AsInt().ToString(System.Globalization.CultureInfo.InvariantCulture),
         _                     => choice.AsReal().ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -232,6 +235,7 @@ public sealed partial class PCellParamRowViewModel : ObservableObject
             // An out-of-list value is OFFERED rather than corrected, so the dropdown can show what
             // the design actually holds. Without this the box renders empty and the first click
             // silently replaces a value the user never chose to change.
+            if (text.Length == 0 && Choices.Contains(DefaultChoiceLabel, StringComparer.Ordinal)) text = DefaultChoiceLabel;
             if (!Choices.Contains(text, StringComparer.Ordinal))
                 Choices = [.. Choices, text];
             SetProperty(ref _selectedChoice, text, nameof(SelectedChoice));

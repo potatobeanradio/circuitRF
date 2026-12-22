@@ -35,7 +35,6 @@ public sealed partial class C3dEditorViewModel
     /// <summary>Adds a lumped element: one undo entry; the status line says which way its current runs, or why it cannot.</summary>
     public void AddLumpedElement(C3dLumpedElement element)
     {
-        _hiddenPlaces.Remove(element.Name);
         ChangeRecords($"Add lumped element {element.Name}", d => d.LumpedElements.Add(element));
         ToolCommits++;
         var r = C3dLumpedElements.Resolve(element, Document.DbuPerMicron, CurrentPortContext(), Elaboration?.Resolution);
@@ -53,7 +52,6 @@ public sealed partial class C3dEditorViewModel
                                    .Concat(ThermalPlaceNames()).Concat(NestedNames()).Concat(Document.LumpedElements.Select(l => l.Name))
                                    .Where(n => !string.Equals(n, old, StringComparison.Ordinal));
         if (used.Contains(name, StringComparer.OrdinalIgnoreCase)) return $"This 3D view already has something named '{name}'.";
-        if (_hiddenPlaces.Contains(old)) _hiddenPlaces.Add(name);
         ChangeRecords($"Rename {old} to {name}", d => { foreach (var l in d.LumpedElements.Where(l => l.Name == old)) l.Name = name; });
         return null;
     }

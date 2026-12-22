@@ -97,8 +97,41 @@ its technology, its snap, its display unit, its DRC — with wire tools added: d
 transform one, and the two dock panels below. The pads are ordinary layout artwork, because that is
 what they are: a wire flies *over* a layout, it does not replace it.
 
+**Design ▸ Draw Wirebond** (or **W**) arms the wire tool in any layout, including one with no wires yet. Click the start foot,
+then the end foot. Undo takes a wire back off, and undoing to where you started leaves the layout unchanged.
+The wire tools are always on the layout toolbar. Angle Wire, Export and Comparison are greyed until the layout has a
+wire, and Transform Wires until a wire is selected.
+
 The wires follow the layout's own **snap pitch and display unit**. There is one Snap box and one Unit
 box in that editor and they govern the wires too — see [Units](units.html).
+
+**Over a [package](components.html#package)**, the leads and the pad show thin outlines. A foot near one snaps to it and takes its
+height, and the status bar names the pin. With geometry snap off, or away from the outlines, a foot goes where you put it.
+
+### Editing wires without moving the pads {#lock-artwork}
+
+Lock the artwork, then select only the wires:
+
+1. Select the pads, the die and any shapes around them, and choose **Lock Position** (right-click).
+2. Turn off the **padlock button** on the layout toolbar (**Edit ▸ Select Locked Items**).
+3. Drag a box over everything. Only the wires are selected; the locked artwork is left out.
+
+<div class="callout warn">
+<span class="label">Turn the padlock back on when you finish</span>
+<p>While the padlock is off, nothing locked can be selected, in any layout, until you click it again or restart
+circuitRF. If a pad or shape will not select, the padlock is the first thing to check. See
+<a href="layout-editor.html#locking">Locking</a>.</p>
+</div>
+
+A wire locks too: its **Locked** box in Properties, or **Lock Position** on its right-click menu. A locked wire is
+not moved by a drag, a nudge or a transform, nor by a bond pad that moves under it.
+
+### Wires that stay on a bond pad {#bond-pads}
+
+A foot on a [BONDPAD](components.html#bondpad) is stuck to it. Move the pad, or the die it is in, and the wire
+goes with it, live as you drag: the span and the angle follow the feet and the loop height is kept. Moving a foot
+off the pad lets go. To keep a group's wires where they are, untick **Pads: Follow (group)** in the wire's
+properties.
 
 A wire is a **polyline**: its points *are* its shape. There is no separate named loop object a wire
 binds to, so two wires never share a shape by reference and any wire can be reshaped on its own.
@@ -660,7 +693,9 @@ The two assumptions behind the array reduction are good, and they are assumption
 - **Proximity effect is not in the shipped resistance.** The Bessel term is the *isolated* wire. Real
   arrays at 4–8 mil pitch with 1 mil wire sit at s/a ≈ 8–16, where neighbour currents raise R above the
   isolated value. The mesher warns when any wire pair falls below **s/a = 6**.
-- **The ground plane is infinite, flat and perfect.** A stepped or split ground under the wires is a
+- **The ground plane is infinite, flat and perfect.** An array with every foot on one package is computed over that package's pad
+  instead of the board's ground, and the **Array Inductance** panel says so. Coupling between arrays over planes at different
+  heights is approximate. A stepped or split ground under the wires is a
   first-order error — 30–50% on L for a plane split — which is why the reference conductor is not
   optional. The MoM kernel shares this assumption; a [FEM or FDTD](#fem) run does not, because it solves the
   ground you drew.

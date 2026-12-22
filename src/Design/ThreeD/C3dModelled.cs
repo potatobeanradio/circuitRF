@@ -76,6 +76,7 @@ public static class C3dModelled
     /// </summary>
     public static C3dElaboration Filter(C3dDocument doc, C3dElaboration e)
     {
+        e = WithoutShownPackages(e);
         if (e.NotModelled.Count == 0 && e.NotModelledRefusals.Count == 0) return e;
         var off = e.NotModelled;
         bool Keep(string name) => !off.Contains(name);
@@ -100,11 +101,39 @@ public static class C3dModelled
             ViaNetConflicts = e.ViaNetConflicts.Where(kv => Keep(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             ViaNetAdoptions = e.ViaNetAdoptions.Where(kv => Keep(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             GroundBandObjects = [.. e.GroundBandObjects.Where(Keep)],
+            BridgeObjects = [.. e.BridgeObjects.Where(Keep)],
             Origins = e.Origins.Where(kv => Keep(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             SolidMaterials = e.SolidMaterials.Where(kv => Keep(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             NotModelled = new HashSet<string>(StringComparer.Ordinal),
             NotModelledRefusals = [],
         };
+    }
+
+    /// <summary>
+    /// <paramref name="e"/> without the package bodies that are drawn and not solved, nor the materials only they use: what it would be
+    /// had the layout no packages. Their names stay in <see cref="C3dElaboration.NotModelled"/>, so a wire or a port put on one is
+    /// still refused by name. The same elaboration back when there are none.
+    /// </summary>
+    public static C3dElaboration WithoutShownPackages(C3dElaboration e)
+    {
+        if (e.ShownPackageSolids.Count == 0) return e;
+        Em3dSolid[] solids = [.. e.Solids.Where(s => !e.ShownPackageSolids.Contains(s.Name))];
+        if (solids.Length == e.Solids.Count) return e;
+        var used = solids.Select(s => s.Material).ToHashSet(StringComparer.Ordinal);
+        bool Keep(string material) => used.Contains(material) || !e.PackageMaterials.Contains(material);
+        return e with
+        {
+            Solids = solids,
+            Materials = [.. e.Materials.Where(m => Keep(m.Name))],
+            MaterialSources = e.MaterialSources.Where(kv => Keep(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+        };
+    }
+
+    /// <summary>What to do about something put on a package that is only drawn.</summary>
+    private static string PackageRemedy(C3dElaboration e, string solid)
+    {
+        var package = e.Packages.FirstOrDefault(p => solid.StartsWith(p.Path + "/", StringComparison.Ordinal));
+        return $"Choose Package bodies: In solve on '{package?.Instance}'.";
     }
 
     /// <summary>Each modelled wire (drawn, or a placed layout's) whose pad is not modelled, naming both.</summary>
@@ -116,7 +145,9 @@ public static class C3dModelled
         {
             if (e.NotModelled.Contains(w.Name)) continue;
             foreach (string pad in new[] { w.Start.Pad, w.End.Pad }.Distinct(StringComparer.Ordinal))
-                if (e.NotModelled.Contains(pad))
+                if (e.ShownPackageSolids.Contains(pad))
+                    list.Add($"Wire '{w.Name}' lands on '{pad}', a package body that is not in the solve. {PackageRemedy(e, pad)}");
+                else if (e.NotModelled.Contains(pad))
                     list.Add($"Wire '{w.Name}' is bonded to '{pad}', which is not modelled (its Model is off, so no run has it): a " +
                              $"wire needs its pads. Turn '{pad}' back on, or turn '{w.Name}' off too.");
         }
@@ -128,7 +159,7 @@ public static class C3dModelled
     {
         var names = OffNames(doc).ToList();
         // Content turned off inside a placed 3D view (its own objects' Model), under an instance that is itself modelled.
-        int inner = e.NotModelled.Count(n => n.Contains('/') && !names.Any(top => n.StartsWith(top + "/", StringComparison.Ordinal) ||
+        int inner = e.NotModelled.Count(n => n.Contains('/') && !e.ShownPackageSolids.Contains(n) && !names.Any(top => n.StartsWith(top + "/", StringComparison.Ordinal) ||
                                                                                    n.StartsWith(top + "[", StringComparison.Ordinal)));
         if (names.Count == 0 && inner == 0) return null;
         string list = string.Join(", ", names.Select(n => $"'{n}'"));
@@ -222,7 +253,7 @@ public static class C3dModelled
                          $"turned off (Model) a run has only {modelled}: no run excites it, so the plot shows nothing.");
             foreach (var f in plot.Faces)
                 if (IsOff(e, f.Parts.Object))
-                    list.Add($"Field plot '{plot.Name}' paints the face '{f.Face}', which is on '{f.Parts.Object}', not modelled: no run " +
+                    list.Add($"Field plot '{plot.Name}' paints {(f.IsWholeObject ? "every face of" : $"the face '{f.Face}', which is on")} '{f.Parts.Object}', not modelled: no run " +
                              "solves a field there, so the plot shows nothing on it.");
         }
         return list;

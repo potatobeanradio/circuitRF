@@ -133,6 +133,11 @@ public sealed class RunResult(
         => new(Status, StatusMessage, Results, Warnings, GroupedResults, [.. leading, .. Notes],
                Convergence, Expressions, Fields) { Errors = Errors, Summary = Summary, PlainSnpFieldsBlocks = PlainSnpFieldsBlocks, FileWriters = FileWriters, ArrayStates = ArrayStates };
 
+    /// <summary>This result with <paramref name="leading"/> ahead of its own warnings.</summary>
+    public RunResult WithWarnings(IReadOnlyList<string> leading)
+        => new(Status, StatusMessage, Results, [.. leading, .. Warnings], GroupedResults, Notes,
+               Convergence, Expressions, Fields) { Errors = Errors, Summary = Summary, PlainSnpFieldsBlocks = PlainSnpFieldsBlocks, FileWriters = FileWriters, ArrayStates = ArrayStates };
+
     // Convenience: callers that only need the DataSets (unchanged from Phase 6e).
     public IReadOnlyList<DataSet> DataSets => Results.Select(r => r.Data).ToList();
 }
@@ -196,6 +201,21 @@ public sealed class RunPlan
     /// 0 when none. What a live tuning session warns about before each slider move costs a sweep
     /// (brief-tuneopt-3 R-to3-4).</summary>
     public long SweepPoints { get; init; }
+
+    /// <summary>The planned analyses' types, as a netlist spells them, in run order.</summary>
+    public IReadOnlyList<string> Kinds => [.. Analyses.Select(a => a.Typed?.GetType().Name.Replace("Analysis", "") ?? "other")];
+
+    /// <summary>Whether any planned analysis (a sweep's inner one included) names <c>Solver=vacask</c>: such a run, sent to a host, needs a
+    /// VACASK there (brief VCK-3 R-vck3-7).</summary>
+    public bool NamesVacask => Tb is { } tb && Analyses.Any(a => a.Typed is { } t
+        && (ChainSelector.BaseOfChain(t, tb) ?? t) is var b && Analysis.SolverOf(b) == Analysis.SolverVacask);
+
+    /// <summary>The planned analyses' result names, in run order.</summary>
+    public IReadOnlyList<string> ResultNames => [.. Analyses.Select(a => a.ResultName)];
+
+    /// <summary>Lets go of a plan that is not going to be run here: what <see cref="CircuitEvaluation.Execute(RunPlan, RunControl?, Action{string}?)"/>
+    /// does at its end.</summary>
+    public void Discard() => Nl?.Dispose();
 
     internal Library?          Lib           { get; init; }
     internal TestBench?        Tb            { get; init; }

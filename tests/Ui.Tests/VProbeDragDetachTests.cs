@@ -301,12 +301,12 @@ public class VProbeDragDetachTests
     }
 
     [Fact]
-    public void TheExemptionIsOneKind_AndItIsTheProbe()
+    public void TheExemptionIsTheTwoPartsThatStampNothing()
     {
         var free = System.Enum.GetValues<SymbolKind>()
             .Where(ComponentTypeRegistry.DetachesFreely)
             .ToArray();
 
-        Assert.Equal([SymbolKind.VProbe], free);
+        Assert.Equal([SymbolKind.VProbe, SymbolKind.InitC], free);
     }
 }

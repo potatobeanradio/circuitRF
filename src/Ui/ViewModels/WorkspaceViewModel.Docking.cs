@@ -301,7 +301,12 @@ public partial class WorkspaceViewModel
         // through to ShowToolPanel's float only when there is nowhere remembered.
         if (!_factory.TryFindTool(tool, out var parent, out var window) || parent is null)
         {
+            var companions = CompanionsOf(panelId);
+            // The wirebond panels go back without rebuilding the shell, which flashes every window; only when that
+            // finds no place do they take the general route below.
+            if (ShowWBondPanelWithoutRebuild(panelId)) { RestoreCompanions(tool, companions); return; }
             if (!RestorePanelToItsHome(panelId, tool)) ShowToolPanel(panelId);
+            RestoreCompanions(tool, companions);
             return;
         }
 
@@ -313,7 +318,9 @@ public partial class WorkspaceViewModel
             return;
         }
 
-        // In view, so this press hides it.
+        // In view, so this press hides it — and, for Messages docked, every panel tabbed with it: hidden alone it left DRC and LVS
+        // holding the whole lower section open, and the press gave the documents no room.
+        if (panelId == DockPanelIds.Messages && window is null) HideCompanions(panelId, tool, parent);
         RememberPanelHome(panelId, tool);
 
         // A FLOATING panel is hidden by closing its window, not by Dock's hide.
@@ -369,6 +376,38 @@ public partial class WorkspaceViewModel
         {
             Messages.Warning($"Could not bring the {tool.Title} panel forward: {ex.Message}");
         }
+    }
+
+    /// <summary>Hides every other panel in <paramref name="parent"/>, each marked as put away with <paramref name="panelId"/>. Last tab
+    /// first, so the position each one records is the one it had with the tabs before it still there.</summary>
+    private void HideCompanions(string panelId, ITool tool, IDock parent)
+    {
+        foreach (var other in (parent.VisibleDockables ?? []).OfType<ITool>().Reverse().ToList())
+        {
+            if (ReferenceEquals(other, tool) || other.Id is not { Length: > 0 } id || !DockPanelIds.All.Contains(id)) continue;
+
+            RememberPanelHome(id, other);
+            if (_panelHomes.TryGetValue(id, out var home) && home.Docked is { } place) place.HiddenWith = panelId;
+
+            try { DockPanelHiding.Hide(_factory, other); }
+            catch (Exception ex) { Messages.Warning($"Could not hide the {other.Title} panel: {ex.Message}"); }
+        }
+    }
+
+    /// <summary>The panels put away with <paramref name="panelId"/> and still closed, in tab order.</summary>
+    private IReadOnlyList<string> CompanionsOf(string panelId) =>
+        [.. _panelHomes.Where(h => h.Value.Docked?.HiddenWith == panelId && IsClosed(h.Key)).OrderBy(h => h.Value.Docked!.Order).Select(h => h.Key)];
+
+    private bool IsClosed(string panelId) =>
+        _factory.ToolById(panelId) is { } tool && !_factory.IsToolAutoHidden(tool) && !_factory.TryFindTool(tool, out _, out _);
+
+    /// <summary>Puts <paramref name="companions"/> back beside <paramref name="front"/>, which stays the tab in front.</summary>
+    private void RestoreCompanions(ITool front, IReadOnlyList<string> companions)
+    {
+        if (companions.Count == 0) return;
+        foreach (var id in companions)
+            if (IsClosed(id) && _factory.ToolById(id) is { } tool) RestorePanelToItsHome(id, tool);
+        if (_factory.TryFindTool(front, out var parent, out var window) && parent is not null) BringToFront(front, parent, window);
     }
 
     /// <summary>
@@ -607,7 +646,7 @@ public partial class WorkspaceViewModel
     /// Puts a closed panel back where it was. Returns false when nothing is remembered, so the caller can
     /// fall back to opening it in a new window.
     /// </summary>
-    private bool RestorePanelToItsHome(string panelId, ITool tool)
+    private bool RestorePanelToItsHome(string panelId, ITool tool, bool rebuild = true)
     {
         // ── The library's own path: it is HIDDEN, so it knows where it goes ──
         // The one that costs nothing and LOOKS like nothing — the same operation as dragging the panel
@@ -696,6 +735,21 @@ public partial class WorkspaceViewModel
             }
         }
 
+        // ── Without a rebuild: tabbed into its remembered group, if that group is on screen ─
+        // The caller (the wirebond panels' toggle) places the panel itself when this is false — a rebuild
+        // re-creates every view in the shell, and the whole window flashes.
+        if (!rebuild)
+        {
+            if (CaptureDockLayout() is not { } now) return false;
+            var where = home.Docked ?? now.Panels.FirstOrDefault(p => p.Id == panelId && !p.Open);
+            var sibling = where is null ? null : now.Panels.FirstOrDefault(p =>
+                p.Id != panelId && p.Open && !p.AutoHidden
+                && p.Side == where.Side && p.Group == where.Group && p.Inboard == where.Inboard);
+            if (sibling is null || !TabInFrontBeside(tool, sibling.Id)) return false;
+            _panelHomes.Remove(panelId);
+            return true;
+        }
+
         // ── The exact path: rebuild around its remembered placement ───────────
         // Needed when its column no longer exists at all (it was the only panel in it), and it is the only
         // path a placement read back from a `.cws` can take.
@@ -740,6 +794,18 @@ public partial class WorkspaceViewModel
             live.FloatingWindows.Add(f);
         else
             return false;
+
+        // What was put away with it comes back in the same rebuild, behind it, rather than in one rebuild each.
+        foreach (var id in CompanionsOf(panelId))
+        {
+            var place = _panelHomes[id].Docked!.Clone();
+            place.Open = true;
+            place.Active = false;
+            place.HiddenWith = null;
+            live.Panels.RemoveAll(p => p.Id == id);
+            live.Panels.Add(place);
+            _panelHomes.Remove(id);
+        }
 
         _panelHomes.Remove(panelId);
         ApplyDockLayout(live);
@@ -801,6 +867,11 @@ public partial class WorkspaceViewModel
                 else                             ShellWindow()?.Activate();
                 return;
             }
+
+            // Put away with another panel, not closed by the user: it goes back to its dock. A DRC run with the lower section
+            // hidden would otherwise open its results in a window over the layout.
+            if (panelId is not null && _panelHomes.TryGetValue(panelId, out var home) && home.Docked?.HiddenWith is not null
+                && RestorePanelToItsHome(panelId, tool)) return;
 
             var placer = new FloatingWindowPlacer(CurrentScreens(), sameConfiguration: false);
             _factory.FloatTool(tool, placer.Place(DefaultReopenedPanelRect()));
@@ -1100,13 +1171,14 @@ public partial class WorkspaceViewModel
             existing.Proportion = place.Proportion;
             existing.Active     = false;
             existing.AutoHidden = false;   // a closed panel is closed; see RememberPanelHome
+            existing.HiddenWith = place.HiddenWith;
             return;
         }
 
         layout.Panels.Add(new CwsDockPanel
         {
             Id = panelId, Open = false, Side = place.Side, Group = place.Group, Order = place.Order,
-            Active = false, Proportion = place.Proportion, Inboard = place.Inboard,
+            Active = false, Proportion = place.Proportion, Inboard = place.Inboard, HiddenWith = place.HiddenWith,
         });
     }
 

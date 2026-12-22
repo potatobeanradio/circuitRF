@@ -34,6 +34,7 @@ A plugin is one of three kinds:
 
 - **A panel** — a tool window circuitRF builds from the plugin's description: its inputs on the left, its views in
   tabs, recalculated as you type. Markers on its plots and grips on its layout can be dragged, and change the inputs.
+  Double-click a trace to add a marker of your own, and step it with the arrow keys; double-click a plot for its properties; drag its legend anywhere.
 - **An action** — a dialog of inputs, then one run that places a cell.
 - **A window** — the plugin's own program window. circuitRF draws none of it. Its tooltip says "Opens its own window."
 
@@ -49,6 +50,10 @@ A panel opens as a tool window, as Match Designer does, and remembers its size a
 works the panel shows a busy bar; **Stop** asks it to stop, and restarts it if it does not. If the plugin fails, the
 panel says so, keeps the last views, and shows the plugin's own log under its messages.
 
+**A plugin with its own documents** has New, Open…, Save, Save As…, Undo and Redo along its top. What you do in it is
+a file (`design.ccascade`, say), opened again from the Project Tree; the title shows a dot until it is saved, and
+closing it asks first. A document can build on another of its kind; if one changes, the plugin is told.
+
 A window plugin runs one instance at a time: choosing it again while it is open says it is already running (circuitRF
 cannot bring another program's window forward). When you quit circuitRF, its plugin windows are asked to close.
 
@@ -60,7 +65,9 @@ The first time you open a plugin, circuitRF asks:
 > A plugin runs with your permissions and can read and write your files. Allow it only if you trust where it came from.
 
 with its version, author, where it came from, whether it is on the vetted list, and exactly what will run (the program,
-or the Python interpreter and script). **Allow** or **Don't Allow**.
+or the Python interpreter and script). A plugin that states its website shows it as text you can select, with a **Copy**
+button to paste it into your browser; Settings ▸ Plugins shows it too. When the plugin comes with a license, its text is there to read,
+and allowing the plugin accepts it. **Allow** or **Don't Allow**.
 
 <div class="callout warn">
 <span class="label">A plugin runs as you</span>
@@ -102,8 +109,8 @@ GitLab link**: the repository's page, a clone address, or a link to a release or
 
 | Button | Does |
 |---|---|
-| **Install from Folder…** | Copies a plugin folder in |
-| **Link Folder…** | Runs a folder in place, for a plugin you are writing: circuitRF re-reads it every time the plugin starts, so an edit takes effect the next time you open it |
+| **Install from Folder…** | Copies a plugin folder in. Pick the folder holding `plugin.json`, or the folder that holds it |
+| **Link Folder…** | Runs a folder in place, for a plugin you are writing: circuitRF re-reads it every time the plugin starts, so an edit takes effect the next time you open it. See [Testing a plugin](writing-plugins.html#testing) |
 | **Install from Address…** | The same as pasting a link, with the address typed in the dialog |
 
 **Installed** lists each installed or linked plugin: its version, where it came from, whether it is permitted (**Ask**,
@@ -137,6 +144,8 @@ activated virtual environment is used. circuitRF never installs another.
   fit together with every other plugin's in that environment, and changes it only if they do.
 - Only when they conflict does the plugin get an environment of its own; the install log says which requirement could
   not be shared.
+- A **linked folder** gets its packages in a `.venv` inside the folder, when it is allowed and after its
+  `requirements.txt` changes.
 
 Installing requirements is the one step that reaches the network for a Python plugin, and the install dialog says so.
 Kits keep their own environments: installing a plugin never changes a kit's packages.
@@ -169,10 +178,12 @@ Every plugin with a panel — and every window plugin that declares a headless f
 <pre><code class="cmd"><span class="prompt">$ </span>circuitRF plugin list
 <span class="prompt">$ </span>circuitRF plugin describe example.single-stub
 <span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --set rl="75 Ohm" --workspace ws -o out
-<span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --place ws</code></pre>
+<span class="prompt">$ </span>circuitRF plugin run example.single-stub --set f0="5.8 GHz" --place ws
+<span class="prompt">$ </span>circuitRF plugin run ws/design.ccascade --set "sections[2].z0=60 Ohm"</code></pre>
 
 `run` writes every view as a file (a plot as its data and a `.cdd`, a layout as a `.clay`, a table as CSV, the readouts
-as `readouts.json`); `--place` places the cell exactly as the panel's button does. `install`, `uninstall`, `update`,
+as `readouts.json`); `--place` places the cell exactly as the panel's button does. Naming a plugin document runs its plugin on it and saves
+it back (`--save-as` writes another file); `name[row].column=value` sets one cell of a table. `install`, `uninstall`, `update`,
 `rollback` and `deny` manage plugins; there is no `allow`. The [CLI reference](cli.html#plugin) has every option, and
 the [MCP server](mcp-server.html#tools)'s `plugin` tool offers `list`, `describe`, `run`, `install` and `uninstall` to an
 agent. A plugin you have not allowed is refused with a message saying that only you can allow it, in circuitRF.

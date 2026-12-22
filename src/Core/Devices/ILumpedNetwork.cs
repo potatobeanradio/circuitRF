@@ -3,7 +3,8 @@ namespace CircuitRF.Core.Devices;
 /// <summary>
 /// One element of a fixed lumped network: a resistor, inductor or capacitor between two of the network's nodes. A node is a
 /// port index (0 to ports − 1, in the element's own net order), an internal node (ports and up), or
-/// <see cref="LumpedNetwork.Ground"/>.
+/// <see cref="LumpedNetwork.Ground"/>. A <c>K</c> element couples two inductors: <see cref="A"/> and <see cref="B"/> are then
+/// their indices in <see cref="LumpedNetwork.Elements"/>, and <see cref="Value"/> the coupling coefficient M/√(L₁L₂).
 /// </summary>
 public readonly record struct LumpedElement(char Kind, int A, int B, double Value);
 

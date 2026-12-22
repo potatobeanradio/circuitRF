@@ -98,6 +98,7 @@ public sealed class WireMesh
                 $"for {WireLength[wire]}. A point-count change needs a full WireMesh.Build, not a refresh.");
 
         double radius = w.RadiusMetres;
+        long plane = Design.PlaneZNmOf(Design.Arrays[ArrayOfWire[wire]]);
         int at = WireStart[wire];
 
         for (int i = 1; i < w.Points.Count; i++)
@@ -105,8 +106,8 @@ public sealed class WireMesh
             var a = w.Points[i - 1];
             var b = w.Points[i];
             var filament = Filament.FromEndpoints(
-                WBondUnits.ToMetres(a.X), WBondUnits.ToMetres(a.Y), WBondUnits.ToMetres(a.Z),
-                WBondUnits.ToMetres(b.X), WBondUnits.ToMetres(b.Y), WBondUnits.ToMetres(b.Z),
+                WBondUnits.ToMetres(a.X), WBondUnits.ToMetres(a.Y), WBondUnits.ToMetres(a.Z - plane),
+                WBondUnits.ToMetres(b.X), WBondUnits.ToMetres(b.Y), WBondUnits.ToMetres(b.Z - plane),
                 radius);
 
             Filaments[at] = filament;
@@ -155,6 +156,7 @@ public sealed class WireMesh
         {
             var wire = wires[w];
             double radius = wire.RadiusMetres;
+            long plane = design.PlaneZNmOf(design.Arrays[arrayOf[w]]);
             int at = wireStart[w];
 
             for (int i = 1; i < wire.Points.Count; i++)
@@ -162,8 +164,8 @@ public sealed class WireMesh
                 var a = wire.Points[i - 1];
                 var b = wire.Points[i];
                 filaments[at++] = Filament.FromEndpoints(
-                    WBondUnits.ToMetres(a.X), WBondUnits.ToMetres(a.Y), WBondUnits.ToMetres(a.Z),
-                    WBondUnits.ToMetres(b.X), WBondUnits.ToMetres(b.Y), WBondUnits.ToMetres(b.Z),
+                    WBondUnits.ToMetres(a.X), WBondUnits.ToMetres(a.Y), WBondUnits.ToMetres(a.Z - plane),
+                    WBondUnits.ToMetres(b.X), WBondUnits.ToMetres(b.Y), WBondUnits.ToMetres(b.Z - plane),
                     radius);
             }
         }

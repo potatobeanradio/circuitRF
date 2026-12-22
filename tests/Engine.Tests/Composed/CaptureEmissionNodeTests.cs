@@ -30,7 +30,8 @@ public sealed class CaptureEmissionNodeTests(ITestOutputHelper output)
             var v = Dc(ComposedFetEquivalenceTests.Bench(vg, vd) + Fet(ModelPath));
             double vds = v["X1.di"] - v["X1.si"], phi2 = v[nl.Nodes.NameOf(StateNode(nl))!];
             output.WriteLine($"({vg}, {vd}): vds {vds:R}, phi2 {phi2:R}");
-            Assert.True(Math.Abs(phi2 - vds) <= 1e-12 * Math.Max(1, Math.Abs(vds)), $"phi2 {phi2:R} vs vds {vds:R}");
+            // gmin pulls a DC state by gmin·τ_emit/C of itself: 1e-11 at the 0.1 mF node scale and τ_emit = 1 ms.
+            Assert.True(Math.Abs(phi2 - vds) <= 1e-10 * Math.Max(1, Math.Abs(vds)), $"phi2 {phi2:R} vs vds {vds:R}");
         }
     }
 

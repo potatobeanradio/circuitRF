@@ -110,7 +110,9 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
         // 15 since chain-budget joined: the parts and parameters a .cchain may name, which no verb's schema carries.
         // 16 since process-kits joined (brief-pk-1): the method of building a process kit from a foundry's documents,
         // which an agent has to be able to find through the server.
-        Assert.True(ReferenceLibrary.TopicNames.Count < 17,
+        // 17 since pdk-authoring joined: the generator API a kit's cells are drawn with, which that method points to.
+        // 18 since remote-host joined (brief-em3d-145): an agent sets a Linux host up from it, through the server alone.
+        Assert.True(ReferenceLibrary.TopicNames.Count < 19,
                     "the topic set has grown past a curated one; R-aut6-2 says reading is the expensive direction.");
     }
 
@@ -366,7 +368,7 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
     [Fact]
     public void EveryDrawnTypeTheEngineCannotBuild_IsReportedAsSuch()
     {
-        string[] expected = ["GND", "MEAS", "Pin", "SpiceModel", "VAR", "VProbe"];
+        string[] expected = ["GND", "InitC", "MEAS", "Pin", "SpiceModel", "VAR", "VProbe"];
 
         var measured = Enum.GetValues<SymbolKind>()
             .Where(k => !LibraryCatalog.InternalOnlyKinds.Contains(k))
@@ -388,7 +390,7 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The eight factory types no <c>EngineReference</c> maps to (the WSProbe's symbol is WSP-4's).
+    /// The nine factory types no <c>EngineReference</c> maps to (the WSProbe's symbol is WSP-4's).
     /// Placeable in a <c>.cnl</c>, drawn by nothing — and reported with their token and an explicit
     /// note, for the same reason.
     /// </summary>
@@ -397,7 +399,7 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
     {
         // "WSProbe" left this list on 2026-09-08: WSP-4 gave the probe a palette tile, so the engine
         // primitive is now drawn by a SymbolKind like every other placeable one.
-        string[] expected = ["Chain", "ComposedCore", "ExtDevice", "I_nTone", "SemiC", "Short", "Term", "V_nTone"];
+        string[] expected = ["Chain", "ComposedCore", "ExtDevice", "I_nTone", "RSPIRAL", "SemiC", "Short", "Term", "V_nTone"];
 
         var drawn = Enum.GetValues<SymbolKind>()
             .Where(k => !LibraryCatalog.InternalOnlyKinds.Contains(k))
@@ -465,7 +467,7 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
             ReferenceLibrary.TopicNames.Concat(["data-display", "technology", "layout", "em-setup", "em-result", "wbond",
                                                "3d-view", "materials", "schematic", "cmc", "analyses", "tuning", "goals",
                                                "optimizers", "statistics", "component-index",
-                                               "components", "technologies", "examples", "shipped-materials", "plugins"]),
+                                               "components", "technologies", "examples", "packages", "shipped-materials", "plugins"]),
             names);
 
         foreach (var t in topics.EnumerateArray())
@@ -534,20 +536,46 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// <c>technologies</c> lists exactly the technologies that ship — both directions, against the
-    /// embedded set <c>new workspace --tech</c> draws from — flags the default, narrows to one by id,
-    /// and refuses an id that does not ship by listing the ones that do.
+    /// <c>technologies</c> lists what <c>new workspace --tech</c> accepts: on a machine with nothing added, exactly the
+    /// technologies that ship, with the default flagged; with a process kit added under Settings ▸ Technologies, that
+    /// kit too, marked as one. It narrows to one by id and refuses an id that does not exist by listing the ones that do.
+    /// The child gets a state folder of its own (<c>CRF_STATE_DIR</c>), so what this machine's user has added cannot
+    /// change the answer.
     /// </summary>
     [Fact]
-    public void Technologies_AreExactlyTheShippedOnes_AndOneNarrowsByItsId()
+    public void Technologies_AreTheOnesNewWorkspaceAccepts_ShippedAndAdded_AndOneNarrowsByItsId()
     {
+        string state = Path.Combine(Path.GetTempPath(), "crf-ref-tech-" + Guid.NewGuid().ToString("N")[..10]);
+        try
+        {
+            Technologies_InState(state);
+        }
+        finally { try { Directory.Delete(state, true); } catch { /* best effort */ } }
+    }
+
+    private static void Technologies_InState(string state)
+    {
+        var env = new Dictionary<string, string> { [CircuitRF.Design.UserStateDirectory.EnvironmentVariable] = state };
         var shipped = CircuitRF.Design.Layout.ShippedTechnologies.All.Select(e => e.Id).ToArray();
 
-        var all = Payload(RunCli("reference", "technologies", "--json").StdOut)
+        var all = Payload(RunCliIn(RepoRoot(), env, "reference", "technologies", "--json").StdOut)
             .GetProperty("reference").GetProperty("technologies").EnumerateArray().ToArray();
         Assert.Equal(shipped, all.Select(t => t.GetProperty("id").GetString()));
+        Assert.All(all, t => Assert.Equal("shipped", t.GetProperty("origin").GetString()));
         Assert.Equal(CircuitRF.Design.Layout.ShippedTechnologies.DefaultId,
                      all.Single(t => t.GetProperty("isDefault").GetBoolean()).GetProperty("id").GetString());
+
+        // A process kit added under Settings ▸ Technologies is a technology new workspace takes, so it is listed.
+        string kit = Path.Combine(state, "kits", "RefKit");
+        Assert.Equal(0, RunCliIn(RepoRoot(), env, "new", "process-kit", kit, "--from", shipped[0]).ExitCode);
+        // The link Settings ▸ Add Process Kit writes, written into the CHILD's state folder: InstallKit here would write
+        // into this test process's own, which is the real user's.
+        string links = Directory.CreateDirectory(Path.Combine(state, "technologies")).FullName;
+        File.WriteAllText(Path.Combine(links, "RefKit" + CircuitRF.Design.Layout.TechnologyCatalog.KitLinkExtension),
+                          new System.Text.Json.Nodes.JsonObject { ["ProcessKit"] = kit }.ToJsonString());
+        var withKit = Payload(RunCliIn(RepoRoot(), env, "reference", "technologies", "--json").StdOut)
+            .GetProperty("reference").GetProperty("technologies").EnumerateArray().ToArray();
+        Assert.Equal("process-kit", withKit.Single(t => t.GetProperty("id").GetString() == "RefKit").GetProperty("origin").GetString());
 
         string mmic = shipped.First(id => id.StartsWith("mmic-", StringComparison.Ordinal));
         var one = Payload(RunCli("reference", "technologies", mmic, "--json").StdOut)
@@ -882,6 +910,9 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
     private static CliRun RunCli(params string[] args) => RunCliIn(RepoRoot(), args);
 
     private static CliRun RunCliIn(string workingDirectory, params string[] args)
+        => RunCliIn(workingDirectory, null, args);
+
+    private static CliRun RunCliIn(string workingDirectory, IReadOnlyDictionary<string, string>? environment, params string[] args)
     {
         var psi = new ProcessStartInfo("dotnet")
         {
@@ -890,6 +921,7 @@ public sealed class ReferenceCliVerbTests(ITestOutputHelper output)
             RedirectStandardError  = true,
             UseShellExecute        = false,
         };
+        foreach (var (k, v) in environment ?? new Dictionary<string, string>()) psi.Environment[k] = v;
         psi.ArgumentList.Add(CliDll());
         foreach (string a in args) psi.ArgumentList.Add(a);
 

@@ -33,7 +33,8 @@ public sealed record ResolvedSubstrate(
     double LossTangent,
     bool IsStripline,
     double RoughnessRmsMeters = 0.0,
-    double DielectricSigmaSPerM = 0.0);
+    double DielectricSigmaSPerM = 0.0,
+    double? ThermalKWPerMK = null);
 
 /// <summary>Why <see cref="SubstrateResolver.ResolveElectrical"/> could not produce a
 /// <see cref="ResolvedSubstrate"/> — always a human-readable sentence naming what is missing, per
@@ -188,6 +189,20 @@ public static partial class SubstrateResolver
         double dielectricSigma = between.Select(l => l.SigmaSm).DefaultIfEmpty(0).Max();
         if (ClosedFormConductionWarning(dielectricSigma, between) is { } conduction) warn.Add(conduction);
 
+        // brief DOH-9 — the board's thermal conductivity, for a line's trace temperature: the dielectrics between the two
+        // conductors in series by thickness, k = H / Σ hᵢ/kᵢ, each its material's k at 25 °C (its k(T) table when it states
+        // one, as a thermal run reads it). Null when any of them states none.
+        double? thermalK = null;
+        double resistance = 0;
+        foreach (var layer in between)
+        {
+            if (layer.ThicknessDbu <= 0) continue;
+            double k = technology.FindMaterial(layer.Material) is { } m ? ThermalProperties.ThermalKAt(m, 25)?.Value ?? 0 : 0;
+            if (!(k > 0)) { resistance = double.NaN; break; }
+            resistance += layer.ThicknessDbu / k;
+        }
+        if (resistance > 0) thermalK = hDbu / resistance;
+
         var substrate = new ResolvedSubstrate(
             SignalLayer: signal.DrawingLayers.Count > 0 ? signal.DrawingLayers[0] : new LayerKey(1, 0),
             SignalConductorName: signal.Name,
@@ -199,7 +214,8 @@ public static partial class SubstrateResolver
             LossTangent: tanD,
             IsStripline: groundOnOtherSide,
             RoughnessRmsMeters: signal.RoughnessRmsM ?? 0.0,
-            DielectricSigmaSPerM: dielectricSigma);
+            DielectricSigmaSPerM: dielectricSigma,
+            ThermalKWPerMK: thermalK);
 
         return (substrate, null, warn);
     }

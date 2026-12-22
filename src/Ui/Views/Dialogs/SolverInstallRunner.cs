@@ -40,82 +40,84 @@ internal static class SolverInstallRunner
         messages ??= (App.LastActiveWorkspace?.DataContext as ViewModels.WorkspaceViewModel)?.Messages;
         string name = SolverDiscovery.For(tool).Name;
 
-        // brief-em3d-26 — on Windows, Palace's plan runs inside the Linux subsystem; asking for it lists the
-        // distributions and reads one's home, so off the UI thread.
-        string? refusal = null;
-        var plan = await Task.Run(() => SolverInstallPlan.For(tool, null, out refusal));
-        if (plan is null)
-        {
-            messages?.Error(refusal ?? $"circuitRF has no install recipe for {name} on this computer. Recipes exist for: " +
-                                       $"{SolverRecipes.PlatformsFor(tool)}." +
-                                       (SolverRecipes.ByHand(tool) is { } byHand ? " " + byHand : ""));
-            return;
-        }
-        var (recipe, installer) = (plan.Recipe, plan.Installer);
         if (!Running.Add(tool))
         {
             messages?.Info($"{name} is already being installed — its progress is in the Messages panel.");
             return;
         }
-
+        // The row is there from the click: on Windows the Linux subsystem may have to start, which can take a minute.
+        var live = messages?.BeginProgress($"Install {name}");
+        live?.Update($"Install {name}", SolverInstallPlan.UsesSubsystem(tool) ? "checking the Linux subsystem" : "checking this computer",
+                     indeterminate: true);
         try
         {
-            owner ??= App.DialogOwner();
-            if (owner is null || !await Views.Dialogs.SolverInstallConsentDialog.AskAsync(owner, name, recipe.Version, installer.Consent(recipe)))
-                return;
-
-            string title = $"Install {name} {recipe.Version}";
-            var live = messages?.BeginProgress(title);
-            live?.Update(title, "starting", indeterminate: true);
-
-            using var cts = new CancellationTokenSource();
-            var cancellation = new RunCancellation($"the install of {name}", () =>
-            {
-                messages?.Info($"Cancelling the install of {name}. The running step is stopped, and nothing is published.");
-                cts.Cancel();
-            });
-            live?.BindCancellation(cancellation);
-
-            var control = new RunControl
-            {
-                Token    = cts.Token,
-                Total    = SolverInstaller.WorkUnits(recipe),
-                Progress = new Inline(p => Dispatcher.UIThread.Post(() => live?.Update(
-                    $"{title}: {p.Stage}",
-                    Counter(p),
-                    p.StageTotal > 0 ? 100.0 * p.StageCompleted / p.StageTotal
-                                     : p.Total > 0 ? 100.0 * p.Completed / p.Total : null,
-                    indeterminate: p.StageTotal == 0 && p.Total == 0))),
-            };
-
-            InstallOutcome outcome;
-            try
-            {
-                // brief-em3d-97 R-em3d97-4 — an install in the subsystem holds it, so the memory dialog will not restart it.
-                using var inSubsystem = plan.Distribution is { } distro
-                    ? CircuitRF.Design.Em3d.Wsl.WslInUse.Hold(distro, $"the install of {name}") : null;
-                outcome = await Task.Run(() => installer.Install(recipe, control));
-            }
-            finally
-            {
-                cancellation.Finish();
-            }
-
-            var level = outcome.Status switch
-            {
-                InstallStatus.Installed        => MessageLevel.Success,
-                InstallStatus.AlreadyInstalled => MessageLevel.Info,
-                InstallStatus.Cancelled        => MessageLevel.Info,
-                _                              => MessageLevel.Error,
-            };
-            if (live is not null) live.Complete(level, outcome.Report);
-            else messages?.Post(level, outcome.Report);
+            var (level, report) = await InstallAsync(tool, name, owner, messages, live);
+            if (live is not null) live.Complete(level, report);
+            else messages?.Post(level, report);
+        }
+        catch (Exception e)
+        {
+            live?.Complete(MessageLevel.Error, $"{name} was not installed: {e.Message}");
+            throw;
         }
         finally
         {
             Running.Remove(tool);
             Finished?.Invoke(tool);
         }
+    }
+
+    private static async Task<(MessageLevel Level, string Report)> InstallAsync(SolverTool tool, string name, Window? owner,
+                                                                                IMessageSink? messages, IProgressMessage? live)
+    {
+        // brief-em3d-26 — on Windows, Palace's plan runs inside the Linux subsystem; asking for it lists the
+        // distributions and reads one's home, so off the UI thread.
+        string? refusal = null;
+        var plan = await Task.Run(() => SolverInstallPlan.For(tool, null, out refusal));
+        if (plan is null)
+            return (MessageLevel.Error, refusal ?? $"circuitRF has no install recipe for {name} on this computer. Recipes exist for: " +
+                                       $"{SolverRecipes.PlatformsFor(tool)}." +
+                                       (SolverRecipes.ByHand(tool) is { } byHand ? " " + byHand : ""));
+        var (recipe, installer) = (plan.Recipe, plan.Installer);
+
+        string title = plan.Title();
+        live?.Update(title, "waiting for your answer", indeterminate: true);
+        live?.Hold(true);
+        owner ??= App.DialogOwner();
+        bool agreed = owner is not null && await Views.Dialogs.SolverInstallConsentDialog.AskAsync(owner, name, recipe.Version, installer.Consent(recipe));
+        live?.Hold(false);
+        if (!agreed) return (MessageLevel.Info, $"{title}: not started. Nothing was downloaded.");
+
+        using var cts = new CancellationTokenSource();
+        var cancellation = new RunCancellation($"the install of {name}", () =>
+        {
+            messages?.Info($"Cancelling the install of {name}. The running step is stopped, and nothing is published.");
+            cts.Cancel();
+        });
+        live?.BindCancellation(cancellation);
+        live?.SetProgressTip(SolverInstaller.ExpectedTime(recipe));
+
+        InstallOutcome outcome;
+        using var row = new LiveRow(live, title, SolverInstaller.ExpectedMinutes(recipe));
+        var control = new RunControl { Token = cts.Token, Total = SolverInstaller.WorkUnits(recipe), Progress = row };
+        try
+        {
+            // brief-em3d-97 R-em3d97-4 — an install in the subsystem holds it, so the memory dialog will not restart it.
+            using var inSubsystem = plan.Distribution is { } distro
+                ? CircuitRF.Design.Em3d.Wsl.WslInUse.Hold(distro, $"the install of {name}") : null;
+            outcome = await Task.Run(() => installer.Install(recipe, control));
+        }
+        finally
+        {
+            cancellation.Finish();
+        }
+        return (outcome.Status switch
+        {
+            InstallStatus.Installed        => MessageLevel.Success,
+            InstallStatus.AlreadyInstalled => MessageLevel.Info,
+            InstallStatus.Cancelled        => MessageLevel.Info,
+            _                              => MessageLevel.Error,
+        }, outcome.Report);
     }
 
     /// <summary>
@@ -150,12 +152,8 @@ internal static class SolverInstallRunner
                 cts.Cancel();
             });
             live?.BindCancellation(cancellation);
-            var control = new RunControl
-            {
-                Token    = cts.Token,
-                Progress = new Inline(p => Dispatcher.UIThread.Post(() => live?.Update($"{title}: {p.Stage}", Counter(p),
-                    p.StageTotal > 0 ? 100.0 * p.StageCompleted / p.StageTotal : null, indeterminate: p.StageTotal == 0))),
-            };
+            using var row = new LiveRow(live, title, null);
+            var control = new RunControl { Token = cts.Token, Progress = row };
             IReadOnlyList<OptionalStepsOutcome> done;
             try { done = await Task.Run(() => EmergeAccelerator.EnableGpu(recipe, record, when, control, installer)); }
             finally { cancellation.Finish(); }
@@ -176,12 +174,89 @@ internal static class SolverInstallRunner
         }
     }
 
-    /// <summary>The changing tail of the row: "step k of N", then the stage's own figure.</summary>
-    private static string Counter(RunProgress p)
+    /// <summary>
+    /// What circuitRF finishes by itself when Settings is shown (<see cref="EmergeAccelerator.FinishIfDue"/>), with a Messages
+    /// row once there is something to do. Blocking, as it is: call it off the UI thread.
+    /// </summary>
+    public static void FinishEmergeIfDue(SolverInstallation? found)
     {
-        string step = p.Total > 0 ? $"step {Math.Min(p.Completed + 1, p.Total)} of {p.Total}" : "";
-        string stage = p.StageTotal > 0 ? $"{p.StageCompleted} / {p.StageTotal} {p.StageUnit}".TrimEnd() : "";
-        return string.Join(" · ", new[] { step, stage, p.StageDetail }.Where(s => s.Length > 0));
+        const string title = "Finish installing EMerge";
+        IProgressMessage? live = null;
+        LiveRow? row = null;
+        var control = new RunControl
+        {
+            Progress = new Inline(p =>
+            {
+                row ??= Dispatcher.UIThread.Invoke(() =>
+                {
+                    live = (App.LastActiveWorkspace?.DataContext as ViewModels.WorkspaceViewModel)?.Messages.BeginProgress(title);
+                    return new LiveRow(live, title, null);
+                });
+                row.Report(p);
+            }),
+        };
+        var recipe = EmergeAccelerator.RecordOf(found) is { } r ? SolverRecipes.All.FirstOrDefault(x => x.Id == r.Recipe) : null;
+        IReadOnlyList<OptionalStepsOutcome> done = [];
+        try { done = EmergeAccelerator.FinishIfDue(found, control: control); }
+        finally
+        {
+            if (row is not null)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    row.Dispose();
+                    live?.Complete(done.Count > 0 && done.All(o => o.Status == OptionalStepsStatus.Built) ? MessageLevel.Success : MessageLevel.Warning,
+                                   done.Count == 0 ? $"{title}: stopped." : string.Join(" ", done.Select(o => EmergeAccelerator.Outcome(o, recipe))));
+                });
+        }
+    }
+
+    /// <summary>
+    /// An install's Messages row: the step, how far it is, and the time so far, which moves every second whether or not the
+    /// step says anything. Made and disposed on the UI thread; reported to from any.
+    /// </summary>
+    internal sealed class LiveRow : IProgress<RunProgress>, IDisposable
+    {
+        private readonly IProgressMessage? _live;
+        private readonly string _title;
+        private readonly double? _expected;
+        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+        private readonly DispatcherTimer _timer;
+        private RunProgress _last = new("starting", 0, 0);
+        private bool _ended;
+
+        public LiveRow(IProgressMessage? live, string title, double? expectedMinutes)
+        {
+            (_live, _title, _expected) = (live, title, expectedMinutes);
+            _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => Show());
+            _timer.Start();
+            Show();
+        }
+
+        public void Report(RunProgress p) => Dispatcher.UIThread.Post(() => { _last = p; Show(); });
+
+        private void Show()
+        {
+            if (_ended) return;
+            var p = _last;
+            _live?.Update($"{_title}: {p.Stage}", Counter(p, _clock.Elapsed, _expected),
+                          p.StageTotal > 0 ? 100.0 * p.StageCompleted / p.StageTotal
+                                           : p.Total > 0 ? 100.0 * p.Completed / p.Total : null,
+                          indeterminate: p.StageTotal == 0 && p.Total == 0);
+        }
+
+        public void Dispose() { _ended = true; _timer.Stop(); }
+    }
+
+    /// <summary>The changing tail of the row: the step, the stage's own figure, then the time so far and the time expected.</summary>
+    internal static string Counter(RunProgress p, TimeSpan elapsed, double? expectedMinutes)
+    {
+        string step  = p.Total > 0 ? $"step {Math.Min(p.Completed + 1, p.Total)} of {p.Total}" : "";
+        // Not when the step's own name already counts it ("package 13 of 24").
+        string stage = p.StageTotal > 0 && !p.Stage.Contains($"{p.StageCompleted} of {p.StageTotal}", StringComparison.Ordinal)
+            ? $"{p.StageCompleted} / {p.StageTotal} {p.StageUnit}".TrimEnd() : "";
+        string time  = elapsed.ToString(elapsed.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss")
+                     + (expectedMinutes is { } m ? $" of about {Math.Max(1, m):0} min" : "");
+        return string.Join(" · ", new[] { step, stage, p.StageDetail, time }.Where(s => s.Length > 0));
     }
 
     private sealed class Inline(Action<RunProgress> report) : IProgress<RunProgress>

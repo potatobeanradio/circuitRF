@@ -3,8 +3,8 @@ title: Settings
 slug: reference/settings.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Settings
-lede: Every tab of the circuitRF Settings dialog, control by control — what each one changes, when it takes effect, and which of them are shared with harmonicaRF and wBond.
-keywords: preferences, options, configuration, theme, dark mode, colours, colors, technology, ctech, stackup, default technology
+lede: Every topic of the circuitRF Settings dialog, control by control — what each one changes, when it takes effect, and which of them are shared with harmonicaRF and wBond.
+keywords: preferences, options, configuration, search settings, copy, export, gerber import, theme, dark mode, colours, colors, technology, ctech, stackup, default technology, vendor library, part library
 ---
 
 <nav class="toc">
@@ -13,12 +13,16 @@ keywords: preferences, options, configuration, theme, dark mode, colours, colors
 <li><a href="#opening">Opening it, and when a change takes effect</a></li>
 <li><a href="#general">General</a></li>
 <li><a href="#technology">Technology</a></li>
-<li><a href="#security">Security &amp; Permissions</a></li>
-<li><a href="#plugins">Plugins</a></li>
-<li><a href="#revision-control">Revision Control</a></li>
-<li><a href="#color-theme">Color Theme</a></li>
-<li><a href="#wirebonds">Wirebonds</a></li>
+<li><a href="#vendor-libraries">Vendor Libraries</a></li>
 <li><a href="#em3d">Solvers</a></li>
+<li><a href="#remote">Remote</a></li>
+<li><a href="#copy-export">Copy / Image Export</a></li>
+<li><a href="#layout">Layout</a></li>
+<li><a href="#security">Security &amp; Permissions</a></li>
+<li><a href="#revision-control">Revision Control</a></li>
+<li><a href="#plugins">Plugins</a></li>
+<li><a href="#color-theme">Color Theme</a></li>
+<li><a href="#wirebonds">Wirebond Defaults</a></li>
 <li><a href="#footer">The footer: Help, Revert, Cancel, Close</a></li>
 <li><a href="#where">Where the settings are stored</a></li>
 </ol>
@@ -30,7 +34,7 @@ controls exist here rather than in the document that uses them.
 
 <div class="callout note">
 <span class="label">The one setting that does travel</span>
-<p><b>Keep a history of this workspace</b>, on the Revision Control tab, is stored <i>with the
+<p><b>Keep a history of this workspace</b>, on the Revision Control page, is stored <i>with the
 workspace</i> and not with your preferences. It has to be: an application-wide switch would be right for
 the first workspace you open and silently wrong for the second. So that one row travels with a copy of
 the workspace, and it is the only thing on this dialog that does. Everything else here is yours.</p>
@@ -44,11 +48,17 @@ Settings…**, `⌘` `,` — where that platform's users look for it.
 The dialog is **not modal**. It stays open while you carry on working, so you can change a setting and
 watch what it does without closing anything.
 
+The topics are listed down the left side; click one to show its page. Settings opens on the topic you last looked
+at, until circuitRF quits; after that it opens on General. To find a setting without
+knowing its topic, type in the **Search settings** box above the list. Every setting whose name, choices or
+tooltip holds all the words you type is highlighted on its page, each topic with a match shows how many
+it has, and the topics with none are dimmed. If the page showing has no match, the first topic that has
+one is shown. **Esc** clears the search; **↓** moves from the box into the list.
+
 <div class="callout note">
-<span class="label">Every tab but Color Theme writes immediately</span>
-<p>A combo box, a checkbox or a number on the <b>General</b>, <b>Technology</b>, <b>Security &amp;
-Permissions</b>, <b>Revision Control</b> and <b>Wirebonds</b> tabs is saved the moment you change it. There is no "apply" step, and
-<b>Cancel does not undo it</b> — Cancel and Revert act on the colour editor only, which is the one tab
+<span class="label">Every page but Color Theme writes immediately</span>
+<p>A combo box, a checkbox or a number on every other page is saved the moment you change it. There is no "apply" step, and
+<b>Cancel does not undo it</b> — Cancel and Revert act on the colour editor only, which is the one page
 that edits a live document-like thing you might want to abandon.</p>
 </div>
 
@@ -84,7 +94,7 @@ setting, **Light** and **Dark** pin circuitRF to one of them regardless. The cha
 applies to every open window and everything drawn in them.
 
 This is the light/dark *variant*. Which colour each thing is drawn in is the
-{{anchor: settings#color-theme|Color Theme}} tab, and every colour theme carries both variants — the two
+{{anchor: settings#color-theme|Color Theme}} page, and every colour theme carries both variants — the two
 settings compose rather than competing.
 
 **Message times** — how the Messages panel stamps each line: *Time*, *Date + Time*, or *Hidden*. This one
@@ -96,9 +106,20 @@ plot keeps its own **Card Background** setting (its right-click menu, or **Card*
 section), which is what a saved display remembers, so a display opens the same on any machine and turning this off
 changes no plot already on one.
 
+### Units
+
+**Length** and **Frequency**, *Automatic* by default, are the units circuitRF uses for anything new. A preferred
+length unit is written into the technology a new workspace copies, so its layouts and newly placed lines (MLIN,
+CPWG, SLIN…) read in it, and a new layout opens in it. A preferred frequency unit is what new analyses, new Data
+Display plots and their markers, the Match Designer's band edges, a placed part's frequency rows and the sweep
+fields of **Create Schematic from Artwork** show. Either one changes only how a value is shown: no stored number
+and no result changes, an existing workspace, layout or schematic keeps the units it already has, and any of them
+can still choose its own. *Automatic* takes the technology's unit for length and, for frequency, the unit that
+suits each value.
+
 ### 3D View {#view-3d}
 
-**Open 3D designs in realistic view** opens every 3D design with the realistic view already on, as if you had
+**Open in Realistic View** opens every 3D design with the realistic view already on, as if you had
 pressed its toolbar button. It is off by default, and it takes effect the next time a design opens — one
 already open keeps whatever its toolbar button says.
 
@@ -106,6 +127,13 @@ It is a setting rather than something a design remembers because whether the rea
 enough to leave on depends on **your** graphics card, not on the design. A design someone with a faster
 machine sends you opens the way you have chosen here. The look itself — environment, exposure, edges,
 grid — *is* saved in each design, so turning the view on shows it the way it was set up.
+
+**Show Edges** draws the edges of every object in a 3D view as a thin, near-black line, so each face stands apart
+from its neighbours and a thin layer stays visible against the one under it. It is on by default and takes effect
+at once, in views already open too. It applies to the ordinary view only: the realistic view has its own **Edges**
+setting in its look. Copy Window's *Filled Lines* and the 3D view's **Copy as Vector** follow it — with it on,
+their objects are outlined in the same near-black; with it off, they are fills alone. *Lines* is a drawing of the
+edges and keeps them either way.
 
 **Use Hertzon interactivity** steers every 3D view with Hertzon's mouse buttons instead of circuitRF's own. It is
 on by default and takes effect at once, in views already open too. With it on:
@@ -132,76 +160,6 @@ On, the default, the view copies each frame back and draws it in software: slowe
 time a 3D view opens, or when you press the view's **Reconnect**. On Windows and macOS the 3D view has no software path, so the setting is not
 shown there.
 
-### Copy / Export
-
-| Control | What it does |
-|---|---|
-| **Copy color** | The light/dark variant a schematic is rendered in when you copy it to the clipboard: *Follow System* (the variant the application is currently showing), *Force Light*, or *Force Dark*. Pasting a dark schematic into a white document is the case this exists for. |
-| **Transparent background** | Whether the copied picture carries its background or leaves it clear. On by default, so a pasted schematic takes the colour of whatever it lands on. |
-
-### Design Rules
-
-**Check design rules before exporting** runs a design-rule check before writing GDSII, DXF or Gerber.
-It is on by default and it is **not** a gate: a clean design exports with no interruption, and when
-there are violations they are listed first and you can still go ahead. Catching a spacing error before
-it reaches a fabricator is most of what DRC is worth, and a check you have to remember to run by hand
-is one you will forget before the export that mattered.
-
-**Run LVS before exporting** makes the same offer for
-{{anchor: lvs|layout versus schematic}}, and it is **off** by default. The difference is that a
-design-rule check needs only artwork, and LVS needs a drawing to compare the artwork against &mdash;
-exporting artwork on its own is a legitimate thing to do, so this one is opt-in. Off with the box
-visible is not the same as absent: you can see that the offer exists.
-
-The rules themselves, and the panel that lists the violations, are in
-{{anchor: layout-editor.html|the layout editor chapter}}.
-
-### Layout
-
-**Link symbol and footprint orientation**, on by default, keeps a part's symbol and its footprint turned alike:
-turning a symbol turns its footprint at the next **Update Layout from Schematic**, a part that command places faces
-the way its symbol does, and **Create Schematic from Artwork** draws each shunt part on the side of its line its
-copper is on. Off, the schematic and the layout are arranged independently &mdash; a resistor drawn across the page
-has no reason to sit across the board.
-
-**Connect parts on Update Layout from Schematic**, on by default, places the parts the schematic joins pin to pin so
-their pins meet, and reports a loop whose lengths do not close (see
-{{anchor: layout-editor.html#schematic-flow|Update Layout from Schematic}}). Off, every new part is placed in rows and
-the ratsnest shows what joins what. On, the schematic's ports also become EM ports on the layout.
-
-**Create or update EM setup on Update Layout from Schematic**, off by default, has that command write the layout's
-EM setup as well: a new one with the schematic's port impedances and S-parameter sweep when the layout has none, and
-an impedance for each new port number in the ones it has. An impedance set in a setup by hand is never changed (see
-{{anchor: layout-editor.html#schematic-flow|Update Layout from Schematic}}).
-
-**Default Ruler Size Mode**, Fixed by default, is the size mode a ruler starts in when it is placed. A Fixed
-ruler's readout is the same size on screen at every zoom; a Scaled one is a height in the layout and grows and
-shrinks with the artwork. Rulers already placed keep their own mode, which the Properties panel changes.
-
-### Units
-
-**Length** and **Frequency**, *Automatic* by default, are the units circuitRF uses for anything new. A preferred
-length unit is written into the technology a new workspace copies, so its layouts and newly placed lines (MLIN,
-CPWG, SLIN…) read in it, and a new layout opens in it. A preferred frequency unit is what new analyses, new Data
-Display plots and their markers, the Match Designer's band edges, a placed part's frequency rows and the sweep
-fields of **Create Schematic from Artwork** show. Either one changes only how a value is shown: no stored number
-and no result changes, an existing workspace, layout or schematic keeps the units it already has, and any of them
-can still choose its own. *Automatic* takes the technology's unit for length and, for frequency, the unit that
-suits each value.
-
-### Gerber Import
-
-**Coalesce imported painted fill into regions**, on by default, turns a copper pour that a Gerber or board file
-paints as thousands of abutting strokes back into the one region it paints &mdash; the shape that draws quickly,
-meshes for EM and checks against design rules. Off, every primitive arrives exactly as it was authored. The import
-reports each layer it coalesced either way.
-
-**Gerber arc tolerance**, 1 µm by default, is how far a straight segment may stray from a curve when a Gerber
-import turns an arc into straight segments &mdash; round pads and strokes, arcs in pours, holes and thermals. It is
-shown in the **Length** unit chosen under Units. Smaller follows curves more closely and makes the layout larger and
-slower to work with: 1 µm is far finer than any PCB process, and a tenth of that can more than double the size of a
-board with many curved pours. It applies to the next import; a board already imported keeps its shapes.
-
 ## Technology {#technology}
 
 {{ui: settings-technology}}
@@ -217,6 +175,12 @@ here, and you can add your own.
 | **Remove** | Stops offering a technology you added, and deletes circuitRF's copy of it. It asks first. Only your own can be removed; the four circuitRF ships cannot. |
 | **Set as Default** | Makes the selected technology the one the New Workspace picker opens pre-selected on. |
 | **Open Folder** | Opens the folder your technologies live in. A `.ctech` copied there by hand is offered exactly as one added here. |
+
+Right-click a technology in the list for **Set as Default**, **Create New Workspace…**, **Reveal in Finder** (Explorer
+on Windows, File Manager on Linux) and **Remove**, which names the technology. **Create New Workspace…** closes Settings
+and opens a new window, already asking for the new workspace with that technology chosen. **Reveal in Finder** shows a
+technology you added in its folder, or opens a process kit's folder; the technologies circuitRF ships are built in and
+have no folder.
 
 Selecting a technology shows what it is made of — how many drawing layers it declares, how many
 conductors, dielectrics and vias are in its stackup, what those add up to, how many design rules it
@@ -255,14 +219,269 @@ until you choose another.</p>
 To author or edit a technology rather than install one, see
 {{anchor: stackup.html|the stackup chapter}} — the technology editor is where its layers, its stackup
 and its design rules are written, and **File ▸ Save As** from it produces exactly the `.ctech` this
-tab installs.
+page installs.
+
+## Vendor Libraries {#vendor-libraries}
+
+{{ui: settings-vendor-libraries}}
+
+The vendor part libraries you keep, and which of them to include as a reference in each new workspace. A library you
+add to a workspace is listed here too. This list is yours, on this machine, and nothing in it is stored
+with a workspace. What one workspace references is in **File ▸ Manage Libraries**, and that is saved with the
+workspace.
+
+| Control | What it does |
+|---|---|
+| **Include as reference in new workspace** | Ticked, every workspace you create from then on includes this library as a reference, and its parts are in its palette. A workspace that already exists is not changed. A library starts unticked. |
+| **Add…** | Keeps a folder of vendor part models in the list, under the folder's name. A process kit is not added here: add it on the [Technology](#technology) page, which offers its technology too. |
+| **Remove** | Asks, then takes the library off the list, so no new workspace includes it. Workspaces that already include it keep it, and the folder is not touched. |
+| **Validate** | Re-reads the library and reports the parts it offers and the files it could not read, with a green, amber or red mark. |
+| **Reveal in Finder** | Shows the library's folder (Explorer on Windows, File Manager on Linux). |
+
+Right-click a library in the list for the same actions. A library marked **New workspaces** in the list is ticked.
+
+## Solvers {#em3d}
+
+{{ui: settings-3d-em}}
+
+A 3D EM setup runs one of three separately installed solvers — **EMerge** (FEM), **Palace** (FEM) or
+**openEMS** (FDTD) — and Palace's problems are meshed by **Gmsh**. circuitRF includes none of these
+programs. The page starts with the solvers a new setup starts with, then the **Memory limit**, which holds every solver and
+mesher alike, and the **Scratch folder**, then gives each
+program a panel of its own, and each says what circuitRF found: the version, whether
+it is one circuitRF has tested, where the program is, and how it was found.
+Beside each program's name, a green check and **Installed** means a run would find it; a grey **Not Installed**
+means it would not. The MPI launcher is part of Palace, so it sits inside Palace's panel.
+
+**Circuit** comes last, below the 3D solvers, with two programs: **ngspice**, for DC, S-parameter, AC and
+transient analyses (`Solver=ngspice`), and **VACASK**, below. The ngspice row works like the others. Blank searches `CIRCUITRF_NGSPICE`, then a copy circuitRF installed, then
+`PATH`, then the usual folders (Homebrew's on macOS, `/usr/bin` on Linux, `C:\Spice64\bin` on Windows), then conda environments.
+The version is what `ngspice -v` prints. On Windows the program is ngspice's console build, `ngspice_con.exe`.
+**Install ngspice …** fetches upstream's own build: on Windows the official archive (on Windows arm64 that is the x64
+build, which Windows runs under emulation, and the row says so), and on macOS and Linux x64 the conda-forge package, put
+into a folder of circuitRF's own. conda-forge builds no ngspice for macOS or Linux on arm64, so there the row says how to
+get one; an ngspice from the system's package manager is found with nothing to set. An analysis card's ngspice
+choice is enabled only while this row finds one, and follows it as soon as an install finishes, a path is set here, or
+an uninstall completes.
+
+**VACASK** is a second engine for DC, AC, S-parameter, transient, harmonic-balance and oscillator analyses. Blank searches `CIRCUITRF_VACASK`, then a copy
+circuitRF installed, then `PATH`, then the usual folders. **Install VACASK …** fetches its package on Windows and Linux x64, and builds it on macOS, where each
+Homebrew package it needs is listed with a **Copy** button. [Installing it](vacask.html#install) has each platform.
+
+| Control | Default | What it does |
+|---|---|---|
+| **Preferred layout solver** | Planar (MoM) | The solver a new EM setup (`.cem`) starts with, from File ▸ New ▸ EM Setup or the layout editor's EM button: **Planar (MoM)**, **EMerge (FEM)**, **Palace (FEM)** or **openEMS (FDTD)**. A solver that is not installed is listed greyed and cannot be chosen. An EM setup's own Solver can still be changed afterwards. Thermal is not offered: a thermal setup lives in a 3D view. |
+| **Preferred 3D solver** | EMerge (FEM) | The solver a new analysis setup in a 3D view (`.c3d`) starts with: EMerge, Palace or openEMS, greyed when not installed, or **Thermal (FEM)**, circuitRF's own thermal solver, greyed when Gmsh is not installed. With Thermal chosen, the Setups panel's **+** adds a thermal setup, as **Add Thermal** does. It also decides the solver of the 3D setup that **New 3D View from Layout** makes from a planar EM setup with component ports; it solves S-parameters, so with Thermal chosen, or until a solver is chosen here, that setup takes the first one installed — EMerge, else Palace, else openEMS — and the Messages line says which. |
+| **Preferred circuit solver** | circuitRF | The solver a new analysis on a schematic starts with: **circuitRF**, **VACASK** or **ngspice**, greyed when not installed. An analysis type the chosen solver does not run starts on circuitRF: ngspice runs DC, S-parameters, AC and transient, and loadpull, pursuit and envelope run on circuitRF alone. The analysis's own Solver can still be changed, and saved analyses do not change. |
+| **Memory limit** | blank (this computer's memory) | The memory a 3D solver or mesher may reach before it is stopped and its run writes nothing, in GB, and the memory a planar run is sized on: a planar run past it is asked about when you press Simulate and starts on **Simulate Anyway**. **Blank is Automatic**, this computer's memory, which the box shows greyed. Only a lower limit can be set; a value at or above this computer's memory is refused and not saved. It belongs to this computer, not to a setup; an EM setup has no memory limit of its own. See [Solver — planar or 3D](em-setup.html#solver-3d) and [the planar budget](mom-engine.html#budget). |
+| **Scratch folder** | the system temp folder | Where Gmsh makes a mesh before it is moved into the run's folder, and where a 3D view that has never been saved runs. A mesh can take several GB while it is being made. **Choose…** picks a folder, for example on an external drive when the startup disk is short of space; **Default** goes back to the system temp folder. If the folder you chose is not there when a run starts (its drive is not connected), the run is refused rather than written to the startup disk. A saved design's results are still written to its workspace's `results` folder. The command line's `em` uses the same folder and says which in its output. It belongs to this computer, not to a setup. |
+| **Auto Convert Touchstone** (VACASK) | on | Whether a **new** VACASK or ngspice analysis converts its S-parameter blocks to lumped elements. ngspice reads the files itself in DC, S-parameter and AC analyses, so there it applies to a transient only. Saved analyses do not change. Greyed until the [snp2le plugin](snp2le.html) is installed. See [Touchstone](vacask.html#touchstone). |
+| **Path** (one per program) | blank | The program to run. **Browse…** opens at the folder of the program the row found. **Blank means search**: the environment variable (`CIRCUITRF_PALACE`, `CIRCUITRF_GMSH`, `CIRCUITRF_OPENEMS`), then a copy circuitRF installed, then `PATH`, then the usual install folders (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and `~/opt/openEMS/bin` for openEMS), then Spack's install record, which is where a Palace built with Palace's own recipe is found, then conda environments. A path you name here always wins, and if it does not work circuitRF says so rather than using a different one it found somewhere else. EMerge's row searches less, below. |
+| **Location** (Palace, Windows only) | Automatic | Where Palace is looked for. **Automatic** uses a native Palace if there is one, then the Linux subsystem (WSL 2), trying each distribution in the order `wsl -l` lists them. **Native** looks on this computer only, and **Linux subsystem: *name*** looks in that one distribution only. **Install Palace …** builds it in the distribution chosen here, or in the default one. See [Palace on Windows](em-setup.html#palace-windows). |
+| **Install …** (one per program) | shown when it would help | Installs the program from its own upstream, after showing you what it will fetch and where it will go. Shown when this computer has an install recipe for it and no tested version was found. For an EMerge or a Palace circuitRF installed, it reads **Update to …** when circuitRF has tested a newer one: that installs beside the older version, and new runs use it. See [Letting circuitRF install them](em-setup.html#install-assistant). |
+| **Uninstall …** (one per version circuitRF installed) | shown when there is one | Removes that copy, after showing the space it frees. An older version reads **Remove older …**. A Palace installed in the Linux subsystem names its distribution, and one whose distribution was removed reads **Clean up … (missing)**. See [Removing the 3D solvers](em-setup.html#uninstall-solvers). |
+| **Remove all solvers …** | shown when there is one | Removes every solver circuitRF installed for you, ngspice and VACASK included, after one confirmation. Nothing is removed if one of them is in use. On macOS and with a Linux `.deb`, removing circuitRF leaves the solvers behind, so use this first to get the space back ([Uninstalling circuitRF](em-setup.html#uninstall-circuitrf)). |
+| **…** (one per program) | shown when it is found | Shows where the program is, in Finder, Explorer or your file manager: the whole folder when circuitRF installed it, otherwise the program itself in its folder. |
+| **MPI launcher** (in Palace's panel) | blank | The `mpirun` that lets Palace use more than one core. A Palace circuitRF installed brings its own, which its badge reads **Installed with Palace**: **Uninstall Palace …** removes it too, so it has no Uninstall of its own. **Blank means search**: `CIRCUITRF_MPIRUN`, then an `mpirun` beside Palace, then — for a Palace built with Spack — the MPI that build was linked against, then `PATH` and the usual install folders. The row shows which one a run would use. Without one, Palace still runs, on one core. For a Palace in the Linux subsystem, the row shows the `mpirun` found inside that distribution, and the path box is not used. |
+
+**Each row says which kind of program it found.** *Installed by circuitRF* is a copy the install
+assistant put there, and it has an **Uninstall …** button. Anything else reads *Found at …*, and
+circuitRF never offers to remove it.
+
+**A version circuitRF has not tested still runs.** The row and every run say, in the same words, that it is not
+tested and which versions are. The same check runs at the start of every
+3D run and in `circuitrf explain`, so all three always agree.
+
+The Palace row also carries its licence note: up to 0.19, a default Palace build includes ParMETIS, which may be
+used commercially for evaluation only. The Palace 0.20.0 circuitRF installs is built without it. If you build Palace, you accept those terms.
+
+**The EMerge row names a Python, not a program.** EMerge runs as a Python package, so its path is a
+Python interpreter that has EMerge installed, or the folder of the virtual environment it is installed
+in. **Blank searches `CIRCUITRF_EMERGE`, then the copy circuitRF installed, and never `PATH`**: a Python
+found there is far more likely to be one of your own environments than one meant for circuitRF. The
+status line gives the EMerge version and whether circuitRF has tested it, then which sparse solver
+EMerge would use — *Fast sparse solver*, or *Baseline sparse solver, one core* — then where it was
+found. circuitRF asks EMerge once and keeps the answer until that environment changes. Any EMerge version
+you installed yourself runs; one circuitRF has not tested is flagged, as Gmsh's is, and the row and every
+run name the versions that are tested.
+
+**Install EMerge …** puts a Python of its own, the newest tested EMerge and every package EMerge needs
+into one folder of circuitRF's, each at a pinned version and checked against a recorded checksum; no Python of yours is read
+or changed. It takes a few minutes and 1 to 2 GB. On Linux, if system libraries it needs are missing, it says
+which before downloading anything and gives you the command that installs them. EMerge and Gmsh are free software under the GNU GPL;
+on an x64 computer, EMerge's own dependencies also include a vendor's multi-threaded sparse-solver
+library under that vendor's licence. The install says so before anything is downloaded.
+
+**EMerge's fastest sparse solver comes with it**: SPARTA, which EMerge uses on every computer, and on an
+arm64 macOS computer also on the GPU. So does CORVID, an iterative solver for a model too large for a
+direct solve's memory. Nothing is built on your computer. What each is worth, measured, is in
+[EM Solvers ▸ Getting the most speed from EMerge](em-solvers.html#emerge-speed).
+
+**When circuitRF has tested a newer EMerge than the one you installed**, **Update to EMerge …** takes the
+place of the Install button. It works as an install does, and shows what it will download first. The new
+version goes in beside the one you have, so if it fails nothing changes; when it succeeds, new runs use it,
+and **Remove older EMerge …** removes the old one when you no longer want to compare against it. A Python
+you named yourself is left alone and is not offered this.
+
+**Uninstall …** on the EMerge row removes the whole folder: its Python, EMerge, and every solver built
+into it. The install puts nothing of EMerge's anywhere else.
+
+**On an arm64 macOS computer EMerge also solves on the GPU**, and the status line says *GPU sparse solver
+installed*. On Linux and Windows it solves on the CPU. SPARTA and CORVID are free software under the GNU Affero
+GPL; EMerge runs them in its own process, and circuitRF distributes nothing.
+
+**Device** (EMerge) says where EMerge factorises. **Automatic**, the default, and **CPU** solve on the CPU,
+which is as fast as the GPU or faster; **GPU** uses the GPU sparse solver for every driven problem when it is
+installed. It belongs to this computer, not to a setup. With no EMerge found it is
+greyed out, and the choice it holds applies again once one is. See
+[Solvers ▸ EMerge on a GPU](em-solvers.html#emerge-gpu).
+
+How each program was installed for validation is in
+{{anchor: em-setup.html#install-3d-solvers|Installing the 3D solvers by hand}}.
+
+**The geometry kernel row** is the one program here that circuitRF *does* include: Open CASCADE
+Technology, behind a small helper program in the `geometry-kernel` folder beside circuitRF, which runs
+booleans, fillets and chamfers and reads and writes STEP. The row is read-only — there is nothing to
+choose, because it is part of the installation. It shows the version and where it is, or, when it is
+missing or does not start, what is wrong and what fixes it; commands that need it show the same sentence
+while they are disabled. **Check again** looks for it once more without restarting circuitRF. circuitRF
+keeps the shapes it builds on disk, so a document with a large imported part reopens at once; the row
+shows how much space that takes, and **Clear** deletes it (anything needed is rebuilt).
+
+## Remote {#remote}
+
+{{ui: settings-remote}}
+
+Remote computers, running Linux, macOS or Windows, that solve runs for this one. [Remote Simulation](remote-runs.html) explains how to set it up.
+
+| Control | What it does |
+|---|---|
+| **Run on** | Where each kind of work is done: *This computer* or a host. **Circuit simulation** is the Optimizer's and Yield's too. **Simulate ▸ Run On** and the button beside an EM setup's Simulate change the same choice. |
+| **Hosts** | The computers you have added. **Add Host…** takes what you type after `ssh`. **Remove** forgets one, and deletes nothing there. |
+| **Test** | Connects, and reports the computer, its circuitRF, its solvers and whether runs go on after a lost connection. |
+| **Install** *version* **on** *host* | Shown when a Linux host has no circuitRF, or another version. Puts this version in your account there. It needs no administrator. |
+| **Runs on** *host* | Its queue, and the runs started from this computer, with **Collect**, **Move Back**, and **Stop** or **Remove**. |
+| **Host Configuration** (*host*) | The limits of the host selected above, not of this computer. Kept on the host and shared by everybody who uses your account there. One its administrator has set cannot be changed here. [The list](remote-host.html#limits). |
+
+## Copy / Image Export {#copy-export}
+
+{{ui: settings-copy-export}}
+
+Everything that decides what a copied or exported picture looks like. There are two different copies, and the boxes say
+which is which: **Edit ▸ Copy** puts what you selected on the clipboard as a picture, and **Edit ▸ Copy Window**
+copies a whole window as it is on screen.
+
+### Copied Pictures
+
+How **Edit ▸ Copy** draws a selection copied from a schematic, a symbol or a layout, and the pictures the stackup,
+RF chain, railRF and phased-array windows copy and export.
+
+| Control | What it does |
+|---|---|
+| **Colors** | *As on Screen*, the default, draws the picture light or dark as circuitRF is showing now (see **Appearance** on the General page). *Light* and *Dark* always draw it in that one: *Light* is for pasting into a white document while you work in dark. |
+| **Transparent background** | On by default: the picture has no background, so it takes the colour of whatever it is pasted onto. Off, it carries the background it was drawn on. |
+
+### Copy Window {#window-capture}
+
+**Edit ▸ Copy Window** puts the window that has focus on the clipboard as a picture, vector unless **Format** is *Bitmap*, with the
+same frame and title bar as the window pictures in this documentation. **Ctrl+Alt+Shift+C** (**Cmd+Option+Shift+C**
+on macOS) does the same from any circuitRF window: the main window, a floating panel, a tool window or a dialog. The
+**Copy Window** box's title shows the key.
+A popup that is open at the time, such as **Plot Properties** or an open list, is copied with the window. Tooltips
+are left out. On macOS every window, dialogs included, shows **Copy Window** in its **Edit** menu. With a vector format, a
+bitmap of the same picture is put on the clipboard as well, for an application that accepts no vector format.
+
+A window holding a large 3D view drawn as lines can take a while to copy. The copy is made in the background, and if
+it takes longer than a second a progress row appears in the Messages panel; right-click the row and choose
+**Cancel** to stop it, and nothing is copied.
+
+Each copy's line in the Messages panel has a **Save to File…** button that saves that copy, independent of what is
+currently on the clipboard, so you can copy several windows and save them afterwards. It saves in the format the copy
+was made in: PNG for *Bitmap*, otherwise SVG, PDF or EMF. The file name it suggests is the tab name of the document
+that had focus when you copied, or the window's title. Clearing the Messages panel discards the copies its lines were
+holding.
+
+| Control | What it does |
+|---|---|
+| **Format** | *SVG*, the default, or *PDF*. On Windows there is also *EMF*, a metafile, which is the default there because office applications paste it as a vector picture. EMF always draws text as outlines, so **Text** shows *Outlines* and cannot be changed while EMF is chosen. *Bitmap* copies the window as a bitmap only, with its 3D views as the screen shows them, so **Text** cannot be changed while it is chosen; the **3D Views** box still sets how **Copy as Vector** draws, which stays vector. |
+| **Text** | *Text*, the default, keeps words as text, so they can be searched and edited after pasting. Both formats carry circuitRF's fonts with them, so the text shows in the right font on a computer that does not have them installed. *Outlines* turns every letter into a shape, so the picture looks the same everywhere, but its words are no longer text. |
+
+### 3D Views {#capture-3d}
+
+How a 3D view is drawn by **Copy Window**, and by the 3D view's own **Copy as Vector** and **Export as Vector…**.
+
+| Control | What it does |
+|---|---|
+| **Draw as** | *Filled Lines*, the default, draws a 3D view as vector lines with hidden edges removed and each object filled in its colour where it shows, shaded by the way each face is turned, with its field plots as bands of colour, its mesh as thin lines and its drawing grid when the grid is showing. *Lines* draws the same without the fills, the same drawing as the 3D view's **Copy as Vector**. *Bitmap* puts a 3D view in the copy as it looks on screen, with shading, transparency, field plots and mesh, as an image inside the vector picture. The 3D view's **Copy as Vector** and **Export as Vector…** are always vector: they draw *Lines* when *Lines* is chosen and *Filled Lines* otherwise, *Bitmap* included. A field the view shows with no field plot is left out, and the message after the copy says so. The rest of the window is vector either way. |
+| **Field bands** | How many bands of colour a field plot is drawn in when a 3D view is copied as lines: *16*, *32* (the default), *64*, *128* or *256*. More bands follow the colour map more smoothly and make a larger file. It applies to **Copy as Vector** and **Export as Vector…** too. |
+
+## Layout {#layout}
+
+{{ui: settings-layout}}
+
+### Schematic and Layout
+
+**Link symbol and footprint orientation**, on by default, keeps a part's symbol and its footprint turned alike:
+turning a symbol turns its footprint at the next **Update Layout from Schematic**, a part that command places faces
+the way its symbol does, and **Create Schematic from Artwork** draws each shunt part on the side of its line its
+copper is on. Off, the schematic and the layout are arranged independently &mdash; a resistor drawn across the page
+has no reason to sit across the board.
+
+**Connect parts on Update Layout from Schematic**, on by default, places the parts the schematic joins pin to pin so
+their pins meet, and reports a loop whose lengths do not close (see
+{{anchor: layout-editor.html#schematic-flow|Update Layout from Schematic}}). Off, every new part is placed in rows and
+the ratsnest shows what joins what. On, the schematic's ports also become EM ports on the layout.
+
+**Create or update EM setup on Update Layout from Schematic**, off by default, has that command write the layout's
+EM setup as well: a new one with the schematic's port impedances and S-parameter sweep when the layout has none, and
+an impedance for each new port number in the ones it has. An impedance set in a setup by hand is never changed (see
+{{anchor: layout-editor.html#schematic-flow|Update Layout from Schematic}}).
+
+**Show wire panels when wires are added**, on by default, opens the Wire Profile and Array Inductance panels when a
+layout gets its first wires. Off, open them from the layout toolbar.
+
+**Default Ruler Size Mode**, Fixed by default, is the size mode a ruler starts in when it is placed. A Fixed
+ruler's readout is the same size on screen at every zoom; a Scaled one is a height in the layout and grows and
+shrinks with the artwork. Rulers already placed keep their own mode, which the Properties panel changes.
+
+### Gerber Import {#gerber-import}
+
+These two apply to importing Gerber and board files.
+
+**Coalesce imported painted fill into regions**, on by default, turns a copper pour that a Gerber or board file
+paints as thousands of abutting strokes back into the one region it paints &mdash; the shape that draws quickly,
+meshes for EM and checks against design rules. Off, every primitive arrives exactly as it was authored. The import
+reports each layer it coalesced either way.
+
+**Arc tolerance**, 1 µm by default, is how far a straight segment may stray from a curve when a Gerber
+import turns an arc into straight segments &mdash; round pads and strokes, arcs in pours, holes and thermals. It is
+shown in the **Length** unit chosen under General ▸ Units. Smaller follows curves more closely and makes the layout larger and
+slower to work with: 1 µm is far finer than any PCB process, and a tenth of that can more than double the size of a
+board with many curved pours. It applies to the next import; a board already imported keeps its shapes.
+
+### Before Exporting Artwork {#before-export}
+
+**Run DRC before exporting** runs a design-rule check before writing GDSII, DXF or Gerber.
+It is on by default and it is **not** a gate: a clean design exports with no interruption, and when
+there are violations they are listed first and you can still go ahead. Catching a spacing error before
+it reaches a fabricator is most of what DRC is worth, and a check you have to remember to run by hand
+is one you will forget before the export that mattered.
+
+**Run LVS before exporting** makes the same offer for
+{{anchor: lvs|layout versus schematic}}, and it is **off** by default. The difference is that a
+design-rule check needs only artwork, and LVS needs a drawing to compare the artwork against &mdash;
+exporting artwork on its own is a legitimate thing to do, so this one is opt-in. Off with the box
+visible is not the same as absent: you can see that the offer exists.
+
+The rules themselves, and the panel that lists the violations, are in
+{{anchor: layout-editor.html|the layout editor chapter}}.
 
 ## Security &amp; Permissions {#security}
 
 {{ui: settings-security}}
 
-This tab answers one question: **what is circuitRF allowed to run, and what is it allowed to fetch?**
-Everything with that shape is collected here rather than living in whichever tab it happened to arrive
+This page answers one question: **what is circuitRF allowed to run, and what is it allowed to fetch?**
+Everything with that shape is collected here rather than living in whichever page it happened to arrive
 in, so that a user auditing what this binary may do has one place to look.
 
 Each control carries its explanation as a tooltip — hover it to read what it governs.
@@ -334,50 +553,28 @@ it is, in place, so you find out now rather than at the first simulation.
 <div class="callout note">
 <span class="label">circuitRF ships no compiler and links to none</span>
 <p>It starts the one you name as a separate process — the same arm's-length arrangement as building
-circuitRF itself with a C compiler. That is why this row belongs on the Security &amp; Permissions tab
+circuitRF itself with a C compiler. That is why this row belongs on the Security &amp; Permissions page
 at all: it names a program circuitRF is permitted to <b>run</b>. Which compiler to install, what it does
 with the source and where the built artefact is cached are all in
 {{anchor: veriloga.html#compiler|the Verilog-A chapter}}.</p>
 </div>
-
-## Plugins {#plugins}
-
-{{ui: settings-plugins}}
-
-Plugins are tools other people write that circuitRF runs as separate programs and draws the panels of. This tab is
-where they are installed, allowed and removed; {{anchor: plugins.html|Using Plugins}} covers the whole subject and
-{{anchor: writing-plugins.html|Writing a Plugin}} how to make one.
-
-- **Allow plugins to run** turns every plugin on or off for you. A managed installation can turn them off for everyone
-  (`CRF_NO_PLUGINS=1`, or a `no-plugins` file beside the application); the tab then says which, and the box is disabled.
-- **Paste a GitHub or GitLab link** — a repository's page, a clone address, or a link to a release or tag — and
-  **Install…** asks which version and installs it. **Install from Folder…** copies a plugin folder in; **Link Folder…**
-  runs one in place, for its author; **Install from Address…** is the paste box as a dialog.
-- **Installed** lists each plugin with its version, where it came from, and whether it is permitted — **Ask**,
-  **Allowed** or **Denied**, changed here. This and the prompt a plugin shows the first time it opens are the only places
-  permission is given: the command line and MCP can deny, never allow. **Update**, **Roll Back**, **Uninstall** and
-  **Open Folder** act on the selected plugin.
-- **Available** is the vetted list: **Install** downloads a reviewed release and checks it against the list before
-  unpacking anything; **Refresh List** fetches the newest list, used only if its signature verifies.
-
-Nothing on this tab reaches the network until you press Install, Update or Refresh List.
 
 ## Revision Control {#revision-control}
 
 {{ui: settings-revision-control}}
 
 circuitRF can keep a **history** of a workspace: the state of every file in it at points you can go back
-to. This tab is where you say whether it does, and what it keeps.
+to. This page is where you say whether it does, and what it keeps.
 
 <div class="callout note">
 <span class="label">Nothing here works without git</span>
 <p>circuitRF keeps a history by running <b>git</b> as a separate program. It bundles none and links to
-none. If your machine has no usable git, everything on this tab below the <b>Git</b> row is greyed out,
+none. If your machine has no usable git, everything on this page below the <b>Git</b> row is greyed out,
 a line says so, and <b>no history is being kept for any workspace</b> — whatever the switches appear to
 say. The <b>Git</b> row itself stays available, because it is how you fix that: name a git, or install
-one and press <b>Detect</b>. The rest of the tab comes to life as soon as Detect finds one.</p>
+one and press <b>Detect</b>. The rest of the page comes to life as soon as Detect finds one.</p>
 <p>Elsewhere in circuitRF the feature is simply absent on a machine with no git — no restore-point list,
-no menu items, nothing. This tab is the one place it is shown and disabled instead, so that "circuitRF
+no menu items, nothing. This page is the one place it is shown and disabled instead, so that "circuitRF
 is not keeping a history for me" is something you can find out rather than something you assume.</p>
 </div>
 
@@ -405,7 +602,7 @@ believe it.
 If you already use git and have set an identity, these boxes are filled in from it as a convenience.
 circuitRF only ever *reads* that setting; it never changes it.
 
-**Both are needed before circuitRF starts keeping a history.** The tab says so, rather than letting the
+**Both are needed before circuitRF starts keeping a history.** The page says so, rather than letting the
 first attempt fail.
 
 ### What Is Kept
@@ -452,7 +649,7 @@ reliably happens in every session, and it is behind you rather than in front of 
 nothing was written records nothing.
 
 **Take a restore point before an AI edit** is always on and cannot be switched off. It is the reason the
-rest of this tab exists: an edit made on your behalf can span many files at once, and circuitRF records
+rest of this page exists: an edit made on your behalf can span many files at once, and circuitRF records
 where you were first. It is shown rather than hidden so you never have to wonder whether it is
 happening.
 
@@ -483,6 +680,28 @@ the workspace to.</p>
 Your design files are not touched. It asks first, and tells you how many states it would destroy.
 <b>Nothing ever reclaims on a schedule</b> — the number in the field does nothing on its own.</p>
 </div>
+
+## Plugins {#plugins}
+
+{{ui: settings-plugins}}
+
+Plugins are tools other people write that circuitRF runs as separate programs and draws the panels of. This page is
+where they are installed, allowed and removed; {{anchor: plugins.html|Using Plugins}} covers the whole subject and
+{{anchor: writing-plugins.html|Writing a Plugin}} how to make one.
+
+- **Allow plugins to run** turns every plugin on or off for you. A managed installation can turn them off for everyone
+  (`CRF_NO_PLUGINS=1`, or a `no-plugins` file beside the application); the page then says which, and the box is disabled.
+- **Paste a GitHub or GitLab link** — a repository's page, a clone address, or a link to a release or tag — and
+  **Install…** asks which version and installs it. **Install from Folder…** copies a plugin folder in; **Link Folder…**
+  runs one in place, for its author; **Install from Address…** is the paste box as a dialog.
+- **Installed** lists each plugin with its version, where it came from, and whether it is permitted — **Ask**,
+  **Allowed** or **Denied**, changed here. This and the prompt a plugin shows the first time it opens are the only places
+  permission is given: the command line and MCP can deny, never allow. **Update**, **Roll Back**, **Uninstall** and
+  **Open Folder** act on the selected plugin.
+- **Available** is the vetted list: **Install** downloads a reviewed release and checks it against the list before
+  unpacking anything; **Refresh List** fetches the newest list, used only if its signature verifies.
+
+Nothing on this page reaches the network until you press Install, Update or Refresh List.
 
 ## Color Theme {#color-theme}
 
@@ -515,7 +734,7 @@ workspace you receive from somebody else does not switch your theme — its <cod
 travel with it and are there in the list, but you pick one.</p>
 </div>
 
-## Wirebonds {#wirebonds}
+## Wirebond Defaults {#wirebonds}
 
 {{ui: settings-wirebonds}}
 
@@ -553,118 +772,14 @@ rules are checked **as well as** this one, never instead of it.
 Everything about the wires themselves — loop height, span, the array basis, the inductance the kernel
 computes and the S-parameters it exports — is in {{anchor: wbond.html|the wBond chapter}}.
 
-## Solvers {#em3d}
-
-{{ui: settings-3d-em}}
-
-A 3D EM setup runs one of three separately installed solvers — **Palace** (FEM), **openEMS** (FDTD) or
-**EMerge** (FEM) — and Palace's problems are meshed by **Gmsh**. circuitRF includes none of these
-programs. The tab starts with the solvers a new setup starts with, then the **Memory limit**, which holds every solver and
-mesher alike, and the **Scratch folder**, then gives each
-program a panel of its own, and each says what circuitRF found: the version, whether
-it is one circuitRF has validated (for Gmsh, openEMS and EMerge, tested), where the program is, and how it was found.
-Beside each program's name, a green check and **Installed** means a run would find it; a grey **Not Installed**
-means it would not. The MPI launcher is part of Palace, so it sits inside Palace's panel.
-
-**Circuit** comes last, below the 3D solvers, with one program: **ngspice**, the second solver of a transient analysis
-(`Solver=ngspice`). Its row works like the others. Blank searches `CIRCUITRF_NGSPICE`, then a copy circuitRF installed, then
-`PATH`, then the usual folders (Homebrew's on macOS, `/usr/bin` on Linux, `C:\Spice64\bin` on Windows), then conda environments.
-The version is what `ngspice -v` prints. On Windows the program is ngspice's console build, `ngspice_con.exe`.
-**Install ngspice …** fetches upstream's own build: on Windows the official archive (on Windows arm64 that is the x64
-build, which Windows runs under emulation, and the row says so), and on macOS and Linux x64 the conda-forge package, put
-into a folder of circuitRF's own. conda-forge builds no ngspice for macOS or Linux on arm64, so there the row says how to
-get one; an ngspice from the system's package manager is found with nothing to set. The transient analysis's ngspice
-choice is enabled only while this row finds one, and follows it as soon as an install finishes, a path is set here, or
-an uninstall completes.
-
-| Control | Default | What it does |
-|---|---|---|
-| **Preferred layout solver** | Planar (MoM) | The solver a new EM setup (`.cem`) starts with, from File ▸ New ▸ EM Setup or the layout editor's EM button: **Planar (MoM)**, **Palace (FEM)**, **EMerge (FEM)** or **openEMS (FDTD)**. A solver that is not installed is listed greyed and cannot be chosen. An EM setup's own Solver can still be changed afterwards. Thermal is not offered: a thermal setup lives in a 3D view. |
-| **Preferred 3D solver** | Palace (FEM) | The solver a new analysis setup in a 3D view (`.c3d`) starts with: Palace, EMerge or openEMS, greyed when not installed, or **Thermal (FEM)**, circuitRF's own thermal solver, greyed when Gmsh is not installed. With Thermal chosen, the Setups panel's **+** adds a thermal setup, as **Add Thermal** does. It also decides the solver of the 3D setup that **New 3D View from Layout** makes from a planar EM setup with component ports; with Thermal chosen that setup uses Palace, since it solves S-parameters. Until a solver is chosen here, that setup takes the first one installed — Palace, else EMerge, else openEMS — and the Messages line says which. |
-| **Memory limit** | blank (this computer's memory) | The memory a 3D solver or mesher may reach before it is stopped and its run writes nothing, in GB, and the memory a planar run is sized on: a planar run past it is asked about when you press Simulate and starts on **Simulate Anyway**. **Blank is Automatic**, this computer's memory, which the box shows greyed. Only a lower limit can be set; a value at or above this computer's memory is refused and not saved. It belongs to this computer, not to a setup; an EM setup has no memory limit of its own. See [Solver — planar or 3D](em-setup.html#solver-3d) and [the planar budget](mom-engine.html#budget). |
-| **Scratch folder** | the system temp folder | Where Gmsh makes a mesh before it is moved into the run's folder, and where a 3D view that has never been saved runs. A mesh can take several GB while it is being made. **Choose…** picks a folder, for example on an external drive when the startup disk is short of space; **Default** goes back to the system temp folder. If the folder you chose is not there when a run starts (its drive is not connected), the run is refused rather than written to the startup disk. A saved design's results are still written to its workspace's `results` folder. The command line's `em` uses the same folder and says which in its output. It belongs to this computer, not to a setup. |
-| **Path** (one per program) | blank | The program to run. **Browse…** opens at the folder of the program the row found. **Blank means search**: the environment variable (`CIRCUITRF_PALACE`, `CIRCUITRF_GMSH`, `CIRCUITRF_OPENEMS`), then a copy circuitRF installed, then `PATH`, then the usual install folders (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and `~/opt/openEMS/bin` for openEMS), then Spack's install record, which is where a Palace built with Palace's own recipe is found, then conda environments. A path you name here always wins, and if it does not work circuitRF says so rather than using a different one it found somewhere else. EMerge's row searches less, below. |
-| **Location** (Palace, Windows only) | Automatic | Where Palace is looked for. **Automatic** uses a native Palace if there is one, then the Linux subsystem (WSL 2), trying each distribution in the order `wsl -l` lists them. **Native** looks on this computer only, and **Linux subsystem: *name*** looks in that one distribution only. **Install Palace …** builds it in the distribution chosen here, or in the default one. See [Palace on Windows](em-setup.html#palace-windows). |
-| **Install …** (one per program) | shown when it would help | Installs the program from its own upstream, after showing you what it will fetch and where it will go. Shown when this computer has an install recipe for it and nothing validated (for Gmsh, openEMS and EMerge, tested) was found. See [Letting circuitRF install them](em-setup.html#install-assistant). |
-| **Uninstall …** (one per version circuitRF installed) | shown when there is one | Removes that copy, after showing the space it frees. An older version reads **Remove older …**. A Palace installed in the Linux subsystem names its distribution, and one whose distribution was removed reads **Clean up … (missing)**. See [Removing the 3D solvers](em-setup.html#uninstall-solvers). |
-| **Remove all solvers …** | shown when there is one | Removes every solver circuitRF installed for you, ngspice included, after one confirmation. Nothing is removed if one of them is in use. On macOS and with a Linux `.deb`, removing circuitRF leaves the solvers behind, so use this first to get the space back ([Uninstalling circuitRF](em-setup.html#uninstall-circuitrf)). |
-| **…** (one per program) | shown when it is found | Shows where the program is, in Finder, Explorer or your file manager: the whole folder when circuitRF installed it, otherwise the program itself in its folder. |
-| **MPI launcher** (in Palace's panel) | blank | The `mpirun` that lets Palace use more than one core. A Palace circuitRF installed brings its own, which its badge reads **Installed with Palace**: **Uninstall Palace …** removes it too, so it has no Uninstall of its own. **Blank means search**: `CIRCUITRF_MPIRUN`, then an `mpirun` beside Palace, then — for a Palace built with Spack — the MPI that build was linked against, then `PATH` and the usual install folders. The row shows which one a run would use. Without one, Palace still runs, on one core. For a Palace in the Linux subsystem, the row shows the `mpirun` found inside that distribution, and the path box is not used. |
-
-**Each row says which kind of program it found.** *Installed by circuitRF* is a copy the install
-assistant put there, and it has an **Uninstall …** button. Anything else reads *Found at …*, and
-circuitRF never offers to remove it.
-
-**A Palace version circuitRF has not validated is refused, not just flagged.** Palace's configuration changes
-meaning between versions, and a setting read the wrong way gives an answer that looks plausible. The row says
-which versions are validated. **Gmsh, openEMS and EMerge are only flagged**: an untested version runs, and the row and
-every run say, in the same words, which versions are tested. The same check runs at the start of every
-3D run and in `circuitrf explain`, so all three always agree.
-
-The Palace row also carries its licence note: a default Palace build includes ParMETIS, which may be
-used commercially for evaluation only. If you build Palace, you accept those terms.
-
-**The EMerge row names a Python, not a program.** EMerge runs as a Python package, so its path is a
-Python interpreter that has EMerge installed, or the folder of the virtual environment it is installed
-in. **Blank searches `CIRCUITRF_EMERGE`, then the copy circuitRF installed, and never `PATH`**: a Python
-found there is far more likely to be one of your own environments than one meant for circuitRF. The
-status line gives the EMerge version and whether circuitRF has tested it, then which sparse solver
-EMerge would use — *Fast sparse solver*, or *Baseline sparse solver, one core* — then where it was
-found. circuitRF asks EMerge once and keeps the answer until that environment changes. Any EMerge version
-you installed yourself runs; one circuitRF has not tested is flagged, as Gmsh's is, and the row and every
-run name the versions that are tested.
-
-**Install EMerge …** puts a Python of its own, the newest tested EMerge and every package EMerge needs
-into one folder of circuitRF's, each at a pinned version and checked against a recorded checksum; no Python of yours is read
-or changed. It takes a few minutes and 1 to 2 GB. On Linux, if system libraries it needs are missing, it says
-which before downloading anything and gives you the command that installs them. EMerge and Gmsh are free software under the GNU GPL;
-on an x64 computer, EMerge's own dependencies also include a vendor's multi-threaded sparse-solver
-library under that vendor's licence. The install says so before anything is downloaded.
-
-**EMerge's fastest sparse solver comes with it**: SPARTA, which EMerge uses on every computer, and on an
-arm64 macOS computer also on the GPU. So does CORVID, an iterative solver for a model too large for a
-direct solve's memory. Nothing is built on your computer. What each is worth, measured, is in
-[EM Solvers ▸ Getting the most speed from EMerge](em-solvers.html#emerge-speed).
-
-**When circuitRF has tested a newer EMerge than the one you installed**, **Update to EMerge …** takes the
-place of the Install button. It works as an install does, and shows what it will download first. The new
-version goes in beside the one you have, so if it fails nothing changes; when it succeeds, new runs use it,
-and **Remove older EMerge …** removes the old one when you no longer want to compare against it. A Python
-you named yourself is left alone and is not offered this.
-
-**Uninstall …** on the EMerge row removes the whole folder: its Python, EMerge, and every solver built
-into it. The install puts nothing of EMerge's anywhere else.
-
-**On an arm64 macOS computer EMerge also solves on the GPU**, and the status line says *GPU sparse solver
-installed*. On Linux and Windows it solves on the CPU. SPARTA and CORVID are free software under the GNU Affero
-GPL; EMerge runs them in its own process, and circuitRF distributes nothing.
-
-**Device** (EMerge) says where EMerge factorises. **Automatic**, the default, and **CPU** solve on the CPU,
-which is as fast as the GPU or faster; **GPU** uses the GPU sparse solver for every driven problem when it is
-installed. It belongs to this computer, not to a setup. With no EMerge found it is
-greyed out, and the choice it holds applies again once one is. See
-[Solvers ▸ EMerge on a GPU](em-solvers.html#emerge-gpu).
-
-How each program was installed for validation is in
-{{anchor: em-setup.html#install-3d-solvers|Installing the 3D solvers by hand}}.
-
-**The geometry kernel row** is the one program here that circuitRF *does* include: Open CASCADE
-Technology, behind a small helper program in the `geometry-kernel` folder beside circuitRF, which runs
-booleans, fillets and chamfers and reads and writes STEP. The row is read-only — there is nothing to
-choose, because it is part of the installation. It shows the version and where it is, or, when it is
-missing or does not start, what is wrong and what fixes it; commands that need it show the same sentence
-while they are disabled. **Check again** looks for it once more without restarting circuitRF. circuitRF
-keeps the shapes it builds on disk, so a document with a large imported part reopens at once; the row
-shows how much space that takes, and **Clear** deletes it (anything needed is rebuilt).
-
 ## The footer: Help, Revert, Cancel, Close {#footer}
 
-**Help** sits at the leading edge and opens this page. Everything that acts on the dialog is grouped at
-the trailing edge.
+**Help**, the **?** button, opens this page. It sits at the trailing edge, a little apart from the buttons that act on
+the dialog.
 
 | Button | What it does |
 |---|---|
-| **Revert** | Puts the colour editor back to the theme that was active when the dialog opened, without closing it. It does **not** undo anything on the other tabs — those were already saved. |
+| **Revert** | Puts the colour editor back to the theme that was active when the dialog opened, without closing it. It does **not** undo anything on the other pages — those were already saved. |
 | **Cancel** | The same restore, and closes. Again, colours only. |
 | **Close** | Keeps the current colours and records the active theme as your preference. |
 

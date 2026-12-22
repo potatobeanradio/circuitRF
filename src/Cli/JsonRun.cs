@@ -92,6 +92,8 @@ internal static class JsonRun
         public System.Text.Json.Nodes.JsonObject? Plugin;
         public System.Text.Json.Nodes.JsonObject? Hertzon;
         public System.Text.Json.Nodes.JsonObject? LcFilter;
+        public System.Text.Json.Nodes.JsonObject? Remote;
+        public System.Text.Json.Nodes.JsonObject? Simulate;
         public TextWriter? Sink;
         public List<ResultOutput> Outputs = [];
         public List<DiagnosticJson> Diagnostics = [];
@@ -319,6 +321,10 @@ internal static class JsonRun
     /// <summary>HZN-8 — what a run in Hertzon reports (<c>em --solver hertzon</c>): the version, the schema and Hertzon's own summary fields.</summary>
     public static System.Text.Json.Nodes.JsonObject? Hertzon { get => S.Hertzon; set => S.Hertzon = value; }
     /// <summary><c>filter lc</c> — the ladder the LC Filter Designer builds: specification, terminations, elements.</summary>
+    /// <summary>brief-em3d-145 — <c>remote</c>'s answer, and the host's state in an <c>em --dry-run</c> naming one.</summary>
+    public static System.Text.Json.Nodes.JsonObject? Remote { get => S.Remote; set => S.Remote = value; }
+    /// <summary>What <c>simulate</c> says beside its cubes, or with none.</summary>
+    public static System.Text.Json.Nodes.JsonObject? Simulate { get => S.Simulate; set => S.Simulate = value; }
     public static System.Text.Json.Nodes.JsonObject? LcFilter { get => S.LcFilter; set => S.LcFilter = value; }
 
     /// <summary>
@@ -328,6 +334,9 @@ internal static class JsonRun
     /// it directly would land in the middle of a JSON-RPC frame and the client would see a parse
     /// error with no indication of the cause (R-aut5-2).</para>
     /// </summary>
+    /// <summary>The standard output a document goes to once <c>--json</c> has taken it.</summary>
+    internal static TextWriter Stdout => Sink ?? _stdout ?? Console.Out;
+
     public static TextWriter? Sink { get => S.Sink; set => S.Sink = value; }
 
     /// <summary>
@@ -389,6 +398,8 @@ internal static class JsonRun
         Plugin              = null;
         Hertzon             = null;
         LcFilter            = null;
+        Remote              = null;
+        Simulate            = null;
         _summaryOnly        = false;
         _diagnosticsSummary = false;
         Malformed           = null;
@@ -627,7 +638,7 @@ internal static class JsonRun
          || ImpedanceLine is not null || Solvers is not null || Optimize is not null || Yield is not null || Corners is not null
          || Center is not null || Doe is not null || Sensitivity is not null || Recognize is not null || StepImport is not null || ConvertImage is not null
          || Model is not null || Library is not null || Review is not null || ReviewChecks is not null || Plugin is not null
-         || LcFilter is not null
+         || LcFilter is not null || (Remote is not null && Data is null)
          || (Hertzon is not null && Data is null))
         {
             // EMB-5 R-emb5-8: `--result summary` on a report with no DataSet — the answer without its
@@ -651,14 +662,14 @@ internal static class JsonRun
                                      Recognize: Recognize, StepImport: StepImport, Convert: ConvertImage,
                                      Model: Model, Library: Library, Review: Review, ReviewChecks: ReviewChecks,
                                      Snp: Snp, ExportPart: ExportPart, Summarized: summarized, Plugin: Plugin, Hertzon: Hertzon,
-                                     LcFilter: LcFilter);
+                                     LcFilter: LcFilter, Remote: Remote);
         }
 
         // `rail` is the one verb that carries a report AND a DataSet — the cubes are the field and
         // the report is the domain shape §2.4 asks for — so a refused run still answers with its
         // report rather than with nothing at all.
         if (Data is not { } ds)
-            return Rail is null && Scratch is null ? null : new ResultPayload(null, null, Rail: Rail, Scratch: Scratch);
+            return Rail is null && Scratch is null && Simulate is null ? null : new ResultPayload(null, null, Rail: Rail, Scratch: Scratch, Simulate: Simulate);
 
         // R-aut9-9's axis narrowing. It runs FIRST, so everything below — the shape, the loadpull
         // projection and the cubes alike — describes what the caller asked for rather than what the
@@ -711,7 +722,7 @@ internal static class JsonRun
         // either schema to say which — so a caller now always learns what the run produced and can
         // then decide what to ask for.
         return new ResultPayload(summary, groups, Shape: ResultDocumentWriter.Shape(ds),
-                                 Narrowed: narrowed, Wsprobes: Wsprobes, Ndf: Ndf, Rail: Rail, Scratch: Scratch, Hertzon: Hertzon);
+                                 Narrowed: narrowed, Wsprobes: Wsprobes, Ndf: Ndf, Rail: Rail, Scratch: Scratch, Hertzon: Hertzon, Simulate: Simulate);
     }
 
     /// <summary>

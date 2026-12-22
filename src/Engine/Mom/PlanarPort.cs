@@ -2443,7 +2443,7 @@ public static class PlanarPorts
         PlanarMesh mesh, PlanarPortResolution port,
         IReadOnlyList<PlanarPortResolution> allPorts,
         double endRunM, double drivenRequiredM, double passiveRequiredM, double slabHeightM,
-        PlanarConductors? conductors = null)
+        PlanarConductors? conductors = null, IReadOnlyList<double>? growthPerSideM = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(port);
@@ -2596,6 +2596,15 @@ public static class PlanarPorts
             if (along < -endRunM || along > endRunM) continue;
 
             double across = Math.Max(t0 >= tHi ? t0 - tHi : tLo - t1, 0);
+
+            // A via-stacked feed whose levels were drawn to one width comes out of the thickness correction with the thicker
+            // level wider by the difference of the two levels' growths. That overhang is the correction's, not the artwork's,
+            // and refusing the run for it refused every stacked line drawn equal on a stack of unequal metals.
+            if (stacked && c.LayerIndex != port.LayerIndex && label == ownLabel && growthPerSideM is { } grow &&
+                c.LayerIndex < grow.Count && port.LayerIndex < grow.Count &&
+                across <= Math.Max(grow[c.LayerIndex] - grow[port.LayerIndex], 0) + 1e-9)
+                continue;
+
             var at = (0.5 * ((region?.XMin ?? c.XMin) + (region?.XMax ?? c.XMax)),
                       0.5 * ((region?.YMin ?? c.YMin) + (region?.YMax ?? c.YMax)));
             if (driven.Contains(label))

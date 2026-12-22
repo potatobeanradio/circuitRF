@@ -404,6 +404,47 @@ public sealed class WslLocationTests : IDisposable
         Assert.DoesNotContain(wsl.Commands, c => c.Contains("Legacy") && c.Contains("--exec"));   // never started
     }
 
+    // ── updating a Palace in the subsystem ──────────────────────────────────────────────────────
+
+    /// <summary>The Settings row and <c>solver list</c> offer the update for circuitRF's own older Palace in a distribution, and it
+    /// is planned for that distribution though another is the default; the newest one, or somebody else's, is offered none.</summary>
+    [Fact]
+    public void AnOlderOwnPalaceInADistribution_IsOfferedTheUpdate_AndItGoesBesideIt()
+    {
+        var wsl = Fake("  NAME STATE VERSION\r\n* Alpha Running 2\r\n  Beta Running 2\r\n");
+        var discovery = Discovery(wsl);
+        Own(wsl, "Beta", "0.18.1", DateTimeOffset.Now.AddDays(-1));
+
+        var status = SolverStatus.Of(SolverTool.Palace, discovery);
+        Assert.Equal((SolverHowFound.Installed, "Beta", "0.18.1"), (status.Found!.HowFound, status.Found.Distribution, status.Found.Release));
+        Assert.Equal("palace-0.20.0-linux-x64", status.Update?.Id);
+
+        var plan = WslPalaceInstall.Plan(wsl, null, SolverInstallPlan.SubsystemLocation(discovery), _tmp, out string? why);
+        Assert.True(plan is not null, why);
+        Assert.Equal(("0.20.0", "Beta"), (plan!.Recipe.Version, plan.Distribution));
+        Assert.Equal("/home/user/.circuitrf/solvers/palace/0.20.0", plan.Installer.HomeFor(plan.Recipe));
+
+        Own(wsl, "Beta", "0.20.0", DateTimeOffset.Now);
+        status = SolverStatus.Of(SolverTool.Palace, discovery);
+        Assert.Equal("0.20.0", status.Found!.Release);
+        Assert.Null(status.Update);
+
+        var spack = Fake("* Alpha Running 2\r\n");
+        SpackPalace(spack, "Alpha");
+        Assert.Null(SolverStatus.Of(SolverTool.Palace, Discovery(spack)).Update);
+    }
+
+    private static void Own(FakeWsl wsl, string distro, string version, DateTimeOffset at)
+    {
+        string home = "/home/user/.circuitrf/solvers/palace/" + version;
+        wsl.Touch(distro, home + "/bin/palace");
+        new InstallRecord
+        {
+            Tool = SolverTool.Palace, Version = version, Recipe = $"palace-{version}-linux-x64", Home = home,
+            Program = home + "/bin/palace", Distribution = distro, SizeBytes = 1, InstalledAt = at,
+        }.Write(wsl.Local(distro, home + "/" + SolverHomes.RecordFile));
+    }
+
     // ── R-em3d26-3d: removal goes through the distribution, and waits for it to start ──────────────
 
     [Fact]
@@ -645,7 +686,8 @@ internal sealed class FakeWsl(string root) : IWsl
             default:
                 // A program: Palace answers its version question with the banner F0 recorded.
                 if (argv.Count > 0 && argv[0].StartsWith('/') && File.Exists(L(argv[0])) && argv.Contains("--version"))
-                    return Out("Palace version: 0dc74cd\nSchema version: 1-7-0\n");
+                    return Out(argv[0].Contains("/0.20.0/") ? "Palace version: 517fb78\nSchema version: 6-0-0\n"
+                                                            : "Palace version: 0dc74cd\nSchema version: 1-7-0\n");
                 return Out("", 127);
         }
     }

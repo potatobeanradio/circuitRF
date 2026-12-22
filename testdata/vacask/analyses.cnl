@@ -1,0 +1,7 @@
+Port:P1 a 0 Num=1 Z=50
+Vdc:V1 b 0 Vdc=1
+R:R1 a b R=50
+C:C1 a 0 C=1p
+analysis DC1 type=dc
+analysis SP1 type=sparam start=1 stop=2 npts=2 Unit=GHz
+analysis TR1 type=tran Stop=1n Step=1p

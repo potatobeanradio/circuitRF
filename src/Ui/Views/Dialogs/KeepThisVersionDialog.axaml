@@ -52,7 +52,7 @@
          consecutive versions where the second reverts the first read as a change of mind with no
          record of the moment; this is the line that stops that. -->
     <Border x:Name="RestoredPanel" IsVisible="False"
-            Background="{DynamicResource SystemChromeLowColor}"
+            Background="{DynamicResource CrfCardBrush}"
             CornerRadius="3" Padding="10,8">
       <TextBlock x:Name="RestoredText" TextWrapping="Wrap" FontSize="11" />
     </Border>

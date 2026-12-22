@@ -38,23 +38,23 @@ public static class ChipLandPatternGenerator
     /// <summary>Mask opening expansion per side. A fabrication default rather than a technology
     /// one: a Technology declares no mask expansion, and 50 um is the value every board house
     /// assumes when a design states none.</summary>
-    private const decimal MaskExpansionMm = 0.05m;
+    internal const decimal MaskExpansionMm = 0.05m;
 
     /// <summary>Silkscreen line width, and its clearance from the mask opening. A silk line ON a
     /// mask opening is printed over solder and is the classic silkscreen defect.</summary>
-    private const decimal SilkLineWidthMm = 0.12m;
-    private const decimal SilkClearanceMm = 0.10m;
+    internal const decimal SilkLineWidthMm = 0.12m;
+    internal const decimal SilkClearanceMm = 0.10m;
 
     /// <summary>Courtyard outline line width — thin, because the courtyard is the OUTLINE's own
     /// extent and a fat line would make the keepout ambiguous by half a line width.</summary>
-    private const decimal CourtyardLineWidthMm = 0.05m;
+    internal const decimal CourtyardLineWidthMm = 0.05m;
 
-    /// <summary>Every canonical generator id — one per case per density (R-fp1-2b). What the
+    /// <summary>Every canonical generator id — one per case or package per density (R-fp1-2b). What the
     /// registry resolver lists.</summary>
     public static IReadOnlyList<string> GeneratorIds { get; } =
-        (from c in SmtCaseTable.All
+        (from r in FootprintRef.All
          from d in new[] { DensityLevel.Most, DensityLevel.Nominal, DensityLevel.Least }
-         select new FootprintRef(c, d).ToString()).ToArray();
+         select (r with { Density = d }).ToString()).ToArray();
 
     /// <summary>
     /// The <see cref="PCellGenerator"/> for one reference. A closure, because the contract's
@@ -95,13 +95,21 @@ public static class ChipLandPatternGenerator
         if (roles.Copper is not { } copper)
             return new PCellResult([], [], diagnostics, Handles: [], UnreadParameters: unread);
 
+        if (reference.Package is { } package)
+            return PackageLandPatternGenerator.Draw(package, reference.Density, roles, copper,
+                                                    diagnostics.Count > 0 ? diagnostics : null, unread, reference.PadsByPort);
+
+        if (reference.Cutout is { } cutout)
+            return CutoutLandPatternGenerator.Draw(cutout, reference.Density, roles, copper, technology, diagnostics, unread);
+
         int dbuPerMicron = LayoutUnits.DefaultDbuPerMicron;
-        var pattern = LandPattern.For(reference.Case, reference.Density, dbuPerMicron);
+        var smtCase = reference.Case!;
+        var pattern = LandPattern.For(smtCase, reference.Density, dbuPerMicron);
 
         if (pattern.GapWasClamped)
         {
             diagnostics.Add(
-                $"case {reference.Case.Code} at density {reference.DensityCode}: the termination bands leave no " +
+                $"case {smtCase.Code} at density {reference.DensityCode}: the termination bands leave no " +
                 "separation at worst-case material condition, so the two lands meet. The pattern is drawn with a " +
                 "zero gap; check the case's termination length before fabricating.");
         }
@@ -133,9 +141,9 @@ public static class ChipLandPatternGenerator
             long line = LandPattern.Mm(SilkLineWidthMm, dbuPerMicron);
             long clear = LandPattern.Mm(SilkClearanceMm, dbuPerMicron);
             long maskHalfH = padHalfH + (roles.Soldermask is null ? 0 : LandPattern.Mm(MaskExpansionMm, dbuPerMicron));
-            long bodyHalfH = LandPattern.Mm(reference.Case.BodyWidthMm, dbuPerMicron) / 2;
+            long bodyHalfH = LandPattern.Mm(smtCase.BodyWidthMm, dbuPerMicron) / 2;
             long y = Math.Max(maskHalfH, bodyHalfH) + clear + line / 2;
-            long halfLen = LandPattern.Mm(reference.Case.BodyLengthMm, dbuPerMicron) / 2;
+            long halfLen = LandPattern.Mm(smtCase.BodyLengthMm, dbuPerMicron) / 2;
 
             shapes.Add(new RectShape { Layer = silk, X1 = -halfLen, Y1 =  y - line / 2, X2 = halfLen, Y2 =  y + line / 2 });
             shapes.Add(new RectShape { Layer = silk, X1 = -halfLen, Y1 = -y - line / 2, X2 = halfLen, Y2 = -y + line / 2 });

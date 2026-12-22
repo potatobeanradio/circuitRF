@@ -25,6 +25,7 @@ public class CellRewriteAtomicTests : IDisposable
 
     public void Dispose()
     {
+        foreach (string p in _blocked) AtomicFile.FixedTempNamesForTests.TryRemove(p, out _);
         WorkspaceRootFinder.InvalidateCache();
         ExternalCellRef.InvalidateCache();
         try { Directory.Delete(_ws, recursive: true); } catch { }
@@ -48,7 +49,17 @@ public class CellRewriteAtomicTests : IDisposable
         _ => Document(cellDir, ViewType.ThreeD, extension, """{"Instances":[{"CellRef":"../../oldCell"}]}"""),
     };
 
-    private static void BlockTemp(string path) => Directory.CreateDirectory(path + ".tmp");
+    /// <summary>Fixes this file's temp name (the writer gives each write its own otherwise) and puts a folder there, so the
+    /// write cannot complete.</summary>
+    private void BlockTemp(string path)
+    {
+        string full = Path.GetFullPath(path);
+        AtomicFile.FixedTempNamesForTests[full] = full + ".tmp";
+        _blocked.Add(full);
+        Directory.CreateDirectory(full + ".tmp");
+    }
+
+    private readonly List<string> _blocked = [];
 
     [Theory]
     [InlineData(".csch")]

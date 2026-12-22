@@ -34,7 +34,7 @@
     </UserControl.Styles>
 
     <!-- Card-style row -->
-    <Border Background="{DynamicResource SystemAltHighColor}"
+    <Border Background="{DynamicResource CrfCardBrush}"
             CornerRadius="4"
             Padding="10,8"
             Margin="0,0,0,4">

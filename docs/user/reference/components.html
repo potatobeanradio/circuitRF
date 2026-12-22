@@ -93,7 +93,7 @@ editor. Units accept SI prefixes (<code>pF</code>, <code>nH</code>, <code>GHz</c
 </span><figcaption>L</figcaption></figure>
 <p>An ideal inductor. <code>L</code> is the inductance. Couple two inductors with a <a href="#mutual">Mutual</a> element.
 <code>IC</code> is its starting current in a transient analysis (amperes, flowing from pin 1 to pin 2); every
-other analysis ignores it.</p>
+other analysis ignores it. Left blank, the default, the inductor starts at its operating point. It is not shown on the schematic unless you tick its box.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -116,7 +116,8 @@ other analysis ignores it.</p>
 </span><figcaption>C</figcaption></figure>
 <p>An ideal, linear capacitor. <code>C</code> is the capacitance. For a voltage-dependent capacitance, see
 <a href="#nonlinearc">NonlinearC</a>. <code>IC</code> is its starting voltage in a transient analysis (pin 1 over pin 2);
-every other analysis ignores it.</p>
+every other analysis ignores it. Left blank, the default, the capacitor starts at its operating point. It is not shown on the schematic unless you tick its box. To set
+a net's starting voltage instead, use an <a href="#initc">InitC</a>.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -571,9 +572,11 @@ before placing one — this entry is only the component's parameter table.</p>
 </tbody></table>
 <p class="small">The nets of an instance line, in this order. Vdc is the voltage at + relative to −.</p>
 <table class="param-table">
-<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th></tr></thead>
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td>Vdc</td><td><code>0</code></td><td>V</td><td>shown</td></tr>
+<tr><td>Vdc</td><td><code>0</code></td><td>V</td><td>shown</td><td>&mdash;</td></tr>
+<tr><td>AcMag</td><td>&mdash;</td><td>V</td><td>&mdash;</td><td>What an AC analysis excites the circuit with: this source&#39;s magnitude. 0 or blank: not a stimulus in the AC analysis. No other analysis reads it.</td></tr>
+<tr><td>AcPhase</td><td>&mdash;</td><td>deg</td><td>&mdash;</td><td>The phase of the AC stimulus, degrees. Blank: 0.</td></tr>
 </tbody></table>
 <h3 id="idc">DC Current Source (Idc)</h3>
 <figure class="symbol"><span class="frame">
@@ -597,6 +600,78 @@ circuit at every frequency other than DC.</p>
 <thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td>Idc</td><td><code>1</code></td><td>mA</td><td>shown</td><td>The DC current, A, delivered into +. Constant in every analysis; an open at every frequency but DC.</td></tr>
+<tr><td>AcMag</td><td>&mdash;</td><td>mA</td><td>&mdash;</td><td>What an AC analysis excites the circuit with: this source&#39;s magnitude. 0 or blank: not a stimulus in the AC analysis. No other analysis reads it.</td></tr>
+<tr><td>AcPhase</td><td>&mdash;</td><td>deg</td><td>&mdash;</td><td>The phase of the AC stimulus, degrees. Blank: 0.</td></tr>
+</tbody></table>
+<h3 id="inoise">Noise Current Source (Inoise)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 60.29" /><ellipse fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="120" cy="75" rx="14.71" ry="14.71" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 89.71L120 124.04" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M116.57 84.32L116.57 71.57" /><path fill="#2D14C3" d="M116.57 65.19L112.64 72.55L120.49 72.55L116.57 65.19Z" /><text fill="#2D14C3" transform="translate(124.9 75)" font-size="8.83" font-family="IBM Plex Sans" x="-2.51" y="3.31">
+			n
+	</text><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="98.21, 104.55, 113.37, 121.82, 125.94, 133.43" y="172.32">
+			Inoise
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 60.29" /><ellipse fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="120" cy="75" rx="14.71" ry="14.71" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 89.71L120 124.04" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M116.57 84.32L116.57 71.57" /><path fill="#9684FA" d="M116.57 65.19L112.64 72.55L120.49 72.55L116.57 65.19Z" /><text fill="#9684FA" transform="translate(124.9 75)" font-size="8.83" font-family="IBM Plex Sans" x="-2.51" y="3.31">
+			n
+	</text><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="98.21, 104.55, 113.37, 121.82, 125.94, 133.43" y="172.32">
+			Inoise
+	</text></svg></span>
+</span><figcaption>Inoise</figcaption></figure>
+<p>A white noise current between its two pins. <code>I</code> is the rms density in A/√Hz, so its single-sided density is
+<code>I²</code> A²/Hz at every frequency. To the signal it is an open circuit: it changes no S-parameter, bias or waveform,
+and only the <a href="simulations.html#sp-noise">S-parameter noise analysis</a> and harmonic-balance noise see it. Its density
+does not follow any temperature. Use it for a noise a model's elements do not carry, such as a measured excess
+noise, or a noise current element in a netlist written for another simulator. <code>Noise=no</code> silences it.</p>
+<pre><code class="language-text">Inoise:N1  g 0  I=2 pA
+</code></pre>
+<table class="param-table">
+<thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
+<tr><td>1</td><td>+</td></tr>
+<tr><td>2</td><td>−</td></tr>
+</tbody></table>
+<p class="small">The nets of an instance line, in this order. A noise source has no sign: its density is the same whichever way round it is placed.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th></tr></thead>
+<tbody>
+<tr><td>I</td><td><code>1</code></td><td>pA</td><td>shown</td></tr>
+</tbody></table>
+<h3 id="vnoise">Noise Voltage Source (Vnoise)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 60.29" /><ellipse fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="120" cy="75" rx="14.71" ry="14.71" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 89.71L120 124.04" /><text fill="#D26328" transform="translate(116.57 68.63)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			+
+	</text><text fill="#2D14C3" transform="translate(116.57 81.38)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			−
+	</text><text fill="#2D14C3" transform="translate(125.39 75)" font-size="8.83" font-family="IBM Plex Sans" x="-2.51" y="3.31">
+			n
+	</text><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="96.59, 106.16, 114.98, 123.43, 127.55, 135.04" y="172.32">
+			Vnoise
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 60.29" /><ellipse fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="120" cy="75" rx="14.71" ry="14.71" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 89.71L120 124.04" /><text fill="#F58C4B" transform="translate(116.57 68.63)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			+
+	</text><text fill="#9684FA" transform="translate(116.57 81.38)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			−
+	</text><text fill="#9684FA" transform="translate(125.39 75)" font-size="8.83" font-family="IBM Plex Sans" x="-2.51" y="3.31">
+			n
+	</text><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="96.59, 106.16, 114.98, 123.43, 127.55, 135.04" y="172.32">
+			Vnoise
+	</text></svg></span>
+</span><figcaption>Vnoise</figcaption></figure>
+<p>A white noise voltage in series between its two pins. <code>V</code> is the rms density in V/√Hz, so its single-sided
+density is <code>V²</code> V²/Hz at every frequency. To the signal it is a short at DC and at every frequency, so it can be
+placed in series with whatever its noise belongs to without changing the circuit. Only the noise analyses see it,
+and <code>Noise=no</code> silences it. Two of them in a loop with nothing else, or one across an ideal voltage source, make
+the circuit unsolvable, as two ideal voltage sources would.</p>
+<pre><code class="language-text">Vnoise:N2  d x  V=3 nV
+</code></pre>
+<table class="param-table">
+<thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
+<tr><td>1</td><td>+</td></tr>
+<tr><td>2</td><td>−</td></tr>
+</tbody></table>
+<p class="small">The nets of an instance line, in this order. A noise source has no sign: its density is the same whichever way round it is placed.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th></tr></thead>
+<tbody>
+<tr><td>V</td><td><code>1</code></td><td>nV</td><td>shown</td></tr>
 </tbody></table>
 <h3 id="tonesource">Tone Source (VTone)</h3>
 <figure class="symbol"><span class="frame">
@@ -641,6 +716,8 @@ impedance at that band's harmonic, and its note gives the realization's error.</
 <tr><td>Freq</td><td><code>1</code></td><td>GHz</td><td>shown</td><td>&mdash;</td></tr>
 <tr><td>Phase</td><td><code>0</code></td><td>deg</td><td>&mdash;</td><td>&mdash;</td></tr>
 <tr><td>Vdc</td><td><code>0</code></td><td>V</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>AcMag</td><td>&mdash;</td><td>V</td><td>&mdash;</td><td>What an AC analysis excites the circuit with: this source&#39;s magnitude. 0 or blank: not a stimulus in the AC analysis. No other analysis reads it.</td></tr>
+<tr><td>AcPhase</td><td>&mdash;</td><td>deg</td><td>&mdash;</td><td>The phase of the AC stimulus, degrees. Blank: 0.</td></tr>
 <tr><td>PhaseNoise</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The source&#39;s phase noise, single-sided L(f) in dBc/Hz at offsets from the carrier: offset:level pairs such as 1kHz:-80, 10kHz:-100, 1MHz:-140. Straight lines in dB against log-frequency between points; the first segment&#39;s slope continues below the first point. Only an envelope run simulates it, as a random phase drawn from the analysis&#39;s Seed; harmonic balance, loadpull and S-parameters run at steady state and ignore it. Blank: none.</td></tr>
 <tr><td>PhaseNoiseFloor</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The phase noise beyond the mask&#39;s last point, dBc/Hz. Blank: the last point&#39;s level.</td></tr>
 </tbody></table>
@@ -685,6 +762,8 @@ path and it solves.</p>
 <tr><td>Freq</td><td><code>1</code></td><td>GHz</td><td>shown</td><td>&mdash;</td></tr>
 <tr><td>Phase</td><td><code>0</code></td><td>deg</td><td>&mdash;</td><td>&mdash;</td></tr>
 <tr><td>Idc</td><td><code>0</code></td><td>mA</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>AcMag</td><td>&mdash;</td><td>mA</td><td>&mdash;</td><td>What an AC analysis excites the circuit with: this source&#39;s magnitude. 0 or blank: not a stimulus in the AC analysis. No other analysis reads it.</td></tr>
+<tr><td>AcPhase</td><td>&mdash;</td><td>deg</td><td>&mdash;</td><td>The phase of the AC stimulus, degrees. Blank: 0.</td></tr>
 <tr><td>PhaseNoise</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The source&#39;s phase noise, single-sided L(f) in dBc/Hz at offsets from the carrier: offset:level pairs such as 1kHz:-80, 10kHz:-100, 1MHz:-140. Straight lines in dB against log-frequency between points; the first segment&#39;s slope continues below the first point. Only an envelope run simulates it, as a random phase drawn from the analysis&#39;s Seed; harmonic balance, loadpull and S-parameters run at steady state and ignore it. Blank: none.</td></tr>
 <tr><td>PhaseNoiseFloor</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The phase noise beyond the mask&#39;s last point, dBc/Hz. Blank: the last point&#39;s level.</td></tr>
 </tbody></table>
@@ -1363,6 +1442,87 @@ nothing else attached to it has no DC path to ground and the matrix is singular.
 <tr><td>E</td><td><code>1</code></td><td>&mdash;</td><td>shown</td><td>Voltage gain: the output voltage per volt across the control pair.</td></tr>
 <tr><td>T</td><td><code>0</code></td><td>ps</td><td>&mdash;</td><td>Delay applied to the gain, as a time: the transfer becomes gain x e^(-jwT), a phase that grows in proportion to frequency. 0 is no delay, and DC is unaffected.</td></tr>
 </tbody></table>
+<h3 id="cccs">Current-Controlled Current Source (CCCS)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 52.93" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 97.07L120 124.04" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 52.93L142.07 75L120 97.07L97.93 75L120 52.93Z" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 60.78L120 80.39" /><path fill="#2D14C3" d="M120 90.2L115.59 79.9L124.41 79.9L120 90.2Z" /><text fill="#2D14C3" transform="translate(83.22 75)" font-size="8.83" font-family="IBM Plex Sans" x="-1.77" y="3.31">
+			I
+	</text><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="100.97, 110.6, 120.23, 129.86" y="172.32">
+			CCCS
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 52.93" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 97.07L120 124.04" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 52.93L142.07 75L120 97.07L97.93 75L120 52.93Z" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 60.78L120 80.39" /><path fill="#9684FA" d="M120 90.2L115.59 79.9L124.41 79.9L120 90.2Z" /><text fill="#9684FA" transform="translate(83.22 75)" font-size="8.83" font-family="IBM Plex Sans" x="-1.77" y="3.31">
+			I
+	</text><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="100.97, 110.6, 120.23, 129.86" y="172.32">
+			CCCS
+	</text></svg></span>
+</span><figcaption>CCCS</figcaption></figure>
+<p>An ideal current gain, the SPICE <code>F</code> element: the current it delivers is <code>F</code> times the current through a named
+<a href="#iprobe">IProbe</a>.</p>
+<p><code>I = F · I(probe)</code></p>
+<p>Two terminals — the <strong>output</strong> pair, <code>out+</code> at the top and <code>out−</code> at the bottom — and a <code>Probe</code> parameter naming the
+IProbe whose current controls it, by instance name, as a <a href="#mutual">Mutual</a> names its inductors: <code>Probe=&quot;IP1&quot;</code>. The probe is
+placed in the branch the control is measured in; its current flows from its first net to its second, and a positive <code>F</code> with a
+positive probe current draws current <strong>in</strong> at <code>out+</code> and <strong>out</strong> at <code>out−</code>, the <a href="#vccs">VCCS</a>'s direction, so a CCCS across a
+grounded load is inverting too. <code>F</code> is a current ratio and carries no unit.</p>
+<p>A <code>Probe</code> that names nothing, or names a part that is not an IProbe, is refused when the circuit is built, with its name. The
+source and its probe stand in one place in the hierarchy: the probe is a sibling of the source.</p>
+<div class="callout note">
+<span class="label">It is linear, and noiseless</span>
+<p>Like the VCCS the CCCS is a <b>linear</b> device, stamped at every frequency the simulator solves at (DC, S-parameters, AC,
+harmonic balance, and transient), and carries no noise of its own. A source that is a constant times one branch current in a
+SPICE netlist you import — an <code>F</code> or <code>H</code> element, or a behavioural source of that form — is read as a
+CCCS or CCVS rather than an equation-defined device.</p>
+</div>
+<table class="param-table">
+<thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
+<tr><td>1</td><td>out+</td></tr>
+<tr><td>2</td><td>out-</td></tr>
+</tbody></table>
+<p class="small">The nets of an instance line, in this order.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>F</td><td><code>1</code></td><td>&mdash;</td><td>shown</td><td>Current gain: the output current per ampere through the probe. Positive draws current in at out+ and out at out-.</td></tr>
+<tr><td>Probe</td><td><code>&quot;IP1&quot;</code></td><td>&mdash;</td><td>shown</td><td>The IProbe whose current controls it, by instance name: an IProbe placed in the branch the control is measured in.</td></tr>
+</tbody></table>
+<h3 id="ccvs">Current-Controlled Voltage Source (CCVS)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 52.93" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 97.07L120 124.04" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 52.93L142.07 75L120 97.07L97.93 75L120 52.93Z" /><text fill="#D26328" transform="translate(120 65.19)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			+
+	</text><text fill="#2D14C3" transform="translate(120 84.81)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			−
+	</text><text fill="#2D14C3" transform="translate(83.22 75)" font-size="8.83" font-family="IBM Plex Sans" x="-1.77" y="3.31">
+			I
+	</text><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="101, 110.63, 120.26, 129.83" y="172.32">
+			CCVS
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 25.96L120 52.93" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 97.07L120 124.04" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 52.93L142.07 75L120 97.07L97.93 75L120 52.93Z" /><text fill="#F58C4B" transform="translate(120 65.19)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			+
+	</text><text fill="#9684FA" transform="translate(120 84.81)" font-size="8.83" font-family="IBM Plex Sans" x="-2.65" y="3.31">
+			−
+	</text><text fill="#9684FA" transform="translate(83.22 75)" font-size="8.83" font-family="IBM Plex Sans" x="-1.77" y="3.31">
+			I
+	</text><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="22.96" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="121.04" width="6" height="6" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="101, 110.63, 120.26, 129.83" y="172.32">
+			CCVS
+	</text></svg></span>
+</span><figcaption>CCVS</figcaption></figure>
+<p>An ideal transresistance, the SPICE <code>H</code> element: the voltage it holds across its output pair is <code>H</code> ohms times the current
+through a named <a href="#iprobe">IProbe</a>.</p>
+<p><code>V(out+) − V(out−) = H · I(probe)</code></p>
+<p>The terminals and the <code>Probe</code> parameter are the <a href="#cccs">CCCS</a>'s. Like the <a href="#vcvs">VCVS</a> it carries a branch-current unknown of
+its own, since a relation between a voltage and a current is not something admittances can express; and its output impedance is
+zero. <code>H</code> is in ohms.</p>
+<table class="param-table">
+<thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
+<tr><td>1</td><td>out+</td></tr>
+<tr><td>2</td><td>out-</td></tr>
+</tbody></table>
+<p class="small">The nets of an instance line, in this order.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>H</td><td><code>1</code></td><td>Ω</td><td>shown</td><td>Transresistance: the output voltage, in ohms, per ampere through the probe.</td></tr>
+<tr><td>Probe</td><td><code>&quot;IP1&quot;</code></td><td>&mdash;</td><td>shown</td><td>The IProbe whose current controls it, by instance name: an IProbe placed in the branch the control is measured in.</td></tr>
+</tbody></table>
 <h3 id="opamp">Operational Amplifier (OpAmp)</h3>
 <figure class="symbol"><span class="frame">
 <span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 24L171 75L69 126L69 24Z" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M43.5 49.5L69 49.5" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M43.5 100.5L69 100.5" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M171 75L196.5 75" /><text fill="#2D14C3" transform="translate(77.93 49.5)" font-size="9.18" font-family="IBM Plex Sans" x="-2.75" y="3.44">
@@ -1601,6 +1761,38 @@ the same way, and a wire dragged out from under a probe simply leaves it behind.
 <p>Select the probe <strong>and</strong> its wire together and they move as one, so the probe stays on the net.</p>
 <p class="small">One terminal, <code>v</code> — an instance line writes a single net. One terminal, at the arrow&#39;s tip. It taps the net it touches and names it after the instance; there is no second terminal to get the wrong way round, and nothing it can short together.</p>
 <p class="small">No parameters.</p>
+<h3 id="initc">Initial Condition (InitC)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><ellipse fill="none" stroke="#2D14C3" stroke-width="3.59" stroke-linecap="round" stroke-linejoin="round" cx="128.62" cy="48.42" rx="24.42" ry="24.42" /><ellipse fill="none" stroke="#2D14C3" stroke-width="1.08" stroke-linecap="round" stroke-linejoin="round" cx="128.62" cy="48.42" rx="18.68" ry="18.68" /><text fill="#2D14C3" transform="translate(128.62 48.42)" font-size="22.99" font-family="IBM Plex Sans" x="-11.34, 2.65" y="8.62">
+			V₀
+	</text><path fill="none" stroke="#2D14C3" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M117.85 69.97L100.61 105.17" /><path fill="#2D14C3" d="M92.7 120.25L95.58 102.3L105.63 107.32L92.7 120.25Z" /><rect fill="none" stroke="#CE4A24" stroke-width="1.44" stroke-miterlimit="4" x="86.96" y="114.51" width="11.49" height="11.49" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="102.74, 109.08, 117.9, 122.03, 127.64" y="172.32">
+			InitC
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><ellipse fill="none" stroke="#9684FA" stroke-width="3.59" stroke-linecap="round" stroke-linejoin="round" cx="128.62" cy="48.42" rx="24.42" ry="24.42" /><ellipse fill="none" stroke="#9684FA" stroke-width="1.08" stroke-linecap="round" stroke-linejoin="round" cx="128.62" cy="48.42" rx="18.68" ry="18.68" /><text fill="#9684FA" transform="translate(128.62 48.42)" font-size="22.99" font-family="IBM Plex Sans" x="-11.34, 2.65" y="8.62">
+			V₀
+	</text><path fill="none" stroke="#9684FA" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" d="M117.85 69.97L100.61 105.17" /><path fill="#9684FA" d="M92.7 120.25L95.58 102.3L105.63 107.32L92.7 120.25Z" /><rect fill="none" stroke="#F07846" stroke-width="1.44" stroke-miterlimit="4" x="86.96" y="114.51" width="11.49" height="11.49" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="102.74, 109.08, 117.9, 122.03, 127.64" y="172.32">
+			InitC
+	</text></svg></span>
+</span><figcaption>InitC</figcaption></figure>
+<p>Sets the voltage a net starts at in a <a href="transient.html#initial">transient analysis</a>. Drop it anywhere on a wire, as you would a
+<a href="#vprobe">VProbe</a>, and set <code>V</code>: a number, or an expression of the design's variables or the cell's parameters. The net is
+held at that voltage, over ground, while the operating point is solved, and released at t = 0.</p>
+<p>It builds no model, and every other analysis ignores it. It does not name its net. Inside a cell it applies to every instance
+of the cell. To leave it out of a run, disable it.</p>
+<ul>
+<li>If the transient analysis's own <code>IC</code> names the same net, the analysis wins, so two analyses can start differently.</li>
+<li>Two InitCs on one net with different voltages stop the transient run, and so does one that disagrees with the <code>IC</code> of a
+capacitor from that net to ground.</li>
+<li>One that touches nothing, or sits on ground, sets nothing and is reported in the Messages panel.</li>
+</ul>
+<p>For a voltage between two nets, set <code>IC</code> on the <a href="#capacitor">capacitor</a> between them. For a starting current, set <code>IC</code> on the
+<a href="#inductor">inductor</a>.</p>
+<p class="small">One terminal, <code>v</code> — an instance line writes a single net. One terminal, at the arrow&#39;s tip: the net a transient run starts at V, over ground.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>V</td><td><code>0</code></td><td>V</td><td>shown</td><td>The voltage over ground this net starts a transient analysis at: held while the operating point is solved, released at t = 0. Every other analysis ignores it.</td></tr>
+</tbody></table>
 <h3 id="wsprobe">Stability Probe (WSProbe)</h3>
 <figure class="symbol"><span class="frame">
 <span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="3.15" stroke-linecap="round" stroke-linejoin="round" d="M67.42 89.2L83.2 89.2" /><path fill="none" stroke="#2D14C3" stroke-width="3.15" stroke-linecap="round" stroke-linejoin="round" d="M156.8 89.2L172.58 89.2" /><path fill="none" stroke="#2D14C3" stroke-width="3.15" stroke-linecap="round" stroke-linejoin="round" d="M83.2 119.69L83.2 58.7Q83.2 58.55 83.2 58.39Q83.21 58.24 83.23 58.08Q83.24 57.93 83.26 57.78Q83.29 57.62 83.32 57.47Q83.35 57.32 83.39 57.17Q83.42 57.02 83.47 56.87Q83.51 56.72 83.56 56.58Q83.62 56.43 83.68 56.29Q83.74 56.14 83.8 56Q83.87 55.86 83.94 55.73Q84.01 55.59 84.09 55.46Q84.17 55.32 84.26 55.2Q84.35 55.07 84.44 54.94Q84.53 54.82 84.63 54.7Q84.73 54.58 84.83 54.46Q84.93 54.35 85.04 54.24Q85.15 54.13 85.27 54.03Q85.38 53.92 85.5 53.82Q85.62 53.73 85.75 53.63Q85.87 53.54 86 53.46Q86.13 53.37 86.26 53.29Q86.39 53.21 86.53 53.14Q86.67 53.06 86.81 53Q86.95 52.93 87.09 52.87Q87.23 52.81 87.38 52.76Q87.53 52.71 87.67 52.66Q87.82 52.62 87.97 52.58Q88.12 52.54 88.27 52.51Q88.43 52.48 88.58 52.46Q88.73 52.44 88.89 52.42Q89.04 52.41 89.2 52.4Q89.35 52.39 89.51 52.39L150.5 52.39Q150.65 52.39 150.8 52.4Q150.96 52.41 151.11 52.42Q151.27 52.44 151.42 52.46Q151.57 52.48 151.73 52.51Q151.88 52.54 152.03 52.58Q152.18 52.62 152.33 52.66Q152.48 52.71 152.62 52.76Q152.77 52.81 152.91 52.87Q153.05 52.93 153.19 53Q153.33 53.06 153.47 53.14Q153.61 53.21 153.74 53.29Q153.87 53.37 154 53.46Q154.13 53.54 154.25 53.63Q154.38 53.73 154.5 53.82Q154.62 53.92 154.73 54.03Q154.85 54.13 154.96 54.24Q155.07 54.35 155.17 54.46Q155.27 54.58 155.37 54.7Q155.47 54.82 155.56 54.94Q155.66 55.07 155.74 55.2Q155.83 55.32 155.91 55.46Q155.99 55.59 156.06 55.73Q156.13 55.86 156.2 56Q156.26 56.14 156.32 56.29Q156.38 56.43 156.44 56.58Q156.49 56.72 156.53 56.87Q156.58 57.02 156.62 57.17Q156.65 57.32 156.68 57.47Q156.71 57.62 156.74 57.78Q156.76 57.93 156.77 58.08Q156.79 58.24 156.8 58.39Q156.8 58.55 156.8 58.7L156.8 119.69Q156.8 119.85 156.8 120Q156.79 120.16 156.77 120.31Q156.76 120.46 156.74 120.62Q156.71 120.77 156.68 120.92Q156.65 121.07 156.62 121.22Q156.58 121.37 156.53 121.52Q156.49 121.67 156.44 121.82Q156.38 121.96 156.32 122.11Q156.26 122.25 156.2 122.39Q156.13 122.53 156.06 122.67Q155.99 122.8 155.91 122.93Q155.83 123.07 155.74 123.2Q155.66 123.33 155.56 123.45Q155.47 123.57 155.37 123.69Q155.27 123.81 155.17 123.93Q155.07 124.04 154.96 124.15Q154.85 124.26 154.73 124.37Q154.62 124.47 154.5 124.57Q154.38 124.67 154.25 124.76Q154.13 124.85 154 124.94Q153.87 125.02 153.74 125.1Q153.61 125.18 153.47 125.26Q153.33 125.33 153.19 125.39Q153.05 125.46 152.91 125.52Q152.77 125.58 152.62 125.63Q152.48 125.68 152.33 125.73Q152.18 125.77 152.03 125.81Q151.88 125.85 151.73 125.88Q151.57 125.91 151.42 125.93Q151.27 125.95 151.11 125.97Q150.96 125.99 150.8 125.99Q150.65 126 150.5 126L89.51 126Q89.35 126 89.2 125.99Q89.04 125.99 88.89 125.97Q88.73 125.95 88.58 125.93Q88.43 125.91 88.27 125.88Q88.12 125.85 87.97 125.81Q87.82 125.77 87.67 125.73Q87.53 125.68 87.38 125.63Q87.23 125.58 87.09 125.52Q86.95 125.46 86.81 125.39Q86.67 125.33 86.53 125.26Q86.39 125.18 86.26 125.1Q86.13 125.02 86 124.94Q85.87 124.85 85.75 124.76Q85.62 124.67 85.5 124.57Q85.38 124.47 85.27 124.37Q85.15 124.26 85.04 124.15Q84.93 124.04 84.83 123.93Q84.73 123.81 84.63 123.69Q84.53 123.57 84.44 123.45Q84.35 123.33 84.26 123.2Q84.17 123.07 84.09 122.93Q84.01 122.8 83.94 122.67Q83.87 122.53 83.8 122.39Q83.74 122.25 83.68 122.11Q83.62 121.96 83.56 121.82Q83.51 121.67 83.47 121.52Q83.42 121.37 83.39 121.22Q83.35 121.07 83.32 120.92Q83.29 120.77 83.26 120.62Q83.24 120.46 83.23 120.31Q83.21 120.16 83.2 120Q83.2 119.85 83.2 119.69Z" /><text fill="#2D14C3" transform="translate(100.02 89.2)" font-size="27.34" font-family="IBM Plex Sans" x="-9.5" y="10.25">
@@ -1998,6 +2190,55 @@ board, such as 25 mm on FR4 with <code>TanD</code> 0.02, gains about 7° less ph
 would give. The conductor loss also brings the metal's internal inductance, which adds a little phase.
 Neither changes the Z0 or εeff the dialog reports. In a transient analysis these lines run as a delay
 plus a rational fit, as a lossy <a href="#tline">TLIN</a> does.</p>
+<p><strong>Temperature.</strong> Every DC, harmonic-balance, envelope and loadpull run reports <strong><code>TraceTemp</code></strong> (°C, axis
+<code>trace</code>): the line's hottest place, and <strong><code>TraceTempAt</code></strong>, its distance from pin 1. The board's thermal
+conductivity comes from the technology's dielectric material; set <code>Kth</code> (W/(m·K)) on a part to override it. A
+line with neither reports none. <code>TempBase</code> (°C) is the plane under the board, by default the run's ambient
+temperature. Heat is the copper loss, skin effect and roughness included, plus half the dielectric
+loss, at DC and every harmonic, the current taken along the line so a standing wave's peak is found. It leaves
+the trace only down through the board to the plane, spread under the edges; the copper's resistance rises with
+temperature, and a trace that cannot settle reads NaN with a warning. An envelope run reports the temperature
+under the record's average heat.</p>
+<p>For example, 0.5 mm of 35 µm copper on a 0.5 mm board of <code>Kth=0.6</code> over an 85 °C plate rises 40 K at 5.9 A DC.</p>
+<p>It ignores heat carried along the copper and lost to air, so it reads high (safe) near a cooler pad or a
+via. Use a <a href="thermal.html">3D thermal run</a> when the line is shorter than a few millimetres, sits near a
+die, a via fence or another hot line, or when the board is not uniform under it.</p>
+<p><strong>Width steps.</strong> Where two microstrip parts of different widths meet end to end, a run adds the step between
+them: a series inductance on the narrow side and a capacitance to ground at the step. Two MLINs, an MLIN and an
+MTEE's arm, an MTAPER's end and an MCROSS all get one, and a line between two others of other widths gets one at
+each end. There is no step part to place. Untick <strong>Step</strong> on either part (<code>Step=no</code>) to leave that step out. Three
+or more microstrip parts on one node are a junction and get no step; use an MTEE or MCROSS there. Two joined parts
+on different substrates get no step, and a warning names them. The planned parts (MLAD, the couplers, the
+resonators) include the steps between their own sections.</p>
+<p>The step from a narrow line <code>W2</code> to a wide line <code>W1</code> is a series inductance on the narrow side, then a capacitance
+to ground at the step:</p>
+<pre><code class="language-text">C = Coe(W1) − Coe(W2)                            Coe(W) = Δl(W)·√εeff(W) / (c·Z0(W))
+L = L′(W2)·(W1 − W2)·(0.0555 + 0.1125·W2/W1)     L′(W)  = Z0(W)·√εeff(W) / c
+</code></pre>
+<p>Z0 and εeff are each line's static values from the MLIN model, and Δl(W) is the open-end length below. <code>C</code> is the
+wide line's open end less the part of it the narrow line covers; it has no fitted constants. <code>L</code> is circuitRF's own
+fit to its planar EM solver: 15 steps of 2:1 to 12:1 on four boards (0.51 mm εr 3.66, 0.635 mm εr 9.9, 1.52 mm εr
+4.4, 0.1 mm εr 12.9), with the narrow line 0.3 to 2.1 substrate heights wide. Each step was taken out of its EM run by
+removing EM runs of its two lines, so the solver's own line error cancels. With EM's lines either side, the model
+agrees with EM to 0.007 in S to 2.5 GHz on the first two boards (the step alone moves S by up to 0.13 there), 0.022
+on the thick one, and 0.006 to 10 GHz on the last. Above 12:1 it is evaluated the same way and the run says so.</p>
+<p><strong>Open ends.</strong> A microstrip part's pin with nothing connected to it is an open end, and a run adds the fringing
+capacitance past the strip's end there. Draw an open stub at its physical length; the end is not part of <code>L</code>. Untick
+<strong>Open end</strong> on the part (<code>OpenEnd=no</code>) to leave it out, for example on a stub already lengthened by hand. An MTEE's or
+MCROSS's free pin gets one only where its arm has line past the junction. For a shorted stub, end the line on a
+<a href="#viagnd">VIAGND</a>, which adds the via's inductance, or on a ground for an ideal short.</p>
+<p>The open end is the capacitance <code>Coe(W)</code> above: the charge on a length Δl of the line, where Δl is the Kirschning,
+Jansen and Koster closed form, with u = <code>W</code>/<code>H</code> and the line's static εeff:</p>
+<pre><code class="language-text">Δl/H = ξ1·ξ3·ξ5 / ξ4
+ξ1 = 0.434907 · (εeff^0.81 + 0.26)/(εeff^0.81 − 0.189) · (u^0.8544 + 0.236)/(u^0.8544 + 0.87)
+ξ2 = 1 + u^0.371 / (2.358·εr + 1)
+ξ3 = 1 + 0.5274·atan(0.084·u^(1.9413/ξ2)) / εeff^0.9236
+ξ4 = 1 + 0.0377·atan(0.067·u^1.456)·(6 − 5·exp(0.036·(1 − εr)))
+ξ5 = 1 − 0.218·exp(−7.5·u)
+</code></pre>
+<p>It holds for 0.01 ≤ u ≤ 100 and εr ≤ 128; outside that the run says so. It needs no fit: against the planar EM
+solver it is within about 6 % on four boards, and an open 42 mil stub on the board above agrees with EM to 0.014 in
+S11 with it, 0.029 without.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2012,6 +2253,15 @@ plus a rational fit, as a lossy <a href="#tline">TLIN</a> does.</p>
 <tr><td>SignalLayer</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
 <tr><td>GroundReference</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
 </tbody></table>
+<p><strong>References</strong></p>
+<blockquote>
+<ol type="A" start="13">
+<li>Kirschning, R. H. Jansen and N. H. L. Koster, &quot;Accurate model for open end effect of microstrip lines,&quot;
+<em>Electronics Letters</em>, vol. 17, no. 3, pp. 123–125, February 1981.
+DOI <a href="https://doi.org/10.1049/el:19810088">10.1049/el:19810088</a>. The open-end length Δl, used for open ends and
+for the width step's capacitance.</li>
+</ol>
+</blockquote>
 <h3 id="cpwg">Grounded Coplanar Waveguide (CPWG)</h3>
 <figure class="symbol"><span class="frame">
 <span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M27.69 75L78.46 75" /><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M161.54 75L212.31 75" /><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M78.46 80.54L78.46 69.46Q78.46 69.35 78.47 69.24Q78.47 69.12 78.48 69.01Q78.49 68.9 78.51 68.78Q78.53 68.67 78.55 68.56Q78.57 68.45 78.6 68.34Q78.63 68.23 78.66 68.12Q78.69 68.01 78.73 67.91Q78.77 67.8 78.81 67.7Q78.86 67.59 78.9 67.49Q78.95 67.39 79.01 67.29Q79.06 67.19 79.12 67.09Q79.18 66.99 79.24 66.9Q79.3 66.8 79.37 66.71Q79.44 66.62 79.51 66.53Q79.58 66.45 79.66 66.36Q79.73 66.28 79.81 66.2Q79.89 66.12 79.98 66.04Q80.06 65.97 80.15 65.89Q80.24 65.82 80.33 65.75Q80.42 65.69 80.51 65.62Q80.61 65.56 80.7 65.5Q80.8 65.44 80.9 65.39Q81 65.34 81.1 65.29Q81.21 65.24 81.31 65.2Q81.42 65.15 81.52 65.12Q81.63 65.08 81.74 65.04Q81.85 65.01 81.96 64.98Q82.07 64.96 82.18 64.93Q82.29 64.91 82.4 64.9Q82.51 64.88 82.62 64.87Q82.74 64.86 82.85 64.85Q82.96 64.85 83.08 64.85L156.92 64.85Q157.04 64.85 157.15 64.85Q157.26 64.86 157.38 64.87Q157.49 64.88 157.6 64.9Q157.71 64.91 157.82 64.93Q157.94 64.96 158.04 64.98Q158.15 65.01 158.26 65.04Q158.37 65.08 158.48 65.12Q158.59 65.15 158.69 65.2Q158.79 65.24 158.9 65.29Q159 65.34 159.1 65.39Q159.2 65.44 159.3 65.5Q159.39 65.56 159.49 65.62Q159.58 65.69 159.67 65.75Q159.76 65.82 159.85 65.89Q159.94 65.97 160.02 66.04Q160.11 66.12 160.19 66.2Q160.27 66.28 160.34 66.36Q160.42 66.45 160.49 66.53Q160.56 66.62 160.63 66.71Q160.7 66.8 160.76 66.9Q160.82 66.99 160.88 67.09Q160.94 67.19 160.99 67.29Q161.05 67.39 161.1 67.49Q161.14 67.59 161.19 67.7Q161.23 67.8 161.27 67.91Q161.31 68.01 161.34 68.12Q161.37 68.23 161.4 68.34Q161.43 68.45 161.45 68.56Q161.47 68.67 161.49 68.78Q161.51 68.9 161.52 69.01Q161.53 69.12 161.53 69.24Q161.54 69.35 161.54 69.46L161.54 80.54Q161.54 80.65 161.53 80.76Q161.53 80.88 161.52 80.99Q161.51 81.1 161.49 81.22Q161.47 81.33 161.45 81.44Q161.43 81.55 161.4 81.66Q161.37 81.77 161.34 81.88Q161.31 81.99 161.27 82.09Q161.23 82.2 161.19 82.3Q161.14 82.41 161.1 82.51Q161.05 82.61 160.99 82.71Q160.94 82.81 160.88 82.91Q160.82 83.01 160.76 83.1Q160.7 83.2 160.63 83.29Q160.56 83.38 160.49 83.47Q160.42 83.55 160.34 83.64Q160.27 83.72 160.19 83.8Q160.11 83.88 160.02 83.96Q159.94 84.03 159.85 84.11Q159.76 84.18 159.67 84.25Q159.58 84.31 159.49 84.38Q159.39 84.44 159.3 84.5Q159.2 84.56 159.1 84.61Q159 84.66 158.9 84.71Q158.79 84.76 158.69 84.8Q158.59 84.85 158.48 84.88Q158.37 84.92 158.26 84.96Q158.15 84.99 158.04 85.02Q157.94 85.04 157.82 85.07Q157.71 85.09 157.6 85.1Q157.49 85.12 157.38 85.13Q157.26 85.14 157.15 85.15Q157.04 85.15 156.92 85.15L83.08 85.15Q82.96 85.15 82.85 85.15Q82.74 85.14 82.62 85.13Q82.51 85.12 82.4 85.1Q82.29 85.09 82.18 85.07Q82.07 85.04 81.96 85.02Q81.85 84.99 81.74 84.96Q81.63 84.92 81.52 84.88Q81.42 84.85 81.31 84.8Q81.21 84.76 81.1 84.71Q81 84.66 80.9 84.61Q80.8 84.56 80.7 84.5Q80.61 84.44 80.51 84.38Q80.42 84.31 80.33 84.25Q80.24 84.18 80.15 84.11Q80.06 84.03 79.98 83.96Q79.89 83.88 79.81 83.8Q79.73 83.72 79.66 83.64Q79.58 83.55 79.51 83.47Q79.44 83.38 79.37 83.29Q79.3 83.2 79.24 83.1Q79.18 83.01 79.12 82.91Q79.06 82.81 79.01 82.71Q78.95 82.61 78.9 82.51Q78.86 82.41 78.81 82.3Q78.77 82.2 78.73 82.09Q78.69 81.99 78.66 81.88Q78.63 81.77 78.6 81.66Q78.57 81.55 78.55 81.44Q78.53 81.33 78.51 81.22Q78.49 81.1 78.48 80.99Q78.47 80.88 78.47 80.76Q78.46 80.65 78.46 80.54Z" /><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M78.46 54.69L78.46 49.15Q78.46 49.06 78.47 48.97Q78.48 48.88 78.5 48.79Q78.51 48.7 78.54 48.62Q78.57 48.53 78.6 48.45Q78.64 48.36 78.68 48.28Q78.72 48.2 78.77 48.13Q78.82 48.05 78.88 47.98Q78.94 47.91 79 47.85Q79.07 47.78 79.14 47.73Q79.21 47.67 79.28 47.62Q79.36 47.57 79.44 47.53Q79.52 47.48 79.6 47.45Q79.69 47.41 79.77 47.39Q79.86 47.36 79.95 47.34Q80.04 47.33 80.13 47.32Q80.22 47.31 80.31 47.31L159.69 47.31Q159.78 47.31 159.87 47.32Q159.96 47.33 160.05 47.34Q160.14 47.36 160.23 47.39Q160.32 47.41 160.4 47.45Q160.48 47.48 160.56 47.53Q160.64 47.57 160.72 47.62Q160.79 47.67 160.86 47.73Q160.93 47.78 161 47.85Q161.06 47.91 161.12 47.98Q161.18 48.05 161.23 48.13Q161.28 48.2 161.32 48.28Q161.36 48.36 161.4 48.45Q161.43 48.53 161.46 48.62Q161.49 48.7 161.5 48.79Q161.52 48.88 161.53 48.97Q161.54 49.06 161.54 49.15L161.54 54.69Q161.54 54.78 161.53 54.87Q161.52 54.96 161.5 55.05Q161.49 55.14 161.46 55.23Q161.43 55.32 161.4 55.4Q161.36 55.48 161.32 55.56Q161.28 55.64 161.23 55.72Q161.18 55.79 161.12 55.86Q161.06 55.93 161 56Q160.93 56.06 160.86 56.12Q160.79 56.18 160.72 56.23Q160.64 56.28 160.56 56.32Q160.48 56.36 160.4 56.4Q160.32 56.43 160.23 56.46Q160.14 56.49 160.05 56.5Q159.96 56.52 159.87 56.53Q159.78 56.54 159.69 56.54L80.31 56.54Q80.22 56.54 80.13 56.53Q80.04 56.52 79.95 56.5Q79.86 56.49 79.77 56.46Q79.69 56.43 79.6 56.4Q79.52 56.36 79.44 56.32Q79.36 56.28 79.28 56.23Q79.21 56.18 79.14 56.12Q79.07 56.06 79 56Q78.94 55.93 78.88 55.86Q78.82 55.79 78.77 55.72Q78.72 55.64 78.68 55.56Q78.64 55.48 78.6 55.4Q78.57 55.32 78.54 55.23Q78.51 55.14 78.5 55.05Q78.48 54.96 78.47 54.87Q78.46 54.78 78.46 54.69Z" /><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M78.46 100.85L78.46 95.31Q78.46 95.22 78.47 95.13Q78.48 95.04 78.5 94.95Q78.51 94.86 78.54 94.77Q78.57 94.69 78.6 94.6Q78.64 94.52 78.68 94.44Q78.72 94.36 78.77 94.28Q78.82 94.21 78.88 94.14Q78.94 94.07 79 94Q79.07 93.94 79.14 93.88Q79.21 93.82 79.28 93.77Q79.36 93.72 79.44 93.68Q79.52 93.64 79.6 93.6Q79.69 93.57 79.77 93.54Q79.86 93.51 79.95 93.5Q80.04 93.48 80.13 93.47Q80.22 93.46 80.31 93.46L159.69 93.46Q159.78 93.46 159.87 93.47Q159.96 93.48 160.05 93.5Q160.14 93.51 160.23 93.54Q160.32 93.57 160.4 93.6Q160.48 93.64 160.56 93.68Q160.64 93.72 160.72 93.77Q160.79 93.82 160.86 93.88Q160.93 93.94 161 94Q161.06 94.07 161.12 94.14Q161.18 94.21 161.23 94.28Q161.28 94.36 161.32 94.44Q161.36 94.52 161.4 94.6Q161.43 94.69 161.46 94.77Q161.49 94.86 161.5 94.95Q161.52 95.04 161.53 95.13Q161.54 95.22 161.54 95.31L161.54 100.85Q161.54 100.94 161.53 101.03Q161.52 101.12 161.5 101.21Q161.49 101.3 161.46 101.38Q161.43 101.47 161.4 101.55Q161.36 101.64 161.32 101.72Q161.28 101.8 161.23 101.87Q161.18 101.95 161.12 102.02Q161.06 102.09 161 102.15Q160.93 102.22 160.86 102.27Q160.79 102.33 160.72 102.38Q160.64 102.43 160.56 102.47Q160.48 102.52 160.4 102.55Q160.32 102.59 160.23 102.61Q160.14 102.64 160.05 102.66Q159.96 102.68 159.87 102.68Q159.78 102.69 159.69 102.69L80.31 102.69Q80.22 102.69 80.13 102.68Q80.04 102.68 79.95 102.66Q79.86 102.64 79.77 102.61Q79.69 102.59 79.6 102.55Q79.52 102.52 79.44 102.47Q79.36 102.43 79.28 102.38Q79.21 102.33 79.14 102.27Q79.07 102.22 79 102.15Q78.94 102.09 78.88 102.02Q78.82 101.95 78.77 101.87Q78.72 101.8 78.68 101.72Q78.64 101.64 78.6 101.55Q78.57 101.47 78.54 101.38Q78.51 101.3 78.5 101.21Q78.48 101.12 78.47 101.03Q78.46 100.94 78.46 100.85Z" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="24" y="71.31" width="7.38" height="7.38" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="208.62" y="71.31" width="7.38" height="7.38" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="97.92, 107.55, 117.16, 131.4" y="172.32">
@@ -2130,6 +2380,9 @@ is finite, as on a real board. Conductor, roughness and dielectric loss are MLIN
 published range is W/h and S/h from 0.1 to 10 and εr up to 18; outside it the result is still computed
 and the run says it is an extrapolation. On placement <code>W</code> starts at the workspace's 50 Ω width and <code>S</code>
 at the same value.</p>
+<p><strong>Temperature.</strong> It reports <code>TraceTemp</code> as an <a href="#mlin">MLIN</a> does, for its hotter strip. Each strip is a trace with
+its own current, warmed also by the other strip's heat through the board. Heat crossing the gap in the copper or the air
+is not modelled.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2197,6 +2450,7 @@ The solver is within about 0.5 % for strips with thickness; strips with <code>T<
 impedance, and the run says that too. Against MCLIN on 20 mil RO4350B at 1 GHz, two 1.1 mm strips 0.2 mm apart have
 their even and odd impedances within 1.2 % and their S-parameters within 0.008. On placement <code>W</code> starts at the
 workspace's 50 Ω width and <code>S</code> at the same value, as MCLIN's.</p>
+<p>It reports <code>TraceTemp</code> as <a href="#mcline">MCLIN</a> does, for its hottest strip, each strip warmed by all the others.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2342,6 +2596,7 @@ run says it is an extrapolation; below 2W a bend is more than a change of length
 to EM-simulate it. A radius below W/2 cannot be drawn and is refused. The reference planes are the two
 ends of the arc, so an MCURVE butts straight onto an MLIN with no overlap to subtract. In layout it is
 drawn with true arc edges, which EM, DRC and the exporters flatten to the technology's own tolerance.</p>
+<p>It reports <code>TraceTemp</code> as an <a href="#mlin">MLIN</a> does, over the curve's effective length.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2450,14 +2705,14 @@ designed break, not an open.</p>
 </span><figcaption>MTEE</figcaption></figure>
 <p>A three-port microstrip T-junction. <code>W1</code>, <code>W2</code> and <code>W3</code> are the widths of the three arms, and <code>L1</code>,
 <code>L2</code> and <code>L3</code> their lengths from the junction's centre to each pin — the shape the layout draws.</p>
-<p>The arms are simulated as microstrip lines, with the junction model between them. A through arm carries
-<code>L1 − W3/2</code> (or <code>L2 − W3/2</code>) of line, the branch <code>L3 − max(W1, W2)/2</code>: the junction model starts where
-the crossing arm's edge is. When the branch reaches no further than the through line's edge, the tee is
+<p>The arms are simulated as microstrip lines, with the junction model between them. The through arms carry
+all of <code>L1</code> and <code>L2</code> and meet at the branch's centre line; the branch carries <code>L3 − max(W1, W2)/2</code> and
+starts at the through line's edge. When the branch reaches no further than the through line's edge, the tee is
 a straight line with pin 3 on it, and it simulates as exactly that — two lines of <code>L1</code> and <code>L2</code> meeting
 at pin 3 — so with pin 3 open it gives the same answer as an MLIN of <code>L1 + L2</code>. Any longer branch
 brings the junction model in.</p>
-<p>A tee with no <code>L</code> values (from a file saved before they existed) simulates the junction alone, and the
-run says its arms are not simulated.</p>
+<p>A tee with no <code>L</code> values (from a file saved before they existed) has its pins at the edges of the copper
+the arms share, and the run says its arms are not simulated.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2487,12 +2742,14 @@ run says its arms are not simulated.</p>
 	</text></svg></span>
 </span><figcaption>MCROSS</figcaption></figure>
 <p>A four-port microstrip cross-junction, with a width (<code>W1</code>–<code>W4</code>) and a length from the centre
-(<code>L1</code>–<code>L4</code>) per arm.</p>
+(<code>L1</code>–<code>L4</code>) per arm. Pins are numbered as on the <a href="#mtee">MTEE</a>: 1 left, 2 right, 3 down, 4 up.</p>
 <p>The arms are simulated as microstrip lines with the junction model between them, as for the
-<a href="#mtee">MTEE</a>: arms 1 and 3 carry <code>L − max(W2, W4)/2</code> of line, arms 2 and 4 <code>L − max(W1, W3)/2</code>. When
-arms 2 and 4 both stop at the edge of arms 1 and 3, the cross is a straight line — the lines of <code>L1</code> and
-<code>L3</code> with pins 2 and 4 on it — and with those pins open it equals an MLIN of <code>L1 + L3</code>. The same holds
+<a href="#mtee">MTEE</a>: arms 1 and 2 carry <code>L − max(W3, W4)/2</code> of line, arms 3 and 4 <code>L − max(W1, W2)/2</code>. When
+arms 3 and 4 both stop at the edge of arms 1 and 2, the cross is a straight line — the lines of <code>L1</code> and
+<code>L2</code> with pins 3 and 4 on it — and with those pins open it equals an MLIN of <code>L1 + L2</code>. The same holds
 the other way round. A cross with no <code>L</code> values simulates the junction alone, and says so.</p>
+<p>A design saved before 2026-12-18 numbered the arms 1 right, 2 up, 3 left, 4 down. Its crosses keep their
+connections, but an unequal <code>W</code> or <code>L</code> now applies to a different arm.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2525,6 +2782,7 @@ the other way round. A cross with no <code>L</code> values simulates the junctio
 	</text></svg></span>
 </span><figcaption>MTAPER</figcaption></figure>
 <p>A linearly tapered microstrip line running from width <code>W1</code> to width <code>W2</code> over length <code>L</code>.</p>
+<p>It reports <code>TraceTemp</code> as an <a href="#mlin">MLIN</a> does; the hottest place is usually at the narrow end.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2552,6 +2810,7 @@ the other way round. A cross with no <code>L</code> values simulates the junctio
 <p>A Klopfenstein-taper microstrip line — the taper profile that gives the shortest line for a stated
 in-band ripple. Specify the two impedances (or the two widths), the maximum reflection <code>GammaMax</code>, and
 either a length or a 3 dB corner frequency.</p>
+<p>It reports <code>TraceTemp</code> as <a href="#mtaper">MTAPER</a> does.</p>
 <table class="param-table">
 <thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
 <tr><td>1</td><td>1</td></tr>
@@ -2608,6 +2867,7 @@ resonance falls. A butterfly's two sectors do not see each other in the model.</
 <p><strong>In the layout</strong> the stub is one outline: the narrow end on the pin, facing the feed, and the arc a true arc. A
 butterfly's pin is between its two sectors and faces across them, so on the end of a line its wings spread to either
 side of the line. <code>Angle</code> is in degrees, up to 180°; a <code>Ro</code> that does not reach past r_i is refused.</p>
+<p>It reports <code>TraceTemp</code> as an <a href="#mlin">MLIN</a> does, from its RF current; the hottest place is the narrow end.</p>
 <p class="small">One terminal, <code>1</code> — an instance line writes a single net. One terminal, the shunt node: the middle of the sector&#39;s narrow end, where the feed line of width W meets it. The stub is open at its arc and returns through the ground plane.</p>
 <table class="param-table">
 <thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
@@ -2857,6 +3117,223 @@ are the probe's, so no technology changes them.</p>
 <tr><td>NVia</td><td><code>1</code></td><td>&mdash;</td><td>shown</td><td>Ground vias in each ground pad, in a row along it. 0 leaves the ground pads to be grounded some other way.</td></tr>
 <tr><td>SignalLayer</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The conductor the pads and the line are on. Empty: the technology&#39;s top conductor.</td></tr>
 <tr><td>GroundReference</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The plane under the line, which the ground vias land on. Empty: the nearest ground-designated conductor below the signal layer.</td></tr>
+</tbody></table>
+<h3 id="bondpad">Bond Pad (BONDPAD)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round" d="M69 123.45L69 26.55Q69 26.42 69.01 26.3Q69.02 26.18 69.05 26.05Q69.07 25.93 69.11 25.81Q69.15 25.69 69.19 25.57Q69.24 25.46 69.3 25.35Q69.36 25.24 69.43 25.13Q69.5 25.03 69.58 24.93Q69.66 24.84 69.75 24.75Q69.84 24.66 69.93 24.58Q70.03 24.5 70.13 24.43Q70.24 24.36 70.35 24.3Q70.46 24.24 70.57 24.19Q70.69 24.15 70.81 24.11Q70.93 24.07 71.05 24.05Q71.18 24.02 71.3 24.01Q71.42 24 71.55 24L168.45 24Q168.58 24 168.7 24.01Q168.83 24.02 168.95 24.05Q169.07 24.07 169.19 24.11Q169.31 24.15 169.43 24.19Q169.54 24.24 169.65 24.3Q169.76 24.36 169.87 24.43Q169.97 24.5 170.07 24.58Q170.17 24.66 170.25 24.75Q170.34 24.84 170.42 24.93Q170.5 25.03 170.57 25.13Q170.64 25.24 170.7 25.35Q170.76 25.46 170.81 25.57Q170.85 25.69 170.89 25.81Q170.93 25.93 170.95 26.05Q170.98 26.18 170.99 26.3Q171 26.42 171 26.55L171 123.45Q171 123.58 170.99 123.7Q170.98 123.83 170.95 123.95Q170.93 124.07 170.89 124.19Q170.85 124.31 170.81 124.43Q170.76 124.54 170.7 124.65Q170.64 124.76 170.57 124.87Q170.5 124.97 170.42 125.07Q170.34 125.17 170.25 125.25Q170.17 125.34 170.07 125.42Q169.97 125.5 169.87 125.57Q169.76 125.64 169.65 125.7Q169.54 125.76 169.43 125.81Q169.31 125.85 169.19 125.89Q169.07 125.93 168.95 125.95Q168.83 125.98 168.7 125.99Q168.58 126 168.45 126L71.55 126Q71.42 126 71.3 125.99Q71.18 125.98 71.05 125.95Q70.93 125.93 70.81 125.89Q70.69 125.85 70.57 125.81Q70.46 125.76 70.35 125.7Q70.24 125.64 70.13 125.57Q70.03 125.5 69.93 125.42Q69.84 125.34 69.75 125.25Q69.66 125.17 69.58 125.07Q69.5 124.97 69.43 124.87Q69.36 124.76 69.3 124.65Q69.24 124.54 69.19 124.43Q69.15 124.31 69.11 124.19Q69.07 124.07 69.05 123.95Q69.02 123.83 69.01 123.7Q69 123.58 69 123.45Z" /><path fill="none" stroke="#2D14C3" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round" d="M84.94 108.79L84.94 41.21Q84.94 41.15 84.94 41.09Q84.95 41.03 84.96 40.96Q84.97 40.9 84.99 40.84Q85.01 40.78 85.03 40.72Q85.06 40.67 85.09 40.61Q85.12 40.56 85.15 40.5Q85.19 40.45 85.23 40.4Q85.27 40.36 85.31 40.31Q85.36 40.27 85.4 40.23Q85.45 40.19 85.5 40.15Q85.56 40.12 85.61 40.09Q85.67 40.06 85.72 40.03Q85.78 40.01 85.84 39.99Q85.9 39.97 85.96 39.96Q86.03 39.95 86.09 39.94Q86.15 39.94 86.21 39.94L153.79 39.94Q153.85 39.94 153.91 39.94Q153.98 39.95 154.04 39.96Q154.1 39.97 154.16 39.99Q154.22 40.01 154.28 40.03Q154.33 40.06 154.39 40.09Q154.44 40.12 154.5 40.15Q154.55 40.19 154.6 40.23Q154.65 40.27 154.69 40.31Q154.73 40.36 154.77 40.4Q154.81 40.45 154.85 40.5Q154.88 40.56 154.91 40.61Q154.94 40.67 154.97 40.72Q154.99 40.78 155.01 40.84Q155.03 40.9 155.04 40.96Q155.05 41.03 155.06 41.09Q155.06 41.15 155.06 41.21L155.06 108.79Q155.06 108.85 155.06 108.91Q155.05 108.98 155.04 109.04Q155.03 109.1 155.01 109.16Q154.99 109.22 154.97 109.28Q154.94 109.33 154.91 109.39Q154.88 109.44 154.85 109.5Q154.81 109.55 154.77 109.6Q154.73 109.65 154.69 109.69Q154.65 109.73 154.6 109.77Q154.55 109.81 154.5 109.85Q154.44 109.88 154.39 109.91Q154.33 109.94 154.28 109.97Q154.22 109.99 154.16 110.01Q154.1 110.03 154.04 110.04Q153.98 110.05 153.91 110.06Q153.85 110.06 153.79 110.06L86.21 110.06Q86.15 110.06 86.09 110.06Q86.03 110.05 85.96 110.04Q85.9 110.03 85.84 110.01Q85.78 109.99 85.72 109.97Q85.67 109.94 85.61 109.91Q85.56 109.88 85.5 109.85Q85.45 109.81 85.4 109.77Q85.36 109.73 85.31 109.69Q85.27 109.65 85.23 109.6Q85.19 109.55 85.15 109.5Q85.12 109.44 85.09 109.39Q85.06 109.33 85.03 109.28Q85.01 109.22 84.99 109.16Q84.97 109.1 84.96 109.04Q84.95 108.98 84.94 108.91Q84.94 108.85 84.94 108.79Z" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 113.25L81.75 126" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 100.5L94.5 126" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 87.75L84.94 103.69" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M91.31 110.06L107.25 126" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 75L84.94 90.94" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M104.06 110.06L120 126" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 62.25L84.94 78.19" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M116.81 110.06L132.75 126" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 49.5L84.94 65.44" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M129.56 110.06L145.5 126" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 36.75L84.94 52.69" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M142.31 110.06L158.25 126" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 24L84.94 39.94" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 110.06L171 126" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M81.75 24L97.69 39.94" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 97.31L171 113.25" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M94.5 24L110.44 39.94" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 84.56L171 100.5" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M107.25 24L123.19 39.94" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 71.81L171 87.75" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 24L135.94 39.94" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 59.06L171 75" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M132.75 24L148.69 39.94" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 46.31L171 62.25" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M145.5 24L171 49.5" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M158.25 24L171 36.75" /><rect fill="none" stroke="#CE4A24" stroke-width="1.27" stroke-miterlimit="4" x="114.9" y="69.9" width="10.2" height="10.2" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="84.11, 94.06, 104.74, 115.52, 125.86, 135.47, 145.55" y="172.32">
+			BONDPAD
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#9684FA" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round" d="M69 123.45L69 26.55Q69 26.42 69.01 26.3Q69.02 26.18 69.05 26.05Q69.07 25.93 69.11 25.81Q69.15 25.69 69.19 25.57Q69.24 25.46 69.3 25.35Q69.36 25.24 69.43 25.13Q69.5 25.03 69.58 24.93Q69.66 24.84 69.75 24.75Q69.84 24.66 69.93 24.58Q70.03 24.5 70.13 24.43Q70.24 24.36 70.35 24.3Q70.46 24.24 70.57 24.19Q70.69 24.15 70.81 24.11Q70.93 24.07 71.05 24.05Q71.18 24.02 71.3 24.01Q71.42 24 71.55 24L168.45 24Q168.58 24 168.7 24.01Q168.83 24.02 168.95 24.05Q169.07 24.07 169.19 24.11Q169.31 24.15 169.43 24.19Q169.54 24.24 169.65 24.3Q169.76 24.36 169.87 24.43Q169.97 24.5 170.07 24.58Q170.17 24.66 170.25 24.75Q170.34 24.84 170.42 24.93Q170.5 25.03 170.57 25.13Q170.64 25.24 170.7 25.35Q170.76 25.46 170.81 25.57Q170.85 25.69 170.89 25.81Q170.93 25.93 170.95 26.05Q170.98 26.18 170.99 26.3Q171 26.42 171 26.55L171 123.45Q171 123.58 170.99 123.7Q170.98 123.83 170.95 123.95Q170.93 124.07 170.89 124.19Q170.85 124.31 170.81 124.43Q170.76 124.54 170.7 124.65Q170.64 124.76 170.57 124.87Q170.5 124.97 170.42 125.07Q170.34 125.17 170.25 125.25Q170.17 125.34 170.07 125.42Q169.97 125.5 169.87 125.57Q169.76 125.64 169.65 125.7Q169.54 125.76 169.43 125.81Q169.31 125.85 169.19 125.89Q169.07 125.93 168.95 125.95Q168.83 125.98 168.7 125.99Q168.58 126 168.45 126L71.55 126Q71.42 126 71.3 125.99Q71.18 125.98 71.05 125.95Q70.93 125.93 70.81 125.89Q70.69 125.85 70.57 125.81Q70.46 125.76 70.35 125.7Q70.24 125.64 70.13 125.57Q70.03 125.5 69.93 125.42Q69.84 125.34 69.75 125.25Q69.66 125.17 69.58 125.07Q69.5 124.97 69.43 124.87Q69.36 124.76 69.3 124.65Q69.24 124.54 69.19 124.43Q69.15 124.31 69.11 124.19Q69.07 124.07 69.05 123.95Q69.02 123.83 69.01 123.7Q69 123.58 69 123.45Z" /><path fill="none" stroke="#9684FA" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round" d="M84.94 108.79L84.94 41.21Q84.94 41.15 84.94 41.09Q84.95 41.03 84.96 40.96Q84.97 40.9 84.99 40.84Q85.01 40.78 85.03 40.72Q85.06 40.67 85.09 40.61Q85.12 40.56 85.15 40.5Q85.19 40.45 85.23 40.4Q85.27 40.36 85.31 40.31Q85.36 40.27 85.4 40.23Q85.45 40.19 85.5 40.15Q85.56 40.12 85.61 40.09Q85.67 40.06 85.72 40.03Q85.78 40.01 85.84 39.99Q85.9 39.97 85.96 39.96Q86.03 39.95 86.09 39.94Q86.15 39.94 86.21 39.94L153.79 39.94Q153.85 39.94 153.91 39.94Q153.98 39.95 154.04 39.96Q154.1 39.97 154.16 39.99Q154.22 40.01 154.28 40.03Q154.33 40.06 154.39 40.09Q154.44 40.12 154.5 40.15Q154.55 40.19 154.6 40.23Q154.65 40.27 154.69 40.31Q154.73 40.36 154.77 40.4Q154.81 40.45 154.85 40.5Q154.88 40.56 154.91 40.61Q154.94 40.67 154.97 40.72Q154.99 40.78 155.01 40.84Q155.03 40.9 155.04 40.96Q155.05 41.03 155.06 41.09Q155.06 41.15 155.06 41.21L155.06 108.79Q155.06 108.85 155.06 108.91Q155.05 108.98 155.04 109.04Q155.03 109.1 155.01 109.16Q154.99 109.22 154.97 109.28Q154.94 109.33 154.91 109.39Q154.88 109.44 154.85 109.5Q154.81 109.55 154.77 109.6Q154.73 109.65 154.69 109.69Q154.65 109.73 154.6 109.77Q154.55 109.81 154.5 109.85Q154.44 109.88 154.39 109.91Q154.33 109.94 154.28 109.97Q154.22 109.99 154.16 110.01Q154.1 110.03 154.04 110.04Q153.98 110.05 153.91 110.06Q153.85 110.06 153.79 110.06L86.21 110.06Q86.15 110.06 86.09 110.06Q86.03 110.05 85.96 110.04Q85.9 110.03 85.84 110.01Q85.78 109.99 85.72 109.97Q85.67 109.94 85.61 109.91Q85.56 109.88 85.5 109.85Q85.45 109.81 85.4 109.77Q85.36 109.73 85.31 109.69Q85.27 109.65 85.23 109.6Q85.19 109.55 85.15 109.5Q85.12 109.44 85.09 109.39Q85.06 109.33 85.03 109.28Q85.01 109.22 84.99 109.16Q84.97 109.1 84.96 109.04Q84.95 108.98 84.94 108.91Q84.94 108.85 84.94 108.79Z" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 113.25L81.75 126" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 100.5L94.5 126" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 87.75L84.94 103.69" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M91.31 110.06L107.25 126" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 75L84.94 90.94" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M104.06 110.06L120 126" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 62.25L84.94 78.19" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M116.81 110.06L132.75 126" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 49.5L84.94 65.44" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M129.56 110.06L145.5 126" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 36.75L84.94 52.69" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M142.31 110.06L158.25 126" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69 24L84.94 39.94" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 110.06L171 126" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M81.75 24L97.69 39.94" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 97.31L171 113.25" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M94.5 24L110.44 39.94" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 84.56L171 100.5" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M107.25 24L123.19 39.94" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 71.81L171 87.75" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 24L135.94 39.94" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 59.06L171 75" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M132.75 24L148.69 39.94" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M155.06 46.31L171 62.25" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M145.5 24L171 49.5" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M158.25 24L171 36.75" /><rect fill="none" stroke="#F07846" stroke-width="1.27" stroke-miterlimit="4" x="114.9" y="69.9" width="10.2" height="10.2" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="84.11, 94.06, 104.74, 115.52, 125.86, 135.47, 145.55" y="172.32">
+			BONDPAD
+	</text></svg></span>
+</span><figcaption>BONDPAD</figcaption></figure>
+<p>A rectangle of metal, <code>W</code> × <code>L</code>, for a bond wire to land on. The symbol follows its shape: <code>L</code> runs across, <code>W</code> up, and one
+side is drawn at most three times a square pad's. Its one terminal is the pad's centre, in the schematic
+and in the layout.</p>
+<p><strong>Opening.</strong> With <code>Opening = Yes</code> the layout also draws the opening that cuts the covers away over the pad, <code>Inset</code>
+inside its edge, on each cover's <strong>Opened by</strong> layer in the technology. A cover with no such layer is named in the
+placement's messages. <code>No</code> leaves the pad covered.</p>
+<p><strong>StackTo</strong> names a conductor below to draw the pad on too, joined to it over the whole pad by the technology's via
+between the two, as a die's bond pad is built. Empty: one metal.</p>
+<p><strong>Wires stay on it.</strong> A <a href="wbond.html#bond-pads">wBond</a> or 3D wire whose end lands on a bond pad is stuck to it: move the
+pad, or the die it is in, and the wire goes with it. The <a href="../examples/index.html#ex-passivated-pad">Passivated Pad</a> example shows
+both.</p>
+<p>The model is MLIN: two open stubs <code>L/2</code> long from the centre, each with its open end's capacitance. <code>W</code> and <code>L</code> are in
+µm and are kept as placed: no technology resizes them.</p>
+<p class="small">One terminal, <code>1</code> — an instance line writes a single net. One terminal, the pad&#39;s centre, where a bond wire lands. A line joining the pad joins it there.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>W</td><td><code>100</code></td><td>&#181;m</td><td>shown</td><td>Width of the pad.</td></tr>
+<tr><td>L</td><td><code>100</code></td><td>&#181;m</td><td>shown</td><td>Length of the pad.</td></tr>
+<tr><td>Opening</td><td><code>Yes</code></td><td>&mdash;</td><td>shown</td><td>Yes: an opening in the passivation over the pad, on the layer the technology opens it with, so a wire can bond to the metal.</td></tr>
+<tr><td>Inset</td><td><code>5</code></td><td>&#181;m</td><td>shown</td><td>How far inside the pad&#39;s edge the opening stops. The passivation covers the rim.</td></tr>
+<tr><td>StackTo</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>A conductor below the pad to draw it on too, joined to it by the technology&#39;s via over the whole pad. Empty: one metal.</td></tr>
+<tr><td>SignalLayer</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The conductor the pad is on. Empty: the technology&#39;s top conductor.</td></tr>
+<tr><td>GroundReference</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>The plane under the pad. Empty: the nearest ground-designated conductor below the signal layer.</td></tr>
+</tbody></table>
+<h3 id="package">Package (Package)</h3>
+<figure class="symbol"><span class="frame">
+<span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69.45 118.81L69.45 31.19Q69.45 31.13 69.45 31.08Q69.46 31.02 69.47 30.97Q69.48 30.92 69.5 30.86Q69.51 30.81 69.53 30.76Q69.56 30.71 69.58 30.66Q69.61 30.61 69.64 30.57Q69.67 30.52 69.7 30.48Q69.74 30.43 69.78 30.4Q69.82 30.36 69.86 30.32Q69.9 30.29 69.95 30.26Q69.99 30.22 70.04 30.2Q70.09 30.17 70.14 30.15Q70.19 30.13 70.25 30.11Q70.3 30.1 70.35 30.09Q70.41 30.08 70.46 30.07Q70.52 30.07 70.57 30.07L169.43 30.07Q169.48 30.07 169.54 30.07Q169.59 30.08 169.65 30.09Q169.7 30.1 169.75 30.11Q169.81 30.13 169.86 30.15Q169.91 30.17 169.96 30.2Q170.01 30.22 170.05 30.26Q170.1 30.29 170.14 30.32Q170.18 30.36 170.22 30.4Q170.26 30.43 170.3 30.48Q170.33 30.52 170.36 30.57Q170.39 30.61 170.42 30.66Q170.44 30.71 170.47 30.76Q170.49 30.81 170.5 30.86Q170.52 30.92 170.53 30.97Q170.54 31.02 170.55 31.08Q170.55 31.13 170.55 31.19L170.55 118.81Q170.55 118.87 170.55 118.92Q170.54 118.98 170.53 119.03Q170.52 119.08 170.5 119.14Q170.49 119.19 170.47 119.24Q170.44 119.29 170.42 119.34Q170.39 119.39 170.36 119.44Q170.33 119.48 170.3 119.52Q170.26 119.57 170.22 119.61Q170.18 119.64 170.14 119.68Q170.1 119.71 170.05 119.75Q170.01 119.78 169.96 119.8Q169.91 119.83 169.86 119.85Q169.81 119.87 169.75 119.89Q169.7 119.9 169.65 119.91Q169.59 119.92 169.54 119.93Q169.48 119.93 169.43 119.93L70.57 119.93Q70.52 119.93 70.46 119.93Q70.41 119.92 70.35 119.91Q70.3 119.9 70.25 119.89Q70.19 119.87 70.14 119.85Q70.09 119.83 70.04 119.8Q69.99 119.78 69.95 119.75Q69.9 119.71 69.86 119.68Q69.82 119.64 69.78 119.61Q69.74 119.57 69.7 119.52Q69.67 119.48 69.64 119.44Q69.61 119.39 69.58 119.34Q69.56 119.29 69.53 119.24Q69.51 119.19 69.5 119.14Q69.48 119.08 69.47 119.03Q69.46 118.98 69.45 118.92Q69.45 118.87 69.45 118.81Z" /><ellipse fill="#2D14C3" cx="71.98" cy="32.59" rx="0.7863" ry="0.7863" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.68 52.53L77.31 52.53" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M72.82 52.53L63.83 52.53" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M77.31 50.57L77.31 54.5L72.82 54.5L72.82 50.57L77.31 50.57Z" /><text fill="#2D14C3" transform="translate(68.38 50.85)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			1
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.68 63.77L77.31 63.77" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M72.82 63.77L63.83 63.77" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M77.31 61.8L77.31 65.73L72.82 65.73L72.82 61.8L77.31 61.8Z" /><text fill="#2D14C3" transform="translate(68.38 62.08)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			2
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.68 75L77.31 75" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M72.82 75L63.83 75" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M77.31 73.03L77.31 76.97L72.82 76.97L72.82 73.03L77.31 73.03Z" /><text fill="#2D14C3" transform="translate(68.38 73.32)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			3
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.68 86.23L77.31 86.23" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M72.82 86.23L63.83 86.23" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M77.31 84.27L77.31 88.2L72.82 88.2L72.82 84.27L77.31 84.27Z" /><text fill="#2D14C3" transform="translate(68.38 84.55)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			4
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.68 97.47L77.31 97.47" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M72.82 97.47L63.83 97.47" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M77.31 95.5L77.31 99.43L72.82 99.43L72.82 95.5L77.31 95.5Z" /><text fill="#2D14C3" transform="translate(68.38 95.78)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			5
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M91.92 108.7L91.92 112.07" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M91.92 116.56L91.92 125.55" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M89.95 112.07L93.88 112.07L93.88 116.56L89.95 116.56L89.95 112.07Z" /><text fill="#2D14C3" transform="translate(93.1 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			6
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M103.15 108.7L103.15 112.07" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M103.15 116.56L103.15 125.55" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M101.18 112.07L105.12 112.07L105.12 116.56L101.18 116.56L101.18 112.07Z" /><text fill="#2D14C3" transform="translate(104.33 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			7
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M114.38 108.7L114.38 112.07" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M114.38 116.56L114.38 125.55" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M112.42 112.07L116.35 112.07L116.35 116.56L112.42 116.56L112.42 112.07Z" /><text fill="#2D14C3" transform="translate(115.56 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			8
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M125.62 108.7L125.62 112.07" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M125.62 116.56L125.62 125.55" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M123.65 112.07L127.58 112.07L127.58 116.56L123.65 116.56L123.65 112.07Z" /><text fill="#2D14C3" transform="translate(126.8 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			9
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M136.85 108.7L136.85 112.07" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M136.85 116.56L136.85 125.55" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M134.88 112.07L138.82 112.07L138.82 116.56L134.88 116.56L134.88 112.07Z" /><text fill="#2D14C3" transform="translate(138.54 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			10
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M159.32 97.47L162.69 97.47" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M167.18 97.47L176.17 97.47" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M162.69 95.5L162.69 99.43L167.18 99.43L167.18 95.5L162.69 95.5Z" /><text fill="#2D14C3" transform="translate(172.12 95.78)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			11
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M159.32 86.23L162.69 86.23" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M167.18 86.23L176.17 86.23" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M162.69 84.27L162.69 88.2L167.18 88.2L167.18 84.27L162.69 84.27Z" /><text fill="#2D14C3" transform="translate(172.12 84.55)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			12
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M159.32 75L162.69 75" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M167.18 75L176.17 75" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M162.69 73.03L162.69 76.97L167.18 76.97L167.18 73.03L162.69 73.03Z" /><text fill="#2D14C3" transform="translate(172.12 73.32)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			13
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M159.32 63.77L162.69 63.77" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M167.18 63.77L176.17 63.77" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M162.69 61.8L162.69 65.73L167.18 65.73L167.18 61.8L162.69 61.8Z" /><text fill="#2D14C3" transform="translate(172.12 62.08)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			14
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M159.32 52.53L162.69 52.53" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M167.18 52.53L176.17 52.53" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M162.69 50.57L162.69 54.5L167.18 54.5L167.18 50.57L162.69 50.57Z" /><text fill="#2D14C3" transform="translate(172.12 50.85)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			15
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M142.47 41.3L142.47 37.93" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M142.47 33.44L142.47 24.45" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M140.5 37.93L144.43 37.93L144.43 33.44L140.5 33.44L140.5 37.93Z" /><text fill="#2D14C3" transform="translate(144.15 27.82)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			16
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M131.23 41.3L131.23 37.93" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M131.23 33.44L131.23 24.45" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M129.27 37.93L133.2 37.93L133.2 33.44L129.27 33.44L129.27 37.93Z" /><text fill="#2D14C3" transform="translate(132.92 27.82)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			17
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 41.3L120 37.93" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 33.44L120 24.45" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M118.03 37.93L121.97 37.93L121.97 33.44L118.03 33.44L118.03 37.93Z" /><text fill="#2D14C3" transform="translate(121.69 27.82)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			18
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M108.77 41.3L108.77 37.93" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M108.77 33.44L108.77 24.45" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M106.8 37.93L110.73 37.93L110.73 33.44L106.8 33.44L106.8 37.93Z" /><text fill="#2D14C3" transform="translate(110.45 27.82)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			19
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M97.53 41.3L97.53 37.93" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M97.53 33.44L97.53 24.45" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M95.57 37.93L99.5 37.93L99.5 33.44L95.57 33.44L95.57 37.93Z" /><text fill="#2D14C3" transform="translate(99.22 27.82)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			20
+	</text><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M148.08 108.7L148.08 112.07" /><path fill="none" stroke="#2D14C3" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M148.08 116.56L148.08 125.55" /><path fill="#2D14C3" d="M143.59 112.07L152.58 112.07L152.58 116.56L143.59 116.56L143.59 112.07Z" /><text fill="#2D14C3" transform="translate(150.37 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-1.62, -0.5948, 0.4853" y="0.6319">
+			PAD
+	</text><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="60.83" y="49.53" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="60.83" y="60.77" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="60.83" y="72" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="60.83" y="83.23" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="60.83" y="94.47" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="88.92" y="122.55" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="100.15" y="122.55" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="111.38" y="122.55" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="122.62" y="122.55" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="133.85" y="122.55" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="173.17" y="94.47" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="173.17" y="83.23" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="173.17" y="72" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="173.17" y="60.77" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="173.17" y="49.53" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="139.47" y="21.45" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="128.23" y="21.45" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="21.45" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="105.77" y="21.45" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="94.53" y="21.45" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="145.08" y="122.55" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="77.68" y="49.53" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="77.68" y="60.77" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="77.68" y="72" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="77.68" y="83.23" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="77.68" y="94.47" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="88.92" y="105.7" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="100.15" y="105.7" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="111.38" y="105.7" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="122.62" y="105.7" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="133.85" y="105.7" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="156.32" y="94.47" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="156.32" y="83.23" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="156.32" y="72" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="156.32" y="60.77" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="156.32" y="49.53" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="139.47" y="38.3" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="128.23" y="38.3" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="117" y="38.3" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="105.77" y="38.3" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="94.53" y="38.3" width="6" height="6" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="145.08" y="105.7" width="6" height="6" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="90.47, 100.09, 108.47, 116.17, 124.6, 132.98, 141.16" y="172.32">
+			Package
+	</text></svg></span>
+<span class="sym-dark"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M69.45 118.81L69.45 31.19Q69.45 31.13 69.45 31.08Q69.46 31.02 69.47 30.97Q69.48 30.92 69.5 30.86Q69.51 30.81 69.53 30.76Q69.56 30.71 69.58 30.66Q69.61 30.61 69.64 30.57Q69.67 30.52 69.7 30.48Q69.74 30.43 69.78 30.4Q69.82 30.36 69.86 30.32Q69.9 30.29 69.95 30.26Q69.99 30.22 70.04 30.2Q70.09 30.17 70.14 30.15Q70.19 30.13 70.25 30.11Q70.3 30.1 70.35 30.09Q70.41 30.08 70.46 30.07Q70.52 30.07 70.57 30.07L169.43 30.07Q169.48 30.07 169.54 30.07Q169.59 30.08 169.65 30.09Q169.7 30.1 169.75 30.11Q169.81 30.13 169.86 30.15Q169.91 30.17 169.96 30.2Q170.01 30.22 170.05 30.26Q170.1 30.29 170.14 30.32Q170.18 30.36 170.22 30.4Q170.26 30.43 170.3 30.48Q170.33 30.52 170.36 30.57Q170.39 30.61 170.42 30.66Q170.44 30.71 170.47 30.76Q170.49 30.81 170.5 30.86Q170.52 30.92 170.53 30.97Q170.54 31.02 170.55 31.08Q170.55 31.13 170.55 31.19L170.55 118.81Q170.55 118.87 170.55 118.92Q170.54 118.98 170.53 119.03Q170.52 119.08 170.5 119.14Q170.49 119.19 170.47 119.24Q170.44 119.29 170.42 119.34Q170.39 119.39 170.36 119.44Q170.33 119.48 170.3 119.52Q170.26 119.57 170.22 119.61Q170.18 119.64 170.14 119.68Q170.1 119.71 170.05 119.75Q170.01 119.78 169.96 119.8Q169.91 119.83 169.86 119.85Q169.81 119.87 169.75 119.89Q169.7 119.9 169.65 119.91Q169.59 119.92 169.54 119.93Q169.48 119.93 169.43 119.93L70.57 119.93Q70.52 119.93 70.46 119.93Q70.41 119.92 70.35 119.91Q70.3 119.9 70.25 119.89Q70.19 119.87 70.14 119.85Q70.09 119.83 70.04 119.8Q69.99 119.78 69.95 119.75Q69.9 119.71 69.86 119.68Q69.82 119.64 69.78 119.61Q69.74 119.57 69.7 119.52Q69.67 119.48 69.64 119.44Q69.61 119.39 69.58 119.34Q69.56 119.29 69.53 119.24Q69.51 119.19 69.5 119.14Q69.48 119.08 69.47 119.03Q69.46 118.98 69.45 118.92Q69.45 118.87 69.45 118.81Z" /><ellipse fill="#9684FA" cx="71.98" cy="32.59" rx="0.7863" ry="0.7863" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.68 52.53L77.31 52.53" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M72.82 52.53L63.83 52.53" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M77.31 50.57L77.31 54.5L72.82 54.5L72.82 50.57L77.31 50.57Z" /><text fill="#9684FA" transform="translate(68.38 50.85)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			1
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.68 63.77L77.31 63.77" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M72.82 63.77L63.83 63.77" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M77.31 61.8L77.31 65.73L72.82 65.73L72.82 61.8L77.31 61.8Z" /><text fill="#9684FA" transform="translate(68.38 62.08)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			2
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.68 75L77.31 75" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M72.82 75L63.83 75" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M77.31 73.03L77.31 76.97L72.82 76.97L72.82 73.03L77.31 73.03Z" /><text fill="#9684FA" transform="translate(68.38 73.32)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			3
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.68 86.23L77.31 86.23" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M72.82 86.23L63.83 86.23" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M77.31 84.27L77.31 88.2L72.82 88.2L72.82 84.27L77.31 84.27Z" /><text fill="#9684FA" transform="translate(68.38 84.55)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			4
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M80.68 97.47L77.31 97.47" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M72.82 97.47L63.83 97.47" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M77.31 95.5L77.31 99.43L72.82 99.43L72.82 95.5L77.31 95.5Z" /><text fill="#9684FA" transform="translate(68.38 95.78)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			5
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M91.92 108.7L91.92 112.07" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M91.92 116.56L91.92 125.55" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M89.95 112.07L93.88 112.07L93.88 116.56L89.95 116.56L89.95 112.07Z" /><text fill="#9684FA" transform="translate(93.1 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			6
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M103.15 108.7L103.15 112.07" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M103.15 116.56L103.15 125.55" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M101.18 112.07L105.12 112.07L105.12 116.56L101.18 116.56L101.18 112.07Z" /><text fill="#9684FA" transform="translate(104.33 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			7
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M114.38 108.7L114.38 112.07" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M114.38 116.56L114.38 125.55" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M112.42 112.07L116.35 112.07L116.35 116.56L112.42 116.56L112.42 112.07Z" /><text fill="#9684FA" transform="translate(115.56 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			8
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M125.62 108.7L125.62 112.07" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M125.62 116.56L125.62 125.55" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M123.65 112.07L127.58 112.07L127.58 116.56L123.65 116.56L123.65 112.07Z" /><text fill="#9684FA" transform="translate(126.8 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-0.5055" y="0.6319">
+			9
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M136.85 108.7L136.85 112.07" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M136.85 116.56L136.85 125.55" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M134.88 112.07L138.82 112.07L138.82 116.56L134.88 116.56L134.88 112.07Z" /><text fill="#9684FA" transform="translate(138.54 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			10
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M159.32 97.47L162.69 97.47" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M167.18 97.47L176.17 97.47" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M162.69 95.5L162.69 99.43L167.18 99.43L167.18 95.5L162.69 95.5Z" /><text fill="#9684FA" transform="translate(172.12 95.78)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			11
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M159.32 86.23L162.69 86.23" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M167.18 86.23L176.17 86.23" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M162.69 84.27L162.69 88.2L167.18 88.2L167.18 84.27L162.69 84.27Z" /><text fill="#9684FA" transform="translate(172.12 84.55)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			12
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M159.32 75L162.69 75" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M167.18 75L176.17 75" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M162.69 73.03L162.69 76.97L167.18 76.97L167.18 73.03L162.69 73.03Z" /><text fill="#9684FA" transform="translate(172.12 73.32)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			13
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M159.32 63.77L162.69 63.77" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M167.18 63.77L176.17 63.77" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M162.69 61.8L162.69 65.73L167.18 65.73L167.18 61.8L162.69 61.8Z" /><text fill="#9684FA" transform="translate(172.12 62.08)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			14
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M159.32 52.53L162.69 52.53" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M167.18 52.53L176.17 52.53" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M162.69 50.57L162.69 54.5L167.18 54.5L167.18 50.57L162.69 50.57Z" /><text fill="#9684FA" transform="translate(172.12 50.85)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			15
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M142.47 41.3L142.47 37.93" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M142.47 33.44L142.47 24.45" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M140.5 37.93L144.43 37.93L144.43 33.44L140.5 33.44L140.5 37.93Z" /><text fill="#9684FA" transform="translate(144.15 27.82)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			16
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M131.23 41.3L131.23 37.93" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M131.23 33.44L131.23 24.45" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M129.27 37.93L133.2 37.93L133.2 33.44L129.27 33.44L129.27 37.93Z" /><text fill="#9684FA" transform="translate(132.92 27.82)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			17
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 41.3L120 37.93" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M120 33.44L120 24.45" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M118.03 37.93L121.97 37.93L121.97 33.44L118.03 33.44L118.03 37.93Z" /><text fill="#9684FA" transform="translate(121.69 27.82)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			18
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M108.77 41.3L108.77 37.93" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M108.77 33.44L108.77 24.45" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M106.8 37.93L110.73 37.93L110.73 33.44L106.8 33.44L106.8 37.93Z" /><text fill="#9684FA" transform="translate(110.45 27.82)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			19
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M97.53 41.3L97.53 37.93" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M97.53 33.44L97.53 24.45" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M95.57 37.93L99.5 37.93L99.5 33.44L95.57 33.44L95.57 37.93Z" /><text fill="#9684FA" transform="translate(99.22 27.82)" font-size="1.69" font-family="IBM Plex Sans" x="-1.01, 0" y="0.6319">
+			20
+	</text><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M148.08 108.7L148.08 112.07" /><path fill="none" stroke="#9684FA" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M148.08 116.56L148.08 125.55" /><path fill="#9684FA" d="M143.59 112.07L152.58 112.07L152.58 116.56L143.59 116.56L143.59 112.07Z" /><text fill="#9684FA" transform="translate(150.37 122.46)" font-size="1.69" font-family="IBM Plex Sans" x="-1.62, -0.5948, 0.4853" y="0.6319">
+			PAD
+	</text><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="60.83" y="49.53" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="60.83" y="60.77" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="60.83" y="72" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="60.83" y="83.23" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="60.83" y="94.47" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="88.92" y="122.55" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="100.15" y="122.55" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="111.38" y="122.55" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="122.62" y="122.55" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="133.85" y="122.55" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="173.17" y="94.47" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="173.17" y="83.23" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="173.17" y="72" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="173.17" y="60.77" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="173.17" y="49.53" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="139.47" y="21.45" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="128.23" y="21.45" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="21.45" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="105.77" y="21.45" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="94.53" y="21.45" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="145.08" y="122.55" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="77.68" y="49.53" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="77.68" y="60.77" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="77.68" y="72" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="77.68" y="83.23" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="77.68" y="94.47" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="88.92" y="105.7" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="100.15" y="105.7" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="111.38" y="105.7" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="122.62" y="105.7" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="133.85" y="105.7" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="156.32" y="94.47" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="156.32" y="83.23" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="156.32" y="72" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="156.32" y="60.77" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="156.32" y="49.53" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="139.47" y="38.3" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="128.23" y="38.3" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="117" y="38.3" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="105.77" y="38.3" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="94.53" y="38.3" width="6" height="6" /><rect fill="none" stroke="#F07846" stroke-width="1" stroke-miterlimit="4" x="145.08" y="105.7" width="6" height="6" /><text fill="#8CAEFF" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="90.47, 100.09, 108.47, 116.17, 124.6, 132.98, 141.16" y="172.32">
+			Package
+	</text></svg></span>
+</span><figcaption>Package</figcaption></figure>
+<p>A device package: what connects a die to the board. Choose its type in <code>Package</code>; the symbol, the leads' values and the
+land pattern follow it.</p>
+<p>Each lead has two pins. The <strong>outside</strong> pin is the board's. The <strong>inside</strong> pin, named with an <code>i</code> (<code>1i</code>, <code>G1i</code>), is where
+the bond wire lands. The filled lead at the bottom is the exposed pad or flange, with two pins as well: put the die's ground
+on the inside one and the board's ground on the outside one. Draw the die and its wires in the open middle.</p>
+<p>Pins are numbered counter-clockwise from the top left. Power packages name theirs: <code>G</code> gate, <code>D</code> drain, <code>V</code> video, <code>S</code> the flange.</p>
+<p>Each lead is a small inductance with a capacitance to the pad, <strong>estimated</strong> from the package's typical dimensions. Type
+<code>L</code> or <code>C</code> to set every lead, or add <code>L[k]</code> and <code>C[k]</code> with <strong>+</strong> for pin <em>k</em> alone. <code>0</code> removes it. A package with no
+exposed pad has no capacitance until you state one. Coupling between leads is not included.</p>
+<p><strong>Update Layout</strong> places the land pattern of a surface-mount package, joined at its outside pins. <code>Density</code> sets how much
+solder its lands allow.</p>
+<p><strong>Flange thickness.</strong> A DFN or QFN is made from one sheet of copper, usually 8 mil (0.2 mm) thick. You can
+change the thickness in <code>Flange</code>: 8, 10 or 20 mil. <em>Typical</em> follows the type. After <strong>Update Layout</strong> the pad and contacts have that thickness in 3D, and a die or a
+bond wire stands on top of it.</p>
+<p><strong>What you draw inside is not on the board.</strong> Every part you can reach from the inside pins, without crossing the package or
+ground, is inside it. Update Layout leaves those parts out and says how many, and LVS does the same. A part wired to the inside
+<em>and</em> to the board is reported with its net: only the leads join the two.</p>
+<p><strong>Bond wires.</strong> Wire a <a href="#wbond">wBond</a> to the inside pins. In the layout each lead and the pad show a thin outline, the spot a
+wire can land on. A foot drawn or dragged near one snaps to it and takes its height, and the status bar names it: <em>PKG1 G1i</em>. A
+foot can go anywhere else too; turn off geometry snap to place it by hand. To bond to a die, place the die's cell in the layout
+over the pad. LVS then compares those wires and that die.</p>
+<div class="callout note">
+<span class="label">Typical dimensions</span>
+<p>Check your part's own drawing. Power packages (TO-248, TO-288, OM-1230 and ceramic) vary most between makers.</p>
+</div>
+<p><strong>In a board cutout.</strong> Packages with straight leads go through a hole in the board onto a carrier. Their land pattern draws the
+hole and a land for each lead. The flange <code>S</code> has no land, because the carrier grounds it: put it on ground. <strong>Update Layout</strong>
+says how deep the carrier's pocket is, and warns when the board is too thick for the flange to reach it.</p>
+<p><strong>In 3D.</strong> A layout placed in a 3D view shows its packages' bodies. Under <strong>Package bodies</strong> in its properties: <em>Shown</em> draws
+them and leaves them out of a solve, <em>In solve</em> solves them too, <em>Hidden</em> does neither. With <em>In solve</em>, set <code>L</code> and <code>C</code> to 0 on
+the schematic, or the leads count twice.</p>
+<p>Bond wires stand on the body's own leads and pad. Solving them needs <em>In solve</em>.</p>
+<p><strong>Dies.</strong> A die placed in the layout inside a package stands on the pad or flange in 3D, with the thickness its own technology states.
+Where two dies overlap, the one in front stands on the other: <strong>Edit ▸ Bring to Front</strong> and <strong>Send to Back</strong> in the layout editor set
+which. A package with no pad under the die leaves it at the board's height.</p>
+<table class="param-table">
+<thead><tr><th>Net</th><th>Terminal</th></tr></thead><tbody>
+<tr><td>1</td><td>1</td></tr>
+<tr><td>2</td><td>2</td></tr>
+<tr><td>3</td><td>3</td></tr>
+<tr><td>4</td><td>4</td></tr>
+<tr><td>5</td><td>5</td></tr>
+<tr><td>6</td><td>6</td></tr>
+<tr><td>7</td><td>7</td></tr>
+<tr><td>8</td><td>8</td></tr>
+<tr><td>9</td><td>9</td></tr>
+<tr><td>10</td><td>10</td></tr>
+<tr><td>11</td><td>11</td></tr>
+<tr><td>12</td><td>12</td></tr>
+<tr><td>13</td><td>13</td></tr>
+<tr><td>14</td><td>14</td></tr>
+<tr><td>15</td><td>15</td></tr>
+<tr><td>16</td><td>16</td></tr>
+<tr><td>17</td><td>17</td></tr>
+<tr><td>18</td><td>18</td></tr>
+<tr><td>19</td><td>19</td></tr>
+<tr><td>20</td><td>20</td></tr>
+<tr><td>21</td><td>21</td></tr>
+<tr><td>22</td><td>1i</td></tr>
+<tr><td>23</td><td>2i</td></tr>
+<tr><td>24</td><td>3i</td></tr>
+<tr><td>25</td><td>4i</td></tr>
+<tr><td>26</td><td>5i</td></tr>
+<tr><td>27</td><td>6i</td></tr>
+<tr><td>28</td><td>7i</td></tr>
+<tr><td>29</td><td>8i</td></tr>
+<tr><td>30</td><td>9i</td></tr>
+<tr><td>31</td><td>10i</td></tr>
+<tr><td>32</td><td>11i</td></tr>
+<tr><td>33</td><td>12i</td></tr>
+<tr><td>34</td><td>13i</td></tr>
+<tr><td>35</td><td>14i</td></tr>
+<tr><td>36</td><td>15i</td></tr>
+<tr><td>37</td><td>16i</td></tr>
+<tr><td>38</td><td>17i</td></tr>
+<tr><td>39</td><td>18i</td></tr>
+<tr><td>40</td><td>19i</td></tr>
+<tr><td>41</td><td>20i</td></tr>
+<tr><td>42</td><td>21i</td></tr>
+</tbody></table>
+<p class="small">The nets of an instance line, in this order. The outside of every lead in pin order, then the exposed pad or flange: the board&#39;s side. Then the inside of each in the same order, named with an i (1i, 2i, G1i): where the bond wires land.</p>
+<table class="param-table">
+<thead><tr><th>Name</th><th>Default</th><th>Unit</th><th>On schematic</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Package</td><td><code>QFN-4x4-20</code></td><td>&mdash;</td><td>shown</td><td>The package type. Its leads, its symbol and its land pattern follow it.</td></tr>
+<tr><td>Density</td><td><code>Nominal</code></td><td>&mdash;</td><td>&mdash;</td><td>Land size on the board: Nominal, Most or Least solder.</td></tr>
+<tr><td>Flange</td><td><code>Typical</code></td><td>&mdash;</td><td>&mdash;</td><td>DFN and QFN: thickness of the exposed pad and contacts. Check your part&#39;s drawing.</td></tr>
+<tr><td>L</td><td>&mdash;</td><td>nH</td><td>&mdash;</td><td>Inductance of every lead. Empty: estimated from each lead&#39;s size.</td></tr>
+<tr><td>C</td><td>&mdash;</td><td>pF</td><td>&mdash;</td><td>Capacitance of every lead to the pad. Empty: estimated.</td></tr>
 </tbody></table>
 <h3 id="wbond">Wirebond (wBond)</h3>
 <figure class="symbol"><span class="frame">
@@ -4048,8 +4525,8 @@ They are one at a time: the coupler refuses two together by name.</p>
 <p><strong>Sections.</strong> With Ze·Zo = Z0² in every section, a coupler of TEM lines is matched and isolated at every frequency, and
 its coupled wave is the reflection of the chain of even-mode impedances. circuitRF designs that chain for an equal
 ripple of the coupling over the band, the optimum Cristal and Young tabulate, then finds each section's pair as for one
-section. The sections are drawn in a row about one gap centre line; where they meet, the strips step in width, and the
-step itself is not modelled. On 20 mil RO4350B a 15 dB coupler of three sections, designed for ±0.03 dB over 2:1,
+section. The sections are drawn in a row about one gap centre line; where they meet, the strips step in width, and each
+strip's step is modelled as a single line's, without the coupling across the gap. On 20 mil RO4350B a 15 dB coupler of three sections, designed for ±0.03 dB over 2:1,
 keeps its coupling within 0.23 dB from 1.6 to 3.2 GHz, where one section varies by 1.3 dB. The tightest section is the
 middle one, so a tight coupling over a wide band soon needs a gap the board cannot build.</p>
 <p><strong>Broadside.</strong> The two strips are on the signal layer and the conductor directly below it, so the coupling no longer
@@ -5049,7 +5526,8 @@ at the first section's start and the last section's end, so a matcher or a trans
 length (an open stub's end extension beside it, and a radial end's reactance), a taper's impedance at each end and its
 length, a gap's series and end capacitances, and each site's part. Then it lists the sites with their terminals, values
 and spans, which is what Place Site Parts fills them with.</p>
-<p><strong>Limits.</strong> The step between two widths is not modelled, and neither is coupling between neighbouring stubs. The pads a
+<p><strong>Limits.</strong> The steps between widths are modelled, and the stepped-impedance lowpass is drawn short by what they add;
+coupling between neighbouring stubs is not modelled. The pads a
 lumped ladder stands on are in the model, and their own inductance and capacitance are not in a lumped design's values:
 on 20 mil RO4350B they lower a 1 GHz LC lowpass's cutoff about 5 %, and a 200 MHz one's about 1 %. MTEE's and
 MCROSS's junction formulas are calibrated on alumina (εr 9.9) and say so in Messages on any other board. A closed-form
@@ -5381,6 +5859,54 @@ coil and use the result in its place:</p>
 <tr><td>S</td><td><code>10</code></td><td>&#181;m</td><td>&mdash;</td><td>Spacing between turns.</td></tr>
 <tr><td>Din</td><td><code>100</code></td><td>&#181;m</td><td>&mdash;</td><td>Inner clear opening across the first pair of sides.</td></tr>
 </tbody></table>
+<p>Each side of the coil is calculated on its own: its inductance, its coupling to every other side, its capacitance to
+ground and to the turns beside it, and the capacitance where the way out crosses a turn. So the part follows the coil
+through its first resonance and the ones after it. It is least certain above the first resonance of a coil with many
+turns, where a small error in capacitance moves the next resonance. Keep the longest side under a tenth of a wavelength.</p>
+<p><strong>A rectangular coil given by its sides: <code>RSPIRAL</code>.</strong> This netlist-only part is for process kits and for coils that are not
+square. <code>Sides</code> is the number of sides (3 or more), <code>Len1</code>, <code>Len2</code> and <code>Len3</code> the first three lengths along the middle of the line,
+and <code>LenN</code> the last one. Every other side is one pitch shorter than the side two before it. <code>We</code>, <code>Te</code> and <code>SigmaE</code> are the
+width, thickness and conductivity of the way out, <code>Le</code> how far it runs past the coil's edge, and <code>Hb</code> and <code>Erb</code> the gap
+under it. <code>T</code>, <code>Sigma</code>, <code>H</code> and <code>ErSub</code> are the line's thickness and conductivity and the substrate's height and
+permittivity:</p>
+<pre><code>RSPIRAL:L1 a b Sides=11 Len1=90um Len2=180um Len3=180um LenN=50um W=10um S=10um We=10um Le=10um T=3um H=100um ErSub=12.9 Hb=3um Erb=1
+</code></pre>
+<p><strong>Matching a measured or extracted coil.</strong> <code>SPIRAL</code>, <code>OSPIRAL</code> and <code>RSPIRAL</code> all take these corrections in a netlist. They
+do nothing at the values in brackets. Fit one set over coils of several sizes at once, not one set per coil:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Name</th>
+<th style="text-align: left;">What it changes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>Kg</code> (1)</td>
+<td style="text-align: left;">Capacitance of a side to ground.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Ks</code> (1)</td>
+<td style="text-align: left;">How much the turns beside it take off that capacitance.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Km</code> (1)</td>
+<td style="text-align: left;">Capacitance between turns.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Ma</code>, <code>Mb</code> (0, 0)</td>
+<td style="text-align: left;">Coupling of two neighbouring turns: <code>Ma + Mb·ln(S/W)</code> is added to the logarithm of the mutual inductance.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Lc</code> (0)</td>
+<td style="text-align: left;">Inductance added to every side, in henries.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Lx</code> (0)</td>
+<td style="text-align: left;">Inductance added to the way out, in henries.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="octspiral">Octagonal Spiral Inductor (OSPIRAL)</h3>
 <figure class="symbol"><span class="frame">
 <span class="sym-light"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="186" viewBox="0 0 240 186"><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M27.69 78.69L80.77 78.69" /><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M80.77 78.69L80.77 64.85L102.92 42.69L132.46 42.69L152.31 63L152.31 89.77L134.31 107.31L110.31 107.31L94.62 91.62L94.62 70.85L108.46 57L126.46 57L138.46 68.54L138.46 83.77L128.77 93.46L116.31 93.46L108.46 86.08L108.46 78.69" /><path fill="none" stroke="#2D14C3" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round" d="M108.46 78.69L212.31 78.69" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="24" y="75" width="7.38" height="7.38" /><rect fill="none" stroke="#CE4A24" stroke-width="1" stroke-miterlimit="4" x="208.62" y="75" width="7.38" height="7.38" /><text fill="#6A8EF6" font-size="15" font-weight="600" font-family="IBM Plex Sans" x="88.17, 98.85, 108.02, 117.63, 123.98, 133.94, 144.01" y="172.32">
@@ -5427,9 +5953,9 @@ whose clear length between the segments is <code>Lc</code>. An <code>N</code> of
 two ends on opposite sides, and an even <code>N</code> on the same side.</p>
 <p>Its resistance is the film's sheet resistance times its squares: the straight film between the bends, plus 0.559 of a square for
 each corner. The contacts are not included.</p>
-<p><code>Film</code> chooses among the technology's <a href="stackup.md#film">resistive films</a>, and it decides both the sheet resistance and the contact.
+<p><code>Film</code> chooses among the technology's <a href="stackup.html#film">resistive films</a>, and it decides both the sheet resistance and the contact.
 Each row of the combobox says what it gives. On a level with metal the part draws contacts lapping the film's ends, and <code>L</code> runs
-between their edges. On a <a href="stackup.md#film-level">film level</a> it draws a head on the metal at the contact via's far end with a via
+between their edges. On a <a href="stackup.html#film-level">film level</a> it draws a head on the metal at the contact via's far end with a via
 inside it, and <code>L</code> runs between the vias' inner edges. Left at its default it is the first film in the stackup. A name that matches no
 film is a refusal listing the real ones, in the dialog, in <code>check</code> and in a run.</p>
 <table class="param-table">
@@ -5521,6 +6047,8 @@ and only the lower entries (<code>SdB_3_1</code>, never <code>SdB_1_3</code>) ar
 <code>auto</code> ties a file whose S(i,j) and S(j,i) agree (every passive file does) and unties one that does
 not (an amplifier).</li>
 </ul>
+<p><strong>As lumped elements.</strong> Right-click it ▸ <strong>Convert to Lumped Element…</strong> puts a cell of ordinary parts in its place
+(<a href="snp2le.html">Convert to Lumped Element</a>). On VACASK, or in an ngspice transient, a run converts the file itself; ngspice reads it directly otherwise (<a href="vacask.html#touchstone">Touchstone</a>).</p>
 <p><strong>A missing file.</strong> When a run cannot find the file, it says what in the workspace writes it: an EM setup (a <code>.cem</code>),
 a 3D view's setup and its solver, or a TRL bench. The Messages row has an <strong>Open</strong> button for that document; run it,
 then simulate again. When that document wrote the file with another port count, the run names that file instead. A
@@ -5536,7 +6064,8 @@ System Filter, a Duplexer and EM cells run with <code>model=em</code> are fitted
 <p><strong>Noise.</strong> In an S-parameter run with <a href="simulations.html#sp-noise"><code>Noise=yes</code></a>, a two-port file's Touchstone noise
 block makes the block noisy by that data. The data is linear between rows, and the end rows are held outside them, with
 a warning. A passive file with no noise block is thermal at the block's own <code>Temp</code> (°C), or <code>Dtemp</code> above the ambient,
-or else the design's ambient. A file with gain and no noise block is taken as noiseless and named in the run's warning,
+or else the design's ambient, and so is one over passive by no more than the rounding of its data (σ_max up to 1.001). A
+file with gain and no noise block is taken as noiseless and named in the run's warning,
 and so is every <a href="#deembed">Deembed</a>. <code>Noise=no</code> makes the block noiseless whatever its file says
 (<a href="simulations.html#sp-noise">Switching a part's noise off</a>).</p>
 <p>When the file's header names its ports (<code>! Port[1] = P1</code>, which every EM result circuitRF writes carries), each lead
@@ -7744,8 +8273,11 @@ entries below are the glyph, the pins and the parameter table.</p>
 <p><strong>Noise.</strong> The extrinsic network is thermal at the device's own temperature, which includes the self-heating rise at
 the operating point; the thermal network (<code>Rth</code>, <code>Cth</code>) carries heat, not current, and has no noise. The core's noise is
 the model's optional <code>Noise</code> block: a drain temperature <code>Td</code> (noise current <code>4k·Td·gds</code> across the intrinsic
-drain–source), a gate temperature <code>Tg</code> (the temperature of the network's element named <code>Ri</code>), and <code>Kf</code>/<code>Af</code>. Each
-temperature is a constant, an equation or a table over the core's <code>vgs</code>, <code>vds</code> and temperature, in kelvin. A model
+drain–source), a gate noise <code>TgRi</code> (noise current <code>4k·TgRi·ω²·Cgs²</code> across the intrinsic gate–source, with the core's own
+Cgs at the bias; the gate temperature times an intrinsic resistance in series with Cgs, in kelvin-ohms at the base
+periphery, scaled as a resistance), a gate temperature <code>Tg</code> (the temperature of the network's element named <code>Ri</code>), and
+<code>Kf</code>/<code>Af</code>. Each of <code>Td</code>, <code>TgRi</code> and <code>Tg</code> is a constant, an equation or a table over the core's <code>vgs</code>, <code>vds</code> and
+temperature. A model
 without the block is complete; its core is named as noiseless. The <a href="model-composer.html">Model Composer</a> fits the block
 from measured noise parameters in its Noise step.</p>
 <h3 id="balun">Balun</h3>
@@ -8728,6 +9260,8 @@ itself: <a href="expressions.html#operators">operators</a>, <a href="expressions
 <tr><td><a href="#tonesource">VTone</a></td><td>ToneSource</td><td>Sources</td></tr>
 <tr><td><a href="#currenttonesource">ITone</a></td><td>CurrentToneSource</td><td>Sources</td></tr>
 <tr><td><a href="#idc">Idc</a></td><td>Idc</td><td>Sources</td></tr>
+<tr><td><a href="#inoise">Inoise</a></td><td>Inoise</td><td>Sources</td></tr>
+<tr><td><a href="#vnoise">Vnoise</a></td><td>Vnoise</td><td>Sources</td></tr>
 <tr><td><a href="#vswitch">VSwitch</a></td><td>VSwitch</td><td>Sources</td></tr>
 <tr><td><a href="#vpulse">V_Pulse</a></td><td>VPulse</td><td>Sources</td></tr>
 <tr><td><a href="#vpwl">V_PWL</a></td><td>VPwl</td><td>Sources</td></tr>
@@ -8741,6 +9275,8 @@ itself: <a href="expressions.html#operators">operators</a>, <a href="expressions
 <tr><td><a href="#iexpr">I_Expr</a></td><td>IExpr</td><td>Sources</td></tr>
 <tr><td><a href="#vccs">VCCS</a></td><td>Vccs</td><td>Sources</td></tr>
 <tr><td><a href="#vcvs">VCVS</a></td><td>Vcvs</td><td>Sources</td></tr>
+<tr><td><a href="#cccs">CCCS</a></td><td>Cccs</td><td>Sources</td></tr>
+<tr><td><a href="#ccvs">CCVS</a></td><td>Ccvs</td><td>Sources</td></tr>
 <tr><td><a href="#opamp">OpAmp</a></td><td>OpAmp</td><td>Devices</td></tr>
 <tr><td><a href="#opamp5">OpAmp5</a></td><td>OpAmp5</td><td>Devices</td></tr>
 <tr><td><a href="#transformer">Transformer</a></td><td>Transformer</td><td>Lumped</td></tr>
@@ -8753,6 +9289,7 @@ itself: <a href="expressions.html#operators">operators</a>, <a href="expressions
 <tr><td><a href="#pin">Pin</a></td><td>Pin</td><td>Terminals</td></tr>
 <tr><td><a href="#iprobe">IProbe</a></td><td>IProbe</td><td>Terminals</td></tr>
 <tr><td><a href="#vprobe">VProbe</a></td><td>VProbe</td><td>Terminals</td></tr>
+<tr><td><a href="#initc">InitC</a></td><td>InitC</td><td>Terminals</td></tr>
 <tr><td><a href="#wsprobe">WSProbe</a></td><td>WSProbe</td><td>Terminals</td></tr>
 <tr><td><a href="#oscprobe">OscProbe</a></td><td>OscProbe</td><td>Terminals</td></tr>
 <tr><td><a href="#tline">TLIN</a></td><td>Tline</td><td>TransmissionLine</td></tr>
@@ -8793,6 +9330,8 @@ itself: <a href="expressions.html#operators">operators</a>, <a href="expressions
 <tr><td><a href="#viagnd">VIAGND</a></td><td>ViaGnd</td><td>Microstrip</td></tr>
 <tr><td><a href="#testpad">TESTPAD</a></td><td>TestPad</td><td>Microstrip</td></tr>
 <tr><td><a href="#gsgpad">GSGPAD</a></td><td>GsgPad</td><td>Microstrip</td></tr>
+<tr><td><a href="#bondpad">BONDPAD</a></td><td>BondPad</td><td>Microstrip</td></tr>
+<tr><td><a href="#package">Package</a></td><td>Package</td><td>Other</td></tr>
 <tr><td><a href="#mwpd">MWPD</a></td><td>Mwpd</td><td>Microstrip</td></tr>
 <tr><td><a href="#mblc">MBLC</a></td><td>Mblc</td><td>Microstrip</td></tr>
 <tr><td><a href="#mrrc">MRRC</a></td><td>Mrrc</td><td>Microstrip</td></tr>

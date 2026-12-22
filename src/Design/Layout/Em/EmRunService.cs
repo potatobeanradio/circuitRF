@@ -131,7 +131,16 @@ public sealed record EmRunResult(
     /// <summary>brief-dfr35-1 R-dfr35-1-5 — what <c>em --mesh-only</c> meshed; a run with this has no data and wrote no result.</summary>
     CircuitRF.Design.Em3d.Em3dMeshOnlyReport? MeshOnly = null,
     /// <summary>brief-cosim-pattern-1 — the result record a finished driven run wrote; a comparison's are in <see cref="Outputs"/>.</summary>
-    string? RecordPath = null);
+    string? RecordPath = null)
+{
+    /// <summary>brief-em3d-146 — every port the run solved, in its order, which a schematic cell is made from; null when the route gives none.</summary>
+    internal IReadOnlyList<EmCoSimPort>? ResultPorts { get; init; }
+
+    private readonly int? _solvedPoints;
+
+    /// <summary>How many of the sweep's points an adaptive planar run solved; the rest are modelled from them.</summary>
+    public int? SolvedPoints { get => PlanarSolve?.SolvedFrequencies.Count ?? _solvedPoints; init => _solvedPoints = value; }
+}
 
 /// <summary>brief-dfr34-4 R-dfr34-4-5 — a page of the user documentation a run's sentence links to: the page under the docs
 /// root, the section's anchor, and what the link says.</summary>
@@ -467,7 +476,7 @@ public static class EmRunService
 
         PlanarMeshReport report;
         var preMesh = PlanarMemoryCheck.WithMachineCeiling(setup.PlanarMesh, memoryCeilingBytes,
-                                                           CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes);
+                                                           CircuitRF.Design.Em3d.Em3dMemoryScope.Physical);
         try
         {
             report = SurfaceMesher.Mesh(
@@ -508,7 +517,7 @@ public static class EmRunService
             PlanarMemoryCheck.Evaluate(
                 new PlanarRunSize(report.UnknownCount, report.CellCount, false, report.RunResidentBytes)
                 { StandardBytes = report.StandardResidentBytes },
-                memoryCeilingBytes ?? CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes,
+                memoryCeilingBytes ?? CircuitRF.Design.Em3d.Em3dMemoryScope.Physical,
                 machineLimit: memoryCeilingBytes is not null).Text is { } memory)
             findings.Add(EmFinding.Warn(memory));
 
@@ -516,6 +525,7 @@ public static class EmRunService
         // solve to answer — and which, past the measured bound, is EM-SEV R-emsev-4's warning.
         var lengthFmt = EmLengthFormat.For(source.View.DisplayUnit, source.DbuPerMicron);
         findings.AddRange(PlanarSolve.LevelSeparationNotes(meshed, report.Mesh, fMax, lengthFmt));
+        findings.AddRange(PlanarMeshConnectivity.Check(meshed, report.Mesh));
 
         // MIM-9 item 3 — and past the FULL-WAVE floor it is R-emsev-4's REFUSAL, which this has to
         // report for the same reason it reports every other one: a preflight that passed a setup the
@@ -692,14 +702,22 @@ public static class EmRunService
     {
         try
         {
+            if (target?.Remote is { } away && source is { Technology: not null } && control?.MeshOnly != true)
+            {
+                if (CircuitRF.Design.Em3d.HostEmRun.Run(away, new(setup, resultsRoot, target) { Layout = source, Device = device, EmergeDevice = emergeDevice }, control, ct) is { } there)
+                    return there;
+                if (away.RunHere) target = target with { Remote = null };
+            }
             EmResultPorts? resultPorts = null;
+            if (target?.Remote is { } remote && source is { Technology: not null })
+                remote.Record = r => CircuitRF.Design.Em3d.Em3dCollect.KeepLayout(r, setup, source, resultsRoot, target, device, emergeDevice, maxCores);
             var result = RunCore(setup, source, resultsRoot, ct, control, maxCores, confirmMemory, device, memoryCeilingBytes, emergeDevice, target,
                                  ports => resultPorts = ports);
             // brief-lcp-7 R-lcp7-2 — a run that built component ports writes its _cosim netlist, Planar and 3D alike, and with Create
             // schematic on makes the _cosim cell in place of _sim: a TermG on a part's port has no part on it.
             result = WithCoSim(WithPassivity(result), setup, resultsRoot, target?.WriteCoSim == false ? null : resultPorts is { ComponentPorts: true } built ? built.Ports : null);
-            string? cellDir = source is null ? null : CellFolder.SiblingView(source.AbsolutePath, ViewType.Layout, ViewType.Schematic).CellDir;
-            return WithCell(result, setup, resultsRoot, cellDir, resultPorts?.Ports,
+            string? cellDir = source is null ? null : CellFolder.SiblingView(target?.Remote?.OriginalOf(source.AbsolutePath) ?? source.AbsolutePath, ViewType.Layout, ViewType.Schematic).CellDir;
+            return WithCell(result with { ResultPorts = resultPorts?.Ports }, setup, resultsRoot, cellDir, resultPorts?.Ports,
                             () => source is null ? new Dictionary<int, EmPortFace>() : EmSnpSchematic.FacesOf(source, setup));
         }
         catch (OperationCanceledException)
@@ -753,6 +771,14 @@ public static class EmRunService
         EmRunTarget?       target = null)
     {
         if (control is { Token: var t } && t.CanBeCanceled) ct = t;
+        if (target?.Remote is { } elsewhere && control?.MeshOnly != true && !(setup.IsThermal && fromCem))
+        {
+            if (CircuitRF.Design.Em3d.HostEmRun.Run(elsewhere, new(setup, resultsRoot, target)
+                { Document = document, DocumentPath = documentPath, WorkspaceCws = workspaceCws, FromCem = fromCem, Sets = circuitSets ?? [], Device = device, EmergeDevice = emergeDevice },
+                control, ct) is { } there)
+                return there;
+            if (elsewhere.RunHere) target = target with { Remote = null };
+        }
         // brief-em3d-73 R-em3d73-5a — a thermal setup is never run as an EM one: from a .cem it is refused outright (D1).
         // brief-em3d-74 — embedded, circuitRF's own thermal solver runs it, behind this same door (D2).
         if (setup.IsThermal)
@@ -789,10 +815,17 @@ public static class EmRunService
             CircuitRF.Design.ThreeD.C3dRunInputs? inputs = null;
             CircuitRF.Design.Layout.Em3d.Em3dGenerationResult? assembled = null;
             var notKept = new List<string>();
+            // brief-em3d-145 R-em3d145-15 — a run collected later is built again from what was sent.
+            var away = target?.Remote;
+            string readPath = away?.Reading(documentPath) ?? documentPath;
+            string? readCws = workspaceCws is null ? null : away?.Reading(workspaceCws) ?? workspaceCws;
+            if (away is not null)
+                away.Record = r => CircuitRF.Design.Em3d.Em3dCollect.KeepDocument(r, setup, document, documentPath, workspaceCws, assembled?.FilesRead ?? [], fromCem,
+                                                                                 resultsRoot, target!, device, emergeDevice, maxCores);
             var result = CircuitRF.Design.Em3d.Em3dRunService.Run(setup, s =>
                 {
-                    var generated = CircuitRF.Design.ThreeD.C3dProblemAssembly.Assemble(s, document, documentPath, workspaceCws, elaborator, fromCem);
-                    if (generated.Ok) inputs = CircuitRF.Design.ThreeD.C3dRunInputs.Take(document, documentPath, generated.FilesRead);
+                    var generated = CircuitRF.Design.ThreeD.C3dProblemAssembly.Assemble(s, document, readPath, readCws, elaborator, fromCem);
+                    if (generated.Ok) inputs = CircuitRF.Design.ThreeD.C3dRunInputs.Take(document, documentPath, generated.FilesRead, away is null ? null : away.OriginalOf);
                     assembled = generated;
                     return generated;
                 },
@@ -806,7 +839,7 @@ public static class EmRunService
                 result = result with { Warnings = [.. result.Warnings, $"The run's inputs could not be kept, so its result cannot be called stale: {why}"] };
             result = WithCoSim(WithPassivity(result), setup, resultsRoot, target?.WriteCoSim == false ? null : assembled?.CoSimPorts);
             // R-cp6-2 — a run with component ports makes its _cosim cell: a TermG on a part's port has no part on it.
-            return WithCell(result, setup, resultsRoot, CellFolder.SiblingView(documentPath, ViewType.ThreeD, ViewType.Schematic).CellDir,
+            return WithCell(result with { ResultPorts = assembled?.ResultPorts }, setup, resultsRoot, CellFolder.SiblingView(documentPath, ViewType.ThreeD, ViewType.Schematic).CellDir,
                             assembled?.ResultPorts, () => EmSnpSchematic.FacesOf(document));
         }
         catch (OperationCanceledException)
@@ -829,7 +862,7 @@ public static class EmRunService
     /// </summary>
     /// <param name="cellDir">The cell the EM document belongs to; null for a loose document.</param>
     /// <param name="ports">Every port the run solved, in its order; null when the route gives none (a cross-section run).</param>
-    private static EmRunResult WithCell(EmRunResult result, EmSetup setup, string resultsRoot, string? cellDir,
+    internal static EmRunResult WithCell(EmRunResult result, EmSetup setup, string resultsRoot, string? cellDir,
                                         IReadOnlyList<EmCoSimPort>? ports, Func<IReadOnlyDictionary<int, EmPortFace>> faces)
     {
         if (!setup.CreateSnpSchematic || result.Status != EmRunStatus.Ok || result.MeshOnly is not null) return result;
@@ -1337,6 +1370,16 @@ public static class EmRunService
                 KernelName: choice.KernelName, Diagnostic: d);
         }
 
+        string partialPath = EmPartialPoints.PathFor(paths, ports.Ports.Count);
+        // Other solves on this machine share its cores and memory: said before the sweep starts, and this run registered so
+        // the next one started here says so too.
+        // Streamed rather than kept with the result: it is about this machine at this moment, not about the answer. A run
+        // started over with its ports uncalibrated is still inside the first one, which is registered: it is not another solve.
+        if (!drawnPortsUncalibrated && control?.Notes is { } say && control.MeshOnly != true
+            && CircuitRF.Design.Em3d.ActiveSolves.RunningWarning(CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes) is { } busy)
+            say(new RunNote(true, busy));
+        using var running = control?.MeshOnly == true || drawnPortsUncalibrated ? null
+            : CircuitRF.Design.Em3d.ActiveSolves.RegisterHere("planar", Path.GetDirectoryName(Path.GetFullPath(paths.SnpBase))!);
         var verdict = kernel.CanSolve(problem, lengthFmt);
         if (!verdict.Ok)
         {
@@ -1371,6 +1414,7 @@ public static class EmRunService
             if (setup.WallDerivativeTable)  fill = fill with { TabulateWallDerivative = true };
             if (setup.ReuseViaWeights)      fill = fill with { ReuseViaWeights = true };
             if (setup.ShareShallowImages)   fill = fill with { ShareShallowImages = true };
+            fill = fill with { ReducedNearMixed = true };   // the same integral as the direct rule's, ~100× fewer samples
 
             var solveSettings = PlanarSolveSettings.Default with
             {
@@ -1448,10 +1492,28 @@ public static class EmRunService
                 // which every solver is held to.
                 Admit = StandardsFallback(drawnPortsUncalibrated, portLabels.Shapes,
                     PlanarMemoryCheck.Admitter(confirmMemory, warnings,
-                                               memoryCeilingBytes ?? CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes,
-                                               machineLimit: memoryCeilingBytes is not null),
-                    memoryCeilingBytes ?? CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes, memoryCeilingBytes is not null),
+                                               memoryCeilingBytes ?? CircuitRF.Design.Em3d.Em3dMemoryScope.Physical,
+                                               machineLimit: memoryCeilingBytes is not null, firm: CircuitRF.Design.Em3d.Em3dMemoryScope.Hosted is not null),
+                    memoryCeilingBytes ?? CircuitRF.Design.Em3d.Em3dMemoryScope.Physical, memoryCeilingBytes is not null),
             };
+            // A sweep of several points keeps each solved one on disk as it goes, so a run killed part way keeps them.
+            if (freqs.Length > 1 && control?.MeshOnly != true)
+            {
+                EmPartialPoints.Remove(partialPath);
+                // Said with the first point it holds, not before: a run declined for its size writes none.
+                var write = EmPartialPoints.Writer(partialPath, ports.Ports[0].Z0);
+                bool said = false;
+                solveSettings = solveSettings with
+                {
+                    SolvedSoFar = points =>
+                    {
+                        write(points);
+                        if (said || points.Count == 0) return;
+                        said = true;
+                        control?.Notes?.Invoke(new RunNote(false, EmPartialPoints.Note(partialPath)));
+                    },
+                };
+            }
             // ANT-9 — the one combination the panel can express and the engine cannot honour. The
             // search bisects toward a zero crossing of Im(Z_in) that it finds in the interpolant
             // adaptive refinement builds; with adaptive sampling off there is no interpolant and
@@ -1483,7 +1545,7 @@ public static class EmRunService
             // down in the mesh settings, so the engine stays a pure function of what it is given; the
             // provenance stamp below still reads setup.PlanarMesh, and a limit is in no hash anyway.
             var meshSettings = PlanarMemoryCheck.WithMachineCeiling(
-                setup.PlanarMesh, memoryCeilingBytes, CircuitRF.Design.Em3d.MachineMemory.PhysicalBytes);
+                setup.PlanarMesh, memoryCeilingBytes, CircuitRF.Design.Em3d.Em3dMemoryScope.Physical);
             solved = kernel.Solve(problem, meshSettings, ports.Ports, freqs, solveSettings, ct, control,
                                   lengthFormat);
         }
@@ -1592,6 +1654,7 @@ public static class EmRunService
         // R-em-16, unchanged for kernel B: the engine's own notes go out verbatim — and, since
         // EM-SEV, into the list its own class names. The level-separation warning rides here.
         AddFindings(solved.Findings, notes, warnings);
+        AddFindings(PlanarMeshConnectivity.Check(problem, solved.MeshReport.Mesh), notes, warnings);
 
         // D9/R-res-9 — compare BEFORE overwriting, exactly as kernel A does.
         string snpPath = paths.SnpPath(ports.Ports.Count);
@@ -1644,6 +1707,8 @@ public static class EmRunService
                 solved.MeshReport.Mesh.Bases.Any(b => b.Direction == PlanarBasisDirection.Z || b.AttachesToGround))
                 notes.Add(PlanarCoSimNoPatternNote);
         }
+
+        if (published.Snp is not null) EmPartialPoints.Remove(partialPath);
 
         return new EmRunResult(EmRunStatus.Ok, solved.Data, null, null, published.Npy, published.Snp, null,
                                warnings, Notes: notes, Errors: errors,

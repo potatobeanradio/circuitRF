@@ -1358,8 +1358,8 @@
                                                     <TextBlock Text="Fade" FontSize="10"/>
                                                 </Button>
                                                 <Slider Value="{Binding ContourStrokeWidth, Mode=TwoWay}"
-                                                        Minimum="0.5" Maximum="5"
-                                                        SmallChange="0.25"
+                                                        Minimum="0.05" Maximum="5"
+                                                        SmallChange="0.05"
                                                         Width="60"
                                                         ToolTip.Tip="Iso-line width (px)"/>
                                             </StackPanel>
@@ -2222,15 +2222,15 @@
                                                                Value="{Binding LineWidth,
                                                                    Converter={StaticResource D2D},
                                                                    Mode=TwoWay}"
-                                                               Minimum="0.5" Maximum="5"
-                                                               Increment="0.25"
+                                                               Minimum="0.05" Maximum="5"
+                                                               Increment="0.05"
                                                                FormatString="F2"
                                                                IsEnabled="{Binding LineEnabled}"
                                                                ToolTip.Tip="Line width (px)"/>
                                                 <Slider Grid.Column="1"
                                                         Value="{Binding LineWidth, Mode=TwoWay}"
-                                                        Minimum="0.5" Maximum="5"
-                                                        SmallChange="0.25"
+                                                        Minimum="0.05" Maximum="5"
+                                                        SmallChange="0.05"
                                                         MinWidth="20"
                                                         IsEnabled="{Binding LineEnabled}"/>
                                             </Grid>
@@ -2348,15 +2348,15 @@
                                                                Value="{Binding MarkerSize,
                                                                    Converter={StaticResource D2D},
                                                                    Mode=TwoWay}"
-                                                               Minimum="0.5" Maximum="5"
-                                                               Increment="0.25"
+                                                               Minimum="0.05" Maximum="5"
+                                                               Increment="0.05"
                                                                FormatString="F2"
                                                                IsEnabled="{Binding MarkerEnabled}"
                                                                ToolTip.Tip="Symbol size (px)"/>
                                                 <Slider Grid.Column="1"
                                                         Value="{Binding MarkerSize, Mode=TwoWay}"
-                                                        Minimum="0.5" Maximum="5"
-                                                        SmallChange="0.25"
+                                                        Minimum="0.05" Maximum="5"
+                                                        SmallChange="0.05"
                                                         MinWidth="20"
                                                         IsEnabled="{Binding MarkerEnabled}"/>
                                             </Grid>
@@ -2501,9 +2501,14 @@
                       Margin="0,4,0,2">
                     <CheckBox Grid.Row="0" Grid.Column="0" Classes="sec" Content="Title" Width="64"
                               IsChecked="{Binding TitleOn, Mode=TwoWay}"/>
-                    <TextBox  Grid.Row="0" Grid.Column="1" Classes="sec" Margin="0,0,0,6"
-                              Text="{Binding Title, Mode=TwoWay}" IsEnabled="{Binding TitleOn}"
-                              PlaceholderText="Plot title"/>
+                    <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
+                        <TextBox  Classes="sec" Text="{Binding Title, Mode=TwoWay}" IsEnabled="{Binding TitleOn}"
+                                  PlaceholderText="Plot title"/>
+                        <NumericUpDown Grid.Column="1" Classes="sec" Margin="6,0,0,0" Width="58" Value="{Binding TitleSize, Mode=TwoWay}"
+                                       Minimum="30" Maximum="200" Increment="10" FormatString="0" ShowButtonSpinner="False"
+                                       ToolTip.Tip="Title size"/>
+                        <TextBlock Grid.Column="2" Text="%" FontSize="11" Opacity="0.7" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                    </Grid>
 
                     <CheckBox Grid.Row="1" Grid.Column="0" Classes="sec" Content="X" Width="64"
                               IsChecked="{Binding XLabelOn, Mode=TwoWay}"/>

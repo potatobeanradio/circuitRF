@@ -1098,13 +1098,29 @@
              are one mechanism, not a sentence plus a separate hunt. It replaces the reading rather
              than sitting beside it: two rows of text, one of them in the warning colour, read as two
              different problems. -->
+        <!-- THE STRIP NEVER CHANGES HEIGHT. Rows 0 and 2 are star rows, so a pixel gained or lost here
+             moves the chart and the network. Two things did: the reading's Γ ∠ Ω come from a fallback
+             face with a taller line than the warning's plain text (24 px against 23), and a long
+             refusal wrapped to a second line. So every state is ONE line at ONE fixed line height,
+             and a sentence too long for the pane ends in an ellipsis with the whole of it on hover
+             (selecting and copying still take the whole sentence). -->
         <Border Grid.Row="3" Classes="pane" Margin="4,0,4,4" Padding="10,4">
-            <Grid ColumnDefinitions="*">
+            <Grid ColumnDefinitions="*" Name="StripLine">
+                <Grid.Styles>
+                    <Style Selector="SelectableTextBlock">
+                        <Setter Property="TextWrapping" Value="NoWrap"/>
+                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                        <Setter Property="LineHeight"   Value="15"/>
+                        <Setter Property="Height"       Value="15"/>
+                    </Style>
+                </Grid.Styles>
                 <SelectableTextBlock Name="StatusStrip" Classes="note" VerticalAlignment="Center"
                                      Text="{Binding ViewModel.StatusLine}"
+                                     ToolTip.Tip="{Binding ViewModel.StatusLine}"
                                      IsVisible="{Binding ViewModel.ShowStatusLine}"/>
                 <SelectableTextBlock Name="RefusalStrip" Classes="warn" VerticalAlignment="Center"
                                      Text="{Binding ViewModel.Refusal}"
+                                     ToolTip.Tip="{Binding ViewModel.Refusal}"
                                      IsVisible="{Binding ViewModel.HasRefusal}"/>
                 <!-- A NOTE is the third state of this one line, and it REPLACES the reading for the
                      same reason a refusal does: two rows of text read as two different problems. It
@@ -1113,6 +1129,7 @@
                      finished choosing a file for — and it is cleared by the next edit. -->
                 <SelectableTextBlock Name="NoticeStrip" Classes="note" VerticalAlignment="Center"
                                      Text="{Binding ViewModel.StripNotice}"
+                                     ToolTip.Tip="{Binding ViewModel.StripNotice}"
                                      IsVisible="{Binding ViewModel.HasStripNotice}"/>
             </Grid>
         </Border>

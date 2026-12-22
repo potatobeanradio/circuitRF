@@ -441,7 +441,7 @@ public partial class WorkspaceViewModel
         // ARRANGED, not merely opened, the first time this installation ever needs them (owner,
         // 2026-08-17) — see ShowWBondPanels, which transcribes the owner's own placement for the two
         // of them and leaves everything else in the workspace alone.
-        if (seeded.Outcome == WBondCellSeeding.Outcome.Created) ShowWBondPanels();
+        if (seeded.Outcome == WBondCellSeeding.Outcome.Created) ShowWBondPanelsOnNewWires();
 
         _factory.ProjectTreeTool?.Refresh();
     }
@@ -458,6 +458,17 @@ public partial class WorkspaceViewModel
 
     /// <summary>Design ▸ Draw Ground Pour: the plane the active layout's microstrip lines return through, drawn as
     /// copper where the lines are now (designer feedback round 10; <see cref="LayoutEditorViewModel.DrawGroundPour"/>).</summary>
+    /// <summary>Design ▸ Draw Wirebond: the active layout's wire tool, armed (<see cref="LayoutEditorViewModel.ArmWireDraw"/>);
+    /// in a 3D editor, exactly 3D ▸ Draw ▸ Wire, offered here too for someone who looks for it where a layout has it.</summary>
+    [RelayCommand(CanExecute = nameof(CanDrawWirebond))]
+    private void DrawWirebond()
+    {
+        if (ResolveActiveDocumentForCommands() is LayoutDocument layout) layout.ActiveViewModel.ArmWireDraw();
+        else ThreeDDraw(nameof(CircuitRF.Ui.ThreeD.Tools.C3dToolKind.Wire));
+    }
+
+    private bool CanDrawWirebond() => IsLayoutDocumentActive() || HasActiveC3dEditor();
+
     [RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]
     private void DrawGroundPour() => ActiveLayoutDocument?.ActiveViewModel.DrawGroundPour();
 
@@ -465,6 +476,14 @@ public partial class WorkspaceViewModel
     /// <see cref="LayoutEditorViewModel.FlipSelection"/>, which says why when it refuses.</summary>
     [RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]
     private void FlipLayoutSelection() => ActiveLayoutDocument?.ActiveViewModel.FlipSelection();
+
+    /// <summary>Edit ▸ Bring to Front: the active layout's selected placements over the others.</summary>
+    [RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]
+    private void BringLayoutSelectionToFront() => ActiveLayoutDocument?.ActiveViewModel.BringSelectionToFront();
+
+    /// <summary>Edit ▸ Send to Back: the active layout's selected placements under the others.</summary>
+    [RelayCommand(CanExecute = nameof(IsLayoutDocumentActive))]
+    private void SendLayoutSelectionToBack() => ActiveLayoutDocument?.ActiveViewModel.SendSelectionToBack();
 
     /// <summary>View ▸ Show Ratsnest (R-dfr22-3-5): the active layout's guide lines between pins that share a net and
     /// are not yet joined by copper, on or off. An overlay — nothing is drawn into the layout.</summary>
@@ -475,6 +494,17 @@ public partial class WorkspaceViewModel
         vm.ShowRatsnest = !vm.ShowRatsnest;
         OnPropertyChanged(nameof(IsRatsnestShown));
     }
+
+    /// <summary>Edit ▸ Select Locked Items: whether clicks, drag boxes and Select All pick up locked shapes, parts and
+    /// wires. One value for every layout this session (<see cref="LockedSelection"/>); the toolbar padlock is the same.</summary>
+    [RelayCommand]
+    private void ToggleSelectLockedItems() => LockedSelection.Selectable = !LockedSelection.Selectable;
+
+    /// <summary>The menu item's check.</summary>
+    public bool IsSelectLockedItems => LockedSelection.Selectable;
+
+    /// <summary>Called by the window when the value changed anywhere (the menu, a layout's toolbar).</summary>
+    public void RaiseSelectLockedItems() => OnPropertyChanged(nameof(IsSelectLockedItems));
 
     /// <summary>Whether the active layout shows its ratsnest — the menu item's check.</summary>
     public bool IsRatsnestShown => ActiveLayoutDocument?.ActiveViewModel.ShowRatsnest == true;
@@ -553,27 +583,14 @@ public partial class WorkspaceViewModel
         }
 
         string layoutDir     = Path.GetDirectoryName(layoutPath)!;
-        string layoutName    = Path.GetFileNameWithoutExtension(layoutPath);
 
-        // The mirror of Update Layout from Schematic's own rule: a loose layout's schematic is the
-        // one beside it, never a schematic/ folder made next to its PARENT (CellFolder.SiblingView).
-        var sibling          = CellFolder.SiblingView(layoutPath, ViewType.Layout, ViewType.Schematic);
-        string? cellDir      = sibling.CellDir;
-        string schematicDir  = sibling.TargetDir;
-        string targetPath    = sibling.TargetPath;
-
-        var primaryBefore = cellDir is null ? null : CellFolder.ResolvePrimary(cellDir, ViewType.Schematic);
-        bool hadNoRealPrimary = primaryBefore?.State is not (PrimaryState.SoleFile or PrimaryState.NamedPresent);
-        string? primaryBeforeName = primaryBefore?.ResolvedName;
-
-        bool createdNewFile = !File.Exists(targetPath);
-        if (createdNewFile)
-        {
-            Directory.CreateDirectory(schematicDir);
-            SchematicPersistence.SaveToFile(targetPath, new SchematicEditModel(),
-                                            cellName: cellDir is null ? layoutName : Path.GetFileName(cellDir));
-            _factory.ProjectTreeTool?.Refresh();
-        }
+        // The target, made empty when the cell has none, and the primary as it was before: SchematicFromLayout's, which
+        // `circuitrf new schematic --from-layout` runs too.
+        var target           = SchematicFromLayout.PrepareTarget(layoutPath);
+        string? cellDir      = target.CellDir;
+        string schematicDir  = target.Dir;
+        string targetPath    = target.Path;
+        if (target.Created) _factory.ProjectTreeTool?.Refresh();
 
         OpenOrActivateSchematic(targetPath);
         var schematicVm = GetOrCreateSession(targetPath);
@@ -627,18 +644,11 @@ public partial class WorkspaceViewModel
             else Messages.Success(line);
         }
 
-        if (createdNewFile && cellDir is not null)
+        if (target.Created && cellDir is not null)
         {
-            if (hadNoRealPrimary)
-            {
-                var afterCreate = CellFolder.ResolvePrimary(cellDir, ViewType.Schematic);
-                if (afterCreate.State is not (PrimaryState.SoleFile or PrimaryState.NamedPresent))
-                    SetPrimarySchematic(cellDir, Path.GetFileName(targetPath));
-            }
-            else
-            {
-                Messages.Warning($"'{primaryBeforeName}' remains this cell's primary schematic — '{Path.GetFileName(targetPath)}' was written but not made primary.");
-            }
+            if (SchematicFromLayout.AdoptAsPrimary(target)) _factory.ProjectTreeTool?.Refresh();
+            else if (!target.HadNoRealPrimary)
+                Messages.Warning($"'{target.PrimaryBeforeName}' remains this cell's primary schematic — '{Path.GetFileName(targetPath)}' was written but not made primary.");
         }
     }
 
@@ -782,7 +792,6 @@ public partial class WorkspaceViewModel
     // ── Shared file-primacy helpers (mirrors MakePrimary's own .ccell write) ────────────────────────
 
     private void SetPrimaryLayout(string cellDir, string fileName) => SetPrimary(cellDir, ccell => ccell.PrimaryLayout = fileName);
-    private void SetPrimarySchematic(string cellDir, string fileName) => SetPrimary(cellDir, ccell => ccell.PrimarySchematic = fileName);
 
     private void SetPrimary(string cellDir, Action<CcellFile> apply)
     {

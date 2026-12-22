@@ -162,6 +162,54 @@ public sealed class ModelValidationReportTests(ITestOutputHelper output)
         Assert.Contains("FFTOverSample=1 Tol=1e-6 MaxIter=100", File.ReadAllText(paths.Single(p => p.EndsWith("Class_F.cnl", StringComparison.Ordinal))));
     }
 
+    /// <summary>Issue #121: a loadpull file measured only to 1 dB compression, with the Validate step at 1 dB. The report
+    /// compared it at the 3 dB default and dropped it as reaching that compression at no load; it now compares it at the
+    /// Validate step's compression, which the report's own options open on and store only where they differ.</summary>
+    [Fact]
+    public void Report_ComparesALoadpullFile_AtTheValidateStepsCompression()
+    {
+        string cmc = ExportFixture.Document();
+        string dir = Path.GetDirectoryName(cmc)!;
+        string R(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+        Complex[] loads = [new(40, 10), new(70, -15), new(25, 5), new(50, 0)];
+        string gam = Path.Combine(dir, "truth.gam");
+        File.WriteAllLines(gam, ["# impedance Z0=50 re_im", .. loads.Select(z => $"{R(z.Real)} {R(z.Imaginary)}")]);
+        // The "measurement" stops each load at 1 dB compression, as a bench driven no further does.
+        var truth = CircuitRF.Design.Circuit.CircuitEvaluation.Evaluate(
+            CircuitRF.Design.Circuit.PreparedCircuit.FromText(ValidationBench.Loadpull("lp", ExportFixture.Truth(), 25, 2e9, -0.6, 6, 50, [], [], gam, -15, 1, 30, 5, 1), dir, dir),
+            new CircuitRF.Design.Circuit.CircuitEvaluationRequest { Measurements = false });
+        RfCore.Loadpull.SplWriter.WriteSpl(truth.Results.First(r => r.Data.Contains("StopCode")).Data, Path.Combine(dir, "truth.spl"));
+        var doc = CmcFile.Read(cmc);
+        doc = doc with
+        {
+            DataSets = [.. doc.DataSets, new CmcDataSet
+            {
+                Name = "lp", Kind = DataSetKind.LargeSignal, Sources = ["truth.spl"],
+                Conditions = new DataConditions
+                {
+                    AmbientC = 25,
+                    LargeSignal = new LargeSignalConditions { Measurement = LargeSignalMeasurement.Loadpull, Vgs = -0.6, Vds = 6, SourceZ = 50 },
+                },
+                Import = new ImportSettings { Format = ImportSettings.Loadpull },
+            }],
+        };
+        doc = ModelValidation.WithSettings(doc, ModelValidation.Settings(doc) with { Compression = 1 });
+        CmcFile.Write(cmc, doc);
+
+        var options = ModelValidationReport.Options(doc);
+        Assert.Equal(1, options.Compression);
+        Assert.Null(ModelValidationReport.WithOptions(doc, options).Steps!["Report"]!["Settings"]!["Compression"]);
+        Assert.Equal(2, ModelValidationReport.Options(ModelValidationReport.WithOptions(doc, options with { Compression = 2 })).Compression);
+
+        var report = ModelValidationReport.Generate(cmc, options: options with
+        {
+            Dc = false, Thermal = false, Charge = false, CapacitanceSlices = false, SParams = false, PaModes = false,
+        });
+        foreach (string line in report.Lines) output.WriteLine(line);
+        Assert.DoesNotContain(report.Lines, l => l.Contains("compression at no load", StringComparison.Ordinal));
+        Assert.Contains(report.Lines, l => l.Contains("at P-1dB", StringComparison.Ordinal));
+    }
+
     /// <summary>A measured power sweep marked as taken at the device's maximum-power load (owner, review 5): the report tables
     /// it against the model at the same load, then load-pulls the model about that load and tables the model's own MXP with
     /// the VSWR between the two loads. The mark is the document's, so it round-trips through the .cmc.</summary>

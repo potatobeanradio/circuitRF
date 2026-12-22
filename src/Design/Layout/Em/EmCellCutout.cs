@@ -155,7 +155,7 @@ public static class EmCellCutout
         }
         var excluded = cutting.Select(c => c.Instance.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var flat = EmGeometry.Flatten(view, source.AbsolutePath, tech, excluded);
+        var flat = EmGeometry.Flatten(view, source.AbsolutePath, tech, source.Without is { Count: > 0 } without ? [.. excluded, .. without] : excluded);
         notes.AddRange(flat.Notes);
         var shapes = new List<LayoutShape>(flat.Shapes);
         int leftWith = EmComponentPorts.Find(view, source.AbsolutePath, tech).Count -
@@ -242,9 +242,11 @@ public static class EmCellCutout
                 Paths64 OwnUnder(LayerKey viaLayer)
                 {
                     if (spanned.TryGetValue(viaLayer, out var known)) return known;
-                    var entry = stack.FirstOrDefault(l => l.Kind == StackupKind.Via && l.DrawingLayers.Contains(viaLayer));
-                    var ends = entry is { SpanFromLayer: { } from, SpanToLayer: { } to }
-                        ? stack.Where(l => l.Kind == StackupKind.Conductor && (l.Name == from || l.Name == to)).SelectMany(l => l.DrawingLayers).ToHashSet()
+                    // Every entry drawn on the layer: where several share it, a via is whichever one lands (ViaLanding), so each one's ends count.
+                    var entries = stack.Where(l => l.Kind == StackupKind.Via && l.DrawingLayers.Contains(viaLayer)).ToList();
+                    var ends = entries.Count > 0 && entries.All(e => e is { SpanFromLayer: not null, SpanToLayer: not null })
+                        ? stack.Where(l => l.Kind == StackupKind.Conductor && entries.Any(e => l.Name == e.SpanFromLayer || l.Name == e.SpanToLayer))
+                               .SelectMany(l => l.DrawingLayers).ToHashSet()
                         : null;
                     return spanned[viaLayer] = ends is { Count: > 0 } ? Union(own.Where(s => ends.Contains(s.Layer))) : ownAll;
                 }

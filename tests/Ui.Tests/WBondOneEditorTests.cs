@@ -857,13 +857,14 @@ public class WBondOneEditorTests
         vm.MarkSaved();
         Assert.False(vm.IsDirty);
 
-        // A structural wire edit — the same commit path an array add/rename/delete takes.
+        // A structural wire edit — one undo step, as an array add/rename/delete is.
+        bool began = vm.BeginExternalWireEdit();
         vm.WireEditor!.Design.Arrays[0].Wires.Add(
             LoopShape.CreateSeedWire(
                 Point3.Mils(0, 40, 4), Point3.Mils(100, 40, 1),
                 WBondUnits.ToNm(1.0, WBondUnit.Mil), "Gold",
                 WBondUnits.ToNm(20.0, WBondUnit.Mil)));
-        vm.WireEditor.CommitStructuralChange();
+        vm.EndExternalWireEdit(began, changed: true);
 
         Assert.True(vm.IsDirty);                          // …the document, not the .clay's content
         Assert.Equal(2, WBondIo.ReadFile(cell.WBondPath).WireCount);   // not yet on disk

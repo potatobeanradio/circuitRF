@@ -24,8 +24,8 @@ public class VdcComponentTests
     public void Vdc_DefaultParameters_ShowsVdc()
     {
         var ps = ComponentTypeRegistry.DefaultParameters(SymbolKind.Vdc, 0);
-        Assert.Single(ps);
-        Assert.Equal("Vdc", ps[0].Name);
+        Assert.Equal(["Vdc", "AcMag", "AcPhase"], ps.Select(p => p.Name));
+        Assert.All(ps.Skip(1), p => Assert.True(p is { Expression: "", ShowOnSchematic: false }));
         Assert.True(ps[0].ShowOnSchematic);
     }
 

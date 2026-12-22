@@ -95,6 +95,10 @@ internal static class TsvWriter
         int total = lengths[0];
         for (int d = 1; d < rank; d++) total *= lengths[d];
 
+        // Each of these copies the whole cube, so it is read once, not once per row.
+        var complexData = isComplex ? cube.ComplexValues : null;
+        var realData    = isComplex ? null : cube.RealValues;
+
         int[] coords = new int[rank];
         for (int flatIdx = 0; flatIdx < total; flatIdx++)
         {
@@ -121,14 +125,14 @@ internal static class TsvWriter
             row.Append('\t');
             if (isComplex)
             {
-                var c = cube.ComplexValues[flatIdx];
+                var c = complexData![flatIdx];
                 row.Append(FormatDouble(c.Real));
                 row.Append('\t');
                 row.Append(FormatDouble(c.Imaginary));
             }
             else
             {
-                row.Append(FormatDouble(cube.RealValues[flatIdx]));
+                row.Append(FormatDouble(realData![flatIdx]));
             }
             sw.Write(row.ToString());
             sw.Write('\n');

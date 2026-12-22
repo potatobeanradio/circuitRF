@@ -355,7 +355,7 @@ public sealed class TableColumnPlanTests
         var t1   = MakeCubeTrace(new double[] { 10, 20 },  "Bias", "V");    // 2 rows
         var plot = MakePlot(t0, t1);
 
-        var (headers, rows) = TableRenderer.BuildCopyGrid(plot, (800, 600), 1f);
+        var (headers, rows) = TableRenderer.BuildCopyGrid(plot);
 
         Assert.Equal(4, headers.Length);  // [XPin, V0, XBias, V1]
         Assert.Equal(3, rows.Length);     // RowCount = max(3, 2) = 3
@@ -365,6 +365,43 @@ public sealed class TableColumnPlanTests
         Assert.NotEmpty(rows[2][1]);  // V0
         Assert.Equal("", rows[2][2]); // X for t1 group (only 2 rows)
         Assert.Equal("", rows[2][3]); // V1
+    }
+
+    // ---- Test 6b: the .txt export is the drawn table (issue #126) -----------
+
+    /// <summary>Two S-parameter traces of a run, exported as tab-delimited text: one row per frequency with the values
+    /// the table draws. The export used to walk the traces' placeholder network and wrote one row of NaN.</summary>
+    [Fact]
+    public void TabTextExport_OfRunTraces_WritesEveryFrequency()
+    {
+        Trace RunTrace(string name, params Complex[] s)
+        {
+            var t = new Trace(new SNP(new double[] { 1e9 }, 2), MatrixType.S, 0, 0, DependentVarFormat.Complex)
+            {
+                CubeName = name, Slice = [new AxisSlice("freq", AxisRole.KeepAsX, 0)], Transform = CubeTransform.None,
+                MatrixFormat = MatrixFormat.RI, FormatString = PrecisionFormat.F, MaximumFractionDigits = 3,
+                SourcePath = "/runs/amp.npy",
+            };
+            t.SetCubeData([4e9, 4.08e9, 4.16e9], s, realValues: null, "freq", "Hz", PlotType.Table, FreqUnit.GHz);
+            return t;
+        }
+        var plot = MakePlot(RunTrace("S11", new(0.5, 0.1), new(0.4, 0.2), new(0.3, 0.3)),
+                            RunTrace("S12", new(0.01, 0), new(0.02, 0), new(0.03, 0)));
+        plot.TableViewAscendingSortOrder = true;
+
+        string path = Path.Combine(Path.GetTempPath(), $"crf-table-{Guid.NewGuid():N}.txt");
+        try
+        {
+            CircuitRF.Ui.DataDisplay.PlotExporter.WriteTabText(path, plot, showFilePrefix: true);
+            var lines = File.ReadAllLines(path);
+            Assert.Equal("freq (GHz)\tamp..S11\tamp..S12", lines[0]);
+            Assert.Equal(["4.000", "4.080", "4.160"], lines.Skip(1).Select(l => l.Split('\t')[0]));
+            Assert.All(lines.Skip(1), l => Assert.Equal(3, l.Split('\t').Length));
+            Assert.DoesNotContain("NaN", string.Join("", lines));
+            Assert.Contains("0.400", lines[2].Split('\t')[1]);
+            Assert.Contains("0.020", lines[2].Split('\t')[2]);
+        }
+        finally { File.Delete(path); }
     }
 
     // ---- Test 7: Sort order flip reverses X values --------------------------
@@ -1058,7 +1095,7 @@ public sealed class TableImprovementsTests
         var t    = MakeFamilyTrace(xVals, familyVals);
         var plot = MakePlot(t);
 
-        var (headers, rows) = TableRenderer.BuildCopyGrid(plot, (1200, 600), 1f);
+        var (headers, rows) = TableRenderer.BuildCopyGrid(plot);
 
         // 1 XAxis + 3 family value = 4 header columns
         Assert.Equal(4, headers.Length);

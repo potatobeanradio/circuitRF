@@ -23,7 +23,7 @@
                 CornerRadius="4"
                 BorderThickness="1"
                 BorderBrush="{DynamicResource CrfTileBorderBrush}"
-                Background="{DynamicResource SystemChromeLowColor}">
+                Background="{DynamicResource CrfCardBrush}">
             <ItemsControl x:Name="KitList">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="wire:PCellKit">

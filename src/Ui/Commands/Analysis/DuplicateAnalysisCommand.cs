@@ -58,6 +58,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
         var copy = CloneAnalysisCore(a, newName, newInnerName);
         copy.Model   = a.Model;
         copy.EmSetup = a.EmSetup;
+        copy.SnpAs   = a.SnpAs;
         return copy;
     }
 
@@ -65,7 +66,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
         Core.Design.Analysis a, string newName, string? newInnerName) => a switch
     {
         DcAnalysis =>
-            new DcAnalysis(newName) { Enabled = a.Enabled },
+            new DcAnalysis(newName) { Enabled = a.Enabled, Solver = ((DcAnalysis)a).Solver },
 
         FieldsAnalysis f =>
             new FieldsAnalysis(newName)
@@ -91,6 +92,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
                 InitialState = tr.InitialState, IcExpr = tr.IcExpr, Solver = tr.Solver, SaveSteps = tr.SaveSteps,
                 MaxStepsExpr = tr.MaxStepsExpr, SpiceOptions = tr.SpiceOptions, SpiceLines = tr.SpiceLines,
                 SpiceLineFreq = tr.SpiceLineFreq, SpiceFit = tr.SpiceFit,
+                NoiseExpr = tr.NoiseExpr, NoiseFMaxExpr = tr.NoiseFMaxExpr, NoiseSeedExpr = tr.NoiseSeedExpr,
                 Store = tr.Store, StoreHarmExpr = tr.StoreHarmExpr, MeasureFromExpr = tr.MeasureFromExpr,
             },
 
@@ -103,9 +105,19 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
                 PnNptsExpr = o.PnNptsExpr, PnLog = o.PnLog, PnPortExpr = o.PnPortExpr,
                 InitialGuess = o.InitialGuess, SeedTolExpr = o.SeedTolExpr, SeedPeriodsExpr = o.SeedPeriodsExpr,
                 SeedFastBias = o.SeedFastBias, KickVExpr = o.KickVExpr,
+                Solver = o.Solver, Method = o.Method, TStab = o.TStab,
+            },
+
+        DpdAnalysis dp =>
+            new DpdAnalysis(newName)
+            {
+                Enabled = a.Enabled,
+                Values  = new System.Collections.Generic.Dictionary<string, string>(dp.Values, System.StringComparer.OrdinalIgnoreCase),
             },
 
         SParameterAnalysis sp => sp.WithSweeps(newName, sp.Sweeps),
+
+        AcAnalysis ac => ac.With(newName),
 
         EnvelopeAnalysis env =>
             new EnvelopeAnalysis(newName)
@@ -160,6 +172,7 @@ internal sealed class DuplicateAnalysisCommand : IUiCommand
                 NoiseSidebandExpr = hb.NoiseSidebandExpr,
                 NoiseContribExpr  = hb.NoiseContribExpr,
                 SParamsExpr       = hb.SParamsExpr,
+                Solver            = hb.Solver, Method = hb.Method, TStab = hb.TStab,
 #pragma warning disable CS0618
                 SweepVarName      = hb.SweepVarName,
                 SweepStartExpr    = hb.SweepStartExpr,

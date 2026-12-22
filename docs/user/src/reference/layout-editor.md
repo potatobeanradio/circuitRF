@@ -92,6 +92,12 @@ starting at (1,0), so resolving against the wrong one would silently reinterpret
 design.</p>
 </div>
 
+**A chip on a board.** Give the board and the chip each its own technology with **Change Technology…**. Placed on the board, the chip
+keeps its own layers and thickness in 3D and stands on the board's copper. A planar EM run, DRC and Gerber export still read its artwork as
+the board's layers. The names of the parts inside the chip are not drawn; to see them, select the chip and tick **Inside: Show
+designators** in Properties.
+
+
 Two starter technologies ship. They differ **only in data**, never in code path:
 
 | | PCB starter | MMIC starter |
@@ -306,6 +312,14 @@ filled outlines.
 
 ## Selection and vertex editing {#selection}
 
+<div class="callout warn">
+<span class="label">Can't select something? Check the padlock button first</span>
+<p>The <b>padlock button</b> on the layout toolbar is <b>Edit ▸ Select Locked Items</b>. When it is <b>off</b> (not
+highlighted, no tick in the menu), <b>locked shapes, parts and wires cannot be selected at all</b>: a click goes
+through them, and a selection box and Select All leave them out. Click the padlock to turn it back on. See
+<a href="#locking">Locking</a> for the other reasons something will not select.</p>
+</div>
+
 **Repeated clicks at the same point cycle through overlapping shapes.** The order is layer Z-order
 descending, then *ascending area* — so a small shape sitting on a large one is reachable, which is the
 case that actually matters. The status bar shows where you are: `Rect · M2 · 2 of 5`. Alt-click is the
@@ -340,6 +354,52 @@ rounding shows at any scale. Type a length to fix the radius, or **auto** to go 
 
 Self-intersection is allowed during a drag, flagged on release, and offered an automatic repair — it is
 not rejected mid-gesture.
+
+### Locking {#locking}
+
+Lock what should not move, then edit around it. **Lock Position** (right-click, or the **Locked** box in the
+Properties panel) locks the whole selection: shapes, placed parts, sub-cells and wires, in one undo step.
+**Unlock Position** undoes it. A selected locked item shows a small **padlock** at the corner of its selection
+outline.
+
+A locked item:
+
+- stays put when the rest of the selection is dragged, nudged, rotated, mirrored, flipped or scaled;
+- cannot be reshaped by its handles (a locked shape shows none);
+- still takes a typed value in the Properties panel, and Alt-drag still copies it;
+- holds its side when Update Layout from Schematic changes a part ([which side moves](#schematic-flow));
+- if it is a wire, stays where it is when a bond pad under it moves.
+
+A drag that starts on a locked item draws a selection box instead of moving it.
+
+#### Select Locked Items: the padlock button
+
+**Edit ▸ Select Locked Items**, and the **padlock button** on the layout toolbar, decide whether locked items can
+be selected at all. They are the same setting.
+
+| Padlock | Locked items |
+|---|---|
+| **On** (highlighted; the default) | Selected like anything else. |
+| **Off** (not highlighted) | **Cannot be selected.** A click goes through them, a selection box and Select All leave them out. |
+
+Turn it off to work around locked artwork without catching it. To edit only the wires over a die, say:
+
+1. Select the pads and shapes (or everything) and choose **Lock Position**.
+2. Click the **padlock button** so it is no longer highlighted.
+3. Drag a box over the area. Only the wires, and anything else unlocked, are selected.
+4. **When you are done, click the padlock again** so locked items can be selected.
+
+<div class="callout warn">
+<span class="label">It stays off until you turn it back on</span>
+<p>The padlock is one setting for every open layout, and it stays off until you click it again or restart circuitRF.
+While it is off, nothing locked can be selected anywhere. If clicks seem to do nothing, check it first.</p>
+</div>
+
+#### When something will not select
+
+1. **The padlock is off** and the item is locked. Click the padlock, or tick **Edit ▸ Select Locked Items**.
+2. **Its layer's Sel box is off** in the [Layers panel](#layers), or the layer is hidden.
+3. **It is a port and the Ports row is off**. The status bar says **Ports not selectable**.
 
 **Pasting between cells** carries the source layout's own resolution and layer definitions with it. Same
 DBU pastes as-is; a different DBU rescales by the exact ratio, and warns through Messages naming the
@@ -399,6 +459,12 @@ bottom one, a part still flips: its silkscreen is simply not drawn while it is o
 Messages panel says so once for that part. Flipping it back restores it. A loose shape selected on such
 a layer is different — it would be lost — so Flip is refused while one is selected, and the message
 names it. A blind or buried via in the selection is refused the same way.
+
+## Front and back {#front-back}
+
+**Edit ▸ Bring to Front** and **Send to Back** (also on the right-click menu) put the selected cells over or under the other placed
+cells. The one in front is drawn and picked first. Where two dies overlap, the one in front also stands on the other in 3D, which is how to
+stack dies.
 
 The **Layers** panel controls the bottom layers as it does the top: hiding **Silk Bottom** hides a
 bottom part's designator, and hiding **Bottom Copper** hides its lands.
@@ -598,13 +664,10 @@ one holding, in this order:
 3. **copper you drew** that joins it to something on the other side;
 4. otherwise, the side nearest port 1.
 
-A locked part also stays put while you edit: a drag, an arrow-key nudge, Rotate, Mirror and Flip leave it where it
-is and move the rest of the selection. Its fields in the Properties panel still take a typed value, and Alt-drag still
-makes a copy.
+A locked part also stays put while you edit; see [Locking](#locking).
 
 If both sides are held, nothing moves and Messages warns with the gap left, for example *TL2 is 1000 µm
-longer; both sides are held (TL1 is locked; TL3 is locked). Left a 1000 µm gap at TL2 pin 2.* A locked part
-shows a small padlock on its selection outline; it is not drawn anywhere else.
+longer; both sides are held (TL1 is locked; TL3 is locked). Left a 1000 µm gap at TL2 pin 2.*
 
 **Loops.** When only one arm of a loop changes, say one arm of a branch-line coupler, the change moves
 round the loop until it meets the side that did not change, and that one joint is reported as a gap. When

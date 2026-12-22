@@ -1,0 +1,39 @@
+{
+  "FormatVersion": 1,
+  "Name": "T10",
+  "LayoutRef": "T10/layout/T10.clay",
+  "Frequency": {
+    "StartExpr": "1",
+    "StopExpr": "20",
+    "StepExpr": "",
+    "NumPoints": 20,
+    "Mode": "PointCount",
+    "Kind": "Linear",
+    "StartUnit": "GHz",
+    "StopUnit": "GHz",
+    "StepUnit": "Hz"
+  },
+  "Port1Z0Real": 50,
+  "Port1Z0Imag": 0,
+  "Port2Z0Real": 50,
+  "Port2Z0Imag": 0,
+  "Mesh": {
+    "MinCellsAcrossWidth": 6,
+    "EdgeCells": 3,
+    "EdgeFractionOfWidth": 0.03,
+    "EdgeGrowthRatio": 1.7,
+    "TruncationHeights": 20,
+    "TruncationTailCells": 12
+  },
+  "DispersionCorrection": true,
+  "AnalysisKind": "Planar",
+  "PlanarMesh": {
+    "Auto": false,
+    "CellsPerWavelength": 40,
+    "EdgeMesh": false,
+    "EdgeCells": 3,
+    "MinCellsAcrossConductor": 2,
+    "CurrentModel": "None"
+  },
+  "AdaptiveSampling": false
+}

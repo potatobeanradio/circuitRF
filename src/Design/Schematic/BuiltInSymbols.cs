@@ -75,9 +75,13 @@ public static class BuiltInSymbols
     private static readonly Symbol _iToneSrc     = BuildCurrentToneSource();
     private static readonly Dictionary<SymbolKind, Symbol> _waveSrc = BuildWaveformSources();
     private static readonly Symbol _idcSrc       = BuildIdc();
+    private static readonly Symbol _inoiseSrc    = BuildInoise();
+    private static readonly Symbol _vnoiseSrc    = BuildVnoise();
     private static readonly Symbol _vswitch      = BuildVSwitch();
     private static readonly Symbol _vccs         = BuildVccs();
     private static readonly Symbol _vcvs         = BuildVcvs();
+    private static readonly Symbol _cccs         = BuildCccs();
+    private static readonly Symbol _ccvs         = BuildCcvs();
     private static readonly Symbol _opAmp        = BuildOpAmp(supplies: false);
     private static readonly Symbol _opAmp5       = BuildOpAmp(supplies: true);
     private static readonly Symbol _transformer  = BuildTransformer();
@@ -88,6 +92,7 @@ public static class BuiltInSymbols
     private static readonly Symbol _pin          = BuildPin();
     private static readonly Symbol _iprobe       = BuildIProbe();
     private static readonly Symbol _vprobe       = BuildVProbe();
+    private static readonly Symbol _initc        = BuildInitC();
     private static readonly Symbol _wsprobe      = BuildWSProbe();
     private static readonly Symbol _oscprobe     = BuildOscProbe();
     private static readonly Symbol _var          = BuildVar();
@@ -195,6 +200,7 @@ public static class BuiltInSymbols
         _lumpedCache = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<PhasedArrayGlyph, Symbol> _phasedArrayCache = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<RadialStubGlyph, Symbol> _radialStubCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<BondPadGlyph, Symbol> _bondPadCache = new();
     // Tuner-family cache key: (kind, showBias) — per-instance bias-branch variant.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(SymbolKind, bool), Symbol> _tunerCache = new();
     // Match cache key: (form, bandCount) — per-instance glyph variant (match.md §8.4).
@@ -304,6 +310,8 @@ public static class BuiltInSymbols
             case SymbolKind.ViaGnd:     return _viaGnd;
             case SymbolKind.TestPad:    return _testPad;
             case SymbolKind.GsgPad:     return _gsgPad;
+            case SymbolKind.BondPad:    return PrimitivesForBondPad(BondPadGlyph.Default);
+            case SymbolKind.Package:    return PrimitivesForPackage(PackageTypes.Default);
             case SymbolKind.Mwpd:
             {
                 int n = CircuitRF.Core.Devices.Microstrip.WilkinsonPlan.SectionsForPinCount(portCount);
@@ -335,12 +343,16 @@ public static class BuiltInSymbols
             case SymbolKind.ToneSource: return _toneSrc;
             case SymbolKind.CurrentToneSource: return _iToneSrc;
             case SymbolKind.Idc:        return _idcSrc;
+            case SymbolKind.Inoise:     return _inoiseSrc;
+            case SymbolKind.Vnoise:     return _vnoiseSrc;
             case SymbolKind.VSwitch:    return _vswitch;
             case SymbolKind.VPulse or SymbolKind.VPwl or SymbolKind.VExp or SymbolKind.VSffm or SymbolKind.VExpr
               or SymbolKind.IPulse or SymbolKind.IPwl or SymbolKind.IExp or SymbolKind.ISffm or SymbolKind.IExpr:
                 return _waveSrc[kind];
             case SymbolKind.Vccs:       return _vccs;
             case SymbolKind.Vcvs:       return _vcvs;
+            case SymbolKind.Cccs:       return _cccs;
+            case SymbolKind.Ccvs:       return _ccvs;
             case SymbolKind.OpAmp:      return _opAmp;
             case SymbolKind.OpAmp5:     return _opAmp5;
             case SymbolKind.Transformer: return _transformer;
@@ -370,6 +382,7 @@ public static class BuiltInSymbols
             case SymbolKind.Pin:        return _pin;
             case SymbolKind.IProbe:     return _iprobe;
             case SymbolKind.VProbe:     return _vprobe;
+            case SymbolKind.InitC:      return _initc;
             case SymbolKind.WSProbe:    return _wsprobe;
             case SymbolKind.OscProbe:   return _oscprobe;
             case SymbolKind.Var:        return _var;
@@ -1103,6 +1116,27 @@ public static class BuiltInSymbols
         Poly(true, 0, -40, -16, -10, 16, -10),   // arrowhead, tip toward pin 1
     ], SymbolKind.Idc);
 
+    // ── Inoise / Vnoise — the white noise sources: Idc's and Vdc's circle, its arrow or its + and −, with an "n" beside it so
+    // a noise source is never read as a bias source. Pins: (0,-200) + / (0,+200) −.
+
+    private static Symbol BuildInoise() => Sym([
+        L(   0, -200,   0,  -60),
+        Circ(  0,    0,  60),
+        L(   0,   60,   0,  200),
+        L( -14,   38, -14,  -14),               // arrow shaft, left of centre to leave room for the n
+        Poly(true, -14, -40, -30, -10, 2, -10),  // arrowhead, tip toward pin 1
+        Txt("n", 20, 0, fontSize: PolarityFontSize),
+    ], SymbolKind.Inoise);
+
+    private static Symbol BuildVnoise() => Sym([
+        L(   0, -200,   0,  -60),
+        Circ(  0,    0,  60),
+        L(   0,   60,   0,  200),
+        Txt("+", -14, -26, fontSize: PolarityFontSize, colorRole: SymbolColorRole.SymbolPlus),
+        Txt("−", -14, +26, fontSize: PolarityFontSize),
+        Txt("n", 22, 0, fontSize: PolarityFontSize),
+    ], SymbolKind.Vnoise);
+
     // ── VSwitch (brief-trn-3 R-trn3-4) — the voltage-controlled switch. Pins: [0] p (0,-200), [1] n (0,+200), [2] ctrl+ (-300,-100),
     // [3] ctrl- (-300,+100), VCCS's layout. The switched pair is a blade hinged at the lower contact, drawn open, swinging towards
     // the upper one; the control leads stop at an actuator box with + and −, and a dashed line from the box to the blade's middle
@@ -1174,6 +1208,30 @@ public static class BuiltInSymbols
         Txt("+", -150, -100, fontSize: PolarityFontSize, colorRole: SymbolColorRole.SymbolPlus),
         Txt("−", -150, +100, fontSize: PolarityFontSize),
     ], SymbolKind.Vcvs);
+
+    // ── CCCS and CCVS (brief S2L-3) — the VCCS's and VCVS's diamond, with no control pins ──────────
+    //
+    // Pins: [0] out+ (0,-200), [1] out- (0,+200). The body, the leads and what sits inside the diamond are the voltage-controlled ones' exactly, so a reader who
+    // knows them knows these at a glance; what is missing is the control pair, because the control is not a pair of nets but the current through the IProbe
+    // the Probe parameter names. An "I" beside the diamond says the transfer is read off a current.
+
+    private static Symbol BuildCccs() => Sym([
+        L(   0, -200,    0,  -90),          // output lead, top (out+)
+        L(   0,   90,    0,  200),          // output lead, bottom (out-)
+        Poly(false, 0, -90,  90, 0,  0, 90,  -90, 0),   // diamond body (stroked, closed)
+        L(   0,  -58,    0,   22),          // arrow shaft, pointing down toward out−
+        Poly(true, 0,  62, -18,  20, 18,  20),          // arrowhead, tip toward out−
+        Txt("I", -150, 0, fontSize: PolarityFontSize),
+    ], SymbolKind.Cccs);
+
+    private static Symbol BuildCcvs() => Sym([
+        L(   0, -200,    0,  -90),          // output lead, top (out+)
+        L(   0,   90,    0,  200),          // output lead, bottom (out-)
+        Poly(false, 0, -90,  90, 0,  0, 90,  -90, 0),   // diamond body (stroked, closed)
+        Txt("+",   0,  -40, fontSize: PolarityFontSize, colorRole: SymbolColorRole.SymbolPlus),
+        Txt("−", 0,  40, fontSize: PolarityFontSize),
+        Txt("I", -150, 0, fontSize: PolarityFontSize),
+    ], SymbolKind.Ccvs);
 
     // ── Op-amp — the triangle, inverting input on top ─────────────────────────
     //
@@ -1433,6 +1491,15 @@ public static class BuiltInSymbols
         L(-65, 30, -89, 79),                                            // shaft: ring edge -> head
         Poly(true, -100, 100, -96, 75, -82, 82),                        // arrowhead, tip AT the pin
     ], SymbolKind.VProbe);
+
+    // InitC: the VProbe's dial and arrow, reading V₀. One string, not a V and a small 0, so a rotated part still reads V₀.
+    private static Symbol BuildInitC() => Sym([
+        Circ(-50, 0, 34, filled: false, tier: SymbolStrokeTier.Thick),
+        Circ(-50, 0, 26, filled: false, tier: SymbolStrokeTier.Thin),
+        Txt("V₀", -50, 0, fontSize: 32),
+        L(-65, 30, -89, 79),
+        Poly(true, -100, 100, -96, 75, -82, 82),
+    ], SymbolKind.InitC);
 
     // ── WSProbe — the stability probe (Winslow 2023, Fig. 15) ────────────────
     //
@@ -1918,6 +1985,49 @@ public static class BuiltInSymbols
         return Sym(prims, SymbolKind.MCLineN, 2 * n);
     }
 
+    // Package — the body seen from above, its leads crossing the outline: a wire in from the board, the lead, and its inner end
+    // where the bond wire lands. The middle is left open for the die. VARIANT on the package type, cached per type.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Symbol> _packageCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>One package type's symbol (<see cref="PackageFrame"/>).</summary>
+    public static Symbol PrimitivesForPackage(PackageType package) => _packageCache.GetOrAdd(package.Name, _ => BuildPackage(package));
+
+    private static Symbol BuildPackage(PackageType package)
+    {
+        const float body = 200f, leadIn = 60f, leadOut = 140f, halfWidth = 35f;
+        var f = PackageFrame.Of(package);
+        var prims = new List<SymbolPrimitive> { RRect(0, 0, 2 * (f.HalfX + body), 2 * (f.HalfY + body), 20) };
+
+        // Pin 1's corner.
+        prims.Add(Circ(-f.HalfX - body + 45, -f.HalfY - body + 45, 14, filled: true));
+
+        for (int k = 0; k < f.Slots.Count; k++)
+        {
+            var slot = f.Slots[k];
+            bool upright = slot.Side is SmtSide.Top or SmtSide.Bottom, pad = package.PadName is not null && k == f.Slots.Count - 1;
+            var (ix, iy) = slot.Point(f, 0);
+            var (ax, ay) = slot.Point(f, leadIn);
+            var (bx, by) = slot.Point(f, leadOut);
+            var (ox, oy) = slot.Point(f, PackageFrame.LeadLength);
+            prims.Add(L(ix, iy, ax, ay));
+            prims.Add(L(bx, by, ox, oy));
+            // The pad is a plate wider than a lead.
+            float w = pad ? 80f : halfWidth;
+            prims.Add(upright ? Poly(pad, ax - w, ay, ax + w, ay, bx + w, by, bx - w, by)
+                              : Poly(pad, ax, ay - w, ax, ay + w, bx, by + w, bx, by - w));
+            string label = pad && package.Surface is not null ? "PAD" : slot.Name;
+            var (tx, ty) = slot.Point(f, body + 10);
+            prims.Add(slot.Side switch
+            {
+                SmtSide.Left  => Txt(label, tx, ty - 30, MixerPortFontSize, SymbolTextAlign.Right),
+                SmtSide.Right => Txt(label, tx, ty - 30, MixerPortFontSize, SymbolTextAlign.Left),
+                SmtSide.Top   => Txt(label, tx + 12, ty - 30, MixerPortFontSize, SymbolTextAlign.Left),
+                _             => Txt(label, tx + 12, ty + 35, MixerPortFontSize, SymbolTextAlign.Left),
+            });
+        }
+        return Sym(prims, SymbolKind.Package, defs: f.Pins());
+    }
+
     // MCLA — a box round three staggered strips, 1 and 2 leading in from the sides and each end pin (E1, E2, …) from the
     // top or the bottom, where SymbolPortDefs puts them. VARIADIC on the pin count, cached per count.
     private static Symbol BuildMcla(int pins)
@@ -2042,6 +2152,8 @@ public static class BuiltInSymbols
             L(-200,   0, -110,   0),                 // left lead
             L( 110,   0,  200,   0),                 // right lead
             RRect( 0,  0,  220, 220,  18),           // square body
+            // The pins numbered inside the box (GitHub #131): the two sides are designed for their own impedances.
+            ArmNumber("1", -92, 0), ArmNumber("2", 92, 0),
         };
 
         // Scale and placement of each wave stack inside the 220 × 220 body. A stack is
@@ -2049,14 +2161,15 @@ public static class BuiltInSymbols
         // clears the body wall and, for the multiband cases, its neighbours.
         switch (bandCount)
         {
+            // The side stacks stop short of the pin numbers at ±92.
             case 2:
-                MatchWaveStack(prims, NetworkForm.Bandpass, 0.5,  -55, 0);
-                MatchWaveStack(prims, NetworkForm.Bandpass, 0.5,   55, 0);
+                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45, -42, 0);
+                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45,  42, 0);
                 break;
             case 3:
                 MatchWaveStack(prims, NetworkForm.Bandpass, 0.45,   0, -45);
-                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45, -52,  45);
-                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45,  52,  45);
+                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45, -42,  45);
+                MatchWaveStack(prims, NetworkForm.Bandpass, 0.45,  42,  45);
                 break;
             default:
                 MatchWaveStack(prims, form, 1.0, 0, 0);
@@ -2771,6 +2884,13 @@ public static class BuiltInSymbols
         return Sym(prims, SymbolKind.MRadial);
     }
 
+    /// <summary>
+    /// The number of the pin at the end of one arm, drawn inside the body as an SnP box numbers its pins (GitHub #131): a part
+    /// whose pins differ (W1/W2/W3, Z1/Z2) must say which is which after it is mirrored or turned. A text's anchor moves with the
+    /// arm and its glyphs are never mirrored, so the number stays on its own arm and reads the right way round.
+    /// </summary>
+    private static TextPrimitive ArmNumber(string pin, double x, double y) => Txt(pin, x, y, SnpPortLabelFontSize);
+
     // Through line (pins 1/2, left/right) + branch (pin 3, DOWN — +Y is down in this codebase) —
     // R-pc-3's own "pin 1 origin, through +X to pin 2, branch +Y to pin 3" convention. The body is
     // ONE unfilled outline polygon (the union of the through-line and branch arms) — no overlapping
@@ -2780,9 +2900,10 @@ public static class BuiltInSymbols
         L( 180,    0,  200,    0),
         L(   0,  180,    0,  200),
         Poly(false, -180,-25,  180,-25,  180,25,  25,25,  25,180,  -25,180,  -25,25,  -180,25),   // T-shaped body outline
+        ArmNumber("1", -150, 0), ArmNumber("2", 150, 0), ArmNumber("3", 0, 150),
     ], SymbolKind.MTee);
 
-    // Four arms (right/up/left/down), traced as ONE unfilled cross-shaped outline polygon — no
+    // Four arms, numbered as MTEE's (1 left, 2 right, 3 down, 4 up), traced as ONE unfilled cross-shaped outline polygon — no
     // overlapping RoundedRects, no filled junction dot; the plus-sign outline is unambiguous.
     private static Symbol BuildMCross() => Sym([
         L( 180,    0,  200,    0),
@@ -2790,6 +2911,7 @@ public static class BuiltInSymbols
         L(   0, -200,    0, -180),
         L(   0,  180,    0,  200),
         Poly(false, -25,-180,  25,-180,  25,-25,  180,-25,  180,25,  25,25,  25,180,  -25,180,  -25,25,  -180,25,  -180,-25,  -25,-25),   // cross-shaped body outline
+        ArmNumber("1", -150, 0), ArmNumber("2", 150, 0), ArmNumber("3", 0, 150), ArmNumber("4", 0, -150),
     ], SymbolKind.MCross);
 
     // MTaper — a trapezoid body (thicker at pin 1/W1, tapering to pin 2/W2), unfilled outline —
@@ -2798,6 +2920,7 @@ public static class BuiltInSymbols
         L(-200,   0,  -90,   0),
         L(  90,   0,  200,   0),
         Poly(false, -90,-40,  90,-20,  90,20,  -90,40),   // trapezoid body outline, wide->narrow
+        ArmNumber("1", -65, 0), ArmNumber("2", 65, 0),
     ], SymbolKind.Mtaper);
 
     // MKlopf — the Klopfenstein taper's own body outline is bowed (S-shaped), not a straight
@@ -2810,6 +2933,7 @@ public static class BuiltInSymbols
         L(90,-20,  90,20),
         QC( 90, 20,   0, 15,  -90, 40),
         L(-90,40,  -90,-40),
+        ArmNumber("1", -65, 0), ArmNumber("2", 65, 0),
     ], SymbolKind.Mklopf);
 
     // ── Vias (brief-via-component.md) — a plated barrel drawn in 3D ──────────────────
@@ -2921,6 +3045,41 @@ public static class BuiltInSymbols
         Circ(-110,  100, 12),
         L(  40,    0,  100,    0),
     ], SymbolKind.GsgPad);
+
+    // BONDPAD — the pad seen from above: the metal's outline at the pad's own W to L ratio, the passivation over its rim hatched, and
+    // the opening the wire bonds through left bare. The pin is the centre, where the wire lands. VARIANT on BondPadGlyph, cached per
+    // variant.
+
+    /// <summary>The BONDPAD symbol of one variant, cached per variant.</summary>
+    public static Symbol PrimitivesForBondPad(BondPadGlyph glyph) => _bondPadCache.GetOrAdd(glyph, BuildBondPad);
+
+    private static Symbol BuildBondPad(BondPadGlyph g)
+    {
+        const double step = 20;
+        double ox = g.HalfX, oy = g.HalfY;
+        // 25 wide on a square pad; on a pad drawn narrower, less, so the opening keeps at least half of it
+        double rim = Math.Min(25, Math.Min(ox, oy) / 2);
+        double ix = ox - rim, iy = oy - rim;
+        var prims = new List<SymbolPrimitive>
+        {
+            RRect(0, 0, 2 * ox, 2 * oy, 4),
+            RRect(0, 0, 2 * ix, 2 * iy, 2),
+        };
+        // The rim's hatch: lines at 45° (x − y = c), the part inside the outline and outside the opening, spaced from the centre line.
+        for (double c = -step * Math.Ceiling((ox + oy) / step) + step; c < ox + oy; c += step)
+        {
+            double t0 = Math.Max(-oy, -ox - c), t1 = Math.Min(oy, ox - c);
+            double i0 = Math.Max(-iy, -ix - c), i1 = Math.Min(iy, ix - c);
+            void Seg(double a, double b)
+            {
+                if (b - a < 4) return;
+                prims.Add(new LinePrimitive(SymbolColorRole.SymbolLine, SymbolStrokeTier.Thin, a + c, a, b + c, b));
+            }
+            if (i1 <= i0) Seg(t0, t1);
+            else { Seg(t0, i0); Seg(i1, t1); }
+        }
+        return Sym(prims, SymbolKind.BondPad);
+    }
 
     // MWPD — the divider as it is drawn on the board: the input meets the ring, which splits into two quarter-wave arms
     // that come back to the right; each arm's end is a junction (dot) with its output going on to the corner and its
@@ -3346,13 +3505,15 @@ public static class BuiltInSymbols
     // what it is on the die rather than as the ideal element: the reader has to tell a MIM capacitor
     // from a discrete C on the same schematic.
 
-    // MIMCAP: two EQUAL straight plates (a discrete C's second plate is curved) with the dielectric
-    // film between them drawn as a thin box — the thing that makes it a MIM part.
+    // MIMCAP: two straight plates (a discrete C's second plate is curved) with the dielectric
+    // film between them drawn as a thin box — the thing that makes it a MIM part. The bottom plate,
+    // pin 2, is drawn solid (GitHub #131): it is the one with capacitance to the substrate, so the two
+    // pins are not interchangeable.
     private static Symbol BuildMimCap() => Sym([
         L(-200,   0, -20,   0),
-        L(  20,   0, 200,   0),
+        L(  32,   0, 200,   0),
         L( -20, -60, -20,  60),            // top plate
-        L(  20, -60,  20,  60),            // bottom plate
+        Poly(true, 20, -60, 32, -60, 32, 60, 20, 60),   // bottom plate
         RRect(0, 0, 24, 96, 0),            // the film between them
     ], SymbolKind.MimCap);
 

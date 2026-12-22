@@ -11,9 +11,12 @@ using Avalonia.Threading;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Avalonia.Platform.Storage;
+using CircuitRF.Design.ProcessKits;
 using CircuitRF.Design.VendorLibraries;
 using CircuitRF.Ui.Messages;
 using CircuitRF.Ui.Schematic;
+using Material.Icons;
+using Material.Icons.Avalonia;
 
 namespace CircuitRF.Ui.Views.Dialogs;
 
@@ -60,7 +63,13 @@ public partial class ManagePdksDialog : Window
         /// Adds a vendor library from a picked folder into <see cref="VendorRefs"/> — the same confirm
         /// step and report File ▸ Add Vendor Library… uses. Null when the user cancelled.
         /// </summary>
-        Func<Window, string, VendorLibraryBuild, Task<string?>>? AddVendor = null);
+        Func<Window, string, VendorLibraryBuild, Task<string?>>? AddVendor = null,
+        /// <summary>
+        /// Adds a process kit's devices from a picked folder into <see cref="VendorRefs"/>, or says why it could not.
+        /// Called off the UI thread. Its technology is offered by the caller once this dialog has closed, for the reason
+        /// <see cref="KitAdded"/> gives.
+        /// </summary>
+        Func<string, (ProcessKitAddResult? Added, string? Problem)>? AddProcessKit = null);
 
     /// <summary>One row: a PDK or a vendor library.</summary>
     internal sealed class LibraryRow
@@ -69,8 +78,11 @@ public partial class ManagePdksDialog : Window
         public VendorLibraryRefs.Status?      Vendor { get; init; }
 
         public bool    IsVendor     => Vendor is not null;
+        /// <summary>A vendor-library reference whose folder is a circuitRF process kit — set when the row is built,
+        /// because deciding it reads the kit's technology file.</summary>
+        public bool    IsProcessKit { get; init; }
         public string  Name         => Vendor?.Name ?? Pdk!.Provider;
-        public string  Kind         => IsVendor ? "Vendor library" : "PDK";
+        public string  Kind         => IsProcessKit ? "Process kit" : IsVendor ? "Vendor library" : "PDK";
         public string? ResolvedPath => IsVendor ? Vendor!.ResolvedPath : Pdk!.ResolvedPath;
         public bool    IsExternal   => IsVendor ? Vendor!.IsExternal : Pdk!.IsExternal;
 
@@ -79,7 +91,7 @@ public partial class ManagePdksDialog : Window
             ? !Vendor!.Exists
                 ? "Missing"
                 : Vendor.Parts is { } n
-                    ? PdkPartInstaller.Plural(n, "part", "parts")
+                    ? IsProcessKit ? PdkPartInstaller.Plural(n, "device", "devices") : PdkPartInstaller.Plural(n, "part", "parts")
                     : "Indexing…"
             : Pdk!.State switch
             {
@@ -91,18 +103,6 @@ public partial class ManagePdksDialog : Window
         public string Line1 => $"{Name}   ·   {(IsExternal ? "outside this workspace" : "inside this workspace")}";
         public string Line2 => ResolvedPath ?? Vendor?.StoredPath ?? "";
 
-        /// <summary>Whether File ▸ New Workspace references this library — the per-user list.</summary>
-        public bool UseInNewWorkspaces
-        {
-            get => IsVendor && (UserVendorLibraries.UseInNewWorkspaces(Name) ?? false);
-            set
-            {
-                if (!IsVendor) return;
-                if (value && UserVendorLibraries.UseInNewWorkspaces(Name) is null && ResolvedPath is { } p)
-                    UserVendorLibraries.Remember(Name, p);
-                UserVendorLibraries.SetUseInNewWorkspaces(Name, value);
-            }
-        }
     }
 
     private Context? _ctx;
@@ -124,7 +124,7 @@ public partial class ManagePdksDialog : Window
 
     private void OnIndexBuilt(string root) => Dispatcher.UIThread.Post(() => Refresh());
 
-    /// <summary>Kind · name and path · state/parts · (vendor rows) Use in new workspaces.</summary>
+    /// <summary>Kind · name and path · state/parts.</summary>
     /// <remarks>
     /// Must tolerate a null row: when Remove shrinks the list, Avalonia recycles the removed row's
     /// container and builds this template once more with NO item while clearing it. An unguarded
@@ -133,7 +133,7 @@ public partial class ManagePdksDialog : Window
     private static FuncDataTemplate<LibraryRow> RowTemplate() => new((row, _) =>
     {
         if (row is null) return new TextBlock();
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("110,*,Auto,Auto") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("110,*,Auto") };
         grid.Children.Add(new TextBlock
         {
             Text = row.Kind, FontSize = 11, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Top,
@@ -150,20 +150,8 @@ public partial class ManagePdksDialog : Window
         var state = new TextBlock { Text = row.State, FontSize = 11, Margin = new Avalonia.Thickness(10, 0, 0, 0) };
         Grid.SetColumn(state, 2);
         grid.Children.Add(state);
-        if (row.IsVendor)
-        {
-            var use = new CheckBox
-            {
-                Content   = "New workspaces",
-                FontSize  = 11,
-                IsChecked = row.UseInNewWorkspaces,
-                Margin    = new Avalonia.Thickness(12, -4, 0, 0),
-            };
-            ToolTip.SetTip(use, "Reference this library from every new workspace you create.");
-            use.IsCheckedChanged += (_, _) => row.UseInNewWorkspaces = use.IsChecked == true;
-            Grid.SetColumn(use, 3);
-            grid.Children.Add(use);
-        }
+        // Whether new workspaces reference a library is Settings ▸ Vendor Libraries' question (owner, 2026-12-13): it is
+        // the user's, not this workspace's, and asked here it went unseen.
         return grid;
     });
 
@@ -222,13 +210,20 @@ public partial class ManagePdksDialog : Window
         var pdkRows = (_fixedRows ?? PdkReferenceManager.Describe(_ctx.WorkspaceRootDir, _ctx.Refs))
             .Select(p => new LibraryRow { Pdk = p });
         var vendorRows = VendorLibraryRefs.List(_ctx.WorkspaceRootDir, _ctx.VendorRefs ?? [])
-            .Select(v => new LibraryRow { Vendor = v });
+            .Select(v => new LibraryRow
+            {
+                Vendor = v,
+                IsProcessKit = v.Exists && v.ResolvedPath is { } root && CircuitRF.Design.ProcessKits.ProcessKits.IsKit(root),
+            });
         _rows = [.. pdkRows, .. vendorRows];
 
         // A library with no finished index yet gets one started; its row is redrawn when it lands.
         foreach (var r in _rows.Where(r => r.IsVendor && r.Vendor!.Exists && r.Vendor.Parts is null))
             _ = VendorLibraryIndex.StartBuild(r.ResolvedPath!);
 
+        // Re-pointing the list clears its selection and the line below sets it again; neither is the user choosing a
+        // library, so OnSelectionChanged leaves the result alone while it happens and it is judged once, after.
+        _refreshing = true;
         RefList.ItemsSource   = _rows;
         EmptyMessage.IsVisible = _rows.Count == 0;
 
@@ -240,7 +235,27 @@ public partial class ManagePdksDialog : Window
         // selected rather than jumping to a neighbour — a verdict must never appear to belong to a
         // kit the user did not pick.
         RefList.SelectedIndex = index;
+        _refreshing = false;
+        HideResultUnlessItIsFor(SelectedStatus());
         UpdateDetail();
+    }
+
+    /// <summary>True while <see cref="Refresh"/> rebuilds the list.</summary>
+    private bool _refreshing;
+
+    /// <summary>The library the result panel speaks for: the row selected when its action started.</summary>
+    private (string Name, bool Vendor)? _resultFor;
+
+    /// <summary>
+    /// A result belongs to the library it was produced for, so it goes when another is selected. Only then: Validate
+    /// on a library rebuilds the list straight after, and so does a library's index landing in the background, and
+    /// clearing on every rebuild showed the result for an instant and took it away before it could be read.
+    /// </summary>
+    private void HideResultUnlessItIsFor(LibraryRow? row)
+    {
+        if (row is not null && _resultFor is { } r && r.Vendor == row.IsVendor
+            && string.Equals(r.Name, row.Name, StringComparison.OrdinalIgnoreCase)) return;
+        ResultPanel.IsVisible = false;
     }
 
     /// <summary>
@@ -287,7 +302,8 @@ public partial class ManagePdksDialog : Window
     {
         // A result belongs to the kit it was produced for, so selecting another one clears it rather
         // than leaving a verdict sitting under a different kit's name.
-        ResultPanel.IsVisible = false;
+        if (_refreshing) return;
+        HideResultUnlessItIsFor(SelectedStatus());
         UpdateDetail();
     }
 
@@ -353,6 +369,11 @@ public partial class ManagePdksDialog : Window
             try   { kind = await Task.Run(() => VendorLibraryRefs.Classify(path)); }
             finally { HideBusy(); }
 
+            if (kind.Kind == VendorLibraryRefs.FolderKind.ProcessKit && _ctx.AddProcessKit is not null)
+            {
+                await AddProcessKitAsync(path);
+                return;
+            }
             if (kind.Kind == VendorLibraryRefs.FolderKind.UnreadableLibrary)
             {
                 ShowResult(kind.Build!.Refusal ?? "That folder holds no readable part.", [], clean: false);
@@ -430,6 +451,30 @@ public partial class ManagePdksDialog : Window
         _ctx.KitAdded?.Invoke(outcome.KitName, path);
     }
 
+    /// <summary>Add for a process kit: its devices now, its technology offered once the dialog closes.</summary>
+    private async Task AddProcessKitAsync(string path)
+    {
+        ShowBusy($"Reading '{Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}'…");
+        (ProcessKitAddResult? Added, string? Problem) result;
+        try   { result = await Task.Run(() => _ctx!.AddProcessKit!(path)); }
+        finally { HideBusy(); }
+
+        if (result.Added is not { } added)
+        {
+            ShowResult(result.Problem ?? "That folder could not be added.", [], clean: false);
+            return;
+        }
+
+        _ctx!.Save();
+        string devices = added.Parts == 1 ? "1 device" : $"{added.Parts} devices";
+        _ctx.Report(MessageLevel.Info, $"Manage Libraries — added the process kit '{added.Name}': {devices} to place.");
+        foreach (string n in added.Notes) _ctx.Report(MessageLevel.Info, $"Manage Libraries — {n}");
+
+        Refresh();
+        RefList.SelectedIndex = IndexOfProvider(added.Name, vendor: true);
+        ShowResult($"Added the process kit '{added.Name}' — {devices}.", added.Notes);
+    }
+
     private async void OnRemoveClick(object? sender, RoutedEventArgs e)
     {
         if (_ctx is null || SelectedStatus() is not { } row) return;
@@ -496,6 +541,43 @@ public partial class ManagePdksDialog : Window
         Refresh();
     }
 
+    /// <summary>
+    /// A right-click on a library: Reveal in Finder, Validate and, after a separator, Remove &lt;name&gt; — the buttons' own
+    /// actions on that row, selected first so the detail line and any result name it (owner, 2026-12-13). The same menu
+    /// as Settings ▸ Technology's, and built the same way: one menu filled for the row and opened on the list.
+    /// </summary>
+    private void OnRefListContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if ((e.Source as Control)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext
+                is not LibraryRow row) return;
+        e.Handled = true;
+        RefList.SelectedItem = row;
+
+        RowMenu.ItemsSource = new Control[]
+        {
+            Item(FileReveal.Label, MaterialIconKind.FolderSearchOutline, RevealButton.IsEnabled, () => OnRevealClick(null, new RoutedEventArgs())),
+            Item("Validate", MaterialIconKind.CheckCircleOutline, ValidateButton.IsEnabled, () => OnValidateClick(null, new RoutedEventArgs())),
+            new Separator(),
+            // "_" marks a menu's access key and is swallowed, and kit names are full of them; "__" is a literal one.
+            Item($"Remove {row.Name.Replace("_", "__")}", MaterialIconKind.DeleteOutline, RemoveButton.IsEnabled, () => OnRemoveClick(null, new RoutedEventArgs())),
+        };
+        RowMenu.Open(RefList);
+    }
+
+    /// <summary>The list's row menu, filled for the row right-clicked.</summary>
+    internal ContextMenu RowMenu { get; } = new();
+
+    private static MenuItem Item(string header, MaterialIconKind icon, bool enabled, Action act)
+    {
+        var item = new MenuItem
+        {
+            Header = header, IsEnabled = enabled,
+            Icon   = new MaterialIcon { Kind = icon, Width = 16, Height = 16 },
+        };
+        item.Click += (_, _) => act();
+        return item;
+    }
+
     private void OnRevealClick(object? sender, RoutedEventArgs e)
     {
         if (_ctx is null || SelectedStatus()?.ResolvedPath is not { } path) return;
@@ -522,10 +604,10 @@ public partial class ManagePdksDialog : Window
 
         // The summary says what was CHECKED, not merely whether it passed — a bare "no problems found"
         // cannot be told apart from a check that did nothing.
-        ShowResult(result.Summary, [.. result.Notes.Concat(result.Problems)], result.IsClean);
+        var verdict = Verdict(result.IsClean, result.PartsOffered);
+        ShowResult(result.Summary, [.. result.Notes.Concat(result.Problems)], result.IsClean, verdict);
 
-        _ctx.Report(result.IsClean ? MessageLevel.Success : MessageLevel.Warning,
-                    $"Validate PDK — {result.Summary}");
+        _ctx.Report(verdict, $"Validate PDK — {result.Summary}");
         foreach (string line in result.Problems)
             _ctx.Report(MessageLevel.Warning, $"Validate PDK — {r.Provider}: {line}");
     }
@@ -540,13 +622,25 @@ public partial class ManagePdksDialog : Window
         try   { result = await Task.Run(() => VendorLibraryRefs.Validate(root, v, placed)); }
         finally { HideBusy(); }
 
-        ShowResult(result.Summary, [.. result.Notes.Concat(result.Problems)], result.IsClean);
-        _ctx.Report(result.IsClean ? MessageLevel.Success : MessageLevel.Warning,
-                    $"Validate library — {result.Summary}");
+        var verdict = Verdict(result.IsClean, result.PartsIndexed);
+        ShowResult(result.Summary, [.. result.Notes.Concat(result.Problems)], result.IsClean, verdict);
+        _ctx.Report(verdict, $"Validate library — {result.Summary}");
         foreach (string line in result.Problems)
             _ctx.Report(MessageLevel.Warning, $"Validate library — {v.Name}: {line}");
         Refresh();
     }
+
+    /// <summary>
+    /// What a validation comes to: Success when nothing is wrong; Error when nothing works — the library could not be
+    /// read, or it has problems and offers no part; Warning in between. <paramref name="parts"/> is negative when it
+    /// could not be read. Files a library holds that cannot be read are NOT a warning on their own (owner, 2026-12-13):
+    /// they are typically the encrypted edition for another simulator, shipped beside the plain-text one the parts come
+    /// from, so the library works in full and the note under the result says what was skipped.
+    /// </summary>
+    internal static MessageLevel Verdict(bool clean, int parts)
+        => parts < 0 || (!clean && parts == 0) ? MessageLevel.Error
+         : !clean                              ? MessageLevel.Warning
+         : MessageLevel.Success;
 
     /// <summary>
     /// Says an action is running, in the panel its result will land in. Reuses that panel rather than
@@ -554,10 +648,12 @@ public partial class ManagePdksDialog : Window
     /// </summary>
     private void ShowBusy(string headline)
     {
+        _resultFor = SelectedStatus() is { } row ? (row.Name, row.IsVendor) : null;
         ResultHeadline.Text = headline;
         ResultHeadline.Classes.Set("problem", false);
         ResultLines.IsVisible = false;
         ResultLines.ItemsSource = null;
+        ResultIcon.IsVisible = false;
         BusyBar.IsVisible = true;
         ResultPanel.IsVisible = true;
     }
@@ -568,11 +664,21 @@ public partial class ManagePdksDialog : Window
     /// Shows the outcome of an action in the dialog: a headline plus whatever detail it produced,
     /// tinted only as a SECOND cue behind the words — the state is always readable without colour.
     /// </summary>
-    private void ShowResult(string headline, IReadOnlyList<string> lines, bool clean = true)
+    /// <param name="verdict">Validate's verdict, shown as the Messages panel's glyph for that level; null shows none.</param>
+    private void ShowResult(string headline, IReadOnlyList<string> lines, bool clean = true, MessageLevel? verdict = null)
     {
+        _resultFor = SelectedStatus() is { } row ? (row.Name, row.IsVendor) : null;
         BusyBar.IsVisible        = false;
         ResultHeadline.Text      = headline;
         ResultHeadline.Classes.Set("problem", !clean);
+
+        ResultIcon.IsVisible = verdict is not null;
+        if (verdict is { } level)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            ResultIcon.Kind       = (MaterialIconKind)Converters.MessageLevelToIconConverter.Instance.Convert(level, typeof(MaterialIconKind), null, culture);
+            ResultIcon.Foreground = (Avalonia.Media.IBrush)Converters.MessageLevelToColorConverter.Instance.Convert(level, typeof(Avalonia.Media.IBrush), null, culture);
+        }
 
         ResultLines.ItemsSource = lines.Count > 0 ? lines : null;
         ResultLines.IsVisible   = lines.Count > 0;

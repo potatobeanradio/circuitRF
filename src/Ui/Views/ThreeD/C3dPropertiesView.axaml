@@ -142,6 +142,11 @@
                  selected ports or a heat source. Indeterminate where the members differ; a click writes every one, one undo entry. -->
             <CheckBox Content="Model" IsVisible="{Binding HasModel}" IsChecked="{Binding ModelChecked}" IsThreeState="False"
                       ToolTip.Tip="{Binding ModelTip}"/>
+            <StackPanel IsVisible="{Binding HasPackageBodies}" Spacing="2">
+                <TextBlock Text="Package bodies" FontSize="11" Opacity="0.7"/>
+                <ComboBox ItemsSource="{x:Static t3:C3dPropertiesViewModel.PackageBodyChoices}" SelectedItem="{Binding PackageBodies}"
+                          HorizontalAlignment="Stretch" ToolTip.Tip="{x:Static t3:C3dPropertiesViewModel.PackageBodiesTip}"/>
+            </StackPanel>
             <!-- brief-hzn-18 R-hzn18-1 — a lossy sheet's metal as one surface impedance for both faces; one undo entry per click. -->
             <CheckBox Content="One-sided" IsVisible="{Binding HasOneSided}" IsChecked="{Binding OneSidedChecked}"
                       ToolTip.Tip="{Binding OneSidedTip}"/>
@@ -242,6 +247,10 @@
                 </Grid>
                 <TextBlock Text="Section" FontSize="11" Opacity="0.7"/>
                 <ComboBox ItemsSource="{x:Static t3:C3dEditorViewModel.WireSections}" SelectedItem="{Binding WireSection}" HorizontalAlignment="Stretch"/>
+                <CheckBox Content="Follow bond pads" IsChecked="{Binding WireFollowPads}" FontSize="11"
+                          ToolTip.Tip="Ends on a BONDPAD move with it."/>
+                <TextBlock Text="{Binding WirePadNames}" FontSize="11" Opacity="0.7"
+                           IsVisible="{Binding WirePadNames, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                 <!-- 3D editor round 4 — loop height and span, as a wBond or Layout wire offers them. -->
                 <Grid ColumnDefinitions="Auto,*,8,Auto,*,Auto" Margin="0,2,0,0">
                     <TextBlock Grid.Column="0" Text="Loop height:" FontSize="11" Opacity="0.7" VerticalAlignment="Center" Margin="0,0,4,0"/>

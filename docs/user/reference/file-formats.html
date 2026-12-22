@@ -108,7 +108,9 @@ in this family and are not documents you open: they are imported into cells, or 
 <a href="layout-editor.html#interchange">Interchange</a> for what each carries and what it cannot.
 <strong>IPC-2581</strong> (<code>.xml</code>, <code>.cvg</code>) is the same kind of thing and is import
 only; it imports one step of the file, known by its root element whatever the file is called. See
-<a href="layout-editor.html#ipc2581">IPC-2581</a>. The
+<a href="layout-editor.html#ipc2581">IPC-2581</a>.
+<strong>ABL</strong> (<code>.xml</code>) carries schematics, imported as cells and exported from one. See
+<a href="abl-interchange.html">ABL libraries</a>. The
 same goes for <strong>STEP</strong> (<code>.step</code>, <code>.stp</code>), the solid-model interchange
 format: its parts are imported into a 3D view, and a 3D view or a layout is exported as one — see
 <a href="drawing-in-3d.html#step">The 3D Editor ▸ STEP</a>.</p>
@@ -377,11 +379,11 @@ device, returning through ground. Series resistance in one also drops the bias v
 <tbody>
 <tr>
 <td><code>Schematic</code></td>
-<td>The network, a <code>.csch</code> with exactly six pins: 1, 2, 3 the extrinsic gate, drain and source, 4, 5, 6 the intrinsic ones. Its VAR block's variables are its element values.</td>
+<td>The network, a <code>.csch</code> with exactly six pins: 1, 2, 3 the extrinsic gate, drain and source, 4, 5, 6 the intrinsic ones. Its VAR block's variables are its element values. When it is a cell's schematic and the cell's <code>.ccell</code> declares any of the parameters <code>N</code>, <code>W</code>, <code>N0</code> and <code>W0</code>, those are the device's size, and a variable that reads one is a <a href="model-composer.html#network-laws">law</a>.</td>
 </tr>
 <tr>
 <td><code>Variables</code></td>
-<td>Per variable: <code>Min</code>, <code>Max</code>, <code>Lock</code> (<code>true</code> holds it at its value), <code>Tie</code> (<code>To</code> another variable, times <code>Factor</code>), <code>Scaling</code> (<code>fixed</code>, <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code>, <code>perWidthPerFingerInverse</code>, <code>perWidth</code>, <code>perEffectivePeriphery</code> or <code>perEffectivePeripheryInverse</code>; <code>model scale</code> chooses them from several sizes) and <code>Value</code>, the value in use in base SI — typed and locked for a fixed value, or written by a fit. Absent: the schematic's own value.</td>
+<td>Per variable: <code>Min</code>, <code>Max</code>, <code>Lock</code> (<code>true</code> holds it at its value), <code>Tie</code> (<code>To</code> another variable, times <code>Factor</code>), <code>Scaling</code> (<code>fixed</code>, <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code>, <code>perWidthPerFingerInverse</code>, <code>perWidth</code>, <code>perEffectivePeriphery</code> or <code>perEffectivePeripheryInverse</code>; <code>model scale</code> chooses them from several sizes; only <code>fixed</code> for a variable a law reads) and <code>Value</code>, the value in use in base SI — typed and locked for a fixed value, or written by a fit. Absent: the schematic's own value. A law has no entry: one left from before it was drawn is not read, and <code>model explain</code> says so.</td>
 </tr>
 <tr>
 <td><code>FlatnessBand</code></td>
@@ -473,7 +475,7 @@ digest of the network values the fit was made through (a later network fit makes
 </tr>
 <tr>
 <td><code>Id</code>, <code>Ig</code></td>
-<td>Each <code>Method</code> (<code>ANN</code>, the default, <code>Table</code> or <code>Equation</code>) and that method's settings: <code>Hidden</code> (<code>[8, 8]</code>), <code>Activation</code> and <code>MaxIterations</code> (6000) for a network; <code>GridStep</code> (0.1 V), <code>Regrid</code> (<code>ANN</code>, or <code>RBF</code> through the points themselves), <code>Smoothing</code> and, with <code>T</code> an input, <code>TemperatureStep</code> (25 °C, which needs <code>Regrid: ANN</code>) and with traps <code>TrapStep</code> (1 V) for a table; <code>Template</code> or the user's own <code>Expression</code> (<code>Id</code>) or <code>IgGs</code> and <code>IgGd</code> (<code>Ig</code>), with <code>Parameters</code> (<code>Value</code>, <code>Min</code>, <code>Max</code>, <code>Lock</code> each), <code>TemperatureCoefficients</code> (template parameters made linear in <code>T</code>; absent is the template's current scale with data at two or more temperatures, <code>[]</code> is none) and <code>Algorithm</code> (<code>cmaes</code>, <code>de</code> or <code>lm</code>) for an equation. The templates are <code>Angelov</code>, <code>CurticeQuadratic</code>, <code>CurticeCubic</code>, <code>Statz</code> and <code>Materka</code> for <code>Id</code>, and <code>Diode</code> for <code>Ig</code>.</td>
+<td>Each <code>Method</code> (<code>ANN</code>, the default, <code>Table</code> or <code>Equation</code>) and that method's settings: <code>Hidden</code> (<code>[8, 8]</code>), <code>Activation</code>, <code>MaxIterations</code> (6000) and <code>FinishSteps</code> (0: none; up to that many second-order steps after the iterations, which bring a network of a few hundred weights to its least error sooner than more iterations) for a network; <code>GridStep</code> (0.1 V), <code>Regrid</code> (<code>ANN</code>, or <code>RBF</code> through the points themselves), <code>Smoothing</code> and, with <code>T</code> an input, <code>TemperatureStep</code> (25 °C, which needs <code>Regrid: ANN</code>) and with traps <code>TrapStep</code> (1 V) for a table; <code>Template</code> or the user's own <code>Expression</code> (<code>Id</code>) or <code>IgGs</code> and <code>IgGd</code> (<code>Ig</code>), with <code>Parameters</code> (<code>Value</code>, <code>Min</code>, <code>Max</code>, <code>Lock</code> each), <code>TemperatureCoefficients</code> (template parameters made linear in <code>T</code>; absent is the template's current scale with data at two or more temperatures, <code>[]</code> is none) and <code>Algorithm</code> (<code>cmaes</code>, <code>de</code> or <code>lm</code>) for an equation. The templates are <code>Angelov</code>, <code>CurticeQuadratic</code>, <code>CurticeCubic</code>, <code>Statz</code> and <code>Materka</code> for <code>Id</code>, and <code>Diode</code> for <code>Ig</code>.</td>
 </tr>
 <tr>
 <td><code>IdFloor</code></td>
@@ -485,7 +487,7 @@ digest of the network values the fit was made through (a later network fit makes
 </tr>
 <tr>
 <td><code>GateSplit</code></td>
-<td><code>Sign</code> (the default): at <code>vds ≥ 0</code> a forward gate current is the gate–source branch and a reverse one the gate–drain branch, the other way round at <code>vds &lt; 0</code>. <code>GateSource</code> or <code>GateDrain</code> puts all of it in one branch.</td>
+<td><code>Sign</code> (the default): at <code>vds ≥ 0</code> a forward gate current is the gate–source branch and a reverse one the gate–drain branch, the other way round at <code>vds &lt; 0</code>. <code>GateSource</code> or <code>GateDrain</code> puts all of it in one branch. <code>Junction</code> shares a forward gate current between the two as junctions sharing one gate voltage do, passing from one to the other over tens of millivolts of <code>vds</code> near zero; the share is found from the I–V data at each ambient temperature and reported. Use it with data that has large forward gate currents at small <code>vds</code>.</td>
 </tr>
 <tr>
 <td><code>Symmetry</code></td>
@@ -506,6 +508,10 @@ digest of the network values the fit was made through (a later network fit makes
 <tr>
 <td><code>ConductanceFloor</code></td>
 <td><code>true</code>, the default, holds an ANN <code>Id</code>'s gds, and at <code>vds ≥ 0</code> its gm, at or above zero at points spread through the data's domain, where the device dissipates under a tenth of the data's largest power — between the measured lines as well as on them. <code>false</code> trains without it, and the step reports where the trained current has a negative gm or gds.</td>
+</tr>
+<tr>
+<td><code>GateStates</code></td>
+<td>The trap states <code>Ig</code> takes as inputs, e.g. <code>[&quot;phi1&quot;]</code>. Absent: none. Needs trained traps and an <code>ANN</code> or <code>Table</code> <code>Ig</code>; a gate trap that holds back forward conduction shows in pulsed I–V as a forward gate current that depends on the quiescent gate voltage.</td>
 </tr>
 <tr>
 <td><code>Dispersion</code></td>
@@ -533,15 +539,23 @@ fit: the step writes <code>Linear</code> charges from <code>Typed</code> instead
 <tbody>
 <tr>
 <td><code>DataSets</code></td>
-<td>The S-parameter sets to fit to. Absent: every set with S data. One trap state, as for the currents, unless <code>Traps</code> models trapping: then an <code>ANN</code> <code>Qd</code> takes the trap states when pulsed S-parameters give each a level, and <code>Qg</code> never does. At two or more temperatures an <code>ANN</code> charge takes <code>T</code> as an input; any other method is fitted temperature-independent.</td>
+<td>The S-parameter sets to fit to. Absent: every set with S data. One trap state, as for the currents, unless <code>Traps</code> models trapping: then an <code>ANN</code> <code>Qd</code> takes the trap states when pulsed S-parameters give each a level, and an <code>ANN</code> <code>Qg</code> does with <code>TrappedQg</code>. At two or more temperatures an <code>ANN</code> charge takes <code>T</code> as an input; any other method is fitted temperature-independent.</td>
 </tr>
 <tr>
 <td><code>Qg</code>, <code>Qd</code></td>
-<td>Each <code>Method</code> (<code>ANN</code>, the default, <code>Table</code> or <code>Equation</code>) and that method's settings: <code>Hidden</code> (<code>[8, 8]</code>), <code>Activation</code> and <code>MaxIterations</code> (3000) for a network, trained on the charge's two capacitances; <code>GridStep</code> (0.1 V), <code>Interpolant</code> (<code>ANN</code>, or <code>RBF</code> through the points themselves), <code>Path</code> (<code>A</code>, <code>B</code> or <code>Mean</code>, the default) and <code>Smoothing</code> for a table integrated from the capacitances; <code>Template</code> (<code>Depletion</code>, <code>Angelov</code> or <code>Linear</code>) or the user's own <code>Expression</code>, with <code>Parameters</code> and <code>Algorithm</code>, for an equation.</td>
+<td>Each <code>Method</code> (<code>ANN</code>, the default, <code>Table</code> or <code>Equation</code>) and that method's settings: <code>Hidden</code> (<code>[8, 8]</code>), <code>Activation</code>, <code>MaxIterations</code> (3000) and <code>FinishSteps</code> (as for the currents) for a network, trained on the charge's two capacitances; <code>GridStep</code> (0.1 V), <code>Interpolant</code> (<code>ANN</code>, or <code>RBF</code> through the points themselves), <code>Path</code> (<code>A</code>, <code>B</code> or <code>Mean</code>, the default) and <code>Smoothing</code> for a table integrated from the capacitances; <code>Template</code> (<code>Depletion</code>, <code>Angelov</code> or <code>Linear</code>) or the user's own <code>Expression</code>, with <code>Parameters</code> and <code>Algorithm</code>, for an equation.</td>
 </tr>
 <tr>
 <td><code>Anchor</code></td>
 <td><code>[vgs, vds]</code> where both charges are zero. Absent: <code>[0, 0]</code>, or the data point nearest it when it lies outside the data.</td>
+</tr>
+<tr>
+<td><code>C12Floor</code></td>
+<td>Absent: an <code>ANN</code> <code>Qg</code> is trained to <code>C12</code> (−Cgd) in farads, so the biases where Cgd is largest, at low <code>vds</code>, decide it. A number such as 0.1 judges <code>C12</code> against its own value, down to that fraction of its largest: a relative error in <code>C12</code> then counts as 0.3 of the same relative error in <code>C11</code>. Use it when the gain or stability at high <code>vds</code> is off because Cgd is.</td>
+</tr>
+<tr>
+<td><code>TrappedQg</code></td>
+<td>false: only <code>Qd</code> takes the trap states, and only with pulsed S-parameters. True gives them to an <code>ANN</code> <code>Qg</code> as well: use it when Cgd follows the quiescent drain voltage rather than the instantaneous one.</td>
 </tr>
 <tr>
 <td><code>FlatnessLimit</code></td>

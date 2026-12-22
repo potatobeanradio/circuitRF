@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CircuitRF.Diagnostics;
+using CircuitRF.Design.Circuit;
 using CircuitRF.Engine;
 
 namespace CircuitRF.Cli.Serve;
@@ -237,6 +238,8 @@ internal sealed class McpServer
                 // (R-aut-9, R-aut6-4). The `reference` TOOL offers the same bytes for the clients
                 // that do not surface resources to the model at all.
                 ["resources"] = new JsonObject { ["listChanged"] = false, ["subscribe"] = false },
+                // What another circuitRF asks of this one before it sends a run, where the version alone would not say.
+                ["experimental"] = new JsonObject { ["circuitrf"] = new JsonObject { [CircuitRF.Design.Remote.HostApp.ThermalMesh] = true } },
             },
             ["serverInfo"]   = new JsonObject { ["name"] = "circuitrf", ["version"] = Version() },
             // Terse, English, invariant (R-aut5-7). It says the three things a client cannot learn
@@ -263,6 +266,9 @@ internal sealed class McpServer
                 "'reference examples <name>' gives one's README, files, " +
                 "cells and analyses; 'create what=example path=<dir> name=<name>' copies it under the root " +
                 "to read, run and change. Start from the nearest one.\n" +
+                // The Package component's types are values of one parameter, which no catalogue entry lists.
+                "Device packages (QFN, DFN, SOIC, power flanges, ceramic): 'reference packages' lists every Package= type with its " +
+                "body, leads and pad and how to place one; 'reference packages <name>' gives its pins and lead estimates.\n" +
                 "\n" +
                 // The 3D EM half: nothing above it so much as names a .cem, so an agent learned that
                 // circuitRF solves cavity resonances only by noticing one enum value in a 54 kB topic.
@@ -292,6 +298,9 @@ internal sealed class McpServer
                 "server queues only its own runs, not another session's, the application's or a second server's. dryRun and every EM " +
                 "run warn when solves are already running here, and a solve started beside them is stopped before together they " +
                 "pass the machine's memory; do not start a build or a test suite beside one either. " +
+                "A run can go to another computer instead: run analysis=em (or a circuit run, optimize, yield) host=<host>; remote action=status|runs|collect follows " +
+                "it there. To set one up, read 'reference remote-host', call remote action=check, fix what it lists and call it " +
+                "again; ask the person before anything that needs administrator rights or touches the SSH server, keys or accounts.\n" +
                 "A long run or check takes async=true and returns a job id at once; " +
                 "job action=status|cancel|result id=<id> follows it. Reading tools (find, check, explain, read, " +
                 "reference, render, plot, solver) are answered while a run is going.\n" +
@@ -433,11 +442,25 @@ internal sealed class McpServer
                 // A process kit's devices drawn with the process's own cells rather than the generic FET generator.
                 "A process kit's device drawn with the kit's own cells: write a Python generator in the kit folder, declare it " +
                 "with the kit's pcell-generators.json, and name it in the device's Layout in the kit's .ctech; a workspace " +
-                "referencing the kit finds it, and its scripts run once the user allows them (this server asks). Pins 1..n " +
+                "referencing the kit finds it, and its scripts run once the user allows them (this server asks). The kit's " +
+                "own drawing routines come first: where the kit carries a routine that draws a cell (its parameterised-cell " +
+                "code, or a stored layout per size) and its licence allows it, the generator runs that routine or reads that " +
+                "layout rather than drawing a new cell. Code in another language than Python is ported (translated " +
+                "routine by routine, keeping its structure, arithmetic and grid snapping, or interpreted by the generator) " +
+                "and compared with the kit's stored layouts at the smallest, a middle and the largest size; rebuild only a helper that cannot run (encrypted, or calling its own " +
+                "tool's library) from the readable code that calls it, checked against the kit's stored layouts, never " +
+                "decrypted; write a new routine only for a cell the kit does not draw, and use the FET generator only when " +
+                "the kit has no transistor cell. Pins 1..n " +
                 "in the part's terminal order. Check each size with check on a layout holding it and with lvs after Update " +
                 "Layout. A built-in passive (MIMCAP, TFR, VIAGND, ...) is named instead in the .ctech's PartLayouts, part id " +
                 "to generator; the generator takes the part's own parameters and returns its pins (1, 2; A for a ground via). " +
-                "'reference process-kits' (#kit-cells) has the steps.\n" +
+                "'reference process-kits' (#kit-cells) has the steps. A ported routine keeps its drawing operations: circles, " +
+                "donuts and arcs become polygons at the side count the routine asks for (the facets set the spacing the rules " +
+                "measure), layer booleans and sizing go to the generator API's clip and offset (computed by circuitRF), a shape " +
+                "with a hole is one Polygon with holes, and the routine's parameter limits are each Parameter's minimum/maximum, " +
+                "with the generator refusing a value outside them. Take each range from the foundry's own definition of the cell " +
+                "(the layout cell's parameter checks, else the range checks of the kit's simulator-side definition of the same " +
+                "component), never from what passes DRC. 'reference pdk-authoring' is the generator API.\n" +
                 // A process kit's own passives as kit parts with the kit's parameters, not only its transistors and diodes.
                 "A process kit's own passives (spirals, mesa and thin-film resistors, MIM and other capacitors, pads, back " +
                 "vias): make a kit part for EVERY passive cell the kit has, each taking that cell's own parameters and drawn by " +
@@ -465,6 +488,16 @@ internal sealed class McpServer
                 "one refuses the part, naming it. Grade with model noun=validate path=<fet.cmc> model=<the part folder>; if " +
                 "the measurement had a resistor the part does not (a gate-bias resistor), grade a copy whose .cnl adds it. " +
                 "Only a library the user is licensed to run, and only while Settings allows external device workers. " +
+                "The library is usually only the nonlinear core; the network around it (pads, feeds, parasitics, often the " +
+                "N and W scaling) and which core node is the intrinsic gate, drain and source come from, in order: the kit's " +
+                "readable netlist that places the device and the formulas behind its symbol, the handbook's equivalent " +
+                "circuit, else the device's fitted network (say so in the part's Description). Never decrypt, never answer " +
+                "a licence check the library makes (stop and ask the user), and read compiled wiring code only with the " +
+                "licensee's explicit agreement. Before grading, check: the current scales with N*W; the temperature unit " +
+                "(DC at the measured temperature; move the argument between temperature and celsius); NaN or a division " +
+                "by zero means a process-corner argument fell back to 0 (its nominal value goes in the map's defaults). " +
+                "A device whose element uses a model built into the foundry's simulator cannot be native: keep the fitted " +
+                "part. 'reference process-kits' (#native-network, #native-check), " +
                 "'reference model-library-format' (#worker, #worker-map).\n" +
                 "On an instance line the NETS come first and every 'Key=value' after them; how many " +
                 "nets each type takes is the 'nets' field of reference components, which is not the " +
@@ -568,7 +601,7 @@ internal sealed class McpServer
                 _jobs.Started(job);
                 int exit = 1;
                 JsonObject result;
-                try { result = BuildResult(tool, arguments, job.Observe, job.Cts.Token, out exit, e => { lock (job) job.Estimate = e; }); }
+                try { result = BuildResult(tool, arguments, job.Observe, job.Cts.Token, out exit, e => { lock (job) job.Estimate = e; }, h => job.Hold = h); }
                 catch (Exception ex) { result = ToolResult(RefusalDocument(tool, CliDiagnostics.ServeToolFailed(tool, ex.Message)), 1, false, arguments); }
                 _jobs.Finished(job, result, exit);
             });
@@ -583,7 +616,7 @@ internal sealed class McpServer
         lane.Add(() =>
         {
             try     { Invoke(id, tool, arguments, progressToken, cts.Token); }
-            finally { _inFlight.TryRemove(key, out _); cts.Dispose(); }
+            finally { _inFlight.TryRemove(key, out _); _jobs.Waited(id, null); cts.Dispose(); }
         });
     }
 
@@ -651,7 +684,7 @@ internal sealed class McpServer
         Action<RunProgress>? observer = progressToken is null ? null : p => Report(progressToken, p);
         Action<string>? estimate = progressToken is null ? null
             : line => Report(progressToken, new RunProgress("estimate: " + line, 0, 0));
-        _rpc.Result(id, BuildResult(tool, arguments, observer, ct, out _, estimate));
+        _rpc.Result(id, BuildResult(tool, arguments, observer, ct, out _, estimate, h => _jobs.Waited(id, h)));
     }
 
     /// <summary>
@@ -661,7 +694,7 @@ internal sealed class McpServer
     /// <param name="estimate">Where an <c>em</c> run's estimate goes before it starts (R-emb5-2), stated once as the first
     /// progress observation. Null when nobody is listening, and the dry run is then not made.</param>
     private JsonObject BuildResult(string tool, JsonObject? arguments, Action<RunProgress>? observer, CancellationToken ct,
-                                   out int refusedCode, Action<string>? estimate)
+                                   out int refusedCode, Action<string>? estimate, Action<RunHold>? hold = null)
     {
         string document;
         bool   overlay = false;
@@ -704,7 +737,7 @@ internal sealed class McpServer
 
             document = argv is null
                 ? RefusalDocument(tool, refusal!, out refusedCode)
-                : RunVerb(argv, observer, ct, out refusedCode, tool);
+                : RunVerb(argv, observer, ct, out refusedCode, tool, hold);
         }
 
         var result = ToolResult(document, refusedCode, overlay, arguments);
@@ -882,7 +915,7 @@ internal sealed class McpServer
     /// the bytes a resource returns came out of the same function a tool call's did (R-aut-13).</para>
     /// </summary>
     private string RunVerb(string[] argv, Action<RunProgress>? observer, CancellationToken ct,
-                           out int exitCode, string tool)
+                           out int exitCode, string tool, Action<RunHold>? hold = null)
     {
         // EMB-5 R-emb5-1 — this call's own collectors, empty, for as long as it runs: calls on the pool are in flight
         // together, and one call's diagnostics, outputs or result section must never reach another's document.
@@ -893,7 +926,7 @@ internal sealed class McpServer
 
         try
         {
-            using var _ = RunHost.Install(ct, observer);
+            using var _ = RunHost.Install(ct, observer, hold);
             exitCode = Runner(argv);
         }
         catch (OperationCanceledException)
@@ -955,6 +988,12 @@ internal sealed class McpServer
         // Total 0 means INDETERMINATE, which RunProgress states explicitly. Sending a zero would
         // read as a finished run rather than an unknown one, so the field is left out instead.
         if (p.Total > 0) parameters["total"] = p.Total;
+        // brief-em3d-146: the same as data, for a circuitRF that draws its own progress row from it.
+        parameters["circuitrf"] = new JsonObject
+        {
+            ["stage"] = p.Stage, ["completed"] = p.StageCompleted, ["total"] = p.StageTotal, ["unit"] = p.StageUnit, ["detail"] = p.StageDetail,
+        };
+        if (p.Data is { } data) parameters["circuitrf"]!["data"] = data;
 
         _rpc.Notify("notifications/progress", parameters);
     }

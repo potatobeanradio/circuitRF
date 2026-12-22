@@ -719,8 +719,10 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
             : null;
 
     /// <summary>Simulate's tooltip: why it is off — the banner's reason, or (brief-emi-6) a comparison with fewer than two
-    /// solvers that can run here, which has no banner.</summary>
-    public string? SimulateTip => BlockingReason ?? CompareBlockingReason;
+    /// solvers that can run here, which has no banner. brief-em3d-145 — or what the chosen host does not have for this setup;
+    /// Simulate stays on then, because the run's own refusal says where it looked and what to do.</summary>
+    public string? SimulateTip => BlockingReason ?? CompareBlockingReason ??
+        (EmRunHost.Is3DEm(Working) ? CircuitRF.Design.Em3d.Em3dSolvers.Of(Working.Solver3D).Select(Em3dSolverInstallState.MissingOnHost).FirstOrDefault(w => w is not null) : null);
 
     public bool CanRun =>
         !IsBusy &&
@@ -2267,7 +2269,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     }
 
     /// <summary>The one-line note R-emp-6 asks for: this is a machine setting, not part of the design.</summary>
-    public string SolveCoresNote =>
+    public string SolveCoresNote => !CoresApply ? $"For this computer only. {EmRunHost.For(HostWork)?.Display} has its own limits." :
         $"A machine setting, not part of this design — it is not saved in the .cem, and it changes no " +
         $"answer. This machine reports {EmSolveCores.ProcessorCount} core(s).";
 

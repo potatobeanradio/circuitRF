@@ -216,7 +216,13 @@ namespace RfCore.Export
         // `filter lc`: the LC Filter Designer's ladder — the specification, the terminations and each element at
         // its exact and its series-snapped value.
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        System.Text.Json.Nodes.JsonObject? LcFilter = null);
+        System.Text.Json.Nodes.JsonObject? LcFilter = null,
+        // brief-em3d-145: `remote` — a host's check list, state, limits or runs.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        System.Text.Json.Nodes.JsonObject? Remote = null,
+        // brief-em3d-146: `simulate` — the run beside its cubes (status, notes, warnings, errors, convergence), or its estimate.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        System.Text.Json.Nodes.JsonObject? Simulate = null);
 
     /// <summary>
     /// Where an <c>em</c> run put its temporary files — so a caller can tell which disk a run filled, or why it was refused.
@@ -2559,7 +2565,11 @@ namespace RfCore.Export
         /// <summary>brief R-hbv-3 — a multi-tone hb whose tones are whole multiples of the lowest and still run as independent
         /// tones: the run's own warning, said before the run. Null otherwise.</summary>
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? Tones = null);
+        string? Tones = null,
+        /// <summary>brief VCK-3 R-vck3-6 — an analysis run by an external solver: which one, the program's version and path (or that none
+        /// is found, with the verb that installs it), and the method. Null for a native analysis.</summary>
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        IReadOnlyList<string>? Solver = null);
 
     /// <summary>brief-paa-3 — <c>explain --analysis</c>'s lines for a Phased Antenna Array: the level sentence, the coupling range, and each
     /// pattern the array takes with the elements (1-based, row-major) that take it — or the sentence the run refuses with.</summary>
@@ -2997,6 +3007,7 @@ namespace RfCore.Export
     /// generated: a land pattern resolves its copper, mask and silkscreen BY ROLE against this, and
     /// the shipped technologies disagree about every layer key. Absent for a cell, whose artwork is
     /// already on disk on keys of its own.</param>
+    /// <param name="FootprintPorts">How many ports the footprint is for: fewer than <c>Pads</c> when several pads are one port.</param>
     public sealed record ExplainFootprintJson(
         string  Component,
         string  Stated,
@@ -3009,7 +3020,8 @@ namespace RfCore.Export
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         string? Technology,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? Refusal);
+        string? Refusal,
+        int FootprintPorts = -1);
 
     public sealed record ExplainReportJson(
         string                              Path,
@@ -4163,7 +4175,10 @@ namespace RfCore.Export
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         IReadOnlyList<ReferenceRecognitionRuleJson>? RecognitionRules = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        IReadOnlyList<string>?                  Constants = null);
+        IReadOnlyList<string>?                  Constants = null,
+        /// <summary>Where it comes from: <c>shipped</c>, <c>installed</c> (a <c>.ctech</c> added under Settings ▸
+        /// Technologies) or <c>process-kit</c> (a kit added there, which a workspace references rather than copies).</summary>
+        string                                  Origin = "shipped");
 
     /// <summary>One drawing layer, by the Key a <c>.clay</c> shape names it with.</summary>
     /// <param name="InStackup">Whether a Conductor or Via stackup entry draws on it. False is a

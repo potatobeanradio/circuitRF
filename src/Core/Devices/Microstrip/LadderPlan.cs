@@ -480,7 +480,7 @@ public static class LadderPlan
                     {
                         double arm = b.W / 2.0 + CrossThroughPast, xc = x + arm;
                         int up = End(), down = End();
-                        plan.Add(new PlanCross([to, up, cur, down], xc, 0.0, 0.0, after, b.W, w, b.W, arm, reach, arm, reach));
+                        plan.Add(new PlanCross([cur, to, down, up], xc, 0.0, 0.0, w, after, b.W, b.W, arm, arm, reach, reach));
                         tip.Add((up, xc, reach, true));
                         tip.Add((down, xc, -reach, false));
                         x += 2.0 * arm;

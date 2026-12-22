@@ -5,6 +5,24 @@ Going forward, a completed brief's detail lands here instead — one `##` sectio
 only for findings that are still true, still surprising, and would cost someone real time to
 rediscover. Mirrors `src/Ui/DataDisplay/RESOLVED.md`'s own pattern.
 
+## A spiral is a network of its sides (2026-12-19)
+
+`SPIRAL` and `OSPIRAL` used to be one series R-L with a capacitor at each end, which has one resonance where a coil of
+several turns has many, so the part was wrong at every frequency above the first. `SpiralNetwork` now makes every side a
+section of its own (R, L, mutual inductance to every other side and to the images, capacitance to ground, to the turns
+beside it and to the escape where it crosses) and reduces them to the two terminals at each frequency. `RSPIRAL` is the
+same network for a rectangular coil stated by its side lengths.
+
+- **The inductance at low frequency is still the sum over the drawn path.** `SpiralNetworkTests` holds it, together with
+  passivity and a second resonance.
+- **`Ks` matters as much as `Kg`.** A turn between two others has far less capacitance to ground than a lone line. Summing
+  lone-line capacitances puts the first resonance too low, and no single scale on the total serves one turn and seven.
+- **The current is on both faces of the strip.** With the skin depth well under the thickness, the resistance uses two
+  skin layers; one layer reads nearly twice the loss.
+- **The corrections (`Kg Ks Km Ma Mb Lc Lx`) are for one set over many sizes.** Fitted with the band widened in steps, the
+  set converges. Started at full bandwidth it settles on a wrong resonance.
+- **Its limit** is the next resonances of a coil with many turns, where the answer depends on small capacitances.
+
 ## Decimal comma accepted in every input field (2026-09-21)
 
 Owner report: circuitRF refuses `1,5` in its editable numeric fields, and much of the world writes
@@ -5501,3 +5519,450 @@ the pool allows.
 The same report now runs about ten times faster, with the same numbers. A worker that does not say it is stateless behaves exactly as
 before: one process, every create sent, every release destroyed. `ComponentModelFactory` sends the temperature key to a
 pool as it does to a single provider. Gate: `WorkerInstanceReuseTests`.
+
+## An Amp's table file is rebased like every other file parameter (2026-12-09)
+
+`Model=Table` gave the Amp a `File` that `ResolveParameters` resolves against the run's base directory, but
+`FileReferences` did not list it. The extractor rebases only the parameters that list names, so an Amp placed in a sub-cell
+living in another folder kept its relative table path, and the path was then resolved against the wrong directory. Found
+by `OwningRootPathTests`' source scan, which fails on any `ResolveFileReference` call whose parameter the predicate does not
+name. `Amp.File` is now a `Path`. The elaborator strips its quotes, so the quoted path a rebase writes reads back unchanged.
+
+## A compiled model's noise never reached the noise analysis, and a cell had no noise switch (2026-12-11)
+
+**The C-entry worker dropped every noise output.** A library of that kind declares noise outputs beside its
+currents and charges, and ties each to two terminals with a separate noise-source declaration. The worker skipped
+both, so every part built on such a library was noiseless in the S-parameter and harmonic-balance noise analyses.
+Only the resistors around the core were noisy, and an NF from such a part read optimistic with nothing to say so
+(the noiseless-parts warning only names a part that declares no sources at all; the part's resistors kept it off
+that list). The worker now serves them (`tools/senior-worker/README.md`, Noise). Two findings shape it:
+
+- **The density is written by the evaluation, into the result block.** Not into the current vector and not into
+  any other field of the state: probing every field with sentinels found nothing until the result rows were read.
+  The value already includes `4kT` at the temperature the model was given, so the host passes it on unscaled.
+- **Libraries commonly gate their noise behind a parameter that defaults to off.** With it off the densities are
+  all zero, which looks like a model with no noise rather than a switch left off. The map's default has to turn
+  it on; the part's user switches noise with `Noise=yes|no`, not with that parameter.
+
+**`Noise=no` on a cell instance now quiets every element the cell elaborates to**, nested cells included, using
+the same depth counter the ComposedFET path already used. Before this, the switch was taken on primitives and on a
+ComposedFET only, so a device delivered as a cell (a kit's native part) could not be switched off by the key every
+other part takes, and the GUI drew no Noise box on it. A cell that declares a parameter or variable named `Noise`
+keeps it as its own: the override binds that parameter and the switch is not taken. The parameter editor now
+draws the Noise box on any cell instance (`ParameterEditorViewModel.HasNoiseRow`).
+
+**A stand-in for an ideal element must be noiseless.** A native part rebuilds the network around a compiled core
+from circuitRF parts, and one element of the foundry tool's network, an ideal delay, is built here as a 1 Ω input
+resistor driving a delayed controlled source. That resistor's thermal noise sits on the device's own current path
+and dominated everything else: NFmin rose several-fold across the band and Rn by more than an order of magnitude.
+Any resistor that exists only to emulate an ideal element carries `Noise=no`. Gates:
+`DeviceNoiseTests.CellInstance_NoiseNo_QuietsEveryElementItElaboratesTo`,
+`DeviceNoiseTests.CellDeclaringNoise_KeepsItAsItsParameter`, `PartNoiseSwitchTests.ACellInstance_HasTheBox`,
+`verify-centry.py`'s noise checks.
+
+## White noise sources, and how a series noise voltage reaches a current-only noise analysis (2026-12-11)
+
+`Inoise` (a current in parallel, an open circuit to the signal) and `Vnoise` (a voltage in series, a short to the
+signal) exist so a model can state a noise its elements do not carry, and so a netlist written for a simulator
+that has such elements can be rebuilt here. Both take an rms density (A/√Hz, V/√Hz) and declare one source through
+`ComponentModel.NoiseSources`, so the S-parameter and harmonic-balance noise analyses read them exactly as they
+read a device's.
+
+Every noise source in those analyses is a current between two nodes, mapped onto node rows only; a series voltage
+needs a branch row they never look at. `Vnoise` is therefore a 1 S gyrator whose second port runs from an internal
+node (`__vnoise_{path}_int`, minted by the elaborator) to ground and carries only a noise current of density V². A
+gyrator port driven by nothing but a current source holds the other port at `−i/g` with zero impedance, which is an
+ideal series voltage source, with no branch unknown and no special case in either analysis. The internal node's
+diagonal is zero, as an ideal source's branch row is. Gates: `NoiseSourcePartsTests` (each gives the closed-form
+F = 2 on a matched thru; `Vnoise` leaves S21 = 1 exactly).
+
+## A passive compiled model was noiseless, and the worker's map read keys across models (2026-12-11)
+
+**A model with no noise outputs.** A switch core commonly declares no noise, so a part built on one was noiseless
+whether it was on or off. The worker now serves thermal noise from the map (`"thermalNoise"`,
+`tools/senior-worker/README.md`, Thermal noise): 4kT times each pair's weight in the symmetric part of the core's
+own G at the bias. Three findings shaped it:
+
+- **Pairing by reciprocity misses conductance.** Serving only pairs whose two entries are both negative (a
+  resistor's signature) left out a channel that a core senses on one pair of terminals and injects on another,
+  separated by milliohms: its entries are one-sided. The symmetric part over every coupled pair is the
+  thermal noise of a passive core; its few negative weights are small, and clamping them to zero is invisible in NF.
+- **A conductance routed through the network around the core is not in G.** Where a core drives its channel
+  from a current it senses through a delay stand-in (a 1 Ω resistor and a delayed controlled source), G carries
+  only the sense and the drive, and the channel appears once that loop is closed. Without the closure an on-state
+  switch reads well below its passive-network NF; with it, simulated NF equals 10·log10(1/G_A) on and off when the
+  delay is set to zero. With the delay in place the two drift apart at high frequency, because the noise is taken
+  at zero frequency while the delay changes the loss.
+- **A heat port is not a pair.** Its rows carry power sensitivities, and including them made the noise
+  covariance indefinite (NaN NF). `"thermalSkip"` leaves them out.
+- **The added noise can be turned off per instance.** A simulator that gives the model only the noise it
+  declares shows such a switch noiseless apart from its network, with an NF well below its insertion loss, so a
+  user comparing the two would see an advantage that is not physical. The noise stays on by default, and the
+  worker declares one extra instance parameter, `thermalNoise` (0 serves zero), so a part can expose the other
+  simulator's result on purpose. It is declared only for a model the map gave thermal sources, because the host
+  refuses any parameter `describe` does not list.
+
+**`json_object` returned a length that ran to the end of the enclosing text**, so a search inside one model's map
+section found a key from a later model's section whenever the first lacked it. Any key one model sets and another
+does not (`temperature`, `celsius`, `defaults`, `arguments`) could leak forward. It now returns the object's own
+extent. Gate: `verify-centry.py`'s thermal checks, whose map sets different thermal keys per model.
+
+## Filter extraction: the spec checks judged the board's loss as mistuning (2026-12-13)
+
+**`FilterExtraction.Extract` read the centre, bandwidth, ripple and return loss off the lossy samples** and held them to
+the lossless spec within 2 %. On a real board (Qu ≈ 111 on the shipped 20 mil stack) the passband sags toward its edges,
+so a filter tuned exactly to its synthesis failed all four; the Filter Designer's own ideal-at-Qu curve would have too.
+The Designer opened on 9 of 11 checks failing, and no realiser on no spec surveyed passed. The four now come from the
+extracted matrix run with no loss (`CouplingMatrix.Response` at Qu = ∞); the loss stays reported as the insertion loss
+and Qu, with no verdict. Gate: `FilterExtractionTests.AnIdealChebyshev_ShowsItsSpec(111)`.
+
+**Do not take the loss out by evaluating the fit at s = −δ + jω.** It is the same response for an ideal filter (the gate
+above passes either way), but off the axis it amplifies the rational fit's error on a real one: a polished hairpin whose
+every matrix entry and return loss passed read 1 dB of ripple and a 17 MHz band that way. The matrix is consistent with the
+matrix checks by construction.
+
+**What the same survey found, and what became of it (2026-12-13):**
+- **Shorted stubs and arrays ignored their grounding vias.** A shorted end is a VIAGND on the bench and on Place, a short
+  through ~0.5 nH on 1.6 mm, which a line reaches atan(ωL·Y) further on: the combline on FR-4 landed at 2.1 GHz for 2.4.
+  The combline's and interdigital's strips are now drawn that much shorter (`CoupledArraySynthesis.ViaLength`), and a
+  shorted ladder stub likewise (`LadderSynthesis.ViaAngle`). Tests that ground those pins on node 0 no longer describe the
+  part, so `CoupledArraySynthesisTests` and `LadderRealiserTests` ground them through a VIAGND too.
+- **The ladder realisations had no via sites at all**, so a shorted stub floated on the bench and on Place; they carry the
+  plan's sites now.
+- **Shorted-stub lengths ran from junction centres**, while MTEE/MCROSS draw a stub from its through line's edge and a line
+  between stub edges: on FR-4 a 12 mm wide stub on a 4.8 mm line landed 20 % low. Drawn to those planes now
+  (`JunctionPlanes`); a stub as wide as it is long is refused, as no junction model describes it.
+- **Polish and the fab check never read a ladder's dimensions**: their patterns wanted `W=1.2,` where `LadderPlan.Format`
+  writes `W=1.2mm,`. Every MLAD went untuned and unchecked.
+- **The lumped ladder's reach was a reactance window, Z0/10 to 5·Z0**, which refused a 3 pF capacitor at 180 MHz and every
+  5-pole elliptic. It is now what limits a chip part: under 1 nH or 0.3 pF its pads rival it, and above half its
+  self-resonance (0.15 pF across an inductor, 0.5 nH in a capacitor) it is no longer its value. At 2.4 GHz the pads and
+  vias of a 1 nH part still detune a third-of-an-octave filter beyond what its values can absorb; at VHF it passes.
+- **The ripple check was four times stricter than return loss**: 2 % on 0.1 dB is 0.002 dB, while 2 % on 16.43 dB is
+  0.33 dB. It now passes the ripple whose return loss is 98 % of the spec's (0.108 dB for 0.1 dB).
+- **An unbounded tuner makes unbuildable filters.** The first Polish for every family found an interdigital with 22 µm gaps,
+  asymmetric strips and a 0.1 mm strip; it is bounded around the synthesis and floored at the board's rules (`FilterPolish`).
+
+**Still open:** the interdigital on 1.6 mm FR-4 lands far from its band (17.8 dB loss at 2.4 GHz, 8 % wide) and Polish does
+not recover it in 20 s; on 20 mil RO4350B its terminating lines need a 0.1 mm gap. The stepped-impedance hairpin refuses on
+both shipped boards. Neither has a Designer example (`FilterExamples`).
+
+**With no technology the Designer had nothing that could build the default.** Every microstrip realiser refused for want of a
+substrate, leaving the lumped LC ladder, whose MLAD body then ran on the part's built-in default board anyway (εr 4.4,
+1.6 mm) and whose pads swamp a 4 % ladder's 0.048 pF series capacitor: 11 of 11 checks failed, with the same six ideal
+parts wired directly giving a perfect response. The Designer now designs on that same default board when there is no
+technology (`FilterDesignerViewModel.NoTechnologyBoard`), which is what `MicrostripSubstrateInjection` leaves a placed part
+on, so the placed part simulates as designed.
+
+
+## Package: a flange left unwired
+
+**A cutout package's flange is easily left unwired in a schematic**, because the board has no land for it and the carrier beneath grounds
+it. Every lead's capacitance is to that pin, so with nothing on it the capacitance returns nowhere and the leads couple to each other through
+it instead. The run went on with no message: a two-device harmonic-balance run through CER-780S-4-2 leads moved by about 1 % at the
+fundamental, and more where the leads carry larger capacitance. Elaboration now warns when a Package's pad or flange touches nothing outside
+or inside (`Elaborator.WarnPackagePadsUnconnected`), and says to ground it. With it grounded, the same run matches the leads drawn as
+discrete L and C to 0.05 %.
+
+
+## Trace temperature (brief DOH-9)
+
+**MCURVE was open at DC.** It wrapped an MLIN but declared no shorted terminals, so the DC engine kept only the real part
+of the line's clamped near-DC stamp, which is not a short: a current fed through a curve met an open circuit with no
+message. It now declares its two pins shorted at DC (`IDcShortedTerminals`), as MLIN does, and is an `IUniformLine`
+through its inner MLIN, so envelope, transient and the SPICE writer now step it as the line it is modelled as instead
+of as an opaque frequency-domain block.
+
+**`Microstrip/TraceTemperature` is the one trace thermal model**, reached by MLIN/MCURVE/MTAPER (`Kth`, `TempBase`) and
+by the plugin host call `temperature`. Heat leaves only through the board: the thermal conductance per length is the
+line's capacitance per length with εr taken to infinity (the electrostatic analogue, top face insulated), scaled by
+k/(ε0 εr). DC loss is the copper's at temperature; RF loss is the strip's share of the line's conductor loss (the
+incremental inductance on the strip surfaces only, the ground plane's share is not under the trace), never below DC; half
+the dielectric loss is counted. The fixed point T = Tb + q'(T)/G'th is iterated from Tb, so it lands on the lowest root;
+past the copper resistivity table it is runaway (NaN). Axial conduction and air are left out, so it errs hot near a
+cooler pad. MLIN's pin current at DC is recomputed with the same sinh clamp its stamp uses (`TLineModel.UniformLinePinCurrent`),
+otherwise the recomputed DC current disagrees with what HB's k = 0 solve carries.
+
+**`Kth` comes from the technology, and is not declared on the part.** `SubstrateResolver.ResolveElectrical` puts the
+dielectrics between the two conductors in series by thickness (k = H/Σ hᵢ/kᵢ, each material's k at 25 °C) and the
+schematic's substrate injection writes it as `Kth`, as it writes `Roughness`, only when every one of those dielectrics names
+a material that states a conductivity; an instance's own `Kth` wins. A declared default would be written into every
+existing netlist. No technology circuitRF ships names a dielectric material with a conductivity (their dielectric layers
+state εr inline, and the one that names a material names one without k), so no shipped example reports `TraceTemp`.
+
+**MCLIN, MCLINN, MKLOPF and MRADIAL are heated too.** A coupled line is `ICoupledTraceHeated`: each strip is a trace,
+its current along z from the part's own admittance blocks over the near and far segments, and each strip's rise adds its
+neighbours' heat through the line-source image resistance ln(√(d²+4h²)/d)/(πk), capped by the strips' own. The strips
+are solved together by fixed point and the hottest is reported. MKLOPF's trace is its section table; MRADIAL's is its
+sector stepped as chords, from its RF current only (a stub carries no DC). MCLINN's stamp now goes through the same
+admittance blocks its pin currents are read from.
+
+## Package lead coupling and 3D corrections (DOH-8, 2026-12-18)
+
+Two leads of a power package are 0.8 to 2.6 mm long at 8.89 mm pitch. A 2D coupled-line estimate of their mutual inductance read
+3.4× (ceramic) and 12× (molded) the 3D value: per unit length it is right, but leads this short couple as loops, and a loop's mutual
+falls off far faster with spacing. The mutual is now that of the two lead-and-image loops (`PackageTypes.ImageMutual`, the bar
+mutual at the pitch less the bar mutual at the image distance); the capacitance between them stays the coupled-line estimate. Both
+still read about half the 3D, which the stored factors (`PackageCorrections`) take up. The self values read low too: the molded
+TO-248 lead's L by 49 %, not the 20 to 25 % once quoted. A blanket `M` override was left out on purpose: lower-case `m` is the
+device multiplier, and a mistyped case would silently multiply the package.
+
+## BONDPAD's model (2026-12-18)
+
+`BondPadModel` is two open MLIN stubs of `L/2` from the centre, each ended by `MicrostripOpenEnd`'s capacitance, in
+parallel to ground. The comparison test against MLIN stubs lengthened by the open end's Δl runs on a LOSSLESS substrate:
+the end capacitance is lossless by construction and a Δl of line is not, so on a lossy one the two differ by ~1e-3 in
+S11 for that reason alone.
+
+## The microstrip line on thick, narrow metal (2026-12-19)
+
+Two errors in the shared static line and loss, both largest where W/h is small, so on thin-substrate lines more than on boards:
+
+- **Thickness.** `HammerstadJensen.Compute` took the air line's impedance at u₁ and the permittivity at u_r, which multiplies
+  the side walls' air capacitance by the substrate's permittivity: thicker metal RAISED εeff. The published form is
+  Z₀ = Z₀₁(u_r)/√ε(u_r), εeff = ε(u_r)·[Z₀₁(u₁)/Z₀₁(u_r)]². Against the boundary-element solve at W/h = 0.1, t/W = 0.22 the
+  εeff difference went from 4.7 % to 0.02 %, and on the microstrip branch of CPWG from 3.6 % to 1.7 % at worst.
+- **Conductor loss.** `MicrostripLoss.ConductorLossNpPerM` was the wide-strip limit Rs/(Z₀·W) under the name of Wheeler's rule:
+  3.5 times too high for a 12 µm strip, 3 µm thick, on 100 µm. `CausalLoss` turns conductor loss into phase, so εeff at 11 GHz
+  was another 10 % high. It now takes h and t and goes through `PlanarLineLoss`, as CPWG and SLIN do; its floor at DC is the
+  sheet resistance, which MTAPER and MKLOPF now subtract as MLIN did.
+
+Every part synthesizing a width from Z₀ (the plans, MKLOPF) draws slightly different copper; fingerprints and the PCell golden
+file were re-recorded. The internal reactance still goes into γ alone, not Z₀ (below 3 % on the narrowest strips tried).
+`TransientRealization.LineTolerance` is 1.5e-3: 25 mm of 0.8 mm FR-4 costs 1.1e-3 at 20 GHz from holding one Zc, whatever its value.
+
+## MCROSS: the negative inductance joins the two lines' midpoints (2026-12-19)
+
+The cross had `L3` in series with arm 4 alone. A cross of four equal widths was then not symmetric, and opposite arms
+differed. Each line has its own midpoint and `L3` sits between the two. Gate: `MicrostripJunctionModelTests`.
+
+## Trace temperature no longer follows the line's electrical thickness terms (2026-12-19)
+
+`TraceTemperature.ThermalConductancePerM` took the board's conductance from √εeff/Z0 of a line at a very high permittivity.
+When the thickness correction was put right, εeff came to carry the side walls' share through air, where no heat leaves in
+this model, and the rise grew by 5 %. It now takes the board-only capacitance, ε(uR)/Z01(uR). For the fixed-heat line the 3D
+thermal solver was run on, the model reads 5 % hotter than the solver's peak (2 % before).
+
+## Z_Port takes Noise=no (2026-12-19)
+
+The elaborator honours `Noise=` on every part, but the `Z_Port` line has its own parser, which refused it. A block with a
+positive real part is thermal at the ambient by default, so a kit's noiseless via or feed could not be written.
+
+## MTEE: the through arms start at the branch's centre line, and the junction's capacitance is negative (2026-12-19)
+
+Two errors in one part. Against the planar EM solver, six tees on 0.635 mm of εr 9.9 (through 0.35 to 1.2 mm, branch 0.6 to
+2 mm, 3 mm arms) were off by up to 0.60 in S at 8 GHz; they are now within 0.01 at 2 GHz and 0.08 at 8 GHz. Plain lines on the
+same board agree to 0.03, so the junction was the difference.
+
+- **Reference plane.** The star network is what the junction adds to lines that meet at the branch's centre line, which is
+  why its `L1` is negative. The arms stopped at the branch's edge, so half a branch width was missing from each side. `W3/2`
+  of line now belongs to each through arm, declared length or not: a tee with no `L` still has its pins at the copper's edges.
+  The branch keeps its plane at the through line's edge.
+- **Sign of `CT`.** The closed form gives the size of a capacitance the junction takes away, where the branch covers the
+  through line's fringing edge. Extracted from the EM results it is negative for all six shapes.
+- **MCROSS is different and was right.** Its `L1` and `L2` are positive: they include the copper from the edge to the centre.
+  Three crosses agree with the EM solver within 0.03 at 8 GHz.
+- **A tee is no longer a fixed lumped network**, since its through arms always hold some line. A SPICE deck writes it through
+  `SpiceFit=yes`.
+- **Open: the planned parts.** Dividers, hybrids and ladders measure λg/4 between the copper's edges, so their arms now run a
+  little long electrically. They still work at F (a mitred divider reads |S11| −37 dB, a three-section branch line −32 dB, a
+  single-stub matcher −25 dB). Taking the junctions' length out of the arms, as their corners' already is, would centre them.
+
+Gate: `JunctionArmTests.Tee_AgreesWithThePlanarSolver`.
+
+## A value stated on an instance read differently from the same value as the default (2026-12-19)
+
+A cell's expressions ask whether a name carries a unit. The cell's own parameter said so from its declared default; a value
+given on the instance said nothing, so `L=40 um` on the instance and `L=40 um` in the cell gave different answers inside one
+expression. The cell's declaration now decides in both cases.
+
+- **A library part's microstrip line with no substrate runs on the default board**, since the part carries no technology.
+  That was silent; the run now names the line and what to write on it.
+- **Equations on a line of their own were skipped**, leaving a device that carries no current in a run that reports success.
+  The reader refuses them and says how to continue a line. A `Z_Port` line checks a stated port count against its nets.
+
+## A controlled source given the other one's gain key ran at its default gain
+
+A VCVS reads its gain from `E` (or `Gain`), a VCCS from `G`. Writing `G=1` on a VCVS was accepted,
+never read, and the source ran at gain 1 — right by accident here, wrong for any other value — and a
+VCCS given `E`/`Gain` ran at 0. Found in a thermal network whose sensed copy read the wrong value
+only once a gain other than 1 was meant. `ComponentModelFactory.RefuseTheOtherControlledSourcesGain`
+now refuses the crossed key by name. It is deliberately not a refusal of every unread key: schematic
+extraction and importers carry keys a model does not read, and listing every one is a separate job.
+Gate: `DelayTests.TheOtherSourcesGainKey_IsRefusedByName`.
+
+## Microstrip width steps, inserted where parts of two widths meet (2026-12-20)
+
+There is no step part: `MicrostripStepInsertion` adds one after flattening wherever exactly two microstrip pins
+meet on a net with different widths, both parts leaving `Step` on. `MicrostripPlanModel` does the same between its
+own sections and GSGPAD between pad and line. Design and EM data: `docs/design/microstrip-models.md` §4A.
+
+- **Published closed forms disagree with EM, in opposite ways.** The common curve fit for the step capacitance is 2-5×
+  high (and negative below a 1.5:1 ratio); the wide line's open-end capacitance less the narrow one's is within 0-16 %
+  at 10:1 with no fit. The common inductance fit, made at one narrow width, is up to 3× low on a thick board; the
+  inductance is fitted here (two coefficients, 15 steps on four boards).
+- **Extract the junction with the solver's own lines.** The planar solver's line error (~0.03 in S) is as large as a
+  2:1 step's whole effect, so comparing whole structures says nothing. Each step run was de-embedded with EM runs of
+  its two widths, Zc and γ from each line run's own reference planes (the log's "reference plane at x =", one cell in
+  from the metal edge, not the drawn edge).
+- **A plan's section nodes are shared with LVS and the layout.** `MicrostripPlanModel.Build` now copies them before
+  `AddSteps` moves a wide section's pin; mutating `section.Nodes` would have rewired the drawn part.
+- **An open-end section is not a strip meeting another,** in the plan as on a net (a capacitor does not count), or a
+  hand-wired check that writes the end as a C disagrees with the plan.
+- **Synthesis that assumed ideal junctions moves.** The stepped-impedance lowpass cut off 9.5 % low once its steps
+  were modelled; `LadderSynthesis.SteppedImpedance` now draws each line short by the C or L its steps add (−2.8 %).
+Gates: `JunctionArmTests.Step_AgreesWithThePlanarSolver`, `Step_GoesInOnlyWhereTwoPartsOfDifferentWidthsMeet`.
+
+## Microstrip open ends, inserted on free pins (2026-12-20)
+
+The same pass puts `MicrostripOpenModel` (the open-end capacitance, static) on a microstrip pin nothing else is on,
+unless the part says `OpenEnd=no`; `MicrostripPlanModel.AddOpenEnds` does it inside a plan. Detail:
+`docs/design/microstrip-models.md` §4A.
+
+- **No fit was needed.** The open-end closed form is within ~6 % of the planar EM solver on all four boards (9 stubs).
+- **A one-part elaboration is no longer one component.** A line elaborated alone has two free ends, so it comes back
+  with two `MOPEN`s; `LineCalculator` took `Components.Single()` and broke. Look the part up by its path.
+- **A hand-wired check that lengthens a stub by Δl now counts the end twice** — such a copy says `OpenEnd=no`.
+- **A plan's free end was an ideal open before**; a stub with a `PlanOpen` and one without now null within 0.05 MHz
+  of each other (`PlanSectionsSParamTests.AFreeEnd_IsTheStatedOpenEnd`).
+Gates: `JunctionArmTests.OpenEnd_AgreesWithThePlanarSolver`, `OpenEnd_GoesOnlyOnFreeEnds`.
+
+## A table's spline is contracted one axis at a time (2026-12-20)
+
+`TableEvaluator.Evaluate` summed the 4^d live coefficients term by term and rebuilt each term's basis product for the
+value, every gradient entry and every Hessian-vector entry. For a five-input table (two voltages, two trap states and
+temperature) that is tens of thousands of multiplications a sample, and a profile of a harmonic-balance power sweep put
+most of the run inside it. It now contracts the last axis first (its four coefficients are contiguous) and then each
+remaining axis, carrying a small jet per partial sum (value, gradient, the directional derivative along `w` and its
+gradient), which is the same sum in a different order: several times less work for the same answer. Two traps found on
+the way: a `stackalloc` of the partial sums is zeroed by .NET on every call, which on a sweep cost a third of the run
+again, so the scratch is a per-thread array that is never cleared (every entry a contraction reads was written by an
+earlier one); and the reference is the plain tensor sum, which `TableEvaluatorTests` checks on a five-input table
+for value, gradient and Hessian-vector product.
+
+## A trap state's node is scaled to 0.1 mF, not 1 mF (2026-12-20)
+
+`RateTrapDynamics.NodeCapacitance` sets the capacitance a trap state's node carries, so that the node voltage is the state
+in volts. Newton does not care about a row's scale, but two round-off floors do. In DC, the engine's `gmin` pulls a state
+by `gmin·phi·τ_emit/C`. In HB, the round-off of the charge's DC part, multiplied by `kω`, floors the residual at about
+`6e-5·C` amps for a few-volt state at 2 GHz and eight harmonics, and that floor grows with frequency, harmonic count and the
+state's own voltage. At 1 mF, a drain-lag state of tens of volts, driven at a few GHz with ten or so harmonics, floored
+just above the 1e-6 A default tolerance. Newton then took steps of 1e-14 V for most of a solve until one happened to pass,
+so a composed model that converges in a few iterations spent some points near the iteration limit, and a power sweep
+took several times as long.
+At 0.1 mF the floor sits an order of magnitude below the tolerance, while the `gmin` pull on a DC state, 1e-11 of the
+state at τ_emit = 1 ms, is still far below anything measured.
+
+Two things follow from it. The Verilog-A writer prints the constant into `ddt(C·V(phi))`, so a shipped `.va` has to be
+exported again whenever the constant changes (`ModelComposerExampleShippedTests`). And a point at the edge of the ampere-norm
+line search's reach (MC-25) can fall out of it: the synthetic GaN stage with `Charge=false` at 18 dBm converged under that
+norm in 79 iterations and now does not, while the scaled norm a run actually uses converges there in 23.
+
+Two things that look like the same trouble are not, so they were measured and left alone. The cold start's 1 mV seed on
+every harmonic is about 2.4e4 A on a state node's row at RF, yet leaving state nodes unseeded saved about one iteration.
+And a trap whose fill is far faster than its emptying has a kink in its cycle-averaged rate near the drain's peak: a full
+Newton step from there overshoots by tens of volts and the line search crawls. The Jacobian matched finite differences to
+1e-9 there, so the overshoot is the model's own curvature, not a wrong derivative. A network wrapped around the composed
+core that adds stiff junctions of its own makes that crawl much worse, and the cure for that is in the network.
+
+## VACASK's dialect, as the deck writer relies on it (VCK-2, 2026-12-20)
+
+Each point below was confirmed against VACASK 0.3.4's own documentation and device sources, and then **by running the goldens
+under VACASK 0.3.4 built by `circuitrf solver install vacask`** (`Live_EveryGoldenDeck_RunsUnderVacask`). The live run found four things
+the documentation did not say, listed first. A lumped two-port's `acsp` S11 at 1, 2 and 3 GHz, with 50 Ω and 75 Ω ports, matches an
+independent calculation to 1e-15 (VSWR 1.000), and a transformer, a tone's phase and a capacitor's IC read as written.
+
+- **VACASK exits 0 on an analysis it aborted** ("Timestep too small. Transient analysis aborted."), so the live gate reads its output
+  for `abort`, `error`, `not found` and `failed` as well as its exit code.
+- **A behavioural source's instance name must be lower case.** VACASK names its generated module after the instance and looks the module
+  up in lower case: `B_VX` is "Device '__behavioral_B_VX' not found", `b_vx` runs. `SpiceNameMap` lower-cases an element named with
+  the letter `B` for this dialect.
+- **VACASK's integers are 32 bits.** `values=[3000000000]` read as −1294967296 and S-parameters were silently computed at −1.29 GHz. A
+  whole number is written with a decimal point (`3000000000.0`).
+- **A Delay with no Ramp on a tone is refused.** As a behavioural source it is a step in time with no breakpoint, and the integrator
+  aborts at it; VACASK's own sine holds its value at the delay before it, which circuitRF's tone does not. With a Ramp the source is
+  continuous and runs.
+
+- **Built in:** `vsource`, `isource`, `vccs`, `vcvs`, `cccs`, `ccvs`, `mutual`, and a behavioural source line (`name (p n) v=expr`, `i=expr`).
+  Everything else is a loaded model: `resistor.osdi`, `capacitor.osdi`, `inductor.osdi`, `tline_ideal.osdi`, and `spice/diode.osdi`,
+  `bjt.osdi`, `mos1.osdi`, `mos3.osdi` (modules `sp_diode`, `sp_bjt`, `sp_mos1`, `sp_mos3`). `resistor` has `noisy`.
+- **Parameter names are the SPICE3 ones, lower case** (VACASK lower-cases every name it reads from a model), so the device table's
+  names map by `ToLowerInvariant`. **The defaults are not ngspice's** (`tnom`, `eg`, `nbv`, `area` default 0 or differently), so
+  VACASK writes **every** mapped parameter and omits none at a default. The multiplier is `$mfactor`, the BJT's and MOS's polarity is
+  `type=1|-1`, and a MOS level 3 card gets `tox=1e6` as ngspice's does.
+- **A source's sine phase is `tdphase`**, in degrees: the documentation's table says `phase`, but `phase` is the AC small-signal phase
+  (`devvisrc.cpp` reads `tdphase` into the waveform). A cosine tone is `tdphase = arg + 90`. Damping is `theta`. Before its `delay` a
+  sine holds its value at the delay, as SPICE's does, so a delayed or ramped tone is a behavioural source on `$abstime`, as for ngspice.
+- **Pulse:** `delay`, `rise` (must be > 0), `fall` (≤ 0 means *no fall*, the pulse stays at its top), `width`, `period` (0 = single).
+  So a zero rise or fall is refused, and an infinite width is `fall=0 width=0 period=0`. **Exp:** `td2` is the *length* of the rising
+  phase from `delay`, not an absolute time (ngspice's TD2 is): `td2 = Delay2 − Delay1`. **SFFM** is `type="fm"`. **PWL** takes
+  `wave=[x1, y1, …]`, strictly increasing x, and a `period` only when the waveform's first and last values meet.
+- **An independent current source** drives from `p` to `n` through the device, as SPICE's does, so circuitRF's sources are written
+  on swapped nets as for ngspice. `vccs` is `I(p→n) = gain·V(cp,cn)`, the same orientation as SPICE's G.
+- **Behavioural expressions** translate to Verilog-A: time is `$abstime`, `exp` and `pow` are the mathematical ones (so none of the
+  workarounds `SpiceExpressionWriter` makes for ngspice apply, and it takes a `DeckDialect`), `ddt()` is available — so an SDD's charge
+  is `ddt` of its expression on the same current source and needs none of ngspice's 1 F capacitor idiom. A node in `v()` that starts
+  with a digit would read as a number, so a net `1` is written `n1`; a net named like a reserved word (`model`, `load`, …) gets a
+  trailing underscore (`SpiceNameMap` takes the dialect).
+- **Initial conditions:** the transient's `ic={"node", v, "n2", "n3", v2}` takes single and differential entries. A capacitor's `IC=` is
+  one such entry on any pair of nets; **an inductor takes none** and is refused. `icmode="uic"` is `InitialState=zero`.
+- **`acsp` takes each port as a `vsource` and the series resistor whose terminals meet at the source's `p`**; the Port/Term/P1Tone
+  Num orders them. The frequencies are written as `values=[…]`, which is exact for any union of circuitRF's segments.
+- **What VACASK cannot express** and is therefore refused by name: a placed SPICE file; TXL and CPL (`SpiceLines=rlgc`, its device set has
+  the lossless `tline_ideal` only); a coupled pair; a P1Tone with `Z[k]` other than `Z[1]`; a negative coupling; IC on an inductor.
+- **Verilog-A devices** are loaded by `load "x.va"`, which VACASK compiles with its own Verilog-A compiler, so the deck's folder carries the
+  source. circuitRF's reference is the compiled `.osdi`, so the `.va` is looked for beside it (the platform-neutral path, then the
+  platform folder's), and a model with only a build is refused by device. A device at a temperature other than the ambient is refused:
+  a Verilog-A model has no instance temperature in the dialect.
+- **The first line of a VACASK deck is its title**, not a comment; comments are `//`.
+- **A sweep stays circuitRF's.** The brief asks for a DC sweep "as VACASK's sweep", but circuitRF has no DC sweep analysis of its own: a
+  sweep is a `parametric_sweep` over a *global variable* around an analysis, and the elaborated netlist the writer reads holds the
+  variable's resolved values, not the expressions. There is nothing for `sweep` to vary without keeping the design's expressions in the
+  deck. The design note (§2.6) and VCK-3's *Not here* both put VACASK's own `sweep` in a later brief, so the writer writes the inner
+  analysis at the bench's values and says so; running a sweep is one VACASK process per point.
+- **`SpiceFit=yes` and `SpiceLines=rlgc`:** the brief asks for both "exactly as for ngspice". The fit is written as behavioural sources,
+  capacitors and a `tline_ideal` delay, with the same notes; `rlgc` cannot be, for the reason above, and refuses by name.
+
+
+## Current-controlled sources, and Noise=off in the external decks (2026-12-21, S2L-3)
+
+- **`CCCS` and `CCVS` read the probe's branch as a `Mutual` reads an inductor's.** The control is a named `IProbe` (`Probe="IP1"`, a sibling of the source),
+  found once after flattening (`CccsModel.Resolve` / `ProbeLookup`, which refuses a missing control or one that is not an IProbe, by name, at elaboration)
+  and read at stamp time as the probe's `LastBranchIndex`. A stamp reads the index the probe set in the same pass, so `Elaborator.ResolveCurrentControlled`
+  moves the sources to the end of the component list (`MoveToEnd`, which PCH-8 added for a channel after its array); a netlist with neither is untouched.
+  The CCCS stamps `A[out+, b] += F` and `A[out−, b] −= F` (the VCCS's direction, in at `out+`); the CCVS takes a branch of its own with `−H` in the
+  off-diagonal block at the probe's column. Both are `ActiveExact`, noiseless like the voltage-controlled ones (the S-parameter noise analysis lists them
+  as a linear part with a dependent source).
+- **A stamp on its own cannot be checked, so the transient takes them as affine.** `TransientRealization` measures each linear element by stamping it alone
+  at two frequencies; a current-controlled source's control is another element's branch, so alone its matrix is singular ("singular port impedance matrix").
+  It joins `Mutual` in the cases that return before that check, which is exact: the gain is constant on a branch.
+- **The golden two-ports** (`CurrentControlledSourceTests`) short port 1 with the probe, so the control is the whole Norton current of an incident wave,
+  I = 2a/√Z0: the CCCS gives S11 = −1, S21 = −2F, S12 = 0, S22 = +1; the CCVS gives S21 = 2H/Z0, S22 = −1. To 1e-9, on both and in either netlist
+  order. DC and harmonic balance read the same closed forms to the DC engine's own gmin (1e-8, 1e-7).
+- **The reader turns a constant times one branch current into the sources.** `F`, `H`, and a behavioural `E`/`G` of that form were an equation-defined device
+  with a control-current reference; `SpiceSourceTranslation` now reads them as `CCCS`/`CCVS` on the probe the line names, and the writers write
+  `F`/`H` (the control the zero-volt `V` an IProbe is written as) and VACASK's `cccs`/`ccvs` with `ctlinst`. Anything else with a sensed current
+  (`-I(V)*I(V)`) is still the SDD. The transformer's `F` now reads back as a CCCS.
+- **`Noise=off` on a resistor was already the elaborator's switch for every part** (`Elaborator.TakeNoiseSwitch`, with a check box in the parameter
+  editor); the S-parameter noise analysis, harmonic-balance noise and the oscillator's phase noise all take their sources from the one list that skips a
+  switched-off part. What was missing was the external decks: the VACASK writer tested a `Noise` parameter that the elaborator had already removed from the
+  instance, so `noisy=0` was never written. Both decks now write it from `ElaboratedComponent.NoiseOff` (which a switched-off cell carries to its parts), and
+  the reader turns ngspice's `noisy=0` on a resistor back into `Noise=no`. A live VACASK noise run with one resistor off agrees with the native one.
+- **Found on the way: the ngspice route read the end of the record at a grid point on a source's breakpoint.** `NgspiceRunner.Resample` took any
+  point whose time was a rounding error above a recorded one (1.0000000000000002e-9 against 1e-9) as "past the last point" and returned the final
+  value, silently, so a pulse corner on the output grid gave a wrong sample. The test is now the same tolerance the search uses.
+
+## Composed models: the ambient as an input, a transit time, and shared terms in a long equation (2026-12-21)
+
+- **`Tamb` is a constituent input of its own.** `T` is the device's temperature plus the rise a self-heating model carries, so a constituent that follows
+  the surroundings and not the channel had no way to say so. `Tamb` is the last seed lane (`ComposedCoreProgram.AmbientLane`, −1 when no constituent
+  reads it), after the trap states, so no other lane's index moved. It is a constant of the instance: its gradient reaches no matrix column
+  (`Col` returns −1). `RuntimeEvaluator.MaxInputs` is 8 for it. A caller of `DcSeeds` that knows the ambient apart from `t` passes it; every other
+  caller gets `t`, which is the same number without self-heating. The Verilog-A export reads `Tamb` as the module's ambient.
+- **`Core.TransitTime`** adds `−τ·Id` to the drain charge at evaluation, so the delayed current keeps `Id`'s own temperature and trap dependence and needs
+  no second copy of its expression in `Qd`. Refused with `Drift` charges, `Core.Dispersion` and a `Shift` coupling, each of which already sets what the
+  drain charge or the RF current is.
+- **`SddRegisterProgram` gives a repeated sub-expression one register** (value numbering in `Put`). A closed-form law whose parameters each depend on
+  one shared hidden layer repeats every hidden unit once per parameter, and evaluated them all. Not shared: `Log`, `Sqrt` and `Throw`, which can raise an
+  error that belongs to their own place in the expression, and `ConstOfValue`. `CompiledSddExpr.EvalDualInto` rents a long register file from the array
+  pool in place of the stack. Values and derivatives are bit-identical to before (`SddCompiledBitIdenticalTests`, the repeated-term case).

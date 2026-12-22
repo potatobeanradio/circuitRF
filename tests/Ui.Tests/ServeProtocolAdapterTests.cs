@@ -586,6 +586,23 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
         Assert.Contains("reference", result["instructions"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
+    /// <summary>An agent can find every Package= type and one type's pins without reading the component catalogue.</summary>
+    [Fact]
+    public void Packages_AreDiscoverable_EveryTypeListed()
+    {
+        using var server = Start(Root);
+        string instructions = JsonNode.Parse(server.Request("initialize", new JsonObject()))!["instructions"]!.GetValue<string>();
+        Assert.Contains("'reference packages'", instructions, StringComparison.Ordinal);
+
+        var all = JsonNode.Parse(server.Call("reference", new JsonObject { ["topic"] = "packages" }))!;
+        Assert.Equal(0, all["exitCode"]!.GetValue<int>());
+        string text = all["result"]!["reference"]!["topic"]!["text"]!.GetValue<string>();
+        foreach (string name in CircuitRF.Core.Packages.PackageTypes.Names) Assert.Contains(name, text, StringComparison.Ordinal);
+
+        var one = JsonNode.Parse(server.Call("reference", new JsonObject { ["topic"] = "packages", ["type"] = "SOIC-8-EP" }))!;
+        Assert.Contains("1 2 3 4 5 6 7 8 9 1i 2i 3i 4i 5i 6i 7i 8i 9i", one["result"]!["reference"]!["topic"]!["text"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// An agent can learn that circuitRF solves cavity resonances, and whether it can here, without
     /// running one: the instructions name the eigenmode problem and the tool that answers the second
@@ -603,7 +620,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
         Assert.Equal(0, doc["exitCode"]!.GetValue<int>());
         var solvers = doc["result"]!["solvers"]!.AsArray();
         // Hertzon's command line (HZN-8) is listed last; ngspice (TRN-7, the transient circuit solver) before it.
-        Assert.Equal(["palace", "gmsh", "openems", "emerge", "ngspice", "hertzon"], solvers.Select(s => s!["tool"]!.GetValue<string>()));
+        Assert.Equal(["palace", "gmsh", "openems", "emerge", "ngspice", "vacask", "hertzon"], solvers.Select(s => s!["tool"]!.GetValue<string>()));
 
         // What this machine has installed is not this test's business; what a FOUND Palace reports is.
         var palace = solvers[0]!;
@@ -877,7 +894,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
         // (brief-review-2) is the Layout Review, a reviewer's checklist over the same artwork.
         // `job` (brief EMB-5) follows a run or check started with async=true — server state, like `batch`.
         Assert.Equal(["run", "check", "explain", "create", "import", "convert", "render", "netlist", "plot",
-                      "find", "lvs", "recognize", "impedance", "review", "read", "model", "pcell", "history", "solver", "plugin", "reference", "batch",
+                      "find", "lvs", "recognize", "impedance", "review", "read", "model", "pcell", "history", "solver", "remote", "plugin", "reference", "batch",
                       "job"],
                      tools);
 
@@ -959,16 +976,19 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
         // exactly when this gate is worth being reminded of.
         var positionals = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
+            ["run/simulate"]      = ["path"],
             ["run/sparam"]        = ["path"],
             ["run/dc"]            = ["path"],
             ["run/hb"]            = ["path"],
             ["run/env"]           = ["path"],
+            ["run/dpd"]           = ["path"],
             ["run/lp"]            = ["path"],
             ["run/lpp"]           = ["path"],
             ["run/em"]            = ["path"],
             ["run/fields"]        = ["path"],
             ["run/trl"]           = ["path"],
             ["run/tran"]          = ["path"],
+            ["run/ac"]            = ["path"],
             ["run/osc"]           = ["path"],
             ["run/optimize"]      = ["path"],
             ["run/montecarlo"]    = ["path"],
@@ -988,6 +1008,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["create/filter"]     = [],                // filter synthesis: a spec, no positional
             ["create/lcFilter"]   = [],                // `filter lc`: a spec, no positional
             ["create/layout"]     = ["cell"],          // `new layout --from-schematic`
+            ["create/schematic"]  = ["cell"],          // `new schematic --from-layout`
             ["create/libraryPart"] = ["cell"],         // brief vendorlib-10 R-vl10-4 — `export part`
             // `import` and `convert` were one tool with a `what` selector until an export was found
             // filed under "import"; `convert` stays single-mode. brief-sar-11 gave `import` its CLI nouns
@@ -1041,6 +1062,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["model/report"]       = ["path"],
             ["model/compare"]      = ["path"],
             ["model/scale"]        = ["path"],
+            ["model/laws"]        = ["path"],
             ["model/sweep"]        = ["path"],
             // brief-pcd-7 R-pcd7-5: the `pcell` verb's nouns. `new` takes a workspace and a name, `import` the package.
             ["pcell/new"]          = ["workspace", "name"],
@@ -1053,8 +1075,19 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
             ["plugin/list"]        = [],
             ["plugin/describe"]    = ["id"],
             ["plugin/run"]         = ["id"],
+            ["plugin/host"]        = ["file"],
             ["plugin/install"]     = ["source"],
             ["plugin/uninstall"]   = ["id"],
+            // brief-em3d-145 R-em3d145-37: the `remote` verb's nouns.
+            ["remote/check"]       = [],
+            ["remote/status"]      = [],
+            ["remote/config"]      = [],
+            ["remote/runs"]        = [],
+            ["remote/mesh"]        = ["run"],
+            ["remote/collect"]     = ["run"],
+            ["remote/stop"]        = ["run"],
+            ["remote/later"]       = ["run"],
+            ["remote/remove"]      = ["run"],
         };
 
         using var server = Start(Root);
@@ -1536,7 +1569,7 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
     /// pipe's buffer, and a sequential reader deadlocks against it — the same trap EmCliVerbTests
     /// records.</para>
     /// </summary>
-    private sealed class ServeSession : IDisposable
+    internal sealed class ServeSession : IDisposable
     {
         private readonly Process                       _proc;
         private readonly List<string>                  _stdout = [];

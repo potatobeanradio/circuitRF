@@ -225,7 +225,7 @@ by name, and inside a constituent an unknown field is read as a payload key and 
 <tbody>
 <tr>
 <td><code>FormatVersion</code></td>
-<td><code>1</code>. A file from a newer circuitRF is refused, saying so.</td>
+<td><code>1</code>, or <code>2</code> when <code>Network.SizeParameters</code> is present. A file from a newer circuitRF is refused, saying so.</td>
 </tr>
 <tr>
 <td><code>Kind</code>, <code>Terminals</code></td>
@@ -245,15 +245,15 @@ by name, and inside a constituent an unknown field is read as a payload key and 
 </tr>
 <tr>
 <td><code>Traps</code></td>
-<td>Trapping: <code>Model</code> (<code>CaptureEmission</code>, <code>Custom</code>, or another installed model), <code>States</code> (the enabled ones: <code>phi1</code> gate-lag, <code>phi2</code> drain-lag), the model's <code>Parameters</code> and the <code>Levels</code> each state was trained at, in volts. Each state is a node of the device whose voltage is the state; the states are inputs of <code>Id</code> and <code>Qd</code>, never of <code>Ig</code> or <code>Qg</code>. <code>Coupling</code> is <code>Trained</code> (the default, never written) or <code>Shift</code>: under <code>Shift</code>, <code>Id</code> takes no state and is evaluated at a shifted gate voltage, <code>Id(vgs − ΔV, vds, T)</code> with <code>ΔV = ShiftDrain·(phi2 − vds) + ShiftGate·(vgs − phi1)</code> over the enabled states, so it equals the trap-free current at every DC bias; <code>ShiftDrain</code> and <code>ShiftGate</code> (V/V) are then in <code>Parameters</code>, one per enabled state. <code>Shift</code> is refused for a model other than <code>CaptureEmission</code>, with an <code>Id</code> that takes a trap state, and with a strength that is missing or not finite. <code>CaptureEmission</code>'s parameters are <code>TauCapt1</code>/<code>TauCapt2</code> and <code>TauEmit1</code>/<code>TauEmit2</code> (s), <code>Xref</code> and <code>Vc</code> (V), and with thermally activated emission <code>Ea1</code>/<code>Ea2</code> (eV) and <code>Tref</code> (°C). A <code>Custom</code> model adds <code>Expressions</code>: per state its <code>Dynamics</code> (dphi/dt, in V/s) and <code>Dc</code> (its DC value) over the state, <code>vgs</code>, <code>vds</code>, <code>T</code> (°C) and its parameters — the <code>Dc</code> without the state itself; the <code>Dc</code> must be a fixed point of the <code>Dynamics</code>. Absent: no traps. Not combined with <code>Core.Dispersion</code> or <code>Core.Symmetry: Exchange</code>.</td>
+<td>Trapping: <code>Model</code> (<code>CaptureEmission</code>, <code>Custom</code>, or another installed model), <code>States</code> (the enabled ones: <code>phi1</code> gate-lag, <code>phi2</code> drain-lag), the model's <code>Parameters</code> and the <code>Levels</code> each state was trained at, in volts. Each state is a node of the device whose voltage is the state; the states are inputs of <code>Id</code> and <code>Qd</code>, of <code>Ig</code> where a gate trap holds back the forward gate current, and of <code>Qg</code> where trapped charge sets Cgs and Cgd. <code>Coupling</code> is <code>Trained</code> (the default, never written) or <code>Shift</code>: under <code>Shift</code>, neither current takes a state: <code>Id</code> is evaluated at a shifted gate voltage, <code>Id(vgs − ΔV, vds, T)</code> with <code>ΔV = ShiftDrain·(phi2 − vds) + ShiftGate·(vgs − phi1)</code> over the enabled states, so it equals the trap-free current at every DC bias; <code>ShiftDrain</code> and <code>ShiftGate</code> (V/V) are then in <code>Parameters</code>, one per enabled state. <code>Shift</code> is refused for a model other than <code>CaptureEmission</code>, with an <code>Id</code> that takes a trap state, and with a strength that is missing or not finite. <code>CaptureEmission</code>'s parameters are <code>TauCapt1</code>/<code>TauCapt2</code> and <code>TauEmit1</code>/<code>TauEmit2</code> (s), <code>Xref</code> and <code>Vc</code> (V), and with thermally activated emission <code>Ea1</code>/<code>Ea2</code> (eV) and <code>Tref</code> (°C). A <code>Custom</code> model adds <code>Expressions</code>: per state its <code>Dynamics</code> (dphi/dt, in V/s) and <code>Dc</code> (its DC value) over the state, <code>vgs</code>, <code>vds</code>, <code>T</code> (°C) and its parameters — the <code>Dc</code> without the state itself; the <code>Dc</code> must be a fixed point of the <code>Dynamics</code>. Absent: no traps. Not combined with <code>Core.Dispersion</code> or <code>Core.Symmetry: Exchange</code>. <code>SizeExponents</code> is optional: per state, the power <code>e</code> of the size ratio its effect follows. Every constituent that takes the state reads it times <code>(N·W/(N0·W0))^e</code>, while the state itself stays in volts; without it a state acts the same at every size. It is refused under <code>Shift</code>.</td>
 </tr>
 <tr>
 <td><code>Network</code></td>
-<td><code>Netlist</code>: <code>.cnl</code> text holding one <code>define</code> block with exactly six pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its element values as variables. <code>Scaling</code>: each variable's rule, <code>fixed</code> (the default), <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code> or <code>perWidthPerFingerInverse</code>. See <a href="#network">The extrinsic network</a>.</td>
+<td><code>Netlist</code>: <code>.cnl</code> text holding one <code>define</code> block with exactly six pins — extrinsic gate, drain, source, then intrinsic gate, drain, source — and its element values as variables. <code>Scaling</code>: each variable's rule, <code>fixed</code> (the default), <code>perFinger</code>, <code>perFingerInverse</code>, <code>perPeriphery</code>, <code>perPeripheryInverse</code> or <code>perWidthPerFingerInverse</code>. <code>SizeParameters</code> (format 2): which of <code>N</code>, <code>W</code>, <code>N0</code>, <code>W0</code> the block takes as the device's size, so its variables may be expressions of them. See <a href="#network">The extrinsic network</a>.</td>
 </tr>
 <tr>
 <td><code>Core.Constituents</code></td>
-<td><code>Id</code>, <code>Ig</code>, <code>Qg</code> and <code>Qd</code>, each <code>{ &quot;Method&quot;, &quot;Inputs&quot;, … }</code>, the method one of <code>Equation</code>, <code>Table</code> or <code>ANN</code> (and <code>Drift</code> for the two charges). An <code>Equation</code> carries <code>Expression</code> and <code>Parameters</code> (named constants). A <code>Table</code> names its arrays in <code>Table</code> — a grid of values and the coefficients of the smooth spline through them — and records its <code>Smoothing</code>. An <code>ANN</code> names its arrays in <code>Network</code> and its hidden layers' <code>Activation</code>, <code>Tanh</code> or <code>Sigmoid</code>. <code>Ig</code> carries two of whichever its method uses, <code>IgGs</code> and <code>IgGd</code>. Inputs are <code>vgs</code> and <code>vds</code> in volts, <code>T</code> in °C for a <code>Range</code> model, and the trap states in volts for a model with <code>Traps</code>. Currents are in A, charges in C. An optional <code>IdRF</code> is the drain current at RF, with <code>Core.Dispersion</code>.</td>
+<td><code>Id</code>, <code>Ig</code>, <code>Qg</code> and <code>Qd</code>, each <code>{ &quot;Method&quot;, &quot;Inputs&quot;, … }</code>, the method one of <code>Equation</code>, <code>Table</code> or <code>ANN</code> (and <code>Drift</code> for the two charges). An <code>Equation</code> carries <code>Expression</code> and <code>Parameters</code> (named constants). A <code>Table</code> names its arrays in <code>Table</code> — a grid of values and the coefficients of the smooth spline through them — and records its <code>Smoothing</code>. An <code>ANN</code> names its arrays in <code>Network</code> and its hidden layers' <code>Activation</code>, <code>Tanh</code> or <code>Sigmoid</code>. <code>Ig</code> carries two of whichever its method uses, <code>IgGs</code> and <code>IgGd</code>. Inputs are <code>vgs</code> and <code>vds</code> in volts, <code>T</code> and <code>Tamb</code> in °C for a <code>Range</code> model, and the trap states in volts for a model with <code>Traps</code>. Currents are in A, charges in C. An optional <code>IdRF</code> is the drain current at RF, with <code>Core.Dispersion</code>.</td>
 </tr>
 <tr>
 <td><code>Transform</code> (Table, ANN current)</td>
@@ -270,6 +270,10 @@ by name, and inside a constituent an unknown field is read as a payload key and 
 <tr>
 <td><code>Core.Dispersion</code></td>
 <td><code>{ &quot;Tau&quot;: τ }</code>, in seconds, present exactly when <code>IdRF</code> is: the drain current follows <code>Id</code> at DC and <code>IdRF</code> well above 1/(2πτ), moving between them as one pole.</td>
+</tr>
+<tr>
+<td><code>Core.TransitTime</code></td>
+<td>Optional, in seconds: the channel current reaches the drain this much later than the voltages that set it. It adds <code>−τ·Id</code> to the drain charge, beside <code>Qd</code>'s own, and is the same at every periphery. Absent: no delay. Not combined with <code>Drift</code> charges, <code>Core.Dispersion</code> or a <code>Shift</code> coupling.</td>
 </tr>
 <tr>
 <td><code>Domain</code> (Table, ANN)</td>
@@ -371,7 +375,8 @@ finger.</p>
 <ul>
 <li><strong>The payload key</strong> is <code>Expression</code> for <code>Id</code>, <code>Qg</code>, <code>Qd</code> and <code>IdRF</code>, and the pair <code>IgGs</code>, <code>IgGd</code> for <code>Ig</code>. Both of
 <code>Ig</code>'s are required; write <code>&quot;0&quot;</code> for a branch the device does not have.</li>
-<li><strong><code>Inputs</code></strong> names the voltages the expression may read: <code>vgs</code>, <code>vds</code>, and <code>T</code> (°C) on a <code>Range</code> model. An
+<li><strong><code>Inputs</code></strong> names what the expression may read: <code>vgs</code>, <code>vds</code>, <code>T</code> and <code>Tamb</code> (°C) on a <code>Range</code> model, and the trap
+states where the constituent takes them. An
 expression may read only its inputs, its <code>Parameters</code>, <code>pi</code> and <code>e</code>. Any other name is refused, naming it.</li>
 <li><strong><code>Parameters</code></strong> are named numbers, and may be left out when there are none. A parameter may not share an input's
 name.</li>
@@ -393,25 +398,46 @@ the gate several volts. Limit its argument, as the example does with <code>min(v
 end extrinsic
 </code></pre>
 <ul>
-<li><strong>Six pins, in order</strong>: the extrinsic gate, drain and source, then the intrinsic gate, drain and source. The block's
+<li><p><strong>Six pins, in order</strong>: the extrinsic gate, drain and source, then the intrinsic gate, drain and source. The block's
 name and the pin names are yours; inside the device the last three are always called <code>gi</code>, <code>di</code> and <code>si</code>. A pin
-named <code>0</code> is refused, and <code>0</code> inside the block is ground.</li>
-<li><strong>Values are variables.</strong> Each element value refers to a variable of the block's <code>parameters</code> line, or of a variable
-line inside it, or is a number with its unit (<code>Ls=5p H</code>). Every variable must evaluate to a finite real number.</li>
-<li><strong><code>Scaling</code></strong> gives a variable's rule by its name: <code>fixed</code> (the default), <code>perFinger</code> (× N/N0), <code>perFingerInverse</code>
+named <code>0</code> is refused, and <code>0</code> inside the block is ground.</p>
+</li>
+<li><p><strong>Values are variables.</strong> Each element value refers to a variable of the block's <code>parameters</code> line, or of a variable
+line inside it, or is a number with its unit (<code>Ls=5p H</code>). Every variable must evaluate to a finite real number.</p>
+</li>
+<li><p><strong><code>Scaling</code></strong> gives a variable's rule by its name: <code>fixed</code> (the default), <code>perFinger</code> (× N/N0), <code>perFingerInverse</code>
 (× N0/N), <code>perPeriphery</code> (× N·W/(N0·W0)), <code>perPeripheryInverse</code> (× N0·W0/(N·W)), <code>perWidthPerFingerInverse</code>
 (× W·N0/(W0·N)), <code>perWidth</code> (× W/W0), <code>perEffectivePeriphery</code> (× N·(W+ΔW)/(N0·(W0+ΔW)), as the core) or
 <code>perEffectivePeripheryInverse</code> (its inverse), with <code>W</code> the instance's unit gate width, <code>W0</code> the base periphery's and
 ΔW its <code>WidthOffset</code> (0 when none is stated). The usual choice is the gate
 resistance <code>perWidthPerFingerInverse</code>, source and drain resistances <code>perPeripheryInverse</code>, intrinsic capacitances
-<code>perPeriphery</code>, and pad capacitances and inductances <code>fixed</code>. A rule naming no variable is refused.</li>
-<li><strong>Use R, L, C and <code>Mutual</code>.</strong> With <code>m</code> on the instance, inductors and mutuals are divided by it and every other
-element carries it as its device multiplier, which the engine refuses on a branch element such as a source.</li>
-<li><strong>Reserved names.</strong> An internal net may not be called <code>gi</code>, <code>di</code> or <code>si</code> unless it is one of pins 4–6, and the first
+<code>perPeriphery</code>, and pad capacitances and lead inductances <code>fixed</code> when every size has the same pads, or <code>perFinger</code> and
+<code>perFingerInverse</code> when bond pads and wires grow with the fingers. A rule naming no variable is refused.</p>
+</li>
+<li><p><strong><code>SizeParameters</code></strong>, such as <code>[&quot;N&quot;, &quot;W&quot;, &quot;N0&quot;, &quot;W0&quot;]</code>, names the block's parameters that are the device's size: <code>N</code> and
+<code>W</code> the instance's fingers and unit gate width, <code>N0</code> and <code>W0</code> the base periphery's. The reader gives them their values,
+in fingers and metres; the numbers on the <code>parameters</code> line are only defaults. A variable whose expression reads one of them
+is a <strong>law</strong>, evaluated at the size of each instance, with functions and conditionals if it needs them:</p>
+<pre><code class="language-netlist">define extrinsic (G D S gi di si)
+  parameters N=4  N0=4  Lfix=1E-11 H  Lf=4.2E-11 H  …
+  Ld = Lfix + Lf*N0/N
+  L:LD  D d1  L=Ld
+  …
+</code></pre>
+<p>A rule on a size parameter, on a law or on a variable a law reads is refused. A law that is not a finite number at an instance's
+size is refused where the device is placed, naming both. Without <code>SizeParameters</code> a variable called <code>N</code> is an
+ordinary one. An older circuitRF refuses a format 2 file rather than reading its network at the base size.</p>
+</li>
+<li><p><strong>Use R, L, C and <code>Mutual</code>.</strong> With <code>m</code> on the instance, inductors and mutuals are divided by it and every other
+element carries it as its device multiplier, which the engine refuses on a branch element such as a source.</p>
+</li>
+<li><p><strong>Reserved names.</strong> An internal net may not be called <code>gi</code>, <code>di</code> or <code>si</code> unless it is one of pins 4–6, and the first
 three pins may not have those names. No element may be called <code>core</code>. With self-heating, no element may be called
-<code>Rth</code> or <code>Cth</code> (<code>Rth1</code>, <code>Cth1</code>, … for a ladder) and no net <code>t</code> (<code>t_1</code>, … for a ladder).</li>
-<li><strong>A network with nothing in it</strong> still needs a path from each extrinsic pin to its intrinsic one. A resistor of a few
-milliohms is the usual stand-in.</li>
+<code>Rth</code> or <code>Cth</code> (<code>Rth1</code>, <code>Cth1</code>, … for a ladder) and no net <code>t</code> (<code>t_1</code>, … for a ladder).</p>
+</li>
+<li><p><strong>A network with nothing in it</strong> still needs a path from each extrinsic pin to its intrinsic one. A resistor of a few
+milliohms is the usual stand-in.</p>
+</li>
 </ul>
 <h2 id="npy">Arrays: the .npy entries</h2>
 <p><code>Table</code> and <code>ANN</code> constituents keep their numbers in <code>arrays/&lt;name&gt;.npy</code>, one array per entry, where <code>&lt;name&gt;</code> is the name
@@ -711,6 +737,9 @@ Model Composer chapter:</p>
 temperatures — set <code>temp</code> in the bench to <code>T0</code> to run it at its own temperature. See
 <a href="model-composer.html#temperature">Temperature</a>.</li>
 <li><strong>Self-heating</strong> (<code>Thermal</code>) needs a <code>Range</code> model. See <a href="model-composer.html#temperature">Temperature</a>.</li>
+<li><strong><code>Tamb</code></strong> is the device's temperature without its own rise, in °C, where <code>T</code> includes the rise. Without self-heating
+the two are equal. A constituent may read either or both: capacitances away from the channel, for example, can follow
+the ambient while the current follows the channel.</li>
 <li><strong>Traps</strong> (<code>Traps</code>) add one internal node per state, <code>phi1</code> for gate lag and <code>phi2</code> for drain lag, whose voltages are
 inputs of <code>Id</code> and <code>Qd</code>. See <a href="model-composer.html#trap-model">How traps work in the model</a>.</li>
 <li><strong>Dispersion</strong> (<code>IdRF</code> and <code>Core.Dispersion</code>) is a second drain current that applies above <code>1/(2πτ)</code>.</li>

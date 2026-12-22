@@ -71,6 +71,7 @@ public sealed partial class ModelComposerViewModel
             RefreshTraps();
             RefreshNoise();
             RefreshValidation();
+            RefreshComparison();
             RefreshExport();
         }
         catch (Exception ex) when (ex is CmcFormatException or ModelingException) { }
@@ -459,18 +460,29 @@ public sealed partial class ModelComposerViewModel
 
     /// <summary>The measured noise data, one file per line: a path, then Vgs and Vds for a Touchstone file (a table names
     /// its own biases).</summary>
-    [ObservableProperty] private string _noiseSources = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNoiseData))] private string _noiseSources = "";
     [ObservableProperty] private string _noiseAmbient = "";
     /// <summary>The fit, one bias per line, and under each the measured and modelled noise parameters by frequency.</summary>
     [ObservableProperty] private string _noiseResult = "";
 
+    /// <summary>Whether a noise file is listed: the rest of the step, and its Run, are greyed until one is.</summary>
+    public bool HasNoiseData => NoiseSources.Trim().Length > 0;
+
+    /// <summary>Why the Noise step's settings and Run are greyed.</summary>
+    public const string NoNoiseDataTip = "Add a noise file first.";
+
     public const string NoiseSourcesTip =
-        "One file per line. A .s2p with a noise block: path Vgs Vds. A table: path alone, its rows Vgs Vds Freq_Hz NFmin_dB |Γopt| ∠Γopt_deg Rn_Ω.";
+        "One file per line. A .s2p with a noise block: path Vgs Vds, then the size it was measured on for a model that scales " +
+        "(fingers x unit width in µm, e.g. 6x40), then the drain current it was measured at, Id=<mA>mA, to bias the model at that current " +
+        "rather than at Vgs. A table: path alone, its rows Vgs Vds Freq_Hz NFmin_dB |Γopt| ∠Γopt_deg Rn_Ω.";
 
     private void RefreshNoise()
     {
         var s = NoiseFit.Settings(Document);
-        NoiseSources = string.Join("\n", s.Sources.Select(x => x.Vgs is { } g && x.Vds is { } d ? $"{x.Path} {Num(g)} {Num(d)}" : x.Path));
+        NoiseSources = string.Join("\n", s.Sources.Select(x => x.Vgs is { } g && x.Vds is { } d
+            ? $"{x.Path} {Num(g)} {Num(d)}" + (x.Fingers is { } n && x.UnitWidth is { } w ? $" {n}x{Num(w * 1e6)}" : "")
+              + (x.Id is { } id ? $" Id={Num(id * 1e3)}mA" : "")
+            : x.Path));
         NoiseAmbient = Num(s.AmbientC);
         NoiseResult = NoiseFit.Record(Document) is { } r ? NoiseText(r) : "";
     }
@@ -510,12 +522,30 @@ public sealed partial class ModelComposerViewModel
 
     partial void OnNoiseSourcesChanged(string value)
     {
+        NotifyRunItems();
         var list = new List<NoiseSource>();
         foreach (string line in value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            // An optional last token "Id=<mA>mA": the drain current the file was measured at.
+            double? id = null;
+            if (f.Length >= 4 && f[^1].StartsWith("Id=", StringComparison.OrdinalIgnoreCase)
+                && f[^1][3..].TrimEnd('A', 'a').TrimEnd('m') is var ma && TryNum(ma, out double mA))
+            {
+                id = mA * 1e-3;
+                f = f[..^1];
+            }
+            // An optional last token "<fingers>x<unit width, µm>": the size the file was measured on.
+            (int N, double W)? size = null;
+            if (f.Length >= 4 && f[^1].Split('x', 'X') is [var fn, var fw]
+                && int.TryParse(fn, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) && n > 0
+                && TryNum(fw, out double wum) && wum > 0)
+            {
+                size = (n, wum * 1e-6);
+                f = f[..^1];
+            }
             if (f.Length >= 3 && TryNum(f[^2], out double g) && TryNum(f[^1], out double d))
-                list.Add(new NoiseSource(string.Join(' ', f[..^2]), g, d));
+                list.Add(new NoiseSource(string.Join(' ', f[..^2]), g, d, size?.N, size?.W, id));
             else list.Add(new NoiseSource(line));
         }
         EditNoise(s => s with { Sources = list }, "data");
@@ -586,13 +616,14 @@ public sealed partial class ModelComposerViewModel
         var def = TrapModels.Find(s.Model);
         var states = s.Model == CustomTraps.ModelName ? s.Expressions.Keys.ToList() : def?.States.ToList() ?? [];
         var on = block?.States ?? s.States;
+        var gateStates = CurrentFit.Settings(Document).GateStates;
         foreach (string state in states)
         {
-            var row = new TrapStateRow(state, TrapFit.Label(s.Model, state), ToggleTrapState);
+            var row = new TrapStateRow(state, TrapFit.Label(s.Model, state), ToggleTrapState, ToggleGateState);
             var levels = record?.Levels.GetValueOrDefault(state);
             string reason = record is not null && on.Contains(state) && levels is { Count: 0 } ? "no pulsed set reaches its trap-setting level" : "";
             string level = levels is { Count: 1 } ? $"from {ModelValueFormat.G(levels[0])} V" : "";
-            row.Load(on.Contains(state), reason, level);
+            row.Load(on.Contains(state), reason, level, gateStates.Contains(state), on.Contains(state) && !s.Shifted && pulsed);
             TrapStates.Add(row);
         }
         foreach (var p in def?.Parameters ?? [])
@@ -680,6 +711,14 @@ public sealed partial class ModelComposerViewModel
         EditPart($"Traps: {row.Label} {(on ? "on" : "off")}", TrapFit.Settings, TrapFit.WithSettings, s with { States = current });
     }
 
+    private void ToggleGateState(TrapStateRow row, bool on)
+    {
+        if (_loadingSteps) return;
+        var s = CurrentFit.Settings(Document);
+        IReadOnlyList<string> next = on ? [.. s.GateStates.Where(n => n != row.State), row.State] : [.. s.GateStates.Where(n => n != row.State)];
+        EditPart($"Ig: {row.Label} {(on ? "on" : "off")}", CurrentFit.Settings, CurrentFit.WithSettings, s with { GateStates = next });
+    }
+
     private void CommitTrapParameter(ParameterRow row, string text)
     {
         if (_loadingSteps) return;
@@ -758,7 +797,7 @@ public sealed partial class ModelComposerViewModel
     public ObservableCollection<ParameterRow> Tolerances { get; } = [];
 
     /// <summary>The last validation's result — what the overlays draw.</summary>
-    public ValidationResult? Validation { get; private set; }
+    public ValidationResult? Validation { get; internal set; }
 
     private void RefreshValidation()
     {
@@ -846,10 +885,14 @@ public sealed partial class ModelComposerViewModel
         EditPart($"Validate: {row.Name} {text}", ModelValidation.Settings, ModelValidation.WithSettings, s with { Tolerances = t });
     }
 
-    [RelayCommand]
+    // Not disabled while running: the buttons grey on IsBusyShown, so a quick run does not flash every row (ValidateAsync
+    // refuses a second task itself).
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ValidateAll() => ValidateAsync(null);
 
-    [RelayCommand]
+    // Not disabled while running: the buttons grey on IsBusyShown, so a quick run does not flash every row (ValidateAsync
+    // refuses a second task itself).
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ValidateOne(string set) => ValidateAsync(set);
 
     /// <summary>

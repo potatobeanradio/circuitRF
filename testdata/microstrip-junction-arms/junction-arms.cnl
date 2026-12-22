@@ -7,23 +7,62 @@
 MTEE:T1   s1a  s1b  s1c  W1=3 mm  W2=3 mm  W3=1.5 mm  L1=4 mm  L2=6 mm  L3=1.5 mm
 MLIN:TL1  s1x  s1y  W=3 mm  L=10 mm
 
-; 2. A tee with a real branch is its junction behind arm lines of L1 - W3/2, L2 - W3/2 and
-;    L3 - max(W1, W2)/2, built here by hand from the junction alone (no L) and three MLINs.
+; 2. A tee with a real branch is a tee with no L (its pins at the edges of the shared copper) behind arm
+;    lines of L1 - W3/2, L2 - W3/2 and L3 - max(W1, W2)/2, built here by hand with three MLINs.
 MTEE:T2   t2a  t2b  t2c  W1=3 mm  W2=3 mm  W3=1.5 mm  L1=4 mm  L2=6 mm  L3=5 mm
 MLIN:TA   h2a  j2a  W=3 mm  L=3.25 mm
 MLIN:TB   h2b  j2b  W=3 mm  L=5.25 mm
 MLIN:TC   h2c  j2c  W=1.5 mm  L=3.5 mm
 MTEE:TJ   j2a  j2b  j2c  W1=3 mm  W2=3 mm  W3=1.5 mm
 
-; 3. A cross whose arms 2 and 4 have no metal past arms 1/3 (L2 = L4 = W1/2) is the line of arms
-;    1 and 3: with pins 2 and 4 open it equals one MLIN of L1 + L3, exactly.
-MCROSS:X3 x3a  x3b  x3c  x3d  W1=3 mm  W2=1.5 mm  W3=3 mm  W4=1.5 mm  L1=4 mm  L2=1.5 mm  L3=6 mm  L4=1.5 mm
+; 3. A cross whose arms 3 and 4 have no metal past arms 1/2 (L3 = L4 = W1/2) is the line of arms
+;    1 and 2: with pins 3 and 4 open it equals one MLIN of L1 + L2, exactly.
+MCROSS:X3 x3c  x3a  x3d  x3b  W1=3 mm  W2=3 mm  W3=1.5 mm  W4=1.5 mm  L1=6 mm  L2=4 mm  L3=1.5 mm  L4=1.5 mm
 MLIN:TL3  x3x  x3y  W=3 mm  L=10 mm
 
 ; 4. A cross with four real arms is its junction behind lines of L - (crossing width)/2.
-MCROSS:X4 c4a  c4b  c4c  c4d  W1=3 mm  W2=1.5 mm  W3=3 mm  W4=1.5 mm  L1=4 mm  L2=5 mm  L3=6 mm  L4=3 mm
+MCROSS:X4 c4c  c4a  c4d  c4b  W1=3 mm  W2=3 mm  W3=1.5 mm  W4=1.5 mm  L1=6 mm  L2=4 mm  L3=3 mm  L4=5 mm
 MLIN:XA   h4a  j4a  W=3 mm  L=3.25 mm
 MLIN:XB   h4b  j4b  W=1.5 mm  L=3.5 mm
 MLIN:XC   h4c  j4c  W=3 mm  L=5.25 mm
 MLIN:XD   h4d  j4d  W=1.5 mm  L=1.5 mm
-MCROSS:XJ j4a  j4b  j4c  j4d  W1=3 mm  W2=1.5 mm  W3=3 mm  W4=1.5 mm
+MCROSS:XJ j4c  j4a  j4d  j4b  W1=3 mm  W2=3 mm  W3=1.5 mm  W4=1.5 mm
+
+; 5. A tee on a ceramic substrate, compared with the planar EM solver's S-parameters at 5 GHz.
+MTEE:T5   e5a  e5b  e5c  W1=0.6 mm  W2=0.6 mm  W3=1.2 mm  L1=3 mm  L2=3 mm  L3=3 mm  H=0.635 mm T=5 um Er=9.9 Sigma=5.8e7 TanD=0.0001
+
+; 6. A 42 mil line meeting a 500 mil one on 20 mil of er 3.66, compared with the planar EM solver's S-parameters at
+;    2 GHz. No step is placed: the elaborator puts one between the two lines. The lengths run from the EM run's
+;    reference planes to the step.
+MLIN:SN6  e6a  e6j  W=1.0668 mm  L=10.1284 mm  H=0.508 mm T=35 um Er=3.66 Sigma=5.8e7 TanD=0.0037
+MLIN:SW6  e6j  e6b  W=12.7 mm  L=9.86 mm  H=0.508 mm T=35 um Er=3.66 Sigma=5.8e7 TanD=0.0037
+
+; 7. The same, with Step=no on the wide line: the two lines meet with nothing between them.
+MLIN:SN7  e7a  e7j  W=1.0668 mm  L=10.1284 mm  H=0.508 mm T=35 um Er=3.66 Sigma=5.8e7 TanD=0.0037
+MLIN:SW7  e7j  e7b  W=12.7 mm  L=9.86 mm  H=0.508 mm T=35 um Er=3.66 Sigma=5.8e7 TanD=0.0037  Step=no
+
+; 8. A tee's 1.5 mm arm meeting a 3 mm line gets a step too; a third part on the net makes it a junction, which gets none.
+MTEE:T8   g8a  g8b  g8c  W1=3 mm  W2=3 mm  W3=1.5 mm
+MLIN:TL8  g8x  g8c  W=3 mm  L=5 mm
+MLIN:TL9  g9a  g9j  W=1.5 mm  L=5 mm
+MLIN:TL10 g9j  g9b  W=3 mm  L=5 mm
+MLIN:TL11 g9j  g9c  W=0.5 mm  L=5 mm
+
+; 9. Two lines joined on different substrates: no step, and a warning naming both.
+MLIN:TL12 g12a g12j  W=1 mm  L=5 mm  H=0.508 mm Er=3.66
+MLIN:TL13 g12j g12b  W=2 mm  L=5 mm  H=0.762 mm Er=3.66
+
+; 10. A 1 mm line between a 2 mm one and a 4 mm one: a step at each end, each of its own size.
+MLIN:TL14 g14a g14j  W=2 mm  L=5 mm
+MLIN:TL15 g14j g14k  W=1 mm  L=5 mm
+MLIN:TL16 g14k g14b  W=4 mm  L=5 mm
+
+; 11. A 42 mil line on 20 mil of er 3.66, open at its far end, compared with the planar EM solver's S11 from 0.5 to
+;     2.5 GHz. Nothing is placed at the end: the elaborator puts the open end on pin 2, which nothing else is on. The
+;     length runs from the EM run's reference plane to the drawn end.
+MLIN:OS11  o11a  o11b  W=1.0668 mm  L=10.12808 mm  H=0.508 mm T=35 um Er=3.66 Sigma=5.8e7 TanD=0.0037
+
+; 12. Open ends that do not go in: OpenEnd=no on the line, and a line end with a capacitor on it (not free).
+MLIN:OS12  o12a  o12b  W=1 mm  L=5 mm  OpenEnd=no
+MLIN:OS13  o13a  o13b  W=1 mm  L=5 mm
+C:C13      o13b  0     C=1p

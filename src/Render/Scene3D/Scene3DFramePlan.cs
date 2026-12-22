@@ -108,9 +108,9 @@ public struct Scene3DDraw
 
 /// <summary>
 /// 3D editor bugs round 9 — the order in which coincident faces of different objects win the depth test, lowest first:
-/// an image sheet (brief-em3d-101), dielectric (and air), then metal, then via metal, then an image mapped onto a face (brief 101
+/// an image sheet (brief-em3d-101), dielectric (and air), then via metal, then metal, then an image mapped onto a face (brief 101
 /// Phase B), then a port's surface, then a field plot. Metal over dielectric is em-3d.md §6.3a's
-/// precedence (3D editor round 3); a via over the metal it passes through, and a port over the metal it lies on, are the
+/// precedence (3D editor round 3); the metal over a via that ends flush with it, and a port over the metal it lies on, are the
 /// owner's rule for the view. Each step is one <see cref="Scene3DFramePlan.BehindDepthBias"/> of polygon offset, so two
 /// coplanar faces a step apart never fight, and faces genuinely apart are not reordered at any zoom the depth range allows.
 /// </summary>
@@ -119,21 +119,23 @@ public enum Scene3DDepthTie : sbyte
     /// <summary>A realistic view's TRANSLUCENT material, dielectric or metal (<see cref="Scene3DFramePlan.TranslucentTie"/>): gives way
     /// to every opaque face it lies on, with a slope factor of its own (<see cref="Scene3DFramePlan.TranslucentSlopeScale"/>). A chrome
     /// row keeps the default view's tie, since it is drawn exactly as the default view draws it.</summary>
-    Translucent = -3,
+    Translucent = -4,
     /// <summary>brief-em3d-101 R-em3d101-4b — an image sheet: gives way to EVERY face lying on its plane, so what is traced on it
     /// is drawn over it and is what a click finds — the 3D form of the layout's "bitmaps always render behind" (R-bmp-2). One
     /// whose image is <c>InFront</c> (a picture placed on a solid's face) ties <see cref="FaceImage"/> instead.</summary>
-    Underlay = -2,
+    Underlay = -3,
     /// <summary>A dielectric or air: gives way to a metal face on its own.</summary>
-    Behind = -1,
+    Behind = -2,
+    /// <summary>Via metal: gives way to the pad or plane it ends flush with, and wins over the dielectric it passes through.</summary>
+    Via = -1,
     /// <summary>Metal — a conductor, a wire, a sheet — and everything else.</summary>
     None = 0,
-    /// <summary>Via metal: wins over the pad and plane it passes through.</summary>
-    Via = 1,
+    /// <summary>A field plot's slice cutting through the geometry: wins over what lies on its plane.</summary>
+    Slice = 1,
     /// <summary>brief-em3d-101 R-em3d101-10 — an image mapped onto a face: wins over the face it lies on (any kind of object's),
     /// and gives way to a port's surface or a field plot on that face. Also an image sheet whose image is <c>InFront</c>.</summary>
     FaceImage = 2,
-    /// <summary>A port's surface: wins over the metal it lies on.</summary>
+    /// <summary>A port's surface, or a boundary condition's sheet: wins over the metal it lies on.</summary>
     Port = 3,
     /// <summary>A field plot's slice or painted faces: the datum, so it wins over any geometry lying where it lies.</summary>
     Field = 4,
@@ -200,6 +202,9 @@ public sealed class Viewer3DViewState
     /// <summary>The cursor, device pixels from the top-left; negative when it is not over the view.</summary>
     public float CursorX = -1, CursorY = -1;
     public bool ShowMesh, ShowMeshSection, ShowGrid;
+    /// <summary>Show Edges (Settings ▸ General ▸ 3D View): the default view draws each object's feature edges in the scene's
+    /// <see cref="Scene3DModel.EdgeInk"/>. The realistic view has its own Edges row and ignores this.</summary>
+    public bool ShowEdges = true;
     /// <summary>brief-em3d-29 — draw the field geometry.</summary>
     public bool ShowField;
     /// <summary>Objects a field surface is drawn ON (a conductor, a solid's faces): their own triangles
@@ -230,6 +235,11 @@ public sealed class Viewer3DViewState
 
     /// <summary>Whether this frame draws realistically: asked for, and the environment is ready.</summary>
     public bool DrawsRealistic => Realistic && Environment is not null;
+
+    /// <summary>The drawing grid this view draws, or null: shown, and in the realistic view shown by the Look as well (its Grid
+    /// chrome row). The frame plan and the vector picture both read it, so a picture never carries a grid the screen hides.</summary>
+    public DrawingGridSettings? DrawnGrid
+        => DrawingGrid is { Visible: true } g && (!DrawsRealistic || Look.Shows(Scene3DChrome.Grid)) ? g : null;
 
     /// <summary>Resets visibility to the scene's defaults when the object list changed shape; keeps the
     /// user's toggles across a regeneration that kept the same objects.</summary>
@@ -314,6 +324,26 @@ public sealed class Scene3DFramePlan
     /// <c>id.y</c> (x = k &amp; 1, y = k &gt;&gt; 1; 0 is no offset), applied after projection by the vertex shader.</summary>
     public const int EdgePasses = 4;
 
+    /// <summary>Show Edges — the bit of a slot's <c>id.y</c> that has <c>vs</c> draw a line in the ink packed in <c>id.z</c>, pulled
+    /// <see cref="EdgePull"/> of the clip depth towards the eye (scene.wgsl's EDGE_PULL), and clipped by the section plane.</summary>
+    public const uint EdgeInkFlag = 4;
+
+    /// <summary>The bit of a slot's <c>id.y</c> that has <c>vs</c> pull a line twice <see cref="EdgePull"/> towards the eye, colour
+    /// and clipping untouched: the air box's edges, so where an inked edge or a face lies on one the air box is what shows.</summary>
+    public const uint AirPullFlag = 8;
+
+    /// <summary>scene.wgsl's EDGE_PULL: how far an inked edge is drawn in front of the face it lies on, in NDC depth.</summary>
+    public const float EdgePull = 2e-5f;
+
+    /// <summary>scene.wgsl's EDGE_FACE: the face an inked edge's fragments carry, so fs_line clips them by the section plane. No edge
+    /// vertex packs it: its low half would be FaceUnknown, whose edges are never built.</summary>
+    public const uint EdgeFace = 0xFFFFFFFE;
+
+    /// <summary>Whether Show Edges draws <paramref name="o"/>'s feature edges: a body of the design, not chrome (the air box, a port, a
+    /// boundary, a plane wave) and not a wireframe object, whose edges are already its whole drawing.</summary>
+    public static bool InkedEdges(Scene3DObject o)
+        => !o.Wireframe && o.Kind is not (Scene3DKind.Air or Scene3DKind.Port or Scene3DKind.Boundary or Scene3DKind.Excitation);
+
     /// <summary>3D editor bugs round 3 — the opacity an opaque object is drawn at while it is selected in Object mode
     /// (fs_color; a translucent one keeps its own when that is already less). Drawn with the translucent objects,
     /// sorted among them and writing no depth, so what it hides shows through; the ID pass is unchanged.</summary>
@@ -346,6 +376,8 @@ public sealed class Scene3DFramePlan
             Scene3DKind.Body when scene.Objects[id - 1].Role is Em3dRole.Dielectric or Em3dRole.Air => Scene3DDepthTie.Behind,
             Scene3DKind.Via => Scene3DDepthTie.Via,
             Scene3DKind.Port => Scene3DDepthTie.Port,
+            // a boundary condition's sheet (the air box row) lies on a solid's face, a heat sink on a flange's base: it is drawn over it
+            Scene3DKind.Boundary => Scene3DDepthTie.Port,
             _ => Scene3DDepthTie.None,
         };
 
@@ -357,9 +389,9 @@ public sealed class Scene3DFramePlan
     /// of the same tie — a see-through dielectric body resting on the board's slab, its bottom on the slab's top — fought it per pixel
     /// along the two triangulations (fans across the board, flickering as the camera orbits). A dielectric or a metal gives way to
     /// every opaque face it lies on instead (<see cref="Scene3DDepthTie.Translucent"/>): its faces that are seen are not coincident with
-    /// anything and are drawn as before; a via, a port or anything on a face keeps its own.</summary>
+    /// anything and are drawn as before; a port or anything on a face keeps its own.</summary>
     public static Scene3DDepthTie TranslucentTie(Scene3DDepthTie tie)
-        => tie is Scene3DDepthTie.Behind or Scene3DDepthTie.None ? Scene3DDepthTie.Translucent : tie;
+        => tie is Scene3DDepthTie.Behind or Scene3DDepthTie.Via or Scene3DDepthTie.None ? Scene3DDepthTie.Translucent : tie;
 
     /// <summary>The slope factor a <see cref="Scene3DDepthTie.Translucent"/> draw is pushed away by. Every other tie behind
     /// <see cref="Scene3DDepthTie.None"/> takes <see cref="BehindSlopeScale"/>, so two of them differ by the constant alone — a few float
@@ -368,19 +400,25 @@ public sealed class Scene3DFramePlan
     /// a translucent face where it meets an opaque one.</summary>
     public const float TranslucentSlopeScale = 1;
 
+    /// <summary>The slope factor via metal is pushed away by: between the metal's none and <see cref="BehindSlopeScale"/>. With a
+    /// dielectric's, the two would differ by the constant alone, and a face seen obliquely fights.</summary>
+    public const float ViaSlopeScale = BehindSlopeScale / 3;
+
     /// <summary>The lowest and highest tie, for a backend that makes one state per tie (D3D11's rasterizer states).</summary>
     public const Scene3DDepthTie TieMin = Scene3DDepthTie.Translucent, TieMax = Scene3DDepthTie.Field;
 
     /// <summary>The polygon offset a <paramref name="tie"/> draw takes, in the backends' terms (constant steps, slope factor,
     /// clamp — the bias's largest magnitude in depth units, 0 for none): one <see cref="BehindDepthBias"/> per step, away from
     /// the eye below <see cref="Scene3DDepthTie.None"/> and towards it for each step above <see cref="Scene3DDepthTie.None"/>.
-    /// A draw pushed AWAY takes the slope factor unclamped. Towards the eye it is unbounded where a wall is seen edge-on, and a
-    /// via barrel's silhouette came through the copper above it as a dotted trail, so a via takes none. What lies ON a face —
+    /// A draw pushed AWAY takes the slope factor unclamped; a via's is smaller than a dielectric's (<see cref="ViaSlopeScale"/>), so it
+    /// stands apart from both the metal it ends flush with and the dielectric around it. Towards the eye a slope is unbounded where a
+    /// wall is seen edge-on, so a slice takes none. What lies ON a face —
     /// an image (<see cref="Scene3DDepthTie.FaceImage"/>), a port's surface, a field plot — takes one, CLAMPED
     /// (<see cref="DecalSlopeScale"/>, <see cref="DecalBiasClamp"/>): each is a different triangulation of the face's plane, and
     /// seen obliquely the two interpolate depths further apart than the constant covers.</summary>
     public static (float Constant, float Slope, float Clamp) DepthBias(Scene3DDepthTie tie)
         => tie == Scene3DDepthTie.Translucent ? (-(int)tie * BehindDepthBias, TranslucentSlopeScale, 0)
+         : tie == Scene3DDepthTie.Via ? (-(int)tie * BehindDepthBias, ViaSlopeScale, 0)
          : tie < Scene3DDepthTie.None ? (-(int)tie * BehindDepthBias, BehindSlopeScale, 0)
          : tie >= Scene3DDepthTie.FaceImage ? (-(int)tie * BehindDepthBias, -DecalSlopeScale, -DecalBiasClamp)
          : (-(int)tie * BehindDepthBias, 0, 0);
@@ -624,7 +662,7 @@ public sealed class Scene3DFramePlan
         // the translucent objects (so it shows faintly through a dielectric). Uniforms only: nothing uploads.
         // Before the lines and overlays, which draw over it, and followed by the hovered object drawn again (HoverOverGrid).
         GridSpacing = default;
-        if (view.DrawingGrid is { Visible: true } dg)
+        if (view.DrawnGrid is { } dg)
         {
             GridSpacing = PlaneGrid.Fill(Uniforms.AsSpan(GridAt), scene, cam, dg, width, height, flipY);
             if (GridSpacing.MinorDbu > 0)
@@ -636,8 +674,36 @@ public sealed class Scene3DFramePlan
         else Uniforms.AsSpan(GridAt, PlaneGrid.Floats).Clear();
         if (GridSpacing.MinorDbu > 0) HoverOverGrid(scene, view, preview, realistic: false);
         foreach (var lb in scene.LineBatches)
-            if (view.IsVisible(lb.ObjectId))
-                AddMoved(preview, lb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, lb.FirstVertex, lb.VertexCount, identity: true);
+        {
+            if (!view.IsVisible(lb.ObjectId)) continue;
+            int from = DrawCount;
+            AddMoved(preview, lb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, lb.FirstVertex, lb.VertexCount, identity: true);
+            // the air box's edges over every other line and face they lie on
+            if (ChromeOfObject(scene, scene.Objects[(int)lb.ObjectId - 1]) == Scene3DChrome.AirBox)
+                for (int k = from; k < DrawCount; k++) Draws[k].Transform = FlagSlot(Draws[k].Transform, AirPullFlag, 0);
+        }
+        // Show Edges: each body's feature edges (the selection outline's own batches) in the scene's ink, under a slot that says so
+        if (view.ShowEdges)
+            for (int b = 0; b < scene.EdgeBatches.Length; b++)
+            {
+                var eb = scene.EdgeBatches[b];
+                if (!view.IsVisible(eb.ObjectId) || !InkedEdges(scene.Objects[eb.ObjectId - 1])) continue;
+                int from = DrawCount;
+                scene.FlushRims.TryGetValue(b, out var rims);
+                int count = eb.VertexCount;
+                for (int r = 0; r < (rims?.Count ?? 0); r++) count -= rims![r].VertexCount;
+                AddMoved(preview, eb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, eb.FirstVertex, count, identity: true, eb.Element);
+                // a via's rim in the face of a metal that is shown is no edge
+                for (int r = 0; r < (rims?.Count ?? 0); r++)
+                {
+                    var rim = rims![r];
+                    bool covered = false;
+                    for (int m = 0; m < rim.Metals.Count && !covered; m++) covered = view.IsVisible(rim.Metals[m]) && !scene.Objects[rim.Metals[m] - 1].Translucent;
+                    if (!covered)
+                        AddMoved(preview, eb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, rim.FirstVertex, rim.VertexCount, identity: true, eb.Element);
+                }
+                for (int k = from; k < DrawCount; k++) Draws[k].Transform = FlagSlot(Draws[k].Transform, EdgeInkFlag, scene.EdgeInk);
+            }
         // brief-em3d-48 R-em3d48-3c — an element over the budget: its bounding box, stated on screen.
         if (LodBoxedElements > 0)
             for (int e = 0; e < _elements; e++)
@@ -869,7 +935,7 @@ public sealed class Scene3DFramePlan
         if (GroundDrawn) Add(ref Draws, ref DrawCount, Scene3DPipeline.Ground, Scene3DBuffer.None, 0, 6);
         // the drawing grid, before the lines and overlays (which draw over it) and followed by the hovered object drawn again
         GridSpacing = default;
-        if (look.Shows(Scene3DChrome.Grid) && view.DrawingGrid is { Visible: true } dg)
+        if (view.DrawnGrid is { } dg)
         {
             GridSpacing = PlaneGrid.Fill(Uniforms.AsSpan(GridAt), scene, cam, dg, width, height, flipY);
             if (GridSpacing.MinorDbu > 0)
@@ -886,7 +952,13 @@ public sealed class Scene3DFramePlan
         foreach (var lb in scene.LineBatches)
             if (view.IsVisible(lb.ObjectId)
                 && (_chromeOf[lb.ObjectId - 1] >= 0 ? Shows(view, lb.ObjectId) : edges || scene.Objects[lb.ObjectId - 1].Wireframe))
+            {
+                int from = DrawCount;
                 AddMoved(preview, lb.ObjectId, Scene3DPipeline.Lines, Scene3DBuffer.SceneLines, lb.FirstVertex, lb.VertexCount, identity: true);
+                // the air box's edges over every other line and face they lie on, as in the default view
+                if (_chromeOf[lb.ObjectId - 1] == (sbyte)Scene3DChrome.AirBox)
+                    for (int k = from; k < DrawCount; k++) Draws[k].Transform = FlagSlot(Draws[k].Transform, AirPullFlag, 0);
+            }
         // an element over the triangle budget stands in for geometry, not chrome: its box is drawn as the default view draws it
         if (LodBoxedElements > 0)
             for (int e = 0; e < _elements; e++)
@@ -1312,6 +1384,25 @@ public sealed class Scene3DFramePlan
         }
     }
 
+    /// <summary>A slot copying <paramref name="slot"/> (matrix and id offset) with <paramref name="flags"/> in <c>id.y</c> and
+    /// <paramref name="ink"/> in <c>id.z</c> — Show Edges' <see cref="EdgeInkFlag"/>, the air box's <see cref="AirPullFlag"/>: made
+    /// once a frame however many draws share it.</summary>
+    private int FlagSlot(int slot, uint flags, uint ink)
+    {
+        if (_flagSlots.TryGetValue((slot, flags), out int made)) return made;
+        int at = _nextSlot;
+        EnsureSlots(at + 1);
+        var m = ReadMatrix(slot, out uint idOff);
+        WriteSlot(at, m, idOff);
+        Transforms[TransformFloats * at + 17] = BitConverter.UInt32BitsToSingle(flags);
+        Transforms[TransformFloats * at + 18] = BitConverter.UInt32BitsToSingle(ink);
+        _nextSlot = at + 1;
+        _flagSlots[(slot, flags)] = at;
+        return at;
+    }
+
+    private readonly Dictionary<(int Slot, uint Flags), int> _flagSlots = [];
+
     private int EdgeSlots(int slot)
     {
         if (slot >= _edgeSlotsOf.Length)
@@ -1524,10 +1615,12 @@ public sealed class Scene3DFramePlan
     /// </summary>
     private void AddField(Scene3DPipeline pipeline, bool blends, in Fields.FieldLayerRange r)
     {
+        // A slice cutting through faces takes a tie of its own (a constant step, no slope): the field's slope term, meant for a plot lying ON
+        // a face, let a band of the slice behind a face it ends in win, a dark line down that face.
+        var tie = r.Section ? Scene3DDepthTie.Slice : Scene3DDepthTie.Field;
         if (blends)
-            Add(ref Draws, ref DrawCount, Scene3DPipeline.FieldBlend, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer, depthOnly: true),
-                Scene3DDepthTie.Field);
-        Add(ref Draws, ref DrawCount, pipeline, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer), Scene3DDepthTie.Field);
+            Add(ref Draws, ref DrawCount, Scene3DPipeline.FieldBlend, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer, depthOnly: true), tie);
+        Add(ref Draws, ref DrawCount, pipeline, Scene3DBuffer.Field, r.First, r.Count, FieldSlot(r.Layer), tie);
     }
 
     /// <summary>Whether <paramref name="d"/> is a blended field's depth prepass (<see cref="AddField"/>): its colour block is
@@ -1543,6 +1636,7 @@ public sealed class Scene3DFramePlan
     private void WriteTransforms(Scene3DPreview? preview)
     {
         _fieldSlots = _fieldDepthSlots = -1;
+        _flagSlots.Clear();
         foreach (int e in _comboUsed) _comboStart[e] = -1;
         _comboUsed.Clear();
         int copies = Math.Min(preview?.Copies.Length ?? 0, MaxPreviewCopies);
