@@ -1,12 +1,16 @@
 using System;
 using System.IO;
 using System.Text;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em.LineSolver;
 using CircuitRF.Render.DataDisplay;
@@ -22,11 +26,18 @@ public partial class LineFieldSolverWindow : Window, ICrfMenuWindow
     public string WindowMenuHeader => (DataContext as LineFieldSolverViewModel)?.Title ?? "Line Field Solver";
 
     private bool _plotsWired;
+    private bool _watchingLineList;
+    private DispatcherTimer? _lineListWatch;
 
     public LineFieldSolverWindow()
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnCommitEnter, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnLineListKey, RoutingStrategies.Tunnel);
+        LayoutUpdated += (_, _) =>
+        {
+            if (_watchingLineList) AttachLineItemHandlers();
+        };
 
         void ApplyTheme()
         {
@@ -123,6 +134,119 @@ public partial class LineFieldSolverWindow : Window, ICrfMenuWindow
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();
+
+    // The combo commits a row when the drop-down closes. Highlighting a row, or
+    // arrowing onto it, left the previous cross-section on screen until Solve.
+    // The highlighted row is the selection, so the canvas follows it immediately.
+    private void OnLineDropDownOpened(object? sender, EventArgs e)
+    {
+        _watchingLineList = true;
+        _lineListWatch ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        _lineListWatch.Tick -= OnLineListWatchTick;
+        _lineListWatch.Tick += OnLineListWatchTick;
+        _lineListWatch.Start();
+        Dispatcher.UIThread.Post(AttachLineItemHandlers, DispatcherPriority.Loaded);
+    }
+
+    private void OnLineDropDownClosed(object? sender, EventArgs e)
+    {
+        _watchingLineList = false;
+        _lineListWatch?.Stop();
+    }
+
+    private void OnLineListWatchTick(object? sender, EventArgs e) => ApplyHighlightedLine();
+
+    private void OnLineListKey(object? sender, KeyEventArgs e)
+    {
+        if (!_watchingLineList) return;
+        if (e.Key is not (Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown))
+            return;
+        Dispatcher.UIThread.Post(ApplyHighlightedLine, DispatcherPriority.Input);
+    }
+
+    private void AttachLineItemHandlers()
+    {
+        if (!_watchingLineList) return;
+        foreach (var item in LineListItems())
+        {
+            item.PointerPressed -= OnLineItemPressed;
+            item.PointerPressed += OnLineItemPressed;
+            item.PointerEntered -= OnLineItemHighlighted;
+            item.PointerEntered += OnLineItemHighlighted;
+            item.GotFocus -= OnLineItemHighlighted;
+            item.GotFocus += OnLineItemHighlighted;
+        }
+        ApplyHighlightedLine();
+    }
+
+    private void OnLineItemPressed(object? sender, PointerPressedEventArgs e) => ApplyLineItem(sender);
+
+    private void OnLineItemHighlighted(object? sender, RoutedEventArgs e) => ApplyLineItem(sender);
+
+    private void ApplyHighlightedLine()
+    {
+        if (!_watchingLineList) return;
+        // The drop-down lives in its own popup root, so the window's visual tree
+        // does not contain the rows. The row under the pointer, or the focused
+        // row, is the structure the canvas should already be drawing.
+        foreach (var item in LineListItems())
+        {
+            if (!item.IsPointerOver) continue;
+            ApplyLineItem(item);
+            return;
+        }
+        if (FocusedLineItem() is { } focused)
+        {
+            ApplyLineItem(focused);
+            return;
+        }
+        foreach (var item in LineListItems())
+        {
+            if (!item.IsFocused) continue;
+            ApplyLineItem(item);
+            return;
+        }
+    }
+
+    private ComboBoxItem? FocusedLineItem()
+    {
+        foreach (var item in LineListItems())
+        {
+            if (item.IsFocused) return item;
+        }
+        var focus = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        var fromWindow = focus as ComboBoxItem ?? (focus as Visual)?.FindAncestorOfType<ComboBoxItem>();
+        if (fromWindow?.DataContext is LineStructureInfo) return fromWindow;
+        if (LineCombo is null) return null;
+        var popupFocus = TopLevel.GetTopLevel(LineCombo)?.FocusManager?.GetFocusedElement();
+        var fromCombo = popupFocus as ComboBoxItem ?? (popupFocus as Visual)?.FindAncestorOfType<ComboBoxItem>();
+        return fromCombo?.DataContext is LineStructureInfo ? fromCombo : null;
+    }
+
+    private void ApplyLineItem(object? sender)
+    {
+        if (sender is not ComboBoxItem item) return;
+        if (item.DataContext is not LineStructureInfo info) return;
+        if (DataContext is not LineFieldSolverViewModel vm) return;
+        if (vm.SelectedStructure?.Kind == info.Kind) return;
+        vm.SelectedStructure = info;
+        Dispatcher.UIThread.Post(AttachLineItemHandlers, DispatcherPriority.Loaded);
+    }
+
+    private ComboBoxItem[] LineListItems()
+    {
+        // ComboBox rows are realized on the popup, not under this window. Asking
+        // the combo for its containers finds them; walking OverlayLayer does not.
+        if (LineCombo is null) return [];
+        var items = new System.Collections.Generic.List<ComboBoxItem>();
+        for (int i = 0; i < LineCombo.ItemCount; i++)
+        {
+            if (LineCombo.ContainerFromIndex(i) is ComboBoxItem item
+                && item.DataContext is LineStructureInfo)
+                items.Add(item);
+        }
+        return [.. items];
+    }
 
     /// <summary>Enter commits the box the way leaving it does.</summary>
     private void OnGeometryLostFocus(object? sender, RoutedEventArgs e)

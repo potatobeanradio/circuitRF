@@ -1,5 +1,9 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## A line-list pick left the previous cross-section up until Solve (2026-12-22)
+
+The canvas draws `ActiveProblem`. A committed combo pick already rebuilt that problem, but a row that was only highlighted in the open drop-down did not change `SelectedStructure`, so the previous drawing stayed until the drop-down closed. A solve that finished after the pick could also write the previous problem back. The drop-down rows live on the combo popup, so they are taken from `ContainerFromIndex`; the highlighted row loads on pointer press, hover, and keyboard focus. The preview clears the previous solve badge, and a late result whose kind is no longer the one on screen is dropped. Gate: `LineFieldSolverStructureSwitchTests.PickingALine_RedrawsTheCrossSectionBeforeSolveReturns`.
+
 ## Filtering the line list left the previous cross-section on screen (2026-12-22)
 
 The Line Field Solver combo clears its selection when the current row leaves the filtered list. That null selection threw, and the throw happened after auto-solve had been suppressed, so the flag stayed set. The next pick then rebuilt the field list and returned without loading the new defaults or redrawing the cross-section: the title changed, H1 stayed at the previous board, and a coated drawing remained after a switch to an uncoated structure. The current line now stays in the filtered list, a null selection is put back, and a structure change clears the suppress flag even if loading the defaults fails. Gate: `LineFieldSolverStructureSwitchTests.FilteringTheLineList_KeepsTheDrawnStructureSelectable`.

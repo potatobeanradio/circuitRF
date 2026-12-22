@@ -224,8 +224,10 @@
                                 <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:LineFieldSolverViewModel.StructureGroups}"
                                           SelectedItem="{Binding StructureGroup}"/>
                                 <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="Line"/></StackPanel>
-                                <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding VisibleStructures}"
-                                          SelectedItem="{Binding SelectedStructure}">
+                                <ComboBox x:Name="LineCombo" Grid.Row="2" Grid.Column="1" ItemsSource="{Binding VisibleStructures}"
+                                          SelectedItem="{Binding SelectedStructure}"
+                                          DropDownOpened="OnLineDropDownOpened"
+                                          DropDownClosed="OnLineDropDownClosed">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate x:DataType="dm:LineStructureInfo">
                                             <TextBlock Text="{Binding Name}"/>

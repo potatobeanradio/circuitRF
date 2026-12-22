@@ -506,6 +506,7 @@ public partial class LineFieldSolverViewModel
         PointCount = request.PointCount;
         RefreshGeometryFields();
         _suppressAutoSolve = false;
+        UpdatePreviewGeometry();
         ScheduleSolve(immediate: true);
     }
 

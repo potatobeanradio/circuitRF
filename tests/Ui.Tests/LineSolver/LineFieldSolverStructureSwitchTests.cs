@@ -19,6 +19,31 @@ public class LineFieldSolverStructureSwitchTests
         Assert.Contains("_suppressAutoSolve = false", src);
     }
 
+    [Fact]
+    public void PickingALine_RedrawsTheCrossSectionBeforeSolveReturns()
+    {
+        string vm = File.ReadAllText(RepoFile("src", "Ui", "LineSolver", "LineFieldSolverViewModel.cs"));
+        string window = File.ReadAllText(RepoFile("src", "Ui", "Views", "LineSolver", "LineFieldSolverWindow.axaml.cs"));
+
+        // The canvas draws ActiveProblem. A list pick rebuilds that problem immediately,
+        // including when a previous load left auto-solve suppressed. A solve that finishes
+        // after the pick is ignored so it cannot put the previous structure back.
+        Assert.Contains("UpdatePreviewGeometry();", vm);
+        Assert.Contains("if (res.Kind != SolveKind()) return;", vm);
+        Assert.Contains("gen != _solveGen", vm);
+        Assert.Contains("SolvedZOhms = null", vm);
+
+        // A row highlighted in the open list is the selection. The window loads it on
+        // press, hover, and keyboard focus, without waiting for the drop-down to close.
+        // The rows live on the combo popup, so they are taken from ContainerFromIndex.
+        Assert.Contains("OnLineDropDownOpened", window);
+        Assert.Contains("PointerPressed", window);
+        Assert.Contains("PointerEntered", window);
+        Assert.Contains("ContainerFromIndex", window);
+        Assert.Contains("IsPointerOver", window);
+        Assert.Contains("vm.SelectedStructure = info", window);
+    }
+
     private static string RepoFile(params string[] parts)
     {
         string? dir = AppContext.BaseDirectory;

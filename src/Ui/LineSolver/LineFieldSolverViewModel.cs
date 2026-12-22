@@ -53,6 +53,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
     private CancellationTokenSource? _solveCts;
     private CancellationTokenSource? _auxCts;
     private bool _suppressAutoSolve;
+    private int _solveGen;
 
     public LineFieldSolverViewModel(Technology? technology = null, LineStructureKind initialKind = LineStructureKind.CoatedMicrostrip1B)
     {
@@ -255,22 +256,28 @@ public partial class LineFieldSolverViewModel : ObservableObject
         OnPropertyChanged(nameof(HasCoatC4));
         RebuildGeometryFields();
 
-        if (_suppressAutoSolve) return;
-        _suppressAutoSolve = true;
-        try
+        // A stackup or setup load writes the structure first and the dimensions after.
+        // Those callers redraw once the numbers are in. A pick from the list loads the
+        // new defaults here and redraws immediately: the canvas draws ActiveProblem, and
+        // waiting for Solve left the previous cross-section on screen.
+        bool loadDefaults = !_suppressAutoSolve;
+        if (loadDefaults)
         {
-            ApplyParametersToInputs(LineStructureCatalog.DefaultParameters(newValue.Kind));
-            Coating = newValue.InherentCoat || (newValue.HasSolderMask && CanCoatKind(newValue.Kind));
-            GoalSeekTargetOhms = newValue.DefaultTargetOhms;
+            _suppressAutoSolve = true;
+            try
+            {
+                ApplyParametersToInputs(LineStructureCatalog.DefaultParameters(newValue.Kind));
+                Coating = newValue.InherentCoat || (newValue.HasSolderMask && CanCoatKind(newValue.Kind));
+                GoalSeekTargetOhms = newValue.DefaultTargetOhms;
+            }
+            finally
+            {
+                _suppressAutoSolve = false;
+            }
         }
-        finally
-        {
-            _suppressAutoSolve = false;
-        }
-        // The canvas draws ActiveProblem. Waiting for the solve left the previous
-        // structure on screen after the list and the geometry fields had already changed.
         UpdatePreviewGeometry();
-        ScheduleSolve();
+        if (loadDefaults)
+            ScheduleSolve();
     }
 
     partial void OnDisplayUnitChanged(CrossSectionUnit oldValue, CrossSectionUnit newValue)
@@ -591,6 +598,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
         ApplyParametersToInputs(LineStructureCatalog.DefaultParameters(SelectedStructure.Kind));
         GoalSeekTargetOhms = SelectedStructure.DefaultTargetOhms;
         _suppressAutoSolve = false;
+        UpdatePreviewGeometry();
         ScheduleSolve(immediate: true);
     }
 
@@ -604,9 +612,17 @@ public partial class LineFieldSolverViewModel : ObservableObject
 
     private void UpdatePreviewGeometry()
     {
+        // Drop the previous solve's mesh, field, and impedance badge. Those belong to
+        // the structure that was on screen, and leaving them up made the new pick look
+        // unfinished until Solve returned.
+        _solveGen++;
         var p = BuildParameters();
         ActiveParameters = p;
         ActiveProblem = LineStructureCatalog.BuildProblem(SolveKind(), p);
+        PreviewSegments = null;
+        FieldMap = null;
+        SolvedZOhms = null;
+        SolvedEeff = null;
     }
 
     private void SolveSynchronouslyForPreview()
@@ -622,6 +638,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
         _solveCts?.Cancel();
         var cts = new CancellationTokenSource();
         _solveCts = cts;
+        int gen = ++_solveGen;
         var req = BuildRequest();
 
         _ = Task.Run(async () =>
@@ -639,7 +656,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
                     if (cts.Token.IsCancellationRequested) return;
                     Dispatcher.UIThread.Post(() =>
                     {
-                        if (cts.Token.IsCancellationRequested) return;
+                        if (cts.Token.IsCancellationRequested || gen != _solveGen) return;
                         PrimaryZValue = $"{quick.Z0:F2} Ω";
                         EeffValue = $"{quick.Eeff:F3}";
                         StatusText = "Static impedance ready — finishing the sweep…";
@@ -650,7 +667,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
                 if (cts.Token.IsCancellationRequested) return;
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (cts.Token.IsCancellationRequested) return;
+                    if (cts.Token.IsCancellationRequested || gen != _solveGen) return;
                     _lastSolved = req;
                     ApplyResult(res);
                     StatusText = res.FromCache
@@ -673,6 +690,9 @@ public partial class LineFieldSolverViewModel : ObservableObject
 
     private void ApplyResult(LineSolverResult res)
     {
+        // A solve that finished after the list moved on would put the previous
+        // cross-section back until the next Solve.
+        if (res.Kind != SolveKind()) return;
         LastResult = res;
         ActiveParameters = res.Parameters;
         ActiveProblem = res.Problem;
