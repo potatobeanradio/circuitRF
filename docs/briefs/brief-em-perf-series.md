@@ -25,6 +25,7 @@ not change any published s-parameter beyond the tolerance its own gates state.
 | P10 | `brief-em-p10-fanout-starvation.md` | measure | — | explains or rescues M2's 1.09–1.15× |
 | P11 | `brief-em-p11-accelerated-static-capacitance.md` | code | P6 | the "always dense" calibration refusal goes away |
 | P12 | `brief-em-p12-aim-bordered-vias.md` | code, the big one | P6, P11 | vias and multi-level under AIM |
+| P13 | `brief-em-p13-multilevel-point-time.md` | measure, then code | — | a multi-level point about 3× faster, and a sweep that settles |
 
 **Conventions that bind every brief here:**
 

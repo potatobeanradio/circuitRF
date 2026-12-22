@@ -218,7 +218,7 @@ A mesh has to be fine enough for two different reasons. **The smaller size wins.
 |---|---|---|
 | *Boundary cells* | Band | Band. It changes nothing when every side is square |
 | *Cells across conductor* | 4 to start, 6 to check | 4 to start |
-| *Edge cells* | 1 to start, 2 to check | 1 |
+| *Edge cells* | [1 to start](#edge-cells-spiral), 3 to check | 1 |
 
 - **Look at the gaps between turns.** They should be even, and as wide as drawn. If cells of two turns touch, even at a corner,
   raise *Cells across conductor*. Look first beside the vias at the ends of the crossover: the mesh uses square steps there, even
@@ -231,6 +231,25 @@ A mesh has to be fine enough for two different reasons. **The smaller size wins.
     <img src="../assets/fixed/an06-mesh2d-capacitor.svg" alt="Two planar meshes of the capacitor. Left, poor: a few large cells over the plates and one across each lead. Right, good: narrow cells round the plates' edges and several across each lead">
   </span><figcaption>Left: 1 cell across, no edge cells. Right: 4 cells across, 1 edge cell. The middle of the plates can stay
   coarse, because the field there is uniform.</figcaption></figure>
+
+#### What edge cells do for a spiral {#edge-cells-spiral}
+
+**Always use edge cells for a spiral's Q.** Current crowds into the edges of each turn. Wide cells spread it out, so the
+resistance reads low and the Q reads high.
+
+<figure class="figure fixed"><span class="frame">
+    <img src="../assets/fixed/an06-edge-cells-mesh.svg" alt="Two planar meshes of a square spiral. Left: three equal cells across each turn. Right: the same with one graded edge cell, which puts narrow cells along every edge">
+  </span><figcaption>A square spiral, 3 cells across. Left: no edge cells. Right: 1 edge cell.</figcaption></figure>
+
+<figure class="figure fixed"><span class="frame">
+    <img src="../assets/fixed/an06-edge-cells-q.svg" alt="Two charts against frequency. Q peaks at 33 without edge cells and at 26 with one. Series resistance is about a fifth lower without edge cells at every frequency">
+  </span><figcaption>The same spiral solved both ways, 1 to 13 GHz. Dots are solved frequencies.</figcaption></figure>
+
+- **Peak Q reads about 33 without edge cells and 26 with one.** The inductance moves by only 1 to 2 %, so a good L does not
+  mean a good Q.
+- **One edge cell is enough here.** Three give the same Q within 1 %.
+- **They cost time.** One edge cell takes this spiral from 1,472 unknowns to 5,793. Leave them off for a first look at L, and turn
+  them on before you read Q.
 
 ### 3D {#mesh-3d}
 

@@ -328,7 +328,7 @@ layout. Do not count on the mesh to step over it.</li>
 </tr>
 <tr>
 <td><em>Edge cells</em></td>
-<td>1 to start, 2 to check</td>
+<td><a href="#edge-cells-spiral">1 to start</a>, 3 to check</td>
 <td>1</td>
 </tr>
 </tbody>
@@ -345,6 +345,22 @@ you solve.</li>
     <img src="../assets/fixed/an06-mesh2d-capacitor.svg" alt="Two planar meshes of the capacitor. Left, poor: a few large cells over the plates and one across each lead. Right, good: narrow cells round the plates' edges and several across each lead">
   </span><figcaption>Left: 1 cell across, no edge cells. Right: 4 cells across, 1 edge cell. The middle of the plates can stay
   coarse, because the field there is uniform.</figcaption></figure>
+<h4 id="edge-cells-spiral">What edge cells do for a spiral</h4>
+<p><strong>Always use edge cells for a spiral's Q.</strong> Current crowds into the edges of each turn. Wide cells spread it out, so the
+resistance reads low and the Q reads high.</p>
+<figure class="figure fixed"><span class="frame">
+    <img src="../assets/fixed/an06-edge-cells-mesh.svg" alt="Two planar meshes of a square spiral. Left: three equal cells across each turn. Right: the same with one graded edge cell, which puts narrow cells along every edge">
+  </span><figcaption>A square spiral, 3 cells across. Left: no edge cells. Right: 1 edge cell.</figcaption></figure>
+<figure class="figure fixed"><span class="frame">
+    <img src="../assets/fixed/an06-edge-cells-q.svg" alt="Two charts against frequency. Q peaks at 33 without edge cells and at 26 with one. Series resistance is about a fifth lower without edge cells at every frequency">
+  </span><figcaption>The same spiral solved both ways, 1 to 13 GHz. Dots are solved frequencies.</figcaption></figure>
+<ul>
+<li><strong>Peak Q reads about 33 without edge cells and 26 with one.</strong> The inductance moves by only 1 to 2 %, so a good L does not
+mean a good Q.</li>
+<li><strong>One edge cell is enough here.</strong> Three give the same Q within 1 %.</li>
+<li><strong>They cost time.</strong> One edge cell takes this spiral from 1,472 unknowns to 5,793. Leave them off for a first look at L, and turn
+them on before you read Q.</li>
+</ul>
 <h3 id="mesh-3d">3D</h3>
 <figure class="figure fixed"><span class="frame">
     <img src="../assets/fixed/an06-mesh3d-spiral.svg" alt="Two 3D meshes of the spiral. Left, poor: triangles as long as a whole side of the coil. Right, good: triangles about as long as the turn is wide, on the metal and in the gaps">
