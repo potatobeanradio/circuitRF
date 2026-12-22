@@ -250,6 +250,9 @@ public sealed record PlanarMesh(
     /// </summary>
     public PlanarRooftopMerge? Merge { get; init; }
 
+    /// <summary>The local grid's feed windows whose cells are rows; empty when every window is elementary along its port.</summary>
+    public IReadOnlyList<PlanarFeedWindow> FeedWindows { get; init; } = [];
+
     /// <summary>
     /// <b>EM-TFR — the films this mesh's cells can name.</b> Empty on a mesh with no film, on which
     /// <see cref="SheetClassOf"/> is the cell's level and every table is today's.

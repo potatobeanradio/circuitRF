@@ -41,7 +41,11 @@ public sealed record PlanarGridLineOrigin(double Coord, PlanarGridLineSource Sou
 
 /// <summary>One edge-fan attractor as the marcher used it: coordinate, finest cell, growth rate (r − 1), and the stretch
 /// of the edge that raised it.</summary>
-public sealed record PlanarGridAttractor(double Coord, double C0M, double Growth, double AlongLoM, double AlongHiM);
+public sealed record PlanarGridAttractor(double Coord, double C0M, double Growth, double AlongLoM, double AlongHiM)
+{
+    /// <summary>The conductor level the edge is on.</summary>
+    public int LayerIndex { get; init; }
+}
 
 /// <summary>One axis of the grid, attributed.</summary>
 public sealed class PlanarGridAxis
@@ -100,8 +104,8 @@ public sealed class PlanarGridDiagnostics
         for (int i = 0; i < graded.Count; i++)
         {
             var e = raw[i];
-            axis.Attractors.Add(new PlanarGridAttractor(graded[i].Coord, graded[i].C0, graded[i].Growth,
-                                                        e.AlongLo, e.AlongHi));
+            foreach (var (lo, hi, layer) in e.Edges)
+                axis.Attractors.Add(new PlanarGridAttractor(graded[i].Coord, graded[i].C0, graded[i].Growth, lo, hi) { LayerIndex = layer });
         }
 
         // The hard requests, sorted by coordinate, each with the highest-priority source asking for that coordinate.

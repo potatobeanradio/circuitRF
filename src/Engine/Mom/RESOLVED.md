@@ -19883,3 +19883,62 @@ The round-turn fix of 2026-12-12 cut a column at every vertex of a post in the b
 - **`AlongRowLine` accepts a chord under half a column** (`PlanarBandPosts`) as lying on the row line, for the same reason.
 - F3 is 21,195 now, 2.5 % over the staircase's 20,668: where a via's outline has facets longer than half a column, that
   column is still dropped. The BST-14 gate allows 3 %. F2 is 6,403 and R45 4,721.
+
+## PM-4 — the same accuracy from fewer planar cells (2026-12-22)
+
+All on the local grid, with the edge mesh on. With it off, every mesh is bit-identical (58 setups, local grid on and off).
+With the local grid off so is every mesh but one, whose band region used to fail (Round bands, below).
+
+**Where the unknowns were** (2.5-turn square spiral with a crossover, 100 µm GaAs, 3 across, 1 edge cell, 5,793 in all; the
+number in brackets is without edge cells): straight edges 1,737 (328), corners 1,384 (232), bridge span 871 (170), interior
+764 (472), lower metal under the bridge 525 (63), pads and bridge at the posts 252 + 252 (94 + 105), post current 8 (8). A
+plain line: 175 (17). None of these groups is waste as such. The waste was in how the cells were shared out:
+
+| Cause | Change | Unknowns |
+|---|---|---:|
+| start | | 5,793 |
+| Two edges at one coordinate were one fan over the UNION of their stretches, so it ran through metal with no edge | each keeps its own stretch (`EdgeAttractor.Also`) | 5,117 |
+| One partition for all levels cut each level at the other's edges | one per group of levels a solid via joins; another level's edge asks for nothing finer than the gap (`Groups`, `Gap`) | 4,415 |
+| Bisection stops at the first half that fits, often half the size allowed | equal blocks are joined where the pair passes every test a block has (`Join`) | 3,958 |
+| About 43 % of the lower level's cells were in the two plain feeds, at the narrowest metal's pitch | a feed window's cells are rows up to as long as the feed is wide; the standard copies them (`FeedRows`, `PlanarMesh.FeedWindows`) | 3,046 |
+
+**Accuracy**, new mesh against old, both solved with the product path:
+
+| Case | Unknowns | Largest move | \|ΔS\| | VSWR |
+|---|---|---|---:|---:|
+| Square spiral, 3 across, 3 / 7 / 11 GHz | 5,818 → 3,004 | L 0.03 %, Q 0.6 % | 1.7e-4 | 1.0005 |
+| Round spiral (32 sides a turn), 2 across, 1 / 5 / 9 GHz | 7,173 → 6,456 | L 0.04 %, Q 1.4 % | 2.9e-4 | 1.0009 |
+| Plain line, 1 to 25 GHz | same | 0 | 0 | 1.0000 |
+| Stacked line at 45°, staircase | 5,588 → 4,058 | Q 1.3 % | 1.6e-3 | 1.0023 |
+| Stacked line at 45°, band | 4,721 → 3,079 | Q 0.4 % | 5.2e-4 | 1.0010 |
+| Curved stacked line (F2), staircase | 6,465 → 3,826 | Q 1.0 % | 3.3e-4 | 1.0005 |
+| Curved stacked line (F2), band | 6,151 → 3,257 | Q 4.6 % at one point | 5.0e-4 | 1.0011 |
+| MIM capacitor, 60 µm plates 0.2 µm apart, 4 across, uncalibrated ports | 12,210 → 5,431 | C 0.02 %, X 0.02 % | 7.9e-5 | 1.0002 |
+| The same, 2 across, calibrated | 5,972 → 3,682 | C 0.01 %, R 3 % | 1.3e-4 | 1.0006 |
+| The same with no post, plates on separate partitions, 4 across | 2,989 → 2,321 | C 0.01 %, R 4 % | 1.2e-4 | 1.0005 |
+
+- F2's band Q is scatter: over 8 to 22 GHz its loss moves +2.0, −0.3, −2.3, +0.4, −0.4 %, with no trend. A short line loses
+  about 1.5 % of its power, so a |ΔS| of 2e-4 is 2 % of its R. The capacitor's R is the same thing on a 140 Ω reactance.
+- **Compare runs whose ports were treated alike.** The old capacitor mesh was too large for its calibration standards under
+  the memory limit used, so that run solved its ports uncalibrated (it warns). Against a calibrated run it read 0.57 Ω for
+  0.86 Ω, which looked like a mesh error and was not.
+
+**Tried and not built**
+- **Growing faster than 3× a cell**, so that 1 edge cell means one: 2,986 unknowns, but Q moved 4 to 7 % and |ΔS| was 1.9e-3.
+  The graded cells earn their keep. 1 and 2 edge cells therefore stay one mesh, and the note and the user docs say so.
+- **Sharing a partition between overlapping levels a small gap apart**: no better on the capacitor (6.3e-5 against 7.3e-5) and
+  it took the square spiral back to 4,008.
+
+**Round bands.** In a chain of short chords the outermost stacked chord ends the chain and is cut back by the end trim, but
+whether it was long enough had been decided with a joint's gap. With the longer trim its stack ran backwards. The mesher
+threw on a plain half turn (128 sides a turn, 17 µm wide), and a full coil lost its whole band. `TryChain` now asks again with
+the trim. Spirals of 32, 64 and 128 sides a turn all mesh at 2 across with no region falling back, as do 168 arcs swept over
+width, radius and length. Raising the merge distance does not help: the near-coincident points were the symptom.
+- **A failed region was also hidden**: with no band element left, the note said every place was a port window or a via. It now
+  gives the failure, with how far apart the two areas are.
+- **Open**: an arc cut so that its last chord is about half a micrometre long still falls back (its elements overlap by
+  0.003 µm²). Seen only on artwork cut by hand to that shape.
+
+**Tests that moved, and why.** F2's and F3's gates were ratios to, or pins of, the staircase count, and the staircase lost more
+than the band (F3 20,668 → 11,845 against 21,195 → 14,559) because grid blocks join and band elements do not. They are now
+bounds on the count. The offline estimate equals the built mesh with the edge mesh off, and is an upper bound with it on.

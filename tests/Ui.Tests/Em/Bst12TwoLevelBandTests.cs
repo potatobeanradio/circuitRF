@@ -197,13 +197,13 @@ public sealed class Bst12TwoLevelBandTests
         }
     }
 
-    /// <summary>Gate (d) — N on F2 at most 1.5× the staircase's 5,415.</summary>
+    /// <summary>Gate (d) — N on F2 at most 1.5× the staircase's, which was 5,415 before PM-4 joined the feeds' rows.</summary>
     [Fact]
     public void F2_CostsAtMostOneAndAHalfTimesTheStaircase()
     {
         int today = Mesh("F2", on: false).Mesh.Bases.Count;
         int band = Mesh("F2").Mesh.Bases.Count;
-        Assert.Equal(5415, today);
+        Assert.True(today < 0.7 * 5415, $"the staircase has {today}");
         Assert.True(band <= 1.5 * today, $"N {band} against {today}");
     }
 

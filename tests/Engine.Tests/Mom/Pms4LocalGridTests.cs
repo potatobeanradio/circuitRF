@@ -191,19 +191,24 @@ public class Pms4LocalGridTests(ITestOutputHelper output)
     /// the same unknowns. (With octagonal vias the built mesh keeps their staircased rims at today's pitch where the
     /// estimator re-staircases them coarser; RESOLVED.md §PMS-4 measures that difference.) Meshed without ports: since
     /// PMS-6 a port's window carries only the feed's own lines across it, which the estimator's all-elementary port rule
-    /// does not model.</summary>
+    /// does not model. Without edge cells: with them, levels no solid via joins are partitioned apart and equal blocks are
+    /// joined (PM-4), so the estimate, one partition for every level, is an upper bound.</summary>
     [Fact]
     public void OnManhattanArtwork_TheCountIsTheEstimate()
     {
         var f = Fixture("S0.6 square");
-        var diag = new PlanarGridDiagnostics();
-        SurfaceMesher.Mesh(f.Problem, PlanarMeshSettings.Default, PlanarEdgeReference.LocalConductorWidth,
-                           gridDiagnostics: diag);
-        var est = new LocalGridEstimate(f.Problem, diag, [], PlanarMeshSettings.Default.MinCellsAcrossConductor).Count();
-        var on = Mesh((f.Problem, []), PlanarMeshSettings.Default with { LocalGrid = true });
-        output.WriteLine($"built {on.UnknownCount:N0} / {on.CellCount:N0} cells; estimate {est.Unknowns:N0} / {est.Cells:N0}");
-        Assert.Equal(est.Cells, on.CellCount);
-        Assert.Equal(est.Unknowns, on.UnknownCount);
+        foreach (bool edges in new[] { false, true })
+        {
+            var s = PlanarMeshSettings.Default with { EdgeMesh = edges };
+            var diag = new PlanarGridDiagnostics();
+            SurfaceMesher.Mesh(f.Problem, s, PlanarEdgeReference.LocalConductorWidth, gridDiagnostics: diag);
+            var est = new LocalGridEstimate(f.Problem, diag, [], s.MinCellsAcrossConductor).Count();
+            var on = Mesh((f.Problem, []), s with { LocalGrid = true });
+            output.WriteLine($"edges {edges}: built {on.UnknownCount:N0} / {on.CellCount:N0} cells; estimate {est.Unknowns:N0} / {est.Cells:N0}");
+            if (edges) { Assert.True(on.UnknownCount < 0.9 * est.Unknowns); continue; }
+            Assert.Equal(est.Cells, on.CellCount);
+            Assert.Equal(est.Unknowns, on.UnknownCount);
+        }
     }
 
     /// <summary>R-pms4-4 / PMS-6 R-pms6-6 — a mesh with blocks is meshed and reported (its count and its note), and its

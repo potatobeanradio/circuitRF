@@ -764,6 +764,7 @@ internal sealed partial class PlanarBandMesher
             {
                 if (DiagnosticForSpike is { } diag)
                 {
+                    diag($"failed region {c}: {ex.Message}");
                     var snapped = SnapOutline(segs[c], outlineSegs[c], out _);
                     foreach (var (src, l) in new[] { ("constraint", segs[c]), ("outline after snap", snapped) })
                         foreach (var (pa, pb, pr) in l.OrderBy(x => (x.B - x.A).Len).Take(4))
@@ -1144,8 +1145,20 @@ internal sealed partial class PlanarBandMesher
             double ue = Len(i) - (i == n - 1 ? TrimAt(run[i], atStart: false, Depth(i)) : Gap(i + 1, 0));
             stacked[i] = ue - us > 0.1 * Thickest(i);
         }
-        int first = Array.IndexOf(stacked, true), last = Array.LastIndexOf(stacked, true);
-        if (first < 0 || first == last) return false;   // the chords outside first … last stay the per-edge pass's
+        // The outermost chords that carry a stack end the chain, so they are cut back by TrimAt, not by a joint's gap. A chord
+        // whose neighbours beyond were too short was measured with the gap: with the trim it can be left with no length, and
+        // its stack would run backwards over the joint beside it and take the whole region down. Ask again with the trim.
+        int first, last;
+        while (true)
+        {
+            first = Array.IndexOf(stacked, true); last = Array.LastIndexOf(stacked, true);
+            if (first < 0 || first == last) return false;   // the chords outside first … last stay the per-edge pass's
+            double Left(int i) => Len(i) - (i == first ? TrimAt(run[i], atStart: true, Depth(i)) : Gap(i, 1))
+                                         - (i == last ? TrimAt(run[i], atStart: false, Depth(i)) : Gap(i + 1, 0));
+            if (!(Left(first) > 0.1 * Thickest(first))) stacked[first] = false;
+            else if (!(Left(last) > 0.1 * Thickest(last))) stacked[last] = false;
+            else break;
+        }
 
         var parts = new List<(int I, double Us, double Ue, BandPt[,] Pts, int Along, BandPt[] Hull)>();
         var take = new List<int>();

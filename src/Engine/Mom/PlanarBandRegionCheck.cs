@@ -42,7 +42,7 @@ internal sealed partial class PlanarBandMesher
         }
         if (Math.Abs(bandAreaUm2 - metalAreaUm2) > RegionAreaTolerance * metalAreaUm2 + snapAllowanceUm2)
             return $"its band elements cover {bandAreaUm2:G6} µm² where its removed metal is {metalAreaUm2:G6} µm² " +
-                   $"(the outline snap allows {snapAllowanceUm2:G3} µm²)";
+                   $"({Math.Abs(bandAreaUm2 - metalAreaUm2):G3} µm² apart; the outline snap allows {snapAllowanceUm2:G3} µm²)";
         return null;
     }
 

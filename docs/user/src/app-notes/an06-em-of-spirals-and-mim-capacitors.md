@@ -248,7 +248,7 @@ resistance reads low and the Q reads high.
 - **Peak Q reads about 33 without edge cells and 26 with one.** The inductance moves by only 1 to 2 %, so a good L does not
   mean a good Q.
 - **One edge cell is enough here.** Three give the same Q within 1 %.
-- **They cost time.** One edge cell takes this spiral from 1,472 unknowns to 5,793. Leave them off for a first look at L, and turn
+- **They cost time.** One edge cell takes this spiral from 1,472 unknowns to 3,046. Leave them off for a first look at L, and turn
   them on before you read Q.
 
 ### 3D {#mesh-3d}
