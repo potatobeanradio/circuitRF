@@ -357,9 +357,10 @@ midpoint would refine.</p>
 </div>
 
 <div class="callout note">
-<span class="label">The cross-section kernel ignores this entirely</span>
-<p>It models real metal of real thickness and has no sheet to place, so the setting is read by the
-<b>full-wave planar</b> path only. It also never applies to the <b>ground plane</b>, whose boundary
+<span class="label">The cross-section kernel and solid metal in 3D ignore this</span>
+<p>Both model real metal of real thickness and have no sheet to place, so the metal stands on the dielectric
+below it whatever this says. The setting is read by the <b>full-wave planar</b> path, and by a 3D solve only
+where it models the metal as a sheet. It also never applies to the <b>ground plane</b>, whose boundary
 is always taken at its top surface whatever its own row says.</p>
 </div>
 

@@ -128,6 +128,10 @@ public sealed record Em3dLayoutSolidsResult(
     /// <summary>The conductors on ground-reference stackup entries.</summary>
     public IReadOnlyList<string> GroundBandObjects { get; init; } = [];
 
+    /// <summary>BRG — the lifted metal of air bridges and their posts. Not a level of its own: the default air box reads the top metal
+    /// without them.</summary>
+    public IReadOnlyList<string> BridgeObjects { get; init; } = [];
+
     /// <summary>brief-icp-10 — lowered as an instance, the top of the stackup's undrawn ground-reference plane (in the layout's own
     /// z) where a standalone run of the layout floors its air box; null when it would not floor it.</summary>
     public double? UndrawnGroundTopM { get; init; }
@@ -697,6 +701,8 @@ public static class Em3dLayoutSolids
             // is drawn, by the dielectric its sheet faces away from: the one above for a sheet at the
             // band's bottom (the planar rule that makes a microstrip's height the substrate), the one
             // below for SheetAt = Top. An OUTER band is air: the metal sits on the board.
+            // SheetAt says where a SHEET stands. Metal that is solid here has its own thickness and stands on the
+            // dielectric below it, so SheetAt does not lift that dielectric round it (SolidThroughout).
             for (int i = 1; i + 1 < _inProblem.Count; i++)
             {
                 var c = _inProblem[i];
@@ -704,11 +710,12 @@ public static class Em3dLayoutSolids
                 var below = _inProblem[i - 1];
                 var above = _inProblem[i + 1];
                 if (below.Layer.Kind != StackupKind.Dielectric || above.Layer.Kind != StackupKind.Dielectric) continue;
-                if (SheetOnTop(c))
+                bool solid = SolidThroughout(c);
+                if (SheetOnTop(c) && !solid)
                     _dielZ[below.Index] = (_dielZ[below.Index].Bottom, c.TopM);
                 // PSV-1b — a CONFORMAL dielectric starts on top of the metal: the band beside it stays
                 // air, as an outer band already is.
-                else if (!Stackup.LeavesBandAsAir(c.Layer, above.Layer))
+                else if (!(solid ? above.Layer.Conformal == true : Stackup.LeavesBandAsAir(c.Layer, above.Layer)))
                     _dielZ[above.Index] = (c.BottomM, _dielZ[above.Index].Top);
                 // PSV-4 — and in 3D it FOLLOWS the metal (BuildSolids, ConformalCoat): its thickness on the metal's top,
                 // down its sides and on the floor of the metal's band beside it. A dielectric directly above it fills
@@ -1554,6 +1561,7 @@ public static class Em3dLayoutSolids
             ViaNetConflicts = ViaNetConflictMap,
             ViaNetAdoptions = ViaNetAdoptionMap,
             GroundBandObjects = GroundBandObjectList,
+            BridgeObjects = [.. Pieces.Values.SelectMany(l => l).Where(p => p.IsBridge).Select(p => p.Name)],
             UndrawnGroundTopM = UndrawnGroundTopM,
             ArtworkBoundedSlabs = _artworkBounded,
             OutlineMoveM = _robust.MaxMoveM,
@@ -1630,6 +1638,11 @@ public static class Em3dLayoutSolids
                 return _byLayer.Keys.Any(plate.Layer.DrawingLayers.Contains);
             return tech.Layers.FirstOrDefault(l => l.Name == tie) is { } mask && _byLayer.ContainsKey(mask.Key);
         }
+
+        /// <summary>True when the band has metal drawn on it and every piece of it is a solid, not a sheet or a film.</summary>
+        private bool SolidThroughout(PlanarExtractor.StackBand band)
+            => Pieces.TryGetValue(band.Index, out var all) && all.Where(p => !p.IsBridge && !p.IsFilm).ToList() is { Count: > 0 } metal &&
+               metal.All(p => !p.IsSheet);
 
         private double SheetZOf(PlanarExtractor.StackBand band) => SheetOnTop(band) ? band.TopM : band.BottomM;
 

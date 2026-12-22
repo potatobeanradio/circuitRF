@@ -35571,7 +35571,25 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   coplanar sides) meshed with zero-volume elements at one width in Gmsh. A post up to the bridge's top beside the span does not.
 - Checked by meshing only (`em --mesh-only`, Palace and EMerge) with the bridge below, at and above the landing metal's top;
   no S-parameters were compared.
-- Gate: `TwoMetalCapacitorProcessTests.ABridgeDrawnInOverlappingShapes_IsOnePieceSharingNoVolume`.
+- **The solid bridge first took the air box's side padding with it.** The default padding reads the height of the top metal over
+  its dielectric. A post used to touch the dielectric; now it touches only metal and air, so the bridge read as a top
+  metal with no dielectric under it. The box fell back to wavelength padding, the substrate stopped at the artwork, and wall ports
+  refused the view. The elaboration now names its bridge pieces (`C3dElaboration.BridgeObjects`) and the padding leaves them out.
+- Gate: `TwoMetalCapacitorProcessTests.ABridgeDrawnInOverlappingShapes_IsOnePieceSharingNoVolume`,
+  `ABridge_LeavesA3dViewsDefaultSidePaddingAsItWas`.
+
+## `SheetAt: Top` no longer sinks solid metal into the dielectric below it in 3D (2026-12-21)
+
+- **The planar rule for a sheet was applied to metal with its own thickness.** `SheetAt: Top` keeps a capacitor's lower plate out of
+  the plate gap when metal is a zero-thickness sheet. The 3D generator read it for solids too, and filled the space beside
+  the metal with the dielectric below, up to the metal's top. Every line on such a level was embedded in its substrate.
+- A band whose metal is all solid now ignores `SheetAt`: the dielectric below ends at the metal's underside, and the space beside
+  the metal follows the rule every other level has (the dielectric above, or air where that is patterned or conformal).
+  A band with any sheet on it is unchanged, since a raised sheet needs the dielectric under it.
+- **The shipped GaAs technology uses the setting too**, so 3D results on its lines and spirals move. The committed 3D references
+  under `testdata/bst` were solved with GaAs beside the metal and are left as they are; that folder's README says so. The
+  generator dumps on that technology were rewritten.
+- Gate: `TwoMetalCapacitorProcessTests.SheetAtTop_DoesNotSinkSolidMetalIntoTheSubstrate`.
 
 ## A part with a virtual symbol reference had no pins to a drag on an unsaved schematic (2026-12-21)
 

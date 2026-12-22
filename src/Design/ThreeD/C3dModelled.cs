@@ -101,6 +101,7 @@ public static class C3dModelled
             ViaNetConflicts = e.ViaNetConflicts.Where(kv => Keep(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             ViaNetAdoptions = e.ViaNetAdoptions.Where(kv => Keep(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             GroundBandObjects = [.. e.GroundBandObjects.Where(Keep)],
+            BridgeObjects = [.. e.BridgeObjects.Where(Keep)],
             Origins = e.Origins.Where(kv => Keep(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             SolidMaterials = e.SolidMaterials.Where(kv => Keep(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             NotModelled = new HashSet<string>(StringComparer.Ordinal),

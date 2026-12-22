@@ -202,6 +202,9 @@ public sealed record C3dElaboration(
     /// <summary>The conductors on a layout instance's ground-reference stackup entries.</summary>
     public IReadOnlyList<string> GroundBandObjects { get; init; } = [];
 
+    /// <summary>The air bridges of the placed layouts and their posts, by object name (<see cref="Em3dLayoutSolidsResult.BridgeObjects"/>).</summary>
+    public IReadOnlyList<string> BridgeObjects { get; init; } = [];
+
     /// <summary>brief-icp-10 — the world height of the stackup ground every placed layout leaves undrawn, where a standalone run of
     /// each would floor its air box (one height for all of them, each placed upright); null when any placed layout would not.</summary>
     public double? UndrawnGroundFloorZ { get; init; }
@@ -888,6 +891,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
         private readonly List<string> _groundBand = [];
         private readonly List<double> _undrawnFloors = [];
         private readonly List<string> _artworkBounded = [];
+        private readonly List<string> _bridges = [];
         private bool _layoutWithoutFloor;
         private double _outlineMove;
         private readonly Dictionary<string, Em3dObjectOrigin> _origins = new(StringComparer.Ordinal);
@@ -1028,6 +1032,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
                 ViaNetConflicts = _viaNetConflicts,
                 ViaNetAdoptions = _viaNetAdoptions,
                 GroundBandObjects = _groundBand,
+                BridgeObjects = _bridges,
                 UndrawnGroundFloorZ = _undrawnFloors.Count > 0 && !_layoutWithoutFloor && _undrawnFloors.All(z => Math.Abs(z - _undrawnFloors[0]) <= 1e-12)
                     ? _undrawnFloors[0] : null,
                 ArtworkBoundedSlabs = _artworkBounded,
@@ -2027,6 +2032,7 @@ public sealed class C3dElaborator(TechnologyCache? technologies = null, Geometry
             foreach (var (obj, conflict) in solids.ViaNetConflicts) _viaNetConflicts[prefix + obj] = conflict;
             foreach (var (obj, adoption) in solids.ViaNetAdoptions) _viaNetAdoptions[prefix + obj] = adoption;
             _groundBand.AddRange(solids.GroundBandObjects.Select(o => prefix + o));
+            _bridges.AddRange(solids.BridgeObjects.Select(o => prefix + o));
             // A part inside a package ends where it is drawn, and its ground is whatever it stands on.
             if (within.Length == 0) _artworkBounded.AddRange(solids.ArtworkBoundedSlabs.Select(o => prefix + o));
             // brief-icp-10 — where this placement's undrawn ground lies in the world, when it is placed upright.

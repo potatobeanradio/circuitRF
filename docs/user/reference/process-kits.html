@@ -1475,6 +1475,12 @@ the upper metal is the capacitor's top plate where it lies on the capacitor film
 lift layer raises it. Set the upper conductor's <code>BridgeWithLayer</code> to the lift layer and <code>BridgeHeightDbu</code> to
 the clear height over the lower metal. Without it, the process has no bridge metal and the capacitor, spiral
 and air bridge are drawn on the shipped GaAs process's numbers.</li>
+<li><strong><code>SheetAt: Top</code> is for the planar solver's capacitor gap, not for where the metal is.</strong> The planar solver draws
+metal as a sheet of no thickness. On a capacitor's lower plate, <code>Top</code> keeps that plate's own thickness out of the gap.
+The metal still stands on the dielectric below it, and a 3D solve draws it there. So set <code>Top</code> on the lower plate's
+metal, and do not change a layer's order, thickness or <code>SheetAt</code> to correct a 3D picture. After writing the stackup,
+put a line and a capacitor in a 3D view and cut them with <code>render --section</code>: the substrate's top must be level with
+the lower metal's underside, and the capacitor's gap must be the film's thickness alone.</li>
 <li><strong>A constant in a compound unit</strong> (a capacitance per area) has no <code>Unit</code> that names it: write it as its SI
 value with no <code>Unit</code>.</li>
 </ul>

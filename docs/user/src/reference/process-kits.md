@@ -1147,6 +1147,12 @@ What goes wrong, how it shows, and what to do, grouped by the step of [the metho
   lift layer raises it. Set the upper conductor's `BridgeWithLayer` to the lift layer and `BridgeHeightDbu` to
   the clear height over the lower metal. Without it, the process has no bridge metal and the capacitor, spiral
   and air bridge are drawn on the shipped GaAs process's numbers.
+- **`SheetAt: Top` is for the planar solver's capacitor gap, not for where the metal is.** The planar solver draws
+  metal as a sheet of no thickness. On a capacitor's lower plate, `Top` keeps that plate's own thickness out of the gap.
+  The metal still stands on the dielectric below it, and a 3D solve draws it there. So set `Top` on the lower plate's
+  metal, and do not change a layer's order, thickness or `SheetAt` to correct a 3D picture. After writing the stackup,
+  put a line and a capacitor in a 3D view and cut them with `render --section`: the substrate's top must be level with
+  the lower metal's underside, and the capacitor's gap must be the film's thickness alone.
 - **A constant in a compound unit** (a capacitance per area) has no `Unit` that names it: write it as its SI
   value with no `Unit`.
 

@@ -321,8 +321,10 @@ public static class C3dProblemAssembly
     }
 
     /// <summary>Designer round 33 — H for the default padding, read off the content a run models.</summary>
+    /// <remarks>An air bridge is left out: it stands in air over the top metal, not on a dielectric, and read as the top metal it
+    /// lost H, so the box took the wavelength padding and a port's substrate no longer reached the box's sides.</remarks>
     private static double? PaddingHeight(C3dElaboration e)
-        => Em3dGenerator.PaddingHeight(e.Solids.Where(s => !e.NotModelled.Contains(s.Name)),
+        => Em3dGenerator.PaddingHeight(e.Solids.Where(s => !e.NotModelled.Contains(s.Name) && !e.BridgeObjects.Contains(s.Name)),
                                        e.Sheets.Where(s => !e.NotModelled.Contains(s.Name)), floorZ: null);
 
     /// <summary>brief-dfr34-2 R-dfr34-2-3 — the floor's H, from the bottom metal upward, read off the content a run models.</summary>

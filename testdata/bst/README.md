@@ -50,9 +50,11 @@ alone on the machine, with Palace 0.18.1 (0dc74cd): 2 adaptive passes, 118,207 t
 peak 7.8 GB, as its header records. The `.cemr` beside it is the run's record; the `.npy` and the run folder are
 rebuildable and ignored.
 
-Two differences from the planar model are in the 3D view by construction: its GaAs fills up around Metal1's 3 µm
-sidewalls, and its port is a vertical sheet rather than the planar edge port. So the reference ranks planar models
-against each other; it is not a tolerance for any one of them.
+The reference differs from the planar model in two ways: it was solved with GaAs up around Metal1's 3 µm sidewalls,
+and its port is a vertical sheet rather than the planar edge port. So the reference ranks planar models against each
+other; it is not a tolerance for any one of them. T10's reference below was solved with the same GaAs. The 3D views now
+stand Metal1 on the GaAs with air beside it, so solving either again gives a different file (`src/Design/RESOLVED.md`,
+2026-12-21).
 
 `T10/3d/T10.c3d` places T10's layout with one full-height lumped port per edge port (a sheet from the ground plane's top
 to Metal1's bottom, 100 µm tall, on each feed's end face) and one EMerge driven setup `Ref` at 1 to 20 GHz in 1 GHz
