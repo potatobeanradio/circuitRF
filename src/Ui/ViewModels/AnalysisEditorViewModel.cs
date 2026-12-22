@@ -206,8 +206,9 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
 
     // ── Constructor: Add new ──────────────────────────────────────────────────
 
+    /// <param name="preferredSolver">The <c>Solver=</c> key each analysis type that can use it starts with.</param>
     public AnalysisEditorViewModel(SchematicEditModel model, AnalysisKind initialType = AnalysisKind.DC,
-        string? workspaceRoot = null)
+        string? workspaceRoot = null, string preferredSolver = Analysis.SolverNative)
     {
         _model         = model;
         _workspaceRoot = workspaceRoot;
@@ -227,7 +228,7 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
         TrlBody.UseName(_name);
         OscBody        = new OscBodyViewModel(model);
         AcBody         = new AcBodyViewModel(model, null);
-        foreach (var row in new[] { DcSolver, SpBody.SolverRow, HbBody.SolverRow, AcBody.SolverRow, OscBody.SolverRow, TranBody.SolverRow }) row.IsNew = true;
+        foreach (var row in new[] { DcSolver, SpBody.SolverRow, HbBody.SolverRow, AcBody.SolverRow, OscBody.SolverRow, TranBody.SolverRow }) row.StartNew(preferredSolver);
         TranBody.UseSchematic(model);   // brief MTR-3: the RF-rate warning reads the schematic's MOD_Sources
         DpdBody.UseSchematic(model);    // docs/design/dpd.md §7: the Envelope hint names the bench's envelope analyses
         LoadEmSetups(null);

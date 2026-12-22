@@ -1044,6 +1044,11 @@ Homebrew package it needs is listed with a <strong>Copy</strong> button. <a href
 <td>The solver a new analysis setup in a 3D view (<code>.c3d</code>) starts with: EMerge, Palace or openEMS, greyed when not installed, or <strong>Thermal (FEM)</strong>, circuitRF's own thermal solver, greyed when Gmsh is not installed. With Thermal chosen, the Setups panel's <strong>+</strong> adds a thermal setup, as <strong>Add Thermal</strong> does. It also decides the solver of the 3D setup that <strong>New 3D View from Layout</strong> makes from a planar EM setup with component ports; it solves S-parameters, so with Thermal chosen, or until a solver is chosen here, that setup takes the first one installed — EMerge, else Palace, else openEMS — and the Messages line says which.</td>
 </tr>
 <tr>
+<td><strong>Preferred circuit solver</strong></td>
+<td>circuitRF</td>
+<td>The solver a new analysis on a schematic starts with: <strong>circuitRF</strong>, <strong>VACASK</strong> or <strong>ngspice</strong>, greyed when not installed. An analysis type the chosen solver does not run starts on circuitRF: ngspice runs AC and transient only, and loadpull, pursuit and envelope run on circuitRF alone. The analysis's own Solver can still be changed, and saved analyses do not change.</td>
+</tr>
+<tr>
 <td><strong>Memory limit</strong></td>
 <td>blank (this computer's memory)</td>
 <td>The memory a 3D solver or mesher may reach before it is stopped and its run writes nothing, in GB, and the memory a planar run is sized on: a planar run past it is asked about when you press Simulate and starts on <strong>Simulate Anyway</strong>. <strong>Blank is Automatic</strong>, this computer's memory, which the box shows greyed. Only a lower limit can be set; a value at or above this computer's memory is refused and not saved. It belongs to this computer, not to a setup; an EM setup has no memory limit of its own. See <a href="em-setup.html#solver-3d">Solver — planar or 3D</a> and <a href="mom-engine.html#budget">the planar budget</a>.</td>

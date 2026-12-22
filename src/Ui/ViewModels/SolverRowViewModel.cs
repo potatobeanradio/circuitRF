@@ -22,7 +22,7 @@ public sealed partial class SolverChoice(string key, string label, string toolti
 ///
 /// <para><b>The row appears only where it can mean something:</b> when at least one external solver that runs this analysis type
 /// is discovered, <b>or</b> the bench already names one. With neither there is no row and no space reserved for one — the card is
-/// exactly what it was before external solvers. Its choices are native and each discovered solver that runs the type, labelled with
+/// exactly what it was before external solvers. Its choices are circuitRF (the key <c>native</c>) and each discovered solver that runs the type, labelled with
 /// its version, the tooltip naming its program's path; it follows discovery live. A bench that names a solver that is not found
 /// keeps <c>transient.md</c> D2's behaviour: the row shown, the value kept (never rewritten to native) and greyed, the note beneath
 /// saying where to install it, and its run refused.</para>
@@ -40,7 +40,7 @@ public sealed partial class SolverRowViewModel : ObservableObject
     public SolverRowViewModel(params string[] external)
     {
         _external = external;
-        _choices[Analysis.SolverNative] = new SolverChoice(Analysis.SolverNative, "native", "circuitRF's own engine", true);
+        _choices[Analysis.SolverNative] = new SolverChoice(Analysis.SolverNative, Name(Analysis.SolverNative), "circuitRF's own engine", true);
         foreach (var s in external) _choices[s] = new SolverChoice(s, s, "", false);
         _changed = Refresh;
         if (external.Contains(Analysis.SolverNgspice)) NgspiceAvailability.Subscribe(_changed);
@@ -48,7 +48,7 @@ public sealed partial class SolverRowViewModel : ObservableObject
         Rebuild();
     }
 
-    /// <summary>The choices the box lists: native, each discovered solver, and a solver the bench names that is not found.</summary>
+    /// <summary>The choices the box lists: circuitRF, each discovered solver, and a solver the bench names that is not found.</summary>
     public ObservableCollection<SolverChoice> Choices { get; } = [];
 
     /// <summary>The bench's value, kept verbatim: <c>native</c>, <c>ngspice</c> or <c>vacask</c> (anything else is shown as it is).</summary>
@@ -62,7 +62,9 @@ public sealed partial class SolverRowViewModel : ObservableObject
         set
         {
             if (value is null) return;   // the box clearing itself while its items are replaced
-            if (SetProperty(ref _selectedChoice, value)) Selected = value.Key;
+            if (!SetProperty(ref _selectedChoice, value)) return;
+            _preferred = null;           // the user has chosen: a late discovery answer no longer decides
+            Selected = value.Key;
         }
     }
 
@@ -95,7 +97,13 @@ public sealed partial class SolverRowViewModel : ObservableObject
         _ => "",
     };
 
-    private static string Name(string solver) => solver == Analysis.SolverVacask ? "VACASK" : solver;
+    /// <summary>What a solver is called on screen. The key a file carries for circuitRF's own engine stays <c>native</c>.</summary>
+    public static string Name(string solver) => solver switch
+    {
+        Analysis.SolverNative => "circuitRF",
+        Analysis.SolverVacask => "VACASK",
+        _ => solver,
+    };
 
     /// <summary>The row is shown: some solver is discovered, or the bench names one.</summary>
     public bool IsVisible => Selected != Analysis.SolverNative || _external.Any(Available);
@@ -110,7 +118,7 @@ public sealed partial class SolverRowViewModel : ObservableObject
     /// <summary>The note's tooltip: the whole sentence with the install verb, or none.</summary>
     public string? NoteTip => Greyed
         ? $"No usable {Name(Selected)} was found. Install it, or name the one you have, in Settings ▸ Solvers; headless: circuitrf solver install {Selected}. "
-          + $"Until then a run with Solver={Selected} is refused, never run natively."
+          + $"Until then a run with Solver={Selected} is refused, never run by circuitRF."
         : null;
 
     partial void OnSelectedChanged(string? oldValue, string newValue)
@@ -131,6 +139,26 @@ public sealed partial class SolverRowViewModel : ObservableObject
 
     /// <summary>A card being added, not one opened from a bench: only then does Auto Convert Touchstone decide what it starts with.</summary>
     public bool IsNew { get; set; }
+
+    /// <summary>The preferred solver a new card is still waiting to take: discovery has not said yet whether it is installed.</summary>
+    private string? _preferred;
+
+    /// <summary>Makes this the row of a card being added, starting on <paramref name="preferred"/> (<see cref="CircuitSolverPreference"/>)
+    /// when this analysis type can use it and it is installed, else on circuitRF. Discovery answers off the UI thread, so the first card of
+    /// a session may take it a moment after it opens, unless the user has picked a solver by then.</summary>
+    public void StartNew(string preferred)
+    {
+        IsNew = true;
+        _preferred = _external.Contains(preferred) ? preferred : null;
+        TakePreferred();
+    }
+
+    private void TakePreferred()
+    {
+        if (_preferred is not { } preferred || !Known(preferred)) return;
+        _preferred = null;
+        if (Available(preferred)) Selected = preferred;
+    }
 
     /// <summary>An external solver is chosen: the Touchstone row applies.</summary>
     public bool IsExternal => Selected != Analysis.SolverNative;
@@ -174,6 +202,7 @@ public sealed partial class SolverRowViewModel : ObservableObject
     private void Refresh()
     {
         Rebuild();
+        TakePreferred();
         OnPropertyChanged(nameof(IsVisible));
         OnPropertyChanged(nameof(Greyed));
         OnPropertyChanged(nameof(Note));

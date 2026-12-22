@@ -65,7 +65,7 @@
     <!-- Owner request, 2026-11-08 — the solver a new setup starts with (EmSolverPreference). Every solver is listed; one that is
          not installed is greyed and cannot be chosen. Rows are built in code from EmSolverPreference's list. -->
     <Border Classes="group">
-      <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
         <SelectableTextBlock Grid.Row="0" Grid.Column="0" Text="Preferred layout solver" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,6"/>
         <ComboBox Grid.Row="0" Grid.Column="1" Name="PreferredLayoutSolverBox" FontSize="11" MinWidth="160" Margin="0,0,0,6"
                   SelectionChanged="OnPreferredSolverChanged"
@@ -74,6 +74,10 @@
         <ComboBox Grid.Row="1" Grid.Column="1" Name="Preferred3DSolverBox" FontSize="11" MinWidth="160"
                   SelectionChanged="OnPreferredSolverChanged"
                   ToolTip.Tip="The solver a new analysis setup in a 3D view (.c3d) starts with. A solver that is not installed cannot be chosen."/>
+        <SelectableTextBlock Grid.Row="0" Grid.Column="2" Text="Preferred circuit solver" FontSize="12" VerticalAlignment="Center" Margin="24,0,10,6"/>
+        <ComboBox Grid.Row="0" Grid.Column="3" Name="PreferredCircuitSolverBox" FontSize="11" MinWidth="120" Margin="0,0,0,6"
+                  SelectionChanged="OnPreferredSolverChanged"
+                  ToolTip.Tip="The solver a new schematic analysis starts with. A type it does not run starts on circuitRF."/>
       </Grid>
     </Border>
 

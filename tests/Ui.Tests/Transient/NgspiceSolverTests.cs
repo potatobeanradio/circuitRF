@@ -37,6 +37,7 @@ internal sealed class NgspiceFactAttribute : FactAttribute
 /// SolverInstallTests over every shipped recipe), the deck's device terminals, a live run against the closed form and the native
 /// engine (gate 2), cancelling a live run (gate 3), and the card and the run with no ngspice (gate 4).
 /// </summary>
+[Collection("VACASK live")]   // both stub the solver discovery the analysis cards read
 public sealed class NgspiceSolverTests(ITestOutputHelper output)
 {
     private const string Banner47 = """

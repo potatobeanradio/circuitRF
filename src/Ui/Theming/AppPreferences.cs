@@ -459,6 +459,11 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? EmPreferred3DSolver { get; set; }
 
+    // The solver a new analysis on a schematic starts with ("vacask" or "ngspice"; absent is circuitRF). See CircuitSolverPreference.
+    [JsonPropertyName("circuit_preferred_solver")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CircuitPreferredSolver { get; set; }
+
     // brief-emi-10 R-emi10-4: the memory ceiling, GB, a 3D run's solver and mesher processes are held to, below this machine's
     // memory. Null is Automatic: this machine's memory. Per MACHINE for EmMaxCores' reason exactly, never in the .cem/.c3d,
     // and handed to the run as an argument. See EmMemoryLimitPreference.

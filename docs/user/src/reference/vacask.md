@@ -52,7 +52,7 @@ then the usual folders. Verilog-A models also need VACASK's compiler, `openvaf-r
 
 | Control | Key | |
 |---|---|---|
-| **Solver** | `Solver=vacask` | Shown once VACASK is found, or when the analysis already names it |
+| **Solver** | `Solver=vacask` | Shown once VACASK is found, or when the analysis already names it. **circuitRF** is `Solver=native`. A new analysis starts on the **Preferred circuit solver** of [Settings ▸ Solvers](settings.html#em3d) |
 | **Method** (harmonic balance) | `Method=hb` or `shooting` | `hb` is VACASK's harmonic balance. `shooting` finds one period in the time domain: better for switching waveforms. Tones must be multiples of one fundamental |
 | **TStab** | `TStab=20n` | How long shooting runs before it looks for the period. Blank is 10 periods; an oscillator's is 100 periods of `Fguess` |
 | **Touchstone**, under **More** | `SnpAs` | [Below](#touchstone) |

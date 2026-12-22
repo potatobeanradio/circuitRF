@@ -3,10 +3,12 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using CircuitRF.Core.Design;
 using CircuitRF.Design.Em3d;
 using CircuitRF.Design.Em3d.Install;
 using CircuitRF.Design.ThreeD.Occ;
 using CircuitRF.Ui.Theming;
+using CircuitRF.Ui.ViewModels;
 
 namespace CircuitRF.Ui.Views.Dialogs;
 
@@ -42,6 +44,13 @@ public partial class Em3dSolverSettingsView : UserControl
         Loaded += (_, _) => { RefreshAll(); RefreshLocations(); RefreshKernel(); };
         BuildPreferredSolverBoxes();
         CircuitRF.Ui.Layout.Em.Em3dSolverInstallState.Changed += OnSolverInstallStateChanged;
+        Loaded += (_, _) =>
+        {
+            if (_circuitSolversChanged is not null) return;    // Loaded fires each time the tab is shown
+            _circuitSolversChanged = ShowSolverAvailability;   // held here: the sources keep only a weak reference
+            NgspiceAvailability.Subscribe(_circuitSolversChanged);
+            VacaskAvailability.Subscribe(_circuitSolversChanged);
+        };
         KernelTitle.Text = GeometryKernel.SettingsTitle;
         // brief-em3d-24 — an install that ends (however it ends) changes what discovery finds.
         CircuitRF.Ui.Views.Dialogs.SolverInstallRunner.Finished += OnInstallFinished;
@@ -150,11 +159,11 @@ public partial class Em3dSolverSettingsView : UserControl
     private const string NotInstalledTip = "Not installed. Install it below to choose it.";
     private const string NoGmshTip = "The thermal solver meshes with Gmsh, which is not installed. Install Gmsh below to choose it.";
 
-    /// <summary>The two combos' rows: Planar then the 3D solvers for a new .cem, the 3D solvers for a new .c3d setup. Each row's Tag
-    /// is its solver (null for Planar); availability is set by <see cref="ShowSolverAvailability"/>.</summary>
+    /// <summary>The combos' rows: Planar then the 3D solvers for a new .cem, the 3D solvers for a new .c3d setup, the circuit solvers for
+    /// a new analysis. Each row's Tag is its solver (null for Planar); availability is set by <see cref="ShowSolverAvailability"/>.</summary>
     private void BuildPreferredSolverBoxes()
     {
-        ComboBoxItem Row(string label, Em3dSolverId? id)
+        ComboBoxItem Row(string label, object? id)
         {
             var item = new ComboBoxItem { Content = label, Tag = id };
             ToolTip.SetShowOnDisabled(item, true);
@@ -181,6 +190,12 @@ public partial class Em3dSolverSettingsView : UserControl
             bool thermalPreferred = CircuitRF.Ui.Layout.Em.EmSolverPreference.ThreeDIsThermal;
             Preferred3DSolverBox.SelectedItem = Preferred3DSolverBox.Items.OfType<ComboBoxItem>()
                 .First(i => thermalPreferred ? i.Tag is string : i.Tag is Em3dSolverId id && id == threeD);
+
+            PreferredCircuitSolverBox.Items.Clear();
+            foreach (string solver in CircuitSolverPreference.Choices)
+                PreferredCircuitSolverBox.Items.Add(Row(SolverRowViewModel.Name(solver), solver));
+            string circuit = CircuitSolverPreference.Current;
+            PreferredCircuitSolverBox.SelectedItem = PreferredCircuitSolverBox.Items.OfType<ComboBoxItem>().First(i => (string?)i.Tag == circuit);
         }
         finally { _loading = false; }
         ShowSolverAvailability();
@@ -200,6 +215,8 @@ public partial class Em3dSolverSettingsView : UserControl
     /// <summary>Whether Gmsh is there for a thermal run; null before the first read (Thermal is then enabled, as every row is).</summary>
     private bool? _thermalAvailable;
 
+    private Action? _circuitSolversChanged;
+
     /// <summary>Greys every 3D solver row the last install read found missing. Before the first read, every row is enabled (as the
     /// EM Setup panel shows them), not disabled on a guess. A stored choice that is not installed stays shown, greyed.</summary>
     private void ShowSolverAvailability()
@@ -217,12 +234,25 @@ public partial class Em3dSolverSettingsView : UserControl
                 item.IsEnabled = installed;
                 ToolTip.SetTip(item, installed ? null : item.Tag is string ? NoGmshTip : NotInstalledTip);
             }
+        foreach (var item in PreferredCircuitSolverBox.Items.OfType<ComboBoxItem>())
+        {
+            bool installed = item.Tag switch
+            {
+                Analysis.SolverNgspice => !NgspiceAvailability.Known || NgspiceAvailability.Current is not null,
+                Analysis.SolverVacask  => !VacaskAvailability.Known || VacaskAvailability.Current is not null,
+                _                      => true,
+            };
+            item.IsEnabled = installed;
+            ToolTip.SetTip(item, installed ? null : NotInstalledTip);
+        }
     }
 
     private void OnPreferredSolverChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_loading || sender is not ComboBox { SelectedItem: ComboBoxItem item } box) return;
-        if (box == PreferredLayoutSolverBox)
+        if (box == PreferredCircuitSolverBox)
+            CircuitSolverPreference.Current = (string)item.Tag!;
+        else if (box == PreferredLayoutSolverBox)
             CircuitRF.Ui.Layout.Em.EmSolverPreference.Layout = item.Tag is Em3dSolverId id ? Em3dSolverChoice.One(id) : Em3dSolverChoice.None;
         else if (item.Tag is Em3dSolverId id3)
             CircuitRF.Ui.Layout.Em.EmSolverPreference.ThreeD = id3;
