@@ -320,6 +320,27 @@ dragging its bottom edge sets it.
 A manifest with no `ui` and `kind: panel` gets a default panel: the parameters in one column, then one tab per
 view the plugin's first reply contains.
 
+### 4.3 At `apiVersion` 4: the toolbar, windows, sliders
+
+- **`{"tabs": […], "as": "toolbar"}`** puts the tabs on the window's toolbar as glyph buttons, the title as the tooltip and **`"icon"`** as the
+  glyph; one per panel. A tab whose view the last reply left blank (null) is greyed. **Open in Data Display** is one button beside them.
+- **`ui.glyphs`** is `{"name": "path data"}`: the plugin's own glyphs, SVG path data in a 24 × 24 box, drawn in the theme's colour.
+- **`ui.toolbar`** also takes `{"param": "name"}`, for a parameter every tab shares (a slider, usually).
+- **`ui.windows`** is `[{"id", "title", "size", "layout"}]`, and a button's `"window": "id"` opens one in place of an `action`. Its
+  parameters and views are the panel's own, so nothing is sent to open it. Closing hides it; its size is remembered.
+- **`sliders`** in a reply is `{param: {"min", "max", "notches": […]}}` in base SI, each optional: the part of the parameter's range to show, and
+  values marked on the track. A drag within 6 px of a notch lands on it. A typed value is kept exactly, and one outside the part shown widens it.
+- **States that judge.** A step's state may be `good`, `fair`, `poor` or `bad` (a green, yellow, orange or red glyph), and a table cell may be
+  `{"text", "state"}` with the same four.
+- **`hello.frequencyUnit`** is the user's preferred frequency unit, for text the plugin writes itself; circuitRF already shows every `Hz`
+  quantity in it.
+- **`"was": {"old text": "new text"}`** on a choice renames it: a document that holds the old text opens on the new.
+
+**What circuitRF does at any version**, so no plugin has to: every pane is a bordered card and none scrolls sideways (a table that does not fit
+wraps, then becomes a list; a parameter table's row becomes its labelled cells); a quantity's unit is outside its box; a slider's value is
+edited in place on a double-click (Enter or a click elsewhere takes it, Escape does not); a blank messages box at the foot of a column is hidden; a
+plot and its legend stand on a card, and the legend starts where it covers least and can be dragged.
+
 ---
 
 ## 5. Views — what the plugin returns, and what circuitRF draws
@@ -715,7 +736,7 @@ back from the Plugins tab.
 |---|---|---|
 | **The vetted list** | Settings ▸ Plugins lists `plugins/index.json` (§10); Install downloads the release asset named there and checks its SHA-256 | The review that put that version on the list, and the user's one-time permission |
 | **A GitHub or GitLab link** | Paste it on the Plugins tab, or Install from address…: the repository's page, a clone address or a release link, and a version picked from its releases (or tags); circuitRF downloads that tag's release asset for this platform, or the source archive | The user alone; the dialog says the plugin is not on the list |
-| **A folder** | Install from folder… copies it; Link folder… runs it in place, for a plugin under development, and re-reads the manifest on every start | The user alone |
+| **A folder** | Install from folder… copies it (a folder holding exactly one plugin is taken for that plugin; one whose program is not built is refused, saying so); Link folder… runs it in place, for a plugin under development, and re-reads the manifest on every start | The user alone |
 
 No address is fetched without the user asking. circuitRF holds no credential: a private repository is out of
 scope for the first version.
@@ -836,11 +857,12 @@ circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / 
 ## 12. Versioning
 
 - `apiVersion` is an integer. circuitRF supports a range; the `hello` exchange picks the plugin's. **This circuitRF
-  speaks 1, 2 and 3.** Version 2 (DOH-3) adds the `document` type, the `table` and `document` parameter kinds, the
+  speaks 1 to 4.** Version 2 (DOH-3) adds the `document` type, the `table` and `document` parameter kinds, the
   `steps` container, `state`/`steps` in replies, a message's `param`/`row`/`column`, the `reference` event, plot
   `cursors`, the slider without the experimental flag, and (DOH-6b) the `device` parameter kind. A version 1 manifest that uses any of them is refused by
   name; a version 1 plugin is spoken to exactly as before. Version 3 (S2L-1) adds the instance context in `contexts` and
-  the instance in `hello.context`; a version 2 manifest that uses it is refused by name.
+  the instance in `hello.context`; a version 2 manifest that uses it is refused by name. Version 4 adds §4.3 and what goes with it in
+  a reply (`sliders`, the judged step states and table cells), `frequencyUnit` in `hello`, and a parameter's `was`.
 - A plugin built for a newer `apiVersion` than this circuitRF supports is listed dimmed with "needs circuitRF
   x.y".
 - A new widget, view kind, message field or host call is a new `apiVersion` when an older circuitRF would

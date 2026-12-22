@@ -166,12 +166,27 @@ public static class PluginInstaller
     /// <summary>Install from folder… (brief-plg-6 §2): copies <paramref name="folder"/> in.</summary>
     public static Task<PluginInstallResult> InstallFolderAsync(PluginInstallContext ctx, string folder, CancellationToken ct = default)
     {
-        string from = Path.GetFullPath(folder);
+        string from = PluginFolderIn(folder);
         if (!File.Exists(Path.Combine(from, PluginManifestReader.FileName)))
             return Task.FromResult(PluginInstallResult.Refused($"{from} holds no {PluginManifestReader.FileName}, so it is not a plugin."));
         var (manifest, refusal) = ReadManifest(File.ReadAllText(Path.Combine(from, PluginManifestReader.FileName)), from);
         if (manifest is null) return Task.FromResult(PluginInstallResult.Refused(refusal!));
+        if (manifest.Run.GetValueOrDefault(PluginPlatform.CurrentRid ?? "") is { Exe: { } exe } && !File.Exists(Path.Combine(from, exe)))
+            return Task.FromResult(PluginInstallResult.Refused($"{manifest.Name} is not built: {from} has no {exe}. Build it, then install again."));
         return InstallAsync(ctx, manifest, null, null, $"folder {from}", partial => CopyFolder(from, partial, ct), ct);
+    }
+
+    /// <summary>The plugin folder a person means by <paramref name="folder"/>: itself, or the one folder in it that holds a plugin.</summary>
+    private static string PluginFolderIn(string folder)
+    {
+        string full = Path.GetFullPath(folder);
+        if (File.Exists(Path.Combine(full, PluginManifestReader.FileName)) || !Directory.Exists(full)) return full;
+        try
+        {
+            var inside = Directory.EnumerateDirectories(full).Where(d => File.Exists(Path.Combine(d, PluginManifestReader.FileName))).Take(2).ToList();
+            return inside.Count == 1 ? inside[0] : full;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return full; }
     }
 
     /// <summary>Installs a plugin archive. <paramref name="expectedId"/>/<paramref name="expectedVersion"/> are what the
@@ -315,7 +330,7 @@ public static class PluginInstaller
     /// </summary>
     public static PluginInstallResult Link(PluginInstallContext ctx, string folder)
     {
-        string full = Path.GetFullPath(folder);
+        string full = PluginFolderIn(folder);
         if (!File.Exists(Path.Combine(full, PluginManifestReader.FileName)))
             return PluginInstallResult.Refused($"{full} holds no {PluginManifestReader.FileName}, so it is not a plugin.");
         var (manifest, refusal) = ReadManifest(File.ReadAllText(Path.Combine(full, PluginManifestReader.FileName)), full);

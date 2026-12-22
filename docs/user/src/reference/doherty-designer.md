@@ -44,18 +44,20 @@ The worked examples are [Doherty, a packaged device on a board](../examples/inde
 ## Opening it {#open}
 
 The Designer is a [plugin](plugins.html): **Tools ▸ Plugins ▸ Design ▸ Doherty Designer**. In a source build, build
-`src/Doherty.Plugin` and use **Settings ▸ Plugins ▸ Link Folder…** on that folder. A design is a document,
+`src/DohertyPlugin` and use **Settings ▸ Plugins ▸ Link Folder…** on that folder. A design is a document,
 `name.cdoherty`, holding every value you set and what the buttons computed. Open one like any other document.
 
 ## The window {#window}
 
-- **Steps**, down the left: 1 Target, 2 Architecture, 3 Devices, 4 Networks, 5 Circuit, 6 Linearized, each with the
-  pages below it. You can enter at any step and go back at any time.
-- **The scoreboard**, along the top: each specification, its present value, and pass (✓) or fail (✗). The worst value in
-  the band is shown.
+- **The toolbar**, along the top: the document's commands, one glyph per plot (its name is the tooltip; a plot with nothing to
+  show is greyed), and the **Drive** and **Frequency** sliders. Double-click a slider's value to type it. Frequency has
+  a notch at each band's edges, and a drag near one lands on it. Drag the toolbar's bottom edge to size it.
+- **Steps**, down the left. You can enter at any step and go back at any time.
+- **Scoreboard**, the last step: each specification's worst value in the band against its target, green, yellow, orange or red. The
+  step itself shows the worst of them.
 - **The efficiency ledger**, at the foot: average efficiency after each real effect is added, in a fixed order (ideal
   architecture at band centre, over the band, knee voltage, peaking off-state loading, output network, harmonics,
-  nonlinear models, then L1 to L4 of [step 6](#linearized)). The rows add up, so the largest loss is plain.
+  nonlinear models, then L1 to L4 of [Linearized](#linearized)). The rows add up, so the largest loss is plain.
 - **Notes** say what is wrong in circuit terms, with the number and the frequency: *At 1805 MHz the main sees
   7.56 + j3.03 Ω instead of 8.0 Ω at 8 dB back-off.*
 - **Two cursors**, drive and frequency, shared by every plot. Drag the drive cursor and the load lines of both devices
@@ -102,10 +104,10 @@ The Designer is a [plugin](plugins.html): **Tools ▸ Plugins ▸ Design ▸ Doh
     is one of its variables.
 11. **You choose the output match; the Designer advises.** Absorbing Cds, shunt wires, or both is a setting, as is the
     package.
-12. **Feedback capacitance is in the calculation from step 3 on**, so input and output networks are solved together.
+12. **Feedback capacitance is in the calculation from Devices on**, so input and output networks are solved together.
 13. **Temperature is a limit.** A wire or trace over its limit fails, whatever its efficiency.
 
-## 1 Target {#target}
+## Target {#target}
 
 **Target** takes the power (average or peak), the back-off (OBO), the signal (NR 100 MHz, CW or a typed PAPR), the bands,
 the ACLR and EVM limits, the efficiency floor and tolerance, and what is being built: a discrete board, a package and
@@ -115,10 +117,10 @@ board, an MMIC or a module. A package type here makes the later steps use its le
   80 Ω·mm and 0.35 pF/mm; *28 V GaN* is approximate.
 - **Power ledger**: the periphery needed, row by row: the rating, output loss, roll-off over the band, compression, and
   a die row; with a range from the spreads you give (1σ of density, loss and roll-off) at a confidence you choose.
-- **Die plan**: which die sizes to fabricate to cover a list of products with at most so many dies in parallel and a
-  stated oversize.
+- **Die Planner**, a toolbar button with its own window: which die sizes to fabricate to cover a list of products with at most
+  so many dies in parallel and a stated oversize.
 
-## 2 Architecture {#arch}
+## Architecture {#arch}
 
 **Two-way**: OBO and current ratio α are the two dials (*classic* sets α from the OBO), with the supply ratio ν, the phase
 branch, the peaking law (class C or linear from turn-on) and the knee. **Combining node**: the impedance where the paths
@@ -131,7 +133,7 @@ load on its contours with a slider from maximum efficiency to maximum power, the
 stability. **To Chain Budget** writes the lineup as one block of the [RF Chain Budget](chain-budget.html). A driver that is
 itself a Doherty is another `.cdoherty` document, named in *Doherty driver*.
 
-## 3 Devices {#devices}
+## Devices {#devices}
 
 Devices are described at four levels: **0** ideal current generators; **1** per-mm values (gm, Cgs, Cgd, Rin, Roff, Cds)
 with a soft turn-on and a knee; **2** laws extracted against drive from a nonlinear model you pick (**Extract**), or
@@ -143,14 +145,14 @@ The level-1 drain current, which Place writes into every die, is
 Id = gm · W · s · ln(1 + exp(vg / s)) · tanh((vd − Vknee) / κ)
 ```
 
-with s = 0.02 V, κ = 0.5 V and Vknee = 7.5 V on the 48 V process. **Chain** lists each path's segments (wire arrays,
-capacitors, lead, lines) and whether each is locked. **Dies and stability** checks parallel dies for the odd mode and
+with s = 0.02 V, κ = 0.5 V and Vknee = 7.5 V on the 48 V process. **Output Matching** lists each path's segments from the device
+outwards (wire arrays, capacitors, lead, lines) and whether each is locked. **Dies and stability** checks parallel dies for the odd mode and
 reads K and μ. **Doherty friendly** answers, for a device alone, what efficiency at back-off its inside allows as a main or
 peaking device, and how much phase the board must add.
 
-## 4 Networks and Input {#networks}
+## Networks and Input {#networks}
 
-**4 Networks** designs the output network: the arrangement (series wires only, series and shunt wires, or shunt wires and
+**Networks** designs the output network: the arrangement (series wires only, series and shunt wires, or shunt wires and
 Cmatch), the room in the package, Cshunt, the baseband network (decoupling, bias lines, video leads), and the wire arrays.
 **Optimize** searches the network on the evaluator; **Compare arrangements** shows what each arrangement would give.
 **Make physical, simulate** draws the wire arrays in the package with circuitRF's wire calculation and reports, per array,
@@ -161,7 +163,7 @@ fewer wires, or Cshunt further.* The heat table gives each wire's and trace's te
 peaking gate bias and the phase. **Design input** matches each gate at the break point, at peak, or between, and with a
 package matches through the package's gate path.
 
-## 5 Circuit {#circuit}
+## Circuit {#circuit}
 
 **Place** writes the design into the workspace as ordinary cells: one per block (input, output, combiner, splitter, bias,
 each device), the amplifier with each die placed separately, and the benches. With a package, it also writes the
@@ -185,7 +187,7 @@ writes an optimizer setup whose goals are the scoreboard's.
 is listed as a conflict with both values and kept: **Keep schematic's** or **Use tool's** decides. **Read back** lists the
 schematic's values. **Keep in step** pushes changes as you go when no conflict is open (off by default).
 
-## 6 Linearized {#linearized}
+## Linearized {#linearized}
 
 The efficiency an amplifier is bought on, at four levels:
 
@@ -258,7 +260,7 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
 
 ## What is not built yet {#limits}
 
-- **Three-way designs** run in steps 1 and 2 only. Steps 3 to 5 show the two-way twin, marked as such.
+- **Three-way designs** run in Target and Architecture only. Devices, Networks and Circuit show the two-way twin, marked as such.
 - **Linearized efficiency is not swept in power**: L2 to L4 are at the specified average (and L2 at the highest average
   meeting the limits), so the curve of linearized ACLR against efficiency is not drawn. Two-input DPD is not built.
 - **A packaged design is limited by the wires the package can hold.** Make physical says what each array reaches; the
@@ -269,7 +271,7 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
 - **The Designer's own runs (Design input, Run) simulate a copy of the circuit**, on the workspace's default technology.
   Run simulates the Designer's own wires; the placed cells carry the wires as the layout seats them, so the two read
   close to, not exactly, the same power.
-- **Build does not change the design.** What is locked comes from the Chain table; for an MMIC, set every wire and lead
+- **Build does not change the design.** What is locked comes from the Output Matching table; for an MMIC, set every wire and lead
   absent. Place writes no die layout for an MMIC: its networks are ideal lines and lumped parts.
 - **A leadless package cannot be placed.** Packaged placement needs drain leads named D1 and D2, and a leadless
   package's pads are numbered. Put the pad's inductance in each path's Lead row instead.

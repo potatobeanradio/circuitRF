@@ -83,8 +83,8 @@ public static class PackagedPlacement
         var ps = s.Place;
         var p = ps.Problem;
         if (p.Devices.Count != 2) throw new ArgumentException("Packaged Place writes a two-device design.");
-        if (ps.Output is not { } od) throw new ArgumentException("Packaged Place needs the phase-4 output design.");
-        var devs = p.Devices.Select(d => d as Level1Device ?? throw new ArgumentException("Place writes level-1 devices; choose a level in phase 3 first.")).ToArray();
+        if (ps.Output is not { } od) throw new ArgumentException("Packaged Place needs the output network design.");
+        var devs = p.Devices.Select(d => d as Level1Device ?? throw new ArgumentException("Place writes level-1 devices; choose a level under Model and Level 2 first.")).ToArray();
         string nm = ps.Name, prod = nm + "_pkg";
         var pk = s.Package;
         var cells = new List<PlacedCell>();

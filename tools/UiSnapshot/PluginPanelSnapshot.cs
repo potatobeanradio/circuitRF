@@ -26,7 +26,7 @@ static class PluginPanelSnapshot
     public static int Run(string pluginDir, string state, IReadOnlyDictionary<string, string> sets, string? workspace,
                           bool shiftCheck, double? width, double? height, string output,
                           int? tab = null, double? dragMarker = null, double? dragHandle = null, string? action = null,
-                          string? document = null, int? step = null)
+                          string? document = null, int? step = null, string? subWindow = null, (string Name, string Text)? typeInto = null, string? drag = null)
     {
         var entry = PluginCatalog.Read(pluginDir, PluginSource.Linked);
         if (entry.Manifest is not { } manifest) { Console.Error.WriteLine(string.Join("\n", entry.Diagnostics)); return 1; }
@@ -80,10 +80,13 @@ static class PluginPanelSnapshot
         // Text that cannot be sent is marked and never sent, so an error state may have no reply to wait for.
         Pump(window, () => controller.State.Reply is not null || controller.State.FieldErrors.Count > 0, "the first reply");
 
-        if (tab is { } t)
+        if (tab is { } bt && window.ToolbarTabButtons is not null) window.ToolbarTab = bt;
+        else if (tab is { } t)
             foreach (var strip in window.GetVisualDescendants().OfType<TabControl>().Take(1)) strip.SelectedIndex = t;
         if (step is { } st && window.StepLists.Count > 0) window.StepLists[0].SelectedIndex = st;
         Settle(window);
+        if (drag is not null) DragSlider(window, drag);
+        if (typeInto is { } ti && !TypeIntoSlider(window, controller, ti.Name, ti.Text)) return 1;
         if (state == "marked")
         {
             // S2L-4: the legend dragged off its corner, a marker and a renamed trace on the first plot shown, and a second reply drawn over them.
@@ -194,7 +197,10 @@ static class PluginPanelSnapshot
                 break;
         }
         for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
-        SnapshotSave.Save(window, output);      // with --window-capture, as Copy Window copies it
+        // a further window of the panel's (ui.windows) in place of the panel
+        Window shot = subWindow is null ? window : window.ShowWindow(subWindow) ?? throw new InvalidOperationException($"no window '{subWindow}'");
+        Settle(shot);
+        SnapshotSave.Save(shot, output);      // with --window-capture, as Copy Window copies it
         Console.WriteLine($"wrote {output}");
 
         int exit = 0;
@@ -213,6 +219,72 @@ static class PluginPanelSnapshot
         _ = controller.CloseAsync();
         return exit;
     }
+
+    /// <summary>A slider's value typed in place, with the pointer and the keyboard: double-clicked and left with Escape, taken with Enter, and
+    /// taken by a click elsewhere. Says what each did, and false when one did not do what it should.</summary>
+    private static bool TypeIntoSlider(PluginWindow window, PluginPanelController controller, string name, string text)
+    {
+        var control = window.ParamControls[name];
+        control.Editor.BringIntoView();
+        Settle(window);
+        var entry = control.Trailing!.GetVisualDescendants().OfType<TextBox>().First(t => t.Name == PluginParamControls.SliderEntryName);
+        void Click(Point p, int times)
+        {
+            window.MouseMove(p, RawInputModifiers.None);
+            for (int i = 0; i < times; i++) { window.MouseDown(p, MouseButton.Left, RawInputModifiers.None); window.MouseUp(p, MouseButton.Left, RawInputModifiers.None); }
+            Settle(window);
+        }
+        bool Open(string typed)
+        {
+            Click(control.Trailing!.TranslatePoint(new Point(control.Trailing.Bounds.Width / 2, control.Trailing.Bounds.Height / 2), window)!.Value, 2);
+            if (!entry.IsVisible) return false;
+            window.KeyTextInput(typed);      // over the selection
+            Settle(window);
+            return true;
+        }
+        void Press(Key k) { window.KeyPress(k, RawInputModifiers.None, PhysicalKey.None, null); Settle(window); }
+
+        string first = control.Read();
+        var at = control.Trailing!.TranslatePoint(default, window);
+        bool ok = Open(text);
+        Press(Key.Escape);
+        bool cancelled = ok && !entry.IsVisible && control.Read() == first;
+        ok &= Open(text);
+        SnapshotSave.Save(window, Path.Combine(Path.GetTempPath(), "crf-slider-entry.png"));
+        Press(Key.Enter);
+        string taken = control.Read();
+        bool entered = ok && !entry.IsVisible && taken != first;
+        ok &= Open(first.Length > 0 ? "" + (control.Editor as Slider)!.Maximum / PluginParamScale(control) : text);
+        Click(new Point(window.Bounds.Width - 40, window.Bounds.Height - 40), 1);
+        bool clicked = ok && !entry.IsVisible && control.Read() != taken;
+        bool still = control.Trailing!.TranslatePoint(default, window) == at;
+        Console.WriteLine($"{name}: {first}; Escape {(cancelled ? "kept it" : "FAILED")}; Enter {(entered ? $"took {taken}" : $"FAILED ({taken})")}; a click elsewhere {(clicked ? $"took {control.Read()}" : $"FAILED ({control.Read()})")}; {(still ? "nothing moved" : "MOVED")}");
+        return cancelled && entered && clicked && still;
+    }
+
+    /// <summary>The slider dragged a pixel at a time across its track (<c>--plugin-drag f</c>): the values it stopped on, and how many moves each held.</summary>
+    private static void DragSlider(PluginWindow window, string name)
+    {
+        var slider = (PluginSlider)window.ParamControls[name].Editor;
+        double from = slider.XOf(slider.Minimum)!.Value, to = slider.XOf(slider.Maximum)!.Value, y = slider.Bounds.Height / 2;
+        Point At(double x) => slider.TranslatePoint(new Point(x, y), window)!.Value;
+        window.MouseMove(At(from), RawInputModifiers.None);
+        window.MouseDown(At(from), MouseButton.Left, RawInputModifiers.None);
+        var held = new List<(double Value, int Moves)>();
+        for (double x = from; x <= to; x++)
+        {
+            window.MouseMove(At(x), RawInputModifiers.LeftMouseButton);
+            Dispatcher.UIThread.RunJobs();
+            if (held.Count > 0 && held[^1].Value == slider.Value) held[^1] = (slider.Value, held[^1].Moves + 1); else held.Add((slider.Value, 1));
+        }
+        window.MouseUp(At(to), MouseButton.Left, RawInputModifiers.None);
+        Settle(window);
+        Console.WriteLine($"{name}: {slider.Minimum:G9} to {slider.Maximum:G9} over {to - from:0} px; held longest at {string.Join(", ", held.OrderByDescending(h => h.Moves).Take(4).Select(h => $"{h.Value:G10} ({h.Moves} px)"))}; {held.Count} values");
+    }
+
+    /// <summary>The scale of the unit a slider's value is typed in.</summary>
+    private static double PluginParamScale(PluginParamControl c)
+        => c.Param.Kind == PluginParamKind.Quantity ? CircuitRF.Core.Expressions.Units.SuffixScale(PluginParamControls.ShownUnit(c.Param)) : 1;
 
     /// <summary>Changes the first quantity (or int) by retyping it — what a user does — so a second update goes out.</summary>
     private static void Change(PluginWindow window, PluginPanelController controller, PluginManifest manifest)

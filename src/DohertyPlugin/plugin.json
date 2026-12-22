@@ -1,12 +1,12 @@
 {
-  "apiVersion": 2,
+  "apiVersion": 4,
   "id": "circuitrf.doherty-designer",
   "name": "Doherty Designer",
-  "version": "0.2.0",
-  "summary": "Takes a Doherty amplifier from a specification to an architecture and its devices: target, power ledger, die plan, the two-way family with its combining node, candidates, driver budget, level-1 devices with feedback capacitance, the segment chain, parallel dies and stability, the Doherty-friendly report, a nonlinear model scaled by fingers with its level-2 laws extracted against drive and load, the output network with its arrangement, Cshunt, baseband network, bias lines, search and wire temperatures, and the working behind every number.",
+  "version": "0.3.0",
+  "summary": "Takes a Doherty amplifier from a specification to an architecture and its devices: target, power ledger, the two-way family with its combining node, candidates, driver budget, level-1 devices with feedback capacitance, the output matching, parallel dies and stability, the Doherty-friendly report, a nonlinear model scaled by fingers with its level-2 laws extracted against drive and load, the output network with its arrangement, Cshunt, baseband network, bias lines, search and wire temperatures, a scoreboard against the specification, a die planner, and the working behind every number.",
   "author": "circuitRF",
   "license": "MIT",
-  "minCircuitRF": "1.11.0",
+  "minCircuitRF": "1.11.2",
 
   "run": {
     "osx-arm64":   { "exe": "bin/plugin/CircuitRF.Doherty.Plugin" },
@@ -34,8 +34,9 @@
         { "name": "low",  "label": "Low",  "kind": "quantity", "unit": "Hz", "min": "100 MHz", "max": "20 GHz", "chars": 9, "default": "1805 MHz" },
         { "name": "high", "label": "High", "kind": "quantity", "unit": "Hz", "min": "100 MHz", "max": "20 GHz", "chars": 9, "default": "1880 MHz" }
       ],
-      "default": [["B3", "1805 MHz", "1880 MHz"], ["B1", "2110 MHz", "2170 MHz"]] },
-    { "name": "together", "label": "On the air", "kind": "choice", "options": ["one at a time", "all at once"], "default": "one at a time" },
+      "default": [["B1", "2110 MHz", "2170 MHz"]] },
+    { "name": "together", "label": "Multi-band", "kind": "choice", "options": ["one band at a time", "simultaneous"], "default": "one band at a time",
+      "was": { "one at a time": "one band at a time", "all at once": "simultaneous" } },
     { "name": "aclr",     "label": "ACLR",       "kind": "quantity", "unit": "dB", "default": "-45 dB", "chars": 6 },
     { "name": "evm",      "label": "EVM %",      "kind": "real", "default": 3.5, "min": 0.1, "max": 20, "chars": 5 },
     { "name": "floor",    "label": "η floor %",  "kind": "real", "default": 60, "min": 1, "max": 99, "chars": 5 },
@@ -61,7 +62,7 @@
     { "name": "first",    "label": "First numbers", "kind": "readout" },
 
     { "name": "loss",     "label": "Output loss", "kind": "quantity", "unit": "dB", "default": "0.5 dB", "min": "0 dB", "max": "10 dB", "chars": 6 },
-    { "name": "rolloffFrom", "label": "Roll-off", "kind": "choice", "options": ["estimate", "from phase 2"], "default": "estimate" },
+    { "name": "rolloffFrom", "label": "Roll-off", "kind": "choice", "options": ["estimate", "from architecture"], "default": "estimate", "was": { "from phase 2": "from architecture" } },
     { "name": "rolloff",  "label": "Estimate",   "kind": "quantity", "unit": "dB", "default": "0.5 dB", "min": "0 dB", "max": "10 dB", "chars": 6 },
     { "name": "compression", "label": "Compression", "kind": "choice", "options": ["neither", "both at 3 dB"], "default": "neither" },
     { "name": "dieRow",   "label": "Die-size row", "kind": "bool", "default": false },
@@ -145,22 +146,22 @@
     { "name": "inMatch",  "label": "Input match", "kind": "choice", "options": ["Cgs only", "at break point", "at peak"], "default": "Cgs only" },
     { "name": "devInfo",  "label": "Devices",    "kind": "readout" },
     { "name": "level1",   "label": "Level 1",    "kind": "readout" },
-    { "name": "chain",    "label": "Chain, device outwards", "kind": "table", "minRows": 0, "maxRows": 24,
+    { "name": "chain",    "label": "Segments, device outwards", "kind": "table", "minRows": 0, "maxRows": 24,
       "columns": [
         { "name": "path",    "label": "Path",    "kind": "choice", "options": ["main", "peaking", "main in", "peaking in"], "default": "main" },
-        { "name": "segment", "label": "Segment", "kind": "string", "chars": 8, "default": "segment" },
+        { "name": "segment", "label": "Segment", "kind": "string", "chars": 7, "default": "segment" },
         { "name": "state",   "label": "State",   "kind": "choice", "options": ["locked", "free", "absent"], "default": "free" },
         { "name": "is",      "label": "Is",      "kind": "choice", "options": ["series L", "shunt C", "series C", "shunt L", "line", "wire array", "Touchstone", "EM", "cell"], "default": "series L" },
         { "name": "value",   "label": "nH pF Ω", "kind": "real", "min": 0, "max": 100000, "chars": 4, "default": 0.1 },
         { "name": "deg",     "label": "°",       "kind": "real", "min": 0, "max": 720, "chars": 3, "default": 0 },
-        { "name": "extra",   "label": "Shunt or file", "kind": "string", "chars": 9, "default": "" },
+        { "name": "extra",   "label": "Shunt or file", "kind": "string", "chars": 5, "default": "" },
         { "name": "access",  "label": "Access",  "kind": "bool", "default": false }
       ],
       "default": [["main", "Wires", "free", "wire array", 0.05, 0, "", true],
                   ["main", "Lead", "locked", "series L", 0.1, 0, "", false],
                   ["peaking", "Wires", "free", "wire array", 0.05, 0, "", true],
                   ["peaking", "Lead", "locked", "series L", 0.1, 0, "", false]] },
-    { "name": "chainInfo","label": "Chain",      "kind": "readout" },
+    { "name": "chainInfo","label": "Worked out",      "kind": "readout" },
     { "name": "mainDies", "label": "Main dies",  "kind": "int", "default": 2, "min": 1, "max": 8, "chars": 3 },
     { "name": "peakDies", "label": "Peaking dies", "kind": "int", "default": 2, "min": 1, "max": 8, "chars": 3 },
     { "name": "gateL",    "label": "Gate nH/die", "kind": "real", "default": 0.1, "min": 0, "max": 5, "chars": 5 },
@@ -186,7 +187,7 @@
     { "name": "modelInfo","label": "Model",      "kind": "readout" },
     { "name": "scaling",  "label": "Scaling",    "kind": "readout" },
     { "name": "laws",     "label": "Level 2",    "kind": "readout" },
-    { "name": "levels",   "label": "Lay over",   "kind": "choice", "options": ["phase 2 only", "level 1", "level 1 and 2"], "default": "phase 2 only" },
+    { "name": "levels",   "label": "Lay over",   "kind": "choice", "options": ["ideal only", "level 1", "level 1 and 2"], "default": "ideal only", "was": { "phase 2 only": "ideal only" } },
 
     { "name": "arrangement", "label": "Arrangement", "kind": "choice", "options": ["series wires only", "series and shunt wires", "shunt wires and Cmatch"], "default": "series and shunt wires" },
     { "name": "room",     "label": "Room inside", "kind": "choice", "options": ["from package", "Cshunt and Cmatch", "Cshunt only", "none"], "default": "from package" },
@@ -266,7 +267,7 @@
     { "name": "l4Info",   "label": "Conditions", "kind": "readout" },
 
     { "name": "drive",    "label": "Drive",      "kind": "real", "control": "slider", "min": 0.02, "max": 1, "step": 0.01, "default": 1 },
-    { "name": "f",        "label": "f",          "kind": "quantity", "unit": "Hz", "control": "slider", "min": "400 MHz", "max": "6 GHz", "step": 1000000, "default": "1990 MHz" },
+    { "name": "f",        "label": "Frequency",  "kind": "quantity", "unit": "Hz", "control": "slider", "min": "400 MHz", "max": "6 GHz", "step": 1000000, "default": "2140 MHz" },
     { "name": "view92",   "label": "View",       "kind": "choice", "options": ["at output power", "at back-off from actual peak"], "default": "at output power" },
     { "name": "perFreq",  "label": "By frequency", "kind": "readout" },
     { "name": "score",    "label": "Scoreboard", "kind": "readout" },
@@ -277,181 +278,368 @@
   "ui": {
     "title": "Doherty Designer",
     "size": [1560, 980],
-    "layout": { "split": "vertical", "sizes": [1, 12, 5], "children": [
-      { "readout": "score", "as": "text" },
-      { "split": "horizontal", "sizes": [5, 7], "children": [
-        { "steps": [
-          { "id": "target", "title": "1 Target", "column": [
-            { "group": "Power", "children": [ { "param": "power" }, { "param": "powerIs" }, { "param": "obo" } ] },
-            { "group": "Signal", "children": [ { "param": "signal" }, { "param": "papr" }, { "param": "together" }, { "param": "aclr" }, { "param": "evm" } ] },
-            { "param": "bands" },
-            { "group": "Judged by", "children": [ { "param": "floor" }, { "param": "tol" } ] },
-            { "group": "Amplifier", "children": [ { "param": "input" }, { "param": "stages" }, { "param": "build" }, { "param": "vswr" }, { "param": "package" }, { "param": "baseband" } ] },
-            { "group": "Temperature", "children": [ { "param": "wireLimit" }, { "param": "traceRise" }, { "param": "tempAt" } ] },
-            { "messages": true }
-          ]},
-          { "id": "process", "title": "Process", "column": [
-            { "group": "Process", "children": [ { "param": "process" }, { "param": "vdd" }, { "param": "density" }, { "param": "roptmm" }, { "param": "imax" }, { "param": "cds" }, { "param": "supplies" } ] },
-            { "readout": "processInfo", "as": "text" },
-            { "readout": "first", "as": "table" }
-          ]},
-          { "id": "ledger", "title": "Power ledger", "column": [
-            { "group": "Rows", "children": [ { "param": "loss" }, { "param": "rolloffFrom" }, { "param": "rolloff" }, { "param": "compression" }, { "param": "dieRow" } ] },
-            { "readout": "ledger", "as": "table" },
-            { "group": "Spread (1σ)", "children": [ { "param": "sdDensity" }, { "param": "sdLoss" }, { "param": "sdRolloff" }, { "param": "confidence" } ] },
-            { "readout": "range", "as": "text" }
-          ]},
-          { "id": "dies", "title": "Die plan", "column": [
-            { "param": "products" },
-            { "group": "Rules", "children": [ { "param": "maxPar" }, { "param": "oversize" }, { "param": "capMm" }, { "param": "existing" } ] },
-            { "readout": "dieSummary", "as": "text" },
-            { "readout": "diePlan", "as": "table" }
-          ]},
-          { "id": "arch", "title": "2 Architecture", "column": [
-            { "group": "Family", "children": [ { "param": "family" }, { "param": "sizes3" } ] },
-            { "group": "Two-way", "children": [ { "param": "alphaMode" }, { "param": "alpha" }, { "param": "nu" }, { "param": "branch" }, { "param": "thetaPm" }, { "param": "law" }, { "param": "knee" } ] },
-            { "group": "Combining node", "children": [ { "param": "path" }, { "param": "node" }, { "param": "slope" }, { "param": "sections" }, { "param": "centreMode" }, { "param": "f0" },
-              { "button": "Best for this band", "action": "bestNode" } ] },
-            { "readout": "arch", "as": "table" },
-            { "readout": "nodeOptions", "as": "table" },
-            { "readout": "advice", "as": "table" },
-            { "row": [ { "param": "tryRow" }, { "button": "Try it", "action": "try" } ] },
-            { "messages": true }
-          ]},
-          { "id": "cand", "title": "Candidates", "column": [
-            { "param": "candidates" },
-            { "row": [ { "button": "Keep current", "action": "keep" }, { "param": "loadRow" }, { "button": "Load", "action": "load" }, { "param": "compare" } ] },
-            { "readout": "compareTable", "as": "table" }
-          ]},
-          { "id": "driver", "title": "Driver", "column": [
-            { "group": "Driver stage", "children": [ { "param": "gain" }, { "param": "finalEff" }, { "param": "interstage" }, { "param": "driverDensity" } ] },
-            { "readout": "driver", "as": "table" },
-            { "group": "Driver, phase 3 to 5", "children": [ { "param": "drvMm" }, { "param": "driverDoc" } ] },
-            { "param": "drvLoad" },
-            { "readout": "drvInfo", "as": "text" },
-            { "readout": "lineup", "as": "table" },
-            { "button": "To Chain Budget", "action": "exportChain" },
-            { "readout": "drvChecks", "as": "table" }
-          ]},
-          { "id": "devices", "title": "3 Devices", "column": [
-            { "group": "Device, per mm", "children": [ { "param": "gmMm" }, { "param": "cgsMm" }, { "param": "cgdMm" }, { "param": "rinMm" }, { "param": "roffMm" } ] },
-            { "param": "inMatch" },
-            { "readout": "devInfo", "as": "text" },
-            { "readout": "level1", "as": "table" },
-            { "messages": true }
-          ]},
-          { "id": "model", "title": "Model and level 2", "column": [
-            { "group": "Model", "children": [ { "param": "model" }, { "param": "leads" }, { "param": "fingerStep" } ] },
-            { "readout": "modelInfo", "as": "text" },
-            { "readout": "scaling", "as": "table" },
-            { "group": "Extraction", "children": [ { "param": "mainVgs" }, { "param": "peakVgs" }, { "param": "mainSwing" }, { "param": "peakSwing" }, { "param": "exLoads" }, { "param": "exPoints" } ] },
-            { "row": [ { "button": "Extract", "action": "extract" }, { "param": "levels" } ] },
-            { "readout": "laws", "as": "table" },
-            { "group": "Load-pull", "children": [ { "param": "lp" }, { "param": "lpMm" } ] },
-            { "row": [ { "button": "Read", "action": "readlp" } ] },
-            { "readout": "lpInfo", "as": "text" }
-          ]},
-          { "id": "chain", "title": "Chain", "column": [
-            { "param": "chain" },
-            { "readout": "chainInfo", "as": "text" }
-          ]},
-          { "id": "dies3", "title": "Dies and stability", "column": [
-            { "group": "Dies", "children": [ { "param": "mainDies" }, { "param": "peakDies" }, { "param": "gateL" }, { "param": "drainL" }, { "param": "gateBridge" } ] },
-            { "readout": "oddMode", "as": "table" },
-            { "readout": "stability", "as": "table" }
-          ]},
-          { "id": "friendly", "title": "Doherty friendly", "column": [
-            { "readout": "verdict", "as": "text" },
-            { "readout": "friendly", "as": "table" }
-          ]},
-          { "id": "networks", "title": "4 Networks", "column": [
-            { "group": "Arrangement", "children": [ { "param": "arrangement" }, { "param": "room" } ] },
-            { "group": "Inside", "children": [ { "param": "dieLen" }, { "param": "dieDepth" }, { "param": "capDepth" } ] },
-            { "param": "cshunt" },
-            { "group": "Cshunt", "children": [ { "param": "cshuntFree" } ] },
-            { "group": "Baseband network", "children": [ { "param": "bbMain" }, { "param": "bbPeak" }, { "param": "decC" }, { "param": "decSelf" }, { "param": "decOwnR" }, { "param": "decR" }, { "param": "decL" }, { "param": "rfLimit" } ] },
-            { "group": "Bias lines", "children": [ { "param": "biasLines" }, { "param": "biasZ" }, { "param": "biasC" }, { "param": "biasCL" }, { "param": "biasFree" } ] },
-            { "param": "biasMain" },
-            { "param": "biasPeak" },
-            { "param": "bbCaps" },
-            { "readout": "netInfo", "as": "text" },
-            { "group": "Search", "children": [ { "param": "starts" }, { "param": "limGain" }, { "param": "limPm" }, { "param": "spreadCds" } ] },
-            { "row": [ { "button": "Optimize", "action": "optimize" }, { "button": "Compare arrangements", "action": "compareArr" } ] },
-            { "readout": "arrTable", "as": "table" },
-            { "readout": "bbTable", "as": "table" },
-            { "param": "wires" },
-            { "param": "feedW" },
-            { "readout": "heatTable", "as": "table" },
-            { "readout": "harmTable", "as": "table" },
-            { "button": "Make physical, simulate", "action": "physical" },
-            { "readout": "physTable", "as": "table" },
-            { "messages": true }
-          ]},
-          { "id": "input", "title": "Input", "column": [
-            { "group": "Match", "children": [ { "param": "jMatch" }, { "param": "jBetween" } ] },
-            { "group": "Search", "children": [ { "param": "jHold" }, { "param": "jMaxDrive" } ] },
-            { "row": [ { "button": "Design input", "action": "designInput" }, { "param": "splitter" } ] },
-            { "readout": "inInfo", "as": "text" },
-            { "readout": "inTable", "as": "table" },
-            { "readout": "splitTable", "as": "table" },
-            { "group": "Bias", "children": [ { "param": "biasScale" }, { "param": "vtSigma" }, { "param": "etBias" } ] },
-            { "readout": "biasTable", "as": "table" },
-            { "readout": "theory", "as": "table" },
-            { "readout": "gateHarm", "as": "table" },
-            { "param": "twoDrives" },
-            { "messages": true }
-          ]},
-          { "id": "circuit", "title": "5 Circuit", "column": [
-            { "group": "Place", "children": [ { "param": "placeName" }, { "param": "keepInStep" } ] },
-            { "readout": "placeInfo", "as": "text" },
-            { "row": [ { "button": "Place", "action": "commit" }, { "button": "Update Schematic", "action": "updateSchematic" }, { "button": "Read back", "action": "readBack" } ] },
-            { "readout": "conflicts", "as": "table" },
-            { "row": [ { "button": "Keep schematic's", "action": "keepSchematic" }, { "button": "Use tool's", "action": "useTool" } ] },
-            { "row": [ { "button": "Run", "action": "runBench" }, { "param": "bench" } ] },
-            { "readout": "runInfo", "as": "table" },
-            { "messages": true }
-          ]},
-          { "id": "linearized", "title": "6 Linearized", "column": [
-            { "readout": "linInfo", "as": "text" },
-            { "readout": "linTable", "as": "table" },
-            { "group": "DPD", "children": [ { "param": "dpdModel" }, { "param": "dpdIter" } ] },
-            { "row": [ { "button": "Run DPD", "action": "runDpd" } ] },
-            { "readout": "l4Table", "as": "table" },
-            { "readout": "l4Info", "as": "text" },
-            { "messages": true }
-          ]}
-        ]},
-        { "split": "vertical", "sizes": [9, 1], "children": [
-          { "tabs": [
-            { "title": "Load lines", "split": "horizontal", "sizes": [1, 1], "children": [
-              { "view": "loadMain", "kind": "plot" }, { "view": "loadPeak", "kind": "plot" } ] },
-            { "title": "V, I vs drive", "view": "vi", "kind": "plot" },
-            { "title": "Load modulation", "view": "lm", "kind": "smith" },
-            { "title": "η vs Pout", "view": "effPout", "kind": "plot" },
-            { "title": "η vs f", "split": "vertical", "sizes": [5, 2], "children": [
-              { "view": "effF", "kind": "plot" },
-              { "column": [ { "param": "view92" }, { "readout": "perFreq", "as": "table" } ] } ] },
-            { "title": "Combining node", "view": "node", "kind": "smith" },
-            { "title": "Band map", "view": "bandMap", "kind": "plot" },
-            { "title": "AM-AM, AM-PM", "view": "am", "kind": "plot" },
-            { "title": "Level 2", "split": "horizontal", "sizes": [1, 1], "children": [
-              { "view": "level2", "kind": "plot" }, { "view": "level2ph", "kind": "plot" } ] },
-            { "title": "Baseband", "view": "baseband", "kind": "plot" },
-            { "title": "Input Γ", "view": "inSmith", "kind": "smith" },
-            { "title": "Gate bias", "view": "inBias", "kind": "plot" },
-            { "title": "Trade-offs", "view": "trade", "kind": "plot" },
-            { "title": "Driver loads", "view": "drvSmith", "kind": "smith" },
-            { "title": "HB drive-up", "view": "hbDrive", "kind": "plot" },
-            { "title": "HB map", "view": "hbMap", "kind": "plot" },
-            { "title": "Explain", "view": "explain", "kind": "table" }
-          ]},
-          { "row": [ { "param": "drive" }, { "param": "f" } ] }
-        ]}
-      ]},
-      { "split": "horizontal", "sizes": [5, 7], "children": [
-        { "readout": "effLedger", "as": "table" },
-        { "readout": "notes", "as": "text" }
-      ]}
-    ]}
+    "toolbar": [{"button": "Die Planner", "icon": "diePlanner", "window": "dies"}, {"param": "drive"}, {"param": "f"}],
+    "windows": [
+      {
+        "id": "dies",
+        "title": "Die Planner",
+        "size": [760, 620],
+        "layout": {
+          "column": [
+            {"param": "products"},
+            {"group": "Rules", "children": [{"param": "maxPar"}, {"param": "oversize"}, {"param": "capMm"}, {"param": "existing"}]},
+            {"readout": "dieSummary", "as": "text"},
+            {"readout": "diePlan", "as": "table"}
+          ]
+        }
+      }
+    ],
+    "glyphs": {
+      "loadLines": "M4.8 3L4.8 15.4L7 8.8L7.9 8.8L6.8 7.6L8.2 6.4L10.4 8.8L21 8.8L21 10.2L11.7 10.2L20 19.2L21 19.2L21 20.8L3.2 20.8L3.2 3L4.8 3ZM17.5 19.2L9.2 10.2L8 10.2L5 19.2L17.5 19.2Z",
+      "viDrive": "M4.8 3L4.8 17.4L12.6 6.2L21 6.2L21 7.8L13.4 7.8L5.6 19.2L10.7 19.2Q12.3 18.1 15.6 14.6Q18.4 11.7 19.9 10.4L21.1 11.6Q19.6 12.9 16.8 15.8Q14.8 17.9 13.4 19.2L21 19.2L21 20.8L3.2 20.8L3.2 3L4.8 3Z",
+      "loadMod": "M2.2 12L2.2 12Q2.2 16.1 5.1 18.9Q7.9 21.8 12 21.8Q16.1 21.8 18.9 18.9Q21.8 16.1 21.8 12Q21.8 7.9 18.9 5.1Q16.1 2.2 12 2.2Q7.9 2.2 5.1 5.1Q2.2 7.9 2.2 12ZM17.1 5.6L16.4 5.6L16.4 7.8Q11.6 3.7 6.4 8.9L7.6 10.1Q11.6 6.1 15.2 9L13 9L13 10.6L18 10.6L18 6.4Q20 8.5 20.2 11.4L3.8 11.4Q4 8.4 6.2 6.2Q8.6 3.8 12 3.8Q14.9 3.8 17.1 5.6ZM3.8 12.6L20.2 12.6Q20 15.6 17.8 17.8Q15.4 20.2 12 20.2Q8.6 20.2 6.2 17.8Q4 15.6 3.8 12.6Z",
+      "effPout": "M4.8 17.1L4.8 3L3.2 3L3.2 20.8L21 20.8L21 19.2L4.8 19.2L4.8 17.4L5.3 18.9Q7.3 18.2 9.7 12.2Q11.2 8.4 11.5 8.4Q11.9 8.4 12.4 9.5Q13.5 11.8 15.2 11.4Q16.4 11.1 17.9 8.9Q19.4 6.6 20.6 6.4L20.4 4.6Q18.3 5 16.4 7.9Q15.3 9.5 14.8 9.6Q14.5 9.7 14 8.7Q13 6.6 11.5 6.6Q10 6.6 8 11.6Q6 16.6 4.8 17.1Z",
+      "effF": "M4.8 3L4.8 19.2L8.4 19.2L8.4 17.8L9.6 17.8L9.6 19.2L15.4 19.2L15.4 17.8L16.6 17.8L16.6 19.2L21 19.2L21 20.8L3.2 20.8L3.2 3L4.8 3ZM12.5 7.6Q7.7 7.6 5.6 15.8L7.4 16.2Q9.1 9.4 12.5 9.4Q15.9 9.4 17.6 16.2L19.4 15.8Q17.3 7.6 12.5 7.6ZM8.4 15.6L8.4 13.4L9.6 13.4L9.6 15.6L8.4 15.6ZM15.4 15.6L15.4 13.4L16.6 13.4L16.6 15.6L15.4 15.6Z",
+      "node": "M7.5 4.1L3 4.1L3 5.9L6.5 5.9L9.7 10.4Q9.5 10.7 9.3 11.1Q9.2 11.6 9.2 12Q9.2 12.4 9.3 12.9Q9.5 13.3 9.7 13.6L6.5 18.1L3 18.1L3 19.9L7.5 19.9L11.2 14.7Q11.6 14.8 12 14.8Q12.3 14.8 12.5 14.7Q12.8 14.7 13.1 14.6Q13.3 14.5 13.6 14.3Q13.8 14.2 14 14Q14.2 13.8 14.4 13.5Q14.5 13.2 14.7 12.9L21 12.9L21 11.1L14.7 11.1Q14.6 10.9 14.5 10.7Q14.4 10.5 14.2 10.3Q14.1 10.2 14 10Q13.8 9.9 13.6 9.7Q13.5 9.6 13.3 9.5Q13.1 9.4 12.9 9.3Q12.6 9.3 12.4 9.2Q12.2 9.2 12 9.2Q11.6 9.2 11.2 9.3L7.5 4.1Z",
+      "bandMap": "M4.8 19.2L4.8 3L3.2 3L3.2 20.8L21 20.8L21 19.2L4.8 19.2ZM5.8 9.2Q7.9 5 12.5 5Q17.1 5 19.2 9.2L17.8 9.8Q16.2 6.5 12.5 6.5Q8.8 6.5 7.2 9.8L5.8 9.2ZM12.5 9.4Q7.9 9.4 5.8 13.1L7.2 13.9Q8.8 10.9 12.5 10.9Q16.2 10.9 17.8 13.9L19.2 13.1Q17.1 9.4 12.5 9.4ZM5.9 17.1Q8 13.8 12.5 13.8Q17 13.8 19.1 17.1L17.9 17.9Q16.2 15.2 12.5 15.2Q8.8 15.2 7.1 17.9L5.9 17.1Z",
+      "amAm": "M4.8 3L4.8 19.2L21 19.2L21 20.8L3.2 20.8L3.2 3L4.8 3ZM5.5 11.8L12 11.8Q13.3 11.8 14.6 10.8Q13.3 9.9 12 9.9L5.5 9.9L5.5 8.1L12 8.1Q14 8.1 15.9 9.5Q17.6 7.8 19.3 4.6L20.7 5.4Q18.8 8.6 17.1 10.5Q19 12.5 20.8 16.1L19.2 16.9Q17.5 13.5 15.7 11.8Q13.9 13.2 12 13.2L5.5 13.2L5.5 11.8Z",
+      "level2": "M12.4 2.8L22.2 8L12 13.4L1.8 8L12 2.6L12.4 2.8ZM5.2 8L12 4.4L18.8 8L12 11.6L5.2 8ZM12 15.6L3.9 11.3L3.1 12.7L12 17.4L20.9 12.7L20.1 11.3L12 15.6ZM3.9 15.3L12 19.6L20.1 15.3L20.9 16.7L12 21.4L3.1 16.7L3.9 15.3Z",
+      "baseband": "M4.8 16.6L4.8 3L3.2 3L3.2 20.8L21 20.8L21 19.2L4.8 19.2L4.8 18.4L9 18.4Q11.2 18.4 12.9 10.4Q13.3 8.6 13.5 7.8Q13.7 8.4 13.9 9.4Q15.2 14.8 17 14.8Q18.3 14.8 19.7 13.3Q20.5 12.5 21 12.2L20 10.8Q19.4 11.2 18.5 12.2Q17.6 13.2 17 13.2Q16.5 13.2 15.6 9.1Q14.7 5.2 13.5 5.2Q12.3 5.2 11.3 10Q9.8 16.6 9 16.6L4.8 16.6Z",
+      "inputGamma": "M7.8 10.8Q8.1 8.5 9.8 6.8Q12 4.7 15 4.7Q18 4.7 20.2 6.8Q22.3 9 22.3 12Q22.3 15 20.2 17.2Q18 19.3 15 19.3Q12 19.3 9.8 17.2Q8.1 15.5 7.8 13.2L5.6 15.3L4.4 14.1L5.7 12.8L1.5 12.8L1.5 11.2L5.7 11.2L4.4 9.9L5.6 8.7L7.8 10.8ZM12.9 12Q12.9 15.3 15 17.7Q17.4 17.7 19 16Q20.7 14.4 20.7 12Q20.7 9.6 19 8Q17.4 6.3 15 6.3Q12.9 8.7 12.9 12ZM11.8 12Q11.8 8.8 13.5 6.4Q9.3 7.1 9.3 12Q9.3 14.4 11 16Q12.1 17.1 13.5 17.5Q11.8 15.1 11.8 12Z",
+      "gateBias": "M12.9 15.6L12.9 8.4L19.9 8.4L19.9 3L18.1 3L18.1 6.6L12.9 6.6L12.9 5L11.1 5L11.1 19L12.9 19L12.9 17.4L18.1 17.4L18.1 21L19.9 21L19.9 15.6L12.9 15.6ZM9.4 6.5L9.4 17.5L7.6 17.5L7.6 12.9L3 12.9L3 11.1L7.6 11.1L7.6 6.5L9.4 6.5Z",
+      "tradeOffs": "M4.8 3L4.8 19.2L21 19.2L21 20.8L3.2 20.8L3.2 3L4.8 3ZM20.2 16.9Q18.7 5.2 6.6 4.3L6.4 5.7Q17.4 6.6 18.8 17.1L20.2 16.9ZM13 9.8L14.7 11.5L13 13.2L11.3 11.5L13 9.8ZM10.7 14L9 12.3L7.3 14L9 15.7L10.7 14ZM14.7 16.5L13 14.8L11.3 16.5L13 18.2L14.7 16.5Z",
+      "driverLoads": "M2.2 12L2.2 12Q2.2 7.9 5.1 5.1Q7.9 2.2 12 2.2Q16.1 2.2 18.9 5.1Q21.8 7.9 21.8 12Q21.8 16.1 18.9 18.9Q16.1 21.8 12 21.8Q7.9 21.8 5.1 18.9Q2.2 16.1 2.2 12ZM3.8 12Q3.8 15.4 6.2 17.8Q8.6 20.2 12 20.2Q15.4 20.2 17.8 17.8Q20.2 15.4 20.2 12Q20.2 8.6 17.8 6.2Q15.4 3.8 12 3.8Q8.6 3.8 6.2 6.2Q3.8 8.6 3.8 12L3.8 12ZM10.2 8Q8.8 9.2 8.8 11Q8.8 15.2 13.7 15.2Q15.7 15.2 17.2 14Q18.6 12.8 18.6 11Q18.6 9.2 17.2 8Q15.7 6.8 13.7 6.8Q11.7 6.8 10.2 8ZM11.1 13Q10 12.2 10 11Q10 8 13.7 8Q15.2 8 16.3 9Q17.4 9.8 17.4 11Q17.4 12.2 16.3 13Q15.2 14 13.7 14Q12.2 14 11.1 13ZM15.4 11L13.7 9.3L12 11L13.7 12.7L15.4 11Z",
+      "hbDrive": "M15.2 3L20.6 3L20.6 8.2L19 8.2L19 5.3L12.4 10.1L11.6 8.9L17.6 4.4L15.2 4.4L15.2 3ZM4.8 3L4.8 19.2L21 19.2L21 20.8L3.2 20.8L3.2 3L4.8 3ZM6.4 12L6.4 19L8.6 19L8.6 12L6.4 12ZM10.4 15L10.4 19L12.6 19L12.6 15L10.4 15ZM14.4 17L14.4 19L16.6 19L16.6 17L14.4 17Z",
+      "hbMap": "M21.3 2.7L2.7 2.7L2.7 21.3L21.3 21.3L21.3 2.7ZM4.3 19.7L4.3 4.3L19.7 4.3L19.7 19.7L4.3 19.7ZM6.4 17.5L6.4 8L8.6 8L8.6 17.5L6.4 17.5ZM10.9 17.5L10.9 11.5L13.1 11.5L13.1 17.5L10.9 17.5ZM15.4 17.5L15.4 14.5L17.6 14.5L17.6 17.5L15.4 17.5Z",
+      "explain": "M19.8 2.7L4.2 2.7L4.2 21.3L19.8 21.3L19.8 2.7ZM5.8 19.7L5.8 4.3L18.2 4.3L18.2 19.7L5.8 19.7ZM8 7.2L16 7.2L16 8.8L8 8.8L8 7.2ZM8 11.2L16 11.2L16 12.8L8 12.8L8 11.2ZM8 15.2L13 15.2L13 16.8L8 16.8L8 15.2Z",
+      "diePlanner": "M12.8 3.7L2.2 3.7L2.2 20.3L12.8 20.3L12.8 3.7ZM21.8 3.7L14.2 3.7L14.2 20.3L21.8 20.3L21.8 3.7ZM3.8 5.3L11.2 5.3L11.2 18.7L3.8 18.7L3.8 5.3ZM15.8 5.3L20.2 5.3L20.2 18.7L15.8 18.7L15.8 5.3ZM6.7 8L6.7 16L5.3 16L5.3 8L6.7 8ZM9.7 8L9.7 16L8.3 16L8.3 8L9.7 8ZM18.7 8L18.7 16L17.3 16L17.3 8L18.7 8Z"
+    },
+    "layout": {
+      "split": "vertical",
+      "sizes": [12, 5],
+      "children": [
+        {
+          "split": "horizontal",
+          "sizes": [1, 1],
+          "children": [
+            {
+              "steps": [
+                {
+                  "id": "target",
+                  "title": "Target",
+                  "column": [
+                    {"group": "Power", "children": [{"param": "power"}, {"param": "powerIs"}, {"param": "obo"}]},
+                    {
+                      "group": "Signal",
+                      "children": [{"param": "signal"}, {"param": "papr"}, {"param": "together"}, {"param": "aclr"}, {"param": "evm"}]
+                    },
+                    {"param": "bands"},
+                    {"group": "Judged by", "children": [{"param": "floor"}, {"param": "tol"}]},
+                    {
+                      "group": "Amplifier",
+                      "children": [{"param": "input"}, {"param": "stages"}, {"param": "build"}, {"param": "vswr"}, {"param": "package"}, {"param": "baseband"}]
+                    },
+                    {"group": "Temperature", "children": [{"param": "wireLimit"}, {"param": "traceRise"}, {"param": "tempAt"}]},
+                    {"messages": true}
+                  ]
+                },
+                {
+                  "id": "process",
+                  "title": "Process",
+                  "column": [
+                    {
+                      "group": "Process",
+                      "children": [
+                        {"param": "process"},
+                        {"param": "vdd"},
+                        {"param": "density"},
+                        {"param": "roptmm"},
+                        {"param": "imax"},
+                        {"param": "cds"},
+                        {"param": "supplies"}
+                      ]
+                    },
+                    {"readout": "processInfo", "as": "text"},
+                    {"readout": "first", "as": "table"}
+                  ]
+                },
+                {
+                  "id": "ledger",
+                  "title": "Power Ledger",
+                  "column": [
+                    {
+                      "group": "Rows",
+                      "children": [{"param": "loss"}, {"param": "rolloffFrom"}, {"param": "rolloff"}, {"param": "compression"}, {"param": "dieRow"}]
+                    },
+                    {"readout": "ledger", "as": "table"},
+                    {
+                      "group": "Spread (1σ)",
+                      "children": [{"param": "sdDensity"}, {"param": "sdLoss"}, {"param": "sdRolloff"}, {"param": "confidence"}]
+                    },
+                    {"readout": "range", "as": "text"}
+                  ]
+                },
+                {
+                  "id": "arch",
+                  "title": "Architecture",
+                  "column": [
+                    {"group": "Family", "children": [{"param": "family"}, {"param": "sizes3"}]},
+                    {
+                      "group": "Two-way",
+                      "children": [
+                        {"param": "alphaMode"},
+                        {"param": "alpha"},
+                        {"param": "nu"},
+                        {"param": "branch"},
+                        {"param": "thetaPm"},
+                        {"param": "law"},
+                        {"param": "knee"}
+                      ]
+                    },
+                    {
+                      "group": "Combining node",
+                      "children": [
+                        {"param": "path"},
+                        {"param": "node"},
+                        {"param": "slope"},
+                        {"param": "sections"},
+                        {"param": "centreMode"},
+                        {"param": "f0"},
+                        {"button": "Best for this band", "action": "bestNode"}
+                      ]
+                    },
+                    {"readout": "arch", "as": "table"},
+                    {"readout": "nodeOptions", "as": "table"},
+                    {"readout": "advice", "as": "table"},
+                    {"row": [{"param": "tryRow"}, {"button": "Try it", "action": "try"}]},
+                    {"messages": true}
+                  ]
+                },
+                {
+                  "id": "cand",
+                  "title": "Candidates",
+                  "column": [
+                    {"param": "candidates"},
+                    {
+                      "row": [{"button": "Keep current", "action": "keep"}, {"param": "loadRow"}, {"button": "Load", "action": "load"}, {"param": "compare"}]
+                    },
+                    {"readout": "compareTable", "as": "table"}
+                  ]
+                },
+                {
+                  "id": "driver",
+                  "title": "Driver",
+                  "column": [
+                    {
+                      "group": "Driver stage",
+                      "children": [{"param": "gain"}, {"param": "finalEff"}, {"param": "interstage"}, {"param": "driverDensity"}]
+                    },
+                    {"readout": "driver", "as": "table"},
+                    {"group": "Driver design", "children": [{"param": "drvMm"}, {"param": "driverDoc"}]},
+                    {"param": "drvLoad"},
+                    {"readout": "drvInfo", "as": "text"},
+                    {"readout": "lineup", "as": "table"},
+                    {"button": "To Chain Budget", "action": "exportChain"},
+                    {"readout": "drvChecks", "as": "table"}
+                  ]
+                },
+                {
+                  "id": "devices",
+                  "title": "Devices",
+                  "column": [
+                    {
+                      "group": "Device, per mm",
+                      "children": [{"param": "gmMm"}, {"param": "cgsMm"}, {"param": "cgdMm"}, {"param": "rinMm"}, {"param": "roffMm"}]
+                    },
+                    {"param": "inMatch"},
+                    {"readout": "devInfo", "as": "text"},
+                    {"readout": "level1", "as": "table"},
+                    {"messages": true}
+                  ]
+                },
+                {
+                  "id": "model",
+                  "title": "Model and Level 2",
+                  "column": [
+                    {"group": "Model", "children": [{"param": "model"}, {"param": "leads"}, {"param": "fingerStep"}]},
+                    {"readout": "modelInfo", "as": "text"},
+                    {"readout": "scaling", "as": "table"},
+                    {
+                      "group": "Extraction",
+                      "children": [
+                        {"param": "mainVgs"},
+                        {"param": "peakVgs"},
+                        {"param": "mainSwing"},
+                        {"param": "peakSwing"},
+                        {"param": "exLoads"},
+                        {"param": "exPoints"}
+                      ]
+                    },
+                    {"row": [{"button": "Extract", "action": "extract"}, {"param": "levels"}]},
+                    {"readout": "laws", "as": "table"},
+                    {"group": "Load-pull", "children": [{"param": "lp"}, {"param": "lpMm"}]},
+                    {"row": [{"button": "Read", "action": "readlp"}]},
+                    {"readout": "lpInfo", "as": "text"}
+                  ]
+                },
+                {"id": "chain", "title": "Output Matching", "column": [{"param": "chain"}, {"readout": "chainInfo", "as": "text"}]},
+                {
+                  "id": "dies3",
+                  "title": "Dies and Stability",
+                  "column": [
+                    {
+                      "group": "Dies",
+                      "children": [{"param": "mainDies"}, {"param": "peakDies"}, {"param": "gateL"}, {"param": "drainL"}, {"param": "gateBridge"}]
+                    },
+                    {"readout": "oddMode", "as": "table"},
+                    {"readout": "stability", "as": "table"}
+                  ]
+                },
+                {
+                  "id": "friendly",
+                  "title": "Doherty Friendly",
+                  "column": [{"readout": "verdict", "as": "text"}, {"readout": "friendly", "as": "table"}]
+                },
+                {
+                  "id": "networks",
+                  "title": "Networks",
+                  "column": [
+                    {"group": "Arrangement", "children": [{"param": "arrangement"}, {"param": "room"}]},
+                    {"group": "Inside", "children": [{"param": "dieLen"}, {"param": "dieDepth"}, {"param": "capDepth"}]},
+                    {"param": "cshunt"},
+                    {"group": "Cshunt", "children": [{"param": "cshuntFree"}]},
+                    {
+                      "group": "Baseband network",
+                      "children": [
+                        {"param": "bbMain"},
+                        {"param": "bbPeak"},
+                        {"param": "decC"},
+                        {"param": "decSelf"},
+                        {"param": "decOwnR"},
+                        {"param": "decR"},
+                        {"param": "decL"},
+                        {"param": "rfLimit"}
+                      ]
+                    },
+                    {
+                      "group": "Bias lines",
+                      "children": [{"param": "biasLines"}, {"param": "biasZ"}, {"param": "biasC"}, {"param": "biasCL"}, {"param": "biasFree"}]
+                    },
+                    {"param": "biasMain"},
+                    {"param": "biasPeak"},
+                    {"param": "bbCaps"},
+                    {"readout": "netInfo", "as": "text"},
+                    {"group": "Search", "children": [{"param": "starts"}, {"param": "limGain"}, {"param": "limPm"}, {"param": "spreadCds"}]},
+                    {"row": [{"button": "Optimize", "action": "optimize"}, {"button": "Compare arrangements", "action": "compareArr"}]},
+                    {"readout": "arrTable", "as": "table"},
+                    {"readout": "bbTable", "as": "table"},
+                    {"param": "wires"},
+                    {"param": "feedW"},
+                    {"readout": "heatTable", "as": "table"},
+                    {"readout": "harmTable", "as": "table"},
+                    {"button": "Make physical, simulate", "action": "physical"},
+                    {"readout": "physTable", "as": "table"},
+                    {"messages": true}
+                  ]
+                },
+                {
+                  "id": "input",
+                  "title": "Input",
+                  "column": [
+                    {"group": "Match", "children": [{"param": "jMatch"}, {"param": "jBetween"}]},
+                    {"group": "Search", "children": [{"param": "jHold"}, {"param": "jMaxDrive"}]},
+                    {"row": [{"button": "Design input", "action": "designInput"}, {"param": "splitter"}]},
+                    {"readout": "inInfo", "as": "text"},
+                    {"readout": "inTable", "as": "table"},
+                    {"readout": "splitTable", "as": "table"},
+                    {"group": "Bias", "children": [{"param": "biasScale"}, {"param": "vtSigma"}, {"param": "etBias"}]},
+                    {"readout": "biasTable", "as": "table"},
+                    {"readout": "theory", "as": "table"},
+                    {"readout": "gateHarm", "as": "table"},
+                    {"param": "twoDrives"},
+                    {"messages": true}
+                  ]
+                },
+                {
+                  "id": "circuit",
+                  "title": "Circuit",
+                  "column": [
+                    {"group": "Place", "children": [{"param": "placeName"}, {"param": "keepInStep"}]},
+                    {"readout": "placeInfo", "as": "text"},
+                    {
+                      "row": [
+                        {"button": "Place", "action": "commit"},
+                        {"button": "Update Schematic", "action": "updateSchematic"},
+                        {"button": "Read back", "action": "readBack"}
+                      ]
+                    },
+                    {"readout": "conflicts", "as": "table"},
+                    {"row": [{"button": "Keep schematic's", "action": "keepSchematic"}, {"button": "Use tool's", "action": "useTool"}]},
+                    {"row": [{"button": "Run", "action": "runBench"}, {"param": "bench"}]},
+                    {"readout": "runInfo", "as": "table"},
+                    {"messages": true}
+                  ]
+                },
+                {
+                  "id": "linearized",
+                  "title": "Linearized",
+                  "column": [
+                    {"readout": "linInfo", "as": "text"},
+                    {"readout": "linTable", "as": "table"},
+                    {"group": "DPD", "children": [{"param": "dpdModel"}, {"param": "dpdIter"}]},
+                    {"row": [{"button": "Run DPD", "action": "runDpd"}]},
+                    {"readout": "l4Table", "as": "table"},
+                    {"readout": "l4Info", "as": "text"},
+                    {"messages": true}
+                  ]
+                },
+                {"id": "score", "title": "Scoreboard", "column": [{"readout": "score", "as": "table"}]}
+              ]
+            },
+            {
+              "as": "toolbar",
+              "tabs": [
+                {
+                  "title": "Load lines",
+                  "split": "horizontal",
+                  "sizes": [1, 1],
+                  "children": [{"view": "loadMain", "kind": "plot"}, {"view": "loadPeak", "kind": "plot"}],
+                  "icon": "loadLines"
+                },
+                {"title": "V, I vs drive", "view": "vi", "kind": "plot", "icon": "viDrive"},
+                {"title": "Load modulation", "view": "lm", "kind": "smith", "icon": "loadMod"},
+                {"title": "η vs Pout", "view": "effPout", "kind": "plot", "icon": "effPout"},
+                {
+                  "title": "η vs f",
+                  "split": "vertical",
+                  "sizes": [5, 2],
+                  "children": [{"view": "effF", "kind": "plot"}, {"column": [{"param": "view92"}, {"readout": "perFreq", "as": "table"}]}],
+                  "icon": "effF"
+                },
+                {"title": "Combining node", "view": "node", "kind": "smith", "icon": "node"},
+                {"title": "Band map", "view": "bandMap", "kind": "plot", "icon": "bandMap"},
+                {"title": "AM-AM, AM-PM", "view": "am", "kind": "plot", "icon": "amAm"},
+                {
+                  "title": "Level 2",
+                  "split": "horizontal",
+                  "sizes": [1, 1],
+                  "children": [{"view": "level2", "kind": "plot"}, {"view": "level2ph", "kind": "plot"}],
+                  "icon": "level2"
+                },
+                {"title": "Baseband", "view": "baseband", "kind": "plot", "icon": "baseband"},
+                {"title": "Input Γ", "view": "inSmith", "kind": "smith", "icon": "inputGamma"},
+                {"title": "Gate bias", "view": "inBias", "kind": "plot", "icon": "gateBias"},
+                {"title": "Trade-offs", "view": "trade", "kind": "plot", "icon": "tradeOffs"},
+                {"title": "Driver loads", "view": "drvSmith", "kind": "smith", "icon": "driverLoads"},
+                {"title": "HB drive-up", "view": "hbDrive", "kind": "plot", "icon": "hbDrive"},
+                {"title": "HB map", "view": "hbMap", "kind": "plot", "icon": "hbMap"},
+                {"title": "Explain", "view": "explain", "kind": "table", "icon": "explain"}
+              ]
+            }
+          ]
+        },
+        {"split": "horizontal", "sizes": [1, 1], "children": [{"readout": "effLedger", "as": "table"}, {"readout": "notes", "as": "text"}]}
+      ]
+    }
   }
 }

@@ -18,7 +18,7 @@ internal sealed class Inputs
 {
     public JsonObject Raw = new();
     public double Power, OboDb, PaprDb, AclrDbc, EvmPercent, Floor, TolDb, Vswr, WireLimit, TraceRise;
-    public string PowerIs = "average", Signal = "NR 100 MHz", Together = "one at a time", InputMode = "", Stages = "final only", Build = "", Package = "", Baseband = "", TempAt = "";
+    public string PowerIs = "average", Signal = "NR 100 MHz", Together = "one band at a time", InputMode = "", Stages = "final only", Build = "", Package = "", Baseband = "", TempAt = "";
     public List<BandRow> Bands = [];
     public string ProcessName = "48 V GaN", Supplies = "one";
     public double Vdd, Density, RoptMm, Imax, Cds;
@@ -55,7 +55,7 @@ internal sealed class Inputs
     public double? DeviceMaxFingers;
     public string LoadPullFile = "";
     public double LoadPullMm;
-    public string Model = "", Device = "", Leads = "scale with fingers", Levels = "phase 2 only";
+    public string Model = "", Device = "", Leads = "scale with fingers", Levels = "ideal only";
     public int FingerStep = 2, ExLoads = 4, ExPoints = 14;
     public double MainVgs = -2.6, PeakVgs = -7, MainSwing = 6.5, PeakSwing = 12;
     // Phase 4 (DOH-10): the arrangement, Cshunt and the baseband network, bias lines, wires and the search.
@@ -94,7 +94,7 @@ internal sealed class Inputs
     {
         "CW" => 0,
         "Typed PAPR" => PaprDb,
-        _ => Together == "all at once" && Bands.Count > 1 ? 9 : 8,
+        _ => Together == "simultaneous" && Bands.Count > 1 ? 9 : 8,
     };
 
     public SignalDistribution Distribution => SignalPapr <= 0 ? SignalDistribution.Cw : SignalDistribution.ClippedRayleigh(SignalPapr);
@@ -139,7 +139,7 @@ internal sealed class Inputs
     {
         var o = new Inputs { Raw = p };
         o.Power = Q(p, "power", 100); o.PowerIs = S(p, "powerIs", "average"); o.OboDb = Q(p, "obo", 8);
-        o.Signal = S(p, "signal", "NR 100 MHz"); o.PaprDb = Q(p, "papr", 8); o.Together = S(p, "together", "one at a time");
+        o.Signal = S(p, "signal", "NR 100 MHz"); o.PaprDb = Q(p, "papr", 8); o.Together = S(p, "together", "one band at a time");
         o.AclrDbc = Q(p, "aclr", -45); o.EvmPercent = R(p, "evm", 3.5); o.Floor = R(p, "floor", 60); o.TolDb = Q(p, "tol", 1);
         o.InputMode = S(p, "input", ""); o.Stages = S(p, "stages", "final only"); o.Build = S(p, "build", ""); o.Vswr = R(p, "vswr", 1);
         o.Package = S(p, "package", ""); o.Baseband = S(p, "baseband", ""); o.WireLimit = R(p, "wireLimit", 225); o.TraceRise = R(p, "traceRise", 40);
@@ -206,7 +206,7 @@ internal sealed class Inputs
             o.DeviceMaxFingers = (double)mx;
         o.LoadPullFile = p["lp"] is JsonValue lv && lv.TryGetValue<string>(out var ls) ? ls.Trim() : "";
         o.LoadPullMm = R(p, "lpMm", 0);
-        o.Leads = S(p, "leads", "scale with fingers"); o.Levels = S(p, "levels", "phase 2 only");
+        o.Leads = S(p, "leads", "scale with fingers"); o.Levels = S(p, "levels", "ideal only");
         o.FingerStep = Math.Max(1, (int)R(p, "fingerStep", 2)); o.ExLoads = Math.Max(1, (int)R(p, "exLoads", 4)); o.ExPoints = Math.Max(3, (int)R(p, "exPoints", 14));
         o.MainVgs = Q(p, "mainVgs", -2.6); o.PeakVgs = Q(p, "peakVgs", -7); o.MainSwing = Q(p, "mainSwing", 6.5); o.PeakSwing = Q(p, "peakSwing", 12);
         o.MainDies = (int)R(p, "mainDies", 2); o.PeakDies = (int)R(p, "peakDies", 2);

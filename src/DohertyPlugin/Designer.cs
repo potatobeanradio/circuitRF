@@ -23,6 +23,17 @@ internal static class Designer
     public static Func<string, string?>? Open;
     /// <summary>The staging folder circuitRF gave in hello: benches and the model copy are written there.</summary>
     public static string? Staging;
+    /// <summary>The unit a frequency is written in, as circuitRF's settings have it (hello).</summary>
+    public static string FrequencyUnit = "MHz";
+    /// <summary>A frequency as text in that unit, always as many figures, so a title does not move as it changes.</summary>
+    internal static string Fq(double hz) => FrequencyUnit switch
+    {
+        "GHz" => (hz / 1e9).ToString("0.000", CultureInfo.InvariantCulture) + " GHz",
+        "kHz" => (hz / 1e3).ToString("0", CultureInfo.InvariantCulture) + " kHz",
+        _     => (hz / 1e6).ToString("0", CultureInfo.InvariantCulture) + " MHz",
+    };
+    /// <summary>A device's name as a title or a legend starts with it.</summary>
+    internal static string Cap(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
     private static string? _key;
     private static Heavy? _heavy;
     internal static Heavy? HeavyNow => _heavy;
@@ -88,9 +99,8 @@ internal static class Designer
         }
 
         if (inp.CentreMode == "best") set["f0"] = JsonValue.Create(h.Arch.Centre);
-        if (inp.RollOffFrom == "from phase 2") set["rolloff"] = JsonValue.Create(Math.Round(h.Arch.RollOffDb, 2).ToString("0.00", CultureInfo.InvariantCulture) + " dB");
+        if (inp.RollOffFrom == "from architecture") set["rolloff"] = JsonValue.Create(Math.Round(h.Arch.RollOffDb, 2).ToString("0.00", CultureInfo.InvariantCulture) + " dB");
         if (h.Arch.Refusal is { } why) messages.Add(Msg("error", why));
-        if (!h.Dies.Feasible) messages.Add(Msg("warning", $"No plan within {F(inp.Oversize, "0")} % oversize and {inp.MaxPar} in parallel."));
 
         var p4 = Networks.Compute(inp, h, state);
         enabled["optimize"] = p4.RoomProblem is null;
@@ -121,6 +131,9 @@ internal static class Designer
         if (DriverStep.Changed(msg, inp) is { } changed) messages.Add(Msg("info", changed));
         if (action == "exportChain") DriverStep.Export(inp, p13, messages);
         CircuitStep.Views(state, views, payload);
+        reply["sliders"] = new JsonObject { ["f"] = FrequencySlider(inp) };
+        // what there is nothing to draw for yet is said to be empty, so its tab is greyed
+        foreach (string later in LaterViews) if (!views.ContainsKey(later)) views[later] = null;
         reply["views"] = views;
         reply["steps"] = Steps(inp, h, p4);
         ((JsonObject)reply["steps"]!)["input"] = p11.Designed is null ? "notStarted" : "done";
@@ -136,9 +149,9 @@ internal static class Designer
         LinearizedStep.Readouts(inp, p4, p13, state, ro, (JsonObject)reply["steps"]!);
         if (inp.Architecture.Family == ArchitectureFamily.ThreeWayTapped)
         {
-            // DOH-14: phases 3 to 5 are the two-way twin's until they take three devices
+            // DOH-14: Devices to Circuit are the two-way twin's until they take three devices
             foreach (var k in new[] { "devices", "chain", "dies3", "friendly", "networks", "input", "circuit" }) ((JsonObject)reply["steps"]!)[k] = "attention";
-            messages.Add(Msg("warning", "3-way: steps 3 to 5 show its two-way twin."));
+            messages.Add(Msg("warning", "3-way: Devices to Circuit show its two-way twin."));
         }
         reply["messages"] = messages;
         if (set.Count > 0) reply["set"] = set;
@@ -208,11 +221,11 @@ internal static class Designer
         var archIdeal = spec.Knee ? Architecture.Evaluate(spec with { Knee = false, Centre = arch.Centre }, ctx) : arch;
         var first = FirstNumbers.TwoWay(inp.AveragePower, inp.OboDb, proc, spec.Alpha, inp.SupplyRatio);
         double alpha = Architecture.AlphaOf(spec), bb = arch.Design.BreakDrive;
-        double rolloff = inp.RollOffFrom == "from phase 2" ? archIdeal.RollOffDb : inp.RollOffDb;
+        double rolloff = inp.RollOffFrom == "from architecture" ? archIdeal.RollOffDb : inp.RollOffDb;
         var spread = new LedgerSpread(inp.SdDensity / 100, inp.SdLoss, inp.SdRollOff);
         var plan = PowerPlan.Compute(inp.PeakPower, proc, inp.LossDb, rolloff, alpha, spec.PeakingLaw == ConductionLaw.ClassC ? bb : 0,
             inp.Compression == "both at 3 dB", inp.DieRow, spread, inp.Confidence / 100,
-            inp.RollOffFrom == "from phase 2" ? LedgerSource.Calculated : LedgerSource.Estimate, inp.SupplyRatio);
+            inp.RollOffFrom == "from architecture" ? LedgerSource.Calculated : LedgerSource.Estimate, inp.SupplyRatio);
 
         // Heat at average power: the devices deliver the average plus the output loss, with the process knee, at the centre.
         double atDies = inp.AveragePower * Math.Pow(10, inp.LossDb / 10);
@@ -354,8 +367,8 @@ internal static class Designer
 
         var d = h.Dies;
         r["dieSummary"] = d.Feasible
-            ? $"{d.Sizes.Count} sizes: {string.Join(", ", d.Sizes.Select(s => F(s, "0.0")))} mm; {d.Dies} dies\nOne fewer: {(double.IsNaN(d.FewerOversize) ? "—" : F(100 * d.FewerOversize, "0") + " % oversize")}; one more: {(double.IsNaN(d.MoreOversize) ? "—" : F(100 * d.MoreOversize, "0") + " %")}\nOversize limit {F(inp.Oversize, "0")} % (assumed)"
-            : "No plan within these rules.";
+            ? $"{d.Sizes.Count} sizes: {string.Join(", ", d.Sizes.Select(s => F(s, "0.0")))} mm; {d.Dies} dies\nOne fewer: {(double.IsNaN(d.FewerOversize) ? "—" : F(100 * d.FewerOversize, "0") + " % oversize")}; one more: {(double.IsNaN(d.MoreOversize) ? "—" : F(100 * d.MoreOversize, "0") + " %")}\nAssumed: oversize {F(inp.Oversize, "0")} %, no split dies"
+            : $"No plan within {F(inp.Oversize, "0")} % oversize and {inp.MaxPar} in parallel.";
         r["diePlan"] = new JsonObject
         {
             ["columns"] = Strings(["Product", "Device", "Needs (mm)", "Die (mm)", "×", "Oversize (%)", "Supply (V)"]), ["units"] = Strings(["", "", "", "", "", "", ""]),
@@ -375,10 +388,10 @@ internal static class Designer
                 ["Lines", $"main {F(dv[0].SwingLimit / dv[0].PeakCurrent, "0.00")} Ω, trunk {F(dv[0].SwingLimit / (dv[0].PeakCurrent + dv[1].PeakCurrent), "0.00")} Ω, tap {F(dv[0].SwingLimit / sum, "0.00")} Ω"],
                 ["Gain spread (f0)", $"{F(a.GainSpreadDb, "0.00")} dB"],
                 ["η at the dip (f0)", $"{F(100 * a.DipEfficiency, "0.0")} %"],
-                ["Worst in band", $"{F(100 * a.InBands.WorstEfficiency, "0.0")} % at {F(a.InBands.WorstEfficiencyAt / 1e6, "0")} MHz"],
-                ["Worst average", $"{F(100 * a.WorstAverage, "0.0")} % at {F(a.WorstAverageAt / 1e6, "0")} MHz"],
+                ["Worst in band", $"{F(100 * a.InBands.WorstEfficiency, "0.0")} % at {Designer.Fq(a.InBands.WorstEfficiencyAt)}"],
+                ["Worst average", $"{F(100 * a.WorstAverage, "0.0")} % at {Designer.Fq(a.WorstAverageAt)}"],
                 ["Bandwidth", $"{F(100 * a.Contiguous.Fraction, "0.0")} %, limited by {a.Contiguous.LimitedBy}"],
-                ["Centre", $"{F(a.Centre / 1e6, "0")} MHz{(a.Spec.Centre is null ? " (best)" : "")}"],
+                ["Centre", $"{Designer.Fq(a.Centre)}{(a.Spec.Centre is null ? " (best)" : "")}"],
             ]);
         }
         else
@@ -388,11 +401,11 @@ internal static class Designer
             ["θ", theta],
             ["Gain step", $"{F(Math.Abs(ds.GainStepDb) < 0.005 ? 0 : ds.GainStepDb, "0.00")} dB"],
             ["η at the dip (f0)", $"{F(100 * a.DipEfficiency, "0.0")} %"],
-            ["Worst in band", $"{F(100 * a.InBands.WorstEfficiency, "0.0")} % at {F(a.InBands.WorstEfficiencyAt / 1e6, "0")} MHz"],
-            ["Worst average", $"{F(100 * a.WorstAverage, "0.0")} % at {F(a.WorstAverageAt / 1e6, "0")} MHz"],
+            ["Worst in band", $"{F(100 * a.InBands.WorstEfficiency, "0.0")} % at {Designer.Fq(a.InBands.WorstEfficiencyAt)}"],
+            ["Worst average", $"{F(100 * a.WorstAverage, "0.0")} % at {Designer.Fq(a.WorstAverageAt)}"],
             ["Bandwidth", $"{F(100 * a.Contiguous.Fraction, "0.0")} %, limited by {a.Contiguous.LimitedBy}"],
             ["Node", $"{Z(a.NodeTarget)} Ω; main {F(a.MainRopt, "0.00")} Ω"],
-            ["Centre", $"{F(a.Centre / 1e6, "0")} MHz{(a.Spec.Centre is null ? " (best)" : "")}"],
+            ["Centre", $"{Designer.Fq(a.Centre)}{(a.Spec.Centre is null ? " (best)" : "")}"],
         ]);
         r["nodeOptions"] = new JsonObject
         {
@@ -419,7 +432,6 @@ internal static class Designer
         r["driver"] = DriverTable(inp, h);
         Devices.Readouts(inp, h.Arch, h.Dev, r);
         r["perFreq"] = PerFrequency(inp, h);
-        r["score"] = Score(inp, h);
         r["effLedger"] = EffLedger(inp, h, p4);
         r["notes"] = Notes(inp, h);
         return r;
@@ -477,44 +489,71 @@ internal static class Designer
         };
     }
 
-    private static string Score(Inputs inp, Heavy h, Phase4? p4 = null, List<string>? heat = null)
+    /// <summary>The Frequency slider spans the bands with a margin either side, notched at each band's edges.</summary>
+    private static JsonObject FrequencySlider(Inputs inp)
     {
-        var a = h.Arch;
-        if (p4 is not null)
+        double low = inp.BandRanges.Min(b => b.Low), high = inp.BandRanges.Max(b => b.High);
+        double margin = Math.Max(0.25 * (high - low), 0.03 * (low + high) / 2);
+        return new JsonObject
         {
-            // phase 4: the real chain (D-10), not phase 2's ideal devices
-            string okk(bool b) => b ? "✓" : "✗";
-            double pk4 = 10 * Math.Log10(inp.PeakPower * 1000) + p4.WorstPeakDb;
-            string hot = heat is { Count: > 0 } ? string.Join(", ", heat) + " ✗" : "wires ✓";
-            return $"Ppk {F(pk4, "0.0")} dBm {okk(p4.WorstPeakDb >= -inp.TolDb)}   │   η@{F(inp.OboDb, "0.#")} dB {F(100 * p4.WorstEff, "0")} % {okk(p4.WorstEff >= inp.Floor / 100)} {F(inp.Floor, "0")}"
-                   + $"   │   avg η {F(100 * p4.WorstAvg, "0")} %   │   baseband < 1 Ω to {F(Math.Min(p4.Baseband[0].BelowLimitUpTo, p4.Baseband[1].BelowLimitUpTo) / 1e6, "0")} MHz"
-                   + $"   │   {hot} ({(inp.TempAt == "CW peak" ? "CW peak" : "average")})   │   {F(h.Plan.Ledger.TotalMm, "0")} mm   │   phase 4, {(p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "optimized" : "not optimized")}";
-        }
-        string ok(bool b) => b ? "✓" : "✗";
-        double pk = 10 * Math.Log10(inp.PeakPower * 1000) + a.InBands.WorstPeakDb;
-        bool pkOk = a.InBands.WorstPeakDb >= -inp.TolDb;
-        bool effOk = a.InBands.WorstEfficiency >= inp.Floor / 100;
-        return $"Ppk {F(pk, "0.0")} dBm {ok(pkOk)} ({F(a.InBands.WorstPeakAt / 1e6, "0")} MHz)   │   η@{F(inp.OboDb, "0.#")} dB {F(100 * a.InBands.WorstEfficiency, "0")} % {ok(effOk)} {F(inp.Floor, "0")} ({F(a.InBands.WorstEfficiencyAt / 1e6, "0")} MHz)"
-               + $"   │   avg η {F(100 * a.WorstAverage, "0")} %   │   BW {F(100 * a.Contiguous.Fraction, "0.0")} %   │   AM-AM {F(a.GainSpreadDb, "0.0")} dB   │   {F(h.Plan.Ledger.TotalMm, "0")} mm   │   lin. η —"
-               + (inp.Knee == "ideal" ? "   │   ideal devices" : "");
+            ["min"] = Math.Round((low - margin) / 1e6) * 1e6, ["max"] = Math.Round((high + margin) / 1e6) * 1e6,
+            ["notches"] = new JsonArray([.. inp.BandRanges.SelectMany(b => new[] { b.Low, b.High }).Distinct().Select(f => (JsonNode)f)]),
+        };
+    }
+
+    /// <summary>The views a step makes only once it has something to show.</summary>
+    private static readonly string[] LaterViews = ["level2", "level2ph", "baseband", "inSmith", "inBias", "drvSmith", "hbDrive", "hbMap"];
+
+    // ── the scoreboard: the design against its specification ───────────────────
+
+    private static readonly string[] Grades = ["good", "fair", "poor", "bad"];
+
+    /// <summary>How well a result meets its target: good at no shortfall, then fair and poor up to the two limits, and bad past them.</summary>
+    internal static string Grade(double shortfall, double fair, double poor) => shortfall <= 1e-9 ? "good" : shortfall <= fair ? "fair" : shortfall <= poor ? "poor" : "bad";
+
+    internal static JsonObject Judged(string text, string state) => new() { ["text"] = text, ["state"] = state };
+
+    /// <summary>The worst grade on the board: the step's own state.</summary>
+    internal static string Worst(JsonArray rows)
+        => Grades[rows.OfType<JsonArray>().Select(r => r[1] is JsonObject c ? Math.Max(0, Array.IndexOf(Grades, (string?)c["state"])) : 0).DefaultIfEmpty(0).Max()];
+
+    private static JsonObject Score(Inputs inp, Heavy h, Phase4 p4, List<string> heat)
+    {
+        string from = p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "Networks" : "Networks, not optimized";
+        double spec = 10 * Math.Log10(inp.PeakPower * 1000), eff = 100 * p4.WorstEff, mhz = Math.Min(p4.Baseband[0].BelowLimitUpTo, p4.Baseband[1].BelowLimitUpTo);
+        double need = p4.SpacingHz;
+        // with no baseband network there is nothing to hold to the limit
+        bool on = new[] { p4.Design.Main, p4.Design.Peaking }.All(q => q.HasShunt && q.Decoupling.On);
+        string upTo = double.IsInfinity(mhz) ? "all" : $"to {F(mhz / 1e6, "0")} MHz";
+        return new JsonObject
+        {
+            ["columns"] = Strings(["Worst in band", "Result", "Target", "From"]), ["units"] = Strings(["", "", "", ""]),
+            ["rows"] = new JsonArray(
+                new JsonArray("Peak power", Judged($"{F(spec + p4.WorstPeakDb, "0.0")} dBm", Grade(-inp.TolDb - p4.WorstPeakDb, 0.5, 1.5)), $"{F(spec - inp.TolDb, "0.0")} dBm", from),
+                new JsonArray($"η at {F(inp.OboDb, "0.#")} dB back-off", Judged($"{F(eff, "0")} %", Grade(inp.Floor - eff, 3, 8)), $"{F(inp.Floor, "0")} %", from),
+                new JsonArray("Average η", $"{F(100 * p4.WorstAvg, "0")} %", "—", from),
+                new JsonArray("Baseband below 1 Ω", on ? Judged(upTo, Grade(1 - mhz / need, 0.3, 0.6)) : upTo, $"{F(need / 1e6, "0")} MHz", from),
+                new JsonArray($"Wires, {(inp.TempAt == "CW peak" ? "CW peak" : "average power")}", heat.Any(x => x.EndsWith(Networks.NoHost, StringComparison.Ordinal)) ? "—" : heat.Count > 0 ? Judged("too hot: " + string.Join(", ", heat), "bad") : Judged("within limit", "good"), $"{F(inp.WireLimit, "0")} °C", from),
+                new JsonArray("Gate width", $"{F(h.Plan.Ledger.TotalMm, "0")} mm", "—", "Power Ledger")),
+        };
     }
 
     private static JsonObject EffLedger(Inputs inp, Heavy h, Phase4 p4)
     {
         var rows = new JsonArray();
         foreach (var x in h.Ledger.Rows)
-            rows.Add(new JsonArray(x.Label, Round(100 * x.Value, 1), rows.Count == 0 ? null : Round(100 * x.Change, 1), "phase 2"));
+            rows.Add(new JsonArray(x.Label, Round(100 * x.Value, 1), rows.Count == 0 ? null : Round(100 * x.Change, 1), "Architecture"));
         if (double.IsFinite(h.Dev.OffStateEfficiency) && h.Ledger.Rows.Count > 0)
-            rows.Add(new JsonArray("peaking off-state loading", Round(100 * h.Dev.OffStateEfficiency, 1), Round(100 * (h.Dev.OffStateEfficiency - h.Ledger.Final), 1), "phase 3, Cds + Cgd absorbed"));
+            rows.Add(new JsonArray("peaking off-state loading", Round(100 * h.Dev.OffStateEfficiency, 1), Round(100 * (h.Dev.OffStateEfficiency - h.Ledger.Final), 1), "Devices, Cds + Cgd absorbed"));
         double before = double.IsFinite(h.Dev.OffStateEfficiency) ? h.Dev.OffStateEfficiency : h.Ledger.Rows.Count > 0 ? h.Ledger.Final : double.NaN;
         rows.Add(new JsonArray("output network, wires, leads, loss", Round(100 * p4.WorstAvg, 1), double.IsFinite(before) ? Round(100 * (p4.WorstAvg - before), 1) : null,
-            p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "phase 4" : "phase 4, not optimized"));
+            p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "Networks" : "Networks, not optimized"));
         if (p4.PhysicalAvg is { } phys)
-            rows.Add(new JsonArray("wires made physical (wBond)", Round(100 * phys, 1), Round(100 * (phys - p4.WorstAvg), 1), "phase 4, Make physical"));
-        foreach (var later in new[] { ("harmonics", "phase 5"), ("nonlinear models", "phase 5"), ("back-off for ACLR after DPD", "phase 6") })
+            rows.Add(new JsonArray("wires made physical (wBond)", Round(100 * phys, 1), Round(100 * (phys - p4.WorstAvg), 1), "Networks, Make physical"));
+        foreach (var later in new[] { ("harmonics", "Circuit"), ("nonlinear models", "Circuit"), ("back-off for ACLR after DPD", "Linearized") })
             rows.Add(new JsonArray(later.Item1, null, null, later.Item2));
         if (h.Driver is { } d)
-            rows.Add(new JsonArray("lineup with the driver", $"{F(100 * d.LineupLow, "0.0")} to {F(100 * d.LineupHigh, "0.0")}", Round(100 * (0.5 * (d.LineupLow + d.LineupHigh) - h.FinalEfficiency), 1), "driver, gain assumed"));
+            rows.Add(new JsonArray("lineup with the driver", $"{F(100 * d.LineupLow, "0.0")} to {F(100 * d.LineupHigh, "0.0")}", Round(100 * (0.5 * (d.LineupLow + d.LineupHigh) - h.FinalEfficiency), 1), "Driver, gain assumed"));
         return new JsonObject
         {
             ["columns"] = Strings(["Average η, worst in band", "%", "Change", "From"]), ["units"] = Strings(["", "", "", ""]),
@@ -542,17 +581,16 @@ internal static class Designer
             if (dev > worstDev) { worstDev = dev; worstF = f; worstZ = z; }
         }
         if (worstF > 0)
-            o.Add($"At {F(worstF / 1e6, "0")} MHz the main sees {Z(worstZ)} Ω instead of {F(want, "0.0")} Ω at {F(inp.OboDb, "0.#")} dB back-off.");
+            o.Add($"At {Designer.Fq(worstF)} the main sees {Z(worstZ)} Ω instead of {F(want, "0.0")} Ω at {F(inp.OboDb, "0.#")} dB back-off.");
         foreach (var v in a.AtOutputPower.Where(v => v.LacksHeadroom).Take(3))
-            o.Add($"At {F(v.Frequency / 1e6, "0")} MHz the peak is {F(-v.HeadroomDb, "0.0")} dB short of {F(inp.PeakPower, "0")} W: the signal's peaks clip.");
+            o.Add($"At {Designer.Fq(v.Frequency)} the peak is {F(-v.HeadroomDb, "0.0")} dB short of {F(inp.PeakPower, "0")} W: the signal's peaks clip.");
         o.Add($"Node {F(h.First.NodeLoad, "0.00")} Ω with the peaking device on it: {F(h.First.NodeRatioTo50, "0")}:1 to 50 Ω.");
         if (h.Process.Supply < 40) o.Add($"{F(h.Process.Supply, "0")} V: the node is {F(h.First.NodeLoad, "0.00")} Ω at this power, a hard output match.");
         var assumed = new List<string>();
         if (h.Process.CurrentAssumed) assumed.Add($"Imax {F(h.Process.PeakCurrentPerMm, "0.00")} A/mm");
-        assumed.Add($"oversize {F(inp.Oversize, "0")} %, no split dies");
         if (h.Process.Approximate) assumed.Add($"{h.Process.Name} values");
         if (inp.Stages == "with driver") assumed.Add($"final gain {F(inp.GainDb, "0.#")} dB");
-        o.Add("Assumed: " + string.Join("; ", assumed) + ".");
+        if (assumed.Count > 0) o.Add("Assumed: " + string.Join("; ", assumed) + ".");
         return string.Join("\n", o);
     }
 
@@ -582,7 +620,6 @@ internal static class Designer
             ["target"] = bandsOk ? "done" : "attention",
             ["process"] = h.Process.Knee >= 0 ? "done" : "attention",
             ["ledger"] = "done",
-            ["dies"] = h.Dies.Feasible ? "done" : "attention",
             ["arch"] = h.Arch.Refusal is not null || !h.Arch.InBands.Pass ? "attention" : "done",
             ["cand"] = inp.Candidates.Count == 0 ? "notStarted" : "done",
             ["driver"] = inp.Stages == "with driver" ? "done" : "notStarted",

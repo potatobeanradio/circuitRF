@@ -110,6 +110,8 @@ public sealed record PluginPanelState
     /// <summary>Each step's state from the last reply that named steps (X3): <c>notStarted</c>, <c>inProgress</c>,
     /// <c>done</c> or <c>attention</c>. A step absent is not started.</summary>
     public IReadOnlyDictionary<string, string> Steps { get; init; } = new Dictionary<string, string>();
+    /// <summary>What each slider shows, from the last reply that named sliders.</summary>
+    public IReadOnlyDictionary<string, PluginSliderMarks> Sliders { get; init; } = new Dictionary<string, PluginSliderMarks>();
     /// <summary>The documents the parameters last sent refer to, at any depth (X1) — what the window watches.</summary>
     public IReadOnlyList<string> References { get; init; } = [];
 
@@ -608,6 +610,7 @@ public sealed class PluginPanelController : IAsyncDisposable
                 InFlight = false, Busy = false, Progress = null,
                 Set = set.Count > 0 ? set : s.Set, SetSerial = set.Count > 0 ? s.SetSerial + 1 : s.SetSerial,
                 Steps = reply.Steps is null ? s.Steps : steps,
+                Sliders = reply.Sliders is null ? s.Sliders : reply.Sliders.ToDictionary(kv => kv.Key, kv => PluginSliderMarks.Read(kv.Value), StringComparer.Ordinal),
                 References = references,
             };
         }, () => IsCurrent(seq));

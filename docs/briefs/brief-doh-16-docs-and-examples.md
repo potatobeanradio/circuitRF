@@ -82,7 +82,7 @@ the wires, 24 / 2 / 36 / 2 (main series, main shunt, peaking series, peaking shu
 ## For part b (the MMIC two-way, and the module with its driver)
 
 - Make each with the plugin, headless, as part a did (`circuitrf plugin run … --save-as`, `--action …`, `--place .`),
-  with `CRF_PLUGIN_PATH` at `src/Doherty.Plugin` and the plugin allowed in a scratch `CRF_STATE_DIR` preferences file; then
+  with `CRF_PLUGIN_PATH` at `src/DohertyPlugin` and the plugin allowed in a scratch `CRF_STATE_DIR` preferences file; then
   delete the `.cnl` files and run `check`, `lvs` on each cell with a layout, and `hb` on the bench the README names.
 - Build: *MMIC* and *Module*. Place's die technology is `../../tech/mmic-gaas.ctech` relative to a cell's layout
   (`PackagedSpec.DieTechRef`), so copy that technology into the workspace's `tech/`.

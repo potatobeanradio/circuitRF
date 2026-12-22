@@ -192,7 +192,8 @@ namespace CircuitRF.Render.DataDisplay
                     float cy = pad * 0.5f + rowH * (i + 0.5f);
                     rows.Add(new Row(entries[i].Trace, entries[i].Label, pad, cy, room, SKRect.Create(0, cy - rowH * 0.5f, box.Width, rowH), entries[i].Curve));
                 }
-                DrawFrame(canvas, box, theme, transparentBackground);
+                // on a plot with a card the legend has one too, as its markers' readouts do
+                DrawFrame(canvas, box, theme, transparentBackground && !plot.Card);
                 DrawRows(canvas, rows, m, font, fallback, theme);
             }
             canvas.Restore();

@@ -101,7 +101,7 @@ contains. The same plugin runs headless with `circuitRF plugin run example.quart
 
 | Field | Required | Meaning |
 |---|---|---|
-| `apiVersion` | yes | The message set you wrote against: `1`, or `2` for documents, tables, step lists and cursors. A whole number |
+| `apiVersion` | yes | The message set you wrote against: `1`; `2` for documents, tables, step lists and cursors; `3` for toolbar buttons; `4` for [toolbar tabs, windows and slider notches](#toolbar4). A whole number |
 | `id` | yes | Unique, reverse-DNS-like: lower-case letters, digits, `.` and `-` only, starting and ending with a letter or digit (`yourname.coupled-filter`). The key for permission, the list, the CLI and every result |
 | `name` | yes | What the menu shows |
 | `version` | yes | Your version, e.g. `0.3.0`. An update is a new version |
@@ -239,6 +239,20 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 
 **`"toolbar"`** (version 3), beside `"layout"`, is a list of buttons for the toolbar along the window's top, where circuitRF keeps **Stop**:
 `"toolbar": [ { "button": "Help", "icon": "help", "action": "help" } ]`.
+
+### Toolbar tabs, windows and slider notches (version 4) {#toolbar4}
+
+| Write | For |
+|---|---|
+| `{"tabs": [{"title", "icon", …}], "as": "toolbar"}` | Tabs as glyph buttons on the toolbar, the title as the tooltip. A tab whose view you set to `null` is greyed |
+| `"glyphs": {"name": "M2,12 L22,12 …"}` in `ui` | Your own glyphs: SVG path data in a 24 × 24 box, used by name wherever `icon` is. circuitRF colours them |
+| `{"param": "drive"}` in `toolbar` | A parameter every tab shares, beside the tabs |
+| `"windows": [{"id", "title", "size", "layout"}]` in `ui`, and `{"button": "Plan", "icon": "…", "window": "id"}` | A second window of the same panel, opened by the button |
+| `"sliders": {"f": {"min": 2.0e9, "max": 2.3e9, "notches": [2.11e9, 2.17e9]}}` in a reply | The part of a slider's range to show, and marks a drag lands on when it comes near. Typed values stay exact |
+| `"steps": {"score": "good"}` in a reply | `good`, `fair`, `poor` or `bad`: a green, yellow, orange or red glyph. A table cell takes the same as `{"text", "state"}` |
+| `"was": {"old": "new"}` on a choice | A renamed option: documents holding the old text open on the new |
+
+`hello` also carries `frequencyUnit`, the user's preferred unit, for text you write yourself. Quantities in `Hz` are already shown in it.
 
 A view name is placed once. An element or view kind this circuitRF does not know is drawn as an empty frame and noted,
 not refused. **circuitRF holds the panel's rules, so you cannot break them:** controls never shift (a widget you

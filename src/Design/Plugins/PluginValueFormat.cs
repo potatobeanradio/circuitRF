@@ -8,6 +8,10 @@ public sealed record PluginReadoutValue(string? Text, IReadOnlyList<string>? Col
 {
     public static readonly PluginReadoutValue Empty = new("—", null, null);
     public bool IsTable => Columns is not null;
+
+    /// <summary>Each cell's judged state (<see cref="PluginStepStates.IsJudged"/>), or null, in <see cref="Rows"/>' own order; null when the
+    /// table judges nothing. A cell carries one as <c>{"text": "52 %", "state": "poor"}</c>.</summary>
+    public IReadOnlyList<IReadOnlyList<string?>>? States { get; init; }
 }
 
 /// <summary>
@@ -82,6 +86,7 @@ public static class PluginValueFormat
             var units = o["units"] as JsonArray;
             var headers = cols.Select(c => Text(c, null)).ToList();
             var rows = new List<IReadOnlyList<string>>();
+            var states = new List<IReadOnlyList<string?>>();
             if (o["rows"] is JsonArray ra)
                 foreach (var r in ra)
                 {
@@ -93,11 +98,15 @@ public static class PluginValueFormat
                             cells.Add(Text(ca[i], u));
                         }
                     rows.Add(cells);
+                    states.Add(r is JsonArray ja ? [.. ja.Select(StateOf)] : []);
                 }
-            return new PluginReadoutValue(null, headers, rows);
+            return new PluginReadoutValue(null, headers, rows) { States = states.Any(s => s.Any(x => x is not null)) ? states : null };
         }
         return new PluginReadoutValue(value is null ? "—" : Text(value, unit), null, null);
     }
+
+    private static string? StateOf(JsonNode? cell)
+        => cell is JsonObject o && o["state"] is JsonValue v && v.TryGetValue<string>(out var s) && PluginStepStates.IsJudged(s) ? s : null;
 
     /// <summary>
     /// What a control shows for a value a reply <c>set</c>s: a quantity's number with its prefix and unit, so it reads
@@ -157,6 +166,7 @@ public static class PluginValueFormat
             null => "",
             JsonValue v when v.TryGetValue<double>(out double d) => d.ToString("R", CultureInfo.InvariantCulture),
             JsonValue v when v.TryGetValue<string>(out var t) => t,
+            JsonObject c4 when c4["text"] is JsonValue ct && ct.TryGetValue<string>(out var cts) && c4["value"] is null => cts,
             JsonObject q when q["value"] is JsonValue qv && qv.TryGetValue<double>(out double qd) => qd.ToString("R", CultureInfo.InvariantCulture),
             _ => c.ToJsonString(),
         };

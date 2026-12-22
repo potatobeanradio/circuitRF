@@ -1,5 +1,5 @@
 // The Doherty Designer plugin: a thin shell over CircuitRF.Doherty (doherty-designer.md §12). Phases 1 and 2 (DOH-4):
-// target, power ledger, die plan, architecture, candidates, driver budget and the working behind every number, kept as a
+// target, power ledger, die planner, architecture, candidates, driver budget and the working behind every number, kept as a
 // .cdoherty document. Phase 3 extracts a reduced device from a nonlinear model through the simulate host call (DOH-6). The frame is the plugin wire's: two little-endian uint32 lengths, the JSON, then the binary payload
 // (float64 values as their bit patterns). stdout carries frames only; stderr is the log.
 using System.Buffers.Binary;
@@ -39,7 +39,8 @@ while (true)
         case "bye": return;
         case "hello":
             Designer.Staging = (string?)msg["staging"];
-            Send(stdout, new JsonObject { ["type"] = "hello", ["apiVersion"] = 2 }, []);
+            Designer.FrequencyUnit = (string?)msg["frequencyUnit"] is "kHz" or "GHz" ? (string)msg["frequencyUnit"]! : "MHz";
+            Send(stdout, new JsonObject { ["type"] = "hello", ["apiVersion"] = 4 }, []);
             break;
         case "update" or "action" or "event":
             try

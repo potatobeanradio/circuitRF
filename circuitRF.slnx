@@ -39,8 +39,8 @@
   <Folder Name="/src/Doherty/">
     <Project Path="src/Doherty/CircuitRF.Doherty.csproj" />
   </Folder>
-  <Folder Name="/src/Doherty.Plugin/">
-    <Project Path="src/Doherty.Plugin/CircuitRF.Doherty.Plugin.csproj" />
+  <Folder Name="/src/DohertyPlugin/">
+    <Project Path="src/DohertyPlugin/CircuitRF.Doherty.Plugin.csproj" />
   </Folder>
   <Folder Name="/tools/" />
   <Folder Name="/tools/DeviceWorkerExample/">

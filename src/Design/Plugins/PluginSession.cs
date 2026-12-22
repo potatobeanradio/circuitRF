@@ -70,11 +70,14 @@ public sealed record PluginDocumentSnapshot(IReadOnlyDictionary<string, string> 
            && JsonNode.DeepEquals(State, other.State);
 }
 
-/// <summary>The states a step may be in (X3), as a reply's <c>steps</c> spells them.</summary>
+/// <summary>The states a step may be in (X3), as a reply's <c>steps</c> spells them. The last four (<c>apiVersion</c> 4) judge a result
+/// against what was asked for — green, yellow, orange, red — and are also what a table cell's <c>state</c> may be.</summary>
 public static class PluginStepStates
 {
     public const string NotStarted = "notStarted", InProgress = "inProgress", Done = "done", Attention = "attention";
-    public static bool IsKnown(string s) => s is NotStarted or InProgress or Done or Attention;
+    public const string Good = "good", Fair = "fair", Poor = "poor", Bad = "bad";
+    public static bool IsKnown(string s) => s is NotStarted or InProgress or Done or Attention || IsJudged(s);
+    public static bool IsJudged(string? s) => s is Good or Fair or Poor or Bad;
 }
 
 /// <summary>What <c>hello</c> agreed.</summary>
@@ -94,8 +97,30 @@ public sealed record PluginReply(
     public bool HasState { get; init; }
     /// <summary><c>steps</c> (X3): each step's state by id, complete each time; null when the reply names none.</summary>
     public JsonObject? Steps { get; init; }
+    /// <summary><c>sliders</c> (<c>apiVersion</c> 4): what each slider named shows, by parameter; null when the reply names none.</summary>
+    public JsonObject? Sliders { get; init; }
 
     public bool HasError => Messages.Any(m => m.IsError);
+}
+
+/// <summary>
+/// What a reply's <c>sliders</c> puts on one slider, in base SI: <c>{"min", "max", "notches": [...]}</c>, each optional. The range is the
+/// part of the parameter's own that is shown; a notch is marked on the track, and a drag that comes near is taken to it.
+/// </summary>
+public sealed record PluginSliderMarks(double? Min, double? Max, IReadOnlyList<double> Notches)
+{
+    public static readonly PluginSliderMarks None = new(null, null, []);
+
+    public bool Same(PluginSliderMarks o) => Min == o.Min && Max == o.Max && Notches.SequenceEqual(o.Notches);
+
+    /// <summary>Reads one slider's object; anything in it that is not a finite number is left out.</summary>
+    public static PluginSliderMarks Read(JsonNode? body)
+    {
+        if (body is not JsonObject o) return None;
+        return new(Number(o["min"]), Number(o["max"]), [.. (o["notches"] as JsonArray ?? []).Select(Number).OfType<double>().Order()]);
+
+        static double? Number(JsonNode? n) => n is JsonValue v && v.TryGetValue(out double d) && double.IsFinite(d) ? d : null;
+    }
 }
 
 /// <summary>One cell a plugin staged: its suggested name (null takes the id's tail) and its files, each already
@@ -177,6 +202,8 @@ public sealed record PluginStartOptions
     public JsonObject? Context { get; init; }
     /// <summary><c>interactive</c> for a window, <c>headless</c> for <c>plugin run</c>.</summary>
     public string Mode { get; init; } = "interactive";
+    /// <summary>The unit Settings shows a frequency in (<c>"MHz"</c>), for the text a plugin writes itself; null says nothing.</summary>
+    public string? FrequencyUnit { get; init; }
     /// <summary>Keep the staging folder after the session — Keep staging, for plugin authors.</summary>
     public bool KeepStaging { get; init; }
     /// <summary>The Python interpreter to run a <c>python</c> plugin with; null discovers one.</summary>
@@ -458,6 +485,7 @@ public sealed class PluginSession : IPluginPanelSession
             ["context"]    = _options.Context?.DeepClone(),
             ["mode"]       = _options.Mode,
         };
+        if (_options.FrequencyUnit is { } unit) body["frequencyUnit"] = unit;
         var answer = await RequestAsync("hello", body, "hello", _options.Deadlines.Hello ?? TimeSpan.FromSeconds(30), ct);
         if (answer.Failure is { } f) return PluginOutcome<PluginHello>.Fail(f);
 
@@ -622,6 +650,7 @@ public sealed class PluginSession : IPluginPanelSession
             HasState = msg.ContainsKey("state"),
             State = msg["state"]?.DeepClone(),
             Steps = (msg["steps"] as JsonObject)?.DeepClone().AsObject(),
+            Sliders = (msg["sliders"] as JsonObject)?.DeepClone().AsObject(),
         });
     }
 

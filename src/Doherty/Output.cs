@@ -212,7 +212,7 @@ public sealed record OutputDesign
 
     public DohertyProblem Problem() => new()
     {
-        Name = "phase 4",
+        Name = "with the networks",
         Centre = Centre,
         Devices = [new IdealDevice("main", Vdd, Knee, MainPeakCurrent), new IdealDevice("peaking", Vdd, Knee, PeakingPeakCurrent)],
         Drives = [MainDrive, PeakingDrive],

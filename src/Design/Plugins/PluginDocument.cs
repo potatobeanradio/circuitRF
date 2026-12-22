@@ -66,13 +66,21 @@ public static class PluginDocument
         return (new PluginDocumentContent(id, Str(root["pluginVersion"]), texts, root["state"]?.DeepClone(), []), null);
     }
 
+    /// <summary><paramref name="name"/> without <paramref name="extension"/>, however many times it ends in it. A save panel adds the
+    /// extension to the name it is given even when the name has it, so it is given this.</summary>
+    public static string Stem(string name, string extension)
+    {
+        while (name.Length > extension.Length && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) name = name[..^extension.Length];
+        return name;
+    }
+
     /// <summary>The document's content with <paramref name="manifest"/>'s view of it: every declared parameter's text
     /// (the default where the file has none), and the names the file gives that are no longer declared.</summary>
     public static PluginDocumentContent Against(PluginDocumentContent doc, PluginManifest manifest)
     {
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var p in manifest.Params.Where(p => p.Kind != PluginParamKind.Readout))
-            texts[p.Name] = doc.Texts.TryGetValue(p.Name, out var t) ? t : PluginParams.DefaultText(p);
+            texts[p.Name] = doc.Texts.TryGetValue(p.Name, out var t) ? p.Today(t) : PluginParams.DefaultText(p);
         var unknown = doc.Texts.Keys.Where(k => !texts.ContainsKey(k)).ToList();
         return doc with { Texts = texts, Unknown = unknown };
     }

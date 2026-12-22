@@ -55,7 +55,7 @@ Real devices, networks, the circuit.
 **Where it lives.** Calculations that DOH-2's library lacked are in `src/Doherty`: `Target.cs` (process presets, the
 reference bands, first numbers, the power ledger with its lognormal range, the class-C step, heat at average power, the
 peak allowance, the driver budget), `DiePlan.cs`, `Architecture.cs` (build, best centre, evaluate, node options, the
-advisor, the Pareto front) and `Working.cs` (Explain's rows). The plugin (`src/Doherty.Plugin`) only reads inputs, calls
+advisor, the Pareto front) and `Working.cs` (Explain's rows). The plugin (`src/DohertyPlugin`) only reads inputs, calls
 them and draws: `Inputs.cs`, `Designer.cs`, `Plots.cs`. Contract v2, document `.cdoherty`; bands, products and candidates
 are `table` params; drive and f are sliders bound as plot cursors.
 

@@ -38,6 +38,7 @@ public sealed class PluginViewFrame : Border
     private readonly PluginViewContext _context;
     private readonly PluginViewEvent _event;
     private readonly Func<string, bool>? _openDocument;
+    private readonly bool _openButton;
     private readonly TextBlock _empty;
     private readonly Panel _host = new();
     private bool _drawn;
@@ -47,8 +48,10 @@ public sealed class PluginViewFrame : Border
     private long _serial = -1;
     private string? _staging;
 
-    public PluginViewFrame(string name, string kind, PluginViewContext context, PluginViewEvent onEvent, Func<string, bool>? openDocument)
+    /// <param name="openButton">Whether a plot draws its own Open in Data Display; false where the toolbar has one for what is shown.</param>
+    public PluginViewFrame(string name, string kind, PluginViewContext context, PluginViewEvent onEvent, Func<string, bool>? openDocument, bool openButton = true)
     {
+        _openButton = openButton;
         _name = name;
         _kind = kind;
         _context = context;
@@ -148,7 +151,7 @@ public sealed class PluginViewFrame : Border
     {
         Control? c = view switch
         {
-            PluginPlotView      => new PluginPlotViewControl(_name, _context.Manifest, Raise, _openDocument, _context),
+            PluginPlotView      => new PluginPlotViewControl(_name, _context.Manifest, Raise, _openDocument, _context, _openButton),
             PluginTableView     => new PluginTableViewControl(),
             PluginLayoutView    => new PluginLayoutViewControl(_name, _context, Raise),
             PluginSchematicView => new PluginSchematicViewControl(),

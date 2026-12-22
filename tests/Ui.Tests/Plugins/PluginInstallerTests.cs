@@ -45,6 +45,25 @@ public class PluginInstallerTests
         AssertOnlyActive(root, "1.0.0");
     }
 
+    /// <summary>A folder holding one plugin is taken for that plugin; one never built is refused before anything is copied.</summary>
+    [Fact]
+    public async Task InstallFolder_TakesAParentFolder_AndRefusesAnUnbuiltPlugin()
+    {
+        var (root, ctx) = Store();
+        string plugin = Plugin("1.0.0");
+        Assert.True((await PluginInstaller.InstallFolderAsync(ctx, Path.GetDirectoryName(plugin)!)).Ok);
+        AssertOnlyActive(root, "1.0.0");
+
+        string unbuilt = Plugin("2.0.0");
+        var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(unbuilt, "plugin.json")))!;
+        manifest["run"] = new JsonObject { [PluginPlatform.CurrentRid!] = new JsonObject { ["exe"] = "bin/hello" } };
+        File.WriteAllText(Path.Combine(unbuilt, "plugin.json"), manifest.ToJsonString());
+        var refused = await PluginInstaller.InstallFolderAsync(ctx, unbuilt);
+        Assert.False(refused.Ok);
+        Assert.Contains("is not built", refused.Refusal);
+        AssertOnlyActive(root, "1.0.0");
+    }
+
     [PythonFact]
     public async Task Gate1_ARequirementThatFails_IsARefusalNamingIt_AndRollsTheInstallBack()
     {

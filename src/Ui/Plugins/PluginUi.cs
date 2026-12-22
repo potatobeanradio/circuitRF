@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -7,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using CircuitRF.Design.Plugins;
 using Material.Icons;
 using Material.Icons.Avalonia;
@@ -24,9 +27,10 @@ internal static class PluginUi
         return ToolButton(icon, tip, click, size);
     }
 
-    /// <summary>The toolbar button for one of <see cref="PluginButtonLeaf.Icons"/>.</summary>
-    public static Button ToolButton(string icon, string tip, Action click)
+    /// <summary>The toolbar button for one of <see cref="PluginButtonLeaf.Icons"/>, or of the plugin's own <paramref name="glyphs"/>.</summary>
+    public static Button ToolButton(string icon, string tip, Action click, IReadOnlyDictionary<string, string>? glyphs = null)
     {
+        if (glyphs?.GetValueOrDefault(icon) is { } own) return ToolButton(OwnGlyph(own), tip, click, 18);
         if (icon != "place")
             return ToolButton(icon switch
             {
@@ -44,9 +48,36 @@ internal static class PluginUi
                 _          => MaterialIconKind.PuzzleOutline,
             }, tip, click);
         // no icon in the set says it: a cell's box symbol, its pins, and a plus
-        var cell = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(PlaceCell), Width = 18, Height = 18, Stretch = Stretch.Uniform };
-        cell.Bind(Avalonia.Controls.Shapes.Shape.FillProperty, cell.GetResourceObservable("SystemBaseMediumColor", AsBrush));
-        return ToolButton(cell, tip, click, 18);
+        return ToolButton(OwnGlyph(PlaceCell), tip, click, 18);
+    }
+
+    /// <summary>SVG path data on a 24 by 24 box, filled in the toolbar's glyph colour. Drawn on that box whatever it covers, so a row of
+    /// them keeps one size and one baseline.</summary>
+    private static Control OwnGlyph(string data)
+    {
+        var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Width = 24, Height = 24 };
+        path.Bind(Avalonia.Controls.Shapes.Shape.FillProperty, path.GetResourceObservable("SystemBaseMediumColor", AsBrush));
+        return new Viewbox { Width = 18, Height = 18, Child = path };
+    }
+
+    /// <summary>A toolbar tab's button: a glyph, or its title where it has none. <see cref="SetLit"/> marks the one shown.</summary>
+    public static Button TabButton(string? icon, string title, Action click, IReadOnlyDictionary<string, string> glyphs)
+    {
+        Button b;
+        if (icon is not null) b = ToolButton(icon, title, click, glyphs);
+        else
+        {
+            b = new Button { Content = new TextBlock { Text = title, FontSize = 12 }, Padding = new Thickness(6, 3), MinWidth = 0, Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
+            b.Click += (_, _) => click();
+        }
+        b.CornerRadius = new CornerRadius(3);
+        return b;
+    }
+
+    public static void SetLit(Button b, bool lit)
+    {
+        if (!lit) { b.Background = Brushes.Transparent; return; }
+        b.Bind(TemplatedControl.BackgroundProperty, b.GetResourceObservable("SystemAccentColor", v => v is Color c ? new SolidColorBrush(c, 0.35) : null));
     }
 
     private const string PlaceCell =
@@ -112,6 +143,49 @@ internal static class PluginUi
         return System.Math.Ceiling(text.Width + Chrome);
     }
 
+    /// <summary>Lets every combo box under <paramref name="host"/> be as narrow as its pane: the theme's 64 px floor goes, and the text may
+    /// use all but the chevron's own width, where the theme keeps a fixed 32 px clear of it.</summary>
+    public static void TightCombos(Control host)
+    {
+        host.Resources["ComboBoxThemeMinWidth"] = 0.0;
+        // the template hands the padding to the text's place, so the chevron's room is in it
+        host.Styles.Add(new Style(x => x.OfType<ComboBox>()) { Setters = { new Setter(Layoutable.MinWidthProperty, 0.0), new Setter(TemplatedControl.PaddingProperty, ComboPadding) } });
+        host.Styles.Add(new Style(x => x.OfType<ComboBox>().Template().OfType<PathIcon>().Name("DropDownGlyph")) { Setters = { new Setter(Layoutable.MarginProperty, new Thickness(0, 0, 6, 0)) } });
+        host.Styles.Add(new Style(x => x.OfType<ComboBox>().Template().OfType<ContentControl>().Name("ContentPresenter"))
+        {
+            Setters = { new Setter(Grid.ColumnSpanProperty, 2) },
+        });
+    }
+
+    public static readonly Thickness ComboPadding = new(8, 5, 21, 5);
+
+    /// <summary>How wide <paramref name="text"/> is in <paramref name="like"/>'s own font.</summary>
+    public static double TextWidth(TextBlock like, string text)
+        => new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(like.FontFamily, like.FontStyle, like.FontWeight), like.FontSize, null).WidthIncludingTrailingWhitespace;
+
+    /// <summary>A judged state's colour (<see cref="PluginStepStates.IsJudged"/>).</summary>
+    public static Color StateColor(string state) => state switch
+    {
+        PluginStepStates.Good => Color.FromRgb(0x43, 0xA0, 0x47),
+        PluginStepStates.Fair => Color.FromRgb(0xF2, 0xC0, 0x1E),
+        PluginStepStates.Poor => Color.FromRgb(0xF5, 0x7C, 0x00),
+        _                     => Color.FromRgb(0xE5, 0x39, 0x35),
+    };
+
+    /// <summary>A judged state's glyph: its shape says it too, for an eye that does not tell the colours apart.</summary>
+    public static MaterialIconKind StateGlyph(string state) => state switch
+    {
+        PluginStepStates.Good => MaterialIconKind.CheckCircle,
+        PluginStepStates.Fair => MaterialIconKind.MinusCircle,
+        PluginStepStates.Poor => MaterialIconKind.AlertCircle,
+        _                     => MaterialIconKind.CloseCircle,
+    };
+
+    public static string StateText(string state) => state switch
+    {
+        PluginStepStates.Good => "Meets its target", PluginStepStates.Fair => "Close to its target", PluginStepStates.Poor => "Short of its target", _ => "Misses its target",
+    };
+
     /// <summary>How wide <paramref name="combo"/> is with its longest choice shown, so choosing another moves nothing.</summary>
     public static double PickerWidth(ComboBox combo)
     {
@@ -126,27 +200,38 @@ internal static class PluginUi
 
     /// <summary>
     /// A table readout (<c>plugins.md</c> §5.2): a header row and the rows, every cell already formatted in its column's
-    /// unit, numbers right-aligned. Brief 3's <c>table</c> view draws the same object.
+    /// unit, numbers right-aligned, a judged cell with its state's glyph. Brief 3's <c>table</c> view draws the same object. Its columns
+    /// share the width there is (<see cref="PluginTableGrid"/>).
     /// </summary>
-    public static Control Table(PluginReadoutValue value)
+    /// <param name="widths">What the columns have needed so far, kept by the caller across replies: a column never narrows, so a value that
+    /// loses a digit moves nothing.</param>
+    public static Control Table(PluginReadoutValue value, List<double>? widths = null)
     {
         if (!value.IsTable) return new SelectableTextBlock { Text = value.Text, FontSize = 12 };
-        var grid = new Grid { ColumnSpacing = 14, RowSpacing = 2 };
         int cols = System.Math.Max(value.Columns!.Count, value.Rows!.Count == 0 ? 0 : value.Rows.Max(r => r.Count));
-        for (int c = 0; c < cols; c++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        for (int r = 0; r <= value.Rows.Count; r++) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        for (int c = 0; c < value.Columns.Count; c++)
-            Put(new TextBlock { Text = value.Columns[c], FontSize = 12, FontWeight = FontWeight.SemiBold, Opacity = 0.8 }, 0, c);
+        var grid = new PluginTableGrid(cols, widths);
+        for (int c = 0; c < cols; c++)
+        {
+            grid.Children.Add(new TextBlock { Text = c < value.Columns.Count ? value.Columns[c] : "", FontSize = 12, FontWeight = FontWeight.SemiBold, Opacity = 0.8, TextWrapping = TextWrapping.Wrap,
+                                              VerticalAlignment = VerticalAlignment.Bottom });
+        }
         for (int r = 0; r < value.Rows.Count; r++)
-            for (int c = 0; c < value.Rows[r].Count; c++)
+            for (int c = 0; c < cols; c++)
             {
-                string text = value.Rows[r][c];
-                bool numeric = text.Length > 0 && (char.IsAsciiDigit(text[0]) || text[0] is '-' or '+' or '.');
-                Put(new SelectableTextBlock { Text = text, FontSize = 12, HorizontalAlignment = numeric ? HorizontalAlignment.Right : HorizontalAlignment.Left }, r + 1, c);
+                string text = c < value.Rows[r].Count ? value.Rows[r][c] : "";
+                var cell = new SelectableTextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top };
+                if (value.States?[r] is { } states && c < states.Count && states[c] is { } state)
+                {
+                    var glyph = new MaterialIcon { Kind = StateGlyph(state), Width = 14, Height = 14, Foreground = new SolidColorBrush(StateColor(state)), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 5, 0) };
+                    ToolTip.SetTip(glyph, StateText(state));
+                    DockPanel.SetDock(glyph, Avalonia.Controls.Dock.Left);
+                    grid.Children.Add(new DockPanel { Children = { glyph, cell } });
+                }
+                else grid.Children.Add(cell);
             }
+        grid.Complete();
+        grid.ClipToBounds = true;
         return grid;
-
-        void Put(Control cell, int row, int col) { Grid.SetRow(cell, row); Grid.SetColumn(cell, col); grid.Children.Add(cell); }
     }
 
     /// <summary>A theme resource as a brush: some keys hold a <see cref="Color"/>, which a brush property cannot take.</summary>

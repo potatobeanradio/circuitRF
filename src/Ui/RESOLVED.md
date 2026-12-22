@@ -1,5 +1,22 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Plugin windows, version 4: toolbar tabs, sliders with notches, panes that never scroll sideways (2026-12-21)
+
+The interface is `docs/design/plugins.md` §4.3. What was not obvious:
+
+- **A folder ending in `.plugin` cannot be picked on macOS.** Finder and the folder picker treat it as a sealed bundle, so a plugin
+  developed in `src/Doherty.Plugin` could not be installed or linked. It is `src/DohertyPlugin` now.
+- **A ComboBox's text margin is a template binding**, which outranks any style on the ContentPresenter: the room kept for the chevron is
+  set through the box's `Padding` (`PluginUi.TightCombos`).
+- **A Slider's own tick snapping rounds typed values too.** `PluginSlider` turns it off and lands a value on a step or a notch only while the
+  pointer is down, so a typed 2140.5 MHz stays. A range that changes during a drag waits for the drag to end, or the thumb would leave the pointer.
+- **A table narrower than its words** broke them letter by letter. `PluginTableGrid` narrows a column no further than its longest word, then
+  turns each row into a list; `PluginTableEditor` does the same with its cells. Both keep the widest widths seen, so nothing moves on a reply.
+- **A document's name lost only its last extension**, so a suggestion that already had it was saved as `x.cdoherty.cdoherty`:
+  `PluginDocument.Stem` takes every trailing one.
+- Two changes reach every Data Display: a carded plot's floating legend is filled, and a Smith or polar disc pushed past the canvas's bottom by
+  its title is made smaller.
+
 ## An HB run opens one plain plot; LC Filter Designer boxes design as typed; a placed ladder on a port-less sheet ends in ports (2026-11-23)
 
 **HB auto-display.** Since 02eb68144 (R-rdh-2) a new display of a harmonic-balance run was filled by `HbPreset`: the

@@ -71,7 +71,7 @@ internal static class Networks
         Lead mainLead = _pkg?.Main ?? chainLead, peakLead = _pkg?.Peaking ?? chainLead;
         string leadSource = _pkg is { Main: not null } pk
             ? $"{pk.Type} lead {F(mainLead.L * 1e9, "0.00")} nH, {F(mainLead.C * 1e12, "0.00")} pF" + (mainLead.Solved ? ", 3D-corrected" : ", estimate, reads low")
-            : $"lead {F(chainLead.L * 1e9, "0.00")} nH from the chain" + (_pkg?.Error is { } why ? $"; {why}" : "");
+            : $"lead {F(chainLead.L * 1e9, "0.00")} nH from Output Matching" + (_pkg?.Error is { } why ? $"; {why}" : "");
         var bias = new BiasFeed
         {
             On = inp.BiasLines > 0, Lines = Math.Max(1, inp.BiasLines), Z0 = inp.BiasZ, RfC = inp.BiasC, RfL = inp.BiasCL > 0 ? inp.BiasCL : double.NaN,
@@ -280,7 +280,7 @@ internal static class Networks
         {
             var b = p.Baseband[paths[0].Decoupling.On ? 1 : 0];
             if (b.Peaks.FirstOrDefault() is { } first)
-                p.Notes.Add($"{string.Join(", ", off)}: with shunt wires and no baseband network, Cshunt and the bias lines resonate at {F(first.Frequency / 1e6, "0")} MHz.");
+                p.Notes.Add($"{string.Join(", ", off)}: with shunt wires and no baseband network, Cshunt and the bias lines resonate at {Designer.Fq(first.Frequency)}.");
         }
         if (state?["p4arrNote"] is JsonValue an && ((string?)an ?? "").Length > 0) p.Notes.Add((string)an!);
         var info = new List<string> { p.Source, p.LeadSource };
@@ -291,7 +291,7 @@ internal static class Networks
         foreach (var (path, (tot, res)) in new[] { ("Main", p.ShuntL[0]), ("Peaking", p.ShuntL[1]) })
             info.Add(double.IsFinite(tot) ? $"{path}: shunt L {F(tot * 1e9, "0.00")} nH, resonant {F(res * 1e9, "0.00")} nH (×{F(tot / res, "0.00")})" : $"{path}: no shunt L");
         var n = d.NodeLoad(d.Centre);
-        info.Add($"Node {Designer.Z(n)} Ω at {F(d.Centre / 1e6, "0")} MHz");
+        info.Add($"Node {Designer.Z(n)} Ω at {Designer.Fq(d.Centre)}");
         if (inp.BiasCL <= 0 && inp.BiasLines > 0) info.Add($"RF cap {F(inp.BiasC * 1e12, "0.#")} pF needs {F(Decoupling.SelfLFromResonance(inp.BiasC, d.Centre) * 1e9, "0.000")} nH");
         if (p.PhysicalAvg is not null) info.Add($"Wires physical: die {F(DieTop * 1e3, "0.##")}, caps {F(CapTop * 1e3, "0.##")} mm high, loops {F(Loop * 1e3, "0.#")} mm, assumed");
         info.AddRange(p.Notes);
@@ -312,11 +312,14 @@ internal static class Networks
             bool on = path.HasShunt && path.Decoupling.On;
             string upTo = double.IsInfinity(b.BelowLimitUpTo) ? "all" : F(b.BelowLimitUpTo / 1e6, "0");
             bool short_ = b.BelowLimitUpTo < p.SpacingHz;
-            bbRows.Add([path.Name, upTo + (short_ ? (on ? " ✗" : " (note)") : " ✓"), b.FirstAboveLimit is { } f ? $"{F(f.Frequency / 1e6, "0")} MHz, {F(f.Ohms, "0.#")} Ω" : "none",
+            bbRows.Add([path.Name, upTo + (short_ ? (on ? " ✗" : " (note)") : " ✓"), b.FirstAboveLimit is { } f ? $"{Designer.Fq(f.Frequency)}, {F(f.Ohms, "0.#")} Ω" : "none",
                 on ? F(100 * b.RfShare, "0") + (100 * b.RfShare > inp.RfLimit ? " ✗" : "") : "—", on ? F(b.CostPoints, "0.0") : "—"]);
         }
         r["bbTable"] = Designer.Table(["Device", $"< 1 Ω to (MHz), need {F(p.SpacingHz / 1e6, "0")}", "First peak", "RF in 10 nF branch %", "Costs (points)"], ["", "", "", "", ""], [.. bbRows]);
     }
+
+    /// <summary>What stands for a temperature nothing could work out: no host answered.</summary>
+    public const string NoHost = "no host";
 
     /// <summary>Wire arrays and the drain feed at average power (or CW at peak), through the temperature host call.</summary>
     public static JsonObject Heat(Inputs inp, Phase4 p, JsonNode? id, List<string> worst)
@@ -364,7 +367,8 @@ internal static class Networks
         double? T(string name, string list) => reply?[list] is JsonArray a
             ? a.OfType<JsonObject>().FirstOrDefault(o => (string?)o["name"] == name)?["tempC"] is JsonValue t && t.TryGetValue<double>(out double v) ? v : null
             : null;
-        string Cell(double? t, double limit) => t is { } v ? F(v, "0") + (v > limit ? " ✗" : "") : reply is null ? "no host" : "runaway ✗";
+        string Hot(double? t) => t is { } v ? $"{F(v, "0")} °C" : reply is null ? NoHost : "runaway";
+        string Cell(double? t, double limit) => t is { } v ? F(v, "0") + (v > limit ? " ✗" : "") : reply is null ? NoHost : "runaway ✗";
         var outRows = new List<string[]>();
         foreach (var w in rows)
         {
@@ -374,7 +378,7 @@ internal static class Networks
             {
                 int? ok = new[] { (int)Math.Ceiling(w.Count * 1.5), 2 * w.Count }.Cast<int?>().FirstOrDefault(n => T($"{w.Name}#{n}", "wires") is { } v && v <= inp.WireLimit);
                 cure = ok is { } m ? $"{m} wires" : w.Shunt ? "thicker or more wires" : "more, thicker or shorter wires";
-                worst.Add($"{w.Name} {Cell(t, inp.WireLimit)} °C");
+                worst.Add($"{w.Name} {Hot(t)}");
             }
             outRows.Add([w.Name, $"{w.Count} × {F(w.Mil, "0.#")} mil × {F(w.Mm, "0.#")} mm", F(cw ? w.C.PeakRf : w.C.AverageRf, "0.0"), F(cw ? w.C.PeakDc : w.C.AverageDc, "0.0"), Cell(t, inp.WireLimit), cure]);
         }
@@ -383,7 +387,7 @@ internal static class Networks
             string name = (string)tr["name"]!;
             double? t = T(name, "traces");
             double limit = 85 + inp.TraceRise;
-            if ((t ?? double.PositiveInfinity) > limit) worst.Add($"{name} {Cell(t, limit)} °C");
+            if ((t ?? double.PositiveInfinity) > limit) worst.Add($"{name} {Hot(t)}");
             outRows.Add([name, $"{lines} × {F(inp.FeedW * 1e3, "0.##")} mm", F((double)tr["rf"]![0]!["peak"]!, "0.0"), F((double)tr["dc"]!, "0.0"), Cell(t, limit),
                 (t ?? double.PositiveInfinity) > limit ? "wider trace, or a feed in parallel" : ""]);
         }
@@ -412,11 +416,11 @@ internal static class Networks
                     for (int k = 0; k < 2; k++) if (over[k] > worst[k].Points) worst[k] = (over[k], f);
                     cost = $"{F(c[0], "0")} / {F(c[1], "0")}";
                 }
-                rows.Add([$"{F(f / 1e6, "0")} MHz × {n}", Designer.Z(pt.Z[0, 0]), Designer.Z(pt.Z[1, 1]), cost]);
+                rows.Add([$"{Designer.Fq(f)} × {n}", Designer.Z(pt.Z[0, 0]), Designer.Z(pt.Z[1, 1]), cost]);
             }
         foreach (var (name, k) in new[] { ("Main", 0), ("Peaking", 1) })
             if (worst[k].Points >= 1)
-                p.Notes.Add($"{name}, 2nd harmonic, the network costs about {F(worst[k].Points, "0")} point{(Math.Round(worst[k].Points) == 1 ? "" : "s")} more than Cds alone at {F(worst[k].F / 1e6, "0")} MHz.");
+                p.Notes.Add($"{name}, 2nd harmonic, the network costs about {F(worst[k].Points, "0")} point{(Math.Round(worst[k].Points) == 1 ? "" : "s")} more than Cds alone at {Designer.Fq(worst[k].F)}.");
         return Designer.Table(["At", "Main Ω", "Peaking Ω", "2nd, pts"], ["", "", "", ""], [.. rows]);
     }
 
@@ -644,9 +648,9 @@ internal static class Networks
             foreach (var pk in b.Peaks.Where(q => q.Ohms > 1).Take(3)) markers.Add(new JsonObject { ["trace"] = name, ["x"] = pk.Frequency });
         views["baseband"] = d.View(new JsonObject
         {
-            ["title"] = "|Z| at the generators; marked: resonances", ["x"] = new JsonObject { ["label"] = "Frequency" }, ["freqUnit"] = "MHz",
+            ["title"] = "|Z| at the generators; marked: resonances", ["x"] = new JsonObject { ["label"] = "Frequency" }, ["freqUnit"] = Designer.FrequencyUnit,
             ["y"] = new JsonObject { ["label"] = "|Z| (dB re 1 Ω)", ["min"] = -40, ["max"] = 60 },
-            ["traces"] = new JsonArray(new JsonObject { ["cube"] = "Main", ["label"] = "main", ["y"] = "db20" }, new JsonObject { ["cube"] = "Peaking", ["label"] = "peaking", ["y"] = "db20" }),
+            ["traces"] = new JsonArray(new JsonObject { ["cube"] = "Main", ["label"] = "Main", ["y"] = "db20" }, new JsonObject { ["cube"] = "Peaking", ["label"] = "Peaking", ["y"] = "db20" }),
             ["markers"] = markers,
             ["lines"] = new JsonArray(new JsonObject { ["y"] = 0.0, ["side"] = "above", ["xStart"] = fs[0], ["xEnd"] = p.SpacingHz }),
         });
@@ -658,7 +662,7 @@ internal static class Networks
             var extra = new PlotData(payload).Cx("Phase4", ["freq"], [.. g.Frequencies.Select(f => { var z = p.Design.NodeLoad(f); return (z - rt) / (z + rt); })]);
             var ev = extra.View(new JsonObject());
             cubes["Phase4"] = ev["data"]!["cubes"]!["Phase4"]!.DeepClone();
-            traces.Add(new JsonObject { ["cube"] = "Phase4", ["label"] = "phase 4" });
+            traces.Add(new JsonObject { ["cube"] = "Phase4", ["label"] = "with the networks" });
         }
     }
 }

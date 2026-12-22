@@ -94,7 +94,7 @@ internal static class InputStep
             if (gm.Length > 0 && gp.Length > 0)
             {
                 var (rat, lag, loop) = Splitter.Loaded(fit.Design, g.Frequencies[0], gm[^1], gp[^1]);
-                loading = $"Gates load the splitter at {F(g.Frequencies[0] / 1e6, "0")} MHz, peak: ratio {F(rat, "+0.00;-0.00")} dB, lag {F(lag, "+0;-0")}°; loop {(loop < -80 ? "< −80" : F(loop, "0"))} dB";
+                loading = $"Gates load the splitter at {Designer.Fq(g.Frequencies[0])}, peak: ratio {F(rat, "+0.00;-0.00")} dB, lag {F(lag, "+0;-0")}°; loop {(loop < -80 ? "< −80" : F(loop, "0"))} dB";
             }
         }
         return new Phase4In(matched, asMatched, designed, at, brk, fs, fit, wanted, checks, InputDesign.ThetaPm(g, fc, on), bias, spread, key, on, now, loading)
@@ -173,7 +173,7 @@ internal static class InputStep
         var d = p4.Design;
         var info = new List<string>();
         string at = inp.JMatch == "between" ? $"at drive {F(q.MatchDrive, "0.00")}" : inp.JMatch;
-        info.Add($"Level 1 on the phase-4 network, matched {at}.");
+        info.Add($"Level 1 on the output network, matched {at}.");
         info.Add(q.Designed is null ? "Not designed yet." : q.Split is null ? "Designed." : $"Designed, through the {inp.Splitter}.");
         if (q.Split is { } sp)
             info.Add($"Line {F(Math.Abs(sp.Design.LineDeg), "0")}° in the {(sp.Design.LineDeg >= 0 ? "peaking" : "main")} input ({F(Math.Abs(sp.DelaySeconds) * 1e12, "0")} ps); worst error {F(sp.WorstErrorDeg, "0")}°");
@@ -259,7 +259,7 @@ internal static class InputStep
             if (xs.Length == 0) continue;
             string name = k == 0 ? "Main" : "Peaking", ax = k == 0 ? "xm" : "xp";
             data.Axis(ax, "", xs).Cx(name, [ax], gam);
-            traces.Add(new JsonObject { ["cube"] = name, ["label"] = k == 0 ? "main" : "peaking" });
+            traces.Add(new JsonObject { ["cube"] = name, ["label"] = k == 0 ? "Main" : "Peaking" });
             int j = Array.IndexOf(xs, xs.OrderBy(x => Math.Abs(x - q.MatchDrive)).First());
             markers.Add(new JsonObject { ["trace"] = name, ["x"] = xs[j] });
         }
@@ -294,7 +294,7 @@ internal static class InputStep
             var extra = new PlotData(payload).Real("OneInput", ["freq"], [.. freq.Select((_, i) => 100 * g1.EfficiencyAtPower(i, target).Efficiency)])
                 .Real("TwoDrives", ["freq"], [.. e2.Select(v => 100 * v)]).View(new JsonObject());
             foreach (var c in new[] { "OneInput", "TwoDrives" }) cubes[c] = extra["data"]!["cubes"]![c]!.DeepClone();
-            tr.Add(new JsonObject { ["cube"] = "OneInput", ["label"] = $"phase 4, η@{F(prob.OboDb, "0.#")} dB" });
+            tr.Add(new JsonObject { ["cube"] = "OneInput", ["label"] = $"one input, η@{F(prob.OboDb, "0.#")} dB" });
             tr.Add(new JsonObject { ["cube"] = "TwoDrives", ["label"] = "two drives (research)" });
         }
     }

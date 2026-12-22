@@ -321,6 +321,14 @@ namespace CircuitRF.Render.DataDisplay
 
                 double viewportY = ((ComplexTopMarginBase + bearings) * effectiveH + topExtra)
                                    / canvasSize.H;
+                // A canvas wider than tall that was not made taller for its title (a panel's plot fills its pane) would push the
+                // disc off the bottom: there the disc gives up the title's room.
+                if (viewportY + fracH > 1)
+                {
+                    side  = Math.Max(1, canvasSize.H * (1 - viewportY) - (ComplexBottomMargin + bearings + rulers) * effectiveH);
+                    fracW = side / canvasSize.W;
+                    fracH = side / canvasSize.H;
+                }
 
                 return new PlotRect(
                     0.5 - fracW / 2,

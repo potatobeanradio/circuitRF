@@ -32,6 +32,8 @@ public sealed class PluginWindowMemory
     public double Height { get; set; }
     public Dictionary<string, double[]>? Splits { get; set; }
     public Dictionary<string, int>? Tabs { get; set; }
+    /// <summary>Each further window's size, by its id.</summary>
+    public Dictionary<string, double[]>? Windows { get; set; }
 }
 
 /// <summary>
@@ -40,9 +42,12 @@ public sealed class PluginWindowMemory
 /// <see cref="PluginPanelController.State"/>, applied whole each time it changes; everything the user does goes to the
 /// controller, which never makes this window wait on the plugin.
 ///
-/// <para><b>Nothing moves.</b> The busy bar along the top is always laid out, the messages area has a fixed height, a
-/// control a reply disables is greyed in place, and a field whose text cannot be sent is marked by a border colour and
-/// a tooltip — never by text that takes room.</para>
+/// <para><b>Nothing moves.</b> The busy bar in the toolbar is always laid out, a messages area keeps its height unless nothing
+/// stands below it, a table never gets narrower columns or fewer lines as its numbers change, a control a reply disables is greyed in
+/// place, and a field whose text cannot be sent is marked by a border colour and a tooltip — never by text that takes room.</para>
+///
+/// <para><b>Nothing scrolls sideways.</b> Every pane is a bordered card that scrolls down only: what is in it wraps, shares or shortens
+/// to the pane's width.</para>
 /// </summary>
 public sealed class PluginWindow : Window
 {
@@ -50,23 +55,37 @@ public sealed class PluginWindow : Window
     public const double MinimumHeight = 360;
     public const double MessagesHeight = 96;
     public const double TextHeight = 68;
-    public const double TableHeight = 140;
     public const string StopText = "Stop";
     public const string NoViewsYetText = "No views yet.";
     public const string NoViewsText = "This plugin shows no views.";
+    public const string OpenShownText = "Open in Data Display";
+    public const double BusyWidth = 160;
+    /// <summary>The busy bar's faint track while nothing runs, so the room it keeps is seen to be its.</summary>
+    private const double IdleBusy = 0.4;
+    private const double BarSliderWidth = 160, PaneGap = 8;
+    /// <summary>The narrowest a pane is dragged or squeezed, and the narrowest a step list with its panel is.</summary>
+    private const double PaneMinWidth = 120, StepsMinWidth = StepListWidth + PaneGap + 330;
 
     private readonly PluginPanelController _controller;
     private readonly PluginPanelLayout _layout;
     private readonly string? _workspaceDir;
     private readonly Dictionary<string, PluginParamControl> _params = new(StringComparer.Ordinal);
-    private readonly List<(PluginReadoutLeaf Leaf, ContentControl Host)> _readouts = [];
+    private readonly List<ReadoutHost> _readouts = [];
     private readonly List<(PluginButtonLeaf Leaf, Button Button)> _buttons = [];
-    private readonly List<StackPanel> _messageLists = [];
+    /// <summary>Each messages area, and the frame to hide while it says nothing — null where something stands below it.</summary>
+    private readonly List<(StackPanel List, Control? HideBlank)> _messageLists = [];
     private readonly List<PluginViewFrame> _views = [];
     private readonly PluginViewContext _viewContext;
     private readonly Func<string, bool>? _openDocument;
     private readonly List<(PluginSplitNode Node, Grid Grid)> _splits = [];
     private readonly List<(PluginTabsNode Node, TabControl Tabs, TextBlock Empty)> _tabs = [];
+    /// <summary>Each tab's own frames, with how to grey it: a tab none of whose views has anything to show cannot be opened.</summary>
+    private readonly List<(PluginViewFrame[] Frames, Action<bool> Enable)> _tabFrames = [];
+    private ToolbarTabs? _bar;
+    private readonly Dictionary<string, (PluginSubWindow Spec, Control Content)> _windowContents = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Window> _windows = new(StringComparer.Ordinal);
+    private readonly PluginWindowMemory? _memory;
+    private bool _inBar, _firstEnabled, _ending;
     private readonly List<(PluginStepsNode Node, ListBox List, List<MaterialIcon> Glyphs)> _steps = [];
     private readonly List<PluginTableEditor> _tables = [];
     private readonly PluginDocumentCommands? _documents;
@@ -96,6 +115,10 @@ public sealed class PluginWindow : Window
     public PluginDocumentHistory? History => _history;
     /// <summary>Every table parameter's editor — what a snapshot reaches.</summary>
     public IReadOnlyList<PluginTableEditor> Tables => _tables;
+    /// <summary>The toolbar's tabs (<see cref="PluginTabsNode.InToolbar"/>), or null — what a snapshot reaches.</summary>
+    public IReadOnlyList<Button>? ToolbarTabButtons => _bar?.Buttons;
+    /// <summary>Which of them is shown.</summary>
+    public int ToolbarTab { get => _bar?.Selected ?? -1; set => ShowToolbarTab(value); }
     /// <summary>Every step list, with its list box — what a snapshot reaches.</summary>
     public IReadOnlyList<ListBox> StepLists => _steps.Select(s => s.List).ToList();
 
@@ -107,6 +130,7 @@ public sealed class PluginWindow : Window
                         Func<string, bool>? openDocument = null, PluginDocumentCommands? documents = null)
     {
         _openDocument = openDocument;
+        _memory = memory;
         _layout = layout;
         _controller = controller;
         _workspaceDir = workspaceDir;
@@ -126,28 +150,18 @@ public sealed class PluginWindow : Window
         Title = layout.Title;
         var (w, h) = memory is { Width: > 0, Height: > 0 } ? (memory.Width, memory.Height)
                    : layout.Size ?? (PluginPanelLayout.DefaultWidth, PluginPanelLayout.DefaultHeight);
-        Width = Math.Max(w, MinimumWidth);
+        Width = Math.Max(w, Math.Max(MinimumWidth, LeastWidth(layout.Root) + 2 * PaneGap));
         Height = Math.Max(h, MinimumHeight);
-        MinWidth = MinimumWidth;
+        MinWidth = Math.Max(MinimumWidth, LeastWidth(layout.Root) + 2 * PaneGap);
         MinHeight = MinimumHeight;
         CanResize = true;
 
-        // A field whose text cannot be sent: the box's own border turns the error colour. A window style beats the
-        // theme's focus and hover styles, so the mark stays while the user types.
-        var invalid = new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
-        Styles.Add(new Style(x => x.OfType<TextBox>().Class(PluginParamControls.InvalidClass).Template().OfType<Border>().Name("PART_BorderElement"))
-        {
-            Setters = { new Setter(Border.BorderBrushProperty, invalid), new Setter(Border.BorderThicknessProperty, new Thickness(1.5)) },
-        });
-        Styles.Add(new Style(x => x.OfType<ComboBox>().Class(PluginParamControls.InvalidClass).Template().OfType<Border>().Name("Background"))
-        {
-            Setters = { new Setter(Border.BorderBrushProperty, invalid), new Setter(Border.BorderThicknessProperty, new Thickness(1.5)) },
-        });
+        AddStyles(this);
 
-        // The toolbar, sized and dragged with every other (ToolbarSize): a document's commands, the plugin's own, Stop, and the busy bar,
-        // always laid out.
-        _busy = new ProgressBar { Height = 4, Minimum = 0, Maximum = 1, Opacity = 0, VerticalAlignment = VerticalAlignment.Center };
-        _status = new TextBlock { FontSize = 11, Opacity = 0.7, MinHeight = 15, TextTrimming = TextTrimming.CharacterEllipsis };
+        // The toolbar, sized and dragged with every other (ToolbarSize): a document's commands, the plugin's own, then the busy bar and Stop
+        // at its end, always laid out. A second row holds the tabs and the parameters the plugin puts there.
+        _busy = new ProgressBar { Width = BusyWidth, MinWidth = 0, Height = 4, Minimum = 0, Maximum = 1, Opacity = IdleBusy, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 4, 0) };
+        _status = new TextBlock { FontSize = 11, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) };
         _stop = PluginUi.ToolButton(MaterialIconKind.StopCircleOutline, StopText, () => _controller.Stop());
         _stop.IsEnabled = false;
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
@@ -156,21 +170,32 @@ public sealed class PluginWindow : Window
         var help = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         foreach (var leaf in layout.Toolbar) (leaf.Icon == "help" ? help : tools).Children.Add(CommandButton(leaf));
         if (layout.Toolbar.Count > help.Children.Count) tools.Children.Add(Divider());
+        tools.Children.Add(_busy);
         tools.Children.Add(_stop);
-        var doing = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 6, 0), Children = { _busy, _status } };
-        Grid.SetColumn(doing, 1);
+        Grid.SetColumn(_status, 1);
         Grid.SetColumn(help, 2);
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Children = { tools, doing, help } };
-        var bar = new Border { Padding = new Thickness(6, 2), BorderThickness = new Thickness(0, 0, 0, 1), Child = new CircuitRF.Ui.Views.Shared.ToolbarScaleBox { Child = row } };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Children = { tools, _status, help } };
+
+        var body = Pane(layout.Root, Build(layout.Root, memory));
+        Grid.SetIsSharedSizeScope(body, true);
+
+        var rows = new StackPanel { Spacing = 2, Children = { row } };
+        if (_bar is not null || layout.ToolbarParams.Count > 0) rows.Children.Add(SecondRow());
+        var bar = new Border { Padding = new Thickness(6, 2, 6, 3), BorderThickness = new Thickness(0, 0, 0, 1), Child = new CircuitRF.Ui.Views.Shared.ToolbarScaleBox { Child = rows } };
         bar.Bind(Border.BorderBrushProperty, bar.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
         DockPanel.SetDock(bar, Avalonia.Controls.Dock.Top);
-
-        var body = Build(layout.Root, memory);
-        Grid.SetIsSharedSizeScope(body, true);
         var root = new DockPanel();
         root.Children.Add(bar);
-        root.Children.Add(new Border { Margin = new Thickness(12, 8, 12, 12), Child = body });
+        root.Children.Add(new Border { Margin = new Thickness(8), Child = body });
         Content = root;
+
+        // Built now, shown when a button asks: their controls hold the same parameters as the panel's.
+        foreach (var w2 in layout.Windows)
+        {
+            var content = Pane(w2.Root, Build(w2.Root, memory));
+            Grid.SetIsSharedSizeScope(content, true);
+            _windowContents[w2.Id] = (w2, content);
+        }
 
         _controller.StateChanged += Apply;
         Closing += async (_, e) =>
@@ -186,6 +211,8 @@ public sealed class PluginWindow : Window
                 Close();
                 return;
             }
+            _ending = true;
+            foreach (var w2 in _windows.Values) w2.Close();
             _controller.StateChanged -= Apply;
             _watcher.Dispose();
             _history?.Dispose();
@@ -194,6 +221,100 @@ public sealed class PluginWindow : Window
         };
         Apply(_controller.State);
         UpdateTitle();
+    }
+
+    /// <summary>A field whose text cannot be sent: the box's own border turns the error colour. A window style beats the theme's focus and
+    /// hover styles, so the mark stays while the user types.</summary>
+    private static void AddStyles(Window w)
+    {
+        var invalid = new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
+        w.Styles.Add(new Style(x => x.OfType<TextBox>().Class(PluginParamControls.InvalidClass).Template().OfType<Border>().Name("PART_BorderElement"))
+        {
+            Setters = { new Setter(Border.BorderBrushProperty, invalid), new Setter(Border.BorderThicknessProperty, new Thickness(1.5)) },
+        });
+        w.Styles.Add(new Style(x => x.OfType<ComboBox>().Class(PluginParamControls.InvalidClass).Template().OfType<Border>().Name("Background"))
+        {
+            Setters = { new Setter(Border.BorderBrushProperty, invalid), new Setter(Border.BorderThicknessProperty, new Thickness(1.5)) },
+        });
+        PluginUi.TightCombos(w);
+    }
+
+    // ── The toolbar's second row, and the further windows ───────────────────────
+
+    private sealed record ToolbarTabs(PluginTabsNode Node, List<Button> Buttons, Panel Panes, List<PluginViewFrame[]> Frames)
+    {
+        public int Selected { get; set; } = -1;
+        public Button? Open { get; set; }
+    }
+
+    /// <summary>The tabs as glyphs, one Open in Data Display for the tab shown, and the parameters the plugin puts beside them. It wraps in
+    /// a narrow window.</summary>
+    private Control SecondRow()
+    {
+        var row = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 2 };
+        if (_bar is { } bar)
+        {
+            var tabs = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 1 };
+            tabs.Children.AddRange(bar.Buttons);
+            tabs.Children.Add(Divider());
+            bar.Open = PluginUi.ToolButton(MaterialIconKind.ChartLine, OpenShownText, () =>
+            {
+                foreach (var f in bar.Frames[bar.Selected]) if (f.ViewControl is PluginPlotViewControl { CanOpen: true } plot) plot.OpenInDataDisplay();
+            });
+            bar.Open.IsEnabled = false;
+            tabs.Children.Add(bar.Open);
+            row.Children.Add(tabs);
+        }
+        foreach (var leaf in _layout.ToolbarParams)
+        {
+            var control = ParamControl(leaf);
+            if (control.Editor is Avalonia.Controls.Slider slider) (slider.Width, slider.Margin) = (BarSliderWidth, new Thickness(0, -7));      // Fluent reserves room for tick bands above and below
+            else if (control.Editor is ComboBox combo) combo.Width = PluginUi.PickerWidth(combo);
+            else if (control.Editor is TextBox box) box.Width = PluginUi.TypedWidth(box, control.Chars ?? 12);
+            var one = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, VerticalAlignment = VerticalAlignment.Center }, control.Editor } };
+            if (control.Trailing is not null) one.Children.Add(control.Trailing);
+            row.Children.Add(one);
+        }
+        return row;
+    }
+
+    private void ShowToolbarTab(int index)
+    {
+        if (_bar is not { } bar || index < 0 || index >= bar.Buttons.Count) return;
+        bar.Selected = index;
+        for (int i = 0; i < bar.Buttons.Count; i++)
+        {
+            bar.Panes.Children[i].IsVisible = i == index;
+            PluginUi.SetLit(bar.Buttons[i], i == index);
+        }
+        EnableOpen();
+    }
+
+    private void EnableOpen()
+    {
+        if (_bar is { Open: { } open, Selected: >= 0 } bar)
+            open.IsEnabled = bar.Frames[bar.Selected].Any(f => f.ViewControl is PluginPlotViewControl { CanOpen: true });
+    }
+
+    /// <summary>Shows a further window (<c>ui.windows</c>) over this one. Closing it hides it: its controls keep what they hold.</summary>
+    public Window? ShowWindow(string id)
+    {
+        if (!_windowContents.TryGetValue(id, out var w)) return null;
+        if (!_windows.TryGetValue(id, out var window))
+        {
+            var size = _memory?.Windows?.GetValueOrDefault(id) is [> 0, > 0] kept ? (Width: kept[0], Height: kept[1]) : w.Spec.Size ?? (Width: 640, Height: 480);
+            window = new Window
+            {
+                Title = w.Spec.Title, Width = size.Width, Height = size.Height, MinWidth = 320, MinHeight = 240, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = new Border { Margin = new Thickness(8), Child = w.Content },
+            };
+            AddStyles(window);
+            foreach (var key in KeyBindings) window.KeyBindings.Add(new Avalonia.Input.KeyBinding { Gesture = key.Gesture, Command = key.Command });
+            window.Closing += (s, e) => { if (_ending) return; e.Cancel = true; ((Window)s!).Hide(); };
+            _windows[id] = window;
+        }
+        if (window.IsVisible) window.Activate(); else window.Show(this);
+        return window;
     }
 
     /// <summary>The document's file name, or "Untitled".</summary>
@@ -222,11 +343,12 @@ public sealed class PluginWindow : Window
         if (b.Icon == "help" && _controller.Manifest.WebPage is { } page)
             return PluginUi.ToolButton("help", b.Label, async () => await Launcher.LaunchUriAsync(page));
         Button button;
-        if (b.Icon is { } icon) button = PluginUi.ToolButton(icon, b.Label, () => _controller.RunAction(b.Action));
+        void Press() { if (b.Window is { } id) ShowWindow(id); else _controller.RunAction(b.Action); }
+        if (b.Icon is { } icon) button = PluginUi.ToolButton(icon, b.Label, Press, _layout.Glyphs);
         else
         {
             button = new Button { Content = b.Label, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4) };
-            button.Click += (_, _) => _controller.RunAction(b.Action);
+            button.Click += (_, _) => Press();
         }
         _buttons.Add((b, button));
         return button;
@@ -261,7 +383,8 @@ public sealed class PluginWindow : Window
 
     // ── Building the tree ───────────────────────────────────────────────────────
 
-    private Control Build(PluginLayoutNode node, PluginWindowMemory? memory)
+    /// <param name="last">Whether nothing stands below it, so it may be as tall as what it holds.</param>
+    private Control Build(PluginLayoutNode node, PluginWindowMemory? memory, bool last = false)
     {
         switch (node)
         {
@@ -285,6 +408,7 @@ public sealed class PluginWindow : Window
                 {
                     grid.RowDefinitions.Add(new RowDefinition(i == s.Children.Count - 1 ? GridLength.Star : GridLength.Auto));
                     var child = Build(s.Children[i], memory);
+                    if (i == s.Children.Count - 1) child = Pane(s.Children[i], child);
                     Grid.SetRow(child, i);
                     grid.Children.Add(child);
                 }
@@ -292,8 +416,14 @@ public sealed class PluginWindow : Window
             }
             case PluginStackNode s:
             {
-                var panel = new StackPanel { Orientation = s.Horizontal ? Orientation.Horizontal : Orientation.Vertical, Spacing = s.Horizontal ? 12 : 8 };
-                foreach (var c in s.Children) panel.Children.Add(Build(c, memory));
+                if (s.Horizontal)
+                {
+                    var wrap = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 6 };
+                    foreach (var c in s.Children) wrap.Children.Add(Build(c, memory));
+                    return wrap;
+                }
+                var panel = new StackPanel { Spacing = 8 };
+                foreach (var c in s.Children) panel.Children.Add(Build(c, memory, last: c == s.Children[^1]));
                 return panel;
             }
             case PluginGroupNode g:
@@ -315,26 +445,26 @@ public sealed class PluginWindow : Window
             case PluginParamLeaf p:
                 return ParamRow(p);
             case PluginReadoutLeaf r:
-                return Readout(r);
+                return Readout(r, last);
             case PluginButtonLeaf b:
                 return CommandButton(b);
             case PluginMessagesLeaf:
             {
                 var list = new StackPanel { Spacing = 3 };
-                _messageLists.Add(list);
                 var frame = new Border
                 {
-                    Height = MessagesHeight, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 4),
+                    Height = last ? double.NaN : MessagesHeight, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 4),
                     Child = new ScrollViewer { Content = list, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
                 };
                 frame.Bind(Border.BorderBrushProperty, frame.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
+                _messageLists.Add((list, last ? frame : null));
                 return frame;
             }
             case PluginViewLeaf v when v.IsKnownKind:
             {
                 var frame = new PluginViewFrame(v.Name, v.Kind, _viewContext,
                     (view, kind, fields, param, text) => _controller.SendEvent(view, kind, fields, param, text),
-                    _openDocument);
+                    _openDocument, openButton: !_inBar);
                 _views.Add(frame);
                 return frame;
             }
@@ -391,7 +521,7 @@ public sealed class PluginWindow : Window
             return new StackPanel { Spacing = 4, Children = { new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, Opacity = 0.75 }, table } };
         }
         var grid = Row();
-        grid.Children.Add(new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        grid.Children.Add(RowLabel(leaf.DisplayLabel));
         control.PlaceIn(grid, 0);
         return grid;
     }
@@ -413,11 +543,8 @@ public sealed class PluginWindow : Window
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { glyph, new TextBlock { Text = step.Title, FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } };
             ToolTip.SetTip(row, step.Title);
             list.Items.Add(new ListBoxItem { Content = row, Padding = new Thickness(8, 6) });
-            var content = Build(step.Content, memory);
-            Grid.SetIsSharedSizeScope(content, true);
-            Control pane = step.Content is PluginTabsNode or PluginSplitNode or PluginViewLeaf or PluginStepsNode
-                ? content
-                : new ScrollViewer { Content = content, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 6, 0) };
+            var pane = Pane(step.Content, Build(step.Content, memory, last: true));
+            Grid.SetIsSharedSizeScope(pane, true);
             pane.IsVisible = false;
             panes.Children.Add(pane);
         }
@@ -432,16 +559,17 @@ public sealed class PluginWindow : Window
 
         var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Child = list };
         frame.Bind(Border.BorderBrushProperty, frame.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,12,*") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"Auto,{PaneGap},*") };
         Grid.SetColumn(panes, 2);
         grid.Children.Add(frame);
         grid.Children.Add(panes);
         return grid;
     }
 
-    public const double StepListWidth = 190;
+    public const double StepListWidth = 162;
 
-    /// <summary>The glyph for each state: an empty circle, a clock, a tick, a warning — in the message colours.</summary>
+    /// <summary>The glyph for each state: an empty circle, a clock, a tick, a warning — in the message colours — or how well the step's
+    /// result meets what was asked, in green, yellow, orange or red.</summary>
     private static void SetStepGlyphs(List<MaterialIcon> glyphs, PluginStepsNode st, IReadOnlyDictionary<string, string> states)
     {
         for (int i = 0; i < glyphs.Count; i++)
@@ -452,44 +580,65 @@ public sealed class PluginWindow : Window
                 PluginStepStates.Done       => (MaterialIconKind.CheckCircle, (IBrush)new SolidColorBrush(Color.FromRgb(0x43, 0xA0, 0x47)), 1.0),
                 PluginStepStates.InProgress => (MaterialIconKind.ProgressClock, new SolidColorBrush(Color.FromRgb(0x1E, 0x88, 0xE5)), 1.0),
                 PluginStepStates.Attention  => (MaterialIconKind.AlertCircle, new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)), 1.0),
+                _ when PluginStepStates.IsJudged(state) => (PluginUi.StateGlyph(state), new SolidColorBrush(PluginUi.StateColor(state)), 1.0),
                 _                           => (MaterialIconKind.CircleOutline, Brushes.Gray, 0.8),
             };
             ToolTip.SetTip(glyphs[i], state switch
             {
                 PluginStepStates.Done => "Done", PluginStepStates.InProgress => "In progress",
-                PluginStepStates.Attention => "Needs attention", _ => "Not started",
+                PluginStepStates.Attention => "Needs attention",
+                _ when PluginStepStates.IsJudged(state) => PluginUi.StateText(state), _ => "Not started",
             });
         }
     }
 
-    private Control Readout(PluginReadoutLeaf leaf)
+    /// <summary>A readout's place: its host, and what a table's columns have needed.</summary>
+    private sealed record ReadoutHost(PluginReadoutLeaf Leaf, ContentControl Host) { public List<double> Widths { get; } = []; }
+
+    private Control Readout(PluginReadoutLeaf leaf, bool last)
     {
         var host = new ContentControl();
-        _readouts.Add((leaf, host));
+        _readouts.Add(new ReadoutHost(leaf, host));
         if (leaf.As == PluginReadoutStyle.Value)
         {
             var grid = Row();
-            grid.Children.Add(new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+            grid.Children.Add(RowLabel(leaf.DisplayLabel));
             Grid.SetColumn(host, 1); Grid.SetColumnSpan(host, 2);
             grid.Children.Add(host);
             return grid;
         }
-        // A text or a table is as long as the plugin makes it, so it has a fixed height and scrolls: a reply that says
-        // less must not move what is below it.
+        // A reply that says less must not move what is below it: a table keeps the most room it has needed at this width, and a text,
+        // whose lines come and go with its numbers, has a fixed height and scrolls — unless nothing is below it.
         host.VerticalAlignment = VerticalAlignment.Top;
         host.VerticalContentAlignment = VerticalAlignment.Top;
-        var frame = new ScrollViewer
-        {
-            Content = host, Height = leaf.As == PluginReadoutStyle.Table ? TableHeight : TextHeight,
-            VerticalContentAlignment = VerticalAlignment.Top, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            HorizontalScrollBarVisibility = leaf.As == PluginReadoutStyle.Table
-                ? Avalonia.Controls.Primitives.ScrollBarVisibility.Auto : Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-        };
+        host.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        Control frame = host;
+        if (leaf.As == PluginReadoutStyle.Table && !last)
+            host.SizeChanged += (_, e) =>
+            {
+                if (e.WidthChanged) host.MinHeight = 0;
+                else host.MinHeight = Math.Max(host.MinHeight, e.NewSize.Height);
+            };
+        else if (leaf.As == PluginReadoutStyle.Text && !last)
+            frame = new ScrollViewer
+            {
+                Content = host, Height = TextHeight, VerticalContentAlignment = VerticalAlignment.Top, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            };
         return new StackPanel
         {
             Spacing = 4,
             Children = { new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, Opacity = 0.75 }, frame },
         };
+    }
+
+    private readonly List<TextBlock> _rowLabels = [];
+
+    private TextBlock RowLabel(string text)
+    {
+        var label = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        _rowLabels.Add(label);
+        return label;
     }
 
     /// <summary>One labelled row: the label column is shared across the panel so labels line up.</summary>
@@ -503,6 +652,53 @@ public sealed class PluginWindow : Window
         return grid;
     }
 
+    /// <summary>
+    /// What a split, a step or a window holds, on a card of its own: a border round it, scrolling down where it is taller than the room it
+    /// has and never sideways. What draws a border itself is left as it is.
+    /// </summary>
+    private Control Pane(PluginLayoutNode node, Control child)
+    {
+        switch (node)
+        {
+            case PluginTabsNode or PluginSplitNode or PluginViewLeaf or PluginStepsNode or PluginUnknownNode:
+                return child;
+            // a toolbar strip over something that draws: only the drawing is a pane
+            case PluginStackNode { Horizontal: false, Children: [.., PluginSplitNode or PluginTabsNode or PluginViewLeaf or PluginStepsNode] }:
+                return child;
+            case PluginMessagesLeaf:
+                ((Border)child).Height = double.NaN;      // it fills its pane, blank or not
+                child.IsVisible = true;
+                _messageLists[^1] = (_messageLists[^1].List, null);
+                return child;
+            case PluginGroupNode:
+                (((Border)child).BorderThickness, ((Border)child).Padding) = (default, default);      // the pane's border is the group's
+                break;
+        }
+        // A label takes less than half its pane, on two lines if it must, so a narrow pane still has room for the control and its unit.
+        TextBlock[] labels = [.. _rowLabels];
+        _rowLabels.Clear();
+        child.SizeChanged += (_, e) => { if (e.WidthChanged) foreach (var label in labels) label.MaxWidth = Math.Max(60, 0.42 * e.NewSize.Width); };
+        var card = new Border
+        {
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), ClipToBounds = true,
+            Child = new ScrollViewer
+            {
+                Content = new Border { Padding = new Thickness(10, 8, 14, 8), Child = child },
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            },
+        };
+        card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
+        return card;
+    }
+
+    private static double LeastWidth(PluginLayoutNode n) => n switch
+    {
+        PluginStepsNode => StepsMinWidth,
+        PluginSplitNode { Horizontal: true } s => s.Children.Sum(LeastWidth) + PaneGap * (s.Children.Count - 1),
+        PluginSplitNode s => s.Children.Max(LeastWidth),
+        _ => PaneMinWidth,
+    };
+
     private Control Split(PluginSplitNode sp, PluginWindowMemory? memory)
     {
         var sizes = memory?.Splits?.GetValueOrDefault(sp.Path) is { } kept && kept.Length == sp.Children.Count && kept.All(x => x > 0)
@@ -513,18 +709,14 @@ public sealed class PluginWindow : Window
             if (i > 0)
             {
                 var splitter = new GridSplitter { Background = Brushes.Transparent, ResizeDirection = sp.Horizontal ? GridResizeDirection.Columns : GridResizeDirection.Rows };
-                if (sp.Horizontal) { grid.ColumnDefinitions.Add(new ColumnDefinition(8, GridUnitType.Pixel)); Grid.SetColumn(splitter, 2 * i - 1); }
-                else { grid.RowDefinitions.Add(new RowDefinition(8, GridUnitType.Pixel)); Grid.SetRow(splitter, 2 * i - 1); }
+                if (sp.Horizontal) { grid.ColumnDefinitions.Add(new ColumnDefinition(PaneGap, GridUnitType.Pixel)); Grid.SetColumn(splitter, 2 * i - 1); }
+                else { grid.RowDefinitions.Add(new RowDefinition(PaneGap, GridUnitType.Pixel)); Grid.SetRow(splitter, 2 * i - 1); }
                 grid.Children.Add(splitter);
             }
-            if (sp.Horizontal) grid.ColumnDefinitions.Add(new ColumnDefinition(sizes[i], GridUnitType.Star) { MinWidth = 120 });
+            if (sp.Horizontal) grid.ColumnDefinitions.Add(new ColumnDefinition(sizes[i], GridUnitType.Star) { MinWidth = LeastWidth(sp.Children[i]) });
             else grid.RowDefinitions.Add(new RowDefinition(sizes[i], GridUnitType.Star) { MinHeight = 80 });
 
-            var child = Build(sp.Children[i], memory);
-            // A pane scrolls rather than squeezing its controls, so a short window never moves one.
-            Control pane = sp.Children[i] is PluginTabsNode or PluginSplitNode or PluginViewLeaf
-                ? child
-                : new ScrollViewer { Content = child, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 6, 0) };
+            var pane = Pane(sp.Children[i], Build(sp.Children[i], memory, last: true));
             Grid.SetIsSharedSizeScope(pane, true);
             if (sp.Horizontal) Grid.SetColumn(pane, 2 * i); else Grid.SetRow(pane, 2 * i);
             grid.Children.Add(pane);
@@ -535,6 +727,28 @@ public sealed class PluginWindow : Window
 
     private Control Tabs(PluginTabsNode t, PluginWindowMemory? memory)
     {
+        if (t.InToolbar)
+        {
+            var panes = new Panel();
+            var bar = new ToolbarTabs(t, [], panes, []);
+            _inBar = true;
+            foreach (var tab in t.Tabs)
+            {
+                int first = _views.Count, index = bar.Buttons.Count;
+                var pane = Pane(tab.Content, Build(tab.Content, memory, last: true));
+                Grid.SetIsSharedSizeScope(pane, true);
+                panes.Children.Add(pane);
+                PluginViewFrame[] frames = [.. _views.Skip(first)];
+                var button = PluginUi.TabButton(tab.Icon, tab.Title, () => ShowToolbarTab(index), _layout.Glyphs);
+                bar.Buttons.Add(button);
+                bar.Frames.Add(frames);
+                _tabFrames.Add((frames, on => button.IsEnabled = on));
+            }
+            _inBar = false;
+            _bar = bar;
+            ShowToolbarTab(memory?.Tabs?.GetValueOrDefault(t.Path) is { } kept && kept >= 0 && kept < t.Tabs.Count ? kept : 0);
+            return panes;
+        }
         var tabs = new TabControl { Padding = new Thickness(0, 4, 0, 0) };
         foreach (var tab in t.Tabs) tabs.Items.Add(TabItemFor(tab, memory));
         if (memory?.Tabs?.GetValueOrDefault(t.Path) is { } sel && sel >= 0 && sel < t.Tabs.Count) tabs.SelectedIndex = sel;
@@ -552,9 +766,12 @@ public sealed class PluginWindow : Window
 
     private TabItem TabItemFor(PluginTab tab, PluginWindowMemory? memory)
     {
-        var content = Build(tab.Content, memory);
+        int first = _views.Count;
+        var content = Build(tab.Content, memory, last: true);
         Grid.SetIsSharedSizeScope(content, true);
-        return new TabItem { Header = new TextBlock { Text = tab.Title, FontSize = 13 }, Content = content };
+        var item = new TabItem { Header = new TextBlock { Text = tab.Title, FontSize = 13 }, Content = content };
+        _tabFrames.Add(([.. _views.Skip(first)], on => item.IsEnabled = on));
+        return item;
     }
 
     private static Control EmptyFrame(string text, double minHeight = 120)
@@ -585,12 +802,13 @@ public sealed class PluginWindow : Window
                 if (_params.TryGetValue(name, out var c)) c.Write(text);
         }
 
-        foreach (var (leaf, host) in _readouts)
+        foreach (var r in _readouts)
         {
+            var (leaf, host) = r;
             var value = s.Readouts.GetValueOrDefault(leaf.Param.Name) ?? PluginReadoutValue.Empty;
             host.Content = leaf.As switch
             {
-                PluginReadoutStyle.Table => PluginUi.Table(value),
+                PluginReadoutStyle.Table => PluginUi.Table(value, r.Widths),
                 PluginReadoutStyle.Text  => new SelectableTextBlock { Text = value.Text ?? "", FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top },
                 _ => new SelectableTextBlock
                 {
@@ -605,10 +823,11 @@ public sealed class PluginWindow : Window
         foreach (var (name, control) in _params)
         {
             control.SetEnabled(s.IsEnabled(name));
+            if (control.Editor is PluginSlider slider && s.Sliders.TryGetValue(name, out var marks)) slider.Mark(marks);
             control.SetError(s.FieldErrors.GetValueOrDefault(name));
         }
         foreach (var (leaf, button) in _buttons)
-            button.IsEnabled = !s.Committing && s.IsEnabled(leaf.Action) && s.IsEnabled(leaf.Label);
+            button.IsEnabled = leaf.Window is not null || !s.Committing && s.IsEnabled(leaf.Action) && s.IsEnabled(leaf.Label);
 
         if (s.Reply is not null && !_replyTabsFilled)
         {
@@ -625,7 +844,14 @@ public sealed class PluginWindow : Window
         // Each view redraws only when a reply carried it again; one set to null clears.
         foreach (var frame in _views) frame.Update(s.ViewBodies.GetValueOrDefault(frame.ViewName));
 
-        foreach (var list in _messageLists) FillMessages(list, s);
+        if (s.Reply is not null) GreyBlankTabs();
+        EnableOpen();
+
+        foreach (var (list, frame) in _messageLists)
+        {
+            FillMessages(list, s);
+            if (frame is not null) frame.IsVisible = list.Children.Count > 0;
+        }
         foreach (var table in _tables) table.SetPluginMessages(s.Messages);
         foreach (var (node, _, glyphs) in _steps) SetStepGlyphs(glyphs, node, s.Steps);
         // A cursor follows its parameter in every plot, whoever moved it.
@@ -636,11 +862,27 @@ public sealed class PluginWindow : Window
             _watcher.Watch(s.References);
         }
 
-        _busy.Opacity = s.Busy ? 1 : 0;
+        _busy.Opacity = s.Busy ? 1 : IdleBusy;
+        if (!s.Busy) _busy.Value = 0;
         _busy.IsIndeterminate = s.Busy && s.Progress?.Fraction is null;
         if (s.Progress?.Fraction is { } f) _busy.Value = Math.Clamp(f, 0, 1);
         _status.Text = s.Busy ? s.Progress?.Text ?? "Working…" : s.Committing ? "Placing…" : "";
         _stop.IsEnabled = s.InFlight || s.Committing;
+    }
+
+    /// <summary>A tab none of whose views has anything to show is greyed. At the first reply a greyed one gives way to the first that has
+    /// something; after it, what is shown stays shown.</summary>
+    private void GreyBlankTabs()
+    {
+        foreach (var (frames, enable) in _tabFrames) enable(frames.Length == 0 || frames.Any(f => f.Current is not null));
+        if (_firstEnabled) return;
+        _firstEnabled = true;
+        if (_bar is { } bar && !bar.Buttons[bar.Selected].IsEnabled && bar.Buttons.FindIndex(b => b.IsEnabled) is >= 0 and var i) ShowToolbarTab(i);
+        foreach (var (_, tabs, _) in _tabs)
+        {
+            var items = tabs.Items.OfType<TabItem>().ToList();
+            if (tabs.SelectedIndex >= 0 && !items[tabs.SelectedIndex].IsEnabled && items.FindIndex(x => x.IsEnabled) is >= 0 and var j) tabs.SelectedIndex = j;
+        }
     }
 
     private void FillMessages(StackPanel list, PluginPanelState s)
@@ -712,6 +954,10 @@ public sealed class PluginWindow : Window
         }
         foreach (var (node, tabs, _) in _tabs)
             if (tabs.SelectedIndex >= 0) (m.Tabs ??= [])[node.Path] = tabs.SelectedIndex;
+        if (_bar is { Selected: >= 0 } bar) (m.Tabs ??= [])[bar.Node.Path] = bar.Selected;
+        m.Windows = _memory?.Windows is { } was ? new(was) : null;
+        foreach (var (id, w) in _windows)
+            if (w.Bounds.Width > 0) (m.Windows ??= [])[id] = [Math.Round(w.Bounds.Width), Math.Round(w.Bounds.Height)];
         foreach (var (node, list, _) in _steps)
             if (list.SelectedIndex >= 0) (m.Tabs ??= [])[node.Path] = list.SelectedIndex;
         return m;

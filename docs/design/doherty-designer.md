@@ -120,12 +120,12 @@ behind a wizard.
 **EM and bond wires are not a phase.** They are a better model of one segment, available from phase 4 on: ideal element →
 physical line or wire array → EM. The design does not move when a segment is upgraded.
 
-### 3.1 Two things always visible
+### 3.1 The scoreboard and the ledger
 
-**The scoreboard**, along the top: each specification, its present value, the phase it came from, and pass or fail. The
-worst value in the band is shown, with its frequency.
+**The scoreboard**, the last step: each specification's worst value in the band, its target and where it came from, graded green, yellow,
+orange or red. The step in the list wears the worst grade, so it is seen from every step.
 
-**The efficiency ledger**: where the efficiency went. Each row is the average efficiency after one more real effect is
+**The efficiency ledger**, always visible: where the efficiency went. Each row is the average efficiency after one more real effect is
 added, in the fixed order below, so the rows add up and the largest loss is obvious.
 
 ```
@@ -150,18 +150,22 @@ package, the bias or the linearizer.
 
 ## 4. The window
 
+The plots are glyph buttons on the toolbar's second row, with the Drive and Frequency sliders beside them; Frequency is notched at each
+band's edges. The steps carry no numbers. **Output Matching** is each path's chain of segments. The **Die Planner** (§5.2) is a toolbar
+button with its own window, since it plans a product line rather than this design. The sketch is the arrangement, not the look.
+
 ```
 ┌ Doherty Designer — example.cdoherty ─────────────────────────────────────────────────────────────────┐
-│ Ppk 58.0 dBm ✓ │ η@8 dB 57 % ✗ 60 (3.4 GHz) │ BW 14 % ✗ 20 │ AM-AM 0.7 dB ✓ │ lin. η 45 % ✓         │ scoreboard
+│ [new open save] [run] ▬▬▬ ■   │ (plot glyphs)   drive ├────────●──┤ 1.00   f ├──●───┤ 3.5 GHz        │ toolbar
 ├───────────────┬──────────────────────────────┬──────────────────────────────────────────────────────┤
-│ ✓ 1 Target    │ ARCHITECTURE                 │ [Load lines] [V, I vs drive] [Load modulation]       │
-│ ● 2 Architect.│  Topology   [2-way      ▾]   │ [Efficiency vs Pout] [Band map] [Trade-offs]         │
-│ ○ 3 Devices   │  OBO        [8 dB       ]    │  ┌────────────────────┬────────────────────┐         │
-│ ○ 4 Networks  │  Current ratio α [1.51  ]    │  │ main      Id       │ peaking   Id       │         │
+│ ✓ Target      │ ARCHITECTURE                 │                                                      │
+│ ● Architecture│  Topology   [2-way      ▾]   │                                                      │
+│ ○ Devices     │  OBO        [8 dB       ]    │  ┌────────────────────┬────────────────────┐         │
+│ ○ Networks    │  Current ratio α [1.51  ]    │  │ main      Id       │ peaking   Id       │         │
 │   Output      │  Peak/main supply [1.00 ]    │  │   ╲╲╲              │     ╲╲             │         │
 │   Input       │  Phase branch [θ < 90°  ▾]   │  │    ╲╲╲     Vd      │      ╲╲    Vd      │         │
-│ ○ 5 Circuit   │  Phase distortion [0°   ]    │  └────────────────────┴────────────────────┘         │
-│ ○ 6 Linearized│  Candidates ▸ compare        │  drive ├────────●──┤ −3.2 dB   f ├──●───┤ 3.5 GHz  │ cursors
+│ ○ Circuit     │  Phase distortion [0°   ]    │  └────────────────────┴────────────────────┘         │
+│ ○ Linearized  │  Candidates ▸ compare        │                                                      │
 ├───────────────┴──────────────────────────────┴──────────────────────────────────────────────────────┤
 │ Efficiency ledger      │ Notes: At 3.4 GHz the main sees 5.1 Ω instead of 8.0 Ω at 8 dB back-off.   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────┘

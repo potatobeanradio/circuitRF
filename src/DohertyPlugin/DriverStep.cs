@@ -189,7 +189,7 @@ internal static class DriverStep
     {
         if (d is null)
         {
-            ro["drvInfo"] = inp.Stages == "with driver" ? "Needs phase 4." : "Stages: final only.";
+            ro["drvInfo"] = inp.Stages == "with driver" ? "Needs the networks." : "Stages: final only.";
             ro["lineup"] = Empty(); ro["drvChecks"] = Empty();
             return;
         }
@@ -206,7 +206,7 @@ internal static class DriverStep
                     if (i < 4) rows[i]![0] = lab[..^" (assumed)".Length];
                     else rows.RemoveAt(i);
                 }
-            rows.Add(new JsonArray($"{F(d.GainPeakDb, "0.0")} dB (phase 4, worst)", Designer.Round(b.AverageW, 1), $"{F(b.PeakLowW, "0")} to {F(b.PeakHighW, "0")}",
+            rows.Add(new JsonArray($"{F(d.GainPeakDb, "0.0")} dB (networks, worst)", Designer.Round(b.AverageW, 1), $"{F(b.PeakLowW, "0")} to {F(b.PeakHighW, "0")}",
                 $"{F(b.MmLow, "0.0")} to {F(b.MmHigh, "0.0")}", $"{F(100 * b.LineupLow, "0.0")} to {F(100 * b.LineupHigh, "0.0")}"));
         }
         var lines = new List<string>();
@@ -237,19 +237,19 @@ internal static class DriverStep
         for (int fi = 0; fi < g.Nf; fi++)
         {
             var a = lu.At(fi, 0); var z = lu.At(fi, top);
-            string label = fi == fc ? "Lineup" : $"Lineup {F(g.Frequencies[fi] / 1e6, "0")} MHz";
+            string label = fi == fc ? "Lineup" : $"Lineup {Designer.Fq(g.Frequencies[fi])}";
             rowsL.Add(new JsonArray(label + (z.DriverLimits ? " (limits)" : ""), Designer.Round(z.GainDb, 1), Designer.Round(z.GainDb - a.GainDb, 2), Designer.Round(z.PhaseDeg, 1),
                 Designer.Round(100 * lu.Total.Efficiency(fi, top), 1), Designer.Round(100 * lu.Total.AverageEfficiency(fi, avg, inp.Distribution).Efficiency, 1)));
         }
         ro["lineup"] = new JsonObject
         {
-            ["columns"] = Designer.Strings([$"At {F(g.Frequencies[fc] / 1e6, "0")} MHz", "Gain", "AM-AM", "AM-PM", "η peak", "η avg"]),
+            ["columns"] = Designer.Strings([$"At {Designer.Fq(g.Frequencies[fc])}", "Gain", "AM-AM", "AM-PM", "η peak", "η avg"]),
             ["units"] = Designer.Strings(["", "dB", "dB", "°", "%", "%"]), ["rows"] = rowsL,
         };
 
         var chk = new JsonArray();
         for (int fi = 0; fi < d.Stability.Length; fi++)
-            chk.Add(new JsonArray($"Driver K, μ at {F(g.Frequencies[fi] / 1e6, "0")} MHz", $"{F(d.Stability[fi].K, "0.00")}, {F(d.Stability[fi].Mu, "0.00")}",
+            chk.Add(new JsonArray($"Driver K, μ at {Designer.Fq(g.Frequencies[fi])}", $"{F(d.Stability[fi].K, "0.00")}, {F(d.Stability[fi].Mu, "0.00")}",
                 d.Stability[fi].Mu > 1 ? "stable" : "potentially unstable"));
         if (double.IsFinite(d.H2Dbc)) chk.Add(new JsonArray("Driver H2 into the splitter", $"{F(d.H2Dbc, "0")} dBc", "a gate source (§8.4)"));
         // how far the Doherty pulls the driver's load from back-off to peak (VSWR between the two loads)
@@ -266,7 +266,7 @@ internal static class DriverStep
                 {
                     double wl = Enumerable.Range(0, g.Nf).Min(fi => lu.Total.AverageEfficiency(fi, avg, inp.Distribution).Efficiency);
                     double wf = Enumerable.Range(0, g.Nf).Min(fi => g.AverageEfficiency(fi, avg, inp.Distribution).Efficiency);
-                    er[i] = new JsonArray("lineup with the driver", Designer.Round(100 * wl, 1), Designer.Round(100 * (wl - wf), 1), "phase 5, driver");
+                    er[i] = new JsonArray("lineup with the driver", Designer.Round(100 * wl, 1), Designer.Round(100 * (wl - wf), 1), "Driver");
                 }
         ro["drvChecks"] = new JsonObject { ["columns"] = Designer.Strings(["Check", "Value", ""]), ["units"] = Designer.Strings(["", "", ""]), ["rows"] = chk };
     }
@@ -304,10 +304,10 @@ internal static class DriverStep
         Add("LD", "load", Ring(Gam(d.Load)));
         var g = d.Lineup.Final;
         for (int fi = 0; fi < g.Nf; fi++)
-            Add($"PA{fi}", $"moving load {F(g.Frequencies[fi] / 1e6, "0")} MHz", [.. Enumerable.Range(0, g.Nx).Select(xi => Gam(d.Lineup.At(fi, xi).DriverLoad))]);
+            Add($"PA{fi}", $"moving load {Designer.Fq(g.Frequencies[fi])}", [.. Enumerable.Range(0, g.Nx).Select(xi => Gam(d.Lineup.At(fi, xi).DriverLoad))]);
         views["drvSmith"] = data.View(new JsonObject
         {
-            ["title"] = $"Driver loads ÷ {F(r0, "0.0")} Ω{(d.Contours is null ? "" : $", contours at P1dB, {F(d.Contours.Frequency / 1e6, "0")} MHz")}", ["traces"] = traces, ["legend"] = "Below",
+            ["title"] = $"Driver loads ÷ {F(r0, "0.0")} Ω{(d.Contours is null ? "" : $", contours at P1dB, {Designer.Fq(d.Contours.Frequency)}")}", ["traces"] = traces, ["legend"] = "Below",
         });
     }
 

@@ -41,7 +41,7 @@ public sealed class PluginInstanceContextTests
         var (old, _) = PluginManifestReader.Read(Manifest(2, """["cell", "layout", "result", "technology"]"""));
         Assert.Equal(["cell", "layout", "result", "technology"], old!.Contexts);
         Assert.Empty(old.InstanceContexts);
-        Assert.Equal(3, PluginApi.Max);
+        Assert.Equal(4, PluginApi.Max);
     }
 
     [Fact]

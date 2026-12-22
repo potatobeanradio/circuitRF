@@ -25,7 +25,7 @@
          library itself references neither; only this test does. -->
     <ProjectReference Include="../../src/Doherty/CircuitRF.Doherty.csproj" />
     <!-- DOH-13: a Doherty driver by reference is read in the plugin's answer, so its one test drives that -->
-    <ProjectReference Include="../../src/Doherty.Plugin/CircuitRF.Doherty.Plugin.csproj" />
+    <ProjectReference Include="../../src/DohertyPlugin/CircuitRF.Doherty.Plugin.csproj" />
     <ProjectReference Include="../../src/Core/CircuitRF.Core.csproj" />
     <ProjectReference Include="../../src/Engine/CircuitRF.Engine.csproj" />
     <ProjectReference Include="../../src/Design/CircuitRF.Design.csproj" />

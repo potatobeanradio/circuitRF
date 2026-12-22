@@ -58,14 +58,16 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
     private readonly Panel _layers = new() { ClipToBounds = true };
     /// <summary>This plot's configuration as the plugin last drew it, what the person's changes are read against.</summary>
     private JsonNode? _asDrawn;
-    /// <summary>A Smith chart's legend stays in the plot's top right corner, off the disc, until the person moves it.</summary>
-    private bool _legendInCorner;
-    /// <summary>Where that corner put it last.</summary>
-    private Point? _cornerAt;
+    /// <summary>The legend is on a card where the traces leave room for it (a Smith chart's in the top right corner, off the disc) until the
+    /// person moves it.</summary>
+    private bool _legendPlaced;
+    /// <summary>Where that put it last, and for which sizes: it is not placed again while they stay, so it never moves under a slider.</summary>
+    private Point? _placedAt;
+    private (Size Plot, Size Legend) _placedFor;
     private const double LegendPadding = 12;
 
     public PluginPlotViewControl(string name, PluginManifest manifest, PluginViewGesture gesture, Func<string, bool>? openDocument,
-                                 PluginViewContext? context = null)
+                                 PluginViewContext? context = null, bool openButton = true)
     {
         _name = name;
         _manifest = manifest;
@@ -77,7 +79,7 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
         _open = PluginUi.ToolButton(Material.Icons.MaterialIconKind.ChartLine, OpenText, OpenInDataDisplay, 14);
         _open.HorizontalAlignment = HorizontalAlignment.Right;
         _open.IsEnabled = false;
-        var bar = new Border { Padding = new Thickness(6, 4, 6, 0), Child = _open };
+        var bar = new Border { Padding = new Thickness(6, 4, 6, 0), Child = _open, IsVisible = openButton };
         SetDock(bar, Avalonia.Controls.Dock.Top);
         Children.Add(bar);
 
@@ -127,7 +129,7 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
         var c = PluginPlots.Compose(v, _manifest, unit, OnCard);
         if (c.Problem is not null) return c.Problem;
         // What the person has changed since the plugin last drew this plot, read before it is drawn again.
-        KeepLegendInCorner();
+        PlaceLegend();
         var was = _asDrawn;
         var now = _container is null ? null : Settings(_container);
 
@@ -149,7 +151,8 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
             _plotControl.Library = _host.Library;
             _userMovedAxes = false;
             was = now = null;
-            _legendInCorner = pc.PlotType == PlotType.Smith;
+            _legendPlaced = true;
+            _placedAt = null;
         }
 
         _filling = true;
@@ -160,7 +163,7 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
             {
                 if (plot.FreqUnits != pc.FreqUnit) plot.FreqUnits = pc.FreqUnit;
                 PlotConfigLoader.ApplySettings(plot, pc);
-                _cornerAt = null;
+                if (_legendPlaced && _placedAt is { } at) plot.LegendPos = new PlotPoint(at.X, at.Y);
                 plot.Traces.Clear();
                 foreach (var t in c.Plot!.Traces) plot.Traces.Add(t);
             }
@@ -220,27 +223,72 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
     private JsonNode Settings(PlotContainerViewModel c)
     {
         var pc = DataDisplayViewModel.BuildPlotContainerConfig(c, "");
-        if (_legendInCorner) (pc.LegendLeft, pc.LegendTop) = (null, null);      // the corner's place, not the person's
+        if (_legendPlaced) (pc.LegendLeft, pc.LegendTop) = (null, null);      // where it was put, not the person's place
         return PlotEdits.Of(pc);
     }
 
-    /// <summary>A panel's plots start on a card as a Data Display's do (Settings ▸ Appearance ▸ Background cards), and their markers' readouts
-    /// with them; Plot Properties changes one.</summary>
-    private static PlotContainerConfig OnCard(PlotContainerConfig pc) 
+    /// <summary>A panel's plots start on a card, their markers' readouts and their legends with them, whatever a new Data Display plot starts
+    /// as: here a card is what sets a plot off from the controls round it. Plot Properties changes one.</summary>
+    private static PlotContainerConfig OnCard(PlotContainerConfig pc)
     {
-        pc.Card = CircuitRF.Ui.DataDisplay.PlotCardPreference.NewPlots;
-        if (pc is { PlotType: PlotType.Smith, Legend: LegendPlacement.Inside }) pc.Legend = LegendPlacement.Floating;
+        pc.Card = true;
+        if (pc is { PlotType: PlotType.Smith or PlotType.Rect or PlotType.Polar, Legend: LegendPlacement.Inside }) pc.Legend = LegendPlacement.Floating;
         return pc;
     }
 
-    private void KeepLegendInCorner()
+    private void PlaceLegend()
     {
-        if (!_legendInCorner || _plotControl.Bounds.Width < 1 || _host.LegendBoxes.FirstOrDefault() is not { IsDragging: false } box) return;
-        if (_cornerAt is { } put && (Math.Abs(put.X - box.LogicalLeft) > 0.5 || Math.Abs(put.Y - box.LogicalTop) > 0.5)) { _legendInCorner = false; return; }
-        var corner = new Point(Math.Max(0, _plotControl.Bounds.Width - box.BoxWidth - LegendPadding), LegendPadding);
-        if (_cornerAt == corner) return;
-        _cornerAt = corner;
-        box.SetLogicalPosition(corner.X, corner.Y);
+        if (!_legendPlaced || _plotControl.Bounds.Width < 1 || Plot is not { } plot || _host.LegendBoxes.FirstOrDefault() is not { IsDragging: false } box) return;
+        if (_placedAt is { } put && (Math.Abs(put.X - box.LogicalLeft) > 0.5 || Math.Abs(put.Y - box.LogicalTop) > 0.5)) { _legendPlaced = false; return; }
+        var sizes = (_plotControl.Bounds.Size, new Size(box.BoxWidth, box.BoxHeight));
+        if (_placedAt is not null && _placedFor == sizes) return;
+        var at = plot.PlotType == PlotType.Rect ? Clearest(plot, sizes.Item1, sizes.Item2)
+               : new Point(Math.Max(0, sizes.Item1.Width - box.BoxWidth - LegendPadding), LegendPadding);
+        (_placedAt, _placedFor) = (at, sizes);
+        box.SetLogicalPosition(at.X, at.Y);
+        if (_container is { } c && _asDrawn is not null) _asDrawn = Settings(c);
+    }
+
+    /// <summary>The place inside the axes where a <paramref name="legend"/>-sized box covers least of the traces, the top right corner first.</summary>
+    private static Point Clearest(Plot plot, Size canvas, Size legend)
+    {
+        var tf = PlotRenderer.BuildTransforms(plot, (canvas.Width, canvas.Height));
+        double x0 = tf.Viewport.X * canvas.Width + LegendInset, x2 = (tf.Viewport.X + tf.Viewport.Width) * canvas.Width - LegendInset - legend.Width;
+        double y0 = tf.Viewport.Y * canvas.Height + LegendInset, y2 = (tf.Viewport.Y + tf.Viewport.Height) * canvas.Height - LegendInset - legend.Height;
+        if (x2 <= x0 || y2 <= y0) return new Point(Math.Max(0, x2), y0);
+        double x1 = (x0 + x2) / 2, y1 = (y0 + y2) / 2;
+        var best = new Point(x2, y0);
+        int fewest = int.MaxValue;
+        var drawn = Drawn(plot, tf).ToList();
+        foreach (var p in new Point[] { new(x2, y0), new(x0, y0), new(x2, y2), new(x0, y2), new(x1, y0), new(x1, y2), new(x2, y1), new(x0, y1), new(x1, y1) })
+        {
+            var r = new Rect(p, legend).Inflate(3);
+            int covered = drawn.Count(r.Contains);
+            if (covered < fewest) (best, fewest) = (p, covered);
+            if (covered == 0) break;
+        }
+        return best;
+    }
+
+    private const double LegendInset = 8;
+
+    /// <summary>The traces as points a few pixels apart along their lines.</summary>
+    private static IEnumerable<Point> Drawn(Plot plot, TransformSet tf)
+    {
+        foreach (var t in plot.Traces)
+            foreach (var line in t.IsFamily ? t.FamilyCurves.Select(c => c.Points) : [t.Points])
+            {
+                Point? last = null;
+                foreach (var v in line)
+                {
+                    if (!float.IsFinite(v.X) || !float.IsFinite(v.Y)) { last = null; continue; }
+                    var s = tf.ToCanvas(v.X, v.Y, t.UseSecondaryAxis);
+                    var now = new Point(s.X, s.Y);
+                    int steps = last is { } a ? (int)Math.Clamp(Math.Max(Math.Abs(now.X - a.X), Math.Abs(now.Y - a.Y)) / 6, 1, 400) : 1;
+                    for (int i = 1; i <= steps; i++) yield return last is { } from ? from + (now - from) * ((double)i / steps) : now;
+                    last = now;
+                }
+            }
     }
 
     private static ItemsControl BoxLayer(System.Collections.IEnumerable boxes, Func<Control> view) => new()
@@ -281,7 +329,7 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
     {
         double w = _plotControl.Bounds.Width, h = _plotControl.Bounds.Height;
         if (w < 1 || h < 1) return;
-        KeepLegendInCorner();
+        PlaceLegend();
         foreach (var b in _host.LegendBoxes.Concat<CanvasBoxViewModel>(_host.MarkerTables).Concat(_host.MarkerInfoBoxes).ToList())
         {
             if (b.IsDragging) continue;
@@ -418,7 +466,11 @@ public sealed class PluginPlotViewControl : DockPanel, IPluginViewControl
         return false;
     }
 
-    private void OpenInDataDisplay()
+    /// <summary>Whether there is a plot to open and somewhere to open it.</summary>
+    public bool CanOpen => _composition is not null && _openDocument is not null;
+
+    /// <summary>Opens the plot as a Data Display of its own.</summary>
+    public void OpenInDataDisplay()
     {
         if (_composition is null || _view is null || _openDocument is null || _view.StagingDir.Length == 0) return;
         try

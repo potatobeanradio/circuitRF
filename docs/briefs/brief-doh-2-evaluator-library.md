@@ -84,7 +84,7 @@ parameters were evaluated here, so a row compares the evaluator with the note an
   swing limit took. `EfficiencyViews` gives §9.2's two views with headroom and the power each point stands for;
   `SignalDistribution` the clipped-Rayleigh signal or any histogram; `Bandwidth` D-5's contiguous band and the worst
   inside stated bands, each with its conditions; `PowerLedger` and `EfficiencyLedger` the two ledgers.
-- `src/Doherty.Plugin`: a panel plugin over the library, `circuitrf.doherty-designer`. Its one parameter is a JSON
+- `src/DohertyPlugin`: a panel plugin over the library, `circuitrf.doherty-designer`. Its one parameter is a JSON
   description (a family and its values, or devices, drives and a network; `DohertyJson`); it returns three table views,
   the grid, the per-frequency views and the power ledger, and two readouts.
 

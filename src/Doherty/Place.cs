@@ -80,7 +80,7 @@ public static class Placement
         var p = s.Problem;
         if (p.Network is not StarNetwork star) throw new ArgumentException("Place needs a network of element chains.");
         var devs = p.Devices.Select(d => d as Level1Device
-            ?? throw new ArgumentException("Place writes level-1 devices; choose a level in phase 3 first.")).ToArray();
+            ?? throw new ArgumentException("Place writes level-1 devices; choose a level under Model and Level 2 first.")).ToArray();
         int n = devs.Length;
         string[] tag = n == 2 ? ["main", "peak"] : [.. Enumerable.Range(1, n).Select(k => "d" + k)];
         var cells = new List<PlacedCell>();

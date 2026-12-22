@@ -34,7 +34,7 @@ public sealed class PluginTableViewControl : DockPanel, IPluginViewControl
         Children.Add(bar);
         _scroll = new ScrollViewer
         {
-            Padding = new Thickness(10, 6), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(10, 6), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
         Children.Add(_scroll);

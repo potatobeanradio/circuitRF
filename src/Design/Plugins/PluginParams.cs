@@ -164,6 +164,7 @@ public static class PluginParams
             case PluginParamKind.String:
                 return (JsonValue.Create(text), null);
             case PluginParamKind.Choice:
+                t = p.Today(t);
                 return p.Options.Contains(t) ? (JsonValue.Create(t), null) : (null, $"'{t}' is not one of {string.Join(", ", p.Options)}.");
             case PluginParamKind.File:
             {
@@ -378,7 +379,7 @@ public static class PluginParams
     /// </summary>
     public static string StartingText(PluginParam p, string? given, string? workspaceDir)
     {
-        string text = given ?? DefaultText(p);
+        string text = p.Today(given ?? DefaultText(p));
         // A device may be a model outside the workspace, or none: it is never moved onto a choice.
         if (p.Kind == PluginParamKind.Device) return text;
         return ChoicesFor(p, workspaceDir) is { Count: > 0 } items && !items.Contains(text) ? items[0] : text;

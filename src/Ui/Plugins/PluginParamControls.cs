@@ -65,11 +65,11 @@ public sealed class PluginParamControl(PluginParam param, Control editor, Contro
     {
         if (Param.IsTyped && Chars is { } chars && Editor is TextBox sized)
         {
-            sized.Width = PluginUi.TypedWidth(sized, chars);
-            sized.HorizontalAlignment = HorizontalAlignment.Left;
-            var together = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            // as wide as its hint where there is room, and narrower rather than pushing its unit out of a narrow pane
+            var together = new Grid { ColumnDefinitions = { new ColumnDefinition(1, GridUnitType.Star) { MaxWidth = PluginUi.TypedWidth(sized, chars) }, new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 8 };
+            sized.MinWidth = 0;
             together.Children.Add(sized);
-            if (Trailing is not null) together.Children.Add(Trailing);
+            if (Trailing is not null) { Grid.SetColumn(Trailing, 1); together.Children.Add(Trailing); }
             Grid.SetRow(together, row); Grid.SetColumn(together, 1); Grid.SetColumnSpan(together, 2);
             grid.Children.Add(together);
             return;
@@ -88,17 +88,42 @@ public static class PluginParamControls
     /// <summary>The class a control carries while its text cannot be sent.</summary>
     public const string InvalidClass = "plg-invalid";
 
-    /// <summary>A frequency's text as the number in <paramref name="unit"/>, where the text states a unit: "120 GHz" in MHz is 120000. Any
+    /// <summary>The unit a quantity's box shows its number in, which stands beside the box: Settings' for a frequency, else the one the
+    /// declaration writes its default in ("100 pF"), else the declared base unit.</summary>
+    internal static string ShownUnit(PluginParam p)
+    {
+        if (p.Unit == "Hz") return CircuitRF.Ui.Theming.PreferredUnits.Frequency ?? "GHz";
+        foreach (var e in new[] { p.Default, p.Max, p.Min })
+            if (e is { ValueKind: System.Text.Json.JsonValueKind.String } s
+                && CircuitRF.Core.Expressions.Units.SplitTrailingUnit(s.GetString() ?? "", includeIdentityUnits: true).Unit is { } u && Same(u, p.Unit ?? "")) return u;
+        return p.Unit ?? "";
+    }
+
+    /// <summary>That unit as a label.</summary>
+    internal static string ShownUnitLabel(PluginParam p) => ShownUnit(p) is var u && u.EndsWith("Ohm", StringComparison.Ordinal) ? u.Replace("Ohm", "Ω")
+        : u.Length == 2 && u[0] == 'u' ? "µ" + u[1] : PluginValueFormat.Glyph(u);
+
+    private static bool Same(string a, string b)
+        => a == b || CircuitRF.Core.Expressions.Units.BaseUnit(a) == CircuitRF.Core.Expressions.Units.BaseUnit(b);
+
+    /// <summary>A quantity's text as the number in <paramref name="unit"/>, where the text states a unit: "120 GHz" in MHz is 120000. Any
     /// other text, such as an expression or something half typed, is shown as it is.</summary>
     internal static string InUnit(string text, string unit)
     {
         var (number, typed) = CircuitRF.Core.Expressions.Units.SplitTrailingUnit(text.Trim(), includeIdentityUnits: true);
-        if (typed is null || !FreqUnitHelper.Units.Contains(typed) || !Number(number, out double v)) return text;
+        if (typed is null || !Same(typed, unit) || !Number(number, out double v)) return text;
+        if (unit.EndsWith("Hz", StringComparison.Ordinal) && !FreqUnitHelper.Units.Contains(typed)) return text;
         // fifteen digits: 120.3 GHz in MHz is 120300, not the last bit of a product
-        return (v * FreqUnitHelper.Multiplier(typed) / FreqUnitHelper.Multiplier(unit)).ToString("G15", CultureInfo.InvariantCulture);
+        return typed == unit ? number : Scaled(v * CircuitRF.Core.Expressions.Units.SuffixScale(typed) / CircuitRF.Core.Expressions.Units.SuffixScale(unit));
     }
 
-    /// <summary>What a frequency box sends: its number, or arithmetic on numbers, in <paramref name="unit"/>. Text that states a unit, or names a
+    private static string Scaled(double v) => v.ToString("G15", CultureInfo.InvariantCulture);
+
+    /// <summary>A quantity's stored text as its box shows it: a bare number, which is in the declared unit, given that unit first.</summary>
+    internal static string Shown(PluginParam p, string text)
+        => InUnit(Number(text.Trim(), out _) ? $"{text.Trim()} {p.Unit}" : text, ShownUnit(p));
+
+    /// <summary>What a quantity's box sends: its number, or arithmetic on numbers, in <paramref name="unit"/>. Text that states a unit, or names a
     /// variable (which already is a frequency), is sent as it is.</summary>
     internal static string WithUnit(string text, string unit)
     {
@@ -109,6 +134,100 @@ public static class PluginParamControls
     }
 
     private static bool Number(string t, out double v) => double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v);
+
+    /// <summary>
+    /// A slider (DOH-1): a <c>quantity</c> or <c>real</c> over [min, max], its value beside it. The value keeps one number of decimals and one
+    /// width, so nothing moves as it changes; double-clicking it types one in place — Enter or a click elsewhere takes it, Escape does not.
+    /// </summary>
+    private static (Control Editor, Control Trailing, Func<string> Read, Action<string> Write) Slider(PluginParam p, string initial, Action changed)
+    {
+        bool quantity = p.Kind == PluginParamKind.Quantity;
+        double Bound(System.Text.Json.JsonElement? e)
+            => e is not { } v ? 0
+             : v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDouble()
+             : PluginParams.EvaluateQuantity(v.GetString() ?? "", p.Unit ?? "", null).Value ?? 0;
+        double? Parse(string t) => quantity ? PluginParams.EvaluateQuantity(t, p.Unit ?? "", null).Value : Number(t, out double d) ? d : null;
+
+        double min = Bound(p.Min), max = Bound(p.Max), step = p.SliderStep is > 0 and var given ? given : 0;
+        var slider = new PluginSlider(min, max, step)
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center, MinWidth = 50,
+        };
+        slider.Value = Parse(initial) ?? min;
+
+        string unit = quantity ? ShownUnit(p) : "";
+        double scale = quantity ? CircuitRF.Core.Expressions.Units.SuffixScale(unit) : 1;
+        // as many decimals as the step has, or three figures of the range
+        double finest = (step > 0 ? step : (max - min) / 1000) / scale;
+        int decimals = 0;
+        while (decimals < 9 && Math.Abs(finest * Math.Pow(10, decimals) - Math.Round(finest * Math.Pow(10, decimals))) > 1e-6 * finest * Math.Pow(10, decimals)) decimals++;
+        if (step == 0) decimals = Math.Min(decimals, Math.Max(0, (int)Math.Ceiling(-Math.Log10(finest))));
+        string label = quantity ? ShownUnitLabel(p) : p.Unit is { Length: > 0 } u ? PluginValueFormat.Glyph(u) : "";
+        // a value typed between two steps is shown with the figures it needs, up to two more, which the width allows for
+        string Fixed(double v, int d) => (v / scale).ToString("F" + d.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        string Bare(double v)
+        {
+            int d = decimals;
+            while (step > 0 && d < decimals + 2 && Math.Abs(double.Parse(Fixed(v, d), CultureInfo.InvariantCulture) * scale - v) > 1e-6 * step) d++;
+            return Fixed(v, d);
+        }
+        string Said(double v) => label.Length == 0 ? Bare(v) : $"{Bare(v)} {label}";
+
+        var shown = new TextBlock { FontSize = 12, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Text = Said(slider.Value) };
+        var typed = new TextBox { FontSize = 12, Padding = new Thickness(3, 1), MinWidth = 0, MinHeight = 0, IsVisible = false, TextAlignment = TextAlignment.Right,
+                                  VerticalAlignment = VerticalAlignment.Center, Name = SliderEntryName };
+        var box = new Panel { Background = Brushes.Transparent, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Ibeam), Children = { shown, typed },
+                              MinHeight = 24, Width = Math.Max(PluginUi.TextWidth(shown, Said(min)), PluginUi.TextWidth(shown, Said(max))) + (step > 0 ? PluginUi.TextWidth(shown, decimals > 0 ? "00" : ".00") : 0) + 10 };
+        ToolTip.SetTip(box, "Double-click to type a value");
+        shown.Margin = new Thickness(0, 0, 4, 0);
+        slider.ValueChanged += (_, _) => { shown.Text = Said(slider.Value); changed(); };
+
+        void Close(bool take)
+        {
+            if (!typed.IsVisible) return;
+            string t = (typed.Text ?? "").Trim();
+            typed.IsVisible = false;      // first: hiding it takes its focus, which would close it again
+            shown.Opacity = 1;
+            if (!take || Parse(quantity ? WithUnit(t, unit) : t) is not { } v) return;
+            slider.Set(v);
+        }
+        box.DoubleTapped += (_, e) =>
+        {
+            e.Handled = true;
+            if (typed.IsVisible || !slider.IsEffectivelyEnabled) return;
+            typed.Text = Bare(slider.Value);
+            typed.IsVisible = true;
+            shown.Opacity = 0;
+            typed.Focus();
+            typed.SelectAll();
+        };
+        typed.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (Avalonia.Input.Key.Enter or Avalonia.Input.Key.Escape)) return;
+            Close(e.Key == Avalonia.Input.Key.Enter);
+            slider.Focus();
+            e.Handled = true;
+        };
+        // Its own context menu takes the focus too, and must not close it.
+        typed.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (!typed.IsKeyboardFocusWithin && typed.ContextFlyout?.IsOpen != true) Close(true);
+        }, Avalonia.Threading.DispatcherPriority.Background);
+        // A press on something that takes no focus, a plot or a pane, is a click elsewhere as well.
+        void Elsewhere(object? _, Avalonia.Input.PointerPressedEventArgs e)
+        {
+            if (typed.IsVisible && e.Source is Visual v && v != box && !Avalonia.VisualTree.VisualExtensions.IsVisualAncestorOf(box, v)) Close(true);
+        }
+        TopLevel? top = null;
+        box.AttachedToVisualTree += (_, _) => { top = TopLevel.GetTopLevel(box); top?.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, Elsewhere, Avalonia.Interactivity.RoutingStrategies.Tunnel); };
+        box.DetachedFromVisualTree += (_, _) => { top?.RemoveHandler(Avalonia.Input.InputElement.PointerPressedEvent, Elsewhere); top = null; };
+
+        // twelve figures: a snapped 0.3 is 0.3, not the last bit of a sum
+        return (slider, box, () => slider.Value.ToString("G12", CultureInfo.InvariantCulture), t => { if (Parse(t) is { } v) slider.Set(v); });
+    }
+
+    /// <summary>The name of a slider's in-place entry — what a harness types into.</summary>
+    public const string SliderEntryName = "PluginSliderEntry";
 
     /// <param name="chars">The size hint in force here — a panel leaf's own, else the declaration's — or null.</param>
     /// <param name="host">The window a file picker opens from.</param>
@@ -130,31 +249,7 @@ public static class PluginParamControls
         {
             case PluginParamKind.Quantity or PluginParamKind.Real when p.IsSlider:
             {
-                // DOH-1: a slider over [min, max], its value shown beside it at a fixed width so nothing moves as it
-                // changes. The text sent is the bare number in base SI, which reads back exactly.
-                double Bound(System.Text.Json.JsonElement? e)
-                    => e is not { } v ? 0
-                     : v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDouble()
-                     : PluginParams.EvaluateQuantity(v.GetString() ?? "", p.Unit ?? "", null).Value ?? 0;
-                double? Parse(string t) => p.Kind == PluginParamKind.Quantity
-                    ? PluginParams.EvaluateQuantity(t, p.Unit ?? "", null).Value
-                    : double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) ? d : null;
-                var slider = new Slider
-                {
-                    Minimum = Bound(p.Min), Maximum = Bound(p.Max), HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Center, MinWidth = 120,
-                };
-                if (p.SliderStep is > 0 and var step) { slider.SmallChange = step; slider.TickFrequency = step; slider.IsSnapToTickEnabled = true; }
-                slider.Value = Parse(initial) ?? slider.Minimum;
-                var shown = new TextBlock { FontSize = 12, MinWidth = 72, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-                void Show() => shown.Text = PluginValueFormat.ControlText(p, System.Text.Json.Nodes.JsonValue.Create(slider.Value))
-                                            .Replace("Ohm", "Ω") + (p.Kind == PluginParamKind.Real && p.Unit is { Length: > 0 } u ? " " + PluginValueFormat.Glyph(u) : "");
-                Show();
-                slider.ValueChanged += (_, _) => { Show(); Changed(); };
-                read = () => slider.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
-                write = t => { if (Parse(t) is { } v) slider.Value = v; };
-                editor = slider;
-                trailing = shown;
+                (editor, trailing, read, write) = Slider(p, initial, Changed);
                 break;
             }
             case PluginParamKind.Bool:
@@ -282,21 +377,18 @@ public static class PluginParamControls
                 editor = value;
                 break;
             }
-            case PluginParamKind.Quantity when p.Unit == "Hz":
+            case PluginParamKind.Quantity:
             {
-                // the number alone, in the unit Settings asks for, which stands beside the box
-                string unit = CircuitRF.Ui.Theming.PreferredUnits.Frequency ?? "GHz";
-                string given = initial, shown = InUnit(Stated(initial), unit);
-                // a bare number that circuitRF or a document gives is in hertz
-                static string Stated(string t) => Number(t.Trim(), out _) ? t.Trim() + " Hz" : t;
+                // the number alone, in the unit that stands beside the box
+                string unit = ShownUnit(p), given = initial, shown = Shown(p, initial);
                 var box = new TextBox { Text = shown, FontSize = 12 };
                 box.TextChanged += (_, _) => Changed();
                 // "120 GHz" typed whole is taken as it says, and shown as the number once the box is left
                 box.LostFocus += (_, _) => { string t = box.Text ?? ""; if (InUnit(t, unit) is var n && n != t) { given = t; shown = n; box.Text = n; } };
                 read = () => box.Text is var t && t == shown ? given : WithUnit(t ?? "", unit);
-                write = t => { given = t; shown = InUnit(Stated(t), unit); box.Text = shown; };
+                write = t => { given = t; shown = Shown(p, t); box.Text = shown; };
                 editor = box;
-                trailing = new TextBlock { Text = unit, FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, MinWidth = 28 };
+                trailing = new TextBlock { Text = ShownUnitLabel(p), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, MinWidth = 28 };
                 break;
             }
             default:
@@ -306,8 +398,6 @@ public static class PluginParamControls
                 read = () => box.Text ?? "";
                 write = t => box.Text = t;
                 editor = box;
-                if (p.Kind == PluginParamKind.Quantity)
-                    trailing = new TextBlock { Text = PluginValueFormat.Glyph(p.Unit!), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, MinWidth = 28 };
                 break;
             }
         }

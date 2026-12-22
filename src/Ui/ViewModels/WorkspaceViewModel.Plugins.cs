@@ -109,7 +109,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         var started = PluginSession.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, KeepStaging = keepStaging,
-            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context,
+            Log = log.Write, Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
         });
         if (started.Failure is { } refused) return Failed(refused);
 
@@ -235,7 +235,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         var started = PluginWindows.Start(entry, new PluginStartOptions
         {
             Trust = trust, Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
-            Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context,
+            Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
             WindowPlaced = placed => Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 if (workspaceDir is null) return new PluginWindowAnswer([], "Open a workspace to place what this plugin makes.");
@@ -326,7 +326,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             {
                 Trust = PluginHost.Trust(), Policy = PluginHost.Policy, WorkspaceDir = workspaceDir, Log = log.Write,
                 Deadlines = new PluginDeadlines(Update: Timeout.InfiniteTimeSpan, Action: Timeout.InfiniteTimeSpan),
-                Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context,
+                Verbs = CircuitRF.Cli.PluginVerbs.Instance, Context = context, FrequencyUnit = CircuitRF.Ui.Theming.PreferredUnits.Frequency,
                 Ask = (question, _) => Dispatcher.UIThread.InvokeAsync(() => window is null ? Task.FromResult(false)
                     : CircuitRF.Ui.Views.Dialogs.TextConfirmDialog.AskAsync(window, manifest.Name, question.Heading, question.Text, question.Confirm)),
                 WindowOpen = path => Dispatcher.UIThread.InvokeAsync<string?>(() =>
@@ -433,11 +433,11 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             var file = await window.StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
             {
                 SuggestedStartLocation = folder, DefaultExtension = type.Extension.TrimStart('.'),
-                SuggestedFileName = controller.DocumentPath is { } cur ? Path.GetFileNameWithoutExtension(cur) : manifest.IdTail,
+                SuggestedFileName = PluginDocument.Stem(controller.DocumentPath is { } cur ? Path.GetFileNameWithoutExtension(cur) : manifest.IdTail, type.Extension),
                 FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType(type.Name) { Patterns = ["*" + type.Extension] }],
             });
             if (file?.TryGetLocalPath() is not { } picked) return false;
-            path = picked.EndsWith(type.Extension, StringComparison.OrdinalIgnoreCase) ? picked : picked + type.Extension;
+            path = Path.Combine(Path.GetDirectoryName(picked)!, PluginDocument.Stem(Path.GetFileName(picked), type.Extension) + type.Extension);
         }
         try
         {

@@ -147,7 +147,7 @@ contains. The same plugin runs headless with <code>circuitRF plugin run example.
 <tr>
 <td><code>apiVersion</code></td>
 <td>yes</td>
-<td>The message set you wrote against: <code>1</code>, or <code>2</code> for documents, tables, step lists and cursors. A whole number</td>
+<td>The message set you wrote against: <code>1</code>; <code>2</code> for documents, tables, step lists and cursors; <code>3</code> for toolbar buttons; <code>4</code> for <a href="#toolbar4">toolbar tabs, windows and slider notches</a>. A whole number</td>
 </tr>
 <tr>
 <td><code>id</code></td>
@@ -511,6 +511,46 @@ receive its content; a loop is refused naming every document in it; when the fil
 </table>
 <p><strong><code>&quot;toolbar&quot;</code></strong> (version 3), beside <code>&quot;layout&quot;</code>, is a list of buttons for the toolbar along the window's top, where circuitRF keeps <strong>Stop</strong>:
 <code>&quot;toolbar&quot;: [ { &quot;button&quot;: &quot;Help&quot;, &quot;icon&quot;: &quot;help&quot;, &quot;action&quot;: &quot;help&quot; } ]</code>.</p>
+<h3 id="toolbar4">Toolbar tabs, windows and slider notches (version 4)</h3>
+<table>
+<thead>
+<tr>
+<th>Write</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{&quot;tabs&quot;: [{&quot;title&quot;, &quot;icon&quot;, …}], &quot;as&quot;: &quot;toolbar&quot;}</code></td>
+<td>Tabs as glyph buttons on the toolbar, the title as the tooltip. A tab whose view you set to <code>null</code> is greyed</td>
+</tr>
+<tr>
+<td><code>&quot;glyphs&quot;: {&quot;name&quot;: &quot;M2,12 L22,12 …&quot;}</code> in <code>ui</code></td>
+<td>Your own glyphs: SVG path data in a 24 × 24 box, used by name wherever <code>icon</code> is. circuitRF colours them</td>
+</tr>
+<tr>
+<td><code>{&quot;param&quot;: &quot;drive&quot;}</code> in <code>toolbar</code></td>
+<td>A parameter every tab shares, beside the tabs</td>
+</tr>
+<tr>
+<td><code>&quot;windows&quot;: [{&quot;id&quot;, &quot;title&quot;, &quot;size&quot;, &quot;layout&quot;}]</code> in <code>ui</code>, and <code>{&quot;button&quot;: &quot;Plan&quot;, &quot;icon&quot;: &quot;…&quot;, &quot;window&quot;: &quot;id&quot;}</code></td>
+<td>A second window of the same panel, opened by the button</td>
+</tr>
+<tr>
+<td><code>&quot;sliders&quot;: {&quot;f&quot;: {&quot;min&quot;: 2.0e9, &quot;max&quot;: 2.3e9, &quot;notches&quot;: [2.11e9, 2.17e9]}}</code> in a reply</td>
+<td>The part of a slider's range to show, and marks a drag lands on when it comes near. Typed values stay exact</td>
+</tr>
+<tr>
+<td><code>&quot;steps&quot;: {&quot;score&quot;: &quot;good&quot;}</code> in a reply</td>
+<td><code>good</code>, <code>fair</code>, <code>poor</code> or <code>bad</code>: a green, yellow, orange or red glyph. A table cell takes the same as <code>{&quot;text&quot;, &quot;state&quot;}</code></td>
+</tr>
+<tr>
+<td><code>&quot;was&quot;: {&quot;old&quot;: &quot;new&quot;}</code> on a choice</td>
+<td>A renamed option: documents holding the old text open on the new</td>
+</tr>
+</tbody>
+</table>
+<p><code>hello</code> also carries <code>frequencyUnit</code>, the user's preferred unit, for text you write yourself. Quantities in <code>Hz</code> are already shown in it.</p>
 <p>A view name is placed once. An element or view kind this circuitRF does not know is drawn as an empty frame and noted,
 not refused. <strong>circuitRF holds the panel's rules, so you cannot break them:</strong> controls never shift (a widget you
 disable is greyed, never hidden; an empty view draws an empty frame with the reason), colours and fonts are the theme's,

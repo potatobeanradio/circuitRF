@@ -161,7 +161,7 @@ circuitRF/
 │  ├─ Diagnostics/ The coded-diagnostic leaf: an id, typed arguments, an English template
 │  ├─ Harmonica/   harmonicaRF's framework-free half — interactive harmonic loadpull (no UI)
 │  ├─ Doherty/     The Doherty Designer's framework-free half (no UI)
-│  ├─ Doherty.Plugin/  Its plugin: the panel circuitRF loads
+│  ├─ DohertyPlugin/   Its plugin: the panel circuitRF loads
 │  ├─ WBond/       wBond's framework-free half — bondwire geometry + its own 3D MoM (no UI)
 │  ├─ Cli/         Headless driver + the engines' test harness (no UI) — docs/design/cli.md
 │  └─ Cli.Verbs/   The verbs as a library, compiled from src/Cli in place, so the installed

@@ -59,6 +59,15 @@ internal static class Plots
 
     private static JsonObject Label(string label) => new() { ["label"] = label };
 
+    /// <summary>The peak power's axis: whole dBm, at least 6 dB of them, so a narrow band's few tenths do not fill it.</summary>
+    private static JsonObject PeakAxis(ArchitectureResult a)
+    {
+        var p = a.AtOutputPower.Select(v => 10 * Math.Log10(v.PeakPower * 1000)).Where(double.IsFinite).ToArray();
+        if (p.Length == 0) return Label("Peak (dBm)");
+        double top = Math.Ceiling(p.Max() + 1), low = Math.Min(Math.Floor(p.Min()), top - 6);
+        return new() { ["label"] = "Peak (dBm)", ["min"] = low, ["max"] = top };
+    }
+
     /// <summary>Grid indices nearest to <paramref name="count"/> evenly spaced frequencies across the bands.</summary>
     internal static int[] DisplayIndices(Heavy h, int count = 9)
     {
@@ -80,10 +89,10 @@ internal static class Plots
         var prob = a.Problem;
         double f = inp.F, x = Math.Clamp(inp.Drive, 0.02, 1);
         var views = new JsonObject();
-        string at = $"{F(f / 1e6, "0")} MHz";
+        string at = Designer.Fq(f);
 
-        // ── load lines: Id against Vd at the generator, drive levels up to the cursor ──
-        var levels = new[] { 0.2, 0.4, 0.6, 0.8, 1.0 }.Where(l => l < x - 0.005).Append(x).ToArray();
+        // ── load lines: Id against Vd at the generator at fixed drives, and at the slider's — always as many, so the legend stays as it is ──
+        double[] levels = [0.2, 0.4, 0.6, 0.8, 1.0, x];
         var gl = Evaluator.Solve(prob, [f], levels);
         for (int k = 0; k < 2; k++)
         {
@@ -109,7 +118,7 @@ internal static class Plots
                     id[t] = scale * Math.Max(0, Math.Cos(wt + c.Phase) - cc);
                 }
                 d.Axis($"v{j}", "V", vd).Real($"L{j}", [$"v{j}"], id, "A");
-                traces.Add(Trace($"L{j}", $"x {F(levels[j], "0.00")}"));
+                traces.Add(Trace($"L{j}", j == levels.Length - 1 ? "at Drive" : $"× {F(levels[j], "0.0")}"));
             }
             d.Axis("vmax", "V", [0, 2 * dev.Vdd]).Real("Imax", ["vmax"], [ipk, ipk], "A");
             d.Axis("vk", "V", [dev.Vdd - dev.SwingLimit, dev.Vdd - dev.SwingLimit]).Real("Knee", ["vk"], [0, ipk], "A");
@@ -117,7 +126,7 @@ internal static class Plots
             traces.Add(Trace("Knee", "knee"));
             views[k == 0 ? "loadMain" : "loadPeak"] = d.View(new JsonObject
             {
-                ["title"] = $"{dev.Name} at {at}", ["x"] = Label("Vd (V)"), ["y"] = new JsonObject { ["label"] = "Id (A)", ["min"] = 0, ["max"] = ipk * 1.1 },
+                ["title"] = $"{Designer.Cap(dev.Name)} at {at}", ["x"] = Label("Vd (V)"), ["y"] = new JsonObject { ["label"] = "Id (A)", ["min"] = 0, ["max"] = ipk * 1.1 },
                 ["traces"] = traces,
             });
         }
@@ -139,7 +148,7 @@ internal static class Plots
                     dc[xi] = gv.DevicePdc[gv.Index(0, xi) * gv.Nd + k] / dev.Vdd / dev.PeakCurrent;
                 }
                 d.Real($"V{names[k]}", ["drive"], sw).Real($"I{names[k]}", ["drive"], cu).Real($"Dc{names[k]}", ["drive"], dc);
-                traces.Add(Trace($"V{names[k]}", $"{dev.Name} swing")); traces.Add(Trace($"I{names[k]}", $"{dev.Name} I1")); traces.Add(Trace($"Dc{names[k]}", $"{dev.Name} Idc"));
+                traces.Add(Trace($"V{names[k]}", $"{Designer.Cap(dev.Name)} swing")); traces.Add(Trace($"I{names[k]}", $"{Designer.Cap(dev.Name)} I1")); traces.Add(Trace($"Dc{names[k]}", $"{Designer.Cap(dev.Name)} Idc"));
             }
             views["vi"] = d.View(new JsonObject
             {
@@ -175,7 +184,7 @@ internal static class Plots
             }
             views["lm"] = d.View(new JsonObject
             {
-                ["title"] = "Load over drive, ÷ own Ropt", ["traces"] = new JsonArray(Trace("Main", "main"), Trace("Peaking", "peaking")),
+                ["title"] = "Load over drive, ÷ own Ropt", ["traces"] = new JsonArray(Trace("Main", "Main"), Trace("Peaking", "Peaking")),
             });
         }
 
@@ -257,7 +266,7 @@ internal static class Plots
             views["effF"] = d.View(new JsonObject
             {
                 ["title"] = (actual ? $"{F(inp.OboDb, "0.#")} dB below the actual peak" : $"At {F(inp.AveragePower, "0.#")} W average") + "; marked: lacks headroom",
-                ["x"] = Label("Frequency"), ["freqUnit"] = "MHz", ["y"] = new JsonObject { ["label"] = "η (%)", ["min"] = 0, ["max"] = 90 }, ["y2"] = Label("Peak (dBm)"),
+                ["x"] = Label("Frequency"), ["freqUnit"] = Designer.FrequencyUnit, ["y"] = new JsonObject { ["label"] = "η (%)", ["min"] = 0, ["max"] = 90 }, ["y2"] = PeakAxis(a),
                 ["traces"] = traces, ["markers"] = markers, ["lines"] = lines,
                 ["cursors"] = new JsonArray(new JsonObject { ["bind"] = "f", ["label"] = "f" }),
             });
@@ -292,7 +301,7 @@ internal static class Plots
                 .Real("Headroom", ["freq"], [.. a.AtOutputPower.Select(p => p.HeadroomDb)]);
             views["bandMap"] = d.View(new JsonObject
             {
-                ["title"] = "η at each back-off from the specified peak", ["x"] = Label("Frequency"), ["freqUnit"] = "MHz",
+                ["title"] = "η at each back-off from the specified peak", ["x"] = Label("Frequency"), ["freqUnit"] = Designer.FrequencyUnit,
                 ["y"] = new JsonObject { ["label"] = "η (%)", ["min"] = 0, ["max"] = 90 }, ["y2"] = Label("Peak − spec (dB)"),
                 ["traces"] = new JsonArray(Trace("Map", "back-off"), Trace("Headroom", "peak limit", right: true)),
                 ["cursors"] = new JsonArray(new JsonObject { ["bind"] = "f", ["label"] = "f" }),

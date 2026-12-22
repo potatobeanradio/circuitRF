@@ -109,7 +109,7 @@ GitLab link**: the repository's page, a clone address, or a link to a release or
 
 | Button | Does |
 |---|---|
-| **Install from Folder…** | Copies a plugin folder in |
+| **Install from Folder…** | Copies a plugin folder in. Pick the folder holding `plugin.json`, or the folder that holds it |
 | **Link Folder…** | Runs a folder in place, for a plugin you are writing: circuitRF re-reads it every time the plugin starts, so an edit takes effect the next time you open it. See [Testing a plugin](writing-plugins.html#testing) |
 | **Install from Address…** | The same as pasting a link, with the address typed in the dialog |
 

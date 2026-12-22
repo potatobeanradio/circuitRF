@@ -11,7 +11,7 @@ namespace CircuitRF.Design.Plugins;
 public static class PluginApi
 {
     public const int Min = 1;
-    public const int Max = 3;
+    public const int Max = 4;
 
     /// <summary>The contract version that adds a plugin document type, table and document parameters, the step list,
     /// plot cursors and the settled slider (DOH-3, X1 to X4). A manifest using any of them declares at least this, so an
@@ -21,6 +21,11 @@ public static class PluginApi
     /// <summary>The contract version that lets <c>contexts</c> hold an instance context, <c>{"instance": "SnP", "label": "…"}</c>
     /// (brief S2L-1), and gives <c>hello.context</c> the instance. A manifest using it declares at least this (<c>plugins.md</c> §12).</summary>
     public const int Instance = 3;
+
+    /// <summary>The contract version that adds tabs drawn as a row of glyphs in the toolbar with sliders beside them, the plugin's own
+    /// glyphs (<c>ui.glyphs</c>), its own second windows (<c>ui.windows</c>), a step's and a table cell's judged states and a
+    /// choice's former names (<c>was</c>). A manifest using any of them declares at least this (<c>plugins.md</c> §12).</summary>
+    public const int Toolbar = 4;
 }
 
 /// <summary>A plugin's offer from a schematic instance (brief S2L-1 R-s2l1-1): the component type it claims, and the menu text.</summary>
@@ -101,6 +106,13 @@ public sealed record PluginParam(
     /// <summary><c>"optional": true</c> on a <c>file</c> (<c>apiVersion</c> 3): an empty box is sent as null rather than refused, for a
     /// plugin that knows a file of its own, such as the one its instance reads.</summary>
     public bool Optional { get; init; }
+
+    /// <summary><c>"was": {"old": "new"}</c> on a <c>choice</c> (<c>apiVersion</c> 4): options this plugin has renamed. A document or a
+    /// command that still says the old one is read as the new one.</summary>
+    public IReadOnlyDictionary<string, string> Was { get; init; } = new Dictionary<string, string>();
+
+    /// <summary><paramref name="text"/> as this parameter spells it today: a renamed choice under its new name, anything else as it is.</summary>
+    public string Today(string text) => Was.TryGetValue(text.Trim(), out var now) ? now : text;
 
     /// <summary>The kinds a <c>table</c>'s column may be: one value typed or picked in a cell.</summary>
     public static readonly PluginParamKind[] ColumnKinds =
@@ -549,7 +561,19 @@ public static partial class PluginManifestReader
         if (optional && kind != PluginParamKind.File) d.Add(new($"{where}.optional", "applies to a file."));
         else if (optional && api < PluginApi.Instance) d.Add(new($"{where}.optional", $"needs apiVersion {PluginApi.Instance}."));
 
-        return new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep, columns, minRows, maxRows) { Optional = optional };
+        var was = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (p.TryGetProperty("was", out var wasEl))
+        {
+            if (kind != PluginParamKind.Choice || wasEl.ValueKind != JsonValueKind.Object) d.Add(new($"{where}.was", "is an object on a choice: each former option and the option it is now."));
+            else if (api < PluginApi.Toolbar) d.Add(new($"{where}.was", $"needs apiVersion {PluginApi.Toolbar}."));
+            else
+                foreach (var w in wasEl.EnumerateObject())
+                    if (options.Contains(w.Name)) d.Add(new($"{where}.was", $"'{w.Name}' is still one of its options."));
+                    else if (w.Value.ValueKind == JsonValueKind.String && options.Contains(w.Value.GetString()!)) was[w.Name] = w.Value.GetString()!;
+                    else d.Add(new($"{where}.was", $"'{w.Name}' does not become one of its options ({string.Join(", ", options)})."));
+        }
+
+        return new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep, columns, minRows, maxRows) { Optional = optional, Was = was };
     }
 
     private static int? WholeAtLeast(JsonElement p, string key, int least, string where, List<PluginDiagnostic> d)

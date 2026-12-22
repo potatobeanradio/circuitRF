@@ -31,7 +31,7 @@ internal static class LinearizedStep
         return new Answer(keep, keep.Min(p => p.Efficiency), shortest, keep.Min(p => p.Efficiency), max, At(max), p3, At(p3), allow.Db, allow.Binding);
     }
 
-    /// <summary>The step's readouts, its status, the ledger's phase-6 rows and the scoreboard's linearized efficiency.</summary>
+    /// <summary>The step's readouts, its status, the ledger's linearized rows and the scoreboard's.</summary>
     public static void Readouts(Inputs inp, Phase4 p4, Phase5Drv? drv, JsonNode? state, JsonObject ro, JsonObject steps)
     {
         bool fixedPower = inp.View92 == "at output power";
@@ -105,14 +105,14 @@ internal static class LinearizedStep
                 if (er[i]![1] is JsonValue jv && jv.TryGetValue<double>(out double pv)) prev = pv / 100;
             var add = new List<JsonArray>
             {
-                Row("L1 signal on the CW curve", a.WorstL1, ref prev, "phase 6"),
+                Row("L1 signal on the CW curve", a.WorstL1, ref prev, "Linearized"),
                 a.Short is { } s2
-                    ? new JsonArray("L2 perfect linearizer, clipped at P3dB", "not met", null, $"phase 6, {F(s2.ShortfallDb, "0.0")} dB short at {Mhz(s2.Frequency)} MHz")
-                    : Row("L2 perfect linearizer, clipped at P3dB", a.WorstAtSpec, ref prev, "phase 6"),
+                    ? new JsonArray("L2 perfect linearizer, clipped at P3dB", "not met", null, $"Linearized, {F(s2.ShortfallDb, "0.0")} dB short at {Mhz(s2.Frequency)} MHz")
+                    : Row("L2 perfect linearizer, clipped at P3dB", a.WorstAtSpec, ref prev, "Linearized"),
             };
             string fc = run is null ? "" : $" ({F(((double?)run["f"] ?? 0) / 1e6, "0")} MHz)";
-            add.Add(l3Eff is { } e3 ? Row($"L3 envelope, no DPD{fc}", e3, ref prev, $"phase 6, {l3Note}") : new JsonArray("L3 envelope, no DPD", null, null, "phase 6, Run DPD"));
-            add.Add(l4Eff is { } e4 ? Row($"L4 envelope with DPD{fc}", e4, ref prev, $"phase 6, {l4Note}{(l4Met ? "" : ", not met")}") : new JsonArray("L4 envelope with DPD", null, null, "phase 6, Run DPD"));
+            add.Add(l3Eff is { } e3 ? Row($"L3 envelope, no DPD{fc}", e3, ref prev, l3Note) : new JsonArray("L3 envelope, no DPD", null, null, "Run DPD"));
+            add.Add(l4Eff is { } e4 ? Row($"L4 envelope with DPD{fc}", e4, ref prev, $"{l4Note}{(l4Met ? "" : ", not met")}") : new JsonArray("L4 envelope with DPD", null, null, "Run DPD"));
             if (at >= 0) er.RemoveAt(at);
             int ins = at < 0 ? er.Count : at;
             foreach (var r in add) er.Insert(ins++, r);
@@ -123,20 +123,28 @@ internal static class LinearizedStep
                     {
                         er.RemoveAt(i);
                         er.Add(lu.Short is { } ls2
-                            ? new JsonArray("lineup with the driver, linearized", "not met", null, $"phase 6, L2, {F(ls2.ShortfallDb, "0.0")} dB short")
-                            : new JsonArray("lineup with the driver, linearized", Designer.Round(100 * lu.WorstAtSpec, 1), double.IsFinite(prev) ? Designer.Round(100 * (lu.WorstAtSpec - prev), 1) : null, "phase 6, L2"));
+                            ? new JsonArray("lineup with the driver, linearized", "not met", null, $"Linearized, L2, {F(ls2.ShortfallDb, "0.0")} dB short")
+                            : new JsonArray("lineup with the driver, linearized", Designer.Round(100 * lu.WorstAtSpec, 1), double.IsFinite(prev) ? Designer.Round(100 * (lu.WorstAtSpec - prev), 1) : null, "Linearized, L2"));
                         break;
                     }
         }
 
-        // the scoreboard's linearized efficiency: L4 when it has run, else L2
-        if ((string?)ro["score"] is { } score)
+        // the scoreboard: what the linearized signal meets and at what efficiency, L4 when it has run, else L2
+        if (ro["score"]?["rows"] is JsonArray board)
         {
-            string lin = l4Eff is { } e
-                ? $"lin. η {F(100 * e, "0")} % {(l4Met ? "✓" : "✗")} (L4{fc0()})"
-                : a.Short is { } s3 ? $"lin. η ✗ {F(s3.ShortfallDb, "0.0")} dB (L2)" : $"lin. η {F(100 * a.WorstAtSpec, "0")} % (L2)";
-            // phases 2 and 3 hold its place with a dash; from phase 4 on it is added at the end
-            ro["score"] = score.Contains("lin. η —") ? score.Replace("lin. η —", lin) : score + "   │   " + lin;
+            string need = $"{F(inp.AclrDbc, "0")} dBc, {F(inp.EvmPercent, "0.#")} %";
+            if (l4Eff is { } e)
+            {
+                board.Add(new JsonArray("ACLR, EVM after DPD", Designer.Judged(l4Met ? "met" : "not met", l4Met ? "good" : "bad"), need, $"Linearized, L4{fc0()}"));
+                board.Add(new JsonArray("Linearized average η", $"{F(100 * e, "0")} %", "—", $"Linearized, L4{fc0()}"));
+            }
+            else
+            {
+                board.Add(new JsonArray("ACLR, EVM after DPD", a.Short is { } s3 ? Designer.Judged($"{F(s3.ShortfallDb, "0.0")} dB short", Designer.Grade(s3.ShortfallDb, 0.5, 1.5)) : Designer.Judged("met", "good"),
+                    need, "Linearized, L2"));
+                board.Add(new JsonArray("Linearized average η", a.Short is null ? $"{F(100 * a.WorstAtSpec, "0")} %" : "—", "—", "Linearized, L2"));
+            }
+            steps["score"] = Designer.Worst(board);
         }
 
         string fc0() => run is null ? "" : $", {F(((double?)run["f"] ?? 0) / 1e6, "0")} MHz";

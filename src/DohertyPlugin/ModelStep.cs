@@ -209,7 +209,7 @@ internal static class ModelStep
             {
                 var z = l.Loads[j] * l.WidthMm;
                 var i2 = s.Select(a => l.CurrentInto(l.AtPins(z, l.Frequency), a, l.Frequency)).ToArray();
-                string lab = $"{Names[k]} {F(l.Loads[j].Real, "0.#")} Ω";
+                string lab = $"{Designer.Cap(Names[k])} {F(l.Loads[j].Real, "0.#")} Ω";
                 dm.Real($"A{k}{j}", [$"s{k}"], [.. i2.Select(c => c.Magnitude)], "A/mm");
                 dp.Real($"P{k}{j}", [$"s{k}"], [.. i2.Select(c => c.Magnitude > 1e-3 * l.Vdd / Math.Max(z.Magnitude, 1e-9) ? c.Phase * 180 / Math.PI : double.NaN)], "°");
                 tm.Add(new JsonObject { ["cube"] = $"A{k}{j}", ["label"] = lab });
@@ -220,7 +220,7 @@ internal static class ModelStep
                 var z = l.Loads[0] * l.WidthMm;
                 var i1 = s.Select(a => one.CurrentInto(one.AtPins(z, l.Frequency), a, l.Frequency)).ToArray();
                 dm.Real($"L1{k}", [$"s{k}"], [.. i1.Select(c => c.Magnitude)], "A/mm");
-                tm.Add(new JsonObject { ["cube"] = $"L1{k}", ["label"] = $"{Names[k]} level 1" });
+                tm.Add(new JsonObject { ["cube"] = $"L1{k}", ["label"] = $"{Designer.Cap(Names[k])} level 1" });
             }
         }
         // Measured load-pull (R-doh6-3): |I1| against gate swing at up to four of its loads, with the main's laws read at
@@ -246,7 +246,7 @@ internal static class ModelStep
                     var l = laws[0];
                     var pred = vg.Select(a => l.CurrentInto(z * mm, a, l.Frequency)).ToArray();
                     dm.Real($"N{g}", [$"m{g}"], [.. pred.Select(c => c.Magnitude)], "A/mm");
-                    tm.Add(new JsonObject { ["cube"] = $"N{g}", ["label"] = $"main laws at {Designer.Z(z)} Ω" });
+                    tm.Add(new JsonObject { ["cube"] = $"N{g}", ["label"] = $"Main laws at {Designer.Z(z)} Ω" });
                     ref0 = pred.Length > 0 ? pred[0].Phase * 180 / Math.PI : 0;
                 }
                 if (ampm.Any(double.IsFinite))
@@ -256,7 +256,7 @@ internal static class ModelStep
                 }
             }
         }
-        string at = laws is null ? "measured" : $"{F(laws[0].Frequency / 1e6, "0")} MHz, at the pins";
+        string at = laws is null ? "measured" : $"{Designer.Fq(laws[0].Frequency)}, at the pins";
         return (dm.View(new JsonObject
         {
             ["title"] = $"I1 at {at}", ["x"] = new JsonObject { ["label"] = "Gate swing (V)" }, ["y"] = new JsonObject { ["label"] = "I1 (A/mm)" }, ["traces"] = tm,
@@ -269,7 +269,7 @@ internal static class ModelStep
     /// <summary>Lays level 1 (and level 2) over phase 2 in the AM-AM / AM-PM and η vs Pout plots, at the centre (D-1).</summary>
     public static void Overlay(Inputs inp, Heavy h, JsonObject views, List<double> payload)
     {
-        if (inp.Levels == "phase 2 only") return;
+        if (inp.Levels == "ideal only") return;
         var grids = new List<(string Name, Grid G)>();
         if (h.Dev.Grid is { } g1) grids.Add(("level 1", g1));
         if (inp.Levels == "level 1 and 2" && h.Dev.Level2Grid is { } g2) grids.Add(("level 2", g2));
