@@ -343,7 +343,7 @@ public static partial class VacaskRunner
         string deckPath = Path.Combine(dir, "deck" + VacaskDeckWriter.Extension);
         File.WriteAllText(deckPath, text, new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(dir, "names.txt"), MapText(deck), new UTF8Encoding(false));
-        foreach (var s in deck.Sources) File.Copy(s.Path, Path.Combine(dir, s.FileName), overwrite: true);
+        foreach (var s in deck.Sources) s.WriteInto(dir);
         foreach (var i in deck.Includes) File.WriteAllText(Path.Combine(dir, i.FileName), i.Text, new UTF8Encoding(false));
 
         string tag = $"VACASK {program.Version}";

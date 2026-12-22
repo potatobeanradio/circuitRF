@@ -396,7 +396,7 @@ public static class PluginPlacement
         string? absolute = null;
         if (said?.File is { } named) absolute = Path.GetFullPath(Path.IsPathRooted(named) ? named : Path.Combine(workspace, named));
         else if (oldPart?.Parameters.FirstOrDefault(p => p.Name == "File")?.Expression is { Length: > 0 } fileText && swapSchematic is not null)
-            absolute = Path.GetFullPath(fileText.Trim().Trim('"'), Path.GetDirectoryName(swapSchematic)!);
+            absolute = Path.GetFullPath(fileText.Trim().Trim('"'), SchematicCircuit.ReferenceBaseOf(swapSchematic, workspace)!);
         else if (previous is { File.Length: > 0 }) absolute = Path.GetFullPath(Path.IsPathRooted(previous.File) ? previous.File : Path.Combine(workspace, previous.File));
 
         string file = "", sha = "";

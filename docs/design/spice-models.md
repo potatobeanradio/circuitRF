@@ -1178,7 +1178,7 @@ name) as comments; `.include` for each placed SPICE file; `.temp` at the ambient
 elements, each with its circuitRF path as a trailing `;` comment; `.ic` for held nets; `.tran Step Stop Start MaxStep` (`uic`
 under `InitialState=zero`; an automatic MaxStep written as the value the native engine takes); `.save` for every recorded net
 (the labelled ones when any are labelled) and every IProbe's current; a `.control` block with `pre_osdi` for each compiled
-Verilog-A model.
+Verilog-A model, which goes beside the deck, its parameters on the model's own `.model` line.
 
 **Names.** Letters, digits and `_` only, unique after case folding, never `0` or `gnd` (the dialect's grounds), an element's
 name beginning with its letter. `SpiceNameMap` maps both ways.

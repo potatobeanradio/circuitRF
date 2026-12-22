@@ -97,8 +97,9 @@ public sealed partial class SpBodyViewModel : ObservableObject
     [ObservableProperty] private bool _noiseContrib;
 
     /// <summary>Each part's share of Cs is live with Noise on and circuitRF's own solver: the external ones report their noise at one
-    /// output, not per port pair (brief VCK-6).</summary>
-    public bool NoiseContribEnabled => Noise && SolverRow.Selected == Analysis.SolverNative;
+    /// output, not per port pair (brief VCK-6). A ticked box stays live with them, so a run refused for it can be put right here.</summary>
+    public bool NoiseContribEnabled => Noise && (NoiseContrib || SolverRow.Selected == Analysis.SolverNative);
+    partial void OnNoiseContribChanged(bool value) => OnPropertyChanged(nameof(NoiseContribEnabled));
     partial void OnNoiseChanged(bool value) => OnPropertyChanged(nameof(NoiseContribEnabled));
 
     /// <summary><c>NoiseContrib=</c> as the box has it, keeping the loaded spelling while the box is unchanged.</summary>

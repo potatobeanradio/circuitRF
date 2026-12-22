@@ -40,6 +40,13 @@ The coil was also shorted by the mesher itself, at any width: `src/Engine/Mom/RE
   right. `Em3dWallCalibration.OwnLineNote` compares the two at the lowest frequency and says so past 5 %.
 - **Two wrongs agreed.** The near box read low and the coarse calibration read high; together they matched a reference. Settle the box with lumped ports first.
 
+## Revert to S-Parameters wrote the file against the wrong folder (2026-12-22)
+
+A part's `File` is resolved from the workspace root (`SchematicCircuit.ReferenceBaseOf`), wherever its schematic is. `InstanceSwap.RevertInFile` wrote
+it relative to the schematic's folder, so a part put back in a cell's schematic named a file that was not there; the provenance of a placed cell
+read the replaced part's file the same way when the plugin did not name one. The gate's bench sat in the workspace root, where the two folders are
+one. It is now in `bench/schematic/`.
+
 ## A Touchstone file converted for the run (brief VCK-7, 2026-12-21)
 
 - **Two calls, one rule.** `ISnpModelSource.Look` answers from the cache and converts nothing (`check`, `explain`); `Get` converts. Both go through `SnpRoute`, so a

@@ -5458,8 +5458,8 @@ found (`CRF_VACASK` names one).
 ### 46b. `dc`, `sparam` and `tran` on VACASK (brief-vck-3)
 
 `circuitrf dc|sparam|tran <bench>` runs each analysis on the solver its directive names: `Solver=native|vacask` on `dc` and `sparam`,
-`native|ngspice|vacask` on `tran`, absent meaning native. There is no flag: the key is the bench's, so a bench runs the same in the GUI,
-on the CLI and on another machine. With `Solver=vacask` the verb writes the deck `netlist -o x.sim` writes, runs VACASK on it and prints
+`native|ngspice|vacask` on `tran`, absent meaning native. `dc` and `sparam` have no flag for it: the key is the bench's, so a bench runs
+the same in the GUI, on the CLI and on another machine. `sparam --freq` replaces the directive's sweep and leaves its solver as it is. With `Solver=vacask` the verb writes the deck `netlist -o x.sim` writes, runs VACASK on it and prints
 and exports the cubes it always does; stderr says `solved by VACASK 0.3.4 (<program>); its deck: <path>`. **With none found the run
 is refused, naming `circuitrf solver install vacask`, and is never run natively.** A value the type cannot use (`Solver=ngspice` on
 `sparam`) is refused by name. A `parametric_sweep` around a VACASK analysis runs one VACASK process per point, each on that point's own

@@ -305,14 +305,16 @@ public sealed partial class HbBodyViewModel : ObservableObject
     /// <summary>Whether the solver is VACASK: the Method row is shown.</summary>
     public bool IsVacask => SolverRow.Selected == Analysis.SolverVacask;
 
-    /// <summary>Noise around a periodic steady state needs VACASK's hbnoise or pnoise, which VACASK 0.3.4 does not have: the box is live with the native solver only.</summary>
-    public bool NoiseAvailable => !IsVacask;
+    /// <summary>Noise around a periodic steady state needs VACASK's hbnoise or pnoise, which VACASK 0.3.4 does not have: the box is live with the native solver, and
+    /// while it is ticked, so a run VACASK refuses for it can be put right here.</summary>
+    public bool NoiseAvailable => !IsVacask || Noise;
+    partial void OnNoiseChanged(bool value) => OnPropertyChanged(nameof(NoiseAvailable));
     /// <summary>Whether VACASK's shooting is chosen: TStab is shown.</summary>
     public bool ShowTStab => IsVacask && Method == MethodChoices[1];
 
     partial void OnMethodChanged(string value) => OnPropertyChanged(nameof(ShowTStab));
 
-    private string SolverText => IsVacask ? Analysis.SolverVacask : Analysis.SolverNative;
+    private string SolverText => SolverRow.Selected;
     private string MethodText => ShowTStab ? Analysis.MethodShooting : "";
     private string TStabText => ShowTStab ? TStab.Trim() : "";
 

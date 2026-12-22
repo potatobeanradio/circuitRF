@@ -135,7 +135,7 @@ public sealed partial class OscBodyViewModel : ObservableObject
         InitialGuess = InitialGuess, SeedTolExpr = Blank(SeedTol, Analysis.SeedTolDefault),
         SeedPeriodsExpr = Blank(SeedPeriods, Analysis.SeedPeriodsDefault), SeedFastBias = SeedFastBias ? "yes" : "no",
         KickVExpr = Blank(KickV, Analysis.KickVDefault),
-        Solver = IsVacask ? Analysis.SolverVacask : Analysis.SolverNative,
+        Solver = SolverRow.Selected,
         TStab = IsVacask ? TStab.Trim() : "",
     };
 

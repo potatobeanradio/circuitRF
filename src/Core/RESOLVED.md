@@ -5865,6 +5865,35 @@ Newton step from there overshoots by tens of volts and the line search crawls. T
 1e-9 there, so the overshoot is the model's own curvature, not a wrong derivative. A network wrapped around the composed
 core that adds stiff junctions of its own makes that crawl much worse, and the cure for that is in the network.
 
+## Review of the VACASK series: answers that were wrong with no message (2026-12-22)
+
+The goldens ran under VACASK and matched the committed text, but only a few benches had been compared with the native engine, none with a
+time source in a DC, AC or S-parameter run, an expression holding whole numbers, or a Verilog-A device. Each of these was reproduced against
+VACASK 0.3.4 first and re-run after:
+
+- **`op` takes a sine at its value at t = 0**, so a tone of 0.5 V DC and 1 V amplitude biased the circuit at 1.5 V in every DC, AC and
+  S-parameter deck (a diode's AC response read −26.2 dB for −10.3 dB). `WaveformSourceModel.SteadyValue` and a tone's DC are what an analysis other
+  than a transient sees, so a deck whose analyses play no source writes `dc=`. A deck of several analyses keeps the waveform on the line and puts
+  `alter instance("V1") type="dc" dc=…` before each analysis that does not play it, then `type="sine"` before one that does
+  (`Writer.Sources`): measured, it gives the single-analysis decks' rawfiles exactly. ngspice was always written the DC value there.
+- **`Delay`, `Ramp`, `Damping` and a waveform source leaked into `hb` and `pss`.** They are a transient's; `Method=shooting` alone plays a waveform
+  source, and only one that repeats in its period. A tone off the harmonic-balance grid was sampled off it and answered for another drive; it is
+  refused, as the native run does (`VacaskPeriodic.Holds`).
+- **Whole constants in a behavioural expression are integers whatever the deck says.** VACASK re-prints every whole constant below 1e17 as an integer
+  in the Verilog-A it generates: `(1.0/2.0)*v(a)` becomes `((1)/(2))*V(a)`, which is 0, and `3000000000.0` stops its compiler. An expression that is
+  one constant is folded first and comes out right, which hides it. `SpiceExpressionWriter` makes one operand real where both could be integers
+  (`pow(x,1.0)`: `pow` returns a real) and writes a whole number from 2³¹ up as a product with a real factor (`VacaskNumber`).
+- **A Verilog-A module's parameters go on the model line**, in both dialects. The instance line takes only those the module declares
+  `type="instance"`, so no ordinary model ran on either solver; the text gate had asserted the names were in the deck, not where. VACASK also wants
+  module and parameter names in lower case. A source that includes a file from its own folder gets it written into the copy (`VacaskSource.WriteInto`).
+- **ngspice's `pre_osdi` takes the rest of its line as the path, quotes included**, and cannot open one with a space, which circuitRF's folder of
+  compiled models has on macOS. The `.osdi` goes beside the deck as `veriloga1.osdi`.
+- A line was judged lossless at 1 Hz in a VACASK deck with no `SpiceFit`; it is judged at the highest frequency the deck reaches. `SpiceFit` and
+  `SpiceLines` are suggested only where the analysis reads them. An exported oscillator deck now carries the kick net's operating point, as a run's does.
+
+Gates: `VacaskDeckWriterTests.ASource_IsItsDcValue_InEveryAnalysisThatDoesNotPlayIt` and the two after it, and the live
+`VacaskRunnerTests.Live_DcOfADrivenBench_AndWholeNumbersInExpressions_NativeAgainstVacask`.
+
 ## VACASK's dialect, as the deck writer relies on it (VCK-2, 2026-12-20)
 
 Each point below was confirmed against VACASK 0.3.4's own documentation and device sources, and then **by running the goldens
@@ -5878,7 +5907,7 @@ independent calculation to 1e-15 (VSWR 1.000), and a transformer, a tone's phase
   up in lower case: `B_VX` is "Device '__behavioral_B_VX' not found", `b_vx` runs. `SpiceNameMap` lower-cases an element named with
   the letter `B` for this dialect.
 - **VACASK's integers are 32 bits.** `values=[3000000000]` read as −1294967296 and S-parameters were silently computed at −1.29 GHz. A
-  whole number is written with a decimal point (`3000000000.0`).
+  whole number is written with a decimal point (`3000000000.0`). In a behavioural expression that is not enough: see the review below.
 - **A Delay with no Ramp on a tone is refused.** As a behavioural source it is a step in time with no breakpoint, and the integrator
   aborts at it; VACASK's own sine holds its value at the delay before it, which circuitRF's tone does not. With a Ramp the source is
   continuous and runs.

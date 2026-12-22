@@ -8,7 +8,7 @@ circuitRF deck: bench sdd
 model vsource vsource
 
 V1 (f 0) vsource dc=0.3 // V1
-b_d1_i1 (f 0) i=((1E-12)*(exp((v(f,0)/(0.025)))-(1)))+ddt(((1E-12)*v(f,0))) // D1 I[1,0] + ddt I[1,1]
+b_d1_i1 (f 0) i=((1E-12)*(exp((v(f,0)/(0.025)))-(1.0)))+ddt(((1E-12)*v(f,0))) // D1 I[1,0] + ddt I[1,1]
 
 control
   options temp=26.85 tnom=26.85

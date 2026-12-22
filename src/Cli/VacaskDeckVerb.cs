@@ -29,7 +29,7 @@ internal static class VacaskDeckVerb
             return (VacaskDeckWriter.Write(new VacaskDeckRequest
             {
                 Netlist = nl, Analyses = plan.Analyses, BenchName = Path.GetFileNameWithoutExtension(sourcePath), Version = JsonRun.Version(),
-                Bench = tb, Library = lib, Fits = new TransientSpiceFits(),
+                Bench = tb, Library = lib, KickDc = CircuitRF.Engine.Vacask.VacaskRunner.KickDc(nl, plan.Analyses), Fits = new TransientSpiceFits(),
                 SnpModels = CircuitRF.Core.Netlist.SnpModelSource.Current, Cancel = RunHost.Cancellation,
             }), plan, null);
     }

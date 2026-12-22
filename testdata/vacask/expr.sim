@@ -9,7 +9,7 @@ load "resistor.osdi"
 model vsource vsource
 model resistor resistor
 
-b_vx (z 0) v=sin(((((2)*3.141592653589793)*(100000000))*$abstime)) // VX
+b_vx (z 0) v=sin(((((2.0)*3.141592653589793)*(100000000.0))*$abstime)) // VX
 Rz (z 0) resistor r=1000.0 // Rz
 
 control

@@ -63,7 +63,7 @@ internal static class Tran
         {
             int code = JsonRun.Fail(CliDiagnostics.InputRequired(Verb, ".cnl or .csch"));
             Console.Error.WriteLine("Usage: circuitrf tran <file.cnl|.csch> [-a name]... [--set var=expr]... [--stop t] [--step t]");
-            Console.Error.WriteLine("                      [--method trap|gear2] [--solver native|ngspice] [--all] [-o out.{mat,npy,txt}]");
+            Console.Error.WriteLine("                      [--method trap|gear2] [--solver native|ngspice|vacask] [--all] [-o out.{mat,npy,txt}]");
             return code;
         }
         JsonRun.InputPath = input;

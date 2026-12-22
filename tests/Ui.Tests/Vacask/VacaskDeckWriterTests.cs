@@ -248,10 +248,58 @@ public sealed class VacaskDeckWriterTests : IDisposable
         catch (CircuitRF.Core.Devices.External.DeviceWorkerExitedException) { return; }   // the fixture is built for the macOS worker
         Assert.True(deck.Ok, string.Join("\n", deck.Refusals));
         Assert.Contains("load \"therm.va\"", deck.Text);
-        Assert.Contains("model va_X1 crf_therm", deck.Text);
-        Assert.Contains("g=0.01", deck.Text);
+        // every parameter on the model line: the instance line takes only those a module declares type="instance"
+        Assert.Contains("model va_X1 crf_therm ", deck.Text);
+        Assert.Contains("g=0.01", deck.Text!.Split('\n').Single(l => l.StartsWith("model va_X1")));
+        Assert.DoesNotContain("g=0.01", deck.Text.Split('\n').Single(l => l.StartsWith("N_X1") || l.StartsWith("NX1")));
         Assert.Equal("therm.va", Assert.Single(deck.Sources).FileName);
         Assert.Equal(Path.Combine(_dir, "models", "therm.va"), deck.Sources[0].Path);
+    }
+
+    [Fact]
+    public void ASourcesOwnIncludes_AreWrittenIntoItsCopy_AndTheCompilersAreLeft()
+    {
+        string src = Directory.CreateDirectory(Path.Combine(_dir, "src")).FullName, to = Directory.CreateDirectory(Path.Combine(_dir, "deck")).FullName;
+        File.WriteAllText(Path.Combine(src, "m.va"), "`include \"constants.vams\"\n`include \"half.inc\"\nmodule m; endmodule\n");
+        File.WriteAllText(Path.Combine(src, "half.inc"), "`define HALF 0.5\n");
+        new VacaskSource("m.va", Path.Combine(src, "m.va")).WriteInto(to);
+        string copy = File.ReadAllText(Path.Combine(to, "m.va"));
+        Assert.Contains("`define HALF 0.5", copy);
+        Assert.Contains("`include \"constants.vams\"", copy);
+        Assert.DoesNotContain("half.inc", copy);
+    }
+
+    // ── sources an analysis does not play ────────────────────────────────
+
+    private const string Driven = "V_1Tone:V1 a 0 Freq=1e9 V=1 Vdc=0.5\nV_Pulse:V2 b 0 V1=0 V2=1 Rise=10p Fall=10p Width=0.3n Period=1n\nR:R1 a b R=50\n";
+
+    /// <summary>VACASK's op takes a sine at its value at t = 0. A deck with nothing that plays a source writes its DC value, and one that holds both
+    /// kinds of analysis switches each source before each.</summary>
+    [Fact]
+    public void ASource_IsItsDcValue_InEveryAnalysisThatDoesNotPlayIt()
+    {
+        string dc = Write(Driven + "analysis DC1 type=dc\n").Text!;
+        Assert.DoesNotContain("type=\"sine\"", dc);
+        Assert.DoesNotContain("type=\"pulse\"", dc);
+        Assert.Contains("vsource dc=0.5", dc);
+
+        var control = Write(Driven + Tran + "\nanalysis DC1 type=dc\nanalysis HB1 type=hb Tone=1e9 MaxHarm=3 Solver=vacask\n").Text!.Split('\n')
+            .Select(l => l.Trim()).Where(l => l.StartsWith("alter") || l.StartsWith("analysis")).Select(l => string.Join(' ', l.Split(' ').Take(4))).ToArray();
+        Assert.Equal(["analysis TR1 tran stop=1E-09", "alter instance(\"V1\") type=\"dc\" dc=0.5", "alter instance(\"V2\") type=\"dc\" dc=0.0", "analysis DC1 op",
+                      "alter instance(\"V1\") type=\"sine\"", "analysis HB1 hb freq=[1000000000.0]"], control);
+    }
+
+    [Fact]
+    public void APeriodicAnalysis_RefusesASourceItsGridOrPeriodCannotHold()
+    {
+        const string hb = "analysis HB1 type=hb Tone=1e9 MaxHarm=3 Solver=vacask";
+        var off = Write($"V_1Tone:V1 a 0 Freq=1.3e9 V=1\nR:R1 a 0 R=50\n{hb}\n");
+        Assert.Contains("is not on HB1's grid", Assert.Single(off.Refusals).Message);
+        var aperiodic = Write($"V_1Tone:V0 c 0 Freq=1e9 V=1\nR:R0 c 0 R=50\nV_Pulse:V1 a 0 V1=0 V2=1 Width=0.3n Period=0.7n\nR:R1 a 0 R=50\n{hb} Method=shooting\n");
+        Assert.Contains("does not repeat in HB1's shooting period", Assert.Single(aperiodic.Refusals).Message);
+        // Damping, Delay and Ramp are the transient's: alone, an hb deck leaves them out; with a transient beside it, one source cannot be both
+        Assert.Contains("theta=0.0", Write($"V_1Tone:V1 a 0 Freq=1e9 V=1 Damping=1e8\nR:R1 a 0 R=50\n{hb}\n").Text);
+        Assert.Contains("one at a time", Assert.Single(Write($"V_1Tone:V1 a 0 Freq=1e9 V=1 Damping=1e8\nR:R1 a 0 R=50\n{hb}\n{Tran}\n").Refusals).Message);
     }
 
     [Fact]

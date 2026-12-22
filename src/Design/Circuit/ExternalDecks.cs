@@ -104,14 +104,14 @@ public static class ExternalDecks
                     var deck = VacaskDeckWriter.Write(new VacaskDeckRequest
                     {
                         Netlist = nl, Analyses = plan.Analyses, BenchName = stem, Version = version, Bench = tb, Library = lib,
-                        Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current,
+                        KickDc = CircuitRF.Engine.Vacask.VacaskRunner.KickDc(nl, plan.Analyses), Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current,
                     });
                     if (deck.Text is null) results.Add(new Result(VacaskSolver, null, [.. deck.Refusals.Select(r => r.Message)], notes));
                     else
                     {
                         string path = System.IO.Path.Combine(dir, stem + ".vacask" + VacaskDeckWriter.Extension);
                         VacaskDeckFiles.Write(path, deck.Text, deck, stem, version);
-                        results.Add(new Result(VacaskSolver, path, [], notes));
+                        results.Add(new Result(VacaskSolver, path, [], [.. notes, .. deck.Warnings]));
                     }
                 }
             }
@@ -151,7 +151,7 @@ public static class VacaskDeckFiles
         if (dir is { Length: > 0 }) Directory.CreateDirectory(dir);
         File.WriteAllText(output, text, new System.Text.UTF8Encoding(false));
         dir ??= ".";
-        foreach (var s in deck.Sources) File.Copy(s.Path, System.IO.Path.Combine(dir, s.FileName), overwrite: true);
+        foreach (var s in deck.Sources) s.WriteInto(dir);
         ExternalDecks.WriteIncludes(dir, deck.Includes);
         string readme = System.IO.Path.Combine(dir, "README");
         // a README of the user's own is left alone
