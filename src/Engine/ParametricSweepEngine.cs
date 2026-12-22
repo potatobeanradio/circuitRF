@@ -968,6 +968,12 @@ public static class ParametricSweepEngine
             case AcAnalysis nac when Analysis.SolverOf(nac) == Analysis.SolverNgspice:
                 return Transient.NgspiceRunner.RunAc(nac, netlist, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "");
 
+            case SParameterAnalysis nsp when Analysis.SolverOf(nsp) == Analysis.SolverNgspice:
+                return Transient.NgspiceRunner.RunSParam(nsp, netlist, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "");
+
+            case DcAnalysis ndc when Analysis.SolverOf(ndc) == Analysis.SolverNgspice:
+                return Transient.NgspiceRunner.RunDc(ndc, netlist, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "");
+
             case AcAnalysis aca when Analysis.SolverOf(aca) == Analysis.SolverVacask:
                 return Vacask.VacaskRunner.RunAc(aca, netlist, settings, control);
 

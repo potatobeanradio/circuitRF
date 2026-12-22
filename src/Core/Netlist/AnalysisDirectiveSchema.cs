@@ -110,8 +110,8 @@ public static partial class AnalysisDirectiveSchema
             // DcAnalysis carries nothing but its name and its solver — the bias point is a property of the circuit,
             // not of the directive. Listing no other keys is the honest statement of that, and it is what
             // makes `type=dc Start=0` a refusal rather than a silently ignored line.
-            new("Solver", Default: "native", Summary: "native (circuitRF's own engine) or vacask (the bench written as a deck and run by VACASK)."),
-            new("SnpAs", Default: "snp2le", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). snp2le: the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
+            new("Solver", Default: "native", Summary: "native (circuitRF's own engine), ngspice (.op) or vacask (the bench written as a deck and run there)."),
+            new("SnpAs", Default: "", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). file (the default on ngspice): ngspice reads the block's own file, as it is; it makes no noise. snp2le (the default on VACASK): the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
         ]),
 
         new("sparam", ["sp", "s_param", "sparameter", "s_parameters"],
@@ -131,8 +131,8 @@ public static partial class AnalysisDirectiveSchema
             new("PassiveParams", Summary: "Instance parameters, spelled <instance>.<parameter>, that the passive assembly re-elaborates at 0 — the only route into a compiled or external model."),
             new("Noise", Default: "no", Summary: "yes adds small-signal noise: the noise-wave correlation Cs (W/Hz) of the outgoing waves with every port in its own noiseless Z0, and for a two-port NF and NFmin (dB, at T0 = 290 K), Fn and Fmin (the same, linear), Te and Tmin (K), Rn (ohm), Sopt (on Re Z0 of port 1) and Zopt (ohm). Passive parts are thermal at their own temperature (Temp, Dtemp, else the ambient); a part with no noise model is noiseless and named in a warning, and a part with its own Noise=no is noiseless and not warned about. A two-port also gets NFc [freq, part] (each part's share of F - 1, so F - 1 is their sum) and NFpct (the same as a percentage of F - 1), the part axis labelled by instance path. Needs every port Z0 with a positive real part."),
             new("NoiseContrib", Default: "no", Summary: "yes adds NCs [freq, part, i, j] (W/Hz) to a Noise=yes run: each noisy part's share of Cs, labelled by instance path (a Mutual and its inductors are one entry, joined by '+'); the shares sum to Cs. Its size is parts x frequencies x ports^2 complex values, which explain --analysis states."),
-            new("Solver", Default: "native", Summary: "native (circuitRF's own engine) or vacask (the bench written as a deck and run by VACASK's acsp)."),
-            new("SnpAs", Default: "snp2le", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). snp2le: the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
+            new("Solver", Default: "native", Summary: "native (circuitRF's own engine), ngspice (.sp) or vacask (acsp): the bench written as a deck and run there."),
+            new("SnpAs", Default: "", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). file (the default on ngspice): ngspice reads the block's own file, as it is; it makes no noise. snp2le (the default on VACASK): the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
         ], BareWords: ["log"]),
 
         // brief VCK-4 — the native AC analysis (docs/design/vacask-and-snp2le.md §3); the frequency keys are sparam's own
@@ -148,7 +148,7 @@ public static partial class AnalysisDirectiveSchema
             new("stepUnit",  Default: "Hz",   Summary: "Unit for step."),
             new("log",       Default: "no",   Summary: "yes (or the bare word log) spaces the points logarithmically; Log=no is linear."),
             new("Solver", Default: "native", Summary: "native (circuitRF's own engine: the DC operating point, then the linear solve with every source's AcMag/AcPhase as the excitation), ngspice (.ac) or vacask (ac)."),
-            new("SnpAs", Default: "snp2le", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). snp2le: the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
+            new("SnpAs", Default: "", Summary: "External solver only: what stands for each S-parameter block (an SnP, or an EM cell run from its result). file (the default on ngspice): ngspice reads the block's own file, as it is; it makes no noise. snp2le (the default on VACASK): the snp2le plugin's model of its file, converted once and kept under the workspace's results. fit: circuitRF's own rational fit, which makes no noise. refuse: the run is refused, naming the blocks."),
         ], BareWords: ["log"]),
 
         new("env", ["envelope", "circuit_envelope"],

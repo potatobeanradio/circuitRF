@@ -52,7 +52,7 @@
 </nav>
 <p>A Touchstone file has data at its own frequencies only. As lumped elements it also works at DC, in a transient, and in another simulator. The fitting is done by
 <a href="https://github.com/iic-jku/snp2le">snp2le</a>, a separate open-source tool, through the <a href="https://github.com/potatobeanradio/circuitrf-snp2le">circuitRF plugin for it</a>.</p>
-<p>To run a schematic on VACASK or ngspice you need not convert anything by hand: <a href="vacask.html#touchstone">Touchstone</a> does it for the run.</p>
+<p>To run a schematic on VACASK or ngspice you need not convert anything by hand: <a href="vacask.html#touchstone">Touchstone</a> does it for the run, and ngspice reads the file itself except in a transient.</p>
 <h2 id="install">Installing the plugin</h2>
 <p><strong>Settings ▸ Plugins ▸ Available ▸ snp2le ▸ Install.</strong> It needs Python 3.10 or newer; snp2le itself is downloaded for it. circuitRF asks once before the plugin
 first runs. See <a href="plugins.html">Using Plugins</a>.</p>

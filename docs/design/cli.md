@@ -5444,7 +5444,7 @@ which solver).
   refused (VACASK reads its own dialect), as is IC on an inductor, a negative coupling, a zero rise or fall on a pulse, a repeating
   PWL that does not start at 0 and return to its first value, a coupled line, and — because VACASK has no TXL or CPL —
   `SpiceLines=rlgc`. `SpiceFit=yes` is written for VACASK as it is for ngspice, with the same notes.
-- **S-parameter blocks follow `SnpAs`** (`snp2le`, `fit`, `refuse`; `vacask-and-snp2le.md` §5) in both dialects: the include of each converted
+- **S-parameter blocks follow `SnpAs`** (`snp2le`, `fit`, `refuse`; `vacask-and-snp2le.md` §5) in both dialects, and `file` in ngspice's DC, S-parameter and AC decks: the include of each converted
   file is written beside the deck. `check` says `check.touchstone` per block (converted when it runs, already converted, or the refusal) and converts
   nothing; `explain --analysis` names each block's route.
 - **`check`** reports the same refusals as `check.vacask.untranslatable` for each analysis whose `Solver` is `vacask`.
@@ -5493,8 +5493,7 @@ units), because both read it through one function.
   them) and `OP.V[node]`. A bench with no stimulus is refused, naming `AcMag`; exit 1.
 - **`Solver=ngspice|vacask`**: the decks gain `.op` + `.ac` / `analysis ... op` + `analysis ... ac`, and each stimulus is a second source
   in series (a current source's, beside it), so it holds whatever form the source's own line takes. **ngspice's `.ac` has no list**: a
-  grid is written when a linear, per-decade or per-octave sweep reproduces it to 1e-9, and refused by name otherwise (log sweeps:
-  `Points = N x decades + 1`). The cubes are the native run's.
+  grid no one linear, per-decade or per-octave line reproduces to 1e-9 is written as several `.ac` lines, which come back as several plots. The cubes are the native run's.
 - **`check`** reports `check.ac.refused` (no stimulus, or the writer's refusal for the solver the directive names). **`explain
   --analysis`** names the verb that dispatches it.
 

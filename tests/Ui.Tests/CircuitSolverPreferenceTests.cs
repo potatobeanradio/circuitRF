@@ -44,7 +44,8 @@ public sealed class CircuitSolverPreferenceTests : IDisposable
         Stub(Ngspice, Vacask);
         CircuitSolverPreference.Current = Analysis.SolverNgspice;
         Assert.Equal("ngspice", NewOn(AnalysisEditorViewModel.AnalysisKind.AC));
-        Assert.Equal("native", NewOn(AnalysisEditorViewModel.AnalysisKind.DC));     // ngspice does not run it
+        Assert.Equal("ngspice", NewOn(AnalysisEditorViewModel.AnalysisKind.DC));
+        Assert.Equal("native", NewOn(AnalysisEditorViewModel.AnalysisKind.HB));     // ngspice does not run it
         CircuitSolverPreference.Current = Analysis.SolverVacask;
         Assert.Equal("vacask", NewOn(AnalysisEditorViewModel.AnalysisKind.DC));
         Stub(Ngspice, null);                                                       // not installed

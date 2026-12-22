@@ -572,7 +572,7 @@ internal static class ToolCatalog
           + "(complex; every labelled net, every IProbe) and OP.V; a bench with no stimulus is refused, naming AcMag. "
           + "hb and osc run on VACASK too (Solver=vacask): hb by its harmonic balance, or with Method=hb|shooting by its shooting (TStab the stabilisation transient); "
           + "an oscillator by shooting from a kick at its OscProbe; the same cubes, plus the period itself as Period.V and Period.I under shooting. "
-          + "dc, sparam, ac and tran run on the solver their directive names (Solver=native|vacask, and ngspice for ac and tran): with VACASK the bench "
+          + "dc, sparam, ac and tran run on the solver their directive names (Solver=native|vacask, and ngspice for each of these four): with VACASK the bench "
           + "is written as a deck (netlist -o x.sim shows it), run there and read back into the same cubes, and the run's notes name its "
           + "version and deck; with none found the run is refused and never falls back to native. host= runs it on a host that has VACASK.",
             "analysis",
@@ -707,7 +707,7 @@ internal static class ToolCatalog
                   + "point, linearising every nonlinear device there; ports are their terminations. V[freq, node] and I[freq, branch] are "
                   + "complex (every labelled net, every IProbe) and OP.V is the operating point. A bench with no stimulus is refused, naming "
                   + "AcMag. With Solver=ngspice the bench is written as a SPICE deck (.op, .ac) and with Solver=vacask as a VACASK deck (ac); "
-                  + "ngspice's .ac takes a linear, per-decade or per-octave grid, so any other sweep is refused by name. Runs the parametric "
+                  + "Runs the parametric "
                   + "sweep when one wraps it. 'reference analyses' has the directive."),
                 // docs/design/dpd.md §7: the `dpd` verb — digital predistortion learned through the circuit envelope plant.
                 new("dpd", ["dpd"],
@@ -1606,9 +1606,9 @@ internal static class ToolCatalog
           + ".clay it PROJECTS the board instead: a board netlist, a placement table and a bill of "
           + "materials, from one reading of the artwork, so the three cannot disagree. With "
           + "toSchematic it runs the other way: a .cnl you wrote becomes a readable drawn .csch. With an output ending .cir it "
-          + "writes the bench's transient or AC analysis as a SPICE deck for ngspice — exact or refused: every element with no exact "
+          + "writes one analysis of the bench (transient, AC, DC or S-parameters) as a SPICE deck for ngspice — exact or refused: every element with no exact "
           + "translation is listed at once and nothing is written (SpiceLines=rlgc and SpiceFit=yes on the tran line ask for the "
-          + "approximate ones, each reported; an S-parameter block follows SnpAs=snp2le|fit|refuse, its model written beside the deck). With an output ending .sim, or dialect=vacask, it writes the bench as a VACASK deck "
+          + "approximate ones, each reported; an S-parameter block follows SnpAs=file|snp2le|fit|refuse, its file or model written beside the deck). With an output ending .sim, or dialect=vacask, it writes the bench as a VACASK deck "
           + "instead: every analysis of the bench that VACASK can run (DC operating point, AC, S-parameters, transient, harmonic balance, oscillator), with the Verilog-A "
           + "sources it loads and a README beside it; an analysis it cannot run is listed as skipped, and an element with no exact "
           + "translation refuses the deck by name.",
@@ -1621,11 +1621,11 @@ internal static class ToolCatalog
                     [
                         HostWorkspace,
                         new("output", "-o", OptKind.Path,
-                            "Where the .cnl is written, a .cir for the SPICE deck of the bench's transient or AC analysis, or a .sim for a VACASK "
+                            "Where the .cnl is written, a .cir for the SPICE deck of one analysis, or a .sim for a VACASK "
                           + "deck (a .cnl bench is taken too). Without it the .cnl text comes back in the result."),
                         new("cell", "--cell", OptKind.Str, "Which cell, when the path is a workspace."),
                         new("analysis", "--analysis", OptKind.Str,
-                            "With a .cir output: which transient analysis the deck is for, when the bench has several. With a .sim "
+                            "With a .cir output: which analysis the deck is for, when the bench has several. With a .sim "
                           + "output (or dialect=vacask): the analyses to write, comma-separated; by default every one VACASK can run."),
                         new("dialect", "--dialect", OptKind.Str,
                             "The deck's dialect, vacask or ngspice; it overrides the output's extension (.sim is vacask, .cir ngspice). "
@@ -2327,7 +2327,7 @@ internal static class ToolCatalog
         // stay off this surface — both download or delete on the user's machine behind a consent that
         // is the PERSON's to give, and a tool call is not that person.
         new("solver",
-            "Which external solvers (ngspice, the transient analysis's Solver=ngspice; VACASK, the circuit solver Solver=vacask, whose Verilog-A compiler it reports too; the 3D solvers Palace, Gmsh, openEMS, EMerge; and Hertzon's command line) are installed here and what each 3D build can do: "
+            "Which external solvers (ngspice, Solver=ngspice for DC, S-parameters, AC and transient; VACASK, the circuit solver Solver=vacask, whose Verilog-A compiler it reports too; the 3D solvers Palace, Gmsh, openEMS, EMerge; and Hertzon's command line) are installed here and what each 3D build can do: "
           + "driven solves, wave ports, eigenmode solves, and with capability=gpu whether Palace solves on a GPU and "
           + "how many it finds; for EMerge, its sparse-solver tier and whether GPU solving is enabled, with the command "
           + "that enables it. result.machine is this machine's physical and logical cores and its memory, which is what "

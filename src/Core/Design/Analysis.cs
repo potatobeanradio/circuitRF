@@ -85,19 +85,29 @@ public abstract class Analysis(string name)
 
     // ── What stands for an S-parameter block on an external solver (brief VCK-7, V-6) ──────────
 
-    /// <summary>The values of <c>SnpAs=</c>: snp2le's model of the block's file (the default), circuitRF's own rational fit, or neither.</summary>
-    public const string SnpAsSnp2le = "snp2le", SnpAsFit = "fit", SnpAsRefuse = "refuse";
+    /// <summary>The values of <c>SnpAs=</c>: the block's file itself, read by the solver (ngspice, in a DC, AC or S-parameter analysis: the default there),
+    /// snp2le's model of the file (the default everywhere else), circuitRF's own rational fit, or neither.</summary>
+    public const string SnpAsFile = "file", SnpAsSnp2le = "snp2le", SnpAsFit = "fit", SnpAsRefuse = "refuse";
+
+    /// <summary>Whether <paramref name="solver"/> reads a Touchstone file itself in this kind of analysis: ngspice's <c>xfer</c> does, except in a
+    /// transient, which it does not support.</summary>
+    public static bool ReadsTouchstone(Analysis a, string solver) => solver == SolverNgspice && a is (DcAnalysis or AcAnalysis or SParameterAnalysis);
 
     /// <summary><c>SnpAs=</c>, verbatim; blank when the directive does not state it. Read through <see cref="SnpAsOf"/>. Only an analysis with an
     /// external solver reads it.</summary>
     public string SnpAs { get; set; } = "";
 
-    /// <summary>The <c>SnpAs=</c> in force. Unstated it is <c>snp2le</c>, except on a transient with <c>SpiceFit=yes</c>, which already asks for
+    /// <summary>The <c>SnpAs=</c> in force. Unstated it is <c>file</c> where the solver reads one (<see cref="ReadsTouchstone"/>), else <c>snp2le</c>, except on a transient with <c>SpiceFit=yes</c>, which already asks for
     /// circuitRF's fit of every frequency-defined element.</summary>
-    public static string SnpAsOf(Analysis a)
+    public static string SnpAsOf(Analysis a) => SnpAsOf(a, SolverOf(a));
+
+    /// <summary>The same, as a deck for <paramref name="solver"/> reads it, whatever <c>Solver=</c> the analysis names. <c>file</c> stated for a solver
+    /// that cannot read one means nothing to it, so the default stands.</summary>
+    public static string SnpAsOf(Analysis a, string solver)
     {
         string s = a.SnpAs.Trim().Trim('"').ToLowerInvariant();
-        return s.Length > 0 ? s : a is TransientAnalysis t && ParseNdf(t.SpiceFit) ? SnpAsFit : SnpAsSnp2le;
+        if (s.Length > 0 && (s != SnpAsFile || ReadsTouchstone(a, solver))) return s;
+        return ReadsTouchstone(a, solver) ? SnpAsFile : a is TransientAnalysis t && ParseNdf(t.SpiceFit) ? SnpAsFit : SnpAsSnp2le;
     }
 
     private static string? SnpAsRefusal(Analysis a)
@@ -105,16 +115,17 @@ public abstract class Analysis(string name)
         if (a.SnpAs.Trim().Length == 0) return null;
         if (SolverOf(a) == SolverNative)
             return $"'{a.Name}': SnpAs is read by an external solver only; the native solver reads the file itself. Remove it, or set Solver.";
-        return SnpAsOf(a) is SnpAsSnp2le or SnpAsFit or SnpAsRefuse ? null : $"'{a.Name}': SnpAs must be snp2le, fit or refuse, not '{a.SnpAs.Trim()}'.";
+        bool file = ReadsTouchstone(a, SolverOf(a));
+        return a.SnpAs.Trim().Trim('"').ToLowerInvariant() is var s && (s is SnpAsSnp2le or SnpAsFit or SnpAsRefuse || s == SnpAsFile && file) ? null
+            : $"'{a.Name}': SnpAs must be {(file ? "file, " : "")}snp2le, fit or refuse, not '{a.SnpAs.Trim()}'.";
     }
 
-    /// <summary>The solvers an analysis type can use: transient and AC take ngspice and VACASK, DC and S-parameters VACASK. Null for a type
+    /// <summary>The solvers an analysis type can use: DC, S-parameters, AC and transient take ngspice and VACASK, harmonic balance and the oscillator VACASK. Null for a type
     /// with no <c>Solver=</c> key.</summary>
     public static IReadOnlyList<string>? SolversFor(Analysis a) => a switch
     {
-        TransientAnalysis => [SolverNative, SolverNgspice, SolverVacask],
-        AcAnalysis => [SolverNative, SolverNgspice, SolverVacask],
-        DcAnalysis or SParameterAnalysis or HarmonicBalanceAnalysis or OscillatorAnalysis => [SolverNative, SolverVacask],
+        DcAnalysis or SParameterAnalysis or AcAnalysis or TransientAnalysis => [SolverNative, SolverNgspice, SolverVacask],
+        HarmonicBalanceAnalysis or OscillatorAnalysis => [SolverNative, SolverVacask],
         _ => null,
     };
 
@@ -128,7 +139,7 @@ public abstract class Analysis(string name)
         string kind = a switch { TransientAnalysis => "transient", DcAnalysis => "DC", AcAnalysis => "AC",
                                  HarmonicBalanceAnalysis => "harmonic balance", OscillatorAnalysis => "oscillator", _ => "S-parameter" };
         return $"{kind} '{a.Name}': Solver must be {string.Join(", ", allowed.Take(allowed.Count - 1))} or {allowed[^1]}, not '{s}'" +
-               (s is SolverNgspice ? " (ngspice runs a transient or AC analysis only)." : ".");
+               (s is SolverNgspice ? " (ngspice runs DC, S-parameters, AC and transient only)." : ".");
     }
 
     // ── Harmonic balance and shooting on VACASK (brief VCK-5) ─────────────────────────────────────────────────

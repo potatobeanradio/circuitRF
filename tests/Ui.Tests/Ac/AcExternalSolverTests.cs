@@ -81,12 +81,14 @@ public sealed class AcExternalSolverTests
     }
 
     [Fact]
-    public void TheSpiceDeck_RefusesASweepItsAcCannotReproduce_AndANoStimulusBench()
+    public void TheSpiceDeck_WritesASweepNoOneLineCanSayAsSeveral_AndRefusesANoStimulusBench()
     {
         var (nl, ac) = Build(Rlc.Replace("Points=25", "Points=20"));
         var deck = SpiceDeckWriter.Write(SpiceDeckRequest.ForAc(nl, ac));
-        Assert.False(deck.Ok);
-        Assert.Contains("no list", deck.Refusals.Single().Message);
+        Assert.True(deck.Ok, string.Join("; ", deck.Refusals.Select(r => r.Message)));
+        Assert.Equal(20, deck.SweepPieces.Sum(p => p.Length));
+        Assert.Equal(deck.SweepPieces.Count, deck.Text!.Split('\n').Count(l => l.StartsWith(".ac ")));
+        Assert.True(deck.SweepPieces.Count > 1);
 
         var (nl2, ac2) = Build(Rlc.Replace(" AcMag=2 AcPhase=30", ""));
         var none = SpiceDeckWriter.Write(SpiceDeckRequest.ForAc(nl2, ac2));

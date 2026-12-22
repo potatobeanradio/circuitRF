@@ -6048,7 +6048,7 @@ and only the lower entries (<code>SdB_3_1</code>, never <code>SdB_1_3</code>) ar
 not (an amplifier).</li>
 </ul>
 <p><strong>As lumped elements.</strong> Right-click it ▸ <strong>Convert to Lumped Element…</strong> puts a cell of ordinary parts in its place
-(<a href="snp2le.html">Convert to Lumped Element</a>). On VACASK or ngspice a run converts the file itself (<a href="vacask.html#touchstone">Touchstone</a>).</p>
+(<a href="snp2le.html">Convert to Lumped Element</a>). On VACASK, or in an ngspice transient, a run converts the file itself; ngspice reads it directly otherwise (<a href="vacask.html#touchstone">Touchstone</a>).</p>
 <p><strong>A missing file.</strong> When a run cannot find the file, it says what in the workspace writes it: an EM setup (a <code>.cem</code>),
 a 3D view's setup and its solver, or a TRL bench. The Messages row has an <strong>Open</strong> button for that document; run it,
 then simulate again. When that document wrote the file with another port count, the run names that file instead. A

@@ -5,6 +5,23 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## ngspice for DC, S-parameters and noise: what it does without saying (2026-12-21, ngspice 47)
+
+- **Several analysis lines of one kind come back as plots in the reverse of their order, and a plot's name says nothing about its line.** `.sp` plots are matched by
+  their frequency grid; `.noise` plots carry a marker resistor of known density as the first output, which says which way round they are.
+- **`.sp ... 1` (its own noise) is wrong for a two-port with no impedance matrix**, a lone shunt resistor being one. The noise is read through `.noise` and the same
+  sensing outputs the VACASK route uses. `onoise_spectrum` is V/sqrt(Hz). A port source's own resistance adds none.
+- **`.ac lin 2` and `.sp lin 2` run the first point only** (`.noise lin 2` runs both), so two points are two lines.
+- **`.sp` needs two ports**: a one-port bench gets an idle second one. A `.save` naming vectors drops the S vectors, so DC and S-parameter decks have none.
+- **The Touchstone reader (`xfer`) parses the option line's frequency unit and never applies it.** A GHz file gives its last row at every frequency, exit code 0, nothing
+  printed. It also takes the format word in capitals only (so the deck passes `r_i`/`db` itself), ignores `[Two-Port Data Order] 12_21`, and reads a long row of three or
+  more ports wrongly while printing a message on standard output only. circuitRF hands over the file unchanged and warns in red (`WrongResult`,
+  `NgspiceTouchstone.Bug`); `Live_TouchstoneInGHz_Runs_WithARedWarning` fails when ngspice is repaired, which is when the warning should go.
+- **ngspice lower-cases the paths in a deck**, so the file is copied beside it under a lower-case name.
+- **A BJT with a current-dependent base resistance (`Irb`, `Rbm` below `Rb`) differs by some 0.2 % in S21** at an operating point equal to a microvolt: ngspice's
+  linearisation takes the resistance as a constant. With `Rbm=Rb` and `Irb=0` the two agree to 3e-6, so it is the model, not the route.
+- **Not offered:** harmonic balance, loadpull, envelope (ngspice has none), and oscillators (`.pss` did not give a usable answer).
+
 ## Two reasons a drain-current network stopped improving (2026-12-21)
 
 - **L-BFGS alone stays far from the least error of a network with several inputs** (bias, temperature, trap states): many more iterations barely lower it. `AnnFinish`

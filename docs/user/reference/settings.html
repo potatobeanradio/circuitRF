@@ -1011,8 +1011,8 @@ program a panel of its own, and each says what circuitRF found: the version, whe
 it is one circuitRF has tested, where the program is, and how it was found.
 Beside each program's name, a green check and <strong>Installed</strong> means a run would find it; a grey <strong>Not Installed</strong>
 means it would not. The MPI launcher is part of Palace, so it sits inside Palace's panel.</p>
-<p><strong>Circuit</strong> comes last, below the 3D solvers, with two programs: <strong>ngspice</strong>, for transient and AC analyses
-(<code>Solver=ngspice</code>), and <strong>VACASK</strong>, below. The ngspice row works like the others. Blank searches <code>CIRCUITRF_NGSPICE</code>, then a copy circuitRF installed, then
+<p><strong>Circuit</strong> comes last, below the 3D solvers, with two programs: <strong>ngspice</strong>, for DC, S-parameter, AC and
+transient analyses (<code>Solver=ngspice</code>), and <strong>VACASK</strong>, below. The ngspice row works like the others. Blank searches <code>CIRCUITRF_NGSPICE</code>, then a copy circuitRF installed, then
 <code>PATH</code>, then the usual folders (Homebrew's on macOS, <code>/usr/bin</code> on Linux, <code>C:\Spice64\bin</code> on Windows), then conda environments.
 The version is what <code>ngspice -v</code> prints. On Windows the program is ngspice's console build, <code>ngspice_con.exe</code>.
 <strong>Install ngspice …</strong> fetches upstream's own build: on Windows the official archive (on Windows arm64 that is the x64
@@ -1046,7 +1046,7 @@ Homebrew package it needs is listed with a <strong>Copy</strong> button. <a href
 <tr>
 <td><strong>Preferred circuit solver</strong></td>
 <td>circuitRF</td>
-<td>The solver a new analysis on a schematic starts with: <strong>circuitRF</strong>, <strong>VACASK</strong> or <strong>ngspice</strong>, greyed when not installed. An analysis type the chosen solver does not run starts on circuitRF: ngspice runs AC and transient only, and loadpull, pursuit and envelope run on circuitRF alone. The analysis's own Solver can still be changed, and saved analyses do not change.</td>
+<td>The solver a new analysis on a schematic starts with: <strong>circuitRF</strong>, <strong>VACASK</strong> or <strong>ngspice</strong>, greyed when not installed. An analysis type the chosen solver does not run starts on circuitRF: ngspice runs DC, S-parameters, AC and transient, and loadpull, pursuit and envelope run on circuitRF alone. The analysis's own Solver can still be changed, and saved analyses do not change.</td>
 </tr>
 <tr>
 <td><strong>Memory limit</strong></td>
@@ -1061,7 +1061,7 @@ Homebrew package it needs is listed with a <strong>Copy</strong> button. <a href
 <tr>
 <td><strong>Auto Convert Touchstone</strong> (VACASK)</td>
 <td>on</td>
-<td>Whether a <strong>new</strong> VACASK or ngspice analysis converts its S-parameter blocks to lumped elements. Saved analyses do not change. Greyed until the <a href="snp2le.html">snp2le plugin</a> is installed. See <a href="vacask.html#touchstone">Touchstone</a>.</td>
+<td>Whether a <strong>new</strong> VACASK or ngspice analysis converts its S-parameter blocks to lumped elements. ngspice reads the files itself in DC, S-parameter and AC analyses, so there it applies to a transient only. Saved analyses do not change. Greyed until the <a href="snp2le.html">snp2le plugin</a> is installed. See <a href="vacask.html#touchstone">Touchstone</a>.</td>
 </tr>
 <tr>
 <td><strong>Path</strong> (one per program)</td>

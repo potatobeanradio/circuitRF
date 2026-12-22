@@ -2155,7 +2155,7 @@ internal static class Check
                 foreach (var l in deck.Lines) f.Add(CliDiagnostics.CheckTranLineFit(path, tran.Name, l.Sentence));
             }
             // brief VCK-4 — an AC analysis the run would refuse, said first: no source states an AcMag, or an external solver's deck
-            // cannot say the bench or the sweep exactly (ngspice's .ac has no list). The writers' own refusals, as a finding.
+            // cannot say the bench exactly. The writers' own refusals, as a finding.
             foreach (var ac in tb.Analyses.OfType<AcAnalysis>().Where(a => a.Enabled))
             {
                 if (!CircuitRF.Engine.SParameterEngine.HasAcStimulus(nl))
@@ -2163,12 +2163,27 @@ internal static class Check
                 if (Analysis.SolverOf(ac) != Analysis.SolverNgspice) continue;     // VACASK's are said below, with its other analyses
                 var deck = CircuitRF.Design.Circuit.ExternalDecks.Look(nl, ac, tb, lib);
                 foreach (string r in deck.Refusals) f.Add(CliDiagnostics.CheckAcRefused(path, ac.Name, r));
-                foreach (var u in deck.Touchstone.Where(u => u.Refusal is null)) f.Add(CliDiagnostics.CheckTouchstone(path, ac.Name, u.Outlook));
+                Touchstones(ac.Name, deck.Touchstone);
+            }
+            foreach (var a in tb.Analyses.Where(a => a.Enabled && a is (DcAnalysis or SParameterAnalysis) && Analysis.SolverOf(a) == Analysis.SolverNgspice))
+            {
+                var deck = CircuitRF.Design.Circuit.ExternalDecks.Look(nl, a, tb, lib);
+                foreach (string r in deck.Refusals) f.Add(CliDiagnostics.CheckNgspiceUntranslatable(path, a.Name, r));
+                Touchstones(a.Name, deck.Touchstone);
+            }
+            // how each S-parameter block reaches ngspice, and what ngspice is known to misread in its file (the run's own warning, said first)
+            void Touchstones(string analysis, IReadOnlyList<CircuitRF.Core.Netlist.SnpUse> uses)
+            {
+                foreach (var u in uses.Where(u => u.Refusal is null))
+                {
+                    f.Add(CliDiagnostics.CheckTouchstone(path, analysis, u.Outlook));
+                    if (u.Bug is { } bug) f.Add(CliDiagnostics.CheckTouchstoneMisread(path, analysis, $"{u.Instance}: {bug}"));
+                }
             }
             // brief-vck-2 R-vck2-4 — under Solver=vacask, every element the VACASK deck writer would refuse, said first, by name.
             var onVacask = tb.Analyses.Where(a => a.Enabled && CircuitRF.Design.Circuit.ExternalDecks.SolverOf(a) == CircuitRF.Design.Circuit.ExternalDecks.VacaskSolver)
                                       .Select(a => a.Name).ToList();
-            // brief-vck-3 R-vck3-1 — a Solver the analysis type cannot use is refused by name (Solver=ngspice on sparam), said first
+            // brief-vck-3 R-vck3-1 — a Solver the analysis type cannot use is refused by name (Solver=ngspice on hb), said first
             foreach (var bad in tb.Analyses.Where(a => a.Enabled && Analysis.SolverRefusal(a) is not null))
                 f.Add(CliDiagnostics.CheckSolverInvalid(path, bad.Name, Analysis.SolverRefusal(bad)!));
             if (onVacask.Count > 0)

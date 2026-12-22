@@ -124,7 +124,12 @@ public sealed partial class SolverRowViewModel : ObservableObject
     partial void OnSelectedChanged(string? oldValue, string newValue)
     {
         Rebuild();
-        if (IsNew && oldValue == Analysis.SolverNative) SnpAs = AutoConvertTouchstone() ? "" : Analysis.SnpAsRefuse;
+        // Auto Convert Touchstone is about converting: where the solver reads the file itself there is nothing to convert, and nothing to refuse
+        bool wasRead = ReadsTouchstone && oldValue == Analysis.SolverNgspice;
+        if (IsNew && (oldValue == Analysis.SolverNative || FileIsRead || wasRead))
+            SnpAs = !IsExternal || FileIsRead || AutoConvertTouchstone() ? "" : Analysis.SnpAsRefuse;
+        else if (!FileIsRead && SnpAs.Trim().Equals(Analysis.SnpAsFile, StringComparison.OrdinalIgnoreCase)) SnpAs = "";
+        TouchstoneOffered();
         OnPropertyChanged(nameof(IsExternal));
         OnPropertyChanged(nameof(IsVisible));
         OnPropertyChanged(nameof(Greyed));
@@ -163,14 +168,27 @@ public sealed partial class SolverRowViewModel : ObservableObject
     /// <summary>An external solver is chosen: the Touchstone row applies.</summary>
     public bool IsExternal => Selected != Analysis.SolverNative;
 
-    /// <summary>The values <c>SnpAs</c> takes, in the row's order.</summary>
-    public static IReadOnlyList<string> SnpAsValues { get; } = [Analysis.SnpAsSnp2le, Analysis.SnpAsFit, Analysis.SnpAsRefuse];
-    public IReadOnlyList<string> TouchstoneChoices => SnpAsValues;
+    /// <summary>The analysis type is one ngspice reads a Touchstone file itself in (<see cref="Analysis.ReadsTouchstone"/>): any but a transient.</summary>
+    public bool ReadsTouchstone { get; init; }
+
+    private bool FileIsRead => ReadsTouchstone && Selected == Analysis.SolverNgspice;
+
+    /// <summary>The values <c>SnpAs</c> takes with the solver chosen, in the row's order. Changed in place, and the selection said again after it.</summary>
+    public ObservableCollection<string> TouchstoneChoices { get; } = [Analysis.SnpAsSnp2le, Analysis.SnpAsFit, Analysis.SnpAsRefuse];
+
+    private void TouchstoneOffered()
+    {
+        bool has = TouchstoneChoices[0] == Analysis.SnpAsFile;
+        if (FileIsRead && !has) TouchstoneChoices.Insert(0, Analysis.SnpAsFile);
+        else if (!FileIsRead && has) TouchstoneChoices.RemoveAt(0);
+        TouchstoneChanged();
+    }
 
     /// <summary>The bench's <c>SnpAs</c>, verbatim; blank when it does not state one.</summary>
     [ObservableProperty] private string _snpAs = "";
 
-    /// <summary>What an unstated <c>SnpAs</c> means here: fit on a transient whose Fit is yes, else snp2le.</summary>
+    /// <summary>What an unstated <c>SnpAs</c> means here: fit on a transient whose Fit is yes, else snp2le; where the solver reads the file
+    /// itself, the file.</summary>
     [ObservableProperty] private string _snpAsUnstated = Analysis.SnpAsSnp2le;
 
     /// <summary>The <c>SnpAs</c> the card writes: none with the native solver, which refuses one.</summary>
@@ -179,12 +197,15 @@ public sealed partial class SolverRowViewModel : ObservableObject
     /// <summary>The row's value: the one stated, else what unstated means.</summary>
     public string? Touchstone
     {
-        get => SnpAs.Trim() is { Length: > 0 } stated ? SnpAsValues.FirstOrDefault(v => v.Equals(stated, StringComparison.OrdinalIgnoreCase)) : SnpAsUnstated;
-        set { if (value is not null && value != Touchstone) SnpAs = value == SnpAsUnstated ? "" : value; }
+        get => SnpAs.Trim() is { Length: > 0 } stated ? TouchstoneChoices.FirstOrDefault(v => v.Equals(stated, StringComparison.OrdinalIgnoreCase)) : Unstated;
+        set { if (value is not null && value != Touchstone) SnpAs = value == Unstated ? "" : value; }
     }
+
+    private string Unstated => FileIsRead ? Analysis.SnpAsFile : SnpAsUnstated;
 
     public string TouchstoneNote => Touchstone switch
     {
+        Analysis.SnpAsFile => "ngspice reads each file itself. It makes no noise.",
         Analysis.SnpAsSnp2le => "A lumped model of each file, noise included. Needs the snp2le plugin.",
         Analysis.SnpAsFit => "circuitRF's own fit of each file. It makes no noise.",
         Analysis.SnpAsRefuse => "The run stops and names the S-parameter blocks.",

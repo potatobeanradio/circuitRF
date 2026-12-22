@@ -185,6 +185,14 @@ public static partial class VacaskRunner
             if (v.Length != nf) throw new VacaskRefusedException($"{who}: {run.Tag}'s noise rawfile {raw} holds {v.Length} frequencies, not the {nf} asked for: {run.Last()}");
             return v;
         }
+        AddNoiseCubes(ds, freq, s, z0, Density);
+    }
+
+    /// <summary>The noise cubes from the densities of the outputs both external solvers read (V²/Hz): <c>v1</c> the voltage of port 1, <c>p1_2</c> the sum
+    /// of ports 1 and 2, <c>q1_2</c> port 1 plus port 2 through the quadrature network.</summary>
+    internal static void AddNoiseCubes(DataSet ds, double[] freq, Mat<Complex>[] s, Complex[] z0, Func<string, double[]> Density)
+    {
+        int n = z0.Length, nf = freq.Length;
         var diag = Enumerable.Range(0, n).Select(i => Density($"v{i + 1}")).ToArray();
         var o = new NoiseOutput(nf, [], false, false);
         var cross = new (double[] P, double[] Q)[n, n];
@@ -261,10 +269,10 @@ public static partial class VacaskRunner
         return ds;
     }
 
-    private sealed record PortInfo(int Num, Complex Z0);
+    internal sealed record PortInfo(int Num, Complex Z0);
 
     /// <summary>The circuit's ports by number: the top-level Port, Term and P1Tone, with each one's reference impedance.</summary>
-    private static List<PortInfo> Ports(ElaboratedNetlist nl)
+    internal static List<PortInfo> Ports(ElaboratedNetlist nl)
     {
         var list = new List<PortInfo>();
         foreach (var c in nl.Components)

@@ -1,5 +1,5 @@
 // ================================================================
-//  NgspiceRunner.cs  —  a transient analysis solved by ngspice
+//  NgspiceRunner.cs  —  an analysis solved by ngspice: transient, AC, DC, S-parameters
 //  (docs/design/transient.md §9.3; brief TRN-7 R-trn7-4..7)
 //
 //  The bench is written by SpiceDeckWriter (TRN-6) into a scratch folder with its name map, ngspice is run on it in batch
@@ -10,12 +10,16 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using CircuitRF.Core.Netlist;
 using CircuitRF.Core.Design;
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Netlist.Spice;
+using CircuitRF.Engine.Vacask;
+using NumFlat;
+using RfCore;
 using RfCore.Data;
 using RfCore.Spice;
 
@@ -123,7 +127,8 @@ public static class NgspiceRunner
         }
 
         var ds = Pack(p, nl, deck, plot, who, tag, Last);
-        AddProvenance(ds, program, deckPath, deck);
+        AddProvenance(ds, ProvenanceOf(program, deckPath, deck));
+        foreach (string w in deck.Warnings) nl.AddWarningOnce($"ngspice-warn:{w}", w);
         nl.AddNoteOnce($"ngspice-ran:{p.Name}", $"{who} was solved by {tag} ({program.Path}); its deck: {deckPath}");
         // the approximate translations, each labelled (R-trn7-6)
         foreach (var (_, sentence) in deck.Fits) nl.AddNoteOnce($"ngspice-fit:{sentence}", sentence);
@@ -133,58 +138,25 @@ public static class NgspiceRunner
 
     /// <summary>
     /// brief VCK-4 — the AC analysis <paramref name="a"/> of <paramref name="nl"/>, on ngspice (<c>.op</c> then <c>.ac</c>): the cubes the native
-    /// run fills, <c>V[freq, node]</c>, <c>I[freq, branch]</c> and <c>OP.V</c>, from ngspice's own frequency vector. A sweep ngspice's
-    /// <c>.ac</c> cannot reproduce exactly (it has no list) is refused by the writer, naming how to spell one it can.
+    /// run fills, <c>V[freq, node]</c>, <c>I[freq, branch]</c> and <c>OP.V</c>, at the bench's own frequencies. A sweep no one
+    /// <c>.ac</c> line can say is several.
     /// </summary>
     public static DataSet RunAc(AcAnalysis a, ElaboratedNetlist nl, string? outputDirectory, RunControl? control = null,
                                 string benchName = "", string version = "")
     {
         string who = $"AC '{a.Name}'";
-        var program = Locate() ?? throw new InvalidOperationException($"{who}: {NotFound}");
-        control?.ThrowIfCancellationRequested();
-        if (LimitCheck.For(nl) is not null)
-            nl.AddWarningOnce("limits.not-checked:ngspice", LimitCheck.NotChecked(who, "a run by the external solver is not read for them").Render());
-
-        var deck = SpiceDeckWriter.Write(SpiceDeckRequest.ForAc(nl, a, benchName, version)
-            with { Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current, Cancel = control?.Token ?? default });
-        if (deck.Text is not { } text)
-            throw new InvalidOperationException(
-                $"{who}: the SPICE dialect has no exact translation of {deck.Refusals.Count} element{(deck.Refusals.Count == 1 ? "" : "s")}, " +
-                "so ngspice was not run: " + string.Join("; ", deck.Refusals.Select(r => r.Message)));
-
-        string dir = ScratchFolder(outputDirectory, a.Name);
-        string deckPath = Path.Combine(dir, "deck" + SpiceDeckWriter.Extension);
-        string rawPath = Path.Combine(dir, "out.raw");
-        File.WriteAllText(deckPath, text, new UTF8Encoding(false));
-        foreach (var i in deck.Includes) File.WriteAllText(Path.Combine(dir, i.FileName), i.Text, new UTF8Encoding(false));
-        File.WriteAllText(Path.Combine(dir, "names.txt"), MapText(deck), new UTF8Encoding(false));
-
-        string tag = $"ngspice {program.Version}";
-        var (exit, stdout, stderr) = Execute(program.Path, ["-b", "-n", "-r", rawPath, deckPath], dir, control, Path.Combine(dir, "ngspice.log"));
-        var said = stderr.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
-        foreach (var line in said) nl.AddNoteOnce($"ngspice-msg:{line}", $"{tag}: {line}");
-        string Last() => (said.Count > 0 ? said[^1]
-                          : stdout.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0)) ?? "it printed nothing";
-        if (exit != 0) throw new InvalidOperationException($"{who}: {tag} stopped with exit code {exit}: {Last()} (its deck and log: {dir})");
-        if (!File.Exists(rawPath)) throw new InvalidOperationException($"{who}: {tag} wrote no rawfile: {Last()} (its deck and log: {dir})");
-
-        IReadOnlyList<RawPlot> plots;
-        try { plots = RawFileReader.Read(rawPath); }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or FormatException or OverflowException)
-        {
-            throw new InvalidOperationException($"{who}: {tag}'s rawfile could not be read: {ex.Message} (its deck and log: {dir})");
-        }
-        var plot = plots.LastOrDefault(pl => pl.Plotname.Contains("ac", StringComparison.OrdinalIgnoreCase) && pl.IsComplex)
-                   ?? throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, tag, "an AC plot", $"{Last()} (its deck and log: {dir})").Render());
+        var run = RunDeck(SpiceDeckRequest.ForAc(nl, a, benchName, version), who, nl, outputDirectory, control);
+        var (deck, plots, tag, dir) = (run.Deck, run.Plots, run.Tag, run.Dir);
+        string Last() => run.Last;
+        var parts = InOrder(plots, "AC ", deck.SweepPieces)
+                    ?? throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, tag, "an AC plot of each part of the sweep", $"{Last()} (its deck and log: {dir})").Render());
         var opPlot = plots.LastOrDefault(pl => pl.Plotname.Contains("operating", StringComparison.OrdinalIgnoreCase));
 
-        // ngspice's frequency vector is complex, with the frequency in the real part
-        var fv = plot.Find("frequency") ?? throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, tag, "a frequency vector", Last()).Render());
-        double[] freq = plot.Complex![fv.Index].Select(c => c.Real).ToArray();
+        double[] freq = [.. deck.SweepPieces.SelectMany(p => p)];
 
         System.Numerics.Complex[] Vector(string deckVector, string what)
-            => plot.Find(deckVector) is { } rv ? plot.Complex![rv.Index]
-             : throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, tag, $"the vector {deckVector} ({what})", Last()).Render());
+            => [.. parts.SelectMany(plot => plot.Find(deckVector) is { } rv ? plot.Complex![rv.Index]
+             : throw new InvalidOperationException(AcDiagnostics.ExternalMissing(who, tag, $"the vector {deckVector} ({what})", Last()).Render()))];
 
         var rec = TransientEngine.RecordedNodes(nl);
         var byNet = deck.Saved.Where(s => s.Vector.StartsWith("v(", StringComparison.OrdinalIgnoreCase))
@@ -220,16 +192,200 @@ public static class NgspiceRunner
         }
 
         var ds = SParameterEngine.PackAc(nl, freq, [.. rec.Select(r => r.name)], v, [.. probes.Select(c => c.InstancePath)], iv, op);
-        AddProvenance(ds, program, deckPath, deck);
-        nl.AddNoteOnce($"ngspice-ran:{a.Name}", $"{who} was solved by {tag} ({program.Path}); its deck: {deckPath}");
-        foreach (var (_, sentence) in deck.Fits) nl.AddNoteOnce($"ngspice-fit:{sentence}", sentence);
+        AddProvenance(ds, run.Provenance);
         return ds;
     }
 
-    /// <summary>The run's record: the program, the deck, and how each S-parameter block was written into it.</summary>
-    private static void AddProvenance(DataSet ds, NgspiceProgram program, string deckPath, SpiceDeck deck)
+    // ── DC, S-parameters ─────────────────────────────────────────────────
+
+    /// <summary>What one run of ngspice left: its deck, its plots, and what it said.</summary>
+    private sealed record DeckRun(SpiceDeck Deck, IReadOnlyList<RawPlot> Plots, string Tag, string Dir, string Last, IReadOnlyList<string> Provenance);
+
+    /// <summary>Writes the deck of <paramref name="request"/> (an AC, a DC or an S-parameter analysis), runs ngspice on it and reads every plot back.
+    /// Nothing found, a refused element, an exit code or an unreadable rawfile is a failed run, never a native one.</summary>
+    private static DeckRun RunDeck(SpiceDeckRequest request, string who, ElaboratedNetlist nl, string? outputDirectory, RunControl? control)
     {
-        string[] lines = [$"Ngspice.Version = {program.Version}", $"Ngspice.Deck = {deckPath}", .. deck.Touchstone.Select(u => $"Ngspice.Touchstone = {u.Record}")];
+        var program = Locate() ?? throw new InvalidOperationException($"{who}: {NotFound}");
+        control?.ThrowIfCancellationRequested();
+        if (LimitCheck.For(nl) is not null)
+            nl.AddWarningOnce("limits.not-checked:ngspice", LimitCheck.NotChecked(who, "a run by the external solver is not read for them").Render());
+
+        var deck = SpiceDeckWriter.Write(request with { Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current, Cancel = control?.Token ?? default });
+        if (deck.Text is not { } text)
+            throw new InvalidOperationException(
+                $"{who}: the SPICE dialect has no exact translation of {deck.Refusals.Count} element{(deck.Refusals.Count == 1 ? "" : "s")}, " +
+                "so ngspice was not run: " + string.Join("; ", deck.Refusals.Select(r => r.Message)));
+
+        string dir = ScratchFolder(outputDirectory, request.Target.Name);
+        string deckPath = Path.Combine(dir, "deck" + SpiceDeckWriter.Extension);
+        string rawPath = Path.Combine(dir, "out.raw");
+        File.WriteAllText(deckPath, text, new UTF8Encoding(false));
+        foreach (var i in deck.Includes) File.WriteAllText(Path.Combine(dir, i.FileName), i.Text, new UTF8Encoding(false));
+        foreach (var f in deck.Files) File.Copy(f.SourcePath, Path.Combine(dir, f.FileName), overwrite: true);
+        File.WriteAllText(Path.Combine(dir, "names.txt"), MapText(deck), new UTF8Encoding(false));
+
+        string tag = $"ngspice {program.Version}";
+        var (exit, stdout, stderr) = Execute(program.Path, ["-b", "-n", "-r", rawPath, deckPath], dir, control, Path.Combine(dir, "ngspice.log"));
+        var said = stderr.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
+        foreach (var line in said) nl.AddNoteOnce($"ngspice-msg:{line}", $"{tag}: {line}");
+        string last = (said.Count > 0 ? said[^1] : stdout.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0)) ?? "it printed nothing";
+        if (exit != 0) throw new InvalidOperationException(NgspiceDiagnostics.Exit(who, tag, exit, last, dir).Render());
+        if (!File.Exists(rawPath)) throw new InvalidOperationException(NgspiceDiagnostics.Missing(who, tag, "rawfile", last, dir).Render());
+        foreach (string w in deck.Warnings) nl.AddWarningOnce($"ngspice-warn:{w}", w);
+        if (deck.Files.Count > 0) ReadTouchstoneMessages(stdout, who, tag, dir, nl);
+
+        IReadOnlyList<RawPlot> plots;
+        try { plots = RawFileReader.Read(rawPath); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or FormatException or OverflowException)
+        {
+            throw new InvalidOperationException(NgspiceDiagnostics.Unreadable(who, tag, ex.Message, dir).Render());
+        }
+        nl.AddNoteOnce($"ngspice-ran:{request.Target.Name}", $"{who} was solved by {tag} ({program.Path}); its deck: {deckPath}");
+        foreach (var (_, sentence) in deck.Fits) nl.AddNoteOnce($"ngspice-fit:{sentence}", sentence);
+        return new DeckRun(deck, plots, tag, dir, last, ProvenanceOf(program, deckPath, deck));
+    }
+
+    /// <summary>What ngspice says of a Touchstone file it reads goes to its standard output with exit code 0, whatever became of the file: one it could
+    /// not open or found no option line in is a failed run, and anything else is a file it misread.</summary>
+    private static void ReadTouchstoneMessages(string stdout, string who, string tag, string dir, ElaboratedNetlist nl)
+    {
+        foreach (string message in stdout.Split('\n').Where(l => l.Contains("Message:", StringComparison.Ordinal))
+                                          .Select(l => l[(l.IndexOf("Message:", StringComparison.Ordinal) + 8)..].Trim()).Distinct())
+        {
+            if (message.StartsWith("Ignoring noise parameters", StringComparison.Ordinal)) continue;     // said by the deck's own warning
+            if (message.StartsWith("Can not open", StringComparison.Ordinal) || message.StartsWith("No option line", StringComparison.Ordinal)
+                || message.StartsWith("Error", StringComparison.Ordinal))
+                throw new InvalidOperationException(NgspiceDiagnostics.Touchstone(who, tag, message, dir).Render());
+            nl.AddWarningOnce($"ngspice-touchstone:{message}", WrongResult.Say($"{tag} misread a Touchstone file: {message}"));
+        }
+    }
+
+    /// <summary>The DC analysis <paramref name="a"/> on ngspice (<c>.op</c>), in the native run's cubes.</summary>
+    public static DataSet RunDc(DcAnalysis a, ElaboratedNetlist nl, string? outputDirectory, RunControl? control = null, string benchName = "", string version = "")
+    {
+        var ds = DcResultPacker.Pack(SolveDc(a, nl, outputDirectory, control, benchName, version, out var provenance), nl);
+        AddProvenance(ds, provenance);
+        return ds;
+    }
+
+    /// <summary>The same as the DC engine's own result: every node, and every IProbe's current.</summary>
+    public static NonlinearDcEngine.DcResult SolveDc(DcAnalysis a, ElaboratedNetlist nl, string? outputDirectory, RunControl? control, string benchName,
+                                                     string version, out IReadOnlyList<string> provenance)
+    {
+        string who = $"DC '{a.Name}'";
+        var run = RunDeck(SpiceDeckRequest.ForDc(nl, a, benchName, version), who, nl, outputDirectory, control);
+        var plot = run.Plots.LastOrDefault(pl => pl.Plotname.Contains("operating", StringComparison.OrdinalIgnoreCase))
+                   ?? throw new InvalidOperationException(NgspiceDiagnostics.Missing(who, run.Tag, "operating point", run.Last, run.Dir).Render());
+        var nodeV = new double[Math.Max(0, nl.Nodes.Count - 1)];
+        for (int i = 0; i < nodeV.Length; i++)
+            if (plot.RealOf($"v({run.Deck.Names.Net(nl.Nodes.NameOf(i + 1))})") is { Length: > 0 } v) nodeV[i] = v[0];
+        var probes = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var ec in nl.Components.Where(c => c.Model is IProbeModel))
+            if (plot.RealOf($"i({run.Deck.Names.Instance(ec.InstancePath, 'V')})") is { Length: > 0 } iv) probes[ec.InstancePath] = iv[0];
+        provenance = run.Provenance;
+        return new NonlinearDcEngine.DcResult(nodeV, converged: true, iters: 0, residual: 0, new NonlinearDcEngine.ConvergenceTrace(), probes);
+    }
+
+    /// <summary>
+    /// The S-parameter analysis <paramref name="a"/> on ngspice (<c>.sp</c>): <c>S</c> and <c>Z0</c>, and with its noise on the noise cubes. A sweep no
+    /// one line can say is several, and ngspice writes a plot for each in the reverse of their order, so they are matched by their frequencies.
+    /// </summary>
+    public static DataSet RunSParam(SParameterAnalysis a, ElaboratedNetlist nl, string? outputDirectory, RunControl? control = null, string benchName = "", string version = "")
+    {
+        string who = $"S-parameter '{a.Name}'";
+        var run = RunDeck(SpiceDeckRequest.ForSParam(nl, a, benchName, version), who, nl, outputDirectory, control);
+        var ports = VacaskRunner.Ports(nl);
+        int n = ports.Count;
+        InvalidOperationException Missing(string what) => new(NgspiceDiagnostics.Missing(who, run.Tag, what, run.Last, run.Dir).Render());
+
+        var pieces = run.Deck.SweepPieces;
+        double[] freq = [.. pieces.SelectMany(p => p)];
+        var parts = InOrder(run.Plots, "SP ", pieces) ?? throw Missing("S-parameters of a part of the sweep");
+        var mats = new Mat<Complex>[freq.Length];
+        int at = 0;
+        foreach (var (plot, piece) in parts.Zip(pieces))
+        {
+            var sv = new Complex[n, n][];
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++) sv[i, j] = plot.Find($"S_{i + 1}_{j + 1}") is { } rv ? plot.Complex![rv.Index] : throw Missing($"vector S_{i + 1}_{j + 1}");
+            for (int f = 0; f < piece.Length; f++, at++)
+            {
+                mats[at] = new Mat<Complex>(n, n);
+                for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) mats[at][i, j] = sv[i, j][f];
+            }
+        }
+
+        var z0 = ports.Select(p => p.Z0).ToArray();
+        var ds = DataSetBuilder.FromSnp(new SNP(freq, mats, MatrixType.S, MatrixFormat.RI, z0[0]));
+        ds.Add("Z0", DataSetBuilder.BuildZ0Cube(z0));
+        if (a.Noise)
+        {
+            var density = NoiseDensities(run, freq.Length, Missing);
+            VacaskRunner.AddNoiseCubes(ds, freq, mats, z0, tag => density[tag]);
+        }
+        int[] nums = [.. ports.Select(p => p.Num)];
+        if (!nums.Select((x, k) => x == k + 1).All(b => b) && nums.Distinct().Count() == nums.Length)
+            foreach (string cube in new[] { "S", "Z0", "Cs" })
+                if (ds.Contains(cube)) ds.Add(cube, DataSetBuilder.WithPortNumbers(ds[cube], nums));
+        AddProvenance(ds, run.Provenance);
+        return ds;
+    }
+
+    /// <summary>The complex plot of each part of a sweep, in the sweep's order (ngspice writes them in its reverse), or null where one is missing.</summary>
+    private static List<RawPlot>? InOrder(IReadOnlyList<RawPlot> plots, string kind, IReadOnlyList<double[]> pieces)
+    {
+        var left = plots.Where(pl => pl.Plotname.StartsWith(kind, StringComparison.OrdinalIgnoreCase) && pl.IsComplex).ToList();
+        var found = new List<RawPlot>();
+        foreach (var piece in pieces)
+        {
+            if (left.FirstOrDefault(pl => SameGrid(FrequencyOf(pl), piece)) is not { } plot) return null;
+            left.Remove(plot);
+            found.Add(plot);
+        }
+        return found;
+    }
+
+    private static double[] FrequencyOf(RawPlot plot) => plot.RealOf("frequency") ?? [];
+
+    /// <summary>ngspice steps a grid by adding or multiplying, so its points sit within rounding of the ones asked for.</summary>
+    private static bool SameGrid(double[] got, double[] asked) =>
+        got.Length == asked.Length && got.Zip(asked, (x, y) => Math.Abs(x - y) <= 1e-6 * Math.Max(Math.Abs(y), 1e-3)).All(b => b);
+
+    /// <summary>Each noise output's density in V²/Hz over the whole sweep, by its tag. ngspice names no noise plot; the first output written is a
+    /// resistor of known density, so where it comes back says whether the plots are in the lines' order or its reverse.</summary>
+    private static Dictionary<string, double[]> NoiseDensities(DeckRun run, int points, Func<string, InvalidOperationException> missing)
+    {
+        var plots = run.Plots.Where(pl => pl.Plotname.Contains("Noise Spectral Density", StringComparison.OrdinalIgnoreCase)).ToList();
+        var (tags, pieces) = (run.Deck.NoiseTags, run.Deck.SweepPieces);
+        if (plots.Count != tags.Count * pieces.Count) throw missing($"noise plot for each of its {tags.Count * pieces.Count} noise lines ({plots.Count} found)");
+        double[] Of(RawPlot p) => [.. (p.RealOf("onoise_spectrum") ?? throw missing("vector onoise_spectrum")).Select(v => v * v)];
+        double known = 4 * Temperature.Boltzmann * Temperature.NominalK;
+        bool IsMark(int first) => Enumerable.Range(first, pieces.Count).All(k => Of(plots[k]).All(d => Math.Abs(d / known - 1) < 1e-3));
+        if (IsMark(plots.Count - pieces.Count)) plots.Reverse();
+        else if (!IsMark(0)) throw missing("noise plot in an order that can be told");
+        var result = new Dictionary<string, double[]>(StringComparer.Ordinal);
+        for (int t = 0; t < tags.Count; t++)
+        {
+            var all = new List<double>(points);
+            for (int k = 0; k < pieces.Count; k++)
+            {
+                var plot = plots[t * pieces.Count + k];
+                if (!SameGrid(FrequencyOf(plot), pieces[k])) throw missing($"noise of a part of the sweep ({tags[t]})");
+                all.AddRange(Of(plot));
+            }
+            result[tags[t]] = [.. all];
+        }
+        return result;
+    }
+
+    /// <summary>The run's record: the program, the deck, and how each S-parameter block was written into it.</summary>
+    private static IReadOnlyList<string> ProvenanceOf(NgspiceProgram program, string deckPath, SpiceDeck deck) =>
+        [$"Ngspice.Version = {program.Version}", $"Ngspice.Deck = {deckPath}", .. deck.Touchstone.Select(u => $"Ngspice.Touchstone = {u.Record}")];
+
+    /// <summary>Puts a run's record into a DataSet of it.</summary>
+    public static void AddProvenance(DataSet ds, IReadOnlyList<string> record)
+    {
+        string[] lines = [.. record];
         ds.Add(ProvenanceCube, new DataCube([new Axis("field", [.. Enumerable.Range(0, lines.Length).Select(i => (double)i)], "", lines)],
                                             [.. Enumerable.Range(0, lines.Length).Select(i => (double)i)]));
     }

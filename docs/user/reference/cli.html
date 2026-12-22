@@ -4422,7 +4422,7 @@ reordered) and call it an extraction.</p>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist bench.csch -o bench.sim
 <span class="prompt">$ </span>vacask bench.sim</code></pre>
 <p><code>.sim</code> is a <a href="vacask.html">VACASK</a> deck and <code>.cir</code> an <a href="transient.html#ngspice">ngspice</a> one; <code>--dialect</code> says which whatever the extension. A VACASK deck holds every analysis VACASK
-can run, whatever its <code>Solver</code>, or the ones <code>--analysis</code> names; an ngspice deck holds one, a transient or an AC. The models of its S-parameter blocks
+can run, whatever its <code>Solver</code>, or the ones <code>--analysis</code> names; an ngspice deck holds one: a transient, AC, DC or S-parameter analysis. The models of its S-parameter blocks
 (<a href="vacask.html#touchstone">Touchstone</a>) are written beside it. When a part has no exact translation every one is listed, nothing is written and the exit is <strong>1</strong>.</p>
 <h3 id="netlist-to-schematic">Drawing a netlist: <code>--to-schematic</code></h3>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist filter.cnl --to-schematic -o filter.csch

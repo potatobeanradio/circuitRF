@@ -22,7 +22,8 @@ public static class RunMessages
             if (RunNotes.IsDetail(n)) pattern.Add(n);
             else sink.Post(MessageLevel.Info, n);
         }
-        foreach (var w in result.Warnings) sink.Post(MessageLevel.Warning, w);
+        // a solver's own bug that makes the result wrong is red, though the run finished
+        foreach (var w in result.Warnings) sink.Post(CircuitRF.Core.Netlist.WrongResult.Is(w) ? MessageLevel.Error : MessageLevel.Warning, w);
         PostPatternNotes(sink, pattern, owner);
         foreach (var e in result.Errors)
         {
@@ -42,8 +43,8 @@ public static class RunMessages
         return Task.CompletedTask;
     };
 
-    /// <summary>The level of a successful run's own row: a warning when an analysis in it failed.</summary>
-    public static MessageLevel OutcomeLevel(RunResult result) => result.Errors.Count > 0 ? MessageLevel.Warning : MessageLevel.Success;
+    /// <summary>The level of a successful run's own row: a warning when an analysis in it failed or its result is known to be wrong.</summary>
+    public static MessageLevel OutcomeLevel(RunResult result) => result.Errors.Count > 0 || result.Warnings.Any(CircuitRF.Core.Netlist.WrongResult.Is) ? MessageLevel.Warning : MessageLevel.Success;
 
     /// <summary>One row for <paramref name="notes"/>, with the notes a click away; nothing for none.</summary>
     public static void PostPatternNotes(IMessageSink sink, IReadOnlyList<string> notes, Func<Window?> owner)

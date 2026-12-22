@@ -16,7 +16,7 @@ public sealed class AcBodyViewModel : ObservableObject
     public ObservableCollection<FrequencySpecViewModel> Segments { get; } = [];
 
     /// <summary>The Solver row: native, ngspice or VACASK, each only while discovered or named by the bench.</summary>
-    public SolverRowViewModel SolverRow { get; } = new(Analysis.SolverNgspice, Analysis.SolverVacask);
+    public SolverRowViewModel SolverRow { get; } = new(Analysis.SolverNgspice, Analysis.SolverVacask) { ReadsTouchstone = true };
 
     /// <summary>The analysis this body was loaded from, or null for a new one.</summary>
     public AcAnalysis? Source { get; private set; }

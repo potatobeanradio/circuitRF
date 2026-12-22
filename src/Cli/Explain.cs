@@ -1914,7 +1914,7 @@ internal static class Explain
         string method = solver == Analysis.SolverVacask
             ? a switch { DcAnalysis => "op", SParameterAnalysis => "acsp", AcAnalysis => "ac",
                          HarmonicBalanceAnalysis hbm => Analysis.PeriodicMethodOf(hbm) == Analysis.MethodShooting ? "pss (shooting)" : "hb",
-                         OscillatorAnalysis => "pss (shooting, free-running)", _ => "tran" } : a is AcAnalysis ? ".ac" : "tran";
+                         OscillatorAnalysis => "pss (shooting, free-running)", _ => "tran" } : a switch { AcAnalysis => ".ac", DcAnalysis => ".op", SParameterAnalysis => ".sp", _ => "tran" };
         if (solver == Analysis.SolverVacask)
         {
             CircuitRF.Design.Circuit.VacaskLocator.Ensure();
@@ -1933,7 +1933,11 @@ internal static class Explain
         {
             using var nl = Check.ElaborateReadOnly(lib, tb, sourcePath);
             if (nl.Components.Any(c => c.Model is CircuitRF.Core.Devices.SnpModel))
-                foreach (var use in CircuitRF.Design.Circuit.ExternalDecks.Look(nl, a, tb, lib).Touchstone) lines.Add("Touchstone " + use.Outlook);
+                foreach (var use in CircuitRF.Design.Circuit.ExternalDecks.Look(nl, a, tb, lib).Touchstone)
+                {
+                    lines.Add("Touchstone " + use.Outlook);
+                    if (use.Bug is { } bug) lines.Add("WRONG RESULT: " + use.Instance + ": " + bug);
+                }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { /* a design that does not elaborate is check's to report */ }
         return lines;

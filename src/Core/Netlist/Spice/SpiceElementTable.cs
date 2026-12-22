@@ -176,7 +176,7 @@ public static class SpiceElementTable
             "Per-unit-length matrices fitted at SpiceLineFreq with SpiceLines=rlgc. The dialect's CPL takes diagonal R and G only.",
             Vacask: "refused: VACASK has no coupled line", VacaskTranslation: SpiceTranslation.Refused, VacaskNote: "SpiceLines=rlgc writes ngspice's CPL, which VACASK has no counterpart for."),
         new(["SnP"], "an include of snp2le's model of the file", SpiceTranslation.OnRequest, null,
-            "SnpAs=snp2le (the default, with the snp2le plugin), fit for circuitRF's own noiseless fit, or refuse. An EM cell run from its result is one of these.",
+            "SnpAs=file (the default for DC, S-parameters and AC): ngspice reads the file itself, through its xfer model. In a transient, SnpAs=snp2le (the default, with the snp2le plugin), fit for circuitRF's own noiseless fit, or refuse. An EM cell run from its result is one of these.",
             Vacask: "an include of snp2le's model of the file"),
         new(["Filter", "Duplexer"], "a subcircuit of circuitRF's fit", SpiceTranslation.OnRequest, null, "SpiceFit=yes.",
             Vacask: "a subcircuit of circuitRF's fit, behavioural sources"),

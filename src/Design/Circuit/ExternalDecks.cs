@@ -47,7 +47,7 @@ public static class ExternalDecks
         return ([.. s.Refusals.Select(r => r.Message)], s.Touchstone, s.Lines);
     }
 
-    /// <summary>The ngspice deck of an analysis that solver runs here (transient, AC), or null for one it does not.</summary>
+    /// <summary>The ngspice deck of an analysis that solver runs here (transient, AC, DC, S-parameters), or null for one it does not.</summary>
     public static SpiceDeckRequest? Ngspice(ElaboratedNetlist nl, Analysis a, TestBench tb, Library lib, string bench = "", string version = "") => a switch
     {
         TransientAnalysis tran => new SpiceDeckRequest
@@ -56,6 +56,8 @@ public static class ExternalDecks
             SnpModels = SnpModelSource.Current,
         },
         AcAnalysis ac => SpiceDeckRequest.ForAc(nl, ac, bench, version) with { Bench = tb, Library = lib, Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current },
+        DcAnalysis dc => SpiceDeckRequest.ForDc(nl, dc, bench, version) with { Bench = tb, Library = lib, Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current },
+        SParameterAnalysis sp => SpiceDeckRequest.ForSParam(nl, sp, bench, version) with { Bench = tb, Library = lib, Fits = new TransientSpiceFits(), SnpModels = SnpModelSource.Current },
         _ => null,
     };
 
@@ -74,7 +76,7 @@ public static class ExternalDecks
         var circuit = PreparedCircuit.FromFile(netlistPath, dir);
         if (circuit.Tb is not { } tb || circuit.Lib is not { } lib) return results;
         var vacask = tb.Analyses.Where(a => a.Enabled && SolverOf(a) == VacaskSolver).Select(a => a.Name).ToList();
-        var ngspice = tb.Analyses.Where(a => a is TransientAnalysis or AcAnalysis && a.Enabled && SolverOf(a) == NgspiceSolver).ToList();
+        var ngspice = tb.Analyses.Where(a => a.Enabled && SolverOf(a) == NgspiceSolver && Analysis.SolverRefusal(a) is null).ToList();
         if (vacask.Count == 0 && ngspice.Count == 0) return results;
 
         ElaboratedNetlist nl;
@@ -121,18 +123,19 @@ public static class ExternalDecks
                 {
                     string path = System.IO.Path.Combine(dir, stem + ".ngspice" + SpiceDeckWriter.Extension);
                     File.WriteAllText(path, deck.Text, new System.Text.UTF8Encoding(false));
-                    WriteIncludes(dir, deck.Includes);
-                    results.Add(new Result(NgspiceSolver, path, [], ngspice.Count > 1
-                        ? [$"the bench has {ngspice.Count} analyses naming ngspice; the deck is for {one.Name}."] : []));
+                    WriteIncludes(dir, deck.Includes, deck.Files);
+                    results.Add(new Result(NgspiceSolver, path, [], [.. ngspice.Count > 1
+                        ? [$"the bench has {ngspice.Count} analyses naming ngspice; the deck is for {one.Name}."] : Array.Empty<string>(), .. deck.Warnings]));
                 }
             }
         }
         return results;
     }
 
-    /// <summary>snp2le's models, beside the deck that includes them.</summary>
-    public static void WriteIncludes(string dir, IReadOnlyList<DeckInclude> includes)
+    /// <summary>snp2le's models, and the Touchstone files a deck reads as they are, beside it.</summary>
+    public static void WriteIncludes(string dir, IReadOnlyList<DeckInclude> includes, IReadOnlyList<DeckFile>? files = null)
     {
+        foreach (var f in files ?? []) File.Copy(f.SourcePath, System.IO.Path.Combine(dir, f.FileName), overwrite: true);
         foreach (var i in includes) File.WriteAllText(System.IO.Path.Combine(dir, i.FileName), i.Text, new System.Text.UTF8Encoding(false));
     }
 }

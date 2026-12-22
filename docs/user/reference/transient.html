@@ -895,7 +895,7 @@ roughly how many steps the run will take, and the slowest time constant against 
 that simulates a million carrier periods to read one steady state is asking transient a harmonic-balance question. A
 slowest time constant far longer than <code>Stop</code> means the result has not settled.</p>
 <h2 id="ngspice">ngspice</h2>
-<p>ngspice is an open-source SPICE simulator circuitRF can run as a second transient solver. circuitRF writes the bench as a
+<p>ngspice is an open-source SPICE simulator circuitRF can run as a second solver, for a transient and for <a href="vacask.html#analyses">DC, S-parameters and AC</a>. circuitRF writes the bench as a
 SPICE deck, runs ngspice on it as a separate program, and reads its waveforms back into an ordinary result: the same
 cubes, the same measures, the same plots. It is useful as a check on the native engine, and for a circuit someone already
 trusts in ngspice.</p>

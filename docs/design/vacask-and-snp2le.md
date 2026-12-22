@@ -63,7 +63,9 @@ and lives in the plugin's own Python environment.
   `SpiceFit=yes`) are offered for VACASK under the same keys and labelled the same way.
 - **V-6 — Touchstone is converted when asked, and the bench says so.** `SnpAs=snp2le|fit|refuse` on any analysis whose
   solver is external (§5). The default is `snp2le`. The Settings checkbox **Auto Convert Touchstone** (on by default)
-  decides what a NEW card writes: unticked, new cards are written `SnpAs=refuse`. The key, not the preference, is what
+  decides what a NEW card writes: unticked, new cards are written `SnpAs=refuse`.
+  **ngspice is the exception, in DC, S-parameters and AC:** its `xfer` model reads a Touchstone file, so there the default is `SnpAs=file` — the file
+  copied beside the deck byte for byte, never rewritten — and the checkbox does not apply. What ngspice is known to misread is a red message, not a refusal. The key, not the preference, is what
   a run reads, so a bench runs the same in the GUI, on the CLI and on another machine.
 - **V-7 — Results land in the native analysis's cubes.** A VACASK transient fills `V[net, time]`, a VACASK S-parameter
   run fills `S[freq, i, j]`, a VACASK HB or shooting run fills the HB spectra. Plots, presets, measurements, markers and

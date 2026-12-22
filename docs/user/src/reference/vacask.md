@@ -67,9 +67,9 @@ If VACASK is not found, the run stops and says so. It never falls back to circui
 
 | Analysis | circuitRF | ngspice | VACASK |
 |---|---|---|---|
-| DC | yes | | yes |
+| DC | yes | yes | yes |
 | [AC](simulations.html#ac) | yes | yes | yes |
-| S-parameters, and their noise | yes | | yes |
+| S-parameters, and their noise | yes | yes | yes |
 | [Transient](transient.html) | yes | yes | yes |
 | Device noise in a transient | | | yes: `Noise=yes`, `NoiseFMax`, `NoiseSeed` |
 | Harmonic balance | yes | | yes |
@@ -80,24 +80,45 @@ If VACASK is not found, the run stops and says so. It never falls back to circui
 | Oscillator phase noise | yes | | |
 | Loadpull, pursuit, envelope, DPD, TRL, fields | yes | | |
 
-A parametric sweep runs any of them, one VACASK process per point.
+A parametric sweep runs any of them, one process of the external solver per point.
+
+A bipolar transistor whose base resistance falls with current (`Irb`) has the same operating point on ngspice, but its AC and S-parameters differ from
+circuitRF's by a few tenths of a percent: ngspice leaves that change out of the small-signal model.
 
 ## S-parameter blocks {#touchstone}
 
 {{ui: vacask-ac-card}}
 
-VACASK and ngspice have no S-parameter element. **Touchstone** says what stands for each SnP block, and for an EM cell:
+VACASK has no S-parameter element, and ngspice has one everywhere but in a transient. **Touchstone** says what stands for each SnP block, and for an EM cell:
 
 | Choice | `SnpAs` | |
 |---|---|---|
-| **snp2le** | `snp2le` | The file converted to lumped elements by the [snp2le plugin](snp2le.html). The schematic keeps its SnP. With noise on, the model makes the file's thermal noise |
+| **file** | `file` | ngspice reads the Touchstone file itself. The default for DC, S-parameters and AC on ngspice, and offered nowhere else |
+| **snp2le** | `snp2le` | The default otherwise. The file converted to lumped elements by the [snp2le plugin](snp2le.html). The schematic keeps its SnP. With noise on, the model makes the file's thermal noise |
 | **fit** | `fit` | circuitRF's own rational fit. It makes no noise, and a noise run warns |
 | **refuse** | `refuse` | The run stops and names each block |
+
+### When ngspice reads the file {#ngspice-file}
+
+circuitRF gives ngspice your file, unchanged. Between two rows ngspice interpolates in a straight line. At DC it uses the first row. The block makes no
+noise, and a noise run warns.
+
+ngspice 47 misreads some files without saying so. The run goes ahead, and a **red** message in Messages says its result is wrong:
+
+| In the file | What ngspice does |
+|---|---|
+| Frequencies in GHz, MHz or kHz | Reads them as Hz, so every frequency gets the last row. Save the file in Hz |
+| Touchstone 2 with `[Two-Port Data Order] 12_21` | Swaps S12 and S21 |
+| Three or more ports with a whole row on one line | Reads wrong numbers |
+
+Or choose **snp2le** or **fit**, which circuitRF reads the file for.
+
+### Conversion {#conversion}
 
 **A file is converted once.** The conversion is kept in the workspace, in `results/touchstone-cache`, and used again by every later run, sweep point and
 session. A changed file is converted again, as is one whose noise is switched on or off, or a new snp2le version.
 
-**Auto Convert Touchstone**, under VACASK in Settings ▸ Solvers, decides what a **new** analysis starts with: ticked, `snp2le`; not ticked, `refuse`.
+**Auto Convert Touchstone**, under VACASK in Settings ▸ Solvers, decides what a **new** analysis that converts starts with: ticked, `snp2le`; not ticked, `refuse`.
 Saved analyses do not change. It is greyed until the snp2le plugin is installed. A run without the plugin says how to get it.
 
 A transient with `SpiceFit=yes` and no `SnpAs` uses `fit`.

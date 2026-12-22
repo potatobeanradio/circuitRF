@@ -3718,6 +3718,16 @@ internal static class CliDiagnostics
         "check.touchstone", DiagnosticSeverity.Info,
         "{path}: '{analysis}': {outlook}.", ("path", path), ("analysis", analysis), ("outlook", outlook));
 
+    /// <summary>What ngspice is known to misread in a Touchstone file it is given: the run goes ahead, and this is its warning.</summary>
+    public static Diagnostic CheckTouchstoneMisread(string path, string analysis, string bug) => Diagnostic.Create(
+        "check.touchstone.misread", DiagnosticSeverity.Warning,
+        "{path}: '{analysis}': the result will be wrong: {bug}", ("path", path), ("analysis", analysis), ("bug", bug));
+
+    /// <summary>Under Solver=ngspice, an element of a DC or S-parameter analysis its deck cannot say: the run's own refusal, said first.</summary>
+    public static Diagnostic CheckNgspiceUntranslatable(string path, string analysis, string refusal) => Diagnostic.Create(
+        "check.ngspice.untranslatable", DiagnosticSeverity.Error,
+        "{path}: '{analysis}' cannot run on ngspice: {refusal}", ("path", path), ("analysis", analysis), ("refusal", refusal));
+
     /// <summary>brief TRN-6 R-trn6-9 — under Solver=ngspice with SpiceLines=rlgc, how far a fitted line drifts.</summary>
     public static Diagnostic CheckTranLineFit(string path, string analysis, string sentence) => Diagnostic.Create(
         "check.tran.line-fit", DiagnosticSeverity.Info,

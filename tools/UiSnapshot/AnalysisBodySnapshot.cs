@@ -75,16 +75,18 @@ static class AnalysisBodySnapshot
     /// <summary>
     /// brief VCK-3 R-vck3-2 — the DC, S-parameter and transient cards one above the other, with discovery stubbed: <c>none</c> finds no
     /// solver (no Solver row anywhere, nothing moved), <c>found</c> finds VACASK (the row on all three, ngspice too on the transient
-    /// card's), <c>missing</c> has each card's bench name VACASK with none found (the row greyed, the note beneath).
+    /// card's), <c>missing</c> has each card's bench name VACASK with none found (the row greyed, the note beneath), and <c>ngspice</c> switches each
+    /// open card to VACASK and then to ngspice, printing what the Touchstone row holds after each.
     /// </summary>
     private static int Solvers(string state, string output, double width, double height)
     {
         NgspiceAvailability.Set(null);
-        VacaskAvailability.Set(state == "found" ? new CircuitRF.Engine.Vacask.VacaskProgram("/Users/me/.circuitRF/solvers/vacask/0.3.4/prefix/bin/vacask", "0.3.4", null) : null);
-        if (state == "found") NgspiceAvailability.Set(new CircuitRF.Engine.Transient.NgspiceProgram("/usr/local/bin/ngspice", "47"));
+        bool both = state is "found" or "ngspice";
+        VacaskAvailability.Set(both ? new CircuitRF.Engine.Vacask.VacaskProgram("/Users/me/.circuitRF/solvers/vacask/0.3.4/prefix/bin/vacask", "0.3.4", null) : null);
+        if (both) NgspiceAvailability.Set(new CircuitRF.Engine.Transient.NgspiceProgram("/usr/local/bin/ngspice", "47"));
         string solver = state == "missing" ? Analysis.SolverVacask : Analysis.SolverNative;
         var model = new SchematicEditModel();
-        var dc = new SolverRowViewModel(Analysis.SolverVacask) { Selected = solver };
+        var dc = new SolverRowViewModel(Analysis.SolverNgspice, Analysis.SolverVacask) { ReadsTouchstone = true, Selected = solver };
         var sp = SpBodyViewModel.FromAnalysis(new SParameterAnalysis("SP1", new FrequencySpec("1", "6", 11, SweepKind.Linear, "GHz", "GHz")) { Solver = solver }, model);
         var tran = TranBodyViewModel.FromAnalysis(new TransientAnalysis("TR1") { StopExpr = "2u", StepExpr = "1n", Solver = solver });
         Border Card(string title, Control body) => new()
@@ -106,6 +108,20 @@ static class AnalysisBodySnapshot
         window.Bind(Window.BackgroundProperty, window.GetResourceObservable("SystemControlBackgroundAltHighBrush"));
         window.Show();
         for (int k = 0; k < 8; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); }
+        if (state == "ngspice")
+        {
+            void Settle() { for (int k = 0; k < 8; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); window.UpdateLayout(); } }
+            foreach (var e in panel.GetVisualDescendants().OfType<Expander>()) e.IsExpanded = true;
+            Settle();
+            foreach (string next in new[] { Analysis.SolverNgspice, Analysis.SolverVacask, Analysis.SolverNgspice })
+            {
+                foreach (var row in new[] { dc, sp.SolverRow, tran.SolverRow }) row.Selected = next;
+                Settle();
+                foreach (var row in panel.GetVisualDescendants().OfType<TouchstoneRowView>().Where(r => r.IsEffectivelyVisible))
+                    Console.WriteLine($"{next}: Touchstone shows {row.GetVisualDescendants().OfType<ComboBox>().First().SelectedItem ?? "(blank)"}, "
+                                    + $"written SnpAs='{((SolverRowViewModel)row.DataContext!).SnpAsKey}'");
+            }
+        }
         window.CaptureRenderedFrame()!.Save(output);
         Console.WriteLine($"wrote {output}");
         return 0;

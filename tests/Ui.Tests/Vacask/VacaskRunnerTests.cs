@@ -269,7 +269,7 @@ public sealed class VacaskRunnerTests(ITestOutputHelper output)
     private static readonly VacaskProgram Found = new("/opt/vacask/bin/vacask", "0.3.4", null);
 
     /// <summary>With discovery finding nothing the three cards have no Solver row at all; with VACASK found it appears, enabled, on
-    /// DC, S-parameters and transient (with ngspice only on transient), without reopening a card.</summary>
+    /// DC, S-parameters and transient, without reopening a card.</summary>
     [Fact]
     public void Gate3_TheRowAppearsOnlyWhereASolverIsFound()
     {
@@ -278,7 +278,7 @@ public sealed class VacaskRunnerTests(ITestOutputHelper output)
             Stub(null, null);
             var tran = TranBodyViewModel.FromAnalysis(new TransientAnalysis("TR1") { StopExpr = "1u" });
             var sp = SpBodyViewModel.FromAnalysis(new SParameterAnalysis("SP1", new FrequencySpec("1", "2", 2, SweepKind.Linear, "GHz", "GHz")), new CircuitRF.Design.Schematic.SchematicEditModel());
-            var dc = new SolverRowViewModel(Analysis.SolverVacask);
+            var dc = new SolverRowViewModel(Analysis.SolverNgspice, Analysis.SolverVacask);
             Assert.False(tran.SolverRow.IsVisible);
             Assert.False(sp.SolverRow.IsVisible);
             Assert.False(dc.IsVisible);
@@ -295,12 +295,13 @@ public sealed class VacaskRunnerTests(ITestOutputHelper output)
             Assert.Equal("vacask 0.3.4", vk.Label.Replace("VACASK", "vacask"));
             Assert.Contains("/opt/vacask/bin/vacask", vk.Tooltip);
 
-            // ngspice runs a transient only: it is offered there and on no other card
+            // ngspice runs a transient, S-parameters and DC, and no harmonic balance
             Stub(new NgspiceProgram("/opt/ngspice/bin/ngspice", "47"), null);
             Assert.True(tran.SolverRow.IsVisible);
             Assert.Equal(["native", "ngspice"], tran.SolverRow.Choices.Select(c => c.Key));
-            Assert.False(sp.SolverRow.IsVisible);
-            Assert.False(dc.IsVisible);
+            Assert.Equal(["native", "ngspice"], sp.SolverRow.Choices.Select(c => c.Key));
+            Assert.Equal(["native", "ngspice"], dc.Choices.Select(c => c.Key));
+            Assert.False(new HbBodyViewModel(new CircuitRF.Design.Schematic.SchematicEditModel()).SolverRow.IsVisible);
 
             // uninstalling takes the row away again
             Stub(null, null);
@@ -367,10 +368,10 @@ public sealed class VacaskRunnerTests(ITestOutputHelper output)
     [Fact]
     public void ASolverTheTypeCannotUse_IsRefusedByName_AndNeverRunNative()
     {
-        var (_, tb, nl) = Read("Port:P1 a 0 Num=1\nR:R1 a 0 R=50\nanalysis SP1 type=sparam start=1 stop=2 npts=2 Unit=GHz Solver=ngspice\n");
-        var sp = tb.Analyses.Single();
-        Assert.Contains("Solver must be native or vacask, not 'ngspice'", Analysis.SolverRefusal(sp));
-        Assert.Contains("SP1", Analysis.SolverRefusal(sp));
+        var (_, tb, nl) = Read("Port:P1 a 0 Num=1\nR:R1 a 0 R=50\nanalysis HB1 type=hb Tone=1 GHz MaxHarm=3 Solver=ngspice\n");
+        var hb = tb.Analyses.Single();
+        Assert.Contains("Solver must be native or vacask, not 'ngspice'", Analysis.SolverRefusal(hb));
+        Assert.Contains("HB1", Analysis.SolverRefusal(hb));
         Assert.Null(Analysis.SolverRefusal(new TransientAnalysis("T") { Solver = "ngspice" }));
         Assert.NotNull(Analysis.SolverRefusal(new DcAnalysis("D") { Solver = "spice" }));
     }

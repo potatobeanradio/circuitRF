@@ -323,7 +323,7 @@ analysis AC1 type=ac start=1k stop=10G Points=201 Log=yes
 | `Points`, or `step` | `step=1e8` | How many points, or their spacing |
 | `Log` | `no` | `yes` spaces the points logarithmically |
 | `Solver` | `native` | `ngspice` or [`vacask`](vacask.html) |
-| `SnpAs` | `snp2le` | Another solver only: [Touchstone](vacask.html#touchstone) |
+| `SnpAs` | `file` on ngspice, `snp2le` on VACASK | Another solver only: [Touchstone](vacask.html#touchstone) |
 
 The result is `V[freq, node]` and `I[freq, branch]`, complex. For gain and match between ports, use S-parameters.
 

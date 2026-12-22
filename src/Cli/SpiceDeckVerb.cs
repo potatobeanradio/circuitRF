@@ -6,7 +6,7 @@ using CircuitRF.Engine.Transient;
 namespace CircuitRF.Cli;
 
 /// <summary>
-/// <c>circuitrf netlist &lt;bench&gt; -o out.cir</c> — the bench's transient or AC analysis written as a SPICE deck (brief TRN-6
+/// <c>circuitrf netlist &lt;bench&gt; -o out.cir</c> — one analysis of the bench (transient, AC, DC or S-parameters) written as a SPICE deck (brief TRN-6
 /// R-trn6-11; docs/design/transient.md §9.2, <c>cli.md</c> §46).
 ///
 /// <para><b>It owns no translation.</b> Every byte comes from <see cref="SpiceDeckWriter"/>, the only writer of the dialect
@@ -20,26 +20,26 @@ internal static class SpiceDeckVerb
         ? CircuitSource.PrepareSchematic(full)
         : PreparedCircuit.FromFile(full, Path.GetDirectoryName(full));
 
-    /// <summary>The deck for <paramref name="tb"/>'s transient or AC analysis <paramref name="analysis"/> (null: its one enabled
+    /// <summary>The deck for <paramref name="tb"/>'s analysis <paramref name="analysis"/> (null: its one enabled
     /// one), or the sentence why there is none.</summary>
     internal static (SpiceDeck? Deck, string? Why) Deck(Library lib, TestBench tb, string sourcePath, string? analysis)
     {
-        // an AC analysis is one ngspice runs only when it names ngspice, so it is taken when named, or when there is no transient
-        var trans = tb.Analyses.Where(t => t.Enabled && t is TransientAnalysis).ToList();
-        var acs = tb.Analyses.Where(t => t.Enabled && t is AcAnalysis).ToList();
-        if (trans.Count == 0) trans = acs;
+        // unnamed, the transient; with none, the AC; then the S-parameters and the DC
+        var all = tb.Analyses.Where(t => t.Enabled && t is (TransientAnalysis or AcAnalysis or SParameterAnalysis or DcAnalysis)).ToList();
+        var trans = new[] { all.Where(t => t is TransientAnalysis), all.Where(t => t is AcAnalysis), all.Where(t => t is SParameterAnalysis), all }
+                    .Select(g => g.ToList()).First(g => g.Count > 0 || all.Count == 0);
         Analysis? a;
         if (analysis is not null)
         {
-            a = trans.Concat(acs).FirstOrDefault(t => t.Name.Equals(analysis, StringComparison.OrdinalIgnoreCase));
+            a = all.FirstOrDefault(t => t.Name.Equals(analysis, StringComparison.OrdinalIgnoreCase));
             if (a is null)
-                return (null, $"'{analysis}' is not an enabled transient or AC analysis of this bench" +
-                              (trans.Count > 0 ? $" (it has {string.Join(", ", trans.Select(t => t.Name))})." : "."));
+                return (null, $"'{analysis}' is not an enabled analysis of this bench that ngspice runs" +
+                              (all.Count > 0 ? $" (it has {string.Join(", ", all.Select(t => t.Name))})." : "."));
         }
         else if (trans.Count == 1) a = trans[0];
         else
             return (null, trans.Count == 0
-                ? "the bench declares no enabled transient or AC analysis (analysis <name> type=tran Stop=...), and a deck is written for one."
+                ? "the bench declares no enabled transient, AC, DC or S-parameter analysis (analysis <name> type=tran Stop=...), and a deck is written for one."
                 : $"the bench declares {trans.Count} such analyses ({string.Join(", ", trans.Select(t => t.Name))}); name one with --analysis.");
 
         var nl = Check.ElaborateReadOnly(lib, tb, sourcePath);
@@ -73,12 +73,13 @@ internal static class SpiceDeckVerb
             string? dir = Path.GetDirectoryName(Path.GetFullPath(output));
             if (dir is { Length: > 0 }) Directory.CreateDirectory(dir);
             File.WriteAllText(output, text, new System.Text.UTF8Encoding(false));
-            ExternalDecks.WriteIncludes(dir is { Length: > 0 } ? dir : ".", deck.Includes);
+            ExternalDecks.WriteIncludes(dir is { Length: > 0 } ? dir : ".", deck.Includes, deck.Files);
         }
         catch (Exception ex) { return JsonRun.Fail(CliDiagnostics.NetlistWriteFailed(output, ex.Message)); }
 
         foreach (var l in deck.Lines) Console.Error.WriteLine($"[circuitRF] {l.Sentence}");
         foreach (var (_, s) in deck.Fits) Console.Error.WriteLine($"[circuitRF] {s}");
+        foreach (string w in deck.Warnings) Console.Error.WriteLine($"[circuitRF] warning: {w}");
         JsonRun.AddOutput("cir", output);
         Console.WriteLine(output);
         Console.Error.WriteLine($"[circuitRF] wrote the SPICE deck of {Path.GetFileName(source)} -> {output}");

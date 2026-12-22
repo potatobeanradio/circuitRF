@@ -898,6 +898,22 @@ public static class CircuitEvaluation
                 return nds;
             }
 
+            case SParameterAnalysis nsp when Analysis.SolverOf(nsp) == Analysis.SolverNgspice:
+            {
+                var run = RunFiles(loadpullSettings ?? AnalysisSettings.Default, tb, baseDirectory);
+                var nds = CircuitRF.Engine.Transient.NgspiceRunner.RunSParam(nsp, nl, run.OutputDirectory, control, run.BenchName ?? "", run.ProgramVersion ?? "");
+                notes.Add($"S-parameter '{nsp.Name}': solved by ngspice");
+                return nds;
+            }
+
+            case DcAnalysis ndc when Analysis.SolverOf(ndc) == Analysis.SolverNgspice:
+            {
+                var run = RunFiles(loadpullSettings ?? AnalysisSettings.Default, tb, baseDirectory);
+                var nds = CircuitRF.Engine.Transient.NgspiceRunner.RunDc(ndc, nl, run.OutputDirectory, control, run.BenchName ?? "", run.ProgramVersion ?? "");
+                notes.Add($"DC '{ndc.Name}': solved by ngspice");
+                return nds;
+            }
+
             // brief VCK-5 — harmonic balance or shooting, and a free-running circuit's shooting, by VACASK; with none found, refused
             case HarmonicBalanceAnalysis vhb when Analysis.SolverOf(vhb) == Analysis.SolverVacask:
             {

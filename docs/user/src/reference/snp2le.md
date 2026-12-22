@@ -22,7 +22,7 @@ keywords: snp2le, Touchstone to SPICE, lumped element, equivalent circuit, macro
 A Touchstone file has data at its own frequencies only. As lumped elements it also works at DC, in a transient, and in another simulator. The fitting is done by
 [snp2le](https://github.com/iic-jku/snp2le), a separate open-source tool, through the [circuitRF plugin for it](https://github.com/potatobeanradio/circuitrf-snp2le).
 
-To run a schematic on VACASK or ngspice you need not convert anything by hand: [Touchstone](vacask.html#touchstone) does it for the run.
+To run a schematic on VACASK or ngspice you need not convert anything by hand: [Touchstone](vacask.html#touchstone) does it for the run, and ngspice reads the file itself except in a transient.
 
 ## Installing the plugin {#install}
 

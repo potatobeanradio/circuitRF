@@ -3250,7 +3250,7 @@ circuit and interpolated onto the analysis sweep.
   not (an amplifier).
 
 **As lumped elements.** Right-click it ▸ **Convert to Lumped Element…** puts a cell of ordinary parts in its place
-([Convert to Lumped Element](snp2le.html)). On VACASK or ngspice a run converts the file itself ([Touchstone](vacask.html#touchstone)).
+([Convert to Lumped Element](snp2le.html)). On VACASK, or in an ngspice transient, a run converts the file itself; ngspice reads it directly otherwise ([Touchstone](vacask.html#touchstone)).
 
 **A missing file.** When a run cannot find the file, it says what in the workspace writes it: an EM setup (a `.cem`),
 a 3D view's setup and its solver, or a TRL bench. The Messages row has an **Open** button for that document; run it,

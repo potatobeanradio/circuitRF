@@ -243,7 +243,7 @@ slowest time constant far longer than `Stop` means the result has not settled.
 
 ## ngspice {#ngspice}
 
-ngspice is an open-source SPICE simulator circuitRF can run as a second transient solver. circuitRF writes the bench as a
+ngspice is an open-source SPICE simulator circuitRF can run as a second solver, for a transient and for [DC, S-parameters and AC](vacask.html#analyses). circuitRF writes the bench as a
 SPICE deck, runs ngspice on it as a separate program, and reads its waveforms back into an ordinary result: the same
 cubes, the same measures, the same plots. It is useful as a check on the native engine, and for a circuit someone already
 trusts in ngspice.

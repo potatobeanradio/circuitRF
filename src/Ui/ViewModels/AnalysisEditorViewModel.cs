@@ -148,8 +148,9 @@ public sealed partial class AnalysisEditorViewModel : ObservableObject
 
     // ── Per-type body VMs ─────────────────────────────────────────────────────
 
-    /// <summary>The DC card's one key, the Solver row (brief VCK-3 R-vck3-2): native, or VACASK's <c>op</c> while it is discovered.</summary>
-    public SolverRowViewModel DcSolver { get; } = new(Analysis.SolverVacask);
+    /// <summary>The DC card's one key, the Solver row (brief VCK-3 R-vck3-2): circuitRF, ngspice's <c>.op</c> or VACASK's <c>op</c>, each while it is
+    /// discovered.</summary>
+    public SolverRowViewModel DcSolver { get; } = new(Analysis.SolverNgspice, Analysis.SolverVacask) { ReadsTouchstone = true };
 
     /// <summary>The Solver row of the type shown, or null for a type only circuitRF runs.</summary>
     private SolverRowViewModel? SolverRow => Type switch

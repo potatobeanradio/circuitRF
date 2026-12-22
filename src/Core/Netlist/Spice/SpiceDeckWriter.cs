@@ -6,6 +6,7 @@ using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.External;
 using CircuitRF.Core.Elaboration;
 using CircuitRF.Core.Expressions;
+using RfCore;
 
 namespace CircuitRF.Core.Netlist.Spice;
 
@@ -37,12 +38,34 @@ public sealed record SpiceDeckRequest
     /// <summary>brief VCK-4 — when set, the deck runs this AC analysis (<c>.op</c> then <c>.ac</c>) and <see cref="Analysis"/> only supplies the
     /// transient defaults the shared element writing reads; build it with <see cref="ForAc"/>.</summary>
     public AcAnalysis? Ac { get; init; }
+    /// <summary>When set, the deck runs this DC analysis (<c>.op</c>), on <see cref="Ac"/>'s terms; build it with <see cref="ForDc"/>.</summary>
+    public DcAnalysis? Dc { get; init; }
+    /// <summary>When set, the deck runs this S-parameter analysis (<c>.sp</c>, and <c>.noise</c> with its noise on), on <see cref="Ac"/>'s terms; build
+    /// it with <see cref="ForSParam"/>.</summary>
+    public SParameterAnalysis? Sp { get; init; }
+
+    /// <summary>The analysis the deck is for.</summary>
+    public Analysis Target => (Analysis?)Ac ?? (Analysis?)Dc ?? (Analysis?)Sp ?? Analysis;
+    /// <summary>The deck runs a transient: every source is written with its waveform. Any other is written with its DC value alone.</summary>
+    public bool IsTransient => Target is TransientAnalysis;
 
     /// <summary>A request for <paramref name="ac"/> on <paramref name="netlist"/>.</summary>
     public static SpiceDeckRequest ForAc(ElaboratedNetlist netlist, AcAnalysis ac, string benchName = "", string version = "") => new()
     {
         Netlist = netlist, Analysis = new TransientAnalysis(ac.Name) { StopExpr = "1" }, Ac = ac, BenchName = benchName, Version = version,
         CompileVerilogA = false,
+    };
+
+    /// <summary>A request for <paramref name="dc"/> on <paramref name="netlist"/>.</summary>
+    public static SpiceDeckRequest ForDc(ElaboratedNetlist netlist, DcAnalysis dc, string benchName = "", string version = "") => new()
+    {
+        Netlist = netlist, Analysis = new TransientAnalysis(dc.Name) { StopExpr = "1" }, Dc = dc, BenchName = benchName, Version = version,
+    };
+
+    /// <summary>A request for <paramref name="sp"/> on <paramref name="netlist"/>.</summary>
+    public static SpiceDeckRequest ForSParam(ElaboratedNetlist netlist, SParameterAnalysis sp, string benchName = "", string version = "") => new()
+    {
+        Netlist = netlist, Analysis = new TransientAnalysis(sp.Name) { StopExpr = "1" }, Sp = sp, BenchName = benchName, Version = version,
     };
 }
 
@@ -77,6 +100,13 @@ public sealed class SpiceDeck
     public IReadOnlyList<(string Instance, string Sentence)> Fits { get; init; } = [];
     /// <summary>snp2le's models the deck includes, which go beside it.</summary>
     public IReadOnlyList<DeckInclude> Includes { get; init; } = [];
+    /// <summary>The Touchstone files the deck reads as they are, which go beside it (<c>SnpAs=file</c>).</summary>
+    public IReadOnlyList<DeckFile> Files { get; init; } = [];
+    /// <summary>With an S-parameter analysis, the frequencies its <c>.sp</c> lines run, in the order the lines are written: a list no one line can
+    /// say is several. Each noise output is one <c>.noise</c> per entry too.</summary>
+    public IReadOnlyList<double[]> SweepPieces { get; init; } = [];
+    /// <summary>The noise outputs of an S-parameter analysis with its noise on, in the order their <c>.noise</c> lines are written.</summary>
+    public IReadOnlyList<string> NoiseTags { get; init; } = [];
     /// <summary>How each S-parameter block was written, a refused deck's included.</summary>
     public IReadOnlyList<SnpUse> Touchstone { get; init; } = [];
     public IReadOnlyList<string> Warnings { get; init; } = [];
@@ -103,6 +133,9 @@ public static class SpiceDeckWriter
     public const string Extension = ".cir";
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    /// <summary>The first of <see cref="SpiceDeck.NoiseTags"/>: a 1 Ω resistor at 27 °C, whose known density tells the order of the noise plots.</summary>
+    public const string NoiseMark = "mark";
 
     internal static string N(double v) => v.ToString("R", Inv);
 
@@ -300,8 +333,12 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 if (req.Fits is null) Refuse(req.Analysis.Name, "tran", "SpiceFit=yes writes circuitRF's own fits, and none were supplied.");
                 else _fitSet = req.Fits.Realize(_nl, _fMax);
             }
-            // ngspice computes no noise for circuitRF: neither of the analyses it runs here has any
-            _snp = new SnpRoute(_nl, DeckDialect.Ngspice, [req.Ac is { } on ? on : req.Analysis], req.SnpModels, noise: false, req.Cancel) { LookOnly = req.LookOnly };
+            if (!req.IsTransient) _fMax = TopHz();     // what a line's loss and delay are judged at
+            _noiseSparam = req.Sp is { Noise: true };
+            if (_noiseSparam && req.Sp!.NoiseContrib)
+                Refuse(req.Sp.Name, "sparam", "NoiseContrib=yes asks for each part's share of the noise per port pair, which ngspice does not report; "
+                                            + "remove NoiseContrib, or use circuitRF.");
+            _snp = new SnpRoute(_nl, DeckDialect.Ngspice, [req.Target], req.SnpModels, _noiseSparam, req.Cancel) { LookOnly = req.LookOnly };
             if (_snp.As == Analysis.SnpAsFit && _refusals.Count == 0 && _nl.Components.Any(c => c.Model is SnpModel))
                 _snpFits = _fitSet ?? req.Fits?.Realize(_nl, TopHz());
 
@@ -315,7 +352,8 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 }
             }
 
-            if (req.Ac is { } ac) _acLine = AcLine(ac);
+            if (req.Ac is { } ac) AcLines(ac);
+            if (req.Sp is { } sp) SpLines(sp);
             // last, so that a deck refused for another reason converts nothing
             foreach (var (ec, snp) in _snpBlocks) Touchstone(ec, snp);
 
@@ -325,49 +363,161 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             return new SpiceDeck
             {
                 Text = Assemble(out var saved), Names = _names, Lines = _lines, Fits = _fits, Saved = saved,
-                Includes = _snp.Includes, Touchstone = _snp.Uses, Warnings = _snp.Warnings,
+                Includes = _snp.Includes, Files = _snp.Files, Touchstone = _snp.Uses, Warnings = _snp.Warnings,
+                SweepPieces = _pieces, NoiseTags = [.. _noiseOutputs.Select(o => o.Tag)],
             };
+        }
+
+        // ── the S-parameter analysis ─────────────────────────────────────
+
+        private bool _noiseSparam;
+        private readonly SortedDictionary<int, (string Path, string A, string B, double Z0)> _ports = [];
+        private readonly List<double[]> _pieces = [];
+        private readonly List<(string Tag, string Net)> _noiseOutputs = [];
+        private string _noiseSource = "";
+
+        /// <summary>The port sources, the sweep as <c>.sp</c> lines, and the noise outputs. ngspice's <c>portnum</c> source carries its own impedance;
+        /// the ports are numbered from 1 in the order of their Num, and the results read back in that order.</summary>
+        private void SpLines(SParameterAnalysis sp)
+        {
+            double[] f;
+            try { f = sp.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Refuse(sp.Name, "sparam", $"its frequencies do not resolve ({ex.Message.TrimEnd('.')}).");
+                return;
+            }
+            if (f.Length == 0) { Refuse(sp.Name, "sparam", "its sweep holds no frequency."); return; }
+            if (_ports.Count == 0) { if (_refusals.Count == 0) Refuse(sp.Name, "sparam", "the bench has no port (a Port or a Term with a Num)."); return; }
+            if (_noiseSparam && f.Any(x => !(x > 0)))
+                Refuse(sp.Name, "sparam", "Noise=yes needs every frequency above 0 Hz: the noise analysis has no answer at DC.");
+            if (_refusals.Count > 0) return;
+            _pieces.AddRange(Pieces(f));
+
+            int k = 0;
+            foreach (var (_, p) in _ports)
+            {
+                string v = _names.Instance(p.Path, 'V', "port");
+                if (k == 0) _noiseSource = v;
+                Line($"{v} {p.A} {p.B} DC 0 AC 1 portnum {++k} z0 {N(p.Z0)}", p.Path);
+            }
+            if (k == 1)
+            {
+                // ngspice refuses .sp on one port: a second one that touches nothing leaves S11 as it is
+                string idle = _names.Internal("second_port");
+                Line($"{_names.Instance("__second_port", 'V')} {idle} 0 DC 0 AC 1 portnum 2 z0 50", "(ngspice needs two ports)");
+                Line($"{_names.Instance("__second_port_load", 'R')} {idle} 0 50 noisy=0", "(ngspice needs two ports)");
+            }
+            if (_noiseSparam) NoiseSensors(f);
+        }
+
+        /// <summary>The sweep as runs ngspice's linear, per-decade or per-octave line reproduces exactly, longest first from the left; one point
+        /// always is, so any list has an answer.</summary>
+        internal static List<double[]> Pieces(double[] f)
+        {
+            var list = new List<double[]>();
+            int s = 0;
+            while (s < f.Length)
+            {
+                if (AcSweep(f[s..]) is not null) { list.Add(f[s..]); break; }
+                int lin = s + 1, log = s + 1;
+                if (s + 1 < f.Length)
+                {
+                    double d = f[s + 1] - f[s];
+                    while (lin < f.Length && Math.Abs(f[lin] - (f[s] + (lin - s) * d)) <= 1e-9 * Math.Abs(f[lin])) lin++;
+                    if (f[s] > 0)
+                    {
+                        double r = f[s + 1] / f[s];
+                        while (log < f.Length && Math.Abs(f[log] - f[s] * Math.Pow(r, log - s)) <= 1e-9 * Math.Abs(f[log])) log++;
+                    }
+                }
+                int e = log > lin && AcSweep(f[s..log]) is not null ? log : lin;
+                while (e > s + 1 && AcSweep(f[s..e]) is null) e--;
+                list.Add(f[s..e]);
+                s = e;
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// The nets the noise is read at. ngspice's <c>.noise</c> gives the density of one voltage, so the correlation of two port waves comes from
+        /// densities, as it does on VACASK (brief VCK-6): each port's voltage, the sum of each pair, and the sum with the second turned 90 degrees by an
+        /// inductor. ngspice's own noise option on <c>.sp</c> is not used: it is wrong for a network with no impedance matrix (a shunt element alone).
+        ///
+        /// <para>The first output is a 1 Ω resistor of its own, whose density is known: ngspice writes its plots in the reverse of the lines' order and
+        /// names none of them, and this one says which way they came.</para>
+        /// </summary>
+        private void NoiseSensors(double[] freqs)
+        {
+            const string what = "(S-parameter noise sensor)";
+            string mark = _names.Internal("noise_mark");
+            Line($"{_names.Instance("__noise_mark", 'R')} {mark} 0 1 temp={N(Temperature.NominalC)}", "(marks the order of the noise plots)");
+            _noiseOutputs.Add((NoiseMark, mark));
+            void Sense(string name, string a, string b, string p, string n) => Line($"{_names.Instance("__noise_" + name, 'E')} {a} {b} {p} {n} 1", what);
+            double l = 1 / (2 * Math.PI * Vacask.VacaskDeckWriter.NoiseQuadratureRefHz(freqs));
+            var ports = _ports.Values.ToArray();
+            for (int i = 0; i < ports.Length; i++)
+            {
+                string v = _names.Internal($"noise_v{i + 1}");
+                Sense($"v{i + 1}", v, "0", ports[i].A, ports[i].B);
+                _noiseOutputs.Add(($"v{i + 1}", v));
+            }
+            for (int j = 1; j < ports.Length; j++)
+            {
+                string q = _names.Internal($"noise_d{j + 1}");
+                Line($"{_names.Instance($"__noise_g{j + 1}", 'G')} 0 {q} {ports[j].A} {ports[j].B} 1", what);
+                Line($"{_names.Instance($"__noise_l{j + 1}", 'L')} {q} 0 {N(l)}", what);
+                for (int i = 0; i < j; i++)
+                    foreach (var (kind, a, b) in new[] { ("p", ports[j].A, ports[j].B), ("q", q, "0") })
+                    {
+                        string tag = $"{kind}{i + 1}_{j + 1}", mid = _names.Internal("noise_m" + tag), sum = _names.Internal("noise_" + tag);
+                        Sense(tag + "a", mid, "0", ports[i].A, ports[i].B);
+                        Sense(tag + "b", sum, mid, a, b);
+                        _noiseOutputs.Add((tag, sum));
+                    }
+            }
+        }
+
+        /// <summary>What follows a resistor's value: nothing, or in a noise run that it makes none, or its own temperature when it states one.</summary>
+        private string Noise(ElaboratedComponent ec)
+        {
+            if (ec.NoiseOff) return " noisy=0";
+            if (!_noiseSparam) return "";
+            double t = Temperature.ResolveDeviceC(ec.Parameters, _nl.AmbientC);
+            return t == _nl.AmbientC ? "" : $" temp={N(t)}";
         }
 
         // ── the AC analysis (brief VCK-4) ────────────────────────────────
 
-        private string _acLine = "";
-
-        /// <summary>The <c>.ac</c> line, or "" with a refusal. ngspice's sweep is linear, per-decade or per-octave and no list, so a grid is
-        /// written when one of the three reproduces it exactly, and refused (naming how to spell one that is) when none does: the deck
-        /// must not run a different band than the bench states (D7).</summary>
-        private string AcLine(AcAnalysis ac)
+        /// <summary>The <c>.ac</c> lines, or a refusal. ngspice's sweep is linear, per-decade or per-octave and no list, so a grid none of the three
+        /// reproduces exactly is several lines: the deck must not run a different band than the bench states (D7).</summary>
+        private void AcLines(AcAnalysis ac)
         {
             double[] f;
             try { f = ac.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 Refuse(ac.Name, "ac", $"its frequencies do not resolve ({ex.Message.TrimEnd('.')}).");
-                return "";
+                return;
             }
-            if (f.Length == 0 || f.Any(x => !(x > 0))) { Refuse(ac.Name, "ac", "its sweep holds no frequency above 0 Hz."); return ""; }
+            if (f.Length == 0 || f.Any(x => !(x > 0))) { Refuse(ac.Name, "ac", "its sweep holds no frequency above 0 Hz."); return; }
             if (!_nl.Components.Any(c => c.AcStimulus is { } a && a != System.Numerics.Complex.Zero))
             {
                 Refuse(ac.Name, "ac", "no source states a stimulus; give a voltage or current source AcMag (a source with AcMag=0 is not one).");
-                return "";
+                return;
             }
-            if (AcSweep(f) is not { } sweep)
-            {
-                Refuse(ac.Name, "ac", "ngspice's .ac takes a linear, a per-decade or a per-octave grid and no list, and this sweep is none of them. " +
-                                      "Space it linearly, or logarithmically with Points = N x decades + 1 (N whole), or use another solver.");
-                return "";
-            }
-            return sweep;
+            _pieces.AddRange(Pieces(f));
         }
 
-        /// <summary>The <c>.ac</c> sweep that reproduces <paramref name="f"/> exactly (to 1e-9 relative), or null.</summary>
+        /// <summary>The <c>.ac</c> sweep that reproduces <paramref name="f"/> exactly (to 1e-9 relative), or null. Two points are never
+        /// a linear one: ngspice runs the first point only of <c>lin 2</c>.</summary>
         internal static string? AcSweep(double[] f)
         {
             int n = f.Length;
             if (n == 1) return $"lin 1 {N(f[0])} {N(f[0])}";
             bool Close(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(Math.Abs(a), Math.Abs(b));
             double step = (f[^1] - f[0]) / (n - 1);
-            if (step > 0 && Enumerable.Range(0, n).All(i => Close(f[i], f[0] + i * step))) return $"lin {n} {N(f[0])} {N(f[^1])}";
+            if (n > 2 && step > 0 && Enumerable.Range(0, n).All(i => Close(f[i], f[0] + i * step))) return $"lin {n} {N(f[0])} {N(f[^1])}";
             if (!(f[^1] > f[0])) return null;
             foreach (var (word, perUnit) in new[] { ("dec", 10.0), ("oct", 2.0) })
             {
@@ -639,8 +789,12 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
 
         private double TopHz()
         {
-            if (req.Ac is not { } ac) return _fMax;
-            try { return ac.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit).Max(); }
+            if (req.IsTransient) return _fMax;
+            try
+            {
+                return req.Ac is { } ac ? ac.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit).Max()
+                     : req.Sp is { } sp ? sp.Expand(_nl.ResolvedGlobals, _nl.GlobalsWithExplicitUnit).Max() : SnpRoute.FilesTopHz(_nl);
+            }
             catch (Exception ex) when (ex is not OutOfMemoryException) { return SnpRoute.FilesTopHz(_nl); }     // refused where its line is written
         }
 
@@ -654,11 +808,46 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 else Refuse(ec, SnpRoute.NoFit(_snpFits, ec.InstancePath));
                 return;
             }
+            if (_snp.As == Analysis.SnpAsFile) { TouchstoneFile(ec, snp); return; }
             var (include, why) = _snp.Model(ec, snp, convert: _refusals.Count == 0);
             if (why is not null) { Refuse(ec, why); return; }
             if (include is null) return;
             Line($"{_names.Instance(ec.InstancePath, 'X')} {string.Join(' ', ec.Nodes.Take(snp.PortCount).Select(Node))} {include.Subckt}", ec.InstancePath);
             _fits.Add((ec.InstancePath, _snp.Sentence(ec.InstancePath, include)));
+        }
+
+        /// <summary>
+        /// A block as ngspice's own <c>xfer</c> code model reads it from its file, one per S-parameter (<c>SnpAs=file</c>). Port i is Z0 in series with a
+        /// source holding 2 b_i = Σ_j S_ij u_j, where u_j = V_j + Z0 I_j = 2 V(port j) − V(source j); s_i sums the currents of its row's <c>xfer</c>s
+        /// in 1 Ω. The file is referred to one Z0, the option line's. ngspice reads its numbers, unit and format from the file itself; only the two
+        /// format flags are said again, which it otherwise matches in capitals only.
+        /// </summary>
+        private void TouchstoneFile(ElaboratedComponent ec, SnpModel snp)
+        {
+            var (data, file, why) = _snp.OwnFile(ec, snp, frequencies: req.Dc is null);
+            if (why is not null) { Refuse(ec, why); return; }
+            int n = snp.PortCount;
+            string rf = Node(ec.ReferenceNode), path = ec.InstancePath;
+            string format = data!.Format switch { MatrixFormat.RI => "r_i=true db=false", MatrixFormat.DB => "r_i=false db=true", _ => "r_i=false db=false" };
+            _el.Append("* ").Append(path).AppendLine(": its S-parameters, read from its file by ngspice's xfer");
+            var u = Enumerable.Range(1, n).Select(j => _names.Internal($"{path}_u{j}")).ToArray();
+            for (int i = 0; i < n; i++)
+            {
+                string p = Node(ec.Nodes[i]), src = _names.Internal($"{path}_e{i + 1}"), s = _names.Internal($"{path}_s{i + 1}"), mid = _names.Internal($"{path}_x{i + 1}");
+                Line($"{_names.Instance(path, 'R', $"z{i + 1}")} {p} {src} {N(data.Z0.Real)} noisy=0", $"{path} (port {i + 1} Z0)");
+                Line($"{_names.Instance(path, 'E', $"b{i + 1}")} {src} {rf} {s} 0 1", $"{path} (port {i + 1} reflected wave)");
+                Line($"{_names.Instance(path, 'R', $"s{i + 1}")} {s} 0 1 noisy=0", $"{path} (port {i + 1} sum)");
+                Line($"{_names.Instance(path, 'E', $"u{i + 1}")} {u[i]} {mid} {p} {rf} 2", $"{path} (port {i + 1} incident wave)");
+                Line($"{_names.Instance(path, 'E', $"x{i + 1}")} {mid} 0 {rf} {src} 1", $"{path} (port {i + 1} incident wave)");
+                for (int j = 0; j < n; j++)
+                {
+                    // a version 1 two-port states S21 before S12
+                    int at = n == 2 ? j * 2 + i : i * n + j;
+                    string model = _names.Model("MXF_", $"{path}_{i + 1}_{j + 1}");
+                    Line($"{_names.Instance(path, 'A', $"{i + 1}_{j + 1}")} %v({u[j]}) %id(0 {s}) {model}", $"{path} (S{i + 1},{j + 1})");
+                    _el.AppendLine($".model {model} xfer(file=\"{file}\" span={1 + 2 * n * n} offset={1 + 2 * at} {format})");
+                }
+            }
         }
 
         private string WhyNot(ElaboratedComponent ec)
@@ -684,7 +873,7 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             if (!double.IsFinite(r)) { Refuse(ec, "it has no resistance."); return; }
             if (r == 0) { Refuse(ec, "R=0 is stamped as a 1e12 S conductance, which the SPICE dialect has no spelling for; state the resistance."); return; }
             // brief S2L-3 R-s2l3-2: a resistor whose thermal noise no analysis counts says so to the solver that would count it: ngspice's noisy=0
-            Line($"{_names.Instance(ec.InstancePath, 'R')} {Node(ec.Nodes[0])} {Node(ec.Nodes[1])} {N(r)}{(ec.NoiseOff ? " noisy=0" : "")}", ec.InstancePath);
+            Line($"{_names.Instance(ec.InstancePath, 'R')} {Node(ec.Nodes[0])} {Node(ec.Nodes[1])} {N(r)}{Noise(ec)}", ec.InstancePath);
         }
 
         /// <summary>IC= on a capacitor or inductor: the device's IC under InitialState=zero (the dialect's uic); under op, a
@@ -737,10 +926,10 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             if (r != 0 && hasC)
             {
                 string mid = _names.Internal(ec.InstancePath + "_r");
-                Line($"{_names.Instance(ec.InstancePath, 'R', "r")} {end} {mid} {N(r)}", ec.InstancePath + " (series R)");
+                Line($"{_names.Instance(ec.InstancePath, 'R', "r")} {end} {mid} {N(r)}{Noise(ec)}", ec.InstancePath + " (series R)");
                 Line($"{_names.Instance(ec.InstancePath, 'C', "c")} {mid} {b} {N(Real(ec, "C", 0))}", ec.InstancePath + " (series C)");
             }
-            else if (r != 0) Line($"{_names.Instance(ec.InstancePath, 'R', "r")} {end} {b} {N(r)}", ec.InstancePath + " (series R)");
+            else if (r != 0) Line($"{_names.Instance(ec.InstancePath, 'R', "r")} {end} {b} {N(r)}{Noise(ec)}", ec.InstancePath + " (series R)");
             else if (hasC) Line($"{_names.Instance(ec.InstancePath, 'C', "c")} {end} {b} {N(Real(ec, "C", 0))}", ec.InstancePath + " (series C)");
         }
 
@@ -823,8 +1012,17 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                          + "is not a positive resistance, and a reactive termination is a frequency-defined element.");
                 return;
             }
+            if (req.Sp is not null) { SpPort(ec, z.Real); return; }
             Line($"{_names.Instance(ec.InstancePath, 'R')} {Node(ec.Nodes[0])} {Node(ec.Nodes.Length > 1 ? ec.Nodes[1] : 0)} {N(z.Real)}",
                  ec.InstancePath);
+        }
+
+        /// <summary>A port of the S-parameter analysis: kept until every port is known, since ngspice numbers them from 1 without a gap.</summary>
+        private void SpPort(ElaboratedComponent ec, double z0)
+        {
+            int num = (int)Real(ec, "Num", _ports.Count + 1);
+            if (!_ports.TryAdd(num, (ec.InstancePath, Node(ec.Nodes[0]), Node(ec.Nodes.Length > 1 ? ec.Nodes[1] : 0), z0)))
+                Refuse(ec, $"port {num} is also {_ports[num].Path}; give each port its own Num.");
         }
 
         // ── sources ──────────────────────────────────────────────────────
@@ -878,6 +1076,14 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             var (a, b) = Nets(ec, current);
             string deck = _names.Instance(ec.InstancePath, w.Waveform == WaveformKind.Expr ? 'B' : current ? 'I' : 'V');
             double at0 = w.ValueAt(0);
+            if (!req.IsTransient)
+            {
+                // no time in this deck: the waveform is its DC value, whatever it does at t = 0
+                deck = _names.Instance(ec.InstancePath, current ? 'I' : 'V');
+                if (!current) _vsourceDeck[ec.InstancePath] = deck;
+                Line($"{deck} {a} {b} DC {N(w.SteadyValue)}", ec.InstancePath);
+                return;
+            }
             if (w.SteadyValue != at0 && !_uic)
             {
                 Refuse(ec, $"its Dc ({N(w.SteadyValue)}) differs from its value at t = 0 ({N(at0)}): the SPICE dialect's operating point "
@@ -976,7 +1182,7 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             foreach (var (hz, p) in ts.Tones)
             {
                 if (Math.Abs(hz) < 1e-9) dc += p.Real;   // a tone at 0 Hz is part of the DC level, its real part
-                else tones.Add((hz, p));
+                else if (req.IsTransient) tones.Add((hz, p));     // no time in any other deck: a tone is its DC value
             }
             // A delayed tone is the behavioural source too: the dialect's SIN holds VO + VA·sin(PHASE) before its delay (measured on
             // ngspice 47: a cosine tone sat at its full amplitude), where circuitRF's tone is zero until Delay.
@@ -1027,6 +1233,12 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             if (z.Imaginary != 0 || !(z.Real > 0))
             {
                 Refuse(ec, "its impedance Z is not a positive resistance, and a reactive source impedance is a frequency-defined element.");
+                return;
+            }
+            if (req.Sp is not null && !ec.InstancePath.Contains('.')) { SpPort(ec, z.Real); return; }
+            if (!req.IsTransient)
+            {
+                Line($"{_names.Instance(ec.InstancePath, 'R')} {Node(ec.Nodes[0])} {Node(ec.Nodes.Length > 1 ? ec.Nodes[1] : 0)} {N(z.Real)}", ec.InstancePath + " (Z)");
                 return;
             }
             double pavl = Math.Pow(10.0, (p1.PavlDbm - 30.0) / 10.0);
@@ -1477,7 +1689,8 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
         {
             var a = req.Analysis;
             var sb = new StringBuilder();
-            sb.Append(req.Ac is null ? "* circuitRF transient deck: bench " : "* circuitRF AC deck: bench ").Append(req.BenchName.Length > 0 ? req.BenchName : "(unnamed)")
+            sb.Append(req.Target switch { AcAnalysis => "* circuitRF AC deck: bench ", DcAnalysis => "* circuitRF DC deck: bench ",
+                                          SParameterAnalysis => "* circuitRF S-parameter deck: bench ", _ => "* circuitRF transient deck: bench " }).Append(req.BenchName.Length > 0 ? req.BenchName : "(unnamed)")
               .Append(", analysis ").AppendLine(a.Name);
             sb.Append("* written by circuitRF ").AppendLine(req.Version.Length > 0 ? req.Version : "(unknown version)");
             sb.AppendLine("* names (deck = circuitRF):");
@@ -1489,15 +1702,25 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             foreach (var inc in _includes) sb.Append(".include \"").Append(inc).AppendLine("\"");
             foreach (var inc in _snp.Includes) sb.Append(".include \"").Append(inc.FileName).AppendLine("\"");
             sb.Append(".temp ").AppendLine(N(_nl.AmbientC));
-            if (req.Ac is null)
+            if (req.IsTransient)
                 sb.Append(".options TNOM=").Append(N(Temperature.NominalC))
                   .Append(" RELTOL=").Append(N(_relTol)).Append(" VNTOL=").Append(N(_vTol)).Append(" ABSTOL=").Append(N(_iTol))
                   .AppendLine(_gear ? " METHOD=GEAR MAXORD=2" : " METHOD=TRAP");
-            else sb.Append(".options TNOM=").AppendLine(N(Temperature.NominalC));
+            else sb.Append(".options TNOM=").Append(N(Temperature.NominalC)).AppendLine(req.Ac is null ? " RELTOL=1e-6 VNTOL=1e-9 ABSTOL=1e-13" : "");
             if (a.SpiceOptions.Trim().Length > 0) sb.Append(".options ").AppendLine(a.SpiceOptions.Trim());
             sb.Append(_el);
             if (req.Ac is not null)
-                sb.AppendLine(".op").Append(".ac ").AppendLine(_acLine);
+            {
+                sb.AppendLine(".op");
+                foreach (var piece in _pieces) sb.Append(".ac ").AppendLine(AcSweep(piece));
+            }
+            else if (req.Dc is not null) sb.AppendLine(".op");
+            else if (req.Sp is not null)
+            {
+                foreach (var piece in _pieces) sb.Append(".sp ").AppendLine(AcSweep(piece));
+                foreach (var (_, net) in _noiseOutputs)
+                    foreach (var piece in _pieces) sb.Append(".noise v(").Append(net).Append(") ").Append(_noiseSource).Append(' ').AppendLine(AcSweep(piece));
+            }
             else
             {
                 var ics = _ic.Where(kv => kv.Key != "0").ToList();
@@ -1530,7 +1753,8 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                     string v = $"v({_names.Net(net)})";
                     if (!saved.Any(x => x.Vector == v && x.CircuitRf == net)) saved.Add((v, net));
                 }
-            if (saved.Count > 0) sb.Append(".save ").AppendLine(string.Join(' ', saved.Select(s => s.Vector).Distinct(StringComparer.Ordinal)));
+            // a .save line would drop ngspice's S vectors, and a DC run keeps every node
+            if (saved.Count > 0 && req.Dc is null && req.Sp is null) sb.Append(".save ").AppendLine(string.Join(' ', saved.Select(s => s.Vector).Distinct(StringComparer.Ordinal)));
             if (_osdi.Count > 0)
             {
                 sb.AppendLine(".control");

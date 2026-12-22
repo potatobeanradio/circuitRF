@@ -61,19 +61,34 @@ public static class SnpModelSource
 /// <summary>A file a deck includes, to be written beside it.</summary>
 public sealed record DeckInclude(string FileName, string Text);
 
+/// <summary>A file a deck reads as it is, to be copied beside it byte for byte.</summary>
+public sealed record DeckFile(string FileName, string SourcePath);
+
+/// <summary>The sentences that say a solver's own bug makes the result wrong. The run goes ahead and is not a failed one, so they travel with its
+/// warnings; <see cref="Is"/> is how the Messages window knows to draw them red.</summary>
+public static class WrongResult
+{
+    private const string Lead = "Wrong result: ";
+    public static string Say(string sentence) => Lead + sentence;
+    public static bool Is(string warning) => warning.StartsWith(Lead, StringComparison.Ordinal);
+}
+
 /// <summary>How one S-parameter instance was written, or with <see cref="SnpRoute.LookOnly"/> how it would be.</summary>
 /// <param name="As">The <c>SnpAs</c> value in force.</param>
 /// <param name="Include">snp2le's model, when there is one already.</param>
-public sealed record SnpUse(string Instance, string File, string As, SnpModelInclude? Include, string? Refusal)
+/// <param name="Bug">What the solver's own reader is known to get wrong in this file, or null.</param>
+public sealed record SnpUse(string Instance, string File, string As, SnpModelInclude? Include, string? Refusal, string? Bug = null)
 {
     /// <summary>What a run will do with the block, for a check.</summary>
     public string Outlook => Refusal is { } why ? $"{Instance}: refused: {why}"
+        : As == Analysis.SnpAsFile ? $"{Instance}: its own file, read by ngspice"
         : As == Analysis.SnpAsFit ? $"{Instance}: circuitRF's noiseless fit"
         : Include is { } i ? $"{Instance}: snp2le's model, already converted ({i.Figures})"
         : $"{Instance}: snp2le's model, converted when it runs (the plugin is installed)";
 
     /// <summary>The line a result's record keeps.</summary>
-    public string Record => Include is { } i ? $"{Instance}: {(i.Cached ? "from the cache" : "converted")}, {i.Path}" : $"{Instance}: {As}";
+    public string Record => Include is { } i ? $"{Instance}: {(i.Cached ? "from the cache" : "converted")}, {i.Path}"
+        : As == Analysis.SnpAsFile ? $"{Instance}: {As}, {File}" : $"{Instance}: {As}";
 }
 
 /// <summary>What the two deck writers share for S-parameter blocks: the value in force, circuitRF's own refusals of a block, and the notes.</summary>
@@ -93,6 +108,7 @@ internal sealed partial class SnpRoute
     public bool LookOnly { get; init; }
     public List<SnpUse> Uses { get; } = [];
     public List<DeckInclude> Includes { get; } = [];
+    public List<DeckFile> Files { get; } = [];
     public List<string> Warnings { get; } = [];
 
     private string Solver => _dialect == DeckDialect.Vacask ? "VACASK" : "ngspice";
@@ -102,7 +118,8 @@ internal sealed partial class SnpRoute
         (_nl, _dialect, _source, _noise, _cancel) = (nl, dialect, source, noise, cancel);
         // a native analysis written into a deck by hand (netlist --dialect) has a say only when no other has
         var external = analyses.Where(a => Analysis.SolverOf(a) != Analysis.SolverNative).ToList();
-        var said = (external.Count > 0 ? external : analyses).Select(a => (a.Name, As: Analysis.SnpAsOf(a))).ToList();
+        string solver = dialect == DeckDialect.Vacask ? Analysis.SolverVacask : Analysis.SolverNgspice;
+        var said = (external.Count > 0 ? external : analyses).Select(a => (a.Name, As: Analysis.SnpAsOf(a, solver))).ToList();
         As = said.Count > 0 ? said[0].As : Analysis.SnpAsSnp2le;
         if (said.FirstOrDefault(s => s.As != As) is { Name: not null } other)
             Conflict = $"{said[0].Name} has SnpAs={As} and {other.Name} has SnpAs={other.As}, and one deck holds one circuit; write them one at a time.";
@@ -140,6 +157,32 @@ internal sealed partial class SnpRoute
     {
         Uses.Add(new SnpUse(ec.InstancePath, snp.FilePath, Analysis.SnpAsFit, null, null));
         if (_noise) Warnings.Add($"{ec.InstancePath} is written as circuitRF's noiseless fit, so it contributes no noise; set Touchstone to snp2le to carry it.");
+    }
+
+    /// <summary>The file of a block that ngspice reads itself (<c>SnpAs=file</c>), and the name it goes beside the deck under, or the refusal. Only
+    /// what the file cannot say is refused: what ngspice's own reader gets wrong is <see cref="SnpUse.Bug"/>, and the run goes ahead.</summary>
+    /// <param name="frequencies">Whether the run is in frequency; an operating point reads the first row, whatever its unit.</param>
+    public (SNP? Data, string? FileName, string? Refusal) OwnFile(ElaboratedComponent ec, SnpModel snp, bool frequencies)
+    {
+        SNP? data = null;
+        string? why = snp.Inverse ? "it undoes the network in its file, which ngspice's xfer cannot."
+            : snp.OffsetsNotAppliedBy(ec.InstancePath, "ngspice, which reads the file") is { } offsets ? offsets + "." : null;
+        if (why is null)
+            try { data = TouchstoneCache.Get(snp.FilePath); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or UnauthorizedAccessException or ArgumentException)
+            { why = $"its file cannot be read ({ex.Message.TrimEnd('.')})."; }
+        if (data is not null && data.Ports != snp.PortCount) why = $"it has {snp.PortCount} ports and its file {data.Ports}.";
+        else if (data is not null && (data.Z0.Imaginary != 0 || !(data.Z0.Real > 0))) why = "its file's reference impedance is not a positive resistance.";
+        string? bug = why is null ? NgspiceTouchstone.Bug(snp.FilePath, data!, frequencies) : null;
+        Uses.Add(new SnpUse(ec.InstancePath, snp.FilePath, Analysis.SnpAsFile, null, why, bug));
+        if (why is not null) return (null, null, why);
+        if (bug is not null) Warnings.Add(WrongResult.Say($"{ec.InstancePath}: {bug}"));
+        if (_noise) Warnings.Add($"{ec.InstancePath} is read from its file, so it contributes no noise; set Touchstone to snp2le to carry it.");
+        if (Files.FirstOrDefault(f => f.SourcePath == snp.FilePath) is { } had) return (data, had.FileName, null);
+        // a name of its own, in lower case: ngspice lower-cases every path in a deck, which no file with a capital in its path survives on Linux
+        string name = $"touchstone{Files.Count + 1}.s{data!.Ports}p";
+        Files.Add(new DeckFile(name, snp.FilePath));
+        return (data, name, null);
     }
 
     /// <summary>snp2le's model of a block, or the refusal, or neither when <see cref="LookOnly"/> and it is not converted yet.</summary>

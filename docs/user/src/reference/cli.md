@@ -3658,7 +3658,7 @@ reordered) and call it an extraction.
 <span class="prompt">$ </span>vacask bench.sim</code></pre>
 
 `.sim` is a [VACASK](vacask.html) deck and `.cir` an [ngspice](transient.html#ngspice) one; `--dialect` says which whatever the extension. A VACASK deck holds every analysis VACASK
-can run, whatever its `Solver`, or the ones `--analysis` names; an ngspice deck holds one, a transient or an AC. The models of its S-parameter blocks
+can run, whatever its `Solver`, or the ones `--analysis` names; an ngspice deck holds one: a transient, AC, DC or S-parameter analysis. The models of its S-parameter blocks
 ([Touchstone](vacask.html#touchstone)) are written beside it. When a part has no exact translation every one is listed, nothing is written and the exit is **1**.
 
 ### Drawing a netlist: `--to-schematic` {#netlist-to-schematic}
