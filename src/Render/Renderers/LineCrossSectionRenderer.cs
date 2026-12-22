@@ -728,7 +728,7 @@ public static class LineCrossSectionRenderer
             }
             // C3 sits outside W2. Its guides stop short of the W2 line so the two dimensions
             // do not cross.
-            DrawHorizontalLane(canvas, topDims2, yC3Lane, labelBelow: false, linePaint, font, ink, yTopLane);
+            DrawHorizontalLane(canvas, topDims2, yC3Lane, labelBelow: false, linePaint, font, ink, yTopLane, LaneEnds(topDims));
         }
         DrawHorizontalLane(canvas, topDims, yTopLane, labelBelow: false, linePaint, font, ink);
         DrawHorizontalLane(canvas, botDims, yBotLane, labelBelow: true, linePaint, font, ink);
@@ -736,7 +736,9 @@ public static class LineCrossSectionRenderer
         {
             // CGS1 and CS3 sit outside the W1 lane. Their guides stop short of that line
             // so the cut-out gap and the sidewall do not run through W1, S1 or D1.
-            DrawHorizontalLane(canvas, botDims2, Math.Min(yBotLane + 18f, bounds.Bottom - 16f), labelBelow: true, linePaint, font, ink, yBotLane);
+            // The inner bottom lane may need a second text row. The outer lane sits
+            // below that row so CGS1 and CS3 values do not land on S1 or D1.
+            DrawHorizontalLane(canvas, botDims2, Math.Min(yBotLane + 36f, bounds.Bottom - 16f), labelBelow: true, linePaint, font, ink, yBotLane, LaneEnds(botDims));
         }
 
         float xLeft = slabLeft - 18f;
@@ -919,21 +921,25 @@ public static class LineCrossSectionRenderer
         SKCanvas canvas,
         List<(float X0, float X1, float YFeature, string Text)> dims,
         float y, bool labelBelow, SKPaint line, SKFont font, SKPaint ink,
-        float? crossLane = null)
+        float? crossLane = null,
+        IReadOnlyList<float>? sharedEnds = null)
     {
         dims.Sort((a, b) => Math.Min(a.X0, a.X1).CompareTo(Math.Min(b.X0, b.X1)));
-        var labels = new List<(float Left, float Right, float Center, string Text)>();
+        var labels = new List<(float Left, float Right, float Center, string Text, float SpanL, float SpanR, bool Row2)>();
+        const float arrowClear = 14f;
         for (int i = 0; i < dims.Count; i++)
         {
             var dim = dims[i];
-            DrawHorizontalDim(canvas, dim.X0, dim.X1, y, dim.YFeature, line, crossLane);
+            DrawHorizontalDim(canvas, dim.X0, dim.X1, y, dim.YFeature, line, crossLane, sharedEnds);
             float l = Math.Min(dim.X0, dim.X1);
             float r = Math.Max(dim.X0, dim.X1);
-            float tw = font.MeasureText(dim.Text);
+            // MeasureText runs a little short of the drawn glyphs, and the arrowheads
+            // sit inside the span, so the fit test keeps a margin on both counts.
+            float tw = font.MeasureText(dim.Text) + 4f;
             float center = 0.5f * (l + r);
-            // A short span, such as C3 beside W2, parks its value outside the arrows
-            // so the two labels do not share the same stretch of the lane.
-            if (tw > r - l)
+            // A span that cannot hold its value between the arrowheads parks the value
+            // outside, on a side that has no neighbouring dimension.
+            if (tw + 2f * arrowClear > r - l)
             {
                 bool neighbourOnRight = false;
                 bool neighbourOnLeft = false;
@@ -945,31 +951,78 @@ public static class LineCrossSectionRenderer
                     if (ol >= r - 0.5f) neighbourOnRight = true;
                     if (or <= l + 0.5f) neighbourOnLeft = true;
                 }
-                if (neighbourOnRight && !neighbourOnLeft)
-                    center = l - 4f - 0.5f * tw;
-                else if (neighbourOnLeft && !neighbourOnRight)
-                    center = r + 4f + 0.5f * tw;
+                if (!neighbourOnLeft)
+                    center = l - 6f - 0.5f * tw;
+                else if (!neighbourOnRight)
+                    center = r + 6f + 0.5f * tw;
             }
-            labels.Add((center - 0.5f * tw, center + 0.5f * tw, center, dim.Text));
+            labels.Add((center - 0.5f * tw, center + 0.5f * tw, center, dim.Text, l, r, false));
         }
 
-        // Keep neighbouring values on the shared line from running into each other.
-        for (int pass = 0; pass < 4; pass++)
+        SeparateLabels(labels);
+
+        // A value boxed in by neighbours cannot park outside. It moves to a second text
+        // row so it stays clear of the arrows and of the values beside it.
+        for (int pass = 0; pass < 2; pass++)
         {
-            for (int i = 1; i < labels.Count; i++)
+            for (int i = 0; i < labels.Count; i++)
             {
-                float overlap = labels[i - 1].Right + 6f - labels[i].Left;
-                if (overlap <= 0f) continue;
-                var prev = labels[i - 1];
-                var cur = labels[i];
-                labels[i - 1] = (prev.Left - 0.5f * overlap, prev.Right - 0.5f * overlap, prev.Center - 0.5f * overlap, prev.Text);
-                labels[i] = (cur.Left + 0.5f * overlap, cur.Right + 0.5f * overlap, cur.Center + 0.5f * overlap, cur.Text);
+                var label = labels[i];
+                if (label.Row2) continue;
+                bool parkedOutside = label.Right <= label.SpanL + 1f || label.Left >= label.SpanR - 1f;
+                bool clearsArrows = label.Left >= label.SpanL + arrowClear && label.Right <= label.SpanR - arrowClear;
+                bool hitsArrow = !parkedOutside && !clearsArrows;
+                bool hitsOther = false;
+                for (int j = 0; j < labels.Count; j++)
+                {
+                    if (j == i || labels[j].Row2) continue;
+                    if (label.Left < labels[j].Right + 4f && label.Right > labels[j].Left - 4f)
+                        hitsOther = true;
+                }
+                if (hitsArrow || hitsOther)
+                    labels[i] = label with { Row2 = true };
             }
         }
+        SeparateLabels(labels, row2: true);
 
         float textY = labelBelow ? y + 12f : y - 4f;
+        // A top lane's second row drops below the dimension line. Lifting it would run
+        // the value into the outer lane above, such as C3 over W2.
+        float textY2 = labelBelow ? y + 24f : y + 12f;
         foreach (var label in labels)
-            canvas.DrawText(label.Text, label.Center, textY, SKTextAlign.Center, font, ink);
+            canvas.DrawText(label.Text, label.Center, label.Row2 ? textY2 : textY, SKTextAlign.Center, font, ink);
+    }
+
+    private static void SeparateLabels(List<(float Left, float Right, float Center, string Text, float SpanL, float SpanR, bool Row2)> labels, bool row2 = false)
+    {
+        var order = new List<int>();
+        for (int i = 0; i < labels.Count; i++)
+            if (labels[i].Row2 == row2) order.Add(i);
+        for (int pass = 0; pass < 4; pass++)
+        {
+            for (int n = 1; n < order.Count; n++)
+            {
+                int i = order[n - 1];
+                int j = order[n];
+                float overlap = labels[i].Right + 6f - labels[j].Left;
+                if (overlap <= 0f) continue;
+                var prev = labels[i];
+                var cur = labels[j];
+                labels[i] = (prev.Left - 0.5f * overlap, prev.Right - 0.5f * overlap, prev.Center - 0.5f * overlap, prev.Text, prev.SpanL, prev.SpanR, prev.Row2);
+                labels[j] = (cur.Left + 0.5f * overlap, cur.Right + 0.5f * overlap, cur.Center + 0.5f * overlap, cur.Text, cur.SpanL, cur.SpanR, cur.Row2);
+            }
+        }
+    }
+
+    private static List<float> LaneEnds(List<(float X0, float X1, float YFeature, string Text)> dims)
+    {
+        var ends = new List<float>(dims.Count * 2);
+        foreach (var dim in dims)
+        {
+            ends.Add(dim.X0);
+            ends.Add(dim.X1);
+        }
+        return ends;
     }
 
     /// <summary>Shrink margins only when the pane cannot otherwise keep a readable board.</summary>
@@ -1079,12 +1132,13 @@ public static class LineCrossSectionRenderer
     }
 
     private static void DrawHorizontalDim(
-        SKCanvas canvas, float x0, float x1, float y, float yFeature, SKPaint line, float? crossLane = null)
+        SKCanvas canvas, float x0, float x1, float y, float yFeature, SKPaint line, float? crossLane = null,
+        IReadOnlyList<float>? sharedEnds = null)
     {
         float l = Math.Min(x0, x1);
         float r = Math.Max(x0, x1);
-        DrawGuide(canvas, l, yFeature, y, line, crossLane);
-        DrawGuide(canvas, r, yFeature, y, line, crossLane);
+        DrawGuide(canvas, l, yFeature, y, line, crossLane, sharedEnds);
+        DrawGuide(canvas, r, yFeature, y, line, crossLane, sharedEnds);
         bool outside = r - l < 18f;
         canvas.DrawLine(outside ? l - 8f : l, y, outside ? r + 8f : r, y, line);
         DrawArrow(canvas, l, y, outside ? -1f : 1f, 0f, line);
@@ -1094,7 +1148,8 @@ public static class LineCrossSectionRenderer
     /// <summary>Guide from the measured edge to its dimension line. A guide that belongs to an
     /// outer lane breaks where it would otherwise cross the inner lane.</summary>
     private static void DrawGuide(
-        SKCanvas canvas, float x, float yFeature, float yLane, SKPaint line, float? crossLane)
+        SKCanvas canvas, float x, float yFeature, float yLane, SKPaint line, float? crossLane,
+        IReadOnlyList<float>? sharedEnds = null)
     {
         const float gap = 2f;
         const float over = 4f;
@@ -1105,6 +1160,25 @@ public static class LineCrossSectionRenderer
         float hi = Math.Max(start, end);
         if (crossLane is float cy && lo < cy - clear && hi > cy + clear)
         {
+            // The inner lane already draws the guide that meets its own line. An outer
+            // guide on that same x stops short of the inner line, so the two dimensions
+            // do not share one stroke through the inner arrows.
+            bool shared = false;
+            if (sharedEnds is not null)
+            {
+                foreach (float endX in sharedEnds)
+                {
+                    if (Math.Abs(endX - x) <= 1.25f) { shared = true; break; }
+                }
+            }
+            if (shared)
+            {
+                if (yLane < cy)
+                    canvas.DrawLine(x, lo, x, cy - clear, line);
+                else
+                    canvas.DrawLine(x, cy + clear, x, hi, line);
+                return;
+            }
             canvas.DrawLine(x, lo, x, cy - clear, line);
             canvas.DrawLine(x, cy + clear, x, hi, line);
             return;

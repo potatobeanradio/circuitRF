@@ -161,6 +161,7 @@ public partial class LineFieldSolverViewModel : ObservableObject
         ApplyParametersToInputs(value.Parameters);
         GoalSeekTargetOhms = SelectedStructure.DefaultTargetOhms;
         _suppressAutoSolve = false;
+        UpdatePreviewGeometry();
         ScheduleSolve();
     }
 
@@ -246,6 +247,9 @@ public partial class LineFieldSolverViewModel : ObservableObject
         Coating = value.InherentCoat || (value.HasSolderMask && CanCoatKind(value.Kind));
         GoalSeekTargetOhms = value.DefaultTargetOhms;
         _suppressAutoSolve = false;
+        // The canvas draws ActiveProblem. Waiting for the solve left the previous
+        // structure on screen after the list and the geometry fields had already changed.
+        UpdatePreviewGeometry();
         ScheduleSolve();
     }
 
