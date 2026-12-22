@@ -43,6 +43,15 @@ namespace CircuitRF.Core.Devices.Composed;
 /// charges, a drift charge's reading of the current included, take no shift. The nodes are unscaled, like the dispersion
 /// node.</para>
 ///
+/// <para><b>The transit time</b> (<c>Core.TransitTime</c>) is one node <c>w</c> after the trap states, its voltage a current in
+/// amps: with <c>J</c> the channel current as fitted, the drain carries <c>J + w</c> and <c>w + (τ/2)·dw/dt = −τ·dJ/dt</c>, so the
+/// drain sees <c>J·(1 − sτ/2)/(1 + sτ/2)</c> — every harmonic at its own magnitude, later by <c>2·atan(ωτ/2)</c>. With
+/// <c>Core.TransitResistance</c> the late source sits behind that much of the channel: <c>J</c> is read at <c>vds − R·w</c>, which
+/// is what the fitted <c>Id(vgs, vds)</c> of source and resistance together becomes when the source is late and the resistance is
+/// not, and to first order the delay of <c>gm</c> and <c>gds</c> is <c>τ·(1 − R·gds)</c>. The node is zero at DC, where nothing
+/// differs from the model without it, and it is no charge of the device: no charge switch touches it. It is unscaled, like the
+/// dispersion node.</para>
+///
 /// <para><b>Self-heating</b> (MC-9 R-mc9-2, [P1] §6.6.2) adds a fourth net, the thermal node, as the last port
 /// <c>(t, 0)</c>: its voltage is the temperature rise ΔT and every constituent is evaluated at
 /// <c>T = temp + ΔT</c>. The port carries <c>−P</c>, the dissipated power <c>Id·vds + IgGs·vgs + IgGd·vgd</c>
@@ -76,6 +85,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     private readonly bool   _exchange;
     private readonly bool   _dispersive;
     private readonly double _tau;
+    private readonly bool   _late;        // the channel current reaches the drain through the delay node
     private readonly bool   _thermal;     // the thermal port exists (the model self-heats)
     private readonly bool   _heats;       // ... and this instance lets it (SelfHeating)
     private readonly TrapDynamics? _traps;
@@ -132,6 +142,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         _dispersive = _p.IdRF is not null && Switches.Dispersion;
         _thermal = loaded.Model.Thermal is not null;
         _heats = _thermal && Switches.SelfHeating;
+        _late = _p.TransitTime != 0;
         _traps = _p.Traps;
         _allTraps = _traps?.States.Count ?? 0;
 
@@ -224,8 +235,12 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     public override ModelKind Kind      => ModelKind.Nonlinear;
 
     /// <summary>Internal state nodes the elaborator mints: one, <c>x</c>, for a dispersive model; one per trap state the
-    /// instance keeps for a model with traps (the two are never combined). A switched-off part mints none.</summary>
-    public int InternalStateNodeCount => _dispersive ? 1 : _trapCount;
+    /// instance keeps for a model with traps (the two are never combined), then one for a transit time. A switched-off part
+    /// mints none.</summary>
+    public int InternalStateNodeCount => _dispersive ? 1 : _trapCount + (_late ? 1 : 0);
+
+    /// <summary>The port of the node the channel current reads — the dispersion's <c>x</c> or the delay's <c>w</c> — or −1.</summary>
+    private int ChannelPort => _dispersive ? 2 : _late ? 2 + _trapCount : -1;
 
     /// <summary>Whether the model self-heats: the core then takes a fourth net, the thermal node, as its last port —
     /// under <c>SelfHeating=false</c> too, where it drives no power into it.</summary>
@@ -234,13 +249,13 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     /// <summary>The thermal node's port, or −1.</summary>
     public int ThermalPort => _thermal ? 2 + InternalStateNodeCount : -1;
 
-    /// <summary>The dispersion or trap nodes, then the thermal node: none of them is a circuit voltage.</summary>
+    /// <summary>The dispersion, trap and delay nodes, then the thermal node: none of them is a circuit voltage.</summary>
     public override IReadOnlyList<int> StatePorts =>
         [.. Enumerable.Range(2, InternalStateNodeCount), .. (_thermal ? (int[])[ThermalPort] : [])];
 
     public override string[] TerminalNames =>
         [ "gi", "si", "di", "si", .. (_dispersive ? (string[])["x", "0"] : []),
-          .. _kept.SelectMany(k => (string[])[_traps!.States[k], "0"]), .. (_thermal ? (string[])["t", "0"] : []) ];
+          .. _kept.SelectMany(k => (string[])[_traps!.States[k], "0"]), .. (_late ? (string[])["w", "0"] : []), .. (_thermal ? (string[])["t", "0"] : []) ];
 
     public override void Stamp(IMnaContext mna, ElaboratedComponent c, double omega) { }
 
@@ -287,7 +302,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         get
         {
             var list = new List<(int, int)> { (1, 0) };
-            if (_dispersive) list.Add((1, 2));
+            if (ChannelPort is >= 0 and var c) list.Add((1, c));
             for (int k = 0; k < _trapCount; k++) { list.Add((1, 2 + k)); list.Add((2 + k, 0)); list.Add((2 + k, 1)); }
             if (_thermal)
             {
@@ -321,7 +336,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
             s[0] = image ? vgs - vds : vgs;
             s[1] = image ? -vds : vds;
             Span<double> gQg = stackalloc double[RuntimeEvaluator.MaxInputs], gQd = stackalloc double[RuntimeEvaluator.MaxInputs];
-            (qg, qd) = p.Charges(s[..width], gQg, gQd);
+            (qg, qd) = p.Charges(s[..width], gQg, gQd, transit: false);
 
             Span<double> hg = stackalloc double[3], hd = stackalloc double[3];
             bool exact = !dC.IsEmpty && p.ChargeHessians(s[..width], hg, hd);
@@ -375,7 +390,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         Span<double> state = stackalloc double[TrapDynamics.MaxStates];
         for (int k = 0; k < _trapCount; k++) state[k] = portVoltages[2 + k];
         double dT = _thermal ? portVoltages[ThermalPort] : 0.0;
-        Core(portVoltages[0], portVoltages[1], _dispersive ? portVoltages[2] : 0.0, state, dT, ri, rq, rg, rc, frozenCharge: false);
+        Core(portVoltages[0], portVoltages[1], ChannelPort is >= 0 and var c0 ? portVoltages[c0] : 0.0, state, dT, ri, rq, rg, rc, frozenCharge: false);
 
         var held = new double[_p.Width];
         Span<double> dcGrad = stackalloc double[3 * TrapDynamics.MaxStates];
@@ -415,7 +430,7 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
                      rg = stackalloc double[MaxPorts * MaxPorts], rc = stackalloc double[MaxPorts * MaxPorts];
         Span<double> state = stackalloc double[TrapDynamics.MaxStates];
         for (int k = 0; k < _trapCount; k++) state[k] = v[2 + k];
-        Core(v[0], v[1], _dispersive ? v[2] : 0.0, state, _thermal ? v[ThermalPort] : 0.0, ri, rq, rg, rc);
+        Core(v[0], v[1], ChannelPort is >= 0 and var c ? v[c] : 0.0, state, _thermal ? v[ThermalPort] : 0.0, ri, rq, rg, rc);
         for (int p = 0; p < n; p++)
         {
             i[p] = ri[p];
@@ -438,11 +453,11 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         Span<double> ri = stackalloc double[MaxPorts], rq = stackalloc double[MaxPorts],
                      rg = stackalloc double[MaxPorts * MaxPorts], rc = stackalloc double[MaxPorts * MaxPorts];
         Span<double> state = stackalloc double[TrapDynamics.MaxStates];
-        int th = ThermalPort;
+        int th = ThermalPort, cp = ChannelPort;
         for (int t = 0; t < sampleCount; t++)
         {
             for (int k = 0; k < _trapCount; k++) state[k] = portVoltages[(2 + k) * sampleCount + t];
-            Core(portVoltages[t], portVoltages[sampleCount + t], _dispersive ? portVoltages[2 * sampleCount + t] : 0.0, state,
+            Core(portVoltages[t], portVoltages[sampleCount + t], cp >= 0 ? portVoltages[cp * sampleCount + t] : 0.0, state,
                  _thermal ? portVoltages[th * sampleCount + t] : 0.0, ri, rq, rg, rc);
             for (int p = 0; p < n; p++)
             {
@@ -491,7 +506,8 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         Span<double> gId = stackalloc double[W], gGs = stackalloc double[W], gGd = stackalloc double[W],
                      gQg = stackalloc double[W], gQd = stackalloc double[W], gRf = stackalloc double[W];
 
-        double id   = _p.Drain(s, gId);
+        double gLate = 0.0;
+        double id   = _late ? LateChannel(vgs, vds, x, image, s, gId, out gLate) : _p.Drain(s, gId);
         double igGs = _p.Eval(_p.IgGs, "IgGs", s, gGs);
         double igGd = _p.Eval(_p.IgGd, "IgGd", s, gGd);
         double qg   = _p.Eval(_p.Qg,   "Qg",   s, gQg);
@@ -507,7 +523,6 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
             if (!own) gId.CopyTo(gD);
             drift.Evaluate(s[0], s[1], idD, gD, _p.Width, out qg, gQg, out qd, gQd);
         }
-        else if (_p.TransitTime != 0) _p.Transit(id, gId, ref qd, gQd);
 
         // A state the model gives a size exponent is read scaled (Inputs), so each gradient by it carries the factor.
         for (int k = 0; k < _allTraps; k++)
@@ -571,6 +586,20 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
             i[1] = k0 * (id - igGd);
             for (int lane = 0; lane < lanes; lane++)
                 if (Col(lane) is >= 0 and var col) dg[n + col] = k0 * (gId[lane] - gGd[lane]);
+            if (_late)
+            {
+                // The channel current reaches the drain late: J + w, w + (τ/2)·dw/dt = −τ·dJ/dt; gLate is ∂J/∂w.
+                int w = ChannelPort;
+                double tau = _p.TransitTime;
+                i[1] += k0 * x;
+                dg[n + w] = k0 * (1 + gLate);
+                i[w] = x;
+                dg[w * n + w] = 1.0;
+                q[w] = tau * (0.5 * x + id);
+                dc[w * n + w] = tau * (0.5 + gLate);
+                for (int lane = 0; lane < lanes; lane++)
+                    if (Col(lane) is >= 0 and var col) dc[w * n + col] = tau * gId[lane];
+            }
         }
         else
         {
@@ -659,6 +688,34 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
     }
 
     /// <summary>
+    /// The channel current of a model with a transit time, read at <c>vds − R·w</c> and left in the frame <see cref="Core"/>
+    /// evaluates in (the image's when <paramref name="image"/>), its temperature lane carrying <c>R</c>'s own slope;
+    /// <paramref name="byW"/> is its derivative by <c>w</c> in the terminal frame.
+    /// </summary>
+    private double LateChannel(double vgs, double vds, double w, bool image, Span<double> s, Span<double> g, out double byW)
+    {
+        double r = _p.TransitOhms(s, out double slope);
+        double inner = vds - r * w;
+        bool own = _exchange && inner < 0;
+        double s0 = s[0], s1 = s[1];
+        s[0] = own ? vgs - inner : vgs;
+        s[1] = own ? -inner : inner;
+        double id = _p.Drain(s, g);
+        s[0] = s0;
+        s[1] = s1;
+        double gds = own ? g[0] + g[1] : g[1];   // in the terminal frame
+        byW = -r * gds;
+        if (own != image)
+        {
+            FromImage(g);
+            for (int k = 0; k < s.Length; k++) g[k] = -g[k];
+            id = -id;
+        }
+        if (_hasT) g[2] += (image ? 1 : -1) * gds * slope * w;
+        return id;
+    }
+
+    /// <summary>
     /// Every seed lane past the voltages: <c>T</c> when it is one, then each trap state — a kept one from its node, one whose
     /// lag is switched off at its DC value at the instantaneous voltages (R-mc21-4), its gradient by <c>(vgs, vds, T)</c>
     /// into <paramref name="dcGrad"/> for its lane to fold through. Returns the device temperature.
@@ -713,9 +770,9 @@ public sealed class ComposedCoreModel : ComponentModel, IBiasFrozen
         catch (NotSupportedException) { return false; }
     }
 
-    /// <summary>The most ports a core has: two intrinsic, the state nodes (one dispersion node, or up to four trap states),
-    /// the thermal node.</summary>
-    private const int MaxPorts = 2 + TrapDynamics.MaxStates + 1;
+    /// <summary>The most ports a core has: two intrinsic, the state nodes (one dispersion node, or up to four trap states
+    /// and the delay node), the thermal node.</summary>
+    private const int MaxPorts = 2 + TrapDynamics.MaxStates + 2;
 
     // ── The training domain, checked on a converged solution ─────────────────
 

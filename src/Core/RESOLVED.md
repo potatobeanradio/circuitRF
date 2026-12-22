@@ -5988,9 +5988,15 @@ independent calculation to 1e-15 (VSWR 1.000), and a transformer, a tone's phase
   reads it), after the trap states, so no other lane's index moved. It is a constant of the instance: its gradient reaches no matrix column
   (`Col` returns −1). `RuntimeEvaluator.MaxInputs` is 8 for it. A caller of `DcSeeds` that knows the ambient apart from `t` passes it; every other
   caller gets `t`, which is the same number without self-heating. The Verilog-A export reads `Tamb` as the module's ambient.
-- **`Core.TransitTime`** adds `−τ·Id` to the drain charge at evaluation, so the delayed current keeps `Id`'s own temperature and trap dependence and needs
-  no second copy of its expression in `Qd`. Refused with `Drift` charges, `Core.Dispersion` and a `Shift` coupling, each of which already sets what the
-  drain charge or the RF current is.
+- **`Core.TransitTime` is a delay, on a state node of its own.** As `−τ·Id` in the drain charge it was right to first order only: the drain current's
+  magnitude grew as `√(1 + (ωτ)²)`, so gain read high at the top of the band and every harmonic of a driven stage was too large. The node `w` gives the
+  all-pass `(1 − sτ/2)/(1 + sτ/2)`, magnitude one at every frequency. It is zero at DC, so no DC result moved. Refused with `Drift` charges,
+  `Core.Dispersion` and a `Shift` coupling, each of which already sets what the RF current is.
+- **`Core.TransitResistance` stands behind the delay.** One τ on the whole `Id(vgs, vds)` also delays `gds`, and where the channel conducts as a resistor
+  that delay is not there: a fitted Cds then falls by `τ·gds` and can go negative. With the late source behind `R` the current is read at `vds − R·w`,
+  both `gm` and `gds` are late by `τ·(1 − R·gds)`, and one τ and one R serve every bias. `ComposedCoreProgram.Charges` still reports the first-order
+  `−τ·Id`, with that factor on its two voltage derivatives, because a capacitance extracted from S-parameters holds it; the core asks for the charges
+  without it (`transit: false`).
 - **`SddRegisterProgram` gives a repeated sub-expression one register** (value numbering in `Put`). A closed-form law whose parameters each depend on
   one shared hidden layer repeats every hidden unit once per parameter, and evaluated them all. Not shared: `Log`, `Sqrt` and `Throw`, which can raise an
   error that belongs to their own place in the expression, and `ConstOfValue`. `CompiledSddExpr.EvalDualInto` rents a long register file from the array

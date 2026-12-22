@@ -244,7 +244,7 @@ public static class CmodelVerilogA
         private const string Vgs = ComposedCoreProgram.Vgs, Vds = ComposedCoreProgram.Vds, T = ComposedCoreProgram.T, Tamb = ComposedCoreProgram.Tamb;
 
         /// <summary>The thermal terminal, the internal node the thermal network sits on, and the dispersion node.</summary>
-        private const string ThermalPin = ComposedNetworkTemplate.ThermalNet, ThermalNode = "ti", DispersionNode = "x";
+        private const string ThermalPin = ComposedNetworkTemplate.ThermalNet, ThermalNode = "ti", DispersionNode = "x", DelayNode = "w";
 
         private readonly int _n0 = model.BasePeriphery.Fingers;
         private readonly double _w0 = CmodelFile.UnitWidthMetres(model.BasePeriphery.UnitWidth) ?? double.NaN;
@@ -252,6 +252,7 @@ public static class CmodelVerilogA
         private readonly bool _exchange = model.Core.Symmetry == DrainSourceSymmetry.Exchange;
         private readonly bool _drift = model.Core.Qg.Method == Constituent.DriftMethod;
         private readonly bool _dispersive = model.Core.IdRF is not null;
+        private readonly bool _late = model.Core.TransitTime != 0;
         /// <summary>The continuation's added conductance follows the edge (brief-modelcomposer-29).</summary>
         private bool Local => model.Extrapolation?.Mode == ExtrapolationMode.Local;
         // The tangent law adds no conductance: a current continues as a charge does (brief-pk-5a).
@@ -270,8 +271,8 @@ public static class CmodelVerilogA
         private string Ambient => _thermal is null ? T : "Tamb";
 
         /// <summary>Whether what the held charge reads takes <c>Tamb</c>.</summary>
-        private bool AmbientCharges { get; } = new[] { model.Core.Qg, model.Core.Qd, model.Core.TransitTime != 0 ? model.Core.Id : null }
-            .Any(c => c is not null && c.Inputs.Contains(Tamb));
+        private bool AmbientCharges { get; } = new[] { model.Core.Qg, model.Core.Qd }
+            .Any(c => c.Inputs.Contains(Tamb));
 
         /// <summary>One line of the header's parameter table: name, unit, default, meaning.</summary>
         private readonly List<(string Name, string Unit, string Default, string Meaning)> _doc = [];
@@ -302,9 +303,10 @@ public static class CmodelVerilogA
                     names.Own(net, $"the module's thermal node '{net}'");
             }
             if (_dispersive) names.Own(DispersionNode, $"the module's dispersion node '{DispersionNode}'");
+            if (_late) names.Own(DelayNode, $"the module's delay node '{DelayNode}'");
             foreach (string s in States) names.Own(s, $"the module's trap-state node '{s}'");
 
-            foreach (string v in (string[])["kN", "Tdev", "Tamb", "vgs", "vds", "ugs", "uds", "ugi", "dvs", "id", "idrf", "idch",
+            foreach (string v in (string[])["kN", "Tdev", "Tamb", "vgs", "vds", "ugs", "uds", "ugi", "udi", "vdl", "dvs", "id", "idrf", "idch",
                                             "idd", "pw", "igs", "igd", "qg", "qd", "swap", "qgs", "qgd", "qds", "qdr", "th_rf",
                                             "th_cf", "g_vgs", "g_vds", "g_T", T])
                 names.Own(v, $"the module's own variable '{v}'");
@@ -498,7 +500,7 @@ public static class CmodelVerilogA
             var k = model.Core;
             // Under a Shift coupling Id is evaluated at the gate voltage the states shift (MC-19).
             Payload("Id", k.Id, k.Id.PayloadKey, "id", own: Branch(k.Id.Inputs, 0, 1),
-                    arg: i => Shifted && i == Vgs ? "ugi" : CircuitArg(i));
+                    arg: i => (Shifted || _late) && i == Vgs ? "ugi" : _late && i == Vds ? "udi" : CircuitArg(i));
             Payload("Ig", k.Ig, "IgGs", "igs", own: Branch(k.Ig.Inputs, 1, 0));
             Payload("Ig", k.Ig, "IgGd", "igd", own: Branch(k.Ig.Inputs, 1, -1));
             if (k.IdRF is { } rf) Payload("IdRF", rf, rf.PayloadKey, "idrf", own: Branch(rf.Inputs, 0, 1));
@@ -678,11 +680,6 @@ public static class CmodelVerilogA
                 body.Append($"      qa = {GradientCall("Qg", k.Qg, "Qg", null, Held, "ga_", locals)};\n");
                 body.Append($"      qb = {GradientCall("Qd", k.Qd, "Qd", null, Held, "gb_", locals)};\n");
                 body.Append("      c11 = ga_vgs;\n      c12 = ga_vds;\n      c21 = gb_vgs;\n      c22 = gb_vds;\n");
-                if (model.Core.TransitTime is not 0 and var tt)
-                {
-                    body.Append($"      ich = {GradientCall("Id", k.Id, "Id", Branch(k.Id.Inputs, 0, 1), Held, "gi_", locals)};\n");
-                    body.Append($"      qb = qb - {Operand(tt)}*ich;\n      c21 = c21 - {Operand(tt)}*gi_vgs;\n      c22 = c22 - {Operand(tt)}*gi_vds;\n");
-                }
             }
             else
             {
@@ -755,6 +752,7 @@ public static class CmodelVerilogA
             }
             if (network.UsesGround) sb.Append($"  electrical {VaNetwork.Ground};\n  ground {VaNetwork.Ground};\n");
             if (_dispersive) sb.Append($"  // Core.Dispersion: the state node whose voltage is a current, A\n  electrical {DispersionNode};\n");
+            if (_late) sb.Append($"  // Core.TransitTime: the delay node whose voltage is a current, A\n  electrical {DelayNode};\n");
             if (States.Count > 0) sb.Append($"  // Traps: one node per enabled state, its voltage the state, V\n  electrical {string.Join(", ", States)};\n");
             if (_thermal is { } th)
                 sb.Append($"  // Thermal: the network's own nodes; their temperature is the rise above the ambient, K\n" +
@@ -778,7 +776,7 @@ public static class CmodelVerilogA
             if (_range) sb.Append($"  real {T};\n");
             if (_thermal is not null) sb.Append("  real Tamb, th_rf, th_cf, pw;\n");
             if (_dispersive) sb.Append("  real idrf;\n");
-            if (_dispersive || _thermal is not null) sb.Append("  real idd;\n");
+            if (_dispersive || _late || _thermal is not null) sb.Append("  real idd;\n");
             if (_drift) sb.Append("  real qgs, qgd, qds, qdr, idch;\n");
             if (States.Count > 0)
             {
@@ -786,6 +784,7 @@ public static class CmodelVerilogA
                 sb.Append($"  real {string.Join(", ", States.Select(s => "bq_" + s))};\n");
             }
             if (Shifted) sb.Append("  real ugi, dvs;\n");
+            else if (_late) sb.Append("  real ugi, udi, vdl;\n");
             foreach (var chunk in BiasVariables.Chunk(12)) sb.Append($"  real {string.Join(", ", chunk)};\n");
             sb.Append("  // the equations' gradients, which the core does not read\n");
             var gradients = new List<string> { "g_vgs", "g_vds" };
@@ -932,6 +931,16 @@ public static class CmodelVerilogA
                 sb.Append("      uds = -vds;\n");
                 sb.Append("    end\n");
             }
+            if (_late)
+            {
+                // ComposedCoreModel.LateChannel: the channel current is read behind the resistance it still has to cross.
+                double r = model.Core.TransitResistance, slope = model.Core.TransitResistanceSlope;
+                string ohms = _range ? $"max({Operand(r)} + {Operand(slope)}*({T} - 25.0), 0.0)" : Operand(Math.Max(r + slope * (model.Temperature.T0 - 25), 0));
+                sb.Append("    // Core.TransitResistance: Id is read at vds - R*w\n");
+                sb.Append($"    vdl = vds - {ohms}*V({DelayNode});\n");
+                sb.Append("    ugi = vgs;\n    udi = vdl;\n");
+                if (_exchange) sb.Append("    if (vdl < 0.0) begin\n      ugi = vgs - vdl;\n      udi = -vdl;\n    end\n");
+            }
             TrapStates(sb);
             foreach (var (v, call, _) in _calls) sb.Append($"    {v} = {call};\n");
             if (_drift)
@@ -953,7 +962,6 @@ public static class CmodelVerilogA
                 sb.Append("    qg = qgs + qgd + qdr;\n");
                 sb.Append($"    qd = -qgd - {Operand(k)}*qdr + qds;\n");
             }
-            if (model.Core.TransitTime != 0) sb.Append($"    qd = qd - {Operand(model.Core.TransitTime)}*id;   // Core.TransitTime: the channel current reaches the drain late\n");
 
             string at = $"vgs=%g, vds=%g{(_range ? ", T=%g" : "")}";
             string atArgs = $"ugs, uds{(_range ? ", T" : "")}";
@@ -963,10 +971,11 @@ public static class CmodelVerilogA
                 sb.Append($"    if (!({v} == {v}) || abs({v}) > 1.0e308)\n" +
                           $"      $fatal(1, \"{Ascii(Who)}: constituent {name} evaluated to %g at {at}.\", {v}, {atArgs});\n");
 
+            if (_exchange && _late) sb.Append("    if (vdl < 0.0) id = -id;\n");
             if (_exchange)
             {
                 sb.Append("    if (vds < 0.0) begin\n");
-                sb.Append("      id = -id;\n");
+                if (!_late) sb.Append("      id = -id;\n");
                 if (_dispersive) sb.Append("      idrf = -idrf;\n");
                 sb.Append("      swap = igs;\n");
                 sb.Append("      igs = igd;\n");
@@ -982,6 +991,12 @@ public static class CmodelVerilogA
             {
                 sb.Append("    // Core.Dispersion: the drain follows IdRF + x, and x relaxes to IdDC - IdRF with Tau\n");
                 sb.Append($"    idd = (Dispersion) ? idrf + V({DispersionNode}) : id;\n");
+                drain = "idd";
+            }
+            else if (_late)
+            {
+                sb.Append("    // Core.TransitTime: the drain carries Id + w, w + (tau/2)*dw/dt = -tau*dId/dt, a delay that leaves Id's magnitude alone\n");
+                sb.Append($"    idd = id + V({DelayNode});\n");
                 drain = "idd";
             }
             else if (_thermal is not null)
@@ -1004,6 +1019,12 @@ public static class CmodelVerilogA
                 sb.Append("    end else begin\n");
                 sb.Append($"      V({DispersionNode}) <+ 0.0;\n");
                 sb.Append("    end\n");
+            }
+            if (_late)
+            {
+                double tau = model.Core.TransitTime;
+                sb.Append($"    I({DelayNode}) <+ V({DelayNode});\n");
+                sb.Append($"    I({DelayNode}) <+ ddt({Operand(tau / 2)}*V({DelayNode}) + {Operand(tau)}*id);\n");
             }
             TrapNodes(sb);
 

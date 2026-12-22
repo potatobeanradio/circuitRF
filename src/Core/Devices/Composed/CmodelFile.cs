@@ -209,7 +209,8 @@ public static class CmodelFile
                     throw new CmodelFormatException($"Core.Dispersion.{p.Name}", "it is not a field of Dispersion; the field is Tau.");
             dispersion = new ModelDispersion(Num(dsp, "Tau", "Core.Dispersion.Tau"));
         }
-        double transit = coreObj.TryGetProperty("TransitTime", out _) ? Num(coreObj, "TransitTime", "Core.TransitTime") : 0.0;
+        double Transit(string key) => coreObj.TryGetProperty(key, out _) ? Num(coreObj, key, $"Core.{key}") : 0.0;
+        double transit = Transit("TransitTime"), transitR = Transit("TransitResistance"), transitSlope = Transit("TransitResistanceSlope");
         ModelNoise? noise = coreObj.TryGetProperty("Noise", out var nz) ? ParseNoise(nz) : null;
         var core = Obj(coreObj, "Constituents", "Core.Constituents");
         Constituent One(string name, bool optional = false)
@@ -264,7 +265,8 @@ public static class CmodelFile
             Traps         = traps,
             Network       = new ExtrinsicNetwork(Str(net, "Netlist", "Network.Netlist"), scaling) { SizeParameters = sizeParameters },
             Core          = new CoreConstituents(One("Id"), One("Ig"), One("Qg"), One("Qd"), idRf)
-                            { Symmetry = symmetry, Dispersion = dispersion, TransitTime = transit, Noise = noise },
+                            { Symmetry = symmetry, Dispersion = dispersion, TransitTime = transit, TransitResistance = transitR,
+                              TransitResistanceSlope = transitSlope, Noise = noise },
             Extrapolation = extrapolation,
             Symbol        = symbol,
             Provenance    = provenance,
@@ -940,7 +942,10 @@ public static class CmodelFile
     /// one, a shifted one, nor a drift charge, which already reads the current.</summary>
     private static void ValidateTransitTime(ComposedModel m)
     {
-        double tau = m.Core.TransitTime;
+        double tau = m.Core.TransitTime, r = m.Core.TransitResistance, slope = m.Core.TransitResistanceSlope;
+        if (!(double.IsFinite(r) && r >= 0)) throw new CmodelFormatException("Core.TransitResistance", "it is not a resistance in ohms, 0 or more.");
+        if (!double.IsFinite(slope)) throw new CmodelFormatException("Core.TransitResistanceSlope", "it is not a number of ohms per °C.");
+        if (tau == 0 && (r != 0 || slope != 0)) throw new CmodelFormatException("Core.TransitResistance", "it needs Core.TransitTime, the delay it stands behind.");
         if (tau == 0) return;
         if (!(double.IsFinite(tau) && tau > 0)) throw new CmodelFormatException("Core.TransitTime", "it is not a time in seconds, 0 or more.");
         string? other = m.Core.Qg.Method == Constituent.DriftMethod ? "a Drift charge"
@@ -1116,6 +1121,8 @@ public static class CmodelFile
                 w.WriteEndObject();
             }
             if (m.Core.TransitTime != 0) w.WriteNumber("TransitTime", m.Core.TransitTime);
+            if (m.Core.TransitResistance != 0) w.WriteNumber("TransitResistance", m.Core.TransitResistance);
+            if (m.Core.TransitResistanceSlope != 0) w.WriteNumber("TransitResistanceSlope", m.Core.TransitResistanceSlope);
             w.WriteStartObject("Constituents");
             WriteConstituent(w, "Id", m.Core.Id);
             WriteConstituent(w, "Ig", m.Core.Ig);

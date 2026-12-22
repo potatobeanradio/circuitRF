@@ -273,7 +273,11 @@ by name, and inside a constituent an unknown field is read as a payload key and 
 </tr>
 <tr>
 <td><code>Core.TransitTime</code></td>
-<td>Optional, in seconds: the channel current reaches the drain this much later than the voltages that set it. It adds <code>−τ·Id</code> to the drain charge, beside <code>Qd</code>'s own, and is the same at every periphery. Absent: no delay. Not combined with <code>Drift</code> charges, <code>Core.Dispersion</code> or a <code>Shift</code> coupling.</td>
+<td>Optional, in seconds: the channel current reaches the drain this much later than the voltages that set it. The delay turns its phase by <code>2·atan(ωτ/2)</code> and leaves its magnitude alone. τ is the same at every periphery. It is not a charge: <code>Charge</code> and the <code>LinearC</code> switches leave it alone. Absent: no delay. Not combined with <code>Drift</code> charges, <code>Core.Dispersion</code> or a <code>Shift</code> coupling.</td>
+</tr>
+<tr>
+<td><code>Core.TransitResistance</code>, <code>Core.TransitResistanceSlope</code></td>
+<td>Optional, with <code>TransitTime</code>: the part of the channel the late current still has to cross, in Ω at the base periphery and 25 °C, and its slope in Ω/°C of the device's temperature. <code>Id</code> already includes it at DC. <code>gm</code> and <code>gds</code> are then late by about <code>τ·(1 − R·gds)</code>, so a channel that conducts as a resistor is hardly late.</td>
 </tr>
 <tr>
 <td><code>Domain</code> (Table, ANN)</td>
