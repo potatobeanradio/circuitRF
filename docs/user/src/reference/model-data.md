@@ -784,6 +784,13 @@ for them before trusting a fit, and before publishing a model in a process kit.
   follows the voltage, and what stands still follows the state.
 - **A drain charge with a term in proportion to the current is a delay.** When Cm follows gm at every bias, the current
   arrives late by a fixed time. State it as `Core.TransitTime` and take it out of the data before fitting `Qd`.
+- **Write the law so that nothing in it can overflow.** `ln(1+exp(z))` is infinite once z passes about 700; the same
+  function as `max(z,0)+ln(1+exp(-abs(z)))` is safe at any z. A saturation such as `x/(1+x^m)^(1/m)` needs the same care, through
+  the logarithm of x. An overflow makes the current jump: the fit stops early at a different answer for each seed, and
+  harmonic balance may not finish.
+- **Limit the shape parameters.** Where no data hold them, a turn-on's softness goes to zero and a knee's exponent grows
+  without end. Add a small residual that keeps each within a sensible range, over the whole box of biases, states and
+  temperatures.
 - **Run the least-squares fit from several seeds**, and judge them on data the fit did not see. Stopping early is easy to
   mistake for a law that cannot fit.
 
