@@ -57,6 +57,12 @@ public class LineFieldSolverStructureSwitchTests
         Assert.Contains("Classes=\"inunit\"", window);
         Assert.Contains("Text=\"{Binding Unit}\"", window);
 
+        // A unitless box used to run to the card edge, past the boxes that keep a
+        // unit beside them. Every specification card reserves the same unit column.
+        Assert.Contains("SharedSizeGroup=\"LsUnit\"", window);
+        Assert.Contains("Grid.Row=\"5\" Grid.Column=\"2\" Classes=\"unitpick\"", window);
+        Assert.Contains("ColumnDefinitions=\"372,*\"", window);
+
         Assert.Contains("parameters.T * sy * 0.85", renderer);
         Assert.Contains("10f, 18f", renderer);
     }

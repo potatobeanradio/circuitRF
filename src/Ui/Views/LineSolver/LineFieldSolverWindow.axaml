@@ -75,11 +75,11 @@
             <Setter Property="Padding"             Value="4,0"/>
             <Setter Property="FontSize"            Value="11"/>
             <Setter Property="FontWeight"          Value="Normal"/>
-            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
             <Setter Property="VerticalAlignment"   Value="Center"/>
         </Style>
         <Style Selector="Border.card ComboBox.unitpick">
-            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
             <Setter Property="Width"               Value="62"/>
         </Style>
         <!-- A fixed unit, drawn beside the box and not part of the text you edit. -->
@@ -206,7 +206,7 @@
         </StackPanel>
     </Border>
 
-    <Grid ColumnDefinitions="300,*" RowDefinitions="Auto,1.25*,1.75*">
+    <Grid ColumnDefinitions="372,*" RowDefinitions="Auto,1.25*,1.75*">
         <Border Grid.RowSpan="3" Classes="pane">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Grid.IsSharedSizeScope="True">
@@ -218,6 +218,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Find"/></StackPanel>
                                 <TextBox Grid.Column="1" Classes="num" Text="{Binding StructureFind, UpdateSourceTrigger=PropertyChanged}"
@@ -268,12 +269,16 @@
                             <ItemsControl ItemsSource="{Binding GeometryFields}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:GeometryFieldRow">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,3">
-                                            <StackPanel Classes="lblrow" Width="72"><TextBlock Classes="lbl" Text="{Binding Label}"/></StackPanel>
+                                        <Grid Margin="0,0,0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="{Binding Label}"/></StackPanel>
                                             <TextBox Grid.Column="1" Classes="num" Text="{Binding Text}"
                                                      LostFocus="OnGeometryLostFocus"/>
-                                            <TextBlock Grid.Column="2" Classes="inunit" Text="{Binding Unit}"
-                                                       IsVisible="{Binding HasUnit}"/>
+                                            <TextBlock Grid.Column="2" Classes="inunit" Text="{Binding Unit}"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -288,6 +293,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="tan δ"/></StackPanel>
                                 <TextBox Grid.Column="1" Classes="num" Text="{Binding TanD1, UpdateSourceTrigger=LostFocus}"/>
@@ -312,12 +318,10 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                                 <StackPanel Grid.Row="5" Classes="lblrow"><TextBlock Classes="lbl" Text="Given at"/></StackPanel>
-                                <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding RefFreqDisp, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip.Tip="The frequency the datasheet εr and tan δ are quoted at."/>
-                                    <ComboBox Grid.Column="1" Classes="unitpick" SelectedIndex="{Binding RefFreqUnitIndex}"
-                                              ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsMg}"/>
-                                </Grid>
+                                <TextBox Grid.Row="5" Grid.Column="1" Classes="num" Text="{Binding RefFreqDisp, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="The frequency the datasheet εr and tan δ are quoted at."/>
+                                <ComboBox Grid.Row="5" Grid.Column="2" Classes="unitpick" SelectedIndex="{Binding RefFreqUnitIndex}"
+                                          ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsMg}"/>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -329,12 +333,11 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="σ"/></StackPanel>
-                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding ConductivityMSm, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBlock Grid.Column="1" Classes="inunit" Text="MS/m"/>
-                                </Grid>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding ConductivityMSm, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBlock Grid.Column="2" Classes="inunit" Text="MS/m"/>
                                 <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Roughness"/></StackPanel>
                                 <ComboBox Grid.Row="1" Grid.Column="1"
                                           ItemsSource="{x:Static vm:LineFieldSolverViewModel.RoughnessChoices}"
@@ -346,23 +349,17 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                                 <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="Bottom Rq"/></StackPanel>
-                                <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding BottomRoughnessUm, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip.Tip="RMS roughness of the treated bottom face."/>
-                                    <TextBlock Grid.Column="1" Classes="inunit" Text="µm"/>
-                                </Grid>
+                                <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding BottomRoughnessUm, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="RMS roughness of the treated bottom face."/>
+                                <TextBlock Grid.Row="2" Grid.Column="2" Classes="inunit" Text="µm"/>
                                 <StackPanel Grid.Row="3" Classes="lblrow"><TextBlock Classes="lbl" Text="Top Rq"/></StackPanel>
-                                <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding TopRoughnessUm, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip.Tip="RMS roughness of the top face."/>
-                                    <TextBlock Grid.Column="1" Classes="inunit" Text="µm"/>
-                                </Grid>
+                                <TextBox Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding TopRoughnessUm, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="RMS roughness of the top face."/>
+                                <TextBlock Grid.Row="3" Grid.Column="2" Classes="inunit" Text="µm"/>
                                 <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="Plane Rq"/></StackPanel>
-                                <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding PlaneRoughnessUm, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip.Tip="RMS roughness of the ground plane."/>
-                                    <TextBlock Grid.Column="1" Classes="inunit" Text="µm"/>
-                                </Grid>
+                                <TextBox Grid.Row="4" Grid.Column="1" Classes="num" Text="{Binding PlaneRoughnessUm, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="RMS roughness of the ground plane."/>
+                                <TextBlock Grid.Row="4" Grid.Column="2" Classes="inunit" Text="µm"/>
                             </Grid>
                             <CheckBox IsChecked="{Binding EnableInternalImpedance}" Content="Internal impedance"
                                       ToolTip.Tip="Filament model below the skin-effect crossover."/>
@@ -376,27 +373,22 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Fmin"/></StackPanel>
-                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding FreqMinDisp, UpdateSourceTrigger=LostFocus}"/>
-                                    <ComboBox Grid.Column="1" Classes="unitpick" SelectedIndex="{Binding FreqMinUnitIndex}"
-                                              ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsKmg}"/>
-                                </Grid>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding FreqMinDisp, UpdateSourceTrigger=LostFocus}"/>
+                                <ComboBox Grid.Column="2" Classes="unitpick" SelectedIndex="{Binding FreqMinUnitIndex}"
+                                          ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsKmg}"/>
                                 <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Fmax"/></StackPanel>
-                                <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding FreqMaxDisp, UpdateSourceTrigger=LostFocus}"/>
-                                    <ComboBox Grid.Column="1" Classes="unitpick" SelectedIndex="{Binding FreqMaxUnitIndex}"
-                                              ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsKmg}"/>
-                                </Grid>
+                                <TextBox Grid.Row="1" Grid.Column="1" Classes="num" Text="{Binding FreqMaxDisp, UpdateSourceTrigger=LostFocus}"/>
+                                <ComboBox Grid.Row="1" Grid.Column="2" Classes="unitpick" SelectedIndex="{Binding FreqMaxUnitIndex}"
+                                          ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsKmg}"/>
                                 <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="Points"/></StackPanel>
                                 <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding PointCount, UpdateSourceTrigger=LostFocus}"/>
                                 <StackPanel Grid.Row="3" Classes="lblrow"><TextBlock Classes="lbl" Text="Length"/></StackPanel>
-                                <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding LineLengthMm, UpdateSourceTrigger=LostFocus}"
-                                             ToolTip.Tip="Line length for the S-parameters. Changing it reuses the field solution."/>
-                                    <TextBlock Grid.Column="1" Classes="inunit" Text="mm"/>
-                                </Grid>
+                                <TextBox Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding LineLengthMm, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Line length for the S-parameters. Changing it reuses the field solution."/>
+                                <TextBlock Grid.Row="3" Grid.Column="2" Classes="inunit" Text="mm"/>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -408,12 +400,11 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Target"/></StackPanel>
-                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding GoalSeekTargetOhms, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBlock Grid.Column="1" Classes="inunit" Text="Ω"/>
-                                </Grid>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding GoalSeekTargetOhms, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBlock Grid.Column="2" Classes="inunit" Text="Ω"/>
                                 <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Vary"/></StackPanel>
                                 <ComboBox Grid.Row="1" Grid.Column="1"
                                           ItemsSource="{x:Static vm:LineFieldSolverViewModel.VaryChoices}"
@@ -425,10 +416,8 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                                 <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="At"/></StackPanel>
-                                <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto">
-                                    <TextBox Classes="num" Text="{Binding GoalSeekFreqGHz, UpdateSourceTrigger=LostFocus}"/>
-                                    <TextBlock Grid.Column="1" Classes="inunit" Text="GHz"/>
-                                </Grid>
+                                <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding GoalSeekFreqGHz, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="2" Classes="inunit" Text="GHz"/>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -615,19 +604,15 @@
                         </StackPanel>
                     </ScrollViewer>
                     <StackPanel IsVisible="{Binding ShowViaView}" Spacing="4">
-                        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
+                        <Grid ColumnDefinitions="110,*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
                             <TextBlock Classes="lbl" Text="Stub"/>
-                            <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
-                                <TextBox Classes="num" Text="{Binding ViaStubLengthMm, UpdateSourceTrigger=LostFocus}"/>
-                                <TextBlock Grid.Column="1" Classes="inunit" Text="mm"/>
-                            </Grid>
+                            <TextBox Grid.Column="1" Classes="num" Text="{Binding ViaStubLengthMm, UpdateSourceTrigger=LostFocus}"/>
+                            <TextBlock Grid.Column="2" Classes="inunit" Text="mm"/>
                             <TextBlock Grid.Row="1" Classes="lbl" Text="εr"/>
                             <TextBox Grid.Row="1" Grid.Column="1" Classes="num" Text="{Binding ViaStubEr, UpdateSourceTrigger=LostFocus}"/>
                             <TextBlock Grid.Row="2" Classes="lbl" Text="Rate"/>
-                            <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto">
-                                <TextBox Classes="num" Text="{Binding ViaBitRateGbps, UpdateSourceTrigger=LostFocus}"/>
-                                <TextBlock Grid.Column="1" Classes="inunit" Text="Gbps"/>
-                            </Grid>
+                            <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding ViaBitRateGbps, UpdateSourceTrigger=LostFocus}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" Classes="inunit" Text="Gbps"/>
                         </Grid>
                         <ComboBox ItemsSource="{x:Static vm:LineFieldSolverViewModel.ViaSignalingModes}"
                                   SelectedIndex="{Binding ViaSignalingIndex}"/>

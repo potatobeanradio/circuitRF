@@ -1,5 +1,9 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Line solver boxes with no unit ran past the boxes that have one (2026-12-22)
+
+Moving the units beside the boxes left each unitless editor (`tan δ`, Model, Er, Points) stretched to the card edge, while a box with a unit stopped short so the unit could sit beside it. The Dielectric card showed it plainly: `tan δ` and Model were wider than `Given at`. Every specification card now reserves the same unit column (`LsUnit`), so the editors share one right edge and the unit sits in the column beside it. The specification column is 372 px wide, so the longer combo labels still fit beside that reserved column. Gate: `LineFieldSolverStructureSwitchTests.UnitsSitBesideTheBoxesAndGroundBarsAreThicker`.
+
 ## Line solver units sat inside the boxes, and the ground bars were thin (2026-12-22)
 
 Unit labels and frequency-unit pickers lived in `TextBox.InnerRightContent` and were drawn bold. They now sit beside the box in the regular face. Geometry length boxes show the active unit the same way; Er stays unitless. The drawn top and bottom ground bars are a little thicker (`planeThickPx` clamp 10–18 px), and the bottom dimension lane starts below that thicker bar. Gate: `LineFieldSolverStructureSwitchTests.UnitsSitBesideTheBoxesAndGroundBarsAreThicker`.
