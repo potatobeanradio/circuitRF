@@ -215,7 +215,7 @@ internal static class InputStep
             [.. q.Bias.Select(b => new[] { F(b.Scale, "0.0"), F(100 * b.BreakEfficiency, "0.0"), F(100 * b.AverageEfficiency, "0.0"), F(b.AmAmDb, "0.00") })]);
 
         double alpha = d.PeakingPeakCurrent / d.MainPeakCurrent, size = d.Peaking.Mm / d.Main.Mm;
-        var th = new[] { InputTheory.Split(inp.OboDb, alpha, size), InputTheory.Split(inp.OboDb, alpha, InputTheory.Split(inp.OboDb, alpha, 1).CapabilityNeeded) };
+        var th = new[] { InputTheory.Split(inp.OboDb, alpha, size, inp.SupplyRatio), InputTheory.Split(inp.OboDb, alpha, InputTheory.Split(inp.OboDb, alpha, 1, inp.SupplyRatio).CapabilityNeeded, inp.SupplyRatio) };
         r["theory"] = Designer.Table(["Peaking size ×", "βB", "Capability needed ×", "Used", "Input ratio dB", "Gain given up dB"], ["", "", "", "", "", ""],
             [.. th.Select(t => new[] { F(t.SizeRatio, "0.00"), F(t.TurnOn, "0.000"), F(t.CapabilityNeeded, "0.00"), F(t.Used, "0.00"), F(t.InputRatioDb, "0.0"), F(t.GainGivenUpDb, "0.0") })]);
     }

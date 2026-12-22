@@ -1710,6 +1710,7 @@ internal static class ToolCatalog
                         new("noSpecLines", "--no-spec-lines", OptKind.Flag, "Leave out the limits of the goals the result records."),
                         new("title",   "--title",   OptKind.Str, "Plot title."),
                         new("xlabel",  "--xlabel",  OptKind.Str, "X axis label."),
+                        new("titleSize", "--title-size", OptKind.Number, "Title size, 30 to 200 % of the ordinary one."),
                         new("ylabel",  "--ylabel",  OptKind.Str, "Left Y axis label."),
                         new("y2label", "--y2label", OptKind.Str, "Right Y axis label."),
                         new("x",  "--x",  OptKind.Str,

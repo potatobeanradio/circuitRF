@@ -35,42 +35,44 @@
         { "name": "high", "label": "High", "kind": "quantity", "unit": "Hz", "min": "100 MHz", "max": "20 GHz", "chars": 9, "default": "1880 MHz" }
       ],
       "default": [["B1", "2110 MHz", "2170 MHz"]] },
-    { "name": "together", "label": "Multi-band", "kind": "choice", "options": ["one band at a time", "simultaneous"], "default": "one band at a time",
+    { "name": "together", "tip": "Simultaneous bands raise the PAPR", "label": "Multi-band", "kind": "choice", "options": ["one band at a time", "simultaneous"], "default": "one band at a time",
       "was": { "one at a time": "one band at a time", "all at once": "simultaneous" } },
     { "name": "aclr",     "label": "ACLR",       "kind": "quantity", "unit": "dB", "default": "-45 dB", "chars": 6 },
     { "name": "evm",      "label": "EVM %",      "kind": "real", "default": 3.5, "min": 0.1, "max": 20, "chars": 5 },
-    { "name": "floor",    "label": "η floor %",  "kind": "real", "default": 60, "min": 1, "max": 99, "chars": 5 },
-    { "name": "tol",      "label": "Peak tol.",  "kind": "quantity", "unit": "dB", "default": "1 dB", "min": "0 dB", "max": "6 dB", "chars": 6 },
+    { "name": "floor", "label": "η floor %", "kind": "real", "default": 60, "min": 1, "max": 99, "chars": 5, "tip": "Least η at back-off that counts as in band" },
+    { "name": "tol", "label": "Peak tol.", "kind": "quantity", "unit": "dB", "default": "1 dB", "min": "0 dB", "max": "6 dB", "chars": 6, "tip": "Peak power drop that still counts as in band" },
     { "name": "input",    "label": "Input",      "kind": "choice", "options": ["one, passive split", "two drives (research)"], "default": "one, passive split" },
     { "name": "stages",   "label": "Stages",     "kind": "choice", "options": ["final only", "with driver"], "default": "final only" },
     { "name": "build",    "label": "Build",      "kind": "choice", "options": ["Discrete board", "Package and board", "MMIC", "Module"], "default": "Package and board" },
-    { "name": "vswr",     "label": "Load VSWR",  "kind": "real", "default": 1.0, "min": 1, "max": 10, "chars": 5 },
-    { "name": "package",  "label": "Package",    "kind": "string", "default": "", "chars": 16 },
+    { "name": "vswr", "label": "Load VSWR", "kind": "real", "default": 1.0, "min": 1, "max": 10, "chars": 5, "tip": "Load mismatch to survive" },
+    { "name": "package", "label": "Package", "kind": "choice", "options": ["none"], "optionsFrom": "packages", "default": "none", "was": {"": "none"}, "tip": "Its lead L and C, and what fits inside" },
     { "name": "baseband", "label": "Baseband net", "kind": "choice", "options": ["on with shunt wires", "on", "off"], "default": "on with shunt wires" },
-    { "name": "wireLimit","label": "Wire °C",    "kind": "real", "default": 225, "min": 50, "max": 400, "chars": 5 },
-    { "name": "traceRise","label": "Trace rise °C", "kind": "real", "default": 40, "min": 1, "max": 200, "chars": 5 },
+    { "name": "wireLimit", "label": "Max wire °C", "kind": "real", "default": 225, "min": 50, "max": 400, "chars": 5, "tip": "Bond wire temperature limit" },
+    { "name": "traceRise", "label": "Max trace rise °C", "kind": "real", "default": 40, "min": 1, "max": 200, "chars": 5, "tip": "Board trace temperature rise limit" },
     { "name": "tempAt",   "label": "Heat check", "kind": "choice", "options": ["average power", "CW peak"], "default": "average power" },
 
     { "name": "process",  "label": "Process",    "kind": "choice", "options": ["48 V GaN", "28 V GaN", "Typed"], "default": "48 V GaN" },
-    { "name": "vdd",      "label": "Supply",     "kind": "quantity", "unit": "V", "default": "48 V", "min": "1 V", "max": "200 V", "chars": 6 },
+    { "name": "vdd", "label": "Rated at", "kind": "quantity", "unit": "V", "default": "48 V", "min": "1 V", "max": "200 V", "chars": 6, "tip": "Supply the W/mm and Ropt·mm were rated at" },
     { "name": "density",  "label": "W/mm",       "kind": "real", "default": 10, "min": 0.1, "max": 100, "chars": 5 },
     { "name": "roptmm",   "label": "Ropt·mm",    "kind": "real", "default": 80, "min": 1, "max": 1000, "chars": 5 },
-    { "name": "imax",     "label": "Imax (0: assumed)",  "kind": "real", "default": 0, "min": 0, "max": 10, "chars": 5 },
+    { "name": "imax", "label": "Imax (0: assumed)", "kind": "real", "default": 0, "min": 0, "max": 10, "chars": 5, "tip": "Peak drain current per mm; 0 takes what the rating implies" },
     { "name": "cds",      "label": "Cds pF/mm",  "kind": "real", "default": 0.35, "min": 0, "max": 10, "chars": 5 },
-    { "name": "supplies", "label": "Supplies",   "kind": "choice", "options": ["one", "main and peaking"], "default": "one" },
+    { "name": "mainVdd", "label": "Main", "kind": "quantity", "unit": "V", "default": "48 V", "min": "1 V", "max": "200 V", "chars": 6, "tip": "Main drain supply" },
+    { "name": "peakVdd", "label": "Peaking", "kind": "quantity", "unit": "V", "default": "48 V", "min": "1 V", "max": "200 V", "chars": 6, "tip": "Peaking drain supply" },
+    { "name": "supplies", "label": "Supplies", "kind": "choice", "options": ["rails", "one", "main and peaking"], "default": "rails" },
     { "name": "processInfo", "label": "Worked out", "kind": "readout" },
     { "name": "first",    "label": "First numbers", "kind": "readout" },
 
-    { "name": "loss",     "label": "Output loss", "kind": "quantity", "unit": "dB", "default": "0.5 dB", "min": "0 dB", "max": "10 dB", "chars": 6 },
-    { "name": "rolloffFrom", "label": "Roll-off", "kind": "choice", "options": ["estimate", "from architecture"], "default": "estimate", "was": { "from phase 2": "from architecture" } },
+    { "name": "loss", "label": "Output loss", "kind": "quantity", "unit": "dB", "default": "0.5 dB", "min": "0 dB", "max": "10 dB", "chars": 6, "tip": "Output loss the W/mm rating leaves out" },
+    { "name": "rolloffFrom", "label": "Roll-off", "kind": "choice", "options": ["estimate", "from architecture"], "default": "estimate", "was": {"from phase 2": "from architecture"}, "tip": "Peak power lost at the worst frequency" },
     { "name": "rolloff",  "label": "Estimate",   "kind": "quantity", "unit": "dB", "default": "0.5 dB", "min": "0 dB", "max": "10 dB", "chars": 6 },
-    { "name": "compression", "label": "Compression", "kind": "choice", "options": ["neither", "both at 3 dB"], "default": "neither" },
-    { "name": "dieRow",   "label": "Die-size row", "kind": "bool", "default": false },
-    { "name": "sdDensity","label": "σ density %", "kind": "real", "default": 5, "min": 0, "max": 50, "chars": 5 },
-    { "name": "sdLoss",   "label": "σ loss",     "kind": "quantity", "unit": "dB", "default": "0.12 dB", "min": "0 dB", "max": "5 dB", "chars": 6 },
-    { "name": "sdRolloff","label": "σ roll-off", "kind": "quantity", "unit": "dB", "default": "0.2 dB", "min": "0 dB", "max": "5 dB", "chars": 6 },
-    { "name": "confidence","label": "Range %",   "kind": "real", "default": 80, "min": 1, "max": 99.9, "chars": 5 },
-    { "name": "ledger",   "label": "Power ledger", "kind": "readout" },
+    { "name": "compression", "label": "Compression", "kind": "choice", "options": ["neither", "both at 3 dB"], "default": "neither", "tip": "Compression both devices reach at peak" },
+    { "name": "dieRow", "label": "Die-size row", "kind": "bool", "default": false, "tip": "W/mm lost to heating in dies over 25 mm" },
+    { "name": "sdDensity", "label": "σ density %", "kind": "real", "default": 5, "min": 0, "max": 50, "chars": 5, "tip": "1σ spread of W/mm" },
+    { "name": "sdLoss", "label": "σ loss", "kind": "quantity", "unit": "dB", "default": "0.12 dB", "min": "0 dB", "max": "5 dB", "chars": 6, "tip": "1σ spread of the output loss" },
+    { "name": "sdRolloff", "label": "σ roll-off", "kind": "quantity", "unit": "dB", "default": "0.2 dB", "min": "0 dB", "max": "5 dB", "chars": 6, "tip": "1σ spread of the roll-off" },
+    { "name": "confidence", "label": "Range %", "kind": "real", "default": 80, "min": 1, "max": 99.9, "chars": 5, "tip": "Share of builds inside the range" },
+    { "name": "ledger", "label": "Power ledger", "kind": "readout", "tips": {"Adds (dB)": "Extra periphery this step needs", "Total (mm)": "Periphery up to and including this step", "W/mm at connector": "Peak output power ÷ periphery so far", "Peak power at the rated density": "Peak power ÷ rated W/mm", "Output loss beyond the rating's plane": "Network loss the rating leaves out", "Roll-off at the worst frequency": "Peak power lost at the band's worst frequency", "Supply ratio": "The device on the lower supply gives less power per mm", "Die size": "Large dies run hotter", "Class-C peaking device": "Class C needs more mm for the same RF current", "Temperature (no hot data)": "0 dB until hot W/mm is known"} },
     { "name": "range",    "label": "Range",      "kind": "readout" },
 
     { "name": "products", "label": "Products",   "kind": "table", "minRows": 1, "maxRows": 8,
@@ -81,57 +83,57 @@
         { "name": "priority", "label": "Priority", "kind": "int", "min": 1, "max": 9, "chars": 3, "default": 1 }
       ],
       "default": [["40 W", "40 W", "8 dB", 1], ["60 W", "60 W", "8 dB", 1], ["80 W", "80 W", "8 dB", 1], ["100 W", "100 W", "8 dB", 1]] },
-    { "name": "maxPar",   "label": "In parallel", "kind": "int", "default": 2, "min": 1, "max": 4, "chars": 3 },
-    { "name": "oversize", "label": "Oversize %", "kind": "real", "default": 20, "min": 0, "max": 100, "chars": 5 },
+    { "name": "maxPar", "label": "In parallel", "kind": "int", "default": 2, "min": 1, "max": 4, "chars": 3, "tip": "Most dies in parallel per device" },
+    { "name": "oversize", "label": "Oversize %", "kind": "real", "default": 20, "min": 0, "max": 100, "chars": 5, "tip": "Most a die may exceed the need" },
     { "name": "capMm",    "label": "Largest mm", "kind": "real", "default": 50, "min": 1, "max": 1000, "chars": 5 },
-    { "name": "existing", "label": "Have (mm)",  "kind": "string", "default": "", "chars": 14 },
+    { "name": "existing", "label": "Have (mm)", "kind": "string", "default": "", "chars": 14, "tip": "Die sizes already available" },
     { "name": "dieSummary", "label": "Dies",     "kind": "readout" },
     { "name": "diePlan",  "label": "Die plan",   "kind": "readout" },
 
-    { "name": "family",   "label": "Family",     "kind": "choice", "options": ["two-way", "3-way tapped"], "default": "two-way" },
+    { "name": "family", "label": "Family", "kind": "choice", "options": ["by ratio", "two-way", "3-way tapped"], "default": "by ratio" },
+    { "name": "ratio", "label": "Main : peaking", "kind": "string", "default": "1:1.5", "chars": 8, "tip": "Current capability on the same supply, main first: 1:1, 1:1.5 or 1:2:2" },
     { "name": "sizes3",   "label": "3-way mm",   "kind": "string", "default": "21, 39, 54", "chars": 10 },
-    { "name": "alphaMode","label": "Current ratio", "kind": "choice", "options": ["classic", "typed"], "default": "classic" },
+    { "name": "alphaMode", "label": "Current ratio", "kind": "choice", "options": ["ratio", "classic", "typed"], "default": "ratio" },
     { "name": "alpha",    "label": "α",          "kind": "real", "default": 1.51, "min": 0.2, "max": 4, "chars": 5 },
     { "name": "nu",       "label": "Peak/main supply", "kind": "real", "default": 1.0, "min": 1, "max": 3, "chars": 5 },
-    { "name": "branch",   "label": "Phase branch", "kind": "choice", "options": ["auto", "θ < 90°", "θ > 90°"], "default": "auto" },
-    { "name": "thetaPm",  "label": "θPM °",      "kind": "real", "default": 0, "min": -45, "max": 45, "chars": 5 },
-    { "name": "law",      "label": "Peaking law", "kind": "choice", "options": ["class C", "linear"], "default": "class C" },
-    { "name": "path",     "label": "Peaking path", "kind": "choice", "options": ["direct", "180°"], "default": "direct" },
-    { "name": "node",     "label": "Node swing ×", "kind": "real", "default": 1.0, "min": 0.5, "max": 4, "chars": 5 },
-    { "name": "slope",    "label": "X slope ×Ropt", "kind": "real", "default": 0, "min": -10, "max": 10, "chars": 5 },
-    { "name": "sections", "label": "Match sections", "kind": "int", "default": 2, "min": 0, "max": 3, "chars": 3 },
-    { "name": "centreMode","label": "Centre",    "kind": "choice", "options": ["best", "typed"], "default": "best" },
+    { "name": "branch", "label": "Phase branch", "kind": "choice", "options": ["auto", "θ < 90°", "θ > 90°"], "default": "auto", "tip": "Main line phase below or above 90° at the centre" },
+    { "name": "thetaPm", "label": "θPM °", "kind": "real", "default": 0, "min": -45, "max": 45, "chars": 5, "tip": "Peaking phase lag at turn-on, over its lag at peak" },
+    { "name": "law", "label": "Peaking law", "kind": "choice", "options": ["class C", "linear"], "default": "class C", "tip": "How the peaking current grows after turn-on" },
+    { "name": "path", "label": "Peaking output", "kind": "choice", "options": ["direct", "180°"], "default": "direct", "tip": "Peaking drain to the combining node: direct, or through a 180° line" },
+    { "name": "node", "label": "Node swing ×", "kind": "real", "default": 1.0, "min": 0.5, "max": 4, "chars": 5, "tip": "Combining-node voltage ÷ peaking drain swing" },
+    { "name": "slope", "label": "Reactance slope", "kind": "real", "default": 0, "min": -10, "max": 10, "chars": 5, "tip": "Node reactance change per unit of f/f0, ÷ main Ropt" },
+    { "name": "sections", "label": "λ/4 lines", "kind": "int", "default": 2, "min": 0, "max": 3, "chars": 3, "tip": "Quarter-wave sections from the node to 50 Ω" },
+    { "name": "centreMode", "label": "Centre", "kind": "choice", "options": ["best", "typed"], "default": "best", "tip": "Best: the centre with the highest worst-in-band η" },
     { "name": "f0",       "label": "f0",         "kind": "quantity", "unit": "Hz", "default": "2 GHz", "min": "100 MHz", "max": "20 GHz", "chars": 9 },
-    { "name": "knee",     "label": "Devices",    "kind": "choice", "options": ["ideal", "with knee"], "default": "ideal" },
-    { "name": "arch",     "label": "Design",     "kind": "readout" },
-    { "name": "nodeOptions", "label": "Node levels", "kind": "readout" },
-    { "name": "advice",   "label": "Advisor",    "kind": "readout" },
-    { "name": "tryRow",   "label": "Advice #",   "kind": "int", "default": 1, "min": 1, "max": 20, "chars": 3 },
+    { "name": "knee", "label": "Devices", "kind": "choice", "options": ["ideal", "with knee"], "default": "ideal", "tip": "Ideal devices, or with the process knee" },
+    { "name": "arch", "label": "Design", "kind": "readout", "tips": {"Main : peaking": "Relative current capability", "Sizes": "Relative current capability, main first", "Efficiency peak at": "Back-off where the main first saturates", "Peaking turns on at": "Fraction of full drive voltage", "θ": "Main line phase at the centre", "Gain step": "Gain change from back-off to peak", "η at the dip (f0)": "Efficiency at the target back-off, at the centre", "Worst in band": "Lowest back-off efficiency in the bands", "Worst average": "Lowest average efficiency for the signal", "Bandwidth": "Contiguous band meeting the η floor and peak tolerance", "Node": "Load the combining node needs, and the main's Ropt", "Centre": "Frequency the lines are designed at", "Turn-ons": "Drive at which each peaking device starts"} },
+    { "name": "nodeOptions", "label": "Node levels", "kind": "readout", "tips": {"Output": "Peaking drain to the node: direct, or through a 180° line", "Node swing": "Combining-node voltage ÷ peaking drain swing", "Node (Ω)": "Load resistance at the node", "Worst η (%)": "Lowest back-off efficiency in the bands", "Buildable": "Every line between 2 and 120 Ω"} },
+    { "name": "advice", "label": "Advisor", "kind": "readout", "tips": {"Cures": "The bandwidth limit this change acts on", "Worst η (pts)": "Change in the lowest in-band efficiency", "BW (pts)": "Change in bandwidth", "η at f0 (pts)": "Change in back-off efficiency at the centre", "Periphery ×": "Total gate width, new ÷ present"} },
+    { "name": "tryRow", "label": "Advice #", "kind": "int", "default": 1, "min": 1, "max": 20, "chars": 3, "tip": "The advisor row to add to Candidates" },
 
     { "name": "candidates", "label": "Candidates", "kind": "table", "minRows": 0, "maxRows": 12,
       "columns": [
         { "name": "name",     "label": "Name",   "kind": "string", "chars": 12, "default": "candidate" },
         { "name": "obo",      "label": "OBO",    "kind": "quantity", "unit": "dB", "min": "1 dB", "max": "15 dB", "chars": 5, "default": "8 dB" },
-        { "name": "alpha",    "label": "α (0: classic)", "kind": "real", "min": 0, "max": 4, "chars": 4, "default": 0 },
-        { "name": "nu",       "label": "ν",      "kind": "real", "min": 1, "max": 3, "chars": 4, "default": 1 },
-        { "name": "path",     "label": "Path",   "kind": "choice", "options": ["direct", "180°"], "default": "direct" },
-        { "name": "node",     "label": "Node ×", "kind": "real", "min": 0.5, "max": 4, "chars": 4, "default": 1 },
-        { "name": "slope",    "label": "X slope", "kind": "real", "min": -10, "max": 10, "chars": 4, "default": 0 },
-        { "name": "sections", "label": "Sect.",  "kind": "int", "min": 0, "max": 3, "chars": 2, "default": 2 },
-        { "name": "on",       "label": "On",     "kind": "bool", "default": true },
-        { "name": "family",   "label": "Family", "kind": "choice", "options": ["two-way", "3-way tapped"], "default": "two-way" }
+        { "name": "alpha", "label": "Ratio", "kind": "string", "chars": 5, "default": "1:1.5", "tip": "Device sizes, main first: 1:1.5 or 1:2:2" },
+        { "name": "nu", "label": "Supply ratio", "kind": "real", "min": 0.2, "max": 5, "chars": 4, "default": 1, "tip": "Peaking drain swing ÷ main drain swing" },
+        { "name": "path", "label": "Output", "kind": "choice", "options": ["direct", "180°"], "default": "direct", "tip": "Peaking drain to the combining node: direct, or through a 180° line" },
+        { "name": "node", "label": "Node swing", "kind": "real", "min": 0.5, "max": 4, "chars": 4, "default": 1, "tip": "Combining-node voltage ÷ peaking drain swing" },
+        { "name": "slope", "label": "Reactance slope", "kind": "real", "min": -10, "max": 10, "chars": 7, "default": 0, "tip": "Node reactance change per unit of f/f0, ÷ main Ropt" },
+        { "name": "sections", "label": "λ/4 lines", "kind": "int", "min": 0, "max": 3, "chars": 2, "default": 2, "tip": "Quarter-wave sections from the node to 50 Ω" },
+        { "name": "on",       "label": "On",     "kind": "bool", "default": true }
       ],
-      "default": [["2-way classic", "8 dB", 0, 1, "direct", 1, 0, 2, true], ["2-way, node ×4", "8 dB", 0, 1, "180°", 2, 0, 2, true]] },
-    { "name": "compare",  "label": "Compare",    "kind": "bool", "default": true },
-    { "name": "loadRow",  "label": "Row",        "kind": "int", "default": 1, "min": 1, "max": 12, "chars": 3 },
-    { "name": "compareTable", "label": "Compare", "kind": "readout" },
+      "default": [["2-way classic", "8 dB", "1:1.5", 1, "direct", 1, 0, 2, true], ["2-way, node ×4", "8 dB", "1:1.5", 1, "180°", 2, 0, 2, true]] },
+    { "name": "compare", "label": "Compare", "kind": "bool", "default": true, "tip": "Show the candidates in the plots" },
+    { "name": "loadRow", "label": "Row", "kind": "int", "default": 1, "min": 1, "max": 12, "chars": 3, "tip": "The candidate to load" },
+    { "name": "compareTable", "label": "Compare", "kind": "readout", "tips": {"Worst η (%)": "Lowest back-off efficiency in the bands", "Worst avg η (%)": "Lowest average efficiency for the signal", "Gain step (dB)": "Gain change from back-off to peak", "Worst peak (dB)": "Lowest in-band peak power against the target", "Pareto": "✓ no other row beats it on both η and bandwidth"} },
 
     { "name": "gain",     "label": "Final gain", "kind": "quantity", "unit": "dB", "default": "14 dB", "min": "3 dB", "max": "30 dB", "chars": 6 },
-    { "name": "finalEff", "label": "Final η % (0: ledger)", "kind": "real", "default": 0, "min": 0, "max": 99, "chars": 5 },
+    { "name": "finalEff", "label": "Final η % (0: ledger)", "kind": "real", "default": 0, "min": 0, "max": 99, "chars": 5, "tip": "0 takes the efficiency ledger" },
     { "name": "interstage","label": "Interstage", "kind": "quantity", "unit": "dB", "default": "0.5 dB", "min": "0 dB", "max": "6 dB", "chars": 6 },
     { "name": "driverDensity", "label": "Driver W/mm", "kind": "real", "default": 10, "min": 0.1, "max": 100, "chars": 5 },
     { "name": "driver",   "label": "Driver budget", "kind": "readout" },
-    { "name": "drvMm",    "label": "Driver mm (0: budget)", "kind": "real", "default": 0, "min": 0, "max": 100, "chars": 5 },
+    { "name": "drvMm", "label": "Driver mm (0: budget)", "kind": "real", "default": 0, "min": 0, "max": 100, "chars": 5, "tip": "0 takes the driver budget" },
     { "name": "drvLoad",  "label": "Load, max η → max P", "kind": "real", "control": "slider", "min": 0, "max": 1, "step": 0.01, "default": 0.3 },
     { "name": "driverDoc","label": "Doherty driver", "kind": "document", "default": "" },
     { "name": "drvInfo",  "label": "Driver", "kind": "readout" },
@@ -141,11 +143,11 @@
     { "name": "gmMm",     "label": "gm S/mm",    "kind": "real", "default": 0.25, "min": 0.01, "max": 5, "chars": 5 },
     { "name": "cgsMm",    "label": "Cgs pF/mm",  "kind": "real", "default": 1.2, "min": 0, "max": 20, "chars": 5 },
     { "name": "cgdMm",    "label": "Cgd pF/mm",  "kind": "real", "default": 0.04, "min": 0, "max": 2, "chars": 5 },
-    { "name": "rinMm",    "label": "Rin Ω·mm",   "kind": "real", "default": 12.5, "min": 0, "max": 1000, "chars": 5 },
-    { "name": "roffMm",   "label": "Roff Ω·mm (0: none)", "kind": "real", "default": 0, "min": 0, "max": 1000000, "chars": 7 },
-    { "name": "inMatch",  "label": "Input match", "kind": "choice", "options": ["Cgs only", "at break point", "at peak"], "default": "Cgs only" },
-    { "name": "devInfo",  "label": "Devices",    "kind": "readout" },
-    { "name": "level1",   "label": "Level 1",    "kind": "readout" },
+    { "name": "rinMm", "label": "Rin Ω·mm", "kind": "real", "default": 12.5, "min": 0, "max": 1000, "chars": 5, "tip": "Series gate resistance" },
+    { "name": "roffMm", "label": "Roff Ω·mm (0: none)", "kind": "real", "default": 0, "min": 0, "max": 1000000, "chars": 7, "tip": "Peaking drain loss when off; 0 is lossless" },
+    { "name": "inMatch", "label": "Input match", "kind": "choice", "options": ["Cgs only", "at break point", "at peak"], "default": "Cgs only", "tip": "What the gate network is tuned to" },
+    { "name": "devInfo", "label": "Networks and drive", "kind": "readout" },
+    { "name": "level1", "label": "Ideal against real device", "kind": "readout" },
     { "name": "chain",    "label": "Segments, device outwards", "kind": "table", "minRows": 0, "maxRows": 24,
       "columns": [
         { "name": "path",    "label": "Path",    "kind": "choice", "options": ["main", "peaking", "main in", "peaking in"], "default": "main" },
@@ -348,19 +350,21 @@
                   "title": "Process",
                   "column": [
                     {
-                      "group": "Process",
-                      "children": [
-                        {"param": "process"},
-                        {"param": "vdd"},
-                        {"param": "density"},
-                        {"param": "roptmm"},
-                        {"param": "imax"},
-                        {"param": "cds"},
-                        {"param": "supplies"}
+                      "row": [
+                        {
+                          "group": "Process",
+                          "children": [{"param": "process"}, {"param": "vdd"}, {"param": "density"}, {"param": "roptmm"}, {"param": "imax"}, {"param": "cds"}]
+                        },
+                        {
+                          "group": "Device, per mm",
+                          "children": [{"param": "gmMm"}, {"param": "cgsMm"}, {"param": "cgdMm"}, {"param": "rinMm"}, {"param": "roffMm"}]
+                        }
                       ]
                     },
+                    {"group": "Drain supplies", "children": [{"param": "mainVdd"}, {"param": "peakVdd"}]},
                     {"readout": "processInfo", "as": "text"},
-                    {"readout": "first", "as": "table"}
+                    {"readout": "first", "as": "table"},
+                    {"messages": true}
                   ]
                 },
                 {
@@ -383,13 +387,10 @@
                   "id": "arch",
                   "title": "Architecture",
                   "column": [
-                    {"group": "Family", "children": [{"param": "family"}, {"param": "sizes3"}]},
                     {
-                      "group": "Two-way",
+                      "group": "Devices",
                       "children": [
-                        {"param": "alphaMode"},
-                        {"param": "alpha"},
-                        {"param": "nu"},
+                        {"param": "ratio"},
                         {"param": "branch"},
                         {"param": "thetaPm"},
                         {"param": "law"},
@@ -419,9 +420,14 @@
                   "id": "cand",
                   "title": "Candidates",
                   "column": [
-                    {"param": "candidates"},
                     {
-                      "row": [{"button": "Keep current", "action": "keep"}, {"param": "loadRow"}, {"button": "Load", "action": "load"}, {"param": "compare"}]
+                      "group": "Candidates",
+                      "children": [
+                        {"param": "candidates"},
+                        {
+                          "row": [{"button": "Keep current", "action": "keep"}, {"param": "loadRow"}, {"button": "Load", "action": "load"}, {"param": "compare"}]
+                        }
+                      ]
                     },
                     {"readout": "compareTable", "as": "table"}
                   ]
@@ -445,12 +451,8 @@
                 },
                 {
                   "id": "devices",
-                  "title": "Devices",
+                  "title": "Device Effects",
                   "column": [
-                    {
-                      "group": "Device, per mm",
-                      "children": [{"param": "gmMm"}, {"param": "cgsMm"}, {"param": "cgdMm"}, {"param": "rinMm"}, {"param": "roffMm"}]
-                    },
                     {"param": "inMatch"},
                     {"readout": "devInfo", "as": "text"},
                     {"readout": "level1", "as": "table"},

@@ -211,8 +211,11 @@ itself, and circuitRF remembers that width per plugin.
 
 **A slider** (DOH-1, settled in DOH-3). At `apiVersion` 2 a `quantity` or `real` with a `min` and a `max` may take
 `"control": "slider"`, and optionally `"step"` in base SI. It is drawn as a slider with its value beside it, and its value
-is sent while it moves: never cancelling the request in flight, with only the newest value waiting behind it, and the
+is sent while it moves, with only the newest value waiting behind the request in flight, and the
 last value of a drag always sent. At `apiVersion` 1 it still needs `"experimental": ["slider"]`.
+
+The request in flight is left alone unless it has run 250 ms with a newer value waiting: it is then sent `cancel`, and the newest
+value goes when it answers (an empty reply will do). So a fast plugin draws every step of a drag and a slow one drops the values passed.
 
 **A table** (`apiVersion` 2) declares `columns`, each a parameter of kind `quantity`, `int`, `real`, `bool`, `string` or
 `choice` (with its own `unit`, `min`, `max`, `options`, `default`, `chars`), and optionally `minRows`/`maxRows`. Its
@@ -334,9 +337,16 @@ view the plugin's first reply contains.
   `{"text", "state"}` with the same four.
 - **`hello.frequencyUnit`** is the user's preferred frequency unit, for text the plugin writes itself; circuitRF already shows every `Hz`
   quantity in it.
+- **`tip`** on any parameter is one line (100 characters at most), the tooltip of its label and control. **`tips`** on a `readout` is
+  `{"text": "tip"}`: the tooltip of each column heading or first-column cell that reads that text.
+- **`optionsFrom`** on a `choice` names a list circuitRF keeps, added after its own `options`. `packages` is the one there is: the device
+  package types.
+- **`titleSize`** on a plot view is its title's size, % of the ordinary one; 60 when absent.
 - **`"was": {"old text": "new text"}`** on a choice renames it: a document that holds the old text opens on the new.
 
-**What circuitRF does at any version**, so no plugin has to: every pane is a bordered card and none scrolls sideways (a table that does not fit
+**What circuitRF does at any version**, so no plugin has to: a reply is applied off the UI thread as far as it can be, and only the views
+and readouts that are showing and that changed are drawn; the busy bar and Stop wait 500 ms, counted over a whole drag; a table's buttons
+stand on its label's row; a `row` of groups is equal columns that stack when narrow; every pane is a bordered card and none scrolls sideways (a table that does not fit
 wraps, then becomes a list; a parameter table's row becomes its labelled cells); a quantity's unit is outside its box; a slider's value is
 edited in place on a double-click (Enter or a click elsewhere takes it, Escape does not); a blank messages box at the foot of a column is hidden; a
 plot and its legend stand on a card, and the legend starts where it covers least and can be dragged.
@@ -387,7 +397,7 @@ set to `null` is cleared.
 - **A bound marker** (`"bind": "f0"`) sits at the parameter's value. Dragging it sends an `event` (§6) and changes
   the parameter, exactly as typing a new value would. A marker can be bound only to a `quantity` parameter whose
   unit is the plot's x unit. **While it is dragged** (DOH-3) each new sample it passes is sent as the parameter's value,
-  under the slider's rule (the request in flight is never cancelled; only the newest value waits), and the drop sends
+  under the slider's rule (only the newest value waits), and the drop sends
   the `event`. The dragged plot keeps its picture until the drop, so the marker stays under the pointer; every other
   view redraws as replies arrive.
 - **Cursors** (DOH-3, `"cursors": [{"bind": "f", "label": "f"}]`) are vertical lines at a `quantity` or `real`
@@ -549,7 +559,7 @@ may answer it as it answers `update`.
 
 - **Stale replies are dropped.** circuitRF sends `cancel` for a superseded request and ignores its reply, so a slow
   plugin never draws an old answer over a new one.
-- **A plugin may ignore `cancel`** and still be correct; honouring it only saves time.
+- **A plugin may ignore `cancel`** and still be correct; honouring it only saves time. An empty `reply` to a cancelled request is ignored.
 - **Deadlines.** An `update` gets 30 s, an `action` or `commit` 10 min (`"timeouts"` in the manifest overrides).
   Past it the panel says the plugin is not responding and offers Stop. The window never blocks on a plugin.
 - **One process per open panel.** It lives until the panel closes. If it exits unexpectedly the panel says so,
@@ -862,7 +872,7 @@ circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / 
   `cursors`, the slider without the experimental flag, and (DOH-6b) the `device` parameter kind. A version 1 manifest that uses any of them is refused by
   name; a version 1 plugin is spoken to exactly as before. Version 3 (S2L-1) adds the instance context in `contexts` and
   the instance in `hello.context`; a version 2 manifest that uses it is refused by name. Version 4 adds §4.3 and what goes with it in
-  a reply (`sliders`, the judged step states and table cells), `frequencyUnit` in `hello`, and a parameter's `was`.
+  a reply (`sliders`, the judged step states and table cells), `frequencyUnit` in `hello`, and a parameter's `was`, `tip`, `tips` and `optionsFrom`.
 - A plugin built for a newer `apiVersion` than this circuitRF supports is listed dimmed with "needs circuitRF
   x.y".
 - A new widget, view kind, message field or host call is a new `apiVersion` when an older circuitRF would

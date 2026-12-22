@@ -110,7 +110,7 @@ public static class SurfaceRenderer
         float lw = AxesRenderer.LineWidth(canvasSize);
         float baseSize = (float)(plot.Axes.FontSizeLabel * lw);
 
-        float titleH = string.IsNullOrEmpty(title) ? 0f : (float)(plot.Axes.FontSizeLabel * 1.4 * lw) * 1.6f;
+        float titleH = string.IsNullOrEmpty(title) ? 0f : (float)(plot.TitleFontSize * lw) * 1.6f;
         float capH   = baseSize >= 4f && captionCount > 0
             ? captionCount * baseSize * 1.25f + 2f * lw : 0f;
         float legendSize = Math.Max(baseSize, MinLegendTextPx);
@@ -244,7 +244,7 @@ public static class SurfaceRenderer
         // ---- Title ----------------------------------------------------
         if (titleH > 0f)
         {
-            float ts = (float)(plot.Axes.FontSizeLabel * 1.4 * lw);
+            float ts = (float)(plot.TitleFontSize * lw);
             using var tFont = new SKFont(plot.CustomTitleBold ? SkiaFonts.PlexBold : SkiaFonts.PlexRegular, ts);
             using var tFall = new SKFont(plot.CustomTitleBold ? SkiaFonts.DejaVuBold : SkiaFonts.DejaVuRegular, ts);
             float avail = w - 4f * lw;

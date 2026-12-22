@@ -53,7 +53,7 @@ public sealed class PluginParamControl(PluginParam param, Control editor, Contro
     public void SetError(string? error)
     {
         Editor.Classes.Set(PluginParamControls.InvalidClass, error is not null);
-        ToolTip.SetTip(Editor, error);
+        ToolTip.SetTip(Editor, error ?? Param.Tip);
     }
 
     /// <summary>

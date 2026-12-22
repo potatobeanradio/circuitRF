@@ -85,7 +85,7 @@ public sealed class PluginWindow : Window
     private readonly Dictionary<string, (PluginSubWindow Spec, Control Content)> _windowContents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Window> _windows = new(StringComparer.Ordinal);
     private readonly PluginWindowMemory? _memory;
-    private bool _inBar, _firstEnabled, _ending;
+    private bool _inBar, _inCard, _firstEnabled, _ending;
     private readonly List<(PluginStepsNode Node, ListBox List, List<MaterialIcon> Glyphs)> _steps = [];
     private readonly List<PluginTableEditor> _tables = [];
     private readonly PluginDocumentCommands? _documents;
@@ -271,7 +271,7 @@ public sealed class PluginWindow : Window
             if (control.Editor is Avalonia.Controls.Slider slider) (slider.Width, slider.Margin) = (BarSliderWidth, new Thickness(0, -7));      // Fluent reserves room for tick bands above and below
             else if (control.Editor is ComboBox combo) combo.Width = PluginUi.PickerWidth(combo);
             else if (control.Editor is TextBox box) box.Width = PluginUi.TypedWidth(box, control.Chars ?? 12);
-            var one = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, VerticalAlignment = VerticalAlignment.Center }, control.Editor } };
+            var one = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Tipped(new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, VerticalAlignment = VerticalAlignment.Center }, leaf.Param), control.Editor } };
             if (control.Trailing is not null) one.Children.Add(control.Trailing);
             row.Children.Add(one);
         }
@@ -287,6 +287,7 @@ public sealed class PluginWindow : Window
             bar.Panes.Children[i].IsVisible = i == index;
             PluginUi.SetLit(bar.Buttons[i], i == index);
         }
+        CatchUp();
         EnableOpen();
     }
 
@@ -416,6 +417,12 @@ public sealed class PluginWindow : Window
             }
             case PluginStackNode s:
             {
+                if (s.Horizontal && s.Children.All(c => c is PluginGroupNode))
+                {
+                    var side = new PluginColumns();
+                    foreach (var c in s.Children) side.Children.Add(Build(c, memory));
+                    return side;
+                }
                 if (s.Horizontal)
                 {
                     var wrap = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 6 };
@@ -430,11 +437,15 @@ public sealed class PluginWindow : Window
             {
                 // As the analysis editor draws its groups: a rounded, bordered box with a quiet title.
                 var inner = new StackPanel { Spacing = 6 };
+                bool outer = _inCard;
+                _inCard = true;
+                var children = g.Children.Select(c => Build(c, memory)).ToList();
+                _inCard = outer;
+                // A table that is what the group is about has the group's title for its own, its row buttons beside it.
+                if (g.Children.FirstOrDefault() is PluginParamLeaf { Param.Kind: PluginParamKind.Table } t && t.DisplayLabel == g.Title) { inner.Children.AddRange(children); return PluginUi.Card(inner); }
                 inner.Children.Add(new TextBlock { Text = g.Title, FontSize = 12, Opacity = 0.75 });
-                foreach (var c in g.Children) inner.Children.Add(Build(c, memory));
-                var box = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Child = inner };
-                box.Bind(Border.BorderBrushProperty, box.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
-                return box;
+                inner.Children.AddRange(children);
+                return PluginUi.Card(inner);
             }
             case PluginSplitNode sp:
                 return Split(sp, memory);
@@ -443,9 +454,9 @@ public sealed class PluginWindow : Window
             case PluginStepsNode st:
                 return Steps(st, memory);
             case PluginParamLeaf p:
-                return ParamRow(p);
+                return p.Param.Kind == PluginParamKind.Table && !_inCard ? PluginUi.Card(ParamRow(p)) : ParamRow(p);
             case PluginReadoutLeaf r:
-                return Readout(r, last);
+                return r.As == PluginReadoutStyle.Table && !_inCard ? PluginUi.Card(Readout(r, last)) : Readout(r, last);
             case PluginButtonLeaf b:
                 return CommandButton(b);
             case PluginMessagesLeaf:
@@ -484,10 +495,10 @@ public sealed class PluginWindow : Window
     private Control ParamAbove(PluginParamLeaf leaf)
     {
         var control = ParamControl(leaf);
-        if (control.Editor is PluginTableEditor table) { _tables.Add(table); return Labelled(table); }
+        if (control.Editor is PluginTableEditor table) { _tables.Add(table); return Titled(leaf, table); }
         if (control.Editor is CheckBox check)
         {
-            check.Content = new TextBlock { Text = leaf.DisplayLabel, FontSize = 12 };
+            check.Content = Tipped(new TextBlock { Text = leaf.DisplayLabel, FontSize = 12 }, leaf.Param);
             return check;
         }
         if (control.Editor is ComboBox combo) combo.Width = PluginUi.PickerWidth(combo);
@@ -495,7 +506,21 @@ public sealed class PluginWindow : Window
         return Labelled(control.Trailing is null ? control.Editor
             : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { control.Editor, control.Trailing } });
 
-        Control Labelled(Control editor) => new StackPanel { Spacing = 2, Children = { new TextBlock { Text = leaf.DisplayLabel, FontSize = 11, Opacity = 0.75 }, editor } };
+        Control Labelled(Control editor) => new StackPanel { Spacing = 2, Children = { Tipped(new TextBlock { Text = leaf.DisplayLabel, FontSize = 11, Opacity = 0.75 }, leaf.Param), editor } };
+    }
+
+    private static TextBlock Tipped(TextBlock label, PluginParam param)
+    {
+        ToolTip.SetTip(label, param.Tip);
+        return label;
+    }
+
+    /// <summary>A table under its label, with its row buttons on the label's row.</summary>
+    private static Control Titled(PluginParamLeaf leaf, PluginTableEditor table)
+    {
+        var label = Tipped(new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }, leaf.Param);
+        DockPanel.SetDock(label, Avalonia.Controls.Dock.Left);
+        return new StackPanel { Spacing = 4, Children = { new DockPanel { Children = { label, table.Bar } }, table } };
     }
 
     private PluginParamControl ParamControl(PluginParamLeaf leaf)
@@ -518,10 +543,10 @@ public sealed class PluginWindow : Window
         {
             // A table is as wide as its columns: its label stands above it rather than in the label column.
             _tables.Add(table);
-            return new StackPanel { Spacing = 4, Children = { new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, Opacity = 0.75 }, table } };
+            return Titled(leaf, table);
         }
         var grid = Row();
-        grid.Children.Add(RowLabel(leaf.DisplayLabel));
+        grid.Children.Add(Tipped(RowLabel(leaf.DisplayLabel), leaf.Param));
         control.PlaceIn(grid, 0);
         return grid;
     }
@@ -551,6 +576,7 @@ public sealed class PluginWindow : Window
         list.SelectionChanged += (_, _) =>
         {
             for (int i = 0; i < panes.Children.Count; i++) panes.Children[i].IsVisible = i == list.SelectedIndex;
+            CatchUp();
         };
         int sel = memory?.Tabs?.GetValueOrDefault(st.Path) is { } kept && kept >= 0 && kept < st.Steps.Count ? kept : 0;
         list.SelectedIndex = st.Steps.Count > 0 ? sel : -1;
@@ -575,6 +601,8 @@ public sealed class PluginWindow : Window
         for (int i = 0; i < glyphs.Count; i++)
         {
             string state = states.GetValueOrDefault(st.Steps[i].Id) ?? PluginStepStates.NotStarted;
+            if (glyphs[i].Tag as string == state) continue;
+            glyphs[i].Tag = state;
             (glyphs[i].Kind, glyphs[i].Foreground, glyphs[i].Opacity) = state switch
             {
                 PluginStepStates.Done       => (MaterialIconKind.CheckCircle, (IBrush)new SolidColorBrush(Color.FromRgb(0x43, 0xA0, 0x47)), 1.0),
@@ -593,7 +621,12 @@ public sealed class PluginWindow : Window
     }
 
     /// <summary>A readout's place: its host, and what a table's columns have needed.</summary>
-    private sealed record ReadoutHost(PluginReadoutLeaf Leaf, ContentControl Host) { public List<double> Widths { get; } = []; }
+    private sealed record ReadoutHost(PluginReadoutLeaf Leaf, ContentControl Host)
+    {
+        public List<double> Widths { get; } = [];
+        /// <summary>What it shows now; null before the first state.</summary>
+        public PluginReadoutValue? Drawn { get; set; }
+    }
 
     private Control Readout(PluginReadoutLeaf leaf, bool last)
     {
@@ -602,7 +635,7 @@ public sealed class PluginWindow : Window
         if (leaf.As == PluginReadoutStyle.Value)
         {
             var grid = Row();
-            grid.Children.Add(RowLabel(leaf.DisplayLabel));
+            grid.Children.Add(Tipped(RowLabel(leaf.DisplayLabel), leaf.Param));
             Grid.SetColumn(host, 1); Grid.SetColumnSpan(host, 2);
             grid.Children.Add(host);
             return grid;
@@ -628,7 +661,7 @@ public sealed class PluginWindow : Window
         return new StackPanel
         {
             Spacing = 4,
-            Children = { new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, Opacity = 0.75 }, frame },
+            Children = { Tipped(new TextBlock { Text = leaf.DisplayLabel, FontSize = 12, Opacity = 0.75 }, leaf.Param), frame },
         };
     }
 
@@ -670,10 +703,8 @@ public sealed class PluginWindow : Window
                 child.IsVisible = true;
                 _messageLists[^1] = (_messageLists[^1].List, null);
                 return child;
-            case PluginGroupNode:
-                (((Border)child).BorderThickness, ((Border)child).Padding) = (default, default);      // the pane's border is the group's
-                break;
         }
+        if (child is Border own && own.Classes.Contains(PluginUi.CardClass)) (own.BorderThickness, own.Padding, own.Background) = (default, default, null);      // the pane is its card
         // A label takes less than half its pane, on two lines if it must, so a narrow pane still has room for the control and its unit.
         TextBlock[] labels = [.. _rowLabels];
         _rowLabels.Clear();
@@ -759,6 +790,7 @@ public sealed class PluginWindow : Window
             IsVisible = t.Tabs.Count == 0,
         };
         _tabs.Add((t, tabs, empty));
+        tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.Source, tabs)) CatchUp(); };
         var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Child = new Panel { Children = { tabs, empty } } };
         frame.Bind(Border.BorderBrushProperty, frame.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
         return frame;
@@ -802,24 +834,6 @@ public sealed class PluginWindow : Window
                 if (_params.TryGetValue(name, out var c)) c.Write(text);
         }
 
-        foreach (var r in _readouts)
-        {
-            var (leaf, host) = r;
-            var value = s.Readouts.GetValueOrDefault(leaf.Param.Name) ?? PluginReadoutValue.Empty;
-            host.Content = leaf.As switch
-            {
-                PluginReadoutStyle.Table => PluginUi.Table(value, r.Widths),
-                PluginReadoutStyle.Text  => new SelectableTextBlock { Text = value.Text ?? "", FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top },
-                _ => new SelectableTextBlock
-                {
-                    Text = value.IsTable ? $"{value.Rows!.Count} rows" : value.Text, FontSize = 12,
-                    VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
-                },
-            };
-            // A value is one line: one longer than its row ends in … and reads whole as a tooltip.
-            if (leaf.As == PluginReadoutStyle.Value) ToolTip.SetTip(host, value.Text);
-        }
-
         foreach (var (name, control) in _params)
         {
             control.SetEnabled(s.IsEnabled(name));
@@ -841,21 +855,16 @@ public sealed class PluginWindow : Window
             }
         }
 
-        // Each view redraws only when a reply carried it again; one set to null clears.
-        foreach (var frame in _views) frame.Update(s.ViewBodies.GetValueOrDefault(frame.ViewName));
+        DrawShown(s);
 
         if (s.Reply is not null) GreyBlankTabs();
         EnableOpen();
 
-        foreach (var (list, frame) in _messageLists)
-        {
-            FillMessages(list, s);
-            if (frame is not null) frame.IsVisible = list.Children.Count > 0;
-        }
+        FillMessages(s);
         foreach (var table in _tables) table.SetPluginMessages(s.Messages);
         foreach (var (node, _, glyphs) in _steps) SetStepGlyphs(glyphs, node, s.Steps);
-        // A cursor follows its parameter in every plot, whoever moved it.
-        foreach (var frame in _views) if (frame.ViewControl is PluginPlotViewControl plot) plot.RefreshCursors();
+        // A cursor follows its parameter in every plot shown, whoever moved it.
+        foreach (var frame in _views) if (frame.ViewControl is PluginPlotViewControl plot && IsShown(frame)) plot.RefreshCursors();
         if (!s.References.SequenceEqual(_watching))
         {
             _watching = s.References;
@@ -867,7 +876,58 @@ public sealed class PluginWindow : Window
         _busy.IsIndeterminate = s.Busy && s.Progress?.Fraction is null;
         if (s.Progress?.Fraction is { } f) _busy.Value = Math.Clamp(f, 0, 1);
         _status.Text = s.Busy ? s.Progress?.Text ?? "Working…" : s.Committing ? "Placing…" : "";
-        _stop.IsEnabled = s.InFlight || s.Committing;
+        _stop.IsEnabled = s.Busy || s.Committing;
+    }
+
+    /// <summary>
+    /// Draws the readouts and views of <paramref name="s"/> that changed and can be seen; the rest are drawn when their step or tab is opened
+    /// (<see cref="CatchUp"/>). A slider's reply carries every view the plugin has, and drawing a dozen plots nobody sees is what made a drag
+    /// lag behind the pointer. The first of each is always drawn, so what cannot be drawn says so at once, and a view given null is cleared at once.
+    /// </summary>
+    private void DrawShown(PluginPanelState s)
+    {
+        foreach (var r in _readouts)
+        {
+            var (leaf, host) = r;
+            var value = s.Readouts.GetValueOrDefault(leaf.Param.Name) ?? PluginReadoutValue.Empty;
+            if (r.Drawn is { } drawn && (value.SameAs(drawn) || !IsShown(host))) continue;
+            r.Drawn = value;
+            host.Content = leaf.As switch
+            {
+                PluginReadoutStyle.Table => PluginUi.Table(value, r.Widths, leaf.Param.Tips),
+                PluginReadoutStyle.Text  => new SelectableTextBlock { Text = value.Text ?? "", FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top },
+                _ => new SelectableTextBlock
+                {
+                    Text = value.IsTable ? $"{value.Rows!.Count} rows" : value.Text, FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+                },
+            };
+            // A value is one line: one longer than its row ends in … and reads whole as a tooltip.
+            if (leaf.As == PluginReadoutStyle.Value) ToolTip.SetTip(host, value.Text);
+        }
+        foreach (var frame in _views)
+        {
+            var body = s.ViewBodies.GetValueOrDefault(frame.ViewName);
+            if (body is null || frame.Current is null || frame.Error is not null || IsShown(frame)) frame.Update(body);
+        }
+    }
+
+    /// <summary>A step or tab was opened: what changed in it while it was hidden is drawn.</summary>
+    private void CatchUp()
+    {
+        if (_controller.State is not { Reply: not null } s) return;
+        DrawShown(s);
+        FillMessages(s);
+        EnableOpen();
+        foreach (var frame in _views) if (frame.ViewControl is PluginPlotViewControl plot && IsShown(frame)) plot.RefreshCursors();
+    }
+
+    /// <summary>Whether the step, tab and pane <paramref name="c"/> is in are the ones shown.</summary>
+    private static bool IsShown(Control c)
+    {
+        for (StyledElement? e = c; e is not null and not TopLevel; e = e.Parent)
+            if (e is Visual { IsVisible: false } or TabItem { IsSelected: false }) return false;
+        return true;
     }
 
     /// <summary>A tab none of whose views has anything to show is greyed. At the first reply a greyed one gives way to the first that has
@@ -884,6 +944,22 @@ public sealed class PluginWindow : Window
             if (tabs.SelectedIndex >= 0 && !items[tabs.SelectedIndex].IsEnabled && items.FindIndex(x => x.IsEnabled) is >= 0 and var j) tabs.SelectedIndex = j;
         }
     }
+
+    /// <summary>The messages, drawn again only when they say something else.</summary>
+    private void FillMessages(PluginPanelState s)
+    {
+        string said = string.Join("\n", s.FieldErrors.Select(e => $"{e.Key}: {e.Value}").Concat(s.Messages.Select(m => $"{m.Severity}: {m.Text}"))
+            .Concat(_views.SelectMany(v => v.Notes.Prepend(v.Error ?? ""))).Append(s.Host is { } h ? $"{h.Kind} {h.Text} {string.Join("\n", h.Details)}" : ""));
+        if (said == _said) return;
+        _said = said;
+        foreach (var (list, frame) in _messageLists)
+        {
+            FillMessages(list, s);
+            if (frame is not null) frame.IsVisible = list.Children.Count > 0;
+        }
+    }
+
+    private string? _said;
 
     private void FillMessages(StackPanel list, PluginPanelState s)
     {

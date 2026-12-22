@@ -195,7 +195,7 @@ public static class PluginLayoutReader
 
     /// <summary>The default panel's tabs, once the first reply names its views: one per view, in the reply's order,
     /// each kind taken from the view's own <c>kind</c> or else from its shape.</summary>
-    public static IReadOnlyList<PluginTab> TabsFor(JsonObject views, string tabsPath)
+    public static IReadOnlyList<PluginTab> TabsFor(IEnumerable<KeyValuePair<string, JsonNode>> views, string tabsPath)
     {
         var tabs = new List<PluginTab>();
         int i = 0;

@@ -22,7 +22,7 @@ public sealed record ArchitectureSpec
     public double OboDb { get; init; } = 8;
     /// <summary>Peaking peak current over the main's; null takes the classic value (√Λ − 1)/ν.</summary>
     public double? Alpha { get; init; }
-    /// <summary>Peaking supply over the main's (§6.3); the main's is lowered.</summary>
+    /// <summary>Peaking drain swing over the main's (§6.3); the process's rating is the peaking device's.</summary>
     public double SupplyRatio { get; init; } = 1;
     /// <summary>+1 the θ &lt; 90° branch, −1 the other (§6.2), 0 the one the phase distortion helps.</summary>
     public int Branch { get; init; }
@@ -99,8 +99,12 @@ public static class Architecture
 
     public static double AlphaOf(ArchitectureSpec s) => s.Alpha ?? TwoWay.ClassicAlpha(s.OboDb, s.SupplyRatio);
 
-    /// <summary>True when the design is the classic limit (θ = 90°) with a real node, which the matched network builds.</summary>
-    public static bool IsClassic(ArchitectureSpec s) => s.Alpha is null || Math.Abs(s.Alpha.Value - TwoWay.ClassicAlpha(s.OboDb, s.SupplyRatio)) < 1e-6;
+    /// <summary>The back-off of the design's own efficiency peak (<see cref="TwoWay.DipDb"/>).</summary>
+    public static double DipDb(ArchitectureSpec s) => s.Alpha is { } a ? TwoWay.DipDb(s.OboDb, a, s.SupplyRatio) : s.OboDb;
+
+    /// <summary>True when the design is the classic limit (θ = 90°) with a real node, which the matched network builds: the classic ratio for
+    /// the back-off, or a larger peaking device, classic for a deeper one.</summary>
+    public static bool IsClassic(ArchitectureSpec s) => s.Alpha is not { } a || a > TwoWay.ClassicAlpha(s.OboDb, s.SupplyRatio) - 1e-6;
 
     /// <summary>The evaluator's description of the design. A classic design with no node slope is the quarter-wave
     /// inverter with its peaking path and the sections to 50 Ω; anything else is built from §6.6's exact node solution,
@@ -110,10 +114,10 @@ public static class Architecture
         double peak = ctx.AveragePower * TwoWay.Lambda(s.OboDb);
         var p = ctx.Process;
         double knee = s.Knee ? p.Knee : 0;
-        double vdd = (p.Swing + knee) / s.SupplyRatio;
+        double vdd = s.SupplyRatio == 1 ? p.Swing + knee : p.Swing / s.SupplyRatio + knee, dip = DipDb(s);
         var ts = new TwoWaySpec
         {
-            Centre = centre, PeakPower = peak, OboDb = s.OboDb, Vdd = vdd, Knee = knee, Alpha = s.Alpha, SupplyRatio = s.SupplyRatio,
+            Centre = centre, PeakPower = peak, OboDb = dip, Vdd = vdd, Knee = knee, Alpha = s.Alpha, SupplyRatio = s.SupplyRatio,
             PeakingLaw = s.PeakingLaw, NodeSwing = s.NodeSwing, HalfWavePeakingPath = s.Path == PeakingPath.HalfWave,
             MatchSections = s.MatchSections, Termination = 50, PhaseModulationDeg = s.PhaseDistortionDeg,
         };
@@ -129,14 +133,13 @@ public static class Architecture
             }
             catch (ArgumentException e) { return (null, e.Message); }
         }
-        var d = TwoWay.Design(s.OboDb, AlphaOf(s), s.SupplyRatio, s.BranchUsed);
-        if (!d.Exists) return (null, $"No two-way gives {s.OboDb:0.#} dB back-off with a current ratio of {AlphaOf(s):0.##}: it needs at most {1 / d.BreakDrive - 1:0.##}.");
-        if (IsClassic(s) && s.NodeSlope == 0) return (TwoWay.Classic(ts), null);
-        if (Math.Abs(s.SupplyRatio - 1) > 1e-9) return (null, "Unequal supplies need the classic current ratio here.");
-        var sols = TwoWay.SolveNode(s.OboDb, AlphaOf(s), s.BranchUsed, s.NodeSwing);
+        var d = TwoWay.Design(dip, AlphaOf(s), s.SupplyRatio, s.BranchUsed);
+        if (!d.Exists) return (null, $"No two-way gives {s.OboDb:0.#} dB back-off with a ratio of 1:{AlphaOf(s):0.##}.");
+        if (IsClassic(s) && s.NodeSlope == 0) return (TwoWay.Classic(ts) with { OboDb = s.OboDb }, null);
+        var sols = TwoWay.SolveNode(dip, AlphaOf(s) * s.SupplyRatio, s.BranchUsed, s.NodeSwing * s.SupplyRatio);
         if (sols.Count == 0) return (null, $"No node at {s.NodeSwing:0.##} times the drain swing realises this design.");
         var prob = TwoWay.FromNode(ts, sols[0], s.Path == PeakingPath.HalfWave, 0, s.NodeSlope);
-        prob = prob with { Drives = [prob.Drives[0], prob.Drives[1] with { PhaseModulationDeg = s.PhaseDistortionDeg }] };
+        prob = prob with { OboDb = s.OboDb, Drives = [prob.Drives[0], prob.Drives[1] with { PhaseModulationDeg = s.PhaseDistortionDeg }] };
         return (prob, null);
     }
 
@@ -202,7 +205,7 @@ public static class Architecture
     {
         s = WithTurnOns(s, ctx);
         double centre = s.Centre ?? BestCentre(s, ctx);
-        var d = TwoWay.Design(s.OboDb, AlphaOf(s), s.SupplyRatio, s.BranchUsed);
+        var d = TwoWay.Design(DipDb(s), AlphaOf(s), s.SupplyRatio, s.BranchUsed);
         var (prob, refusal) = Build(s, ctx, centre);
         prob ??= TwoWay.Classic(new TwoWaySpec { Centre = centre, PeakPower = ctx.AveragePower * TwoWay.Lambda(s.OboDb), OboDb = s.OboDb, Vdd = ctx.Process.Swing });
         var fs = ctx.Frequencies(count);
@@ -243,7 +246,7 @@ public static class Architecture
         }
         double al = AlphaOf(s), nu = s.SupplyRatio;
         // every device of the ideal three-way reaches its full swing at peak, so its periphery is the classic two-way's
-        double periphery = s.Family == ArchitectureFamily.ThreeWayTapped ? 1 : nu * (1 + al) / (1 + TwoWay.ClassicAlpha(s.OboDb));
+        double periphery = s.Family == ArchitectureFamily.ThreeWayTapped ? 1 : nu * (1 + al) / (1 + al * nu);
         return new ArchitectureResult(s, prob, centre, d, g, a, b, inBands, contiguous, dip, worstAvg, worstAvgAt, ropt, target, node,
             spread, periphery, refusal);
     }

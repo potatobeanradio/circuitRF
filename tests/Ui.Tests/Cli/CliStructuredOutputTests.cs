@@ -1097,6 +1097,7 @@ public sealed class CliStructuredOutputTests(ITestOutputHelper output) : IDispos
         "plot.size.malformed",
         // brief-yield-8 R-ya8-6 — the statistical pictures.
         "plot.spec-lines.no-goals",
+        "plot.title-size.malformed",
         "plot.trace.axis-unknown",
         "plot.trace.axis-value-malformed",
         "plot.trace.cube-is-scalar",

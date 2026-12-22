@@ -371,7 +371,8 @@ its choices starts on its first choice, so the panel never shows a value it is n
 <li><strong><code>chars</code></strong> is a size hint: about how many characters the box should hold (<code>4</code> for an order, <code>12</code> for a frequency,
 <code>40</code> for a path). circuitRF turns it into a width from its theme's font and clamps it to 2–80.</li>
 <li><strong>A slider</strong> (version 2): a <code>quantity</code> or <code>real</code> with <code>min</code> and <code>max</code> may say <code>&quot;control&quot;: &quot;slider&quot;</code> and <code>&quot;step&quot;</code>
-(base SI). Its value is sent while it moves; a slow reply is never cancelled by the next value, only the newest waits.</li>
+(base SI). Its value is sent while it moves, and only the newest value waits. If your answer takes over 0.25 s and a newer
+value is waiting, you are sent <code>cancel</code> for the old one (<a href="#cancel">Cancel</a>).</li>
 <li><strong>A table</strong> (version 2): each of <code>columns</code> is a parameter of kind <code>quantity</code>, <code>int</code>, <code>real</code>, <code>bool</code>, <code>string</code> or
 <code>choice</code>, with its own fields. <code>default</code> is a list of rows in column order:
 <code>&quot;default&quot;: [[&quot;T1&quot;, &quot;70.7 Ohm&quot;, 90, true]]</code>. A cell circuitRF refuses is marked and its row says why.</li>
@@ -545,6 +546,26 @@ receive its content; a loop is refused naming every document in it; when the fil
 <td><code>good</code>, <code>fair</code>, <code>poor</code> or <code>bad</code>: a green, yellow, orange or red glyph. A table cell takes the same as <code>{&quot;text&quot;, &quot;state&quot;}</code></td>
 </tr>
 <tr>
+<td><code>&quot;tip&quot;: &quot;Drain supply&quot;</code> on a parameter</td>
+<td>Its tooltip: one line, 100 characters at most</td>
+</tr>
+<tr>
+<td><code>&quot;tips&quot;: {&quot;Gain step&quot;: &quot;Gain lost from low drive to peak&quot;}</code> on a <code>readout</code></td>
+<td>A tooltip for each table heading or first-column cell with that text</td>
+</tr>
+<tr>
+<td><code>&quot;optionsFrom&quot;: &quot;packages&quot;</code> on a choice</td>
+<td>circuitRF's own list after your <code>options</code>: its device package types</td>
+</tr>
+<tr>
+<td><code>&quot;titleSize&quot;: 80</code> on a plot view</td>
+<td>The title's size in %, 60 if you leave it out</td>
+</tr>
+<tr>
+<td><code>&quot;row&quot;: [group, group]</code></td>
+<td>Groups side by side in equal columns, stacked when the pane is narrow</td>
+</tr>
+<tr>
 <td><code>&quot;was&quot;: {&quot;old&quot;: &quot;new&quot;}</code> on a choice</td>
 <td>A renamed option: documents holding the old text open on the new</td>
 </tr>
@@ -703,10 +724,14 @@ coordinates. A marker or handle changes its parameter: <code>params</code> alrea
 follows your reply. <strong>If you have nothing particular to do for an event, answer it exactly as you answer <code>update</code>.</strong></p>
 <p><strong>Deadlines.</strong> An <code>update</code> has 30 s; an <code>action</code> or <code>commit</code> 10 min (<code>timeouts</code> replaces them). Past it the panel says
 the plugin is not responding and offers Stop. Put anything slow behind a button (<code>action</code>), not in <code>update</code>.</p>
-<p><strong>Cancel.</strong> circuitRF sends <code>cancel {id}</code> when a newer request supersedes one, and ignores whatever you then answer to
+<p><a id="cancel"></a><strong>Cancel.</strong> circuitRF sends <code>cancel {id}</code> when a newer request supersedes one, and ignores whatever you then answer to
 it, so a slow plugin never draws an old answer over a new one. You may ignore <code>cancel</code> and still be correct; honouring
 it only saves time. After the user presses <strong>Stop</strong>, a plugin that has answered nothing it was told to cancel within 2 s
 is restarted — so <strong>answer every request, even a cancelled one</strong> (an empty <code>reply {id}</code> is enough).</p>
+<p><strong>A heavy calculation under a slider.</strong> Read requests on one thread and calculate on another, check for the <code>cancel</code> between
+stages of the work, and answer an empty <code>reply</code> as soon as you see it: the next value follows at once. circuitRF never waits
+for you on its UI thread, draws only the views that are showing and that changed, and shows its busy bar and Stop button only
+after half a second.</p>
 <p><strong>One process per panel.</strong> It lives until the panel closes. If it exits unexpectedly the panel says so, keeps the last
 views and starts it again on the next change, with a fresh <code>hello</code>.</p>
 <p><strong>Be a function of your parameters.</strong> The same parameters must give the same reply and the same staged bytes. circuitRF

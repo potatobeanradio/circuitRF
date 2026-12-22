@@ -205,7 +205,8 @@ internal static class PluginUi
     /// </summary>
     /// <param name="widths">What the columns have needed so far, kept by the caller across replies: a column never narrows, so a value that
     /// loses a digit moves nothing.</param>
-    public static Control Table(PluginReadoutValue value, List<double>? widths = null)
+    /// <param name="tips">Tooltips for the headings and first-column cells that read these texts (<see cref="PluginParam.Tips"/>).</param>
+    public static Control Table(PluginReadoutValue value, List<double>? widths = null, IReadOnlyDictionary<string, string>? tips = null)
     {
         if (!value.IsTable) return new SelectableTextBlock { Text = value.Text, FontSize = 12 };
         int cols = System.Math.Max(value.Columns!.Count, value.Rows!.Count == 0 ? 0 : value.Rows.Max(r => r.Count));
@@ -214,6 +215,7 @@ internal static class PluginUi
         {
             grid.Children.Add(new TextBlock { Text = c < value.Columns.Count ? value.Columns[c] : "", FontSize = 12, FontWeight = FontWeight.SemiBold, Opacity = 0.8, TextWrapping = TextWrapping.Wrap,
                                               VerticalAlignment = VerticalAlignment.Bottom });
+            Explain(grid.Children[^1], c < value.Columns.Count ? value.Columns[c] : "");
         }
         for (int r = 0; r < value.Rows.Count; r++)
             for (int c = 0; c < cols; c++)
@@ -228,11 +230,30 @@ internal static class PluginUi
                     grid.Children.Add(new DockPanel { Children = { glyph, cell } });
                 }
                 else grid.Children.Add(cell);
+                if (c == 0) Explain(cell, text);
             }
         grid.Complete();
         grid.ClipToBounds = true;
         return grid;
+
+        // a heading carries its unit, "Loss (dB)", which its tip need not repeat
+        void Explain(Control c, string text)
+        {
+            if (tips is { Count: > 0 } && (tips.GetValueOrDefault(text) ?? tips.GetValueOrDefault(text.Split(" (")[0])) is { } tip) ToolTip.SetTip(c, tip);
+        }
     }
+
+    /// <summary>A quiet card: the box a group stands in, and a table that stands in none.</summary>
+    public static Border Card(Control child)
+    {
+        var box = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Child = child };
+        box.Classes.Add(CardClass);
+        box.Bind(Border.BorderBrushProperty, box.GetResourceObservable("SystemControlForegroundBaseLowBrush"));
+        box.Bind(Border.BackgroundProperty, box.GetResourceObservable("SystemBaseLowColor", v => v is Color c ? new SolidColorBrush(c, 0.22) : null));
+        return box;
+    }
+
+    public const string CardClass = "plg-card";
 
     /// <summary>A theme resource as a brush: some keys hold a <see cref="Color"/>, which a brush property cannot take.</summary>
     public static object? AsBrush(object? value) => value is Color c ? new SolidColorBrush(c) : value;

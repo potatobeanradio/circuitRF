@@ -41,8 +41,12 @@ public static class PluginPlots
         return stem.Length == 0 ? "view" : stem.Length > 100 ? stem[..100] : stem;
     }
 
+    /// <summary>A view's title size where the plugin states none, % of the ordinary one: a little over the axis labels, since a
+    /// panel's plots are small and stand beside their controls.</summary>
+    public const double TitleSize = 60;
+
     private static readonly HashSet<string> PlotFields = new(StringComparer.Ordinal)
-        { "title", "x", "y", "y2", "traces", "markers", "lines", "cursors", "freqUnit", "legend" };
+        { "title", "titleSize", "x", "y", "y2", "traces", "markers", "lines", "cursors", "freqUnit", "legend" };
 
     /// <param name="freqUnit">The frequency unit of a plot that names none; null is GHz.</param>
     /// <param name="edits">The person's changes to the plot, put on its configuration before it is loaded.</param>
@@ -206,6 +210,7 @@ public static class PluginPlots
         var p = view.Plot;
         var args = new List<string> { "--type", view.IsSmith ? "smith" : "rect" };
         if (Text(p["title"]) is { } title) args.AddRange(["--title", title]);
+        args.AddRange(["--title-size", (PluginViews.NumberOf(p["titleSize"]) ?? TitleSize).ToString("R", CultureInfo.InvariantCulture)]);
         if (Text(p["freqUnit"]) is { } fu) args.AddRange(["--freq-unit", fu]);
         if (Text(p["legend"]) is { } lg) args.AddRange(["--legend", lg]);
 

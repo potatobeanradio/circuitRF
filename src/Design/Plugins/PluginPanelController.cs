@@ -37,6 +37,9 @@ public interface IPluginPanelSession : IAsyncDisposable
         => CommitAsync(parameters, ct);
     /// <summary>DOH-12: the state the last <c>placed</c> carried, taken once; false when it carried none.</summary>
     bool TakePlacedState(out JsonNode? state) { state = null; return false; }
+    /// <summary>A newer live value waits: asks the plugin to give up on the <c>update</c> it is answering. Its answer still counts where it is a
+    /// whole one; an empty one is reported as <see cref="PluginFailureKind.Cancelled"/>.</summary>
+    void AbandonUpdate() { }
     /// <summary>True once every cancelled request has been answered, false if <paramref name="within"/> passes first.</summary>
     Task<bool> SettledAsync(TimeSpan within);
     /// <summary><c>bye</c>, then the process is gone.</summary>
@@ -86,7 +89,7 @@ public sealed record PluginPanelState
     public IReadOnlyDictionary<string, PluginReadoutValue> Readouts { get; init; } = new Dictionary<string, PluginReadoutValue>();
     /// <summary>Every view the plugin has shown, by name: a view absent from a reply keeps what it showed, one set to
     /// null is gone (<c>plugins.md</c> §5).</summary>
-    public JsonObject Views { get; init; } = new();
+    public IReadOnlyDictionary<string, JsonNode> Views { get; init; } = new Dictionary<string, JsonNode>();
     /// <summary>The same views with what drawing them needs beside each body (<see cref="PluginViewBody"/>).</summary>
     public IReadOnlyDictionary<string, PluginViewBody> ViewBodies { get; init; } = new Dictionary<string, PluginViewBody>();
     /// <summary>The plugin's messages for the current parameters, then a placement's own.</summary>
@@ -138,8 +141,11 @@ public sealed record PluginPanelOptions
     public TimeSpan? ActionDeadline { get; init; }
     /// <summary>How long Stop waits for the plugin to answer its <c>cancel</c> before restarting it.</summary>
     public TimeSpan StopGrace { get; init; } = TimeSpan.FromSeconds(2);
-    /// <summary>How long a request is out before the busy bar shows, so a quick answer does not flicker it.</summary>
-    public TimeSpan BusyDelay { get; init; } = TimeSpan.FromMilliseconds(200);
+    /// <summary>How long the panel waits for an answer before the busy bar and Stop show, so quick ones do not flicker them.</summary>
+    public TimeSpan BusyDelay { get; init; } = TimeSpan.FromMilliseconds(500);
+    /// <summary>How long an <c>update</c> may take while a newer slider value waits before the plugin is asked to give it up. A quicker one is
+    /// finished and drawn, so a drag shows every frame a fast plugin can make.</summary>
+    public TimeSpan LiveAbandon { get; init; } = TimeSpan.FromMilliseconds(250);
     /// <summary>Hears the parameter text each time an <c>update</c> is sent — what is remembered as the last used.</summary>
     public Action<IReadOnlyDictionary<string, string>>? Sent { get; init; }
     /// <summary><b>Place in workspace</b>; null refuses it with a message.</summary>
@@ -178,6 +184,8 @@ public sealed class PluginPanelController : IAsyncDisposable
     private Task<IPluginPanelSession?>? _starting;
     private long _seq;
     private (long Seq, CancellationTokenSource Cts)? _inflight;
+    private long _inflightSince, _waitingSince;
+    private bool _inflightIsUpdate;
     private CancellationTokenSource? _debounce;
     private CancellationTokenSource? _commit;
     private bool _closed;
@@ -289,10 +297,10 @@ public sealed class PluginPanelController : IAsyncDisposable
     }
 
     /// <summary>
-    /// A slider moved (DOH-1, the prototype of X4): sent at once, with no debounce, and never superseding a request in
-    /// flight — that one is answered and drawn, so a drag shows frames rather than a stream of cancellations. While it is
-    /// out, the newest value waits; a value still waiting when a newer one arrives is dropped. The last value of a drag
-    /// is therefore always sent, and at most one request is ever queued behind the one in flight.
+    /// A slider moved (DOH-1, the prototype of X4): sent at once, with no debounce. While a request is out the newest value waits, and a value
+    /// still waiting when a newer one arrives is dropped, so the last value of a drag is always sent and at most one request is ever
+    /// queued. A quick request is answered and drawn, so a drag shows frames; a slow <c>update</c>, out for
+    /// <see cref="PluginPanelOptions.LiveAbandon"/>, is asked to give up (<see cref="IPluginPanelSession.AbandonUpdate"/>) and the newest value follows it.
     /// </summary>
     /// <param name="echo">Show the value on the parameter's own control too, as a reply's <c>set</c> would — a cursor
     /// or marker dragged on a plot moves the slider that holds the same parameter.</param>
@@ -305,6 +313,7 @@ public sealed class PluginPanelController : IAsyncDisposable
             _values[name] = text;
             _debounce?.Cancel();
             waiting = _inflight is not null;
+            if (waiting && !_livePending && _inflightIsUpdate) AbandonWhenSlow(_inflight!.Value.Seq, _options.LiveAbandon - Elapsed(_inflightSince));
             if (waiting) _livePending = true;
         }
         if (echo) Change(s => s with { Set = new Dictionary<string, string>(StringComparer.Ordinal) { [name] = text }, SetSerial = s.SetSerial + 1 });
@@ -312,15 +321,26 @@ public sealed class PluginPanelController : IAsyncDisposable
         if (!waiting) Send(Request.Update);
     }
 
-    /// <summary>Sends the value a slider left waiting, once the request in flight has been answered.</summary>
-    private void SendLivePending()
+    private void AbandonWhenSlow(long seq, TimeSpan left)
+        => _ = Task.Delay(left > TimeSpan.Zero ? left : TimeSpan.Zero).ContinueWith(_ =>
+        {
+            IPluginPanelSession? session;
+            lock (_gate) session = _livePending && IsCurrent(seq) ? _session : null;
+            session?.AbandonUpdate();
+        }, TaskScheduler.Default);
+
+    private static TimeSpan Elapsed(long since) => System.Diagnostics.Stopwatch.GetElapsedTime(since);
+
+    /// <summary>Sends the value a slider left waiting, once the request in flight has been answered; false when none waits.</summary>
+    private bool SendLivePending()
     {
         lock (_gate)
         {
-            if (!_livePending || _closed) return;
+            if (!_livePending || _closed) return false;
             _livePending = false;
         }
         Send(Request.Update);
+        return true;
     }
 
     /// <summary>A button: <c>commit</c> runs placement, any other name sends <c>action</c>.</summary>
@@ -375,7 +395,7 @@ public sealed class PluginPanelController : IAsyncDisposable
         {
             inflight = _inflight;
             if (inflight is null && _commit is null) return;
-            _inflight = null;
+            (_inflight, _waitingSince) = (null, 0);
             _seq++;                  // anything still on its way is now stale
             session = _session;
             _commit?.Cancel();
@@ -489,6 +509,9 @@ public sealed class PluginPanelController : IAsyncDisposable
             _livePending = false;     // this request carries every current value, the waiting slider's included
             prior = _inflight;
             seq = ++_seq;
+            _inflightSince = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (_waitingSince == 0) _waitingSince = _inflightSince;      // since the last answer drawn, however many requests that takes
+            _inflightIsUpdate = request.IsUpdate;
             cts = new CancellationTokenSource();
             _inflight = (seq, cts);
             sentText = new Dictionary<string, string>(_values);
@@ -508,7 +531,9 @@ public sealed class PluginPanelController : IAsyncDisposable
             : _options.ActionDeadline ?? Secs(_manifest.Timeouts.Action) ?? TimeSpan.FromMinutes(10);
 
         // Neither watcher holds the request: each only posts a line if the request is still the newest when it fires.
-        _ = Task.Delay(_options.BusyDelay, cts.Token).ContinueWith(t =>
+        TimeSpan busyIn;
+        lock (_gate) busyIn = _options.BusyDelay - Elapsed(_waitingSince);
+        _ = Task.Delay(busyIn > TimeSpan.Zero ? busyIn : TimeSpan.Zero, cts.Token).ContinueWith(t =>
         {
             if (!t.IsCanceled) Change(s => s with { Busy = true }, () => IsCurrent(seq));
         }, TaskScheduler.Default);
@@ -541,13 +566,19 @@ public sealed class PluginPanelController : IAsyncDisposable
 
         if (outcome.Failure is { } f)
         {
-            if (f.Kind == PluginFailureKind.Cancelled) return;
+            if (f.Kind == PluginFailureKind.Cancelled)
+            {
+                // Given up for the value that waits; the panel stays as it is, busy if it was, until that one is answered.
+                lock (_gate) if (_inflight?.Seq == seq) _inflight = null;
+                _post(() => { if (!SendLivePending()) Change(s => s with { InFlight = false, Busy = false, Progress = null }); });
+                return;
+            }
             Finish(seq, session.Fatal is not null || IsFatal(f.Kind)
                 ? Stopped(f)
                 : new PluginHostLine(PluginHostLineKind.Failed, f.Sentence, []));
             // The parameter did change; the plugin is asked about it as typing would have asked.
             if (request.FollowWithUpdate && session.Fatal is null) Send(Request.Update);
-            else _post(SendLivePending);
+            else _post(() => SendLivePending());
             return;
         }
 
@@ -578,19 +609,22 @@ public sealed class PluginPanelController : IAsyncDisposable
                 if (node is JsonValue sv && sv.TryGetValue<string>(out var st) && PluginStepStates.IsKnown(st)) steps[id] = st;
         var references = PluginParams.ReferencedDocuments(_manifest, values);
 
+        // Copied here, off the UI thread, once for every state that will hold them: neither is ever changed.
+        var drawn = reply.Views.Where(v => v.Value is not null).ToDictionary(v => v.Key, v => v.Value!.DeepClone(), StringComparer.Ordinal);
+
         bool applied = false, changedDocument = false;
         Change(s =>
         {
             applied = true;
-            var views = (JsonObject)s.Views.DeepClone();
+            var views = new Dictionary<string, JsonNode>(s.Views, StringComparer.Ordinal);
             var bodies = new Dictionary<string, PluginViewBody>(s.ViewBodies, StringComparer.Ordinal);
             foreach (var (name, body) in reply.Views)
             {
                 if (body is null) { views.Remove(name); bodies.Remove(name); }
                 else
                 {
-                    views[name] = body.DeepClone();
-                    bodies[name] = new PluginViewBody(name, body.DeepClone(), reply.Payload, (JsonObject)answered.DeepClone(),
+                    views[name] = drawn[name];
+                    bodies[name] = new PluginViewBody(name, drawn[name], reply.Payload, answered,
                                                       (bodies.TryGetValue(name, out var was) ? was.Serial : 0) + 1)
                     { StagingDir = session.StagingDirectory };
                 }
@@ -601,6 +635,7 @@ public sealed class PluginPanelController : IAsyncDisposable
                 foreach (var (name, text) in set) _values[name] = text;
                 if (reply.HasState && !JsonNode.DeepEquals(_docState, reply.State)) { _docState = reply.State?.DeepClone(); changedDocument = true; }
                 if (_inflight?.Seq == seq) _inflight = null;
+                _waitingSince = 0;
             }
             return s with
             {
@@ -619,7 +654,7 @@ public sealed class PluginPanelController : IAsyncDisposable
         // A dragged marker or handle changed its parameter: the ordinary update follows the event's reply. Posted, so it
         // runs after the reply above is applied and is not superseded by it.
         if (request.FollowWithUpdate) _post(() => { if (applied) Send(Request.Update); });
-        else _post(SendLivePending);
+        else _post(() => SendLivePending());
     }
 
     /// <summary>The running session, starting one (and saying <c>hello</c>) when there is none or it has ended.
@@ -675,7 +710,7 @@ public sealed class PluginPanelController : IAsyncDisposable
     private void OnProgress(PluginProgress p)
     {
         lock (_gate) if (_inflight is null) return;
-        Change(s => s with { Progress = p, Busy = true });
+        Change(s => s with { Progress = p });
     }
 
     /// <summary>The process ended. A request still out is answered by the session with this failure (or had its
@@ -696,7 +731,7 @@ public sealed class PluginPanelController : IAsyncDisposable
 
     private void Finish(long seq, PluginHostLine? host = null)
     {
-        lock (_gate) if (_inflight?.Seq == seq) _inflight = null; else return;
+        lock (_gate) { if (_inflight?.Seq != seq) return; (_inflight, _waitingSince) = (null, 0); }
         Change(s => s with { InFlight = false, Busy = false, Progress = null, Host = host ?? s.Host });
     }
 

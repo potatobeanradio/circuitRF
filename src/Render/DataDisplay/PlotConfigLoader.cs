@@ -63,6 +63,7 @@ public static class PlotConfigLoader
     {
         plot.CustomTitle     = pc.CustomTitle;
         plot.CustomTitleOn   = pc.CustomTitleOn;
+        plot.TitleSize       = pc.TitleSize ?? 100;
         plot.Card            = pc.Card;
         plot.PositionLocked  = pc.Locked;
         plot.CustomXLabel    = pc.CustomXLabel;
@@ -482,6 +483,7 @@ public static class PlotConfigLoader
         dst.LineWidth        = src.LineWidth;
         dst.LineColorIndex   = src.LineColorIndex;
         dst.LineType         = src.LineType;
+        dst.LineOpacity      = src.LineOpacity ?? 1;
         dst.MarkerEnabled    = src.MarkerEnabled;
         dst.MarkerSize       = src.MarkerSize;
         dst.MarkerColorIndex = src.MarkerColorIndex;

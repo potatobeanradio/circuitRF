@@ -1172,7 +1172,7 @@ namespace CircuitRF.Render.DataDisplay
         /// <summary>The canvas pixels a title in the top band takes (Plot.TitleInTopBand), its padding included; zero
         /// otherwise. The band's owner places its own content below this row.</summary>
         public static float TitleRowPx(Plot plot, (double W, double H) canvasSize) =>
-            TitleInBand(plot) ? (float)(plot.Axes.FontSizeLabel * 1.4 * LineWidth(canvasSize) * 1.6) : 0f;
+            TitleInBand(plot) ? (float)(plot.TitleFontSize * LineWidth(canvasSize) * 1.6) : 0f;
 
         public static LabelHitRects DrawTitleAndAxisLabels(
             SKCanvas             canvas,
@@ -1184,7 +1184,7 @@ namespace CircuitRF.Render.DataDisplay
             bool? alwaysShowSource = null)
         {
             float lw = LineWidth(canvasSize);
-            var (font, paint) = MakeTextObjects(plot.Axes.FontSizeLabel * 1.4, lw, theme);
+            var (font, paint) = MakeTextObjects(plot.TitleFontSize, lw, theme);
             using var _f = font;
             using var _p = paint;
             if (plot.CustomTitleBold) font.Typeface = SkiaFonts.PlexBold;
@@ -1445,7 +1445,7 @@ namespace CircuitRF.Render.DataDisplay
             float titleRoom = TitleMargin(plot, vpTop, canvasSize);   // above a Smith chart's rings, if any
             if (!string.IsNullOrEmpty(title) && titleRoom > 4f)
             {
-                float titleSz = (float)(plot.Axes.FontSizeLabel * 1.4f * lw);
+                float titleSz = (float)(plot.TitleFontSize * lw);
                 using var tf2 = new SKFont(SkiaFonts.PlexRegular, titleSz);
                 using var tp2 = new SKPaint { Color = theme.TextColor, IsAntialias = true };
                 // Shrink-to-fit so a long contour title ("X at Constant Y=…") fits the control
@@ -1569,7 +1569,7 @@ namespace CircuitRF.Render.DataDisplay
             var tf = PlotRenderer.BuildTransforms(plot, canvasSize);
             float lw = LineWidth(canvasSize);
 
-            float titleSzPx  = (float)(plot.Axes.FontSizeLabel  * 1.4 * lw);
+            float titleSzPx  = (float)(plot.TitleFontSize * lw);
             float xLabelSzPx = (float)(plot.Axes.FontSizeTicks  * 0.9 * lw);
 
             float w  = (float)canvasSize.W;

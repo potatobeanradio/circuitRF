@@ -298,7 +298,8 @@ public static class PackagedPlacement
         b.Append(prodCnl);
         string[] tag = ["main", "peak"];
         bool split = ps.Splitter is not null;
-        b.AppendLine($"define {amp} ({(split ? "RF" : "RFMAIN RFPEAK")} OUT VDD VGMAIN VGPEAK)");
+        bool two = Placement.TwoRails(ps.Problem);
+        b.AppendLine($"define {amp} ({(split ? "RF" : "RFMAIN RFPEAK")} OUT VDD {(two ? "VDDP " : "")}VGMAIN VGPEAK)");
         b.AppendLine("  parameters F=" + N(ps.Problem.Centre));
         var nets = new List<string>();
         foreach (string pin in pins)
@@ -313,9 +314,10 @@ public static class PackagedPlacement
             b.AppendLine($"  {nm}_bias:XB{T} a{t} g{t} VG{T}");
             // the drain supply, not on the product's board: a choke onto the video lead, or onto the drain pin
             string feed = nets.Contains("v" + t) ? "v" + t : "d" + t;
-            b.AppendLine($"  L:LCH{T} VDD c{t} L=1e-5");
+            b.AppendLine($"  L:LCH{T} {(two && k > 0 ? "VDDP" : "VDD")} c{t} L=1e-5");
             b.AppendLine($"  R:RCH{T} c{t} {feed} R=1e-3");
-            b.AppendLine($"  {nm}_lines_{t}:XL{T} d{t} node");
+            b.AppendLine($"  {nm}_lines_{t}:XL{T} d{t} {(two && k > 0 ? "np" : "node")}");
+            if (two && k > 0) b.AppendLine(Placement.RailBlock(ps.Problem, "np", "node"));
         }
         b.AppendLine($"  {prod}:XP {string.Join(" ", nets)} F=F");
         b.AppendLine($"  {nm}_comb:XC node OUT");

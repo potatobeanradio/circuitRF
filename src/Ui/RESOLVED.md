@@ -1,5 +1,19 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## A plugin panel keeps up with a dragged slider; plot titles have a size (2026-12-21)
+
+The interface is `docs/design/plugins.md` §3 (slider) and §4.3. What was not obvious:
+
+- **The plugin was not what was slow.** It answered a frequency step in about 70 ms; every reply then redrew every view, hidden tabs and
+  other steps included, on the UI thread. `PluginWindow` draws only what is showing and changed, and catches up when a tab or step is shown.
+- **Stop flashed because Busy was timed per request.** It is timed from when the panel began waiting, over a whole drag, and a drag that keeps
+  being answered never lights it.
+- **A plugin's own `set` came back as a new design.** Values a reply sets return with the next change, so a cache keyed on the raw
+  parameters missed on every second step of a drag. The Doherty plugin keys on the values it reads.
+- **A table column a newer manifest drops at the end** loses its cells from an older document, so an old three-way candidate row reads as two-way.
+- **A DC block sized from one design does not fit another**: the two-rail placement's was sized from the peaking network's own output, which at the
+  node was 0 F. It is a thousandth of the node's load at the centre.
+
 ## Plugin windows, version 4: toolbar tabs, sliders with notches, panes that never scroll sideways (2026-12-21)
 
 The interface is `docs/design/plugins.md` §4.3. What was not obvious:

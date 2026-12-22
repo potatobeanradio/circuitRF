@@ -307,7 +307,11 @@ public sealed class PluginSession : IPluginPanelSession
     public PluginFailure? Fatal { get { lock (_gate) return _fatal; } }
 
     private sealed record Answer(JsonObject? Message, PluginFailure? Failure, ReadOnlyMemory<long> Payload = default);
-    private sealed record Pending(string Type, string Expect, TaskCompletionSource<Answer> Done, DateTime Sent);
+    private sealed record Pending(string Type, string Expect, TaskCompletionSource<Answer> Done, DateTime Sent)
+    {
+        /// <summary>Asked to give up (<see cref="AbandonUpdate"/>).</summary>
+        public volatile bool Abandoned;
+    }
 
     private PluginSession(Process process, PluginManifest manifest, string pluginDir, string staging, PluginStartOptions options, PluginIdentity? identity)
     {
@@ -675,7 +679,11 @@ public sealed class PluginSession : IPluginPanelSession
 
         var timer = Task.Delay(deadline, ct).ContinueWith(_ => { }, TaskScheduler.Default);
         var winner = await Task.WhenAny(work, timer);
-        if (winner == work) return await work;
+        if (winner == work)
+        {
+            var done = await work;
+            return pending.Abandoned && done.Message is { } m && IsBlank(m) ? new Answer(null, Soft(PluginFailureKind.Cancelled, "Stopped.")) : done;
+        }
 
         if (ct.IsCancellationRequested)
         {
@@ -998,6 +1006,25 @@ public sealed class PluginSession : IPluginPanelSession
 
     /// <summary>A failure of one request that leaves the session usable.</summary>
     private PluginFailure Soft(PluginFailureKind kind, string sentence) => new(kind, sentence, StderrTail);
+
+    /// <summary>Asks the plugin to give up on the <c>update</c> it is answering, because a newer value waits. Nothing is dropped: a plugin that
+    /// honours it answers empty, which is reported as cancelled, and one that ignores it answers in full, which is drawn.</summary>
+    public void AbandonUpdate()
+    {
+        long id;
+        lock (_gate)
+        {
+            var match = _pending.Where(p => p.Value.Type == "update" && !p.Value.Abandoned).MaxBy(p => p.Key);
+            if (match.Value is null) return;
+            match.Value.Abandoned = true;
+            id = match.Key;
+        }
+        _ = WriteAsync(new JsonObject { ["type"] = "cancel", ["id"] = id });
+    }
+
+    /// <summary>A reply that says nothing: what a plugin answers a request it gave up on.</summary>
+    private static bool IsBlank(JsonObject reply)
+        => !new[] { "readouts", "views", "messages", "set", "enabled", "steps", "sliders" }.Any(k => reply[k] is JsonObject { Count: > 0 } or JsonArray { Count: > 0 }) && !reply.ContainsKey("state");
 
     /// <summary>
     /// True once every request cancelled so far has been answered (and its answer dropped), or the session has ended;

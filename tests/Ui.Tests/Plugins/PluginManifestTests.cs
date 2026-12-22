@@ -102,4 +102,20 @@ public class PluginManifestTests
         Assert.Equal("needs circuitRF 999.0.0", m!.NeedsNewerCircuitRF);
         Assert.Null(PluginManifestReader.Read(Valid).Manifest!.NeedsNewerCircuitRF);
     }
+
+    /// <summary>A choice takes its options from a list circuitRF keeps, and a tip is one short line; version 3 has neither.</summary>
+    [Fact]
+    public void AChoiceTakesACircuitRfList_AndATipIsOneLine()
+    {
+        static (PluginManifest? Manifest, System.Collections.Generic.IReadOnlyList<PluginDiagnostic> Diagnostics) Read(int api, string tip) => PluginManifestReader.Read($$"""
+            { "apiVersion": {{api}}, "id": "t.x", "name": "T", "version": "1", "run": { "python": { "entry": "x.py" } }, "kind": "panel",
+              "params": [ { "name": "pkg", "kind": "choice", "options": ["none"], "optionsFrom": "packages", "default": "none", "tip": "{{tip}}" } ] }
+            """);
+        var p = Assert.Single(Read(4, "The device package").Manifest!.Params);
+        Assert.Equal("none", p.Options[0]);
+        Assert.Equal(CircuitRF.Core.Packages.PackageTypes.All.Select(t => t.Name), p.Options.Skip(1));
+        Assert.Equal("The device package", p.Tip);
+        Assert.Contains(Read(4, new string('x', 101)).Diagnostics, d => d.IsError);
+        Assert.Contains(Read(3, "The device package").Diagnostics, d => d.IsError);
+    }
 }

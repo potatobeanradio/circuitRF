@@ -158,6 +158,10 @@ public sealed class PlotContainerConfig
     public string CustomTitle     { get; set; } = "";
     public bool   CustomTitleOn   { get; set; }
 
+    /// <summary>The title's size, % of its ordinary one (<c>Plot.TitleSize</c>); omitted at 100.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? TitleSize      { get; set; }
+
     /// <summary>The plot sits on a rounded card (Plot.Card); omitted when off, so earlier files are unchanged.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool   Card            { get; set; }
@@ -914,6 +918,10 @@ public sealed class TracePropertiesConfig
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public LineType LineType     { get; set; } = LineType.Solid;
+
+    /// <summary>The line's opacity, 0 to 1; omitted when it is opaque.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? LineOpacity   { get; set; }
 
     public bool   MarkerEnabled    { get; set; }
     public double MarkerSize       { get; set; } = 1.5;

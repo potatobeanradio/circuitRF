@@ -111,6 +111,22 @@ public sealed record PluginParam(
     /// command that still says the old one is read as the new one.</summary>
     public IReadOnlyDictionary<string, string> Was { get; init; } = new Dictionary<string, string>();
 
+    /// <summary><c>"tip"</c> (<c>apiVersion</c> 4): one line saying what this is, shown as its label's and control's tooltip.</summary>
+    public string? Tip { get; init; }
+
+    /// <summary><c>"tips": {"text": "tip"}</c> on a <c>readout</c> (<c>apiVersion</c> 4): the tooltip of every column heading and first-column
+    /// cell that reads that text.</summary>
+    public IReadOnlyDictionary<string, string> Tips { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>What <c>"optionsFrom"</c> may name (<c>apiVersion</c> 4): lists circuitRF keeps, added after the choice's own options.</summary>
+    public static readonly IReadOnlyDictionary<string, Func<IEnumerable<string>>> OptionLists = new Dictionary<string, Func<IEnumerable<string>>>(StringComparer.Ordinal)
+    {
+        ["packages"] = () => CircuitRF.Core.Packages.PackageTypes.All.Select(p => p.Name),
+    };
+
+    /// <summary>The longest a tip may be: one line.</summary>
+    public const int TipMax = 100;
+
     /// <summary><paramref name="text"/> as this parameter spells it today: a renamed choice under its new name, anything else as it is.</summary>
     public string Today(string text) => Was.TryGetValue(text.Trim(), out var now) ? now : text;
 
@@ -467,6 +483,30 @@ public static partial class PluginManifestReader
             foreach (var o in opts.EnumerateArray())
                 if (o.ValueKind == JsonValueKind.String) options.Add(o.GetString()!);
 
+        if (p.TryGetProperty("optionsFrom", out var from))
+        {
+            if (kind != PluginParamKind.Choice) d.Add(new($"{where}.optionsFrom", "applies to a choice."));
+            else if (api < PluginApi.Toolbar) d.Add(new($"{where}.optionsFrom", $"needs apiVersion {PluginApi.Toolbar}."));
+            else if (from.ValueKind != JsonValueKind.String || !PluginParam.OptionLists.TryGetValue(from.GetString()!, out var list))
+                d.Add(new($"{where}.optionsFrom", $"is one of {string.Join(", ", PluginParam.OptionLists.Keys)}."));
+            else options.AddRange(list().Where(o => !options.Contains(o)));
+        }
+
+        string? Tip(JsonElement t, string at)
+        {
+            if (api < PluginApi.Toolbar) { d.Add(new(at, $"needs apiVersion {PluginApi.Toolbar}.")); return null; }
+            if (t.ValueKind == JsonValueKind.String && t.GetString()!.Trim() is { Length: > 0 and <= PluginParam.TipMax } line && !line.Contains('\n')) return line;
+            d.Add(new(at, $"is one line of at most {PluginParam.TipMax} characters."));
+            return null;
+        }
+        string? tip = p.TryGetProperty("tip", out var tipEl) ? Tip(tipEl, $"{where}.tip") : null;
+        var tips = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (p.TryGetProperty("tips", out var tipsEl))
+        {
+            if (kind != PluginParamKind.Readout || tipsEl.ValueKind != JsonValueKind.Object) d.Add(new($"{where}.tips", "is an object on a readout: each text of its table and that text's tooltip."));
+            else foreach (var t in tipsEl.EnumerateObject()) if (Tip(t.Value, $"{where}.tips") is { } line) tips[t.Name] = line;
+        }
+
         var extensions = new List<string>();
         if (p.TryGetProperty("extensions", out var exts) && exts.ValueKind == JsonValueKind.Array)
             foreach (var e in exts.EnumerateArray())
@@ -573,7 +613,7 @@ public static partial class PluginManifestReader
                     else d.Add(new($"{where}.was", $"'{w.Name}' does not become one of its options ({string.Join(", ", options)})."));
         }
 
-        return new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep, columns, minRows, maxRows) { Optional = optional, Was = was };
+        return new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep, columns, minRows, maxRows) { Optional = optional, Was = was, Tip = tip, Tips = tips };
     }
 
     private static int? WholeAtLeast(JsonElement p, string key, int least, string where, List<PluginDiagnostic> d)

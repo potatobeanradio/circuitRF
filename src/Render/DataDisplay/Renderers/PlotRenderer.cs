@@ -314,7 +314,7 @@ namespace CircuitRF.Render.DataDisplay
                 double topExtra = 0;
                 if (!string.IsNullOrEmpty(plot.Title))
                 {
-                    double titleSz   = plot.Axes.FontSizeLabel * 1.4 * effectiveH / 200.0;
+                    double titleSz   = plot.TitleFontSize * effectiveH / 200.0;
                     double vpTopBase = ComplexTopMarginBase * effectiveH;
                     topExtra = Math.Max(0, titleSz * 1.3 - vpTopBase);
                 }

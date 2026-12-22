@@ -78,7 +78,7 @@ internal static class DriverStep
         double finalEff = g.AverageEfficiency(fc, inp.AveragePower, inp.Distribution).Efficiency;
         var budget = DriverBudget.Compute(inp.AveragePower, inp.PeakPower, gainPk, finalEff, inp.InterstageDb, density: inp.DriverDensity, averageGainDb: gainAvg);
         bool fromBudget = inp.DrvMm <= 0;
-        var proc = inp.Process;
+        var proc = inp.MainProcess;
         DriverSpec Spec(double w) => DriverStage.MatchInput(new()
         {
             WidthMm = w, Vdd = proc.Supply, Centre = centre, PerMm = inp.PerMm, Knee = Math.Max(proc.Knee, 0.5),

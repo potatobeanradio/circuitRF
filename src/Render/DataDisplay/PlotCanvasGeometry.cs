@@ -245,7 +245,7 @@ public static class PlotCanvasGeometry
             // Natural top space = ComplexTopMarginBase * Width (same constant used
             // for circle sizing — no shrink, pure upward growth).
             double lw       = width / 200.0;
-            double titleSz  = plot.Axes.FontSizeLabel * 1.4 * lw;
+            double titleSz  = plot.TitleFontSize * lw;
             double vpTopNat = PlotRenderer.ComplexTopMarginBase * width;
             return Math.Max(0, titleSz * 1.3 - vpTopNat);
         }

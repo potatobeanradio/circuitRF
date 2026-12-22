@@ -89,7 +89,7 @@ internal static class Networks
         var spec = new OutputSpec
         {
             Low = inp.BandRanges.Min(b => b.Low), High = inp.BandRanges.Max(b => b.High), Frequencies = fs,
-            OboDb = inp.OboDb, Vdd = proc.Supply, Knee = proc.Knee, MainMm = mainMm, AmpsPerMm = proc.FundamentalPerMm,
+            OboDb = inp.OboDb, Vdd = inp.MainVdd, PeakingVdd = inp.SupplyRatio == 1 ? null : inp.PeakVdd, Knee = proc.Knee, MainMm = mainMm, AmpsPerMm = proc.FundamentalPerMm,
             CdsPerMm = proc.CdsPfPerMm * 1e-12, Alpha = alpha,
             Main = T("main", mainMm, inp.BbMain, inp.BiasMain), Peaking = T("peaking", alpha * mainMm, inp.BbPeak, inp.BiasPeak),
             Common = new string('L', Math.Max(1, inp.Sections)), GainSpreadDb = inp.LimGain, AmPmDeg = inp.LimPm, CdsSpread = inp.SpreadCds / 100,
@@ -401,7 +401,7 @@ internal static class Networks
     {
         var d = p.Design;
         var net = d.Network();
-        double[] ropt = [d.Vdd / d.MainPeakCurrent, d.Vdd / d.PeakingPeakCurrent];
+        double[] ropt = [d.Vdd / d.MainPeakCurrent, (d.PeakingVdd ?? d.Vdd) / d.PeakingPeakCurrent];
         var rows = new List<string[]>();
         var worst = new (double Points, double F)[] { (0, 0), (0, 0) };
         foreach (double f in new[] { p.Spec.Low, d.Centre, p.Spec.High })

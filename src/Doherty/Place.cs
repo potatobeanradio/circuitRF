@@ -73,6 +73,26 @@ public sealed record PlacedCell(string Name, string Role, string Cnl, IReadOnlyD
 /// evaluator drives them.</summary>
 public static class Placement
 {
+    /// <summary>Whether the devices are on two supplies: the amplifier then has a VDDP pin for the peaking device's and a DC block in its
+    /// path. On one supply the cells are as they were.</summary>
+    internal static bool TwoRails(DohertyProblem p) => p.Devices.Any(d => Math.Abs(d.Vdd - p.Devices[0].Vdd) > 1e-9);
+
+    /// <summary>The DC block between the peaking path and the node: a thousandth of the node's load at the centre.</summary>
+    internal static string RailBlock(DohertyProblem p, string from, string to)
+        => $"  C:CDCP {from} {to} C={N(1000 / (2 * Math.PI * p.Centre * Architecture.NodeLoad((StarNetwork)p.Network, p.Centre).Magnitude))}";
+
+    /// <summary>The bench's drain supplies, each through its current probe, and the DC power they give.</summary>
+    private static void Rails(StringBuilder b, bool two)
+    {
+        b.AppendLine("Vdc:VD sup 0 Vdc=Vdd");
+        b.AppendLine("IProbe:IDD sup vdd");
+        if (!two) return;
+        b.AppendLine("Vdc:VDP supp 0 Vdc=VddP");
+        b.AppendLine("IProbe:IDDP supp vddp");
+    }
+
+    private static string DcPower(bool two) => "measure Pdc_W = Vdd*real(HB1.I(\"IDD\",0))" + (two ? "+VddP*real(HB1.I(\"IDDP\",0))" : "");
+
     internal static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 
     public static IReadOnlyList<PlacedCell> Cells(PlaceSpec s)
@@ -137,9 +157,11 @@ public static class Placement
         // own cell ({nm}_core, one RF pin per device), so the map bench can drive the gates from two sources (DOH-12c)
         string core = s.Splitter is null ? nm : $"{nm}_core";
         string vgPins = string.Join(" ", tag.Select(t => "VG" + t.ToUpperInvariant()));
+        bool two = TwoRails(p);
+        string vdd = two ? "VDD VDDP" : "VDD";
         var amp = new StringBuilder();
         foreach (var c in cells) amp.Append(c.Cnl);
-        amp.AppendLine($"define {core} ({string.Join(" ", tag.Select(t => "RF" + t.ToUpperInvariant()))} OUT VDD {vgPins})");
+        amp.AppendLine($"define {core} ({string.Join(" ", tag.Select(t => "RF" + t.ToUpperInvariant()))} OUT {vdd} {vgPins})");
         amp.AppendLine("  parameters F=" + N(p.Centre));
         for (int k = 0; k < n; k++)
         {
@@ -151,11 +173,12 @@ public static class Placement
             {
                 // 10 µΩ between each die and its probe: dies joined by nothing at all make the envelope's port matrix
                 // singular (DOH-12b); 1 mΩ already moved gate 1's worst power by 0.03 %, 10 µΩ does not move it
-                amp.AppendLine($"  {nm}_dev_{t}:XD{T}{j} g{t} dd{t}{j} VDD F=F");
+                amp.AppendLine($"  {nm}_dev_{t}:XD{T}{j} g{t} dd{t}{j} {(two && k > 0 ? "VDDP" : "VDD")} F=F");
                 amp.AppendLine($"  R:RW{T}{j} dd{t}{j} w{t}{j} R=1e-5");
                 amp.AppendLine($"  WSProbe:WS{T}{j} w{t}{j} d{t}");
             }
-            amp.AppendLine($"  {nm}_out_{t}:XO{T} d{t} node");
+            amp.AppendLine($"  {nm}_out_{t}:XO{T} d{t} {(two && k > 0 ? "np" : "node")}");
+            if (two && k > 0) amp.AppendLine(RailBlock(p, "np", "node"));
         }
         amp.AppendLine($"  {nm}_comb:XC node OUT");
         amp.AppendLine($"end {core}");
@@ -164,17 +187,17 @@ public static class Placement
         if (s.Splitter is not null)
         {
             cells.Add(new PlacedCell(core, "amplifier", amp.ToString(), new Dictionary<string, string>()));
-            amp.AppendLine($"define {doh} (RF OUT VDD {vgPins})");
+            amp.AppendLine($"define {doh} (RF OUT {vdd} {vgPins})");
             amp.AppendLine("  parameters F=" + N(p.Centre));
             amp.AppendLine($"  {nm}_split:XS RF sp{tag[0]} sp{tag[1]}");
-            amp.AppendLine($"  {core}:XA {string.Join(" ", tag.Select(t => "sp" + t))} OUT VDD {vgPins} F=F");
+            amp.AppendLine($"  {core}:XA {string.Join(" ", tag.Select(t => "sp" + t))} OUT {vdd} {vgPins} F=F");
             amp.AppendLine($"end {doh}");
         }
         if (doh != nm && s.Driver is { } drv)
         {
             cells.Add(new PlacedCell(doh, "amplifier", amp.ToString(), new Dictionary<string, string>()));
             foreach (var c in DriverCells(s, drv)) { cells.Add(c); amp.Append(c.Cnl); }
-            amp.AppendLine($"define {nm} (RF OUT VDD {vgPins} VGDRV)");
+            amp.AppendLine($"define {nm} (RF OUT {vdd} {vgPins} VGDRV)");
             amp.AppendLine("  parameters F=" + N(p.Centre));
             amp.AppendLine($"  {nm}_drv_in:XID RF ad");
             amp.AppendLine($"  {nm}_bias:XBD ad gd VGDRV");
@@ -185,7 +208,7 @@ public static class Placement
             // the plane the driver's contours are drawn at: beyond the absorbing inductance, before the interstage
             amp.AppendLine("  IProbe:IIS dw it");
             amp.AppendLine($"  {nm}_inter:XIS it rfd");
-            amp.AppendLine($"  {doh}:XDH rfd OUT VDD {vgPins} F=F");
+            amp.AppendLine($"  {doh}:XDH rfd OUT {vdd} {vgPins} F=F");
             amp.AppendLine($"end {nm}");
         }
         cells.Add(new PlacedCell(nm, "amplifier", amp.ToString(), new Dictionary<string, string>()));
@@ -332,6 +355,8 @@ public static class Placement
         var sp = kind is "map" or "opt" ? null : s.Splitter;
         string target = ampName ?? (s.Splitter is not null && sp is null ? $"{nm}_core" : s.Driver is not null && s.Splitter is not null ? $"{nm}_doh" : nm);
         var v = new Dictionary<string, string> { ["RFfreq"] = N(p.Centre), ["vn"] = N(s.Drives[^1]), ["Vdd"] = N(devs[0].Vdd), ["f0"] = N(p.Centre) };
+        bool two = TwoRails(p);
+        if (two) v["VddP"] = N(devs[1].Vdd);
         for (int k = 0; k < devs.Length; k++) v[$"Vg_{tag[k]}"] = N(devs[k].GateBias);
         if (sp is null) { v["split"] = "1"; v["dph"] = "0"; }
         var b = new StringBuilder();
@@ -381,9 +406,8 @@ public static class Placement
             b.AppendLine($"V_1Tone:S{T} s{t} 0 Freq=RFfreq V={N(d.Input.Emf)}*vn{mine} Phase=-({lag}{turn}) deg Vdc=0");
             b.AppendLine($"R:RS{T} s{t} rf{t} R={N(d.Input.SourceR)}");
         }
-        b.AppendLine("Vdc:VD sup 0 Vdc=Vdd");
-        b.AppendLine("IProbe:IDD sup vdd");
-        b.AppendLine($"{target}:X1 {string.Join(" ", inst)} out vdd {string.Join(" ", tag.Select(t => "vg" + t))} F=RFfreq");
+        Rails(b, two);
+        b.AppendLine($"{target}:X1 {string.Join(" ", inst)} out {(two ? "vdd vddp" : "vdd")} {string.Join(" ", tag.Select(t => "vg" + t))} F=RFfreq");
         b.AppendLine("IProbe:IOUT out o2");
         string rl = kind == "stab" ? $"Port:P2 o2 {(term.X == 0 ? "0" : "o3")} Num=2 Z={N(term.R)} Ohm" : $"R:RL o2 {(term.X == 0 ? "0" : "o3")} R={N(term.R)}";
         b.AppendLine(rl);
@@ -406,7 +430,7 @@ public static class Placement
             case "env":
                 b.AppendLine("analysis ENV1 type=env Stop=50e-6 Step=auto Accuracy=standard MaxHarm=5 MaxMixOrder=7 Segments=auto Warmup=auto Start=0 Tol=1e-6");
                 b.AppendLine("measure Pout_W = ENV1.P(\"IOUT\")");
-                b.AppendLine("measure Pdc_W = ENV1.P(\"IDD\", 0)");
+                b.AppendLine("measure Pdc_W = ENV1.P(\"IDD\", 0)" + (two ? "+ENV1.P(\"IDDP\", 0)" : ""));
                 b.AppendLine("measure Eff = Pout_W/Pdc_W");
                 return new PlacedCell(bn, "bench", b.ToString(), v);
             case "dpd":
@@ -436,7 +460,7 @@ public static class Placement
                     double f0 = fs[0], f1 = fs[^1];
                     b.AppendLine($"analysis SWF type=parametric_sweep Var=RFfreq Start={N(f0)} Stop={N(f1)} Step={N(f1 > f0 ? (f1 - f0) / 2 : 1)} Inner=SWD");
                     b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
-                    b.AppendLine("measure Pdc_W = Vdd*real(HB1.I(\"IDD\",0))");
+                    b.AppendLine(DcPower(two));
                     b.AppendLine("measure Eff = Pout_W/Pdc_W");
                     double vgp = devs[^1].GateBias;
                     b.AppendLine($"tune Vg_{tag[^1]} min={N(vgp - 0.5)} max={N(vgp + 0.5)} tune=1 opt=1");
@@ -466,7 +490,7 @@ public static class Placement
                 break;
         }
         b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
-        b.AppendLine("measure Pdc_W = Vdd*real(HB1.I(\"IDD\",0))");
+        b.AppendLine(DcPower(two));
         b.AppendLine("measure Eff = Pout_W/Pdc_W");
         // the output's phasor, for AM-AM and AM-PM read as the evaluator reads them (D-1)
         b.AppendLine("measure Vo_re = real(HB1.V(\"out\",1))");
@@ -523,6 +547,8 @@ public static class Placement
         var p = s.Problem;
         string nm = s.Name, bn = $"{nm}_lineup";
         var v = new Dictionary<string, string> { ["RFfreq"] = N(p.Centre), ["vn"] = "1", ["Vdd"] = N(devs[0].Vdd), ["f0"] = N(p.Centre) };
+        bool two = TwoRails(p);
+        if (two) v["VddP"] = N(devs[1].Vdd);
         for (int k = 0; k < devs.Length; k++) v[$"Vg_{tag[k]}"] = N(devs[k].GateBias);
         v["Vg_drv"] = N(drv.Device.GateBias);
         var b = new StringBuilder();
@@ -533,9 +559,8 @@ public static class Placement
         b.AppendLine("R:RSRC src rf R=50");
         for (int k = 0; k < devs.Length; k++) b.AppendLine($"Vdc:VG{tag[k].ToUpperInvariant()} vg{tag[k]} 0 Vdc=Vg_{tag[k]}");
         b.AppendLine("Vdc:VGD vgdrv 0 Vdc=Vg_drv");
-        b.AppendLine("Vdc:VD sup 0 Vdc=Vdd");
-        b.AppendLine("IProbe:IDD sup vdd");
-        b.AppendLine($"{nm}:X1 rf out vdd {string.Join(" ", tag.Select(t => "vg" + t))} vgdrv F=RFfreq");
+        Rails(b, two);
+        b.AppendLine($"{nm}:X1 rf out {(two ? "vdd vddp" : "vdd")} {string.Join(" ", tag.Select(t => "vg" + t))} vgdrv F=RFfreq");
         b.AppendLine("IProbe:IOUT out o2");
         b.AppendLine($"R:RL o2 {(term.X == 0 ? "0" : "o3")} R={N(term.R)}");
         if (term.X > 0) b.AppendLine($"L:XL o3 0 L={N(term.X)}/(2*pi*f0)");
@@ -546,7 +571,7 @@ public static class Placement
         b.AppendLine($"analysis SWD type=parametric_sweep Var=vn Start={N(top / 20)} Stop={N(top)} Step={N(top / 20)} Inner=HB1");
         b.AppendLine($"analysis SWF type=parametric_sweep Var=RFfreq Start={N(fs[0])} Stop={N(fs[^1])} Step={N(fs.Count > 1 ? (fs[^1] - fs[0]) / (fs.Count - 1) : 1)} Inner=SWD");
         b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
-        b.AppendLine("measure Pdc_W = Vdd*real(HB1.I(\"IDD\",0))");
+        b.AppendLine(DcPower(two));
         b.AppendLine("measure Eff = Pout_W/Pdc_W");
         b.AppendLine("measure Vo_re = real(HB1.V(\"out\",1))");
         b.AppendLine("measure Vo_im = imag(HB1.V(\"out\",1))");

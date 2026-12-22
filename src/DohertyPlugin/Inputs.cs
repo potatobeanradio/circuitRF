@@ -20,7 +20,15 @@ internal sealed class Inputs
     public double Power, OboDb, PaprDb, AclrDbc, EvmPercent, Floor, TolDb, Vswr, WireLimit, TraceRise;
     public string PowerIs = "average", Signal = "NR 100 MHz", Together = "one band at a time", InputMode = "", Stages = "final only", Build = "", Package = "", Baseband = "", TempAt = "";
     public List<BandRow> Bands = [];
-    public string ProcessName = "48 V GaN", Supplies = "one";
+    public string ProcessName = "48 V GaN";
+    /// <summary>The main's and the peaking device's drain supplies; <see cref="Vdd"/> is what the process is rated at.</summary>
+    public double MainVdd, PeakVdd;
+    /// <summary>The device sizes as typed, main first: two for a two-way, three for a three-way (<see cref="Ratio"/>).</summary>
+    public string RatioText = "1:1.5";
+    public double[] Ratio = [1, 1.5];
+    public string? RatioProblem;
+    /// <summary>What an older document said another way, and rails that follow their process: sent back so the panel shows them.</summary>
+    public readonly JsonObject Moved = new();
     public double Vdd, Density, RoptMm, Imax, Cds;
     public double LossDb, RollOffDb, SdDensity, SdLoss, SdRollOff, Confidence;
     public string RollOffFrom = "estimate", Compression = "neither";
@@ -30,13 +38,10 @@ internal sealed class Inputs
     public double Oversize, CapMm;
     public List<double> Existing = [];
     public string? ExistingProblem;
-    public string AlphaMode = "classic", Branch = "auto", Law = "class C", Path = "direct", CentreMode = "best", Knee = "ideal";
-    /// <summary>§6.5's family (DOH-14) and, for the three-way, its devices' sizes (relative peak currents).</summary>
-    public string Family = "two-way";
-    public double[] Sizes3 = [21, 39, 54];
-    public string? Sizes3Problem;
-    public ArchitectureFamily FamilyOf(string f) => f == "3-way tapped" ? ArchitectureFamily.ThreeWayTapped : ArchitectureFamily.TwoWay;
-    public double Alpha, Nu, ThetaPm, Node, Slope, F0;
+    public string Branch = "auto", Law = "class C", Path = "direct", CentreMode = "best", Knee = "ideal";
+    /// <summary>§6.5's three-way (DOH-14): three sizes typed.</summary>
+    public bool ThreeWay => Ratio.Length == 3;
+    public double ThetaPm, Node, Slope, F0;
     public int Sections, TryRow, LoadRow;
     public List<CandidateRow> Candidates = [];
     public bool Compare;
@@ -87,7 +92,25 @@ internal sealed class Inputs
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
     public double PeakPower => AveragePower * TwoWay.Lambda(OboDb);
-    public double SupplyRatio => Supplies == "one" ? 1 : Nu;
+    /// <summary>Peaking drain swing over the main's; a three-way runs on the main's supply.</summary>
+    public double SupplyRatio => ThreeWay || Math.Abs(PeakVdd - MainVdd) < 1e-9 ? 1 : RatedProcess.At(PeakVdd).Swing / RatedProcess.At(MainVdd).Swing;
+    /// <summary>The classic peaking size for a main of 1: the one whose efficiency peak is at <paramref name="oboDb"/>.</summary>
+    public double ClassicRatio(double oboDb) => TwoWay.ClassicAlpha(oboDb, SupplyRatio);
+
+    /// <summary>α of a typed ratio; null, the classic, within 1 % of it.</summary>
+    public static double? AlphaFor(double[] ratio, double oboDb, double nu)
+        => ratio.Length == 2 && ratio[1] / ratio[0] is var a && Math.Abs(a / TwoWay.ClassicAlpha(oboDb, nu) - 1) > 0.01 ? a : null;
+
+    /// <summary>A ratio as typed: "1:2", "1:2:2", or "2" for 1:2.</summary>
+    public static double[]? ReadRatio(string text)
+    {
+        var v = text.Split([':', ',', ';', '/', '+', ' '], StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : -1).ToArray();
+        if (v.Length == 1) v = [1, v[0]];
+        return v.Length is 2 or 3 && v.All(x => x > 0) && v.Skip(1).All(x => x / v[0] is >= 0.2 and <= 5) ? v : null;
+    }
+
+    public static string RatioOf(double alpha) => "1:" + alpha.ToString("0.##", CultureInfo.InvariantCulture);
 
     /// <summary>The signal's PAPR: NR at 8 dB, 9 dB when more than one band is on the air at once (§5); CW 0; or typed.</summary>
     public double SignalPapr => Signal switch
@@ -99,7 +122,11 @@ internal sealed class Inputs
 
     public SignalDistribution Distribution => SignalPapr <= 0 ? SignalDistribution.Cw : SignalDistribution.ClippedRayleigh(SignalPapr);
 
-    public ProcessSpec Process => ProcessName switch
+    /// <summary>The process on the peaking device's rail, which every phase works from; the main's swing is that over <see cref="SupplyRatio"/>.</summary>
+    public ProcessSpec Process => RatedProcess.At(ThreeWay ? MainVdd : PeakVdd);
+    public ProcessSpec MainProcess => RatedProcess.At(MainVdd);
+
+    public ProcessSpec RatedProcess => ProcessName switch
     {
         "48 V GaN" => ProcessSpec.Gan48 with { MaxCurrentPerMm = Imax > 0 ? Imax : null },
         "28 V GaN" => ProcessSpec.Gan28 with { MaxCurrentPerMm = Imax > 0 ? Imax : null },
@@ -119,10 +146,10 @@ internal sealed class Inputs
     public ArchitectureSpec Architecture => new()
     {
         Name = "present",
-        Family = FamilyOf(Family),
-        Currents = Sizes3,
+        Family = ThreeWay ? ArchitectureFamily.ThreeWayTapped : ArchitectureFamily.TwoWay,
+        Currents = ThreeWay ? Ratio : null,
         OboDb = OboDb,
-        Alpha = AlphaMode == "classic" ? null : Alpha,
+        Alpha = AlphaFor(Ratio, OboDb, SupplyRatio),
         SupplyRatio = SupplyRatio,
         Branch = Branch switch { "θ < 90°" => 1, "θ > 90°" => -1, _ => 0 },
         PhaseDistortionDeg = ThetaPm,
@@ -142,7 +169,7 @@ internal sealed class Inputs
         o.Signal = S(p, "signal", "NR 100 MHz"); o.PaprDb = Q(p, "papr", 8); o.Together = S(p, "together", "one band at a time");
         o.AclrDbc = Q(p, "aclr", -45); o.EvmPercent = R(p, "evm", 3.5); o.Floor = R(p, "floor", 60); o.TolDb = Q(p, "tol", 1);
         o.InputMode = S(p, "input", ""); o.Stages = S(p, "stages", "final only"); o.Build = S(p, "build", ""); o.Vswr = R(p, "vswr", 1);
-        o.Package = S(p, "package", ""); o.Baseband = S(p, "baseband", ""); o.WireLimit = R(p, "wireLimit", 225); o.TraceRise = R(p, "traceRise", 40);
+        o.Package = S(p, "package", "") is var pkg && pkg == "none" ? "" : pkg; o.Baseband = S(p, "baseband", ""); o.WireLimit = R(p, "wireLimit", 225); o.TraceRise = R(p, "traceRise", 40);
         o.TempAt = S(p, "tempAt", "average power");
         if (p["bands"] is JsonArray bands)
             foreach (var r in bands.OfType<JsonObject>())
@@ -155,7 +182,7 @@ internal sealed class Inputs
                 o.Bands.Add(new BandRow(name, lo, hi, Mhz(lo), Mhz(hi), why));
             }
         o.ProcessName = S(p, "process", "48 V GaN"); o.Vdd = Q(p, "vdd", 48); o.Density = R(p, "density", 10); o.RoptMm = R(p, "roptmm", 80);
-        o.Imax = R(p, "imax", 0); o.Cds = R(p, "cds", 0.35); o.Supplies = S(p, "supplies", "one");
+        o.Imax = R(p, "imax", 0); o.Cds = R(p, "cds", 0.35);
         o.LossDb = Q(p, "loss", 0.5); o.RollOffFrom = S(p, "rolloffFrom", "estimate"); o.RollOffDb = Q(p, "rolloff", 0.5);
         o.Compression = S(p, "compression", "neither"); o.DieRow = B(p, "dieRow", false);
         o.SdDensity = R(p, "sdDensity", 5); o.SdLoss = Q(p, "sdLoss", 0.12); o.SdRollOff = Q(p, "sdRolloff", 0.2); o.Confidence = R(p, "confidence", 80);
@@ -166,29 +193,30 @@ internal sealed class Inputs
         foreach (var t in S(p, "existing", "").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
             if (double.TryParse(t.Replace("mm", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out double mm) && mm > 0) o.Existing.Add(mm);
             else o.ExistingProblem = $"'{t}' is not a size in mm";
-        o.AlphaMode = S(p, "alphaMode", "classic"); o.Alpha = R(p, "alpha", 1.51); o.Nu = R(p, "nu", 1); o.Branch = S(p, "branch", "auto");
+        o.Rails(p); o.Sizes(p); o.Branch = S(p, "branch", "auto");
         o.ThetaPm = R(p, "thetaPm", 0); o.Law = S(p, "law", "class C"); o.Path = S(p, "path", "direct"); o.Node = R(p, "node", 1);
         o.Slope = R(p, "slope", 0); o.Sections = (int)R(p, "sections", 2); o.CentreMode = S(p, "centreMode", "best"); o.F0 = Q(p, "f0", 2e9);
         o.Knee = S(p, "knee", "ideal"); o.TryRow = (int)R(p, "tryRow", 1); o.LoadRow = (int)R(p, "loadRow", 1);
         o.Compare = B(p, "compare", true);
-        o.Family = S(p, "family", "two-way");
-        var sz = S(p, "sizes3", "21, 39, 54").Split([',', ';', '+', ' '], StringSplitOptions.RemoveEmptyEntries)
-            .Select(t => double.TryParse(t.Replace("mm", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : -1).ToArray();
-        if (sz.Length == 3 && sz.All(v => v > 0)) o.Sizes3 = sz;
-        else o.Sizes3Problem = "Sizes: three numbers, e.g. 21, 39, 54";
         if (p["candidates"] is JsonArray cands)
             foreach (var r in cands.OfType<JsonObject>())
             {
-                double a = R(r, "alpha", 0);
+                double obo = Q(r, "obo", 8), nu = Math.Clamp(R(r, "nu", 1), 0.2, 5);
+                string text = S(r, "alpha", "").Trim();
+                // "0" was the classic ratio before a ratio was typed as one
+                double[]? parts = text is "" or "0" ? null : ReadRatio(text);
+                parts ??= [1, Math.Round(TwoWay.ClassicAlpha(obo, nu), 2)];
+                if (!text.Contains(':') || ReadRatio(text) is null) { text = parts.Length == 2 ? RatioOf(parts[1] / parts[0]) : string.Join(":", parts); o.CandidatesMoved = true; }
+                bool three = parts.Length == 3;
                 var spec = o.Architecture with
                 {
-                    Name = S(r, "name", "candidate"), OboDb = Q(r, "obo", 8), Alpha = a > 0 ? a : null,
-                    SupplyRatio = Math.Max(1, R(r, "nu", 1)), Path = S(r, "path", "direct") == "180°" ? PeakingPath.HalfWave : PeakingPath.Direct,
+                    Name = S(r, "name", "candidate"), OboDb = obo, Alpha = AlphaFor(parts, obo, nu), Currents = three ? parts : null,
+                    SupplyRatio = three ? 1 : nu, Path = S(r, "path", "direct") == "180°" ? PeakingPath.HalfWave : PeakingPath.Direct,
                     NodeSwing = R(r, "node", 1), NodeSlope = R(r, "slope", 0), MatchSections = (int)R(r, "sections", 2), Centre = null,
-                    Family = o.FamilyOf(S(r, "family", "two-way")), FirstTurnOn = null, SecondTurnOn = null,
+                    Family = three ? ArchitectureFamily.ThreeWayTapped : ArchitectureFamily.TwoWay, FirstTurnOn = null, SecondTurnOn = null,
                 };
-                var cells = new JsonArray(spec.Name, Text(r, "obo"), Num(a), Num(R(r, "nu", 1)), S(r, "path", "direct"), Num(R(r, "node", 1)),
-                    Num(R(r, "slope", 0)), Num(R(r, "sections", 2)), B(r, "on", true) ? "true" : "false", S(r, "family", "two-way"));
+                var cells = new JsonArray(spec.Name, Text(r, "obo"), text, Num(nu), S(r, "path", "direct"), Num(R(r, "node", 1)),
+                    Num(R(r, "slope", 0)), Num(R(r, "sections", 2)), B(r, "on", true) ? "true" : "false");
                 o.Candidates.Add(new CandidateRow(spec.Name, spec, B(r, "on", true), cells));
             }
         o.GainDb = Q(p, "gain", 14); o.FinalEff = R(p, "finalEff", 0); o.InterstageDb = Q(p, "interstage", 0.5); o.DriverDensity = R(p, "driverDensity", 10);
@@ -239,11 +267,67 @@ internal sealed class Inputs
         return o;
     }
 
+    public bool CandidatesMoved;
+
+    /// <summary>The two drain supplies. A document from before them says one supply, the process's own, or a main lowered by a ratio; and a
+    /// rail that was at the old process's rating goes to the new one's.</summary>
+    private void Rails(JsonObject p)
+    {
+        double rated = RatedProcess.Supply, shown = Vdd;
+        MainVdd = Q(p, "mainVdd", rated); PeakVdd = Q(p, "peakVdd", rated);
+        string was = S(p, "supplies", "rails");
+        if (was != "rails")
+        {
+            PeakVdd = MainVdd = rated;
+            if (was != "one" && S(p, "family", "") != "3-way tapped") MainVdd = Math.Round(RatedProcess.Knee + RatedProcess.Swing / R(p, "nu", 1), 1);
+            Moved["supplies"] = "rails";
+        }
+        else
+        {
+            if (Math.Abs(MainVdd - shown) < 1e-9) MainVdd = rated;
+            if (Math.Abs(PeakVdd - shown) < 1e-9) PeakVdd = rated;
+        }
+        if (Math.Abs(MainVdd - Q(p, "mainVdd", rated)) > 1e-9) Moved["mainVdd"] = Volts(MainVdd);
+        if (Math.Abs(PeakVdd - Q(p, "peakVdd", rated)) > 1e-9) Moved["peakVdd"] = Volts(PeakVdd);
+        double least = RatedProcess.Knee + 0.05 * RatedProcess.Swing;
+        if (RatedProcess.Swing > 0 && Math.Min(MainVdd, PeakVdd) < least)
+        {
+            RailProblem = (MainVdd < least ? "mainVdd" : "peakVdd", $"Below the {RatedProcess.Knee.ToString("0.#", CultureInfo.InvariantCulture)} V knee");
+            MainVdd = Math.Max(MainVdd, least); PeakVdd = Math.Max(PeakVdd, least);
+        }
+    }
+
+    public (string Param, string Text)? RailProblem;
+
+    public static string Volts(double v) => v.ToString("0.##", CultureInfo.InvariantCulture) + " V";
+
+    /// <summary>The typed ratio, or what a document from before it said: classic or a typed α, or a three-way's sizes.</summary>
+    private void Sizes(JsonObject p)
+    {
+        RatioText = S(p, "ratio", "1:1.5").Trim();
+        string mode = S(p, "alphaMode", "ratio"), family = S(p, "family", "by ratio");
+        string? was = family == "3-way tapped" ? string.Join(":", S(p, "sizes3", "21, 39, 54").Split([',', ';', '+', ' '], StringSplitOptions.RemoveEmptyEntries).Select(t => t.Replace("mm", "")))
+            : mode == "classic" ? RatioOf(ClassicRatio(OboDb)) : mode == "typed" ? "1:" + R(p, "alpha", 1.51).ToString("0.###", CultureInfo.InvariantCulture) : null;
+        if (was is not null && ReadRatio(was) is not null) { RatioText = was; Moved["ratio"] = was; }
+        if (mode != "ratio") Moved["alphaMode"] = "ratio";
+        if (family != "by ratio") Moved["family"] = "by ratio";
+        if (ReadRatio(RatioText) is { } r) Ratio = r;
+        else RatioProblem = "e.g. 1:1, 1:1.5 or 1:2:2";
+    }
+
     /// <summary>The key of everything a cursor does not change: the parameters less the cursors and the view switches.</summary>
     public string HeavyKey()
     {
         var c = (JsonObject)Raw.DeepClone();
         foreach (var k in new[] { "drive", "f", "view92", "tryRow", "loadRow", "bench" }.Concat(Phase4Keys)) c.Remove(k);
+        // What the plugin itself sends back (the best centre, a preset's values, an older document's words) comes in again with the next
+        // change: it is the same design, not one to work out again.
+        foreach (var k in new[] { "supplies", "nu", "alphaMode", "alpha", "family", "sizes3" }) c.Remove(k);
+        if (CentreMode == "best") c.Remove("f0");
+        if (Signal != "Typed PAPR") c.Remove("papr");
+        if (ProcessName != "Typed") foreach (var k in new[] { "vdd", "density", "roptmm", "cds" }) c.Remove(k);
+        c["mainVdd"] = MainVdd; c["peakVdd"] = PeakVdd; c["ratio"] = string.Join(":", Ratio);
+        c["candidates"] = new JsonArray([.. Candidates.Select(x => (JsonNode)x.Cells.DeepClone())]);
         return c.ToJsonString();
     }
 

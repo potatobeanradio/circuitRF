@@ -169,7 +169,8 @@ Every parameter takes an optional `label` (what the panel shows; the name stays 
 - **`chars`** is a size hint: about how many characters the box should hold (`4` for an order, `12` for a frequency,
   `40` for a path). circuitRF turns it into a width from its theme's font and clamps it to 2–80.
 - **A slider** (version 2): a `quantity` or `real` with `min` and `max` may say `"control": "slider"` and `"step"`
-  (base SI). Its value is sent while it moves; a slow reply is never cancelled by the next value, only the newest waits.
+  (base SI). Its value is sent while it moves, and only the newest value waits. If your answer takes over 0.25 s and a newer
+  value is waiting, you are sent `cancel` for the old one ([Cancel](#cancel)).
 - **A table** (version 2): each of `columns` is a parameter of kind `quantity`, `int`, `real`, `bool`, `string` or
   `choice`, with its own fields. `default` is a list of rows in column order:
   `"default": [["T1", "70.7 Ohm", 90, true]]`. A cell circuitRF refuses is marked and its row says why.
@@ -250,6 +251,11 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 | `"windows": [{"id", "title", "size", "layout"}]` in `ui`, and `{"button": "Plan", "icon": "…", "window": "id"}` | A second window of the same panel, opened by the button |
 | `"sliders": {"f": {"min": 2.0e9, "max": 2.3e9, "notches": [2.11e9, 2.17e9]}}` in a reply | The part of a slider's range to show, and marks a drag lands on when it comes near. Typed values stay exact |
 | `"steps": {"score": "good"}` in a reply | `good`, `fair`, `poor` or `bad`: a green, yellow, orange or red glyph. A table cell takes the same as `{"text", "state"}` |
+| `"tip": "Drain supply"` on a parameter | Its tooltip: one line, 100 characters at most |
+| `"tips": {"Gain step": "Gain lost from low drive to peak"}` on a `readout` | A tooltip for each table heading or first-column cell with that text |
+| `"optionsFrom": "packages"` on a choice | circuitRF's own list after your `options`: its device package types |
+| `"titleSize": 80` on a plot view | The title's size in %, 60 if you leave it out |
+| `"row": [group, group]` | Groups side by side in equal columns, stacked when the pane is narrow |
 | `"was": {"old": "new"}` on a choice | A renamed option: documents holding the old text open on the new |
 
 `hello` also carries `frequencyUnit`, the user's preferred unit, for text you write yourself. Quantities in `Hz` are already shown in it.
@@ -365,10 +371,15 @@ follows your reply. **If you have nothing particular to do for an event, answer 
 **Deadlines.** An `update` has 30 s; an `action` or `commit` 10 min (`timeouts` replaces them). Past it the panel says
 the plugin is not responding and offers Stop. Put anything slow behind a button (`action`), not in `update`.
 
-**Cancel.** circuitRF sends `cancel {id}` when a newer request supersedes one, and ignores whatever you then answer to
+<a id="cancel"></a>**Cancel.** circuitRF sends `cancel {id}` when a newer request supersedes one, and ignores whatever you then answer to
 it, so a slow plugin never draws an old answer over a new one. You may ignore `cancel` and still be correct; honouring
 it only saves time. After the user presses **Stop**, a plugin that has answered nothing it was told to cancel within 2 s
 is restarted — so **answer every request, even a cancelled one** (an empty `reply {id}` is enough).
+
+**A heavy calculation under a slider.** Read requests on one thread and calculate on another, check for the `cancel` between
+stages of the work, and answer an empty `reply` as soon as you see it: the next value follows at once. circuitRF never waits
+for you on its UI thread, draws only the views that are showing and that changed, and shows its busy bar and Stop button only
+after half a second.
 
 **One process per panel.** It lives until the panel closes. If it exits unexpectedly the panel says so, keeps the last
 views and starts it again on the next change, with a fresh `hello`.

@@ -15,18 +15,20 @@ public static class Explain
         return t.StartsWith('-') && t.Trim('-', '0', '.').Length == 0 ? t[1..] : t;
     }
 
+    private static bool Classic(FirstNumbers n) => Math.Abs(n.Alpha - TwoWay.ClassicAlpha(n.OboDb, n.SupplyRatio)) < 1e-6;
+
     /// <summary>Phase 1: first numbers, the power ledger and its range, heat, and the peak allowance.</summary>
     public static IReadOnlyList<Working> Target(FirstNumbers n, ProcessSpec p, PowerPlan plan, double[]? heat, (double Db, string Binding) allowance, double paprDb)
     {
         string proc = $"{p.Name}: {F(p.Supply, "0.#")} V, {F(p.Density, "0.##")} W/mm into {F(p.RoptMm, "0.#")} Ω·mm{(p.Approximate ? " (approximate)" : "")}";
-        double lam = TwoWay.Lambda(n.OboDb), bb = (1 + n.Alpha * n.SupplyRatio) / lam;
+        double lam = TwoWay.Lambda(n.OboDb), bb = n.MainRopt / n.MainBackoffLoad;
         var o = new List<Working>
         {
             new("Peak power", $"{F(n.PeakPower, "0")} W ({F(n.PeakDbm, "0.0")} dBm)", $"Pavg · 10^(OBO/10) = {F(n.AveragePower, "0.#")} · 10^({F(n.OboDb, "0.##")}/10)", "peak = P3dB, where the density was rated", "specification"),
             new("Effective swing", $"{F(p.Swing, "0.0")} V", $"√(2 · W/mm · Ropt·mm) = √(2 · {F(p.Density, "0.##")} · {F(p.RoptMm, "0.#")})", proc, "process rating"),
             new("Effective knee", $"{F(p.Knee, "0.0")} V", $"supply − swing = {F(p.Supply, "0.#")} − {F(p.Swing, "0.0")}", "includes the rating's compression and loss", "process rating"),
             new("Peak current, class B", $"{F(p.ImpliedPeakPerMm, "0.00")} A/mm", $"2 · swing / Ropt·mm = 2 · {F(p.Swing, "0.0")} / {F(p.RoptMm, "0.#")}", p.CurrentAssumed ? "process maximum assumed equal (§15 q7)" : $"process maximum {F(p.PeakCurrentPerMm, "0.00")} A/mm", "process rating"),
-            new("Current ratio α", F(n.Alpha, "0.000"), n.SupplyRatio == 1 ? $"√Λ − 1, Λ = 10^({F(n.OboDb, "0.##")}/10) = {F(lam, "0.000")}" : $"(√Λ − 1)/ν, ν = {F(n.SupplyRatio, "0.##")}", "classic two-way", "§6.1 closed form"),
+            new("Current ratio α", F(n.Alpha, "0.000"), !Classic(n) ? "the sizes typed" : n.SupplyRatio == 1 ? $"√Λ − 1, Λ = 10^({F(n.OboDb, "0.##")}/10) = {F(lam, "0.000")}" : $"(√Λ − 1)/ν, ν = {F(n.SupplyRatio, "0.##")}", Classic(n) ? "classic two-way" : "", "§6.1 closed form"),
             new("Periphery at the rating", $"{F(n.PeripheryMm, "0.0")} mm", $"Ppk / density = {F(n.PeakPower, "0")} / {F(p.Density, "0.##")}", "before loss and derating", "level 0"),
             new("Main device", $"{F(n.MainMm, "0.0")} mm", $"Ppk·ν / ((1 + αν) · density) = {F(n.PeakPower, "0")}·{F(n.SupplyRatio, "0.##")} / ({F(1 + n.Alpha * n.SupplyRatio, "0.000")} · {F(p.Density, "0.##")})", "both devices carry the process's current per mm", "level 0"),
             new("Main Ropt", $"{F(n.MainRopt, "0.00")} Ω", $"Ropt·mm / (main mm · ν) = {F(p.RoptMm, "0.#")} / ({F(n.MainMm, "0.0")} · {F(n.SupplyRatio, "0.##")})", "", "level 0"),

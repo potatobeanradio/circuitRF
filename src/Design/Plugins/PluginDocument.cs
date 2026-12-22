@@ -80,9 +80,14 @@ public static class PluginDocument
     {
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var p in manifest.Params.Where(p => p.Kind != PluginParamKind.Readout))
-            texts[p.Name] = doc.Texts.TryGetValue(p.Name, out var t) ? p.Today(t) : PluginParams.DefaultText(p);
+            texts[p.Name] = doc.Texts.TryGetValue(p.Name, out var t) ? Trimmed(p, p.Today(t)) : PluginParams.DefaultText(p);
         var unknown = doc.Texts.Keys.Where(k => !texts.ContainsKey(k)).ToList();
         return doc with { Texts = texts, Unknown = unknown };
+
+        // A table that lost its last columns loses their cells, as a removed parameter loses its value.
+        static string Trimmed(PluginParam p, string text)
+            => p.Kind == PluginParamKind.Table && PluginParams.TableRows(text) is { } rows && rows.Any(r => r.Count > (p.Columns?.Count ?? 0))
+                ? PluginParams.TableText([.. rows.Select(r => r.Take(p.Columns!.Count).ToList())]) : text;
     }
 
     /// <summary>The file's text: parameters in the manifest's order, a table as its rows, then the state. Byte-identical

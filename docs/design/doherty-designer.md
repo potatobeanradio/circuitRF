@@ -111,8 +111,8 @@ behind a wizard.
 | # | Phase | The question | Leaves with |
 |---|---|---|---|
 | 1 | **Target** | What must it do? | Peak and average power, OBO, band, signal, limits, what is locked |
-| 2 | **Architecture** | Which Doherty, and what is the best it could do? | Topology, current ratio, supplies, phase branch, periphery |
-| 3 | **Devices** | What do real devices change? | Ropt, Cds, off-state, class-C law, phase distortion, friendliness |
+| 2 | **Architecture** | Which Doherty, and what is the best it could do? | Topology, size ratio, phase branch, periphery |
+| 3 | **Device Effects** | What do real devices change? | Ropt, Cds, off-state, class-C law, phase distortion, friendliness |
 | 4 | **Networks** | What circuit does it? Output and input | Segment values, splitter, bias, delays |
 | 5 | **Circuit** | Does it work with the full models? | A placed schematic, HB over band and power, optimized |
 | 6 | **Linearized** | What is the efficiency at the linearity limit? | ACLR, EVM, linearized efficiency |
@@ -209,7 +209,7 @@ button with its own window, since it plans a product line rather than this desig
 | Signal | NR 100 MHz, 8 dB PAPR; 9 dB when two bands are on at once | After crest-factor reduction. From the Signal Designer, or CW only |
 | Linearity limit | ACLR −45 dBc, EVM 3.5 % | After linearization |
 | Process | 48 V GaN, 10 W/mm | Supply, W/mm and its conditions (§5.1), Ropt·mm, knee, maximum current, Cds per mm, substrate. A 28 V entry is provided (§5.4) |
-| Supply | one, the process's | **Different main and peaking supplies** is an option, off by default (§6.3) |
+| Supplies | both the process's | **The main and peaking rails are typed separately** and start equal (§6.3) |
 | Input | one RF input, passive splitter | The normal product. Two independent drives is a **research** setting (§8.1) |
 | Stages | final only | Or with a driver: before the split, one in each path (§8.5), or another `.cdoherty` document (§8.6) |
 | Build | Discrete board / package and board / MMIC / module | Sets which segments start locked (§7.1) |
@@ -553,7 +553,7 @@ At the classic limit, θ = 90°, there is nothing to gain, and the control is gr
 ### 6.3 Unequal supplies (option)
 
 Different supplies for the main and peaking devices are rare in products, so the default is one supply, and no candidate uses
-two until the designer turns the option on. While it is off, the advisor (§6.4) still works out the gain and lists it apart from the
+two until the designer types a second rail. While they are equal, the advisor (§6.4) still works out the gain and lists it apart from the
 others, under **needs a second supply**, so the cost of staying with one is known.
 
 Raising the peaking supply relative to the main's (in practice, lowering the main's) lowers the inverter's job at back-off, and this is the simplest strong
@@ -577,6 +577,14 @@ At 2.51 = 1/βB the back-off load is independent of frequency, which is often qu
 separate inputs retuned at each frequency it is. With one input the limit moves to peak power, and **a moderate ratio
 near 1.5 does better than the extreme one, for less GaN**. Knee voltage counts against the lower supply, so the tool
 applies it in the device's own volts, never as a fraction.
+
+**How two rails are solved.** A peaking device on another rail is the equal-supply design seen through an ideal 1:ν transformer, with ν
+the ratio of the *swings* (each rail less the same knee volts): solve with αν, multiply the node swing by ν and the peaking line's impedance
+by ν². Placed, the amplifier has a VDDP pin and a DC block in the peaking path at the node.
+
+**The size ratio is typed** (1:1.5, 1:2; three numbers for a three-way) and is a ratio of peak currents. Its classic value is √Λ − 1 over
+ν. Above it the efficiency peak sits deeper than the target OBO, at 20·log10(1 + αν) dB, and the design is solved there; within 1 % it is taken as
+classic.
 
 ### 6.4 Where the bandwidth goes, and the advisor
 

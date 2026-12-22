@@ -200,6 +200,8 @@ public sealed record OutputDesign
     public IReadOnlyList<Element> Common { get; init; } = [];
     public double Termination { get; init; } = 50;
     public double Vdd { get; init; } = 40;
+    /// <summary>The peaking device's supply; null for the main's.</summary>
+    public double? PeakingVdd { get; init; }
     public double Knee { get; init; }
     public required double MainPeakCurrent { get; init; }
     public required double PeakingPeakCurrent { get; init; }
@@ -214,7 +216,7 @@ public sealed record OutputDesign
     {
         Name = "with the networks",
         Centre = Centre,
-        Devices = [new IdealDevice("main", Vdd, Knee, MainPeakCurrent), new IdealDevice("peaking", Vdd, Knee, PeakingPeakCurrent)],
+        Devices = [new IdealDevice("main", Vdd, Knee, MainPeakCurrent), new IdealDevice("peaking", PeakingVdd ?? Vdd, Knee, PeakingPeakCurrent)],
         Drives = [MainDrive, PeakingDrive],
         Network = Network(),
         SpecifiedPeak = SpecifiedPeak,

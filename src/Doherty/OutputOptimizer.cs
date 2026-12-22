@@ -41,6 +41,10 @@ public sealed record OutputSpec
     public double OboDb { get; init; } = 8;
     public double Vdd { get; init; } = 40;
     public double Knee { get; init; }
+    /// <summary>The peaking device's supply; null for the main's.</summary>
+    public double? PeakingVdd { get; init; }
+    /// <summary>Peaking swing over the main's.</summary>
+    public double SupplyRatio => PeakingVdd is { } v ? (v - Knee) / (Vdd - Knee) : 1;
     /// <summary>Main periphery, mm. The peaking device is α times it.</summary>
     public required double MainMm { get; init; }
     public double AmpsPerMm { get; init; } = 0.5;
@@ -68,10 +72,10 @@ public sealed record OutputSpec
     /// <summary>The designer's limit on the RF current in the decoupling branch, as a share of the shunt-wire current.</summary>
     public double MaxRfShare { get; init; }
 
-    public double AlphaValue => double.IsNaN(Alpha) ? TwoWay.ClassicAlpha(OboDb) : Alpha;
+    public double AlphaValue => double.IsNaN(Alpha) ? TwoWay.ClassicAlpha(OboDb, SupplyRatio) : Alpha;
     public double Centre => Math.Sqrt(Low * High);
     public double MainPeakCurrent => MainMm * AmpsPerMm;
-    public double SpecifiedPeak => 0.5 * (Vdd - Knee) * MainPeakCurrent * (1 + AlphaValue);
+    public double SpecifiedPeak => 0.5 * (Vdd - Knee) * MainPeakCurrent * (1 + AlphaValue * SupplyRatio);
 }
 
 /// <summary>One start of the search, and what it reached on the final grid.</summary>
@@ -164,10 +168,12 @@ public static class OutputOptimizer
         var common = new List<Element>();
         foreach (char c in s.Common)
             common.Add(c == 'C' ? Element.ShuntBranch(c: Math.Max(Next() * s.CommonCMax, 1e-18)) : Ln());
-        double phase = 360 * Next(), slope = (Next() - 0.5) * 720, turnOn = 0.30 + 0.2 * Next();
+        double phase = 360 * Next(), slope = (Next() - 0.5) * 720, brk = 1 / (1 + alpha * s.SupplyRatio);
+        // the break is inside the range for any ratio from 1:1 to 1:2; the range follows it beyond those
+        double lo = Math.Min(0.30, 0.9 * brk), turnOn = lo + (Math.Max(0.50, 1.1 * brk) - lo) * Next();
         return new OutputDesign
         {
-            Centre = fc, Main = main, Peaking = peak, Common = common, Vdd = s.Vdd, Knee = s.Knee,
+            Centre = fc, Main = main, Peaking = peak, Common = common, Vdd = s.Vdd, PeakingVdd = s.PeakingVdd, Knee = s.Knee,
             MainPeakCurrent = s.MainPeakCurrent, PeakingPeakCurrent = alpha * s.MainPeakCurrent,
             PeakingDrive = new DriveLaw { Law = ConductionLaw.Linear, TurnOn = turnOn, PhaseDeg = phase, PhaseScales = false, PhaseSlopeDeg = slope },
             SpecifiedPeak = s.SpecifiedPeak, OboDb = s.OboDb,

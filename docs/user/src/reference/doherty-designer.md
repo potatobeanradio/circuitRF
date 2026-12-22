@@ -16,7 +16,7 @@ keywords: Doherty, power amplifier, PA, back-off, OBO, load modulation, combinin
 <li><a href="#decisions">The rules it keeps</a></li>
 <li><a href="#target">1 Target</a></li>
 <li><a href="#arch">2 Architecture</a></li>
-<li><a href="#devices">3 Devices</a></li>
+<li><a href="#devices">3 Device Effects</a></li>
 <li><a href="#networks">4 Networks and Input</a></li>
 <li><a href="#circuit">5 Circuit</a></li>
 <li><a href="#linearized">6 Linearized</a></li>
@@ -51,7 +51,7 @@ The Designer is a [plugin](plugins.html): **Tools ▸ Plugins ▸ Design ▸ Doh
 
 - **The toolbar**, along the top: the document's commands, one glyph per plot (its name is the tooltip; a plot with nothing to
   show is greyed), and the **Drive** and **Frequency** sliders. Double-click a slider's value to type it. Frequency has
-  a notch at each band's edges, and a drag near one lands on it. Drag the toolbar's bottom edge to size it.
+  a notch at each band's edges and Drive at every 0.1, and a drag near one lands on it. Drag the toolbar's bottom edge to size it.
 - **Steps**, down the left. You can enter at any step and go back at any time.
 - **Scoreboard**, the last step: each specification's worst value in the band against its target, green, yellow, orange or red. The
   step itself shows the worst of them.
@@ -104,17 +104,20 @@ The Designer is a [plugin](plugins.html): **Tools ▸ Plugins ▸ Design ▸ Doh
     is one of its variables.
 11. **You choose the output match; the Designer advises.** Absorbing Cds, shunt wires, or both is a setting, as is the
     package.
-12. **Feedback capacitance is in the calculation from Devices on**, so input and output networks are solved together.
+12. **Feedback capacitance is in the calculation from Device Effects on**, so input and output networks are solved together.
 13. **Temperature is a limit.** A wire or trace over its limit fails, whatever its efficiency.
 
 ## Target {#target}
 
 **Target** takes the power (average or peak), the back-off (OBO), the signal (NR 100 MHz, CW or a typed PAPR), the bands,
 the ACLR and EVM limits, the efficiency floor and tolerance, and what is being built: a discrete board, a package and
-board, an MMIC or a module. A package type here makes the later steps use its leads and free area.
+board, an MMIC or a module. The package, picked from circuitRF's own package types, makes the later steps use its leads and free area.
 
-- **Process**: supply, power density (W/mm), Ropt·mm, maximum current per mm and Cds per mm. *48 V GaN* is 48 V, 10 W/mm,
-  80 Ω·mm and 0.35 pF/mm; *28 V GaN* is approximate.
+- **Process**: rated supply, power density (W/mm), Ropt·mm, maximum current per mm and Cds per mm, with gm, Cgs, Cgd, Rin and Roff
+  beside them. *48 V GaN* is 48 V, 10 W/mm, 80 Ω·mm and 0.35 pF/mm; *28 V GaN* is approximate.
+- **Drain supplies**, on the Process step: the main's and the peaking devices' rails, 28 V and 48 V say. Below the process's rating
+  the swing, power density and Ropt·mm fall with the rail. A placed amplifier on two rails has a VDDP pin for the peaking supply and a DC
+  block where the paths join.
 - **Power ledger**: the periphery needed, row by row: the rating, output loss, roll-off over the band, compression, and
   a die row; with a range from the spreads you give (1σ of density, loss and roll-off) at a confidence you choose.
 - **Die Planner**, a toolbar button with its own window: which die sizes to fabricate to cover a list of products with at most
@@ -122,10 +125,14 @@ board, an MMIC or a module. A package type here makes the later steps use its le
 
 ## Architecture {#arch}
 
-**Two-way**: OBO and current ratio α are the two dials (*classic* sets α from the OBO), with the supply ratio ν, the phase
+**Two-way**: OBO and the size ratio **main : peaking** are the two dials: type `1:1` for a symmetric Doherty, `1:2` for a peaking
+device twice the main's size. The sizes are peak currents, so on one rail they are the devices' periphery. The classic ratio, with a flat
+gain, follows from the OBO: 1:1 at 6 dB, 1:1.5 at 8 dB. A smaller peaking device than that costs gain (the *gain step*); a larger one puts
+the efficiency peak deeper than the OBO, and the Design card says where. With them go the phase
 branch, the peaking law (class C or linear from turn-on) and the knee. **Combining node**: the impedance where the paths
 join, its slope over frequency, the number of matching sections to 50 Ω and the centre frequency; **Best for this band**
-searches the node for the best worst case in the bands. **3-way tapped** is the three-device family, with three sizes.
+searches the node for the best worst case in the bands. **Three sizes** (`1:1:1`, `1:2:2`)
+make it a three-way.
 
 **Candidates** keep several designs side by side: **Keep current**, **Load**, and **Compare**, which lays them over each
 other and lists them in one table. **Driver** gives the driver's budget, and with *Stages: with driver*, its size, its
@@ -133,9 +140,9 @@ load on its contours with a slider from maximum efficiency to maximum power, the
 stability. **To Chain Budget** writes the lineup as one block of the [RF Chain Budget](chain-budget.html). A driver that is
 itself a Doherty is another `.cdoherty` document, named in *Doherty driver*.
 
-## Devices {#devices}
+## Device Effects {#devices}
 
-Devices are described at four levels: **0** ideal current generators; **1** per-mm values (gm, Cgs, Cgd, Rin, Roff, Cds)
+This step sets the ideal devices of the Architecture step against real ones. Devices are described at four levels: **0** ideal current generators; **1** per-mm values (gm, Cgs, Cgd, Rin, Roff, Cds)
 with a soft turn-on and a knee; **2** laws extracted against drive from a nonlinear model you pick (**Extract**), or
 load-pull data (**Read**); and the nonlinear model itself in the placed circuit.
 
@@ -206,7 +213,7 @@ centre frequency and the specified average, and take minutes.
 The **Explain** tab lists each number with its formula, the values in it, what it assumes and the device level. Every
 row can be reproduced by hand from these definitions.
 
-**Symbols.** Pavg average output power; OBO the back-off in dB, Λ = 10^(OBO/10); ν the peaking supply over the main's;
+**Symbols.** Pavg average output power; OBO the back-off in dB, Λ = 10^(OBO/10); ν the peaking drain swing over the main's (each supply less the knee);
 α the peaking peak fundamental current over the main's; βB the drive at which the peaking device turns on, as a fraction
 of full drive; θ the lag of the peaking current behind the main's at peak.
 
@@ -218,7 +225,7 @@ of full drive; θ the lag of the peaking current behind the main's at peak.
 | Effective swing | V = √(2 · W/mm · Ropt·mm). 48 V GaN: √(2 · 10 · 80) = 40.0 V |
 | Effective knee | supply − swing: 48 − 40 = 8.0 V. It includes the rating's compression and loss |
 | Peak current, class B | 2 · V / Ropt·mm = 1.00 A/mm |
-| Current ratio α | √Λ − 1 with equal supplies, else (√Λ − 1)/ν. At 8 dB: Λ = 6.31, α = 1.51 |
+| Current ratio α | the typed ratio; the classic one is √Λ − 1 with equal supplies, else (√Λ − 1)/ν. At 8 dB: Λ = 6.31, α = 1.51 |
 | Periphery at the rating | Ppk / (W/mm) |
 | Main device | Ppk · ν / ((1 + αν) · W/mm); peaking is α times it |
 | Main Ropt | Ropt·mm / (main mm · ν) |
@@ -242,6 +249,8 @@ Z22     = ν/α + (1/βB − 1) e^{j2θ} / α²          over the main's Ropt, a
 gain step = 10·log10[βB (1 + αν)]  dB
 ```
 
+With αν above √Λ − 1, Λ is (1 + αν)² instead: the efficiency peak sits at 20·log10(1 + αν) dB.
+
 At αν = 1/βB − 1, θ = 90° and this is the classic quarter-wave inverter with a flat gain. Below it, less peaking current
 gives the same back-off at the cost of gain compression. At 8 dB, classic: α = 1.51, βB = 0.40, θ = 90°, 64.0 % at the
 dip with ideal devices.
@@ -260,7 +269,7 @@ Pavg / (Pavg/η_final + P_driver/η_driver).
 
 ## What is not built yet {#limits}
 
-- **Three-way designs** run in Target and Architecture only. Devices, Networks and Circuit show the two-way twin, marked as such.
+- **Three-way designs** run in Target and Architecture only. Device Effects, Networks and Circuit show the two-way twin, marked as such.
 - **Linearized efficiency is not swept in power**: L2 to L4 are at the specified average (and L2 at the highest average
   meeting the limits), so the curve of linearized ACLR against efficiency is not drawn. Two-input DPD is not built.
 - **A packaged design is limited by the wires the package can hold.** Make physical says what each array reaches; the

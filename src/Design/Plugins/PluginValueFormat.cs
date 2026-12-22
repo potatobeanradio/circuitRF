@@ -12,6 +12,12 @@ public sealed record PluginReadoutValue(string? Text, IReadOnlyList<string>? Col
     /// <summary>Each cell's judged state (<see cref="PluginStepStates.IsJudged"/>), or null, in <see cref="Rows"/>' own order; null when the
     /// table judges nothing. A cell carries one as <c>{"text": "52 %", "state": "poor"}</c>.</summary>
     public IReadOnlyList<IReadOnlyList<string?>>? States { get; init; }
+
+    /// <summary>Whether it reads the same as <paramref name="o"/>, cell for cell.</summary>
+    public bool SameAs(PluginReadoutValue o)
+        => ReferenceEquals(this, o) || Text == o.Text && Rows?.Count == o.Rows?.Count && (Columns ?? []).SequenceEqual(o.Columns ?? [])
+           && (Rows ?? []).Zip(o.Rows ?? [], (a, b) => a.SequenceEqual(b)).All(x => x)
+           && States?.Count == o.States?.Count && (States ?? []).Zip(o.States ?? [], (a, b) => a.SequenceEqual(b)).All(x => x);
 }
 
 /// <summary>

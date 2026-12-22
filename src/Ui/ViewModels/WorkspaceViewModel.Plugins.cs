@@ -339,7 +339,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             Initial = doc?.Texts ?? PluginHost.LastParams(manifest.Id, workspaceDir),
             InitialState = doc?.State,
             DocumentPath = documentPath is null ? null : Path.GetFullPath(documentPath),
-            Post = a => Dispatcher.UIThread.Post(a),
+            // below input: a slider under the pointer is never behind the replies it asks for
+            Post = a => Dispatcher.UIThread.Post(a, DispatcherPriority.Background),
             Sent = values => lastSent = values,
             Commit = (session, values, cancel) => Dispatcher.UIThread.InvokeAsync(async () =>
             {

@@ -31,6 +31,14 @@ public sealed record ProcessSpec(string Name, double Supply, double Density, dou
     /// <summary>ω·Cds·Ropt for one mm at frequency f: independent of periphery.</summary>
     public double CdsRopt(double f) => 2 * Math.PI * f * CdsPfPerMm * 1e-12 * RoptMm;
 
+    /// <summary>The same process biased at <paramref name="volts"/>: the current per mm, the knee and Cds stay, so W/mm and Ropt·mm go with
+    /// the swing that is left.</summary>
+    public ProcessSpec At(double volts)
+    {
+        double s = (volts - Knee) / Swing;
+        return Math.Abs(volts - Supply) < 1e-9 ? this : this with { Supply = volts, Density = Density * s, RoptMm = RoptMm * s };
+    }
+
     /// <summary>A process from its supply and any two of W/mm, Ropt·mm and knee; the third is worked out (§5.4).</summary>
     public static ProcessSpec FromAnyTwo(string name, double supply, double? density, double? roptMm, double? knee, double cds, double? imax = null)
     {
@@ -84,9 +92,9 @@ public sealed record FirstNumbers(double AveragePower, double OboDb, double Peak
         // A supply ratio ν lowers the main's supply (§6.3), so the main swings swing/ν and the peaking device the full
         // swing: P = ½·(swing/ν)·Im·(1 + αν), and both devices carry the process's current per mm.
         double main = pk * supplyRatio / ((1 + a * supplyRatio) * process.Density);
-        double bb = (1 + a * supplyRatio) / lam;
+        double bb = (1 + a * supplyRatio) / Doherty.TwoWay.Lambda(Doherty.TwoWay.DipDb(oboDb, a, supplyRatio));
         double ropt = process.RoptMm / (main * supplyRatio);
-        double v = process.Swing * supplyRatio;
+        double v = process.Swing;      // the peaking device's, straight on the node
         double rl = v * v / (2 * pk);
         return new FirstNumbers(averagePower, oboDb, pk, total, main, ropt, ropt / bb, a * main, rl, 50 / rl, a, supplyRatio, process.Swing);
     }

@@ -3743,6 +3743,8 @@ from. A cube the file does not hold is refused, listing the ones it does.
 | `--type rect\|smith\|polar\|table` | Default `rect`. |
 | `--freq-unit Hz\|kHz\|MHz\|GHz` | Default GHz. It is also the unit `--x` is read in. |
 | `--title`, `--xlabel`, `--ylabel`, `--y2label` | Custom labels. Omitted, the plot labels itself. |
+| `--title-size <%>` | The title's size, 30 to 200; 100 is the ordinary size. |
+| `--trace …,opacity=0.4` | Fades a trace's line, above 0 and up to 1. |
 | `--x lo:hi`, `--y lo:hi`, `--y2 lo:hi` | Axis windows. An axis you leave out autoscales. Refused on a Smith or Polar chart, whose window is the complex plane. |
 | `--size WxH`, `--scale`, `--dpi` | The page. Default 792×612 points — the same page **File ▸ Export** writes. `--scale`/`--dpi` are `.png` only. |
 | `--variant light\|dark`, `--background opaque\|transparent` | As `render`. |

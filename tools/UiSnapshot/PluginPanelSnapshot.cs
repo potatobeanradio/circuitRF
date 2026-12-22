@@ -65,7 +65,7 @@ static class PluginPanelSnapshot
         {
             Context = new PluginParamContext(workspace),
             Initial = sets.Count > 0 ? sets : null,
-            Post = a => Dispatcher.UIThread.Post(a),
+            Post = a => Dispatcher.UIThread.Post(a, DispatcherPriority.Background),
             InitialState = doc?.State,
             DocumentPath = document is null ? null : Path.GetFullPath(document),
         });
@@ -85,7 +85,7 @@ static class PluginPanelSnapshot
             foreach (var strip in window.GetVisualDescendants().OfType<TabControl>().Take(1)) strip.SelectedIndex = t;
         if (step is { } st && window.StepLists.Count > 0) window.StepLists[0].SelectedIndex = st;
         Settle(window);
-        if (drag is not null) DragSlider(window, drag);
+        if (drag is not null) DragSlider(window, controller, drag);
         if (typeInto is { } ti && !TypeIntoSlider(window, controller, ti.Name, ti.Text)) return 1;
         if (state == "marked")
         {
@@ -263,8 +263,12 @@ static class PluginPanelSnapshot
     }
 
     /// <summary>The slider dragged a pixel at a time across its track (<c>--plugin-drag f</c>): the values it stopped on, and how many moves each held.</summary>
-    private static void DragSlider(PluginWindow window, string name)
+    private static void DragSlider(PluginWindow window, PluginPanelController controller, string name)
     {
+        // paced as a hand moves, so what a drag shows is measured: the frames drawn on the way, the longest a move held the UI thread, and
+        // whether Stop lit
+        int replies = 0; string lit = "never"; double longest = 0;
+        object? last = controller.State.Reply;
         var slider = (PluginSlider)window.ParamControls[name].Editor;
         double from = slider.XOf(slider.Minimum)!.Value, to = slider.XOf(slider.Maximum)!.Value, y = slider.Bounds.Height / 2;
         Point At(double x) => slider.TranslatePoint(new Point(x, y), window)!.Value;
@@ -273,12 +277,19 @@ static class PluginPanelSnapshot
         var held = new List<(double Value, int Moves)>();
         for (double x = from; x <= to; x++)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             window.MouseMove(At(x), RawInputModifiers.LeftMouseButton);
             Dispatcher.UIThread.RunJobs();
+            longest = Math.Max(longest, clock.Elapsed.TotalMilliseconds);
+            if (!ReferenceEquals(controller.State.Reply, last)) { last = controller.State.Reply; replies++; }
+            if (controller.State.Busy && lit == "never") lit = $"at {x - from:0} px, after {replies} answers";
+            Thread.Sleep(Math.Max(1, 16 - (int)clock.ElapsedMilliseconds));
             if (held.Count > 0 && held[^1].Value == slider.Value) held[^1] = (slider.Value, held[^1].Moves + 1); else held.Add((slider.Value, 1));
         }
         window.MouseUp(At(to), MouseButton.Left, RawInputModifiers.None);
-        Settle(window);
+        var end = System.Diagnostics.Stopwatch.StartNew();
+        Pump(window, () => !controller.State.InFlight && end.ElapsedMilliseconds > 40, "the drag's last answer");
+        Console.WriteLine($"{replies} answers drawn during the drag; longest move {longest:0} ms on the UI thread; last answer {end.Elapsed.TotalMilliseconds:0} ms after release; busy shown: {lit}");
         Console.WriteLine($"{name}: {slider.Minimum:G9} to {slider.Maximum:G9} over {to - from:0} px; held longest at {string.Join(", ", held.OrderByDescending(h => h.Moves).Take(4).Select(h => $"{h.Value:G10} ({h.Moves} px)"))}; {held.Count} values");
     }
 

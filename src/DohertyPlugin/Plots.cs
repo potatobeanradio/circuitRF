@@ -83,6 +83,20 @@ internal static class Plots
         return [.. o];
     }
 
+    private static JsonObject Styled(JsonObject trace, double width, double opacity)
+    {
+        trace["width"] = width;
+        if (opacity < 1) trace["opacity"] = opacity;
+        return trace;
+    }
+
+    /// <summary>A device limit behind the load lines: thin, dashed, faded gray.</summary>
+    private static JsonObject Limit(JsonObject trace)
+    {
+        (trace["color"], trace["line"]) = ("gray", "dashed");
+        return Styled(trace, 1, 0.5);
+    }
+
     public static JsonObject Views(Inputs inp, Heavy h, List<double> payload)
     {
         var a = h.Arch;
@@ -118,12 +132,12 @@ internal static class Plots
                     id[t] = scale * Math.Max(0, Math.Cos(wt + c.Phase) - cc);
                 }
                 d.Axis($"v{j}", "V", vd).Real($"L{j}", [$"v{j}"], id, "A");
-                traces.Add(Trace($"L{j}", j == levels.Length - 1 ? "at Drive" : $"× {F(levels[j], "0.0")}"));
+                traces.Add(j == levels.Length - 1 ? Styled(Trace($"L{j}", "at Drive"), 2, 1) : Styled(Trace($"L{j}", $"× {F(levels[j], "0.0")}"), 1, 0.4));
             }
             d.Axis("vmax", "V", [0, 2 * dev.Vdd]).Real("Imax", ["vmax"], [ipk, ipk], "A");
             d.Axis("vk", "V", [dev.Vdd - dev.SwingLimit, dev.Vdd - dev.SwingLimit]).Real("Knee", ["vk"], [0, ipk], "A");
-            traces.Add(Trace("Imax", "peak current"));
-            traces.Add(Trace("Knee", "knee"));
+            traces.Add(Limit(Trace("Imax", "peak current")));
+            traces.Add(Limit(Trace("Knee", "knee")));
             views[k == 0 ? "loadMain" : "loadPeak"] = d.View(new JsonObject
             {
                 ["title"] = $"{Designer.Cap(dev.Name)} at {at}", ["x"] = Label("Vd (V)"), ["y"] = new JsonObject { ["label"] = "Id (A)", ["min"] = 0, ["max"] = ipk * 1.1 },

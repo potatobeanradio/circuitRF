@@ -23,6 +23,10 @@ internal static class Designer
     public static Func<string, string?>? Open;
     /// <summary>The staging folder circuitRF gave in hello: benches and the model copy are written there.</summary>
     public static string? Staging;
+    /// <summary>Whether circuitRF has given up on the request being answered; <see cref="Stage"/> stops there.</summary>
+    public static Func<bool> Cancelled = () => false;
+    private static void Stage() { if (Cancelled()) throw new OperationCanceledException(); }
+
     /// <summary>The unit a frequency is written in, as circuitRF's settings have it (hello).</summary>
     public static string FrequencyUnit = "MHz";
     /// <summary>A frequency as text in that unit, always as many figures, so a title does not move as it changes.</summary>
@@ -69,6 +73,7 @@ internal static class Designer
         if (_key != key || _heavy is null) { _heavy = Compute(inp, laws); _key = key; }
         var h = _heavy;
 
+        Stage();
         Networks.Package(inp, h, msg["id"]);
 
         // ── buttons ──
@@ -102,6 +107,7 @@ internal static class Designer
         if (inp.RollOffFrom == "from architecture") set["rolloff"] = JsonValue.Create(Math.Round(h.Arch.RollOffDb, 2).ToString("0.00", CultureInfo.InvariantCulture) + " dB");
         if (h.Arch.Refusal is { } why) messages.Add(Msg("error", why));
 
+        Stage();
         var p4 = Networks.Compute(inp, h, state);
         enabled["optimize"] = p4.RoomProblem is null;
         var worstHeat = new List<string>();
@@ -114,16 +120,19 @@ internal static class Designer
         ro["physTable"] = Networks.PhysTable(state, p4);
         ro["score"] = Score(inp, h, p4, worstHeat);
         ro["notes"] = Notes(inp, h) + (p4.Notes.Count > 0 ? "\n" + string.Join("\n", p4.Notes) : "");
+        Stage();
         var views = Plots.Views(inp, h, payload);
         if (ModelStep.LawsViews(h, laws, state, payload) is { } lv) { views["level2"] = lv.Magnitude; views["level2ph"] = lv.Phase; }
         ModelStep.Overlay(inp, h, views, payload);
         Networks.Views(inp, h, p4, views, payload);
+        Stage();
         var p11 = InputStep.Compute(inp, p4, state);
         InputStep.Readouts(inp, p4, p11, ro);
         var (gh, gz) = InputStep.GateTable(inp, p4, p11);
         ro["gateHarm"] = gh;
         ro["inInfo"] = (string?)ro["inInfo"] + "\n" + gz;
         InputStep.Views(inp, p4, p11, views, payload);
+        Stage();
         // the driver stage (DOH-13): after the input, since its budget and lineup read the designed final stage
         var p13 = DriverStep.Compute(inp, p4, p11, inp.DriverDoc, messages);
         DriverStep.Readouts(inp, p13, ro);
@@ -131,7 +140,11 @@ internal static class Designer
         if (DriverStep.Changed(msg, inp) is { } changed) messages.Add(Msg("info", changed));
         if (action == "exportChain") DriverStep.Export(inp, p13, messages);
         CircuitStep.Views(state, views, payload);
-        reply["sliders"] = new JsonObject { ["f"] = FrequencySlider(inp) };
+        reply["sliders"] = new JsonObject
+        {
+            ["f"] = FrequencySlider(inp),
+            ["drive"] = new JsonObject { ["notches"] = new JsonArray([.. Enumerable.Range(1, 10).Select(i => (JsonNode)(i / 10.0))]) },
+        };
         // what there is nothing to draw for yet is said to be empty, so its tab is greyed
         foreach (string later in LaterViews) if (!views.ContainsKey(later)) views[later] = null;
         reply["views"] = views;
@@ -165,34 +178,34 @@ internal static class Designer
         foreach (var n in new[] { "vdd", "density", "roptmm", "cds" }) enabled[n] = preset is null;
         if (preset is not null)
         {
-            if (Math.Abs(inp.Vdd - preset.Supply) > 1e-9) set["vdd"] = $"{F(preset.Supply, "0.##")} V";
+            if (Math.Abs(inp.Vdd - preset.Supply) > 1e-9) set["vdd"] = Inputs.Volts(preset.Supply);
             if (Math.Abs(inp.Density - preset.Density) > 1e-9) set["density"] = preset.Density;
             if (Math.Abs(inp.RoptMm - preset.RoptMm) > 1e-9) set["roptmm"] = preset.RoptMm;
             if (Math.Abs(inp.Cds - preset.CdsPfPerMm) > 1e-9) set["cds"] = preset.CdsPfPerMm;
         }
-        else if (inp.Process.Knee < 0)
-            messages.Add(Msg("error", $"{F(inp.Density, "0.##")} W/mm into {F(inp.RoptMm, "0.#")} Ω·mm needs a {F(inp.Process.Swing, "0.0")} V swing, more than the supply."));
+        else if (inp.RatedProcess.Knee < 0)
+            messages.Add(Msg("error", $"{F(inp.Density, "0.##")} W/mm into {F(inp.RoptMm, "0.#")} Ω·mm needs a {F(inp.RatedProcess.Swing, "0.0")} V swing, more than the supply."));
 
         enabled["papr"] = inp.Signal == "Typed PAPR";
         if (inp.Signal != "Typed PAPR" && Math.Abs(inp.PaprDb - inp.SignalPapr) > 1e-9) set["papr"] = $"{F(inp.SignalPapr, "0.##")} dB";
-        enabled["nu"] = inp.Supplies != "one";
-        enabled["alpha"] = inp.AlphaMode == "typed";
-        if (inp.AlphaMode == "classic")
-        {
-            double a = TwoWay.ClassicAlpha(inp.OboDb, inp.SupplyRatio);
-            if (Math.Abs(inp.Alpha - Math.Round(a, 3)) > 1e-9) set["alpha"] = Math.Round(a, 3);
-        }
-        bool classic = inp.AlphaMode == "classic";
+        bool three = inp.ThreeWay;
+        foreach (var (k, v) in inp.Moved) set[k] = v?.DeepClone();
+        if (inp.CandidatesMoved) set["candidates"] = new JsonArray([.. inp.Candidates.Select(c => (JsonNode)c.Cells.DeepClone())]);
+        if (inp.RailProblem is { } rail) messages.Add(Msg("error", rail.Text, rail.Param));
+        double rated = inp.RatedProcess.Supply;
+        foreach (var (name, volts) in new[] { ("mainVdd", inp.MainVdd), ("peakVdd", inp.PeakVdd) })
+            if (volts > rated + 1e-9 && !(three && name == "peakVdd")) messages.Add(Msg("warning", $"{Inputs.Volts(volts)} on a process rated at {Inputs.Volts(rated)}.", name));
+        // the classic design's phase is 90° either way
+        bool classic = !three && Architecture.IsClassic(inp.Architecture);
         enabled["thetaPm"] = !classic;
         enabled["branch"] = !classic;
         enabled["f0"] = inp.CentreMode == "typed";
         enabled["rolloff"] = inp.RollOffFrom == "estimate";
         enabled["sections"] = classic && inp.Slope == 0;
         foreach (var n in new[] { "gain", "finalEff", "interstage", "driverDensity" }) enabled[n] = inp.Stages == "with driver";
-        // DOH-14: the two-way's own controls do nothing to a three-way; its sizes do nothing to a two-way
-        bool three = inp.Family == "3-way tapped";
-        enabled["sizes3"] = three;
-        if (three) foreach (var n in new[] { "alphaMode", "alpha", "nu", "branch", "thetaPm", "path", "node", "slope" }) enabled[n] = false;
+        // DOH-14: the two-way's own controls do nothing to a three-way
+        enabled["peakVdd"] = !three;
+        if (three) foreach (var n in new[] { "branch", "thetaPm", "path", "node", "slope" }) enabled[n] = false;
 
         // A band picked by name takes the list's edges; the cells show them.
         if (inp.Bands.Any(b => b.Band != "typed" && inp.Raw["bands"] is JsonArray rows && Differs(rows, b)))
@@ -200,7 +213,7 @@ internal static class Designer
         for (int i = 0; i < inp.Bands.Count; i++)
             if (inp.Bands[i].Problem is { } why) messages.Add(Msg("error", why, "bands", i + 1, "high"));
         if (inp.ExistingProblem is { } ep) messages.Add(Msg("warning", ep, "existing"));
-        if (inp.Sizes3Problem is { } sp) messages.Add(Msg("warning", sp, "sizes3"));
+        if (inp.RatioProblem is { } sp) messages.Add(Msg("error", sp, "ratio"));
         if (inp.InputMode.StartsWith("two", StringComparison.Ordinal)) messages.Add(Msg("info", "Two drives: a research setting; the results here use one input."));
 
         static bool Differs(JsonArray rows, BandRow b)
@@ -227,20 +240,23 @@ internal static class Designer
             inp.Compression == "both at 3 dB", inp.DieRow, spread, inp.Confidence / 100,
             inp.RollOffFrom == "from architecture" ? LedgerSource.Calculated : LedgerSource.Estimate, inp.SupplyRatio);
 
+        Stage();
         // Heat at average power: the devices deliver the average plus the output loss, with the process knee, at the centre.
         double atDies = inp.AveragePower * Math.Pow(10, inp.LossDb / 10);
-        var hotSpec = new TwoWaySpec { Centre = arch.Centre, PeakPower = atDies * TwoWay.Lambda(inp.OboDb), OboDb = inp.OboDb, Vdd = proc.Supply / inp.SupplyRatio, Knee = proc.Knee, Alpha = spec.Alpha, SupplyRatio = inp.SupplyRatio };
+        var hotSpec = new TwoWaySpec { Centre = arch.Centre, PeakPower = atDies * TwoWay.Lambda(inp.OboDb), OboDb = inp.OboDb, Vdd = inp.MainVdd, Knee = proc.Knee, Alpha = spec.Alpha, SupplyRatio = inp.SupplyRatio };
         var hot = Evaluator.Solve(TwoWay.Classic(hotSpec), [arch.Centre], Architecture.Drives);
         var heat = Dissipation.Average(hot, 0, atDies, inp.Distribution);
 
         var allowance = PeakAllowance.Compute(Math.Max(8, inp.SignalPapr), inp.AclrDbc, inp.EvmPercent);
         var dies = DiePlan.Compute(inp.Products, proc, inp.LossDb, inp.RollOffDb, inp.Compression == "both at 3 dB", inp.MaxPar, inp.Oversize / 100, inp.Existing, inp.CapMm);
 
+        Stage();
         // the advisor's cures and the node levels are the two-way's (§6.4, §6.6): a three-way has neither yet
         bool three = spec.Family == ArchitectureFamily.ThreeWayTapped;
         var advice = three ? [] : Architecture.Advise(spec, ctx, arch);
         var nodes = three ? [] : Architecture.NodeOptions(spec, ctx);
 
+        Stage();
         // The efficiency ledger: the rows the library calculates, in §3.1's order, the later phases' rows still to come.
         var bandF = ctx.InBand();
         // arch.Spec carries what Evaluate chose (a three-way's turn-ons)
@@ -261,6 +277,7 @@ internal static class Designer
                 inp.Confidence / 100, LedgerSource.Calculated, c.Spec.SupplyRatio);
             cands[i] = (c, r, cp);
         });
+        Stage();
         double finalEff = inp.FinalEff > 0 ? inp.FinalEff / 100 : ledger.Rows.Count > 0 ? ledger.Final : 0.5;
         DriverBudget? driver = inp.Stages == "with driver"
             ? DriverBudget.Compute(inp.AveragePower, inp.PeakPower, inp.GainDb, finalEff, inp.InterstageDb, density: inp.DriverDensity)
@@ -308,10 +325,8 @@ internal static class Designer
                 if (inp.LoadRow < 1 || inp.LoadRow > inp.Candidates.Count) { messages.Add(Msg("warning", $"There is no row {inp.LoadRow}.", "loadRow")); break; }
                 var s = inp.Candidates[inp.LoadRow - 1].Spec;
                 set["obo"] = $"{F(s.OboDb, "0.##")} dB";
-                set["alphaMode"] = s.Alpha is null ? "classic" : "typed";
-                if (s.Alpha is { } al) set["alpha"] = al;
-                set["nu"] = s.SupplyRatio;
-                if (s.SupplyRatio > 1) set["supplies"] = "main and peaking";
+                set["ratio"] = RatioText(s);
+                if (Math.Abs(s.SupplyRatio - inp.SupplyRatio) > 0.005) set["mainVdd"] = Inputs.Volts(Math.Round(inp.Process.Knee + inp.Process.Swing / s.SupplyRatio, 1));
                 set["path"] = s.Path == PeakingPath.HalfWave ? "180°" : "direct";
                 set["node"] = s.NodeSwing;
                 set["slope"] = s.NodeSlope;
@@ -321,10 +336,14 @@ internal static class Designer
         }
     }
 
+    /// <summary>A design's sizes as a ratio is typed.</summary>
+    private static string RatioText(ArchitectureSpec s) => s.Family == ArchitectureFamily.ThreeWayTapped
+        ? string.Join(":", (s.Currents ?? [1, 1, 1]).Select(x => F(x, "0.##"))) : Inputs.RatioOf(Architecture.AlphaOf(s));
+
     private static JsonArray AppendCandidate(Inputs inp, string name, ArchitectureSpec s)
     {
         var rows = new JsonArray([.. inp.Candidates.Select(c => (JsonNode)c.Cells.DeepClone())]);
-        rows.Add(new JsonArray(name, $"{F(s.OboDb, "0.##")} dB", s.Alpha is { } a ? F(a, "0.###") : "0", F(s.SupplyRatio, "0.###"),
+        rows.Add(new JsonArray(name, $"{F(s.OboDb, "0.##")} dB", RatioText(s), F(s.SupplyRatio, "0.###"),
             s.Path == PeakingPath.HalfWave ? "180°" : "direct", F(s.NodeSwing, "0.###"), F(s.NodeSlope, "0.###"), s.MatchSections.ToString(CultureInfo.InvariantCulture), "true"));
         return rows;
     }
@@ -383,7 +402,7 @@ internal static class Designer
             double sum = dv.Sum(d => d.PeakCurrent);
             r["arch"] = Table(["Quantity", "Value"], ["", ""],
             [
-                ["Devices", string.Join(" + ", inp.Sizes3.Select(x => F(x, "0.#")))],
+                ["Sizes", string.Join(" : ", inp.Ratio.Select(x => F(x, "0.##")))],
                 ["Turn-ons", $"{F(a.Spec.FirstTurnOn ?? 0, "0.000")}, {F(a.Spec.SecondTurnOn ?? 0, "0.000")} (best average at f0, assumed)"],
                 ["Lines", $"main {F(dv[0].SwingLimit / dv[0].PeakCurrent, "0.00")} Ω, trunk {F(dv[0].SwingLimit / (dv[0].PeakCurrent + dv[1].PeakCurrent), "0.00")} Ω, tap {F(dv[0].SwingLimit / sum, "0.00")} Ω"],
                 ["Gain spread (f0)", $"{F(a.GainSpreadDb, "0.00")} dB"],
@@ -397,7 +416,9 @@ internal static class Designer
         else
         r["arch"] = Table(["Quantity", "Value"], ["", ""],
         [
-            ["α, βB", $"{F(ds.Alpha, "0.000")}, {F(ds.BreakDrive, "0.000")}"],
+            ["Main : peaking", $"1:{F(ds.Alpha, "0.##")}{(a.Spec.Alpha is null ? " (classic)" : $"; classic at {F(inp.OboDb, "0.#")} dB is {Inputs.RatioOf(inp.ClassicRatio(inp.OboDb))}")}"],
+            ["Efficiency peak at", $"{F(ds.OboDb, "0.0")} dB back-off"],
+            ["Peaking turns on at", $"{F(ds.BreakDrive, "0.00")} drive"],
             ["θ", theta],
             ["Gain step", $"{F(Math.Abs(ds.GainStepDb) < 0.005 ? 0 : ds.GainStepDb, "0.00")} dB"],
             ["η at the dip (f0)", $"{F(100 * a.DipEfficiency, "0.0")} %"],
@@ -409,8 +430,8 @@ internal static class Designer
         ]);
         r["nodeOptions"] = new JsonObject
         {
-            ["columns"] = Strings(["Path", "Node ×", "Node (Ω)", "Worst η (%)", "Main line (Ω)", "Peaking lines (Ω)", "Buildable"]), ["units"] = Strings(["", "", "", "", "", "", ""]),
-            ["rows"] = new JsonArray([.. h.Nodes.Take(6).Select(x => (JsonNode)new JsonArray(x.Path == PeakingPath.HalfWave ? "180°" : "direct", Round(x.NodeSwing * x.NodeSwing, 2),
+            ["columns"] = Strings(["Output", "Node swing", "Node (Ω)", "Worst η (%)", "Main line (Ω)", "Peaking lines (Ω)", "Buildable"]), ["units"] = Strings(["", "", "", "", "", "", ""]),
+            ["rows"] = new JsonArray([.. h.Nodes.Take(6).Select(x => (JsonNode)new JsonArray(x.Path == PeakingPath.HalfWave ? "180°" : "direct", Round(x.NodeSwing, 2),
                 Round(x.NodeOhms, 2), Round(100 * x.WorstEfficiency, 1), Round(x.MainLineOhms, 1),
                 x.Path == PeakingPath.HalfWave ? $"{F(x.PeakingLine1Ohms, "0.0")}, {F(x.PeakingLine2Ohms, "0.0")}" : "—", x.Buildable ? "yes" : "hard (assumed 2–120 Ω)"))]),
         };
@@ -424,7 +445,7 @@ internal static class Designer
 
         r["compareTable"] = new JsonObject
         {
-            ["columns"] = Strings(["Name", "Worst η@OBO (%)", "At", "Worst avg η (%)", "BW (%)", "Gain step (dB)", "Periphery (mm)", "Worst peak (dB)", "Supplies", "Pareto"]),
+            ["columns"] = Strings(["Name", "Worst η (%)", "At", "Worst avg η (%)", "BW (%)", "Gain step (dB)", "Periphery (mm)", "Worst peak (dB)", "Supplies", "Pareto"]),
             ["units"] = Strings(["", "", "Hz", "", "", "", "", "", "", ""]),
             ["rows"] = CompareRows(inp, h),
         };
@@ -451,7 +472,7 @@ internal static class Designer
         return new JsonArray([.. e.Select((x, i) => (JsonNode)new JsonArray(x.Name, Round(100 * x.R.InBands.WorstEfficiency, 1), x.R.InBands.WorstEfficiencyAt,
             Round(100 * x.R.WorstAverage, 1), Round(100 * x.R.Contiguous.Fraction, 1),
             x.R.Spec.Family == ArchitectureFamily.ThreeWayTapped ? (JsonNode)"—" : Round(x.R.Design.GainStepDb, 2), Round(x.Mm, 1),
-            Round(x.R.InBands.WorstPeakDb, 2), x.R.Spec.SupplyRatio > 1 ? 2 : 1, pareto[i] ? "✓" : ""))]);
+            Round(x.R.InBands.WorstPeakDb, 2), Math.Abs(x.R.Spec.SupplyRatio - 1) > 1e-9 ? 2 : 1, pareto[i] ? "✓" : ""))]);
     }
 
     private static JsonObject DriverTable(Inputs inp, Heavy h)
@@ -544,7 +565,7 @@ internal static class Designer
         foreach (var x in h.Ledger.Rows)
             rows.Add(new JsonArray(x.Label, Round(100 * x.Value, 1), rows.Count == 0 ? null : Round(100 * x.Change, 1), "Architecture"));
         if (double.IsFinite(h.Dev.OffStateEfficiency) && h.Ledger.Rows.Count > 0)
-            rows.Add(new JsonArray("peaking off-state loading", Round(100 * h.Dev.OffStateEfficiency, 1), Round(100 * (h.Dev.OffStateEfficiency - h.Ledger.Final), 1), "Devices, Cds + Cgd absorbed"));
+            rows.Add(new JsonArray("peaking off-state loading", Round(100 * h.Dev.OffStateEfficiency, 1), Round(100 * (h.Dev.OffStateEfficiency - h.Ledger.Final), 1), "Device Effects, Cds + Cgd absorbed"));
         double before = double.IsFinite(h.Dev.OffStateEfficiency) ? h.Dev.OffStateEfficiency : h.Ledger.Rows.Count > 0 ? h.Ledger.Final : double.NaN;
         rows.Add(new JsonArray("output network, wires, leads, loss", Round(100 * p4.WorstAvg, 1), double.IsFinite(before) ? Round(100 * (p4.WorstAvg - before), 1) : null,
             p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "Networks" : "Networks, not optimized"));

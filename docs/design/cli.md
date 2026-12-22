@@ -2851,6 +2851,9 @@ result that records none is refused (`plot.spec-lines.no-goals`) rather than dra
 for byte. `TrialPlotParityTests` does the same for a pass/fail family with a P1–P99 envelope (brief-yield-9
 R-ya9-7). Selecting a trial is the window's alone — a picture has no one to click it.
 
+**`--title-size <%>`** is Plot Properties' title size, 30 to 200 % of the ordinary one (`plot.title-size.malformed`); 100 is not written to the
+`.cdd`. A trace takes `opacity=`, above 0 and up to 1, as its card does.
+
 **`--legend off|inside|below`** is the Plot Inspector's Legend (brief-dfr26-6 R-dfr26-6-2): each trace's line beside its
 name, in the plot box's top-right corner or in a band under the plot, on a rect, Smith or polar plot. Absent is
 `off`, the window's default, and `off` is not written to the `.cdd`; anything else is refused (`plot.legend.malformed`).

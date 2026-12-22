@@ -36,6 +36,8 @@ public class PluginPanelControllerTests
         public Func<int, CancellationToken, Task<PluginOutcome<PluginReply>>> Answer = (_, _) => Task.FromResult(PluginOutcome<PluginReply>.Of(Reply("r")));
         public bool AnswersCancel = true;
         public bool SaidBye;
+        public Action Abandoned = () => { };
+        public void AbandonUpdate() => Abandoned();
 
         public event Action<PluginProgress>? Progress { add { } remove { } }
         public event Action<PluginFailure>? Ended { add { } remove { } }
@@ -120,6 +122,37 @@ public class PluginPanelControllerTests
 
         Assert.Equal(2, session.Count);
         Assert.Equal(6, session[1].Params["n"]!.GetValue<long>());
+    }
+
+    /// <summary>A slider dragged over a slow plugin: the update it is on is asked to give up once a newer value waits, the empty answer
+    /// draws nothing, and only the newest value follows. The panel says busy once for the whole wait, not once per value.</summary>
+    [Fact]
+    public async Task ASliderOverASlowPluginGivesUpTheOldValueAndSendsTheNewest()
+    {
+        var slow = new TaskCompletionSource<PluginOutcome<PluginReply>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var last = new TaskCompletionSource<PluginOutcome<PluginReply>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int given = 0;
+        var session = new FakeSession();
+        session.Answer = (n, _) => n switch { 1 => Task.FromResult(PluginOutcome<PluginReply>.Of(Reply("one"))), 2 => slow.Task, _ => last.Task };
+        session.Abandoned = () => { given++; slow.TrySetResult(PluginOutcome<PluginReply>.Fail(new PluginFailure(PluginFailureKind.Cancelled, "Stopped.", []))); };
+        await using var c = Controller(() => session, new PluginPanelOptions { BusyDelay = TimeSpan.FromMilliseconds(100), LiveAbandon = TimeSpan.FromMilliseconds(150) });
+        c.Open();
+        await Until(() => c.State.Reply is not null, "the opening reply");
+
+        c.SetValueLive("n", "2");
+        await Until(() => c.State.Busy, "the busy bar");
+        Assert.Equal(0, given);                 // nothing newer waits: a slow answer is left alone
+        var seen = new List<bool>();
+        c.StateChanged += s => { lock (seen) seen.Add(s.Busy); };
+        for (int i = 3; i <= 6; i++) c.SetValueLive("n", i.ToString());
+        await Until(() => session.Count == 3, "the newest value");
+
+        Assert.Equal(1, given);
+        Assert.Equal(6, session[2].Params["n"]!.GetValue<long>());
+        Assert.Equal("one", c.State.Readouts["out"].Text);
+        lock (seen) Assert.DoesNotContain(false, seen);
+        last.SetResult(PluginOutcome<PluginReply>.Of(Reply("six")));
+        await Until(() => c.State.Readouts["out"].Text == "six" && !c.State.Busy, "the newest answer");
     }
 
     [Fact]

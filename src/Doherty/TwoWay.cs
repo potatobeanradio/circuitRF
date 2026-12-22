@@ -23,7 +23,7 @@ public sealed record TwoWaySpec
     public double Knee { get; init; }
     /// <summary>Peaking peak current over the main's. Null takes the classic value (√Λ − 1)/ν.</summary>
     public double? Alpha { get; init; }
-    /// <summary>Peaking supply over the main's (§6.3).</summary>
+    /// <summary>Peaking drain swing over the main's (§6.3): the ratio of the supplies, each less the knee.</summary>
     public double SupplyRatio { get; init; } = 1;
     public ConductionLaw PeakingLaw { get; init; } = ConductionLaw.ClassC;
     /// <summary>Node swing over the peaking drain swing (§6.6). 1 connects the peaking device straight to the node.</summary>
@@ -57,6 +57,11 @@ public static class TwoWay
     /// <summary>The classic current ratio for a back-off and supply ratio: (√Λ − 1)/ν.</summary>
     public static double ClassicAlpha(double oboDb, double nu = 1) => (Math.Sqrt(Lambda(oboDb)) - 1) / nu;
 
+    /// <summary>The back-off the design's efficiency peak sits at: <paramref name="oboDb"/>, or deeper for a peaking device larger than the
+    /// classic ratio, whose main saturates only at 20·log10(1 + αν).</summary>
+    public static double DipDb(double oboDb, double alpha, double nu = 1)
+        => 20 * Math.Log10(1 + alpha * nu) is var own && own > oboDb + 1e-6 ? own : oboDb;
+
     /// <summary>§6.1. <paramref name="branch"/> −1 takes the other phase branch, 180° − θ (§6.2).</summary>
     public static TwoWayDesign Design(double oboDb, double alpha, double nu = 1, int branch = 1)
     {
@@ -80,7 +85,8 @@ public static class TwoWay
         double swing = s.Vdd - s.Knee;
         double im = 2 * s.PeakPower / ((1 + alpha * s.SupplyRatio) * swing);
         var main = new IdealDevice("main", s.Vdd, s.Knee, im);
-        var peak = new IdealDevice("peaking", s.Vdd * s.SupplyRatio, s.Knee, alpha * im);
+        // ν is the ratio of the swings, the knee being the same volts on either rail
+        var peak = new IdealDevice("peaking", s.SupplyRatio == 1 ? s.Vdd : swing * s.SupplyRatio + s.Knee, s.Knee, alpha * im);
         return (main, peak, swing / im);
     }
 
@@ -140,20 +146,23 @@ public static class TwoWay
 
     /// <summary>A two-way built from an exact node solution (§6.6). The peaking path is its line and then either an ideal
     /// transformer or, with <paramref name="transformerAsLines"/>, two quarter-wave lines doing the same at the centre.
-    /// The peaking lag is set so the peak works at the centre, plus a slope; the node reactance may move with frequency.</summary>
+    /// The peaking lag is set so the peak works at the centre, plus a slope; the node reactance may move with frequency.
+    /// The solution is for equal supplies; a peaking device at ν times the swing and α/ν the current is that one seen through an ideal
+    /// 1:ν transformer, which its line takes in as ν² times the impedance.</summary>
     public static DohertyProblem FromNode(TwoWaySpec s, NodeSolution n, bool transformerAsLines, double phaseSlopeDeg, double nodeReactanceSlope)
     {
         var (main, peak, r) = Devices(s);
         double alpha = peak.PeakCurrent / main.PeakCurrent;
         var mainPath = new List<Element> { Element.Line(n.MainZ * r, n.MainDeg, 0, s.LineQ) };
-        var peakPath = new List<Element> { Element.Line(n.PeakingZ * r, n.PeakingDeg, 0, s.LineQ) };
+        double zp = n.PeakingZ * r * s.SupplyRatio * s.SupplyRatio, up = n.NodeSwing / s.SupplyRatio;
+        var peakPath = new List<Element> { Element.Line(zp, n.PeakingDeg, 0, s.LineQ) };
         if (transformerAsLines)
         {
-            peakPath.Add(Element.Line(n.PeakingZ * r, 90, 0, s.LineQ));
-            peakPath.Add(Element.Line(n.PeakingZ * r * n.NodeSwing, 90, 0, s.LineQ));
+            peakPath.Add(Element.Line(zp, 90, 0, s.LineQ));
+            peakPath.Add(Element.Line(zp * up, 90, 0, s.LineQ));
         }
-        else if (Math.Abs(n.NodeSwing - 1) > 1e-12)
-            peakPath.Add(Element.IdealTransformer(n.NodeSwing));
+        else if (Math.Abs(up - 1) > 1e-12)
+            peakPath.Add(Element.IdealTransformer(up));
         var zl = n.NodeLoad * r;
         var term = new Termination(zl.Real, zl.Imaginary, nodeReactanceSlope * r);
         var net = new StarNetwork([mainPath, peakPath], [], term, s.Centre);
@@ -187,6 +196,17 @@ public static class TwoWay
     /// §6.1's matrix for a node at <paramref name="nodeSwing"/> times the drain swing, with an ideal transformer after
     /// the peaking line. Every distinct solution the starts find is returned, best first.</summary>
     public static IReadOnlyList<NodeSolution> SolveNode(double oboDb, double alpha, int branch, double nodeSwing)
+    {
+        // the centre search asks for the same one at every centre
+        var key = (oboDb, alpha, branch, nodeSwing);
+        if (_solved.TryGetValue(key, out var known)) return known;
+        if (_solved.Count > 500) _solved.Clear();
+        return _solved[key] = Solve(oboDb, alpha, branch, nodeSwing);
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(double, double, int, double), IReadOnlyList<NodeSolution>> _solved = new();
+
+    private static List<NodeSolution> Solve(double oboDb, double alpha, int branch, double nodeSwing)
     {
         var d = Design(oboDb, alpha, 1, branch);
         var found = new List<NodeSolution>();

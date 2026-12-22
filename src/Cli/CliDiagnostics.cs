@@ -3992,6 +3992,10 @@ internal static class CliDiagnostics
         "plot: --db-ring '{value}' is not a positive ring spacing in decibels (10 is the default).",
         ("value", value));
 
+    public static Diagnostic PlotTitleSizeMalformed(string value) => Diagnostic.Create(
+        "plot.title-size.malformed", DiagnosticSeverity.Error,
+        "plot: --title-size '{value}' is not a percentage from 30 to 200 (100 is the ordinary size).", ("value", value));
+
     public static Diagnostic PlotLegendMalformed(string value) => Diagnostic.Create(
         "plot.legend.malformed", DiagnosticSeverity.Error,
         "plot: --legend '{value}' is not one of 'off', 'inside' or 'below'. 'inside' draws it in the "

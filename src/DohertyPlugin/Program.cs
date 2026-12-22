@@ -11,6 +11,22 @@ using CircuitRF.Doherty.Plugin;
 var stdin = Console.OpenStandardInput();
 var stdout = Console.OpenStandardOutput();
 var held = new Queue<JsonObject>();
+// stdin is read on its own thread, so a cancel (plugins.md §6) is seen while its request is being worked out: the work stops at the
+// next stage and the request is answered empty.
+var inbox = new System.Collections.Concurrent.BlockingCollection<JsonObject>();
+long cancelled = -1;
+new Thread(() =>
+{
+    try
+    {
+        while (Read(stdin) is { } m)
+            if ((string?)m["type"] == "cancel") { if (m["id"] is JsonValue c && c.TryGetValue(out long id)) Interlocked.Exchange(ref cancelled, id); }
+            else inbox.Add(m);
+    }
+    catch (Exception e) when (e is IOException or System.Text.Json.JsonException or ObjectDisposedException) { Console.Error.WriteLine(e); }
+    inbox.CompleteAdding();
+}) { IsBackground = true, Name = "stdin" }.Start();
+JsonObject? Next() => inbox.TryTake(out var m, Timeout.Infinite) ? m : null;
 // A host call (plugins.md §7) is sent before the reply to its request; anything else that arrives while it waits is held
 // and answered afterwards, in order.
 JsonObject Await(JsonObject call, string type, JsonNode? id)
@@ -19,7 +35,7 @@ JsonObject Await(JsonObject call, string type, JsonNode? id)
     call["id"] = id?.DeepClone();
     Send(stdout, call, []);
     var other = new List<JsonObject>();
-    while (Read(stdin) is { } m)
+    while (Next() is { } m)
     {
         if ((string?)m["type"] == type + "Reply" && JsonNode.DeepEquals(m["id"], id)) { foreach (var o in other) held.Enqueue(o); return m; }
         other.Add(m);
@@ -32,7 +48,7 @@ int opens = 0;
 Designer.Open = path => (string?)Await(new JsonObject { ["path"] = path }, "open", $"open-{++opens}")["error"];
 while (true)
 {
-    var msg = held.Count > 0 ? held.Dequeue() : Read(stdin);
+    var msg = held.Count > 0 ? held.Dequeue() : Next();
     if (msg is null) return;
     switch ((string?)msg["type"])
     {
@@ -45,9 +61,11 @@ while (true)
         case "update" or "action" or "event":
             try
             {
+                Designer.Cancelled = () => msg["id"] is JsonValue v && v.TryGetValue(out long id) && Interlocked.Read(ref cancelled) == id;
                 var (reply, payload) = Designer.Answer(msg);
                 Send(stdout, reply, payload);
             }
+            catch (OperationCanceledException) { Send(stdout, new JsonObject { ["type"] = "reply", ["id"] = msg["id"]?.DeepClone() }, []); }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException or ArithmeticException or IndexOutOfRangeException or IOException or UnauthorizedAccessException)
             {
                 Console.Error.WriteLine(e);

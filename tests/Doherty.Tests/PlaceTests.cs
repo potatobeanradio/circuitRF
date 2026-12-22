@@ -40,11 +40,14 @@ public sealed class PlaceTests
     /// (DOH-12c, measured once: HB 17.939 W, the evaluator 17.930 W; with the gates' loading left out 17.05 W, 4.9 % low).
     /// Both cases are held to §11.3's 1 %.</summary>
     [Theory]
-    [InlineData(false, 2e9)]
-    [InlineData(true, 1.9e9)]
-    public void Placed_RunByHarmonicBalance_MatchesTheEvaluator(bool splitter, double f)
+    [InlineData(false, 2e9, 40)]
+    [InlineData(true, 1.9e9, 40)]
+    [InlineData(false, 2e9, 56)]
+    public void Placed_RunByHarmonicBalance_MatchesTheEvaluator(bool splitter, double f, double peakingVdd)
     {
         var p = DohertyHb.Feedback(0.04);
+        // the peaking device on its own rail is fed from VDDP, its path blocked at the node
+        if (peakingVdd != 40) p = p with { Devices = [p.Devices[0], (Level1Device)p.Devices[1] with { Vdd = peakingVdd }] };
         SplitterDesign? sd = null;
         var solved = p;
         if (splitter)
@@ -68,7 +71,7 @@ public sealed class PlaceTests
             var vo = Row(ds, "V", "out")[1];
             var io = Row(ds, "I", "IOUT")[1];
             double pout = 0.5 * (vo * System.Numerics.Complex.Conjugate(io)).Real;
-            double pdc = 40 * Row(ds, "I", "IDD")[0].Real;
+            double pdc = 40 * Row(ds, "I", "IDD")[0].Real + (peakingVdd != 40 ? peakingVdd * Row(ds, "I", "IDDP")[0].Real : 0);
 
             var g = Evaluator.Solve(solved, [f], [1.0]);
             Assert.InRange(pout / g.Pout[0], 0.99, 1.01);

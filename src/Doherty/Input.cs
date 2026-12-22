@@ -20,13 +20,13 @@ public sealed record BiasRow(double Scale, double BreakEfficiency, double Averag
 /// <summary>§8.1, what theory needs: the split and the gate bias.</summary>
 public static class InputTheory
 {
-    public static double TurnOn(double oboDb, double alpha) => (1 + alpha) / TwoWay.Lambda(oboDb);
+    public static double TurnOn(double oboDb, double alpha, double nu = 1) => (1 + alpha * nu) / TwoWay.Lambda(TwoWay.DipDb(oboDb, alpha, nu));
 
     /// <summary>The row for a design of <paramref name="oboDb"/>, power ratio <paramref name="alpha"/> and peaking
     /// periphery <paramref name="sizeRatio"/> × the main's.</summary>
-    public static SplitTheory Split(double oboDb, double alpha, double sizeRatio)
+    public static SplitTheory Split(double oboDb, double alpha, double sizeRatio, double nu = 1)
     {
-        double b = Math.Clamp(TurnOn(oboDb, alpha), 1e-6, 1 - 1e-9);
+        double b = Math.Clamp(TurnOn(oboDb, alpha, nu), 1e-6, 1 - 1e-9);
         double phi = 2 * Math.Acos(b);
         double k = Math.PI * alpha / (phi - Math.Sin(phi));
         double cap = k * (1 - b), ratio = k * k / sizeRatio;

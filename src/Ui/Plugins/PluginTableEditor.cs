@@ -21,7 +21,7 @@ namespace CircuitRF.Ui.Plugins;
 /// would be, and Add, Remove, Up, Down and Copy acting on the selected row — there always is one. A quantity's column is headed with the
 /// unit its cells are numbers in. The columns share the pane's width in proportion to what they hold; in a pane
 /// too narrow for them each row becomes its cells one after another, each under its own label, on as many lines as they need. Each row ends in the icon of what is
-/// wrong with it — a cell circuitRF cannot send, or a message the plugin addressed to the row — and the line beside the buttons says the
+/// wrong with it — a cell circuitRF cannot send, or a message the plugin addressed to the row — and the line beside the buttons (<see cref="Bar"/>) says the
 /// selected row's, or the first there is. The cell itself is marked as a refused field is. Its value is the table's text
 /// (<see cref="PluginParams.TableText"/>); <see cref="Changed"/> fires on any edit, never on <see cref="SetText"/>.
 /// </summary>
@@ -61,9 +61,12 @@ public sealed class PluginTableEditor : StackPanel
         SizeChanged += (_, e) => Fit(e.NewSize.Width);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { _add, _copy, _up, _down, _remove } };
         DockPanel.SetDock(buttons, Avalonia.Controls.Dock.Left);
-        Children.Add(new DockPanel { Children = { buttons, _said } });
+        Bar = new DockPanel { Children = { buttons, _said } };
         SetText(text);
     }
+
+    /// <summary>The row buttons and what a row says, for whoever draws the table's label to put on the label's own row.</summary>
+    public Control Bar { get; }
 
     private IReadOnlyList<PluginParam> Columns => _param.Columns ?? [];
 
@@ -147,7 +150,12 @@ public sealed class PluginTableEditor : StackPanel
         finally { _writing = false; }
         Mark();
 
-        static TextBlock Head(PluginParam col) => new() { Text = HeadText(col), FontSize = 11, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Bottom };
+        static TextBlock Head(PluginParam col)
+        {
+            var head = new TextBlock { Text = HeadText(col), FontSize = 11, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Bottom };
+            ToolTip.SetTip(head, col.Tip);
+            return head;
+        }
         void Put(Control control, int row, int col) { Grid.SetRow(control, row); Grid.SetColumn(control, col); _grid.Children.Add(control); }
     }
 

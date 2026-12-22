@@ -103,15 +103,15 @@ internal static class ModelStep
         string copy = Path.Combine(Designer.Staging, "doherty-" + Path.GetFileNameWithoutExtension(m.Name) + "-" + inp.Leads.Replace(' ', '-') + ".cmodel");
         m.CopyTo(copy, inp.Leads);
         var plan = Plan(inp, h, m);
-        double f0 = h.Arch.Centre, vdd = h.Process.Supply;
+        double f0 = h.Arch.Centre;
         double ratio = h.First.MainRopt > 0 ? h.First.MainBackoffLoad / h.First.MainRopt : 2;
         double[] vgs = [inp.MainVgs, inp.PeakVgs], hi = [inp.MainSwing, inp.PeakSwing];
         var laws = new Level2Laws[2];
         for (int k = 0; k < 2; k++)
         {
             var mr = new ModelRef { File = copy, Fingers = plan[k].Fingers, UnitWidthUm = m.UnitWidthUm };
-            var p = new Extract.Plan(Names[k], mr, vgs[k], h.Process.RoptMm / mr.WidthMm, ratio, hi[k], inp.ExPoints, inp.ExLoads);
-            laws[k] = Plugin.Extract.Run(p, f0, vdd, (name, text) =>
+            var p = new Extract.Plan(Names[k], mr, vgs[k], (k == 0 ? inp.MainProcess : h.Process).RoptMm / mr.WidthMm, ratio, hi[k], inp.ExPoints, inp.ExLoads);
+            laws[k] = Plugin.Extract.Run(p, f0, k == 0 ? inp.MainVdd : h.Process.Supply, (name, text) =>
             {
                 string file = Path.Combine(Designer.Staging, $"doherty-{name}.cnl");
                 File.WriteAllText(file, text);
