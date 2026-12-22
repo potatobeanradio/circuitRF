@@ -383,6 +383,12 @@ public sealed record PlanarFillSettings(
     /// </summary>
     public double ShallowImageCells { get; init; } = 0.5;
 
+    /// <summary>The scalar block also takes the direct term between two levels in closed form when they are closer than
+    /// <see cref="ShallowImageCells"/> of a cell. On for thick metal's two faces, whose quadrature is 5 % off without it at a
+    /// spacing of a tenth of the cell. It also has every pair integrated in the band rows' order, so that a pair reads the same
+    /// to the last digit wherever it is used. False (every other run) is the fill as it was.</summary>
+    internal bool CloseFaces { get; init; }
+
     /// <summary>
     /// <b>P13 — the cell <see cref="ShallowImageCells"/> is measured against, metres.</b> 0 (the default) is the filled mesh's
     /// own largest cell on the level. A calibration standard is given the DUT's: a longer standard has longer middle cells,
@@ -2866,7 +2872,7 @@ public static partial class PlanarFill
                     }
                     else
                     {
-                        split = set.GetMinusShallowImages(GreensKernel.ScalarPotential, za, zb, shallow);
+                        split = set.GetMinusShallowImages(GreensKernel.ScalarPotential, za, zb, shallow, st.CloseFaces);
                         t = split.Terms.With(st.Order, cores.RhoFloorM);
                         f = Remainder(split.Terms, cores);
                     }
@@ -3636,7 +3642,7 @@ public static partial class PlanarFill
         return slot < 0 ? Complex.Zero : SheetTerm(zs, gram, slot);
     }
 
-    private static void MirrorLowerToUpper(PlanarFillSettings st, Mat<Complex> z)
+    internal static void MirrorLowerToUpper(PlanarFillSettings st, Mat<Complex> z)
     {
         int n = z.RowCount;
         ForRows(st, n, j =>

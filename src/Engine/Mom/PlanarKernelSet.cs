@@ -407,7 +407,7 @@ public sealed class PlanarKernelSet
     private readonly FitCache              _fits;
     private readonly Dictionary<(GreensKernel, double, double), PlanarKernelTerms> _terms = new();
     private readonly Dictionary<(GreensKernel, double, double), PlanarKernelTerms> _reduced = new();
-    private readonly Dictionary<(GreensKernel, double, double, double), ShallowImageSplit> _shallow = new();
+    private readonly Dictionary<(GreensKernel, double, double, double, bool), ShallowImageSplit> _shallow = new();
     /// <summary>MIM-12a — the SAME pairing with nothing subtracted, taken from whichever model
     /// <see cref="GetMinusShallowImages"/> used. Keyed by the threshold for the same reason that one
     /// is: the threshold decides whether the fit was peeled, and a peeled fit is a different (and
@@ -506,16 +506,18 @@ public sealed class PlanarKernelSet
     /// one stack can disagree about which images are shallow, and they are not the same
     /// decomposition.</para>
     /// </summary>
+    /// <param name="asymptotes">Also strip the extracted asymptotes of real depth under the threshold: the direct term between
+    /// two levels much closer than a cell (<see cref="PlanarFillSettings.CloseFaces"/>).</param>
     public ShallowImageSplit GetMinusShallowImages(GreensKernel kernel, double zA, double zB,
-                                                   double shallowDepthM)
+                                                   double shallowDepthM, bool asymptotes = false)
     {
         var k = Key(kernel, zA, zB);
-        var key = (k.Kernel, k.Lo, k.Hi, shallowDepthM);
+        var key = (k.Kernel, k.Lo, k.Hi, shallowDepthM, asymptotes);
         lock (_shallow)
             if (_shallow.TryGetValue(key, out var hit)) return hit;
 
         var split = PlanarKernelTerms.FromDcimAtHeightsMinusShallowImages(
-            Model(kernel, zA, zB, shallowDepthM), shallowDepthM, _order, _rhoFloor);
+            Model(kernel, zA, zB, shallowDepthM), shallowDepthM, _order, _rhoFloor, asymptotes);
 
         // Nothing shallow ⇒ hand back the SHARED ordinary terms rather than an equal copy, so a run
         // with no thin film in it reaches the fill with the very object it reached it with before.

@@ -476,7 +476,7 @@ public static class PlanarBasisFunctions
         return [.. r];
     }
 
-    private static PlanarBasisHalf BandHalf(int index, PlanarCell cell, EmPoint e0, EmPoint e1, double sign,
+    internal static PlanarBasisHalf BandHalf(int index, PlanarCell cell, EmPoint e0, EmPoint e1, double sign,
                                             PlanarBasisHalf? profileOf)
     {
         if (cell.IsCut)

@@ -56,7 +56,12 @@ namespace CircuitRF.Engine.Mom;
 /// Kept because Tier 1's independent γ oracle reads the travelling wave straight off it — and
 /// because L8e's current-density heat map will need exactly this.
 /// </param>
-public sealed record PlanarPortSolution(Mat<Complex> Y, IReadOnlyList<Vec<Complex>> Currents);
+public sealed record PlanarPortSolution(Mat<Complex> Y, IReadOnlyList<Vec<Complex>> Currents)
+{
+    /// <summary>Thick metal: the currents on both faces and the walls, one vector per port, where <see cref="Currents"/> is
+    /// their sum on the sheet mesh. Null on a sheet.</summary>
+    internal IReadOnlyList<Vec<Complex>>? Surfaces { get; init; }
+}
 
 public static class PlanarExcitation
 {

@@ -579,7 +579,7 @@ public static class PlanarDeembed
 
     /// <summary>The same stack with every dielectric replaced by vacuum and every termination KIND
     /// left alone — see <see cref="CapacitancePerMetreComplex(PlanarStandard, PlanarStandard, LayerStack, double, double, PlanarFillSettings, PlanarFillCores, PlanarFillCores, InteriorStaticModel, bool)"/>.</summary>
-    private static LayerStack AirFilled(LayerStack stack)
+    internal static LayerStack AirFilled(LayerStack stack)
     {
         var layers = new MediumLayer[stack.LayerCount];
         for (int i = 0; i < layers.Length; i++)

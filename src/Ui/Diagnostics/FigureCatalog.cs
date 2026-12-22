@@ -326,9 +326,7 @@ public static class FigureCatalog
 
         new("an01-coupled-pair-coarse-mesh", DocLayoutFixtures.CoupledPairCoarseMesh, 882, 192, null,
             "The same pair meshed at cells per wavelength 5 with cells across 2, well below the 20 "
-          + "and 4 the mesh opens at. One cell lands across each 254 um conductor and the cells "
-          + "along the line are a large fraction of its length; two of the reference planes end up "
-          + "inside the drawn metal."),
+          + "and 4 the mesh opens at. The longest cell is 40 % of the line."),
 
         // AN-01's RESULT figures. Static, because a full-wave sweep is not free and the answer does
         // not change between regenerations - see DocCoupledLineFixtures for the arrangement, which

@@ -134,6 +134,12 @@ public sealed record PlanarConductorLayer(
     /// <see cref="PlanarPorts.MeasureFeedClearance"/> forgives exactly that much on a stacked feed.
     /// </summary>
     public double ThicknessGrowthPerSideM { get; init; }
+
+    /// <summary>
+    /// <b>Thick metal</b> — where this level's two faces are, so that current flows on both of them and on the side walls
+    /// (<see cref="PlanarThickProblem"/>). Null, the default, is one sheet.
+    /// </summary>
+    public PlanarThickFaces? Faces { get; init; }
 }
 
 /// <summary>
@@ -336,7 +342,17 @@ public sealed record PlanarProblem(
     /// built to avoid.</para>
     /// </summary>
     public bool RequiresGeneralKernel =>
-        MediumStack is not null || Layers.Count > 1 || ViaList.Count > 0;
+        MediumStack is not null || Layers.Count > 1 || ViaList.Count > 0 || HasThickMetal;
+
+    /// <summary>Whether any level carries current on both faces and its side walls.</summary>
+    public bool HasThickMetal
+    {
+        get
+        {
+            foreach (var l in Layers) if (l.Faces is not null) return true;
+            return false;
+        }
+    }
 
     /// <summary>
     /// <b>Whether conductor level <paramref name="layerIndex"/> sits exactly on the top surface of

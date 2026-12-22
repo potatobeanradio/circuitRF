@@ -104,8 +104,8 @@ public static class PlanarPostSheets
     /// </summary>
     public static double PostHeightM(PlanarProblem problem, int lower, int upper)
     {
-        double zLo = problem.LevelZ(lower), zHi = problem.LevelZ(upper);
-        double gap = zHi - (zLo + Math.Max(0, problem.Layers[lower].ThicknessM));
+        double zLo = problem.LevelZ(lower), zHi = problem.LevelZ(upper) - (problem.Layers[upper].Faces?.BelowM ?? 0);
+        double gap = zHi - (zLo + (problem.Layers[lower].Faces?.AboveM ?? Math.Max(0, problem.Layers[lower].ThicknessM)));
         return gap > 0 ? gap : Math.Max(0, zHi - zLo);
     }
 }

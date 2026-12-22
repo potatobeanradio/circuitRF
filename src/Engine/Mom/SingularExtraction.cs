@@ -464,7 +464,7 @@ public sealed class PlanarKernelTerms
     /// removed from the fit itself and has nowhere else to go.</param>
     public static ShallowImageSplit FromDcimAtHeightsMinusShallowImages(
         DcimModel model, double shallowDepthM,
-        PlanarExtractionOrder order = PlanarExtractionOrder.Constant, double rhoFloor = 0.0)
+        PlanarExtractionOrder order = PlanarExtractionOrder.Constant, double rhoFloor = 0.0, bool asymptotes = false)
     {
         ArgumentNullException.ThrowIfNull(model);
         var full = FromDcimAtHeights(model, order, rhoFloor);
@@ -508,6 +508,14 @@ public sealed class PlanarKernelTerms
 
                 (shallow ??= []).Add(new ComplexImage(im.Amplitude, b));
                 constant -= im.Amplitude / (4.0 * Math.PI * b);
+            }
+        // Two levels much closer than a cell: the direct term between them is as narrow as any shallow image.
+        if (asymptotes)
+            foreach (var (c, d) in model.AsymptotePieces)
+            {
+                if (c == Complex.Zero || !(d > 0) || d >= shallowDepthM) continue;
+                (shallow ??= []).Add(new ComplexImage(c, d));
+                constant -= c / (4.0 * Math.PI * d);
             }
         if (shallow is null) return new ShallowImageSplit(full, []);
 

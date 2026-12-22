@@ -1397,6 +1397,10 @@ surface waves, so |S₁₁|² + |S₂₁|² < 1 legitimately. Reciprocity and pa
 > is what makes the 16-40% under-read structural rather than a defect somewhere in the chain. It also
 > converges: refining `EdgeCells` moves it under 1% per rung by `EdgeCells = 8`.
 >
+> **Thick metal is the model that does carry them** (2026-12): a level with `PlanarConductorLayer.Faces` set is solved with
+> current on both faces and the side walls. Per level, off by default, dense solve only. Against a volume-current solve of the
+> cross-section at 10 GHz it reads 1.03 (FR-4) and 1.00 (GaAs). Detail in `src/Engine/Mom/RESOLVED.md` "Thick metal, Part B".
+>
 > **FR-4's total-α column stops at 2 GHz and the reason is pre-existing.** At 10 and 20 GHz a 1.6 mm
 > FR-4 line is h/λ₀ = 0.05 and 0.11, it radiates and couples its ports through a surface wave, and
 > the two-line calibration's own error scales as f² (§5). At 20 GHz the peel over-corrects far enough

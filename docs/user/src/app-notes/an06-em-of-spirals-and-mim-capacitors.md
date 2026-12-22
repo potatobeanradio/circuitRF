@@ -34,6 +34,7 @@ heights**, H, the distance from the line down to its ground plane: here H is 100
 - Compare **like with like**: a calibrated port against a calibrated port, or an uncalibrated one against an uncalibrated one.
 - In 3D, keep the air box **5 H** away on the sides and the top.
 - Refine the mesh until the answer stops moving, one setting at a time.
+- For a spiral, tick its metal under **Thick metal**. Do not rely on *Model copper thickness*, above all for stacked metal.
 
 ## Planar or 3D {#solver}
 
@@ -41,12 +42,13 @@ heights**, H, the distance from the line down to its ground plane: here H is 100
 |---|---|---|
 | Meshes | The metal only | The metal, the dielectrics and the air round them |
 | Dielectrics | Flat layers that never end | Any shape, and they can end |
-| Metal | Sheets on their levels, joined by vias; thickness enters through the metal's loss and a correction | Real thickness when you ask for it |
+| Metal | Sheets on their levels, joined by vias; or both faces and the side walls of the levels you tick under *Thick metal* | Real thickness when you ask for it |
 | Open space | Exact: there is no box | A box whose faces you place |
 | Use it for | Spirals, capacitors, lines and matching networks on a wafer or board; every design iteration | A check of the planar answer; thick metal at close spacing, a tall air bridge, a bond wire, a package, a die's edge |
 
-A spiral is mostly flat, so the planar solver suits it. Two things are worth a 3D check. One is metal whose thickness is close
-to the gap between turns, because the facing sidewalls then matter. The other is a crossover that stands on tall posts.
+A spiral is mostly flat, so the planar solver suits it. For its Q, tick its levels under
+[*Thick metal*](#thick-metal) in the EM setup, so that the side walls are solved too. A crossover that stands on tall
+posts is worth a 3D check.
 
 ## Draw the part with its leads {#layout}
 
@@ -121,12 +123,45 @@ When you see that note, refine the mesh at the metal, or use lumped ports.
 4. **Give each turn at least four cells across**, with narrow ones at its edges. [Meshing](#meshing) shows a poor mesh and a good
    one.
 5. **Run three frequencies first**: the bottom, the middle and the top of the band. Sweep once those look right.
-6. **Refine once and run again.** Raise *Cells across conductor* first, then *Edge cells*. *Cells per wavelength* does little
+6. **Tick the spiral's levels under [Thick metal](#thick-metal)** in *Solver options*, for the runs you read Q from.
+7. **Refine once and run again.** Raise *Cells across conductor* first, then *Edge cells*. *Cells per wavelength* does little
    here, because the geometry sets the cell size. Change one at a time, so you know which one moved the answer.
 
 More in [The MoM engine](../reference/mom-engine.html): [ports](../reference/mom-engine.html#ports),
 [boundary cells](../reference/mom-engine.html#boundary-cells) and
 [mesh convergence](../reference/mom-engine.html#mesh-convergence).
+
+### Use Thick metal, not Model copper thickness {#thick-metal}
+
+The EM setup has two options for the metal's thickness, one above the other under *Solver options*. **For accuracy, use Thick metal,
+above all for stacked metal.**
+
+- **Model copper thickness** draws each turn slightly wider until its Z₀ is right. The turn is still a flat sheet, so its loss still
+  reads low, and the wider turns sit closer together than the real ones.
+- **Thick metal** solves the current on the top, the bottom and the side walls of the levels you tick. Side walls that face each other
+  across a gap are included.
+
+One coil at 10 GHz: 2.5 turns, 14 µm wide, 10 µm apart, 3 µm gold on 100 µm GaAs. This compares only the
+metal models, in a quasi-static solve; the last row is the third on a much finer mesh.
+
+| Metal | L | Q |
+|---|---|---|
+| Flat sheet as drawn | 1.91 nH | 31.1 |
+| *Model copper thickness* | 1.83 nH | 33.0 |
+| ***Thick metal*** | **1.70 nH** | **26.9** |
+| Faces and side walls, fine mesh | 1.71 nH | 26.7 |
+
+**Stacked metal** is two or more levels joined by vias along the turns. *Thick metal* solves it as one solid conductor, with the via
+metal inside it. On a straight stacked track at 10 GHz its loss reads about 10 % low, where flat sheets read about 35 % low.
+
+- **Tick every level of the stack**, and the crossover's level too.
+- **A ticked level is not widened,** even with *Model copper thickness* on. You can leave that box as it is.
+- **Keep one edge cell** under *Edge mesh*. Without it, the loss of thick metal reads too high.
+- **It takes 2 to 3 times the unknowns,** and it does not run with *Accelerated solve*. Find the shape without it, then tick it for the
+  final runs.
+- **Leave a MIM capacitor's thin plate unticked.** The film sets the capacitance, not the plate's side walls.
+
+More in [Metal thickness](../reference/em-setup.html#metal-thickness).
 
 ## Setting up the 3D run {#three-d}
 
@@ -248,6 +283,8 @@ resistance reads low and the Q reads high.
 - **Peak Q reads about 33 without edge cells and 26 with one.** The inductance moves by only 1 to 2 %, so a good L does not
   mean a good Q.
 - **One edge cell is enough here.** Three give the same Q within 1 %.
+- **With *Thick metal*, stop at one.** The metal's thickness then sets the edge cell, and finer ones do not change the
+  resistance. What is missing from a sheet's loss is the side walls, and no edge cell puts them back.
 - **They cost time.** One edge cell takes this spiral from 1,472 unknowns to 3,046. Leave them off for a first look at L, and turn
   them on before you read Q.
 
@@ -286,7 +323,8 @@ resistance reads low and the Q reads high.
 
 - **Match the ports.** A 3D lumped port goes with a planar Uncalibrated Port. A wall port goes with a planar Edge port. Mixing them
   shows you the port, not the part.
-- **Match the metal.** Compare *Solids* with the technology's real thickness, or *Sheets* with the planar solver's sheets.
+- **Match the metal.** Compare *Solids* with the technology's real thickness, or *Sheets* with the planar solver's sheets. A planar
+  run with *Thick metal* on compares with *Solids*.
 - **Start at the bottom of the band.** There the series branch is the part's R and L, or its C. If those disagree, nothing above will
   agree.
 - **Then compare the shunt capacitance** at each end. A box that is too close and a mesh that is too coarse both show up here.
@@ -301,7 +339,7 @@ resistance reads low and the Q reads high.
 
 1. The stackup is right: H, the film's thickness, both metals' heights, and the crossover's gap in the 3D view.
 2. Leads: straight, one width, 3 H long, square ends, on opposite sides, nothing beside them.
-3. Planar: Edge ports, Band, at least four cells across a turn, even gaps, no warning from Mesh.
+3. Planar: Edge ports, Band, at least four cells across a turn, even gaps, no warning from Mesh, and the spiral's levels ticked under *Thick metal*.
 4. 3D: elements no longer than the metal is wide, and no thin film over the whole die.
 5. 3D: air box at 5 H on the sides and top, the floor on the ground plane, the substrate out to the box.
 6. The mesh follows the smallest gap, turn and via, not only the wavelength.

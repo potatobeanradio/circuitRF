@@ -132,7 +132,7 @@ usually needs them:
 | `technology`, `materials` | before reading or writing a `.ctech` / `.cmat` | the stackup, layers, DRC rules and material records |
 | `schematic` | before the first `.csch` | components, wires, variables and analyses, with a worked example |
 | `layout` | before the first `.clay` | shapes, layers, nets, ports |
-| `em-setup` | before the first `.cem` | solver, mesh, ports and sweep |
+| `em-setup` | before the first `.cem` | solver, mesh, ports, sweep and [thick metal](em-setup.html#metal-thickness) |
 | `remote-host` | before setting up a Linux, macOS or Windows computer to solve on | each step, its command and its check, and what to ask the person first |
 | `cmc` | before building a model with the Model Composer | the `.cmc` document: its data sets, conditions and every step's settings |
 | `model-data` | before producing or importing a model's data | what a model needs, what to run in another simulator, and every file format with an example |
@@ -166,7 +166,8 @@ The order below keeps every expensive step behind a cheap check.
 5. **Draw the layout** (`.clay`). Run `check` for DRC, `render` it to look at, and run `impedance`
    to compare each drawn line's Z0 with what the circuit model assumed.
 6. **Write the EM setup** (`.cem`) and run `check` on it. Its notes report what the solver will mesh
-   and how large the problem is. See the next section.
+   and how large the problem is. For a spiral, close coupled lines or stacked metal, name the levels in `ThickMetalLayers` so that loss, Q
+   and coupling are right; `check` suggests it when a level is mostly narrow metal. See the next section.
 7. **Run EM** once the size is acceptable, then `read` the Touchstone and compare it with step 4.
 8. **Export** the artwork with `convert`, for example a `.clay` in and a `.gds` out.
 

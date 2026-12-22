@@ -757,6 +757,14 @@ public sealed class EmSetup
     public bool ConductorThicknessCorrection { get; set; }
 
     /// <summary>
+    /// <b>Thick metal</b> — the conductor levels a planar run solves with current on both faces and the side walls
+    /// (<c>PlanarConductorLayer.Faces</c>), by stackup name. Empty, the default, solves every level as one sheet and is
+    /// omitted from the <c>.cem</c>, so an existing result keeps its bytes. A level named here is not grown by
+    /// <see cref="ConductorThicknessCorrection"/>. A cross-section or 3D run models real thickness already and ignores this.
+    /// </summary>
+    public List<string> ThickMetalLayers { get; set; } = [];
+
+    /// <summary>
     /// ICF-5 R-icf5-3 — <b>merge each array of identical via cuts into one region</b> in a planar run (its outline, σ
     /// scaled by the fill factor; <see cref="EmExtractionSettings.MergeViaArrays"/>). On by default; the <c>.cem</c>
     /// writes <c>"MergeViaArrays": false</c> only when it is turned off.
@@ -1178,6 +1186,7 @@ public sealed class EmSetup
         if (ReuseViaWeights)                                     set.Add("ReuseViaWeights");
         if (!ShareShallowImages)                                 set.Add("ShareShallowImages");
         if (ConductorThicknessCorrection)                        set.Add("ConductorThicknessCorrection");
+        if (ThickMetalLayers.Count > 0)                          set.Add("ThickMetalLayers");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");
         // brief-em3d-31 — RadiationPattern is read by a driven 3D run too, so it is not planar-only;
@@ -1261,6 +1270,7 @@ public sealed class EmSetup
         ReuseViaWeights        = ReuseViaWeights,
         ShareShallowImages     = ShareShallowImages,
         ConductorThicknessCorrection = ConductorThicknessCorrection,
+        ThickMetalLayers       = [.. ThickMetalLayers],
         MergeViaArrays         = MergeViaArrays,
         EdgePortReturn         = EdgePortReturn,
         LegacyRawSolveRequested = LegacyRawSolveRequested,
@@ -1308,5 +1318,6 @@ public sealed class EmSetup
                AnalysisLevelNames.Count > 0 ? [.. AnalysisLevelNames] : null,
                GroundStackupLayerName is { Length: > 0 } g ? g : null,
                ConductorThicknessCorrection,
-               MergeViaArrays);
+               MergeViaArrays,
+               ThickMetalLayers.Count > 0 ? [.. ThickMetalLayers] : null);
 }

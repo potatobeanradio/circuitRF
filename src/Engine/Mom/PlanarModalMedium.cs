@@ -109,6 +109,13 @@ public sealed record PlanarModalMedium(
         PlanarStandard shortStd, PlanarStandard longStd, GroundedSlab slab,
         PlanarFillSettings? settings = null,
         PlanarFillCores? shortCores = null, PlanarFillCores? longCores = null)
+        => Extract(shortStd, longStd, slab, settings, shortCores, longCores, thick: null);
+
+    /// <inheritdoc cref="Extract(PlanarStandard, PlanarStandard, GroundedSlab, PlanarFillSettings, PlanarFillCores, PlanarFillCores)"/>
+    /// <param name="thick">The standards as thick metal, or null for sheets.</param>
+    internal static PlanarModalMedium Extract(
+        PlanarStandard shortStd, PlanarStandard longStd, GroundedSlab slab,
+        PlanarFillSettings? settings, PlanarFillCores? shortCores, PlanarFillCores? longCores, PlanarThickLine? thick)
     {
         ArgumentNullException.ThrowIfNull(shortStd);
         ArgumentNullException.ThrowIfNull(longStd);
@@ -121,10 +128,15 @@ public sealed record PlanarModalMedium(
                     ?? throw new InvalidOperationException(
                            "A calibration group's standard must carry its per-cell conductor map.");
 
-        var c  = ModalDecomposition.Symmetrise(PlanarDeembed.CapacitanceMatrixPerMetre(
+        var thickMedium = thick is null ? null : LayerStack.FromGroundedSlab(slab);
+        var c  = ModalDecomposition.Symmetrise(thick is not null
+                   ? thick.CapacitanceMatrixPerMetre(thickMedium!, shortMap, longMap, n)
+                   : PlanarDeembed.CapacitanceMatrixPerMetre(
                      shortStd, longStd, slab, shortMap, longMap, n, airFilled: false,
                      settings, shortCores, longCores));
-        var c0 = ModalDecomposition.Symmetrise(PlanarDeembed.CapacitanceMatrixPerMetre(
+        var c0 = ModalDecomposition.Symmetrise(thick is not null
+                   ? thick.CapacitanceMatrixPerMetre(PlanarDeembed.AirFilled(thickMedium!), shortMap, longMap, n)
+                   : PlanarDeembed.CapacitanceMatrixPerMetre(
                      shortStd, longStd, slab, shortMap, longMap, n, airFilled: true,
                      settings, shortCores, longCores));
 

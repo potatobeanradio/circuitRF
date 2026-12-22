@@ -309,6 +309,37 @@ public static class PlanarThicknessCorrection
     }
 
     /// <summary>
+    /// Whether at least <see cref="NarrowShare"/> of a level's metal is lines narrower than <paramref name="limitM"/>, or lies within
+    /// that distance of a gap narrower than it. A share, so that one tight gap on a board does not count, and of the metal rather than
+    /// of the gap, so that a tighter gap counts no less. False on artwork over <see cref="NarrowMostPoints"/> points.
+    /// </summary>
+    public static bool MostlyNarrow(IReadOnlyList<PlanarPolygon> polygons, double limitM)
+    {
+        if (!(limitM > 0) || polygons.Count == 0 || polygons.Sum(p => p.Outer.Count) > NarrowMostPoints) return false;
+        var drawn = Clipper.Union(ToPaths(polygons), FillRule.NonZero);
+        double area = Clipper.Area(drawn), d = 0.5 * limitM * Scale;
+        Paths64 Offset(Paths64 paths, double by) => Clipper.InflatePaths(paths, by, JoinType.Miter, EndType.Polygon);
+        if (area - Clipper.Area(Offset(Offset(drawn, -d), d)) > NarrowShare * area) return true;
+        var gaps = Clipper.Difference(Offset(Offset(drawn, d), -d), drawn, FillRule.NonZero);
+        gaps = Offset(Offset(gaps, -0.02 * d), 0.02 * d);                                       // offsetting's own slivers
+        return Clipper.Area(Clipper.Intersect(Offset(gaps, 2 * d), drawn, FillRule.NonZero)) > NarrowShare * area;
+    }
+
+    /// <summary>The share of a level's metal that <see cref="MostlyNarrow"/> asks for.</summary>
+    public const double NarrowShare = 0.25;
+
+    /// <summary>Artwork larger than this is not measured: thick metal is out of its reach anyway.</summary>
+    public const int NarrowMostPoints = 20_000;
+
+    /// <summary>The share of <paramref name="metal"/>'s area that <paramref name="other"/> covers.</summary>
+    public static double CoveredShare(IReadOnlyList<PlanarPolygon> metal, IReadOnlyList<PlanarPolygon> other)
+    {
+        if (metal.Count == 0 || other.Count == 0) return 0;
+        double area = Clipper.Area(Clipper.Union(ToPaths(metal), FillRule.NonZero));
+        return area > 0 ? Clipper.Area(Clipper.Intersect(ToPaths(metal), ToPaths(other), FillRule.NonZero)) / area : 0;
+    }
+
+    /// <summary>
     /// Grows every polygon by <paramref name="deltaWM"/>/2 along its outward normal, holding each edge
     /// a port label sits on exactly where it is drawn. Declined (null and a reason) when growing would
     /// close a gap between polygons or a slot or hole within one.

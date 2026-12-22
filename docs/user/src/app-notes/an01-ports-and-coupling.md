@@ -3,8 +3,8 @@ title: AN-01 — Coupled Lines, EM Ports, terminations and de-embedding
 slug: app-notes/an01-ports-and-coupling.html
 doc-kind: Application Note
 breadcrumb: Docs > App Notes > AN-01 Coupled lines and EM ports
-lede: How to EM-simulate a pair of coupled lines — which kernel, where the ports go, what circuitRF does when two feeds are coupled at the same reference plane, and how to read the run.
-keywords: coupled lines, coupler, directional coupler, S11, ports, coupling, de-embedding, calibration group, modal error box, even mode, odd mode, passivity, EM, termination, port feed, cross-section kernel
+lede: How to EM-simulate a pair of coupled lines: which kernel, how to model the metal's thickness, where the ports go, what circuitRF does when two feeds are coupled at the same reference plane, and how to read the run.
+keywords: coupled lines, coupler, directional coupler, S11, ports, coupling, de-embedding, calibration group, modal error box, even mode, odd mode, passivity, EM, termination, port feed, cross-section kernel, thick metal, conductor thickness
 ---
 
 <nav class="toc">
@@ -12,6 +12,7 @@ keywords: coupled lines, coupler, directional coupler, S11, ports, coupling, de-
 <ol>
 <li><a href="#structure">The structure</a></li>
 <li><a href="#kernel">Choosing the kernel</a></li>
+<li><a href="#thickness">Model the metal's thickness</a></li>
 <li><a href="#group">Coupled feeds are calibrated together</a></li>
 <li><a href="#results">The result</a></li>
 <li><a href="#refused">When a group cannot be formed, and what to do</a>
@@ -19,6 +20,7 @@ keywords: coupled lines, coupler, directional coupler, S11, ports, coupling, de-
   <li><a href="#passive">A neighbour with no port on it</a></li>
   <li><a href="#moveports">Move the ports, not the circuit</a></li>
   <li><a href="#isolate">Give every port an isolated feed</a></li>
+  <li><a href="#waveport">Use a 3D wave port</a></li>
   </ul></li>
 <li><a href="#practice">Best practice</a></li>
 <li><a href="#compare">Comparing two port configurations properly</a></li>
@@ -38,8 +40,11 @@ Every number and every curve on this page came out of this design or one of its 
 `testdata/portcal/`. One command runs it:
 
 <pre>
-circuitrf em testdata/portcal/coupled-pair/em/coupled-pair.cem
+circuitrf em testdata/portcal/coupled-pair/em/coupled-pair-thick.cem
 </pre>
+
+Its settings are the ones this page recommends: the top copper ticked under **Thick metal**, 20 cells per wavelength,
+4 cells across, and one edge cell.
 
 ## Choosing the kernel {#kernel}
 
@@ -50,25 +55,61 @@ has no de-embedding step to get wrong. Leaving Analysis on `Auto` picks it and s
 <pre>
 Automatic chose "Uniform transmission line": this geometry is a uniform cross-section, which
 that analysis solves exactly and is about a thousand times cheaper than "Full-wave planar".
+Set Analysis to "Full-wave planar" if you want the full-wave answer anyway.
 </pre>
 
-On this pair that is **0.16 s against 9.0 s** for the same seven points on ten cores. So the first
+On this pair that is **0.4 s against 13 s** for the same seven points on ten cores, start-up included. So the first
 question to ask about any coupled-line structure is whether it is uniform end to end. If it is —
 straight coupled lines, a broadside pair, a single transmission line — you are done, and nothing
 below applies.
 
 **Reach for the full-wave planar kernel when the cross-section is not uniform**: a coupler with bends
-or tapers at its ends, lines that fan in and out, anything with a pad or a stub on it. That kernel
-does have a de-embedding step, and the rest of this note is about the one part of it a coupled-line
-layout makes interesting.
+or tapers at its ends, lines that fan in and out, anything with a pad or a stub on it. That kernel needs two things from you
+that the cross-section kernel does not: a choice of [how to model the metal's thickness](#thickness), and ports it can
+[de-embed](#group). The rest of this note is about those two.
+
+**Reach for a 3D solver when the part is not flat layers and metal**: a dielectric that ends, a connector, a bond wire, a package.
+See [Solver — planar or 3D](../reference/em-setup.html#solver-3d). [AN-06](an06-em-of-spirals-and-mim-capacitors.html) compares the
+two on spirals and capacitors.
 
 <div class="callout note">
 <span class="label">Why this page forces the expensive kernel</span>
-<p>The fixture's <code>.cem</code> sets <code>Analysis: Full-wave planar</code> deliberately. Because
-the cheap kernel solves this geometry essentially exactly, it is an <b>oracle</b> — running both on
-one unmodified file measures the full-wave kernel's de-embedding and nothing else. That is what the
-agreement figures below are.</p>
+<p>The fixture's <code>.cem</code> sets <code>Analysis: Full-wave planar</code> deliberately. The cheap kernel solves this
+geometry essentially exactly, the copper's real thickness included, so it is the <b>reference</b> every agreement figure below is
+measured against.</p>
 </div>
+
+## Model the metal's thickness {#thickness}
+
+The planar kernel treats metal as a **flat sheet** unless you tell it otherwise. Between coupled lines that leaves out the two side walls
+that face each other across the gap. The EM setup has two options for it, one above the other under *Solver options*:
+
+- **Model copper thickness** keeps the sheet and draws it slightly wider, until its Z<sub>0</sub> is the real strip's.
+- **Thick metal** solves the current on the top, the bottom and the side walls of each level you tick.
+
+**For accuracy, use Thick metal.** The same pair, solved each way on the same mesh settings, against the cross-section kernel:
+
+| Metal | Worst \|ΔS\| | Worst VSWR of a reflection | ε<sub>eff</sub> of the two modes |
+|---|---|---|---|
+| Flat sheet as drawn | 0.049 | 1.14 | 2.73 · 3.16 |
+| *Model copper thickness* | 0.024 | 1.05 | 2.73 · 3.17 |
+| ***Thick metal*** | **0.022** | **1.05** | **2.51 · 3.07** |
+| Cross-section kernel | — | — | 2.51 · 3.04 |
+
+The worst case is over 1–7 GHz, and for the last two it is the 1 GHz point, where [the ports set the error](#practice). From 3 GHz up,
+*Thick metal* stays within **0.007** and *Model copper thickness* within **0.022**. The modes are at 4 GHz.
+
+The last column is why this matters on coupled lines. Widening the sheet corrects each line's impedance, but not the field between the side
+walls. The two modes then travel at the wrong speeds, and their difference sets a coupler's directivity and the far-end coupling.
+
+- **Tick the level under *Thick metal*** when a line or a gap is only a few metal thicknesses wide. When most of a level is like that and is
+  not ticked, the notes under **Mesh** say so.
+- **Keep one edge cell** under *Edge mesh*. Without it the loss reads too high, and more than one does not help.
+- **Turn *Accelerated solve* off.** Thick metal does not run with it.
+- **It costs 2 to 3 times the unknowns** on most parts. For wide board lines, where only Z<sub>0</sub> matters, *Model copper thickness* is
+  enough, and it costs almost nothing.
+
+More in [Metal thickness](../reference/em-setup.html#metal-thickness).
 
 ## Coupled feeds are calibrated together {#group}
 
@@ -96,8 +137,8 @@ Ports 1, 3 form one CALIBRATION GROUP: their feeds are mutually coupled at the r
 the nearest pair 246 µm apart. They share one 2-conductor calibration standard and one MODAL
 error box of 2×2 blocks, because 2 coupled conductors support 2 modes there and a per-port
 scalar box cannot represent them. The profile spans 0 µm to 754 µm across.
-  1 GHz, ports 1+3: modes 40.2° / ε_eff 2.718 / Z_c 71.53Ω · 42.8° / ε_eff 3.073 / Z_c 157.51Ω;
-  separation 2.55°, …
+  4 GHz, ports 1+3: modes 58.2° / ε_eff 2.506 / Z_c 65.74Ω · 64.4° / ε_eff 3.071 / Z_c 155.00Ω;
+  separation 6.22°, …
 </pre>
 
 ### What this means for you {#group-meaning}
@@ -105,17 +146,17 @@ scalar box cannot represent them. The profile spans 0 µm to 754 µm across.
 - **The modes are extracted from the standard, never assumed.** Even and odd is right for two
   identical lines and wrong for almost anything else, so nothing here assumes it — an asymmetric pair
   and a group of three unequal conductors are the same code path.
-- **The two numbers in that line are the design quantities.** 71.53 Ω and 157.51 Ω with
-  ε<sub>eff</sub> 2.718 and 3.073 are this pair's own modal impedances and effective permittivities,
-  per frequency, for free, on every run that forms a group.
+- **The numbers in that line are the design quantities.** 65.7 Ω and 155 Ω, with ε<sub>eff</sub> 2.51 and 3.07, are this pair's
+  odd- and even-mode impedances and effective permittivities. Every run that forms a group prints them at each frequency.
 - **Mode separation is the number everything rests on**, and it is reported on every point. If two
   modes are too close to tell apart (the floor is 0.5° of electrical length) the run **refuses**
   rather than publishing a smooth, plausible answer built on a modal basis decided by round-off.
-  Three conductors of *equal* width at this spacing are refused for exactly that reason — 0.369°
-  apart at 1 GHz.
-- **It costs almost nothing.** The standard carries the same metal either way, so it is the same mesh
-  and the same ~9× the DUT's unknowns; the four-port coupled pair runs about 13 % slower than the
-  two-port case.
+  Three conductors of *equal* width at this spacing are refused for exactly that reason, 0.369° apart at 1 GHz. Three of different
+  widths (`coupled-triple`) run, with 0.56° there.
+- **The standards are most of the run.** Here they add up to 11 times the part's own unknowns, solved beside it at every frequency. On a
+  larger part their share falls.
+- **A group uses the series-gap edge port**, not the ground-referenced one an isolated feed gets. Its error grows as 1/f, so the bottom of
+  the sweep is the least accurate part of it. The run's notes say so.
 - **Groups hold up to three conductors.** More than that is refused by name rather than discovered as
   a run time.
 
@@ -130,39 +171,36 @@ gets two groups, 1+3 and 2+4.</p>
 
 ## The result {#results}
 
-Same file, same mesh, 1–7 GHz at 200 MHz — plotted in the Data Display exactly as any other result.
+The same setup, 1–7 GHz at 200 MHz, plotted in the Data Display like any other result.
 
 {{ui: an01-coupled-pair-return-loss}}
 
 {{ui: an01-coupled-pair-through-coupled}}
 
 A 254 µm line on 0.9 mm FR-4 is about 116 Ω, so against a 50 Ω reference it is a mismatch that grows
-with frequency: S(1,1) climbs from −17 dB to −5.7 dB across the band while S(2,1) falls from −0.14 dB
-to −2.1 dB. S(3,1) — the backward-coupled port — rises from −20.8 dB to −11.9 dB.
+with frequency: S(1,1) climbs from −17.5 dB to −6.4 dB across the band while S(2,1) falls from −0.15 dB
+to −1.9 dB. S(3,1), the backward-coupled port, rises from −20.3 dB to −11.0 dB.
 
 **Ports 1 and 2 are the two ends of one uniform conductor, so S(1,1) and S(2,2) must coincide.** They
 do, to every digit plotted. That is worth checking on your own structures: where they separate on
 geometry that is symmetric, the mesh or the ports are not.
 
-Against the cross-section kernel on the same unmodified file:
+Against the cross-section kernel on the same file, in dB:
 
-| f (GHz) | S(1,1) planar | S(1,1) exact | S(2,1) planar | S(2,1) exact | S(3,1) planar | S(3,1) exact |
-|---|---|---|---|---|---|---|
-| 1.0 | −17.00 dB | −19.09 dB | −0.14 dB | −0.11 dB | −20.84 dB | −22.22 dB |
-| 2.0 | −12.40 dB | −13.54 dB | −0.42 dB | −0.36 dB | −16.71 dB | −16.78 dB |
-| 3.0 |  −9.76 dB | −10.69 dB | −0.78 dB | −0.70 dB | −14.39 dB | −14.11 dB |
-| 4.0 |  −8.11 dB |  −8.97 dB | −1.16 dB | −1.05 dB | −13.07 dB | −12.62 dB |
-| 5.0 |  −7.02 dB |  −7.84 dB | −1.52 dB | −1.38 dB | −12.36 dB | −11.77 dB |
-| 6.0 |  −6.26 dB |  −7.07 dB | −1.83 dB | −1.66 dB | −12.00 dB | −11.29 dB |
-| 7.0 |  −5.73 dB |  −6.52 dB | −2.08 dB | −1.88 dB | −11.87 dB | −11.05 dB |
+| f (GHz) | S(1,1) planar | S(1,1) exact | S(2,1) planar | S(2,1) exact | S(3,1) planar | S(3,1) exact | Worst \|ΔS\| |
+|---|---|---|---|---|---|---|---|
+| 1.0 | −17.52 | −19.09 | −0.15 | −0.11 | −20.30 | −22.22 | 0.022 |
+| 2.0 | −13.11 | −13.54 | −0.40 | −0.36 | −16.33 | −16.78 | 0.011 |
+| 3.0 | −10.49 | −10.69 | −0.73 | −0.70 | −13.96 | −14.11 | 0.007 |
+| 4.0 | −8.83 | −8.97 | −1.09 | −1.05 | −12.54 | −12.62 | 0.006 |
+| 5.0 | −7.73 | −7.84 | −1.42 | −1.38 | −11.72 | −11.77 | 0.006 |
+| 6.0 | −6.96 | −7.07 | −1.71 | −1.66 | −11.26 | −11.29 | 0.006 |
+| 7.0 | −6.42 | −6.52 | −1.95 | −1.88 | −11.03 | −11.05 | 0.007 |
 
-Worst-case **|ΔS| = 0.0454 over the whole matrix and the whole band**, against the **0.0521** the two
-kernels differ by on the *same* conductors moved 9 mm apart — where there is no coupled feed and
-nothing to get wrong. The de-embedding is inside the floor it is being measured against.
+Read the last column, not the decibels: at 1 GHz a 1.6 dB difference in S(1,1) is a small change in a small number.
 
-The run still reports a small **passivity excess** here — σ<sub>max</sub>(S) = 1.0023 at 1 GHz, on 4
-of the 31 points plotted. Read it as the smoke alarm it is: [below](#practice) for what it is
-reliable at and what it is not.
+The run also reports a small **passivity excess** at 1 GHz, where σ<sub>max</sub>(S) is 1.0011. It is the same low-frequency port error. Read it
+as the smoke alarm it is: [below](#practice) for what it is reliable at and what it is not.
 
 ## When a group cannot be formed, and what to do {#refused}
 
@@ -174,13 +212,11 @@ is **refused**, and no Touchstone is written. This is `testdata/portcal/offset-p
 lines, with the neighbour shortened so its ports sit at a different station:
 
 <pre>
-Calibrated port feeds are not isolated: port 1 has other metal 246 µm away (0.27 substrate
-heights, against the 5 a neighbour that carries a port of its own needs)… Move the feed away
-from its neighbour, or put the port where the line is already isolated.
+Calibrated port feeds are not isolated: port 1 has other metal 246 µm away, at (606.337 µm, 506.145 µm)
+(0.27 substrate heights, against the 5 a neighbour that carries a port of its own needs); …
 
-Why this feed's calibration standard could not simply reproduce the neighbour: Port 3's feed
-has a conductor 246 µm away carrying a port of its own (2 port(s) on it), none of which sits at
-this reference plane facing the same way…
+Why this feed's calibration standard could not simply reproduce the neighbour: Port 1's feed has metal
+246 µm away carrying a port, that does not cross THIS port's own reference plane on its own conductor level …
 </pre>
 
 **It refuses rather than warns because a `.sNp` on disk carries no notes.** Whoever opens that file
@@ -239,15 +275,21 @@ If neither applies, the structure has to supply the isolated run. Same coupled s
 
 | f (GHz) | S(1,1) | S(2,1) | S(3,1) | σ<sub>max</sub> |
 |---|---|---|---|---|
-| 1.0 |  −8.71 dB | −0.69 dB | −26.60 dB | 0.9983 |
-| 3.0 |  −3.85 dB | −2.60 dB | −18.54 dB | 0.9927 |
-| 5.0 |  −4.96 dB | −2.32 dB | −13.13 dB | 0.9900 |
-| 7.0 | −26.85 dB | −0.74 dB | −11.61 dB | 0.9884 |
+| 1.0 |  −8.95 dB | −0.69 dB | −25.24 dB | 0.9986 |
+| 3.0 |  −3.88 dB | −2.62 dB | −18.61 dB | 0.9977 |
+| 5.0 |  −4.84 dB | −2.38 dB | −13.20 dB | 0.9839 |
+| 7.0 | −25.06 dB | −0.79 dB | −11.68 dB | 0.9862 |
 
 Every port reports its own margin — *"6.38 substrate heights, against the 5 a neighbour that carries
 a port of its own needs"* — and the result is passive at every frequency. As in the option above, the
 8 mm of extra line is genuinely part of the structure now and comes out in the circuit if you want
 the planes back at the coupled section's own ends.
+
+### Use a 3D wave port {#waveport}
+
+A 3D setup can put several coupled lines on **one wave port**, which solves their modes on the port's own face. It needs no calibration standard,
+so none of the limits above apply. It is slower to solve and to set up. See
+[Several conductors on one face](../reference/em-setup.html#wave-port-terminals).
 
 ## Best practice {#practice}
 
@@ -284,10 +326,12 @@ Three things are worth knowing about that table.
 modes, every port's clearance and reference plane, the passivity verdict — all of it is printed
 before you plot anything.
 
-**Start from the default mesh and justify every reduction.** Cells per wavelength defaults to 20 and
-cells across to 4. The fixture on this page runs at 5 and 2 because it is a deliberately hard case;
-below about 10 is not a serious answer on real work, and a coarse mesh moves the reference planes off
-your drawn edges.
+**Tick close or narrow metal under *Thick metal*.** On this pair it brings the worst error from 3 GHz up from 0.049 to 0.007.
+[Above](#thickness) for when it is worth the time.
+
+**Start from the default mesh and justify every reduction.** Cells per wavelength defaults to 20, cells across to 4, and Boundary cells to
+*Band*, which meshes bends and tapers as drawn. Below about 10 cells per wavelength is not a serious answer on real work, and a coarse mesh
+moves the reference planes off your drawn edges. This is the pair at 5 and 2:
 
 {{ui: an01-coupled-pair-coarse-mesh}}
 
@@ -295,8 +339,8 @@ your drawn edges.
 solver disagrees with it by 20 dB at the bottom of the band, stop there.
 
 **Check passivity across the whole band, not at one marker.** De-embedding error is strongly
-frequency-dependent: the peel divides by a<sub>21</sub><sup>2</sup>, which grows as frequency falls,
-so **the bottom of the sweep is always the worst place** and is always where to look first.
+frequency-dependent, and for coupled feeds it grows as frequency falls, so **the bottom of the sweep is the worst place**
+and the first place to look.
 
 **And read `NOT PASSIVE` as a smoke alarm, not as a thermometer.** It is reliable at telling you
 *that* something is wrong. It is not reliable at telling you *how* wrong — the worst case measured
@@ -343,8 +387,9 @@ Delete ports from the layout only when you are deliberately changing the experim
 | For a calibration group: the modes are separable, and the run says by how much | Run notes — `MODAL CALIBRATION`, per frequency |
 | Every port's reference plane on the drawn metal edge, not inside it | Per-port notes |
 | No `NOT PASSIVE` note, at any frequency | Run notes |
+| Close or narrow metal is ticked under *Thick metal*, or you know why not | Mesh notes |
 | Adaptive sampling **converged** | Run notes |
-| At least ~10 cells per wavelength, more than one cell across the narrowest conductor | Mesh summary |
+| 20 cells per wavelength, 4 cells across the narrowest conductor, one edge cell | Mesh summary |
 | S(1,1) = S(2,2) where the geometry says it must | Your own plot |
 | One closed-form or previously-trusted number agrees | Your own arithmetic |
 | Every port you care about is present and loaded the way you mean | The layout and the `.cem` |

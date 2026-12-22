@@ -1837,7 +1837,7 @@ which removes the entry.</p>
 <tbody>
 <tr>
 <td><strong>Thickness</strong></td>
-<td>The metal's thickness, in the display unit. Used by the cross-section kernel and by interchange; the full-wave planar kernel solves a zero-thickness sheet and uses this only to place it — see <a href="#ignored">What the EM engine does not read</a> — unless the EM setup turns on <strong>Model copper thickness</strong>, which widens the sheet to match this thickness's Z₀ (<a href="em-setup.html#solver">EM setup</a>).</td>
+<td>The metal's thickness, in the display unit. Used by the cross-section kernel and by interchange; the full-wave planar kernel solves a zero-thickness sheet and uses this only to place it — see <a href="#ignored">What the EM engine does not read</a> — unless the EM setup turns on <strong>Model copper thickness</strong>, which widens the sheet to match this thickness's Z₀, or <strong>Thick metal</strong>, which solves both faces and the side walls (<a href="em-setup.html#metal-thickness">Metal thickness</a>).</td>
 </tr>
 <tr>
 <td><strong>σ (S/m)</strong></td>
@@ -3110,8 +3110,8 @@ silicon makes no contact with it. A doped layer with a profile can be approximat
 <h2 id="ignored">What the EM engine does not read</h2>
 <p>Stated plainly, because a field that is carried but unused is worse than one that is absent:</p>
 <ul>
-<li><strong>Conductor thickness reaches the full-wave kernel's loss model but not its GEOMETRY</strong> — it still
-solves a zero-thickness sheet, so t sets the sheet's surface impedance (and therefore its loss) and
+<li><strong>Conductor thickness reaches the full-wave kernel's loss model but not its GEOMETRY</strong>, unless the EM setup
+ticks the level under <a href="em-setup.html#thick-metal">Thick metal</a> — it otherwise solves a zero-thickness sheet, so t sets the sheet's surface impedance (and therefore its loss) and
 nothing about where the metal is. The thickness is also used by the cross-section kernel and by
 interchange, and the full-wave kernel gives it to one of the two dielectrics beside the conductor.
 Which one is normally invisible (3 µm of metal under a 100 µm substrate moves nothing), and matters

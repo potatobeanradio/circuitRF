@@ -916,6 +916,7 @@ public static partial class PlanarBandFill
         bool wantRad = cores.Kernels > 2;
         int q9 = 9 * cores.Kernels;
         int s = cores.SupportOfCell[a], sc = cores.SupportOfCell[c];
+        if (st.CloseFaces) InRowOrder(cores, ref s, ref sc);
         var sa = sup[s]; var sb = sup[sc];
         var q = new double[q9];
         ReadOnlySpan<double> Q;

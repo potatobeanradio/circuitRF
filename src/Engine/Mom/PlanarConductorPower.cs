@@ -96,6 +96,10 @@ public sealed record PlanarConductorLossInputs(
     PlanarGram          Gram,
     PlanarLevels?       Levels)
 {
+    /// <summary>Thick metal: the power the solve itself booked on both faces and the walls for these currents, since a sum
+    /// on the sheet mesh does not say how the two faces share it. Null on a sheet.</summary>
+    internal Func<Vec<Complex>, double, PlanarConductorPower>? Thick { get; init; }
+
     /// <summary>
     /// <b>½∫Re(Z_s)|J|²dS + Σ½Re(Z_barrel)|I|², watts</b>, over one solved column — the quadratic
     /// form described in this file's header.
@@ -106,6 +110,7 @@ public sealed record PlanarConductorLossInputs(
     public PlanarConductorPower PowerOf(PlanarMesh mesh, Vec<Complex> basisCurrents, double fHz)
     {
         ArgumentNullException.ThrowIfNull(mesh);
+        if (Thick is { } thick) return thick(basisCurrents, fHz);
         if (basisCurrents.Count != mesh.Bases.Count)
             throw new ArgumentException(
                 $"The solution has {basisCurrents.Count} unknowns and the mesh has " +
@@ -184,4 +189,8 @@ public sealed record PlanarConductorLossInputs(
 /// <param name="FilmW">EM-TFR — ½∫R_s|J|²dS over the cells that are resistive film. <b>Not part of
 /// <paramref name="TotalW"/></b>: a terminated antenna's "conductor loss" must not read as most of its
 /// budget because of the resistor it was built with.</param>
-public sealed record PlanarConductorPower(double TotalW, double SheetW, double BarrelW, double FilmW = 0);
+public sealed record PlanarConductorPower(double TotalW, double SheetW, double BarrelW, double FilmW = 0)
+{
+    /// <summary>The part of <see cref="SheetW"/> on thick metal's side walls.</summary>
+    public double WallsW { get; init; }
+}

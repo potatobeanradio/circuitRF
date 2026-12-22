@@ -857,6 +857,12 @@ public static class SurfaceMesher
             : 0.0;
         double c0Scale = Math.Max(1.0, edgeFloorFraction / PlanarMeshSettings.EdgeFractionOfReference);
 
+        // Thick metal: the crowding is spread over about its thickness, so an edge cell finer than twice that adds unknowns
+        // and no accuracy. Only when every level is thick, because the grid's lines are shared with any sheet.
+        double thickEdge = problem.HasThickMetal && c0 > 0
+            ? problem.Layers.Min(l => l.Polygons.Count == 0 ? double.PositiveInfinity : l.Faces is { } tf ? 2 * tf.ThicknessM : 0) : 0;
+        double ThickEdge(double widthM) => thickEdge > 0 ? Math.Min(thickEdge, 0.25 * (widthM > 0 ? widthM : edgeRef)) : 0;
+
         // The growth ratio is DERIVED from the requested cell count rather than fixed, so that the
         // geometric run c₀, c₀r, c₀r², … reaches the bulk cell size in exactly EdgeCells cells.
         //
@@ -961,8 +967,8 @@ public static class SurfaceMesher
         // it. That is a structural invariant, not a hope, and it is what MeshGradingTests asserts.
         double hMaxX = pitch is null ? hx : pitch.MaxPitchX;
         double hMaxY = pitch is null ? hy : pitch.MaxPitchY;
-        var gradedX = Resolve(attractX, ratioX, hMaxX, pitch?.AtX);
-        var gradedY = Resolve(attractY, ratioY, hMaxY, pitch?.AtY);
+        var gradedX = Resolve(attractX, ratioX, hMaxX, pitch?.AtX, PlanarBasisDirection.X);
+        var gradedY = Resolve(attractY, ratioY, hMaxY, pitch?.AtY, PlanarBasisDirection.Y);
         double c0Coarsest = c0;
         int fanCells = 0;
         Measure(gradedX, hMaxX, pitch?.AtX);
@@ -985,8 +991,18 @@ public static class SurfaceMesher
         }
 
         List<GradedAttractor> Resolve(List<EdgeAttractor> raw, double globalRatio, double hMaxAxis,
-                                      Func<double, double>? bulkAt)
+                                      Func<double, double>? bulkAt, PlanarBasisDirection axis)
         {
+            // An edge port's reference plane is one cell in from the end it stands on, so that end keeps the sheet's fine cell:
+            // thick metal's would publish the part short by as much as twice the metal's thickness at each port.
+            var portEnds = new HashSet<double>();
+            if (thickEdge > 0 && ports is not null && raw.Count > 0)
+                foreach (var p in ports)
+                    if (p.Kind == PlanarPortKind.Edge && p.Direction == axis)
+                    {
+                        double at = axis == PlanarBasisDirection.X ? p.Location.X : p.Location.Y;
+                        portEnds.Add(raw.MinBy(a => Math.Abs(a.Coord - at)).Coord);
+                    }
             double globalGrowth = globalRatio > 1.0 ? globalRatio - 1.0 : 0.0;
             var outList = new List<GradedAttractor>(raw.Count);
             // c0 IS ZERO WHEN THE EDGE MESH IS OFF, AND THE LOCAL BRANCH MUST NOT REVIVE IT. The
@@ -1055,6 +1071,7 @@ public static class SurfaceMesher
                 // ends, which is the whole invariant this floor rests on. Same argument, and the
                 // same reason, as PlanarEdgeReference.LocalConductorWidth's own c0 floor.
                 c0i *= c0Scale;
+                if (!portEnds.Contains(a.Coord)) c0i = Math.Max(c0i, ThickEdge(w));
 
                 outList.Add(new GradedAttractor(a.Coord, c0i, gi));
             }
@@ -1227,7 +1244,7 @@ public static class SurfaceMesher
         var stacked = PlanarStackedRegions.Find(gridProblem, gx, gy, cells, cellAtPerLayer, footprints,
                                                 s.StackedRegionMinCells, s.StackedRegionRimCells, ports,
                                                 s.StackedRegionMinSideM, stackExclude);
-        bool stackApplied = s.StackedRegions && stacked is { Any: true };
+        bool stackApplied = s.StackedRegions && stacked is { Any: true } && !problem.HasThickMetal;     // thick metal keeps every level's faces
         if (stackApplied)
         {
             var oldToNew = new int[cells.Count];
@@ -1702,7 +1719,8 @@ public static class SurfaceMesher
         };
         // BST-6 — a solid post's own metal, sideways, as a sheet class on its footprint cells. No cell, basis or order
         // moves; None (the engine default) returns the mesh by reference.
-        var (postMesh, postCells) = PlanarPostSheets.Apply(mesh, problem, s.PostSheet);
+        var (postMesh, postCells) = PlanarPostSheets.Apply(mesh, problem,
+            problem.HasThickMetal && s.PostSheet != PlanarPostSheet.None ? PlanarPostSheet.Lower : s.PostSheet);   // on the face the post stands on
         mesh = postMesh;
         if (postCells > 0)
             notes.Add($"{postCells:N0} via footprint cell(s) carry their solid post's own metal sideways, in parallel with " +
@@ -1992,7 +2010,7 @@ public static class SurfaceMesher
             // EFAN — the note quotes the fraction that was REALISED, never the 3% that was asked
             // for. A finest cell the floor has just coarsened, reported beside a literal "3%", is
             // the same class of statement as a cap that did not bind being reported as one.
-            double c0Realised = c0 * c0Scale;
+            double c0Realised = Math.Max(c0 * c0Scale, ThickEdge(edgeRef));
             string ofWhat = $"{PlanarMeshSettings.EdgeFractionOfReference * c0Scale * 100:0.##}%";
 
             // The growth clamp decides how many cells a fan really has, so 1 and 2 can be one mesh: say both numbers.
@@ -2011,6 +2029,11 @@ public static class SurfaceMesher
             // …and when the floor is what set that fraction, SAY WHICH CONTROL DID IT. The edge cell
             // is the one quantity in this mesh a user cannot see and cannot set, so a number that
             // moved because they lowered Cells across has to name Cells across.
+            if (c0Realised > c0 * c0Scale)
+            {
+                ofWhat = $"{c0Realised / edgeRef * 100:0.##}%";
+                notes.Add($"Thick metal: the edge cell is {fmt(c0Realised)}, from the metal's thickness, or a quarter of its width if that is less. Finer cells do not change the answer.");
+            }
             if (c0Scale > 1.0)
                 notes.Add($"The edge cell is held at {ofWhat} of the metal rather than " +
                           $"{PlanarMeshSettings.EdgeFractionOfReference:P0}, because Cells across a " +
@@ -2115,7 +2138,11 @@ public static class SurfaceMesher
             // it more of the metal is rim than is not.
             string cost = "Edge mesh off — the 1/√d edge current is not resolved, so loss and Z₀ " +
                           "will read low.";
-            notes.Add(rimFraction >= MostlyRimFraction
+            // Thick metal errs the other way: its wall is one narrow cell beside a wide one (RESOLVED.md "Thick metal, Part A").
+            if (problem.HasThickMetal)
+                notes.Add(EmFinding.Warn("Edge mesh off — thick metal needs one edge cell beside each side wall. Without it, loss reads " +
+                                         "up to a third high. Turn Edge mesh on, with one edge cell."));
+            else notes.Add(rimFraction >= MostlyRimFraction
                 ? EmFinding.Warn(
                     cost + $" {rimFraction:P0} of this artwork is within one cell of a conductor " +
                     "edge, so that is not a correction to the current here — it is most of the " +
@@ -2201,7 +2228,19 @@ public static class SurfaceMesher
         foreach (var alt in problem.Alternatives)
             notes.Add($"{alt.Subject} — {alt.Reason}");
 
-        int n = mesh.SolvedUnknownCount;
+        int n = mesh.SolvedUnknownCount, filledCells = cells.Count;
+        // Thick metal: two faces and their walls are what is solved, so they are what is counted. A mesh they cannot be put
+        // on is refused here, where the user reads it, rather than at the first frequency.
+        string? thickRefusal = null;
+        PlanarMesh filled = mesh;
+        if (problem.HasThickMetal)
+            try
+            {
+                (filled, n) = PlanarThickMesh.SolvedOn(PlanarThickProblem.For(problem), mesh, PlanarLevels.From(problem));
+                filledCells = filled.Cells.Count;
+            }
+            catch (PlanarThickMetalRefusedException ex) { thickRefusal = ex.Message; }
+        if (problem.HasThickMetal && aimOn) thickRefusal ??= PlanarSolveContext.ThickAcceleratedRefusal;
         // A limit the setup states is the user's own number, and the run checks it against the
         // machine's memory before it starts — so nearing it is not a warning of the mesher's.
         // With a memory limit the count it allows depends on THIS mesh's cells, so it is asked again
@@ -2215,11 +2254,11 @@ public static class SurfaceMesher
         // limit, no count can bring the mesh back under it, so the verdict is decided and the estimate
         // stands in for the bytes quoted beside it.
         bool pastWithNoCores = limit is not null && !accel
-            && n > CeilingFor(false, limit, new PlanarCoreFootprint(cells.Count, 0, 0, 2, 0, Counted: false));
+            && n > CeilingFor(false, limit, new PlanarCoreFootprint(filledCells, 0, 0, 2, 0, Counted: false));
         // PMS-5 — a block mesh's cores are its support mesh's, and PlanarCoreFootprint counts those (R-pms5-3).
         var coreFootprint = new Lazy<PlanarCoreFootprint>(() => limit is null || pastWithNoCores
-            ? PlanarCoreFootprint.Estimate(n, cells.Count)
-            : PlanarCoreFootprint.For(accel || bandBuilt ? null : mesh, n, cells.Count));
+            ? PlanarCoreFootprint.Estimate(n, filledCells)
+            : PlanarCoreFootprint.For(accel || bandBuilt ? null : filled, n, filledCells));
         if (limit is not null) ceiling = CeilingFor(accel, limit, coreFootprint.Value);
         bool pastMachine = n > ceiling && limit is not null;
         // A sweep with no frequency above 0 Hz is solved as a CONDUCTION network on these rooftops (PlanarDcSolve,
@@ -2245,6 +2284,7 @@ public static class SurfaceMesher
             && (est0.PeakBytes > lim || est0.PeakIsLowerBound))
             pastMachine = true;
         var verdict = conductionOnly ? PlanarBudgetVerdict.Ok
+                    : thickRefusal is not null ? PlanarBudgetVerdict.Refused
                     : pastMachine ? PlanarBudgetVerdict.Warn
                     : n > ceiling ? PlanarBudgetVerdict.Refused
                     : limit is null && n >= (int)(ceiling * WarnFraction) ? PlanarBudgetVerdict.Warn
@@ -2255,14 +2295,17 @@ public static class SurfaceMesher
         // Inserted at index 0 rather than appended: it is the summary of everything below it, and a
         // summary at the bottom of thirty sentences is not a summary. It is written on an Ok mesh
         // too — seeing the headroom before it runs out is most of the point.
-        string budget = BuildBudget(n, cells.Count, coreFootprint, viaUnknowns, mesh.LayerNames, perLayerUnknowns,
+        bool sheets = n == mesh.SolvedUnknownCount;      // the per-level counts are the sheet mesh's
+        string budget = BuildBudget(n, cells.Count, coreFootprint, sheets ? viaUnknowns : 0, sheets ? mesh.LayerNames : [], perLayerUnknowns,
                                     gx.Length, gy.Length, bulkLinesX, bulkLinesY,
                                     accelerated: accel, multiLevel: problem.RequiresGeneralKernel,
                                     rimFraction: rimFraction,
                                     edgeMesh: s.EdgeMesh && s.EdgeCells > 0,
                                     limit: limit, limitSource: limitSource, aimEstimate: aimEstimate);
+        if (n > mesh.SolvedUnknownCount)
+            budget += $" Thick metal: {mesh.SolvedUnknownCount:N0} of them as sheets, {n:N0} on both faces and the side walls.";
         // PMS-3 — off, a qualifying region is a remedy that binds: it removes those unknowns and nothing else does.
-        if (!s.StackedRegions && stacked is { Any: true })
+        if (!s.StackedRegions && !problem.HasThickMetal && stacked is { Any: true })
             budget += $" Stacked regions would save {stacked.SavedUnknowns:N0} of these unknowns " +
                       $"({stacked.SavedRooftops:N0} rooftops, {stacked.SavedVertical:N0} vertical): " +
                       $"{stacked.Regions:N0} via-joined region(s), {stacked.AreaM2 * 1e12:N0} µm², carry metal on " +
@@ -2296,11 +2339,12 @@ public static class SurfaceMesher
         if (localN is { } ln0 && ln0 >= n) localN = null;
 
         string? refusal = null;
-        if (verdict == PlanarBudgetVerdict.Refused)
+        if (thickRefusal is not null) refusal = thickRefusal;
+        else if (verdict == PlanarBudgetVerdict.Refused)
             refusal = BuildRefusal(n, cells.Count, coreFootprint.Value, s, narrowX, narrowY, hx, hy, hWave, x1 - x0, y1 - y0,
                                    cellsAcrossRealised: across,
                                    accelerated: accel,
-                                   acceleratedWouldFit: limit is null
+                                   acceleratedWouldFit: limit is null && !problem.HasThickMetal
                                                       && !accel
                                                       && n <= AcceleratedUnknownCeiling,
                                    multiLevel: problem.RequiresGeneralKernel,
@@ -2320,7 +2364,7 @@ public static class SurfaceMesher
                                    x1 - x0, y1 - y0,
                                    cellsAcrossRealised: across,
                                    accelerated: accel,
-                                   acceleratedWouldFit: !accel
+                                   acceleratedWouldFit: !accel && !problem.HasThickMetal
                                                       && n <= CeilingFor(true, limit, coreFootprint.Value),
                                    multiLevel: problem.RequiresGeneralKernel,
                                    fmt: fmt,

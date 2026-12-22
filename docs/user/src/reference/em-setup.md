@@ -606,35 +606,14 @@ a run is about to be too big *before* you start it.
 
 ## Solver options {#solver}
 
-Ten switches. Six of them either change how the same answer is computed or trade time for memory, and
-change nothing about what is being solved. **Conductor thickness** changes the geometry the solver is
-handed, and so changes the answer, and **Edge ports** changes what an edge port's source is connected to. The two port-de-embedding switches are different in kind and are
+Eleven settings. Six of them either change how the same answer is computed or trade time for memory, and
+change nothing about what is being solved. **Conductor thickness** and **Thick metal** change the metal the solver is
+handed, and so change the answer, and **Edge ports** changes what an edge port's source is connected to. The two port-de-embedding switches are different in kind and are
 described last: one of them changes the answer, and the other publishes an answer circuitRF would
 otherwise refuse to write.
 
-**Conductor thickness — "Model copper thickness"** *(on in a new setup)*. The full-wave solver treats metal
-as a **zero-thickness sheet**, so a thick strip's sidewalls, and the fringing capacitance they add, are
-missing and Z₀ reads **high**. With this on, every outline on a level whose copper has a thickness grows
-by the width at which a sheet has the **same Z₀ as the real strip**. That width is solved with the
-cross-section kernel, which models real metal thickness, on your technology's own stackup, at the port
-width (or a typical width of the artwork when the level has no port). **Port edges stay exactly where
-you drew them**, so no reference plane moves. Gaps between conductors on that level narrow by the same
-amount, which stands in for the extra sidewall coupling of thick metal. The added width is never more than
-half the narrowest gap on the level, and the run's notes say when a gap held it. A level with a gap too
-narrow for any useful amount is left as drawn and the run warns you. The notes also give
-the width added and the impedances it was matched on. One width cannot match ε_eff as well: a thick
-strip's sidewalls are partly in air, so its ε_eff is slightly lower, and the note reports both values.
-A setup file that does not mention this option runs without it, so its results stay exactly as they
-were when it was written.
-
-<div class="callout note">
-<span class="label">How much it moves</span>
-<p>On a 25 µm copper, ~50 Ω line the sheet read about 1 Ω high, and this brought the full-wave answer to
-within 0.1 Ω of the cross-section kernel's thick-metal value. If your full-wave Z₀ disagrees with another
-tool by much more than that, check the <b>stackup heights</b> first. The height between the line and its
-return plane matters far more than thickness. Copper layers between them that carry no artwork count as
-dielectric at their full stated thickness.</p>
-</div>
+**Conductor thickness** and **Thick metal** *(planar only)*. Two ways to account for the metal's thickness. Thick metal is the more
+accurate; see [Metal thickness](#metal-thickness).
 
 **Edge ports — "Ground-referenced edge ports"** *(on by default)*. An edge port's source sits between the
 **ground plane** and the end of the strip, which is what an RF port on a microstrip is. The port then adds
@@ -702,6 +681,76 @@ and says so.
 
 **Cores.** How many cores the full-wave solver may use at once. *Automatic* uses the whole machine.
 Lowering it leaves cores free for other work and makes the run slower; **it never changes the answer.**
+
+### Metal thickness: two options {#metal-thickness}
+
+Both are under **Solver options**, one above the other, and both are for the planar solver. **For accuracy, use Thick metal instead of
+Model copper thickness, above all for stacked metal** (two or more levels joined by vias along a line or a spiral).
+
+| | Model copper thickness | Thick metal |
+|---|---|---|
+| **In the panel** | One checkbox under *Conductor thickness* | One checkbox for each metal level, under *Thick metal* |
+| **In a new setup** | On | Off |
+| **What it does** | Keeps the metal a flat sheet and draws it slightly wider, until its Z₀ is the real strip's | Solves the current on the top, the bottom and the side walls |
+| **Z₀** | Right | Right |
+| **Loss and Q** | Not corrected: loss reads low and Q high | Right to a few percent on a single level |
+| **Coupling across a narrow gap** | Approximate | Side walls included |
+| **Stacked metal** | Still flat sheets | One solid conductor, via metal included |
+| **Cost** | Almost none | 2 to 3 times the unknowns |
+| **Accelerated solve** | Works | Refused |
+
+- **Use Thick metal** for a spiral, stacked metal, a tightly coupled pair, or any line whose loss or Q matters.
+- **Use Model copper thickness** for ordinary board lines, where Z₀ is what matters, or when the part is too big for Thick metal.
+- **You do not have to choose one for the whole part.** A level ticked under *Thick metal* is solved that way and is not widened, even
+  with *Model copper thickness* on. The run's notes say which levels were which.
+- **With both off,** the metal is a flat sheet as drawn. Its thickness then sets only its resistance.
+
+#### Model copper thickness {#model-copper-thickness}
+
+The full-wave solver treats metal
+as a **zero-thickness sheet**, so a thick strip's sidewalls, and the fringing capacitance they add, are
+missing and Z₀ reads **high**. With this on, every outline on a level whose copper has a thickness grows
+by the width at which a sheet has the **same Z₀ as the real strip**. That width is solved with the
+cross-section kernel, which models real metal thickness, on your technology's own stackup, at the port
+width (or a typical width of the artwork when the level has no port). **Port edges stay exactly where
+you drew them**, so no reference plane moves. Gaps between conductors on that level narrow by the same
+amount, which stands in for the extra sidewall coupling of thick metal. The added width is never more than
+half the narrowest gap on the level, and the run's notes say when a gap held it. A level with a gap too
+narrow for any useful amount is left as drawn and the run warns you. The notes also give
+the width added and the impedances it was matched on. One width cannot match ε_eff as well: a thick
+strip's sidewalls are partly in air, so its ε_eff is slightly lower, and the note reports both values.
+A setup file that does not mention this option runs without it, so its results stay exactly as they
+were when it was written.
+
+<div class="callout note">
+<span class="label">How much it moves</span>
+<p>On a 25 µm copper, ~50 Ω line the sheet read about 1 Ω high, and this brought the full-wave answer to
+within 0.1 Ω of the cross-section kernel's thick-metal value. If your full-wave Z₀ disagrees with another
+tool by much more than that, check the <b>stackup heights</b> first. The height between the line and its
+return plane matters far more than thickness. Copper layers between them that carry no artwork count as
+dielectric at their full stated thickness.</p>
+</div>
+
+#### Thick metal {#thick-metal}
+
+Tick a conductor level to solve it with current on **both faces and the side
+walls**, instead of as one sheet. Use it when a line or a gap is only a few metal thicknesses wide: a spiral, a tightly coupled pair, or a narrow
+line whose loss matters.
+
+- **What it fixes.** A sheet carries one current at each point, so it reads conductor loss 10 to 35 % low on such metal, and
+  it leaves out the coupling between facing side walls.
+- **What it costs.** Two to three times the unknowns, so several times the time and memory. The mesh report gives the count.
+- **The mesh.** Keep Edge mesh on, with one edge cell; it is then about twice the metal's thickness, or a
+  quarter of the line's width if that is less. Without it, loss reads up to a third high. Finer edge cells do not improve the loss.
+- **With "Model copper thickness" on**, a ticked level is not widened: its thickness is already there. Other levels still are.
+- **Metal joined along its length by vias**, such as a stacked spiral, is solved as one conductor with the via metal inside it. Its loss
+  reads up to about 10 % low at 10 GHz, where a sheet reads about 35 % low.
+- **It is refused, never replaced by the sheet,** with **Accelerated solve** on, or with Conformal boundary cells. A
+  resistive film stays a sheet.
+- **In the `.cem`** it is `"ThickMetalLayers": ["Metal1", "Metal2"]`, with the stackup's conductor names, not the drawing layers'. `check` and `em --dry-run` report a
+  setup that would be refused, and a name the stackup lacks.
+- **When to turn it on.** The notes under **Mesh**, and `check`, suggest it when most lines or gaps on a level are narrower than 5 times the
+  metal's thickness.
 
 ### Port de-embedding {#deembedding}
 

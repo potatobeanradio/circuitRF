@@ -481,6 +481,7 @@ public static class EmSnpProvenance
             sb.Append("L:").Append(layer.Name).Append(':').Append(R(layer.SigmaSm)).Append(':')
               .Append(R(layer.ThicknessM)).Append(':').Append(R(p.LevelZ(li)));
             if (layer.RoughnessRmsM > 0) sb.Append(":r").Append(R(layer.RoughnessRmsM));
+            if (layer.Faces is { } faces) sb.Append(":thick").Append(R(faces.BelowM)).Append(',').Append(R(faces.AboveM));
             sb.Append('|');
             foreach (var poly in layer.Polygons)
             {

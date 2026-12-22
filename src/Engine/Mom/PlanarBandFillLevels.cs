@@ -170,8 +170,8 @@ public static partial class PlanarBandFill
                     // in the scalar kernel as in the vector. Where no band element is larger than the grid's cells, nothing
                     // changes.
                     double thrBand = st.ShallowImageCells * Math.Max(bandDiam[la], bandDiam[lb]);
-                    bool banded = !BandScaleImagesOffForTest && thrBand > shallow;
-                    if (banded) shallow = thrBand;
+                    bool banded = !BandScaleImagesOffForTest && (thrBand > shallow || st.CloseFaces && thrBand > 0);
+                    if (banded) shallow = Math.Max(shallow, thrBand);
 
                     ShallowImageSplit split;
                     PlanarKernelTerms tq;
@@ -185,7 +185,7 @@ public static partial class PlanarBandFill
                     }
                     else
                     {
-                        split = set.GetMinusShallowImages(GreensKernel.ScalarPotential, za, zb, shallow);
+                        split = set.GetMinusShallowImages(GreensKernel.ScalarPotential, za, zb, shallow, st.CloseFaces);
                         tq = split.Terms.With(st.Order, cores.RhoFloorM);
                         rq = RemainderOf(tq, cores);
                     }
@@ -536,6 +536,14 @@ public static partial class PlanarBandFill
         }
     }
 
+    /// <summary>A pair the way round <see cref="FillBandRows"/> integrates it, outer support first. The two orders agree to
+    /// about 1e-9, which is not enough between two rows a closed current crosses: its charge cancels to the last digit or its
+    /// inductance is lost below a few hundred megahertz. Thick metal's fill only, so every other fill keeps its numbers.</summary>
+    private static void InRowOrder(PlanarBandCores cores, ref int s, ref int c)
+    {
+        if (cores.RowOf[s] < 0 || (cores.RowOf[c] >= 0 && c < s)) (s, c) = (c, s);
+    }
+
     /// <summary>
     /// <b>BST-15 — the grounded edge port's column entry of a band basis whose pulse is not on whole cells.</b> The port's
     /// update (<see cref="PlanarGroundedEdgePort"/>) removes a port rooftop's outer pulse from every row, and reads each
@@ -570,6 +578,7 @@ public static partial class PlanarBandFill
     {
         if (pr.GridMoment(cores, s, c) is { } g) return g;          // PCM-7b — two whole grid cells: the grid's own P
         var st = cores.Settings;
+        if (st.CloseFaces) InRowOrder(cores, ref s, ref c);
         var sa = cores.Supports[s]; var sb = cores.Supports[c];
         int q9 = 9 * cores.Kernels;
         bool wantRad = cores.Kernels > 2;

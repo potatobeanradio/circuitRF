@@ -1571,10 +1571,12 @@ public static class PlanarExtractor
         // ── CONDUCTOR THICKNESS — the sheet-equivalent width (opt-in: .cem ConductorThicknessCorrection).
         // After the vias, because a via that spans a level appends that level's metal above, and that
         // copper is as thick as the rest of the level. See PlanarThicknessCorrection.
+        // A level solved as thick metal has its side walls, so it is never grown too.
+        var thickByLevel = ThickLevels(levels, stack, settings.ThickMetalLayerNames, notes);
         var growthByLevel = new double[levels.Count];
         if (settings.ConductorThicknessCorrection)
-            ApplyThicknessCorrection(shapes, stack, levels, polysByLevel, filmsByLevel, growthByLevel, bridgeFeet, groundTopM,
-                                     perDbu, notes);
+            ApplyThicknessCorrection(shapes, stack, levels, polysByLevel, filmsByLevel, growthByLevel, thickByLevel, bridgeFeet,
+                                     groundTopM, perDbu, notes);
 
         // The conductor levels are built AFTER the vias, because a via that spans a level builds
         // that level's metal: see BuildVias' chain-through block, which appends the barrel's own
@@ -1595,6 +1597,8 @@ public static class PlanarExtractor
             {
                 Films = filmsByLevel[i] is { } films ? films : [],
                 ThicknessGrowthPerSideM = growthByLevel[i],
+                Faces = thickByLevel[i]
+                    ? new PlanarThickFaces(levels[i].SheetM - levels[i].BottomM, levels[i].TopM - levels[i].SheetM) : null,
             };
 
         // MIM-4 — a STRATIFIED medium turns the general kernel on even at one level. Before this
@@ -1616,6 +1620,8 @@ public static class PlanarExtractor
             groundOutlinePolys.Count > 0
                 ? new PlanarGroundOutline(groundBand?.Layer.Name, groundOutlinePolys)
                 : null);
+
+        SuggestThickMetal(problem, levels, notes);
 
         // ── LVP-1 D4 — A DRAWN VIA TO THE PLANE MUST NOT PASS THROUGH ANOTHER LEVEL'S METAL ──────────────
         //
@@ -1908,6 +1914,65 @@ public static class PlanarExtractor
             "or set Stackup.Bottom = Ground.";
     }
 
+    /// <summary>Which levels are solved with two faces and side walls, and a note for each: a film, or a level with no thickness,
+    /// stays a sheet whatever the setup names.</summary>
+    private static bool[] ThickLevels(List<Band> levels, List<Band> stack, string[]? names, List<EmFinding> notes)
+    {
+        var thick = new bool[levels.Count];
+        if (names is null) return thick;
+        var metals = stack.Where(b => b.Layer.Kind == StackupKind.Conductor).Select(b => b.Layer.Name).ToList();
+        foreach (string unknown in names.Where(n => !metals.Contains(n, StringComparer.Ordinal)))
+            notes.Add(EmFinding.Warn($"ThickMetalLayers names '{unknown}', which is not a conductor in the stackup, so it does nothing. " +
+                                     $"The conductors are {string.Join(", ", metals.Select(m => $"'{m}'"))}."));
+        for (int i = 0; i < levels.Count; i++)
+        {
+            string name = levels[i].Layer.Name;
+            if (!names.Contains(name, StringComparer.Ordinal)) continue;
+            double t = levels[i].TopM - levels[i].BottomM;
+            if (ResistiveFilms.IsFilmLevel(levels[i].Layer)) notes.Add($"'{name}' is a resistive film and stays a sheet; thick metal does not apply to it.");
+            else if (!(t > 0)) notes.Add(EmFinding.Warn($"'{name}' has no thickness in the stackup, so it is solved as a sheet, not as thick metal."));
+            else
+            {
+                thick[i] = true;
+                notes.Add($"Thick metal on '{name}' ({t * 1e6:G4} µm): current flows on both faces and the side walls. Its outline is not grown.");
+            }
+        }
+        return thick;
+    }
+
+    /// <summary>How many thicknesses wide a line or gap can be before thick metal is no longer suggested for it.</summary>
+    private const double ThickMetalWithinThicknesses = 5;
+
+    /// <summary>
+    /// Names the levels solved as sheets whose lines or gaps are mostly within a few thicknesses. Levels joined by vias over most of
+    /// their metal are one conductor, so they are measured against the thickness of the whole stack.
+    /// </summary>
+    private static void SuggestThickMetal(PlanarProblem problem, List<Band> levels, List<EmFinding> notes)
+    {
+        bool Sheet(int i) => problem.Layers[i] is { Faces: null, Films.Count: 0, ThicknessM: > 0 } l && l.Polygons.Count > 0
+                             && !ResistiveFilms.IsFilmLevel(levels[i].Layer);
+        var narrow = new List<(string[] Names, double ThicknessM)>();
+        for (int i = 0, last; i < levels.Count; i = last + 1)
+        {
+            last = i;
+            if (!Sheet(i)) continue;
+            while (last + 1 < levels.Count && Sheet(last + 1) && PlanarThicknessCorrection.CoveredShare(problem.Layers[last].Polygons,
+                       [.. (problem.Vias ?? []).Where(v => !v.ToGround && v.LowerLayerIndex == last && v.UpperLayerIndex == last + 1)
+                                               .SelectMany(v => v.Polygons)]) > 0.5)
+                last++;
+            double t = levels[last].TopM - levels[i].BottomM;
+            if (PlanarThicknessCorrection.MostlyNarrow(problem.Layers[i].Polygons, ThickMetalWithinThicknesses * t))
+                narrow.Add(([.. Enumerable.Range(i, last - i + 1).Select(k => $"'{levels[k].Layer.Name}'")], t));
+        }
+        foreach (var same in narrow.GroupBy(n => (Joined: n.Names.Length > 1, Um: $"{n.ThicknessM * 1e6:G4}")))
+        {
+            string[] names = [.. same.SelectMany(n => n.Names)];
+            notes.Add($"Most lines or gaps on {string.Join(" and ", names)} are narrower than {ThickMetalWithinThicknesses:0} times the metal's " +
+                      $"{same.Key.Um} µm{(same.Key.Joined ? " joined" : "")} thickness. For accurate loss, Q and coupling, tick " +
+                      $"{(names.Length > 1 ? "them" : "it")} under Thick metal in Solver options (ThickMetalLayers in the .cem). It takes 2 to 3 times the unknowns.");
+        }
+    }
+
     /// <summary>
     /// Grows each analysis level's outlines by its sheet-equivalent width (see
     /// <see cref="PlanarThicknessCorrection"/>), holding port edges, and says what it did per level —
@@ -1915,8 +1980,8 @@ public static class PlanarExtractor
     /// </summary>
     private static void ApplyThicknessCorrection(
         IReadOnlyList<LayoutShape> shapes, List<Band> stack, List<Band> levels,
-        List<PlanarPolygon>[] polysByLevel, List<PlanarFilmRegion>?[] filmsByLevel, double[] growthByLevel, IReadOnlyList<EmPoint> bridgeFeet, double groundTopM,
-        double perDbu, List<EmFinding> notes)
+        List<PlanarPolygon>[] polysByLevel, List<PlanarFilmRegion>?[] filmsByLevel, double[] growthByLevel, bool[] thickByLevel,
+        IReadOnlyList<EmPoint> bridgeFeet, double groundTopM, double perDbu, List<EmFinding> notes)
     {
         // Edge ports only: an internal (delta-gap) port names a point mid-conductor, not an edge.
         var portPoints = shapes.OfType<LabelShape>()
@@ -1935,7 +2000,7 @@ public static class PlanarExtractor
         {
             var band = levels[i];
             double t = band.TopM - band.BottomM;
-            if (!(t > 0) || polysByLevel[i].Count == 0) continue;
+            if (!(t > 0) || polysByLevel[i].Count == 0 || thickByLevel[i]) continue;
             string name = band.Layer.Name;
 
             // R-tfrv-2 — a film level holds no metal, so there is nothing to correct on it, and nothing to say.

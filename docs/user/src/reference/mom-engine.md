@@ -1586,6 +1586,8 @@ What to look for:
   same direction. That is convergence.
 - **A wandering value is not converging**, and on curved or oblique artwork meshed as a staircase it
   usually means the staircase is changing the shape at each refinement — see [Boundary cells](#boundary-cells).
+- **Narrow, thick metal needs [Thick metal](em-setup.html#thick-metal), not a finer mesh.** A sheet has no side walls, so its loss
+  stays low however fine the edge cells are.
 - **Edge mesh matters more than cell size.** If loss or Z₀ is off, refine the edge cells before refining
   the whole grid; the edge singularity is where the error lives.
 

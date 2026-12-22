@@ -508,7 +508,9 @@ public static class EmRunService
         // now, and flattening them here is what put a warning at the weight of the core count.
         findings.AddRange(report.AllFindings);
 
-
+        // What thick metal cannot be solved with (the accelerated solve, cut cells) is refused by the run, so it is refused here.
+        if (meshed.HasThickMetal && !report.CanSolve && report.Refusal is { } noThick)
+            return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings, noThick, report);
 
         // The memory check a run makes before it fills anything, said here as a warning (a check
         // asks no one). The run's own mesh also carries any feed it grows, so it can be a little larger.
@@ -1605,6 +1607,14 @@ public static class EmRunService
             // rather than an EngineError — the same treatment, and for the same reason, as the feed
             // clearance above. See PlanarPorts.ResolveAll.
             var d = EmDiagnostics.Forwarded("ports", ex.Message);
+            return new EmRunResult(EmRunStatus.Refused, null, null, null, null, null,
+                ex.Message, warnings, Notes: notes, Errors: errors, Kind: choice.Kind,
+                KernelName: choice.KernelName, Diagnostic: d);
+        }
+        catch (PlanarThickMetalRefusedException ex)
+        {
+            // Never a fall-back to the sheet: the setup asked for thick metal, so a run that cannot carry it says so.
+            var d = EmDiagnostics.Forwarded("mesh", ex.Message);
             return new EmRunResult(EmRunStatus.Refused, null, null, null, null, null,
                 ex.Message, warnings, Notes: notes, Errors: errors, Kind: choice.Kind,
                 KernelName: choice.KernelName, Diagnostic: d);

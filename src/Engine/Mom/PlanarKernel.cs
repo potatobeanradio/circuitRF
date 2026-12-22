@@ -612,7 +612,7 @@ public sealed class PlanarKernel
         var context = new PlanarSolveContext(
             report.Mesh, resolved, st.Fill,
             meshed.RequiresGeneralKernel ? PlanarLevels.From(meshed) : null,
-            meshed.Slab.HeightM);
+            meshed.Slab.HeightM, PlanarThickProblem.For(meshed));
         var kernel  = PlanarFrequencyKernel.Fit(
             meshed, fHz, (st.Fill ?? PlanarFillSettings.Default).Order, st.Dcim);
 

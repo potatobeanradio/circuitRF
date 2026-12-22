@@ -302,4 +302,76 @@ public sealed class ConductorThicknessAndRoughnessTests
         Assert.True(back.ToExtractionSettings().ConductorThicknessCorrection);
         Assert.Contains("ConductorThicknessCorrection", back.PlanarOnlyFieldsSet());
     }
+
+    // ── thick metal: current on both faces and the side walls, per layer ──
+
+    [Fact]
+    public void ThickMetal_RoundTripsByLayer_AndASetupWithoutItWritesNoKey()
+    {
+        var setup = new EmSetup { Name = "t", LayoutRef = "x.clay" };
+        Assert.DoesNotContain("ThickMetal", EmSetupPersistence.Serialize(setup));
+        setup.ThickMetalLayers.Add("Top Copper");
+        var back = EmSetupPersistence.Deserialize(EmSetupPersistence.Serialize(setup));
+        Assert.Equal(["Top Copper"], back.ThickMetalLayers);
+        Assert.Equal(["Top Copper"], back.ToExtractionSettings().ThickMetalLayerNames!);
+    }
+
+    [Fact]
+    public void ThickMetal_ReachesTheLevel_ItsOutlineIsNotGrown_AndTheHashMoves()
+    {
+        var grown = EmExtractionSettings.Default with { ConductorThicknessCorrection = true };
+        var sheet = PlanarExtractor.Extract(PortedLine(3000, 20000), StarterTechnologies.Pcb2Layer(), Dbu, 5e9);
+        string layer = Assert.Single(sheet.Problem!.Layers).Name;
+        var x = PlanarExtractor.Extract(PortedLine(3000, 20000), StarterTechnologies.Pcb2Layer(), Dbu, 5e9,
+                                        grown with { ThickMetalLayerNames = [layer] });
+        Assert.True(x.Ok, x.Refusal);
+        var level = Assert.Single(x.Problem!.Layers);
+        Assert.Equal(level.ThicknessM, level.Faces!.BelowM + level.Faces.AboveM, 12);
+        var (_, y0, _, y1) = Assert.Single(level.Polygons).Bounds();
+        Assert.Equal(3000e-6, y1 - y0, 9);
+        Assert.Contains(x.Notes, n => n.StartsWith("Thick metal", StringComparison.Ordinal) && n.Contains("not grown", StringComparison.Ordinal));
+        Assert.NotEqual(EmSnpProvenance.GeometryHash(sheet.Problem!), EmSnpProvenance.GeometryHash(x.Problem!));
+    }
+
+    /// <summary>A narrow line gets the suggestion, a wide one does not, and a ticked level is not told again.</summary>
+    [Fact]
+    public void ThickMetal_IsSuggested_ForNarrowMetalOnly()
+    {
+        IEnumerable<string> Notes(double wUm, string[]? thick = null) => PlanarExtractor.Extract(PortedLine(wUm, 20000),
+            StarterTechnologies.Pcb2Layer(), Dbu, 5e9, EmExtractionSettings.Default with { ThickMetalLayerNames = thick }).Notes;
+        static bool Said(IEnumerable<string> notes) => notes.Any(n => n.Contains("under Thick metal", StringComparison.Ordinal));
+        string layer = Assert.Single(PlanarExtractor.Extract(PortedLine(100, 20000), StarterTechnologies.Pcb2Layer(), Dbu, 5e9).Problem!.Layers).Name;
+        Assert.True(Said(Notes(100)));
+        Assert.False(Said(Notes(3000)));
+        Assert.False(Said(Notes(100, [layer])));
+    }
+
+    /// <summary>What a run refuses or ignores, check says first: the accelerated solve, and a level name the stackup lacks.</summary>
+    [Fact]
+    public void ThickMetal_PreflightRefusesWhatTheRunRefuses_AndNamesAnUnknownLevel()
+    {
+        var view = new LayoutView { DbuPerMicron = Dbu };
+        view.Shapes.AddRange(PortedLine(1000, 8000));
+        EmPreflightResult Pre(bool accelerated, params string[] levels)
+        {
+            var setup = PlanarRunTests.NewSetup();
+            setup.PlanarMesh = setup.PlanarMesh with { EdgeMesh = true, EdgeCells = 1 };
+            setup.AcceleratedSolve = accelerated;
+            setup.ThickMetalLayers.AddRange(levels);
+            return EmRunService.Preflight(setup, PlanarRunTests.Source(view));
+        }
+        Assert.Null(Pre(false, "Top Copper (1 oz)").Refusal);
+        Assert.Contains("ccelerated", Pre(true, "Top Copper (1 oz)").Refusal);
+        Assert.Contains(Pre(false, "Top Copper").Findings, f => f.IsWarning && f.Text.Contains("'Top Copper', which is not a conductor", StringComparison.Ordinal));
+    }
+
+    /// <summary>One tight gap between wide lines is not a narrow level; two narrow lines beside each other are.</summary>
+    [Fact]
+    public void MostlyNarrow_IsAShareOfTheMetal()
+    {
+        static PlanarPolygon Box(double x0, double y0, double x1, double y1) => new([new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1)]);
+        Assert.False(PlanarThicknessCorrection.MostlyNarrow([Box(0, 0, 10e-3, 3e-3), Box(0, 3.1e-3, 10e-3, 6e-3)], 175e-6));
+        Assert.True(PlanarThicknessCorrection.MostlyNarrow([Box(0, 0, 10e-3, 0.2e-3), Box(0, 0.3e-3, 10e-3, 0.5e-3)], 175e-6));   // the gap
+        Assert.Equal(0.5, PlanarThicknessCorrection.CoveredShare([Box(0, 0, 2e-3, 1e-3)], [Box(1e-3, 0, 3e-3, 1e-3)]), 6);
+    }
 }

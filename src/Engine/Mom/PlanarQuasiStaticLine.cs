@@ -360,7 +360,7 @@ public sealed record PlanarQuasiStaticLine(Complex CComplexPerMetre, double C0Pe
     /// weighted sums <see cref="PlanarDeembed.StaticCapacitanceComplex"/> performs, in the same
     /// order, so a PEC run's number is bit-identical to what it was.</para>
     /// </summary>
-    private static PlanarQuasiStaticLine FromCharge(
+    internal static PlanarQuasiStaticLine FromCharge(
         PlanarStandard shortStd, PlanarStandard longStd,
         Complex[] q1, Complex[] q2, Complex c0, PlanarFillSettings? settings,
         Termination? floor, double heightM)
@@ -496,6 +496,10 @@ public sealed record PlanarQuasiStaticConductor(
     PlanarConductorLoss   Loss,
     PlanarMesh            Mesh)
 {
+    /// <summary>Thick metal: the same impedance from the charge on both faces and the walls, which is not one ratio times
+    /// one Z_s. Null on a sheet.</summary>
+    internal Func<double, Complex>? Thick { get; init; }
+
     /// <summary>R per metre at one angular frequency, Ω/m. Exactly 0 on a perfect conductor,
     /// through <see cref="PlanarSurfaceImpedance.Sheet"/>'s own zero rather than by being absent.</summary>
     public double ResistancePerMetreAt(double omegaRadS) => ImpedancePerMetreAt(omegaRadS).Real;
@@ -504,6 +508,7 @@ public sealed record PlanarQuasiStaticConductor(
     /// metal. The same ratio serves both, because Z_s multiplies the same |K|² in the power and in the stored energy.</summary>
     public Complex ImpedancePerMetreAt(double omegaRadS)
     {
+        if (Thick is { } thick) return thick(omegaRadS);
         var zs = Loss.SheetTable(Mesh, omegaRadS);
         Complex z = Complex.Zero;
         for (int i = 0; i < Math.Min(RatioByLayer.Count, zs.Length); i++) z += zs[i] * RatioByLayer[i];

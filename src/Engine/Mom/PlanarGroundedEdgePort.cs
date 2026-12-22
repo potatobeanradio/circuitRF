@@ -141,7 +141,7 @@ public static class PlanarGroundedEdgePort
         var terms = Terminals(mesh, ports, include);
         if (terms.Count == 0) return PlanarExcitation.Solve(system, ports);
 
-        int n = system.Size, k = terms.Count, p = ports.Count;
+        int n = system.Size, k = terms.Count;
         if (n != mesh.Bases.Count)
             throw new ArgumentException("Unknown-count mismatch.", nameof(system));     // an internal invariant
 
@@ -180,6 +180,19 @@ public static class PlanarGroundedEdgePort
             l[k + t] = w;
         }
 
+        var outer = new Mat<Complex>(k, k);
+        for (int t = 0; t < k; t++)
+            for (int u = 0; u < k; u++) outer[t, u] = col[t][outerCells[u]];
+        return Update(system, ports, l, outer, omega);
+    }
+
+    /// <summary>The Woodbury step, given <c>L = [U W]</c> as 2K columns and the outer pulses' own potentials
+    /// <paramref name="outer"/>. Which unknowns and pulses those are is the caller's.</summary>
+    internal static PlanarPortSolution Update(IPlanarOperator system, IReadOnlyList<PlanarPortResolution> ports,
+                                              Vec<Complex>[] l, Mat<Complex> outer, double omega)
+    {
+        int n = system.Size, k = l.Length / 2, p = ports.Count;
+
         // ── one call for B's P columns and L's 2K: the operator streams its factor once ────────
         var rhs = new Vec<Complex>[p + 2 * k];
         for (int j = 0; j < p; j++) rhs[j] = PlanarExcitation.RightHandSide(n, ports[j]);
@@ -198,7 +211,7 @@ public static class PlanarGroundedEdgePort
             g[t, k + t]     -= inv;                   // M⁻¹'s −I blocks, ×σ⁻¹
             g[k + t, t]     -= inv;
             for (int u = 0; u < k; u++)
-                g[k + t, k + u] -= inv * col[t][outerCells[u]];      // −σ⁻¹Q
+                g[k + t, k + u] -= inv * outer[t, u];      // −σ⁻¹Q
         }
         var gLu = g.Lu();
 
