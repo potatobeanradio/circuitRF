@@ -993,7 +993,10 @@ public partial class WorkspaceWindow : Window
     // ---- Tools ▸ Plugins (brief-plg-1) -------------------------------------------------
 
     // The XAML-declared native "Plugins" submenu, found once by header walk (a NativeMenuItem gets no x:Name field).
-    private NativeMenu? _pluginsNativeMenu;
+    private NativeMenu? _pluginsNativeMenu, _toolsNativeMenu;
+    private NativeMenuItem? _pluginsNativeItem;
+    private readonly List<Control> _toolsPluginRows = [];
+    private readonly List<NativeMenuItemBase> _toolsPluginNativeRows = [];
 
     /// <summary>Finds Tools ▸ Plugins on the native bar and refills it just before Tools is shown — NeedsUpdate is
     /// the macOS counterpart of the in-window menu's SubmenuOpened, which never fires there.</summary>
@@ -1004,7 +1007,7 @@ public partial class WorkspaceWindow : Window
             if (top is NativeMenuItem { Header: "Tools", Menu: { } tools })
             {
                 foreach (var sub in tools.Items)
-                    if (sub is NativeMenuItem { Header: "Plugins", Menu: { } plugins }) _pluginsNativeMenu = plugins;
+                    if (sub is NativeMenuItem { Header: "Plugins", Menu: { } plugins } item) (_pluginsNativeMenu, _pluginsNativeItem, _toolsNativeMenu) = (plugins, item, tools);
                 if (_pluginsNativeMenu is null) return;
                 RebuildPluginsMenus();
                 tools.NeedsUpdate += (_, _) => { RebuildPluginsMenus(); _vm?.RefreshToolsMenu(); };
@@ -1028,8 +1031,13 @@ public partial class WorkspaceWindow : Window
 
         void Open(CircuitRF.Design.Plugins.PluginEntry entry) { if (_vm is { } vm) _ = vm.OpenPluginAsync(entry); }
         void Manage() => _vm?.OpenPluginSettings();
-        CircuitRF.Ui.Plugins.PluginsMenu.Fill(PluginsMenuItem, entries, Open, Manage);
-        if (_pluginsNativeMenu is { } native) CircuitRF.Ui.Plugins.PluginsMenu.Fill(native, entries, Open, Manage);
+        var (inTools, submenu) = CircuitRF.Ui.Plugins.PluginsMenu.Split(entries, CircuitRF.Ui.Plugins.PluginHost.InToolsMenu);
+        string empty = entries.Count > 0 ? CircuitRF.Ui.Plugins.PluginsMenu.AllInTools : CircuitRF.Ui.Plugins.PluginsMenu.Empty;
+        CircuitRF.Ui.Plugins.PluginsMenu.Fill(PluginsMenuItem, submenu, Open, Manage, empty);
+        CircuitRF.Ui.Plugins.PluginsMenu.FillTools((ItemsControl)PluginsMenuItem.Parent!, PluginsMenuItem, inTools, Open, _toolsPluginRows);
+        if (_pluginsNativeMenu is not { } native) return;
+        CircuitRF.Ui.Plugins.PluginsMenu.Fill(native, submenu, Open, Manage, empty);
+        CircuitRF.Ui.Plugins.PluginsMenu.FillTools(_toolsNativeMenu!, _pluginsNativeItem!, inTools, Open, _toolsPluginNativeRows);
     }
 
     private void OnEditMenuOpened(object? sender, RoutedEventArgs e)

@@ -23,6 +23,8 @@ internal sealed record Lead(string Name, double L, double C, bool Solved);
 internal sealed record PackageInfo(string Type, Lead? Main, Lead? Peaking, bool Video, Dictionary<Arrangement, string?> Misfit, string? Error)
 {
     public JsonObject? Inside { get; init; }
+    /// <summary>How wide each lead's land on the board is, m.</summary>
+    public IReadOnlyDictionary<string, double> Lands { get; init; } = new Dictionary<string, double>();
     /// <summary>The leads in pin order and the pad pin, as the host call gives them.</summary>
     public IReadOnlyList<string> Leads { get; init; } = [];
     public string Pad { get; init; } = "S";
@@ -60,8 +62,8 @@ internal static class Networks
         var arr = ArrOf(arrangement ?? inp.Arrangement);
         string? room = inp.Room == "from package" ? _pkg?.Misfit.GetValueOrDefault(arr) : arr switch
         {
-            Arrangement.ShuntWires or Arrangement.ShuntWiresAndCmatch when inp.Room == "none" => "no room for Cshunt between die and lead",
-            Arrangement.ShuntWiresAndCmatch when inp.Room == "Cshunt only" => "no room for Cmatch between die and lead",
+            Arrangement.ShuntWires or Arrangement.ShuntWiresAndCmatch when inp.Room == "none" => "no room for the blocking capacitor between die and lead",
+            Arrangement.ShuntWiresAndCmatch when inp.Room == "Cshunt only" => "no room for the T-match capacitor between die and lead",
             _ => null,
         };
         double mainMm = h.First.MainMm, alpha = Architecture.AlphaOf(inp.Architecture);
@@ -108,7 +110,7 @@ internal static class Networks
     {
         string type = inp.Package.Trim();
         double mainMm = h.First.MainMm, peakMm = Architecture.AlphaOf(inp.Architecture) * mainMm;
-        string key = string.Join("|", type, F(mainMm, "R"), F(peakMm, "R"), inp.MainDies, inp.PeakDies, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"));
+        string key = string.Join("|", type, F(mainMm, "R"), F(peakMm, "R"), inp.MainDies, inp.PeakDies, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"), inp.BiasLeads);
         if (type.Length == 0) _pkg = null;
         else if (_pkgKey != key || _pkg is null)
         {
@@ -124,7 +126,7 @@ internal static class Networks
     {
         JsonObject? Call(JsonArray? parts)
         {
-            var call = new JsonObject { ["call"] = "package", ["name"] = type };
+            var call = new JsonObject { ["call"] = "package", ["name"] = type, ["biasLeads"] = inp.BiasLeads };
             if (parts is not null) call["parts"] = parts;
             try { return Designer.Host?.Invoke(id, call); } catch (InvalidOperationException) { return null; }
         }
@@ -143,10 +145,11 @@ internal static class Networks
                 var parts = Parts(arr, inside, inp, mainMm, peakMm);
                 var room = parts is null ? null : Call(parts)?["room"] as JsonObject;
                 misfit[arr] = room?["misfits"] is JsonArray { Count: > 0 } m && m[0] is JsonObject mf
-                    ? $"no room: {(string?)mf["part"]}, {(string?)mf["why"]}" : null;
+                    ? $"no room: {((string?)mf["part"])?.Replace("Cshunt", "blocking capacitor").Replace("Cmatch", "T-match capacitor")}, {(string?)mf["why"]}" : null;
             }
         return new PackageInfo(type, main, peak, video, misfit, main is null ? $"{type}: no D1 lead" : null)
         {
+            Lands = (first["lands"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(l => (string)l["name"]!, l => (double)l["width"]!),
             Inside = first["inside"] as JsonObject, Leads = [.. leads.Select(l => (string?)l["name"] ?? "")], Pad = (string?)first["pad"] ?? "S",
         };
     }
@@ -186,10 +189,22 @@ internal static class Networks
         if (Parts(arr, inside, inp, mainMm, peakMm) is not { } parts) return null;
         var ends = (inside["innerEnds"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(e => (string)e["name"]!,
             e => ((double)e["x"]!, (double)e["y"]!, (double)e["width"]!, (double)e["height"]!));
-        var frame = new PackageFrame(_pkg.Type, _pkg.Leads, _pkg.Pad, ends, (double?)inside["leadTop"] ?? 0.5e-3);
+        var frame = new PackageFrame(_pkg.Type, _pkg.Leads, _pkg.Pad, ends, (double?)inside["leadTop"] ?? 0.5e-3, _pkg.Lands);
         var rects = parts.OfType<JsonObject>().Select(o => new PartRect((string)o["name"]!, (double)o["x"]!, (double)o["y"]!,
             (double)o["width"]!, (double)o["height"]!)).ToList();
         return (frame, rects, _pkg.Misfit.GetValueOrDefault(arr));
+    }
+
+    /// <summary>What packaged Place writes for <paramref name="spec"/>: the design's wires and die technology. <paramref name="staging"/>, when it is
+    /// given, gets the plain die's technology.</summary>
+    public static PackagedSpec Packaged(Inputs inp, Phase4 p4, JsonNode? state, (PackageFrame Frame, List<PartRect> Parts, string? Misfit) plan, PlaceSpec spec, string? staging = null)
+    {
+        var die = DieTechnology.Of(inp, staging);
+        return new PackagedSpec
+        {
+            Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads,
+            Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
+        };
     }
 
     private static string Shape(OutputSpec s) => string.Join("|", OutputOptimizer.Names(s));
@@ -256,13 +271,13 @@ internal static class Networks
         foreach (var name in ArrNames)
         {
             var (spec, room, _) = Spec(inp, h, name);
-            if (room is not null) { rows.Add(new JsonArray(name, "—", "—", "—", "—", room)); continue; }
+            if (room is not null) { rows.Add(new JsonArray(Inputs.Shown(name), "—", "—", "—", "—", room)); continue; }
             var r = OutputOptimizer.Search(spec, inp.Starts, 60, 300);
             var b = r.Best;
-            rows.Add(new JsonArray(name, F(100 * b.WorstEfficiency, "0"), F(b.WorstPeakDb, "0.0"), F(100 * b.AverageEfficiency, "0"),
+            rows.Add(new JsonArray(Inputs.Shown(name), F(100 * b.WorstEfficiency, "0"), F(b.WorstPeakDb, "0.0"), F(100 * b.AverageEfficiency, "0"),
                 $"{r.Succeeded} of {r.Starts.Count}", r.Spread));
             if (name == inp.Arrangement) mine = b.WorstEfficiency;
-            else if (b.WorstEfficiency > bestOther) { bestOther = b.WorstEfficiency; bestName = name; }
+            else if (b.WorstEfficiency > bestOther) { bestOther = b.WorstEfficiency; bestName = Inputs.Shown(name); }
         }
         kept["p4arr"] = rows;
         if (double.IsFinite(mine) && bestOther > mine + 0.02)
@@ -280,7 +295,7 @@ internal static class Networks
         {
             var b = p.Baseband[paths[0].Decoupling.On ? 1 : 0];
             if (b.Peaks.FirstOrDefault() is { } first)
-                p.Notes.Add($"{string.Join(", ", off)}: with shunt wires and no baseband network, Cshunt and the bias lines resonate at {Designer.Fq(first.Frequency)}.");
+                p.Notes.Add($"{string.Join(", ", off)}: with a shunt L and no baseband network, the blocking capacitor and the bias lines resonate at {Designer.Fq(first.Frequency)}.");
         }
         if (state?["p4arrNote"] is JsonValue an && ((string?)an ?? "").Length > 0) p.Notes.Add((string)an!);
         var info = new List<string> { p.Source, p.LeadSource };
@@ -293,7 +308,7 @@ internal static class Networks
         var n = d.NodeLoad(d.Centre);
         info.Add($"Node {Designer.Z(n)} Ω at {Designer.Fq(d.Centre)}");
         if (inp.BiasCL <= 0 && inp.BiasLines > 0) info.Add($"RF cap {F(inp.BiasC * 1e12, "0.#")} pF needs {F(Decoupling.SelfLFromResonance(inp.BiasC, d.Centre) * 1e9, "0.000")} nH");
-        if (p.PhysicalAvg is not null) info.Add($"Wires physical: die {F(DieTop * 1e3, "0.##")}, caps {F(CapTop * 1e3, "0.##")} mm high, loops {F(Loop * 1e3, "0.#")} mm, assumed");
+        if (p.PhysicalAvg is not null) info.Add($"Wires simulated: dies and capacitors {F(inp.DieThick * 1e3, "0.##")} mm high, loops {F(Loop * 1e3, "0.#")} mm, assumed");
         info.AddRange(p.Notes);
         r["netInfo"] = string.Join("\n", info);
 
@@ -426,7 +441,7 @@ internal static class Networks
 
     // ── R-doh10-8: the wires made physical (§8.3) ─────────────────────────────────
 
-    private const double DieTop = 0.1e-3, CapTop = 0.15e-3, Loop = 0.3e-3, PadIn = 0.1e-3;   // assumed, said on screen
+    private const double Loop = 0.3e-3, PadIn = 0.14e-3, PadMargin = 0.1e-3;   // assumed, said on screen
     private static readonly string[] PhysArrays = ["main series", "main shunt", "peaking series", "peaking shunt"];
 
     /// <summary>
@@ -438,8 +453,8 @@ internal static class Networks
     /// </summary>
     public static JsonObject? Physical(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonArray messages)
     {
-        if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Make physical runs inside circuitRF.")); return null; }
-        if (_pkg?.Inside is not { } inside) { messages.Add(Designer.Msg("error", "Make physical needs a package type.")); return null; }
+        if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Simulate wires runs inside circuitRF.")); return null; }
+        if (_pkg?.Inside is not { } inside) { messages.Add(Designer.Msg("error", "Simulate wires needs a package type.")); return null; }
         string staging = Designer.Staging, pkgType = _pkg.Type;
         var arr = ArrOf(inp.Arrangement);
         double mainMm = h.First.MainMm, peakMm = Architecture.AlphaOf(inp.Architecture) * mainMm;
@@ -468,27 +483,30 @@ internal static class Networks
                 var die = rect[$"{path} die"];
                 double x0 = (double)die["x"]!, w = (double)die["width"]!, sign = Math.Sign((double)ends[lead]["y"]!);
                 double y0 = (double)die["y"]! + sign * ((double)die["height"]! / 2 - PadIn);
-                foreach (var (kind, y1, z1, half) in new[] { ("series", (double)ends[lead]["y"]!, leadTop, 0.0),
-                                                              ("shunt", rect.TryGetValue($"{path} Cshunt", out var cs) ? (double)cs["y"]! : double.NaN, CapTop, 0.5) })
+                int Count(string kind) => inp.Wires.FirstOrDefault(r => r.Array == $"{path} {kind}").Count;
+                bool hasShunt = rect.ContainsKey($"{path} Cshunt");
+                var share = PackagedPlacement.Share(Math.Max(1, Count("series")), hasShunt ? Math.Max(1, Count("shunt")) : 0);
+                foreach (var (kind, y1, z1, at) in new[] { ("series", (double)ends[lead]["y"]!, leadTop, share.Series),
+                                                              ("shunt", rect.TryGetValue($"{path} Cshunt", out var cs) ? (double)cs["y"]! : double.NaN, inp.DieThick, share.Shunt) })
                 {
                     if (double.IsNaN(y1)) continue;
                     var row = inp.Wires.FirstOrDefault(r => r.Array == $"{path} {kind}");
                     if (row.Count < 1) continue;
-                    double zt = Math.Max(DieTop, z1) + (loops.Count > names.Count ? loops[names.Count] : Loop), dy = y1 - y0;
+                    double zt = Math.Max(inp.DieThick, z1) + (loops.Count > names.Count ? loops[names.Count] : Loop), dy = y1 - y0;
                     var wires = new JsonArray();
                     for (int i = 0; i < row.Count; i++)
                     {
-                        double x = x0 - w / 2 + (i + 0.5 + half * (i < row.Count - 1 ? 1 : 0)) * w / row.Count;
+                        double x = x0 + (at[i] - 0.5) * (w - 2 * PadMargin);
                         double d = row.Mil * 25.4e-6;
                         wires.Add(new JsonObject
                         {
                             ["DiameterNm"] = Nm(d), ["Material"] = "Gold", ["FootLengthNm"] = Nm(2 * d),
-                            ["Points"] = new JsonArray(Pt(x, y0, DieTop), Pt(x, y0 + dy / 4, zt), Pt(x, y0 + 3 * dy / 4, zt), Pt(x, y1, z1)),
+                            ["Points"] = new JsonArray(Pt(x, y0, inp.DieThick), Pt(x, y0 + dy / 4, zt), Pt(x, y0 + 3 * dy / 4, zt), Pt(x, y1, z1)),
                         });
                     }
                     arrays.Add(new JsonObject { ["Name"] = $"{path} {kind}", ["Wires"] = wires });
                     names.Add($"{path} {kind}");
-                    lengths.Add(Math.Abs(dy) + 2 * (zt - DieTop));
+                    lengths.Add(Math.Abs(dy) + 2 * (zt - inp.DieThick));
                 }
             }
             return arrays;
@@ -506,7 +524,7 @@ internal static class Networks
                 ["FormatVersion"] = 1, ["GroundPlaneEnabled"] = true, ["IncludeCapacitance"] = false, ["OvermoldEr"] = 1,
                 ["ReadoutFrequencyGHz"] = p4.Design.Centre / 1e9, ["OperatingTempC"] = 20, ["Arrays"] = arrays,
             }.ToJsonString());
-            var cnl = new System.Text.StringBuilder($"; {pkgType}: every wire array of both paths, one segment (Doherty Designer, Make physical)\n");
+            var cnl = new System.Text.StringBuilder($"; {pkgType}: every wire array of both paths, one segment (Doherty Designer, Simulate wires)\n");
             for (int k = 0; k < n; k++) cnl.Append(CultureInfo.InvariantCulture, $"Term:T{k + 1} a{k + 1} 0 Num={k + 1} Z=50\n");
             cnl.Append("wBond:WB1");
             for (int k = 0; k < n; k++) cnl.Append(CultureInfo.InvariantCulture, $" a{k + 1} 0");
@@ -551,7 +569,7 @@ internal static class Networks
             rows.Add(new JsonArray(names[k], F(lengths[k] * 1e3, "0.00"), F(hk[k] * 1e3, "0.00"), F(target[k] * 1e9, "0.000"), F(l[k] * 1e9, "0.000") + (off ? " ✗" : ""),
                 j < 0 ? "—" : $"{F(kk, "0.00")} to {names[j]}"));
             if (off) messages.Add(Designer.Msg("warning", $"{names[k]}: {F(l[k] * 1e9, "0.00")} nH at a {F(hk[k] * 1e3, "0.0")} mm loop, network wants {F(target[k] * 1e9, "0.00")} nH: " +
-                (l[k] > target[k] ? "more or shorter wires" : names[k].EndsWith("shunt", StringComparison.Ordinal) ? "fewer wires, or Cshunt further" : "fewer or longer wires") + "."));
+                (l[k] > target[k] ? "more or shorter wires" : names[k].EndsWith("shunt", StringComparison.Ordinal) ? "fewer wires, or the blocking capacitor further" : "fewer or longer wires") + "."));
         }
         messages.Add(Designer.Msg("info", $"Wires made physical: one wBond of {n} arrays, {pkgType}."));
         return new JsonObject

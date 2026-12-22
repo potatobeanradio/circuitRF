@@ -99,6 +99,8 @@ public sealed record PluginReply(
     public JsonObject? Steps { get; init; }
     /// <summary><c>sliders</c> (<c>apiVersion</c> 4): what each slider named shows, by parameter; null when the reply names none.</summary>
     public JsonObject? Sliders { get; init; }
+    /// <summary><c>pickers</c> (<c>apiVersion</c> 5): the lines each picker named offers, by parameter; null when the reply names none.</summary>
+    public JsonObject? Pickers { get; init; }
 
     public bool HasError => Messages.Any(m => m.IsError);
 }
@@ -139,6 +141,11 @@ public sealed record PluginPlacedCell(string? Name, IReadOnlyList<string> Files)
     public PluginDerivedFrom? DerivedFrom { get; init; }
     /// <summary>A line of text written on the sheet circuitRF draws from the cell's <c>.cnl</c> (brief S2L-4), or null.</summary>
     public string? Note { get; init; }
+    /// <summary>How the drawn schematic is laid out and which side of the box symbol each port is on (apiVersion 5), or null.</summary>
+    public PlacedArrangement? Arrange { get; init; }
+    /// <summary>The technology the cell's schematic and layout are in (apiVersion 5), as <see cref="PluginTechnologies.Bring"/> takes it, or null
+    /// for the workspace's default.</summary>
+    public string? Technology { get; init; }
 }
 
 /// <summary>One file a <c>commit</c> made that is not a cell's (brief S2L-4 R-s2l4-7) — a netlist for another program — resolved to a full
@@ -595,6 +602,8 @@ public sealed class PluginSession : IPluginPanelSession
                 string? layoutView = cell["layout"] is JsonValue lv && lv.TryGetValue<string>(out var ln) && ln.Length > 0 ? ln : null;
                 var derive = PlacedDerive.Parse(cell["derive"], out string? deriveProblem);
                 if (deriveProblem is not null) return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer}'s placed {name}: {deriveProblem}"));
+                var arrange = PlacedArrangement.Parse(cell["arrange"], out string? arrangeProblem);
+                if (arrangeProblem is not null) return PluginOutcome<PluginPlaced>.Fail(Soft(PluginFailureKind.Protocol, $"{Peer}'s placed {name}: {arrangeProblem}"));
                 PluginReplaces? replaces = null;
                 if (cell["replaces"] is { } rep)
                 {
@@ -613,7 +622,8 @@ public sealed class PluginSession : IPluginPanelSession
                     derivedFrom = new PluginDerivedFrom(Text("kind"), Text("file"), Text("toolVersion"), dobj["options"]?.DeepClone(), dobj["fit"]?.DeepClone());
                 }
                 string? note = cell["note"] is JsonValue nt && nt.TryGetValue<string>(out var words) && words.Trim().Length > 0 ? words.Trim() : null;
-                cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView, Derive = derive, Replaces = replaces, DerivedFrom = derivedFrom, Note = note });
+                cells.Add(new PluginPlacedCell(name, files) { LayoutView = layoutView, Derive = derive, Replaces = replaces, DerivedFrom = derivedFrom, Note = note, Arrange = arrange,
+                    Technology = cell["technology"] is JsonValue tv && tv.TryGetValue<string>(out var tref) && tref.Trim().Length > 0 ? tref.Trim() : null });
             }
         var exports = new List<PluginExport>();
         if (msg["exports"] is JsonArray made)
@@ -655,6 +665,7 @@ public sealed class PluginSession : IPluginPanelSession
             State = msg["state"]?.DeepClone(),
             Steps = (msg["steps"] as JsonObject)?.DeepClone().AsObject(),
             Sliders = (msg["sliders"] as JsonObject)?.DeepClone().AsObject(),
+            Pickers = (msg["pickers"] as JsonObject)?.DeepClone().AsObject(),
         });
     }
 
@@ -1024,7 +1035,7 @@ public sealed class PluginSession : IPluginPanelSession
 
     /// <summary>A reply that says nothing: what a plugin answers a request it gave up on.</summary>
     private static bool IsBlank(JsonObject reply)
-        => !new[] { "readouts", "views", "messages", "set", "enabled", "steps", "sliders" }.Any(k => reply[k] is JsonObject { Count: > 0 } or JsonArray { Count: > 0 }) && !reply.ContainsKey("state");
+        => !new[] { "readouts", "views", "messages", "set", "enabled", "steps", "sliders", "pickers" }.Any(k => reply[k] is JsonObject { Count: > 0 } or JsonArray { Count: > 0 }) && !reply.ContainsKey("state");
 
     /// <summary>
     /// True once every request cancelled so far has been answered (and its answer dropped), or the session has ended;

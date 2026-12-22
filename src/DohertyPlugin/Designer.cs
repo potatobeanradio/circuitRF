@@ -140,16 +140,23 @@ internal static class Designer
         if (DriverStep.Changed(msg, inp) is { } changed) messages.Add(Msg("info", changed));
         if (action == "exportChain") DriverStep.Export(inp, p13, messages);
         CircuitStep.Views(state, views, payload);
+        // each advice and candidate by its own words, so the list and the button beside it stand on one row
+        reply["pickers"] = new JsonObject
+        {
+            ["tryRow"] = Strings([.. h.Advice.Select((a, i) => $"{i + 1}  {a.Change}{(a.NeedsSecondSupply ? " (second supply)" : "")}")]),
+            ["loadRow"] = Strings([.. inp.Candidates.Select((c, i) => $"{i + 1}  {c.Spec.Name}")]),
+        };
         reply["sliders"] = new JsonObject
         {
             ["f"] = FrequencySlider(inp),
-            ["drive"] = new JsonObject { ["notches"] = new JsonArray([.. Enumerable.Range(1, 10).Select(i => (JsonNode)(i / 10.0))]) },
+            ["drive"] = new JsonObject { ["notches"] = new JsonArray([.. Enumerable.Range(1, 4).Select(i => (JsonNode)(i / 4.0))]) },
         };
         // what there is nothing to draw for yet is said to be empty, so its tab is greyed
         foreach (string later in LaterViews) if (!views.ContainsKey(later)) views[later] = null;
         reply["views"] = views;
         reply["steps"] = Steps(inp, h, p4);
-        ((JsonObject)reply["steps"]!)["input"] = p11.Designed is null ? "notStarted" : "done";
+        ((JsonObject)reply["steps"]!)["input"] = !p11.Ready ? "notStarted" : InputStep.Shortfall(p11) is null ? "done" : "attention";
+        if (action == "designInput" && InputStep.Shortfall(p11) is { } less) messages.Add(Msg("warning", less));
         // Keep in step (§9.1): off by default; on, each change goes to the placed cells unless a conflict is open.
         if (inp.KeepInStep && action == "" && state?["p12"] is JsonObject kp && (kp["conflicts"] as JsonArray)?.Count is null or 0
             && CircuitStep.Act("updateSchematic", msg["id"], inp, p4, p11, state, messages) is { } synced)
@@ -540,7 +547,7 @@ internal static class Designer
 
     private static JsonObject Score(Inputs inp, Heavy h, Phase4 p4, List<string> heat)
     {
-        string from = p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "Networks" : "Networks, not optimized";
+        string from = p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "Output Assembly" : "Output Assembly, not optimized";
         double spec = 10 * Math.Log10(inp.PeakPower * 1000), eff = 100 * p4.WorstEff, mhz = Math.Min(p4.Baseband[0].BelowLimitUpTo, p4.Baseband[1].BelowLimitUpTo);
         double need = p4.SpacingHz;
         // with no baseband network there is nothing to hold to the limit
@@ -568,9 +575,9 @@ internal static class Designer
             rows.Add(new JsonArray("peaking off-state loading", Round(100 * h.Dev.OffStateEfficiency, 1), Round(100 * (h.Dev.OffStateEfficiency - h.Ledger.Final), 1), "Device Effects, Cds + Cgd absorbed"));
         double before = double.IsFinite(h.Dev.OffStateEfficiency) ? h.Dev.OffStateEfficiency : h.Ledger.Rows.Count > 0 ? h.Ledger.Final : double.NaN;
         rows.Add(new JsonArray("output network, wires, leads, loss", Round(100 * p4.WorstAvg, 1), double.IsFinite(before) ? Round(100 * (p4.WorstAvg - before), 1) : null,
-            p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "Networks" : "Networks, not optimized"));
+            p4.Source.StartsWith("optimized", StringComparison.Ordinal) ? "Output Assembly" : "Output Assembly, not optimized"));
         if (p4.PhysicalAvg is { } phys)
-            rows.Add(new JsonArray("wires made physical (wBond)", Round(100 * phys, 1), Round(100 * (phys - p4.WorstAvg), 1), "Networks, Make physical"));
+            rows.Add(new JsonArray("wires made physical (wBond)", Round(100 * phys, 1), Round(100 * (phys - p4.WorstAvg), 1), "Output Assembly, Simulate wires"));
         foreach (var later in new[] { ("harmonics", "Circuit"), ("nonlinear models", "Circuit"), ("back-off for ACLR after DPD", "Linearized") })
             rows.Add(new JsonArray(later.Item1, null, null, later.Item2));
         if (h.Driver is { } d)
@@ -618,7 +625,12 @@ internal static class Designer
     private static JsonObject? Circuit(string action, JsonNode? id, Inputs inp, Heavy h, JsonNode? state, JsonArray messages)
     {
         var p4 = Networks.Compute(inp, h, state);
-        return CircuitStep.Act(action, id, inp, p4, InputStep.Compute(inp, p4, state), state, messages);
+        // a bench runs a single-input design through its splitter, designed first when it has not been
+        var (q, kept) = action is "runBench" or "runDpd" ? InputStep.Ensure(inp, h, id, p4, state, messages) : (InputStep.Compute(inp, p4, state), null);
+        var acted = CircuitStep.Act(action, id, inp, p4, q, state, messages);
+        if (kept is null) return acted;
+        foreach (var (k, v) in acted ?? []) kept[k] = v?.DeepClone();
+        return kept;
     }
 
     /// <summary><c>commit</c> (Place in workspace, §9.1): the design's cells, staged, with the state recording them.</summary>
@@ -630,7 +642,19 @@ internal static class Designer
         string key = inp.HeavyKey() + stamp;
         if (_key != key || _heavy is null) { _heavy = Compute(inp, laws); _key = key; }
         var p4 = Networks.Compute(inp, _heavy, state);
-        return CircuitStep.Commit(msg["id"], inp, _heavy, p4, InputStep.Compute(inp, p4, state), state, Staging ?? Path.GetTempPath());
+        var said = new JsonArray();
+        Networks.Package(inp, _heavy, msg["id"]);
+        var (q, kept) = InputStep.Ensure(inp, _heavy, msg["id"], p4, state, said);
+        if (kept is not null)
+        {
+            var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
+            foreach (var (k, v) in kept) merged[k] = v?.DeepClone();
+            state = merged;
+        }
+        var placed = CircuitStep.Commit(msg["id"], inp, _heavy, p4, q, state, Staging ?? Path.GetTempPath());
+        if (InputStep.Shortfall(q) is { } less) said.Add(Msg("warning", less));
+        foreach (var m in said) ((JsonArray)placed["messages"]!).Add(m!.DeepClone());
+        return placed;
     }
 
     private static JsonObject Steps(Inputs inp, Heavy h, Phase4 p4)

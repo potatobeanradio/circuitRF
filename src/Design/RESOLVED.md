@@ -1,5 +1,21 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A packaged product's 3D view, and what its ports needed (2026-12-22)
+
+`PackageView3d` builds it; the interface is `docs/design/plugins.md` §6.3. What was not obvious:
+
+- **A wire's foot carried onto a part inside the package sank to the flange.** `PackageBonds` knew the leads and the flange but not the parts standing between them, so
+  wires landed on the flange and crossed other arrays.
+- **A port region missed a ground wider than itself.** `C3dPorts` counted a conductor as meeting the region only if one of its vertices was inside. A carrier or a board ground
+  has none there. It now cuts each triangle with the region's plane.
+- **A wave region must start at the ground copper.** With the carrier inside the region too, the section has three conductors.
+- **A wall port needs its section's dielectric to reach both sides of the face.** The unfed air box sides therefore stand on the board's edge when the ports are wall ports.
+- **A thin conducting wall sets the size of a whole section's mesh.** 1 µm side walls took one section past the segment limit. `Em3dWallCalibration` tries again with walls a quarter
+  of the height thick; the answer did not move (C the same to 3 parts in 10⁵ from 50 µm to 2.5 mm).
+- **A lead's direction is read from the body** (`PackageLeadBody.End`), by the land pattern, the board opening and the 3D body alike. The land pattern had taken only the type, so a
+  straight lead had a bent lead's land.
+- **`Math.Round` gives −0**, which was written to the file as `-0`; `NetlistSchematic.Snap` adds 0.0.
+
 ## The planar thickness correction shorted a coil and over-filled a capacitor (2026-12-21)
 
 Conductor thickness correction widens the planar outlines by ΔW, the width that gives a zero-thickness sheet the thick strip's impedance. Three faults, one symptom each:

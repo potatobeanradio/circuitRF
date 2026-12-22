@@ -49,7 +49,7 @@
 <li><a href="#target">1 Target</a></li>
 <li><a href="#arch">2 Architecture</a></li>
 <li><a href="#devices">3 Device Effects</a></li>
-<li><a href="#networks">4 Networks and Input</a></li>
+<li><a href="#networks">Output Assembly and Input</a></li>
 <li><a href="#circuit">5 Circuit</a></li>
 <li><a href="#linearized">6 Linearized</a></li>
 <li><a href="#explain">Explain: the working behind each number</a></li>
@@ -69,15 +69,19 @@ and a module designer. They differ only in which parts of each output path are l
 <a href="../examples/index.html#ex-doherty-mmic">Doherty, an MMIC</a> and
 <a href="../examples/index.html#ex-doherty-module">Doherty, a module with its driver</a>.</p>
 <h2 id="open">Opening it</h2>
-<p>The Designer is a <a href="plugins.html">plugin</a>: <strong>Tools ▸ Plugins ▸ Design ▸ Doherty Designer</strong>. In a source build, build
+<p>The Designer is a <a href="plugins.html">plugin</a>: <strong>Tools ▸ Plugins ▸ Design ▸ Doherty Designer</strong>. <strong>Show in Tools menu</strong>, in Settings ▸ Plugins,
+moves it up to the Tools menu itself. In a source build, build
 <code>src/DohertyPlugin</code> and use <strong>Settings ▸ Plugins ▸ Link Folder…</strong> on that folder. A design is a document,
 <code>name.cdoherty</code>, holding every value you set and what the buttons computed. Open one like any other document.</p>
 <h2 id="window">The window</h2>
 <ul>
 <li><strong>The toolbar</strong>, along the top: the document's commands, one glyph per plot (its name is the tooltip; a plot with nothing to
 show is greyed), and the <strong>Drive</strong> and <strong>Frequency</strong> sliders. Double-click a slider's value to type it. Frequency has
-a notch at each band's edges and Drive at every 0.1, and a drag near one lands on it. Drag the toolbar's bottom edge to size it.</li>
-<li><strong>Steps</strong>, down the left. You can enter at any step and go back at any time.</li>
+a notch at each band's edges and Drive at every 0.25, and a drag near one lands on it. Drag the toolbar's bottom edge to size it.</li>
+<li><strong>Steps</strong>, down the left. You can enter at any step and go back at any time. A step's buttons are at the top of its page.</li>
+<li><strong>A step's colour</strong> is green when its answer is current and meets its limits, amber when it is current and misses one. Most steps answer as you type. Three wait
+for a button: <strong>Output Assembly</strong> for <strong>Optimize</strong>, <strong>Input</strong> for <strong>Design input</strong>, <strong>Circuit</strong> for <strong>Place</strong> or <strong>Run</strong>. Until then the
+later steps use a quick estimate, so you can read every plot without them.</li>
 <li><strong>Scoreboard</strong>, the last step: each specification's worst value in the band against its target, green, yellow, orange or red. The
 step itself shows the worst of them.</li>
 <li><strong>The efficiency ledger</strong>, at the foot: average efficiency after each real effect is added, in a fixed order (ideal
@@ -191,6 +195,9 @@ board, an MMIC or a module. The package, picked from circuitRF's own package typ
 <ul>
 <li><strong>Process</strong>: rated supply, power density (W/mm), Ropt·mm, maximum current per mm and Cds per mm, with gm, Cgs, Cgd, Rin and Roff
 beside them. <em>48 V GaN</em> is 48 V, 10 W/mm, 80 Ω·mm and 0.35 pF/mm; <em>28 V GaN</em> is approximate.</li>
+<li><strong>PCB technology</strong> and <strong>Die technology</strong>, on the Process step: what the board and the dies are made of. Each lists the workspace's technologies and circuitRF's
+own, and <code>…</code> picks a <code>.ctech</code> file; Place copies one the workspace lacks into it. <em>Plain die</em> needs no file: a slab of the process's substrate, <strong>Die Thickness</strong> high (100 µm),
+with a bond pad metal under a passivation opening.</li>
 <li><strong>Drain supplies</strong>, on the Process step: the main's and the peaking devices' rails, 28 V and 48 V say. Below the process's rating
 the swing, power density and Ropt·mm fall with the rail. A placed amplifier on two rails has a VDDP pin for the peaking supply and a DC
 block where the paths join.</li>
@@ -206,7 +213,7 @@ gain, follows from the OBO: 1:1 at 6 dB, 1:1.5 at 8 dB. A smaller peaking device
 the efficiency peak deeper than the OBO, and the Design card says where. With them go the phase
 branch, the peaking law (class C or linear from turn-on) and the knee. <strong>Combining node</strong>: the impedance where the paths
 join, its slope over frequency, the number of matching sections to 50 Ω and the centre frequency; <strong>Best for this band</strong>
-searches the node for the best worst case in the bands. <strong>Three sizes</strong> (<code>1:1:1</code>, <code>1:2:2</code>)
+searches the node for the best worst case in the bands. <strong>Advisor</strong> lists changes that would widen it, best first: pick one and press <strong>Try it</strong>. <strong>Three sizes</strong> (<code>1:1:1</code>, <code>1:2:2</code>)
 make it a three-way.</p>
 <p><strong>Candidates</strong> keep several designs side by side: <strong>Keep current</strong>, <strong>Load</strong>, and <strong>Compare</strong>, which lays them over each
 other and lists them in one table. <strong>Driver</strong> gives the driver's budget, and with <em>Stages: with driver</em>, its size, its
@@ -222,15 +229,16 @@ load-pull data (<strong>Read</strong>); and the nonlinear model itself in the pl
 </code></pre>
 <p>with s = 0.02 V, κ = 0.5 V and Vknee = 7.5 V on the 48 V process. <strong>Output Matching</strong> lists each path's segments from the device
 outwards (wire arrays, capacitors, lead, lines) and whether each is locked. <strong>Dies and stability</strong> checks parallel dies for the odd mode and
-reads K and μ. <strong>Doherty friendly</strong> answers, for a device alone, what efficiency at back-off its inside allows as a main or
+reads K and μ. <em>Lg per die</em> and <em>Ld per die</em> are the gate and drain wire inductance of one die: they are used in those two checks only, not in the output match. <strong>Doherty friendly</strong> answers, for a device alone, what efficiency at back-off its inside allows as a main or
 peaking device, and how much phase the board must add.</p>
-<h2 id="networks">Networks and Input</h2>
-<p><strong>Networks</strong> designs the output network: the arrangement (series wires only, series and shunt wires, or shunt wires and
-Cmatch), the room in the package, Cshunt, the baseband network (decoupling, bias lines, video leads), and the wire arrays.
-<strong>Optimize</strong> searches the network on the evaluator; <strong>Compare arrangements</strong> shows what each arrangement would give.
-<strong>Make physical, simulate</strong> draws the wire arrays in the package with circuitRF's wire calculation and reports, per array,
+<h2 id="networks">Output Assembly and Input</h2>
+<p><strong>Output Assembly</strong> designs what stands between the dies and the output leads: die placement, wires, the blocking capacitor, the T-match capacitor and the baseband
+network (decoupling, bias lines, video leads). <strong>Output wires</strong> picks the network: <em>series wires</em>, <em>shunt L</em> (wires to a blocking capacitor), or <em>shunt L plus T match</em>
+(a second capacitor between the die and the lead).
+<strong>Optimize</strong> searches the network on the evaluator; <strong>Compare</strong> shows what each choice of output wires would give.
+<strong>Simulate wires</strong> draws the wire arrays in the package with circuitRF's wire calculation and reports, per array,
 the inductance it has against what the network wants: <em>peaking shunt: 1.19 nH at a 2.0 mm loop, network wants 2.12 nH:
-fewer wires, or Cshunt further.</em> The heat table gives each wire's and trace's temperature against its limit.</p>
+fewer wires, or the blocking capacitor further.</em> The heat table gives each wire's and trace's temperature against its limit.</p>
 <p><strong>Input</strong> designs the gate matches, the splitter (Wilkinson or coupler, with a delay line in the peaking input), the
 peaking gate bias and the phase. <strong>Design input</strong> matches each gate at the break point, at peak, or between, and with a
 package matches through the package's gate path.</p>
@@ -238,7 +246,17 @@ package matches through the package's gate path.</p>
 <p><strong>Place</strong> writes the design into the workspace as ordinary cells: one per block (input, output, combiner, splitter, bias,
 each device), the amplifier with each die placed separately, and the benches. With a package, it also writes the
 packaged product (dies, capacitors, the package, one wire design seated on the pads, board lines) in schematic, layout
-and 3D, and the amplifier and drive-up bench around it.</p>
+and 3D, and the amplifier and drive-up bench around it. The amplifier reads left to right, main on top and peaking below.</p>
+<p>A bench is driven through the splitter you chose, from one source. Two sources stand at the gates only with <em>two drives</em> as the splitter, and in the
+Map and optimizer benches, which vary the split and phase. Each drive-up opens on a data display of its own: Pout against Pin in dBm, gain, AM-PM and drain efficiency.</p>
+<p><strong>The 3D view of a packaged product</strong> is ready to run by EM:</p>
+<ul>
+<li>Each die has its gate and drain bond pads on one substrate, with a lumped port per pad, from the top of the flange to the underside of the pad. Capacitor pads have one too.</li>
+<li><strong>3D ports</strong>: <em>wave</em> or <em>wall</em> ports on the board's edges. Board lines are as wide as the lead's land all the way to the edge, and each port's reference plane is moved in to the
+edge of the board cutout.</li>
+<li><strong>Bias leads</strong>: <em>bent</em> takes their lines and ports out beside the drain, <em>straight</em> out of the package's two ends.</li>
+<li>The package's lead inductances are in the solve, so set <code>L</code> and <code>C</code> to 0 on the schematic's Package when you use the EM result with it.</li>
+</ul>
 <table>
 <thead>
 <tr>
@@ -437,10 +455,10 @@ dip with ideal devices.</p>
 Pavg / (Pavg/η_final + P_driver/η_driver).</p>
 <h2 id="limits">What is not built yet</h2>
 <ul>
-<li><strong>Three-way designs</strong> run in Target and Architecture only. Device Effects, Networks and Circuit show the two-way twin, marked as such.</li>
+<li><strong>Three-way designs</strong> run in Target and Architecture only. Device Effects, Output Assembly and Circuit show the two-way twin, marked as such.</li>
 <li><strong>Linearized efficiency is not swept in power</strong>: L2 to L4 are at the specified average (and L2 at the highest average
 meeting the limits), so the curve of linearized ACLR against efficiency is not drawn. Two-input DPD is not built.</li>
-<li><strong>A packaged design is limited by the wires the package can hold.</strong> Make physical says what each array reaches; the
+<li><strong>A packaged design is limited by the wires the package can hold.</strong> Simulate wires says what each array reaches; the
 <a href="../examples/index.html#ex-doherty-packaged">example</a> reaches at most about 27 W at the band centre where the evaluator, with the network's own
 values, says 540 W.</li>
 <li><strong>Packaged, the evaluator and HB disagree at some drives</strong> (up to twice apart in output power): the coupling between

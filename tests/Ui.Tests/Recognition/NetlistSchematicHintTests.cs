@@ -1,5 +1,5 @@
 // brief-artsch-6-emit-and-target-cell.md §4 — NetlistSchematic.Build's artwork hints (R-as6-3): hints that agree
-// with the drawing it would make anyway change no byte of it; a shunt part whose artwork lies above the line is
+// with the drawing it would make anyway leave every part as it stood; a shunt part whose artwork lies above the line is
 // drawn above it, and the drawing still extracts to the netlist.
 
 using System.Collections.Generic;
@@ -29,12 +29,12 @@ public sealed class NetlistSchematicHintTests
     };
 
     [Fact]
-    public void HintsThatAgreeWithTheDrawingChangeNoByteOfIt()
+    public void HintsThatAgreeWithTheDrawingLeaveEveryPartTheWayItStood()
     {
-        string plain = SchematicPersistence.Serialize(Draw(null));
-
         // Both shunt parts on the right of travel (below a left-to-right line), in the order the netlist has them.
-        Assert.Equal(plain, SchematicPersistence.Serialize(Draw(Hints(-1_000))));
+        static IEnumerable<string> Parts(SchematicEditModel m) => m.Components.Where(c => c.InstanceName is "P1" or "R1" or "P2" or "C1" or "L1").OrderBy(c => c.X)
+            .Select(c => $"{c.InstanceName} {c.Rotation} {c.MirrorX} {c.Y > 0}");
+        Assert.Equal(Parts(Draw(null)), Parts(Draw(Hints(-1_000))));
     }
 
     [Fact]

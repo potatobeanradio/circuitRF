@@ -27,6 +27,9 @@ public sealed class PackageModel : ComponentModel, ILumpedNetwork, IReportsWarni
     /// <summary>The parameter naming a DFN's or QFN's frame thickness (<see cref="PackageFlange"/>); any other package ignores it.</summary>
     public const string FlangeParameter = "Flange";
 
+    /// <summary>The parameter saying whether the bias leads are bent or straight (<see cref="PackageBiasLeads"/>): artwork only.</summary>
+    public const string BiasLeadsParameter = "BiasLeads";
+
     public const double LeadOhms = 1e-3, PadOhms = 1e-4;
 
     private readonly double[] _l, _c;

@@ -39,7 +39,23 @@ public readonly record struct PackageSlot(decimal XMm, decimal RadiusMm, decimal
 /// <param name="Plan">Its outline from above.</param>
 /// <param name="Bond">The part of its top a bond wire can land on: inside the body, on the shelf where a ceramic package has one.</param>
 public sealed record PackageLeadBody(string Name, SmtSide Side, decimal CentreMm, decimal WidthMm, decimal InnerWidthMm,
-                                     IReadOnlyList<(decimal X, decimal Y)> Plan, IReadOnlyList<(decimal X, decimal Y)> Bond);
+                                     IReadOnlyList<(decimal X, decimal Y)> Plan, IReadOnlyList<(decimal X, decimal Y)> Bond)
+{
+    /// <summary>The way its outer end points, where its board line leaves: <see cref="Side"/>, except for a bent bias lead.</summary>
+    public SmtSide End { get; init; } = Side;
+}
+
+/// <summary>How the bias (video) leads of a <c>-2</c> package are formed: bent round to run out beside the drain leads, or left straight,
+/// out of the package's two ends. The land pattern and the 3D body follow; a lead's L and C are of its part inside the body and do not.</summary>
+public static class PackageBiasLeads
+{
+    public const string Bent = "Bent", Straight = "Straight";
+
+    public static IReadOnlyList<string> Names { get; } = [Bent, Straight];
+
+    /// <summary>Whether <paramref name="text"/>, quoted or not, is <see cref="Straight"/>.</summary>
+    public static bool IsStraight(string? text) => string.Equals((text ?? "").Trim().Trim('"'), Straight, StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>The frame thicknesses a leadless package can be given: the pad and the contacts are one sheet. 8 mil is the JEDEC outlines'
 /// 0.20 mm.</summary>
@@ -108,6 +124,15 @@ public sealed record PackageBody(string Name, PackageFamily Family,
     /// <summary>This package with a frame <paramref name="mil"/> thick; itself where that is null or its thickness is not a choice.</summary>
     public PackageBody WithFlange(int? mil)
         => mil is not { } m || FlangeMil is null || m == FlangeMil ? this : this with { FlangeMil = m, LeadTMm = PackageFlange.Mm(m) };
+
+    /// <summary>The leads with the bias leads straight; null where the package has none.</summary>
+    internal IReadOnlyList<PackageLeadBody>? StraightBias { get; init; }
+
+    /// <summary>Whether the package has bias leads that can be bent or straight (<see cref="PackageBiasLeads"/>).</summary>
+    public bool HasBiasLeads => StraightBias is not null;
+
+    /// <summary>This package with its bias leads <paramref name="straight"/>; itself where it has none.</summary>
+    public PackageBody WithBiasLeads(bool straight) => straight && StraightBias is { } leads ? this with { Leads = leads } : this;
 
     /// <summary>In pin order, the pad or flange not among them.</summary>
     public IReadOnlyList<PackageLeadBody> Leads { get; init; } = [];
@@ -217,9 +242,15 @@ public static class PackageBodies
                 [(xi, 1.75m), (edge + 0.5m, 1.75m), (xo, 4.1m), (xo, span / 2), (xl, span / 2), (xl, 4.7m), (xl - 0.4m, 4.5m), (xi, 4.5m)],
                 [(xi, 1.75m), (edge, 1.75m), (edge, 4.5m), (xi, 4.5m)]);
         }
+        PackageLeadBody Ahead(string pin, int sign)
+        {
+            decimal edge = body.X / 2;
+            return Straight(new(pin, sign > 0 ? SmtSide.Right : SmtSide.Left, 3.125m, 2.75m, 2.75m), Math.Max(edge, slug.X / 2) + (span - body.Y) / 2, edge - VideoIn, 0m, edge);
+        }
+        PackageLeadBody[] row = [.. leads.Select(l => Straight(l, span / 2, inner, l.InnerMm > l.WidthMm ? Shelf : 0m, body.Y / 2))];
         return new PackageBody(name, PackageFamily.Overmold, body.X, body.Y, body.H, 0m, slug.X, slug.Y, slug.T,
                                leadT, leadZ, leadIn, Shelf, span, 0m)
-            { Pad = Rect(slug.X, slug.Y), Leads = WithVideo([.. leads.Select(l => Straight(l, span / 2, inner, l.InnerMm > l.WidthMm ? Shelf : 0m, body.Y / 2))], videoX, Video) };
+            { Pad = Rect(slug.X, slug.Y), Leads = WithVideo(row, videoX, Video), StraightBias = videoX == 0m ? null : WithVideo(row, videoX, Ahead) };
     }
 
     private static PackageBody WideBody(string name, decimal x)
@@ -245,11 +276,17 @@ public static class PackageBodies
                 [(xi, 1.7m), (edge, 1.7m), (xo, 4.05m), (xo, span / 2), (xl, span / 2), (xl, 5.4m), (edge, 4m), (xi, 4m)],
                 [(xi, 1.7m), (xi + Bare, 1.7m), (xi + Bare, 4m), (xi, 4m)]);
         }
+        PackageLeadBody Ahead(string pin, int sign)
+        {
+            decimal edge = frame.X / 2, xi = edge - wall;
+            return Straight(new(pin, sign > 0 ? SmtSide.Right : SmtSide.Left, 2.85m, 2.3m, 2.3m), Math.Max(edge, flange.X / 2) + (span - frame.Y) / 2, xi, 0m, xi + Bare);
+        }
+        PackageLeadBody[] row = [.. leads.Select(l => Straight(l, span / 2, inner, shelf, inner + bare))];
         return new PackageBody(name, PackageFamily.Ceramic, frame.X, frame.Y, height, 0m, flange.X, flange.Y, flange.T,
                                leadT, flange.T + PackageBody.FrameHeightMm, wall + shelf, shelf, span, 0m)
             { WallMm = wall, LidTMm = lid, Pad = Rect(flange.X, flange.Y),
               WindowMm = (frame.X - 2 * wall, 2 * inner), CavityMm = (frame.X - 2 * wall + (videoX > 0 ? 2 * Bare : 0m), 2 * (inner + bare)),
-              Leads = WithVideo([.. leads.Select(l => Straight(l, span / 2, inner, shelf, inner + bare))], videoX, Video) };
+              Leads = WithVideo(row, videoX, Video), StraightBias = videoX == 0m ? null : WithVideo(row, videoX, Ahead) };
     }
 
     /// <summary>The video leads where they count: V2 on the right after the gates, V1 on the left after the drains.</summary>
@@ -315,6 +352,6 @@ public static class PackageBodies
     {
         (decimal X, decimal Y)[] Turn((decimal X, decimal Y)[] ring)
             => sign > 0 ? ring : [.. ring.Reverse().Select(q => (-q.X, q.Y))];
-        return new(name, sign > 0 ? SmtSide.Right : SmtSide.Left, sign * x, w, w, Turn(plan), Turn(bond));
+        return new(name, sign > 0 ? SmtSide.Right : SmtSide.Left, sign * x, w, w, Turn(plan), Turn(bond)) { End = SmtSide.Top };
     }
 }

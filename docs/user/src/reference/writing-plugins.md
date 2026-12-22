@@ -258,6 +258,16 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 | `"row": [group, group]` | Groups side by side in equal columns, stacked when the pane is narrow |
 | `"was": {"old": "new"}` on a choice | A renamed option: documents holding the old text open on the new |
 
+### Pickers, technologies from anywhere, and placed drawings (version 5) {#toolbar5}
+
+| Write | For |
+|---|---|
+| `"control": "picker"` on an `int`, and `"pickers": {"pick": ["1  Wider node", "2  …"]}` in a reply | A combo box of lines you send; the value is the line's number, from 1 |
+| `"anywhere": true` on a `technology` | The picker also lists circuitRF's own technologies and has a `…` for a `.ctech` file. With `"optional": true`, `"none": "Plain die"` names choosing nothing |
+| `"technology"` on a placed cell | The technology its layout uses, copied into the workspace when it lacks it |
+| `"arrange"` on a placed cell | Where the parts of the drawing made from its `.cnl` stand, and which way they face |
+| `"ports3d": "wave"` or `"wall"` in `derive` | The ports of the 3D view, at the board's edges |
+
 `hello` also carries `frequencyUnit`, the user's preferred unit, for text you write yourself. Quantities in `Hz` are already shown in it.
 
 A view name is placed once. An element or view kind this circuitRF does not know is drawn as an empty frame and noted,
@@ -541,6 +551,7 @@ folder and answer `placed {id, cells: [{name, files, layout?}]}`:
   | `.clay` | `layout/` | circuitRF's layout reader |
   | `.c3d` | `3d/` | circuitRF's 3D view reader |
   | `.cem` | `em/` | It must read, and its layout must resolve |
+  | `.cdd` | the workspace folder, as the display the cell's runs open (version 5) | It must read. One already there is kept |
 
 - **`layout`: name a `layout` view instead of staging a `.clay`.** `"layout": "artwork"` has circuitRF write the
   artwork view of your last reply, ports as port labels, as the cell's `layout/artwork.clay` — what was drawn is what

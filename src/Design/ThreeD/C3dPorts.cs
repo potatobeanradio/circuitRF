@@ -1810,13 +1810,14 @@ public static class C3dPorts
 
     /// <summary>
     /// Where conductor <paramref name="c"/> meets the plane at <paramref name="h"/> inside the rectangle, as a (u, v) box —
-    /// or null. Its vertices on the plane and its edges crossing it, clipped to the rectangle (1 DBU of slack).
+    /// or null. Each triangle's own section with the plane, clipped to the rectangle (1 DBU of slack): a ground wider than the
+    /// rectangle runs right through it with no vertex of its own inside.
     /// </summary>
     private static (double U0, double V0, double U1, double V1)? Footprint(C3dPortContext.Conductor c, C3dPortContext ctx, int axis, double h,
                                                                         Point3 uDir, Point3 vDir, double u0, double v0, double u1, double v1)
     {
         double tol = ctx.Dbu;
-        var pts = new List<Point3>();
+        double fu0 = double.PositiveInfinity, fv0 = fu0, fu1 = double.NegativeInfinity, fv1 = fu1;
         if (c.Axis >= 0)
         {
             if (c.Axis == axis) return null;       // the port's own face, or its opposite
@@ -1824,8 +1825,7 @@ public static class C3dPorts
             var (x0, y0, z0, x1, y1, z1) = c.Box;
             double[] lo = [x0, y0, z0], hi = [x1, y1, z1];
             lo[axis] = hi[axis] = h;
-            pts.Add(new Point3(lo[0], lo[1], lo[2]));
-            pts.Add(new Point3(hi[0], hi[1], hi[2]));
+            Section([new Point3(lo[0], lo[1], lo[2]), new Point3(hi[0], hi[1], hi[2])]);
         }
         else if (c.Cylinder is { } cyl)
         {
@@ -1839,6 +1839,7 @@ public static class C3dPorts
             foreach (var t in m.Triangles)
             {
                 var tri = new[] { m.Vertices[t.A], m.Vertices[t.B], m.Vertices[t.C] };
+                var pts = new List<Point3>(3);
                 for (int i = 0; i < 3; i++)
                 {
                     var p = tri[i];
@@ -1851,17 +1852,35 @@ public static class C3dPorts
                         pts.Add(new Point3(p.X + (q.X - p.X) * s, p.Y + (q.Y - p.Y) * s, p.Z + (q.Z - p.Z) * s));
                     }
                 }
+                if (pts.Count > 0) Section(pts);
             }
         }
 
-        double fu0 = double.PositiveInfinity, fv0 = fu0, fu1 = double.NegativeInfinity, fv1 = fu1;
-        foreach (var p in pts)
+        // A point, a segment or a polygon on the plane, cut by the rectangle's four sides in turn.
+        void Section(List<Point3> on)
         {
-            double u = Geometry3.Dot(p, uDir), v = Geometry3.Dot(p, vDir);
-            if (u < u0 - tol || u > u1 + tol || v < v0 - tol || v > v1 + tol) continue;
-            fu0 = Math.Min(fu0, Math.Clamp(u, u0, u1)); fu1 = Math.Max(fu1, Math.Clamp(u, u0, u1));
-            fv0 = Math.Min(fv0, Math.Clamp(v, v0, v1)); fv1 = Math.Max(fv1, Math.Clamp(v, v0, v1));
+            var ring = on.Select(p => (U: Geometry3.Dot(p, uDir), V: Geometry3.Dot(p, vDir))).ToList();
+            ring = Cut(Cut(Cut(Cut(ring, p => p.U - (u0 - tol)), p => u1 + tol - p.U), p => p.V - (v0 - tol)), p => v1 + tol - p.V);
+            foreach (var (u, v) in ring)
+            {
+                fu0 = Math.Min(fu0, Math.Clamp(u, u0, u1)); fu1 = Math.Max(fu1, Math.Clamp(u, u0, u1));
+                fv0 = Math.Min(fv0, Math.Clamp(v, v0, v1)); fv1 = Math.Max(fv1, Math.Clamp(v, v0, v1));
+            }
         }
+
+        static List<(double U, double V)> Cut(List<(double U, double V)> ring, Func<(double U, double V), double> inside)
+        {
+            var kept = new List<(double U, double V)>(ring.Count + 1);
+            for (int i = 0; i < ring.Count; i++)
+            {
+                var (p, q) = (ring[i], ring[(i + 1) % ring.Count]);
+                double dp = inside(p), dq = inside(q);
+                if (dp >= 0) kept.Add(p);
+                if (dp < 0 != dq < 0) { double s = dp / (dp - dq); kept.Add((p.U + (q.U - p.U) * s, p.V + (q.V - p.V) * s)); }
+            }
+            return kept;
+        }
+
         return double.IsInfinity(fu0) ? null : (fu0, fv0, fu1, fv1);
     }
 

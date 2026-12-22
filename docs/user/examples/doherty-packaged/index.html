@@ -49,8 +49,8 @@ same design reaches <strong>at most about 27 W at the band centre</strong> (27.3
 <p>In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:</p>
 <ol>
 <li><strong>1 Target:</strong> Package <code>CER-780S-4-2</code>. Baseband stays <em>on with shunt wires</em>.</li>
-<li><strong>4 Networks:</strong> wire counts 24, 2, 36, 2 (main series, main shunt, peaking series, peaking shunt), then
-<strong>Make physical, simulate</strong>.</li>
+<li><strong>Output Assembly:</strong> wire counts 24, 2, 36, 2 (main series, main shunt, peaking series, peaking shunt), then
+<strong>Simulate wires</strong>.</li>
 <li><strong>Input:</strong> <strong>Design input</strong>, which matches each gate through the package.</li>
 <li><strong>5 Circuit:</strong> <strong>Place</strong>.</li>
 </ol>
@@ -142,7 +142,7 @@ needed for any number below.</p>
 own values.</p>
 <h2 id="what-limits-it">What limits it</h2>
 <ul>
-<li><strong>The wires.</strong> Make physical reports what the package can hold against what the network wants: main series 0.29 nH
+<li><strong>The wires.</strong> Simulate wires reports what the package can hold against what the network wants: main series 0.29 nH
 against 0.05 nH, peaking series 0.22 against 0.05 nH, peaking shunt 1.19 against 2.12 nH. Only the main shunt array
 (0.88 nH) is met.</li>
 <li><strong>More series wires do not fit.</strong> 28 or 32 main series wires put the outermost feet off the die's pad, and LVS reports

@@ -78,7 +78,7 @@ public sealed record PluginPreferences(
     }
 
     /// <summary>The per-plugin keys circuitRF remembers by id — what an uninstall forgets (brief-plg-6 §1).</summary>
-    public const string DialogWidthsKey = "plugin_dialog_widths", WindowsKey = "plugin_windows", LastParamsKey = "plugin_last_params";
+    public const string DialogWidthsKey = "plugin_dialog_widths", WindowsKey = "plugin_windows", LastParamsKey = "plugin_last_params", ToolsMenuKey = "plugin_tools_menu";
 
     /// <summary>
     /// Changes <paramref name="path"/> by editing its JSON object in place and writing it back whole — every key the edit
@@ -125,6 +125,8 @@ public sealed record PluginPreferences(
     {
         (root[DialogWidthsKey] as JsonObject)?.Remove(id);
         (root[WindowsKey] as JsonObject)?.Remove(id);
+        if (root[ToolsMenuKey] is JsonArray shown)
+            foreach (var one in shown.Where(n => n is JsonValue v && v.TryGetValue<string>(out var s) && s == id).ToList()) shown.Remove(one);
         (root[ActiveKey] as JsonObject)?.Remove(id);
         if (root[LastParamsKey] is JsonObject last)
             foreach (string k in last.Select(kv => kv.Key).Where(k => k.StartsWith(id + "|", StringComparison.Ordinal)).ToList())

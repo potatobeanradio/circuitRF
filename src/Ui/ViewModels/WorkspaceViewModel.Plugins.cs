@@ -363,6 +363,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
 
         window = new PluginWindow(layout, controller, workspaceDir, PluginHost.WindowMemory(manifest.Id), OpenDocumentByPath, commands)
         {
+            OwningWorkspace = this,
             Remember = (memory, _) =>
             {
                 PluginHost.RecordWindowMemory(manifest.Id, memory);
@@ -378,7 +379,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => log.Dispose(), TaskScheduler.Default);
         };
         owner.Closed += CloseWithOwner;
-        window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        window.FrameIn(owner);
         window.Show();
         controller.Open();
 

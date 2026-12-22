@@ -751,6 +751,11 @@ public static class SchematicPersistence
             if (c.Symbol == SymbolKind.Package && !c.Parameters.Exists(p => p.Name == CircuitRF.Core.Devices.PackageModel.FlangeParameter))
                 c.Parameters.Insert(c.Parameters.FindIndex(p => p.Name == CircuitRF.Core.Devices.PackageModel.DensityParameter) + 1, new EditableParameter
                     { Name = CircuitRF.Core.Devices.PackageModel.FlangeParameter, Expression = CircuitRF.Core.Packages.PackageFlange.Typical, ShowOnSchematic = false });
+            // Likewise one whose bias leads can be bent or straight.
+            if (c.Symbol == SymbolKind.Package && !c.Parameters.Exists(p => p.Name == CircuitRF.Core.Devices.PackageModel.BiasLeadsParameter)
+                && CircuitRF.Core.Packages.PackageBodies.Find(c.PackageType()?.Name) is { HasBiasLeads: true })
+                c.Parameters.Insert(c.Parameters.FindIndex(p => p.Name == CircuitRF.Core.Devices.PackageModel.FlangeParameter) + 1, new EditableParameter
+                    { Name = CircuitRF.Core.Devices.PackageModel.BiasLeadsParameter, Expression = CircuitRF.Core.Packages.PackageBiasLeads.Bent, ShowOnSchematic = false });
             if (cc.LabelOffsets is not null)
                 foreach (var lo in cc.LabelOffsets)
                     if (lo.Length >= 2) c.LabelOffsets.Add((lo[0], lo[1]));

@@ -3259,6 +3259,8 @@ solder its lands allow.</p>
 <p><strong>Flange thickness.</strong> A DFN or QFN is made from one sheet of copper, usually 8 mil (0.2 mm) thick. You can
 change the thickness in <code>Flange</code>: 8, 10 or 20 mil. <em>Typical</em> follows the type. After <strong>Update Layout</strong> the pad and contacts have that thickness in 3D, and a die or a
 bond wire stands on top of it.</p>
+<p><strong>Bias leads.</strong> Types with two extra bias or video leads (<code>-2</code> in the name) come with those leads bent to run beside the drain. Set <code>BiasLeads</code> to <em>Straight</em> to
+take them out of the package's two ends instead. It changes the land pattern and the 3D body, not <code>L</code> and <code>C</code>.</p>
 <p><strong>What you draw inside is not on the board.</strong> Every part you can reach from the inside pins, without crossing the package or
 ground, is inside it. Update Layout leaves those parts out and says how many, and LVS does the same. A part wired to the inside
 <em>and</em> to the board is reported with its net: only the leads join the two.</p>
@@ -3332,6 +3334,7 @@ which. A package with no pad under the die leaves it at the board's height.</p>
 <tr><td>Package</td><td><code>QFN-4x4-20</code></td><td>&mdash;</td><td>shown</td><td>The package type. Its leads, its symbol and its land pattern follow it.</td></tr>
 <tr><td>Density</td><td><code>Nominal</code></td><td>&mdash;</td><td>&mdash;</td><td>Land size on the board: Nominal, Most or Least solder.</td></tr>
 <tr><td>Flange</td><td><code>Typical</code></td><td>&mdash;</td><td>&mdash;</td><td>DFN and QFN: thickness of the exposed pad and contacts. Check your part&#39;s drawing.</td></tr>
+<tr><td>BiasLeads</td><td><code>Bent</code></td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
 <tr><td>L</td><td>&mdash;</td><td>nH</td><td>&mdash;</td><td>Inductance of every lead. Empty: estimated from each lead&#39;s size.</td></tr>
 <tr><td>C</td><td>&mdash;</td><td>pF</td><td>&mdash;</td><td>Capacitance of every lead to the pad. Empty: estimated.</td></tr>
 </tbody></table>

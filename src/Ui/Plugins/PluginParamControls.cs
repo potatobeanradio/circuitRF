@@ -28,6 +28,16 @@ public sealed class PluginParamControl(PluginParam param, Control editor, Contro
     /// <summary>The size hint in force, already clamped; null takes the row's width.</summary>
     public int? Chars { get; } = chars;
 
+    /// <summary>A picker's lines (<see cref="PluginParam.IsPicker"/>), set as a reply gives them; null on any other control.</summary>
+    public Action<IReadOnlyList<string>>? SetLines { get; init; }
+
+    /// <summary>Puts the reply's lines into a picker without it counting as the user's edit.</summary>
+    public void FillLines(IReadOnlyList<string> lines)
+    {
+        _writing = true;
+        try { SetLines?.Invoke(lines); } finally { _writing = false; }
+    }
+
     /// <summary>The control's text, as <see cref="PluginParams"/> reads it.</summary>
     public string Read() => read();
 
@@ -59,14 +69,17 @@ public sealed class PluginParamControl(PluginParam param, Control editor, Contro
     /// <summary>
     /// Lays the control into <paramref name="grid"/>'s three columns (label, control, trailing) at
     /// <paramref name="row"/>. A size hint makes a box about that many characters wide with its unit or picker right
-    /// beside it; without one the box takes the row's width and widens with the window.
+    /// beside it; without one the box takes the row's width and widens with the window. A picker is as wide as its widest choice needs.
     /// </summary>
     public void PlaceIn(Grid grid, int row)
     {
-        if (Param.IsTyped && Chars is { } chars && Editor is TextBox sized)
+        double? widest = Param.IsPicker && Editor is ComboBox list ? list.Width : Param.IsTyped && Chars is { } chars && Editor is TextBox typed ? PluginUi.TypedWidth(typed, chars)
+                       : Editor is ComboBox picker ? PluginUi.PickerWidth(picker) : null;
+        if (widest is { } most)
         {
+            var sized = Editor;
             // as wide as its hint where there is room, and narrower rather than pushing its unit out of a narrow pane
-            var together = new Grid { ColumnDefinitions = { new ColumnDefinition(1, GridUnitType.Star) { MaxWidth = PluginUi.TypedWidth(sized, chars) }, new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 8 };
+            var together = new Grid { ColumnDefinitions = { new ColumnDefinition(1, GridUnitType.Star) { MaxWidth = most }, new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 8 };
             sized.MinWidth = 0;
             together.Children.Add(sized);
             if (Trailing is not null) { Grid.SetColumn(Trailing, 1); together.Children.Add(Trailing); }
@@ -244,9 +257,42 @@ public static class PluginParamControls
         Control? trailing = null;
         Func<string> read;
         Action<string> write;
+        Action<IReadOnlyList<string>>? setLines = null;
 
         switch (p.Kind)
         {
+            case PluginParamKind.Int when p.IsPicker:
+            {
+                // its width is the hint's, not the lines', so a new list moves nothing beside it
+                var combo = new ComboBox { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left, Width = PluginUi.TypedWidth(new TextBox { FontSize = 12 }, chars ?? 24) + 20, PlaceholderText = "none" };
+                IReadOnlyList<string> lines = [];
+                string kept = initial;
+                void Show()
+                {
+                    combo.SelectedIndex = int.TryParse(kept, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) && n >= 1 && n <= lines.Count ? n - 1 : -1;
+                    ToolTip.SetTip(combo, combo.SelectedItem as string ?? p.Tip);
+                }
+                bool filling = false;
+                combo.SelectionChanged += (_, _) =>
+                {
+                    if (filling || combo.SelectedIndex < 0) return;
+                    kept = (combo.SelectedIndex + 1).ToString(CultureInfo.InvariantCulture);
+                    Changed();
+                };
+                setLines = given =>
+                {
+                    if (given.SequenceEqual(lines)) return;
+                    filling = true;
+                    lines = given;
+                    combo.ItemsSource = lines;
+                    Show();
+                    filling = false;
+                };
+                read = () => kept;
+                write = t => { filling = true; kept = t; Show(); filling = false; };
+                editor = combo;
+                break;
+            }
             case PluginParamKind.Quantity or PluginParamKind.Real when p.IsSlider:
             {
                 (editor, trailing, read, write) = Slider(p, initial, Changed);
@@ -263,7 +309,7 @@ public static class PluginParamControls
             }
             case PluginParamKind.Choice:
             case PluginParamKind.Substrate:
-            case PluginParamKind.Technology:
+            case PluginParamKind.Technology when !p.Anywhere:
             case PluginParamKind.Cell:
             case PluginParamKind.Result:
             {
@@ -277,12 +323,14 @@ public static class PluginParamControls
                 editor = combo;
                 break;
             }
+            case PluginParamKind.Technology:   // from anywhere: the workspace's, circuitRF's own, or any file
             case PluginParamKind.Device:
             {
                 // X8 (DOH-6b): the workspace's models, device cells and kit devices; "…" picks a model anywhere, and
                 // "none" sends null. A value that is not a choice (a model outside the workspace) is kept as one.
-                const string None = "none";
-                var items = new List<string> { None };
+                bool tech = p.Kind == PluginParamKind.Technology;
+                string None = p.NoneText ?? "none";
+                List<string> items = tech && !p.Optional ? [] : [None];
                 items.AddRange(PluginParams.ChoicesFor(p, workspaceDir)!);
                 if (initial.Length > 0 && !items.Contains(initial)) items.Add(initial);
                 var combo = new ComboBox { ItemsSource = items, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -300,7 +348,7 @@ public static class PluginParamControls
                     var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
                     {
                         AllowMultiple = false,
-                        FileTypeFilter = [new FilePickerFileType("Composed model") { Patterns = ["*.cmodel"] }],
+                        FileTypeFilter = [tech ? new FilePickerFileType("Technology") { Patterns = ["*.ctech"] } : new FilePickerFileType("Composed model") { Patterns = ["*.cmodel"] }],
                     });
                     if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) Put(path);
                 };
@@ -403,7 +451,7 @@ public static class PluginParamControls
         }
 
         made = new PluginParamControl(p, editor, trailing,
-            p.IsTyped && chars is { } c ? Math.Clamp(c, PluginParam.CharsMin, PluginParam.CharsMax) : null, read, write);
+            p.IsTyped && chars is { } c ? Math.Clamp(c, PluginParam.CharsMin, PluginParam.CharsMax) : null, read, write) { SetLines = setLines };
         return made;
     }
 }

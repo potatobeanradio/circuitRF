@@ -42,7 +42,7 @@ public sealed record PluginsSettingsContext(
 public sealed class PluginsSettingsView : UserControl
 {
     private readonly PluginsSettingsContext _ctx;
-    private readonly CheckBox _allowAll;
+    private readonly CheckBox _allowAll, _inTools;
     private readonly TextBlock _policyReason;
     private readonly TextBox _paste;
     private readonly ListBox _installed, _available;
@@ -77,6 +77,10 @@ public sealed class PluginsSettingsView : UserControl
         _uninstall  = Btn("Uninstall", "Remove the plugin, its permission and what was remembered for it. A linked folder is unlinked and kept.", UninstallAsync);
         _openFolder = Btn("Open Folder", "Show the plugin's folder.", () => { if (Selected is { } r) FileReveal.Reveal(r.Entry.Directory); return Task.CompletedTask; });
 
+        _inTools = new CheckBox { Content = "Show in Tools menu", FontSize = 12, MinHeight = 0, Margin = new Thickness(8, 0, 0, 0) };
+        ToolTip.SetTip(_inTools, "Lists the selected plugin on the Tools menu itself instead of in Tools ▸ Plugins.");
+        _inTools.IsCheckedChanged += (_, _) => { if (!_loading && Selected is { } r) PluginHost.SetInToolsMenu(r.Id, _inTools.IsChecked == true); };
+
         _available = new ListBox { Height = 120, FontSize = 12, SelectionMode = SelectionMode.Single, Padding = new Thickness(0) };
         ScrollViewer.SetHorizontalScrollBarVisibility(_available, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
         _available.SelectionChanged += (_, _) => Enable();
@@ -107,7 +111,7 @@ public sealed class PluginsSettingsView : UserControl
                 Heading("Installed", 18),
                 Header(["Name", "Version", "Source", "Permitted", "Update"]),
                 _installed,
-                Row(6, _update, _rollback, _uninstall, _openFolder),
+                Row(6, _update, _rollback, _uninstall, _openFolder, _inTools),
 
                 Heading("Available on circuitRF's Plugin List", 18),
                 Header(["Name", "Summary", "Latest", "Platforms"], available: true),
@@ -174,6 +178,10 @@ public sealed class PluginsSettingsView : UserControl
         _rollback.IsEnabled = r?.CanRollBack == true;
         _uninstall.IsEnabled = r is not null;
         _openFolder.IsEnabled = r is not null;
+        _inTools.IsEnabled = r is not null;
+        (bool was, _loading) = (_loading, true);
+        _inTools.IsChecked = r is not null && PluginHost.InToolsMenu(r.Id);
+        _loading = was;
         _installListed.IsEnabled = SelectedAvailable is { Dim: null, InstalledVersion: null };
     }
 

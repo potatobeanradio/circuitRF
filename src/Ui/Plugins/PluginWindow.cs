@@ -28,6 +28,8 @@ public sealed record PluginDocumentCommands(
 /// selection, keyed by the node's place in the layout tree.</summary>
 public sealed class PluginWindowMemory
 {
+    /// <summary>2 since a size or a split is kept only once the user has changed it; an earlier record's sizes, kept whether changed or not, are not used.</summary>
+    public int Format { get; set; }
     public double Width { get; set; }
     public double Height { get; set; }
     public Dictionary<string, double[]>? Splits { get; set; }
@@ -49,7 +51,7 @@ public sealed class PluginWindowMemory
 /// <para><b>Nothing scrolls sideways.</b> Every pane is a bordered card that scrolls down only: what is in it wraps, shares or shortens
 /// to the pane's width.</para>
 /// </summary>
-public sealed class PluginWindow : Window
+public sealed class PluginWindow : Window, ICrfMenuWindow
 {
     public const double MinimumWidth = 480;
     public const double MinimumHeight = 360;
@@ -100,6 +102,12 @@ public sealed class PluginWindow : Window
     private long _setSerial;
     private bool _replyTabsFilled;
 
+    /// <summary>The Window menu's name for it: the document, where there is one, and the plugin.</summary>
+    public string WindowMenuHeader => Title ?? _layout.Title;
+
+    /// <summary>The workspace that opened it, whose Window menu lists it.</summary>
+    public CircuitRF.Ui.ViewModels.WorkspaceViewModel? OwningWorkspace { get; set; }
+
     /// <summary>Hears what to remember when the window closes; null remembers nothing (a snapshot).</summary>
     public Action<PluginWindowMemory, IReadOnlyDictionary<string, string>>? Remember { get; set; }
 
@@ -130,6 +138,7 @@ public sealed class PluginWindow : Window
                         Func<string, bool>? openDocument = null, PluginDocumentCommands? documents = null)
     {
         _openDocument = openDocument;
+        if (memory is { Format: < MemoryFormat }) memory = new PluginWindowMemory { Format = MemoryFormat, Tabs = memory.Tabs, Windows = memory.Windows };
         _memory = memory;
         _layout = layout;
         _controller = controller;
@@ -350,6 +359,8 @@ public sealed class PluginWindow : Window
         {
             button = new Button { Content = b.Label, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4) };
             button.Click += (_, _) => Press();
+            ToolTip.SetTip(button, b.Tip);
+            ToolTip.SetShowOnDisabled(button, true);
         }
         _buttons.Add((b, button));
         return button;
@@ -426,7 +437,15 @@ public sealed class PluginWindow : Window
                 if (s.Horizontal)
                 {
                     var wrap = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 6 };
-                    foreach (var c in s.Children) wrap.Children.Add(Build(c, memory));
+                    foreach (var c in s.Children)
+                    {
+                        var item = Build(c, memory);
+                        wrap.Children.Add(item);
+                        // beside a button a parameter's label takes its own width, and a picker its widest choice's, not the one's it shows
+                        if (c is not PluginParamLeaf leaf || item is not Grid own || !s.Children.Any(x => x is PluginButtonLeaf)) continue;
+                        own.ColumnDefinitions[0] = new ColumnDefinition(GridLength.Auto);
+                        if (_params[leaf.Param.Name].Editor is ComboBox { Width: double.NaN } pick) pick.Width = PluginUi.PickerWidth(pick);
+                    }
                     return wrap;
                 }
                 var panel = new StackPanel { Spacing = 8 };
@@ -658,6 +677,7 @@ public sealed class PluginWindow : Window
                 Content = host, Height = TextHeight, VerticalContentAlignment = VerticalAlignment.Top, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             };
+        if (leaf.DisplayLabel.Length == 0) return frame;      // what stands above it names it
         return new StackPanel
         {
             Spacing = 4,
@@ -742,6 +762,7 @@ public sealed class PluginWindow : Window
                 var splitter = new GridSplitter { Background = Brushes.Transparent, ResizeDirection = sp.Horizontal ? GridResizeDirection.Columns : GridResizeDirection.Rows };
                 if (sp.Horizontal) { grid.ColumnDefinitions.Add(new ColumnDefinition(PaneGap, GridUnitType.Pixel)); Grid.SetColumn(splitter, 2 * i - 1); }
                 else { grid.RowDefinitions.Add(new RowDefinition(PaneGap, GridUnitType.Pixel)); Grid.SetRow(splitter, 2 * i - 1); }
+                splitter.DragCompleted += (_, _) => _dragged.Add(sp.Path);
                 grid.Children.Add(splitter);
             }
             if (sp.Horizontal) grid.ColumnDefinitions.Add(new ColumnDefinition(sizes[i], GridUnitType.Star) { MinWidth = LeastWidth(sp.Children[i]) });
@@ -838,6 +859,7 @@ public sealed class PluginWindow : Window
         {
             control.SetEnabled(s.IsEnabled(name));
             if (control.Editor is PluginSlider slider && s.Sliders.TryGetValue(name, out var marks)) slider.Mark(marks);
+            if (control.Param.IsPicker && s.Pickers.TryGetValue(name, out var lines)) control.FillLines(lines);
             control.SetError(s.FieldErrors.GetValueOrDefault(name));
         }
         foreach (var (leaf, button) in _buttons)
@@ -1017,12 +1039,55 @@ public sealed class PluginWindow : Window
         return row;
     }
 
-    /// <summary>What to remember: the size, each split's proportions, each tab strip's selection.</summary>
+    private const int MemoryFormat = 2;
+    /// <summary>The splits the user has dragged, and the size the window was opened at: what was never changed is not remembered, so it
+    /// follows the plugin's own sizes and the workspace window.</summary>
+    private readonly HashSet<string> _dragged = new(StringComparer.Ordinal);
+    private Size? _openedAt;
+
+    /// <summary>The least useful room for a panel, where the workspace window is smaller than that.</summary>
+    private const double ComfortWidth = 1080, ComfortHeight = 700;
+    private const double FrameInset = 0.92;
+
+    /// <summary>
+    /// The size a panel opens at: what its plugin asks for, inside the workspace window that opened it — but never less than is comfortable to
+    /// work in, however small that window is, nor more than its screen has.
+    /// </summary>
+    public static Size OpenSize(Size wanted, Size workspace, Size screen, double leastWidth)
+    {
+        double Fit(double want, double around, double room, double comfort) => Math.Min(Math.Min(want, Math.Max(around * FrameInset, comfort)), room * FrameInset);
+        return new Size(Math.Max(Fit(wanted.Width, workspace.Width, screen.Width, Math.Max(ComfortWidth, leastWidth)), Math.Min(leastWidth, screen.Width)),
+                        Fit(wanted.Height, workspace.Height, screen.Height, ComfortHeight));
+    }
+
+    /// <summary>Sizes and places it over <paramref name="workspace"/>, on that window's screen. A size the user gave it is kept, up to the screen's.</summary>
+    public void FrameIn(Window workspace)
+    {
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        if (workspace.Screens.ScreenFromWindow(workspace) is not { } screen) { _openedAt = new Size(Width, Height); return; }
+        double scale = workspace.DesktopScaling;
+        var room = new Size(screen.WorkingArea.Width / scale, screen.WorkingArea.Height / scale);
+        var size = _memory is { Width: > 0, Height: > 0 } ? new Size(Math.Min(Width, room.Width), Math.Min(Height, room.Height))
+                 : OpenSize(new Size(Width, Height), workspace.Bounds.Size, room, MinWidth);
+        (Width, Height) = (size.Width, size.Height);
+        _openedAt = size;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        int At(double from, double around, double mine, int low, int span)
+            => Math.Clamp((int)(from + (around - mine) * scale / 2), low, Math.Max(low, low + span - (int)(mine * scale)));
+        Position = new PixelPoint(At(workspace.Position.X, workspace.Bounds.Width, size.Width, screen.WorkingArea.X, screen.WorkingArea.Width),
+                                  At(workspace.Position.Y, workspace.Bounds.Height, size.Height, screen.WorkingArea.Y, screen.WorkingArea.Height));
+    }
+
+    /// <summary>What to remember: the size and each split's proportions where the user changed them, each tab strip's selection.</summary>
     public PluginWindowMemory Memory()
     {
-        var m = new PluginWindowMemory { Width = Math.Round(Bounds.Width > 0 ? Bounds.Width : Width), Height = Math.Round(Bounds.Height > 0 ? Bounds.Height : Height) };
+        var m = new PluginWindowMemory { Format = MemoryFormat };
+        var now = Bounds.Width > 0 ? Bounds.Size : new Size(Width, Height);
+        if (_memory is { Width: > 0 } || _openedAt is { } opened && (Math.Abs(now.Width - opened.Width) > 2 || Math.Abs(now.Height - opened.Height) > 2))
+            (m.Width, m.Height) = (Math.Round(now.Width), Math.Round(now.Height));
         foreach (var (node, grid) in _splits)
         {
+            if (!_dragged.Contains(node.Path) && _memory?.Splits?.ContainsKey(node.Path) != true) continue;
             var sizes = node.Horizontal
                 ? grid.ColumnDefinitions.Where((_, i) => i % 2 == 0).Select(c => c.ActualWidth).ToArray()
                 : grid.RowDefinitions.Where((_, i) => i % 2 == 0).Select(r => r.ActualHeight).ToArray();

@@ -164,6 +164,8 @@ public static class SubcircuitCellBuilder
         if (translation.Refusal is { } refusal)
             throw new InvalidOperationException(refusal);
 
+        if (Arranged(translation, cellName, cellRefFor, report) is { } drawn) return drawn;
+
         var model  = new SchematicEditModel();
         var placed = new List<Placed>();
 
@@ -228,6 +230,45 @@ public static class SubcircuitCellBuilder
             Y    = (rows - 1) * Pitch + Pitch - 250,
         });
 
+        return model;
+    }
+
+    /// <summary>
+    /// The definition drawn by <see cref="NetlistSchematic"/>, as a plugin's block and <c>netlist --to-schematic</c> are: the way
+    /// from the first port to the second on one line, the rest hanging from it, every port a Pin wired at the end of its net. Null
+    /// — drawn in columns as before — when the definition has ground for a port, names two elements alike, is so large that a
+    /// line through it says nothing, or has a net this could not wire whole.
+    /// </summary>
+    private static SchematicEditModel? Arranged(SubcircuitTranslation translation, string cellName, Func<string, string> cellRefFor, ICollection<string> report)
+    {
+        var ports = translation.Definition.Ports;
+        if (translation.Elements.Count is 0 or > 60 || ports.Count == 0 || ports.Contains(GroundNet) || ports.Distinct(StringComparer.Ordinal).Count() != ports.Count
+            || translation.Elements.Select(e => e.InstanceName).Distinct(StringComparer.Ordinal).Count() != translation.Elements.Count) return null;
+
+        var scratch = new SchematicEditModel();
+        var tb = new CircuitRF.Core.Design.TestBench(cellName);
+        var parts = new Dictionary<string, ExactPart>(StringComparer.Ordinal);
+        foreach (var element in translation.Elements)
+        {
+            var made = PlaceElement(scratch, element, cellRefFor, 0, 0);
+            if (made.LocalPorts.Length != made.Nets.Length || made.Nets.Any(string.IsNullOrEmpty)) return null;
+            parts[element.InstanceName] = new ExactPart(made.Component, made.LocalPorts);
+            tb.Instances.Add(new CircuitRF.Core.Design.Instance(element.InstanceName, "Element", [.. made.Nets.Select(n => n!)]));
+        }
+        var ends = NetlistSchematic.AddPorts(tb, parts, ports);
+        var result = NetlistSchematic.Build(new CircuitRF.Core.Design.Library(cellName), tb, null, exact: new ExactPlacement
+        {
+            AutoRoute = true, Parts = parts, Rows = [], PathEnds = [.. ends.Take(2)],
+            // an element's nets are the file's own handles; a port's Pin shows its name
+            QuietNets = tb.Instances.SelectMany(i => i.NetBindings).ToHashSet(StringComparer.Ordinal),
+        });
+        // a net this arrangement cannot wire whole is what the columns are better at
+        if (result.Schematic is not { } model || model.NetLabels.Count > 0) return null;
+        model.CanvasObjects.Add(new EditableText
+        {
+            Text = Annotation(translation, cellName),
+            X = model.Components.Min(c => c.X) - 200, Y = model.Components.Max(c => c.Y) + 1000,
+        });
         return model;
     }
 

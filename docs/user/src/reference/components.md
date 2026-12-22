@@ -1729,6 +1729,9 @@ solder its lands allow.
 change the thickness in `Flange`: 8, 10 or 20 mil. *Typical* follows the type. After **Update Layout** the pad and contacts have that thickness in 3D, and a die or a
 bond wire stands on top of it.
 
+**Bias leads.** Types with two extra bias or video leads (`-2` in the name) come with those leads bent to run beside the drain. Set `BiasLeads` to *Straight* to
+take them out of the package's two ends instead. It changes the land pattern and the 3D body, not `L` and `C`.
+
 **What you draw inside is not on the board.** Every part you can reach from the inside pins, without crossing the package or
 ground, is inside it. Update Layout leaves those parts out and says how many, and LVS does the same. A part wired to the inside
 *and* to the board is reported with its net: only the leads join the two.

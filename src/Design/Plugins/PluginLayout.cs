@@ -63,7 +63,7 @@ public enum PluginReadoutStyle { Value, Table, Text }
 /// <summary>A value the plugin fills in each reply.</summary>
 public sealed record PluginReadoutLeaf(string Path, PluginParam Param, PluginReadoutStyle As, string? Label) : PluginLayoutNode(Path)
 {
-    public string DisplayLabel => string.IsNullOrWhiteSpace(Label) ? Param.DisplayLabel : Label!;
+    public string DisplayLabel => Label == "" ? "" : string.IsNullOrWhiteSpace(Label) ? Param.DisplayLabel : Label!;
 }
 
 /// <summary>A button. <see cref="IsCommit"/> is the reserved placement action.</summary>
@@ -78,6 +78,9 @@ public sealed record PluginButtonLeaf(string Path, string Label, string Action) 
     /// <summary>The window (<see cref="PluginPanelLayout.Windows"/>) the button opens instead of asking the plugin anything, or null
     /// (<c>apiVersion</c> 4).</summary>
     public string? Window { get; init; }
+
+    /// <summary><c>"tip"</c>: one line saying what pressing it does, a text button's tooltip.</summary>
+    public string? Tip { get; init; }
 
     public const string CommitAction = "commit";
     public bool IsCommit => Action == CommitAction;
@@ -486,7 +489,7 @@ public static class PluginLayoutReader
                     string? icon = Str(e, "icon");
                     if (icon is not null && !KnownIcon(icon, $"{where}.icon")) return null;
                     if (icon is not null && manifest.ApiVersion < PluginApi.Instance) { d.Add(new($"{where}.icon", $"needs apiVersion {PluginApi.Instance}.")); return null; }
-                    return new PluginButtonLeaf(path, v.GetString()!.Trim(), action) { Icon = icon, Window = window };
+                    return new PluginButtonLeaf(path, v.GetString()!.Trim(), action) { Icon = icon, Window = window, Tip = Str(e, "tip") };
                 }
 
                 case "messages":

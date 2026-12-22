@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CircuitRF.Design.Plugins;
 using CircuitRF.Ui.Theming;
 
@@ -59,6 +60,18 @@ public static class PluginHost
 
     /// <summary>Why a listed plugin cannot be started from the menu, or null when it can.</summary>
     public static string? UnavailableReason(PluginEntry entry) => entry.DimReason;
+
+    /// <summary>Whether <paramref name="pluginId"/> is listed on the Tools menu itself rather than in Tools ▸ Plugins.</summary>
+    public static bool InToolsMenu(string pluginId) => AppPreferencesIo.Load().PluginToolsMenu?.Contains(pluginId) == true;
+
+    /// <summary>Moves <paramref name="pluginId"/>'s menu item to the Tools menu, or back to Tools ▸ Plugins.</summary>
+    public static void SetInToolsMenu(string pluginId, bool on)
+        => AppPreferencesIo.Update(p =>
+        {
+            var ids = (p.PluginToolsMenu ?? []).Where(id => id != pluginId).ToList();
+            if (on) ids.Add(pluginId);
+            p.PluginToolsMenu = ids.Count > 0 ? ids : null;
+        });
 
     /// <summary>The width <paramref name="pluginId"/>'s parameter dialog was last left at, or null for the default.</summary>
     public static double? DialogWidth(string pluginId)

@@ -77,6 +77,21 @@ public sealed record ExactPlacement
     /// <see cref="Routes"/> (unused then): the placement is given and the wiring is not — a board's parts sit where its
     /// copper puts them, and its copper runs are not schematic wires (R-dfr22-2-2).</summary>
     public bool AutoRoute { get; init; }
+
+    /// <summary>The drawing's rows: instance names left to right, the first row on top (an empty name leaves a column free), and
+    /// what a row does not name hangs from the net it is on. Empty draws one row, from the first of <see cref="PathEnds"/> to the
+    /// second. Null arranges as before.</summary>
+    public IReadOnlyList<IReadOnlyList<string>>? Rows { get; init; }
+
+    /// <summary>With empty <see cref="Rows"/>, the instances the one row runs between (a block's first two Pins).</summary>
+    public IReadOnlyList<string> PathEnds { get; init; } = [];
+
+    /// <summary>With <see cref="Rows"/>, the supplies: a branch that leads to one is drawn upwards, its Pin on top.</summary>
+    public IReadOnlySet<string> TopNets { get; init; } = new HashSet<string>();
+
+    /// <summary>With <see cref="AutoRoute"/>, nets joined by a net label on each pin rather than wired: a net whose wires would
+    /// only cross the drawing.</summary>
+    public IReadOnlySet<string> LabelNets { get; init; } = new HashSet<string>();
 }
 
 /// <summary>Where one instance sits on a board, in the board's own units with y up, and — when it has a direction
@@ -117,7 +132,7 @@ public sealed record ExactPart(EditableComponent Component, IReadOnlyList<(float
 /// <para>Nothing here touches the disk. The caller decides where the drawing goes, which is also what
 /// decides how a relative file reference in it resolves — see the CLI's own note about that.</para>
 /// </summary>
-public static class NetlistSchematic
+public static partial class NetlistSchematic
 {
     private const double P = SchematicAutoRouter.P;
 
@@ -191,6 +206,10 @@ public static class NetlistSchematic
         public required (float X, float Y)[] Local { get; init; }
 
         public bool Placed { get; set; }
+
+        /// <summary>Per pin, the way its wire leaves when that is not the way its lead points: a part on a row is wired along
+        /// the row (a probe's leads point down).</summary>
+        public Dictionary<int, (int X, int Y)> Lead { get; } = [];
 
         public IEnumerable<string> SignalNets
             => Nets.Where(n => n != Ground).Distinct(StringComparer.Ordinal);
@@ -313,7 +332,7 @@ public static class NetlistSchematic
         if (exact is not { PlaceOnly: true })
         {
             var grounds = PlaceGrounds(model, placed);
-            if (exact is null or { AutoRoute: true }) Wire(model, placed, grounds, notes, exact?.QuietNets);
+            if (exact is null or { AutoRoute: true }) Wire(model, placed, grounds, notes, exact?.QuietNets, exact?.LabelNets);
             else WireExact(model, placed, grounds, exact, notes);
         }
         PlaceDirectives(model, tb);
@@ -936,6 +955,19 @@ public static class NetlistSchematic
 
         var pathNets = new List<string>();
         var junction = new Dictionary<string, double>(StringComparer.Ordinal);   // net → main-line x
+        var span = new Dictionary<string, (double From, double To)>(StringComparer.Ordinal);   // net → where a row's parts meet it
+        var rows = exact?.Rows;
+        string? startNet = null, endNet = null;
+        if (exact is null && hints is null && FindPath(withPins) is { Path.Count: > 0 } through)
+            (rows, startNet, endNet, path, start, end) = ([[.. through.Path.Select(s => s.Item.Comp.InstanceName)]], through.Path[0].In, through.Path[^1].Out, [], null, null);
+        if (rows is not null)
+        {
+            PlaceGrid(withPins, rows.Count > 0 ? rows : PathRow(withPins, exact?.PathEnds ?? []), order, exact?.TopNets, startNet, endNet);
+            // one row: what bridges two of its nets is drawn above it, as on an arranged path
+            if (rows.Count <= 1)
+                foreach (var g in order.SelectMany(i => i.Nets.Select((n, k) => (Net: n, X: i.Pin(k).X, Y: i.Pin(k).Y))).Where(t => t.Net != Ground && t.Y == 0).GroupBy(t => t.Net))
+                    (junction[g.Key], span[g.Key]) = (Snap(g.Average(t => t.X)), (g.Min(t => t.X), g.Max(t => t.X)));
+        }
 
         var hangers = new Dictionary<string, List<Item>>(StringComparer.Ordinal);
         bool IsHanger(Item it)
@@ -1029,7 +1061,9 @@ public static class NetlistSchematic
             string left  = junction[sn[0]] <= junction[sn[1]] ? sn[0] : sn[1];
             int leftPin  = Array.IndexOf(it.Nets, left);
             Orient(it, leftPin, 1 - leftPin, horizontal: true);
-            double cx = Snap((junction[sn[0]] + junction[sn[1]]) / 2
+            string other = left == sn[0] ? sn[1] : sn[0];
+            bool over = span.TryGetValue(left, out var ls) && span.TryGetValue(other, out var rs) && ls.To <= rs.From;   // right over what it bridges
+            double cx = Snap((over ? span[left].To + span[other].From : junction[sn[0]] + junction[sn[1]]) / 2
                              - (it.Offset(leftPin).X + it.Offset(1 - leftPin).X) / 2);
             double l = cx + it.Full.MinX - P, rr = cx + it.Full.MaxX + P;
 
@@ -1037,7 +1071,11 @@ public static class NetlistSchematic
             while (true)
             {
                 if (r == aboveRows.Count) aboveRows.Add([]);
-                if (!aboveRows[r].Any(s => s.L < rr && l < s.R)) break;
+                // clear of the bridges on this row, and of what stands above the line (a part hung upwards)
+                double at = Snap(-BridgeRise - r * BridgeRowPitch - it.Offset(leftPin).Y);
+                if (!aboveRows[r].Any(s => s.L < rr && l < s.R)
+                    && (rows is null || !order.Any(o => o.Comp.X + o.Full.MinX < rr && l < o.Comp.X + o.Full.MaxX
+                        && o.Comp.Y + o.Full.MinY - 2 * P < at + it.Full.MaxY && at + it.Full.MinY < o.Comp.Y + o.Full.MaxY + P))) break;
                 r++;
             }
             aboveRows[r].Add((l, rr));
@@ -1500,11 +1538,13 @@ public static class NetlistSchematic
         double baseY = SchematicComponent.LabelBaseYFor(c.Symbol, c.PortCount, it.GlyphBottom);
         double centre = (it.Box.MinY + it.Box.MaxY) / 2;
         double firstBaseline = centre - rows * SchematicComponent.LabelWorldStep / 2 + SchematicComponent.LabelWorldHeight;
+        // clear of a pin at the glyph's top, whose wire leaves over the text (a transistor's drain)
+        if (it.Local.Length > 2) firstBaseline = Math.Max(firstBaseline, it.Box.MinY + SchematicComponent.LabelWorldHeight + 0.6 * P);
         c.LabelOffsets.Clear();
         c.LabelOffsets.Add((it.Box.MaxX + 60 - baseX, firstBaseline - baseY));
     }
 
-    private static double Snap(double v) => Math.Round(v / P) * P;
+    private static double Snap(double v) => Math.Round(v / P) * P + 0.0;   // + 0.0: never a −0 in the file
 
     // ─────────────────────────────────────────────────────────────────────────
     //  Grounds
@@ -1565,6 +1605,7 @@ public static class NetlistSchematic
     /// <summary>The way a lead points: from the glyph's centre towards the pin, on the dominant axis.</summary>
     private static (int X, int Y) Outward(Item it, int k)
     {
+        if (it.Lead.TryGetValue(k, out var stated)) return stated;
         var (px, py) = it.Offset(k);
         double cx = (it.Box.MinX + it.Box.MaxX) / 2, cy = (it.Box.MinY + it.Box.MaxY) / 2;
         double dx = px - cx, dy = py - cy;
@@ -1579,12 +1620,12 @@ public static class NetlistSchematic
     /// <param name="quiet">Nets left unlabelled when their wires reach every pin (<see cref="ExactPlacement.QuietNets"/>;
     /// brief-pcd-4 D5). Null labels every net, as before.</param>
     private static void Wire(SchematicEditModel model, List<Item> placed, List<Item> grounds, List<string> notes,
-                             IReadOnlySet<string>? quiet = null)
+                             IReadOnlySet<string>? quiet = null, IReadOnlySet<string>? byLabel = null)
     {
         var all = placed.Concat(grounds).ToList();
 
         var blocks = all.Select(it => new SchematicAutoRouter.Block(
-            [.. Enumerable.Range(0, it.Local.Length).Select(k => { var (x, y) = it.Pin(k); return (x, y, (string?)it.Nets[k]); })],
+            [.. Enumerable.Range(0, it.Local.Length).Select(k => { var (x, y) = it.Pin(k); return (x, y, byLabel?.Contains(it.Nets[k]) == true ? null : (string?)it.Nets[k]); })],
             KeepOut(it, isGround: it.Comp.Symbol == SymbolKind.Ground))).ToList();
 
         var routed = SchematicAutoRouter.Route(blocks);
@@ -1634,11 +1675,15 @@ public static class NetlistSchematic
         var keepCells = new HashSet<(long, long)>();
         foreach (var b in blocks) foreach (var c in b.KeepOut) keepCells.Add(Key(c));
 
+        foreach (var it in byLabel is { Count: > 0 } ? placed : [])
+            for (int k = 0; k < it.Local.Length; k++)
+                if (byLabel!.Contains(it.Nets[k])) { var (x, y) = it.Pin(k); model.NetLabels.Add(new EditableNetLabel { X = x, Y = y, Name = it.Nets[k] }); }
+
         var signalNets = placed.SelectMany(i => i.Nets).Where(n => !n.StartsWith(Ground + "#", StringComparison.Ordinal) && n != Ground)
                                .Distinct(StringComparer.Ordinal).ToList();
         foreach (var net in signalNets)
         {
-            if (unroutedNets.Contains(net)) continue;   // already labelled at its terminals
+            if (unroutedNets.Contains(net) || byLabel?.Contains(net) == true) continue;   // already labelled at its terminals
             if (quiet?.Contains(net) == true) continue;   // routed whole: the wires carry it, unnamed
             if (LabelPoint(net, wiresOf, segs, keepCells) is { } at)
             {
@@ -1863,6 +1908,7 @@ public static class NetlistSchematic
             if (isGround) continue;
             var (ux, uy) = Outward(it, k);
             exempt.Add(Key((px + ux * P, py + uy * P)));
+            if (it.Lead.ContainsKey(k)) exempt.Add(Key((px + 2 * ux * P, py + 2 * uy * P)));
         }
 
         var cells = new HashSet<(long, long)>();

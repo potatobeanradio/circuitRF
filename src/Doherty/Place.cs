@@ -28,6 +28,8 @@ public sealed record PlaceSpec
     /// <summary>The evaluator's model of the packaged product (DOH-13): <see cref="Problem"/> with the product's gate and
     /// drain paths (<see cref="PackagedPaths"/>). Null when no package is chosen.</summary>
     public DohertyProblem? Packaged { get; init; }
+    /// <summary>The splitter of <see cref="Packaged"/>, whose match and lag are its own.</summary>
+    public SplitterDesign? PackagedSplitter { get; init; }
     /// <summary>The optimizer bench's goals (R-doh12-5), from the scoreboard: peak power at full drive, W, and drain
     /// efficiency at the back-off; null takes the design's specified peak and the evaluator's efficiency there.</summary>
     public OptimizeGoals? Goals { get; init; }
@@ -65,6 +67,32 @@ public sealed record PlacedCell(string Name, string Role, string Cnl, IReadOnlyD
     public IReadOnlyDictionary<string, string> Files { get; init; } = new Dictionary<string, string>();
     /// <summary>What circuitRF makes from the placed schematic (<c>plugins.md</c> §6.3 <c>derive</c>), as JSON; null for none.</summary>
     public string? Derive { get; init; }
+    /// <summary>How the schematic is laid out and which side of its symbol each port is on (<c>plugins.md</c> §6.3 <c>arrange</c>), as
+    /// JSON; null for one row from the first port to the second.</summary>
+    public string? Arrange { get; init; }
+}
+
+/// <summary>The arrangements of the placed schematics: the RF from left to right, the main path above the peaking one, the supplies
+/// above and the gate biases below.</summary>
+internal static class Sheets
+{
+    /// <param name="rows">Each row's instance and port names, left to right, separated by spaces; <c>.</c> leaves a column free.</param>
+    /// <param name="sides">The ports on the symbol's left, right, top and bottom, or null for the default box.</param>
+    public static string Of(IEnumerable<string> rows, (string Left, string Right, string Top, string Bottom)? sides = null, string labels = "")
+    {
+        static System.Text.Json.Nodes.JsonArray Names(string s)
+            => new([.. s.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(n => (System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(n == "." ? "" : n)!)]);
+        var o = new System.Text.Json.Nodes.JsonObject { ["rows"] = new System.Text.Json.Nodes.JsonArray([.. rows.Select(r => (System.Text.Json.Nodes.JsonNode)Names(r))]) };
+        if (sides is { } s)
+            o["pins"] = new System.Text.Json.Nodes.JsonObject { ["left"] = Names(s.Left), ["right"] = Names(s.Right), ["top"] = Names(s.Top), ["bottom"] = Names(s.Bottom) };
+        if (labels.Length > 0) o["labels"] = Names(labels);
+        return o.ToJsonString();
+    }
+
+    /// <summary>A bench: the supplies' probes on rows of their own on top, then each source's resistor (or none, for a port or a
+    /// modulated source, which stand at the amplifier's input) into the amplifier and its load.</summary>
+    public static string Bench(bool two, params string[] drives)
+        => Of([.. two ? new[] { "IDDP" } : [], "IDD", $"{(drives.Length > 0 ? drives[0] : ".")} X1 IOUT", .. drives.Skip(1)]);
 }
 
 /// <summary>Place (§9.1): the cells of a level-1 design as circuitRF netlists, leaves first. Each block's values are named
@@ -91,9 +119,28 @@ public static class Placement
         b.AppendLine("IProbe:IDDP supp vddp");
     }
 
+    /// <summary>What a designer reads a drive-up in: the available input power (each source's V²/8R), the output power, both in dBm,
+    /// the gain, and AM/PM as the output's phase against the drive's, zero at the lowest drive.</summary>
+    private static void DriveUpMeasures(StringBuilder b, params (string Net, double R)[] sources)
+    {
+        string Avail((string Net, double R) s) => $"mag(HB1.V(\"{s.Net}\",1))^2/{N(8 * s.R)}";
+        b.AppendLine($"measure Pin_dBm = dBm({string.Join("+", sources.Select(Avail))})");
+        b.AppendLine("measure Pout_dBm = dBm(Pout_W)");
+        b.AppendLine("measure Gain_dB = Pout_dBm-Pin_dBm");
+        string turn = $"unwrap(HB1.V(\"out\",1)/HB1.V(\"{sources[0].Net}\",1),\"vn\")";
+        b.AppendLine($"measure AMPM_deg = {turn}-at({turn},\"vn\",0)");
+        b.AppendLine("measure Eff_pct = 100*Eff");
+    }
+
     private static string DcPower(bool two) => "measure Pdc_W = Vdd*real(HB1.I(\"IDD\",0))" + (two ? "+VddP*real(HB1.I(\"IDDP\",0))" : "");
 
-    internal static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+    /// <summary>A value as the schematics show it: eight significant digits (a rounding of parts in 10⁸, far under any
+    /// part's tolerance), so a designer reads 6.3095734E-12 rather than seventeen digits.</summary>
+    internal static string N(double v)
+    {
+        if (v == 0 || !double.IsFinite(v)) return v == 0 ? "0" : v.ToString("R", CultureInfo.InvariantCulture);
+        return double.Parse(v.ToString("E7", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture);
+    }
 
     public static IReadOnlyList<PlacedCell> Cells(PlaceSpec s)
     {
@@ -110,7 +157,7 @@ public static class Placement
         {
             var d = devs[k];
             var (b, v) = Device($"{nm}_dev_{tag[k]}", "G D VDD", d, Dies(s, k), s.Soft, p.Centre, supply: true);
-            cells.Add(End(b, $"{nm}_dev_{tag[k]}", "block", v));
+            cells.Add(End(b, $"{nm}_dev_{tag[k]}", "block", v) with { Arrange = DeviceSheet });
 
             var iv = new Dictionary<string, string>();
             var ib = new StringBuilder();
@@ -149,7 +196,7 @@ public static class Placement
         var bias = Block($"{nm}_bias", "RF G VG", bv);
         bias.AppendLine("  C:CB RF G C=Cblk");
         bias.AppendLine("  L:LCH VG G L=Lch");
-        cells.Add(End(bias, $"{nm}_bias", "block", bv));
+        cells.Add(End(bias, $"{nm}_bias", "block", bv) with { Arrange = Sheets.Of(["RF CB G"], ("RF", "G", "", "VG")) });
 
         if (s.Splitter is { } sp) cells.Add(SplitterCell($"{nm}_split", sp, devs));
 
@@ -159,6 +206,16 @@ public static class Placement
         string vgPins = string.Join(" ", tag.Select(t => "VG" + t.ToUpperInvariant()));
         bool two = TwoRails(p);
         string vdd = two ? "VDD VDDP" : "VDD";
+        // main on top, each further die of a device on a row under it, the peaking path below
+        var rows = new List<string>();
+        for (int k = 0; k < n; k++)
+        {
+            string T = tag[k].ToUpperInvariant();
+            string Die(int j) => $"XD{T}{j} RW{T}{j} WS{T}{j}";
+            rows.Add($"RF{T} XI{T} XB{T} {Die(1)} XO{T}" + (k == 0 ? " . XC OUT" : two && k > 0 ? " CDCP" : ""));
+            for (int j = 2; j <= Dies(s, k); j++) rows.Add($". . . {Die(j)}");
+        }
+        string coreSheet = Sheets.Of(rows, (string.Join(" ", tag.Select(t => "RF" + t.ToUpperInvariant())), "OUT", vdd, vgPins));
         var amp = new StringBuilder();
         foreach (var c in cells) amp.Append(c.Cnl);
         amp.AppendLine($"define {core} ({string.Join(" ", tag.Select(t => "RF" + t.ToUpperInvariant()))} OUT {vdd} {vgPins})");
@@ -186,16 +243,18 @@ public static class Placement
         string doh = s.Driver is not null && s.Splitter is not null ? $"{nm}_doh" : nm;
         if (s.Splitter is not null)
         {
-            cells.Add(new PlacedCell(core, "amplifier", amp.ToString(), new Dictionary<string, string>()));
+            cells.Add(new PlacedCell(core, "amplifier", amp.ToString(), new Dictionary<string, string>()) { Arrange = coreSheet });
             amp.AppendLine($"define {doh} (RF OUT {vdd} {vgPins})");
             amp.AppendLine("  parameters F=" + N(p.Centre));
             amp.AppendLine($"  {nm}_split:XS RF sp{tag[0]} sp{tag[1]}");
             amp.AppendLine($"  {core}:XA {string.Join(" ", tag.Select(t => "sp" + t))} OUT {vdd} {vgPins} F=F");
             amp.AppendLine($"end {doh}");
         }
+        string topSheet = s.Splitter is null ? coreSheet : Sheets.Of(["RF XS XA OUT"], ("RF", "OUT", vdd, vgPins));
         if (doh != nm && s.Driver is { } drv)
         {
-            cells.Add(new PlacedCell(doh, "amplifier", amp.ToString(), new Dictionary<string, string>()));
+            cells.Add(new PlacedCell(doh, "amplifier", amp.ToString(), new Dictionary<string, string>()) { Arrange = topSheet });
+            topSheet = Sheets.Of(["RF XID XBD XDD RWD WSD IIS XIS XDH OUT"], ("RF", "OUT", vdd, vgPins + " VGDRV"));
             foreach (var c in DriverCells(s, drv)) { cells.Add(c); amp.Append(c.Cnl); }
             amp.AppendLine($"define {nm} (RF OUT {vdd} {vgPins} VGDRV)");
             amp.AppendLine("  parameters F=" + N(p.Centre));
@@ -211,7 +270,7 @@ public static class Placement
             amp.AppendLine($"  {doh}:XDH rfd OUT {vdd} {vgPins} F=F");
             amp.AppendLine($"end {nm}");
         }
-        cells.Add(new PlacedCell(nm, "amplifier", amp.ToString(), new Dictionary<string, string>()));
+        cells.Add(new PlacedCell(nm, "amplifier", amp.ToString(), new Dictionary<string, string>()) { Arrange = topSheet });
         if (doh != nm && s.Driver is { } drv2) cells.Add(LineupBench(s, drv2, tag, star.Termination, amp.ToString(), devs));
 
         foreach (string kind in s.Dpd is null ? new[] { "driveup", "device", "map", "stab", "env", "opt" } : ["driveup", "device", "map", "stab", "env", "opt", "dpd"])
@@ -219,6 +278,8 @@ public static class Placement
         return cells;
     }
 
+    /// <summary>A device's sheet: the gate to the generator to the drain, the supply above.</summary>
+    private static readonly string DeviceSheet = Sheets.Of(["G RIN M1 D"], ("G", "D", "VDD", ""));
 
     /// <summary>The amplifier as the modulated benches simulate it (DOH-15): each drain's harmonic short a 1 Ω tank rather
     /// than 30 mΩ. A tank that is a short at 2F has a bandwidth at F of its impedance over the die's load: 30 mΩ gives a few
@@ -301,7 +362,13 @@ public static class Placement
         var head = Block(name, "IN OM OP", v);
         string text = b.ToString();
         text = head + text[text.IndexOf("  TLIN:TA", StringComparison.Ordinal)..];
-        return End(new StringBuilder(text), name, "block", v);
+        string line = sd.LineDeg > 1e-9 ? "p" : sd.LineDeg < -1e-9 ? "m" : "";
+        string mainRow = $"{(line == "m" ? "TL " : "")}TQM OM", peakRow = $"{(line == "p" ? "TL " : "")}TQP OP";
+        return End(new StringBuilder(text), name, "block", v) with
+        {
+            Arrange = Sheets.Of(sd.Kind == SplitterKind.Wilkinson ? [$"IN TA TC {mainRow}", $". TB TD {peakRow}"] : [$"IN TA {mainRow}", $". TB {peakRow}"],
+                ("IN", "OM OP", "", "")),
+        };
     }
 
     /// <summary>A network value the Optimizer may move: an inductance, capacitance, line impedance or length; not the
@@ -356,6 +423,8 @@ public static class Placement
         string target = ampName ?? (s.Splitter is not null && sp is null ? $"{nm}_core" : s.Driver is not null && s.Splitter is not null ? $"{nm}_doh" : nm);
         var v = new Dictionary<string, string> { ["RFfreq"] = N(p.Centre), ["vn"] = N(s.Drives[^1]), ["Vdd"] = N(devs[0].Vdd), ["f0"] = N(p.Centre) };
         bool two = TwoRails(p);
+        string sheet = sp is null ? Sheets.Bench(two, kind == "stab" ? [] : [.. tag.Select(t => "RS" + t.ToUpperInvariant())])
+            : Sheets.Bench(two, kind == "stab" || modulated ? [] : ["RSRC"]);
         if (two) v["VddP"] = N(devs[1].Vdd);
         for (int k = 0; k < devs.Length; k++) v[$"Vg_{tag[k]}"] = N(devs[k].GateBias);
         if (sp is null) { v["split"] = "1"; v["dph"] = "0"; }
@@ -426,13 +495,13 @@ public static class Placement
                 b.AppendLine($"analysis SP1 type=sparam start={N(0.05 * p.Centre)} stop={N(3 * p.Centre)} npts=300");
                 b.AppendLine("measure K_ = K(SP1.S)");
                 b.AppendLine("measure mu_ = mu(SP1.S)");
-                return new PlacedCell(bn, "bench", b.ToString(), v);
+                return new PlacedCell(bn, "bench", b.ToString(), v) { Arrange = sheet };
             case "env":
                 b.AppendLine("analysis ENV1 type=env Stop=50e-6 Step=auto Accuracy=standard MaxHarm=5 MaxMixOrder=7 Segments=auto Warmup=auto Start=0 Tol=1e-6");
                 b.AppendLine("measure Pout_W = ENV1.P(\"IOUT\")");
                 b.AppendLine("measure Pdc_W = ENV1.P(\"IDD\", 0)" + (two ? "+ENV1.P(\"IDDP\", 0)" : ""));
                 b.AppendLine("measure Eff = Pout_W/Pdc_W");
-                return new PlacedCell(bn, "bench", b.ToString(), v);
+                return new PlacedCell(bn, "bench", b.ToString(), v) { Arrange = sheet };
             case "dpd":
                 {
                     // L3 and L4 (§9.3): the DPD analysis runs the envelope without DPD, then learns and applies a
@@ -443,7 +512,7 @@ public static class Placement
                     var d = s.Dpd!;
                     b.AppendLine($"analysis ENV1 type=env Stop={N(d.RecordS)} Step=auto Accuracy=standard MaxHarm=5 MaxMixOrder=7 Segments=auto Warmup=5e-6 Start=0 Tol=1e-6");
                     b.AppendLine($"analysis DPD1 type=dpd Envelope=ENV1 Source=SRC Output=IOUT Drive=pout Pout={N(Math.Round(d.PoutDbm, 2))} Iterations={d.Iterations} Model={d.Model} Rate=122.88e6");
-                    return new PlacedCell(bn, "bench", b.ToString(), v);
+                    return new PlacedCell(bn, "bench", b.ToString(), v) { Arrange = sheet };
                 }
             case "opt":
                 {
@@ -473,7 +542,7 @@ public static class Placement
                     b.AppendLine($"goal Peak = Pout_W analysis=SWF over=vn lo=1 hi=1 ge {N(Math.Round(goals.PeakW, 1))}");
                     b.AppendLine($"goal EffBackoff = Eff analysis=SWF over=vn lo={N(xbo)} hi={N(xbo)} ge {N(goals.Efficiency)}");
                     b.AppendLine("optimize algorithm=pattern maxevals=60 seed=1");
-                    return new PlacedCell(bn, "bench", b.ToString(), v);
+                    return new PlacedCell(bn, "bench", b.ToString(), v) { Arrange = sheet };
                 }
             case "map":
                 b.AppendLine(hb);
@@ -492,6 +561,7 @@ public static class Placement
         b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
         b.AppendLine(DcPower(two));
         b.AppendLine("measure Eff = Pout_W/Pdc_W");
+        DriveUpMeasures(b, sp is { } ss ? [("src", ss.Z0)] : [.. devs.Select((d, k) => ("s" + tag[k], d.Input.SourceR))]);
         // the output's phasor, for AM-AM and AM-PM read as the evaluator reads them (D-1)
         b.AppendLine("measure Vo_re = real(HB1.V(\"out\",1))");
         b.AppendLine("measure Vo_im = imag(HB1.V(\"out\",1))");
@@ -510,7 +580,7 @@ public static class Placement
                 b.AppendLine($"measure Rgen_{t} = real(1/({y}))");
                 b.AppendLine($"measure Xgen_{t} = imag(1/({y}))");
             }
-        return new PlacedCell(bn, "bench", b.ToString(), v);
+        return new PlacedCell(bn, "bench", b.ToString(), v) { Files = kind == "driveup" ? new Dictionary<string, string> { [bn + ".cdd"] = BenchDisplay.DriveUp(bn) } : [], Arrange = sheet };
     }
 
     /// <summary>The driver's blocks: its device (one die, fed from VDD), its input (an ideal transformer from 50 Ω to its
@@ -522,7 +592,7 @@ public static class Placement
         double f0 = s.Problem.Centre;
         var d = drv.Device;
         var (db, dv) = Device($"{nm}_drv_dev", "G D VDD", d, 1, s.Soft, f0, supply: true);
-        yield return End(db, $"{nm}_drv_dev", "block", dv);
+        yield return End(db, $"{nm}_drv_dev", "block", dv) with { Arrange = DeviceSheet };
         var iv = new Dictionary<string, string>();
         var ib = new StringBuilder();
         Chain(ib, [Element.IdealTransformer(Math.Sqrt(50 / Math.Max(d.Input.SourceR, 1e-3))), .. d.Input.Elements], "IN", "G", f0, iv, "");
@@ -530,7 +600,7 @@ public static class Placement
         var av = new Dictionary<string, string>();
         var ab = new StringBuilder();
         Branch(ab, drv.Absorb, 1, "D", "0", av, f0);
-        yield return End(Prefix(Block($"{nm}_drv_out", "D", av), ab), $"{nm}_drv_out", "block", av);
+        yield return End(Prefix(Block($"{nm}_drv_out", "D", av), ab), $"{nm}_drv_out", "block", av) with { Arrange = Sheets.Of([], ("", "", "D", "")) };
         var nv = new Dictionary<string, string>();
         var nb = new StringBuilder();
         Chain(nb, drv.Net.Elements, "D", "nk", f0, nv, "");
@@ -573,12 +643,13 @@ public static class Placement
         b.AppendLine("measure Pout_W = real(0.5*HB1.V(\"out\",1)*conj(HB1.I(\"IOUT\",1)))");
         b.AppendLine(DcPower(two));
         b.AppendLine("measure Eff = Pout_W/Pdc_W");
+        DriveUpMeasures(b, ("src", 50));
         b.AppendLine("measure Vo_re = real(HB1.V(\"out\",1))");
         b.AppendLine("measure Vo_im = imag(HB1.V(\"out\",1))");
         b.AppendLine("measure Zt_re = real(HB1.V(\"X1.it\",1)/HB1.I(\"X1.IIS\",1))");
         b.AppendLine("measure Zt_im = imag(HB1.V(\"X1.it\",1)/HB1.I(\"X1.IIS\",1))");
         b.AppendLine("measure Pdrv_W = real(0.5*HB1.V(\"X1.it\",1)*conj(HB1.I(\"X1.IIS\",1)))");
-        return new PlacedCell(bn, "bench", b.ToString(), v);
+        return new PlacedCell(bn, "bench", b.ToString(), v) { Files = new Dictionary<string, string> { [bn + ".cdd"] = BenchDisplay.DriveUp(bn) }, Arrange = Sheets.Bench(two, "RSRC") };
     }
 
     internal static StringBuilder Block(string name, string pins, IReadOnlyDictionary<string, string> v, string? parameters = null)

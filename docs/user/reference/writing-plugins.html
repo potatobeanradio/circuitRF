@@ -571,6 +571,37 @@ receive its content; a loop is refused naming every document in it; when the fil
 </tr>
 </tbody>
 </table>
+<h3 id="toolbar5">Pickers, technologies from anywhere, and placed drawings (version 5)</h3>
+<table>
+<thead>
+<tr>
+<th>Write</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&quot;control&quot;: &quot;picker&quot;</code> on an <code>int</code>, and <code>&quot;pickers&quot;: {&quot;pick&quot;: [&quot;1  Wider node&quot;, &quot;2  …&quot;]}</code> in a reply</td>
+<td>A combo box of lines you send; the value is the line's number, from 1</td>
+</tr>
+<tr>
+<td><code>&quot;anywhere&quot;: true</code> on a <code>technology</code></td>
+<td>The picker also lists circuitRF's own technologies and has a <code>…</code> for a <code>.ctech</code> file. With <code>&quot;optional&quot;: true</code>, <code>&quot;none&quot;: &quot;Plain die&quot;</code> names choosing nothing</td>
+</tr>
+<tr>
+<td><code>&quot;technology&quot;</code> on a placed cell</td>
+<td>The technology its layout uses, copied into the workspace when it lacks it</td>
+</tr>
+<tr>
+<td><code>&quot;arrange&quot;</code> on a placed cell</td>
+<td>Where the parts of the drawing made from its <code>.cnl</code> stand, and which way they face</td>
+</tr>
+<tr>
+<td><code>&quot;ports3d&quot;: &quot;wave&quot;</code> or <code>&quot;wall&quot;</code> in <code>derive</code></td>
+<td>The ports of the 3D view, at the board's edges</td>
+</tr>
+</tbody>
+</table>
 <p><code>hello</code> also carries <code>frequencyUnit</code>, the user's preferred unit, for text you write yourself. Quantities in <code>Hz</code> are already shown in it.</p>
 <p>A view name is placed once. An element or view kind this circuitRF does not know is drawn as an empty frame and noted,
 not refused. <strong>circuitRF holds the panel's rules, so you cannot break them:</strong> controls never shift (a widget you
@@ -963,6 +994,11 @@ the cell, and a cell has at most one file of each:</p>
 <td><code>.cem</code></td>
 <td><code>em/</code></td>
 <td>It must read, and its layout must resolve</td>
+</tr>
+<tr>
+<td><code>.cdd</code></td>
+<td>the workspace folder, as the display the cell's runs open (version 5)</td>
+<td>It must read. One already there is kept</td>
 </tr>
 </tbody>
 </table>

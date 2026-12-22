@@ -1,5 +1,12 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## A plugin's row of controls, and where its window opens (2026-12-22)
+
+- **A parameter beside a button took the whole label column**, so a button meant to stand beside a combo box wrapped under it. In a `row` with a button the label is
+  as wide as its text.
+- **A combo box with no width of its own is as wide as the choice it shows**, so it changed width, and moved the button after it, with each choice. It takes its widest one's.
+- **A plugin window took its size from the screen.** It now opens inside the window that opened it, with a floor for a small one, and is listed in that window's Window menu.
+
 ## A plugin panel keeps up with a dragged slider; plot titles have a size (2026-12-21)
 
 The interface is `docs/design/plugins.md` §3 (slider) and §4.3. What was not obvious:

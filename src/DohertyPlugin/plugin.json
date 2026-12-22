@@ -1,8 +1,8 @@
 {
-  "apiVersion": 4,
+  "apiVersion": 5,
   "id": "circuitrf.doherty-designer",
   "name": "Doherty Designer",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "summary": "Takes a Doherty amplifier from a specification to an architecture and its devices: target, power ledger, the two-way family with its combining node, candidates, driver budget, level-1 devices with feedback capacitance, the output matching, parallel dies and stability, the Doherty-friendly report, a nonlinear model scaled by fingers with its level-2 laws extracted against drive and load, the output network with its arrangement, Cshunt, baseband network, bias lines, search and wire temperatures, a scoreboard against the specification, a die planner, and the working behind every number.",
   "author": "circuitRF",
   "license": "MIT",
@@ -57,6 +57,11 @@
     { "name": "roptmm",   "label": "Ropt·mm",    "kind": "real", "default": 80, "min": 1, "max": 1000, "chars": 5 },
     { "name": "imax", "label": "Imax (0: assumed)", "kind": "real", "default": 0, "min": 0, "max": 10, "chars": 5, "tip": "Peak drain current per mm; 0 takes what the rating implies" },
     { "name": "cds",      "label": "Cds pF/mm",  "kind": "real", "default": 0.35, "min": 0, "max": 10, "chars": 5 },
+    { "name": "dieThick", "label": "Die Thickness", "kind": "quantity", "unit": "metre", "default": "100 um", "min": "20 um", "max": "1 mm", "chars": 7, "tip": "Height of the dies drawn in the package's 3D view" },
+    { "name": "dieTech", "label": "Die technology", "kind": "technology", "anywhere": true, "optional": true, "none": "Plain die", "default": "", "tip": "The die's layers and stackup; Plain die is Die Thickness high with a bond pad metal" },
+    { "name": "pcbTech", "label": "PCB technology", "kind": "technology", "anywhere": true, "optional": true, "none": "Workspace's", "default": "", "tip": "The board the package stands on; one the workspace lacks is copied into it on Place" },
+    { "name": "portKind", "label": "3D ports", "kind": "choice", "options": ["wave", "wall"], "default": "wave", "tip": "Ports at the board edge: wave ports, or lumped ports against the wall" },
+    { "name": "biasLeads", "label": "Bias leads", "kind": "choice", "options": ["bent", "straight"], "default": "bent", "tip": "Bent: lines and ports leave beside the drain. Straight: out of the package's two ends" },
     { "name": "mainVdd", "label": "Main", "kind": "quantity", "unit": "V", "default": "48 V", "min": "1 V", "max": "200 V", "chars": 6, "tip": "Main drain supply" },
     { "name": "peakVdd", "label": "Peaking", "kind": "quantity", "unit": "V", "default": "48 V", "min": "1 V", "max": "200 V", "chars": 6, "tip": "Peaking drain supply" },
     { "name": "supplies", "label": "Supplies", "kind": "choice", "options": ["rails", "one", "main and peaking"], "default": "rails" },
@@ -105,11 +110,11 @@
     { "name": "sections", "label": "λ/4 lines", "kind": "int", "default": 2, "min": 0, "max": 3, "chars": 3, "tip": "Quarter-wave sections from the node to 50 Ω" },
     { "name": "centreMode", "label": "Centre", "kind": "choice", "options": ["best", "typed"], "default": "best", "tip": "Best: the centre with the highest worst-in-band η" },
     { "name": "f0",       "label": "f0",         "kind": "quantity", "unit": "Hz", "default": "2 GHz", "min": "100 MHz", "max": "20 GHz", "chars": 9 },
-    { "name": "knee", "label": "Devices", "kind": "choice", "options": ["ideal", "with knee"], "default": "ideal", "tip": "Ideal devices, or with the process knee" },
+    { "name": "knee", "label": "Devices", "kind": "choice", "options": ["ideal", "with knee"], "default": "with knee", "tip": "Ideal devices, or with the process knee" },
     { "name": "arch", "label": "Design", "kind": "readout", "tips": {"Main : peaking": "Relative current capability", "Sizes": "Relative current capability, main first", "Efficiency peak at": "Back-off where the main first saturates", "Peaking turns on at": "Fraction of full drive voltage", "θ": "Main line phase at the centre", "Gain step": "Gain change from back-off to peak", "η at the dip (f0)": "Efficiency at the target back-off, at the centre", "Worst in band": "Lowest back-off efficiency in the bands", "Worst average": "Lowest average efficiency for the signal", "Bandwidth": "Contiguous band meeting the η floor and peak tolerance", "Node": "Load the combining node needs, and the main's Ropt", "Centre": "Frequency the lines are designed at", "Turn-ons": "Drive at which each peaking device starts"} },
     { "name": "nodeOptions", "label": "Node levels", "kind": "readout", "tips": {"Output": "Peaking drain to the node: direct, or through a 180° line", "Node swing": "Combining-node voltage ÷ peaking drain swing", "Node (Ω)": "Load resistance at the node", "Worst η (%)": "Lowest back-off efficiency in the bands", "Buildable": "Every line between 2 and 120 Ω"} },
-    { "name": "advice", "label": "Advisor", "kind": "readout", "tips": {"Cures": "The bandwidth limit this change acts on", "Worst η (pts)": "Change in the lowest in-band efficiency", "BW (pts)": "Change in bandwidth", "η at f0 (pts)": "Change in back-off efficiency at the centre", "Periphery ×": "Total gate width, new ÷ present"} },
-    { "name": "tryRow", "label": "Advice #", "kind": "int", "default": 1, "min": 1, "max": 20, "chars": 3, "tip": "The advisor row to add to Candidates" },
+    { "name": "advice", "label": "Advice", "kind": "readout", "tips": {"Cures": "The bandwidth limit this change acts on", "Worst η (pts)": "Change in the lowest in-band efficiency", "BW (pts)": "Change in bandwidth", "η at f0 (pts)": "Change in back-off efficiency at the centre", "Periphery ×": "Total gate width, new ÷ present"} },
+    { "name": "tryRow", "label": "Advisor", "kind": "int", "control": "picker", "default": 1, "min": 1, "max": 20, "chars": 34, "tip": "The change to try" },
 
     { "name": "candidates", "label": "Candidates", "kind": "table", "minRows": 0, "maxRows": 12,
       "columns": [
@@ -125,7 +130,7 @@
       ],
       "default": [["2-way classic", "8 dB", "1:1.5", 1, "direct", 1, 0, 2, true], ["2-way, node ×4", "8 dB", "1:1.5", 1, "180°", 2, 0, 2, true]] },
     { "name": "compare", "label": "Compare", "kind": "bool", "default": true, "tip": "Show the candidates in the plots" },
-    { "name": "loadRow", "label": "Row", "kind": "int", "default": 1, "min": 1, "max": 12, "chars": 3, "tip": "The candidate to load" },
+    { "name": "loadRow", "label": "Candidate", "kind": "int", "control": "picker", "default": 1, "min": 1, "max": 12, "chars": 24, "tip": "The candidate to load" },
     { "name": "compareTable", "label": "Compare", "kind": "readout", "tips": {"Worst η (%)": "Lowest back-off efficiency in the bands", "Worst avg η (%)": "Lowest average efficiency for the signal", "Gain step (dB)": "Gain change from back-off to peak", "Worst peak (dB)": "Lowest in-band peak power against the target", "Pareto": "✓ no other row beats it on both η and bandwidth"} },
 
     { "name": "gain",     "label": "Final gain", "kind": "quantity", "unit": "dB", "default": "14 dB", "min": "3 dB", "max": "30 dB", "chars": 6 },
@@ -146,7 +151,7 @@
     { "name": "rinMm", "label": "Rin Ω·mm", "kind": "real", "default": 12.5, "min": 0, "max": 1000, "chars": 5, "tip": "Series gate resistance" },
     { "name": "roffMm", "label": "Roff Ω·mm (0: none)", "kind": "real", "default": 0, "min": 0, "max": 1000000, "chars": 7, "tip": "Peaking drain loss when off; 0 is lossless" },
     { "name": "inMatch", "label": "Input match", "kind": "choice", "options": ["Cgs only", "at break point", "at peak"], "default": "Cgs only", "tip": "What the gate network is tuned to" },
-    { "name": "devInfo", "label": "Networks and drive", "kind": "readout" },
+    { "name": "devInfo", "label": "Output network and drive", "kind": "readout" },
     { "name": "level1", "label": "Ideal against real device", "kind": "readout" },
     { "name": "chain",    "label": "Segments, device outwards", "kind": "table", "minRows": 0, "maxRows": 24,
       "columns": [
@@ -164,19 +169,19 @@
                   ["peaking", "Wires", "free", "wire array", 0.05, 0, "", true],
                   ["peaking", "Lead", "locked", "series L", 0.1, 0, "", false]] },
     { "name": "chainInfo","label": "Worked out",      "kind": "readout" },
-    { "name": "mainDies", "label": "Main dies",  "kind": "int", "default": 2, "min": 1, "max": 8, "chars": 3 },
-    { "name": "peakDies", "label": "Peaking dies", "kind": "int", "default": 2, "min": 1, "max": 8, "chars": 3 },
-    { "name": "gateL",    "label": "Gate nH/die", "kind": "real", "default": 0.1, "min": 0, "max": 5, "chars": 5 },
-    { "name": "drainL",   "label": "Drain nH/die", "kind": "real", "default": 0.05, "min": 0, "max": 5, "chars": 5 },
-    { "name": "gateBridge","label": "Gate bridge Ω (0: none)", "kind": "real", "default": 0, "min": 0, "max": 1000, "chars": 5 },
+    { "name": "mainDies", "label": "Main dies",  "kind": "int", "default": 2, "min": 1, "max": 8, "chars": 3, "tip": "Dies in parallel in the main device" },
+    { "name": "peakDies", "label": "Peaking dies", "kind": "int", "default": 2, "min": 1, "max": 8, "chars": 3, "tip": "Dies in parallel in the peaking device" },
+    { "name": "gateL",    "label": "Lg per die, nH", "kind": "real", "default": 0.1, "min": 0, "max": 5, "chars": 5, "tip": "Gate wire and lead inductance of one die (Lg); odd-mode and K checks only" },
+    { "name": "drainL",   "label": "Ld per die, nH", "kind": "real", "default": 0.05, "min": 0, "max": 5, "chars": 5, "tip": "Drain wire inductance of one die (Ld), to the drains joined; odd-mode and K checks only" },
+    { "name": "gateBridge","label": "Gate bridge Ω (0: none)", "kind": "real", "default": 0, "min": 0, "max": 1000, "chars": 5, "tip": "Resistor between neighbouring gates, which damps odd-mode oscillation" },
     { "name": "oddMode",  "label": "Odd mode",   "kind": "readout" },
     { "name": "stability","label": "Stability",  "kind": "readout" },
     { "name": "verdict",  "label": "Verdict",    "kind": "readout" },
     { "name": "friendly", "label": "Doherty friendly", "kind": "readout" },
 
     { "name": "model",    "label": "Device",     "kind": "device", "default": "" },
-    { "name": "leads",    "label": "Leads, pads", "kind": "choice", "options": ["scale with fingers", "fixed", "leave out"], "default": "scale with fingers" },
-    { "name": "fingerStep","label": "Finger step", "kind": "int", "default": 2, "min": 1, "max": 16, "chars": 3 },
+    { "name": "leads",    "label": "Leads, pads", "kind": "choice", "options": ["scale with fingers", "fixed", "leave out"], "default": "scale with fingers", "tip": "What the model does with its leads and pads when scaled to another size" },
+    { "name": "fingerStep","label": "Finger step", "kind": "int", "default": 2, "min": 1, "max": 16, "chars": 3, "tip": "Finger counts to round a scaled device to" },
     { "name": "mainVgs",  "label": "Main Vgs",   "kind": "quantity", "unit": "V", "default": "-2.6 V", "min": "-30 V", "max": "5 V", "chars": 6 },
     { "name": "peakVgs",  "label": "Peaking Vgs", "kind": "quantity", "unit": "V", "default": "-7 V", "min": "-30 V", "max": "5 V", "chars": 6 },
     { "name": "mainSwing","label": "Main swing", "kind": "quantity", "unit": "V", "default": "6.5 V", "min": "0.5 V", "max": "50 V", "chars": 6 },
@@ -191,26 +196,29 @@
     { "name": "laws",     "label": "Level 2",    "kind": "readout" },
     { "name": "levels",   "label": "Lay over",   "kind": "choice", "options": ["ideal only", "level 1", "level 1 and 2"], "default": "ideal only", "was": { "phase 2 only": "ideal only" } },
 
-    { "name": "arrangement", "label": "Arrangement", "kind": "choice", "options": ["series wires only", "series and shunt wires", "shunt wires and Cmatch"], "default": "series and shunt wires" },
-    { "name": "room",     "label": "Room inside", "kind": "choice", "options": ["from package", "Cshunt and Cmatch", "Cshunt only", "none"], "default": "from package" },
-    { "name": "dieLen",   "label": "Die mm per gate mm", "kind": "real", "default": 0.1, "min": 0.01, "max": 1, "chars": 5 },
-    { "name": "dieDepth", "label": "Die depth",  "kind": "quantity", "unit": "metre", "default": "0.9 mm", "min": "0.1 mm", "max": "5 mm", "chars": 6 },
-    { "name": "capDepth", "label": "Cap depth",  "kind": "quantity", "unit": "metre", "default": "0.5 mm", "min": "0.1 mm", "max": "5 mm", "chars": 6 },
-    { "name": "cshunt",   "label": "Cshunt",     "kind": "quantity", "unit": "F", "control": "slider", "min": "50 pF", "max": "200 pF", "step": 1e-12, "default": "100 pF" },
-    { "name": "cshuntFree","label": "Cshunt free", "kind": "bool", "default": false },
+    { "name": "arrangement", "label": "Output wires", "kind": "choice", "options": ["series wires", "shunt L", "shunt L plus T match"], "default": "shunt L",
+      "was": {"series wires only": "series wires", "series and shunt wires": "shunt L", "shunt wires and Cmatch": "shunt L plus T match"},
+      "tip": "Drain to lead: wires alone, with a shunt L to a blocking capacitor, or that and a T match" },
+    { "name": "room", "label": "Capacitors that fit", "kind": "choice", "options": ["from package", "blocking and T match", "blocking only", "none"], "default": "from package",
+      "was": {"Cshunt and Cmatch": "blocking and T match", "Cshunt only": "blocking only"}, "tip": "Which output capacitors the package has room for beside the dies" },
+    { "name": "dieLen",   "label": "Die width, mm per mm gate", "kind": "real", "default": 0.1, "min": 0.01, "max": 1, "chars": 5, "tip": "Die edge the bond pads run along, per mm of gate periphery" },
+    { "name": "dieDepth", "label": "Die length, gate to drain",  "kind": "quantity", "unit": "metre", "default": "0.9 mm", "min": "0.1 mm", "max": "5 mm", "chars": 6, "tip": "Die edge from the gate side to the drain side" },
+    { "name": "capDepth", "label": "Capacitor length, die to lead",  "kind": "quantity", "unit": "metre", "default": "0.5 mm", "min": "0.1 mm", "max": "5 mm", "chars": 6, "tip": "Size of the blocking and T-match capacitors from die to lead" },
+    { "name": "cshunt",   "label": "Blocking capacitor",     "kind": "quantity", "unit": "F", "control": "slider", "min": "50 pF", "max": "200 pF", "step": 1e-12, "default": "100 pF", "tip": "The shunt-L wires end on it: an RF short that blocks the drain DC" },
+    { "name": "cshuntFree","label": "Optimize the blocking capacitor", "kind": "bool", "default": false, "tip": "Let Optimize choose its value" },
     { "name": "bbMain",   "label": "Baseband net, main", "kind": "choice", "options": ["by package", "on", "off"], "default": "by package" },
     { "name": "bbPeak",   "label": "Baseband net, peaking", "kind": "choice", "options": ["by package", "on", "off"], "default": "by package" },
-    { "name": "decC",     "label": "Decoupling C", "kind": "quantity", "unit": "F", "default": "10 nF", "min": "100 pF", "max": "10 uF", "chars": 7 },
+    { "name": "decC",     "label": "Decoupling C", "kind": "quantity", "unit": "F", "default": "10 nF", "min": "100 pF", "max": "10 uF", "chars": 7, "tip": "Baseband short from the blocking capacitor to ground" },
     { "name": "decSelf",  "label": "Its L",      "kind": "quantity", "unit": "H", "default": "0 nH", "min": "0 nH", "max": "10 nH", "chars": 7 },
     { "name": "decOwnR",  "label": "Its R",      "kind": "quantity", "unit": "Ohm", "default": "0 Ohm", "min": "0 Ohm", "max": "2 Ohm", "chars": 6 },
     { "name": "decR",     "label": "Added R",    "kind": "quantity", "unit": "Ohm", "default": "0.5 Ohm", "min": "0 Ohm", "max": "1 Ohm", "chars": 6 },
     { "name": "decL",     "label": "L to it",    "kind": "quantity", "unit": "H", "default": "0.3 nH", "min": "0 nH", "max": "5 nH", "chars": 7 },
     { "name": "rfLimit",  "label": "RF in it, max %", "kind": "real", "default": 30, "min": 1, "max": 500, "chars": 5 },
-    { "name": "biasLines","label": "Bias lines", "kind": "int", "default": 2, "min": 0, "max": 2, "chars": 3 },
+    { "name": "biasLines","label": "Bias lines", "kind": "int", "default": 2, "min": 0, "max": 2, "chars": 3, "tip": "Quarter-wave drain feeds per device" },
     { "name": "biasZ",    "label": "Bias Z0",    "kind": "quantity", "unit": "Ohm", "default": "30 Ohm", "min": "5 Ohm", "max": "150 Ohm", "chars": 6 },
     { "name": "biasMain", "label": "Bias main °", "kind": "real", "control": "slider", "min": 15, "max": 90, "step": 1, "default": 90 },
     { "name": "biasPeak", "label": "Bias peaking °", "kind": "real", "control": "slider", "min": 15, "max": 90, "step": 1, "default": 90 },
-    { "name": "biasFree", "label": "Lengths free", "kind": "bool", "default": false },
+    { "name": "biasFree", "label": "Lengths free", "kind": "bool", "default": false, "tip": "Let Optimize choose the bias-line lengths" },
     { "name": "biasC",    "label": "RF cap",     "kind": "quantity", "unit": "F", "default": "12 pF", "min": "0.5 pF", "max": "1 nF", "chars": 7 },
     { "name": "biasCL",   "label": "Its L (0: resonant)", "kind": "quantity", "unit": "H", "default": "0 nH", "min": "0 nH", "max": "10 nH", "chars": 7 },
     { "name": "bbCaps",   "label": "Baseband caps", "kind": "table", "minRows": 0, "maxRows": 4,
@@ -229,14 +237,14 @@
         { "name": "len",   "label": "mm", "kind": "real", "min": 0.1, "max": 10, "chars": 4, "default": 2 }
       ],
       "default": [["main series", 12, 2, 2], ["main shunt", 6, 2, 2.5], ["peaking series", 16, 2, 2], ["peaking shunt", 8, 2, 2.5]] },
-    { "name": "starts",   "label": "Starts",     "kind": "int", "default": 6, "min": 1, "max": 16, "chars": 3 },
-    { "name": "limGain",  "label": "AM-AM max dB (0: none)", "kind": "real", "default": 3, "min": 0, "max": 20, "chars": 5 },
-    { "name": "jMatch",   "label": "Match at", "kind": "choice", "options": ["Cgs only", "at break point", "between", "at peak"], "default": "at break point" },
+    { "name": "starts",   "label": "Search starts",     "kind": "int", "default": 6, "min": 1, "max": 16, "chars": 3, "tip": "Searches from different starting points; more is slower and surer" },
+    { "name": "limGain",  "label": "AM-AM max dB (0: none)", "kind": "real", "default": 3, "min": 0, "max": 20, "chars": 5, "tip": "Most gain change over drive the search accepts" },
+    { "name": "jMatch",   "label": "Match at", "kind": "choice", "options": ["Cgs only", "at break point", "between", "at peak"], "default": "at break point", "tip": "Drive level the input match is tuned at" },
     { "name": "jBetween", "label": "Between, drive", "kind": "real", "default": 0.7, "min": 0.05, "max": 1, "chars": 5 },
-    { "name": "jHold",    "label": "Hold AM-PM to ° (0: no)", "kind": "real", "default": 0, "min": 0, "max": 90, "chars": 4 },
-    { "name": "jMaxDrive","label": "Extra drive max dB", "kind": "real", "default": 10, "min": 0, "max": 30, "chars": 4 },
-    { "name": "splitter", "label": "Splitter", "kind": "choice", "options": ["Wilkinson + line", "coupler + line"], "default": "Wilkinson + line" },
-    { "name": "twoDrives","label": "Two drives (research)", "kind": "bool", "default": false },
+    { "name": "jHold",    "label": "Hold AM-PM to ° (0: no)", "kind": "real", "default": 0, "min": 0, "max": 90, "chars": 4, "tip": "Limit on AM-PM the input search keeps to" },
+    { "name": "jMaxDrive","label": "Extra drive max dB", "kind": "real", "default": 10, "min": 0, "max": 30, "chars": 4, "tip": "Most extra drive the peaking input may ask for" },
+    { "name": "splitter", "label": "Splitter", "kind": "choice", "options": ["Wilkinson + line", "coupler + line"], "default": "Wilkinson + line", "tip": "How one input feeds both gates" },
+    { "name": "twoDrives","label": "Two drives (research)", "kind": "bool", "default": false, "tip": "Drive main and peaking from two sources instead of a splitter" },
     { "name": "biasScale","label": "Peaking turn-on ×", "kind": "real", "control": "slider", "min": 0.5, "max": 1.5, "step": 0.01, "default": 1 },
     { "name": "vtSigma",  "label": "Threshold σ V", "kind": "real", "default": 0.1, "min": 0, "max": 2, "chars": 5 },
     { "name": "etBias",   "label": "Envelope bias V at peak", "kind": "real", "default": 0, "min": -10, "max": 10, "chars": 5 },
@@ -246,8 +254,8 @@
     { "name": "inTable",  "label": "Input designs", "kind": "readout" },
     { "name": "splitTable","label": "Splitter",  "kind": "readout" },
     { "name": "gateHarm", "label": "Gate harmonics", "kind": "readout" },
-    { "name": "limPm",    "label": "AM-PM max ° (0: none)", "kind": "real", "default": 0, "min": 0, "max": 180, "chars": 5 },
-    { "name": "spreadCds","label": "σ Cds % in score", "kind": "real", "default": 0, "min": 0, "max": 30, "chars": 5 },
+    { "name": "limPm",    "label": "AM-PM max ° (0: none)", "kind": "real", "default": 0, "min": 0, "max": 180, "chars": 5, "tip": "Most phase change over drive the search accepts" },
+    { "name": "spreadCds","label": "σ Cds % in score", "kind": "real", "default": 0, "min": 0, "max": 30, "chars": 5, "tip": "Counts a spread of Cds against each design; 0 ignores it" },
     { "name": "netInfo",  "label": "Network",    "kind": "readout" },
     { "name": "arrTable", "label": "Arrangements", "kind": "readout" },
     { "name": "bbTable",  "label": "Baseband",   "kind": "readout" },
@@ -256,7 +264,7 @@
     { "name": "physTable","label": "Wires, physical", "kind": "readout" },
 
     { "name": "placeName","label": "Cell name",  "kind": "string", "default": "Doherty", "chars": 14 },
-    { "name": "keepInStep","label": "Keep in step", "kind": "bool", "default": false },
+    { "name": "keepInStep","label": "Keep in step", "kind": "bool", "default": false, "tip": "Update the placed schematic as the design changes" },
     { "name": "placeInfo","label": "Placed",     "kind": "readout" },
     { "name": "bench",    "label": "Bench",      "kind": "choice", "options": ["Drive-up", "Device check", "Map", "Stability", "Modulated", "Packaged", "Lineup"], "default": "Drive-up" },
     { "name": "runInfo",  "label": "Run",        "kind": "readout" },
@@ -322,7 +330,7 @@
       "children": [
         {
           "split": "horizontal",
-          "sizes": [1, 1],
+          "sizes": [2, 3],
           "children": [
             {
               "steps": [
@@ -361,6 +369,7 @@
                         }
                       ]
                     },
+                    {"group": "Die and PCB", "children": [{"param": "dieThick"}, {"param": "dieTech"}, {"param": "pcbTech"}]},
                     {"group": "Drain supplies", "children": [{"param": "mainVdd"}, {"param": "peakVdd"}]},
                     {"readout": "processInfo", "as": "text"},
                     {"readout": "first", "as": "table"},
@@ -406,13 +415,13 @@
                         {"param": "sections"},
                         {"param": "centreMode"},
                         {"param": "f0"},
-                        {"button": "Best for this band", "action": "bestNode"}
+                        {"button": "Best for this band", "action": "bestNode", "tip": "Sets the peaking output, node swing and centre with the highest worst-case efficiency"}
                       ]
                     },
                     {"readout": "arch", "as": "table"},
                     {"readout": "nodeOptions", "as": "table"},
-                    {"readout": "advice", "as": "table"},
-                    {"row": [{"param": "tryRow"}, {"button": "Try it", "action": "try"}]},
+                    {"row": [{"param": "tryRow"}, {"button": "Try it", "action": "try", "tip": "Adds the change to Candidates, to compare in the plots"}]},
+                    {"readout": "advice", "as": "table", "label": ""},
                     {"messages": true}
                   ]
                 },
@@ -423,10 +432,15 @@
                     {
                       "group": "Candidates",
                       "children": [
-                        {"param": "candidates"},
                         {
-                          "row": [{"button": "Keep current", "action": "keep"}, {"param": "loadRow"}, {"button": "Load", "action": "load"}, {"param": "compare"}]
-                        }
+                          "row": [
+                            {"button": "Keep current", "action": "keep", "tip": "Adds the present design to the list"},
+                            {"param": "loadRow"},
+                            {"button": "Load", "action": "load", "tip": "Makes the candidate the present design"},
+                            {"param": "compare"}
+                          ]
+                        },
+                        {"param": "candidates"}
                       ]
                     },
                     {"readout": "compareTable", "as": "table"}
@@ -436,6 +450,7 @@
                   "id": "driver",
                   "title": "Driver",
                   "column": [
+                    {"button": "To Chain Budget", "action": "exportChain", "tip": "Writes the lineup as an RF Chain Budget document"},
                     {
                       "group": "Driver stage",
                       "children": [{"param": "gain"}, {"param": "finalEff"}, {"param": "interstage"}, {"param": "driverDensity"}]
@@ -445,7 +460,6 @@
                     {"param": "drvLoad"},
                     {"readout": "drvInfo", "as": "text"},
                     {"readout": "lineup", "as": "table"},
-                    {"button": "To Chain Budget", "action": "exportChain"},
                     {"readout": "drvChecks", "as": "table"}
                   ]
                 },
@@ -463,6 +477,12 @@
                   "id": "model",
                   "title": "Model and Level 2",
                   "column": [
+                    {
+                      "row": [
+                        {"button": "Extract", "action": "extract", "tip": "Simulates the model over load and drive for the Level 2 results"},
+                        {"button": "Read load-pull", "action": "readlp", "tip": "Reads the load-pull file named below"}
+                      ]
+                    },
                     {"group": "Model", "children": [{"param": "model"}, {"param": "leads"}, {"param": "fingerStep"}]},
                     {"readout": "modelInfo", "as": "text"},
                     {"readout": "scaling", "as": "table"},
@@ -477,10 +497,9 @@
                         {"param": "exPoints"}
                       ]
                     },
-                    {"row": [{"button": "Extract", "action": "extract"}, {"param": "levels"}]},
+                    {"param": "levels"},
                     {"readout": "laws", "as": "table"},
                     {"group": "Load-pull", "children": [{"param": "lp"}, {"param": "lpMm"}]},
-                    {"row": [{"button": "Read", "action": "readlp"}]},
                     {"readout": "lpInfo", "as": "text"}
                   ]
                 },
@@ -504,12 +523,21 @@
                 },
                 {
                   "id": "networks",
-                  "title": "Networks",
+                  "title": "Output Assembly",
                   "column": [
-                    {"group": "Arrangement", "children": [{"param": "arrangement"}, {"param": "room"}]},
-                    {"group": "Inside", "children": [{"param": "dieLen"}, {"param": "dieDepth"}, {"param": "capDepth"}]},
+                    {
+                      "row": [
+                        {"button": "Optimize", "action": "optimize", "tip": "Sizes the wires, capacitors and board lines for efficiency over the band"},
+                        {"button": "Compare", "action": "compareArr", "tip": "Optimizes each kind of output wires, to compare them"},
+                        {"button": "Simulate wires", "action": "physical", "tip": "Draws the bond wires in the package and uses their simulated inductance"}
+                      ]
+                    },
+                    {"note": "Wires, capacitors and board lines from the dies to 50 Ω. Results are an estimate until Optimize is pressed."},
+                    {"readout": "netInfo", "as": "text"},
+                    {"group": "Assembly", "children": [{"param": "arrangement"}, {"param": "room"}]},
                     {"param": "cshunt"},
-                    {"group": "Cshunt", "children": [{"param": "cshuntFree"}]},
+                    {"group": "Search", "children": [{"param": "cshuntFree"}, {"param": "starts"}, {"param": "limGain"}, {"param": "limPm"}, {"param": "spreadCds"}]},
+                    {"group": "Die and capacitor placement", "children": [{"param": "dieLen"}, {"param": "dieDepth"}, {"param": "capDepth"}]},
                     {
                       "group": "Baseband network",
                       "children": [
@@ -530,16 +558,12 @@
                     {"param": "biasMain"},
                     {"param": "biasPeak"},
                     {"param": "bbCaps"},
-                    {"readout": "netInfo", "as": "text"},
-                    {"group": "Search", "children": [{"param": "starts"}, {"param": "limGain"}, {"param": "limPm"}, {"param": "spreadCds"}]},
-                    {"row": [{"button": "Optimize", "action": "optimize"}, {"button": "Compare arrangements", "action": "compareArr"}]},
                     {"readout": "arrTable", "as": "table"},
                     {"readout": "bbTable", "as": "table"},
                     {"param": "wires"},
                     {"param": "feedW"},
                     {"readout": "heatTable", "as": "table"},
                     {"readout": "harmTable", "as": "table"},
-                    {"button": "Make physical, simulate", "action": "physical"},
                     {"readout": "physTable", "as": "table"},
                     {"messages": true}
                   ]
@@ -548,9 +572,10 @@
                   "id": "input",
                   "title": "Input",
                   "column": [
+                    {"row": [{"button": "Design input", "action": "designInput", "tip": "Designs both input matches and the splitter"}, {"param": "splitter"}]},
+                    {"note": "Input matches and the splitter. Nothing is designed until Design input is pressed."},
                     {"group": "Match", "children": [{"param": "jMatch"}, {"param": "jBetween"}]},
                     {"group": "Search", "children": [{"param": "jHold"}, {"param": "jMaxDrive"}]},
-                    {"row": [{"button": "Design input", "action": "designInput"}, {"param": "splitter"}]},
                     {"readout": "inInfo", "as": "text"},
                     {"readout": "inTable", "as": "table"},
                     {"readout": "splitTable", "as": "table"},
@@ -566,18 +591,18 @@
                   "id": "circuit",
                   "title": "Circuit",
                   "column": [
-                    {"group": "Place", "children": [{"param": "placeName"}, {"param": "keepInStep"}]},
-                    {"readout": "placeInfo", "as": "text"},
                     {
                       "row": [
-                        {"button": "Place", "action": "commit"},
-                        {"button": "Update Schematic", "action": "updateSchematic"},
-                        {"button": "Read back", "action": "readBack"}
+                        {"button": "Place", "action": "commit", "tip": "Writes the amplifier and its test benches as cells in the workspace"},
+                        {"button": "Update Schematic", "action": "updateSchematic", "tip": "Writes the present values into the placed cells"},
+                        {"button": "Read back", "action": "readBack", "tip": "Takes the placed cells' values into the design"}
                       ]
                     },
+                    {"row": [{"button": "Run", "action": "runBench", "tip": "Simulates the bench picked here"}, {"param": "bench"}]},
+                    {"group": "Place", "children": [{"param": "placeName"}, {"param": "keepInStep"}, {"param": "portKind"}, {"param": "biasLeads"}]},
+                    {"readout": "placeInfo", "as": "text"},
                     {"readout": "conflicts", "as": "table"},
                     {"row": [{"button": "Keep schematic's", "action": "keepSchematic"}, {"button": "Use tool's", "action": "useTool"}]},
-                    {"row": [{"button": "Run", "action": "runBench"}, {"param": "bench"}]},
                     {"readout": "runInfo", "as": "table"},
                     {"messages": true}
                   ]
@@ -586,10 +611,10 @@
                   "id": "linearized",
                   "title": "Linearized",
                   "column": [
+                    {"button": "Run DPD", "action": "runDpd", "tip": "Simulates the placed drive-up's correction and its ACLR"},
                     {"readout": "linInfo", "as": "text"},
                     {"readout": "linTable", "as": "table"},
                     {"group": "DPD", "children": [{"param": "dpdModel"}, {"param": "dpdIter"}]},
-                    {"row": [{"button": "Run DPD", "action": "runDpd"}]},
                     {"readout": "l4Table", "as": "table"},
                     {"readout": "l4Info", "as": "text"},
                     {"messages": true}

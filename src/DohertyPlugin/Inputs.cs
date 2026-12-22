@@ -18,6 +18,8 @@ internal sealed class Inputs
 {
     public JsonObject Raw = new();
     public double Power, OboDb, PaprDb, AclrDbc, EvmPercent, Floor, TolDb, Vswr, WireLimit, TraceRise;
+    /// <summary>A source on each input, for the research benches; otherwise one, through the splitter.</summary>
+    public bool TwoInputs => InputMode.StartsWith("two", StringComparison.Ordinal);
     public string PowerIs = "average", Signal = "NR 100 MHz", Together = "one band at a time", InputMode = "", Stages = "final only", Build = "", Package = "", Baseband = "", TempAt = "";
     public List<BandRow> Bands = [];
     public string ProcessName = "48 V GaN";
@@ -38,7 +40,7 @@ internal sealed class Inputs
     public double Oversize, CapMm;
     public List<double> Existing = [];
     public string? ExistingProblem;
-    public string Branch = "auto", Law = "class C", Path = "direct", CentreMode = "best", Knee = "ideal";
+    public string Branch = "auto", Law = "class C", Path = "direct", CentreMode = "best", Knee = "with knee";
     /// <summary>§6.5's three-way (DOH-14): three sizes typed.</summary>
     public bool ThreeWay => Ratio.Length == 3;
     public double ThetaPm, Node, Slope, F0;
@@ -68,6 +70,11 @@ internal sealed class Inputs
     /// <summary>The parts inside the package, for the room check: die length along the lead per mm of gate, the die's and a
     /// capacitor bar's depth (m).</summary>
     public double DieMmPerMm = 0.1, DieDepth = 0.9e-3, CapDepth = 0.5e-3;
+    /// <summary>The height of a die drawn in the package's 3D view (m), its technology and the board's as the workspace, circuitRF or a
+    /// file names them (empty: a plain die of that height, the workspace's own board), and what feeds the board's edge.</summary>
+    public double DieThick = 0.1e-3;
+    public string DieTech = "", PcbTech = "", PortKind = "wave", BiasLeads = "bent";
+    public JsonObject? DieTechnology;
     public double Cshunt = 100e-12, DecC = 10e-9, DecSelf, DecOwnR, DecR = 0.5, DecL = 0.3e-9, RfLimit = 30;
     public bool CshuntFree, BbMain = true, BbPeak = true, BiasFree;
     public int BiasLines = 2, Starts = 6;
@@ -88,7 +95,8 @@ internal sealed class Inputs
     /// <summary>The phase-4 parameters: they change nothing in phases 1 to 3, so they stay out of <see cref="HeavyKey"/>.</summary>
     public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds",
-        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "driverDoc", "dpdIter", "dpdModel"];
+        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "driverDoc", "dpdIter", "dpdModel",
+        "dieThick", "dieTech", "pcbTech", "portKind", "biasLeads"];
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
     public double PeakPower => AveragePower * TwoWay.Lambda(OboDb);
@@ -196,7 +204,7 @@ internal sealed class Inputs
         o.Rails(p); o.Sizes(p); o.Branch = S(p, "branch", "auto");
         o.ThetaPm = R(p, "thetaPm", 0); o.Law = S(p, "law", "class C"); o.Path = S(p, "path", "direct"); o.Node = R(p, "node", 1);
         o.Slope = R(p, "slope", 0); o.Sections = (int)R(p, "sections", 2); o.CentreMode = S(p, "centreMode", "best"); o.F0 = Q(p, "f0", 2e9);
-        o.Knee = S(p, "knee", "ideal"); o.TryRow = (int)R(p, "tryRow", 1); o.LoadRow = (int)R(p, "loadRow", 1);
+        o.Knee = S(p, "knee", "with knee"); o.TryRow = (int)R(p, "tryRow", 1); o.LoadRow = (int)R(p, "loadRow", 1);
         o.Compare = B(p, "compare", true);
         if (p["candidates"] is JsonArray cands)
             foreach (var r in cands.OfType<JsonObject>())
@@ -243,7 +251,9 @@ internal sealed class Inputs
             foreach (var r in chain.OfType<JsonObject>())
                 o.Chain.Add(new ChainRow(S(r, "path", "main"), S(r, "segment", "segment"), S(r, "state", "free"), S(r, "is", "series L"),
                     R(r, "value", 0), R(r, "deg", 0), S(r, "extra", ""), B(r, "access", false)));
-        o.Arrangement = S(p, "arrangement", o.Arrangement); o.Room = S(p, "room", o.Room);
+        o.Arrangement = Was(S(p, "arrangement", o.Arrangement), ArrangementWords); o.Room = Was(S(p, "room", o.Room), RoomWords);
+        o.DieThick = Q(p, "dieThick", 0.1e-3); o.PortKind = S(p, "portKind", o.PortKind); o.BiasLeads = S(p, "biasLeads", o.BiasLeads);
+        o.DieTechnology = p["dieTech"] as JsonObject; o.DieTech = TechText(p["dieTech"]); o.PcbTech = TechText(p["pcbTech"]);
         o.Cshunt = Q(p, "cshunt", 100e-12); o.CshuntFree = B(p, "cshuntFree", false);
         o.BbMainMode = S(p, "bbMain", "by package"); o.BbPeakMode = S(p, "bbPeak", "by package");
         o.BbMain = o.BbMainMode != "off"; o.BbPeak = o.BbPeakMode != "off";   // "by package" is settled by Networks.Package
@@ -374,6 +384,16 @@ internal sealed class Inputs
     }
 
     public static double R(JsonObject p, string key, double fallback) => p[key] is JsonValue v && v.TryGetValue<double>(out double d) ? d : Q(p, key, fallback);
+
+    /// <summary>What the pages call each arrangement and room, and the words the state of a saved design was keyed with.</summary>
+    public static readonly (string Shown, string Kept)[] ArrangementWords =
+        [("series wires", "series wires only"), ("shunt L", "series and shunt wires"), ("shunt L plus T match", "shunt wires and Cmatch")];
+    public static readonly (string Shown, string Kept)[] RoomWords = [("blocking and T match", "Cshunt and Cmatch"), ("blocking only", "Cshunt only")];
+    private static string Was(string text, (string Shown, string Kept)[] words) => words.FirstOrDefault(w => w.Shown == text).Kept ?? text;
+    public static string Shown(string kept) => ArrangementWords.Concat(RoomWords).FirstOrDefault(w => w.Kept == kept).Shown ?? kept;
+
+    /// <summary>A technology as circuitRF delivers one, by the text that names it; a plain text is that text.</summary>
+    private static string TechText(JsonNode? n) => n is JsonObject o ? (string?)o["ref"] ?? "" : n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 
     public static string S(JsonObject p, string key, string fallback) => p[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : fallback;
 

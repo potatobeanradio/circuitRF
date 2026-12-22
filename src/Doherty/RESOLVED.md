@@ -1,5 +1,13 @@
 # `src/Doherty` — findings
 
+## Placed drawings, benches and the packaged product (2026-12-22)
+
+- **A placed design could have two sources at its gates with a splitter chosen**: the splitter exists only once the input is designed, and Place did not design it. Place and Run do now.
+- **Efficiency against output power drew five fixed frequencies of the band** and never the Frequency slider's.
+- **What limits the packaged example is the wires, not the search.** The network asks for shunt inductances several times larger than a short wire to a capacitor beside the die gives, so
+  the drain is nearly shorted. Fewer or longer shunt wires, or the capacitor further away, bring it back.
+- **Lines on the board are as wide as the lead's land**, which is the lead and its solder allowance.
+
 ## DOH-2 — the evaluator library (2026-12-17)
 
 **Which peaking law each of the note's numbers used.** §5.3, §6.3 and §6.6 were computed with the peaking current linear

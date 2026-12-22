@@ -11,7 +11,7 @@ namespace CircuitRF.Design.Plugins;
 public static class PluginApi
 {
     public const int Min = 1;
-    public const int Max = 4;
+    public const int Max = 5;
 
     /// <summary>The contract version that adds a plugin document type, table and document parameters, the step list,
     /// plot cursors and the settled slider (DOH-3, X1 to X4). A manifest using any of them declares at least this, so an
@@ -26,6 +26,10 @@ public static class PluginApi
     /// glyphs (<c>ui.glyphs</c>), its own second windows (<c>ui.windows</c>), a step's and a table cell's judged states and a
     /// choice's former names (<c>was</c>). A manifest using any of them declares at least this (<c>plugins.md</c> §12).</summary>
     public const int Toolbar = 4;
+
+    /// <summary>The contract version that adds a whole number picked from a list the plugin sends (<c>"control": "picker"</c>, <c>pickers</c> in a
+    /// reply), and a placed cell's drawing (<c>arrange</c>) and 3D ports (<c>derive.ports3d</c>) (<c>plugins.md</c> §12).</summary>
+    public const int Picker = 5;
 }
 
 /// <summary>A plugin's offer from a schematic instance (brief S2L-1 R-s2l1-1): the component type it claims, and the menu text.</summary>
@@ -152,6 +156,17 @@ public sealed record PluginParam(
     /// manifest gives none.
     /// </summary>
     public bool IsSlider => SliderStep is not null;
+
+    /// <summary><c>"control": "picker"</c> on an <c>int</c> (<c>apiVersion</c> 5): a combo box of the lines a reply's <c>pickers</c> gives it,
+    /// its value the line chosen, counted from 1.</summary>
+    public bool IsPicker { get; init; }
+
+    /// <summary><c>"anywhere": true</c> on a <c>technology</c> (<c>apiVersion</c> 5): the picker also lists circuitRF's own technologies and
+    /// opens any <c>.ctech</c>, and a cell placed with one brings it into the workspace.</summary>
+    public bool Anywhere { get; init; }
+
+    /// <summary><c>"none"</c> beside <c>anywhere</c> and <c>optional</c>: what the picker calls choosing nothing.</summary>
+    public string? NoneText { get; init; }
 
     /// <summary>What a control is labelled with: the declared label, else the name.</summary>
     public string DisplayLabel => string.IsNullOrWhiteSpace(Label) ? Name : Label!;
@@ -549,9 +564,15 @@ public static partial class PluginManifestReader
         }
 
         double? sliderStep = null;
+        bool picker = false;
         if (Str(p, "control") is { } control)
         {
-            if (control != "slider") d.Add(new($"{where}.control", $"'{control}' is not a control circuitRF draws; the one there is is slider."));
+            if (control == "picker" && api >= PluginApi.Picker)
+            {
+                if (kind != PluginParamKind.Int || column) d.Add(new($"{where}.control", "a picker sets an int parameter."));
+                else picker = true;
+            }
+            else if (control != "slider") d.Add(new($"{where}.control", $"'{control}' is not a control circuitRF draws; there are slider and, from apiVersion 5, picker."));
             else if (column) d.Add(new($"{where}.control", "a table's cell is typed or picked, never a slider."));
             else if (!sliders) d.Add(new($"{where}.control", $"a slider needs apiVersion {PluginApi.Documents}, or \"{PluginManifest.ExperimentalSlider}\" under experimental."));
             else if (kind is not (PluginParamKind.Quantity or PluginParamKind.Real)) d.Add(new($"{where}.control", "a slider sets a quantity or a real."));
@@ -598,7 +619,10 @@ public static partial class PluginManifestReader
             d.Add(new($"{where}.default", "a document's default is a relative path, or empty."));
 
         bool optional = p.TryGetProperty("optional", out var op) && op.ValueKind == JsonValueKind.True;
-        if (optional && kind != PluginParamKind.File) d.Add(new($"{where}.optional", "applies to a file."));
+        bool anywhere = p.TryGetProperty("anywhere", out var aw) && aw.ValueKind == JsonValueKind.True;
+        if (anywhere && kind != PluginParamKind.Technology) d.Add(new($"{where}.anywhere", "applies to a technology."));
+        else if (anywhere && api < PluginApi.Picker) d.Add(new($"{where}.anywhere", $"needs apiVersion {PluginApi.Picker}."));
+        if (optional && kind != PluginParamKind.File && !anywhere) d.Add(new($"{where}.optional", "applies to a file."));
         else if (optional && api < PluginApi.Instance) d.Add(new($"{where}.optional", $"needs apiVersion {PluginApi.Instance}."));
 
         var was = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -613,7 +637,7 @@ public static partial class PluginManifestReader
                     else d.Add(new($"{where}.was", $"'{w.Name}' does not become one of its options ({string.Join(", ", options)})."));
         }
 
-        return new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep, columns, minRows, maxRows) { Optional = optional, Was = was, Tip = tip, Tips = tips };
+        return new PluginParam(pname, kind, Str(p, "label"), unit, options, def, min, max, extensions, chars, sliderStep, columns, minRows, maxRows) { Optional = optional, Was = was, Tip = tip, Tips = tips, IsPicker = picker, Anywhere = anywhere, NoneText = Str(p, "none") };
     }
 
     private static int? WholeAtLeast(JsonElement p, string key, int least, string where, List<PluginDiagnostic> d)

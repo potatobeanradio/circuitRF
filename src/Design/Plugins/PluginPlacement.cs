@@ -77,6 +77,10 @@ public static class PluginPlacement
         [".cnl"]  = CellFolder.SchematicSubFolder,
     };
 
+    /// <summary>A staged Data Display: a bench's plots. It is the bench's own display (<see cref="CircuitRF.Design.Results.ResultsWriter.AuthoredDisplayPath"/>),
+    /// which a run of the cell opens, so it goes beside the cell; one already there is the user's and stays.</summary>
+    private const string Display = ".cdd";
+
     /// <summary>The name a cell is placed under when the user has not typed one: the plugin's, else the id's tail.</summary>
     public static string SuggestedName(PluginManifest manifest, PluginPlacedCell cell) => cell.Name ?? manifest.IdTail;
 
@@ -101,6 +105,12 @@ public static class PluginPlacement
         {
             string name = Path.GetFileName(file);
             string ext = Path.GetExtension(file);
+            if (ext.Equals(Display, StringComparison.OrdinalIgnoreCase))
+            {
+                try { using var _ = JsonDocument.Parse(File.ReadAllText(file)); }
+                catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { why.Add($"{name}: {e.Message}"); }
+                continue;
+            }
             if (!Homes.ContainsKey(ext)) { why.Add($"{name}: a {ext} file is not a document circuitRF places in a cell."); continue; }
 
             if (CellViewFileValidator.ViewTypeFor(file) is { } view)
@@ -143,7 +153,7 @@ public static class PluginPlacement
             : cell.Files.FirstOrDefault(f => f.EndsWith(".cnl", StringComparison.OrdinalIgnoreCase));
         if (drawnCnl is not null)
         {
-            try { drawing = PlacedNetlist.Draw(drawnCnl, name, request.WorkspaceDir, Path.Combine(cellDir, CellFolder.SchematicSubFolder), cell.Name, cell.Note); }
+            try { drawing = PlacedNetlist.Draw(drawnCnl, name, request.WorkspaceDir, Path.Combine(cellDir, CellFolder.SchematicSubFolder), cell.Name, cell.Note, cell.Arrange); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException
                                           or ArgumentException or InvalidOperationException or CircuitRF.Core.Netlist.CnlReadException)
             { drawing = null; }
@@ -203,10 +213,19 @@ public static class PluginPlacement
         var written = new List<string>();
         try
         {
+            string? techRef = null;
+            if (cell.Technology is { } wanted)
+            {
+                var (brought, no) = PluginTechnologies.Bring(wanted, cell.Files.Count > 0 ? Path.GetDirectoryName(cell.Files[0]) : null, request.WorkspaceDir);
+                if (no is not null) return Refused([no]);
+                // every view folder is one level below the cell, so one spelling serves them all
+                techRef = Path.GetRelativePath(Path.Combine(cellDir, CellFolder.LayoutSubFolder), brought!).Replace('\\', '/');
+                if (drawing?.Schematic is { } sheet) sheet.TechRef = techRef;
+            }
             if (!exists) CellCreate.Create(request.WorkspaceDir, name, CellViews.None);
 
             if (exists)
-                foreach (string ext in cell.Files.Select(f => Path.GetExtension(f) ?? "").Concat(request.Layout is null ? [] : [".clay"])
+                foreach (string ext in cell.Files.Select(f => Path.GetExtension(f) ?? "").Where(Homes.ContainsKey).Concat(request.Layout is null ? [] : [".clay"])
                                                  // a netlist and its drawing are one view: whichever is staged, neither of the old pair stays
                                                  .Concat(drawing is not null ? [".csch"] : [])
                                                  .Concat(cell.Files.Any(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) ? [".cnl"] : [])
@@ -235,6 +254,12 @@ public static class PluginPlacement
             {
                 string ext = Path.GetExtension(staged) ?? "";
                 string stem = Path.GetFileNameWithoutExtension(staged);
+                if (ext.Equals(Display, StringComparison.OrdinalIgnoreCase))
+                {
+                    string shown = Path.Combine(request.WorkspaceDir, name + Display);
+                    if (!File.Exists(shown)) { File.Copy(staged, shown); written.Add(shown); }
+                    continue;
+                }
                 string home = Path.Combine(cellDir, Homes[ext]);
                 Directory.CreateDirectory(home);
 
@@ -258,6 +283,12 @@ public static class PluginPlacement
                 string target = Path.Combine(home, Path.GetFileName(staged));
                 if (ext.Equals(".cem", StringComparison.OrdinalIgnoreCase))
                     File.WriteAllText(target, RepointLayout(staged, placedLayout, name));
+                else if (techRef is not null && ext.Equals(".clay", StringComparison.OrdinalIgnoreCase))
+                {
+                    var placed = LayoutPersistence.LoadFromFile(staged);
+                    placed.TechRef = techRef;
+                    LayoutPersistence.SaveToFile(target, placed);
+                }
                 else
                     File.Copy(staged, target, overwrite: true);
                 written.Add(target);
