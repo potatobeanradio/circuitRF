@@ -67,8 +67,7 @@ public static class LineCrossSectionRenderer
         bool dims = opt.ShowDimensions;
         bool coat = parameters.C1 > 1e-9 || parameters.C2 > 1e-9;
         float padLeft = dims ? 124f : 28f;
-        // C2 sits to the right of T1, so the right margin holds both values.
-        float padRight = dims ? 168f : 28f;
+        float padRight = dims ? 124f : 28f;
         if (opt.Field is not null) padRight += 36f;
         float padTop = dims ? 46f : 26f;
         float padBottom = dims ? 46f : 18f;
@@ -544,8 +543,8 @@ public static class LineCrossSectionRenderer
             coatLift = Math.Max(coatLift, CoatLiftPx(Math.Abs(toY(bot) - toY(top))));
         }
 
-        // Outside dimensions keep every value. T1's guides run to the copper it measures,
-        // and C2 sits on its own line to the right of T1.
+        // Outside dimensions keep every value. C2 stays above T1 on the same vertical
+        // arrow line, and T1's guides run to the copper it measures.
         float coatScreenTop = toY(coatTop) - coatLift;
         float topEdge = coatScreenTop;
         if (problem.TopGround is not null)
@@ -600,9 +599,7 @@ public static class LineCrossSectionRenderer
         bool hasC1 = p.C1 > 1e-9;
         bool hasC2 = p.C2 > 1e-9;
         float xLeft = slabLeft - 18f;
-        float xT1 = slabRight + 18f;
-        // C2 is its own dimension, to the right of T1.
-        float xOuter = hasC2 || info.HasH2 ? xT1 + 36f : xT1;
+        float xRight = slabRight + 18f;
 
         // Left chain: coating over the substrate, then the substrate height.
         if (hasC1)
@@ -611,20 +608,19 @@ public static class LineCrossSectionRenderer
         DrawVerticalDim(canvas, xLeft, toY(yBot), toY(yFloor), $"{hLabel} {Fmt(yBot - yFloor, unit)}",
             leftSide: true, slabLeft, slabLeft, linePaint, font, ink);
 
-        // T1 measures the copper, so its guides run from the trace edges out to the dimension.
-        DrawVerticalDim(canvas, xT1, toY(yTop), toY(yBot), $"T1 {Fmt(yTop - yBot, unit)}",
-            leftSide: false, toX(w2b), toX(w1b), linePaint, font, ink);
-
-        // C2 sits to the right of T1. Its guides start at the board edge.
+        // C2 stays above T1 on the same vertical arrow line.
         if (hasC2)
-            DrawVerticalDim(canvas, xOuter, coatScreenTop, toY(yTop), $"C2 {Fmt(p.C2, unit)}",
+            DrawVerticalDim(canvas, xRight, coatScreenTop, toY(yTop), $"C2 {Fmt(p.C2, unit)}",
                 leftSide: false, slabRight, slabRight, linePaint, font, ink);
+        // T1 measures the copper, so its guides run from the trace edges out to that same line.
+        DrawVerticalDim(canvas, xRight, toY(yTop), toY(yBot), $"T1 {Fmt(yTop - yBot, unit)}",
+            leftSide: false, toX(w2b), toX(w1b), linePaint, font, ink);
 
         if (info.HasH2)
         {
             double yBase = yTop;
             double yCover = yBase + p.H2;
-            DrawVerticalDim(canvas, xOuter, toY(yCover), toY(yBase), $"H2 {Fmt(p.H2, unit)}",
+            DrawVerticalDim(canvas, xRight, toY(yCover), toY(yBase), $"H2 {Fmt(p.H2, unit)}",
                 leftSide: false, slabRight, slabRight, linePaint, font, ink);
         }
     }
