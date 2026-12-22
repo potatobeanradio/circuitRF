@@ -20,7 +20,7 @@ public static class LineStructureCatalog
         new(LineStructureKind.CoatedMicrostrip, "Coated Microstrip", "Coated MS",
             LineStructureCategory.SingleEnded, false, false, false, false, false, false, false, true, 50.0,
             "Single trapezoidal trace with conformal solder mask (C1, C2, C3).")
-        { GeometryKeys = "H1,Er1,W1,W2,T1,C1,C2,CEr" },
+        { GeometryKeys = "H1,Er1,W1,W2,T1,C1,C2,C3,CEr" },
         new(LineStructureKind.EmbeddedMicrostrip, "Embedded Microstrip", "Embedded MS",
             LineStructureCategory.SingleEnded, false, false, false, true, false, true, false, false, 50.0,
             "Single trace buried below a dielectric cover layer H2 above a ground plane.")

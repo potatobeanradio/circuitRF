@@ -219,8 +219,13 @@ public partial class LineFieldSolverViewModel
         GeometryFields.Clear();
         string keys = SelectedStructure.GeometryKeys;
         if (HasSolderMask && !keys.Contains("C1", StringComparison.Ordinal))
-            keys += SelectedStructure.IsDifferential || SelectedStructure.HasCoplanarGround
-                ? ",C1,C2,C3,CEr" : ",C1,C2,CEr";
+        {
+            // The original microstrip mask is conformal and uses C3. The CPWG mask is a flat
+            // band and does not, so that panel leaves C3 out.
+            bool conformal = SelectedStructure.Kind is LineStructureKind.SurfaceMicrostrip
+                or LineStructureKind.EdgeCoupledSurfaceMicrostrip;
+            keys += conformal ? ",C1,C2,C3,CEr" : ",C1,C2,CEr";
+        }
         foreach (var key in keys.Split(',', StringSplitOptions.RemoveEmptyEntries))
             GeometryFields.Add(new GeometryFieldRow(this, key, key));
         RefreshGeometryFields();

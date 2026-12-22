@@ -118,7 +118,6 @@ internal static class LineStructureGeometry
         {
             keys.Add("C1");
             keys.Add("C2");
-            if (s.Differential || s.Coplanar != CoplanarStyle.None) keys.Add("C3");
             if (s.Coplanar != CoplanarStyle.None || s.Cutout) keys.Add("C4");
             keys.Add("CEr");
         }
@@ -126,7 +125,6 @@ internal static class LineStructureGeometry
         {
             keys.Add("CS1");
             keys.Add("CS2");
-            if (s.Differential || s.Coplanar != CoplanarStyle.None) keys.Add("CS3");
             keys.Add("CSEr");
         }
         return string.Join(",", keys);

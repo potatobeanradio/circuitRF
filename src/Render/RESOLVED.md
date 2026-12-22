@@ -8,6 +8,14 @@ A short vertical span, such as C2 over the trace, had been parking its value abo
 
 T1's guides had stopped at the board edge, short of the copper the dimension measures. Those guides now run from the trace edges out to the T1 line. C2 stays above T1 on that same vertical arrow line.
 
+A later pass over every catalog structure found spans that did not match the geometry they named. T1 on a broadside pair ran from the top of the upper copper to the bottom of the lower copper, so the label read the two traces plus the dielectric between them. T1 now measures one copper, and its guides stop on that copper. A second substrate had been drawn as one summed height, and H2 on a surface or broadside board was parked above the trace, sometimes in the air. Each dielectric height is now its own span: substrates on the left, the broadside gap and each cover on the right, copper left out of the span. Centred stripline now shows H2. Dual coats show CS1 and CS2, a cut-out shows CGS1 and T2, and a nonzero broadside offset shows O1. Coat permittivity sits on the left of the band so it stays clear of the C2 lane, and the top dimension lane stays below the title.
+
+D1 is the gap at the lower edge of the outer trace, which is the entered value. Measuring it at the top edge had added half the etch difference, and a differential pair had been measured from the left trace. D1 now runs from the right-hand trace to the right coplanar ground and sits on the bottom lane beside W1.
+
+C3 and CS3 are sidewall thicknesses. They are drawn only for the conformal microstrip mask, including the solver window that coats the uncoated microstrip kinds in place. A flat coat — the library coat, and the original CPWG mask — has no sidewall, so those drawings leave C3 and CS3 off, and the geometry list no longer offers them. The coated microstrip panel now includes C3, which that mask uses. A short span such as C3 parks its value outside the arrows so it stays clear of W2. C3 sits on its own lane above W2: sharing the W2 line put C3's arrow on W2's arrow at the top corner of the trace.
+
+The top dimension lane had been placed from the copper. On an embedded or covered board the copper sits inside the dielectric, so W2 and G2 were drawn through the cover and the G2 value landed on the cover-height label. The lane now sits above the highest dielectric, coat, and ground, so those widths stay outside the structure.
+
 ## Lines through solid metal in the vector picture, and a via's face over the metal it ends flush with (2026-12-21)
 
 - **An edge ending just under another object was drawn over it.** The hidden-line pass sampled each edge and bisected between samples, so a hidden run shorter than a step was
