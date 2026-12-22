@@ -367,12 +367,22 @@ public static class LineCrossSectionRenderer
         foreach (var dp in prob.DielectricPolygons)
         {
             if (dp.Outline.Count < 3) continue;
+            bool coat = IsCoat(dp.Name);
+            double xLo = dp.Outline.Min(pt => pt.X), xHi = dp.Outline.Max(pt => pt.X);
+            double yHi = dp.Outline.Max(pt => pt.Y);
+            float lift = coat ? CoatLiftPx(Math.Abs(toY(dp.Outline.Min(pt => pt.Y)) - toY(yHi))) : 0f;
             using var path = new SKPath();
             float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue;
             for (int i = 0; i < dp.Outline.Count; i++)
             {
-                float px = toX(dp.Outline[i].X);
+                double x = dp.Outline[i].X;
+                // The coat is drawn across the whole board, the same width as the dielectric.
+                if (coat && Math.Abs(x - xLo) < 1e-12) x = double.NaN;
+                float px = coat && double.IsNaN(x) ? clipLeft
+                    : coat && Math.Abs(dp.Outline[i].X - xHi) < 1e-12 ? clipRight
+                    : toX(dp.Outline[i].X);
                 float py = toY(dp.Outline[i].Y);
+                if (coat && Math.Abs(dp.Outline[i].Y - yHi) < 1e-12) py -= lift;
                 if (i == 0) path.MoveTo(px, py);
                 else path.LineTo(px, py);
                 if (px < minX) minX = px;
@@ -392,7 +402,7 @@ public static class LineCrossSectionRenderer
             foreach (var pt in dp.Outline)
                 maxY = Math.Max(maxY, toY(pt.Y));
             if (right - left > textFont.MeasureText(matText) + 8f && maxY - minY > 12f)
-                canvas.DrawText(matText, right, 0.5f * (minY + maxY) + 3.5f, SKTextAlign.Right, textFont, textPaint);
+                canvas.DrawText(matText, right - 52f, 0.5f * (minY + maxY) + 3.5f, SKTextAlign.Right, textFont, textPaint);
         }
 
         canvas.Restore();
@@ -510,11 +520,17 @@ public static class LineCrossSectionRenderer
         EdgeSpan(upper.Outline, top: true, out double w2a, out double w2b, out double yTop);
 
         double coatTop = yTop;
+        float coatLift = 0f;
         foreach (var poly in problem.DielectricPolygons)
-        foreach (var pt in poly.Outline)
-            if (pt.Y > coatTop) coatTop = pt.Y;
+        {
+            if (!IsCoat(poly.Name) || poly.Outline.Count < 3) continue;
+            double top = poly.Outline.Max(pt => pt.Y);
+            double bot = poly.Outline.Min(pt => pt.Y);
+            if (top > coatTop) coatTop = top;
+            coatLift = Math.Max(coatLift, CoatLiftPx(Math.Abs(toY(bot) - toY(top))));
+        }
 
-        float yTopLane = Math.Min(toY(coatTop), toY(yTop)) - 20f;
+        float yTopLane = Math.Min(toY(coatTop) - coatLift, toY(yTop)) - 20f;
         if (yTopLane < plot.Top + 12f) yTopLane = plot.Top + 12f;
         float yBotLane = toY(yBot) + 22f;
         if (yBotLane > plot.Bottom - 12f) yBotLane = plot.Bottom - 12f;
@@ -556,13 +572,7 @@ public static class LineCrossSectionRenderer
         string hLabel = Math.Abs((yBot - yFloor) - p.H1) > 1e-9 ? "H" : "H1";
         DrawVerticalDim(canvas, slabLeft - 16f, toY(yBot), toY(yFloor), $"{hLabel} {Fmt(yBot - yFloor, unit)}", leftSide: true, linePaint, font, ink);
 
-        float xThick = Math.Max(toX(w2b), slabRight) + 12f;
-        if (info.HasCoplanarGround && problem.GroundConductors.Count > 0)
-        {
-            var ground = problem.GroundConductors.OrderBy(g => g.Outline.Average(pt => pt.X)).Last();
-            EdgeSpan(ground.Outline, top: true, out _, out double gRight, out _);
-            xThick = toX(gRight) + 12f;
-        }
+        float xThick = slabRight + 14f;
         DrawVerticalDim(canvas, xThick, toY(yTop), toY(yBot), $"T1 {Fmt(yTop - yBot, unit)}", leftSide: false, linePaint, font, ink);
 
         if (info.HasH2)
@@ -577,15 +587,21 @@ public static class LineCrossSectionRenderer
             if (p.C1 > 1e-9)
             {
                 // Far left of the coating, clear of W1 under the trace.
-                DrawVerticalDim(canvas, slabLeft + 36f, toY(yBot + p.C1), toY(yBot), "C1", leftSide: false, linePaint, font, ink);
+                DrawVerticalDim(canvas, slabLeft + 36f, toY(coatTop) - coatLift, toY(yBot), "C1", leftSide: false, linePaint, font, ink);
             }
             if (p.C2 > 1e-9)
             {
                 // Just left of the trace, inside the coating, so C2 stays off the W2 and D1 row.
-                DrawVerticalDim(canvas, toX(w1a) - 22f, toY(yTop + p.C2), toY(yTop), "C2", leftSide: true, linePaint, font, ink);
+                DrawVerticalDim(canvas, toX(w1a) - 22f, toY(coatTop) - coatLift, toY(yTop), "C2", leftSide: true, linePaint, font, ink);
             }
         }
     }
+
+    private static bool IsCoat(string name) =>
+        name is "SolderMask" or "Coat" or "Coat2" || name.StartsWith("Coat", StringComparison.Ordinal);
+
+    /// <summary>A little extra drawn height so the coat reads as a layer, not a hairline.</summary>
+    private static float CoatLiftPx(float heightPx) => Math.Max(5f, heightPx * 0.35f);
 
     private static void EdgeSpan(IReadOnlyList<EmPoint> outline, bool top, out double x0, out double x1, out double y)
     {
