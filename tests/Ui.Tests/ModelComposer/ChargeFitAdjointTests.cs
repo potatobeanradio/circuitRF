@@ -14,6 +14,20 @@ namespace CircuitRF.Ui.Tests.ModelComposer;
 public sealed class ChargeFitAdjointTests(ITestOutputHelper output)
 {
     [Fact]
+    public void C12Floor_JudgesCgdAgainstItself_WhereItIsSmall()
+    {
+        // 10 % of C12 counts as 3 % of C11, whatever C12 is above the floor (30 fF here).
+        var w = ChargeFit.C2Weight([1e-12, 1e-12, 1e-12], [-300e-15, -30e-15, -3e-15], 0.1);
+        foreach (double c in new[] { 300e-15, 100e-15, 30e-15 }) Assert.Equal(0.03 * 1e-12, Math.Sqrt(w(-c)) * 0.1 * c, 1e-24);
+        Assert.Equal(w(-30e-15), w(-3e-15));
+        Assert.Equal(1.0, ChargeFit.C2Weight([1e-12], [-300e-15], null)(-1e-15));
+        var s = ChargeFitSettings.Parse(System.Text.Json.Nodes.JsonNode.Parse("""{ "C12Floor": 0.1 }""")!, "Steps.Charge.Settings");
+        Assert.Equal(0.1, s.C12Floor);
+        Assert.Equal("""{"C12Floor":0.1}""", s.ToJson().ToJsonString());
+        Assert.Throws<CmcFormatException>(() => ChargeFitSettings.Parse(System.Text.Json.Nodes.JsonNode.Parse("""{ "C12Floor": 0 }""")!, "f"));
+    }
+
+    [Fact]
     public void AdjointCharges_ReproduceTheTruth_AtHeldOutIntrinsicPoints()
     {
         var s = SyntheticFetData.BiasedS(SyntheticFetData.NetworkDevice, SyntheticFetData.CvVgs, SyntheticFetData.CvVds,

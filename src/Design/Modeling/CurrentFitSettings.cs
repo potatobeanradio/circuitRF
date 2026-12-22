@@ -32,9 +32,11 @@ public enum CurrentMethod { ANN, Table, Equation }
 /// <summary>
 /// How the measured gate current is shared between the gate–source and gate–drain branches (R-mc7-1). <see cref="Sign"/>:
 /// for <c>vds ≥ 0</c> a forward (positive) gate current is all <c>IgGs</c> and a reverse one all <c>IgGd</c> (breakdown at
-/// the drain side); for <c>vds &lt; 0</c> the roles exchange.
+/// the drain side); for <c>vds &lt; 0</c> the roles exchange. <see cref="Junction"/>: a forward gate current is shared by the
+/// two junctions smoothly through <c>vds = 0</c>, the share fitted to the data (<see cref="GateBranches"/>); a reverse one as
+/// <see cref="Sign"/>.
 /// </summary>
-public enum GateSplit { Sign, GateSource, GateDrain }
+public enum GateSplit { Sign, GateSource, GateDrain, Junction }
 
 /// <summary>What a table is re-gridded through (R-mc7-2), in order of preference.</summary>
 public enum RegridSource { ANN, RBF }
@@ -62,6 +64,9 @@ public sealed record CurrentConstituentSettings
     public IReadOnlyList<int> Hidden { get; init; } = DefaultHidden;
     public AnnActivation Activation { get; init; } = AnnActivation.Tanh;
     public int MaxIterations { get; init; } = DefaultMaxIterations;
+    /// <summary>ANN: the most Levenberg–Marquardt steps after the L-BFGS iterations; 0 for none. They finish a fit of many
+    /// points on several inputs that the iterations leave short of its best.</summary>
+    public int FinishSteps { get; init; }
 
     /// <summary>Table: the grid's spacing on both axes, volts.</summary>
     public double GridStep { get; init; } = DefaultGridStep;
@@ -93,7 +98,7 @@ public sealed record CurrentConstituentSettings
     public static readonly IReadOnlyList<string> Algorithms = ["cmaes", "de", "lm"];
 
     private static readonly string[] Keys =
-        ["Method", "Hidden", "Activation", "MaxIterations", "GridStep", "Regrid", "Smoothing", "TemperatureStep", "TrapStep", "Template", "Expression",
+        ["Method", "Hidden", "Activation", "MaxIterations", "FinishSteps", "GridStep", "Regrid", "Smoothing", "TemperatureStep", "TrapStep", "Template", "Expression",
          "IgGs", "IgGd", "Parameters", "TemperatureCoefficients", "Algorithm"];
     private static readonly string[] ParameterKeys = ["Value", "Min", "Max", "Lock"];
 
@@ -119,6 +124,7 @@ public sealed record CurrentConstituentSettings
             Hidden = o["Hidden"] is { } h ? HiddenOf(h, $"{f}.Hidden") : DefaultHidden,
             Activation = Enum<AnnActivation>(o, "Activation", f) ?? AnnActivation.Tanh,
             MaxIterations = (int)(Num(o, "MaxIterations", $"{f}.MaxIterations") ?? DefaultMaxIterations),
+            FinishSteps = (int)(Num(o, "FinishSteps", $"{f}.FinishSteps") ?? 0),
             GridStep = Num(o, "GridStep", $"{f}.GridStep") ?? DefaultGridStep,
             Regrid = Enum<RegridSource>(o, "Regrid", f) ?? RegridSource.ANN,
             Smoothing = Num(o, "Smoothing", $"{f}.Smoothing") ?? 0,
@@ -133,6 +139,7 @@ public sealed record CurrentConstituentSettings
             Algorithm = Str(o, "Algorithm", $"{f}.Algorithm", required: false) ?? DefaultAlgorithm,
         };
         if (s.MaxIterations < 1) throw new CmcFormatException($"{f}.MaxIterations", "it is below 1.");
+        if (s.FinishSteps < 0) throw new CmcFormatException($"{f}.FinishSteps", "it is negative.");
         if (!(s.GridStep > 0)) throw new CmcFormatException($"{f}.GridStep", "it is not a positive step in volts.");
         if (s.Smoothing < 0) throw new CmcFormatException($"{f}.Smoothing", "it is negative.");
         if (!(s.TemperatureStep > 0)) throw new CmcFormatException($"{f}.TemperatureStep", "it is not a positive step in °C.");
@@ -149,6 +156,7 @@ public sealed record CurrentConstituentSettings
         if (!Hidden.SequenceEqual(DefaultHidden)) o["Hidden"] = new JsonArray([.. Hidden.Select(w => (JsonNode)w)]);
         if (Activation != AnnActivation.Tanh) o["Activation"] = Activation.ToString();
         if (MaxIterations != DefaultMaxIterations) o["MaxIterations"] = MaxIterations;
+        if (FinishSteps != 0) o["FinishSteps"] = FinishSteps;
         if (GridStep != DefaultGridStep) o["GridStep"] = GridStep;
         if (Regrid != RegridSource.ANN) o["Regrid"] = Regrid.ToString();
         if (Smoothing != 0) o["Smoothing"] = Smoothing;

@@ -120,6 +120,18 @@ public sealed class TrappedModelFitTests(ITestOutputHelper output)
         Assert.Contains("ANN or Table Ig", e.Message);
     }
 
+    // A simulator's bias-swept S carries the same frozen-state conductances an S-parameter set does.
+    [Theory]
+    [InlineData(DataSetKind.SParams)]
+    [InlineData(DataSetKind.SimulatedTables)]
+    public void TheRfGmAndGds_OfEitherKindOfBiasSweptS_TrainATrappedId(DataSetKind kind)
+    {
+        var (set, points) = S();
+        var (doc, data, intrinsic) = Document(DrainLag(), Dc(), Pulsed("q5", 5), Pulsed("q20", 20), (set with { Kind = kind }, points));
+        var fit = CurrentFit.Run(doc, data, intrinsic, Fit with { Id = new CurrentConstituentSettings { MaxIterations = 50 } });
+        Assert.Contains(fit.Record.Report, l => l.StartsWith($"Id: trained on the I–V values and on the RF Gm/Gds of {Vgs.Length * Vds.Length} S point(s)", StringComparison.Ordinal));
+    }
+
     // Choosing no traps is choosing the DC model: pulsed sets beside DC are left out, and said so, not a refusal.
     [Fact]
     public void WithNoTraps_PulsedSetsBesideDc_AreLeftOut()

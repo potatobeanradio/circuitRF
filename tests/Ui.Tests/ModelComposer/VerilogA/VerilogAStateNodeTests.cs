@@ -42,6 +42,7 @@ public sealed class VerilogAStateNodeTests : IDisposable
                                                    ("Ea1", 0.3), ("Ea2", 0.5), ("Tref", 40)), "temp = 60\n"),
         ["Custom"] = (VaStateModels.Custom(), ""),
         ["Shift"] = (VaStateModels.Shift(), ""),
+        ["TrappedCharges"] = (VaStateModels.TrappedCharges(), ""),
     };
 
     public static IEnumerable<object[]> Names() => Cases.Keys.Select(k => new object[] { k });

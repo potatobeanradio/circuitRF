@@ -92,8 +92,9 @@ public static class SyntheticTrapData
                 (Channel(vgs, vds + h, vds) - Channel(vgs, vds - h, vds)) / (2 * h));
     }
 
-    /// <summary>CW S-parameters at the DC grid, 50 Ω, from the frozen-state intrinsic admittance.</summary>
-    public static (CmcDataSet, NormalisedData) S(string name = "bias")
+    /// <summary>S-parameters at the DC grid, 50 Ω, from the frozen-state intrinsic admittance: CW, or pulsed from the quiescent
+    /// drain voltage <paramref name="vq"/>. <paramref name="cgdOf"/> makes Cgd a function of the trap state.</summary>
+    public static (CmcDataSet, NormalisedData) S(string name = "bias", double? vq = null, Func<double, double>? cgdOf = null)
     {
         var points = new List<BiasPoint>();
         var s = new List<Complex>();
@@ -102,19 +103,26 @@ public static class SyntheticTrapData
             {
                 points.Add(Point(g, d, d));
                 var (gm, gds) = Frozen(g, d);
+                double cgd = cgdOf?.Invoke(vq ?? d) ?? Cgd;
                 foreach (double f in Freqs)
                 {
                     var jw = new Complex(0, 2 * Math.PI * f);
-                    var y = new C2(jw * (Cgs + Cgd), jw * -Cgd, gm + jw * -Cgd, gds + jw * (Cds + Cgd));
+                    var y = new C2(jw * (Cgs + cgd), jw * -cgd, gm + jw * -cgd, gds + jw * (Cds + cgd));
                     var sp = NetworkAlgebra.YToS(y, 50);
                     s.AddRange([sp.A, sp.B, sp.C, sp.D]);
                 }
             }
         return (new CmcDataSet
         {
-            Name = name, Kind = DataSetKind.SParams, Sources = [name + ".s2p"],
+            Name = name, Kind = vq is null ? DataSetKind.SParams : DataSetKind.PulsedSParams, Sources = [name + ".s2p"],
             Import = new ImportSettings { Format = ImportSettings.Touchstone, Pattern = "{vgs}_{vds}" },
-            Conditions = new DataConditions { ReferencePlane = ReferencePlane.Intrinsic, AmbientC = 25 },
+            Conditions = vq is null
+                ? new DataConditions { ReferencePlane = ReferencePlane.Intrinsic, AmbientC = 25 }
+                : new DataConditions
+                {
+                    ReferencePlane = ReferencePlane.Intrinsic, AmbientC = 25, Quiescent = new QuiescentBias(-3, vq.Value),
+                    PulseWidth = 1e-8, Period = 1e-3, SampleDelay = 0.8e-8, TrapState = TrapStateMode.Setting,
+                },
         }, new NormalisedData { Points = points, Ports = 2, FrequenciesHz = Freqs, S = [.. s], Z0 = 50 });
     }
 

@@ -123,6 +123,153 @@ internal sealed class AnnObjective
         return loss;
     }
 
+    /// <summary>
+    /// The Gauss–Newton normal equations at <paramref name="p"/>: with the loss written <c>Σ r²</c> over every value,
+    /// derivative and active bound residual (and the weight penalty), <c>JᵀJ</c> into the upper triangle of
+    /// <paramref name="jtj"/> (row-major, <see cref="ParameterCount"/> square) and <c>Jᵀr</c> into <paramref name="jtr"/>.
+    /// Returns the loss. The points are summed in a fixed number of slices, added in slice order, so the sums do not depend
+    /// on the thread count.
+    /// </summary>
+    public double Normal(double[] p, double[] jtj, double[] jtr)
+    {
+        int n = ParameterCount, count = Math.Min(NormalSlices, Math.Max(_blocks, 1));
+        _slices ??= [.. Enumerable.Range(0, count).Select(_ => new Slice(n))];
+        void Run(int i)
+        {
+            var slice = _slices[i];
+            slice.Clear();
+            for (int b = (int)((long)_blocks * i / count); b < (int)((long)_blocks * (i + 1) / count); b++)
+            {
+                int end = Math.Min(_points.Length, (b + 1) * BlockSize);
+                for (int k = b * BlockSize; k < end; k++) Residuals(_points[k], p, _scratch[b], slice);
+            }
+            slice.Flush();
+        }
+        if (_parallel) Parallel.For(0, count, Run);
+        else for (int i = 0; i < count; i++) Run(i);
+
+        Array.Clear(jtj);
+        Array.Clear(jtr);
+        double loss = 0.0;
+        foreach (var slice in _slices)
+        {
+            loss += slice.Loss;
+            for (int i = 0; i < jtr.Length; i++) jtr[i] += slice.G[i];
+            for (int i = 0; i < jtj.Length; i++) jtj[i] += slice.H[i];
+        }
+        if (_l2 > 0)
+            for (int l = 0; l < _wOffset.Length; l++)
+                for (int i = _wOffset[l]; i < _bOffset[l]; i++)
+                {
+                    loss += _l2 * p[i] * p[i];
+                    jtr[i] += _l2 * p[i];
+                    jtj[i * n + i] += _l2;
+                }
+        return loss;
+    }
+
+    private const int NormalSlices = 16;
+    private Slice[]? _slices;
+
+    /// <summary>One point's residuals and their weight gradients, each residual back-propagated on its own.</summary>
+    private void Residuals(AnnTrainingPoint pt, double[] p, Scratch s, Slice slice)
+    {
+        int layers = _wOffset.Length, m = pt.Dirs.Length;
+        Forward(pt.XHat, pt.Dirs, p, s);
+        var pair = pt.XZero is null ? null : s.Pair!;
+        if (pair is not null) Forward(pt.XZero!, pt.Dirs, p, pair);
+        double Tangent(int j) => s.U[layers][j][0]
+            - (pair is not null && pt.Dirs[j] != pt.ZeroInput ? pair.U[layers][j][0] : 0.0);
+
+        // The residual √c·r, whose derivative is `value` by ŷ and `direction(j)` by gⱼ.
+        void Row(double residual, double value, int m, Func<int, double> direction)
+        {
+            var row = slice.Next();
+            s.ABar[0] = value;
+            for (int j = 0; j < m; j++) s.UBar[j][0] = direction(j);
+            if (pair is not null)
+            {
+                pair.ABar[0] = -value;
+                for (int j = 0; j < m; j++) pair.UBar[j][0] = pt.Dirs[j] == pt.ZeroInput ? 0.0 : -direction(j);
+            }
+            Backward(p, s, m, row);
+            if (pair is not null) Backward(p, pair, m, row);
+            slice.Added(residual);
+        }
+
+        if (pt.ValueCoef > 0)
+        {
+            double c = Math.Sqrt(pt.ValueCoef);
+            Row(c * (s.A[layers][0] - (pair is not null ? pair.A[layers][0] : 0.0) - pt.ValueTarget), c, 0, static _ => 0.0);
+        }
+        for (int j = 0; j < m; j++)
+        {
+            if (!(pt.DirCoef[j] > 0)) continue;
+            double c = Math.Sqrt(pt.DirCoef[j]);
+            int at = j;
+            Row(c * (pt.DirAlpha[j] * Tangent(j) - pt.DirTarget[j]), 0.0, m, i => i == at ? c * pt.DirAlpha[i] : 0.0);
+        }
+        for (int b = 0; b < pt.Bound.Length; b++)
+        {
+            double rb = -pt.BoundLower[b];
+            for (int j = 0; j < m; j++) rb += pt.Bound[b][j] * pt.DirAlpha[j] * Tangent(j);
+            if (rb >= 0 || !(pt.BoundCoef > 0)) continue;
+            double c = Math.Sqrt(pt.BoundCoef);
+            var bound = pt.Bound[b];
+            Row(c * rb, 0.0, m, i => c * bound[i] * pt.DirAlpha[i]);
+        }
+    }
+
+    /// <summary>One slice's share of the normal equations. The rows go in four at a time, each product added element by
+    /// element, so the sums are the same at every vector width.</summary>
+    private sealed class Slice(int n)
+    {
+        public readonly double[] H = new double[n * n], G = new double[n];
+        public double Loss;
+        private readonly double[][] _rows = [new double[n], new double[n], new double[n], new double[n]];
+        private int _count;
+
+        public void Clear() { Array.Clear(H); Array.Clear(G); Loss = 0; _count = 0; }
+
+        public double[] Next()
+        {
+            if (_count == 4) Flush();
+            var row = _rows[_count];
+            Array.Clear(row);
+            return row;
+        }
+
+        public void Added(double residual)
+        {
+            var row = _rows[_count++];
+            Loss += residual * residual;
+            for (int i = 0; i < row.Length; i++) G[i] += residual * row[i];
+        }
+
+        public void Flush()
+        {
+            for (int k = _count; k < 4; k++) Array.Clear(_rows[k]);
+            if (_count == 0) return;
+            _count = 0;
+            double[] r0 = _rows[0], r1 = _rows[1], r2 = _rows[2], r3 = _rows[3];
+            int width = System.Numerics.Vector<double>.Count;
+            for (int i = 0; i < n; i++)
+            {
+                double a0 = r0[i], a1 = r1[i], a2 = r2[i], a3 = r3[i];
+                var h = H.AsSpan(i * n, n);
+                int j = i;
+                for (; j <= n - width; j += width)
+                {
+                    var sum = new System.Numerics.Vector<double>(h[j..])
+                              + a0 * new System.Numerics.Vector<double>(r0, j) + a1 * new System.Numerics.Vector<double>(r1, j)
+                              + a2 * new System.Numerics.Vector<double>(r2, j) + a3 * new System.Numerics.Vector<double>(r3, j);
+                    sum.CopyTo(h[j..]);
+                }
+                for (; j < n; j++) h[j] = h[j] + a0 * r0[j] + a1 * r1[j] + a2 * r2[j] + a3 * r3[j];
+            }
+        }
+    }
+
     /// <summary>The runtime network of MC-2 for the parameters <paramref name="p"/> and the given normalisation.</summary>
     public AnnEvaluator ToEvaluator(double[] p, double[] inOffset, double[] inScale, double outOffset, double outScale)
     {

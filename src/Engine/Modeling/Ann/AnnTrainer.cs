@@ -65,6 +65,10 @@ public sealed record AnnTrainingSettings
     /// <summary>The weight penalty <c>λ·ΣW²</c> on the normalised network's weights (not its biases); 0 for none.</summary>
     public double L2 { get; init; }
     public int MaxIterations { get; init; } = 2000;
+    /// <summary>The most Levenberg–Marquardt steps taken from where L-BFGS stopped (<see cref="AnnFinish"/>); 0, the default,
+    /// takes none. They need memory for
+    /// sixteen matrices of the weight count squared. Not used with <see cref="EarlyStopping"/>.</summary>
+    public int FinishSteps { get; init; }
     /// <summary>Stop when the loss gradient's largest component falls to this.</summary>
     public double GradientTolerance { get; init; } = 1e-9;
     /// <summary>Stop when one iteration changes the loss by less than this, relative to the loss.</summary>
@@ -110,6 +114,8 @@ public sealed class AnnTrainingResult
     public int BestStart { get; init; }
     public int Iterations { get; init; }
     public LbfgsStop Stop { get; init; }
+    /// <summary>The finishing steps the kept start took (<see cref="AnnTrainingSettings.FinishSteps"/>).</summary>
+    public int FinishSteps { get; init; }
     public int ParameterCount { get; init; }
     /// <summary>One per value, one per measured derivative component (weight not 0), the anchor included.</summary>
     public int TargetCount { get; init; }
@@ -288,13 +294,13 @@ public static class AnnTrainer
         var seeds = new SplitMix64(settings.Seed);
         double[]? best = null;
         double bestScore = double.PositiveInfinity;
-        int bestStart = 0;
+        int bestStart = 0, bestFinish = 0;
         Lbfgs.Outcome? bestOutcome = null;
         int starts = Math.Max(1, settings.Restarts);
         // The caller's own stage names what is trained ("Training Ig"); kept, so a fit training several networks in turn
         // says which one each start belongs to.
         string what = rc?.Stage is { Length: > 0 } named
-            ? System.Text.RegularExpressions.Regex.Replace(named, @", start \d+ of \d+$", "")   // a previous network's start
+            ? System.Text.RegularExpressions.Regex.Replace(named, @", (start \d+ of \d+|finishing)$", "")   // a previous network's start
             : "Training the network";
 
         for (int start = 0; start < starts; start++)
@@ -318,10 +324,17 @@ public static class AnnTrainer
             var outcome = Lbfgs.Minimize((x, g) => objective.Evaluate(x, g), p, lbfgs, OnIteration);
             if (kept is not null && keptHeld < (heldObjective?.Evaluate(p, null) ?? double.PositiveInfinity)) p = kept;
 
+            int finished = 0;
+            if (settings.FinishSteps > 0 && !settings.EarlyStopping)
+            {
+                rc?.BeginStage($"{what}, finishing", settings.FinishSteps, "step(s)");
+                finished = AnnFinish.Run(objective, p, settings.FinishSteps, () => rc?.TickStage());
+            }
+
             double score = heldObjective?.Evaluate(p, null) ?? objective.Evaluate(p, null);
             if (score < bestScore || best is null)
             {
-                bestScore = score; best = p; bestStart = start; bestOutcome = outcome;
+                bestScore = score; best = p; bestStart = start; bestOutcome = outcome; bestFinish = finished;
             }
         }
 
@@ -350,6 +363,7 @@ public static class AnnTrainer
             BestStart = bestStart,
             Iterations = bestOutcome!.Iterations,
             Stop = bestOutcome.Stop,
+            FinishSteps = bestFinish,
             ParameterCount = objective.ParameterCount,
             TargetCount = targets,
             Warnings = warnings,
@@ -407,6 +421,7 @@ public static class AnnTrainer
                 $"a network has 1 to {AnnEvaluator.MaxHiddenLayers} hidden layers of 1 to {AnnEvaluator.MaxNeurons} neurons.");
         if (!(settings.HeldOutFraction is >= 0 and < 1))
             throw new ArgumentException("the held-out fraction is at least 0 and below 1.");
+        if (settings.FinishSteps < 0) throw new ArgumentException("the finishing steps are a number ≥ 0.");
         if (!(settings.L2 >= 0) || !(problem.ValueWeight >= 0) || !(problem.DerivativeWeight >= 0))
             throw new ArgumentException("the weight penalty and the term weights are numbers ≥ 0.");
 

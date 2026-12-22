@@ -568,8 +568,8 @@ public static class CmodelFile
 
         var inputs = new HashSet<string>(StringComparer.Ordinal) { ComposedCoreProgram.Vgs, ComposedCoreProgram.Vds };
         if (t.Mode == TemperatureMode.Range) inputs.Add(ComposedCoreProgram.T);
-        // The trap states enter Id and Qd ([X10] eq. 1.5, D10), and the gate current where a gate trap holds back its forward
-        // conduction; never the gate charge.
+        // The trap states enter Id and Qd ([X10] eq. 1.5, D10), the gate current where a gate trap holds back its forward
+        // conduction, and the gate charge where the trapped charge, not the instantaneous voltage, sets Cgs and Cgd.
         var trapped = new HashSet<string>(inputs, StringComparer.Ordinal);
         foreach (string state in m.Traps?.States ?? []) trapped.Add(state);
 
@@ -577,7 +577,7 @@ public static class CmodelFile
         var currents = m.Traps is { Shifted: true } ? inputs : trapped;
         ValidateConstituent(m, m.Core.Id, "Id", currents);
         ValidateConstituent(m, m.Core.Ig, "Ig", currents);
-        ValidateConstituent(m, m.Core.Qg, "Qg", inputs);
+        ValidateConstituent(m, m.Core.Qg, "Qg", trapped);
         ValidateConstituent(m, m.Core.Qd, "Qd", trapped);
         if (m.Core.IdRF is { } idRf) ValidateConstituent(m, idRf, "IdRF", inputs);
         ValidateDriftPair(m);
@@ -649,7 +649,7 @@ public static class CmodelFile
                 _ when m.Traps is null && TrapState(input) => "trap states are inputs only of a model with traps",
                 _ when name is "Id" or "Ig" && m.Traps is { Shifted: true } sh && sh.States.Contains(input)
                     => $"under a {ModelTraps.Shift} coupling {name} takes no trap state; the core shifts Id's gate voltage by the states",
-                _ when m.Traps is { } own && own.States.Contains(input) => "the trap states are inputs of Id, Ig and Qd only, never of the gate charge",
+                _ when m.Traps is { } own && own.States.Contains(input) => "the trap states are inputs of Id, Ig, Qg and Qd only",
                 _ when m.Traps is { } any && TrapState(input) => $"the model's trap states are {string.Join(", ", any.States)}",
                 _                     => $"the inputs are {string.Join(", ", allowed)}",
             };

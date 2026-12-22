@@ -437,6 +437,8 @@ public static class CurrentFit
         /// <summary>Each row of <see cref="X"/>'s data set and point index there — what the window's plots group the measured
         /// families by (MC-15). Empty for the gate's own points.</summary>
         public (string Set, int Point)[] Origin { get; init; } = [];
+        /// <summary>How these points' gate currents were shared between the two branches; null for the gate's own points.</summary>
+        public GateBranches? Branches { get; init; }
 
         /// <summary>Whether T is an input.</summary>
         public bool HasT { get; init; }
@@ -533,6 +535,7 @@ public static class CurrentFit
         var dcX = new List<double[]>();
         var dcAt = new List<int>();          // where each DC point sits among the gathered points
         var origin = new List<(string Set, int Point)>();
+        var forSplit = new List<GateBranches.Point>();
         int noId = 0, reverse = 0;
         foreach (var set in chosen)
         {
@@ -565,6 +568,7 @@ public static class CurrentFit
                 ambient.Add(tAmb);
                 id.Add(ids[k]);
                 ig.Add(double.IsNaN(igs[k]) ? null : igs[k]);
+                forSplit.Add(BranchPoint(set.Name, vgs[k], vds[k], igs[k], ids[k], tAmb));
                 if (traps is null) continue;
                 var state = traps.At(set.Name, k);
                 bool dcPoint = set.Kind is not (DataSetKind.PulsedIv or DataSetKind.PulsedSParams);
@@ -582,10 +586,11 @@ public static class CurrentFit
         int n = x.Count;
         var gs = new double[n];
         var gd = new double[n];
+        var branches = GateBranches.Of(settings.GateSplit, forSplit, settings.Symmetry == DrainSourceSymmetry.Exchange, report);
         for (int k = 0; k < n; k++)
         {
             double g = ig[k] ?? 0.0;
-            gd[k] = GateDrainBranch(g, x[k][1], settings.GateSplit);
+            gd[k] = branches.Drain(g, x[k][1], ambient[k]);
             gs[k] = g - gd[k];
         }
         double[] channel = [.. Enumerable.Range(0, n).Select(k => id[k] + gd[k])];
@@ -615,7 +620,7 @@ public static class CurrentFit
             {
                 X = [.. x], Id = channel, Ig = gate.Ig, IgGs = gate.IgGs, IgGd = gate.IgGd, ForGate = gate,
                 Domain = domain, TemperatureC = t, Inputs = inputs, HasT = hasT, Ambient = [.. ambient], SelfHeated = selfHeating,
-                Origin = [.. origin],
+                Origin = [.. origin], Branches = branches,
             };
 
         // With traps the drain current trains on the points that have a trap state, each with the states appended; the DC
@@ -639,11 +644,15 @@ public static class CurrentFit
             X = xTrap, Id = [.. train.Select(k => channel[k])], Ig = forGate.Ig, IgGs = forGate.IgGs, IgGd = forGate.IgGd, ForGate = forGate,
             Domain = Hull(xTrap) with { Box = box }, TemperatureC = t, Inputs = [.. inputs, .. traps.States], HasT = hasT,
             Ambient = [.. train.Select(k => ambient[k])], SelfHeated = selfHeating, Traps = traps, DcX = [.. dcX], DcId = [.. dcAt.Select(k => channel[k])],
-            Origin = [.. train.Select(k => origin[k])],
+            Origin = [.. train.Select(k => origin[k])], Branches = branches,
         };
     }
 
-    /// <summary>The share of a gate current <paramref name="ig"/> the gate–drain branch carries, by the split rule.</summary>
+    /// <summary>An I–V point as the gate split reads it.</summary>
+    internal static GateBranches.Point BranchPoint(string set, double vgs, double vds, double ig, double id, double ambient)
+        => new(set, vgs, vds, double.IsNaN(ig) ? 0 : ig, id, ambient);
+
+    /// <summary>The share of a gate current <paramref name="ig"/> the gate–drain branch carries, by the sign and one-branch rules.</summary>
     internal static double GateDrainBranch(double ig, double vds, GateSplit split) => split switch
     {
         GateSplit.GateSource => 0.0,
@@ -841,7 +850,7 @@ public static class CurrentFit
                                            Bounds = floor,
                                            BoundWeight = FloorWeight,
                                        },
-                                       AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0), rc);
+                                       AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0) with { FinishSteps = s.FinishSteps }, rc);
         foreach (string w in trained.Warnings) report.Add($"{t.Name}: {w}");
         if (rf is not null && trained.Derivatives is { } e)
             report.Add($"{t.Name}: RF Gm/Gds at the frozen {(iv.SelfHeated && iv.Trapped ? "junction temperature and trap states" : iv.SelfHeated ? "junction temperature" : "trap states")}, RMS error {G(100 * e.TrainRelative)} % of their range.");
@@ -1017,7 +1026,7 @@ public static class CurrentFit
                                                Derivatives = t.Transform is null ? rf : null,
                                                DerivativeWeight = rfWeight,
                                            },
-                                           AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0), rc);
+                                           AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, 0.0) with { FinishSteps = s.FinishSteps }, rc);
             var linear = new GuidedExtrapolation(trained.Network, iv.Domain, iv.Inputs, 0.0, null);
             source = p =>
             {
@@ -1759,7 +1768,7 @@ public static class CurrentFit
 
     /// <summary>
     /// The RF conductances a self-heating or trapped Id trains on (R-mc9-1, R-mc10-5): at every S point of the document's
-    /// CW S-parameter sets, <c>Gm</c> and <c>Gds</c> averaged over the flatness band, as derivatives at the point's inputs
+    /// CW S-parameter sets and simulated tables, <c>Gm</c> and <c>Gds</c> averaged over the flatness band, as derivatives at the point's inputs
     /// with the slow states FROZEN at their DC values — <c>Tj = Tamb + Rth·P</c> from its DC currents, and each trap state at
     /// its DC state — because the S stimulus is far above the thermal and trap corners ([X10] §VI). Null when there are none.
     /// </summary>
@@ -1770,7 +1779,8 @@ public static class CurrentFit
         if (iv.SelfHeated && heating.Rth is null) return null;
         var x = new List<double[]>();
         var targets = new List<double[]>();
-        foreach (var set in doc.DataSets.Where(s => s.Kind == DataSetKind.SParams))
+        foreach (var set in doc.DataSets.Where(s => s.Kind == DataSetKind.SParams
+                                                    || s.Kind == DataSetKind.SimulatedTables && s.Conditions.Quiescent is null))
         {
             if (!intrinsic.Sets.TryGetValue(set.Name, out var ds) || !ds.Contains("Gm")) continue;
             double[] f = ds["Gm"].Axes[1].Values, band = ds["Band"].RealValues;

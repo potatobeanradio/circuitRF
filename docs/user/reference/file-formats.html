@@ -475,7 +475,7 @@ digest of the network values the fit was made through (a later network fit makes
 </tr>
 <tr>
 <td><code>Id</code>, <code>Ig</code></td>
-<td>Each <code>Method</code> (<code>ANN</code>, the default, <code>Table</code> or <code>Equation</code>) and that method's settings: <code>Hidden</code> (<code>[8, 8]</code>), <code>Activation</code> and <code>MaxIterations</code> (6000) for a network; <code>GridStep</code> (0.1 V), <code>Regrid</code> (<code>ANN</code>, or <code>RBF</code> through the points themselves), <code>Smoothing</code> and, with <code>T</code> an input, <code>TemperatureStep</code> (25 °C, which needs <code>Regrid: ANN</code>) and with traps <code>TrapStep</code> (1 V) for a table; <code>Template</code> or the user's own <code>Expression</code> (<code>Id</code>) or <code>IgGs</code> and <code>IgGd</code> (<code>Ig</code>), with <code>Parameters</code> (<code>Value</code>, <code>Min</code>, <code>Max</code>, <code>Lock</code> each), <code>TemperatureCoefficients</code> (template parameters made linear in <code>T</code>; absent is the template's current scale with data at two or more temperatures, <code>[]</code> is none) and <code>Algorithm</code> (<code>cmaes</code>, <code>de</code> or <code>lm</code>) for an equation. The templates are <code>Angelov</code>, <code>CurticeQuadratic</code>, <code>CurticeCubic</code>, <code>Statz</code> and <code>Materka</code> for <code>Id</code>, and <code>Diode</code> for <code>Ig</code>.</td>
+<td>Each <code>Method</code> (<code>ANN</code>, the default, <code>Table</code> or <code>Equation</code>) and that method's settings: <code>Hidden</code> (<code>[8, 8]</code>), <code>Activation</code>, <code>MaxIterations</code> (6000) and <code>FinishSteps</code> (0: none; up to that many second-order steps after the iterations, which bring a network of a few hundred weights to its least error sooner than more iterations) for a network; <code>GridStep</code> (0.1 V), <code>Regrid</code> (<code>ANN</code>, or <code>RBF</code> through the points themselves), <code>Smoothing</code> and, with <code>T</code> an input, <code>TemperatureStep</code> (25 °C, which needs <code>Regrid: ANN</code>) and with traps <code>TrapStep</code> (1 V) for a table; <code>Template</code> or the user's own <code>Expression</code> (<code>Id</code>) or <code>IgGs</code> and <code>IgGd</code> (<code>Ig</code>), with <code>Parameters</code> (<code>Value</code>, <code>Min</code>, <code>Max</code>, <code>Lock</code> each), <code>TemperatureCoefficients</code> (template parameters made linear in <code>T</code>; absent is the template's current scale with data at two or more temperatures, <code>[]</code> is none) and <code>Algorithm</code> (<code>cmaes</code>, <code>de</code> or <code>lm</code>) for an equation. The templates are <code>Angelov</code>, <code>CurticeQuadratic</code>, <code>CurticeCubic</code>, <code>Statz</code> and <code>Materka</code> for <code>Id</code>, and <code>Diode</code> for <code>Ig</code>.</td>
 </tr>
 <tr>
 <td><code>IdFloor</code></td>
@@ -487,7 +487,7 @@ digest of the network values the fit was made through (a later network fit makes
 </tr>
 <tr>
 <td><code>GateSplit</code></td>
-<td><code>Sign</code> (the default): at <code>vds ≥ 0</code> a forward gate current is the gate–source branch and a reverse one the gate–drain branch, the other way round at <code>vds &lt; 0</code>. <code>GateSource</code> or <code>GateDrain</code> puts all of it in one branch.</td>
+<td><code>Sign</code> (the default): at <code>vds ≥ 0</code> a forward gate current is the gate–source branch and a reverse one the gate–drain branch, the other way round at <code>vds &lt; 0</code>. <code>GateSource</code> or <code>GateDrain</code> puts all of it in one branch. <code>Junction</code> shares a forward gate current between the two as junctions sharing one gate voltage do, passing from one to the other over tens of millivolts of <code>vds</code> near zero; the share is found from the I–V data at each ambient temperature and reported. Use it with data that has large forward gate currents at small <code>vds</code>.</td>
 </tr>
 <tr>
 <td><code>Symmetry</code></td>
@@ -539,15 +539,23 @@ fit: the step writes <code>Linear</code> charges from <code>Typed</code> instead
 <tbody>
 <tr>
 <td><code>DataSets</code></td>
-<td>The S-parameter sets to fit to. Absent: every set with S data. One trap state, as for the currents, unless <code>Traps</code> models trapping: then an <code>ANN</code> <code>Qd</code> takes the trap states when pulsed S-parameters give each a level, and <code>Qg</code> never does. At two or more temperatures an <code>ANN</code> charge takes <code>T</code> as an input; any other method is fitted temperature-independent.</td>
+<td>The S-parameter sets to fit to. Absent: every set with S data. One trap state, as for the currents, unless <code>Traps</code> models trapping: then an <code>ANN</code> <code>Qd</code> takes the trap states when pulsed S-parameters give each a level, and an <code>ANN</code> <code>Qg</code> does with <code>TrappedQg</code>. At two or more temperatures an <code>ANN</code> charge takes <code>T</code> as an input; any other method is fitted temperature-independent.</td>
 </tr>
 <tr>
 <td><code>Qg</code>, <code>Qd</code></td>
-<td>Each <code>Method</code> (<code>ANN</code>, the default, <code>Table</code> or <code>Equation</code>) and that method's settings: <code>Hidden</code> (<code>[8, 8]</code>), <code>Activation</code> and <code>MaxIterations</code> (3000) for a network, trained on the charge's two capacitances; <code>GridStep</code> (0.1 V), <code>Interpolant</code> (<code>ANN</code>, or <code>RBF</code> through the points themselves), <code>Path</code> (<code>A</code>, <code>B</code> or <code>Mean</code>, the default) and <code>Smoothing</code> for a table integrated from the capacitances; <code>Template</code> (<code>Depletion</code>, <code>Angelov</code> or <code>Linear</code>) or the user's own <code>Expression</code>, with <code>Parameters</code> and <code>Algorithm</code>, for an equation.</td>
+<td>Each <code>Method</code> (<code>ANN</code>, the default, <code>Table</code> or <code>Equation</code>) and that method's settings: <code>Hidden</code> (<code>[8, 8]</code>), <code>Activation</code>, <code>MaxIterations</code> (3000) and <code>FinishSteps</code> (as for the currents) for a network, trained on the charge's two capacitances; <code>GridStep</code> (0.1 V), <code>Interpolant</code> (<code>ANN</code>, or <code>RBF</code> through the points themselves), <code>Path</code> (<code>A</code>, <code>B</code> or <code>Mean</code>, the default) and <code>Smoothing</code> for a table integrated from the capacitances; <code>Template</code> (<code>Depletion</code>, <code>Angelov</code> or <code>Linear</code>) or the user's own <code>Expression</code>, with <code>Parameters</code> and <code>Algorithm</code>, for an equation.</td>
 </tr>
 <tr>
 <td><code>Anchor</code></td>
 <td><code>[vgs, vds]</code> where both charges are zero. Absent: <code>[0, 0]</code>, or the data point nearest it when it lies outside the data.</td>
+</tr>
+<tr>
+<td><code>C12Floor</code></td>
+<td>Absent: an <code>ANN</code> <code>Qg</code> is trained to <code>C12</code> (−Cgd) in farads, so the biases where Cgd is largest, at low <code>vds</code>, decide it. A number such as 0.1 judges <code>C12</code> against its own value, down to that fraction of its largest: a relative error in <code>C12</code> then counts as 0.3 of the same relative error in <code>C11</code>. Use it when the gain or stability at high <code>vds</code> is off because Cgd is.</td>
+</tr>
+<tr>
+<td><code>TrappedQg</code></td>
+<td>false: only <code>Qd</code> takes the trap states, and only with pulsed S-parameters. True gives them to an <code>ANN</code> <code>Qg</code> as well: use it when Cgd follows the quiescent drain voltage rather than the instantaneous one.</td>
 </tr>
 <tr>
 <td><code>FlatnessLimit</code></td>

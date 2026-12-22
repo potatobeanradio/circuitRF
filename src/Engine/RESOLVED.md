@@ -5,6 +5,22 @@ section per brief, sparingly — only for findings that are still true, still su
 someone real time to rediscover. `CLAUDE.md` stays for durable, still-true conventions.
 
 
+## Two reasons a drain-current network stopped improving (2026-12-21)
+
+- **L-BFGS alone stays far from the least error of a network with several inputs** (bias, temperature, trap states): many more iterations barely lower it. `AnnFinish`
+  is a Levenberg-Marquardt stage after it (`FinishSteps`, 0 by default). Started from random weights it gets stuck; started after L-BFGS it goes well below what L-BFGS
+  reaches in far longer. The normal equations are summed over a fixed number of slices, so the result does not depend on the thread count.
+- **Splitting the gate current by the sign of vds puts junction current in the channel's targets.** With a hard forward gate at small positive vds, part of the gate current
+  leaves through the drain, and `Sign` calls it negative channel current. A few points then hold most of the squared error, and the trained current has false DC
+  solutions near vds = 0. `GateSplit: Junction` shares it as r / (r + exp(vds / V0)). r and V0 change with temperature: one V0 for all temperatures is wrong when cold.
+  The channel's side of that fit is vds times a smooth function of vgs, not one slope per gate-voltage line: behind a source resistance no two points share an intrinsic
+  vgs, and measured lines have jitter.
+- **The RF Gm and Gds of a `SimulatedTables` set were left out of a trapped or self-heating Id's training, in silence**: only `SParams` sets were read, though the charge
+  step read both. An Id that fits its own points well can still have a wrong gm.
+- **A gate charge can follow the traps, not the drain voltage.** CW S cannot show it: there the state IS the bias. The sign is a Cgs and Cgd that no one Q(vgs, vds) reproduces,
+  although charge is conserved while the traps are held. `TrappedQg` with pulsed S fits it. Without it Cgd swings with every RF cycle, which costs large-signal gain and input match.
+- **A small Cgd is lost beside its own peak.** `C12Floor` weighs C12 relative to itself; at high vds that is what sets the gain.
+
 ## A fit that would not become passive by one part in a million (2026-12-21)
 
 A filter that reflects everything at DC has two singular values at 1 there. Each step of `RationalPassivity.Enforce` lowers the larger and raises the other, and 40 steps ended

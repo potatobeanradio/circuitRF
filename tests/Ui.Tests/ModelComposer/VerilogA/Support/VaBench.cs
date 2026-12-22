@@ -283,6 +283,22 @@ public static class VaStateModels
         };
     }
 
+    /// <summary>Both states, with Cgd set by the drain-lag state and Cgs and Cds by the gate-lag state.</summary>
+    public static ComposedModel TrappedCharges()
+    {
+        const string qg = "C0*(1+kG*tanh((vgs-phi1)/Ct))*vgs+C1*(vgs-vds)/(1+kD*phi2^2)", qd = "-C1*(vgs-vds)/(1+kD*phi2^2)+Cd*vds*(1+kG*phi1)";
+        string[] inputs = [.. Inputs, "phi1", "phi2"];
+        var m = Trapped(true, true);
+        return m with
+        {
+            Core = m.Core with
+            {
+                Qg = Constituent.Equation(qg, inputs, [("C0", 0.3e-12), ("C1", 0.2e-12), ("kG", 0.1), ("kD", 0.02), ("Ct", 5.0)]),
+                Qd = Constituent.Equation(qd, inputs, [("C1", 0.2e-12), ("Cd", 0.1e-12), ("kG", 0.1), ("kD", 0.02)]),
+            },
+        };
+    }
+
     /// <summary>A <c>Custom</c> drain-lag state written as <c>CaptureEmission</c>'s own law.</summary>
     public static ComposedModel Custom()
     {

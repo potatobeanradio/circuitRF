@@ -394,7 +394,7 @@ public static class ChargeFit
             }
             else
             {
-                report.AddRange(traps.Report.Select(l => $"Qd: {l}"));
+                report.AddRange(traps.Report.Select(l => $"{(settings.TrappedQg ? "Qg and Qd" : "Qd")}: {l}"));
             }
         }
         var temps = CurrentFit.Temperatures(chosen, data);
@@ -610,16 +610,20 @@ public static class ChargeFit
         }
         else
         {
-            // Only an ANN Qd takes the trap states (MC-10); the gate charge never does.
+            // Only an ANN charge takes the trap states (MC-10): Qd whenever the data gives them levels, Qg when asked to.
+            if (settings.TrappedQg && settings.Qg.Method != ChargeMethod.ANN)
+                throw new ModelingException(StepName, $"TrappedQg needs an ANN Qg; {settings.Qg.Method} has no trap state in its form.");
+            if (settings.TrappedQg && data.Phi is null)
+                throw new ModelingException(StepName, "TrappedQg needs pulsed S-parameters that give every trap state a level (Traps: CaptureEmission or Custom, the Trained coupling).");
             if (data.Phi is not null && settings.Qd.Method != ChargeMethod.ANN)
                 report.Add($"Qd ({settings.Qd.Method}) is trap-independent: only an ANN charge takes the trap states.");
             var qdData = settings.Qd.Method == ChargeMethod.ANN ? data : For($"Qd ({settings.Qd.Method})").Untrapped();
-            qg = FitOne("Qg", true, settings.Qg, settings.Qg.Method == ChargeMethod.ANN ? data.Untrapped() : For($"Qg ({settings.Qg.Method})").Untrapped(),
+            qg = FitOne("Qg", true, settings.Qg, settings.Qg.Method == ChargeMethod.ANN ? settings.TrappedQg ? data : data.Untrapped() : For($"Qg ({settings.Qg.Method})").Untrapped(),
                         settings, anchor, arrays, paths, report, rc, null, out var gateNetwork);
             qd = FitOne("Qd", false, settings.Qd, qdData, settings, anchor, arrays, paths, report, rc, gateNetwork, out _);
         }
 
-        var traps = qd.Inputs.Any(i => i.StartsWith("phi", StringComparison.Ordinal)) ? data.Traps!.Block : null;
+        var traps = qg.Inputs.Concat(qd.Inputs).Any(i => i.StartsWith("phi", StringComparison.Ordinal)) ? data.Traps!.Block : null;
         var program = ComposedCoreProgram.Compile(Model(qg, qd, arrays, current, data.TemperatureC, traps), "charge fit");
         if (settings.Drift is null && ChargeTemplates.IsLinear(settings.Qg.Template) && ChargeTemplates.IsLinear(settings.Qd.Template)
             && settings.Qg.Method == ChargeMethod.Equation && settings.Qd.Method == ChargeMethod.Equation)
@@ -652,11 +656,12 @@ public static class ChargeFit
                 var gap = data.HasT || data.Phi is not null ? Gaps.None : GapTargets(data, c1, c2);
                 if (gap.X.Count > 0)
                     report.Add($"{name}: {gap.X.Count} point(s) between the measured biases held to the data's interpolant, at {G(GapWeight)} of a measured point's weight.");
-                var (problem, inputs, domain) = data.HasT || data.Phi is not null ? AdjointExtra(data, c1, c2, anchor) : (new AnnTrainingProblem(2)
+                var w2 = C2Weight(c1, c2, gate ? settings.C12Floor : null);
+                var (problem, inputs, domain) = data.HasT || data.Phi is not null ? AdjointExtra(data, c1, c2, anchor, w2) : (new AnnTrainingProblem(2)
                 {
                     Derivatives = new AnnDerivativeData([.. data.Points, .. gap.X], [0, 1],
                                                         [.. c1.Select((v, k) => new[] { v, c2[k] }), .. gap.Targets],
-                                                        [.. data.Weight.Select(w => new[] { w, w }), .. gap.Weights]),
+                                                        [.. data.Weight.Select((w, k) => new[] { w, w * w2(c2[k]) }), .. gap.Weights.Select((w, k) => new[] { w[0], w[1] * w2(gap.Targets[k][1]) })]),
                     Anchor = new AnnAnchor([anchor.Vgs, anchor.Vds], 0),
                 }, data.Inputs, data.Domain);
                 var bounds = data.HasT || data.Phi is not null ? null : PhysicalBounds(data, gate, gateNetwork);
@@ -670,7 +675,7 @@ public static class ChargeFit
                                $"{raised} raised to 0, {lowered} lowered to it.");
                 }
                 if (bounds is not null) problem = problem with { Bounds = bounds };
-                var trained = AnnTrainer.Train(problem, AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, settings.HeldOutFraction), rc);
+                var trained = AnnTrainer.Train(problem, AnnSettings(s.Hidden, s.Activation, s.MaxIterations, settings, settings.HeldOutFraction) with { FinishSteps = s.FinishSteps }, rc);
                 network = trained.Network;
                 foreach (string warning in trained.Warnings) report.Add($"{name}: {warning}");
                 if (bounds is not null) report.Add(BoundsLine(name, gate, bounds, trained.Network, data));
@@ -825,6 +830,23 @@ public static class ChargeFit
     }
 
     /// <summary>
+    /// What <see cref="ChargeFitSettings.C12Floor"/> multiplies a point's ∂Q/∂vds weight by. The trainer counts both
+    /// capacitances in farads; with a floor, a relative error in C12 counts as <see cref="C12Share"/> of the same relative
+    /// error in C11 does. 1 everywhere without a floor.
+    /// </summary>
+    internal static Func<double, double> C2Weight(double[] c1, double[] c2, double? floor)
+    {
+        double most = c2.Where(double.IsFinite).Select(Math.Abs).DefaultIfEmpty(0).Max();
+        double c1Rms = Math.Sqrt(c1.Where(double.IsFinite).Select(c => c * c).DefaultIfEmpty(0).Average());
+        if (floor is not { } f || !(most > 0) || !(c1Rms > 0)) return _ => 1.0;
+        return c => { double r = C12Share * c1Rms / Math.Max(Math.Abs(c), f * most); return r * r; };
+    }
+
+    /// <summary>One charge cannot always follow both capacitances, and C11 sets the input reactance: at equal shares it gives
+    /// up several times what it does here for little more of C12.</summary>
+    internal const double C12Share = 0.3;
+
+    /// <summary>
     /// The adjoint problem with inputs beyond the voltages: T (MC-9) and, for a trapped <c>Qd</c>, the trap states (MC-10;
     /// a pulsed point beyond its trap-setting bias is left out). The capacitances constrain ∂Q/∂v at each point's own
     /// temperature and trap state; the charge's zero is fixed at the anchor bias for EVERY value of each further input, by
@@ -833,7 +855,7 @@ public static class ChargeFit
     /// problem, its inputs, and the domain with each further input's interval in its box.
     /// </summary>
     private static (AnnTrainingProblem Problem, IReadOnlyList<string> Inputs, TrainingDomain Domain) AdjointExtra(
-        ChargeData data, double[] c1, double[] c2, (double Vgs, double Vds) anchor)
+        ChargeData data, double[] c1, double[] c2, (double Vgs, double Vds) anchor, Func<double, double> w2)
     {
         var states = data.Phi is null ? [] : data.Traps!.States;
         IReadOnlyList<string> inputs = [.. data.Inputs, .. states];
@@ -848,7 +870,7 @@ public static class ChargeFit
             var p = points[k];
             x.Add([.. p, .. data.Phi?[k] ?? []]);
             targets.Add([c1[k], c2[k], .. new double[d - 2]]);
-            weights.Add([data.Weight[k], data.Weight[k], .. new double[d - 2]]);
+            weights.Add([data.Weight[k], data.Weight[k] * w2(c2[k]), .. new double[d - 2]]);
         }
         var box = new List<KeyValuePair<string, (double Lo, double Hi)>>();
         var mid = new double[d];
