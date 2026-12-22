@@ -6,6 +6,8 @@ The line-solver cross-section had been dropping a dimension's numeric value when
 
 A short vertical span, such as C2 over the trace, had been parking its value above the span, on the guide line, where it collided with the arrows of the dimension below. Every vertical value now sits beside its own span, and arrows on a span shorter than 36 px shrink so neighbouring arrowheads do not pile onto the shared edge.
 
+T1's guides had stopped at the board edge, short of the copper the dimension measures. Those guides now run from the trace edges out to the T1 line, and C2 sits on its own line to the right of T1.
+
 ## Lines through solid metal in the vector picture, and a via's face over the metal it ends flush with (2026-12-21)
 
 - **An edge ending just under another object was drawn over it.** The hidden-line pass sampled each edge and bisected between samples, so a hidden run shorter than a step was

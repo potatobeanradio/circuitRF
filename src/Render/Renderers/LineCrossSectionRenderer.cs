@@ -67,7 +67,8 @@ public static class LineCrossSectionRenderer
         bool dims = opt.ShowDimensions;
         bool coat = parameters.C1 > 1e-9 || parameters.C2 > 1e-9;
         float padLeft = dims ? 124f : 28f;
-        float padRight = dims ? 124f : 28f;
+        // C2 sits to the right of T1, so the right margin holds both values.
+        float padRight = dims ? 168f : 28f;
         if (opt.Field is not null) padRight += 36f;
         float padTop = dims ? 46f : 26f;
         float padBottom = dims ? 46f : 18f;
@@ -543,8 +544,8 @@ public static class LineCrossSectionRenderer
             coatLift = Math.Max(coatLift, CoatLiftPx(Math.Abs(toY(bot) - toY(top))));
         }
 
-        // Outside dimensions on one side share a single line. Guide lines run from the
-        // measured edge out to that line. Every label keeps its value.
+        // Outside dimensions keep every value. T1's guides run to the copper it measures,
+        // and C2 sits on its own line to the right of T1.
         float coatScreenTop = toY(coatTop) - coatLift;
         float topEdge = coatScreenTop;
         if (problem.TopGround is not null)
@@ -599,28 +600,32 @@ public static class LineCrossSectionRenderer
         bool hasC1 = p.C1 > 1e-9;
         bool hasC2 = p.C2 > 1e-9;
         float xLeft = slabLeft - 18f;
-        float xRight = slabRight + 18f;
+        float xT1 = slabRight + 18f;
+        // C2 is its own dimension, to the right of T1.
+        float xOuter = hasC2 || info.HasH2 ? xT1 + 36f : xT1;
 
         // Left chain: coating over the substrate, then the substrate height.
         if (hasC1)
             DrawVerticalDim(canvas, xLeft, coatScreenTop, toY(yBot), $"C1 {Fmt(p.C1, unit)}",
-                leftSide: true, slabLeft, linePaint, font, ink);
+                leftSide: true, slabLeft, slabLeft, linePaint, font, ink);
         DrawVerticalDim(canvas, xLeft, toY(yBot), toY(yFloor), $"{hLabel} {Fmt(yBot - yFloor, unit)}",
-            leftSide: true, slabLeft, linePaint, font, ink);
+            leftSide: true, slabLeft, slabLeft, linePaint, font, ink);
 
-        // Right chain: coating over the trace, then the trace thickness.
+        // T1 measures the copper, so its guides run from the trace edges out to the dimension.
+        DrawVerticalDim(canvas, xT1, toY(yTop), toY(yBot), $"T1 {Fmt(yTop - yBot, unit)}",
+            leftSide: false, toX(w2b), toX(w1b), linePaint, font, ink);
+
+        // C2 sits to the right of T1. Its guides start at the board edge.
         if (hasC2)
-            DrawVerticalDim(canvas, xRight, coatScreenTop, toY(yTop), $"C2 {Fmt(p.C2, unit)}",
-                leftSide: false, slabRight, linePaint, font, ink);
-        DrawVerticalDim(canvas, xRight, toY(yTop), toY(yBot), $"T1 {Fmt(yTop - yBot, unit)}",
-            leftSide: false, slabRight, linePaint, font, ink);
+            DrawVerticalDim(canvas, xOuter, coatScreenTop, toY(yTop), $"C2 {Fmt(p.C2, unit)}",
+                leftSide: false, slabRight, slabRight, linePaint, font, ink);
 
         if (info.HasH2)
         {
             double yBase = yTop;
             double yCover = yBase + p.H2;
-            DrawVerticalDim(canvas, xRight, toY(yCover), toY(yBase), $"H2 {Fmt(p.H2, unit)}",
-                leftSide: false, slabRight, linePaint, font, ink);
+            DrawVerticalDim(canvas, xOuter, toY(yCover), toY(yBase), $"H2 {Fmt(p.H2, unit)}",
+                leftSide: false, slabRight, slabRight, linePaint, font, ink);
         }
     }
 
@@ -727,22 +732,25 @@ public static class LineCrossSectionRenderer
     }
 
     private static void DrawVerticalDim(
-        SKCanvas canvas, float x, float y0, float y1, string text, bool leftSide, float xFeature,
+        SKCanvas canvas, float x, float y0, float y1, string text, bool leftSide,
+        float xFeature0, float xFeature1,
         SKPaint line, SKFont font, SKPaint ink)
     {
         float top = Math.Min(y0, y1);
         float bot = Math.Max(y0, y1);
-        const float gap = 3f;
+        float xTop = y0 <= y1 ? xFeature0 : xFeature1;
+        float xBot = y0 <= y1 ? xFeature1 : xFeature0;
+        const float gap = 2f;
         const float over = 4f;
         if (leftSide)
         {
-            canvas.DrawLine(x - over, top, xFeature - gap, top, line);
-            canvas.DrawLine(x - over, bot, xFeature - gap, bot, line);
+            canvas.DrawLine(x - over, top, xTop - gap, top, line);
+            canvas.DrawLine(x - over, bot, xBot - gap, bot, line);
         }
         else
         {
-            canvas.DrawLine(xFeature + gap, top, x + over, top, line);
-            canvas.DrawLine(xFeature + gap, bot, x + over, bot, line);
+            canvas.DrawLine(xTop + gap, top, x + over, top, line);
+            canvas.DrawLine(xBot + gap, bot, x + over, bot, line);
         }
 
         // Short stacked spans keep the arrows inside, but smaller, so neighbouring
