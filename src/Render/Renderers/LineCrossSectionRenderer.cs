@@ -726,12 +726,18 @@ public static class LineCrossSectionRenderer
                 yTopLane = bounds.Top + 54f;
                 yC3Lane = bounds.Top + 36f;
             }
-            DrawHorizontalLane(canvas, topDims2, yC3Lane, labelBelow: false, linePaint, font, ink);
+            // C3 sits outside W2. Its guides stop short of the W2 line so the two dimensions
+            // do not cross.
+            DrawHorizontalLane(canvas, topDims2, yC3Lane, labelBelow: false, linePaint, font, ink, yTopLane);
         }
         DrawHorizontalLane(canvas, topDims, yTopLane, labelBelow: false, linePaint, font, ink);
         DrawHorizontalLane(canvas, botDims, yBotLane, labelBelow: true, linePaint, font, ink);
         if (botDims2.Count > 0)
-            DrawHorizontalLane(canvas, botDims2, Math.Min(yBotLane + 18f, bounds.Bottom - 16f), labelBelow: true, linePaint, font, ink);
+        {
+            // CGS1 and CS3 sit outside the W1 lane. Their guides stop short of that line
+            // so the cut-out gap and the sidewall do not run through W1, S1 or D1.
+            DrawHorizontalLane(canvas, botDims2, Math.Min(yBotLane + 18f, bounds.Bottom - 16f), labelBelow: true, linePaint, font, ink, yBotLane);
+        }
 
         float xLeft = slabLeft - 18f;
         float xRight = slabRight + 18f;
@@ -912,14 +918,15 @@ public static class LineCrossSectionRenderer
     private static void DrawHorizontalLane(
         SKCanvas canvas,
         List<(float X0, float X1, float YFeature, string Text)> dims,
-        float y, bool labelBelow, SKPaint line, SKFont font, SKPaint ink)
+        float y, bool labelBelow, SKPaint line, SKFont font, SKPaint ink,
+        float? crossLane = null)
     {
         dims.Sort((a, b) => Math.Min(a.X0, a.X1).CompareTo(Math.Min(b.X0, b.X1)));
         var labels = new List<(float Left, float Right, float Center, string Text)>();
         for (int i = 0; i < dims.Count; i++)
         {
             var dim = dims[i];
-            DrawHorizontalDim(canvas, dim.X0, dim.X1, y, dim.YFeature, line);
+            DrawHorizontalDim(canvas, dim.X0, dim.X1, y, dim.YFeature, line, crossLane);
             float l = Math.Min(dim.X0, dim.X1);
             float r = Math.Max(dim.X0, dim.X1);
             float tw = font.MeasureText(dim.Text);
@@ -1072,26 +1079,37 @@ public static class LineCrossSectionRenderer
     }
 
     private static void DrawHorizontalDim(
-        SKCanvas canvas, float x0, float x1, float y, float yFeature, SKPaint line)
+        SKCanvas canvas, float x0, float x1, float y, float yFeature, SKPaint line, float? crossLane = null)
     {
         float l = Math.Min(x0, x1);
         float r = Math.Max(x0, x1);
-        const float gap = 2f;
-        const float over = 4f;
-        if (y < yFeature)
-        {
-            canvas.DrawLine(l, yFeature - gap, l, y - over, line);
-            canvas.DrawLine(r, yFeature - gap, r, y - over, line);
-        }
-        else
-        {
-            canvas.DrawLine(l, yFeature + gap, l, y + over, line);
-            canvas.DrawLine(r, yFeature + gap, r, y + over, line);
-        }
+        DrawGuide(canvas, l, yFeature, y, line, crossLane);
+        DrawGuide(canvas, r, yFeature, y, line, crossLane);
         bool outside = r - l < 18f;
         canvas.DrawLine(outside ? l - 8f : l, y, outside ? r + 8f : r, y, line);
         DrawArrow(canvas, l, y, outside ? -1f : 1f, 0f, line);
         DrawArrow(canvas, r, y, outside ? 1f : -1f, 0f, line);
+    }
+
+    /// <summary>Guide from the measured edge to its dimension line. A guide that belongs to an
+    /// outer lane breaks where it would otherwise cross the inner lane.</summary>
+    private static void DrawGuide(
+        SKCanvas canvas, float x, float yFeature, float yLane, SKPaint line, float? crossLane)
+    {
+        const float gap = 2f;
+        const float over = 4f;
+        const float clear = 3.5f;
+        float start = yLane < yFeature ? yFeature - gap : yFeature + gap;
+        float end = yLane < yFeature ? yLane - over : yLane + over;
+        float lo = Math.Min(start, end);
+        float hi = Math.Max(start, end);
+        if (crossLane is float cy && lo < cy - clear && hi > cy + clear)
+        {
+            canvas.DrawLine(x, lo, x, cy - clear, line);
+            canvas.DrawLine(x, cy + clear, x, hi, line);
+            return;
+        }
+        canvas.DrawLine(x, start, x, end, line);
     }
 
     private static void DrawArrow(SKCanvas canvas, float x, float y, float dx, float dy, SKPaint line, float length = 7f)
