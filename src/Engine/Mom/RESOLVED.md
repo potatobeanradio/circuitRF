@@ -3,6 +3,20 @@
 Completed work's detail lands here instead of `CLAUDE.md`, which stays for durable, still-true
 conventions only. Same pattern as `src/Ui/DataDisplay/RESOLVED.md` and `src/Ui/Layout/Em/RESOLVED.md`.
 
+## A grid cell was joined to the next conductor's triangle across a slanted gap (2026-12-22)
+
+`RemoveJoinsAcrossGaps` ran before the band's and the walls' bases were added, so it saw only pairs of grid cells. Where a post's pad stands a few µm from
+the next turn of an octagonal coil, the turn's grid cell shared an edge with a triangle of the pad and got a rooftop. A 3.5-turn coil lost a turn: 2.42 and
+2.38 nH at 2 and 3 cells across, against 3.57 at 4, which had no such pair. It now reads 3.62, 3.58 and 3.57.
+
+- **`JoinsAcrossGap`** asks the same question of every face between a grid cell and a band or wall element: does one run of metal hold the cell's centre and
+  the element's side of the face. A level with no slanted edge is not asked, so a Manhattan mesh is unchanged.
+- **The warning missed it for two reasons.** `PlanarMeshConnectivity` skipped every edge basis, and `RectClip` can tie two pieces together along the window's own
+  edge with no width, so two conductors counted as one depending on where the window fell. It clips wider and cuts that edge off.
+- **A test coil must not be grown past what the run allows.** Grown by more than half its gap, the drawing itself is shorted and the mesh is right to join it.
+
+Gate: `PlanarMeshConnectivityTests.APadBesideTheNextTurn_IsNotJoinedToIt`.
+
 ## A bridge's posts were not joined to a line whose edges the band meshes (2026-12-21)
 
 A vertical basis joins two levels where both have the same cell. With the two-level band on, the band is laid out per level, so on a slanted or curved line the lower level's band

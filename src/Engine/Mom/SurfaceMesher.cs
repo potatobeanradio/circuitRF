@@ -1428,16 +1428,22 @@ public static class SurfaceMesher
             foreach (var c in cells) perLayerCells[c.LayerIndex]++;
         }
 
+        // The metal runs a level's gap test looks up; null where the level has no slanted edge and so no gap without a row of its own.
+        Dictionary<(bool Row, double At), List<Span>>? GapRuns(int li) => HasSlantedEdge(problem.Layers[li]) ? [] : null;
+
         // PCM-7 — the wall regions' horizontal bases of level li, after its band's.
         void AddWallBases(int li)
         {
             if (wallLevels?[li] is not { } wl) return;
             int first = wallFirstElement[li];
             var at = cellAtPerLayer[li];
+            var gaps = GapRuns(li);
             foreach (var spec in wl.Bases)
             {
                 int a = spec.ElementA >= 0 ? first + spec.ElementA : at[spec.GridPositionA];
                 if (a < 0) continue;
+                if (gaps is not null && spec.ElementA < 0
+                    && JoinsAcrossGap(problem.Layers[li], gaps, cells[a], cells[first + spec.ElementB], spec.Start, spec.End)) continue;
                 bases.Add(new PlanarBasis(li, a, first + spec.ElementB, PlanarBasisDirection.Edge)
                     { EdgeStart = spec.Start, EdgeEnd = spec.End });
             }
@@ -1449,10 +1455,13 @@ public static class SurfaceMesher
             if (band?[li] is not { } bl) return;
             int first = bandFirstElement[li];
             var at = cellAtPerLayer[li];
+            var gaps = GapRuns(li);
             foreach (var spec in bl.Bases)
             {
                 int a = spec.ElementA >= 0 ? first + spec.ElementA : at[spec.GridPositionA];
                 if (a < 0) continue;
+                if (gaps is not null && spec.ElementA < 0
+                    && JoinsAcrossGap(problem.Layers[li], gaps, cells[a], cells[first + spec.ElementB], spec.Start, spec.End)) continue;
                 bases.Add(new PlanarBasis(li, a, first + spec.ElementB, PlanarBasisDirection.Edge)
                     { EdgeStart = spec.Start, EdgeEnd = spec.End });
             }
@@ -4082,6 +4091,26 @@ public static class SurfaceMesher
             bases[kept++] = q;
         }
         bases.RemoveRange(kept, bases.Count - kept);
+    }
+
+    /// <summary>
+    /// <see cref="RemoveJoinsAcrossGaps"/>'s question of a face between a grid cell and a band or wall element, which are joined
+    /// after it. The element stands on its own metal exactly; the grid cell is metal because its centre is, and that can be the
+    /// next conductor's. Asked along the line through the middle of the face, and through the cell's centre.
+    /// </summary>
+    private static bool JoinsAcrossGap(PlanarConductorLayer layer, Dictionary<(bool Row, double At), List<Span>> runs,
+                                       PlanarCell cell, PlanarCell element, EmPoint start, EmPoint end)
+    {
+        bool row = Math.Abs(start.X - end.X) < Math.Abs(start.Y - end.Y);   // current crosses the face along x
+        double face = row ? 0.5 * (start.X + end.X) : 0.5 * (start.Y + end.Y);
+        var (centre, across) = row ? (cell.CentroidX, cell.CentroidY) : (cell.CentroidY, cell.CentroidX);
+        double inElement = face + 1e-3 * ((row ? element.CentroidX : element.CentroidY) - face);
+        foreach (double at in new[] { row ? 0.5 * (start.Y + end.Y) : 0.5 * (start.X + end.X), across })
+        {
+            if (!runs.TryGetValue((row, at), out var spans)) runs[(row, at)] = spans = MetalRuns(layer, at, row);
+            if (Apart(spans, centre, inElement)) return true;
+        }
+        return false;
     }
 
     /// <summary>Marks the filled grid positions on the two sides of a gap that has no row or column of its own.</summary>

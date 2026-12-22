@@ -41,9 +41,10 @@ public static class PlanarMeshConnectivity
             (double X, double Y) where = default;
             foreach (var b in mesh.Bases)
             {
-                if (b.LayerIndex != level || b.AttachesToGround || b.Direction == PlanarBasisDirection.Z || b.IsEdge) continue;
+                if (b.LayerIndex != level || b.AttachesToGround || b.Direction == PlanarBasisDirection.Z) continue;
                 var (p, q) = (mesh.Cells[b.CellA], mesh.Cells[b.CellB]);
-                if (p.Region is not null || q.Region is not null || p.Film >= 0 || q.Film >= 0) continue;
+                // two elements of a band or a wall lie on metal as drawn; one beside a grid cell can face the next conductor
+                if (p.Region is not null || q.Region is not null || (p.Shape is not null && q.Shape is not null) || p.Film >= 0 || q.Film >= 0) continue;
                 if (!metal.Apart(p, q, ref work)) continue;
                 if (joined++ == 0) where = (0.25 * (p.XMin + p.XMax + q.XMin + q.XMax), 0.25 * (p.YMin + p.YMax + q.YMin + q.YMax));
                 if (work > WorkLimit) return findings;
@@ -158,17 +159,18 @@ public static class PlanarMeshConnectivity
             double wholeA = (double)a.Width * a.Height, wholeB = (double)b.Width * b.Height;
             if (areaA > 0.999 * wholeA && areaB > 0.999 * wholeB) return false;
             double m = Math.Max(Math.Max(p.XMax - p.XMin, p.YMax - p.YMin), Math.Max(q.XMax - q.XMin, q.YMax - q.YMin));
-            var round = In(Box(Math.Min(p.XMin, q.XMin) - m, Math.Min(p.YMin, q.YMin) - m, Math.Max(p.XMax, q.XMax) + m, Math.Max(p.YMax, q.YMax) + m), ref work);
-            var pieces = Clipper.Union(round, FillRule.NonZero).Where(Clipper.IsPositive).ToList();
+            Rect64 Round(double by) => Box(Math.Min(p.XMin, q.XMin) - by, Math.Min(p.YMin, q.YMin) - by, Math.Max(p.XMax, q.XMax) + by, Math.Max(p.YMax, q.YMax) + by);
+            // RectClip can tie two pieces together along the rectangle's own edge with no width: clip wider, then cut that edge off.
+            var pieces = Clipper.Intersect(In(Round(1.5 * m), ref work), [Round(m).AsPath()], FillRule.NonZero).Where(Clipper.IsPositive).ToList();
             if (pieces.Count < 2) return false;
             // The piece its centre is in, which is what made the cell metal; else the one that covers most of it.
-            int Under(Rect64 cell)
+            int Under(PlanarCell of, Rect64 cell)
             {
-                var centre = new Point64((cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2);
+                var centre = new Point64(of.CentroidX * Scale, of.CentroidY * Scale);
                 int at = pieces.FindIndex(r => Clipper.PointInPolygon(centre, r) != PointInPolygonResult.IsOutside);
                 return at >= 0 ? at : Enumerable.Range(0, pieces.Count).MaxBy(i => Clipper.Area(Clipper.RectClip(cell, pieces[i])));
             }
-            return Under(a) != Under(b);
+            return Under(p, a) != Under(q, b);
         }
     }
 }
