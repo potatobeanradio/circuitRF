@@ -106,7 +106,7 @@ public static class LineCrossSectionRenderer
             slabLeft = Math.Max(plot.Left, ToX(shown.XMin));
             slabRight = Math.Min(plot.Right, ToX(shown.XMax));
         }
-        float planeThickPx = Math.Clamp((float)(parameters.T * sy * 0.65), 7f, 14f);
+        float planeThickPx = Math.Clamp((float)(parameters.T * sy * 0.85), 10f, 18f);
 
         // 1. Horizontal dielectric slabs (skip infinite air above the board).
         DrawDielectricSlabs(canvas, problem, slabLeft, slabRight, ToY, pal);
@@ -650,7 +650,7 @@ public static class LineCrossSectionRenderer
         foreach (var pt in gc.Outline)
             if (pt.Y < boardBot) boardBot = pt.Y;
         float structureBot = toY(boardBot);
-        if (problem.BottomGround is not null) structureBot += 14f;
+        if (problem.BottomGround is not null) structureBot += 18f;
         float yBotLane = Math.Min(structureBot + 16f, bounds.Bottom - 36f);
 
         var topDims = new List<(float X0, float X1, float YFeature, string Text)>();

@@ -1,5 +1,9 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Line solver units sat inside the boxes, and the ground bars were thin (2026-12-22)
+
+Unit labels and frequency-unit pickers lived in `TextBox.InnerRightContent` and were drawn bold. They now sit beside the box in the regular face. Geometry length boxes show the active unit the same way; Er stays unitless. The drawn top and bottom ground bars are a little thicker (`planeThickPx` clamp 10–18 px), and the bottom dimension lane starts below that thicker bar. Gate: `LineFieldSolverStructureSwitchTests.UnitsSitBesideTheBoxesAndGroundBarsAreThicker`.
+
 ## A line-list pick left the previous cross-section up until Solve (2026-12-22)
 
 The canvas draws `ActiveProblem`. A committed combo pick already rebuilt that problem, but a row that was only highlighted in the open drop-down did not change `SelectedStructure`, so the previous drawing stayed until the drop-down closed. A solve that finished after the pick could also write the previous problem back. The drop-down rows live on the combo popup, so they are taken from `ContainerFromIndex`; the highlighted row loads on pointer press, hover, and keyboard focus. The preview clears the previous solve badge, and a late result whose kind is no longer the one on screen is dropped. Gate: `LineFieldSolverStructureSwitchTests.PickingALine_RedrawsTheCrossSectionBeforeSolveReturns`.

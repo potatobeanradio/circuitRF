@@ -67,6 +67,12 @@ public sealed partial class GeometryFieldRow : ObservableObject
     public string Key { get; }
     public string Label { get; }
 
+    public string Unit => Key is "Er1" or "Er2" or "Er3" or "Er4" or "CEr" or "CSEr" or "REr"
+        ? ""
+        : _owner.UnitSuffix;
+
+    public bool HasUnit => Unit.Length > 0;
+
     [ObservableProperty] private string _text = "";
 
     public void Show(string text)
@@ -74,6 +80,8 @@ public sealed partial class GeometryFieldRow : ObservableObject
         _quiet = true;
         Text = text;
         _quiet = false;
+        OnPropertyChanged(nameof(Unit));
+        OnPropertyChanged(nameof(HasUnit));
     }
 
     public void Commit()

@@ -44,6 +44,23 @@ public class LineFieldSolverStructureSwitchTests
         Assert.Contains("vm.SelectedStructure = info", window);
     }
 
+    [Fact]
+    public void UnitsSitBesideTheBoxesAndGroundBarsAreThicker()
+    {
+        string window = File.ReadAllText(RepoFile("src", "Ui", "Views", "LineSolver", "LineFieldSolverWindow.axaml"));
+        string renderer = File.ReadAllText(RepoFile("src", "Render", "Renderers", "LineCrossSectionRenderer.cs"));
+
+        // Units used to live inside the text box and were drawn bold. They now sit
+        // beside the box in the regular face.
+        Assert.DoesNotContain("InnerRightContent", window);
+        Assert.Contains("FontWeight\"          Value=\"Normal\"", window);
+        Assert.Contains("Classes=\"inunit\"", window);
+        Assert.Contains("Text=\"{Binding Unit}\"", window);
+
+        Assert.Contains("parameters.T * sy * 0.85", renderer);
+        Assert.Contains("10f, 18f", renderer);
+    }
+
     private static string RepoFile(params string[] parts)
     {
         string? dir = AppContext.BaseDirectory;
