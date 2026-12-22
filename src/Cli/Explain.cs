@@ -892,12 +892,12 @@ internal static class Explain
                 "this .cem's SimdFactor: every dense planar matrix is factored on the vector kernel, the same " +
                 "factorisation to round-off"));
 
-        // The wall rows' derivative, named only when the setup asks for the table.
-        if (!setup.Is3D && !setup.IsThermal && setup.WallDerivativeTable)
+        // The wall rows' derivative, named only when the setup turns the table off.
+        if (!setup.Is3D && !setup.IsThermal && !setup.WallDerivativeTable)
             walks.Add(new ResolutionStepJson(
-                "wall derivative", "this .cem's WallDerivativeTable", "table",
-                "this .cem's WallDerivativeTable: the halves that touch a wall via read its exact mixed derivative from a " +
-                "per-frequency table, S to round-off; a layout without wall vias is unchanged"));
+                "wall derivative", "this .cem's WallDerivativeTable", "direct",
+                "this .cem's WallDerivativeTable is false: the halves that touch a wall via evaluate its mixed derivative at " +
+                "every quadrature node, S to round-off and slower; a layout without wall vias is unchanged"));
 
         // The grid via entries' weights, named only when the setup asks for them once per mesh.
         if (!setup.Is3D && !setup.IsThermal && setup.ReuseViaWeights)
@@ -906,13 +906,12 @@ internal static class Explain
                 "this .cem's ReuseViaWeights: a grid via's near entries are integrated once per mesh into weights on the " +
                 "radial table and each later frequency reads them, S to round-off; a layout without grid vias is unchanged"));
 
-        // The shallow images' cell-pair integrals, named only when the setup shares them per class.
-        if (!setup.Is3D && !setup.IsThermal && setup.ShareShallowImages)
+        // The shallow images' cell-pair integrals, named only when the setup stops sharing them.
+        if (!setup.Is3D && !setup.IsThermal && !setup.ShareShallowImages)
             walks.Add(new ResolutionStepJson(
-                "shallow images", "this .cem's ShareShallowImages", "per mesh",
-                "this .cem's ShareShallowImages: an image less than half a cell below the metal is integrated once per " +
-                "translation class and image depth and read back by every pair that needs it, S to round-off; a layout " +
-                "with no such image is unchanged"));
+                "shallow images", "this .cem's ShareShallowImages", "per pair",
+                "this .cem's ShareShallowImages is false: an image less than half a cell below the metal is integrated for " +
+                "every pair of nearby cells on its own, S to round-off and slower; a layout with no such image is unchanged"));
 
         // brief-dfr28-4 — a 3D setup's ports each find their own return by walking the artwork, and its problem's
         // port rows below say where and who decided; the planar medium's one plane is not what a 3D run uses.

@@ -1415,6 +1415,7 @@ public static class EmRunService
             if (setup.ReuseViaWeights)      fill = fill with { ReuseViaWeights = true };
             if (setup.ShareShallowImages)   fill = fill with { ShareShallowImages = true };
             fill = fill with { ReducedNearMixed = true };   // the same integral as the direct rule's, ~100× fewer samples
+            fill = fill with { OffsetRemainders = true };   // P13, likewise: ~8× fewer samples on a near pair
 
             var solveSettings = PlanarSolveSettings.Default with
             {
@@ -1769,9 +1770,9 @@ public static class EmRunService
     private static PlanarFrequencySampler SamplerUsed(EmSetup setup) =>
         setup.AdaptiveSampling ? setup.AdaptiveSampler : PlanarFrequencySampler.Bisection;
 
-    /// <summary>The solver options that move S by round-off and ride on the provenance hash, each only when on.</summary>
+    /// <summary>The solver options that move S by round-off and ride on the provenance hash, each only when off its default.</summary>
     private static PlanarSolveTerms SolveTerms(EmSetup setup) =>
-        new(setup.SimdFactor, setup.WallDerivativeTable, setup.ReuseViaWeights, setup.ShareShallowImages);
+        new(setup.SimdFactor, !setup.WallDerivativeTable, setup.ReuseViaWeights, !setup.ShareShallowImages);
 
     /// <summary>The layout line of the provenance stamp — the reference alone, as it always was, or the
     /// reference and the solve region when one is set, so a Touchstone file read months later still

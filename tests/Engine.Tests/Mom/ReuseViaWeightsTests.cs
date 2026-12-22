@@ -65,8 +65,8 @@ public class ReuseViaWeightsTests(ITestOutputHelper output)
             var set = new PlanarKernelSet(new LayeredSpectralGreens(p.EffectiveStack, f), Fast.Order);
             var zOff = PlanarFill.FillMultiLevel(off, set.For(off), levels, 2 * Math.PI * f);
             var zOn = PlanarFill.FillMultiLevel(on, set.For(on), levels, 2 * Math.PI * f);
-            if (f == 10e9)
-                Assert.Equal("B99775D9E18143E0E3DDE0FAC7F04A68EF256FB56581AE97A752FB5608D4B202", Digest(zOff));
+            if (f == 10e9)   // P13 re-took it: the horizontal remainders are evaluated on their class's representative
+                Assert.Equal("6216ED2F5D28BDEB4BB11025B71CAD41234FCE0C61947D30C030BF865958F0B6", Digest(zOff));
 
             double worst = 0, scale = 0;
             int moved = 0;

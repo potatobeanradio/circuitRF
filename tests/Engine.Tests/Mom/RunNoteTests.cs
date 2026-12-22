@@ -22,10 +22,10 @@ public sealed class RunNoteTests(ITestOutputHelper output)
     [Fact]
     public void TheEdgePortCrossoverNote_IsNotGiven_WhenEveryEdgePortIsUncalibrated()
     {
-        // 1.6 mm FR-4 crosses over at ~3.05 GHz; a 2 / 4 GHz sweep straddles it. Uncalibrated Ports are grounded at both points.
+        // 1.6 mm FR-4 crosses over at ~1.02 GHz; a 0.7 / 4 GHz sweep straddles it. Uncalibrated Ports are grounded at both points.
         var (p, m, ports) = Line();
         var uncal = ports.Select(x => x with { Uncalibrated = true }).ToList();
-        var run = PlanarSolve.Run(p, m, uncal, [2e9, 4e9],
+        var run = PlanarSolve.Run(p, m, uncal, [0.7e9, 4e9],
             new PlanarSolveSettings(Fill: new PlanarFillSettings { EdgePortReturn = PlanarEdgePortReturn.Ground }, Deembed: true));
         foreach (var n in run.Notes) output.WriteLine(n);
         Assert.DoesNotContain(run.Notes, n => n.StartsWith("Edge ports are ground-referenced below", StringComparison.Ordinal));

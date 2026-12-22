@@ -76,7 +76,8 @@ public sealed class LowFrequencyPortWallPhysicsTests(ITestOutputHelper output)
         Assert.DoesNotContain(r.Points, pt => Math.Abs(pt.FrequencyHz - 0.16e9) < 1);
         Assert.Equal(3, r.Points.Count);
 
-        var note = Assert.Single(r.Notes, n => n.Contains("DeembedErrorFloor"));
+        // The passivity note names the same result, so the one asked for is the one that drops a point.
+        var note = Assert.Single(r.Notes, n => n.Contains("DeembedErrorFloor") && n.Contains("were dropped"));
         _out.WriteLine(note);
         Assert.Contains("160 MHz", note, StringComparison.Ordinal);
         Assert.Contains("were dropped", note, StringComparison.Ordinal);
@@ -96,8 +97,8 @@ public sealed class LowFrequencyPortWallPhysicsTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// <b>PCAL7's gate, unmoved.</b> 2.08 GHz is the row this whole area's acceptance rests on —
-    /// 3.480158 nH, positive resistance, passive — and the brief's own "what must NOT change" is
+    /// <b>PCAL7's gate.</b> 2.08 GHz is the row this whole area's acceptance rests on —
+    /// 3.48284 nH (3.4801 until P13 gave the supplied γ the metal's internal inductance), positive resistance, passive — and the brief's own "what must NOT change" is
     /// that a well-conditioned point come back bit-identical. The floor is a diagnostic read off
     /// the sweep after the fact; it cannot reach an s-parameter, and this is what says it did not.
     /// </summary>
@@ -109,7 +110,7 @@ public sealed class LowFrequencyPortWallPhysicsTests(ITestOutputHelper output)
         var zs = -1.0 / RFNetwork.SToY(pt.S, [new Complex(50, 0), new Complex(50, 0)])[1, 0];
 
         _out.WriteLine($"2.08 GHz: Zs = {zs.Real:F4} + j{zs.Imaginary:F4}, {Nh(pt.S, 2.08e9):F6} nH");
-        Assert.Equal(3.480158, Nh(pt.S, 2.08e9), 5);
+        Assert.Equal(3.48284, Nh(pt.S, 2.08e9), 5);
         Assert.True(zs.Real > 0);
         Assert.True(RFNetwork.Passivity(pt.S) <= 1.0);
         Assert.DoesNotContain(r.Notes, n => n.Contains("DeembedErrorFloor"));

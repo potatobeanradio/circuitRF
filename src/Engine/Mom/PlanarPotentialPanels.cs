@@ -133,12 +133,8 @@ public static partial class PlanarFill
     internal static Func<int, int, Complex>? GridPotential(PlanarFillCores cores, PlanarKernelSet set, PlanarLevels levels)
     {
         if (!cores.HasPairCores) return null;
-        var pr = MultiLevelPairings.Resolve(cores, set, levels, cores.Settings);
-        var mesh = cores.Mesh;
-        var cellLayer = new int[mesh.Cells.Count];
-        for (int a = 0; a < cellLayer.Length; a++) cellLayer[a] = mesh.Cells[a].LayerIndex;
-        var pot = new LevelPotential(cores, pr, cellLayer);
-        return (a, b) => a <= b ? pot.At(a, b) : pot.At(b, a);
+        var pot = new LevelPotential(cores, MultiLevelPairings.Resolve(cores, set, levels, cores.Settings));
+        return pot.Either();
     }
 
     /// <summary>A P already held whole — the reference builders' triangle-layout path only.</summary>
@@ -157,12 +153,24 @@ public static partial class PlanarFill
         private readonly int[] _cellLayer;
         private readonly PlanarFillSettings _st;
 
-        public LevelPotential(PlanarFillCores cores, MultiLevelPairings pr, int[] cellLayer)
+        /// <summary>P13 — the class remainders every entry reads, or null on the per-pair reference.</summary>
+        public LevelRemainders? Classes { get; }
+
+        public LevelPotential(PlanarFillCores cores, MultiLevelPairings pr)
         {
-            _cores = cores; _mesh = cores.Mesh; _pr = pr; _cellLayer = cellLayer; _st = cores.Settings;
+            _cores = cores; _mesh = cores.Mesh; _pr = pr; _st = cores.Settings;
+            _cellLayer = [.. cores.Mesh.Cells.Select(c => c.LayerIndex)];
+            Classes = LevelRemainders.Scalar(cores, pr);
         }
 
-        public Complex At(int a, int b) => LevelPotentialEntry(_cores, _mesh, _pr, _cellLayer, _st, a, b);
+        public Complex At(int a, int b) => LevelPotentialEntry(_cores, _mesh, _pr, Classes, _cellLayer, _st, a, b);
+
+        /// <summary>P(a, b) in either order.</summary>
+        public Func<int, int, Complex> Either()
+        {
+            var pot = this;
+            return (a, b) => a <= b ? pot.At(a, b) : pot.At(b, a);
+        }
     }
 
     /// <summary>

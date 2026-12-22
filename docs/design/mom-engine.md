@@ -674,9 +674,9 @@ but wrong numbers.
 >   electrostatic solve, not `RlgcExtractor` — which keeps D7's own rule intact, reuses the solve
 >   de-embedding already owes, and inherits the coplanar, floating-conductor and modal cases for free.
 > - **The crossover is a property of the STACK and is not a user setting.** It is the LOWER of two
->   limits — `h·√(εᵣ−1)/λ₀ = 0.03`, fitted to measurement (≈ 3.0 GHz on 1.6 mm FR-4, ≈ 8.7 GHz on the
->   reported 0.6 mm board, ≈ 26 GHz on 0.1 mm GaAs), and an absolute electrical thickness
->   `h/λ₀ = 0.02`. **The second is not belt and braces**: the first measures DIELECTRIC dispersion, so
+>   limits — `h·√(εᵣ−1)/λ₀ = 0.01`, set by a uniform line's leftover reflection in its own Z_c (≈ 1.0 GHz on
+>   1.6 mm FR-4, ≈ 2.9 GHz on the reported 0.6 mm board, ≈ 8.7 GHz on 0.1 mm GaAs; RESOLVED.md §P13), and an absolute
+>   electrical thickness `h/λ₀ = 0.02/3`; a stack with a conducting layer keeps three times both. **The second is not belt and braces**: the first measures DIELECTRIC dispersion, so
 >   on a homogeneous substrate it is infinite — true of the MODE and false of the STRUCTURE, which can
 >   still be a sixth of a wavelength thick and radiating. A knob for the crossover itself invites
 >   someone to put it in the wrong place and there is no way for them to know, because both failure

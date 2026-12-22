@@ -2153,7 +2153,7 @@ public static class PlanarSolve
     {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(mesh);
-        var slab = problem.Slab;
+        var slab = problem.CalibrationSlab();
         ArgumentNullException.ThrowIfNull(ports);
         ArgumentNullException.ThrowIfNull(freqsHz);
         if (freqsHz.Count == 0) throw new ArgumentException("A sweep needs at least one frequency.", nameof(freqsHz));
@@ -3080,13 +3080,16 @@ public static class PlanarSolve
                             $"standard(s) are N = {string.Join(" / ", stdSizes)}.");
                     }
 
+                    // P13 — in a layered medium the standards judge which images are shallow by the DUT's cells on this level, so
+                    // every mesh of the run integrates one port end one way (PlanarFillSettings.ShallowCellM).
+                    var calFill = general ? fillSt.WithShallowCellsOf(mesh, ports[i].LayerIndex) : fillSt;
                     var cal = new PlanarPortCalibrator(
                         ports[i], slab, fLo, fHi, st.Calibration,
                         // BST-6 — a stacked port's standards are grounded at every frequency; the set itself names the
                         // DUT's ports, never a standard's.
                         fillSt.EdgePortAlwaysGrounded(ports[i].Number)
-                            ? fillSt with { GroundedEdgePortBelowHz = double.PositiveInfinity, GroundedAtEveryFrequency = null }
-                            : fillSt with { GroundedAtEveryFrequency = null },
+                            ? calFill with { GroundedEdgePortBelowHz = double.PositiveInfinity, GroundedAtEveryFrequency = null }
+                            : calFill with { GroundedAtEveryFrequency = null },
                         standardLevelZ: general ? problem.LevelZ(ports[i].LayerIndex) : double.NaN,
                         standards: stdSet,
                         mediumStack: general ? problem.EffectiveStack : null,

@@ -1232,7 +1232,7 @@ public static partial class PlanarBandFill
         var st = cores.Settings;
         if (!st.UseRadialTable) return terms.Remainder;
         double spacing = st.TableCellFraction * cores.MinEdgeM;
-        var table = RadialRemainderTable.Build(terms, Math.Max(cores.ExtentM, spacing * 8), spacing, st.MaxTableSamples);
+        var table = RadialRemainderTable.Build(terms, Math.Max(cores.ExtentM, spacing * 8), spacing, st.MaxTableSamples, PlanarFill.TableLoop(st));
         return table.Evaluate;
     }
 

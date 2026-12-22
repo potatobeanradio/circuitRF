@@ -361,10 +361,13 @@ internal sealed class PairClassifier
         if (tau == 0)           return 0;
         if (tau < st.NearRatio) return 1;
         if (tau < st.FarRatio)  return 2;
-        return 3;
+        return FarBand;
     }
 
     public static int BandOf(long key) => (int)(key & 3);
+
+    /// <summary><see cref="Band"/>'s answer at and past <c>FarRatio</c>.</summary>
+    public const int FarBand = 3;
 
     /// <summary>The outer rule of a class — <see cref="PlanarFill.RuleForCells"/>'s answer for its band.</summary>
     public static (int Nodes, int Panels) CoreRule(long key, PlanarFillSettings st) => BandOf(key) switch

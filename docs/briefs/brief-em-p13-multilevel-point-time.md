@@ -3,6 +3,9 @@
 Series: `brief-em-perf-series.md`. Independent of P1–P12. This is an investigation first: Part A
 measures and decides, and Part B builds only what Part A supports.
 
+**Done 2026-12-22.** A point of the spiral takes 1.1 s without edge cells and 3.0 s with one, after a first point of 4 and 18 s. The coil's sweep converges and
+its step at the crossover is 1.3e-3; on a lossy board the step is still 5e-3 to 1e-2. `src/Engine/Mom/RESOLVED.md` §P13.
+
 ## Why
 
 A small part drawn on two metals with a bridge fills far more slowly than a line of the same size

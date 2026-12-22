@@ -645,7 +645,7 @@ to the bottom of the sweep and does not move when you refine the mesh. Turned of
 **worse** as the mesh is refined: on a 5 mm, 50 Ω line it published a characteristic impedance of about
 1 Ω at 100 MHz where the line is 51.7 Ω. Leave it on unless you are reproducing an earlier result.
 The ground-referenced port is used below the point where the substrate stops being electrically thin
-(the run's quasi-static crossover — about 16 GHz on a 0.37 mm laminate, 3 GHz on 1.6 mm FR-4) and the
+(the run's quasi-static crossover — about 5 GHz on a 0.37 mm laminate, 1 GHz on 1.6 mm FR-4) and the
 series gap above it, where its low-frequency problem is gone; the run's notes say where it switched.
 A run whose ports are calibrated together as a **coupled group**, or whose calibration standard has to
 reproduce a **neighbouring conductor** beside a feed, uses the series gap for every port and says so in
@@ -672,15 +672,15 @@ On a layout with more than one metal level or a via, the vertical unknowns are s
 machine's memory by that estimate, or when the estimate is only a lower bound, Simulate asks before starting.</p>
 </div>
 
-**Faster dense solve** *(all four off by default)*. Four switches that make a frequency point cheaper and move S by
-round-off only; [Faster solves](mom-engine.html#faster-solves) says when each helps and what it measured.
+**Faster dense solve**. Four switches that make a frequency point cheaper and move S by round-off only. The second and
+fourth are on by default; [Faster solves](mom-engine.html#faster-solves) says when each helps and what it measured.
 
 - **"Vector (SIMD) factor"** factors the dense matrix on 256-bit vectors (128-bit where the processor has no wider
   ones). It helps on meshes of several thousand unknowns, where the factor is a large share of a point. In the
   `.cem` it is `"SimdFactor": true`.
 - **"Tabulate the wall vias' derivative"** builds, once per frequency, a table of the Green's-function derivative the
-  rows touching a wall via read at every quadrature node. It helps on boards whose vias are meshed on their outline;
-  a layout without wall vias is unchanged. In the `.cem` it is `"WallDerivativeTable": true`.
+  rows touching a wall via read at every quadrature node. It helps on boards whose vias are meshed on their outline and
+  on coils with a bridge; a layout without vias is unchanged. *On by default*; off, the `.cem` holds `"WallDerivativeTable": false`.
 - **"Reuse the via weights across frequencies"** works out, at the first frequency, how a via on the grid (a solid
   footprint on a layered part) weighs each sample of its radial table against the metal near it, and every later
   frequency reads those weights as one short sum. It helps on layered parts with grid vias; the first frequency costs
@@ -688,10 +688,10 @@ round-off only; [Faster solves](mom-engine.html#faster-solves) says when each he
 - **"Share the shallow-image integrals"** integrates an image that sits less than half a cell below the metal (under a
   thin film such as a capacitor dielectric, or a substrate that is thin next to the cells) once for every pair of
   nearby cells with the same shape and offset, rather than once per pair. It helps where those pairs lead the fill; a
-  layout with no such image is unchanged. In the `.cem` it is `"ShareShallowImages": true`.
+  layout with no such image is unchanged. *On by default*; off, the `.cem` holds `"ShareShallowImages": false`.
 
-Each key is written only when it is on. A result made with any of them on carries it in its provenance stamp, so it reads
-as stale against a setup with it off, naming the solver options.
+Each key is written only when it differs from its default. A result made with any of them changed carries that in its provenance
+stamp, so it reads as stale against a setup with the defaults, naming the solver options.
 
 **Dispersion — Kirschning–Jansen correction** *(on by default)*. The quasi-static cross-section holds
 ε_eff and Z₀ constant with frequency; this correction restores the frequency dependence of a microstrip

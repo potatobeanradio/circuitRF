@@ -718,10 +718,10 @@ public sealed class EmSetup
     /// (<c>PlanarFillSettings.TabulateWallDerivative</c>). The wall rows' halves that touch the via evaluate that
     /// derivative at every quadrature node; the table replaces those evaluations with a Chebyshev lookup built once per
     /// frequency, the log asymptote kept analytic. S moves by round-off. It helps on boards with wall vias, where the wall
-    /// rows lead the fill; elsewhere it changes nothing. Off by default. Nullable + omitted at its default in the
-    /// <c>.cem</c>, as <see cref="AcceleratedSolve"/> is.
+    /// rows lead the fill, and on coils with a bridge; elsewhere it changes nothing. <b>On by default since P13</b>, omitted at
+    /// its default in the <c>.cem</c> and written as <c>false</c> when off.
     /// </summary>
-    public bool WallDerivativeTable { get; set; }
+    public bool WallDerivativeTable { get; set; } = true;
 
     /// <summary>
     /// <b>Reuse a grid via's quadrature weights across frequencies</b> (<c>PlanarFillSettings.ReuseViaWeights</c>). The
@@ -736,10 +736,10 @@ public sealed class EmSetup
     /// <b>Share the shallow-image integrals</b> (<c>PlanarFillSettings.ShareShallowImages</c>). An image less than half a
     /// cell below the metal (a thin film's, or a thin substrate's under large cells) is integrated over each pair of
     /// nearby cells on its own; the integral depends on the pair's shape and offset and the image's depth only, so this
-    /// integrates it once per translation class and depth and reads it back. S moves by round-off. Off by default.
-    /// Nullable + omitted at its default in the <c>.cem</c>, as <see cref="AcceleratedSolve"/> is.
+    /// integrates it once per translation class and depth and reads it back. S moves by round-off. <b>On by default since
+    /// P13</b>, omitted at its default in the <c>.cem</c> and written as <c>false</c> when off.
     /// </summary>
-    public bool ShareShallowImages { get; set; }
+    public bool ShareShallowImages { get; set; } = true;
 
     /// <summary>
     /// <b>Model the conductor's real thickness in a PLANAR run.</b> The planar kernel's metal is a
@@ -1174,9 +1174,9 @@ public sealed class EmSetup
         if (DirectVerticalKernel)                                set.Add("DirectVerticalKernel");
         if (AcceleratedSolve)                                    set.Add("AcceleratedSolve");
         if (SimdFactor)                                          set.Add("SimdFactor");
-        if (WallDerivativeTable)                                 set.Add("WallDerivativeTable");
+        if (!WallDerivativeTable)                                set.Add("WallDerivativeTable");
         if (ReuseViaWeights)                                     set.Add("ReuseViaWeights");
-        if (ShareShallowImages)                                  set.Add("ShareShallowImages");
+        if (!ShareShallowImages)                                 set.Add("ShareShallowImages");
         if (ConductorThicknessCorrection)                        set.Add("ConductorThicknessCorrection");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");

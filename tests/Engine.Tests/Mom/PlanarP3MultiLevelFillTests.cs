@@ -125,21 +125,24 @@ public sealed class PlanarP3MultiLevelFillTests
     /// 270D605C…, A605A4A6…, 6026DB2D…): the multi-level fill reads every scalar and horizontal
     /// vector core through the translation-class table now, and a class value is the integral on the
     /// class's representative rather than on the pair itself, so the last bits move. The bridge is
-    /// PlanarP5TranslationClassTests' diagonal-scale gate against the retained P4 reference.</summary>
+    /// PlanarP5TranslationClassTests' diagonal-scale gate against the retained P4 reference.
+    /// P13 (2026-12-22) re-pinned all six: the smooth remainder is evaluated once per (translation class, level pair), on the
+    /// class's representative, so the last bits move again. The bridge is PlanarP13MultiLevelPointTests, which holds the
+    /// class path to the per-pair one it replaced.</summary>
     private static readonly (string Label, Func<PlanarProblem> Problem, PlanarExtractionOrder Order, string Expected)[]
         RoutineDigests =
     [
-        ("two-level MMIC line + via, 100 µm, 10 GHz",  () => TwoLevel(10e9, withVia: true,  lengthM: 100e-6), PlanarExtractionOrder.Constant, "3FAA0CCCF7F5189BCD9AA18BA312ADD8F7F997B3716D488F06DA193E241129FE"),
-        ("two-level MMIC line, no via, 100 µm, 10 GHz", () => TwoLevel(10e9, withVia: false, lengthM: 100e-6), PlanarExtractionOrder.Constant, "22C9EDB770DDC8EFBE979C21E6BD2A2529B9797C2FB1DBD51DF506ECB706CCBF"),
+        ("two-level MMIC line + via, 100 µm, 10 GHz",  () => TwoLevel(10e9, withVia: true,  lengthM: 100e-6), PlanarExtractionOrder.Constant, "742D884FACC5A8B4F272A62405E699EFD4CBB06F31452D3BE4AFF477752EE5B2"),
+        ("two-level MMIC line, no via, 100 µm, 10 GHz", () => TwoLevel(10e9, withVia: false, lengthM: 100e-6), PlanarExtractionOrder.Constant, "4B724BB8145CF4F0977E48E8690FDB31DAF1EA78F629B88586A21F2FE0292DD1"),
     ];
 
     private static readonly (string Label, Func<PlanarProblem> Problem, PlanarExtractionOrder Order, string Expected)[]
         BenchmarkDigests =
     [
-        ("two-level MMIC line + via, 10 GHz",  () => TwoLevel(10e9, withVia: true),  PlanarExtractionOrder.Constant, "629148648F15C9522F4AF00410AF312E1D517072BDB1EC6F7ECE0C32D2EBA7DE"),
-        ("two-level MMIC line, no via, 10 GHz", () => TwoLevel(10e9, withVia: false), PlanarExtractionOrder.Constant, "0283243589CEDBF8EF0799F270D4D19887926B31824546A54618D153CD4A1B4D"),
-        ("FR-4 hero on two levels, 3 vias",     () => Fr4HeroWithVias(10e9, 5e-3, 10e-3, 15e-3), PlanarExtractionOrder.Constant, "821616096A0FC7D128648A49FC120777FB28469DCCE7201A457C01828E29CFA7"),
-        ("two-level MMIC line + via, Linear",   () => TwoLevel(10e9, withVia: true),  PlanarExtractionOrder.Linear,   "DDF78C41FED1264EECEFC2F62213BF3A27D3EC808AE6E962EE27597FDCA94776"),
+        ("two-level MMIC line + via, 10 GHz",  () => TwoLevel(10e9, withVia: true),  PlanarExtractionOrder.Constant, "49018385905AC9E2CF07CF8E9781D894AA2EB2D335353A7C3F13082C24889686"),
+        ("two-level MMIC line, no via, 10 GHz", () => TwoLevel(10e9, withVia: false), PlanarExtractionOrder.Constant, "4E0A42B95CAB95DBFEC7B068913A41C4343ADC4339B8C9CD7E1C1E6CF57877A8"),
+        ("FR-4 hero on two levels, 3 vias",     () => Fr4HeroWithVias(10e9, 5e-3, 10e-3, 15e-3), PlanarExtractionOrder.Constant, "66A4D75DA43470824FBBF90B2DB827EF12A1025FDA3CC5AAE3FC743136DF63CC"),
+        ("two-level MMIC line + via, Linear",   () => TwoLevel(10e9, withVia: true),  PlanarExtractionOrder.Linear,   "D9DAF5FDCC965E57318F515697E6BAD6C1E85C7C44354651954AC6960E994716"),
     ];
 
     private void AssertDigests((string Label, Func<PlanarProblem> Problem, PlanarExtractionOrder Order, string Expected)[] table)

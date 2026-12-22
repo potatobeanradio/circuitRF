@@ -2264,7 +2264,7 @@
                            Text="{Binding ViewModel.AcceleratedSolveDisabledReason}"
                            IsVisible="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNotNull}}"/>
 
-                <!-- The dense solve's own speed-ups: each the same answer to round-off, off by default, and
+                <!-- The dense solve's own speed-ups: each the same answer to round-off, and
                      always present (greyed with the accelerated solve's reason on a cross-section setup), so
                      nothing in this group moves when one is turned on. -->
                 <TextBlock Classes="colhdr" Margin="0,8,0,0" Text="Faster dense solve"/>

@@ -1692,8 +1692,7 @@ public sealed class CemFile
     /// <summary>
     /// <c>true</c> reads a wall via's exact mixed derivative from a per-frequency table instead of evaluating it at every
     /// quadrature node of the halves that touch the via: S moves by round-off, and the wall rows of a board with wall vias
-    /// fill several times faster. <b>Null means off</b>, which is what every <c>.cem</c> written before it existed means,
-    /// so such a file loads and re-serialises byte-identically.
+    /// fill several times faster. <b>Null means on</b> (P13); <c>false</c> evaluates it directly.
     /// </summary>
     public bool?   WallDerivativeTable   { get; set; }
 
@@ -1707,8 +1706,8 @@ public sealed class CemFile
 
     /// <summary>
     /// <c>true</c> integrates the shallow images (less than half a cell below the metal) once per translation class and
-    /// image depth rather than once per pair of nearby cells: S moves by round-off. <b>Null means off</b>, which is what every <c>.cem</c> written before it
-    /// existed means, so such a file loads and re-serialises byte-identically.
+    /// image depth rather than once per pair of nearby cells: S moves by round-off. <b>Null means on</b> (P13); <c>false</c>
+    /// integrates per pair.
     /// </summary>
     public bool?   ShareShallowImages    { get; set; }
 
@@ -2043,9 +2042,9 @@ public static class EmSetupPersistence
         DirectVerticalKernel  = s.DirectVerticalKernel ? true : null,
         AcceleratedSolve      = s.AcceleratedSolve ? true : null,
         SimdFactor            = s.SimdFactor ? true : null,
-        WallDerivativeTable   = s.WallDerivativeTable ? true : null,
+        WallDerivativeTable   = s.WallDerivativeTable ? null : false,
         ReuseViaWeights       = s.ReuseViaWeights ? true : null,
-        ShareShallowImages    = s.ShareShallowImages ? true : null,
+        ShareShallowImages    = s.ShareShallowImages ? null : false,
         ConductorThicknessCorrection = s.ConductorThicknessCorrection ? true : null,
         MergeViaArrays = s.MergeViaArrays ? null : false,
         EdgePortReturn        = s.EdgePortReturn == EmSetup.DefaultEdgePortReturn ? null : s.EdgePortReturn,
@@ -2193,9 +2192,9 @@ public static class EmSetupPersistence
         DirectVerticalKernel  = f.DirectVerticalKernel ?? false,
         AcceleratedSolve      = f.AcceleratedSolve ?? false,
         SimdFactor            = f.SimdFactor ?? false,
-        WallDerivativeTable   = f.WallDerivativeTable ?? false,
+        WallDerivativeTable   = f.WallDerivativeTable ?? true,
         ReuseViaWeights       = f.ReuseViaWeights ?? false,
-        ShareShallowImages    = f.ShareShallowImages ?? false,
+        ShareShallowImages    = f.ShareShallowImages ?? true,
         ConductorThicknessCorrection = f.ConductorThicknessCorrection ?? false,
         MergeViaArrays = f.MergeViaArrays ?? true,
         EdgePortReturn        = f.EdgePortReturn ?? EmSetup.DefaultEdgePortReturn,

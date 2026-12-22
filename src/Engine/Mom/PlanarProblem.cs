@@ -306,6 +306,10 @@ public sealed record PlanarProblem(
                     : new LayerStack(Termination.Pec, MediumStack.Layers, MediumStack.Top),
     };
 
+    /// <summary>P13 — <c>Slab</c> as the calibration reads it: marked when a layer of <see cref="MediumStack"/> conducts.</summary>
+    internal GroundedSlab CalibrationSlab() =>
+        MediumStack is { Conducts: true } ? Slab with { InConductingStack = true } : Slab;
+
     /// <summary>The medium this problem actually sits in: <see cref="MediumStack"/> if given, else
     /// the one-slab stack <paramref name="Slab"/> describes. Built fresh each call; it is a value.</summary>
     public LayerStack EffectiveStack => MediumStack ?? LayerStack.FromGroundedSlab(Slab);

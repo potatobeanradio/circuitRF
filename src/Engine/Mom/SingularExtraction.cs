@@ -698,6 +698,7 @@ public sealed class PlanarKernelTerms
 
         double largest = 0;
         foreach (var c in mesh.Cells) largest = Math.Max(largest, Math.Max(c.Width, c.Height));
+        if (settings.ShallowCellM > 0) largest = Math.Max(settings.ShallowCellM, settings.ShallowBandCellM);   // P13
         // Never as deep as the level's own height: the plane's round trip is at 2h, which is a rule's ordinary work on any
         // cell, and a one-layer stack has to keep reading what the one-slab route reads when a long cell would call it shallow.
         double threshold = Math.Min(settings.ShallowImageCells * largest, model.Z);
@@ -818,8 +819,9 @@ public sealed class RadialRemainderTable
         return new RadialRemainderTable(v, spacing, (n - 4) * spacing, Complex.Zero);
     }
 
+    /// <summary>The table of <paramref name="terms"/>' remainder. <paramref name="loop"/> as in <see cref="BuildFrom"/>.</summary>
     public static RadialRemainderTable Build(PlanarKernelTerms terms, double rhoMax, double spacing,
-                                             int maxSamples = 1 << 22)
+                                             int maxSamples = 1 << 22, Action<int, Action<int>>? loop = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
         if (!(rhoMax > 0))  throw new ArgumentOutOfRangeException(nameof(rhoMax));
@@ -830,7 +832,8 @@ public sealed class RadialRemainderTable
         n = Math.Max(n, 8);
 
         var v = new Complex[n];
-        for (int i = 0; i < n; i++) v[i] = terms.Remainder(i * spacing);
+        if (loop is null) for (int i = 1; i < n; i++) v[i] = terms.Remainder(i * spacing);
+        else loop(n - 1, i => v[i + 1] = terms.Remainder((i + 1) * spacing));
         v[0] = terms.RemainderAtZero;
 
         return new RadialRemainderTable(v, spacing, (n - 4) * spacing, terms.RemainderAtZero);

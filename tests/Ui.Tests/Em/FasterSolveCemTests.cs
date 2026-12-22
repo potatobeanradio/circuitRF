@@ -1,6 +1,6 @@
-// The dense solve's speed-up switches in the .cem and in the provenance stamp: each is off by default and never written;
-// on, it is written, round-trips, adds a hash term, and marks a result made without it stale, naming the solver
-// options.
+// The dense solve's speed-up switches in the .cem and in the provenance stamp: each is unwritten at its default (two are on
+// since P13); changed, it is written, round-trips, adds a hash term, and marks a result made the other way stale, naming the
+// solver options.
 
 using CircuitRF.Engine.Mom;
 using CircuitRF.Ui.Layout.Em;
@@ -17,23 +17,26 @@ public class FasterSolveCemTests
     }
 
     [Theory]
-    [InlineData("SimdFactor")]
-    [InlineData("WallDerivativeTable")]
-    [InlineData("ReuseViaWeights")]
-    [InlineData("ShareShallowImages")]
-    public void Off_IsTheDefault_AndOmitted_AndOn_RoundTrips(string key)
+    [InlineData("SimdFactor", false)]
+    [InlineData("WallDerivativeTable", true)]
+    [InlineData("ReuseViaWeights", false)]
+    [InlineData("ShareShallowImages", true)]
+    public void TheDefault_IsOmitted_AndTheOther_RoundTrips(string key, bool byDefault)
     {
         var prop = typeof(EmSetup).GetProperty(key)!;
-        Assert.False((bool)prop.GetValue(new EmSetup())!);
-        Assert.DoesNotContain(key, EmSetupPersistence.Serialize(Setup(_ => { })), StringComparison.Ordinal);
+        Assert.Equal(byDefault, (bool)prop.GetValue(new EmSetup())!);
+        string plain = EmSetupPersistence.Serialize(Setup(_ => { }));
+        Assert.DoesNotContain(key, plain, StringComparison.Ordinal);
+        Assert.Equal(byDefault, (bool)prop.GetValue(EmSetupPersistence.Deserialize(plain))!);
+        Assert.DoesNotContain(key, Setup(_ => { }).PlanarOnlyFieldsSet());
 
-        var on = Setup(s => prop.SetValue(s, true));
-        string json = EmSetupPersistence.Serialize(on);
-        Assert.Contains($"\"{key}\": true", json, StringComparison.Ordinal);
-        Assert.True((bool)prop.GetValue(EmSetupPersistence.Deserialize(json))!);
-        Assert.True((bool)prop.GetValue(on.Clone())!);
+        var changed = Setup(s => prop.SetValue(s, !byDefault));
+        string json = EmSetupPersistence.Serialize(changed);
+        Assert.Contains($"\"{key}\": {(byDefault ? "false" : "true")}", json, StringComparison.Ordinal);
+        Assert.Equal(!byDefault, (bool)prop.GetValue(EmSetupPersistence.Deserialize(json))!);
+        Assert.Equal(!byDefault, (bool)prop.GetValue(changed.Clone())!);
         Assert.Equal(json, EmSetupPersistence.Serialize(EmSetupPersistence.Deserialize(json)));
-        Assert.Contains(key, on.PlanarOnlyFieldsSet());
+        Assert.Contains(key, changed.PlanarOnlyFieldsSet());
     }
 
     [Fact]
@@ -43,10 +46,11 @@ public class FasterSolveCemTests
         Assert.False(PlanarFillSettings.Default.TabulateWallDerivative);
         Assert.False(PlanarFillSettings.Default.ReuseViaWeights);
         Assert.False(PlanarFillSettings.Default.ShareShallowImages);
+        Assert.False(PlanarFillSettings.Default.OffsetRemainders);
     }
 
     [Fact]
-    public void TheHash_MovesOnlyWhenOn_AndTheStalenessNamesTheSolverOptions()
+    public void TheHash_MovesOnlyOffTheDefaults_AndTheStalenessNamesTheSolverOptions()
     {
         var problem = new PlanarProblem(
             [new PlanarConductorLayer("Metal1", [new PlanarPolygon([new EmPoint(0, 0), new EmPoint(2e-3, 0), new EmPoint(2e-3, 1e-4),

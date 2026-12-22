@@ -1452,6 +1452,7 @@ src/Engine/Modeling/Ann/AnnTrainer.cs|the anchor is not {d} finite coordinates, 
 src/Engine/Modeling/Ann/AnnTrainer.cs|the derivative directions are distinct input indices, 0 to {d - 1}.
 src/Engine/Modeling/Ann/AnnTrainer.cs|the derivatives do not give {m} finite targets per point.
 src/Engine/Modeling/Ann/AnnTrainer.cs|the derivatives' weights are not {m} numbers ≥ 0 per point.
+src/Engine/Modeling/Ann/AnnTrainer.cs|the finishing steps are a number ≥ 0.
 src/Engine/Modeling/Ann/AnnTrainer.cs|the held-out fraction is at least 0 and below 1.
 src/Engine/Modeling/Ann/AnnTrainer.cs|the values do not give one finite target per point.
 src/Engine/Modeling/Ann/AnnTrainer.cs|the values' weights are not one number ≥ 0 per point.

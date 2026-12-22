@@ -87,7 +87,9 @@ public sealed class PlanarKernel
     // LFE (2026-10-14): the shipped edge port now returns through the ground plane (EmSetup's
     // default EdgePortReturn), which moves every de-embedded planar answer — at the bottom of a band
     // by a great deal. The engine's own default stays SeriesGap, so engine-level numbers did not move.
-    public const string ModelRevision = "grounded-edge-port-2026-10-14";
+    // P13 (2026-12-22): below the quasi-static crossover a port's γ carries the metal's internal inductance, and the
+    // crossover itself is a third of what it was, so every de-embedded answer below the old one moves.
+    public const string ModelRevision = "calibration-reach-2026-12-22";
 
     /// <summary>The diagnostics group D4 adds. <b>Not "tline"</b> — kernel A's eight scalars are
     /// per-unit-length properties of a uniform line, and a planar structure has none; overloading the

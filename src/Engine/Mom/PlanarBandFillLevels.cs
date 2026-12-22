@@ -127,7 +127,9 @@ public static partial class PlanarBandFill
         /// is the threshold the grid block was filled at, so the fit objects are the very ones it read), and remainders
         /// tabulated on the band's own smallest edge as PCM-4's are.
         /// </summary>
-        public static BandPairings Resolve(PlanarBandCores cores, PlanarKernelSet set, PlanarLevels levels)
+        /// <param name="gridP">The grid block's own cell potential, from the fill that just formed it; null to form it here.</param>
+        public static BandPairings Resolve(PlanarBandCores cores, PlanarKernelSet set, PlanarLevels levels,
+                                           Func<int, int, Complex>? gridP = null)
         {
             var st = cores.Settings;
             int layers = LayersOf(cores);
@@ -147,10 +149,12 @@ public static partial class PlanarBandFill
             var bandDiam = new double[layers];
             foreach (var sp in cores.Supports)
                 if (sp.Cell >= 0 && cores.Mesh.Cells[sp.Cell].IsBand) bandDiam[sp.Layer] = Math.Max(bandDiam[sp.Layer], sp.Diam);
+            if (st.ShallowCellM > 0) Array.Fill(layerCell, st.ShallowCellM);
+            if (st.ShallowBandCellM > 0) Array.Fill(bandDiam, st.ShallowBandCellM);
 
             var r = new BandPairings(layers)
             {
-                GridP = cores.GridCellCount > 0 ? PlanarFill.GridPotential(cores.GridCores, set, levels) : null,
+                GridP = gridP ?? (cores.GridCellCount > 0 ? PlanarFill.GridPotential(cores.GridCores, set, levels) : null),
             };
             double rhoMaxQ = Math.Max(cores.ExtentM, cores.MinEdgeM * 8);
             for (int la = 0; la < layers; la++)
@@ -321,10 +325,14 @@ public static partial class PlanarBandFill
         var probe = FillStageProbeForSpike;
         var sw = probe is null ? null : System.Diagnostics.Stopwatch.StartNew();
         void Stage(string name) { if (sw is not null) { probe!(name, sw.Elapsed.TotalSeconds); sw.Restart(); } }
+        Func<int, int, Complex>? gridP = null;
         if (cores.GridBasisCount > 0)
-            CopyGridBlock(z, cores, PlanarFill.FillMultiLevelLower(cores.GridCores, set, levels, omega));
+        {
+            CopyGridBlock(z, cores, PlanarFill.FillMultiLevelLower(cores.GridCores, set, levels, omega, out var potential));
+            gridP = potential.Either();
+        }
         Stage("grid");
-        var pr = BandPairings.Resolve(cores, set, levels);
+        var pr = BandPairings.Resolve(cores, set, levels, gridP);
         Stage("pairings");
         FillBandRows(z, cores, pr, omega);
         Stage("band rows");
@@ -475,7 +483,7 @@ public static partial class PlanarBandFill
                     {
                         double spacing = st.TableCellFraction * cores.GridOrBandMinEdgeM;
                         raw = RadialRemainderTable.BuildFrom(raw, Math.Max(cores.ExtentM, spacing * 8), spacing,
-                                                             st.MaxTableSamples).Evaluate;
+                                                             st.MaxTableSamples, PlanarFill.TableLoop(st)).Evaluate;
                     }
                     _dG[(si, l)] = raw;
                 }

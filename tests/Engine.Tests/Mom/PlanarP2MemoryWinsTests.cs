@@ -198,7 +198,7 @@ public sealed class PlanarP2MemoryWinsTests
             Deembed = true,
             Fill    = PlanarFillSettings.Default with { CoreBuilds = counter },
         };
-        var run = PlanarSolve.Run(mesh, ports, slab, [1e9, 5e9, 10e9, 15e9, 20e9], settings);
+        var run = PlanarSolve.Run(mesh, ports, slab, [1e9, 1.7e9, 5e9, 10e9, 15e9, 20e9], settings);
 
         _out.WriteLine($"{run.StandardCount} standard mesh(es) + the DUT: CoreFillCount = " +
                        $"{run.CoreFillCount}, BuildCores calls = {counter.PairCoreTotal}, distinct " +
@@ -293,7 +293,7 @@ public sealed class PlanarP2MemoryWinsTests
         // ── QSC — AND THROUGH THE PRE-QSC CALIBRATION PATH, FOR THE SAME REASON ────────────────
         //
         // QSC supplies γ quasi-statically below a per-stack crossover, which on 1.6 mm FR-4 is
-        // 3.05 GHz — i.e. exactly one point of this sweep, the 1 GHz one. The digest below would
+        // 1.016 GHz — i.e. exactly one point of this sweep, the 1 GHz one. The digest below would
         // move, and a bare re-pin would accept ANY change rather than that one.
         // `QuasiStaticBelowCrossover = false` is what that switch exists for: it reproduces the
         // arithmetic these literals were pinned on, so P2/P5/P7's own claims stay assertions about
@@ -356,7 +356,7 @@ public sealed class PlanarP2MemoryWinsTests
         // QSC — the calibration path is held at PRE-QSC on BOTH sides here, so `WidenForStack` is
         // the only thing that differs and the identity below is still a statement about it alone.
         // It has to be: QSC draws the measured ladder from the CROSSOVER rather than from the user's
-        // lower edge, so on a sweep that straddles 3.05 GHz the 5-20 GHz points calibrate against a
+        // lower edge, so on a sweep that straddles 1.016 GHz the 5-20 GHz points calibrate against a
         // different separation set and are legitimately not bit-identical. What QSC itself moves is
         // measured in QuasiStaticPortCalibrationTests, which is where that belongs.
         var shipped = PlanarSolve.Run(mesh, ports, slab, [1e9, 5e9, 10e9, 15e9, 20e9],

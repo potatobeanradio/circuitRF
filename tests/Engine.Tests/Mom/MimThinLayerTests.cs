@@ -141,12 +141,12 @@ public sealed class MimThinLayerTests(ITestOutputHelper output)
     // digest is the same one. That is the shape of the claim for every pairing whose images the mesh
     // already resolves — not that the subtraction happens and cancels, but that it does not happen.
     //
-    // THE ROWS AT 0 ARE MIM-3's OWN LITERALS, NOT RE-TAKEN. They are what the pre-MIM-8 tree
-    // printed, and they still come out of this one — which is the strongest available statement
-    // that ShallowImageCells = 0 is the old arithmetic rather than an approximation to it.
-    [InlineData(1.0,  0.5, "917BBCA5D70341ADB227CADC723A5B6311103FBA48C2418398921DAA1B890D76",
+    // P13 RE-TOOK ALL FOUR DIGESTS, and no probe entry. The remainder is evaluated once per (translation class, level pair)
+    // now, on the class's representative, so the last bits move; PairwiseRemainders keeps the old arithmetic, and
+    // PlanarP13MultiLevelPointTests holds the two to each other. Until then the rows at 0 were MIM-3's own literals.
+    [InlineData(1.0,  0.5, "F97FF2AC18EB331C7EFBDB27B525D3308A8700E16B1976DAF67E32BBEE3AE616",
                 0.27535759464851667, -318.6400677788218)]
-    [InlineData(1.0,  0.0, "917BBCA5D70341ADB227CADC723A5B6311103FBA48C2418398921DAA1B890D76",
+    [InlineData(1.0,  0.0, "F97FF2AC18EB331C7EFBDB27B525D3308A8700E16B1976DAF67E32BBEE3AE616",
                 0.27535759464851667, -318.6400677788218)]
     // MIM-12a RE-TOOK THIS ROW, and nothing about the row above it moved. The treatment at
     // cell/separation 20 now subtracts the thin region's EXACT image series rather than the fit's
@@ -154,9 +154,9 @@ public sealed class MimThinLayerTests(ITestOutputHelper output)
     // different (and, measured against direct Sommerfeld integration, a 4-decade better) set of
     // numbers. The rows at cell/separation 1 and the rows at ShallowImageCells 0 are untouched,
     // which is the whole of the bit-identity claim: the treatment does not happen there.
-    [InlineData(20.0, 0.5, "1F223750094BCDD5072B392CED51C8BCFA1E7097C58A4C7574361C3EBA8E8B1B",
+    [InlineData(20.0, 0.5, "CC8CF1DDC999BB8B75F9142C86AD4E4B0F308D012A09BBCD2491E9DFC2220A76",
                 0.0077787711848579955, -13.456455402723147)]
-    [InlineData(20.0, 0.0, "12CB6DECE52B3234793855736C205D671717EB9AD48789A8892CA94285549081",
+    [InlineData(20.0, 0.0, "8630F87774D737D765EBBEF9CD86A41601280913319BEE28A81536B2762BE6CC",
                 0.007459157175535663, -13.46907400956937)]
     public void T1_TheCrossLevelBlockIsHeldStill_OnAFixedInput(
         double cellOverD, double shallowCells, string digest, double lastReal, double lastImag)

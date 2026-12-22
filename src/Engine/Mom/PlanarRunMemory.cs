@@ -51,7 +51,7 @@ public static class PlanarRunMemory
             if (f > 0) { fLo = Math.Min(fLo, f); fHi = Math.Max(fHi, f); }
         if (!(fHi > 0)) return 0;
 
-        var slab   = problem.Slab;
+        var slab   = problem.CalibrationSlab();
         var owners = new List<PlanarPortResolution>();
         long total = 0, heldCores = 0, capacitance = 0;
         var ct = control?.Token ?? default;

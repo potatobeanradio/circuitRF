@@ -1772,8 +1772,9 @@ where the iteration count goes.
 ## Faster solves {#faster-solves}
 
 A planar frequency point is two jobs: **filling** the matrix and **factoring** it. Which one leads depends on the
-layout. Four switches under **Solver options ▸ Faster dense solve** each make one of them faster. All four are off
-by default; none changes the mesh or the problem, and each moves S by round-off only. The sampler
+layout. Four switches under **Solver options ▸ Faster dense solve** each make one of them faster. Two are on by
+default, tabulating the derivative and sharing the shallow images, because they cost no memory to speak of; none changes the
+mesh or the problem, and each moves S by round-off only. The sampler
 ([Choosing the sampler](#adaptive-sampler)) is the other half: it solves fewer points, and these make each point cheaper,
 so the two multiply.
 
@@ -1783,11 +1784,12 @@ so this matters on large meshes, from a few thousand unknowns up, where the fact
 answer equals the default factor's to round-off, not bit for bit: a fused multiply-add rounds once where the scalar
 loop rounds twice.
 
-**Tabulate the wall vias' derivative** (`"WallDerivativeTable": true`). On a board whose vias are meshed on their
+**Tabulate the wall vias' derivative** *(on by default; `"WallDerivativeTable": false` turns it off)*. On a board whose vias are meshed on their
 outline ([Vias on their outline](#via-walls)), the rows that touch a via evaluate one Green's-function derivative at
 every quadrature node, and those rows are often the largest part of the fill. With this on, that derivative is built
 once per frequency as a table of Chebyshev pieces in the radial distance, with its singular (logarithmic) part kept
-exact. A layout without wall vias is unchanged.
+exact. On a square coil of 1,477 unknowns with a bridge it takes a point from 8.3 s to 3.2 s. A layout without vias is
+unchanged.
 
 **Reuse the via weights across frequencies** (`"ReuseViaWeights": true`). A via on the grid (a solid footprint on a
 layered part, such as a probe pad's) meets the metal near it through a four-dimensional quadrature over a radial table
@@ -1798,7 +1800,7 @@ frequency costs what it did, and the weights take memory for the whole run (abou
 memory check counts them before the run starts, from the size of each via and the metal near it, so a run they would
 push past the memory limit is asked about like any other. A layout without grid vias is unchanged.
 
-**Share the shallow-image integrals** (`"ShareShallowImages": true`). The layered medium's Green's function is a sum of
+**Share the shallow-image integrals** *(on by default; `"ShareShallowImages": false` turns it off)*. The layered medium's Green's function is a sum of
 images: copies of the source at (complex) depths below the metal, the terms of the DCIM fit and, under a thin film, the
 film's own reflections. An image less than half a cell below the metal (a thin film's, such as a capacitor
 dielectric's, or a substrate's that is thin next to large cells) is too sharp, seen from the metal, for the smooth
@@ -1806,8 +1808,9 @@ kernel the rest of an entry reads, so every pair of nearby cells integrates it e
 depends only on the two cells' shape and offset and on the image's depth, so with this on it is worked out once for
 every pair alike and read back by the rest. A thin film's images keep their depths from one frequency to the next, so
 their integrals carry over too; a fitted image moves with frequency and is worked out again. It covers the cells on the
-grid; the band along a diagonal or curved edge ([Boundary cells](#boundary-cells)) integrates its own as before. A
-layout with no such image is unchanged.
+grid; the band along a diagonal or curved edge ([Boundary cells](#boundary-cells)) integrates its own as before. With
+0.5 µm of film between a coil's two metals, a point of 3,326 unknowns takes 9 s instead of 20 s. A layout with no such
+image is unchanged.
 
 **The wall rows use every core** whichever way these are set: they are filled in parallel over their entries, so a
 board with only a few wall vias no longer fills them on one thread. That one needs no switch, because the matrix it

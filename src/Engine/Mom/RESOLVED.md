@@ -3,6 +3,53 @@
 Completed work's detail lands here instead of `CLAUDE.md`, which stays for durable, still-true
 conventions only. Same pattern as `src/Ui/DataDisplay/RESOLVED.md` and `src/Ui/Layout/Em/RESOLVED.md`.
 
+## P13 — a multi-level point's time, and the step at the calibration's crossover (2026-12-22)
+
+Tables are in `HISTORY.md` §P13. A 2.5-turn spiral's later points went from 8.3 to 1.1 s without edge cells and from 18.9 to 3.0 s with one.
+
+### The fill
+- **Caching by class does not help a coil's scalar block.** The brief's stop rule was half the pairs; the (class, level pair) keys are 77 to 98 % of them, because
+  local-grid blocks seldom repeat. The vector block does repeat, 4 to 7 reads a key, and so do the standards, so the classes were built for those.
+- **What helped the scalar block is a cheaper integral.** `PlanarFillOffsetRemainder`: a remainder over two rectangles depends only on their offset, so the
+  four-dimensional product rule is a two-dimensional one weighted by the overlap of the two cells, in closed form. It is nearer the refined answer than the rule it replaces.
+- **`EmRunService` turns the offset rule on; the engine's own default is off**, so engine-level digests move only at round-off. The P3, MIM and via-weight digests were
+  re-taken for that round-off.
+- **Defaults.** `WallDerivativeTable` and `ShareShallowImages` are on: each more than halves a fixture's point and costs little memory. `SimdFactor` stays off, worth
+  0.1 s of a 3 s point, and `ReuseViaWeights` stays off, worth nothing here and holding memory for the whole run.
+- **What is left is the core build**, once per mesh: about 14 s of the one-edge-cell spiral's first point, on 2.3 million classes. It is the next lever for a short sweep.
+
+### The step at the crossover
+Two defects below it, none above.
+- **The supplied γ dropped the metal's internal reactance.** `PlanarQuasiStaticLine` put only the real part of the surface impedance in series, so ε_eff read 7.63 where
+  the measured path gives 7.99; with the whole of it, 7.85.
+- **The ground-referenced port stops being a lumped error box long before the old crossover.** Its longer standard nears a quarter wave. A uniform line shows it: what is left
+  of the reflection in the line's own Z_c is ten times the measured path's. The crossover is a third of what it was, `h·√(εᵣ−1)/λ₀ = 0.01`. **A stack with a conducting layer
+  keeps the old one** (`ConductingCrossoverScale`), since its reasons are others; `GroundedSlab.InConductingStack` carries that where the slab itself has no σ.
+- **What is not closed.** The step meets the 0.002 gate on the spiral (1.3e-3), not on a lossy board: 5e-3 on FR-4 at 0.9 GHz and 1e-2 on a laminate line. Part of it is
+  that Z_c = γ/(jωC) uses a real C; a complex one would take the FR-4 step to 1.9e-3. Not changed here.
+
+### The standards each judged "shallow" for themselves
+Moving the crossover exposed this; it was there before. An image counts as shallow, and is integrated in closed form, when it lies within half the mesh's longest cell. A
+longer standard has a longer middle cell, so of one port's two standards one could take the substrate's own image in closed form and the other not. The two ways differ by 3e-3
+on the shared port end, and a series gap's two standards differ in S21 by 1e-5, so the measured γ came out as nothing like the line's: ε_eff 120 for 8.1, with
+`CalibrationUsable` 0. The standards now judge by the DUT's cells (`PlanarFillSettings.ShallowCellM`). **Any choice of tier made from a mesh's own sizes must be made
+once for a run**, or the calibration subtracts two different port ends.
+
+### The sampler
+The spline had natural ends, second derivative zero, which a smooth response does not have. The error stayed largest in the end intervals however far they were halved, so a smooth sweep
+was refined to the ends for nothing. It is not-a-knot now, exact on a cubic. The user guide's Bisection counts were measured with the old ends and are somewhat high.
+
+### Open
+- The far tier's two-node remainder is worth 6.5e-5 in S on the film spiral. No gate asks for better.
+- One edge cell gives the answer of three on the square spirals and the FR-4 line, at a fifth to a quarter fewer unknowns. On round and octagonal ones it takes more unknowns
+  than three. The default is unchanged.
+- Two opt-in tests fail and did before this work. `P3_4_TheMultiLevelFillAllocatesNothingPerEntry`: 40 MB against an allowance of 4, 35 MB before.
+  `Mim14DeembeddedFilmTests.T2`: at the capability floor, cell/separation 200, the two-port reads 1.121 of the electrostatic capacitance against a 10 % gate,
+  1.122 before; `HISTORY.md` §MIM-14 has 1.084, so something between the two moved it.
+
+Gates: `PlanarP13MultiLevelPointTests` (remainder evaluations against the class count, the offset rule, the internal reactance, the spline, the shared port end),
+`QuasiStaticPortCalibrationTests`.
+
 ## A grid cell was joined to the next conductor's triangle across a slanted gap (2026-12-22)
 
 `RemoveJoinsAcrossGaps` ran before the band's and the walls' bases were added, so it saw only pairs of grid cells. Where a post's pad stands a few µm from
