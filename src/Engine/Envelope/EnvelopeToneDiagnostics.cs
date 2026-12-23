@@ -9,6 +9,10 @@ public static class EnvelopeToneDiagnostics
 {
     private static string Mhz(double hz) => (hz / 1e6).ToString("0.######", CultureInfo.InvariantCulture);
 
+    private static string Freq(double hz) => hz >= 1e6 ? Mhz(hz) + " MHz"
+        : hz >= 1e3 ? (hz / 1e3).ToString("0.######", CultureInfo.InvariantCulture) + " kHz"
+        : hz.ToString("0.######", CultureInfo.InvariantCulture) + " Hz";
+
     /// <summary>A P1Tone inside a carrier's band but off its frequency: as a fundamental of its own its envelope would
     /// overlap the carrier's.</summary>
     public static Diagnostic InsideCarrier(string tone, double toneHz, double carrierHz) => Diagnostic.Create(
@@ -32,6 +36,28 @@ public static class EnvelopeToneDiagnostics
         "Envelope '{analysis}': P1Tone '{tone}' at {toneMhz} MHz is on no harmonic of the one envelope (Envelope=single, " +
         "{f0Mhz} MHz), so it drives nothing. Leave Envelope auto to give it a fundamental of its own.",
         ("analysis", analysis), ("tone", tone), ("toneMhz", Mhz(toneHz)), ("f0Mhz", Mhz(f0Hz)));
+
+    /// <summary>A waveform source in an envelope run: held at its DC value, its waveform not played.</summary>
+    public static Diagnostic WaveformHeld(string analysis, string type, string part, double value, bool current) => Diagnostic.Create(
+        "envelope.source.waveform-held", DiagnosticSeverity.Warning,
+        "Envelope '{analysis}': {type} '{part}' stays at {value} {unit} for the whole run; only a transient plays its waveform. To see " +
+        "a slow waveform's effect on the carrier, sweep a DC source over its values in a harmonic-balance run.",
+        ("analysis", analysis), ("type", type), ("part", part), ("value", value.ToString("G4", CultureInfo.InvariantCulture)),
+        ("unit", current ? "A" : "V"));
+
+    /// <summary>A V_1Tone, I_1Tone or PnTone tone on none of the run's frequencies: it drives nothing. A slow one, or one close
+    /// to 0 Hz against the carrier's band, cannot be a fundamental either, so it is not told to become a P1Tone.</summary>
+    public static Diagnostic ToneIgnored(string analysis, string type, string part, double toneHz, bool slow) => slow
+        ? Diagnostic.Create(
+            "envelope.tone.slow-ignored", DiagnosticSeverity.Warning,
+            "Envelope '{analysis}': {type} '{part}' at {freq} is on none of the run's frequencies, so it drives nothing. To see " +
+            "a slow tone's effect on the carrier, sweep a DC source over its values in a harmonic-balance run.",
+            ("analysis", analysis), ("type", type), ("part", part), ("freq", Freq(toneHz)))
+        : Diagnostic.Create(
+            "envelope.tone.ignored", DiagnosticSeverity.Warning,
+            "Envelope '{analysis}': {type} '{part}' at {freq} is on none of the run's frequencies, so it drives nothing. A P1Tone " +
+            "there gets a frequency of its own.",
+            ("analysis", analysis), ("type", type), ("part", part), ("freq", Freq(toneHz)));
 
     /// <summary>A Stop too short for the measurements' window (issue 66): refused before solving, naming the shortest that is
     /// not.</summary>

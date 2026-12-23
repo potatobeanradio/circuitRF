@@ -6193,3 +6193,18 @@ of a compiled model predicted a point where a constituent was NaN (`vds` of 1e22
 instead of falling back to the warm start. Both now treat an `ExternalDeviceException` (not a worker exit) or a
 `ComposedEvaluationException` as "did not converge": the prediction gives way to the warm start, and a walk rung is halved.
 Gate: `ModelValidationReportTests.LargeSignal_AtTheMeasuredOptimum…`.
+
+## An envelope run froze a mains source and said nothing (2026-12-23)
+
+A bridge rectifier fed by a 50 Hz `V_Expr` and an 868 MHz MOD_Source ran clean, with the mains at 0 V throughout. Only a transient plays a waveform source; every other
+analysis holds it at its DC value. A `V_1Tone`, `I_1Tone` or `PnTone` tone is stamped only where a computed frequency equals its own, so at 50 Hz it drove nothing either.
+A P1Tone was already covered: it becomes a fundamental, or is refused.
+
+`EnvelopeIgnoredSources.Find` names each such source, and both the run and `check` call it (`envelope.source.waveform-held`, `envelope.tone.ignored`,
+`envelope.tone.slow-ignored`). A waveform that never leaves its held value is not named. A source with an explicit `Dc` is, because an imported SPICE source carries
+`DC 0` without anyone having chosen it.
+
+What does answer that bench: harmonic balance at the RF with the mains as a `Vdc` swept over its cycle, the smoothing capacitor held at its voltage. It matched a
+transient within 0.12 dB on harmonics 1 to 5 at the instant compared.
+
+Gate: `EnvelopeIgnoredSourcesTests`.

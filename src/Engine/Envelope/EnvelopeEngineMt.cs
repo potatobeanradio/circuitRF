@@ -91,6 +91,22 @@ public sealed class EnvelopeEngineMt
     internal static double ToneHz(ElaboratedComponent ec) =>
         ec.Parameters.TryGetValue("Freq", out var f) && f.Kind == Core.Expressions.ValueKind.Real ? f.AsReal() : ((P1ToneModel)ec.Model).FreqHz;
 
+    /// <summary>True when a run with these fundamentals computes the frequency <paramref name="f"/> (Hz), so a tone there drives
+    /// it: a harmonic of the one envelope (<paramref name="f0Single"/>), or a product of the two within
+    /// <paramref name="maxMixOrder"/>.</summary>
+    internal static bool Reaches(double[] centres, double f0Single, int maxHarm, int maxMixOrder, double f)
+    {
+        if (centres.Length == 1)
+        {
+            for (int k = 1; k <= Math.Max(1, maxHarm); k++) if (Math.Abs(f - k * f0Single) < 1.0) return true;
+            return false;
+        }
+        for (int a = -maxMixOrder; a <= maxMixOrder; a++)
+            for (int b = -(maxMixOrder - Math.Abs(a)); b <= maxMixOrder - Math.Abs(a); b++)
+                if (Math.Abs(f - (a * centres[0] + b * centres[1])) < 1.0) return true;
+        return false;
+    }
+
     /// <summary>
     /// Brief NZ-11: the run's fundamentals with its CW tone sources in them. The carriers' groups are <see cref="Plan(ModSourceModel[])"/>'s;
     /// a P1Tone on a frequency they already reach (a harmonic of the one envelope, or a product of the two within
@@ -105,18 +121,7 @@ public sealed class EnvelopeEngineMt
         var plan = Plan(sources);
         if (tones.Count == 0 || plan.Count > 2) return plan;
         var groupCentres = plan.Select(g => g.centreHz).ToArray();
-        bool Reached(double f)
-        {
-            if (groupCentres.Length == 1)
-            {
-                for (int k = 1; k <= Math.Max(1, maxHarm); k++) if (Math.Abs(f - k * f0Single) < 1.0) return true;
-                return false;
-            }
-            for (int a = -maxMixOrder; a <= maxMixOrder; a++)
-                for (int b = -(maxMixOrder - Math.Abs(a)); b <= maxMixOrder - Math.Abs(a); b++)
-                    if (Math.Abs(f - (a * groupCentres[0] + b * groupCentres[1])) < 1.0) return true;
-            return false;
-        }
+        bool Reached(double f) => Reaches(groupCentres, f0Single, maxHarm, maxMixOrder, f);
 
         var added = new List<(string Name, double Hz)>();
         foreach (var (name, f) in tones)

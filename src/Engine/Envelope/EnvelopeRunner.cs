@@ -271,11 +271,7 @@ public static class EnvelopeRunner
         var (fundamentals, groups) = Fundamentals(plan, allSrc, toneSources);
         if (plan.Mode == "single" && groups > 1)
             note?.Invoke($"envelope: Envelope=single - one envelope around {allSrc[0].FcHz / 1e9:0.####} GHz spans all {groups} carrier groups and their IM3 (no lattice)");
-        if (plan.Mode == "single")
-            foreach (var (name, hz) in toneSources)
-                if (!Enumerable.Range(1, Math.Max(1, p.MaxHarm)).Any(k => Math.Abs(hz - k * allSrc[0].FcHz) < 1.0))
-                    first.AddWarningOnce("envelope-tone-off:" + name,
-                        EnvelopeToneDiagnostics.OffSingleEnvelope(plan.Name, name, hz, allSrc[0].FcHz).Render());
+        foreach (var (key, warning) in EnvelopeIgnoredSources.Find(plan, first)) first.AddWarningOnce(key, warning.Render());
         if (fundamentals > 2)
             throw new InvalidOperationException($"envelope: {fundamentals} widely spaced carrier groups would need {fundamentals} fundamentals; up to 2 are supported");
 

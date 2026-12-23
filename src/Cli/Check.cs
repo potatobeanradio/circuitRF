@@ -2115,6 +2115,19 @@ internal static class Check
                     f.Add(CliDiagnostics.CheckChannelSharedReceivePin(path, net, shared));
             }
 
+            // A source an envelope run accepts and does not play: the run's own warnings.
+            foreach (var env in tb.Analyses.OfType<EnvelopeAnalysis>())
+            {
+                try
+                {
+                    var plan = CircuitRF.Engine.Envelope.EnvelopeRunner.Resolve(env, nl.ResolvedGlobals);
+                    foreach (var (_, warning) in CircuitRF.Engine.Envelope.EnvelopeIgnoredSources.Find(plan, nl)) f.Add(warning);
+                }
+                // A setting or a signal that does not read, or tones the run refuses, is the run's refusal and not this finding.
+                catch (Exception ex) when (ex is InvalidOperationException or FormatException or ArgumentException or IOException
+                                               or CircuitRF.Core.Expressions.ExpressionException) { }
+            }
+
             // NZ-8: EvmSplit runs the record twice to split EVM; with nothing noisy, or no carrier that has an EVM, there is
             // nothing to split and the run says so — check says it first, as INFO.
             foreach (var env in tb.Analyses.OfType<EnvelopeAnalysis>().Where(e => e.EvmSplit))

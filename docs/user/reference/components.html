@@ -959,7 +959,9 @@ delivers its value into <strong>+</strong>, as the arrow shows. Every value can 
 <p>In every analysis other than transient — DC, S-parameter, harmonic balance, loadpull, envelope — a
 waveform source is a constant: its <code>Dc</code> value, or, when <code>Dc</code> is not set, the waveform's value at
 t = 0. A voltage type is then a short at every frequency but DC and a current type an open, exactly as
-<a href="#vdc">Vdc</a> and <a href="#idc">Idc</a> are.</p>
+<a href="#vdc">Vdc</a> and <a href="#idc">Idc</a> are. An <a href="simulations.html#envelope">envelope</a> run and <code>circuitrf check</code> warn when that leaves a
+changing waveform out, a 50 Hz supply for one. To see a slow supply's effect on a carrier, run harmonic balance at the carrier
+with the supply as a Vdc, in a <a href="simulations.html#parametric-sweep">parametric sweep</a> over its values.</p>
 <p>Each corner of a waveform (a pulse's edges, a PWL vertex, an exponential's start) is a time the
 transient analysis lands a step on exactly, so an edge is never smeared across a step.</p>
 <h3 id="vpulse">Pulse (V_Pulse, I_Pulse)</h3>
