@@ -170,6 +170,7 @@ string? dxfMappingDialog = null;     // brief DFR38-1: the Layer Mapping dialog 
 string? dxfMappingTech = null, dxfMappingMap = null;
 bool gltfExportDialog = false;                                   // File > Export > glTF
 string? hznExportDialog = null, hznInto = null, hznName = null;   // HZN-4: File > Export > Hertzon Project
+string? lineCalc = null, lineCalcSet = null; bool lineCalcSynthesize = false;   // Tools > Line Calc, by LineCalcPart
 string? pluginInstanceMenu = null;   // brief S2L-1: the instance menu's plugin rows in one of four states
 bool unsavedSetupDialog = false;     // the question New 3D View from Layout asks of an EM setup with unsaved edits
 bool settingsGeneral = false;
@@ -363,6 +364,9 @@ for (int i = 0; i < args.Length; i++)
         case "--dxf-mapping-tech" when i + 1 < args.Length: dxfMappingTech = args[++i]; break;
         case "--dxf-mapping-map" when i + 1 < args.Length: dxfMappingMap = args[++i]; break;
         case "--unsaved-setup-dialog": unsavedSetupDialog = true; break;
+        case "--line-calc" when i + 1 < args.Length: lineCalc = args[++i]; break;
+        case "--line-calc-set" when i + 1 < args.Length: lineCalcSet = args[++i]; break;
+        case "--line-calc-synthesize": lineCalcSynthesize = true; break;
         case "--plugin-instance-menu" when i + 1 < args.Length: pluginInstanceMenu = args[++i]; break;
         case "--gltf-export-dialog": gltfExportDialog = true; break;
         case "--hzn-export-dialog" when i + 1 < args.Length: hznExportDialog = Path.GetFullPath(args[++i]); break;
@@ -956,7 +960,7 @@ if (netsPanel is not null && output is not null)
     return ShowSeededNetsPanel(netsPanel, output, sizeGiven ? width : 320, sizeGiven ? height : 460);
 }
 bool vendorMode = placeInstance3d is not null || projectTree is not null || palette is not null || schematic is not null || archive is not null || manageLibraries is not null || addVendorLibrary is not null || exportToLibrary is not null || importSchematic is not null || gdsfactory is not null || csym is not null || repointQuestion is not null;
-if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
+if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && lineCalc is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
 {
     Console.Error.WriteLine("usage: UiSnapshot <file.cdd> -o <out.png> [--view canvas|inspector|display|display-properties] [--plot n] [--size WxH] "
                           + "[--results <dir>] [--click x,y] [--drag x0,y0:x1,y1] [--key <Key>] [--shot <png>] ...\n"
@@ -1774,6 +1778,26 @@ else if (filterForm is not null)
     }
     designer.RefreshPlacement();
     Console.WriteLine(designer.Status);
+}
+else if (lineCalc is not null)
+{
+    // --line-calc Coplanar --line-calc-set "Z0=900" --line-calc-synthesize
+    var calc = new CircuitRF.Ui.LineCalc.LineCalcViewModel();
+    calc.Element = calc.Elements.Single(e => e.Part.ToString().Equals(lineCalc, StringComparison.OrdinalIgnoreCase));
+    foreach (var item in (lineCalcSet ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    {
+        var kv = item.Split('=', 2);
+        calc[kv[0]].Text = kv[1];
+    }
+    host = new CircuitRF.Ui.Views.LineCalc.LineCalcWindow { DataContext = calc };
+    if (sizeGiven) { host.Width = width; host.Height = height; }
+    host.Show();
+    if (lineCalcSynthesize)
+    {
+        var synthesis = calc.SynthesizeCommand.ExecuteAsync(null);
+        while (!synthesis.IsCompleted) { Pump(); Thread.Sleep(10); }
+    }
+    Pump();
 }
 else if (snp is not null)
 {
