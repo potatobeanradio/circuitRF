@@ -1198,6 +1198,10 @@ public static class FigureCatalog
             "The LC Filter Designer's toolbar, opened on a placed Filter: Design; Apply to Filter, Place "
           + "filter, Place component and Replace this Filter."),
 
+        new("line-calculator", DocFilterFixtures.LineCalculator, 860, 660, WindowFrame.Titled("Line Calculator"),
+            "The Line Calculator on a pair of coupled microstrip lines, after Synthesize for 50 ohm and 10 dB: the "
+          + "width, gap and length it found, and what those dimensions give."),
+
         // ── The Filter Designer: one filter, designed, placed and laid out ────────
         new("line-field-solver", DocLineSolverFixtures.Window, 1199, 760,
             WindowFrame.Titled("Line Field Solver — circuitRF"),

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using CircuitRF.Design.Layout.Em;
 
@@ -36,11 +37,10 @@ public sealed class LineSectionControl : Control
         {
             case LineCalcPart.Coaxial:
                 var centre = new Point(180, 95);
-                dc.DrawEllipse(Copper, null, centre, 74, 74);
-                dc.DrawEllipse(Brushes.White, null, centre, 66, 66);
+                dc.DrawEllipse(null, new Pen(Copper, 8), centre, 70, 70);
                 dc.DrawEllipse(Dielectric, null, centre, 66, 66);
                 dc.DrawEllipse(Copper, null, centre, 20, 20);
-                Across(dc, 160, 200, 65, "Inner", Brushes.Black);
+                Across(dc, 160, 200, 65, "Inner");
                 Down(dc, 275, 29, 161, "Outer");
                 break;
             case LineCalcPart.Stripline:
@@ -171,5 +171,5 @@ public sealed class LineSectionControl : Control
     }
 
     private FormattedText Text(string name, IBrush? ink) =>
-        new(name, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default), 13, ink ?? Ink);
+        new(name, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(TextElement.GetFontFamily(this)), 13, ink ?? Ink);
 }

@@ -11081,11 +11081,15 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                                                           () => _lastActiveSchematicDoc?.ActiveViewModel);
 
     /// <summary>
-    /// Tools ▸ Line Calc: a line's dimensions to its impedance and phase, and back, on a substrate typed in the window.
-    /// Needs no workspace; opens unowned and cascaded as the standalone Match Designer does.
+    /// Tools ▸ Line Calculator: a line's dimensions to its impedance and phase, and back, on a substrate typed in the window.
+    /// Opens on the active layout's technology, else the workspace's: its board and its length unit. Without one, and for the
+    /// frequency, the preferred units. Needs no workspace; opens unowned and cascaded as the standalone Match Designer does.
     /// </summary>
     [RelayCommand]
-    private void NewLineCalc() => Views.LineCalc.LineCalcWindow.ShowStandalone(ResolveOwner(null));
+    private void NewLineCalc() => Views.LineCalc.LineCalcWindow.ShowStandalone(
+        ResolveOwner(null),
+        (ResolveActiveDocumentForCommands() as LayoutDocument)?.ActiveViewModel?.Technology ?? ResolveTechFor(techRef: null, clayPath: null).Tech,
+        PreferredUnits.Length, PreferredUnits.Frequency);
 
     /// <summary>
     /// Tools ▸ Signal Designer: the Designer on no MOD_Source, to design a signal — or read an I/Q file — preview it and

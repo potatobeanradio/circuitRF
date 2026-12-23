@@ -1,4 +1,4 @@
-<!-- Tools ▸ Line Calc: the physical boxes over the electrical ones with the two directions between them, and the
+<!-- Tools ▸ Line Calculator: the physical boxes over the electrical ones with the two directions between them, and the
      substrate, the results and the drawing beside. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -7,9 +7,9 @@
         xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         x:Class="CircuitRF.Ui.Views.LineCalc.LineCalcWindow"
         x:DataType="lc:LineCalcViewModel"
-        Title="Line Calc"
+        Title="Line Calculator"
         Width="860" Height="660"
-        MinWidth="760" MinHeight="640"
+        MinWidth="800" MinHeight="640"
         CanResize="True">
 
     <Window.Styles>
@@ -39,6 +39,9 @@
             <Setter Property="Padding"             Value="8,2"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
         </Style>
+        <Style Selector="ItemsControl.solving">
+            <Setter Property="Opacity" Value="0.45"/>
+        </Style>
     </Window.Styles>
 
     <Window.Resources>
@@ -55,7 +58,10 @@
     <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="8">
 
         <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="10,2">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4" Margin="10,2">
+                <TextBlock Grid.Row="1" Classes="lbl" Text="Length units"/>
+                <ComboBox Grid.Row="1" Grid.Column="1" Name="LengthUnitBox" ItemsSource="{Binding LengthUnits}" SelectedItem="{Binding LengthUnit}"
+                          PlaceholderText="Mixed" ToolTip.Tip="Puts every length in one unit. The line does not change."/>
                 <TextBlock Classes="lbl" Text="Element"/>
                 <ComboBox Grid.Column="1" Name="ElementBox" ItemsSource="{Binding Elements}" SelectedItem="{Binding Element}"
                           DisplayMemberBinding="{Binding Label}"/>
@@ -114,7 +120,7 @@
             <Border Grid.Row="1" Classes="pane">
                 <StackPanel>
                     <TextBlock Classes="panelhdr" Text="These dimensions give"/>
-                    <ItemsControl Name="ResultRows" ItemsSource="{Binding Results}">
+                    <ItemsControl Name="ResultRows" ItemsSource="{Binding Results}" Classes.solving="{Binding IsSolving}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="lc:LineCalcRow">
                                 <Grid ColumnDefinitions="*,Auto" Margin="0,1">

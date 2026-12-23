@@ -43888,3 +43888,16 @@ and **−** other indexed parts have. An `IndexedParamGroup` with a `CountParame
 `W` or `S`, so adding one changes nothing until it is edited. **+** is disabled when every strip has its rows.
 
 Gate: `ParameterEditorAddParamTests.MclinnAdd_GivesEachStripItsOwnWidthAndGap`.
+
+## Line Calculator: the technology, one length unit, and no solve on the UI thread (2026-12-23)
+
+- **Opens on a technology.** The active layout's, else the workspace's: board and length unit. The preferred length unit applies only without one; the frequency always
+  opens in the preferred unit. Starting strip widths and gaps scale with the substrate height (`LineCalcElement.ScalesWithHeight`) and read as three digits, so a 100 µm
+  substrate does not open on a 3 mm line.
+- **Length units** sets every length box, those of the parts not shown included. It is null (*Mixed*) once a box is given a unit of its own.
+- **A unit switched and switched back changed the number** (3 mm, 118.11 mil, 2.99999 mm). A box keeps the value behind a converted number until something is typed.
+- **Each keystroke solved on the UI thread.** A ten-strip array took about 1.7 s. `LineCalcElement.FieldSolved` parts are solved off it, one at a time with the newest boxes
+  next, and an answer to an older question is dropped. Closed-form parts still answer before the edit returns.
+- **A refused Synthesize blanked the results**, which describe the dimensions and were still true. Only dimensions that have no answer blank them.
+
+Gate: `TransmissionLineCalcTests`.

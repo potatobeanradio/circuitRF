@@ -59,14 +59,14 @@ public static class BroadsideSynthesis
         }
         if (Math.Abs(f2) > 1e-6 && y == 0.0 && f2 < 0)
             throw new ParameterRefusalException(Diagnostic.Create("device.coupled-line.broadside-too-tight",
-                DiagnosticSeverity.Error, "{part}: coupling {c} needs strips closer than this stack's {hs} m between the two "
-              + "conductors; even one over the other they reach only {cmax}.", ("part", part),
-                ("c", CoupledLineSynthesis.Coupling(ze, zo)), ("hs", stack.Hs),
-                ("cmax", MaxCoupling(Math.Exp(x), stack))));
+                DiagnosticSeverity.Error, "{part}: {c} dB coupling needs strips closer than this stack's {hs} µm between the two "
+              + "conductors; even one over the other they reach only {cmax} dB.", ("part", part),
+                ("c", CoupledLineSynthesis.Decibels(CoupledLineSynthesis.Coupling(ze, zo))), ("hs", CoupledLineSynthesis.Microns(stack.Hs)),
+                ("cmax", CoupledLineSynthesis.Decibels(MaxCoupling(Math.Exp(x), stack)))));
         if (Math.Abs(f1) + Math.Abs(f2) > 1e-6)
             throw new ParameterRefusalException(Diagnostic.Create("device.coupled-line.broadside-unreached",
                 DiagnosticSeverity.Error, "{part}: no broadside pair on this stack has Ze = {ze} ohm and Zo = {zo} ohm.",
-                ("part", part), ("ze", ze), ("zo", zo)));
+                ("part", part), ("ze", Math.Round(ze, 2)), ("zo", Math.Round(zo, 2))));
 
         double w = PassivePlan.OnGrid(Math.Exp(x)), o = PassivePlan.OnGrid(y);
         var modes = ModesOf(w, o, stack);

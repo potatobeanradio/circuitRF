@@ -560,7 +560,7 @@
                         <!-- The lumped LC ladder designer: mirrored below. -->
                         <NativeMenuItem Header="LC Filter Designer" Command="{Binding NewLcFilterDesignerCommand}"/>
                         <!-- A line's dimensions to its Z0 and phase, and back. Mirrored below. -->
-                        <NativeMenuItem Header="Line Calc" Command="{Binding NewLineCalcCommand}"/>
+                        <NativeMenuItem Header="Line Calculator" Command="{Binding NewLineCalcCommand}"/>
                         <!-- 2D BEM PCB transmission-line field solver; needs no workspace. Mirrored below. -->
                         <NativeMenuItem Header="Line Field Solver…" Command="{Binding NewLineFieldSolverCommand}"/>
                         <!-- brief-pcd-6 R-pcd6-1: the PCell Designer. Mirrored below. -->
@@ -1759,8 +1759,8 @@
                           ToolTip.Tip="Synthesise a lumped LC ladder — lowpass, highpass, bandpass or bandstop — snapped to standard part values, and see it on the Data Display plots. Opens with or without a workspace.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="Ladder" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
-                <!-- Line Calc — hand-mirrored with the macOS NativeMenu above. -->
-                <MenuItem Header="L_ine Calc"
+                <!-- Line Calculator — hand-mirrored with the macOS NativeMenu above. -->
+                <MenuItem Header="L_ine Calculator"
                           Command="{Binding NewLineCalcCommand}"
                           ToolTip.Tip="Convert a transmission line's dimensions to its impedance and phase, or an impedance and phase to dimensions — microstrip, coplanar, stripline and coaxial. Opens with or without a workspace.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="CalculatorVariantOutline" Width="16" Height="16"/></MenuItem.Icon>

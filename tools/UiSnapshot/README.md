@@ -101,7 +101,8 @@ Default size 700x260.
 dotnet run --project tools/UiSnapshot -- --line-solver CoatedMicrostrip -o out.png
 ```
 
-**Line Calc** opens on one part, by its `LineCalcPart` name; `--line-calc-set` types into boxes by key and
+**Line Calculator** opens on one part, by its `LineCalcPart` name; `--line-calc-set` types into boxes by key,
+`--line-calc-units Mil` opens its lengths in that unit, `--line-calc-tech <file.ctech>` opens it on that board, and
 `--line-calc-synthesize` presses Synthesize:
 
 ```bash
