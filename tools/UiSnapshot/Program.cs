@@ -172,6 +172,9 @@ string? dxfMappingTech = null, dxfMappingMap = null;
 bool gltfExportDialog = false;                                   // File > Export > glTF
 string? hznExportDialog = null, hznInto = null, hznName = null;   // HZN-4: File > Export > Hertzon Project
 string? lineCalc = null, lineCalcSet = null; bool lineCalcSynthesize = false;   // Tools > Line Calculator, by LineCalcPart
+string? lineCalcCover = null, lineCalcCurve = null; bool lineCalcField = false, lineCalcDb = false;   // what is above the line, the curve of the second tab, the field drawn
+string? lineCalcCopy = null; // writes what Copy and Export... make of the drawing and the plot, and Copy Window of the window, at this stem
+int lineCalcBands = 32;
 string? lineCalcUnits = null;        // the LayoutUnit its lengths open in
 string? lineCalcTech = null;         // the .ctech it opens on
 string? pluginInstanceMenu = null;   // brief S2L-1: the instance menu's plugin rows in one of four states
@@ -189,7 +192,6 @@ string? planarRunCem = null;        // brief-pms-6: --clay with a .cem RUN, its 
 string? place = null;
 string? cdd = null, output = null, view = "canvas", results = null, fc = "2", iq = null, tuning = null, clay = null, cem = null;
 string? chainFile = null, chainBlocksPng = null, chainTab = null;
-string? lineSolverKind = null;
 double chainScroll = 0;
 // brief-dfr32-3 — a .c3d's setup cards beside its Properties panel: --delete-fields runs a card's Delete Saved Fields (into a
 // scratch folder, never the Trash) and --c3d-row selects an Object Tree row (a field plot) for the panel.
@@ -305,7 +307,6 @@ for (int i = 0; i < args.Length; i++)
         case "--chain-tab" when i + 1 < args.Length: chainTab = args[++i]; break;
         case "--chain-scroll" when i + 1 < args.Length: chainScroll = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
         case "--snp" when i + 1 < args.Length: snp = Path.GetFullPath(args[++i]); break;
-        case "--line-solver" when i + 1 < args.Length: lineSolverKind = args[++i]; break;
         case "--filter" when i + 1 < args.Length: filterForm = args[++i]; break;
         case "--filter-spec" when i + 1 < args.Length: filterSpec = args[++i]; break;
         case "--filter-search": filterSearch = true; break;
@@ -373,6 +374,12 @@ for (int i = 0; i < args.Length; i++)
         case "--unsaved-setup-dialog": unsavedSetupDialog = true; break;
         case "--line-calc" when i + 1 < args.Length: lineCalc = args[++i]; break;
         case "--line-calc-set" when i + 1 < args.Length: lineCalcSet = args[++i]; break;
+        case "--line-calc-cover" when i + 1 < args.Length: lineCalcCover = args[++i]; break;
+        case "--line-calc-curve" when i + 1 < args.Length: lineCalcCurve = args[++i]; break;
+        case "--line-calc-copy" when i + 1 < args.Length: lineCalcCopy = Path.GetFullPath(args[++i]); break;
+        case "--line-calc-bands" when i + 1 < args.Length: lineCalcBands = int.Parse(args[++i]); break;
+        case "--line-calc-db": lineCalcField = lineCalcDb = true; break;
+        case "--line-calc-field": lineCalcField = true; break;
         case "--line-calc-synthesize": lineCalcSynthesize = true; break;
         case "--line-calc-units" when i + 1 < args.Length: lineCalcUnits = args[++i]; break;
         case "--line-calc-tech" when i + 1 < args.Length: lineCalcTech = Path.GetFullPath(args[++i]); break;
@@ -969,7 +976,7 @@ if (netsPanel is not null && output is not null)
     return ShowSeededNetsPanel(netsPanel, output, sizeGiven ? width : 320, sizeGiven ? height : 460);
 }
 bool vendorMode = placeInstance3d is not null || projectTree is not null || palette is not null || schematic is not null || archive is not null || manageLibraries is not null || addVendorLibrary is not null || exportToLibrary is not null || importSchematic is not null || gdsfactory is not null || csym is not null || repointQuestion is not null;
-if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && lineSolverKind is null && filterForm is null && lineCalc is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
+if ((cdd is null && c3dSetups is null && c3dLook is null && !wbondWire && hznOpen is null && c3dSetupPanel is null && signal.Count == 0 && chainFile is null && snp is null && filterForm is null && lineCalc is null && !standalone && tuning is null && optimizer is null && yieldCsch is null && clay is null && cem is null && ctech is null && cmc is null && image is null && exportData is null && !vendorMode) || output is null || view is not ("canvas" or "inspector" or "display" or "display-properties" or "control-inspector"))
 {
     Console.Error.WriteLine("usage: UiSnapshot <file.cdd> -o <out.png> [--view canvas|inspector|display|display-properties] [--plot n] [--size WxH] "
                           + "[--results <dir>] [--click x,y] [--drag x0,y0:x1,y1] [--key <Key>] [--shot <png>] ...\n"
@@ -1801,19 +1808,6 @@ else if (filterForm is not null)
     designer.RefreshPlacement();
     Console.WriteLine(designer.Status);
 }
-else if (lineSolverKind is not null)
-{
-    var kind = Enum.TryParse<CircuitRF.Design.Layout.Em.LineSolver.LineStructureKind>(lineSolverKind, true, out var parsed)
-        ? parsed
-        : CircuitRF.Design.Layout.Em.LineSolver.LineStructureKind.CoatedMicrostrip;
-    var vm = new CircuitRF.Ui.LineSolver.LineFieldSolverViewModel(technology: null, initialKind: kind);
-    if (previewTab > 0) vm.ShowMesh = true;
-    if (dark && Application.Current is { } lineApp) lineApp.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
-    host = new CircuitRF.Ui.Views.LineSolver.LineFieldSolverWindow { DataContext = vm };
-    if (sizeGiven) { host.Width = width; host.Height = height; }
-    host.Show();
-    Console.WriteLine($"LineFieldSolver {kind}: {vm.PrimaryZLabel}={vm.PrimaryZValue}, Eeff={vm.EeffValue}, Loss={vm.Loss10GHzValue}");
-}
 else if (lineCalc is not null)
 {
     // --line-calc Coplanar --line-calc-set "Z0=900" --line-calc-synthesize
@@ -1825,6 +1819,7 @@ else if (lineCalc is not null)
         var kv = item.Split('=', 2);
         calc[kv[0]].Text = kv[1];
     }
+    if (lineCalcCover is not null) calc.Cover = calc.CoverChoices.First(c => c.Cover.ToString().Equals(lineCalcCover, StringComparison.OrdinalIgnoreCase));
     host = new CircuitRF.Ui.Views.LineCalc.LineCalcWindow { DataContext = calc };
     if (sizeGiven) { host.Width = width; host.Height = height; }
     host.Show();
@@ -1833,8 +1828,28 @@ else if (lineCalc is not null)
         var synthesis = calc.SynthesizeCommand.ExecuteAsync(null);
         while (!synthesis.IsCompleted) { Pump(); Thread.Sleep(10); }
     }
-    while (!calc.Settled.IsCompleted) { Pump(); Thread.Sleep(10); }
+    calc.ShowField = lineCalcField;
+    calc.FieldInDb = lineCalcDb;
+    calc.Tab = previewTab;
+    if (lineCalcCurve is not null) calc.Curve = lineCalcCurve;
+    while (!calc.Settled.IsCompleted || !calc.Studied.IsCompleted) { Pump(); Thread.Sleep(10); }
     Pump();
+    if (lineCalcCopy is not null)
+    {
+        var shownCalc = (CircuitRF.Ui.Views.LineCalc.LineCalcWindow)host;
+        var copySettings = CircuitRF.Ui.Capture.WindowCaptureSettings.DefaultFor(false) with { FieldBands = lineCalcBands };
+        foreach (var (name, picture) in new[] { ("drawing", shownCalc.DrawingPicture()), ("plot", shownCalc.PlotPicture()) })
+            foreach (var format in CircuitRF.Ui.Capture.PictureCopy.Formats(copySettings))
+            {
+                byte[] bytes = CircuitRF.Ui.Capture.PictureCopy.Bytes(picture!, format, copySettings)!;
+                string file = $"{lineCalcCopy}-{name}.{(format == CircuitRF.Ui.Capture.WindowCaptureFormat.Bitmap ? "png" : format.ToString().ToLowerInvariant())}";
+                File.WriteAllBytes(file, bytes);
+                Console.WriteLine($"{Path.GetFileName(file)}: {bytes.Length / 1024.0:N0} kB");
+            }
+        SnapshotSave.WindowCapture = copySettings;
+        SnapshotSave.Save(shownCalc, lineCalcCopy + "-window.svg");
+        SnapshotSave.WindowCapture = null;
+    }
 }
 else if (snp is not null)
 {

@@ -7,7 +7,8 @@ using CircuitRF.Design.Layout.Em;
 
 namespace CircuitRF.Ui.Views.LineCalc;
 
-/// <summary>A part with its dimensions named: its cross-section, or its copper from above. Not to scale.</summary>
+/// <summary>A part that <see cref="Controls.LineCrossSectionCanvas"/> has no cross-section for, with its dimensions named: its copper
+/// from above, a coaxial line, or an array. Not to scale.</summary>
 public sealed class LineSectionControl : Control
 {
     public static readonly StyledProperty<LineCalcPart> PartProperty =
@@ -43,33 +44,13 @@ public sealed class LineSectionControl : Control
                 Across(dc, 160, 200, 65, "Inner");
                 Down(dc, 275, 29, 161, "Outer");
                 break;
-            case LineCalcPart.Stripline:
-                dc.FillRectangle(Dielectric, new Rect(20, 40, 300, 100));
-                dc.FillRectangle(Copper, new Rect(20, 32, 300, 8));
+            case LineCalcPart.CoupledArray:
+                dc.FillRectangle(Dielectric, new Rect(20, 80, 300, 60));
                 dc.FillRectangle(Copper, new Rect(20, 140, 300, 8));
-                dc.FillRectangle(Copper, new Rect(130, 86, 80, 8));
-                Across(dc, 130, 210, 76, "W");
-                Down(dc, 338, 40, 140, "H");
-                break;
-            case LineCalcPart.CoupledMicrostrip or LineCalcPart.CoupledArray:
-                bool array = Part == LineCalcPart.CoupledArray;
-                Board(dc);
-                for (int i = 0; i < (array ? 3 : 2); i++) dc.FillRectangle(Copper, new Rect((array ? 55 : 95) + 85 * i, 72, 60, 8));
-                Across(dc, array ? 55 : 95, array ? 115 : 155, 54, "W");
-                Across(dc, array ? 115 : 155, array ? 140 : 180, 54, "S");
-                break;
-            case LineCalcPart.BroadsideMicrostrip or LineCalcPart.BroadsideStripline:
-                bool covered = Part == LineCalcPart.BroadsideStripline;
-                dc.FillRectangle(Dielectric, covered ? new Rect(20, 28, 300, 124) : new Rect(20, 70, 300, 82));
-                dc.FillRectangle(Copper, new Rect(20, 152, 300, 8));
-                if (covered) dc.FillRectangle(Copper, new Rect(20, 20, 300, 8));
-                dc.FillRectangle(Copper, new Rect(90, 62, 90, 8));
-                dc.FillRectangle(Copper, new Rect(140, 100, 90, 8));
-                Across(dc, 90, 180, 50, "W");
-                Across(dc, 135, 185, 134, "O");
-                Down(dc, 250, 70, 100, "Hs");
-                Down(dc, 338, 108, 152, "Hb");
-                if (covered) Down(dc, 338, 28, 62, "Ha");
+                Down(dc, 338, 80, 140, "H");
+                for (int i = 0; i < 3; i++) dc.FillRectangle(Copper, new Rect(55 + 85 * i, 72, 60, 8));
+                Across(dc, 55, 115, 54, "W");
+                Across(dc, 115, 140, 54, "S");
                 break;
             case LineCalcPart.Curve:
                 dc.DrawGeometry(null, new Pen(Copper, 26), Arc(new Point(110, 150), 100, 180, 270));
@@ -109,20 +90,6 @@ public sealed class LineSectionControl : Control
                 Across(dc, 145, 180, 56, "S");
                 Down(dc, 320, 70, 120, "W");
                 break;
-            default:
-                dc.FillRectangle(Dielectric, new Rect(20, 80, 300, 60));
-                dc.FillRectangle(Copper, new Rect(130, 72, 80, 8));
-                Across(dc, 130, 210, 54, "W");
-                Down(dc, 338, 80, 140, "H");
-                if (Part != LineCalcPart.Coplanar) dc.FillRectangle(Copper, new Rect(20, 140, 300, 8));
-                if (Part != LineCalcPart.Microstrip)
-                {
-                    dc.FillRectangle(Copper, new Rect(20, 72, 80, 8));
-                    dc.FillRectangle(Copper, new Rect(240, 72, 80, 8));
-                    Across(dc, 100, 130, 54, "G");
-                    Across(dc, 210, 240, 54, "G");
-                }
-                break;
         }
     }
 
@@ -134,14 +101,6 @@ public sealed class LineSectionControl : Control
         dc.DrawLine(pen, new Point(x2, y - 5), new Point(x2, y + 5));
         var text = Text(name, ink);
         dc.DrawText(text, new Point((x1 + x2 - text.Width) / 2, y - 7 - text.Height));
-    }
-
-    /// <summary>Microstrip's board: dielectric on its ground, H named.</summary>
-    private void Board(DrawingContext dc)
-    {
-        dc.FillRectangle(Dielectric, new Rect(20, 80, 300, 60));
-        dc.FillRectangle(Copper, new Rect(20, 140, 300, 8));
-        Down(dc, 338, 80, 140, "H");
     }
 
     private static void Fill(DrawingContext dc, IBrush brush, params Point[] outline) =>

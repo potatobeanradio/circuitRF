@@ -1,24 +1,15 @@
 # src/Render — resolved briefs (detail, off the CLAUDE.md growth path)
 
-## Cross-section dimensions sit outside the board, with the value always shown (2026-12-22)
+## A line's cross-section is drawn from the geometry that is solved (2026-12-23)
 
-The line-solver cross-section had been dropping a dimension's numeric value whenever the span was narrower than the label, and a later margin large enough for outside arrows crushed the board until Er no longer fit. Dimension lanes now sit outside the dielectric, every label keeps its value, and the dielectric caption is Er alone. Dimensions on one side share a single line, and guide lines run from each measured edge out to that line. On a structure with no bottom plane, W1 sits below the substrate rather than inside it.
+`LineCrossSectionRenderer` draws a `LineCrossSection`: the solver's own problem and the list of dimensions its builder measured on
+it. It holds no knowledge of any structure, so a dimension cannot name one span and measure another. What it does decide is placement.
 
-A short vertical span, such as C2 over the trace, had been parking its value above the span, on the guide line, where it collided with the arrows of the dimension below. Every vertical value now sits beside its own span, and arrows on a span shorter than 36 px shrink so neighbouring arrowheads do not pile onto the shared edge.
-
-T1's guides had stopped at the board edge, short of the copper the dimension measures. Those guides now run from the trace edges out to the T1 line. C2 stays above T1 on that same vertical arrow line.
-
-A later pass over every catalog structure found spans that did not match the geometry they named. T1 on a broadside pair ran from the top of the upper copper to the bottom of the lower copper, so the label read the two traces plus the dielectric between them. T1 now measures one copper, and its guides stop on that copper. A second substrate had been drawn as one summed height, and H2 on a surface or broadside board was parked above the trace, sometimes in the air. Each dielectric height is now its own span: substrates on the left, the broadside gap and each cover on the right, copper left out of the span. Centred stripline now shows H2. Dual coats show CS1 and CS2, a cut-out shows CGS1 and T2, and a nonzero broadside offset shows O1. Coat permittivity sits on the left of the band so it stays clear of the C2 lane, and the top dimension lane stays below the title.
-
-D1 is the gap at the lower edge of the outer trace, which is the entered value. Measuring it at the top edge had added half the etch difference, and a differential pair had been measured from the left trace. D1 now runs from the right-hand trace to the right coplanar ground and sits on the bottom lane beside W1.
-
-C3 and CS3 are sidewall thicknesses. They are drawn only for the conformal microstrip mask, including the solver window that coats the uncoated microstrip kinds in place. A flat coat — the library coat, and the original CPWG mask — has no sidewall, so those drawings leave C3 and CS3 off, and the geometry list no longer offers them. The coated microstrip panel now includes C3, which that mask uses. A short span such as C3 parks its value outside the arrows so it stays clear of W2. C3 sits on its own lane above W2: sharing the W2 line put C3's arrow on W2's arrow at the top corner of the trace. C3's guides still ran through the W2 line, and a cut-out's CGS1 guides ran through the W1, S1 and D1 line. Those outer guides now break at the inner dimension line, so the two lanes stay separate.
-
-A later pass over the same catalog found values sitting on the arrowheads. A span that cannot hold its value between the arrows parks the value on a free side, and a value boxed in by neighbours moves to a second text row. On a top lane that second row drops below the dimension line, so it stays clear of an outer lane such as C3. The outer bottom lane sits below that second row, so CGS1 stays clear of S1 and D1. Where an outer guide shares an endpoint with the inner lane, the outer guide stops short of the inner line and the inner guide alone continues to the copper. Changing the structure in the solver window now redraws the cross-section immediately; the canvas had kept the previous structure until the new solve finished.
-
-The top dimension lane had been placed from the copper. On an embedded or covered board the copper sits inside the dielectric, so W2 and G2 were drawn through the cover and the G2 value landed on the cover-height label. The lane now sits above the highest dielectric, coat, and ground, so those widths stay outside the structure.
-
-A catalog pass then found the callout text rounding away the entered value. Micron labels used one decimal, so the library defaults 107.95 µm and 30.48 µm were drawn as 107.9 and 30.5 while the geometry fields still showed 107.95 and 30.48. Callout text now uses the same three-decimal spelling as those fields, in every display unit. Gate: `LineCrossSectionRendererTests.CalloutText_KeepsTheGeometryFieldValue`, and the catalog test checks each callout's micron text against the span it measures.
+- Dimension lanes sit outside the board, and every label keeps its value. A span too short for its value has it beside the arrows;
+  neighbours that would collide move to a second row. Arrows shrink on a span under 36 px.
+- A thickness's guides run from the metal it measures, not from the board's edge.
+- A coat is drawn at its real shape and thickness, so on a thick board it is a thin line.
+- Callouts keep the digits typed: one decimal rounded 107.95 µm to 107.9.
 
 ## A 3D wave or wall port's de-embedding arrow (2026-12-23)
 

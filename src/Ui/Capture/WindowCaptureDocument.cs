@@ -18,7 +18,8 @@ using SkiaSharp;
 
 namespace CircuitRF.Ui.Capture;
 
-public sealed class WindowCaptureDocument(SKPicture body, float width, float height, string title, ColorVariant variant,
+/// <param name="title">The window's title, in the frame drawn round it; null for a picture with no frame.</param>
+public sealed class WindowCaptureDocument(SKPicture body, float width, float height, string? title, ColorVariant variant,
                                           SKTypeface titleFace) : IDisposable
 {
     /// <summary>The fallback bitmap's pixels per DIP.</summary>
@@ -31,11 +32,14 @@ public sealed class WindowCaptureDocument(SKPicture body, float width, float hei
     public float ContentHeight => height;
 
     /// <summary>The framed picture's size, in points (one DIP is one point).</summary>
-    public SKSize Size => WindowFrame.FramedSize(width, height);
+    public SKSize Size => title is null ? new SKSize(width, height) : WindowFrame.FramedSize(width, height);
 
     /// <summary>Paints the framed window onto <paramref name="canvas"/> at the origin.</summary>
     public void Draw(SKCanvas canvas)
-        => WindowFrame.Titled(title).Draw(canvas, width, height, variant, titleFace, c => c.DrawPicture(body));
+    {
+        if (title is null) canvas.DrawPicture(body);
+        else WindowFrame.Titled(title).Draw(canvas, width, height, variant, titleFace, c => c.DrawPicture(body));
+    }
 
     /// <summary>The framed window as SVG, text as text: through the docs figures' post-pass (font names normalised, ids
     /// scoped, a viewBox added). <paramref name="notes"/> gets what the lints found.</summary>

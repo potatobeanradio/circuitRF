@@ -56,7 +56,8 @@ public sealed record CrossSectionProblem(
     double                               ReferenceZ0 = 50.0,
     bool                                 UseInternalImpedance2D = true);
 
-/// <summary>Per-frequency modal and RLGC readout returned by <see cref="CrossSectionBemSolver"/>.</summary>
+/// <summary>Per-frequency modal and RLGC readout returned by <see cref="CrossSectionBemSolver"/>. For a pair every per-length
+/// number is the odd mode's, except the ones named Even.</summary>
 public sealed record LineFieldPoint(
     double  FreqHz,
     Complex Zc,
@@ -75,6 +76,7 @@ public sealed record LineFieldPoint(
     double  AlphaConductorDbPerM,
     double  AlphaDielectricDbPerM,
     double  AlphaTotalDbPerM,
+    double  AlphaEvenDbPerM,
     double  SkinDepthM,
     double  DelaySPerM,
     Complex S11,
@@ -464,7 +466,7 @@ public static class CrossSectionBemSolver
 
                 points.Add(new LineFieldPoint(
                     f, zc, zc.Magnitude, zc.Magnitude, zc.Magnitude, zc.Magnitude, zc.Magnitude,
-                    eeff, eeff, eeff, rp, lp, gp, cp, ac, ad, atot, deltaM, delay,
+                    eeff, eeff, eeff, rp, lp, gp, cp, ac, ad, atot, atot, deltaM, delay,
                     s2[0, 0], s2[1, 0], s2[0, 0], s2[1, 0], Complex.Zero));
             }
             else
@@ -512,6 +514,7 @@ public static class CrossSectionBemSolver
                     modeSummary.AlphaConductorDbPerM,
                     modeSummary.AlphaDielectricDbPerM,
                     modeSummary.AlphaTotalDbPerM,
+                    modeSummary.AlphaEvenDbPerM,
                     deltaM,
                     modeSummary.DelaySPerM,
                     sMat[0, 0],
@@ -708,6 +711,11 @@ public static class CrossSectionBemSolver
             if (problem.TopGround is not null && Math.Abs(iy - problem.TopGround.Y) <= tol) continue;
             interfaceYs.Add(iy);
         }
+        // With no ground below, the board's underside is an interface to air like its top. Left out, the lowest slab
+        // continues downwards without end.
+        if (problem.BottomGround is null && problem.Slabs.Count > 0 && double.IsFinite(problem.Slabs[0].YBottom)
+            && !(problem.TopGround is { } roof && Math.Abs(problem.Slabs[0].YBottom - roof.Y) <= tol))
+            interfaceYs.Insert(0, problem.Slabs[0].YBottom);
 
         // Collect all conformal dielectric polygon vertices as extra attractors.
         var polyOutlines = problem.DielectricPolygons
@@ -1758,6 +1766,7 @@ public static class CrossSectionBemSolver
         double  AlphaConductorDbPerM,
         double  AlphaDielectricDbPerM,
         double  AlphaTotalDbPerM,
+        double  AlphaEvenDbPerM,
         double  DelaySPerM);
 
     private static (Mat<Complex> SMat, ModalSummary Summary) MulticonductorPoint(
@@ -1776,17 +1785,6 @@ public static class CrossSectionBemSolver
 
         var xSelf = new Complex[n];
         var xCross = new Complex[n];
-        var zcM = new Complex[n];
-        var gM = new Complex[n];
-        var acM = new double[n];
-        var adM = new double[n];
-        var atM = new double[n];
-        var rMod = new double[n];
-        var lMod = new double[n];
-        var gMod = new double[n];
-        var cMod = new double[n];
-        var eeffM = new double[n];
-        var delayM = new double[n];
 
         for (int m = 0; m < n; m++)
         {
@@ -1799,28 +1797,6 @@ public static class CrossSectionBemSolver
             var sinh = Complex.Sinh(gl);
             xSelf[m] = zc * Complex.Cosh(gl) / sinh;
             xCross[m] = zc / sinh;
-
-            double rm = pt.RPerM[m];
-            double lm = modes.LPerM[m];
-            double cm = modes.CComplexPerM[m].Real;
-            double gm = -omega * modes.CComplexPerM[m].Imaginary;
-
-            var gCOnly = MulticonductorLine.PrincipalSqrt(zSer * new Complex(0.0, omega * cm));
-            var gDOnly = MulticonductorLine.PrincipalSqrt(new Complex(0.0, omega * lm) * ySh);
-
-            zcM[m] = zc;
-            gM[m] = gamma;
-            acM[m] = gCOnly.Real * RlgcToSparams.NeperToDb;
-            adM[m] = gDOnly.Real * RlgcToSparams.NeperToDb;
-            atM[m] = gamma.Real * RlgcToSparams.NeperToDb;
-            rMod[m] = rm;
-            lMod[m] = lm;
-            gMod[m] = gm;
-            cMod[m] = cm;
-
-            double vp = omega > 0 && gamma.Imaginary > 0 ? omega / gamma.Imaginary : EmConstants.C0;
-            eeffM[m] = Math.Pow(EmConstants.C0 / Math.Max(vp, 1.0), 2.0);
-            delayM[m] = 1.0 / Math.Max(vp, 1.0);
         }
 
         // Assemble 2N-port Z matrix using exact structural reciprocity (R-gen-2).
@@ -1838,32 +1814,37 @@ public static class CrossSectionBemSolver
         }
         var sMat = RFNetwork.ZToS(zMat, z0PerPort);
 
-        int evenIdx = 0, oddIdx = n > 1 ? 1 : 0;
-        if (modes.TryIdentifyEvenOdd(out int ev, out int od)) { evenIdx = ev; oddIdx = od; }
+        return (sMat, PairSummary(cMat, lSym, rSym, omega));
+    }
 
-        Complex zOddCx = zcM[oddIdx];
-        Complex zEvenCx = zcM[evenIdx];
-        Complex zDiffCx = 2.0 * zOddCx;
+    /// <summary>
+    /// A pair's even and odd modes. Strips that are not alike (one over the other on an open board) have no even and odd mode;
+    /// they are described by the symmetric average, as <see cref="CircuitRF.Core.Devices.Coupled.BroadsideCoupledPair"/>
+    /// describes them: the two strips' own terms of [C] and [L]⁻¹ are replaced by their mean. Strips that are alike are unchanged.
+    /// </summary>
+    private static ModalSummary PairSummary(Mat<Complex> c, Mat<double> l, Mat<double> r, double omega)
+    {
+        var inverse = MulticonductorLine.Invert(l);
+        (Complex Z, Complex Gamma, double R, double L, Complex C, double Conductor, double Dielectric, double Total, double Eeff, double Delay) Mode(int sign)
+        {
+            double lm = 1.0 / (0.5 * (inverse[0, 0] + inverse[1, 1]) + sign * 0.5 * (inverse[0, 1] + inverse[1, 0]));
+            double rm = 0.5 * (r[0, 0] + r[1, 1]) + sign * 0.5 * (r[0, 1] + r[1, 0]);
+            var cm = 0.5 * (c[0, 0] + c[1, 1]) + sign * 0.5 * (c[0, 1] + c[1, 0]);
+            var series = new Complex(rm, omega * lm);
+            var shunt = Complex.ImaginaryOne * omega * cm;
+            var gamma = MulticonductorLine.PrincipalSqrt(series * shunt);
+            double velocity = omega > 0 && gamma.Imaginary > 0 ? omega / gamma.Imaginary : EmConstants.C0;
+            return (shunt == Complex.Zero ? Complex.Zero : MulticonductorLine.PrincipalSqrt(series / shunt), gamma, rm, lm, cm,
+                MulticonductorLine.PrincipalSqrt(series * new Complex(0, omega * cm.Real)).Real * RlgcToSparams.NeperToDb,
+                MulticonductorLine.PrincipalSqrt(new Complex(0, omega * lm) * shunt).Real * RlgcToSparams.NeperToDb,
+                gamma.Real * RlgcToSparams.NeperToDb,
+                Math.Pow(EmConstants.C0 / Math.Max(velocity, 1.0), 2.0), 1.0 / Math.Max(velocity, 1.0));
+        }
 
-        var summary = new ModalSummary(
-            zDiffCx,
-            gM[oddIdx],
-            zDiffCx.Magnitude,
-            zOddCx.Magnitude,
-            zEvenCx.Magnitude,
-            0.5 * zEvenCx.Magnitude,
-            eeffM[oddIdx],
-            eeffM[evenIdx],
-            2.0 * rMod[oddIdx],
-            2.0 * lMod[oddIdx],
-            0.5 * gMod[oddIdx],
-            0.5 * cMod[oddIdx],
-            acM[oddIdx],
-            adM[oddIdx],
-            atM[oddIdx],
-            delayM[oddIdx]);
-
-        return (sMat, summary);
+        var (even, odd) = (Mode(+1), Mode(-1));
+        return new ModalSummary(2.0 * odd.Z, odd.Gamma, 2.0 * odd.Z.Magnitude, odd.Z.Magnitude, even.Z.Magnitude, 0.5 * even.Z.Magnitude,
+            odd.Eeff, even.Eeff, 2.0 * odd.R, 2.0 * odd.L, -0.5 * omega * odd.C.Imaginary, 0.5 * odd.C.Real,
+            odd.Conductor, odd.Dielectric, odd.Total, even.Total, odd.Delay);
     }
 
     private static (double Z0, double ZDiff, double ZOdd, double ZEven, double Eeff) ComputeStaticSummary(

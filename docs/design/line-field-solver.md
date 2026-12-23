@@ -1,13 +1,14 @@
-# 2D PCB Line Field Solver — Architecture & Physics Design
+# The Line Calculator's field solver — architecture and physics
 
 ## 1. Purpose
 
-The **Line Field Solver** (`Tools ▸ Line Field Solver…`) is a standalone 2D boundary-element
-transmission-line cross-section field solver built natively inside `circuitRF`. It computes
-characteristic and modal impedances (`Z0`, `Zdiff`, `Zodd`, `Zeven`, `Zcomm`), effective
-permittivity (`εeff`), propagation delay, per-unit-length `RLGC(f)` matrices, conductor/dielectric
-attenuation (`αc`, `αd`, `αtot`), and single-ended or mixed-mode Touchstone S-parameters across
-broadband sweeps from **1 kHz to 40+ GHz**.
+`src/Engine/Mom/LineSolver` is a 2D boundary-element solver for a transmission line's cross-section. **Tools ▸ Line Calculator**
+is its window. It computes characteristic and modal impedances, effective permittivity, delay, per-unit-length `RLGC(f)`,
+conductor and dielectric attenuation, and single-ended or mixed-mode S-parameters.
+
+The window shows two answers for a line: this solve, and the closed-form model the schematic component simulates by. Both are
+kept because they answer different questions. The solve sees the coat, a second layer, the etch and the metal's thickness as they
+are; the model includes a microstrip's dispersion, which a quasi-static solve does not, and is what a simulation will give.
 
 ---
 
@@ -20,9 +21,9 @@ solver can be reused identically by the desktop UI and by automated tests:
 | :--- | :--- | :--- |
 | **`src/RfCore`** | Mixed-mode 4-port S-parameter algebra | `RFNetwork.SingleEndedToMixedMode`, `MixedModeToSingleEnded`, `DifferentialPortPairing`, `MixedMode4Port` |
 | **`src/Engine/Mom/LineSolver`** | Pure numerical 2D BEM, Green's functions, dispersion, roughness, 2D PEEC internal impedance | `CrossSectionBemSolver`, `ParallelPlateGreen2D`, `InternalImpedance2D`, `DispersiveDielectric`, `RoughnessSpec`, `FaceRoughness` |
-| **`src/Design/Layout/Em/LineSolver`** | Framework-free structure catalog, trapezoidal & conformal mask builders, Goal Seek, sensitivity, `.ctech` stackup import, via stub check, Touchstone/CSV export | `LineStructureKind`, `LineStructureCatalog`, `LineSolverService`, `LineStructureParameters` |
-| **`src/Render/Renderers`** | Framework-free Skia cross-section renderer (Light & Dark themes, dimension callouts, BEM mesh overlay) | `LineCrossSectionRenderer`, `LineCrossSectionRenderOptions` |
-| **`src/Ui`** | Thin Avalonia window, MVVM view model, Skia canvas host, Data Display plots, and `Tools ▸ Line Field Solver…` menu wiring | `LineFieldSolverWindow`, `LineFieldSolverViewModel`, `LineCrossSectionCanvas` |
+| **`src/Design/Layout/Em`** | The lines offered, their cross-sections from the same boxes the formulas read, the board's variations, synthesis on either answer, tolerance | `LineCalcElement`, `LineCrossSection`, `LineBoardDetails` |
+| **`src/Render/Renderers`** | The cross-section drawn with its dimensions, or its electric field | `LineCrossSectionRenderer` |
+| **`src/Ui`** | The window, its view model, the drawing's host and the plot | `LineCalcWindow`, `LineCalcViewModel`, `LineCrossSectionCanvas` |
 
 This boundary is enforced automatically by `tests/Firewall.Tests` (zero `Avalonia*` assembly
 references below `src/Ui`, and user-facing text gate compliance across `RfCore`, `Core`, `Engine`,
@@ -52,11 +53,12 @@ floating-point overflow for wide horizontal spans (`|x - x'| >> b`).
 
 ### 3.2 Conformal Dielectric Polygons & Coplanar Ground Conductors
 
-- **Conformal solder mask (`DielectricPolygon`)**: Piecewise-linear closed polygons (e.g. solder mask
-  specified by substrate thickness `C1`, trace-top thickness `C2`, and sidewall thickness `C3`) are
+- **Conformal solder mask (`DielectricPolygon`)**: a closed polygon following the metal, one thickness everywhere, is
   meshed along non-ground, non-slab boundary edges with permittivity contrast
   $K = (\varepsilon_1 - \varepsilon_2)/(\varepsilon_1 + \varepsilon_2)$ probed consistently against
   segment outward normals.
+- **An open board with no ground under it** ends in air at its lowest slab's bottom, which is meshed as an interface like any
+  other. Without it the board would go on downwards for ever.
 - **Coplanar ground pours (`GroundConductors`)**: Grounded coplanar waveguide (`CPWG`) side pours are
   modeled as explicit `V = 0` Dirichlet conductors in the BEM matrix without adding signal ports, so
   fringing capacitance and side-gap loading are captured natively.
@@ -113,22 +115,20 @@ into the exact unitary mixed-mode matrix `[Sdd, Sdc; Scd, Scc]`.
 
 ---
 
-## 4. Canonical PCB Structures (`LineStructureCatalog`)
+A pair's even and odd numbers are the symmetric average of its two strips' own terms, the convention of
+`BroadsideCoupledPair`, so that a stacked pair on an open board reads as its component does. A pair of like strips is unchanged by it.
+The S-parameters are formed from the true modes.
 
-Twelve structures ship out of the box with 50 Ω / 100 Ω defaults:
+---
 
-1. Surface Microstrip
-2. Coated Microstrip (conformal solder mask `C1, C2, C3`)
-3. Embedded Microstrip
-4. Edge-Coupled Surface Microstrip
-5. Edge-Coupled Coated Microstrip
-6. Centred Stripline
-7. Offset Stripline
-8. Dual-Dielectric Stripline
-9. Edge-Coupled Offset Stripline
-10. Broadside-Coupled Stripline
-11. Coated Grounded CPW (CPWG)
-12. Edge-Coupled CPWG
+## 4. Synthesis
+
+`LineCalcElement.Field.cs` finds the root of the field answer itself, starting from the dimensions the model's synthesis gives:
+one dimension by a bracketed secant in ln Z against ln x, two dimensions by Broyden on ln √(Ze·Zo) and ln(Ze/Zo). The length then follows
+from the phase, which is in proportion to it. An offset passes through zero, so it is searched linearly.
+
+A new line is a `LineCalcElement` with a `SectionCore`; the window, the drawing, synthesis, the sweep and the tolerances need
+nothing else.
 
 ---
 
@@ -143,11 +143,9 @@ Wheeler recession) is real and takes a real factorisation.
 
 `Prepare` returns everything that does not depend on the line length. `Evaluate` turns it into a sweep,
 so a length change recomputes S-parameters only. `QuickImpedance` is the lossless impedance from [C₀]
-and [C(f)], which is what Goal Seek, the tolerance corners and a parameter sweep iterate. Goal Seek
-measures the internal-inductance offset with a full solve and removes it, then verifies.
+and [C(f)].
 
-A positive etch factor replaces the typed upper width: W₂ = W₁ − 2·T/EF, where EF is the copper
-thickness divided by the undercut on one side.
+The etch is given as how much narrower the metal is at its top, both sides together; W is the width at the foot.
 
 ## 6. Verification Gates
 
@@ -161,9 +159,7 @@ thickness divided by the undercut on one side.
   causality, roughness ordering above 2× at 40 GHz, 1 kHz DC resistance & internal inductance rise,
   GMRES against a direct factorisation, the single-frequency knot, `QuickImpedance` against the
   lossless summary, length-independent `Evaluate`, and the field map.
-- `tests/Ui.Tests/Em/LineSolverServiceTests.cs` — All 12 canonical structures, Goal Seek convergence
-  (`< 0.1 Ω` preserving etch delta), RSS/worst-case sensitivity ordering, `.ctech` stackup import,
-  quarter-wave via-stub check, Touchstone/CSV export, the etch factor, field-solution reuse across a
-  length change, the setup file, and a parameter sweep.
-- `tests/Ui.Tests/Render/LineCrossSectionRendererTests.cs` — Headless Skia PNG generation (Light & Dark).
+- `tests/Ui.Tests/Em/TransmissionLineCalcTests.cs` — the board with no ground against an outside finite-difference solve, every line's
+  field answer against its component's model, field synthesis on a coated, etched and rough board, and the window.
+- `tests/Ui.Tests/Render/LineCrossSectionRendererTests.cs` — every cross-section drawn with the dimensions typed.
 - `tests/Firewall.Tests` — Full UI firewall & user-facing text gate verification.

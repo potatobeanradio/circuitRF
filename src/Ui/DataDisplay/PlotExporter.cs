@@ -226,7 +226,7 @@ namespace CircuitRF.Ui.DataDisplay
                              .ToList(),
                    annotations, PagePlacement.Letter);
 
-        private static void Draw(SKCanvas canvas, ClipboardPicture picture, RenderTheme theme)
+        internal static void Draw(SKCanvas canvas, ClipboardPicture picture, RenderTheme theme)
             => PlotComposer.Render(canvas, picture.Plots, theme, AppSettings.Current, picture.Page, picture.Annotations?.Items,
                                    picture.Annotations?.Zoom ?? 1, picture.Annotations?.OffsetX ?? 0,
                                    picture.Annotations?.OffsetY ?? 0, picture.Annotations?.Controls);

@@ -336,7 +336,7 @@
                                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Field bands:" FontSize="12" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" Name="CaptureBandsCombo"
                                           FontSize="12" MinWidth="180" SelectionChanged="OnWindowCaptureChanged"
-                                          ToolTip.Tip="How many bands of colour a field plot is drawn in when a 3D view is drawn as lines, by Copy Window, Copy as Vector and Export as Vector. More bands follow the field more smoothly and make a larger file."/>
+                                          ToolTip.Tip="How many bands of colour a field plot is drawn in when a 3D view is drawn as lines, by Copy Window, Copy as Vector and Export as Vector, and the Line Calculator's electric field. More bands follow the field more smoothly and make a larger file."/>
                                 </Grid>
                             </StackPanel>
                         </Border>

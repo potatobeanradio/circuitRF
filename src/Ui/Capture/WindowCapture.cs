@@ -77,6 +77,10 @@ public static class WindowCapture
     /// done well within it, and a row for each would bury the panel.</summary>
     public static readonly TimeSpan ProgressAppearsAfter = TimeSpan.FromSeconds(1);
 
+    /// <summary>The settings of the capture being recorded, or null: how a control that draws a field in pixels on screen knows to draw
+    /// it as shapes. Set for the length of one synchronous recording, on the UI thread.</summary>
+    public static WindowCaptureSettings? Recording { get; private set; }
+
     private static bool _copying;
 
     /// <summary>Copy <paramref name="window"/> to the clipboard as the settings say, and report what was copied. A 3D view drawn as
@@ -190,6 +194,7 @@ public static class WindowCapture
             using var flag = UiArtworkGenerator.CaptureScope();
             using var remap = Application.Current is { } app ? DocsPaintRemap.Scope(app) : null;
             using var vector = CircuitRF.Render.DataDisplay.PlotDocumentScope.Enter(budgetSurfaces: true);
+            Recording = settings;
             Avalonia.Controls.Documents.TextElement.SetFontFeatures(window, FontFeatureCollection.Parse("-calt"));
             window.UpdateLayout();
             picture = UiArtworkGenerator.Record(window);
@@ -197,6 +202,7 @@ public static class WindowCapture
         }
         finally
         {
+            Recording = null;
             if (hadFeatures) Avalonia.Controls.Documents.TextElement.SetFontFeatures(window, features);
             else window.ClearValue(Avalonia.Controls.Documents.TextElement.FontFeaturesProperty);
             scrolled?.Dispose();

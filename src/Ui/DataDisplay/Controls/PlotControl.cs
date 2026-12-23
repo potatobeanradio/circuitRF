@@ -1259,9 +1259,15 @@ namespace CircuitRF.Ui.DataDisplay.Controls
             ContainerProvider?.Invoke()?.PushAxesWindowChange(beforeWindow, beforeSecondary);
         }
 
+        /// <summary>What Copy and Export… do in a window whose plot is a picture and not part of a Data Display, so has nothing to paste
+        /// back as one; null for the Data Display's own.</summary>
+        public Func<Task>? CopyPictureHandler   { get; set; }
+        public Func<Task>? ExportPictureHandler { get; set; }
+
         private async void OnMenuExport(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
             if (_plot is null) return;
+            if (ExportPictureHandler is { } export) { await export(); return; }
             bool showFilePrefix = AppSettingsViewModel.Instance.EffectiveShowFilePrefix(
                 (_library?.Entries.Where(entry => entry.Snp is not null && !entry.Snp.IsEmpty).Count() ?? 0) > 1);
             await PlotExporter.ExportAsync(this, _plot, _theme, showFilePrefix, ContainerProvider?.Invoke());
@@ -1270,6 +1276,7 @@ namespace CircuitRF.Ui.DataDisplay.Controls
         private async Task OnMenuCopyPlot()
         {
             if (_plot is null) return;
+            if (CopyPictureHandler is { } copy) { await copy(); return; }
             bool showFilePrefix = AppSettingsViewModel.Instance.EffectiveShowFilePrefix(
                 (_library?.Entries.Count(e => e.Snp is not null && !e.Snp.IsEmpty) ?? 0) > 1);
             await PlotExporter.CopyPlotToClipboardAsync(

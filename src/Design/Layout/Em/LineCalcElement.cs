@@ -2,13 +2,16 @@
 // each as its boxes and its two directions. The window knows no part by name; a new part is a new LineCalcElement.
 //
 // Every number is the part's OWN model or the synthesis the schematic's planned parts use, so a part sized here simulates
-// as sized. Not here: parts that already take electrical parameters and size themselves (dividers, couplers, MDLY,
+// as sized. A part that is a uniform line has a second answer beside it, a field solve of its cross-section (LineCalcElement.Field.cs),
+// which also takes what the model leaves out: a solder mask, a second layer, etch. Not here: parts that already take electrical parameters and size themselves (dividers, couplers, MDLY,
 // MKLOPF), and junctions (MBEND, MMITER, MTEE, MCROSS), whose widths are their lines'.
 
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.Coupled;
 using CircuitRF.Core.Devices.Microstrip;
+using CircuitRF.Design.Layout.Em.LineSolver;
 using CircuitRF.Diagnostics;
+using CircuitRF.Engine.Mom.LineSolver;
 using static CircuitRF.Design.Layout.Em.TransmissionLineException;
 
 namespace CircuitRF.Design.Layout.Em;
@@ -16,7 +19,7 @@ namespace CircuitRF.Design.Layout.Em;
 public enum LineCalcPart
 {
     Microstrip, Curve, Taper, RadialStub, Gap, CoupledMicrostrip, BroadsideMicrostrip, CoupledArray,
-    Coplanar, GroundedCoplanar, Stripline, BroadsideStripline, Coaxial,
+    Coplanar, GroundedCoplanar, CoupledGroundedCoplanar, Stripline, OffsetStripline, CoupledStripline, BroadsideStripline, Coaxial,
 }
 
 /// <summary>What a number is, which decides the units it can be shown in.</summary>
@@ -35,6 +38,8 @@ public sealed record LineCalcAnswer(
 /// <summary>The boxes' numbers by key. Reading one that was not given is an error the user sees.</summary>
 public sealed class LineCalcValues(IReadOnlyDictionary<string, double> values)
 {
+    public IEnumerable<string> Keys => values.Keys;
+
     public double this[string key] =>
         values.TryGetValue(key, out double v) ? v : throw Refuse("missing", "{name} is needed.", ("name", key));
     public double Or(string key, double fallback) => values.TryGetValue(key, out double v) ? v : fallback;
@@ -48,7 +53,7 @@ public sealed class LineCalcValues(IReadOnlyDictionary<string, double> values)
     public double Er() => this["Er"] is >= 1 and var er ? er : throw Refuse("er-below-one", "εr must be 1 or more.");
 }
 
-public abstract class LineCalcElement(LineCalcPart part, string label)
+public abstract partial class LineCalcElement(LineCalcPart part, string label)
 {
     /// <summary>The window's name, and who a part's own refusals and warnings name.</summary>
     public const string ToolName = "Line Calculator";
@@ -64,8 +69,17 @@ public abstract class LineCalcElement(LineCalcPart part, string label)
     /// is no choice.</summary>
     public virtual IReadOnlyList<string> Adjustable => [];
 
-    /// <summary>The cross-section is solved as a field, which takes from tenths of a second to seconds.</summary>
+    /// <summary>What a choice of <see cref="Adjustable"/> is called.</summary>
+    public string AdjustLabel(string key) => key.Contains(',') ? key.Replace(",", " and ") : Physical.First(b => b.Key == key).Label;
+
+    /// <summary>The electrical boxes synthesis reads.</summary>
+    public virtual IReadOnlyList<string> Targets(string? adjust) => [.. Electrical.Select(b => b.Key)];
+
+    /// <summary>The part's own model is a solve of its cross-section, which takes from tenths of a second to seconds.</summary>
     public virtual bool FieldSolved => false;
+
+    /// <summary>There is a part, or a formula, for this line. A line with neither has the field solve only.</summary>
+    public virtual bool HasModel => true;
 
     /// <summary>The dimensions that keep their impedance when the substrate's height changes with them.</summary>
     public virtual IReadOnlyList<string> ScalesWithHeight =>
@@ -109,6 +123,9 @@ public abstract class LineCalcElement(LineCalcPart part, string label)
 
     protected static readonly IReadOnlyList<LineCalcBox> MicrostripBoxes = [Frequency, Er, TanD, Height, Thickness, Sigma];
 
+    protected static readonly IReadOnlyList<LineCalcBox> StriplineBoxes =
+        [Frequency, Er, TanD, Length("Ha", "Ha, to top plane", 0.2e-3), Length("Hb", "Hb, to bottom plane", 0.2e-3), Thickness, Sigma];
+
     protected static LineCalcBox Length(string key, string label, double metres) => new(key, label, LineCalcQuantity.Length, metres);
     protected static double PhaseDeg(double eeff, double lengthM, double f) => PlanarLineAngle.AngleRad(eeff, lengthM, f) * 180 / Math.PI;
     protected static double LengthM(double eeff, double phaseDeg, double f) => PlanarLineAngle.LengthMeters(eeff, phaseDeg * Math.PI / 180, f);
@@ -134,7 +151,10 @@ public static class LineCalcElements
         new GapElement(),
         new SingleLineElement(LineCalcPart.Coplanar, "Coplanar, no ground below (CPW)", TransmissionLineKind.Coplanar),
         new SingleLineElement(LineCalcPart.GroundedCoplanar, "Grounded coplanar (CPWG)", TransmissionLineKind.GroundedCoplanar),
+        new CoupledPlanarElement(LineCalcPart.CoupledGroundedCoplanar, "Coupled grounded coplanar"),
         new SingleLineElement(LineCalcPart.Stripline, "Stripline (SLIN)", TransmissionLineKind.Stripline),
+        new SingleLineElement(LineCalcPart.OffsetStripline, "Stripline, off centre (SLIN)", TransmissionLineKind.Stripline, offset: true),
+        new CoupledPlanarElement(LineCalcPart.CoupledStripline, "Coupled stripline, side by side"),
         new BroadsideElement(stripline: true),
         new SingleLineElement(LineCalcPart.Coaxial, "Coaxial", TransmissionLineKind.Coaxial),
     ];
@@ -143,7 +163,7 @@ public static class LineCalcElements
 }
 
 /// <summary>One line: <see cref="TransmissionLineCalc"/>'s kinds.</summary>
-internal sealed class SingleLineElement(LineCalcPart part, string label, TransmissionLineKind kind) : LineCalcElement(part, label)
+internal sealed class SingleLineElement(LineCalcPart part, string label, TransmissionLineKind kind, bool offset = false) : LineCalcElement(part, label)
 {
     private readonly bool _coax = kind == TransmissionLineKind.Coaxial;
     private readonly bool _coplanar = kind is TransmissionLineKind.Coplanar or TransmissionLineKind.GroundedCoplanar;
@@ -153,7 +173,7 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
         TransmissionLineKind.Coaxial => [Length("W", "Inner diameter", 3e-3), Length("D", "Outer diameter", 10e-3), Length("L", "L, length", 17e-3)],
         TransmissionLineKind.Coplanar or TransmissionLineKind.GroundedCoplanar =>
             [Length("W", "W, width", 3e-3), Length("G", "G, gap", 0.4e-3), Length("L", "L, length", 17e-3)],
-        _ => [Length("W", "W, width", kind == TransmissionLineKind.Stripline ? 0.6e-3 : 3e-3), Length("L", "L, length", 17e-3)],
+        _ => [Length("W", "W, width", kind == TransmissionLineKind.Stripline ? offset ? 0.14e-3 : 0.6e-3 : 3e-3), Length("L", "L, length", 17e-3)],
     };
 
     public override IReadOnlyList<LineCalcBox> Electrical => [Z0, Phase];
@@ -161,6 +181,7 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
     public override IReadOnlyList<LineCalcBox> Substrate { get; } = kind switch
     {
         TransmissionLineKind.Coaxial => [Frequency, Er, TanD, Sigma],
+        TransmissionLineKind.Stripline when offset => StriplineBoxes,
         TransmissionLineKind.Stripline => [Frequency, Er, TanD, Height with { Label = "H, between planes" }, Thickness, Sigma],
         _ => MicrostripBoxes,
     };
@@ -171,14 +192,35 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
     protected override LineCalcAnswer AnalyzeCore(LineCalcValues v)
     {
         double f = v["F"], l = v.NotNegative("L");
-        var r = TransmissionLineCalc.Analyze(Spec(v), f);
-        return new(new Dictionary<string, double> { ["Z0"] = r.Z0, ["Phase"] = r.PhaseDeg(l) },
+        return Answer(TransmissionLineCalc.Analyze(Spec(v), f), l);
+    }
+
+    private static LineCalcAnswer Answer(TransmissionLineResult r, double l) =>
+        new(new Dictionary<string, double> { ["Z0"] = r.Z0, ["Phase"] = r.PhaseDeg(l) },
         [
             new("Z0", r.Z0, LineCalcQuantity.Impedance), new("Phase", r.PhaseDeg(l), LineCalcQuantity.Angle),
             new("Effective εr", r.Eeff, LineCalcQuantity.Number), new("Quarter wave", r.WavelengthM / 4, LineCalcQuantity.Length),
             new("Loss over the length", r.LossDbPerM * l, LineCalcQuantity.Decibel),
         ], r.Warnings);
+
+    public override bool HasField => !_coax;
+    public override LineDetailUse Details => kind == TransmissionLineKind.Stripline ? LineDetailUse.OtherAbove : LineDetailUse.Cover | LineDetailUse.LowerLayer;
+
+    protected override LineCrossSection SectionCore(LineCalcValues v, LineBoardDetails d)
+    {
+        double w = v.Positive("W");
+        double? g = _coplanar ? v.Positive("G") : null;
+        if (kind != TransmissionLineKind.Stripline)
+            return LineCrossSection.Planar(Board(v, v.Positive("H")), d, w, null, g, kind != TransmissionLineKind.Coplanar, null, ("H", ""));
+        if (offset)
+            return LineCrossSection.Planar(Board(v, v.Positive("Hb")), d, w, null, null, true, v.Positive("Ha"), ("Hb", "Ha"));
+        double half = (v.Positive("H") - v.NotNegative("T")) / 2;
+        if (!(half > 0)) throw Refuse("strip-too-thick", "T must be smaller than H, the distance between the planes.");
+        return LineCrossSection.Planar(Board(v, half), d, w, null, null, true, half, ("H below", "H above"));
     }
+
+    protected override LineCalcAnswer FieldAnswer(LineFieldPoint p, LineCalcValues v, IReadOnlyList<string> warnings) =>
+        Answer(new TransmissionLineResult(p.ZMag, p.Eeff, p.AlphaTotalDbPerM, p.FreqHz, warnings), v.NotNegative("L"));
 
     protected override IReadOnlyDictionary<string, double> SynthesizeCore(LineCalcValues v, string? adjust)
     {
@@ -196,7 +238,8 @@ internal sealed class SingleLineElement(LineCalcPart part, string label, Transmi
     }
 
     private TransmissionLineSpec Spec(LineCalcValues v) => new(kind, v.Or("W", 0), v.Or("G", 0), v.Or("D", 0),
-        v.Or("H", 0), v.Or("T", 0), v["Er"], v["TanD"], v["Sigma"]);
+        offset ? v.Positive("Ha") + v.Positive("Hb") + v.NotNegative("T") : v.Or("H", 0), v.Or("T", 0), v["Er"], v["TanD"], v["Sigma"],
+        offset ? v.Positive("Hb") : null);
 }
 
 /// <summary>MCURVE: the line's Z0 from its width, and its phase over the effective arc (<see cref="MicrostripCurve"/>).</summary>

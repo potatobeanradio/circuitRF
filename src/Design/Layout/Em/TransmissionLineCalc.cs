@@ -28,8 +28,9 @@ public enum LineDimension { Width, Gap, OuterDiameter }
 /// <param name="D">A coaxial line's outer diameter.</param>
 /// <param name="H">Substrate height; for a stripline, the distance between its planes, the strip centred.</param>
 /// <param name="T">Conductor thickness.</param>
+/// <param name="Below">A stripline's height over its lower plane when it is not centred.</param>
 public sealed record TransmissionLineSpec(
-    TransmissionLineKind Kind, double W, double G, double D, double H, double T, double Er, double TanD, double Sigma);
+    TransmissionLineKind Kind, double W, double G, double D, double H, double T, double Er, double TanD, double Sigma, double? Below = null);
 
 /// <summary>What <see cref="TransmissionLineCalc.Analyze"/> found at one frequency.</summary>
 public sealed record TransmissionLineResult(double Z0, double Eeff, double LossDbPerM, double FreqHz, IReadOnlyList<string> Warnings)
@@ -163,8 +164,8 @@ public static class TransmissionLineCalc
     private static IReadOnlyList<ParameterAssignment> Substrate(TransmissionLineSpec s)
     {
         static ParameterAssignment P(string name, double v) => new(name, v.ToString("R", CultureInfo.InvariantCulture));
-        double half = (s.H - s.T) / 2;
-        ParameterAssignment[] height = s.Kind == TransmissionLineKind.Stripline ? [P("H1", half), P("H2", half)] : [P("H", s.H)];
+        double below = s.Below ?? (s.H - s.T) / 2;
+        ParameterAssignment[] height = s.Kind == TransmissionLineKind.Stripline ? [P("H1", s.H - s.T - below), P("H2", below)] : [P("H", s.H)];
         return [.. height, P("T", s.T), P("Er", s.Er), P("Sigma", s.Sigma), P("TanD", s.TanD)];
     }
 

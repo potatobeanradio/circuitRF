@@ -4,14 +4,18 @@ slug: reference/line-calculator.html
 doc-kind: Reference Guide
 breadcrumb: Docs > Reference > Line Calculator
 lede: A transmission line's dimensions from its impedance and phase, or the impedance and phase from its dimensions.
-keywords: line calculator, microstrip, stripline, coplanar, CPW, CPWG, coaxial, coupled lines, impedance, Z0, electrical length, synthesize, analyze, taper, radial stub
+keywords: line calculator, field solver, microstrip, stripline, coplanar, CPW, CPWG, coaxial, coupled lines, differential, impedance, Z0, electrical length, synthesize, analyze, solder mask, roughness, etch, tolerance, RLGC, Touchstone, taper, radial stub
 ---
 
 <nav class="toc">
 <h2>On this page</h2>
 <ol>
 <li><a href="#use">Using it</a></li>
+<li><a href="#answers">Field solver or formula</a></li>
 <li><a href="#board">The board and the units</a></li>
+<li><a href="#details">Board details</a></li>
+<li><a href="#studies">Over frequency, and tolerance</a></li>
+<li><a href="#out">Into a schematic or a file</a></li>
 <li><a href="#parts">What it calculates</a></li>
 <li><a href="#limits">Limits</a></li>
 </ol>
@@ -24,12 +28,28 @@ keywords: line calculator, microstrip, stripline, coplanar, CPW, CPWG, coaxial, 
 - **Synthesize** takes the Electrical values and fills in the dimensions.
 - **Analyze** takes the dimensions and fills in the Electrical values.
 
-**These dimensions give** always describes the dimensions in the boxes, and follows them as you type. When a line can be
-sized two ways, as a coplanar line can by its width or its gap, **Synthesize changes** picks which.
+**Results** always describes the dimensions in the boxes, and follows them as you type. When a line can be sized two ways, as a
+coplanar line can by its width or its gap, **Synthesize changes** picks which.
 
 {{ui: line-calculator}}
 
-For a pair of coupled lines, type either Ze and Zo, or Z0 and the coupling. Each restates the other.
+For a pair of coupled lines, type Ze and Zo, or Z0 and the coupling, or the differential impedance. Each restates the others.
+To size a pair for a differential impedance at a gap you have already chosen, set **Synthesize changes** to *W, width*.
+
+## Field solver or formula {#answers}
+
+Results shows two answers side by side, and **Solve with** picks the one Synthesize and Analyze use.
+
+| | Field solver | Formula |
+|---|---|---|
+| What it is | A solve of the cross-section you see drawn | The component's own model, which a schematic simulates |
+| Solder mask, second layer, etch | Included | Left out |
+| Dispersion of a microstrip | Left out | Included |
+| Speed | A moment; the old numbers are dimmed until it is done | At once, for most lines |
+
+Use the field solver to size copper for a real board. Use the formula to see what the schematic will simulate. On a bare board the
+two normally agree within a few percent; a larger difference means the line is outside what the formula was made for, or the
+frequency is high enough on that board for dispersion to matter.
 
 ## The board and the units {#board}
 
@@ -41,27 +61,64 @@ opens in the unit chosen there. Changing a box here changes nothing in the techn
 **Length units** puts every length in one unit. Each box also keeps a unit of its own; when they differ, Length units
 reads *Mixed*. A unit changes how a number reads, never the line.
 
+## Board details {#details}
+
+**Board details** holds what a real board has and the formulas leave out. Only the field solver reads it. It opens filled in when
+the technology has a dielectric over the metal or a roughness.
+
+| Box | Meaning |
+|---|---|
+| Above the line | Air, a thin coat that follows the metal, or a flat dielectric. Thickness is measured over the metal. |
+| H2, lower layer | A second dielectric between the first and the ground plane. 0 for none. |
+| Top narrower by | The etch: how much narrower the metal is at its top than at its foot, both sides together. **W** is the width at the foot. |
+| Roughness | RMS height, or peak to valley (Rz) for the snowball model |
+
+A stripline has another dielectric above it instead of a coat. While any of these is set, the formula's column is headed
+*Formula, bare board*.
+
+## Over frequency, and tolerance {#studies}
+
+**Over frequency** plots impedance, loss, effective εr or S-parameters between two frequencies. The formula is dashed where the
+component has one. εr and tan δ are taken as given at the Frequency box, and change slowly with frequency from there.
+
+**Tolerance** shows what the board shop's tolerances do to the impedance: one at a time, then together. *RSS* is the likely spread;
+*Worst case* has every tolerance at its limit at once. A wider strip takes its extra width from the gaps beside it.
+
+**Electric field** over the drawing shows where the field is strongest. **dB** colours it from 0 to −40 dB, which shows how far it
+spreads towards its neighbours. A pair is shown in its odd mode.
+
+## Into a schematic or a file {#out}
+
+- **Place in Schematic** puts the component on the pointer in the schematic last used, with these dimensions. The component
+  simulates on the schematic's own board and by its formula, without the board details.
+- **Export S-parameters…** writes a Touchstone file of the line at its length, field solver and board details included. Use it in an
+  SnP component when the details matter.
+- **Copy** and **Export…**, on a right-click of the drawing or the plot, make a picture of it, with or without the electric field.
+  Copy uses the **Format** and **Text** chosen in [Settings ▸ Copy / Image Export](settings.html#window-capture); Export… writes SVG,
+  PDF or PNG. A vector picture draws the electric field in as many colours as **Field bands** says there.
+- **Export RLGC…** writes impedance, effective εr, R, L, G, C and loss over frequency as CSV.
+
 ## What it calculates {#parts}
 
-| Element | Synthesize finds |
-|---|---|
-| Microstrip (MLIN), stripline (SLIN) | Width and length |
-| Coplanar (CPW), grounded coplanar (CPWG) | Width or gap, and length |
-| Coaxial | Inner or outer diameter, and length |
-| Coupled lines (MCLIN, MBCLIN, BCLIN) | Width, gap or offset, and length |
-| Coupled array (MCLA, MCLINN) | One width and one gap for all the strips, and length |
-| Curved line (MCURVE) | Width, and the radius for the angle turned |
-| Taper (MTAPER) | Both widths, and length |
-| Radial stub (MRADIAL) | Outer radius for a reactance at the feed |
-| Series gap (MGAP) | Gap for a series capacitance |
+| Element | Synthesize finds | Field solver |
+|---|---|---|
+| Microstrip (MLIN), stripline (SLIN), stripline off centre | Width and length | Yes |
+| Coplanar (CPW), grounded coplanar (CPWG) | Width or gap, and length | Yes |
+| Coupled lines (MCLIN, MBCLIN, BCLIN) | Width, gap or offset, and length | Yes |
+| Coupled grounded coplanar, coupled stripline side by side | Width, gap, and length | Only the field solver |
+| Coupled array (MCLA, MCLINN) | One width and one gap for all the strips, and length | |
+| Coaxial | Inner or outer diameter, and length | |
+| Curved line (MCURVE) | Width, and the radius for the angle turned | |
+| Taper (MTAPER) | Both widths, and length | |
+| Radial stub (MRADIAL) | Outer radius for a reactance at the feed | |
+| Series gap (MGAP) | Gap for a series capacitance | |
 
-Where a component is named, the numbers are that component's own model, so a line sized here simulates as it was sized.
-The coplanar line with no ground below and the coaxial line have no component of their own.
+Where a component is named, the formula is that component's own model. A line with no component cannot be placed in a schematic.
 
 ## Limits {#limits}
 
 - An answer outside a model's range is refused, and the message says what the line can reach.
-- MBCLIN, BCLIN and the coupled array are solved from their cross-section. The results are dimmed while that runs; an array of
-  many strips takes a second or two.
+- The field solver is quasi-static. The status line says when the board is thick enough against the wavelength for that to matter.
+- A pair stacked on an open board has two unlike strips. Its Ze and Zo are the average pair's, as MBCLIN's are.
 - The calculation is for a uniform line. For copper you have drawn, use the [Impedance panel](layout-editor.html#impedance-analysis) or an
   [EM setup](em-setup.html).

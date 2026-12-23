@@ -1,15 +1,17 @@
-<!-- Tools ▸ Line Calculator: the physical boxes over the electrical ones with the two directions between them, and the
-     substrate, the results and the drawing beside. -->
+<!-- Tools ▸ Line Calculator: the physical boxes over the electrical ones with the two directions between them; the board; and the
+     cross-section over what it gives. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:lc="using:CircuitRF.Ui.LineCalc"
         xmlns:v="using:CircuitRF.Ui.Views.LineCalc"
+        xmlns:c="using:CircuitRF.Ui.Controls"
+        xmlns:ddc="using:CircuitRF.Ui.DataDisplay.Controls"
         xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         x:Class="CircuitRF.Ui.Views.LineCalc.LineCalcWindow"
         x:DataType="lc:LineCalcViewModel"
         Title="Line Calculator"
-        Width="860" Height="660"
-        MinWidth="800" MinHeight="640"
+        Width="1220" Height="740"
+        MinWidth="1140" MinHeight="700"
         CanResize="True">
 
     <Window.Styles>
@@ -39,39 +41,65 @@
             <Setter Property="Padding"             Value="8,2"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
         </Style>
-        <Style Selector="ItemsControl.solving">
+        <Style Selector="SelectableTextBlock.solving">
             <Setter Property="Opacity" Value="0.45"/>
+        </Style>
+        <Style Selector="Expander">
+            <Setter Property="FontSize"   Value="14"/>
+            <Setter Property="MinHeight"  Value="32"/>
+            <Setter Property="Padding"    Value="10"/>
+        </Style>
+        <Style Selector="TabItem">
+            <Setter Property="FontSize"  Value="13"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Padding"   Value="10,2"/>
+        </Style>
+        <Style Selector="Button.small">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding"  Value="8,4"/>
         </Style>
     </Window.Styles>
 
     <Window.Resources>
         <DataTemplate x:Key="Box" x:DataType="lc:LineCalcField">
-            <Grid ColumnDefinitions="*,110,76" ColumnSpacing="6" Margin="0,2">
-                <TextBlock Classes="lbl" Text="{Binding Label}"/>
+            <Grid ColumnDefinitions="*,96,74" ColumnSpacing="6" Margin="0,2" IsEnabled="{Binding IsUsed}">
+                <TextBlock Classes="lbl" Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
                 <TextBox Grid.Column="1" Classes="num" Text="{Binding Text}" AutomationProperties.Name="{Binding Label}"/>
                 <ComboBox Grid.Column="2" ItemsSource="{Binding Units}" SelectedItem="{Binding Unit}" IsVisible="{Binding HasUnitChoice}"/>
                 <TextBlock Grid.Column="2" Classes="lbl" Margin="8,0,0,0" Text="{Binding Unit.Name}" IsVisible="{Binding HasFixedUnit}"/>
             </Grid>
         </DataTemplate>
+        <!-- A box in a row of them: over the plot, over the tolerances -->
+        <DataTemplate x:Key="Short" x:DataType="lc:LineCalcField">
+            <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,0">
+                <TextBlock Classes="lbl" Text="{Binding Label}"/>
+                <TextBox Classes="num" Width="52" Text="{Binding Text}" AutomationProperties.Name="{Binding Label}"/>
+                <TextBlock Classes="lbl" Text="{Binding Unit.Name}"/>
+            </StackPanel>
+        </DataTemplate>
     </Window.Resources>
 
-    <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="8">
+    <Grid ColumnDefinitions="350,330,*" ColumnSpacing="8" Margin="8">
 
         <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4" Margin="10,2">
-                <TextBlock Grid.Row="1" Classes="lbl" Text="Length units"/>
-                <ComboBox Grid.Row="1" Grid.Column="1" Name="LengthUnitBox" ItemsSource="{Binding LengthUnits}" SelectedItem="{Binding LengthUnit}"
-                          PlaceholderText="Mixed" ToolTip.Tip="Puts every length in one unit. The line does not change."/>
+            <Grid ColumnDefinitions="78,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4" Margin="10,2">
                 <TextBlock Classes="lbl" Text="Element"/>
                 <ComboBox Grid.Column="1" Name="ElementBox" ItemsSource="{Binding Elements}" SelectedItem="{Binding Element}"
                           DisplayMemberBinding="{Binding Label}"/>
+                <TextBlock Grid.Row="1" Classes="lbl" Text="Solve with"/>
+                <ComboBox Grid.Row="1" Grid.Column="1" Name="MethodBox" ItemsSource="{Binding Methods}" SelectedItem="{Binding Method}"
+                          IsEnabled="{Binding CanChooseMethod}"
+                          ToolTip.Tip="The answer Synthesize and Analyze use. The formula is what the schematic part simulates."/>
+                <TextBlock Grid.Row="2" Classes="lbl" Text="Length units"/>
+                <ComboBox Grid.Row="2" Grid.Column="1" Name="LengthUnitBox" ItemsSource="{Binding LengthUnits}" SelectedItem="{Binding LengthUnit}"
+                          PlaceholderText="Mixed" ToolTip.Tip="Puts every length in one unit. The line does not change."/>
             </Grid>
 
             <Border Classes="pane">
                 <StackPanel>
                     <TextBlock Classes="panelhdr" Text="Physical"/>
                     <ItemsControl Name="PhysicalBoxes" ItemsSource="{Binding Physical}" ItemTemplate="{StaticResource Box}"/>
-                    <Grid ColumnDefinitions="*,192" ColumnSpacing="6" Margin="0,2" IsVisible="{Binding CanChooseAdjust}">
+                    <Grid ColumnDefinitions="*,176" ColumnSpacing="6" Margin="0,2" IsVisible="{Binding CanChooseAdjust}">
                         <TextBlock Classes="lbl" Text="Synthesize changes"/>
                         <ComboBox Grid.Column="1" Name="AdjustBox" ItemsSource="{Binding AdjustChoices}" SelectedItem="{Binding Adjust}"/>
                     </Grid>
@@ -109,7 +137,7 @@
             </Panel>
         </StackPanel>
 
-        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+        <StackPanel Grid.Column="1" Spacing="8">
             <Border Classes="pane">
                 <StackPanel>
                     <TextBlock Classes="panelhdr" Text="Substrate and frequency"/>
@@ -117,25 +145,119 @@
                 </StackPanel>
             </Border>
 
-            <Border Grid.Row="1" Classes="pane">
+            <!-- Last in its column, so opening it moves nothing -->
+            <Expander Name="DetailsBox" HorizontalAlignment="Stretch" IsEnabled="{Binding HasSection}"
+                      IsExpanded="{Binding ShowDetails}" ToolTip.Tip="What the formula leaves out: solder mask, a second layer, etch and roughness">
+                <Expander.Header><TextBlock FontWeight="SemiBold" Text="Board details"/></Expander.Header>
                 <StackPanel>
-                    <TextBlock Classes="panelhdr" Text="These dimensions give"/>
-                    <ItemsControl Name="ResultRows" ItemsSource="{Binding Results}" Classes.solving="{Binding IsSolving}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="lc:LineCalcRow">
-                                <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                                    <TextBlock Classes="lbl" Text="{Binding Label}"/>
-                                    <SelectableTextBlock Grid.Column="1" FontSize="12" Text="{Binding Value}"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <Grid ColumnDefinitions="*,176" ColumnSpacing="6" Margin="0,2">
+                        <TextBlock Classes="lbl" Text="Above the line"/>
+                        <ComboBox Grid.Column="1" Name="CoverBox" ItemsSource="{Binding CoverChoices}" SelectedItem="{Binding Cover}"/>
+                    </Grid>
+                    <ItemsControl Name="CoverBoxes" ItemsSource="{Binding CoverBoxes}" ItemTemplate="{StaticResource Box}"/>
+                    <ItemsControl Name="DetailBoxes" ItemsSource="{Binding OtherDetails}" ItemTemplate="{StaticResource Box}"/>
+                    <Grid ColumnDefinitions="*,176" ColumnSpacing="6" Margin="0,2">
+                        <TextBlock Classes="lbl" Text="Roughness model"/>
+                        <ComboBox Grid.Column="1" Name="RoughnessBox" ItemsSource="{x:Static lc:LineCalcViewModel.RoughnessModels}"
+                                  SelectedItem="{Binding RoughnessModel}"/>
+                    </Grid>
                 </StackPanel>
+            </Expander>
+        </StackPanel>
+
+        <Grid Grid.Column="2" RowDefinitions="2*,3*" RowSpacing="8">
+            <Border Classes="pane" Padding="4" Name="DrawingPane">
+                <Border.ContextMenu>
+                    <ContextMenu Name="DrawingMenu">
+                        <MenuItem Header="Copy" Click="OnCopyDrawing"><MenuItem.Icon><mi:MaterialIcon Kind="ContentCopy"/></MenuItem.Icon></MenuItem>
+                        <MenuItem Header="Export…" Click="OnExportDrawing"><MenuItem.Icon><mi:MaterialIcon Kind="FileExportOutline"/></MenuItem.Icon></MenuItem>
+                    </ContextMenu>
+                </Border.ContextMenu>
+                <Grid RowDefinitions="24,*">
+                    <c:LineCrossSectionCanvas Name="SectionView" Grid.Row="1" Section="{Binding Section}" Field="{Binding FieldMap}" FieldInDb="{Binding FieldInDb}" IsVisible="{Binding HasSection}"
+                                              UnitName="{Binding ShownUnit.Name}" UnitMetres="{Binding ShownUnit.Scale}"/>
+                    <v:LineSectionControl Name="PartView" Grid.Row="1" Part="{Binding Element.Part}" Ink="{DynamicResource SystemControlForegroundBaseHighBrush}"
+                                          IsVisible="{Binding !HasSection}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="16" Margin="4,0" IsVisible="{Binding HasSection}">
+                        <CheckBox Name="FieldBox" Content="Electric field" FontSize="12" MinHeight="24" IsChecked="{Binding ShowField}"/>
+                        <CheckBox Name="FieldDbBox" Content="dB" FontSize="12" MinHeight="24" IsChecked="{Binding FieldInDb}" IsEnabled="{Binding ShowField}"
+                                  ToolTip.Tip="Colours the field from 0 to −40 dB, which shows how far it spreads"/>
+                    </StackPanel>
+                </Grid>
             </Border>
 
-            <Border Grid.Row="2" Classes="pane">
-                <v:LineSectionControl Part="{Binding Element.Part}" Ink="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+            <Border Grid.Row="1" Classes="pane" Padding="4">
+                <TabControl Name="Tabs" SelectedIndex="{Binding Tab}" Padding="0">
+                    <TabItem Header="Results">
+                        <Grid RowDefinitions="Auto,*" Margin="6,4">
+                            <Grid ColumnDefinitions="*,88,130" Margin="0,0,14,4">
+                                <TextBlock Grid.Column="1" Classes="lbl" FontWeight="SemiBold" Text="Field solver" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Column="2" Classes="lbl" FontWeight="SemiBold" Text="{Binding FormulaHeader}" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <ScrollViewer Grid.Row="1">
+                                <ItemsControl Name="ResultRows" ItemsSource="{Binding Results}" Margin="0,0,14,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="lc:LineCalcRow">
+                                            <Grid ColumnDefinitions="*,88,130" Margin="0,1">
+                                                <TextBlock Classes="lbl" Text="{Binding Label}"/>
+                                                <SelectableTextBlock Grid.Column="1" FontSize="12" HorizontalAlignment="Right" Text="{Binding Field}"
+                                                                     Classes.solving="{Binding $parent[Window].((lc:LineCalcViewModel)DataContext).FieldIsOld, FallbackValue=False}"/>
+                                                <SelectableTextBlock Grid.Column="2" FontSize="12" HorizontalAlignment="Right" Text="{Binding Formula}"
+                                                                     Classes.solving="{Binding $parent[Window].((lc:LineCalcViewModel)DataContext).FormulaIsOld, FallbackValue=False}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </TabItem>
+                    <TabItem Header="Over frequency" IsEnabled="{Binding HasSection}">
+                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4" Margin="6,4">
+                            <StackPanel Orientation="Horizontal">
+                                <ComboBox Name="CurveBox" Width="130" Margin="0,0,12,0" ItemsSource="{x:Static lc:LineCalcViewModel.Curves}" SelectedItem="{Binding Curve}"/>
+                                <ContentControl Content="{Binding StartFrequency}" ContentTemplate="{StaticResource Short}"/>
+                                <ContentControl Content="{Binding StopFrequency}" ContentTemplate="{StaticResource Short}"/>
+                            </StackPanel>
+                            <ddc:PlotControl Grid.Row="1" Name="PlotView" Plot="{Binding Plot}" CanDeletePlot="False" CanEditPlotProperties="False"/>
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button Classes="small" Name="TouchstoneButton" Content="Export S-parameters…" Click="OnExportTouchstone"/>
+                                <Button Classes="small" Name="CsvButton" Content="Export RLGC…" Click="OnExportCsv"/>
+                            </StackPanel>
+                        </Grid>
+                    </TabItem>
+                    <TabItem Header="Tolerance" IsEnabled="{Binding HasSection}">
+                        <StackPanel Margin="6,4" Spacing="6">
+                            <StackPanel Orientation="Horizontal">
+                                <ContentControl Content="{Binding HeightTolerance}" ContentTemplate="{StaticResource Short}"/>
+                                <ContentControl Content="{Binding ErTolerance}" ContentTemplate="{StaticResource Short}"/>
+                                <ContentControl Content="{Binding WidthTolerance}" ContentTemplate="{StaticResource Short}"/>
+                            </StackPanel>
+                            <Grid ColumnDefinitions="*,70,70,110">
+                                <TextBlock Classes="lbl" FontWeight="SemiBold" Text="{Binding ToleranceOf}"/>
+                                <TextBlock Grid.Column="1" Classes="lbl" FontWeight="SemiBold" Text="Low, Ω" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Column="2" Classes="lbl" FontWeight="SemiBold" Text="High, Ω" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Column="3" Classes="lbl" FontWeight="SemiBold" Text="Change" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <ItemsControl Name="ToleranceRows" ItemsSource="{Binding Tolerances}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="lc:LineToleranceShown">
+                                        <Grid ColumnDefinitions="*,70,70,110" Margin="0,1">
+                                            <TextBlock Classes="lbl" Text="{Binding Label}"/>
+                                            <SelectableTextBlock Grid.Column="1" FontSize="12" HorizontalAlignment="Right" Text="{Binding Low}"/>
+                                            <SelectableTextBlock Grid.Column="2" FontSize="12" HorizontalAlignment="Right" Text="{Binding High}"/>
+                                            <SelectableTextBlock Grid.Column="3" FontSize="12" HorizontalAlignment="Right" Text="{Binding Change}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </TabItem>
+                </TabControl>
             </Border>
         </Grid>
+
+        <Button Grid.Column="1" Name="PlaceButton" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Command="{Binding PlaceCommand}" IsEnabled="{Binding CanPlace}" Content="Place in Schematic"
+                ToolTip.Tip="Puts this part, with these dimensions, on the pointer in the active schematic"/>
     </Grid>
 </Window>

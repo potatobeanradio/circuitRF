@@ -11094,7 +11094,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private void NewLineCalc() => Views.LineCalc.LineCalcWindow.ShowStandalone(
         ResolveOwner(null),
         (ResolveActiveDocumentForCommands() as LayoutDocument)?.ActiveViewModel?.Technology ?? ResolveTechFor(techRef: null, clayPath: null).Tech,
-        PreferredUnits.Length, PreferredUnits.Frequency);
+        PreferredUnits.Length, PreferredUnits.Frequency, () => _lastActiveSchematicDoc?.ActiveViewModel);
 
     /// <summary>
     /// Tools ▸ Signal Designer: the Designer on no MOD_Source, to design a signal — or read an I/Q file — preview it and
@@ -11109,15 +11109,6 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// </summary>
     [RelayCommand]
     private void NewSParameterViewer() => Views.SParameters.SParameterViewerWindow.ShowStandalone(ResolveOwner(null));
-
-    /// <summary>
-    /// Tools ▸ Line Field Solver…: standalone 2D BEM PCB transmission-line cross-section solver.
-    /// Needs no workspace; automatically imports stackup presets from the workspace's technology when open.
-    /// </summary>
-    [RelayCommand]
-    private void NewLineFieldSolver() => Views.LineSolver.LineFieldSolverWindow.ShowStandalone(
-        MicrostripSubstrateInjection.ResolveWorkspaceTechnology(CurrentWorkspaceRoot), ResolveOwner(null),
-        () => _lastActiveSchematicDoc?.ActiveViewModel);
 
     /// <summary>Tools ▸ RF Chain Budget: an empty chain, in a window of its own. Needs no workspace until it is
     /// transferred to a schematic.</summary>

@@ -401,6 +401,8 @@ was made in: PNG for *Bitmap*, otherwise SVG, PDF or EMF. The file name it sugge
 that had focus when you copied, or the window's title. Clearing the Messages panel discards the copies its lines were
 holding.
 
+**Copy** in the [Line Calculator](line-calculator.html) uses this **Format** and **Text** for its drawing and its plot.
+
 | Control | What it does |
 |---|---|
 | **Format** | *SVG*, the default, or *PDF*. On Windows there is also *EMF*, a metafile, which is the default there because office applications paste it as a vector picture. EMF always draws text as outlines, so **Text** shows *Outlines* and cannot be changed while EMF is chosen. *Bitmap* copies the window as a bitmap only, with its 3D views as the screen shows them, so **Text** cannot be changed while it is chosen; the **3D Views** box still sets how **Copy as Vector** draws, which stays vector. |
@@ -413,7 +415,7 @@ How a 3D view is drawn by **Copy Window**, and by the 3D view's own **Copy as Ve
 | Control | What it does |
 |---|---|
 | **Draw as** | *Filled Lines*, the default, draws a 3D view as vector lines with hidden edges removed and each object filled in its colour where it shows, shaded by the way each face is turned, with its field plots as bands of colour, its mesh as thin lines and its drawing grid when the grid is showing. *Lines* draws the same without the fills, the same drawing as the 3D view's **Copy as Vector**. *Bitmap* puts a 3D view in the copy as it looks on screen, with shading, transparency, field plots and mesh, as an image inside the vector picture. The 3D view's **Copy as Vector** and **Export as Vector…** are always vector: they draw *Lines* when *Lines* is chosen and *Filled Lines* otherwise, *Bitmap* included. A field the view shows with no field plot is left out, and the message after the copy says so. The rest of the window is vector either way. |
-| **Field bands** | How many bands of colour a field plot is drawn in when a 3D view is copied as lines: *16*, *32* (the default), *64*, *128* or *256*. More bands follow the colour map more smoothly and make a larger file. It applies to **Copy as Vector** and **Export as Vector…** too. |
+| **Field bands** | How many bands of colour a field plot is drawn in when a 3D view is copied as lines: *16*, *32* (the default), *64*, *128* or *256*. More bands follow the colour map more smoothly and make a larger file. It applies to **Copy as Vector** and **Export as Vector…** too, and to the electric field in the [Line Calculator](line-calculator.html). |
 
 ## Layout {#layout}
 

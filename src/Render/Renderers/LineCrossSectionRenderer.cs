@@ -1,4 +1,5 @@
 using System.Globalization;
+using Clipper2Lib;
 using CircuitRF.Design.Layout.Em.LineSolver;
 using CircuitRF.Engine.Mom;
 using CircuitRF.Engine.Mom.LineSolver;
@@ -6,25 +7,18 @@ using SkiaSharp;
 
 namespace CircuitRF.Render;
 
-/// <summary>Display unit for dimension callouts drawn on the cross-section canvas.</summary>
-public enum CrossSectionUnit
-{
-    Microns,
-    Mils,
-    Millimeters,
-}
-
 /// <summary>Rendering options for <see cref="LineCrossSectionRenderer"/>.</summary>
+/// <param name="UnitName">What the dimensions are written in, and <paramref name="UnitMetres"/> what one of it is.</param>
+/// <param name="Field">The field to draw in place of the dimensions.</param>
+/// <param name="FieldBands">Draws the field as this many bands of colour, as shapes, for a vector picture; null for pixels.</param>
+/// <param name="FieldInDb">Colours the field by its level in dB below the scale's top, down to −40 dB, in place of by its size.</param>
 public sealed record LineCrossSectionRenderOptions(
-    bool                     IsDark = false,
-    CrossSectionUnit         Unit = CrossSectionUnit.Microns,
-    bool                     ShowDimensions = true,
-    bool                     ShowMesh = false,
-    IReadOnlyList<EmSegment>? PreviewSegments = null,
-    double?                  SolvedZOhms = null,
-    double?                  SolvedEeff = null,
-    CrossSectionFieldMap?    Field = null,
-    bool                     FieldIsPotential = false);
+    bool IsDark = false,
+    string UnitName = "mm",
+    double UnitMetres = 1e-3,
+    CrossSectionFieldMap? Field = null,
+    int? FieldBands = null,
+    bool FieldInDb = false);
 
 /// <summary>
 /// Framework-free Skia renderer for 2D PCB transmission-line cross sections. Lives below the UI
@@ -33,44 +27,27 @@ public sealed record LineCrossSectionRenderOptions(
 /// </summary>
 public static class LineCrossSectionRenderer
 {
-    private const double MicronsPerMil = 25.4;
-
-    public static void Draw(
-        SKCanvas                    canvas,
-        SKRect                      bounds,
-        LineStructureKind           kind,
-        LineStructureParameters     parameters,
-        CrossSectionProblem         problem,
-        LineCrossSectionRenderOptions? options = null)
+    public static void Draw(SKCanvas canvas, SKRect bounds, LineCrossSection section, LineCrossSectionRenderOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(canvas);
-        ArgumentNullException.ThrowIfNull(parameters);
-        ArgumentNullException.ThrowIfNull(problem);
+        ArgumentNullException.ThrowIfNull(section);
         var opt = options ?? new LineCrossSectionRenderOptions();
         if (bounds.Width <= 4 || bounds.Height <= 4) return;
 
-        var info = LineStructureCatalog.Info(kind);
+        var problem = section.Problem;
         var pal = Palette.ForTheme(opt.IsDark);
 
         canvas.Save();
         canvas.ClipRect(bounds);
-
-        // Background
-        using (var bg = new SKPaint { Color = pal.Background, Style = SKPaintStyle.Fill })
-            canvas.DrawRect(bounds, bg);
-
-        // Compute world bounding box around signal conductors, ground planes, and solder mask.
-        ComputeWorldBounds(kind, parameters, problem, out double xMin, out double xMax, out double yMin, out double yMax);
+        ComputeWorldBounds(problem, out double xMin, out double xMax, out double yMin, out double yMax);
 
         // Margins hold the dimension lanes. They stay small enough that a short pane still
-        // leaves the board tall enough to read, including the Er label inside each dielectric.
-        bool dims = opt.ShowDimensions;
-        bool coat = parameters.C1 > 1e-9 || parameters.C2 > 1e-9;
-        float padLeft = dims ? 124f : 28f;
-        float padRight = dims ? 124f : 28f;
-        if (opt.Field is not null) padRight += 36f;
-        float padTop = dims ? 64f : 26f;
-        float padBottom = dims ? 70f : 18f;
+        // leaves the board tall enough to read, including the εr label inside each dielectric.
+        bool dims = opt.Field is null;
+        float padLeft = dims ? 100f : 12f;
+        float padRight = dims ? 124f : 64f;
+        float padTop = dims ? 44f : 14f;
+        float padBottom = dims ? 62f : 30f;
         FitPadding(bounds, ref padLeft, ref padRight, ref padTop, ref padBottom);
         var plot = new SKRect(
             bounds.Left + padLeft,
@@ -106,10 +83,10 @@ public static class LineCrossSectionRenderer
             slabLeft = Math.Max(plot.Left, ToX(shown.XMin));
             slabRight = Math.Min(plot.Right, ToX(shown.XMax));
         }
-        float planeThickPx = Math.Clamp((float)(parameters.T * sy * 0.85), 10f, 18f);
+        const float planeThickPx = 14f;
 
         // 1. Horizontal dielectric slabs (skip infinite air above the board).
-        DrawDielectricSlabs(canvas, problem, slabLeft, slabRight, ToY, pal);
+        DrawDielectricSlabs(canvas, problem, slabLeft, slabRight, ToY, opt.Field is null, pal);
 
         // 2. Conformal dielectric polygons (e.g. solder mask).
         DrawDielectricPolygons(canvas, problem, slabLeft, slabRight, ToX, ToY, pal);
@@ -117,7 +94,10 @@ public static class LineCrossSectionRenderer
         // 2b. Solved field, drawn over the dielectrics and under the metal. The scale comes later,
         // after the conductors, so it is not painted behind them.
         if (opt.Field is { } field)
-            DrawField(canvas, field, opt.FieldIsPotential, ToX, ToY, pal);
+            {
+            if (opt.FieldBands is { } bands) DrawFieldBands(canvas, field, bands, opt.FieldInDb, ToX, ToY, pal);
+            else DrawField(canvas, field, opt.FieldInDb, ToX, ToY, pal);
+        }
 
         // 3. Bottom and optional top ground reference planes.
         if (problem.BottomGround is not null)
@@ -139,137 +119,60 @@ public static class LineCrossSectionRenderer
         for (int i = 0; i < problem.SignalConductors.Count; i++)
         {
             var sc = problem.SignalConductors[i];
-            string lbl = problem.SignalConductors.Count == 1
-                ? "SIG"
-                : i == 0 ? "SIG+" : "SIG−";
+            string lbl = problem.SignalConductors.Count == 1 ? "" : i == 0 ? "1" : "2";
             DrawConductorPolygon(canvas, sc.Outline, ToX, ToY, pal.CopperFill, pal.CopperStroke, lbl, pal.OnMetalInk);
         }
 
-        // 6. Optional BEM mesh segment overlay.
-        if (opt.ShowMesh && opt.PreviewSegments is { Count: > 0 } segs)
-            DrawMeshOverlay(canvas, segs, ToX, ToY, plot, pal);
-
-        // 7. Engineering dimension callouts.
-        if (opt.ShowDimensions)
-            DrawDimensions(canvas, bounds, kind, parameters, info, problem, slabLeft, slabRight, ToX, ToY, opt.Unit, pal);
-
-        // 7b. Field scale, in the margin reserved above, clear of the metal.
-        if (opt.Field is { } legendField)
-            DrawFieldLegend(canvas, legendField, opt.FieldIsPotential, slabRight + 12f, plot.Top + 8f, plot.Height, pal);
-
-        // 8. Header title + solved badge.
-        float badgeRight = opt.Field is null ? bounds.Right - 12f : Math.Min(bounds.Right - 12f, slabRight - 8f);
-        DrawHeader(canvas, bounds, info, opt, pal, badgeRight);
+        // 6. The dimensions, or the field's scale in the margin reserved for it.
+        if (opt.Field is { } scaled)
+            DrawFieldLegend(canvas, slabRight + 12f, plot.Top + 8f, plot.Height, opt.FieldBands, opt.FieldInDb, pal);
+        else
+            DrawDimensions(canvas, bounds, section, slabLeft, slabRight, ToX, ToY, opt, pal);
 
         canvas.Restore();
     }
 
-    /// <summary>Headless PNG rasterizer for CLI/tests (no Avalonia dependency).</summary>
-    public static byte[] RenderToPngBytes(
-        LineStructureKind             kind,
-        LineStructureParameters       parameters,
-        CrossSectionProblem           problem,
-        int                           width = 760,
-        int                           height = 360,
-        LineCrossSectionRenderOptions? options = null)
-    {
-        var imageInfo = new SKImageInfo(Math.Max(width, 64), Math.Max(height, 64), SKColorType.Rgba8888, SKAlphaType.Premul);
-        using var surface = SKSurface.Create(imageInfo);
-        Draw(surface.Canvas, new SKRect(0, 0, imageInfo.Width, imageInfo.Height), kind, parameters, problem, options);
-        using var image = surface.Snapshot();
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-        return data.ToArray();
-    }
-
     // ── Sub-drawers ───────────────────────────────────────────────────────────────────────────
 
-    /// <summary>The world window <see cref="Draw"/> frames the cross section in, in metres.</summary>
-    public static void ComputeWorldBounds(
-        LineStructureKind kind, LineStructureParameters p, CrossSectionProblem prob,
-        out double xMin, out double xMax, out double yMin, out double yMax)
+    /// <summary>The window <see cref="Draw"/> frames the cross section in, in metres, and the one to solve a field on: the metal
+    /// with some board on each side, and a little air over an open board.</summary>
+    public static void ComputeWorldBounds(CrossSectionProblem prob, out double xMin, out double xMax, out double yMin, out double yMax)
     {
-        double sigXMin = double.MaxValue, sigXMax = double.MinValue;
-        double sigYMax = 0.0;
-        foreach (var sc in prob.SignalConductors)
-        {
-            foreach (var pt in sc.Outline)
-            {
-                if (pt.X < sigXMin) sigXMin = pt.X;
-                if (pt.X > sigXMax) sigXMax = pt.X;
-                if (pt.Y > sigYMax) sigYMax = pt.Y;
-            }
-        }
-        if (sigXMin > sigXMax) { sigXMin = -p.W1; sigXMax = p.W1; }
-
-        double spanX = Math.Max(sigXMax - sigXMin, p.W1);
-        double marginX = LineStructureCatalog.Info(kind).HasCoplanarGround
-            ? Math.Max(p.D1 * 2.4, spanX * 0.85)
-            : Math.Max(spanX * 0.95, p.H1 * 1.4);
-
-        xMin = sigXMin - marginX;
-        xMax = sigXMax + marginX;
-
-        yMin = prob.BottomGround?.Y ?? 0.0;
-        foreach (var gc in prob.GroundConductors)
-        foreach (var pt in gc.Outline)
-            if (pt.Y < yMin) yMin = pt.Y;
-        yMax = prob.TopGround?.Y ?? (sigYMax + Math.Max(p.C2 * 1.3, p.H1 * 0.18));
-        foreach (var slab in prob.Slabs)
-            if (!double.IsInfinity(slab.YTop) && slab.YTop > yMax) yMax = slab.YTop;
-        foreach (var poly in prob.DielectricPolygons)
-        foreach (var pt in poly.Outline)
-            if (pt.Y > yMax) yMax = pt.Y;
-        if (kind == LineStructureKind.EmbeddedMicrostrip)
-            yMax = Math.Max(yMax, p.H1 + p.T + p.H2 + p.H1 * 0.12);
-
-        double padY = Math.Max((yMax - yMin) * 0.06, p.T * 0.45);
-        yMin -= padY * 0.30;
-        yMax += padY * 0.40;
+        var metal = prob.SignalConductors.SelectMany(c => c.Outline).ToList();
+        xMin = metal.Min(pt => pt.X);
+        xMax = metal.Max(pt => pt.X);
+        yMin = prob.Slabs.Min(s => s.YBottom);
+        yMax = prob.Slabs.Where(s => !double.IsInfinity(s.YTop)).Max(s => s.YTop);
+        double board = yMax - yMin, margin = Math.Max(0.6 * (xMax - xMin), 0.7 * board), x0 = xMin;
+        // Enough of a ground beside the line to show that it goes on
+        if (prob.GroundConductors.Count > 0) margin = Math.Max(margin, 3 * (x0 - prob.GroundConductors[0].Outline.Max(pt => pt.X)));
+        (xMin, xMax) = (xMin - margin, xMax + margin);
+        yMax = Math.Max(yMax, metal.Max(pt => pt.Y));
+        foreach (var pt in prob.DielectricPolygons.SelectMany(p => p.Outline)) yMax = Math.Max(yMax, pt.Y);
+        if (prob.TopGround is null) yMax += 0.12 * board;
     }
 
-    /// <summary>
-    /// The window the field is solved and drawn on: the same width the cross-section frames, and
-    /// only the board plus a little air above the metal. The framing padding would paint a block of
-    /// colour above the dielectric and leave the grounds sticking out of it.
-    /// </summary>
-    public static void ComputeFieldBounds(
-        LineStructureKind kind, LineStructureParameters p, CrossSectionProblem prob,
-        out double xMin, out double xMax, out double yMin, out double yMax)
+    private const double DbShown = 40;
+
+    /// <summary>Where a field strength lies on the colour scale, 0 to 1.</summary>
+    private static double Level(CrossSectionFieldMap field, int at, bool inDb)
     {
-        ComputeWorldBounds(kind, p, prob, out xMin, out xMax, out _, out _);
-        yMin = (prob.BottomGround?.Y ?? 0.0) - Math.Max(p.T, 1e-6);
-        double top = 0.0;
-        foreach (var sc in prob.SignalConductors)
-        foreach (var pt in sc.Outline)
-            if (pt.Y > top) top = pt.Y;
-        foreach (var gc in prob.GroundConductors)
-        foreach (var pt in gc.Outline)
-            if (pt.Y > top) top = pt.Y;
-        if (prob.TopGround is { } tg && tg.Y > top) top = tg.Y;
-        yMax = top + Math.Max(p.C2, 0.2 * Math.Max(p.H1, 1e-6));
-        if (yMax <= yMin) yMax = yMin + Math.Max(p.H1, 1e-4);
+        double e = Math.Min(field.EMagnitude[at] / field.EScale, 1);
+        return inDb ? Math.Max(0, 1 + 20 * Math.Log10(Math.Max(e, 1e-12)) / DbShown) : e;
     }
 
     private static void DrawField(
-        SKCanvas canvas, CrossSectionFieldMap field, bool potential,
-        Func<double, float> toX, Func<double, float> toY, Palette pal)
+        SKCanvas canvas, CrossSectionFieldMap field, bool inDb, Func<double, float> toX, Func<double, float> toY, Palette pal)
     {
         int nx = field.Nx, ny = field.Ny;
         if (nx < 2 || ny < 2) return;
         double dx = (field.XMax - field.XMin) / (nx - 1);
         double dy = (field.YMax - field.YMin) / (ny - 1);
-        double scale = potential
-            ? Math.Max(Math.Max(Math.Abs(field.PotentialMax), Math.Abs(field.PotentialMin)), 1e-9)
-            : field.EScale;
 
         using var bmp = new SKBitmap(nx, ny, SKColorType.Rgba8888, SKAlphaType.Premul);
         for (int row = 0; row < ny; row++)
         for (int col = 0; col < nx; col++)
-        {
-            int k = row * nx + col;
-            double v = potential ? field.Potential[k] / scale : Math.Min(field.EMagnitude[k] / scale, 1.0);
-            bmp.SetPixel(col, ny - 1 - row, FieldColor(v, potential, pal));
-        }
+            bmp.SetPixel(col, ny - 1 - row, FieldColor(Level(field, row * nx + col, inDb), pal));
 
         var dst = new SKRect(
             toX(field.XMin - 0.5 * dx), toY(field.YMax + 0.5 * dy),
@@ -278,51 +181,127 @@ public static class LineCrossSectionRenderer
         canvas.DrawBitmap(bmp, dst, paint);
     }
 
-    private static void DrawFieldLegend(
-        SKCanvas canvas, CrossSectionFieldMap field, bool potential,
-        float x, float y, float available, Palette pal)
+    /// <summary>
+    /// The field as filled shapes: the board in the lowest band's colour, then for each higher band the region at or above its lower edge.
+    /// Each lies wholly inside the one before, so no hairline shows between neighbours, and every colour is opaque: already
+    /// mixed with the paper, as the pixels are.
+    /// </summary>
+    private static void DrawFieldBands(
+        SKCanvas canvas, CrossSectionFieldMap field, int count, bool inDb, Func<double, float> toX, Func<double, float> toY, Palette pal)
     {
-        double scale = potential
-            ? Math.Max(Math.Max(Math.Abs(field.PotentialMax), Math.Abs(field.PotentialMin)), 1e-9)
-            : field.EScale;
-        float barH = Math.Min(Math.Max(available * 0.55f, 48f), 120f);
-        using var legend = new SKBitmap(1, 64);
-        for (int i = 0; i < 64; i++) legend.SetPixel(0, i, FieldColor(1.0 - i / 63.0, potential, pal));
-        canvas.DrawBitmap(legend, new SKRect(x, y, x + 10f, y + barH));
-        using var legendFont = new SKFont(SkiaFonts.PlexRegular, 9.5f);
-        using var legendInk = new SKPaint { Color = pal.SubtleInk, IsAntialias = true };
-        string top = potential ? $"{scale:0.##} V" : "max";
-        canvas.DrawText(top, x + 14f, y + 8f, legendFont, legendInk);
-        canvas.DrawText("0", x + 14f, y + barH, legendFont, legendInk);
-        canvas.DrawText(potential ? "Potential" : "|E|", x, y + barH + 13f, legendFont, legendInk);
+        int nx = field.Nx, ny = field.Ny;
+        if (nx < 2 || ny < 2) return;
+        count = Math.Clamp(count, 2, 256);
+        const double unit = 1000;   // the unions' whole numbers, per point
+        var x = Enumerable.Range(0, nx).Select(i => unit * toX(field.XMin + (field.XMax - field.XMin) * i / (nx - 1))).ToArray();
+        var y = Enumerable.Range(0, ny).Select(i => unit * toY(field.YMin + (field.YMax - field.YMin) * i / (ny - 1))).ToArray();
+        var levels = Enumerable.Range(0, nx * ny).Select(i => Level(field, i, inDb)).ToArray();
+        double At(int col, int row) => levels[row * nx + col];
+
+        using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = OnPaper(FieldColor(0.5 / count, pal), pal) };
+        canvas.DrawRect(new SKRect((float)(x[0] / unit), (float)(y[^1] / unit), (float)(x[^1] / unit), (float)(y[0] / unit)), paint);
+        for (int k = 1; k < count; k++)
+        {
+            double level = (double)k / count;
+            var pieces = new Paths64();
+            for (int row = 0; row + 1 < ny; row++)
+            {
+                int run = -1;   // where a row of cells wholly at or above the level began: one rectangle for them all
+                for (int col = 0; col + 1 <= nx; col++)
+                {
+                    bool last = col + 1 == nx;
+                    double a = last ? 0 : At(col, row), b = last ? 0 : At(col + 1, row), c = last ? 0 : At(col + 1, row + 1), d = last ? 0 : At(col, row + 1);
+                    bool all = !last && a >= level && b >= level && c >= level && d >= level;
+                    if (all) { if (run < 0) run = col; continue; }
+                    if (run >= 0)
+                    {
+                        pieces.Add([P(x[run], y[row]), P(x[col], y[row]), P(x[col], y[row + 1]), P(x[run], y[row + 1])]);
+                        run = -1;
+                    }
+                    if (last || (a < level && b < level && c < level && d < level)) continue;
+                    var cell = new Path64();
+                    Edge(cell, level, a, b, x[col], y[row], x[col + 1], y[row]);
+                    Edge(cell, level, b, c, x[col + 1], y[row], x[col + 1], y[row + 1]);
+                    Edge(cell, level, c, d, x[col + 1], y[row + 1], x[col], y[row + 1]);
+                    Edge(cell, level, d, a, x[col], y[row + 1], x[col], y[row]);
+                    if (cell.Count >= 3) pieces.Add(cell);
+                }
+            }
+            if (pieces.Count == 0) break;   // the levels only rise
+
+            using var path = new SKPath { FillType = SKPathFillType.EvenOdd };
+            foreach (var ring in Em3dFieldBands.Union(pieces, 0.05 * unit))
+                path.AddPoly([.. ring.Select(p => new SKPoint((float)(p.X / unit), (float)(p.Y / unit)))], close: true);
+            paint.Color = OnPaper(FieldColor((k + 0.5) / count, pal), pal);
+            canvas.DrawPath(path, paint);
+        }
+
+        static Point64 P(double px, double py) => new((long)Math.Round(px), (long)Math.Round(py));
+
+        // A cell's side: its first corner when that is in the region, and where the level crosses it
+        static void Edge(Path64 cell, double level, double from, double to, double x0, double y0, double x1, double y1)
+        {
+            if (from >= level) cell.Add(P(x0, y0));
+            if (from >= level == to >= level) return;
+            double t = (level - from) / (to - from);
+            cell.Add(P(x0 + t * (x1 - x0), y0 + t * (y1 - y0)));
+        }
     }
 
-    /// <summary>Viridis for |E|, blue–white–red for the signed potential.</summary>
-    private static SKColor FieldColor(double t, bool potential, Palette pal)
+    /// <summary>What the drawing is seen on: the window's card, and a copy's background when it has one.</summary>
+    public static SKColor Paper(bool dark) => dark ? new SKColor(0x2B, 0x2B, 0x2B) : new SKColor(0xFC, 0xFC, 0xFC);
+
+    /// <summary><paramref name="c"/> as it looks on the paper, opaque.</summary>
+    private static SKColor OnPaper(SKColor c, Palette pal)
     {
-        t = Math.Clamp(t, -1.0, 1.0);
-        byte a = pal.IsDark ? (byte)210 : (byte)185;
-        if (!potential)
+        var paper = Paper(pal.IsDark);
+        byte Mix(byte over, byte under) => (byte)Math.Round((over * c.Alpha + under * (255 - c.Alpha)) / 255.0);
+        return new SKColor(Mix(c.Red, paper.Red), Mix(c.Green, paper.Green), Mix(c.Blue, paper.Blue));
+    }
+
+    private static void DrawFieldLegend(SKCanvas canvas, float x, float y, float available, int? bands, bool inDb, Palette pal)
+    {
+        float barH = Math.Min(Math.Max(available * 0.55f, 48f), 120f);
+        if (bands is { } count)
         {
-            // A short viridis ramp: dark purple through teal to yellow.
-            (double r, double g, double b)[] stops =
-                [(0.267, 0.005, 0.329), (0.190, 0.407, 0.557), (0.208, 0.719, 0.471), (0.993, 0.906, 0.144)];
-            double x = t * (stops.Length - 1);
-            int i = Math.Min((int)x, stops.Length - 2);
-            double f = x - i;
-            return new SKColor(
-                (byte)((stops[i].r + (stops[i + 1].r - stops[i].r) * f) * 255),
-                (byte)((stops[i].g + (stops[i + 1].g - stops[i].g) * f) * 255),
-                (byte)((stops[i].b + (stops[i + 1].b - stops[i].b) * f) * 255), a);
+            // From the top down, each band to the bottom, so that no hairline shows between two
+            using var paint = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true };
+            for (int k = count - 1; k >= 0; k--)
+            {
+                paint.Color = OnPaper(FieldColor((k + 0.5) / count, pal), pal);
+                canvas.DrawRect(new SKRect(x, y + barH * (count - 1 - k) / count, x + 10f, y + barH), paint);
+            }
         }
-        double m = Math.Abs(t);
-        byte hi = (byte)(255 * m), lo = (byte)(255 * (1.0 - m));
-        return t >= 0 ? new SKColor(hi, lo, lo, a) : new SKColor(lo, lo, hi, a);
+        else
+        {
+            using var legend = new SKBitmap(1, 64);
+            for (int i = 0; i < 64; i++) legend.SetPixel(0, i, FieldColor(1.0 - i / 63.0, pal));
+            canvas.DrawBitmap(legend, new SKRect(x, y, x + 10f, y + barH));
+        }
+        using var legendFont = new SKFont(SkiaFonts.PlexRegular, 9.5f);
+        using var legendInk = new SKPaint { Color = pal.SubtleInk, IsAntialias = true };
+        canvas.DrawText(inDb ? "0 dB" : "max", x + 14f, y + 8f, legendFont, legendInk);
+        canvas.DrawText(inDb ? string.Create(CultureInfo.InvariantCulture, $"−{DbShown:0} dB") : "0", x + 14f, y + barH, legendFont, legendInk);
+        canvas.DrawText("|E|", x, y + barH + 13f, legendFont, legendInk);
+    }
+
+    /// <summary>A short viridis ramp: dark purple through teal to yellow.</summary>
+    private static SKColor FieldColor(double t, Palette pal)
+    {
+        (double r, double g, double b)[] stops =
+            [(0.267, 0.005, 0.329), (0.190, 0.407, 0.557), (0.208, 0.719, 0.471), (0.993, 0.906, 0.144)];
+        double x = Math.Clamp(t, 0.0, 1.0) * (stops.Length - 1);
+        int i = Math.Min((int)x, stops.Length - 2);
+        double f = x - i;
+        return new SKColor(
+            (byte)((stops[i].r + (stops[i + 1].r - stops[i].r) * f) * 255),
+            (byte)((stops[i].g + (stops[i + 1].g - stops[i].g) * f) * 255),
+            (byte)((stops[i].b + (stops[i + 1].b - stops[i].b) * f) * 255), pal.IsDark ? (byte)210 : (byte)185);
     }
 
     private static void DrawDielectricSlabs(
         SKCanvas canvas, CrossSectionProblem prob,
-        float left, float right, Func<double, float> toY, Palette pal)
+        float left, float right, Func<double, float> toY, bool labels, Palette pal)
     {
         using var textFont = new SKFont(SkiaFonts.PlexRegular, 10.5f);
         using var textPaint = new SKPaint { Color = pal.SubtleInk, IsAntialias = true };
@@ -346,9 +325,9 @@ public static class LineCrossSectionRenderer
             canvas.DrawRect(rect, strokePaint);
 
             // Permittivity only. Loss tangent stays in the specification pane.
-            if (rect.Height >= 12f)
+            if (labels && rect.Height >= 12f)
             {
-                string matText = $"Er {slab.Material.EpsRRef:F2}";
+                string matText = string.Create(CultureInfo.InvariantCulture, $"εr {slab.Material.EpsRRef:0.###}");
                 float tw = textFont.MeasureText(matText);
                 if (tw + 14f < rect.Width)
                     canvas.DrawText(matText, rect.Left + 8f, rect.MidY + 3.5f, SKTextAlign.Left, textFont, textPaint);
@@ -368,55 +347,22 @@ public static class LineCrossSectionRenderer
 
         using var fill = new SKPaint { Color = pal.MaskFill, Style = SKPaintStyle.Fill, IsAntialias = true };
         using var stroke = new SKPaint { Color = pal.MaskStroke, Style = SKPaintStyle.Stroke, StrokeWidth = 1.25f, IsAntialias = true };
-        using var textFont = new SKFont(SkiaFonts.PlexRegular, 10.5f);
-        using var textPaint = new SKPaint { Color = pal.SubtleInk, IsAntialias = true };
 
         foreach (var dp in prob.DielectricPolygons)
         {
             if (dp.Outline.Count < 3) continue;
-            bool coat = IsCoat(dp.Name);
-            string matText = $"Er {dp.Material.EpsRRef:F2}";
-            if (coat)
-            {
-                // Drawn as one band across the board, a little taller than the entered thickness.
-                double yLo = dp.Outline.Min(pt => pt.Y);
-                double yHi = dp.Outline.Max(pt => pt.Y);
-                float lift = CoatLiftPx(Math.Abs(toY(yLo) - toY(yHi)));
-                float top = Math.Min(toY(yHi) - lift, toY(yLo));
-                float bot = Math.Max(toY(yHi) - lift, toY(yLo));
-                var band = new SKRect(clipLeft, top, clipRight, bot);
-                canvas.DrawRect(band, fill);
-                canvas.DrawRect(band, stroke);
-                // Coat permittivity stays on the left of the band, clear of the C2/T1 lane.
-                if (band.Width > textFont.MeasureText(matText) + 16f && band.Height > 10f)
-                    canvas.DrawText(matText, band.Left + 8f, band.MidY + 3.5f, SKTextAlign.Left, textFont, textPaint);
-                continue;
-            }
-
             using var path = new SKPath();
-            float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue;
             for (int i = 0; i < dp.Outline.Count; i++)
             {
                 float px = toX(dp.Outline[i].X);
                 float py = toY(dp.Outline[i].Y);
                 if (i == 0) path.MoveTo(px, py);
                 else path.LineTo(px, py);
-                if (px < minX) minX = px;
-                if (px > maxX) maxX = px;
-                if (py < minY) minY = py;
             }
             path.Close();
 
             canvas.DrawPath(path, fill);
             canvas.DrawPath(path, stroke);
-
-            float right = Math.Min(maxX, clipRight) - 8f;
-            float left = Math.Max(minX, clipLeft);
-            float maxY = float.MinValue;
-            foreach (var pt in dp.Outline)
-                maxY = Math.Max(maxY, toY(pt.Y));
-            if (right - left > textFont.MeasureText(matText) + 8f && maxY - minY > 10f)
-                canvas.DrawText(matText, right - 8f, 0.5f * (minY + maxY) + 3.5f, SKTextAlign.Right, textFont, textPaint);
         }
 
         canvas.Restore();
@@ -486,318 +432,40 @@ public static class LineCrossSectionRenderer
             canvas.Restore();
     }
 
-    private static void DrawMeshOverlay(
-        SKCanvas canvas, IReadOnlyList<EmSegment> segments,
-        Func<double, float> toX, Func<double, float> toY, SKRect clip, Palette pal)
-    {
-        canvas.Save();
-        canvas.ClipRect(clip);
-        using var condDot = new SKPaint { Color = pal.MeshConductor, Style = SKPaintStyle.Fill, IsAntialias = true };
-        using var dielDot = new SKPaint { Color = pal.MeshDielectric, Style = SKPaintStyle.Fill, IsAntialias = true };
-
-        foreach (var seg in segments)
-        {
-            float mx = toX(seg.Mid.X);
-            float my = toY(seg.Mid.Y);
-            if (mx < clip.Left || mx > clip.Right || my < clip.Top || my > clip.Bottom) continue;
-            canvas.DrawCircle(mx, my, seg.Kind == EmSegmentKind.Conductor ? 2.2f : 1.6f,
-                seg.Kind == EmSegmentKind.Conductor ? condDot : dielDot);
-        }
-        canvas.Restore();
-    }
-
-    /// <summary>One dimension the cross-section draws, with the length its arrows measure.</summary>
-    internal readonly record struct CrossSectionCallout(string Name, double Metres);
-
-    /// <summary>The named lengths drawn for this cross-section, in no particular order.</summary>
-    internal static IReadOnlyList<CrossSectionCallout> PlanDimensionCallouts(
-        LineStructureKind kind, LineStructureParameters p, CrossSectionProblem problem)
-    {
-        var info = LineStructureCatalog.Info(kind);
-        var calls = new List<CrossSectionCallout>();
-        if (problem.SignalConductors.Count == 0) return calls;
-
-        var lower = LowestSignal(problem);
-        var upper = HighestSignal(problem);
-        EdgeSpan(lower.Outline, top: false, out double w1a, out double w1b, out _);
-        EdgeSpan(upper.Outline, top: true, out double w2a, out double w2b, out _);
-        calls.Add(new("W1", w1b - w1a));
-        calls.Add(new("W2", w2b - w2a));
-        EdgeSpan(lower.Outline, top: true, out _, out _, out double yLowerTop);
-        EdgeSpan(lower.Outline, top: false, out _, out _, out double yLowerBot);
-        calls.Add(new("T1", yLowerTop - yLowerBot));
-
-        if (info.IsDifferential && problem.SignalConductors.Count >= 2 && !info.HasBroadsideOffset
-            && kind != LineStructureKind.BroadsideCoupledStripline)
-        {
-            var right = problem.SignalConductors.OrderBy(c => c.Outline.Average(pt => pt.X)).Last();
-            EdgeSpan(right.Outline, top: false, out double r0, out _, out _);
-            calls.Add(new("S1", r0 - w1b));
-        }
-
-        if (info.HasBroadsideOffset && problem.SignalConductors.Count >= 2 && Math.Abs(p.O1) > 1e-12)
-            calls.Add(new("O1", Math.Abs(p.O1)));
-
-        if (info.HasCoplanarGround && problem.GroundConductors.Count > 0)
-        {
-            // D1 is the gap at the lower edge of the outer trace, which is the entered value.
-            if (TryCoplanarGap(problem, out double gap0, out double gap1, out _))
-                calls.Add(new("D1", gap1 - gap0));
-            var ground = RightCoplanarGround(problem);
-            if (ground is not null && info.HasGroundStrips)
-            {
-                EdgeSpan(ground.Outline, top: true, out double g2a, out double g2b, out _);
-                EdgeSpan(ground.Outline, top: false, out double g1a, out double g1b, out _);
-                calls.Add(new("G2", g2b - g2a));
-                calls.Add(new("G1", g1b - g1a));
-            }
-        }
-
-        if (info.HasCutout)
-        {
-            calls.Add(new("CGS1", Math.Max(p.Cgs1, 0.0)));
-            calls.Add(new("T2", Math.Max(p.T2, 0.0)));
-        }
-
-        foreach (var layer in DielectricHeights(problem))
-            calls.Add(new(layer.Name, layer.Y1 - layer.Y0));
-
-        bool coated = problem.DielectricPolygons.Any(poly => IsCoat(poly.Name)) || p.C1 > 1e-9 || p.C2 > 1e-9;
-        if (coated)
-        {
-            if (p.C1 > 1e-9) calls.Add(new("C1", p.C1));
-            if (p.C2 > 1e-9) calls.Add(new("C2", p.C2));
-            if (ShowsSidewallCoat(kind, problem) && p.C3 > 1e-9) calls.Add(new("C3", p.C3));
-            if (info.HasCoatC4 && p.C4 > 1e-9) calls.Add(new("C4", p.C4));
-            if (info.HasSecondCoat || problem.DielectricPolygons.Any(poly => poly.Name == "Coat2"))
-            {
-                if (p.Cs1 > 1e-9) calls.Add(new("CS1", p.Cs1));
-                if (p.Cs2 > 1e-9) calls.Add(new("CS2", p.Cs2));
-                if (ShowsSidewallCoat(kind, problem) && p.Cs3 > 1e-9) calls.Add(new("CS3", p.Cs3));
-            }
-        }
-
-        return calls;
-    }
-
+    /// <summary>The section's own dimensions: widths and gaps in a lane under the board, or over it, and heights beside it.</summary>
     private static void DrawDimensions(
-        SKCanvas canvas,
-        SKRect bounds,
-        LineStructureKind kind,
-        LineStructureParameters p,
-        LineStructureInfo info,
-        CrossSectionProblem problem,
-        float slabLeft,
-        float slabRight,
-        Func<double, float> toX,
-        Func<double, float> toY,
-        CrossSectionUnit unit,
-        Palette pal)
+        SKCanvas canvas, SKRect bounds, LineCrossSection section, float slabLeft, float slabRight,
+        Func<double, float> toX, Func<double, float> toY, LineCrossSectionRenderOptions opt, Palette pal)
     {
-        using var linePaint = new SKPaint { Color = pal.DimLine, Style = SKPaintStyle.Stroke, StrokeWidth = 1.0f, IsAntialias = true };
+        using var line = new SKPaint { Color = pal.DimLine, Style = SKPaintStyle.Stroke, StrokeWidth = 1.0f, IsAntialias = true };
         using var font = new SKFont(SkiaFonts.PlexSemiBold, 10f);
         using var ink = new SKPaint { Color = pal.DimText, IsAntialias = true };
 
-        if (problem.SignalConductors.Count == 0) return;
+        var problem = section.Problem;
+        double top = problem.Slabs.Where(s => !double.IsInfinity(s.YTop)).Max(s => s.YTop);
+        foreach (var c in problem.SignalConductors) top = Math.Max(top, c.Outline.Max(pt => pt.Y));
+        float over = Math.Max(toY(top) - (problem.TopGround is null ? 0f : 14f) - 20f, bounds.Top + 20f);
+        float under = Math.Min(toY(problem.Slabs.Min(s => s.YBottom)) + (problem.BottomGround is null ? 0f : 14f) + 18f, bounds.Bottom - 30f);
 
-        // W1 is the bottom edge and W2 is the top edge. Each dimension sits on its own side of
-        // the metal, and neighbouring spans share a baseline only when they do not overlap.
-        var lower = LowestSignal(problem);
-        var upper = HighestSignal(problem);
-        EdgeSpan(lower.Outline, top: false, out double w1a, out double w1b, out double yBot);
-        EdgeSpan(upper.Outline, top: true, out double w2a, out double w2b, out double yTop);
-        EdgeSpan(lower.Outline, top: true, out _, out double lowerTopRight, out double yLowerTop);
-        EdgeSpan(lower.Outline, top: false, out _, out double lowerBotRight, out double yLowerBot);
-
-        double coatTop = yTop;
-        float coatLift = 0f;
-        foreach (var poly in problem.DielectricPolygons)
+        List<(float X0, float X1, float YFeature, string Text)> above = [], below = [];
+        List<(float X, float Y, string Text, bool Left)> beside = [];
+        foreach (var d in section.Dimensions)
         {
-            if (!IsCoat(poly.Name) || poly.Outline.Count < 3) continue;
-            double top = poly.Outline.Max(pt => pt.Y);
-            double bot = poly.Outline.Min(pt => pt.Y);
-            if (top > coatTop) coatTop = top;
-            coatLift = Math.Max(coatLift, CoatLiftPx(Math.Abs(toY(bot) - toY(top))));
-        }
-
-        // Outside dimensions keep every value. C2 stays above T1 on the same vertical
-        // arrow line, and T1's guides run to the copper it measures.
-        // The top lane sits above the whole board. On an embedded or covered structure the
-        // copper is inside the dielectric, so a lane measured from the copper lands in the cover
-        // and the width label runs into the cover-height label.
-        float coatScreenTop = toY(coatTop) - coatLift;
-        float topEdge = coatScreenTop;
-        foreach (var slab in problem.Slabs)
-        {
-            if (double.IsInfinity(slab.YTop)) continue;
-            topEdge = Math.Min(topEdge, toY(slab.YTop));
-        }
-        foreach (var gc in problem.GroundConductors)
-        foreach (var pt in gc.Outline)
-            topEdge = Math.Min(topEdge, toY(pt.Y));
-        if (problem.TopGround is not null)
-            topEdge = Math.Min(topEdge, toY(problem.TopGround.Y) - 12f);
-        float yTopLane = Math.Max(topEdge - 16f, bounds.Top + 36f);
-        double boardBot = yBot;
-        foreach (var slab in problem.Slabs)
-        {
-            if (double.IsInfinity(slab.YTop)) continue;
-            if (slab.YBottom < boardBot) boardBot = slab.YBottom;
-        }
-        if (problem.BottomGround is not null && problem.BottomGround.Y < boardBot)
-            boardBot = problem.BottomGround.Y;
-        foreach (var gc in problem.GroundConductors)
-        foreach (var pt in gc.Outline)
-            if (pt.Y < boardBot) boardBot = pt.Y;
-        float structureBot = toY(boardBot);
-        if (problem.BottomGround is not null) structureBot += 18f;
-        float yBotLane = Math.Min(structureBot + 16f, bounds.Bottom - 36f);
-
-        var topDims = new List<(float X0, float X1, float YFeature, string Text)>();
-        var botDims = new List<(float X0, float X1, float YFeature, string Text)>();
-        topDims.Add((toX(w2a), toX(w2b), toY(yTop), DimLabel("W2", w2b - w2a, unit)));
-        botDims.Add((toX(w1a), toX(w1b), toY(yBot), DimLabel("W1", w1b - w1a, unit)));
-
-        if (info.IsDifferential && problem.SignalConductors.Count >= 2 && !info.HasBroadsideOffset
-            && kind != LineStructureKind.BroadsideCoupledStripline)
-        {
-            var right = problem.SignalConductors.OrderBy(c => c.Outline.Average(pt => pt.X)).Last();
-            EdgeSpan(right.Outline, top: false, out double r0, out _, out _);
-            botDims.Add((toX(w1b), toX(r0), toY(yBot), DimLabel("S1", r0 - w1b, unit)));
-        }
-
-        if (info.HasBroadsideOffset && problem.SignalConductors.Count >= 2 && Math.Abs(p.O1) > 1e-12)
-        {
-            double lowerCx = 0.5 * (w1a + w1b);
-            EdgeSpan(upper.Outline, top: false, out double u0, out double u1, out _);
-            double upperCx = 0.5 * (u0 + u1);
-            topDims.Add((toX(lowerCx), toX(upperCx), toY(yTop), DimLabel("O1", upperCx - lowerCx, unit)));
-        }
-
-        bool coatedNow = p.C1 > 1e-9 || p.C2 > 1e-9 || problem.DielectricPolygons.Any(poly => IsCoat(poly.Name));
-        var botDims2 = new List<(float X0, float X1, float YFeature, string Text)>();
-        var topDims2 = new List<(float X0, float X1, float YFeature, string Text)>();
-        if (coatedNow && ShowsSidewallCoat(kind, problem) && p.C3 > 1e-9)
-        {
-            // C3 is the sidewall coat. Its arrows stay off the W2 line so the two dimensions
-            // do not share an arrowhead at the top corner of the trace.
-            if (info.HasCutout || info.HasCoplanarGround)
-                topDims2.Add((toX(w2a - p.C3), toX(w2a), toY(yTop), DimLabel("C3", p.C3, unit)));
-            else
-                topDims2.Add((toX(w2b), toX(w2b + p.C3), toY(yTop), DimLabel("C3", p.C3, unit)));
-        }
-        if (coatedNow && ShowsSidewallCoat(kind, problem) && info.HasSecondCoat && p.Cs3 > 1e-9)
-            botDims2.Add((toX(w1a - p.Cs3), toX(w1a), toY(yBot), DimLabel("CS3", p.Cs3, unit)));
-
-        if (info.HasCoplanarGround && problem.GroundConductors.Count > 0)
-        {
-            // D1 is measured on the lower edge, beside W1, so the value matches the entered gap.
-            if (TryCoplanarGap(problem, out double gap0, out double gap1, out double gapY))
-                botDims.Add((toX(gap0), toX(gap1), toY(gapY), DimLabel("D1", gap1 - gap0, unit)));
-            var ground = RightCoplanarGround(problem);
-            if (ground is not null && info.HasGroundStrips)
+            string text = $"{d.Name} {Fmt(d.Metres, opt)}";
+            switch (d.Side)
             {
-                EdgeSpan(ground.Outline, top: true, out double g2a, out double g2b, out double gTop);
-                EdgeSpan(ground.Outline, top: false, out double g1a, out double g1b, out double gBot);
-                topDims.Add((toX(g2a), toX(g2b), toY(gTop), DimLabel("G2", g2b - g2a, unit)));
-                botDims.Add((toX(g1a), toX(g1b), toY(gBot), DimLabel("G1", g1b - g1a, unit)));
+                case DimensionSide.Above: above.Add((toX(d.From), toX(d.To), toY(d.At), text)); break;
+                case DimensionSide.Below: below.Add((toX(d.From), toX(d.To), toY(d.At), text)); break;
+                default:
+                    bool left = d.Side == DimensionSide.Left;
+                    float edge = double.IsNaN(d.At) ? left ? slabLeft : slabRight : toX(d.At);
+                    DrawVerticalDim(canvas, left ? slabLeft - 18f : slabRight + 18f, toY(d.To), toY(d.From), text, left, edge, edge, line, beside);
+                    break;
             }
         }
-
-        if (info.HasCutout)
-        {
-            var cuts = problem.GroundConductors
-                .Where(g => g.Outline.Max(pt => pt.Y) <= 1e-9)
-                .OrderBy(g => g.Outline.Average(pt => pt.X))
-                .ToList();
-            if (cuts.Count >= 2)
-            {
-                double leftInner = cuts[0].Outline.Max(pt => pt.X);
-                double rightInner = cuts[^1].Outline.Min(pt => pt.X);
-                botDims2.Add((toX(leftInner), toX(rightInner), toY(0.0), DimLabel("CGS1", rightInner - leftInner, unit)));
-            }
-        }
-
-        if (topDims2.Count > 0)
-        {
-            float yC3Lane = yTopLane - 18f;
-            if (yC3Lane < bounds.Top + 36f)
-            {
-                yTopLane = bounds.Top + 54f;
-                yC3Lane = bounds.Top + 36f;
-            }
-            // C3 sits outside W2. Its guides stop short of the W2 line so the two dimensions
-            // do not cross.
-            DrawHorizontalLane(canvas, topDims2, yC3Lane, labelBelow: false, linePaint, font, ink, yTopLane, LaneEnds(topDims));
-        }
-        DrawHorizontalLane(canvas, topDims, yTopLane, labelBelow: false, linePaint, font, ink);
-        DrawHorizontalLane(canvas, botDims, yBotLane, labelBelow: true, linePaint, font, ink);
-        if (botDims2.Count > 0)
-        {
-            // CGS1 and CS3 sit outside the W1 lane. Their guides stop short of that line
-            // so the cut-out gap and the sidewall do not run through W1, S1 or D1.
-            // The inner bottom lane may need a second text row. The outer lane sits
-            // below that row so CGS1 and CS3 values do not land on S1 or D1.
-            DrawHorizontalLane(canvas, botDims2, Math.Min(yBotLane + 36f, bounds.Bottom - 16f), labelBelow: true, linePaint, font, ink, yBotLane, LaneEnds(botDims));
-        }
-
-        float xLeft = slabLeft - 18f;
-        float xRight = slabRight + 18f;
-        double lowestSignalBot = problem.SignalConductors.Min(c => c.Outline.Min(pt => pt.Y));
-        var vLabels = new List<(float X, float Y, string Text, bool Left)>();
-
-        // Left chain: cut-out copper, each substrate height, then coating over the substrate.
-        if (info.HasCutout && p.T2 > 1e-9)
-            DrawVerticalDim(canvas, xLeft, toY(0.0), toY(-p.T2), $"T2 {Fmt(p.T2, unit)}",
-                leftSide: true, slabLeft, slabLeft, linePaint, vLabels);
-
-        foreach (var layer in DielectricHeights(problem))
-        {
-            bool substrate = layer.Y1 <= lowestSignalBot + 1e-9;
-            if (!substrate) continue;
-            DrawVerticalDim(canvas, xLeft, toY(layer.Y1), toY(layer.Y0), $"{layer.Name} {Fmt(layer.Y1 - layer.Y0, unit)}",
-                leftSide: true, slabLeft, slabLeft, linePaint, vLabels);
-        }
-
-        bool coated = problem.DielectricPolygons.Any(poly => IsCoat(poly.Name)) || p.C1 > 1e-9 || p.C2 > 1e-9;
-        double coatCursor = yBot;
-        if (coated && p.C1 > 1e-9)
-        {
-            DrawVerticalDim(canvas, xLeft, toY(coatCursor + p.C1), toY(coatCursor), $"C1 {Fmt(p.C1, unit)}",
-                leftSide: true, slabLeft, slabLeft, linePaint, vLabels);
-            coatCursor += p.C1;
-        }
-        if (coated && info.HasCoatC4 && p.C4 > 1e-9)
-        {
-            DrawVerticalDim(canvas, xLeft, toY(coatCursor + p.C4), toY(coatCursor), $"C4 {Fmt(p.C4, unit)}",
-                leftSide: true, slabLeft, slabLeft, linePaint, vLabels);
-            coatCursor += p.C4;
-        }
-        if (coated && (info.HasSecondCoat || problem.DielectricPolygons.Any(poly => poly.Name == "Coat2")) && p.Cs1 > 1e-9)
-            DrawVerticalDim(canvas, xLeft, toY(coatCursor + p.Cs1), toY(coatCursor), $"CS1 {Fmt(p.Cs1, unit)}",
-                leftSide: true, slabLeft, slabLeft, linePaint, vLabels);
-
-        // T1 measures one copper. C2 stays above T1 on the same vertical arrow line.
-        DrawVerticalDim(canvas, xRight, toY(yLowerTop), toY(yLowerBot), $"T1 {Fmt(yLowerTop - yLowerBot, unit)}",
-            leftSide: false, toX(lowerTopRight), toX(lowerBotRight), linePaint, vLabels);
-        if (coated && p.C2 > 1e-9)
-            DrawVerticalDim(canvas, xRight, toY(yLowerTop + p.C2), toY(yLowerTop), $"C2 {Fmt(p.C2, unit)}",
-                leftSide: false, slabRight, slabRight, linePaint, vLabels);
-        if (coated && (info.HasSecondCoat || problem.DielectricPolygons.Any(poly => poly.Name == "Coat2")) && p.Cs2 > 1e-9)
-        {
-            double coat2Base = yLowerTop + Math.Max(p.C2, 0.0);
-            DrawVerticalDim(canvas, xRight, toY(coat2Base + p.Cs2), toY(coat2Base), $"CS2 {Fmt(p.Cs2, unit)}",
-                leftSide: false, slabRight, slabRight, linePaint, vLabels);
-        }
-
-        foreach (var layer in DielectricHeights(problem))
-        {
-            if (layer.Y1 <= lowestSignalBot + 1e-9) continue;
-            DrawVerticalDim(canvas, xRight, toY(layer.Y1), toY(layer.Y0), $"{layer.Name} {Fmt(layer.Y1 - layer.Y0, unit)}",
-                leftSide: false, slabRight, slabRight, linePaint, vLabels);
-        }
-
-        DrawVerticalLabels(canvas, vLabels, font, ink);
+        DrawHorizontalLane(canvas, above, over, labelBelow: false, line, font, ink);
+        DrawHorizontalLane(canvas, below, under, labelBelow: true, line, font, ink);
+        DrawVerticalLabels(canvas, beside, font, ink);
     }
 
     private static void DrawVerticalLabels(
@@ -824,105 +492,10 @@ public static class LineCrossSectionRenderer
         }
     }
 
-    private static CrossSectionConductor LowestSignal(CrossSectionProblem problem) =>
-        problem.SignalConductors.OrderBy(c => c.Outline.Min(pt => pt.Y)).ThenBy(c => c.Outline.Average(pt => pt.X)).First();
-
-    private static CrossSectionConductor HighestSignal(CrossSectionProblem problem) =>
-        problem.SignalConductors.OrderByDescending(c => c.Outline.Max(pt => pt.Y)).ThenBy(c => c.Outline.Average(pt => pt.X)).First();
-
-    private static CrossSectionConductor RightmostSignal(CrossSectionProblem problem) =>
-        problem.SignalConductors.OrderBy(c => c.Outline.Average(pt => pt.X)).Last();
-
-    private static CrossSectionConductor? RightCoplanarGround(CrossSectionProblem problem)
-    {
-        var right = RightmostSignal(problem);
-        double mid = right.Outline.Average(pt => pt.X);
-        return problem.GroundConductors
-            .Where(g => g.Outline.Max(pt => pt.Y) > 1e-9 && g.Outline.Average(pt => pt.X) > mid)
-            .OrderBy(g => g.Outline.Average(pt => pt.X))
-            .FirstOrDefault();
-    }
-
-    /// <summary>D1 runs from the outer lower edge of the right-hand trace to the coplanar ground.</summary>
-    private static bool TryCoplanarGap(CrossSectionProblem problem, out double x0, out double x1, out double y)
-    {
-        x0 = x1 = y = 0;
-        var ground = RightCoplanarGround(problem);
-        if (ground is null) return false;
-        EdgeSpan(RightmostSignal(problem).Outline, top: false, out _, out x0, out y);
-        EdgeSpan(ground.Outline, top: false, out x1, out _, out _);
-        return x1 - x0 > 1e-12;
-    }
-
-    /// <summary>
-    /// C3 is the sidewall of a conformal solder mask. The solver window draws that mask on the
-    /// uncoated microstrip kinds, so a SolderMask polygon counts even when the canvas kind is
-    /// the uncoated one. A flat coat, including the library coat and the original CPWG mask,
-    /// has no sidewall thickness to dimension.
-    /// </summary>
-    private static bool ShowsSidewallCoat(LineStructureKind kind, CrossSectionProblem problem) =>
-        problem.DielectricPolygons.Any(poly => poly.Name == "SolderMask")
-        && kind is LineStructureKind.CoatedMicrostrip or LineStructureKind.EdgeCoupledCoatedMicrostrip
-            or LineStructureKind.SurfaceMicrostrip or LineStructureKind.EdgeCoupledSurfaceMicrostrip;
-
-    /// <summary>
-    /// Dielectric heights in geometry order: substrates under the lowest trace, the gap between
-    /// broadside traces, then each cover. Copper inside a slab is left out of the span.
-    /// </summary>
-    private static List<(string Name, double Y0, double Y1)> DielectricHeights(CrossSectionProblem problem)
-    {
-        var slabs = problem.Slabs.Where(s => !double.IsInfinity(s.YTop)).OrderBy(s => s.YBottom).ToList();
-        var result = new List<(string Name, double Y0, double Y1)>();
-        if (slabs.Count == 0 || problem.SignalConductors.Count == 0) return result;
-
-        var signals = problem.SignalConductors
-            .Select(c => (Bot: c.Outline.Min(pt => pt.Y), Top: c.Outline.Max(pt => pt.Y)))
-            .OrderBy(s => s.Bot)
-            .ToList();
-
-        double floor = slabs.Min(s => s.YBottom);
-        if (problem.BottomGround is { } bot && bot.Y < floor) floor = bot.Y;
-
-        var spans = new List<(double Y0, double Y1)>();
-        void AddSplit(double y0, double y1)
-        {
-            if (y1 - y0 <= 1e-12) return;
-            var cuts = new List<double> { y0, y1 };
-            foreach (var slab in slabs)
-            {
-                if (slab.YBottom > y0 + 1e-12 && slab.YBottom < y1 - 1e-12) cuts.Add(slab.YBottom);
-                if (slab.YTop > y0 + 1e-12 && slab.YTop < y1 - 1e-12) cuts.Add(slab.YTop);
-            }
-            cuts.Sort();
-            for (int i = 1; i < cuts.Count; i++)
-                if (cuts[i] - cuts[i - 1] > 1e-12)
-                    spans.Add((cuts[i - 1], cuts[i]));
-        }
-
-        AddSplit(floor, signals[0].Bot);
-        for (int i = 1; i < signals.Count; i++)
-        {
-            // Edge-coupled traces share a layer, so the gap between them is not a height.
-            if (signals[i].Bot + 1e-9 < signals[i - 1].Top) continue;
-            if (Math.Abs(signals[i].Bot - signals[i - 1].Bot) <= 1e-9) continue;
-            AddSplit(signals[i - 1].Top, signals[i].Bot);
-        }
-
-        double coverTop = slabs.Max(s => s.YTop);
-        if (problem.TopGround is { } top && top.Y > coverTop) coverTop = top.Y;
-        AddSplit(signals[^1].Top, coverTop);
-
-        for (int i = 0; i < spans.Count; i++)
-            result.Add(($"H{i + 1}", spans[i].Y0, spans[i].Y1));
-        return result;
-    }
-
     private static void DrawHorizontalLane(
         SKCanvas canvas,
         List<(float X0, float X1, float YFeature, string Text)> dims,
-        float y, bool labelBelow, SKPaint line, SKFont font, SKPaint ink,
-        float? crossLane = null,
-        IReadOnlyList<float>? sharedEnds = null)
+        float y, bool labelBelow, SKPaint line, SKFont font, SKPaint ink)
     {
         dims.Sort((a, b) => Math.Min(a.X0, a.X1).CompareTo(Math.Min(b.X0, b.X1)));
         var labels = new List<(float Left, float Right, float Center, string Text, float SpanL, float SpanR, bool Row2)>();
@@ -930,7 +503,7 @@ public static class LineCrossSectionRenderer
         for (int i = 0; i < dims.Count; i++)
         {
             var dim = dims[i];
-            DrawHorizontalDim(canvas, dim.X0, dim.X1, y, dim.YFeature, line, crossLane, sharedEnds);
+            DrawHorizontalDim(canvas, dim.X0, dim.X1, y, dim.YFeature, line);
             float l = Math.Min(dim.X0, dim.X1);
             float r = Math.Max(dim.X0, dim.X1);
             // MeasureText runs a little short of the drawn glyphs, and the arrowheads
@@ -1014,17 +587,6 @@ public static class LineCrossSectionRenderer
         }
     }
 
-    private static List<float> LaneEnds(List<(float X0, float X1, float YFeature, string Text)> dims)
-    {
-        var ends = new List<float>(dims.Count * 2);
-        foreach (var dim in dims)
-        {
-            ends.Add(dim.X0);
-            ends.Add(dim.X1);
-        }
-        return ends;
-    }
-
     /// <summary>Shrink margins only when the pane cannot otherwise keep a readable board.</summary>
     private static void FitPadding(SKRect bounds, ref float padLeft, ref float padRight, ref float padTop, ref float padBottom)
     {
@@ -1043,54 +605,6 @@ public static class LineCrossSectionRenderer
             float scale = spare / Math.Max(1f, padLeft + padRight);
             padLeft *= scale;
             padRight *= scale;
-        }
-    }
-
-    private static bool IsCoat(string name) =>
-        name is "SolderMask" or "Coat" or "Coat2" || name.StartsWith("Coat", StringComparison.Ordinal);
-
-    /// <summary>A little extra drawn height so the coat reads as a layer, not a hairline.</summary>
-    private static float CoatLiftPx(float heightPx) => Math.Max(5f, heightPx * 0.35f);
-
-    private static void EdgeSpan(IReadOnlyList<EmPoint> outline, bool top, out double x0, out double x1, out double y)
-    {
-        y = top ? outline.Max(pt => pt.Y) : outline.Min(pt => pt.Y);
-        x0 = double.MaxValue;
-        x1 = double.MinValue;
-        foreach (var pt in outline)
-        {
-            if (Math.Abs(pt.Y - y) > 1e-9) continue;
-            if (pt.X < x0) x0 = pt.X;
-            if (pt.X > x1) x1 = pt.X;
-        }
-    }
-
-    private static string DimLabel(string name, double metres, CrossSectionUnit unit) =>
-        $"{name} {Fmt(Math.Abs(metres), unit)}";
-
-    private static void DrawHeader(
-        SKCanvas canvas, SKRect bounds, LineStructureInfo info, LineCrossSectionRenderOptions opt, Palette pal, float badgeRight)
-    {
-        using var titleFont = new SKFont(SkiaFonts.PlexSemiBold, 11.5f);
-        using var titleInk = new SKPaint { Color = pal.LabelInk, IsAntialias = true };
-        canvas.DrawText(info.Name, bounds.Left + 12f, bounds.Top + 19f, SKTextAlign.Left, titleFont, titleInk);
-
-        if (opt.SolvedZOhms is { } z && z > 0)
-        {
-            string zLbl = info.IsDifferential ? "Zdiff" : "Z0";
-            string badge = opt.SolvedEeff is { } ee && ee > 0
-                ? $"{zLbl} = {z:F2} Ω   εeff = {ee:F3}"
-                : $"{zLbl} = {z:F2} Ω";
-            using var badgeFont = new SKFont(SkiaFonts.PlexSemiBold, 11f);
-            using var badgeInk = new SKPaint { Color = pal.AccentInk, IsAntialias = true };
-            // Coplanar ground dimensions occupy the upper right, so the badge sits beside the title.
-            if (info.HasCoplanarGround)
-            {
-                float badgeX = bounds.Left + 20f + titleFont.MeasureText(info.Name);
-                canvas.DrawText(badge, badgeX, bounds.Top + 19f, SKTextAlign.Left, badgeFont, badgeInk);
-            }
-            else
-                canvas.DrawText(badge, badgeRight, bounds.Top + 19f, SKTextAlign.Right, badgeFont, badgeInk);
         }
     }
 
@@ -1132,58 +646,23 @@ public static class LineCrossSectionRenderer
     }
 
     private static void DrawHorizontalDim(
-        SKCanvas canvas, float x0, float x1, float y, float yFeature, SKPaint line, float? crossLane = null,
-        IReadOnlyList<float>? sharedEnds = null)
+        SKCanvas canvas, float x0, float x1, float y, float yFeature, SKPaint line)
     {
         float l = Math.Min(x0, x1);
         float r = Math.Max(x0, x1);
-        DrawGuide(canvas, l, yFeature, y, line, crossLane, sharedEnds);
-        DrawGuide(canvas, r, yFeature, y, line, crossLane, sharedEnds);
+        DrawGuide(canvas, l, yFeature, y, line);
+        DrawGuide(canvas, r, yFeature, y, line);
         bool outside = r - l < 18f;
         canvas.DrawLine(outside ? l - 8f : l, y, outside ? r + 8f : r, y, line);
         DrawArrow(canvas, l, y, outside ? -1f : 1f, 0f, line);
         DrawArrow(canvas, r, y, outside ? 1f : -1f, 0f, line);
     }
 
-    /// <summary>Guide from the measured edge to its dimension line. A guide that belongs to an
-    /// outer lane breaks where it would otherwise cross the inner lane.</summary>
-    private static void DrawGuide(
-        SKCanvas canvas, float x, float yFeature, float yLane, SKPaint line, float? crossLane,
-        IReadOnlyList<float>? sharedEnds = null)
+    /// <summary>Guide from the measured edge to its dimension line.</summary>
+    private static void DrawGuide(SKCanvas canvas, float x, float yFeature, float yLane, SKPaint line)
     {
-        const float gap = 2f;
-        const float over = 4f;
-        const float clear = 3.5f;
-        float start = yLane < yFeature ? yFeature - gap : yFeature + gap;
-        float end = yLane < yFeature ? yLane - over : yLane + over;
-        float lo = Math.Min(start, end);
-        float hi = Math.Max(start, end);
-        if (crossLane is float cy && lo < cy - clear && hi > cy + clear)
-        {
-            // The inner lane already draws the guide that meets its own line. An outer
-            // guide on that same x stops short of the inner line, so the two dimensions
-            // do not share one stroke through the inner arrows.
-            bool shared = false;
-            if (sharedEnds is not null)
-            {
-                foreach (float endX in sharedEnds)
-                {
-                    if (Math.Abs(endX - x) <= 1.25f) { shared = true; break; }
-                }
-            }
-            if (shared)
-            {
-                if (yLane < cy)
-                    canvas.DrawLine(x, lo, x, cy - clear, line);
-                else
-                    canvas.DrawLine(x, cy + clear, x, hi, line);
-                return;
-            }
-            canvas.DrawLine(x, lo, x, cy - clear, line);
-            canvas.DrawLine(x, cy + clear, x, hi, line);
-            return;
-        }
-        canvas.DrawLine(x, start, x, end, line);
+        float sign = yLane < yFeature ? -1f : 1f;
+        canvas.DrawLine(x, yFeature + 2f * sign, x, yLane + 4f * sign, line);
     }
 
     private static void DrawArrow(SKCanvas canvas, float x, float y, float dx, float dy, SKPaint line, float length = 7f)
@@ -1210,22 +689,10 @@ public static class LineCrossSectionRenderer
         canvas.Restore();
     }
 
-    public static string Fmt(double meters, CrossSectionUnit unit)
-    {
-        // Same spelling as the geometry field: three decimals, trailing zeros dropped.
-        // One decimal had printed the library defaults 107.95 µm and 30.48 µm as 107.9 and 30.5.
-        (double scale, string suffix) = unit switch
-        {
-            CrossSectionUnit.Mils        => (1e6 / MicronsPerMil, " mil"),
-            CrossSectionUnit.Millimeters => (1e3, " mm"),
-            _                            => (1e6, " µm"),
-        };
-        double shown = Math.Round(meters * scale, 3);
-        return shown.ToString("0.###", CultureInfo.InvariantCulture) + suffix;
-    }
+    internal static string Fmt(double metres, LineCrossSectionRenderOptions opt) =>
+        (metres / opt.UnitMetres).ToString("G4", CultureInfo.InvariantCulture) + " " + opt.UnitName;
 
     private sealed record Palette(
-        SKColor Background,
         SKColor DielectricFill1,
         SKColor DielectricFill2,
         SKColor DielectricEdge,
@@ -1236,19 +703,14 @@ public static class LineCrossSectionRenderer
         SKColor GroundFill,
         SKColor CoplanarGroundFill,
         SKColor CopperStroke,
-        SKColor LabelInk,
         SKColor SubtleInk,
         SKColor OnMetalInk,
-        SKColor AccentInk,
         SKColor DimLine,
         SKColor DimText,
-        SKColor MeshConductor,
-        SKColor MeshDielectric,
         bool IsDark)
     {
         public static Palette ForTheme(bool dark) => dark
             ? new(
-                Background:         new(0x16, 0x1A, 0x20),
                 DielectricFill1:    new(0x23, 0x30, 0x2A),
                 DielectricFill2:    new(0x24, 0x2D, 0x3A),
                 DielectricEdge:     new(0x47, 0x56, 0x62),
@@ -1259,17 +721,12 @@ public static class LineCrossSectionRenderer
                 GroundFill:         new(0xB4, 0x68, 0x2E),
                 CoplanarGroundFill: new(0xB8, 0x6E, 0x34),
                 CopperStroke:       new(0xF2, 0xAE, 0x68),
-                LabelInk:           new(0xE6, 0xEB, 0xF2),
                 SubtleInk:          new(0x9E, 0xAD, 0xBC),
                 OnMetalInk:         new(0x1A, 0x10, 0x06),
-                AccentInk:          new(0x63, 0xB3, 0xED),
                 DimLine:            new(0x88, 0x98, 0xAA),
                 DimText:            new(0xC9, 0xD5, 0xE2),
-                MeshConductor:      new(0xFF, 0xE0, 0x66),
-                MeshDielectric:     new(0x66, 0xD9, 0xEF),
                 IsDark:             true)
             : new(
-                Background:         new(0xF8, 0xFA, 0xFC),
                 DielectricFill1:    new(0xDF, 0xEC, 0xDF),
                 DielectricFill2:    new(0xDF, 0xE8, 0xF3),
                 DielectricEdge:     new(0x9A, 0xAA, 0xB8),
@@ -1280,14 +737,10 @@ public static class LineCrossSectionRenderer
                 GroundFill:         new(0xB5, 0x62, 0x22),
                 CoplanarGroundFill: new(0xBD, 0x6A, 0x29),
                 CopperStroke:       new(0x7C, 0x3F, 0x10),
-                LabelInk:           new(0x1A, 0x22, 0x2D),
                 SubtleInk:          new(0x47, 0x55, 0x69),
                 OnMetalInk:         new(0xFF, 0xFA, 0xF2),
-                AccentInk:          new(0x16, 0x5D, 0xA8),
                 DimLine:            new(0x52, 0x61, 0x71),
                 DimText:            new(0x24, 0x30, 0x3F),
-                MeshConductor:      new(0xD9, 0x26, 0x38),
-                MeshDielectric:     new(0x0B, 0x6B, 0xC4),
                 IsDark:             false);
     }
 }

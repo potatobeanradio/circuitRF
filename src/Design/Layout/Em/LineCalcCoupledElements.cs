@@ -1,9 +1,11 @@
-// Line Calc's coupled parts: MCLIN, MBCLIN and BCLIN by their even and odd modes, MCLINN and MCLA by the modes of the strip
-// in the middle.
+// The Line Calculator's coupled parts: MCLIN, MBCLIN and BCLIN by their even and odd modes, MCLINN and MCLA by the modes of the
+// strip in the middle. Two coupled lines have no part, and only the field solve: the stripline pair and the coplanar pair.
 
 using CircuitRF.Core.Devices;
 using CircuitRF.Core.Devices.Coupled;
 using CircuitRF.Core.Devices.Microstrip;
+using CircuitRF.Design.Layout.Em.LineSolver;
+using CircuitRF.Engine.Mom.LineSolver;
 using static CircuitRF.Design.Layout.Em.TransmissionLineException;
 
 namespace CircuitRF.Design.Layout.Em;
@@ -16,23 +18,51 @@ internal abstract class CoupledPairElement(LineCalcPart part, string label) : Li
     public override IReadOnlyList<LineCalcBox> Electrical { get; } =
     [
         new("Ze", "Ze, even mode", LineCalcQuantity.Impedance, 69.3713), new("Zo", "Zo, odd mode", LineCalcQuantity.Impedance, 36.0380),
-        new("Z0", "Z0 = √(Ze·Zo)", LineCalcQuantity.Impedance, 50), new("C", "Coupling", LineCalcQuantity.Decibel, 10), Phase,
+        new("Z0", "Z0 = √(Ze·Zo)", LineCalcQuantity.Impedance, 50), new("C", "Coupling", LineCalcQuantity.Decibel, 10),
+        new("Zd", "Differential = 2·Zo", LineCalcQuantity.Impedance, 72.0760), Phase,
     ];
+
+    /// <summary>Two dimensions meet both modes. One dimension meets the odd mode, which is the differential impedance.</summary>
+    public override IReadOnlyList<string> Targets(string? adjust) => adjust?.Contains(',') == false ? ["Zd", "Phase"] : base.Targets(adjust);
+    public override IReadOnlyList<string> Solved(string? adjust) => [.. (adjust ?? Adjustable[0]).Split(','), "L"];
+
+    protected override IReadOnlyDictionary<string, double> SynthesizeCore(LineCalcValues v, string? adjust) =>
+        adjust?.Contains(',') == false ? OneDimension(v, adjust, "Zd", AnalyzeCore, null) : SynthesizePair(v);
+
+    protected abstract IReadOnlyDictionary<string, double> SynthesizePair(LineCalcValues v);
+
+    public override bool HasField => true;
+
+    protected override LineCalcAnswer FieldAnswer(LineFieldPoint p, LineCalcValues v, IReadOnlyList<string> warnings) =>
+        Answer(p.ZEven, p.ZOdd, p.EeffEven, p.EeffOdd, p.AlphaEvenDbPerM / DbPerNeper, p.AlphaTotalDbPerM / DbPerNeper,
+            v.NotNegative("L"), p.FreqHz, warnings);
+
+    protected override IReadOnlyDictionary<string, double> SynthesizeFieldCore(LineCalcValues v, string? adjust,
+        Func<LineCalcValues, LineCalcAnswer> analyze, IReadOnlyDictionary<string, double>? start)
+    {
+        if (adjust?.Contains(',') == false) return OneDimension(v, adjust, "Zd", analyze, start);
+        var (ze, zo) = Asked(v);
+        return TwoDimensions(v, Adjustable[0].Split(','), (ze, zo), analyze, start);
+    }
 
     public override IReadOnlyDictionary<string, double?> Restate(LineCalcValues v, string edited)
     {
         double a, b;
         switch (edited)
         {
-            case "Ze" or "Zo":
-                (a, b) = (v.Or("Ze", 0), v.Or("Zo", 0));
+            case "Ze" or "Zo" or "Zd":
+                (a, b) = (v.Or("Ze", 0), edited == "Zd" ? v.Or("Zd", 0) / 2 : v.Or("Zo", 0));
                 bool pair = b > 0 && a > b;
-                return new Dictionary<string, double?> { ["Z0"] = pair ? Math.Sqrt(a * b) : null, ["C"] = pair ? CouplingDb(a, b) : null };
+                return new Dictionary<string, double?>
+                {
+                    [edited == "Zd" ? "Zo" : "Zd"] = b > 0 ? edited == "Zd" ? b : 2 * b : null,
+                    ["Z0"] = pair ? Math.Sqrt(a * b) : null, ["C"] = pair ? CouplingDb(a, b) : null,
+                };
             case "Z0" or "C":
                 (a, b) = (v.Or("Z0", 0), v.Or("C", 0));
-                if (!(a > 0 && b > 0)) return new Dictionary<string, double?> { ["Ze"] = null, ["Zo"] = null };
+                if (!(a > 0 && b > 0)) return new Dictionary<string, double?> { ["Ze"] = null, ["Zo"] = null, ["Zd"] = null };
                 var (ze, zo) = CoupledLineSynthesis.ModeImpedances(b, a);
-                return new Dictionary<string, double?> { ["Ze"] = ze, ["Zo"] = zo };
+                return new Dictionary<string, double?> { ["Ze"] = ze, ["Zo"] = zo, ["Zd"] = 2 * zo };
             default:
                 return base.Restate(v, edited);
         }
@@ -53,9 +83,10 @@ internal abstract class CoupledPairElement(LineCalcPart part, string label) : Li
         // One length has two phases; the parts take the mean εeff for theirs (CoupledLineSynthesis)
         double phase = PhaseDeg((eeffE + eeffO) / 2, l, f);
         return new(new Dictionary<string, double>
-            { ["Ze"] = ze, ["Zo"] = zo, ["Z0"] = Math.Sqrt(ze * zo), ["C"] = CouplingDb(ze, zo), ["Phase"] = phase },
+            { ["Ze"] = ze, ["Zo"] = zo, ["Z0"] = Math.Sqrt(ze * zo), ["C"] = CouplingDb(ze, zo), ["Zd"] = 2 * zo, ["Phase"] = phase },
         [
             new("Ze", ze, LineCalcQuantity.Impedance), new("Zo", zo, LineCalcQuantity.Impedance),
+            new("Differential, 2·Zo", 2 * zo, LineCalcQuantity.Impedance), new("Common, Ze/2", ze / 2, LineCalcQuantity.Impedance),
             new("Coupling at a quarter wave", CouplingDb(ze, zo), LineCalcQuantity.Decibel),
             .. ModeRows(eeffE, eeffO, lossE, lossO, l, f),
         ], warnings);
@@ -74,7 +105,11 @@ internal sealed class CoupledMicrostripElement() : CoupledPairElement(LineCalcPa
 {
     public override IReadOnlyList<LineCalcBox> Physical { get; } =
         [Length("W", "W, width", 2.6e-3), Length("S", "S, gap", 0.4e-3), Length("L", "L, length", 17.5e-3)];
-    public override IReadOnlyList<string> Solved(string? adjust) => ["W", "S", "L"];
+    public override IReadOnlyList<string> Adjustable => ["W,S", "W", "S"];
+    public override LineDetailUse Details => LineDetailUse.Cover | LineDetailUse.LowerLayer;
+
+    protected override LineCrossSection SectionCore(LineCalcValues v, LineBoardDetails d) =>
+        LineCrossSection.Planar(Board(v, v.Positive("H")), d, v.Positive("W"), v.Positive("S"), null, true, null, ("H", ""));
 
     protected override LineCalcAnswer AnalyzeCore(LineCalcValues v)
     {
@@ -86,7 +121,7 @@ internal sealed class CoupledMicrostripElement() : CoupledPairElement(LineCalcPa
         return Answer(m.Ze, m.Zo, m.EeffE, m.EeffO, even.Real, odd.Real, l, f, Messages(model));
     }
 
-    protected override IReadOnlyDictionary<string, double> SynthesizeCore(LineCalcValues v, string? adjust)
+    protected override IReadOnlyDictionary<string, double> SynthesizePair(LineCalcValues v)
     {
         double f = v.Positive("F"), phase = v.NotNegative("Phase");
         var (ze, zo) = Asked(v);
@@ -102,8 +137,9 @@ internal sealed class BroadsideElement(bool stripline) : CoupledPairElement(
     stripline ? "Coupled stripline, stacked (BCLIN)" : "Coupled lines, stacked (MBCLIN)")
 {
     public override IReadOnlyList<LineCalcBox> Physical { get; } =
-        [Length("W", "W, width", 0.4e-3), Length("O", "O, offset between centres", 0.4e-3), Length("L", "L, length", 17e-3)];
-    public override IReadOnlyList<string> Solved(string? adjust) => ["W", "O", "L"];
+        [Length("W", "W, width", 0.4e-3), Length("O", "O, centre offset", 0.4e-3), Length("L", "L, length", 17e-3)];
+    public override IReadOnlyList<string> Adjustable => ["W,O", "W"];
+    public override LineDetailUse Details => stripline ? LineDetailUse.None : LineDetailUse.Cover;
     public override bool FieldSolved => true;
 
     public override IReadOnlyList<LineCalcBox> Substrate { get; } =
@@ -126,13 +162,17 @@ internal sealed class BroadsideElement(bool stripline) : CoupledPairElement(
         return Answer(m.Ze, m.Zo, m.EeffE, m.EeffO, even.Real, odd.Real, l, f, [.. reporter.Drain().Select(x => x.Message)]);
     }
 
-    protected override IReadOnlyDictionary<string, double> SynthesizeCore(LineCalcValues v, string? adjust)
+    protected override IReadOnlyDictionary<string, double> SynthesizePair(LineCalcValues v)
     {
         double f = v.Positive("F"), phase = v.NotNegative("Phase");
         var (ze, zo) = Asked(v);
         var (w, o, _, m) = BroadsideSynthesis.Synthesize(ze, zo, f, Stack(v), stripline ? "BCLIN" : "MBCLIN");
         return new Dictionary<string, double> { ["W"] = w, ["O"] = o, ["L"] = LengthM((m.EeffE + m.EeffO) / 2, phase, f) };
     }
+
+    protected override LineCrossSection SectionCore(LineCalcValues v, LineBoardDetails d) =>
+        LineCrossSection.Stacked(Board(v, v.Positive("Hb")), d, v.Positive("W"), v["O"], v.Positive("Hb"), v.Positive("Hs"),
+            stripline ? v.Positive("Ha") : null);
 
     /// <summary>MBCLIN as placed by default: the upper strip on the dielectric's surface, open above.</summary>
     private BroadsideStack Stack(LineCalcValues v)
@@ -141,6 +181,30 @@ internal sealed class BroadsideElement(bool stripline) : CoupledPairElement(
         double ha = stripline ? v.Positive("Ha") : double.NaN;
         return new BroadsideStack(hs, hb, ha, stripline ? hb + t + hs + t + ha : double.NaN, t, t, v.Er(), v.Positive("Sigma"), v.NotNegative("TanD"), stripline);
     }
+}
+
+/// <summary>Two strips side by side with no part of their own: a stripline pair, or a pair between coplanar grounds.</summary>
+internal sealed class CoupledPlanarElement(LineCalcPart part, string label) : CoupledPairElement(part, label)
+{
+    private readonly bool _coplanar = part == LineCalcPart.CoupledGroundedCoplanar;
+
+    public override bool HasModel => false;
+    public override LineDetailUse Details => _coplanar ? LineDetailUse.Cover | LineDetailUse.LowerLayer : LineDetailUse.OtherAbove;
+    public override bool FieldSolved => true;
+    public override IReadOnlyList<string> Adjustable => ["W,S", "W", "S"];
+    public override IReadOnlyList<LineCalcBox> Physical { get; } = part == LineCalcPart.CoupledGroundedCoplanar
+        ? [Length("W", "W, width", 1.5e-3), Length("S", "S, gap", 0.4e-3), Length("G", "G, gap to ground", 0.4e-3), Length("L", "L, length", 17e-3)]
+        : [Length("W", "W, width", 0.17e-3), Length("S", "S, gap", 0.1e-3), Length("L", "L, length", 15e-3)];
+    public override IReadOnlyList<LineCalcBox> Substrate => _coplanar ? MicrostripBoxes : StriplineBoxes;
+
+    protected override LineCrossSection SectionCore(LineCalcValues v, LineBoardDetails d) => _coplanar
+        ? LineCrossSection.Planar(Board(v, v.Positive("H")), d, v.Positive("W"), v.Positive("S"), v.Positive("G"), true, null, ("H", ""))
+        : LineCrossSection.Planar(Board(v, v.Positive("Hb")), d, v.Positive("W"), v.Positive("S"), null, true, v.Positive("Ha"), ("Hb", "Ha"));
+
+    protected override LineCalcAnswer AnalyzeCore(LineCalcValues v) => FieldOf(v, LineBoardDetails.Bare, default);
+
+    protected override IReadOnlyDictionary<string, double> SynthesizePair(LineCalcValues v) =>
+        TwoDimensions(v, ["W", "S"], Asked(v), AnalyzeCore, null);
 }
 
 /// <summary>
@@ -190,8 +254,6 @@ internal sealed class CoupledArrayElement() : LineCalcElement(LineCalcPart.Coupl
         ], [.. Messages(model), .. reporter.Drain().Select(x => x.Message)]);
     }
 
-    /// <summary>Broyden's method in (ln W, ln S) on ln √(Ze·Zo) and ln(Ze/Zo), steps halved until the error falls: each
-    /// evaluation is two field solves, too slow for the pair's nested bisection or a fresh Jacobian every step.</summary>
     protected override IReadOnlyDictionary<string, double> SynthesizeCore(LineCalcValues v, string? adjust)
     {
         double ze = v.Positive("Ze"), zo = v.Positive("Zo"), f = v.Positive("F"), phase = v.NotNegative("Phase");
@@ -204,41 +266,8 @@ internal sealed class CoupledArrayElement() : LineCalcElement(LineCalcPart.Coupl
             var m = ModesOf(n, Math.Exp(x), Math.Exp(y), s);
             return (0.5 * Math.Log(m.Ze * m.Zo / (ze * zo)), Math.Log(m.Ze / m.Zo / (ze / zo)));
         }
-        static double Size((double Mean, double Ratio) e) => Math.Abs(e.Mean) + Math.Abs(e.Ratio);
-
-        double lnW = Math.Log(s.HMeters), lnS = Math.Log(s.HMeters / 2);
-        var error = Error(lnW, lnS);
-        double a = 0, b = 0, c = 0, d = 0;   // ∂mean/∂lnW, ∂mean/∂lnS, ∂ratio/∂lnW, ∂ratio/∂lnS
-        bool fresh = false;
-        for (int i = 0; i < 40 && Size(error) > 1e-7; i++)
-        {
-            if (a == 0)
-            {
-                const double h = 1e-3;
-                var (w, g) = (Error(lnW + h, lnS), Error(lnW, lnS + h));
-                (a, b) = ((w.Mean - error.Mean) / h, (g.Mean - error.Mean) / h);
-                (c, d) = ((w.Ratio - error.Ratio) / h, (g.Ratio - error.Ratio) / h);
-                fresh = true;
-            }
-            double det = a * d - b * c;
-            double stepW = Math.Clamp((b * error.Ratio - d * error.Mean) / det, -1, 1), stepS = Math.Clamp((c * error.Mean - a * error.Ratio) / det, -1, 1);
-            if (!double.IsFinite(stepW) || !double.IsFinite(stepS)) break;
-            bool better = false;
-            for (double t = 1; t > 0.03 && !better; t /= 2)
-            {
-                double x = Math.Clamp(lnW + t * stepW, min, max), y = Math.Clamp(lnS + t * stepS, min, max);
-                double dx = x - lnW, dy = y - lnS, norm = dx * dx + dy * dy;
-                if (norm == 0) break;
-                var tried = Error(x, y);
-                double missMean = (tried.Mean - error.Mean - a * dx - b * dy) / norm, missRatio = (tried.Ratio - error.Ratio - c * dx - d * dy) / norm;
-                (a, b, c, d) = (a + missMean * dx, b + missMean * dy, c + missRatio * dx, d + missRatio * dy);
-                if (better = Size(tried) < Size(error)) (lnW, lnS, error) = (x, y, tried);
-            }
-            if (better) { fresh = false; continue; }
-            if (fresh) break;   // even a Jacobian taken here leads nowhere better
-            a = 0;
-        }
-        if (!(Size(error) < 1e-5))
+        var (lnW, lnS, miss) = Broyden(Error, Math.Log(s.HMeters), Math.Log(s.HMeters / 2), min, max);
+        if (!(miss < 1e-5))
             throw Refuse("array-unreached", "No {n} strips alike reach Ze = {ze} Ω and Zo = {zo} Ω here, with W and S from H/20 to 20·H. " +
                 "Bring Ze and Zo closer together, or change H.", ("n", n), ("ze", Digits(ze)), ("zo", Digits(zo)));
         double width = Math.Exp(lnW), gap = Math.Exp(lnS);

@@ -20049,8 +20049,18 @@ Architecture and layer separation are documented in `docs/design/line-field-solv
   a $C^2$ Hermite handoff into per-face rough Wheeler surface impedance (`Smooth`, `HammerstadBekkadal`,
   `CannonballHuray`, `Gradient`, `Groisse`) at high frequencies.
 
-**Gates:** `MixedModeSParameterTests` (4/4), `LineFieldSolverTests` (9/9), `LineSolverServiceTests`
-(18/18), `LineCrossSectionRendererTests` (5/5), and `Firewall.Tests` (81/81).
+**Gates:** `MixedModeSParameterTests` (4/4), `LineFieldSolverTests` (9/9), `TransmissionLineCalcTests`,
+`LineCrossSectionRendererTests`, and `Firewall.Tests`.
+
+**Found while joining it to the Line Calculator (2026-12-23):**
+- **A board with no ground plane had no underside.** Interfaces were taken between slabs only, so the lowest dielectric went on
+  downwards for ever: a coplanar line with nothing under it read an εeff about a third high. The lowest slab's bottom is an interface
+  when there is no bottom plane. Against an outside finite-difference solve, four lines now agree within 1 % in impedance (VSWR
+  1.006 to 1.009).
+- **A stacked pair's Ze and Zo.** The two strips stand at different heights, so the true modes are not even and odd, and modal
+  impedances read by the sign of the voltages gave 45.3 and 36.7 Ω where MBCLIN gives 65.2 and 28.8 Ω. The summary now uses the symmetric
+  average that `BroadsideCoupledPair` documents (65.7 and 29.2 Ω). The S-parameters keep the true modes.
+
 ## A round turn drawn as a stacked line failed the band (2026-12-12)
 
 A round spiral drawn as a regular polygon (two metal levels a fraction of a micron apart, joined by a via ring along the

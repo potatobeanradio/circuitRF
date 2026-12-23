@@ -3,6 +3,7 @@ using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Devices.Planar;
 using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
+using CircuitRF.Design.Layout.Em.LineSolver;
 using CircuitRF.Ui.LineCalc;
 using Xunit;
 
@@ -79,18 +80,27 @@ public class TransmissionLineCalcTests
         Assert.Contains("this line reaches about", e.Message);
     }
 
+    /// <summary>The window going by the formula, where the part has one.</summary>
+    private static LineCalcViewModel Formula(LineCalcPart part = LineCalcPart.Microstrip)
+    {
+        var vm = new LineCalcViewModel();
+        vm.Method = vm.Methods.Single(m => !m.Field);
+        vm.Element = LineCalcElements.Of(part);
+        return vm;
+    }
+
     [Fact]
     public async Task Window_GoesBothWays_AndKeepsTheUnitTyped()
     {
-        var vm = new LineCalcViewModel();
+        var vm = Formula();
         vm["W"].Unit = vm["W"].Units.Single(u => u.Name == "mil");
         Assert.Equal(118.11, vm["W"].Value!.Value / 2.54e-5, 0.01);
 
         await vm.SynthesizeCommand.ExecuteAsync(null);
         Assert.False(vm.IsError, vm.Status);
         Assert.Equal(119.0, double.Parse(vm["W"].Text, CultureInfo.InvariantCulture), 0.1);
-        Assert.Equal("50.00 Ω", vm.Results.Single(r => r.Label == "Z0").Value);
-        Assert.Equal("90.00°", vm.Results.Single(r => r.Label == "Phase").Value);
+        Assert.Equal("50.00 Ω", vm.Results.Single(r => r.Label == "Z0").Formula);
+        Assert.Equal("90.00°", vm.Results.Single(r => r.Label == "Phase").Formula);
 
         vm["W"].Text = "2,5";   // a decimal comma
         vm["W"].Unit = vm["W"].Units.Single(u => u.Name == "mm");
@@ -103,7 +113,7 @@ public class TransmissionLineCalcTests
     [Fact]
     public async Task Window_SaysWhichBoxIsWrong_AndSynthesisNeedsNoStartingWidth()
     {
-        var vm = new LineCalcViewModel();
+        var vm = Formula();
         vm["W"].Text = "";
         Assert.True(vm.IsError);
         Assert.Contains("W, width", vm.Status);
@@ -119,7 +129,7 @@ public class TransmissionLineCalcTests
     {
         foreach (var element in LineCalcElements.All)
         {
-            var vm = new LineCalcViewModel { Element = element };
+            var vm = Formula(element.Part);
             Assert.False(vm.IsError, $"{element.Label}: {vm.Status}");
             var asked = vm.Electrical.ToDictionary(f => f.Key, f => f.Value!.Value);
             foreach (string key in element.Solved(vm.Adjust?.Key)) vm[key].Text = "";
@@ -148,7 +158,7 @@ public class TransmissionLineCalcTests
     [Fact]
     public async Task TheModesAndTheCoupling_RestateEachOther()
     {
-        var vm = new LineCalcViewModel { Element = LineCalcElements.Of(LineCalcPart.CoupledMicrostrip) };
+        var vm = Formula(LineCalcPart.CoupledMicrostrip);
         vm["C"].Text = "20";
         Assert.Equal(50 * Math.Sqrt(1.1 / 0.9), vm["Ze"].Value!.Value, 1e-3);
         vm["Ze"].Text = "80";
@@ -164,7 +174,7 @@ public class TransmissionLineCalcTests
     [Fact]
     public void TheBoardTyped_IsKeptFromOnePartToTheNext()
     {
-        var vm = new LineCalcViewModel();
+        var vm = Formula();
         vm["H"].Text = "0.8";
         vm["Er"].Text = "3.5";
         vm.Element = LineCalcElements.Of(LineCalcPart.Stripline);   // names H for itself
@@ -179,14 +189,14 @@ public class TransmissionLineCalcTests
     {
         var vm = new LineCalcViewModel(frequency: "MHz");
         Assert.Equal(("2400", "MHz"), (vm["F"].Text, vm["F"].Unit.Name));
-        string z0 = vm.Results.Single(r => r.Label == "Z0").Value;
+        string z0 = vm.Results.Single(r => r.Label == "Z0").Formula;
 
         vm.LengthUnit = vm.LengthUnits.Single(u => u.Name == "mil");
         Assert.Equal("118.11", vm["W"].Text);
         vm.LengthUnit = vm.LengthUnits.Single(u => u.Name == "mm");
         Assert.Equal(("3", "1.6", "0.035"), (vm["W"].Text, vm["H"].Text, vm["T"].Text));
-        Assert.EndsWith(" mm", vm.Results.Single(r => r.Label == "Quarter wave").Value);
-        Assert.Equal(z0, vm.Results.Single(r => r.Label == "Z0").Value);
+        Assert.EndsWith(" mm", vm.Results.Single(r => r.Label == "Quarter wave").Formula);
+        Assert.Equal(z0, vm.Results.Single(r => r.Label == "Z0").Formula);
 
         vm["T"].Unit = vm["T"].Units.Single(u => u.Name == "µm");
         Assert.Null(vm.LengthUnit);
@@ -206,18 +216,18 @@ public class TransmissionLineCalcTests
 
         var typed = vm.Physical.Concat(vm.Board).ToDictionary(f => f.Key, f => f.Value!.Value);
         double ze = vm.Element.Analyze(new(typed)).Electrical["Ze"];
-        Assert.Equal(ze.ToString("F2", CultureInfo.InvariantCulture) + " Ω", vm.Results.Single(r => r.Label == "Ze").Value);
+        Assert.Equal(ze.ToString("F2", CultureInfo.InvariantCulture) + " Ω", vm.Results.Single(r => r.Label == "Ze").Formula);
     }
 
     [Fact]
     public async Task ARefusedSynthesis_LeavesTheResults_WhichStillDescribeTheDimensions()
     {
-        var vm = new LineCalcViewModel { Element = LineCalcElements.Of(LineCalcPart.CoupledMicrostrip) };
+        var vm = Formula(LineCalcPart.CoupledMicrostrip);
         var before = vm.Results;
         vm["C"].Text = "6";
         await vm.SynthesizeCommand.ExecuteAsync(null);
         Assert.True(vm.IsError);
-        Assert.Equal(before, vm.Results);
+        Assert.Equal(before.Select(r => r.Formula), vm.Results.Select(r => r.Formula));
         Assert.Contains("6 dB coupling needs a gap under 160 µm", vm.Status);
     }
 
@@ -232,5 +242,92 @@ public class TransmissionLineCalcTests
         Assert.InRange(vm["W"].Value!.Value / vm["H"].Value!.Value, 1.8, 1.95);   // 3 mm on 1.6 mm, on this board
 
         Assert.Equal("118", new LineCalcViewModel(length: LayoutUnit.Mil)["W"].Text);
+    }
+
+    private static LineCalcValues Opening(LineCalcElement e) =>
+        new(e.Physical.Concat(e.Substrate).ToDictionary(b => b.Key, b => b.Default));
+
+    /// <summary>The field solve of the coplanar line with nothing under its board, against the same outside solve as the formula's.
+    /// The board ends in air there: taken to go on downwards, its εeff came out a third too high.</summary>
+    [Fact]
+    public void TheFieldSolve_SeesTheUndersideOfABoardWithNoGround()
+    {
+        var e = LineCalcElements.Of(LineCalcPart.Coplanar);
+        var v = new LineCalcValues(new Dictionary<string, double>
+            { ["W"] = 1e-3, ["G"] = 0.2e-3, ["L"] = 10e-3, ["F"] = 1e9, ["Er"] = 4.4, ["TanD"] = 0, ["H"] = 1.6e-3, ["T"] = 35e-6, ["Sigma"] = 5.8e7 });
+        var p = e.Sweep(v, LineBoardDetails.Bare, [1e9], 50).Points[0];
+        Assert.InRange(p.ZMag / 53.39, 0.985, 1.015);
+        Assert.InRange(p.Eeff / 2.502, 0.985, 1.015);
+    }
+
+    /// <summary>On the board the formulas describe, the field solve is the part's own model to a few percent, pairs' modes included.</summary>
+    [Fact]
+    public void TheFieldSolve_AgreesWithEveryPartsModel()
+    {
+        foreach (var e in LineCalcElements.All.Where(e => e is { HasField: true, HasModel: true }))
+        {
+            var (field, model) = (e.AnalyzeField(Opening(e), LineBoardDetails.Bare).Electrical, e.Analyze(Opening(e)).Electrical);
+            foreach (string key in new[] { "Z0", "Ze", "Zo", "Phase" }.Where(model.ContainsKey))
+                Assert.True(Math.Abs(field[key] / model[key] - 1) < 0.03, $"{e.Label}: {key} {field[key]} against {model[key]}");
+        }
+    }
+
+    /// <summary>Synthesis on the field meets what was asked, for one dimension and for two, on a board no formula describes.</summary>
+    [Theory]
+    [InlineData(LineCalcPart.Microstrip, "Z0", 50)]
+    [InlineData(LineCalcPart.CoupledMicrostrip, "Zd", 100)]
+    [InlineData(LineCalcPart.CoupledStripline, "Zd", 100)]
+    public void FieldSynthesis_MeetsTheImpedanceAsked(LineCalcPart part, string key, double ohms)
+    {
+        var e = LineCalcElements.Of(part);
+        var details = LineBoardDetails.Bare with { Etch = 20e-6, Roughness = 1e-6, Cover = e.Details.HasFlag(LineDetailUse.Cover) ? LineCover.SolderMask : LineCover.Air };
+        var given = Opening(e);
+        var asked = given.Keys.ToDictionary(k => k, k => given[k]);
+        (asked[key], asked["Phase"]) = (ohms, 90);
+        foreach (var (k, x) in e.SynthesizeField(new(asked), details, "W")) asked[k] = x;
+        var got = e.AnalyzeField(new(asked), details).Electrical;
+        Assert.Equal(ohms, got[key], 0.1);
+        Assert.Equal(90, got["Phase"], 0.1);
+        Assert.True(Math.Abs(e.AnalyzeField(new(asked), LineBoardDetails.Bare).Electrical[key] / ohms - 1) > 0.002);   // the details count
+    }
+
+    /// <summary>The two answers side by side: the formula at once, the field solve after it, and Analyze goes by the one chosen.</summary>
+    [Fact]
+    public async Task Window_ShowsBothAnswers_AndGoesByTheOneChosen()
+    {
+        var vm = new LineCalcViewModel();
+        Assert.Equal("50.22 Ω", vm.Results.Single(r => r.Label == "Z0").Formula);
+        await vm.Settled;
+        Assert.EndsWith(" Ω", vm.Results.Single(r => r.Label == "Z0").Field);
+
+        vm.Cover = vm.CoverChoices.Single(c => c.Cover == LineCover.SolderMask);
+        Assert.Equal("Formula, bare board", vm.FormulaHeader);
+        await vm.AnalyzeCommand.ExecuteAsync(null);
+        double field = vm["Z0"].Value!.Value;
+        vm.Method = vm.Methods.Single(m => !m.Field);
+        await vm.AnalyzeCommand.ExecuteAsync(null);
+        Assert.Equal(50.22, vm["Z0"].Value!.Value, 0.01);
+        Assert.InRange(field, 48, 50.1);
+
+        // A line with one answer names it, and the choice is there again afterwards
+        vm.Element = LineCalcElements.Of(LineCalcPart.CoupledStripline);
+        Assert.True(vm.Method.Field);
+        vm.Element = LineCalcElements.Of(LineCalcPart.Microstrip);
+        Assert.False(vm.Method.Field);
+    }
+
+    [Fact]
+    public async Task ThePartPlaced_HasTheDimensionsShown_AndTheSweepExports()
+    {
+        var vm = new LineCalcViewModel(length: LayoutUnit.Mil) { Element = LineCalcElements.Of(LineCalcPart.CoupledMicrostrip) };
+        vm["S"].Text = "12";
+        var part = vm.PartToPlace()!;
+        Assert.Equal(CircuitRF.Design.Schematic.SymbolKind.MCLine, part.Symbol);
+        var s = part.Parameters.Single(p => p.Name == "S");
+        Assert.Equal(("12", "mil"), (s.Expression, s.Unit));
+
+        vm.StopFrequency.Text = "1";
+        Assert.Contains("# ", await vm.Export(touchstone: true));
+        Assert.Equal(102, (await vm.Export(touchstone: false))!.TrimEnd().Split('\n').Length);
     }
 }
