@@ -190,6 +190,8 @@ public sealed partial class MethodPickerRow : ObservableObject
     [ObservableProperty] private string _hidden = "";
     [ObservableProperty] private string _activation = "";
     [ObservableProperty] private string _iterations = "";
+    /// <summary>An ANN's most second-order steps after the iterations; 0 is none.</summary>
+    [ObservableProperty] private string _finishSteps = "";
     [ObservableProperty] private string _gridStep = "";
     [ObservableProperty] private string _smoothing = "";
     [ObservableProperty] private string _path = "";
@@ -226,14 +228,14 @@ public sealed partial class MethodPickerRow : ObservableObject
 
     /// <summary>Sets every field from the document without committing anything back.</summary>
     public void Load(string method, string hidden, string activation, string iterations, string grid, string smoothing, string path,
-                     string template, string expression, string expressionGd, IReadOnlyList<string> fitted, string temperature = "")
+                     string template, string expression, string expressionGd, IReadOnlyList<string> fitted, string finishSteps, string temperature = "")
     {
         _loading = true;
         try
         {
             Method = method; Hidden = hidden; Activation = activation; Iterations = iterations; GridStep = grid; Smoothing = smoothing;
             Path = path; Template = template.Length == 0 ? Custom : template; Expression = expression; ExpressionGd = expressionGd;
-            Fitted = fitted; Temperature = temperature;
+            Fitted = fitted; FinishSteps = finishSteps; Temperature = temperature;
         }
         finally { _loading = false; }
     }
@@ -259,6 +261,7 @@ public sealed partial class MethodPickerRow : ObservableObject
     partial void OnHiddenChanged(string value) => Commit(nameof(Hidden), value);
     partial void OnActivationChanged(string value) => Commit(nameof(Activation), value);
     partial void OnIterationsChanged(string value) => Commit(nameof(Iterations), value);
+    partial void OnFinishStepsChanged(string value) => Commit(nameof(FinishSteps), value);
     partial void OnGridStepChanged(string value) => Commit(nameof(GridStep), value);
     partial void OnSmoothingChanged(string value) => Commit(nameof(Smoothing), value);
     partial void OnPathChanged(string value) => Commit(nameof(Path), value);

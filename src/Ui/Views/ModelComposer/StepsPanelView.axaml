@@ -37,6 +37,11 @@
                             <TextBlock Classes="lbl" Text="Iterations"/>
                             <ctl:InlineEditText Grid.Column="1" Text="{Binding Iterations, Mode=TwoWay}" HorizontalContentAlignment="Right"/>
                         </Grid>
+                        <Grid ColumnDefinitions="*,90" Background="Transparent"
+                              ToolTip.Tip="Second-order steps after the iterations, up to this many; 0 for none. 50 is a good start.">
+                            <TextBlock Classes="lbl" Text="Finish steps"/>
+                            <ctl:InlineEditText Grid.Column="1" Text="{Binding FinishSteps, Mode=TwoWay}" HorizontalContentAlignment="Right"/>
+                        </Grid>
                     </StackPanel>
                     <StackPanel Spacing="3" IsVisible="{Binding IsTable}">
                         <Grid ColumnDefinitions="*,90">
@@ -329,11 +334,45 @@
                         <StackPanel Spacing="4" IsVisible="{Binding !ChargesTyped}">
                             <ItemsControl ItemsSource="{Binding ChargePickers}" ItemTemplate="{StaticResource MethodPicker}"/>
                             <CheckBox Content="Drift charge in Qg" IsChecked="{Binding DriftCharge}" ToolTip.Tip="Qg carries a drift charge of vgd and Id"/>
+                            <CheckBox Content="Trap states in Qg" IsChecked="{Binding TrappedQg}" IsEnabled="{Binding TrappedQgEnabled}"
+                                      ToolTip.Tip="{Binding TrappedQgTip}" ToolTip.ShowOnDisabled="True"/>
+                            <Grid ColumnDefinitions="*,110" IsEnabled="{Binding ChargeTemperatureEnabled}" Background="Transparent"
+                                  ToolTip.Tip="{Binding ChargeTemperatureTip}" ToolTip.ShowOnDisabled="True">
+                                <TextBlock Classes="lbl" Text="Temperature"/>
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding ChargeTemperatures}" SelectedItem="{Binding ChargeTemperature}"
+                                          HorizontalAlignment="Stretch"/>
+                            </Grid>
                             <Grid ColumnDefinitions="*,90">
                                 <TextBlock Classes="lbl" Text="Seed"/>
                                 <ctl:InlineEditText Grid.Column="1" Text="{Binding ChargeSeed, Mode=TwoWay}" HorizontalContentAlignment="Right"/>
                             </Grid>
                         </StackPanel>
+                        <!-- Core.TransitTime. Below both forms of the charges: typed capacitances take one too. -->
+                        <Border Classes="card">
+                            <StackPanel Spacing="3">
+                                <StackPanel.Styles>
+                                    <Style Selector="Grid:disabled"><Setter Property="Opacity" Value="0.4"/></Style>
+                                </StackPanel.Styles>
+                                <Grid ColumnDefinitions="*,90" IsEnabled="{Binding TransitEnabled}" Background="Transparent"
+                                      ToolTip.Tip="{Binding TransitTip}" ToolTip.ShowOnDisabled="True">
+                                    <TextBlock Classes="lbl" Text="Id transit time"/>
+                                    <ctl:InlineEditText Grid.Column="1" Text="{Binding TransitTime, Mode=TwoWay}" Watermark="none"
+                                                        HorizontalContentAlignment="Right"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,90" IsEnabled="{Binding TransitResistanceEnabled}" Background="Transparent"
+                                      ToolTip.Tip="The channel resistance after the delay, at N0, W0 and 25 °C" ToolTip.ShowOnDisabled="True">
+                                    <TextBlock Classes="lbl" Text="Resistance after it (Ω)"/>
+                                    <ctl:InlineEditText Grid.Column="1" Text="{Binding TransitResistance, Mode=TwoWay}" Watermark="0"
+                                                        HorizontalContentAlignment="Right"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,90" IsEnabled="{Binding TransitResistanceEnabled}" Background="Transparent"
+                                      ToolTip.Tip="How that resistance changes with the channel temperature" ToolTip.ShowOnDisabled="True">
+                                    <TextBlock Classes="lbl" Text="Its slope (Ω/°C)"/>
+                                    <ctl:InlineEditText Grid.Column="1" Text="{Binding TransitSlope, Mode=TwoWay}" Watermark="0"
+                                                        HorizontalContentAlignment="Right"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <!-- ── Thermal (R-mc15-4) ──────────────────────────────── -->

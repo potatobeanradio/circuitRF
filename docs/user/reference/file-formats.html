@@ -558,6 +558,14 @@ fit: the step writes <code>Linear</code> charges from <code>Typed</code> instead
 <td>false: only <code>Qd</code> takes the trap states, and only with pulsed S-parameters. True gives them to an <code>ANN</code> <code>Qg</code> as well: use it when Cgd follows the quiescent drain voltage rather than the instantaneous one.</td>
 </tr>
 <tr>
+<td><code>Temperature</code></td>
+<td><code>Channel</code> (the default): an <code>ANN</code> charge with S data at two or more temperatures takes <code>T</code>, the channel's temperature with its self-heating. <code>Ambient</code>: it takes <code>Tamb</code>, the device's temperature without the rise. The two are the same without self-heating.</td>
+</tr>
+<tr>
+<td><code>Transit</code></td>
+<td>Present to give the channel current a transit time: <code>Time</code> (s), and optionally <code>Resistance</code> (Ω at the base periphery and 25 °C) and <code>ResistanceSlope</code> (Ω/°C) for the part of the channel after the delay. They become the <code>.cmodel</code>'s <a href="cmodel.html#optional"><code>Core.TransitTime</code></a> and its resistance. The measured <code>C21</code> and <code>C22</code> hold the delay, so the step takes it out, with the fitted <code>Id</code>, before it fits <code>Qd</code>: fit the currents first, and fit the charges again after fitting the currents again. Not combined with <code>Drift</code>, <code>Dispersion</code> or a <code>Shift</code> trap coupling.</td>
+</tr>
+<tr>
 <td><code>FlatnessLimit</code></td>
 <td>0.1: a point whose <code>C11</code> or <code>C22</code> varies across the band by more than this fraction of its mean counts for less.</td>
 </tr>

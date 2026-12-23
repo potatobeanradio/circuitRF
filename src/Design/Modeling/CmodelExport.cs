@@ -110,7 +110,7 @@ public static class CmodelExport
         var cs = all.OfType<Constituent>().ToList();
         double t0 = CurrentFit.Temperatures(CurrentFit.ChosenIv(doc, current.Settings), data) is { Count: > 0 } ts ? ts[0] : 25.0;
         var plan = ThermalFit.Plan(doc, data);
-        var temperature = cs.Any(c => c.Inputs.Contains(ComposedCoreProgram.T))
+        var temperature = cs.Any(ChargeFit.ReadsTemperature)
             ? plan.IsSingle ? ChargeFit.TemperatureOf(cs, t0) : ThermalFit.ModelTemperature(plan, cs)
             : ModelTemperature.Single(t0);
 
@@ -133,6 +133,9 @@ public static class CmodelExport
                 Symmetry = current.Settings.Symmetry,
                 Dispersion = r.Tau is { } tau ? new ModelDispersion(tau) : null,
                 Noise = NoiseFit.CoreNoise(doc),
+                TransitTime = charge.Record.Transit?.Time ?? 0,
+                TransitResistance = charge.Record.Transit?.Resistance ?? 0,
+                TransitResistanceSlope = charge.Record.Transit?.ResistanceSlope ?? 0,
             },
             Extrapolation = r.Gx.Count > 0 ? new ModelExtrapolation(r.Gx) { Mode = current.Settings.Extrapolation } : null,
             Symbol = SymbolFor(symbol ?? Settings(doc).Symbol, cmcDir, outDir, thermal is not null),

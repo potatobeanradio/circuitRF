@@ -104,6 +104,10 @@ public sealed partial class ModelComposerViewModel
         return layers.Count is >= 1 and <= 4 ? layers : null;
     }
 
+    /// <summary>A number of finish steps, 0 or more; blank is none.</summary>
+    private static int? ParseSteps(string text) =>
+        text.Trim().Length == 0 ? 0 : int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : null;
+
     private static IReadOnlyList<string> Fitted(Constituent? c) =>
         c is null ? [] : [.. c.Parameters.Select(p => $"{p.Key} = {ModelValueFormat.G(p.Value)}")];
 
@@ -133,10 +137,10 @@ public sealed partial class ModelComposerViewModel
         }
         CurrentPickers[0].Load(s.Id.Method.ToString(), Layers(s.Id.Hidden), s.Id.Activation.ToString(), s.Id.MaxIterations.ToString(CultureInfo.InvariantCulture),
                                Num(s.Id.GridStep), Num(s.Id.Smoothing), "", s.Id.Template ?? "", s.Id.Expression ?? "", "", Fitted(r?.Id),
-                               TemperatureText(s.Id.TemperatureCoefficients));
+                               s.Id.FinishSteps.ToString(CultureInfo.InvariantCulture), TemperatureText(s.Id.TemperatureCoefficients));
         CurrentPickers[1].Load(s.Ig.Method.ToString(), Layers(s.Ig.Hidden), s.Ig.Activation.ToString(), s.Ig.MaxIterations.ToString(CultureInfo.InvariantCulture),
                                Num(s.Ig.GridStep), Num(s.Ig.Smoothing), "", s.Ig.Template ?? "", s.Ig.IgGs ?? "", s.Ig.IgGd ?? "", Fitted(r?.Ig),
-                               TemperatureText(s.Ig.TemperatureCoefficients));
+                               s.Ig.FinishSteps.ToString(CultureInfo.InvariantCulture), TemperatureText(s.Ig.TemperatureCoefficients));
         CurrentSeed = s.Seed.ToString(CultureInfo.InvariantCulture);
         CurrentRestarts = s.Restarts.ToString(CultureInfo.InvariantCulture);
         CurrentHeldOut = Num(100 * s.HeldOutFraction);
@@ -189,6 +193,10 @@ public sealed partial class ModelComposerViewModel
                 return Enum.TryParse<AnnActivation>(text, out var a) ? c with { Activation = a } : null;
             case nameof(MethodPickerRow.Iterations):
                 return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int it) && it > 0 ? c with { MaxIterations = it } : Refuse(row, field);
+            case nameof(MethodPickerRow.FinishSteps):
+                if (ParseSteps(text) is { } n) return c with { FinishSteps = n };
+                Error($"{row.Name}: '{text}' is not a number of finish steps, 0 or more.");
+                return null;
             case nameof(MethodPickerRow.GridStep):
                 return TryNum(text, out double g) && g > 0 ? c with { GridStep = g } : Refuse(row, field);
             case nameof(MethodPickerRow.Smoothing):
@@ -259,6 +267,24 @@ public sealed partial class ModelComposerViewModel
 
     [ObservableProperty] private string _chargeSeed = "";
     [ObservableProperty] private bool _driftCharge;
+    [ObservableProperty] private bool _trappedQg;
+    [ObservableProperty] private string _chargeTemperature = nameof(Design.Modeling.ChargeTemperature.Channel);
+    [ObservableProperty] private string _transitTime = "";
+    [ObservableProperty] private string _transitResistance = "";
+    [ObservableProperty] private string _transitSlope = "";
+
+    public IReadOnlyList<string> ChargeTemperatures { get; } = Enum.GetNames<ChargeTemperature>();
+
+    // Each control's tooltip says what it does or, when the document cannot use it, why; it is then disabled unless it is
+    // already set, so a setting that no longer applies can still be cleared.
+    [ObservableProperty] private bool _trappedQgEnabled;
+    [ObservableProperty] private string _trappedQgTip = "";
+    [ObservableProperty] private bool _chargeTemperatureEnabled;
+    [ObservableProperty] private string _chargeTemperatureTip = "";
+    [ObservableProperty] private bool _transitEnabled;
+    [ObservableProperty] private string _transitTip = "";
+    /// <summary>The two resistance fields stand behind a transit time: disabled without one.</summary>
+    [ObservableProperty] private bool _transitResistanceEnabled;
 
     private void RefreshCharge()
     {
@@ -271,14 +297,69 @@ public sealed partial class ModelComposerViewModel
         }
         foreach (var (row, c, rec) in new[] { (ChargePickers[0], s.Qg, r?.Qg), (ChargePickers[1], s.Qd, r?.Qd) })
             row.Load(c.Method.ToString(), Layers(c.Hidden), c.Activation.ToString(), c.MaxIterations.ToString(CultureInfo.InvariantCulture),
-                     Num(c.GridStep), Num(c.Smoothing), c.Path.ToString(), c.Template ?? "", c.Expression ?? "", "", Fitted(rec));
+                     Num(c.GridStep), Num(c.Smoothing), c.Path.ToString(), c.Template ?? "", c.Expression ?? "", "", Fitted(rec),
+                     c.FinishSteps.ToString(CultureInfo.InvariantCulture));
         // R-mc17-6: a method the usable S points cannot support says why on hover — the sentence a fit would refuse with.
         var usable = ChargeFit.Usable(Document, Loaded.Data, new IntrinsicResult(Loaded.Intrinsic, []));
         foreach (var row in ChargePickers)
             row.SetTips(m => usable is { } u && Enum.TryParse<ChargeMethod>(m, out var method) ? ChargeFit.Refusal(method, u.Points, u.SpansArea) : null);
         ChargeSeed = s.Seed.ToString(CultureInfo.InvariantCulture);
         DriftCharge = s.Drift is not null;
+        TrappedQg = s.TrappedQg;
+        ChargeTemperature = s.Temperature.ToString();
+        TransitTime = s.Transit is { } t ? ModelValueFormat.Eng(t.Time, "s") : "";
+        TransitResistance = s.Transit is { Resistance: not 0 } tr ? Num(tr.Resistance) : "";
+        TransitSlope = s.Transit is { ResistanceSlope: not 0 } ts ? Num(ts.ResistanceSlope) : "";
+        (TrappedQgEnabled, TrappedQgTip) = Offer(s.TrappedQg, ChargeFit.TrappedQgRefusal(Document, s), "Cgs and Cgd follow the trap states too, not Cds alone");
+        (ChargeTemperatureEnabled, ChargeTemperatureTip) = Offer(s.Temperature != Design.Modeling.ChargeTemperature.Channel,
+            ChargeFit.TemperatureRefusal(Document, s, Loaded.Data), "The capacitances follow the channel, self-heating included, or the ambient");
+        (TransitEnabled, TransitTip) = Offer(s.Transit is not null, ChargeFit.TransitRefusal(Document, s),
+            "How late the drain current follows the gate, e.g. 2 ps; blank for none. Set it when Cm follows gm at every bias");
+        TransitResistanceEnabled = s.Transit is not null;
         RefreshTypedCharges(s);
+    }
+
+    private static (bool Enabled, string Tip) Offer(bool set, string? refusal, string what) =>
+        (set || refusal is null, refusal is { Length: > 0 } r ? char.ToUpperInvariant(r[0]) + r[1..] : what);
+
+    partial void OnTrappedQgChanged(bool value) =>
+        EditCharge($"trap states in Qg {(value ? "on" : "off")}", s => s with { TrappedQg = value });
+
+    partial void OnChargeTemperatureChanged(string value)
+    {
+        if (Enum.TryParse<ChargeTemperature>(value, out var t)) EditCharge($"temperature {value}", s => s with { Temperature = t });
+    }
+
+    partial void OnTransitTimeChanged(string value)
+    {
+        if (value.Trim().Length == 0) { EditCharge("no transit time", s => s with { Transit = null }); return; }
+        if (!ModelValueFormat.TryParse(value, "s", out double t) || t < 0) { RefuseCharge($"'{value}' is not a time, e.g. 2 ps."); return; }
+        EditCharge($"transit time {value}", s => s with { Transit = t == 0 ? null : s.Transit is { } had ? had with { Time = t } : new ChannelTransit(t) });
+    }
+
+    partial void OnTransitResistanceChanged(string value)
+    {
+        double r = 0;
+        if (value.Trim().Length > 0 && (!ModelValueFormat.TryParse(value, "Ω", out r) || r < 0)) { RefuseCharge($"'{value}' is not a resistance in Ω, 0 or more."); return; }
+        EditCharge($"transit resistance {value}", s => s with { Transit = s.Transit is { } had ? had with { Resistance = r } : null });
+    }
+
+    partial void OnTransitSlopeChanged(string value)
+    {
+        double k = 0;
+        if (value.Trim().Length > 0 && !TryNum(value, out k)) { RefuseCharge($"'{value}' is not a slope in Ω/°C."); return; }
+        EditCharge($"transit resistance slope {value}", s => s with { Transit = s.Transit is { } had ? had with { ResistanceSlope = k } : null });
+    }
+
+    private void RefuseCharge(string why)
+    {
+        if (!_loadingSteps && !IsChoosingKind) Error($"Charge: {why}");
+    }
+
+    private void EditCharge(string what, Func<ChargeFitSettings, ChargeFitSettings> change)
+    {
+        if (_loadingSteps || IsChoosingKind) return;
+        EditPart($"Charge: {what}", ChargeFit.Settings, ChargeFit.WithSettings, change(ChargeFit.Settings(Document)));
     }
 
     // ── Typed charges (MC-18 R-mc18-5) ───────────────────────────────────────
@@ -351,6 +432,7 @@ public sealed partial class ModelComposerViewModel
             nameof(MethodPickerRow.Hidden) => ParseLayers(text) is { } h ? c with { Hidden = h } : null,
             nameof(MethodPickerRow.Activation) => Enum.TryParse<AnnActivation>(text, out var a) ? c with { Activation = a } : null,
             nameof(MethodPickerRow.Iterations) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int it) && it > 0 ? c with { MaxIterations = it } : null,
+            nameof(MethodPickerRow.FinishSteps) => ParseSteps(text) is { } n ? c with { FinishSteps = n } : null,
             nameof(MethodPickerRow.GridStep) => TryNum(text, out double g) && g > 0 ? c with { GridStep = g } : null,
             nameof(MethodPickerRow.Smoothing) => TryNum(text, out double l) && l >= 0 ? c with { Smoothing = l } : null,
             nameof(MethodPickerRow.Path) => Enum.TryParse<IntegrationPath>(text, out var p) ? c with { Path = p } : null,

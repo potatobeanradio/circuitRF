@@ -35658,3 +35658,19 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   pins, but a drag, a wire and a hit-test saw none, so dragging it off another part's pin grew no wire. All three now go
   through `SchematicEditModel.ResolveSymbolRef`.
 - Gate: `PinOnPinConnectivityTests.AVirtualReferencePartOnAnUnsavedSchematic_GrowsAWireWhenDraggedOffAPin`.
+
+## The charge step sets the transit time and the charges' temperature (2026-12-23)
+
+- `Core.TransitTime` and the `Tamb` input existed only in the `.cmodel`: no `.cmc` setting, fit or export wrote them, so a window
+  control needed the setting first. Both are charge-step settings (`Transit`, `Temperature`).
+- **A transit time belongs to the charge fit, not to the export.** The extracted C21 and C22 already hold `−τ(1 − R·gds)·gm` and
+  `−τ(1 − R·gds)·gds`. Added at export alone, the model holds the delay twice. `ChargeFit.WithoutTransit` takes out exactly what
+  `ComposedCoreProgram.Charges` puts in, with the fitted Id at each point's channel temperature and trap states.
+- The step's record keeps the `Transit` it was fitted beside, and the export reads the record: a setting edited after the fit
+  does not reach a model whose charges were fitted without it. Refitting the currents does not mark the charges stale (the drift
+  charge has the same dependence and the same gap).
+- Conservation check (b) reads the model without its transit time: the first-order term is not a charge once a resistance
+  stands after the delay, and would read as curl.
+- Why a setting does not apply is a sentence from `ChargeFit` (`TransitRefusal`, `TrappedQgRefusal`, `TemperatureRefusal`); the window
+  disables on it and shows it. One already set stays enabled, so that it can be cleared.
+- Gate: `ChargeTransitAndAmbientTests`.

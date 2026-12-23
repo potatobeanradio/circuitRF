@@ -138,7 +138,7 @@ public static class ThermalFit
         if (plan.IsSingle) return Core.Devices.Composed.ModelTemperature.Single(plan.T0);
         double lo = plan.Temperatures[0], hi = plan.Temperatures[^1];
         foreach (var c in constituents)
-            if (c.Domain?.Box.FirstOrDefault(b => b.Key == ComposedCoreProgram.T) is { Key: not null } b)
+            foreach (var b in c.Domain?.Box.Where(b => b.Key is ComposedCoreProgram.T or ComposedCoreProgram.Tamb) ?? [])
                 (lo, hi) = (Math.Min(lo, b.Value.Lo), Math.Max(hi, b.Value.Hi));
         return Core.Devices.Composed.ModelTemperature.Range(lo, hi);
     }

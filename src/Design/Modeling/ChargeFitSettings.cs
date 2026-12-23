@@ -17,6 +17,7 @@
 // constituents are recorded exactly as the .cmodel will carry them; their arrays live in
 // <name>.cmc-cache/charge/<Arrays>.npy.
 
+using System.Globalization;
 using System.Text.Json.Nodes;
 using CircuitRF.Core.Devices.Composed;
 using CircuitRF.Core.Devices.Composed.Traps;
@@ -237,6 +238,44 @@ public sealed record TypedCharges(double Cgs = 0, double Cgd = 0, double Cds = 0
     }
 }
 
+/// <summary>Which temperature the charges take as an input: the channel's, its self-heating included, or the ambient.</summary>
+public enum ChargeTemperature { Channel, Ambient }
+
+/// <summary>
+/// The channel current's transit time (<c>Core.TransitTime</c>), and the part of the channel after it
+/// (<c>Core.TransitResistance</c>, Ω at the base periphery and 25 °C, and its slope, Ω/°C). A charge-step setting because the
+/// measured C21 and C22 hold the delay, as −τ·gm and −τ·gds: <c>Qd</c> is fitted to what is left once it is taken out.
+/// </summary>
+public sealed record ChannelTransit(double Time, double Resistance = 0, double ResistanceSlope = 0)
+{
+    private static readonly string[] Keys = ["Time", "Resistance", "ResistanceSlope"];
+
+    /// <summary><c>5 ps behind 4 Ω</c>.</summary>
+    public string Text => ConservationCheck.Si(Time, "s") + (Resistance == 0 && ResistanceSlope == 0 ? ""
+        : $" behind {Resistance.ToString("G4", CultureInfo.InvariantCulture)} Ω"
+          + (ResistanceSlope == 0 ? "" : $" ({ResistanceSlope.ToString("+0.####;-0.####", CultureInfo.InvariantCulture)} Ω/°C)"));
+
+    public static ChannelTransit Parse(JsonNode node, string f)
+    {
+        var o = Obj(node, f);
+        Only(o, f, Keys);
+        var t = new ChannelTransit(Num(o, "Time", $"{f}.Time") ?? throw new CmcFormatException($"{f}.Time", "it is missing."),
+                                   Num(o, "Resistance", $"{f}.Resistance") ?? 0, Num(o, "ResistanceSlope", $"{f}.ResistanceSlope") ?? 0);
+        if (!(double.IsFinite(t.Time) && t.Time > 0)) throw new CmcFormatException($"{f}.Time", "it is not a positive time in seconds.");
+        if (!(double.IsFinite(t.Resistance) && t.Resistance >= 0)) throw new CmcFormatException($"{f}.Resistance", "it is not a resistance in ohms, 0 or more.");
+        if (!double.IsFinite(t.ResistanceSlope)) throw new CmcFormatException($"{f}.ResistanceSlope", "it is not a number of ohms per °C.");
+        return t;
+    }
+
+    public JsonNode ToJson()
+    {
+        var o = new JsonObject { ["Time"] = Time };
+        if (Resistance != 0) o["Resistance"] = Resistance;
+        if (ResistanceSlope != 0) o["ResistanceSlope"] = ResistanceSlope;
+        return o;
+    }
+}
+
 /// <summary>The charge step's settings (R-mc8-1 … R-mc8-3), each with its stated default.</summary>
 public sealed record ChargeFitSettings
 {
@@ -257,6 +296,11 @@ public sealed record ChargeFitSettings
     public double? C12Floor { get; init; }
     /// <summary>An ANN <c>Qg</c> takes the trap states too, as <c>Qd</c> does, when pulsed S-parameters give them levels.</summary>
     public bool TrappedQg { get; init; }
+    /// <summary>The temperature an ANN charge takes with S data at two or more: the channel's (<c>T</c>) or the ambient
+    /// (<c>Tamb</c>). The two differ only with self-heating.</summary>
+    public ChargeTemperature Temperature { get; init; }
+    /// <summary>Null: the channel current has no transit time (the default).</summary>
+    public ChannelTransit? Transit { get; init; }
     public ulong Seed { get; init; } = 1;
     public int Restarts { get; init; } = CurrentFitSettings.DefaultRestarts;
     public double HeldOutFraction { get; init; } = CurrentFitSettings.DefaultHeldOut;
@@ -269,7 +313,8 @@ public sealed record ChargeFitSettings
     public static ChargeFitSettings Default { get; } = new();
 
     private static readonly string[] Keys =
-        ["DataSets", "Qg", "Qd", "Anchor", "FlatnessLimit", "C12Floor", "TrappedQg", "Seed", "Restarts", "HeldOutFraction", "Drift", "Typed"];
+        ["DataSets", "Qg", "Qd", "Anchor", "FlatnessLimit", "C12Floor", "TrappedQg", "Temperature", "Transit", "Seed", "Restarts",
+         "HeldOutFraction", "Drift", "Typed"];
 
     public static ChargeFitSettings Parse(JsonNode node, string f)
     {
@@ -284,6 +329,8 @@ public sealed record ChargeFitSettings
             FlatnessLimit = Num(o, "FlatnessLimit", $"{f}.FlatnessLimit") ?? DefaultFlatnessLimit,
             C12Floor = Num(o, "C12Floor", $"{f}.C12Floor"),
             TrappedQg = Bool(o, "TrappedQg", $"{f}.TrappedQg"),
+            Temperature = CurrentConstituentSettings.Enum<ChargeTemperature>(o, "Temperature", f) ?? ChargeTemperature.Channel,
+            Transit = o["Transit"] is { } trn ? ChannelTransit.Parse(trn, $"{f}.Transit") : null,
             Seed = (ulong)(Num(o, "Seed", $"{f}.Seed") ?? 1),
             Restarts = (int)(Num(o, "Restarts", $"{f}.Restarts") ?? CurrentFitSettings.DefaultRestarts),
             HeldOutFraction = Num(o, "HeldOutFraction", $"{f}.HeldOutFraction") ?? CurrentFitSettings.DefaultHeldOut,
@@ -307,6 +354,8 @@ public sealed record ChargeFitSettings
         if (FlatnessLimit != DefaultFlatnessLimit) o["FlatnessLimit"] = FlatnessLimit;
         if (C12Floor is { } cf) o["C12Floor"] = cf;
         if (TrappedQg) o["TrappedQg"] = true;
+        if (Temperature != ChargeTemperature.Channel) o["Temperature"] = Temperature.ToString();
+        if (Transit is { } transit) o["Transit"] = transit.ToJson();
         if (Seed != 1) o["Seed"] = Seed;
         if (Restarts != CurrentFitSettings.DefaultRestarts) o["Restarts"] = Restarts;
         if (HeldOutFraction != CurrentFitSettings.DefaultHeldOut) o["HeldOutFraction"] = HeldOutFraction;
@@ -348,9 +397,11 @@ public sealed record ChargeFitRecord
     public int Points { get; init; }
     /// <summary>The capacitances the charges were typed with (MC-18); null when they were fitted.</summary>
     public TypedCharges? Typed { get; init; }
+    /// <summary>The transit time the charges were fitted beside, which the exported model carries; null for none.</summary>
+    public ChannelTransit? Transit { get; init; }
     public IReadOnlyList<string> Report { get; init; } = [];
 
-    private static readonly string[] Keys = ["Constituents", "Arrays", "Anchor", "Errors", "PathDifference", "CdsSpread", "Traps", "Points", "Typed", "Report"];
+    private static readonly string[] Keys = ["Constituents", "Arrays", "Anchor", "Errors", "PathDifference", "CdsSpread", "Traps", "Points", "Typed", "Transit", "Report"];
 
     public static ChargeFitRecord Parse(JsonNode node, string f)
     {
@@ -395,7 +446,8 @@ public sealed record ChargeFitRecord
             Errors = errors, PathDifference = paths, CdsSpread = Num(o, "CdsSpread", $"{f}.CdsSpread"),
             Traps = o["Traps"] is { } tn ? CurrentFitRecord.TrapsOf(tn, $"{f}.Traps") : null,
             Points = (int)(Num(o, "Points", $"{f}.Points") ?? 0),
-            Typed = o["Typed"] is { } typedNode ? TypedCharges.Parse(typedNode, $"{f}.Typed") : null, Report = report,
+            Typed = o["Typed"] is { } typedNode ? TypedCharges.Parse(typedNode, $"{f}.Typed") : null,
+            Transit = o["Transit"] is { } transitNode ? ChannelTransit.Parse(transitNode, $"{f}.Transit") : null, Report = report,
         };
     }
 
@@ -428,6 +480,7 @@ public sealed record ChargeFitRecord
         if (Traps is { } traps) o["Traps"] = JsonNode.Parse(CmodelFile.TrapsJson(traps));
         if (Points > 0) o["Points"] = Points;
         if (Typed is { } typed) o["Typed"] = typed.ToJson();
+        if (Transit is { } transit) o["Transit"] = transit.ToJson();
         if (Report.Count > 0) o["Report"] = new JsonArray([.. Report.Select(l => (JsonNode)l!)]);
         return o;
     }

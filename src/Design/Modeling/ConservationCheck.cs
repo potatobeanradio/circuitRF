@@ -359,7 +359,9 @@ public static class ConservationCheck
         }
 
         var model = ChargeFit.Model(charges, current, data.TemperatureC);
-        var program = ComposedCoreProgram.Compile(model, "check");
+        // Check (b) reads the charges alone: a transit time is a delay of the current, no part of Qd.
+        var program = ComposedCoreProgram.Compile(
+            model with { Core = model.Core with { TransitTime = 0, TransitResistance = 0, TransitResistanceSlope = 0 } }, "check");
         var poly = data.Domain.Polygon;
         // Read away from the hull's edge, as (a) is: beyond it each charge is a linear continuation, and a curl read across
         // the boundary measures the continuation rather than the fit. Fewer points, and typed charges, carry only equations,
@@ -383,7 +385,7 @@ public static class ConservationCheck
             var s = settings with
             {
                 Bias = settings.Bias ?? CurrentFit.Middle([.. data.X.Select(p => new[] { p.Vgs, p.Vds })]),
-                Tolerance = model.Traps is not null || model.Core.Dispersion is not null
+                Tolerance = model.Traps is not null || model.Core.Dispersion is not null || model.Core.TransitTime != 0
                     ? Math.Max(settings.Tolerance, StateNodeTolerance) : settings.Tolerance,
             };
             var c = LargeSignal(cnl, "X1", s, rc);
