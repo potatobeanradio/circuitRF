@@ -254,6 +254,13 @@ public static class OptimizationDiagnostics
         "The layout at the start values does not agree with the schematic: {lines} Optimising its geometry would hold that " +
         "fixed. Correct the values or the layout first; nothing was solved.", ("lines", lines));
 
+    /// <summary>Joined parts whose edges also meet where the schematic does not join them: held, and said, because a circuit
+    /// model of the same schematic does not have that contact.</summary>
+    public static Diagnostic EmAbutmentHeld(string lines) => Diagnostic.Create(
+        "opt.em.abutment-held", DiagnosticSeverity.Info,
+        "{lines} EM solves that contact as drawn, and the run keeps it; the schematic's circuit models do not have it.",
+        ("lines", lines));
+
     /// <summary>brief-sdl-10 D5 — the parent schematic is laid out, and its layout could not be planned at the start.</summary>
     public static Diagnostic EmParentUnchecked(string why) => Diagnostic.Create(
         "opt.em.parent-unchecked", DiagnosticSeverity.Warning,

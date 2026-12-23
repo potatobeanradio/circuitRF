@@ -1753,7 +1753,8 @@
                     FontSize="11"
                     Padding="8,3"
                     IsVisible="{Binding AllowsAddParameter}"
-                    ToolTip.Tip="Add parameter group"
+                    IsEnabled="{Binding CanAddGroup}"
+                    ToolTip.Tip="{Binding AddGroupTip}"
                     Command="{Binding AddGroupCommand}"/>
             <!-- A Propagation Channel is placed with a dozen rows; its other parameters (the path-loss model's, its own,
                  the added losses) are picked by name, with what each does, rather than all shown at once. -->

@@ -227,7 +227,7 @@ public static partial class EmEvaluation
             var plan = SchematicLayoutPlanner.Plan(model, empty, model.SchematicDirectory!, target.WorkspaceDir,
                                                    Path.GetDirectoryName(target.ClayPath)!, tech.Tech, tech.ResolvedPath,
                                                    DiskCellResolver.Instance, targetLayoutPath: target.ClayPath, connectParts: true);
-            return ConnectivitySignature.Of(plan.Lines).Lines;
+            return ConnectivitySignature.Of(plan.Lines).Disagreements;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
                                        or InvalidDataException or ArgumentException or InvalidOperationException)

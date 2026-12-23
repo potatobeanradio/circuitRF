@@ -156,8 +156,8 @@ public sealed class PlotVersusTests
     public void Versus_PointCountMismatch_IsReportedAndRendersNothing()
     {
         var ds  = MakeSweptDs();
-        // A 3-point X against a 5-point Y.
-        ds.Add("PoutShort", new DataCube(new[] { new Axis("Pin", new[] { -10.0, 0.0, 10.0 }, "dBm") },
+        // A 3-point X against a 5-point Y, on levels the Y sweep does not all have.
+        ds.Add("PoutShort", new DataCube(new[] { new Axis("Pin", new[] { -10.0, 1.0, 10.0 }, "dBm") },
                                          new[] { 1.0, 2.0, 3.0 }));
 
         var t = MakeVersusTrace("Gain", "PoutShort", new AxisSlice("Pin", AxisRole.KeepAsX, 0));
@@ -291,6 +291,44 @@ public sealed class PlotVersusTests
         Assert.NotNull(t.ExpressionError);
         Assert.Contains("RFfreq", t.ExpressionError);
         Assert.Empty(t.FamilyCurves);
+    }
+
+    /// <summary>An envelope run's shape: a probe current on the full time record, and the instantaneous drive on a record that
+    /// starts after settling and keeps every third step. Every value here says which step it was taken at.</summary>
+    private static DataSet MakeThinnedTimeDs()
+    {
+        double[] time = [.. Enumerable.Range(0, 20).Select(i => i * 1e-9)], thin = [.. Enumerable.Range(0, 5).Select(i => (4 + 3 * i) * 1e-9)];
+        var pin = new Axis("Pin", new[] { 10.0, 14.0 }, "dBm");
+        double[] Steps(double[] t) => [.. new[] { 0, 100 }.SelectMany(p => t.Select(x => p + Math.Round(x * 1e9)))];
+        var ds = new DataSet();
+        ds.Add("I", new DataCube(new[] { pin, new Axis("time", time, "s") }, Steps(time)));
+        ds.Add("PinInst", new DataCube(new[] { pin, new Axis("time", thin, "s") }, Steps(thin)));
+        return ds;
+    }
+
+    [Theory]
+    [InlineData(AxisRole.KeepAsX, AxisRole.FamilyIterate, 0)]      // one curve per time
+    [InlineData(AxisRole.FamilyIterate, AxisRole.KeepAsX, 0)]      // one curve per drive, over time
+    [InlineData(AxisRole.PinToIndex, AxisRole.KeepAsX, 0)]         // one drive, over time
+    [InlineData(AxisRole.KeepAsX, AxisRole.PinToIndex, 7)]         // pinned to a time both sides hold
+    public void Versus_OnAThinnedTimeAxis_PairsSamplesOfTheSameTime(AxisRole pin, AxisRole time, int timeIndex)
+    {
+        var t = MakeVersusTrace("I", "PinInst", new AxisSlice("Pin", pin, 0), new AxisSlice("time", time, timeIndex));
+        TraceResolve.SetCubeDataFrom(t, MakeThinnedTimeDs(), PlotType.Rect, FreqUnit.GHz);
+
+        Assert.Null(t.ExpressionError);
+        var points = t.IsFamily ? t.FamilyCurves.SelectMany(c => c.Points).ToList() : [.. t.Points];
+        Assert.Equal(t.IsFamily ? 10 : time == AxisRole.PinToIndex ? 2 : 5, points.Count);
+        Assert.All(points, p => Assert.Equal(p.X, p.Y));
+    }
+
+    [Fact]
+    public void Versus_PinnedToATimeTheXSideLacks_IsAnError()
+    {
+        var t = MakeVersusTrace("I", "PinInst", new AxisSlice("Pin", AxisRole.KeepAsX, 0), new AxisSlice("time", AxisRole.PinToIndex, 5));
+        TraceResolve.SetCubeDataFrom(t, MakeThinnedTimeDs(), PlotType.Rect, FreqUnit.GHz);
+        Assert.Contains("no value at time = 5E-09", t.ExpressionError);
+        Assert.Empty(t.Points);
     }
 
     [Fact]

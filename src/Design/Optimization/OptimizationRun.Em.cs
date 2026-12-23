@@ -405,6 +405,7 @@ public sealed partial class OptimizationRun
             if (r.Connectivity is not { } sig) continue;
             if (sig.Disagreement is { } lines) return OptimizationDiagnostics.EmStartDisagrees(lines);
             _startSignatures[r.InstancePath] = sig;
+            if (sig.Abutting.Count > 0) _notes.Add(OptimizationDiagnostics.EmAbutmentHeld(string.Join(" ", sig.Abutting)));
         }
         // brief-sdl-10 D5 — and the parent's own layout, when it is laid out: held at both levels.
         if (start.Parent is { } parentSig) _startParent = parentSig;

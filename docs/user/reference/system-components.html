@@ -727,8 +727,8 @@ transmission phase, and nothing else is in the matrix:</p>
 </tr>
 </tbody>
 </table>
-<p><code>IL[k]</code> and <code>Phase[k]</code> are not in a freshly placed combiner's list: add a row named, say, <code>IL[3]</code> or
-<code>Phase[2]</code> in its properties, or write them on its netlist line. Each is an ordinary expression, so a
+<p><code>IL[k]</code> and <code>Phase[k]</code> are not in a freshly placed combiner's list: <strong>+</strong> in its Component Parameters
+window adds the next path's pair, or write them on its netlist line. Each is an ordinary expression, so a
 variable or a parametric sweep can drive it: <code>Phase[2] = -dpsi</code>, <code>Phase[3] = -2*dpsi</code> is a plane wave
 arriving across an array of elements, one <code>dpsi</code> apart.</p>
 <p><strong>Its noise is its loss, and nothing has to be set for it.</strong> It is passive, so its thermal noise

@@ -33,6 +33,45 @@ public sealed class EmOptimizationTests : IDisposable
         try { Directory.Delete(_scratch, recursive: true); } catch { /* best-effort */ }
     }
 
+    /// <summary>
+    /// An inset-fed patch: an MCLINN whose middle strip is the feed and whose outer strips are the patch either side of the
+    /// slots, joined to the patch body at the middle strip alone. The outer strips meet the body edge to edge, which is the
+    /// patch as drawn: the run takes it, says so and optimises.
+    /// </summary>
+    [Fact]
+    public void AnInsetFedPatch_IsOptimised_NotRefusedForItsOwnCopper()
+    {
+        const string Cnl = """
+            Wpatch = 10 mm
+            Lpatch = 8 mm
+            insert = 2.5 mm
+            w50 = 1.1 mm
+            slot = 0.6 mm
+            Ws = (Wpatch-w50-2*slot)/2
+            MCLINN:MCLN1 n1 n2 n3 n4 n5 n6 N=3 W=1 mm S=1 mm L=insert W[1]=Ws W[2]=w50 W[3]=Ws S[1]=slot S[2]=slot
+            MLIN:ML1 n5 p1 W=w50 L=5 mm
+            MLIN:ML3 n7 n2 W=Wpatch L=Lpatch-insert
+            Port:P1 p1 0 Num=1 Z=50 Ohm
+            """;
+        Directory.CreateDirectory(_scratch);
+        string cnl = Path.Combine(_scratch, "patch.cnl");
+        File.WriteAllText(cnl, Cnl);
+        var drawn = NetlistSchematic.FromFile(cnl, _scratch);
+        Assert.True(drawn.Schematic is not null, string.Join(" ", drawn.Refusals));
+
+        var setup = Setup(OptimizerEmMode.Direct, algorithm: "pattern", budget: 2, min: "2 mm", max: "3 mm", key: "insert",
+                          goal: At95("Match", "dB(SP1.S(1,1))", "SP1", GoalType.Le, "-60"));
+        var r = Run(Fixture(setup, edit: m =>
+        {
+            m.Components.Clear(); m.Components.AddRange(drawn.Schematic!.Components);
+            m.Wires.Clear(); m.Wires.AddRange(drawn.Schematic.Wires);
+            m.NetLabels.Clear(); m.NetLabels.AddRange(drawn.Schematic.NetLabels);
+        }));
+        Assert.True(r.Outcome != OptimizationOutcome.Refused, r.Refusal?.Render());
+        Assert.Equal(2, r.EmSolves.Count(s => !s.Cached));
+        Assert.Contains(r.Notes, n => n.Id == "opt.em.abutment-held" && n.Render().Contains("MCLN1") && n.Render().Contains("ML3"));
+    }
+
     // The coupling at 9.5 GHz inside a 0.2 dB band: reached on the circuit model near L90 = 5.0 mm, and on the stub —
     // whose lines are 3 % longer — at a shorter L90.
     private static OptimizationGoal Coupling(string lo = "-4.1", string hi = "-3.9") => new()

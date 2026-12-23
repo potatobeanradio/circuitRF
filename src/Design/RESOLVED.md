@@ -35674,3 +35674,14 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
 - Why a setting does not apply is a sentence from `ChargeFit` (`TransitRefusal`, `TrappedQgRefusal`, `TemperatureRefusal`); the window
   disables on it and shows it. One already set stays enabled, so that it can be cleared.
 - Gate: `ChargeTransitAndAmbientTests`.
+
+## The optimizer refused an inset-fed patch for its own copper (discussion #138, 2026-12-23)
+
+An MCLINN whose middle strip runs into a wide MLIN has its outer strips against the same edge. Those strips share no net with the MLIN, so `PlacementOverlaps` reports a
+contact, and `ConnectivitySignature.Disagreement` refused the start. The layout is what was meant, and EM solves it as drawn.
+
+`Overlap.Abuts` marks a contact between two parts that are joined to each other at a pin (ground does not count) where no copper overlaps by more than the partition's
+hairline. The signature holds it as `A~B`, separate from an overlap's `A|B`, so a candidate where the edges start to overlap is still infeasible. It is no longer a
+disagreement; the run notes it (`opt.em.abutment-held`), because the schematic's circuit models have those strip ends open. Update Layout's warning is unchanged.
+
+Gate: `EmOptimizationTests.AnInsetFedPatch_IsOptimised_NotRefusedForItsOwnCopper`.

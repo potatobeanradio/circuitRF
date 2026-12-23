@@ -117,8 +117,33 @@ public sealed record IndexedParamGroup(
     /// have no defensible default value, and inventing one would be a guess the user must then
     /// notice and undo.</para>
     /// </summary>
-    string[]? DefaultExpressions = null)
+    string[]? DefaultExpressions = null,
+    /// <summary>Per format entry, the scalar parameter a new row starts as a copy of (MCLINN's W[k] from W), so that adding
+    /// it changes nothing until it is edited. Null, or a part without that parameter: the defaults above.</summary>
+    string[]? CopyFrom = null,
+    /// <summary>The parameter that bounds the index (MCLINN's N), or null for no bound.</summary>
+    string? CountParameter = null,
+    /// <summary>Per format entry, its last index less the count: N strips have N widths and N − 1 gaps.</summary>
+    int[]? CountOffsets = null)
 {
+    /// <summary>
+    /// The rows "+" adds to a part holding <paramref name="existing"/>: the first index with a row missing, or none when
+    /// every row the count allows is there. A count that is not a plain number bounds nothing.
+    /// </summary>
+    public IReadOnlyList<(int Format, string Name)> NextRows(IReadOnlyCollection<EditableParameter> existing)
+    {
+        int count = int.TryParse(existing.FirstOrDefault(p => p.Name == CountParameter)?.Expression, out int n) ? n : 1000;
+        for (int i = FirstAddIndex; i <= count; i++)
+        {
+            var rows = Enumerable.Range(0, NameFormats.Length)
+                                 .Where(f => i <= count + (CountOffsets is { } o && f < o.Length ? o[f] : 0))
+                                 .Select(f => (f, string.Format(NameFormats[f], i)))
+                                 .Where(r => existing.All(p => p.Name != r.Item2)).ToList();
+            if (rows.Count > 0) return rows;
+        }
+        return [];
+    }
+
     /// <summary>True if the given index is in the skip set.</summary>
     public bool IsSkipped(int index) => SkipIndices is not null && SkipIndices.Contains(index);
 
@@ -5640,6 +5665,28 @@ public static class ComponentTypeRegistry
             FirstAddIndex:   3,
             SkipIndices:     null,
             DefaultExpressions: ["0", "0"]),
+
+        // N coupled strips: one strip's own width and the gap below it, starting as W and S. The last strip has no gap.
+        SymbolKind.MCLineN or SymbolKind.Mcla => new IndexedParamGroup(
+            NameFormats:     ["W[{0}]", "S[{0}]"],
+            DefaultUnits:    ["mm", "mm"],
+            ShowOnSchematic: [true, true],
+            Dimensions:      [UnitDimension.Length, UnitDimension.Length],
+            FirstAddIndex:   1,
+            CopyFrom:        ["W", "S"],
+            CountParameter:  "N",
+            CountOffsets:    [0, -1]),
+
+        // Combiner: one path's own loss and phase.
+        SymbolKind.Combiner => new IndexedParamGroup(
+            NameFormats:     ["IL[{0}]", "Phase[{0}]"],
+            DefaultUnits:    ["dB", "deg"],
+            ShowOnSchematic: [true, true],
+            Dimensions:      [UnitDimension.None, UnitDimension.Angle],
+            FirstAddIndex:   1,
+            DefaultExpressions: ["0", "0"],
+            CopyFrom:        ["IL"],
+            CountParameter:  "N"),
 
         // MEAS: user-authored measurement equation rows — adds Meas{n} placeholder names.
         SymbolKind.Meas => new IndexedParamGroup(

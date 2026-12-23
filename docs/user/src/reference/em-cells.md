@@ -190,6 +190,10 @@ part such as a coupled line, which of its own pins its copper joins. A start who
 copper overlaps where the schematic does not join it, is refused, quoting Update Layout's report. A joint you
 opened by hand is part of the design and is kept open.
 
+Two parts that are joined at a pin may also meet edge to edge elsewhere. An inset-fed patch drawn as an MCLINN on
+a wide MLIN is one: the middle strip is the feed, and the outer strips are patch copper that meets the MLIN's edge.
+The run accepts that contact, says so, and keeps it at every point.
+
 Every candidate point is planned first, which takes milliseconds. One that would open a joint or make two
 parts on different nets touch is not solved. The run's history says why, for example:
 

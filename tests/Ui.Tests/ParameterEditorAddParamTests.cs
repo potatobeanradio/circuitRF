@@ -246,6 +246,9 @@ public sealed class ParameterEditorAddParamTests
     [InlineData(SymbolKind.ZPort,     false)]
     [InlineData(SymbolKind.Sdd,       false)]
     [InlineData(SymbolKind.Var,       true)]
+    [InlineData(SymbolKind.MCLineN,   true)]
+    [InlineData(SymbolKind.Mcla,      true)]
+    [InlineData(SymbolKind.Combiner,  true)]
     [InlineData(SymbolKind.Resistor,  false)]
     [InlineData(SymbolKind.Inductor,  false)]
     [InlineData(SymbolKind.Capacitor, false)]
@@ -255,6 +258,33 @@ public sealed class ParameterEditorAddParamTests
     [InlineData(SymbolKind.Ground,    false)]
     public void AllowsAddParameter_CorrectForKind(SymbolKind kind, bool expected)
         => Assert.Equal(expected, ComponentTypeRegistry.AllowsIndexedParamAdd(kind));
+
+    /// <summary>Each "+" gives the next strip its own width and gap, equal to W and S so nothing changes, and stops at N strips
+    /// and N − 1 gaps.</summary>
+    [Fact]
+    public void MclinnAdd_GivesEachStripItsOwnWidthAndGap()
+    {
+        var model = new SchematicEditModel();
+        var comp  = new EditableComponent { InstanceName = "MCLN1", Symbol = SymbolKind.MCLineN };
+        foreach (var (name, value, unit) in new[] { ("N", "3", ""), ("W", "396", "µm"), ("S", "200", "µm"), ("L", "500", "µm") })
+            comp.Parameters.Add(new EditableParameter { Name = name, Expression = value, Unit = unit });
+        model.Components.Add(comp);
+        var editor = new ParameterEditorViewModel();
+        editor.SetTargetDirect(new SchematicViewModel(model), comp, showClose: false);
+
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.True(editor.CanAddGroup);
+            editor.AddGroupCommand.Execute(null);
+        }
+        Assert.False(editor.CanAddGroup);
+        Assert.Equal(["W[1]=396µm", "S[1]=200µm", "W[2]=396µm", "S[2]=200µm", "W[3]=396µm"],
+                     comp.Parameters.Skip(4).Select(p => $"{p.Name}={p.Expression}{p.Unit}"));
+
+        editor.RemoveTopGroupCommand.Execute(null);
+        Assert.True(editor.CanAddGroup);
+        Assert.DoesNotContain(comp.Parameters, p => p.Name == "W[3]");
+    }
 
     /// <summary>The ZNP has no template at all — which is also what makes its row names
     /// non-editable, since a renamed Z[i,j] is read by nothing.</summary>

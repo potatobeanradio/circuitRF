@@ -1321,7 +1321,8 @@ is not modelled.
 {{symbol: mclinen}}
 
 `N` edge-coupled microstrip strips on the technology's substrate, all of length `L`. Every strip is `W` wide and every
-gap `S` unless it states its own: add a row `W[k]` for strip k (strip 1 is the top one) or `S[k]` for the gap below it.
+gap `S` unless it states its own: `W[k]` for strip k (strip 1 is the top one) and `S[k]` for the gap below it. In the
+Component Parameters window, **+** adds the next strip's pair, starting as `W` and `S`, and **−** removes the last.
 Terminals 1 to `N` are the strips' near ends and `N` + 1 to 2`N` their far ends, so strip k runs from k to `N` + k, and
 the symbol grows with `N`. Two strips are MCLIN's pair with its pins in that order, not CLIN's.
 
