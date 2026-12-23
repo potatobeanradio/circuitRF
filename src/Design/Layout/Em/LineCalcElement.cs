@@ -1,4 +1,4 @@
-// What Tools ▸ Line Calc can calculate: every line and microstrip part whose dimensions follow from an electrical answer,
+// What Tools ▸ Line Calculator can calculate: every line and microstrip part whose dimensions follow from an electrical answer,
 // each as its boxes and its two directions. The window knows no part by name; a new part is a new LineCalcElement.
 //
 // Every number is the part's OWN model or the synthesis the schematic's planned parts use, so a part sized here simulates
@@ -50,6 +50,9 @@ public sealed class LineCalcValues(IReadOnlyDictionary<string, double> values)
 
 public abstract class LineCalcElement(LineCalcPart part, string label)
 {
+    /// <summary>The window's name, and who a part's own refusals and warnings name.</summary>
+    public const string ToolName = "Line Calculator";
+
     public LineCalcPart Part { get; } = part;
     public string Label { get; } = label;
 
@@ -60,6 +63,13 @@ public abstract class LineCalcElement(LineCalcPart part, string label)
     /// <summary>The dimensions the user may choose between for synthesis to change, the usual one first; empty when there
     /// is no choice.</summary>
     public virtual IReadOnlyList<string> Adjustable => [];
+
+    /// <summary>The cross-section is solved as a field, which takes from tenths of a second to seconds.</summary>
+    public virtual bool FieldSolved => false;
+
+    /// <summary>The dimensions that keep their impedance when the substrate's height changes with them.</summary>
+    public virtual IReadOnlyList<string> ScalesWithHeight =>
+        Substrate.Any(b => b.Key == "H") ? [.. Physical.Select(b => b.Key).Where(k => k is "W" or "W1" or "W2" or "S" or "G")] : [];
 
     /// <summary>The boxes synthesis writes, so that needs no starting value for.</summary>
     public abstract IReadOnlyList<string> Solved(string? adjust);
@@ -201,7 +211,7 @@ internal sealed class CurveElement() : LineCalcElement(LineCalcPart.Curve, "Curv
     {
         double w = v.Positive("W"), radius = v.Positive("R"), angle = v.Positive("Angle"), f = v.Positive("F");
         MicrostripCurve.Validate(w, radius, angle);
-        var reporter = new MicrostripValidityReporter("Line Calc");
+        var reporter = new MicrostripValidityReporter(ToolName);
         MicrostripCurve.ReportValidity(w, radius, reporter);
         var r = TransmissionLineCalc.Analyze(Mlin(w, v.Substrate()), f);
         double l = MicrostripCurve.ElectricalLength(radius, w, angle);
@@ -330,7 +340,7 @@ internal sealed class RadialStubElement() : LineCalcElement(LineCalcPart.RadialS
         double w = v.Positive("W"), angle = v.Positive("Angle"), sides = v["Sides"];
         if (sides is not (1 or 2)) throw Refuse("sides", "Sides is 1, or 2 for a butterfly.");
         if (MicrostripRadialStub.Refusal(w, ro, angle, (int)sides) is { } why) throw new TransmissionLineException(why);
-        return new MicrostripRadialStubModel(w, ro, angle, (int)sides, v.Substrate(), "Line Calc");
+        return new MicrostripRadialStubModel(w, ro, angle, (int)sides, v.Substrate(), ToolName);
     }
 }
 
@@ -346,7 +356,7 @@ internal sealed class GapElement() : LineCalcElement(LineCalcPart.Gap, "Series g
     {
         double w = v.Positive("W"), gap = v.Positive("S"), f = v.Positive("F");
         var s = v.Substrate();
-        var reporter = new MicrostripValidityReporter("Line Calc");
+        var reporter = new MicrostripValidityReporter(ToolName);
         var (series, shunt) = MicrostripGap.Capacitances(w, gap, s.HMeters, s.EpsR, reporter);
         return new(new Dictionary<string, double> { ["Cs"] = series },
         [
@@ -373,7 +383,7 @@ internal sealed class GapElement() : LineCalcElement(LineCalcPart.Gap, "Series g
         // The model's two fits meet at S/W = 0.3 with a step, and a capacitance inside the step belongs to no gap
         if (Math.Abs(C(lo) / target - 1) > 1e-3)
             throw Refuse("gap-in-the-step", "{c} pF falls in the step the MGAP model has at S = 0.3·W: it goes from {lo} to {hi} pF there.",
-                ("c", Digits(target * 1e12)), ("lo", Digits(C(lo) * 1e12)), ("hi", Digits(C(hi) * 1e12)));;
+                ("c", Digits(target * 1e12)), ("lo", Digits(C(lo) * 1e12)), ("hi", Digits(C(hi) * 1e12)));
         return new Dictionary<string, double> { ["S"] = lo };
     }
 }

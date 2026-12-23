@@ -38,6 +38,10 @@ public static class CoupledLineSynthesis
     /// <summary>The voltage coupling of modes <paramref name="ze"/>, <paramref name="zo"/>: (Ze − Zo)/(Ze + Zo).</summary>
     public static double Coupling(double ze, double zo) => (ze - zo) / (ze + zo);
 
+    // As a refusal states them
+    internal static double Decibels(double coupling) => Math.Round(-20.0 * Math.Log10(coupling), 2);
+    internal static double Microns(double metres) => Math.Round(metres * 1e6, 1);
+
     /// <summary>The pair whose MCLIN modes at <paramref name="fHz"/> are <paramref name="ze"/> and <paramref name="zo"/>
     /// on <paramref name="s"/>; <paramref name="part"/> names the part in a refusal. Not snapped to the plan grid.</summary>
     public static CoupledLineGeometry Synthesize(double ze, double zo, double fHz, MicrostripSubstrate s, string part)
@@ -76,18 +80,18 @@ public static class CoupledLineSynthesis
         foreach (double gap in new[] { sMin, sMax })
             if (double.IsNaN(WidthAt(gap)))
                 throw new ParameterRefusalException(Diagnostic.Create("device.coupled-line.width-unreachable",
-                    DiagnosticSeverity.Error, "{part}: no strip width between {lo} m and {hi} m gives sqrt(Ze*Zo) = {z} ohm "
-                  + "on this substrate.", ("part", part), ("lo", Math.Exp(wLo)), ("hi", Math.Exp(wHi)), ("z", z0)));
+                    DiagnosticSeverity.Error, "{part}: no strip width between {lo} µm and {hi} µm gives sqrt(Ze*Zo) = {z} ohm "
+                  + "on this substrate.", ("part", part), ("lo", Microns(Math.Exp(wLo))), ("hi", Microns(Math.Exp(wHi))), ("z", Math.Round(z0, 2))));
         if (ratio > RatioAt(sMin))
             throw new ParameterRefusalException(Diagnostic.Create("device.coupled-line.gap-unreachable",
-                DiagnosticSeverity.Error, "{part}: coupling {c} needs a gap under {smin} m (S/h = 0.1, the coupled-line "
-              + "model's range); that gap reaches only {cmax}. Ask for weaker coupling, or a thinner substrate.",
-                ("part", part), ("c", Coupling(ze, zo)), ("smin", sMin),
-                ("cmax", (RatioAt(sMin) - 1.0) / (RatioAt(sMin) + 1.0))));
+                DiagnosticSeverity.Error, "{part}: {c} dB coupling needs a gap under {smin} µm (S/h = 0.1, the coupled-line "
+              + "model's range); that gap reaches only {cmax} dB. Ask for weaker coupling, or a thinner substrate.",
+                ("part", part), ("c", Decibels(Coupling(ze, zo))), ("smin", Microns(sMin)),
+                ("cmax", Decibels((RatioAt(sMin) - 1.0) / (RatioAt(sMin) + 1.0)))));
         if (ratio < RatioAt(sMax))
             throw new ParameterRefusalException(Diagnostic.Create("device.coupled-line.gap-too-wide",
-                DiagnosticSeverity.Error, "{part}: coupling {c} needs a gap over {smax} m (S/h = 10, the coupled-line "
-              + "model's range). Ask for stronger coupling.", ("part", part), ("c", Coupling(ze, zo)), ("smax", sMax)));
+                DiagnosticSeverity.Error, "{part}: {c} dB coupling needs a gap over {smax} µm (S/h = 10, the coupled-line "
+              + "model's range). Ask for stronger coupling.", ("part", part), ("c", Decibels(Coupling(ze, zo))), ("smax", Microns(sMax))));
 
         double sLo = Math.Log(sMin), sHi = Math.Log(sMax);
         for (int i = 0; i < Steps; i++)

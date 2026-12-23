@@ -70,6 +70,21 @@ public static class DocFilterFixtures
         Dispatcher.UIThread.RunJobs();
     }
 
+    public static FigureScene LineCalculator()
+    {
+        var vm = new CircuitRF.Ui.LineCalc.LineCalcViewModel
+            { Element = CircuitRF.Design.Layout.Em.LineCalcElements.Of(CircuitRF.Design.Layout.Em.LineCalcPart.CoupledMicrostrip) };
+        // Pumped rather than blocked: Synthesize resumes on the UI thread
+        var synthesis = vm.SynthesizeCommand.ExecuteAsync(null);
+        var until = DateTime.UtcNow.AddSeconds(60);
+        while (!synthesis.IsCompleted && DateTime.UtcNow < until)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+        return new FigureScene(DocPCellDesignerFixtures.WindowContent(new CircuitRF.Ui.Views.LineCalc.LineCalcWindow { DataContext = vm }, vm));
+    }
+
     public static FigureScene Designer()
     {
         var vm = Designed(new SchematicViewModel(new SchematicEditModel()));

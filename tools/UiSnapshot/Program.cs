@@ -170,7 +170,9 @@ string? dxfMappingDialog = null;     // brief DFR38-1: the Layer Mapping dialog 
 string? dxfMappingTech = null, dxfMappingMap = null;
 bool gltfExportDialog = false;                                   // File > Export > glTF
 string? hznExportDialog = null, hznInto = null, hznName = null;   // HZN-4: File > Export > Hertzon Project
-string? lineCalc = null, lineCalcSet = null; bool lineCalcSynthesize = false;   // Tools > Line Calc, by LineCalcPart
+string? lineCalc = null, lineCalcSet = null; bool lineCalcSynthesize = false;   // Tools > Line Calculator, by LineCalcPart
+string? lineCalcUnits = null;        // the LayoutUnit its lengths open in
+string? lineCalcTech = null;         // the .ctech it opens on
 string? pluginInstanceMenu = null;   // brief S2L-1: the instance menu's plugin rows in one of four states
 bool unsavedSetupDialog = false;     // the question New 3D View from Layout asks of an EM setup with unsaved edits
 bool settingsGeneral = false;
@@ -367,6 +369,8 @@ for (int i = 0; i < args.Length; i++)
         case "--line-calc" when i + 1 < args.Length: lineCalc = args[++i]; break;
         case "--line-calc-set" when i + 1 < args.Length: lineCalcSet = args[++i]; break;
         case "--line-calc-synthesize": lineCalcSynthesize = true; break;
+        case "--line-calc-units" when i + 1 < args.Length: lineCalcUnits = args[++i]; break;
+        case "--line-calc-tech" when i + 1 < args.Length: lineCalcTech = Path.GetFullPath(args[++i]); break;
         case "--plugin-instance-menu" when i + 1 < args.Length: pluginInstanceMenu = args[++i]; break;
         case "--gltf-export-dialog": gltfExportDialog = true; break;
         case "--hzn-export-dialog" when i + 1 < args.Length: hznExportDialog = Path.GetFullPath(args[++i]); break;
@@ -1782,7 +1786,8 @@ else if (filterForm is not null)
 else if (lineCalc is not null)
 {
     // --line-calc Coplanar --line-calc-set "Z0=900" --line-calc-synthesize
-    var calc = new CircuitRF.Ui.LineCalc.LineCalcViewModel();
+    var calc = new CircuitRF.Ui.LineCalc.LineCalcViewModel(
+        lineCalcTech is null ? null : CircuitRF.Design.Layout.TechPersistence.LoadFromFile(lineCalcTech), lineCalcUnits is null ? null : Enum.Parse<CircuitRF.Design.Layout.LayoutUnit>(lineCalcUnits, true));
     calc.Element = calc.Elements.Single(e => e.Part.ToString().Equals(lineCalc, StringComparison.OrdinalIgnoreCase));
     foreach (var item in (lineCalcSet ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
     {
@@ -1797,6 +1802,7 @@ else if (lineCalc is not null)
         var synthesis = calc.SynthesizeCommand.ExecuteAsync(null);
         while (!synthesis.IsCompleted) { Pump(); Thread.Sleep(10); }
     }
+    while (!calc.Settled.IsCompleted) { Pump(); Thread.Sleep(10); }
     Pump();
 }
 else if (snp is not null)

@@ -80,7 +80,7 @@ internal sealed class CoupledMicrostripElement() : CoupledPairElement(LineCalcPa
     {
         double l = v.NotNegative("L"), f = v.Positive("F");
         var s = v.Substrate();
-        var model = new MicrostripCoupledLineModel(v["W"], v["S"], l, s.HMeters, s.TMeters, s.EpsR, s.SigmaSPerM, s.TanD, "Line Calc");
+        var model = new MicrostripCoupledLineModel(v["W"], v["S"], l, s.HMeters, s.TMeters, s.EpsR, s.SigmaSPerM, s.TanD, ToolName);
         var m = model.ModesAt(f);
         var (even, odd) = model.Gamma(f, m);
         return Answer(m.Ze, m.Zo, m.EeffE, m.EeffO, even.Real, odd.Real, l, f, Messages(model));
@@ -99,18 +99,19 @@ internal sealed class CoupledMicrostripElement() : CoupledPairElement(LineCalcPa
 /// <summary>MBCLIN and BCLIN: one strip over the other, on two metal layers.</summary>
 internal sealed class BroadsideElement(bool stripline) : CoupledPairElement(
     stripline ? LineCalcPart.BroadsideStripline : LineCalcPart.BroadsideMicrostrip,
-    stripline ? "Coupled stripline, one over the other (BCLIN)" : "Coupled lines, one over the other (MBCLIN)")
+    stripline ? "Coupled stripline, stacked (BCLIN)" : "Coupled lines, stacked (MBCLIN)")
 {
     public override IReadOnlyList<LineCalcBox> Physical { get; } =
         [Length("W", "W, width", 0.4e-3), Length("O", "O, offset between centres", 0.4e-3), Length("L", "L, length", 17e-3)];
     public override IReadOnlyList<string> Solved(string? adjust) => ["W", "O", "L"];
+    public override bool FieldSolved => true;
 
     public override IReadOnlyList<LineCalcBox> Substrate { get; } =
     [
         Frequency, Er, TanD,
-        .. stripline ? [Length("Ha", "Ha, upper strip to top plane", 0.2e-3)] : Array.Empty<LineCalcBox>(),
-        Length("Hs", "Hs, between the strips", 0.1e-3),
-        Length("Hb", stripline ? "Hb, lower strip to bottom plane" : "Hb, lower strip to ground", 0.2e-3), Thickness, Sigma,
+        .. stripline ? [Length("Ha", "Ha, to top plane", 0.2e-3)] : Array.Empty<LineCalcBox>(),
+        Length("Hs", "Hs, between strips", 0.1e-3),
+        Length("Hb", stripline ? "Hb, to bottom plane" : "Hb, to ground", 0.2e-3), Thickness, Sigma,
     ];
 
     protected override LineCalcAnswer AnalyzeCore(LineCalcValues v)
@@ -118,7 +119,7 @@ internal sealed class BroadsideElement(bool stripline) : CoupledPairElement(
         double l = v.NotNegative("L"), f = v.Positive("F"), w = v["W"], o = v["O"];
         var stack = Stack(v);
         var m = BroadsideSynthesis.ModesOf(w, o, stack);
-        var reporter = new MicrostripValidityReporter("Line Calc");
+        var reporter = new MicrostripValidityReporter(ToolName);
         BroadsideCoupledPair.ReportLimits(stripline ? "BCLIN" : "MBCLIN", m,
             new BroadsideGeometry(w, o, stack.Hs, stack.Hb, stack.Ta, stack.Tb, stack.EpsR, stripline ? stack.Ha : null, stack.Hd), f, reporter);
         var (even, odd) = BroadsideCoupledPair.Gamma(m, f, stack.EpsR, stack.SigmaSPerM, stack.TanD, 0);
@@ -162,6 +163,7 @@ internal sealed class CoupledArrayElement() : LineCalcElement(LineCalcPart.Coupl
         new("Ze", "Ze, strips driven alike", LineCalcQuantity.Impedance, 75), new("Zo", "Zo, neighbours opposite", LineCalcQuantity.Impedance, 42), Phase,
     ];
     public override IReadOnlyList<string> Solved(string? adjust) => ["W", "S", "L"];
+    public override bool FieldSolved => true;
 
     private sealed record Modes(double Ze, double Zo, double EeffE, double EeffO, MultiLineSection Section);
 
@@ -171,9 +173,9 @@ internal sealed class CoupledArrayElement() : LineCalcElement(LineCalcPart.Coupl
         int n = Strips(v);
         var s = v.Substrate();
         // Constructed for the part's own refusals and what it reports; solving goes through its cache
-        var model = new MicrostripMultiLineModel(Alike(n, w), Alike(n - 1, gap), l, s, "Line Calc");
+        var model = new MicrostripMultiLineModel(Alike(n, w), Alike(n - 1, gap), l, s, ToolName);
         var m = ModesOf(n, w, gap, s);
-        var reporter = new MicrostripValidityReporter("Line Calc");
+        var reporter = new MicrostripValidityReporter(ToolName);
         BroadsideCoupledPair.ReportQuasiStatic(MicrostripMultiLineModel.TypeName, m.Section.Span, s.EpsR, f, reporter);
         double Loss(double z, double eeff) => MicrostripLoss.ConductorLossNpPerM(f, s.SigmaSPerM, w, s.HMeters, s.TMeters, z)
                                             + BroadsideCoupledPair.DielectricLoss(f, s.EpsR, eeff, s.TanD);

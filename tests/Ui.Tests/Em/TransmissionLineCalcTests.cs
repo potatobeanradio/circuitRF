@@ -1,13 +1,14 @@
 using System.Globalization;
 using CircuitRF.Core.Devices.Microstrip;
 using CircuitRF.Core.Devices.Planar;
+using CircuitRF.Design.Layout;
 using CircuitRF.Design.Layout.Em;
 using CircuitRF.Ui.LineCalc;
 using Xunit;
 
 namespace CircuitRF.Ui.Tests.Em;
 
-/// <summary>Tools ▸ Line Calc: the arithmetic (<see cref="TransmissionLineCalc"/>) and the window's view model.</summary>
+/// <summary>Tools ▸ Line Calculator: the arithmetic (<see cref="TransmissionLineCalc"/>) and the window's view model.</summary>
 public class TransmissionLineCalcTests
 {
     private const double F = 2.4e9;
@@ -94,7 +95,7 @@ public class TransmissionLineCalcTests
         vm["W"].Text = "2,5";   // a decimal comma
         vm["W"].Unit = vm["W"].Units.Single(u => u.Name == "mm");
         vm["W"].Text = "2,5";
-        vm.AnalyzeCommand.Execute(null);
+        await vm.AnalyzeCommand.ExecuteAsync(null);
         Assert.InRange(vm["Z0"].Value!.Value, 54, 57);
         Assert.Equal(2.5e-3, vm["W"].Value!.Value, 1e-12);
     }
@@ -126,7 +127,7 @@ public class TransmissionLineCalcTests
 
             await vm.SynthesizeCommand.ExecuteAsync(null);
             Assert.False(vm.IsError, $"{element.Label}: {vm.Status}");
-            vm.AnalyzeCommand.Execute(null);
+            await vm.AnalyzeCommand.ExecuteAsync(null);
             foreach (var (key, value) in asked)
                 Assert.True(Math.Abs(vm[key].Value!.Value - value) <= 2e-3 * Math.Abs(value) + 0.01, $"{element.Label}: {key} {value} came back {vm[key].Text}");
         }
@@ -171,5 +172,65 @@ public class TransmissionLineCalcTests
         vm.Element = LineCalcElements.Of(LineCalcPart.BroadsideMicrostrip);
         Assert.Equal("3.5", vm["Er"].Text);
         Assert.DoesNotContain(vm.Board, f => f.Key == "H");
+    }
+
+    [Fact]
+    public void OneUnit_PutsEveryLengthInIt_AndTheLineStays()
+    {
+        var vm = new LineCalcViewModel(frequency: "MHz");
+        Assert.Equal(("2400", "MHz"), (vm["F"].Text, vm["F"].Unit.Name));
+        string z0 = vm.Results.Single(r => r.Label == "Z0").Value;
+
+        vm.LengthUnit = vm.LengthUnits.Single(u => u.Name == "mil");
+        Assert.Equal("118.11", vm["W"].Text);
+        vm.LengthUnit = vm.LengthUnits.Single(u => u.Name == "mm");
+        Assert.Equal(("3", "1.6", "0.035"), (vm["W"].Text, vm["H"].Text, vm["T"].Text));
+        Assert.EndsWith(" mm", vm.Results.Single(r => r.Label == "Quarter wave").Value);
+        Assert.Equal(z0, vm.Results.Single(r => r.Label == "Z0").Value);
+
+        vm["T"].Unit = vm["T"].Units.Single(u => u.Name == "µm");
+        Assert.Null(vm.LengthUnit);
+        Assert.Equal(("35", "mm"), (vm["T"].Text, vm["W"].Unit.Name));
+        vm.Element = LineCalcElements.Of(LineCalcPart.Coaxial);   // has no T, and opens in the unit chosen
+        Assert.Equal("mm", vm.LengthUnit?.Name);
+    }
+
+    [Fact]
+    public async Task AFieldSolvedPart_IsSolvedOffTheCaller_AndEndsOnTheNewestDimensions()
+    {
+        var vm = new LineCalcViewModel { Element = LineCalcElements.Of(LineCalcPart.CoupledArray) };
+        foreach (string w in new[] { "1.1", "1.2", "1.3" }) vm["W"].Text = w;
+        Assert.True(vm.IsSolving);
+        await vm.Settled;
+        Assert.False(vm.IsSolving);
+
+        var typed = vm.Physical.Concat(vm.Board).ToDictionary(f => f.Key, f => f.Value!.Value);
+        double ze = vm.Element.Analyze(new(typed)).Electrical["Ze"];
+        Assert.Equal(ze.ToString("F2", CultureInfo.InvariantCulture) + " Ω", vm.Results.Single(r => r.Label == "Ze").Value);
+    }
+
+    [Fact]
+    public async Task ARefusedSynthesis_LeavesTheResults_WhichStillDescribeTheDimensions()
+    {
+        var vm = new LineCalcViewModel { Element = LineCalcElements.Of(LineCalcPart.CoupledMicrostrip) };
+        var before = vm.Results;
+        vm["C"].Text = "6";
+        await vm.SynthesizeCommand.ExecuteAsync(null);
+        Assert.True(vm.IsError);
+        Assert.Equal(before, vm.Results);
+        Assert.Contains("6 dB coupling needs a gap under 160 µm", vm.Status);
+    }
+
+    [Fact]
+    public void ATechnology_GivesTheBoardAndTheUnit_AheadOfThePreferredOne()
+    {
+        var tech = TechPersistence.LoadFromFile(Path.Combine(SchematicSync.SdlChecker.DesignsRoot, "microstrip-0508.ctech"));
+        var vm = new LineCalcViewModel(tech, tech.DefaultDisplayUnit == LayoutUnit.Mil ? LayoutUnit.Um : LayoutUnit.Mil);
+        Assert.Equal(LayoutUnits.Suffix(tech.DefaultDisplayUnit), vm.LengthUnit!.Name);
+        Assert.Equal(0.508e-3, vm["H"].Value!.Value, 1e-9);
+        Assert.False(vm.IsError, vm.Status);
+        Assert.InRange(vm["W"].Value!.Value / vm["H"].Value!.Value, 1.8, 1.95);   // 3 mm on 1.6 mm, on this board
+
+        Assert.Equal("118", new LineCalcViewModel(length: LayoutUnit.Mil)["W"].Text);
     }
 }
