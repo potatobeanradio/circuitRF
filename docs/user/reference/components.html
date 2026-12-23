@@ -2434,7 +2434,8 @@ is not modelled.</p>
 	</text></svg></span>
 </span><figcaption>MCLINN</figcaption></figure>
 <p><code>N</code> edge-coupled microstrip strips on the technology's substrate, all of length <code>L</code>. Every strip is <code>W</code> wide and every
-gap <code>S</code> unless it states its own: add a row <code>W[k]</code> for strip k (strip 1 is the top one) or <code>S[k]</code> for the gap below it.
+gap <code>S</code> unless it states its own: <code>W[k]</code> for strip k (strip 1 is the top one) and <code>S[k]</code> for the gap below it. In the
+Component Parameters window, <strong>+</strong> adds the next strip's pair, starting as <code>W</code> and <code>S</code>, and <strong>−</strong> removes the last.
 Terminals 1 to <code>N</code> are the strips' near ends and <code>N</code> + 1 to 2<code>N</code> their far ends, so strip k runs from k to <code>N</code> + k, and
 the symbol grows with <code>N</code>. Two strips are MCLIN's pair with its pins in that order, not CLIN's.</p>
 <p><strong>Every strip couples to every other.</strong> A strip in an interdigital or combline filter couples to both neighbours at once

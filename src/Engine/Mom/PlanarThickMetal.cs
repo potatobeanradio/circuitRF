@@ -199,6 +199,35 @@ internal sealed class PlanarThickMesh
     internal static (PlanarMesh Filled, int Unknowns) SolvedOn(PlanarThickProblem? problem, PlanarMesh mesh, PlanarLevels? levels)
         => Build(problem, mesh, levels) is { } t ? (t.Faces, t.UnknownCount) : (mesh, mesh.SolvedUnknownCount);
 
+    /// <summary>What a thick solve holds beyond its matrix and cores, per close pair of faces: the moments of every pair within
+    /// <see cref="PlanarThickFill.NearRatio"/> of the larger, the film images' integrals, and the working copies of one fill.
+    /// Measured, not derived (RESOLVED.md "Thick metal's memory").</summary>
+    internal const long BytesPerClosePair = 4_500;
+
+    /// <summary><see cref="BytesPerClosePair"/> over the mesh <see cref="SolvedOn"/> gives; 0 when no level is thick.</summary>
+    internal static long PairBytes(PlanarThickProblem? problem, PlanarMesh filled, PlanarMesh sheet)
+    {
+        if (problem is null || ReferenceEquals(filled, sheet)) return 0;
+        int n = filled.Cells.Count;
+        var x = new double[n]; var y = new double[n]; var d = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            var c = filled.Cells[i];
+            x[i] = 0.5 * (c.XMin + c.XMax); y[i] = 0.5 * (c.YMin + c.YMax); d[i] = PlanarThickFill.NearRatio * Math.Sqrt(c.Width * c.Width + c.Height * c.Height);
+        }
+        long pairs = 0;
+        Parallel.For(0, n, () => 0L, (i, _, sum) =>
+        {
+            for (int j = 0; j < i; j++)
+            {
+                double dx = x[i] - x[j], dy = y[i] - y[j], r = Math.Max(d[i], d[j]);
+                if (dx * dx + dy * dy <= r * r) sum++;
+            }
+            return sum;
+        }, sum => Interlocked.Add(ref pairs, sum));
+        return pairs * BytesPerClosePair;
+    }
+
     /// <summary>The thick mesh, or null when no level of <paramref name="mesh"/> is thick.</summary>
     public static PlanarThickMesh? Build(PlanarThickProblem? problem, PlanarMesh mesh, PlanarLevels? levels)
     {

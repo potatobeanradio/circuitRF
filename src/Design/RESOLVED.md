@@ -29168,6 +29168,11 @@ strip, where 300 Ω is exact, then on the zig-zag. Palace reads 299.96 Ω as wri
   not depend on the mesh at all. The mechanism past that was not established. At or below its 1e4 S/m limit EMerge solves a
   volume's real current, and a 3 µm volume of the same σ·t read 301 Ω on fewer elements than the sheet's shipped mesh.
   `EmergeLoweringRules.ResistiveSheetsAsVolumes` does this from 10 Ω/sq; the threshold itself was not measured.
+  **Superseded 2026-12-23.** The volume is right for the film and wrong at its ends: the current in 3 µm of film has to turn into metal
+  thinner than that, which added resistance at each contact: a few percent on a short resistor, and more as the mesh was refined.
+  `ResistiveSheetsOneSided` now sends the film as one surface impedance for both its sides, the condition `OneSided` already had. It is exact
+  for metal far thinner than its skin depth, and the answer no longer moves with the mesh.
+  With no volume there is nothing to keep clear of other metal, so the refusal for metal close on both sides is gone.
 - **A flagged GPU factorisation still writes its S on a non-adaptive sweep.** On refined meshes EMerge's GPU solver flagged 1 or 2 of
   3 factorisations unusable, at 1 GHz among them. The run warned, kept the answer and wrote it: 464 − 256j and 202 − 134j Ω of
   film where 300 Ω is right, with |S21 − S12| of 0.38 and 1.01. The metal-only thru flagged too, so this is not about films. The
@@ -29355,7 +29360,7 @@ gate is 0.03 above 10 GHz. Three defects turned up, none of them visible before 
   there depends on the ranks: one mesh aborted at 10 and solved at 4 ("found 50/51"), at an end that is a mesh node, so the rule recorded under brief-em3d-113 is not
   sufficient. `PalaceConfigWriter` moves each end in by 1e-9 of the path's length, which changes `config.json` for every wave port, and the film golden with it, and no
   S-parameter by anything visible. It reached no provenance hash.
-- **EMerge's film volume contacted metal over it, silently.** A 3 µm volume rising from a film 250 nm under Metal1 passes through that sheet, so a strap joined to
+- **EMerge's film volume contacted metal over it, silently.** (Superseded 2026-12-23: a film is a surface again, see EM-TFR above.) A 3 µm volume rising from a film 250 nm under Metal1 passes through that sheet, so a strap joined to
   nothing took the zig-zag from 295 Ω to 225 Ω at 1 GHz. The 0 Hz row, being circuitRF's own conduction solve, did not show it. It now goes below the film with the displaced
   dielectric's εᵣ, and metal within reach on both sides is a refusal. With a strap and without now read 297.6 Ω at 1 GHz.
 
@@ -35653,3 +35658,30 @@ allowance is for curved lines drawn with facets, whose two sides are rarely exac
   pins, but a drag, a wire and a hit-test saw none, so dragging it off another part's pin grew no wire. All three now go
   through `SchematicEditModel.ResolveSymbolRef`.
 - Gate: `PinOnPinConnectivityTests.AVirtualReferencePartOnAnUnsavedSchematic_GrowsAWireWhenDraggedOffAPin`.
+
+## The charge step sets the transit time and the charges' temperature (2026-12-23)
+
+- `Core.TransitTime` and the `Tamb` input existed only in the `.cmodel`: no `.cmc` setting, fit or export wrote them, so a window
+  control needed the setting first. Both are charge-step settings (`Transit`, `Temperature`).
+- **A transit time belongs to the charge fit, not to the export.** The extracted C21 and C22 already hold `−τ(1 − R·gds)·gm` and
+  `−τ(1 − R·gds)·gds`. Added at export alone, the model holds the delay twice. `ChargeFit.WithoutTransit` takes out exactly what
+  `ComposedCoreProgram.Charges` puts in, with the fitted Id at each point's channel temperature and trap states.
+- The step's record keeps the `Transit` it was fitted beside, and the export reads the record: a setting edited after the fit
+  does not reach a model whose charges were fitted without it. Refitting the currents does not mark the charges stale (the drift
+  charge has the same dependence and the same gap).
+- Conservation check (b) reads the model without its transit time: the first-order term is not a charge once a resistance
+  stands after the delay, and would read as curl.
+- Why a setting does not apply is a sentence from `ChargeFit` (`TransitRefusal`, `TrappedQgRefusal`, `TemperatureRefusal`); the window
+  disables on it and shows it. One already set stays enabled, so that it can be cleared.
+- Gate: `ChargeTransitAndAmbientTests`.
+
+## The optimizer refused an inset-fed patch for its own copper (discussion #138, 2026-12-23)
+
+An MCLINN whose middle strip runs into a wide MLIN has its outer strips against the same edge. Those strips share no net with the MLIN, so `PlacementOverlaps` reports a
+contact, and `ConnectivitySignature.Disagreement` refused the start. The layout is what was meant, and EM solves it as drawn.
+
+`Overlap.Abuts` marks a contact between two parts that are joined to each other at a pin (ground does not count) where no copper overlaps by more than the partition's
+hairline. The signature holds it as `A~B`, separate from an overlap's `A|B`, so a candidate where the edges start to overlap is still infeasible. It is no longer a
+disagreement; the run notes it (`opt.em.abutment-held`), because the schematic's circuit models have those strip ends open. Update Layout's warning is unchanged.
+
+Gate: `EmOptimizationTests.AnInsetFedPatch_IsOptimised_NotRefusedForItsOwnCopper`.

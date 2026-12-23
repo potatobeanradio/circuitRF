@@ -626,6 +626,8 @@ to the bottom of the sweep and does not move when you refine the mesh. Turned of
 The ground-referenced port is used below the point where the substrate stops being electrically thin
 (the run's quasi-static crossover — about 5 GHz on a 0.37 mm laminate, 1 GHz on 1.6 mm FR-4) and the
 series gap above it, where its low-frequency problem is gone; the run's notes say where it switched.
+A sweep that passes that point moves from one to the other over the octave below it. A part with two ports, or a port and a
+ground via, within six substrate heights of each other switches an octave higher.
 A run whose ports are calibrated together as a **coupled group**, or whose calibration standard has to
 reproduce a **neighbouring conductor** beside a feed, uses the series gap for every port and says so in
 its notes; neither calibration has yet been extended to the grounded port. In the
@@ -690,7 +692,7 @@ Model metal thickness as wider sheet, above all for stacked metal** (two or more
 | | Model metal thickness as wider sheet | Thick metal |
 |---|---|---|
 | **In the panel** | One checkbox under *Conductor thickness* | *Automatic*, and one checkbox for each metal level, under *Thick metal* |
-| **In a new setup** | On | Automatic: on for a small part with narrow lines or gaps |
+| **In a new setup** | On | Automatic: on for a small part whose lines or gaps are under ten metal thicknesses |
 | **What it does** | Keeps the metal a flat sheet and draws it slightly wider, until its Z₀ is the real strip's | Solves the current on the top, the bottom and the side walls |
 | **Z₀** | Right | Right |
 | **Loss and Q** | Not corrected: loss reads low and Q high | Right to a few percent on a single level |
@@ -706,7 +708,8 @@ Model metal thickness as wider sheet, above all for stacked metal** (two or more
 **Both can be on, and each metal level gets only one.** They never add up. For each level the run takes the first line that fits:
 
 1. The level's own box is ticked under *Thick metal*: **thick metal**.
-2. *Automatic* is on, and the part is small with narrow lines or gaps: **thick metal**, on every metal level of the part.
+2. *Automatic* is on, the part is small, and at least a quarter of a level's metal is lines, or lies beside gaps, narrower than
+   **ten times** the metal's thickness: **thick metal**, on every metal level of the part. A 30 µm line in 3 µm metal is at the limit.
 3. *Model metal thickness as wider sheet* is on: **wider sheet**.
 4. None of these: a flat sheet as drawn. Its thickness then sets only its resistance, and Z₀ reads high.
 
@@ -756,7 +759,7 @@ walls**, instead of as one sheet. Use it when a line or a gap is only a few meta
 line whose loss matters.
 
 - **Automatic** *(on in a new setup)* turns it on for every metal level when most lines or gaps on one of them are narrower than
-  5 times the metal's thickness, and the part is small: a spiral, a capacitor, a few coupled lines. A board's routing
+  10 times the metal's thickness, and the part is small: a spiral, a capacitor, a few coupled lines. A board's routing
   stays flat sheets. The notes under **Mesh** say when it chose thick metal.
 - **Tick a level** to solve it that way whatever Automatic says.
 - **What it fixes.** A sheet carries one current at each point, so it reads conductor loss 10 to 35 % low on such metal, and

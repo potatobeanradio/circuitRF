@@ -26,7 +26,8 @@ namespace CircuitRF.Design.Layout.SchematicSync;
 /// </summary>
 /// <param name="Open">Joints that do not close and connections not joined, each the parts it involves (<c>MT4+ML2</c>);
 /// sorted. A joint the user opened by hand is here too, marked <c>opened:</c>.</param>
-/// <param name="Touching">Pairs of parts that share no net and whose copper touches (<c>ML7|MT2</c>), sorted.</param>
+/// <param name="Touching">Pairs of parts that share no net and whose copper touches (<c>ML7|MT2</c>), sorted. Joined parts whose edges only meet are <c>ML3~MCLN1</c>, so a contact that
+/// becomes an overlap is a change.</param>
 /// <param name="Lines">The planner's warnings behind those facts, as it worded them — what a refusal or an infeasible
 /// point quotes. Not part of the comparison: their numbers change with the geometry.</param>
 /// <param name="Parts">Each placed part whose own copper does NOT join all its pins, with the groups it does join
@@ -39,6 +40,10 @@ public sealed record ConnectivitySignature(
     /// of the view's own (a bond wire, a connector pin, a lid), by its members joined with <c>+</c>, sorted. Null for a
     /// planar setup.</summary>
     public IReadOnlyList<string>? Bodies { get; init; }
+
+    /// <summary>Those of <see cref="Lines"/> that are two joined parts meeting edge to edge: copper the user drew that way.
+    /// Held like the rest, and not a disagreement.</summary>
+    public IReadOnlyList<string> Abutting { get; init; } = [];
 
     /// <summary>The signature as one comparable string.</summary>
     public string Text => "open:" + string.Join(",", Open) + ";touch:" + string.Join(",", Touching) +
@@ -57,8 +62,8 @@ public sealed record ConnectivitySignature(
         string? line = Lines.Except(start.Lines, StringComparer.Ordinal).FirstOrDefault();
         if (line is not null) return line.TrimEnd('.');
         var parts = new List<string>();
-        foreach (var pair in Touching.Except(start.Touching, StringComparer.Ordinal)) parts.Add($"{pair.Replace("|", " and ")} touch");
-        foreach (var pair in start.Touching.Except(Touching, StringComparer.Ordinal)) parts.Add($"{pair.Replace("|", " and ")} no longer touch");
+        foreach (var pair in Touching.Except(start.Touching, StringComparer.Ordinal)) parts.Add($"{Pair(pair)} touch");
+        foreach (var pair in start.Touching.Except(Touching, StringComparer.Ordinal)) parts.Add($"{Pair(pair)} no longer touch");
         foreach (var gap in Open.Except(start.Open, StringComparer.Ordinal)) parts.Add($"the joint at {gap.Replace("+", ", ")} opens");
         foreach (var gap in start.Open.Except(Open, StringComparer.Ordinal)) parts.Add($"the joint at {gap.Replace("+", ", ")} closes");
         var mine = (Parts ?? []).ToDictionary(p => p[..p.IndexOf(':')], StringComparer.Ordinal);
@@ -75,6 +80,8 @@ public sealed record ConnectivitySignature(
             parts.Add($"{added[..added.IndexOf(':')]}'s own copper no longer joins all its pins");
         parts.AddRange(BodyChanges(start.Bodies, Bodies));
         return string.Join("; ", parts);
+
+        static string Pair(string pair) => pair.Replace("|", " and ").Replace("~", " and ");
     }
 
     /// <summary>brief-sdl-8 D6 — for every member of a body at the start, what it no longer touches and what it touches now.</summary>
@@ -121,9 +128,11 @@ public sealed record ConnectivitySignature(
     /// <summary>
     /// Where the copper already disagrees with the schematic — a loop that does not close, a connection not joined, an
     /// overlap the schematic does not imply — quoting the planner's report; null when it agrees. A joint opened by hand
-    /// is the user's design and is not a disagreement.
+    /// is the user's design and is not a disagreement, and neither are joined parts whose edges meet (<see cref="Abutting"/>).
     /// </summary>
-    public string? Disagreement => Lines.Count == 0 ? null : string.Join(" ", Lines);
+    public string? Disagreement => Disagreements.Count == 0 ? null : string.Join(" ", Disagreements);
+
+    public IReadOnlyList<string> Disagreements => [.. Lines.Except(Abutting, StringComparer.Ordinal)];
 
     /// <summary>The signature of a plan, from its report lines and — when given — the planned layout's parts.</summary>
     public static ConnectivitySignature Of(IEnumerable<ReportLine> planLines, IReadOnlyList<string>? parts = null)
@@ -131,6 +140,7 @@ public sealed record ConnectivitySignature(
         var open = new SortedSet<string>(StringComparer.Ordinal);
         var touching = new SortedSet<string>(StringComparer.Ordinal);
         var lines = new List<string>();
+        var abutting = new List<string>();
         foreach (var l in planLines)
         {
             bool warning = l.Severity == ReportSeverity.Warning;
@@ -145,14 +155,16 @@ public sealed record ConnectivitySignature(
                     open.Add("unjoined:" + ids);
                     break;
                 case ReportKind.Overlap when warning:
-                    touching.Add(ids.Replace('+', '|'));
+                    touching.Add(ids.Replace('+', l.Abuts ? '~' : '|'));
+                    if (l.Abuts) abutting.Add(l.Text);
                     break;
                 default:
                     continue;
             }
             if (warning) lines.Add(l.Text);   // the planner's sentence already names its parts
         }
-        return new ConnectivitySignature([.. open], [.. touching], lines.Distinct(StringComparer.Ordinal).ToList(), parts);
+        return new ConnectivitySignature([.. open], [.. touching], lines.Distinct(StringComparer.Ordinal).ToList(), parts)
+            { Abutting = abutting };
     }
 
     /// <summary>

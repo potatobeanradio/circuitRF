@@ -497,7 +497,7 @@ public static class TraceResolve
                 if (t.IsVersus)
                 {
                     int yN = cz?.Length ?? rz?.Length ?? 0;
-                    if (!TryVersusX(t, xDataSet, ySlice: null, yExpr, yN, out var vx, out var vErr))
+                    if (!TryVersusX(t, xDataSet, ySlice: null, yAxes: null, ySweep: null, yExpr, yN, out var vx, out _, out var vErr))
                     {
                         t.ExpressionError = vErr;
                         t.InvalidSpecText = t.Expression;
@@ -744,13 +744,18 @@ public static class TraceResolve
         if (t.IsVersus)
         {
             int yN = complexValues?.Length ?? realValues?.Length ?? 0;
-            if (!TryVersusX(t, xDataSet, slice, t.CubeName!, yN, out var vx, out var vErr))
+            if (!TryVersusX(t, xDataSet, slice, cube.Axes, xAxis, t.CubeName!, yN, out var vx, out int[]? yKeep, out var vErr))
             {
                 t.ExpressionError = vErr;
                 t.InvalidSpecText = t.Expression ?? t.CubeName;
                 t.Points.Clear();
                 t.FamilyCurves.Clear();
                 return;
+            }
+            if (yKeep is not null)
+            {
+                (complexValues, realValues) = (VersusResolver.Pick(complexValues, yKeep), VersusResolver.Pick(realValues, yKeep));
+                xAxis = VersusResolver.Pick(xAxis, yKeep);
             }
             t.SetSpectrumFundamentals(null);
             bool versusUnwrapped = complexValues is not null && Unwrap(t, ref complexValues, ref realValues);
@@ -916,19 +921,25 @@ public static class TraceResolve
     /// Resolves the X side of a versus trace and gates it on the point count — the rule that makes a
     /// cross-source X safe (two files whose sweeps disagree can never be silently paired).
     /// </summary>
-    private static bool TryVersusX(Trace t, DataSet? xDs, AxisSlice[]? ySlice, string ySpec, int yN,
-                                   out double[] xValues, out string error)
+    /// <param name="yKeep">The Y samples the X side holds too, when one side's sweep is a part of the other's; null takes all.</param>
+    private static bool TryVersusX(Trace t, DataSet? xDs, AxisSlice[]? ySlice, IReadOnlyList<Axis>? yAxes, Axis? ySweep, string ySpec, int yN,
+                                   out double[] xValues, out int[]? yKeep, out string error)
     {
         xValues = Array.Empty<double>();
+        yKeep   = null;
         if (xDs is null)
         {
             error = $"X source for '{t.XSpec}' is not loaded.";
             return false;
         }
-        if (!VersusResolver.TryResolveX(t.XSpec!, xDs, ySlice, out xValues, out error))
+        if (!VersusResolver.TryResolveX(t.XSpec!, xDs, ySlice, yAxes, out xValues, out var xSweep, out error))
         {
             if (string.IsNullOrEmpty(error)) error = $"Cannot resolve X side '{t.XSpec}'.";
             return false;
+        }
+        if (VersusResolver.TryAlignSweeps(ySweep, xSweep, out var keep, out var xKeep))
+        {
+            (yKeep, xValues, yN) = (keep, VersusResolver.Pick(xValues, xKeep)!, keep.Length);
         }
         return VersusResolver.CountsAgree(t.XSpec!, ySpec, xValues.Length, yN, out error);
     }
@@ -1066,7 +1077,26 @@ public static class TraceResolve
         bool wholePlane = t.PatternWholePlane && plotType == PlotType.Polar && !t.IsVersus && fAxis.Name != "phi";
         var backs = wholePlane ? new List<(System.Numerics.Complex[]?, double[]?)>(count) : null;
 
-        for (int k = 0; k < count; k++)
+        // ── Plot versus, family form: each curve gets its OWN X (Pout at 2.0 GHz is not Pout at
+        //    2.4 GHz), so the X side iterates the same family axis, value for value, and is resolved per curve.
+        List<double[]>? perCurveX = null;
+        List<int>? versusCurves = null;
+        Axis? xSweep = null, ySweep = null;
+        if (t.IsVersus)
+        {
+            string vErr = $"X source for '{t.XSpec}' is not loaded.";
+            if ((xDs ?? ds) is not { } xSource
+                || !VersusResolver.TryResolveXFamily(t.XSpec!, xSource, slice, cube.Axes, fAxis, count,
+                                                     out versusCurves, out perCurveX, out xSweep, out vErr))
+            {
+                t.ExpressionError = vErr;
+                t.InvalidSpecText = t.Expression ?? t.CubeName;
+                t.Points.Clear(); t.FamilyCurves.Clear();
+                return;
+            }
+        }
+
+        foreach (int k in versusCurves ?? Enumerable.Range(0, count))
         {
             var args = new object[cube.Rank];
             for (int d = 0; d < cube.Rank; d++)
@@ -1096,7 +1126,7 @@ public static class TraceResolve
             }
             if (xVals is null)
             {
-                var xa = sliced.Axes[0];
+                var xa = ySweep = sliced.Axes[0];
                 xVals = xa.Values;
                 xName = xa.Name;
                 xUnit = string.IsNullOrEmpty(xa.Unit) ? null : xa.Unit;
@@ -1108,27 +1138,15 @@ public static class TraceResolve
         }
         if (xVals is null) { t.Points.Clear(); t.FamilyCurves.Clear(); return; }
 
-        // ── Plot versus, family form: each curve gets its OWN X (Pout at 2.0 GHz is not Pout at
-        //    2.4 GHz), so the X side iterates the same family axis and is resolved per curve.
-        List<double[]>? perCurveX = null;
-        if (t.IsVersus)
+        if (perCurveX is not null)
         {
-            var xSource = xDs ?? ds;
-            if (xSource is null)
-            {
-                t.ExpressionError = $"X source for '{t.XSpec}' is not loaded.";
-                t.InvalidSpecText = t.Expression ?? t.CubeName;
-                t.Points.Clear(); t.FamilyCurves.Clear();
-                return;
-            }
-            if (!VersusResolver.TryResolveXFamily(t.XSpec!, xSource, slice, fAxis.Name, curves.Count,
-                                                  out perCurveX, out var vErr))
-            {
-                t.ExpressionError = vErr;
-                t.InvalidSpecText = t.Expression ?? t.CubeName;
-                t.Points.Clear(); t.FamilyCurves.Clear();
-                return;
-            }
+            if (VersusResolver.TryAlignSweeps(ySweep, xSweep, out var yKeep, out var xKeep))
+                for (int k = 0; k < curves.Count; k++)
+                {
+                    var (axisValue, label, cz, rv) = curves[k];
+                    curves[k] = (axisValue, label, VersusResolver.Pick(cz, yKeep), VersusResolver.Pick(rv, yKeep));
+                    perCurveX[k] = VersusResolver.Pick(perCurveX[k], xKeep)!;
+                }
             for (int k = 0; k < curves.Count; k++)
             {
                 int yN = curves[k].Item3?.Length ?? curves[k].Item4?.Length ?? 0;

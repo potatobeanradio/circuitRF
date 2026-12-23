@@ -269,33 +269,18 @@ public sealed class FilmLevelTests
         Assert.Equal(p.Sheets.Single(s => s.Material == "Film Resistor").Z, z0, 12);
     }
 
-    /// <summary>EMerge's film is a 3 µm volume, and rising through Metal1 it contacted whatever crossed it: a strap took the zig-zag from
-    /// 295 Ω to 225 Ω at 1 GHz. It goes below the film, keeping the dielectric's permittivity.</summary>
+    /// <summary>A film with metal close over it and under it goes to EMerge where it was drawn. As a 3 µm volume it touched a strap that
+    /// crossed it, which took the zig-zag from 295 Ω to 225 Ω at 1 GHz.</summary>
     [Fact]
-    public void EMergesVolumeKeepsClearOfMetalOverTheFilm()
+    public void EMergesFilmStaysBetweenTheMetalsItWasDrawnBetween()
     {
         var p = ThreeD(Rect(Metal1, 330, 30, 390, 50));
-        double film = p.Sheets.Single(s => s.Material == "Film Resistor").Z;
-        var lowered = EmergeLoweringRules.ResistiveSheetsAsVolumes(p, out var notes);
-        var volume = lowered.Solids.Single(s => s.Name.Contains("Resistor", StringComparison.Ordinal));
-        var (_, _, z0, _, _, z1) = Em3dProblem.Bounds(volume.Primitive);
-        Assert.Equal(film, z1, 12);
-        Assert.True(z0 < film);
-        Assert.Equal(12.9, lowered.Materials.Single(m => m.Name == volume.Material).Epsr);
-        Assert.Contains(notes, n => n.Contains("below the film", StringComparison.Ordinal));
-    }
-
-    /// <summary>With metal on both sides of the film inside that span, EMerge has nowhere to put it, and says so by name.</summary>
-    [Fact]
-    public void EMergeRefusesAFilmWithMetalCloseOnBothSides()
-    {
-        var p = ThreeD();
-        Assert.Null(EmergeLoweringRules.ResistiveVolumeRefusal(p));
-        double film = p.Sheets.Single(s => s.Material == "Film Resistor").Z;
-        var under = p.Sheets.First(s => s.Name.StartsWith("Metal1", StringComparison.Ordinal)) with { Name = "Under", Z = film - 0.4e-6, Outline = p.Sheets.Single(s => s.Material == "Film Resistor").Outline };
-        string why = EmergeLoweringRules.ResistiveVolumeRefusal(p with { Sheets = [.. p.Sheets, under] })!;
-        Assert.Contains("Under", why);
-        Assert.Contains("Palace", why);
+        var film = p.Sheets.Single(s => s.Material == "Film Resistor");
+        var under = p.Sheets.First(s => s.Name.StartsWith("Metal1", StringComparison.Ordinal)) with { Name = "Under", Z = film.Z - 0.4e-6, Outline = film.Outline };
+        var lowered = EmergeLoweringRules.ResistiveSheetsOneSided(p with { Sheets = [.. p.Sheets, under] }, out _);
+        var sent = lowered.Sheets.Single(s => s.OneSided);
+        Assert.Equal((film.Name, film.Z), (sent.Name, sent.Z));
+        Assert.Equal(p.Solids.Count, lowered.Solids.Count);
     }
 
     // ── The committed runs (testdata/em-tfr/zigzag-via/README.md) ─────────────────────────────────

@@ -309,6 +309,10 @@ actually wants. On the card it is the **vs X** row. The X side inherits the Y si
 family by axis name, so you rarely have to restate them, and the X side may even come from a different
 loaded file.
 
+Samples pair by their value on the shared axis. When one side's sweep holds only part of the other's, such as an
+envelope run's thinned `Pin_inst_t_dBm` against a probe current's full record, the plot draws the samples both sides
+hold. A family or a pinned value the two sides do not share is an error on the card.
+
 **A scatter of samples** is a versus trace drawn with markers and no line (the trace card's line and
 marker switches). An envelope run's memory cloud is the example: every sample's gain against its own
 instantaneous input power, at the output IProbe,

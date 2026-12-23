@@ -37,7 +37,7 @@ public sealed record ChargeFitResult(ChargeFitSettings Settings, ChargeFitRecord
 /// The capacitances a charge fit trains on and check (a) reads (R-mc8-1): at each intrinsic point, the four elements of
 /// the capacitance matrix (<c>Cij = ∂Qi/∂vj</c>, <c>i, j</c> = gate, drain) and the point's weight; the points' hull.
 /// </summary>
-public sealed class ChargeData
+public sealed record ChargeData
 {
     public required IReadOnlyList<(double Vgs, double Vds)> X { get; init; }
     public required double[] C11 { get; init; }
@@ -50,6 +50,11 @@ public sealed class ChargeData
     public double TemperatureC { get; init; } = 25;
     /// <summary>Each point's temperature, °C, when the points span two or more (MC-9); null at one temperature.</summary>
     public double[]? T { get; init; }
+    /// <summary>Whether <see cref="T"/> is the ambient, the charges' <c>Tamb</c> input, and not the channel's temperature.</summary>
+    public bool Ambient { get; init; }
+    /// <summary>Each point's channel temperature, °C, kept for a transit time's fitted current when <see cref="T"/> does not
+    /// hold it.</summary>
+    public double[]? ChannelC { get; init; }
 
     public bool HasT => T is not null;
 
@@ -79,29 +84,18 @@ public sealed class ChargeData
     /// <summary>The mapping <see cref="Phi"/> came from.</summary>
     public TrapMapping? Traps { get; init; }
 
-    /// <summary><c>vgs, vds</c>, and <c>T</c> when the points span temperatures.</summary>
-    public IReadOnlyList<string> Inputs => HasT ? [ComposedCoreProgram.Vgs, ComposedCoreProgram.Vds, ComposedCoreProgram.T] : ChargeFit.VoltageInputs;
+    /// <summary><c>vgs, vds</c>, and <c>T</c> (or <c>Tamb</c>, <see cref="Ambient"/>) when the points span temperatures.</summary>
+    public IReadOnlyList<string> Inputs => HasT ? [ComposedCoreProgram.Vgs, ComposedCoreProgram.Vds, Ambient ? ComposedCoreProgram.Tamb : ComposedCoreProgram.T]
+                                                : ChargeFit.VoltageInputs;
 
     /// <summary>The same points, marked where the channel conducts as a resistor.</summary>
-    public ChargeData WithResistive(bool[] resistive) => new()
-    {
-        X = X, C11 = C11, C12 = C12, C21 = C21, C22 = C22, Weight = Weight, TemperatureC = TemperatureC, T = T,
-        Domain = Domain, Phi = Phi, Traps = Traps, Resistive = resistive,
-    };
+    public ChargeData WithResistive(bool[] resistive) => this with { Resistive = resistive };
 
     /// <summary>The same points with their temperatures dropped — what a temperature-independent charge is fitted to.</summary>
-    public ChargeData Isothermal() => !HasT ? this : new()
-    {
-        X = X, C11 = C11, C12 = C12, C21 = C21, C22 = C22, Weight = Weight, TemperatureC = TemperatureC,
-        Domain = Domain with { Box = [] }, Phi = Phi, Traps = Traps, Resistive = Resistive,
-    };
+    public ChargeData Isothermal() => !HasT ? this : this with { T = null, Domain = Domain with { Box = [] } };
 
     /// <summary>The same points as trap-independent charges see them.</summary>
-    public ChargeData Untrapped() => Phi is null ? this : new()
-    {
-        X = X, C11 = C11, C12 = C12, C21 = C21, C22 = C22, Weight = Weight, TemperatureC = TemperatureC, T = T, Domain = Domain,
-        Resistive = Resistive,
-    };
+    public ChargeData Untrapped() => Phi is null ? this : this with { Phi = null, Traps = null };
 
     /// <summary>
     /// The points measured at the temperature nearest <paramref name="celsius"/> only — this data when it holds one. A set
@@ -120,7 +114,7 @@ public sealed class ChargeData
         {
             X = x, C11 = Pick(C11), C12 = Pick(C12), C21 = Pick(C21), C22 = Pick(C22), Weight = Pick(Weight),
             Domain = DomainOf(x), TemperatureC = nearest, Phi = Phi is null ? null : Pick(Phi), Traps = Traps,
-            Resistive = Resistive is null ? null : Pick(Resistive),
+            Resistive = Resistive is null ? null : Pick(Resistive), ChannelC = ChannelC is null ? null : Pick(ChannelC),
         };
     }
 
@@ -189,6 +183,9 @@ public sealed class ChargeData
 
     /// <summary>The temperature a point's capacitances were measured at, °C.</summary>
     internal double TemperatureOf(int k) => T?[k] ?? TemperatureC;
+
+    /// <summary>The channel's temperature at a point, °C.</summary>
+    internal double ChannelOf(int k) => ChannelC?[k] ?? TemperatureOf(k);
 }
 
 public static class ChargeFit
@@ -283,10 +280,11 @@ public static class ChargeFit
         var intrinsic = new IntrinsicExtraction(cmcPath).Run(doc, data, rc: rc);
         var settings = Settings(doc);
         bool toS = HasData(doc, intrinsic) && settings.Typed is null && ChargeSFit.Applies(doc, intrinsic, settings);
-        var current = (settings.Drift is null && !toS) || !HasData(doc, intrinsic) ? null : CurrentFit.Load(cmcPath, doc)
+        if (settings.Transit is not null && TransitRefusal(doc, settings) is { } late) throw new ModelingException(StepName, late);
+        var current = (settings.Drift is null && settings.Transit is null && !toS) || !HasData(doc, intrinsic) ? null : CurrentFit.Load(cmcPath, doc)
             ?? throw new ModelingException(StepName, toS
                 ? "a common-gate set's charges are fitted to its S-parameters, which read the fitted currents; fit the currents first."
-                : "the drift charge reads the fitted Id; fit the currents first.");
+                : settings.Drift is null ? NoCurrentForTransit : "the drift charge reads the fitted Id; fit the currents first.");
         var result = Run(doc, data, intrinsic, settings, current, rc);
         // brief-mc-cg R-mccg-5: a set measured common gate compares the model converted into its configuration, never the data.
         if (toS) result = ChargeSFit.Refine(cmcPath, doc, data, intrinsic, result, current!, rc);
@@ -306,6 +304,44 @@ public static class ChargeFit
         Record(doc) is { } record && CurrentFit.ReadArrays(cmcPath, CacheFolder, record.Arrays) is { } arrays
             ? new ChargeFitResult(Settings(doc), record, arrays)
             : null;
+
+    // ── What a setting needs: the reason it does not apply, which the window shows and disables its control with ──
+
+    private const string NoCurrentForTransit = "the transit time delays the fitted Id; fit the currents first.";
+
+    /// <summary>Why a transit time cannot be modelled, or null: the core delays one channel current (<c>Core.TransitTime</c>).</summary>
+    public static string? TransitRefusal(CmcDocument doc, ChargeFitSettings settings) =>
+        settings.Drift is not null ? "a transit time is not combined with a drift charge."
+        : CurrentFit.Settings(doc).Dispersion is not null ? "a transit time is not combined with DC/RF dispersion (Current step)."
+        : TrapFit.Settings(doc).Shifted ? $"a transit time is not combined with the {ModelTraps.Shift} coupling (Traps step)." : null;
+
+    /// <summary>Why <see cref="ChargeFitSettings.TrappedQg"/> does not apply, or null. Pulsed S that gives a state no level is
+    /// the fit's to refuse, once the data is read.</summary>
+    public static string? TrappedQgRefusal(CmcDocument doc, ChargeFitSettings settings)
+    {
+        if (settings.Drift is not null) return "a drift charge takes no trap state.";
+        if (settings.Qg.Method != ChargeMethod.ANN) return "needs an ANN Qg.";
+        var traps = TrapFit.Settings(doc);
+        if (!traps.Modelled) return "needs a trap model (Traps step).";
+        if (traps.Shifted) return "needs the Trained coupling (Traps step).";
+        return Named(doc, settings).Any(s => s.Kind == DataSetKind.PulsedSParams) ? null : "needs pulsed S-parameters.";
+    }
+
+    /// <summary>Why the charges have no temperature input to choose, or null. <paramref name="data"/> is empty until the
+    /// document's data is open; the temperatures are then not asked.</summary>
+    public static string? TemperatureRefusal(CmcDocument doc, ChargeFitSettings settings, IReadOnlyDictionary<string, NormalisedData> data)
+    {
+        if (settings.Drift is not null || (settings.Qg.Method != ChargeMethod.ANN && settings.Qd.Method != ChargeMethod.ANN))
+            return "only an ANN charge takes a temperature.";
+        if (!ThermalFit.Heating(doc).SelfHeating) return "the two are the same without self-heating (Thermal step).";
+        return data.Count > 0 && CurrentFit.Temperatures(Named(doc, settings), data).Count < 2
+            ? "needs S data at two or more temperatures." : null;
+    }
+
+    /// <summary>The sets the charges can come from, by kind: those the settings name, or every one.</summary>
+    private static List<CmcDataSet> Named(CmcDocument doc, ChargeFitSettings settings) =>
+        [.. doc.DataSets.Where(s => s.Kind is DataSetKind.SParams or DataSetKind.PulsedSParams or DataSetKind.SimulatedTables
+                                    && (settings.DataSets.Count == 0 || settings.DataSets.Contains(s.Name)))];
 
     // ── Training data (R-mc8-1) ───────────────────────────────────────────────
 
@@ -400,10 +436,15 @@ public static class ChargeFit
         var temps = CurrentFit.Temperatures(chosen, data);
         double t = temps.Count > 0 ? temps[0] : 25.0;
         bool hasT = temps.Count >= 2;
-        if (!hasT && ThermalFit.Plan(doc, data).HasTemperatureInput)
+        bool modelHasT = ThermalFit.Plan(doc, data).HasTemperatureInput;
+        if (!hasT && modelHasT)
             report.Add("the charges are temperature-independent: the S data is at one temperature.");
         var heating = ThermalFit.Heating(doc);
+        bool ambient = settings.Temperature == ChargeTemperature.Ambient;
+        // The channel's temperature is read by the charges, and by the fitted current a transit time delays.
+        bool readsChannel = heating.SelfHeating && ((hasT && !ambient) || (settings.Transit is not null && modelHasT));
         var tk = new List<double>();
+        var tj = new List<double>();
 
         int iC11 = Index("C11"), iC22 = Index("C22");
         var x = new List<(double, double)>();
@@ -443,9 +484,10 @@ public static class ChargeFit
                 if (count == 0) continue;
                 double tAmb = CurrentFit.AmbientOf(set, pts?[p]);
                 // With self-heating a CW S point sits at its DC junction temperature ([X10] makes the charges functions of Tj).
-                tk.Add(hasT && heating.SelfHeating && !double.IsNaN(idc[p])
+                tj.Add(readsChannel && !double.IsNaN(idc[p])
                     ? tAmb + heating.RthAt(tAmb) * CurrentFit.Power(vgs[p], vds[p], double.IsNaN(igc[p]) ? 0 : igc[p], idc[p])
                     : tAmb);
+                tk.Add(ambient || !hasT ? tAmb : tj[^1]);
                 x.Add((vgs[p], vds[p]));
                 resistive.Add(yv is not null && NetworkFit.ConductsAsResistor(yv[(p * ny * 2 + 1) * 2], yv[(p * ny * 2 + 1) * 2 + 1]));
                 phi.Add(traps?.At(set.Name, p));
@@ -460,19 +502,14 @@ public static class ChargeFit
         if (x.Count == 0) throw new ModelingException(StepName, "0 usable S point(s): every one is excluded, or flagged across its flatness band.");
         var cd = ChargeData.Of(x, [.. c[0]], [.. c[1]], [.. c[2]], [.. c[3]], [.. w], t);
         if (knowsY && resistive.Any(r => r)) cd = cd.WithResistive([.. resistive]);
+        if (settings.Transit is not null) cd = cd with { ChannelC = [.. tj] };
         if (hasT)
-            cd = new ChargeData
+            cd = cd with
             {
-                X = cd.X, C11 = cd.C11, C12 = cd.C12, C21 = cd.C21, C22 = cd.C22, Weight = cd.Weight, TemperatureC = t, T = [.. tk],
-                Resistive = cd.Resistive,
-                Domain = cd.Domain with { Box = [new(ComposedCoreProgram.T, (tk.Min(), tk.Max()))] },
+                T = [.. tk], Ambient = ambient,
+                Domain = cd.Domain with { Box = [new(ambient ? ComposedCoreProgram.Tamb : ComposedCoreProgram.T, (tk.Min(), tk.Max()))] },
             };
-        if (traps is null) return cd;
-        return new ChargeData
-        {
-            X = cd.X, C11 = cd.C11, C12 = cd.C12, C21 = cd.C21, C22 = cd.C22, Weight = cd.Weight, TemperatureC = t, T = cd.T,
-            Domain = cd.Domain, Phi = [.. phi], Traps = traps, Resistive = cd.Resistive,
-        };
+        return traps is null ? cd : cd with { Phi = [.. phi], Traps = traps };
 
         static int Index(string name) => IntrinsicQuantities.Names.ToList().IndexOf(name);
         static double Finite(double v) => double.IsFinite(v) ? v : 0;
@@ -516,6 +553,7 @@ public static class ChargeFit
                                       ChargeFitSettings settings, CurrentFitResult? current = null, RunControl? rc = null)
     {
         rc?.ThrowIfCancellationRequested();
+        if (settings.Transit is not null && TransitRefusal(doc, settings) is { } late) throw new ModelingException(StepName, late);
         var chosen = Chosen(doc, intrinsic, settings);
         if (chosen.Count == 0) return Typed(settings);
         if (settings.Typed is not null)
@@ -548,11 +586,12 @@ public static class ChargeFit
             Constituent.Equation($"({linear.Expression(gate)})-Qanchor", Inputs,
                                  [(k1, v1), (k2, v2), ("Qanchor", v1 * anchor.Vgs + v2 * anchor.Vds)]);
         var report = new List<string> { $"no S data: the charges are typed — {typed.Text}." };
-        if (typed.IsZero) report.Add(ZeroLine);
+        if (settings.Transit is { } transit) report.Add($"the channel current's transit time is {transit.Text}.");
+        else if (typed.IsZero) report.Add(ZeroLine);
         var record = new ChargeFitRecord
         {
             Qg = Charge(true, "C11", c11, "C12", c12), Qd = Charge(false, "C21", c21, "C22", c22), Anchor = anchor,
-            Typed = typed, Report = report,
+            Typed = typed, Transit = settings.Transit, Report = report,
         };
         return new ChargeFitResult(settings, record, new Dictionary<string, DataCube>(StringComparer.Ordinal));
     }
@@ -592,6 +631,14 @@ public static class ChargeFit
             throw new ModelingException(StepName,
                 $"the currents were fitted with {fitted.Model} ({string.Join(", ", fitted.States)}) and the trap step now sets {mapped.Block.Model} ({string.Join(", ", mapped.States)}); fit the currents again.");
         var anchor = Anchor(data, settings, report);
+        if (settings.Transit is { } transit)
+        {
+            data = WithoutTransit(data, transit, current ?? throw new ModelingException(StepName, NoCurrentForTransit));
+            report.Add($"the channel current's transit time, {transit.Text}, is taken out of C21 and C22 before Qd is fitted.");
+        }
+        if (data is { HasT: true, Ambient: true } && settings.Drift is null
+            && string.Join(" and ", new[] { ("Qg", settings.Qg), ("Qd", settings.Qd) }.Where(c => c.Item2.Method == ChargeMethod.ANN).Select(c => c.Item1)) is { Length: > 0 } reads)
+            report.Add($"{reads}: the temperature input is the ambient, not the channel's.");
         var arrays = new Dictionary<string, DataCube>(StringComparer.Ordinal);
         var paths = new Dictionary<string, double>(StringComparer.Ordinal);
         Constituent qg, qd;
@@ -634,9 +681,38 @@ public static class ChargeFit
         var record = new ChargeFitRecord
         {
             Qg = qg, Qd = qd, Arrays = key, Anchor = anchor, Errors = errors, PathDifference = paths, CdsSpread = cdsSpread,
-            Traps = traps, Points = data.X.Count, Report = report,
+            Traps = traps, Points = data.X.Count, Transit = settings.Transit, Report = report,
         };
         return new ChargeFitResult(settings, record, arrays);
+    }
+
+    /// <summary>
+    /// <paramref name="data"/> with the delay of <paramref name="current"/>'s Id taken out of C21 and C22, as
+    /// <see cref="ComposedCoreProgram.Charges"/> puts it in: what <c>Qd</c> is fitted to beside a transit time. Left in, the model
+    /// would hold the delay twice. Each point is read at its channel temperature and trap states; under drain–source symmetry
+    /// one at negative vds is read at its image, where the current was fitted.
+    /// </summary>
+    internal static ChargeData WithoutTransit(ChargeData data, ChannelTransit transit, CurrentFitResult current)
+    {
+        var zero = Constituent.Equation("0", Inputs);
+        var program = ComposedCoreProgram.Compile(
+            Model(zero, zero, new Dictionary<string, DataCube>(), current, data.TemperatureC, data.Traps?.Block, transit), "transit time");
+        bool exchange = current.Settings.Symmetry == DrainSourceSymmetry.Exchange;
+        double[] c21 = [.. data.C21], c22 = [.. data.C22];
+        var seeds = new double[RuntimeEvaluator.MaxInputs];
+        for (int k = 0; k < c21.Length; k++)
+        {
+            var (vgs, vds) = data.X[k];
+            bool image = exchange && vds < 0;
+            program.DcSeeds(image ? vgs - vds : vgs, image ? -vds : vds, data.ChannelOf(k), seeds);
+            if (program.Traps is not null && data.Phi?[k] is { } own) own.CopyTo(seeds, program.TrapLane);
+            var (_, _, g, d) = Capacitances(program, seeds);
+            // The image's current is −Id(vgs − vds, −vds): its slopes by the chain rule.
+            if (image) (g, d) = (-g, g + d);
+            c21[k] -= g;
+            c22[k] -= d;
+        }
+        return data with { C21 = c21, C22 = c22 };
     }
 
     private static Constituent FitOne(string name, bool gate, ChargeConstituentSettings s, ChargeData data, ChargeFitSettings settings,
@@ -1207,7 +1283,8 @@ public static class ChargeFit
     /// <see cref="IntrinsicNetwork"/> at one finger — what the conservation checks run.
     /// </summary>
     internal static ComposedModel Model(Constituent qg, Constituent qd, IReadOnlyDictionary<string, DataCube> chargeArrays,
-                                        CurrentFitResult? current, double temperatureC, ModelTraps? traps = null)
+                                        CurrentFitResult? current, double temperatureC, ModelTraps? traps = null,
+                                        ChannelTransit? transit = null)
     {
         var all = new Dictionary<string, DataCube>(chargeArrays, StringComparer.Ordinal);
         var zero = Constituent.Equation("0", Inputs);
@@ -1228,7 +1305,11 @@ public static class ChargeFit
             BasePeriphery = new BasePeriphery(1, "1 um"),
             Temperature = TemperatureOf([id, ig, qg, qd, idRf], temperatureC),
             Network = new ExtrinsicNetwork(IntrinsicNetwork, []),
-            Core = new CoreConstituents(id, ig, qg, qd, idRf) { Dispersion = dispersion },
+            Core = new CoreConstituents(id, ig, qg, qd, idRf)
+            {
+                Dispersion = dispersion, TransitTime = transit?.Time ?? 0, TransitResistance = transit?.Resistance ?? 0,
+                TransitResistanceSlope = transit?.ResistanceSlope ?? 0,
+            },
             Traps = current?.Record.Traps ?? traps,
             Extrapolation = extrapolation,
             Arrays = all,
@@ -1239,20 +1320,23 @@ public static class ChargeFit
     /// <c>Single</c> at <paramref name="t0"/> when no constituent reads T; otherwise <c>Range</c> over every training
     /// interval of T — or, when only equations read it, a range wide enough never to clamp.
     /// </summary>
+    /// <summary>Whether a constituent takes a temperature, the channel's or the ambient.</summary>
+    internal static bool ReadsTemperature(Constituent c) => c.Inputs.Contains(ComposedCoreProgram.T) || c.Inputs.Contains(ComposedCoreProgram.Tamb);
+
     internal static ModelTemperature TemperatureOf(IEnumerable<Constituent?> constituents, double t0)
     {
-        var withT = constituents.Where(c => c is not null && c.Inputs.Contains(ComposedCoreProgram.T)).ToList();
+        var withT = constituents.Where(c => c is not null && ReadsTemperature(c)).ToList();
         if (withT.Count == 0) return ModelTemperature.Single(t0);
         double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
         foreach (var c in withT)
-            if (c!.Domain?.Box.FirstOrDefault(b => b.Key == ComposedCoreProgram.T) is { Key: not null } b)
+            foreach (var b in c!.Domain?.Box.Where(b => b.Key is ComposedCoreProgram.T or ComposedCoreProgram.Tamb) ?? [])
                 (lo, hi) = (Math.Min(lo, b.Value.Lo), Math.Max(hi, b.Value.Hi));
         return lo < hi ? ModelTemperature.Range(lo, hi) : ModelTemperature.Range(-273.15, 1000);
     }
 
     /// <summary>A fitted step's model, as <see cref="Model(Constituent, Constituent, IReadOnlyDictionary{string, DataCube}, CurrentFitResult?, double)"/>.</summary>
     public static ComposedModel Model(ChargeFitResult charges, CurrentFitResult? current, double temperatureC = 25) =>
-        Model(charges.Record.Qg, charges.Record.Qd, charges.Arrays, current, temperatureC, charges.Record.Traps);
+        Model(charges.Record.Qg, charges.Record.Qd, charges.Arrays, current, temperatureC, charges.Record.Traps, charges.Record.Transit);
 
     /// <summary>The capacitance matrix of a model's charges at a point: <c>(C11, C12, C21, C22)</c>.</summary>
     public static (double C11, double C12, double C21, double C22) Capacitances(ComposedCoreProgram program, double vgs, double vds,
@@ -1283,7 +1367,7 @@ public static class ChargeFit
         {
             // Each point at its own temperature and, when Qd is trapped, its own trap states (its DC ones when it has none).
             program.DcSeeds(p.Vgs, p.Vds, data.TemperatureOf(k), seeds);
-            if (data.Phi?[k] is { } own) own.CopyTo(seeds, program.TrapLane);
+            if (program.Traps is not null && data.Phi?[k] is { } own) own.CopyTo(seeds, program.TrapLane);
             var (c11, c12, c21, c22) = Capacitances(program, seeds);
             double[] model = [c11, c12, c21, c22];
             for (int i = 0; i < 4; i++)

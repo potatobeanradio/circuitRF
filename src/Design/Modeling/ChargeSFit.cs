@@ -36,6 +36,8 @@ internal static class ChargeSFit
         /// <summary>The point's periphery ratio N·W / (N0·W0) in a document over several sizes (MC-FAM R-mcfam-6): the base
         /// core's conductances and capacitances, times this, are the device's at its own size. 1 at the base.</summary>
         public double Ratio { get; init; } = 1;
+        /// <summary>What a transit time adds to C21 and C22 here; zero without one.</summary>
+        public (double C21, double C22) Late { get; init; }
     }
 
     /// <summary>Whether the step fits the charges to S as measured: both are equations, no drift decomposition, and a chosen
@@ -59,8 +61,9 @@ internal static class ChargeSFit
         var report = seeded.Record.Report.Where(l => !ChargeFitRecord.Capacitances.Any(c => l.StartsWith($"{c}: RMS error", StringComparison.Ordinal))).ToList();
         var chosen = ChargeFit.Chosen(doc, intrinsic, settings);
         var extracted = ChargeFit.Gather(doc, data, intrinsic, settings, []);
+        if (settings.Transit is { } transit) extracted = ChargeFit.WithoutTransit(extracted, transit, current);
         double t = extracted.TemperatureC;
-        var points = Points(cmcPath, doc, data, intrinsic, chosen, current, t, rc);
+        var points = Points(cmcPath, doc, data, intrinsic, chosen, current, settings.Transit, t, rc);
         if (points.Count == 0) throw new ModelingException(ChargeFit.StepName, "no chosen set holds S at an intrinsic point to fit the charges to.");
 
         // The parameters: Qg's, then Qd's not already named — a name the two share (the gate–drain junction) is one value.
@@ -109,7 +112,7 @@ internal static class ChargeSFit
                 qd.EvalDualInto(seeds, gd, ChargeFit.StepName);
                 for (int k = 0; k < p.F.Length; k++)
                 {
-                    var d = ModelS(p, k, gg[0], gg[1], gd[0], gd[1]) - p.S[k];
+                    var d = ModelS(p, k, gg[0], gg[1], gd[0] + p.Late.C21, gd[1] + p.Late.C22) - p.S[k];
                     foreach (var x in new[] { d.A, d.B, d.C, d.D })
                     {
                         r[i++] = norm * x.Real;
@@ -188,7 +191,7 @@ internal static class ChargeSFit
 
     private static List<Point> Points(string cmcPath, CmcDocument doc, IReadOnlyDictionary<string, NormalisedData> data,
                                       IntrinsicResult intrinsic, IReadOnlyList<CmcDataSet> chosen, CurrentFitResult current,
-                                      double t, RunControl? rc)
+                                      ChannelTransit? transit, double t, RunControl? rc)
     {
         string dir = Path.GetDirectoryName(Path.GetFullPath(cmcPath))!;
         var pads = PadDeembedding.Load(CmcExtrinsic.Pads(doc), dir);
@@ -201,7 +204,7 @@ internal static class ChargeSFit
         var baseSize = DeviceSizes.Base(doc);
         var rules = DeviceSizes.Rules(net);
         var zero = Constituent.Equation("0", ChargeFit.VoltageInputs);
-        var program = ComposedCoreProgram.Compile(ChargeFit.Model(zero, zero, new Dictionary<string, DataCube>(), current, t), "charge fit");
+        var program = ComposedCoreProgram.Compile(ChargeFit.Model(zero, zero, new Dictionary<string, DataCube>(), current, t, transit: transit), "charge fit");
         bool exchange = program.Symmetry == DrainSourceSymmetry.Exchange;
         var blocks = new Dictionary<string, NetworkBlocks[]>(StringComparer.Ordinal);
         var list = new List<Point>();
@@ -235,10 +238,11 @@ internal static class ChargeSFit
                 var g = new double[4];
                 program.DcSeeds(vg, vd, t, seeds);
                 program.SmallSignal(seeds[..program.Width], g);
+                var (_, _, late21, late22) = ChargeFit.Capacitances(program, seeds);
                 var s = new C2[f.Length];
                 for (int k = 0; k < f.Length; k++)
                     s[k] = new C2(d.SAt(p, k, 0, 0), d.SAt(p, k, 0, 1), d.SAt(p, k, 1, 0), d.SAt(p, k, 1, 1));
-                list.Add(new Point(vg, vd, image, g, f, s, d.Z0, nb, measuredAs) { Ratio = ratios[p] });
+                list.Add(new Point(vg, vd, image, g, f, s, d.Z0, nb, measuredAs) { Ratio = ratios[p], Late = (late21, late22) });
             }
         }
         return list;

@@ -41,6 +41,10 @@ public static class PlacementOverlaps
         /// described rather than named, and a click selects <paramref name="A"/> alone.</summary>
         public bool BIsDrawn { get; init; }
 
+        /// <summary>The two parts are joined to each other at a pin and only their edges meet elsewhere: a coupled line's outer
+        /// strips on the wide line its middle strip runs into. The copper is as drawn, though the schematic joins less of it.</summary>
+        public bool Abuts { get; init; }
+
         public ReportLine ToReportLine() => new(A,
             Through is { } t
                 ? $"{t} joins {A} (net {NetsA}) and {B} (net {NetsB}), which the schematic does not join."
@@ -48,7 +52,7 @@ public static class PlacementOverlaps
                     ? $"{A} {(Crosses ? "overlaps" : "touches")} {B} (nets {NetsA}, {NetsB})."
                     : $"{A} {(Crosses ? "overlaps" : "touches")} {B} (nets {NetsA}, {NetsB}): the schematic's lengths " +
                       $"make these {(Crosses ? "cross" : "meet")}.",
-            ReportSeverity.Warning) { Kind = ReportKind.Overlap, Ids = BIsDrawn ? [A] : [A, B] };
+            ReportSeverity.Warning) { Kind = ReportKind.Overlap, Ids = BIsDrawn ? [A] : [A, B], Abuts = Abuts };
     }
 
     private sealed class Piece
@@ -102,7 +106,7 @@ public static class PlacementOverlaps
         }).ToList();
         var index = new LayoutSpatialIndex();
 
-        var pairs = new Dictionary<(int, int), (Piece A, Piece B, bool Crosses)>();
+        var pairs = new Dictionary<(int, int), (Piece A, Piece B, bool Crosses, bool Deep)>();
         var unknownContacts = new Dictionary<Piece, List<Piece>>(ReferenceEqualityComparer.Instance as IEqualityComparer<Piece>);
         for (int i = 0; i < pieces.Count; i++)
         {
@@ -128,7 +132,8 @@ public static class PlacementOverlaps
                     // drawn pieces is two overlaps.
                     int pk = p.Owner >= 0 ? p.Owner : -1 - i, qk = q.Owner >= 0 ? q.Owner : -1 - j;
                     var key = pk < qk ? (pk, qk) : (qk, pk);
-                    pairs[key] = pairs.TryGetValue(key, out var had) ? had with { Crosses = had.Crosses || crosses } : (p, q, crosses);
+                    pairs[key] = pairs.TryGetValue(key, out var had) ? had with { Crosses = had.Crosses || crosses, Deep = had.Deep || Deep(p, q) }
+                                                                 : (p, q, crosses, Deep(p, q));
                 }
                 else
                 {
@@ -140,7 +145,7 @@ public static class PlacementOverlaps
         }
 
         var found = new List<Overlap>();
-        foreach (var (a, b, crosses) in pairs.Values)
+        foreach (var (a, b, crosses, deep) in pairs.Values)
         {
             if (a.Owner < 0 || b.Owner < 0)
             {
@@ -149,7 +154,8 @@ public static class PlacementOverlaps
                 continue;
             }
             var (first, second) = Ordered(a, b);
-            found.Add(new Overlap(first.Id!, NetText(first), second.Id!, NetText(second), crosses, null));
+            found.Add(new Overlap(first.Id!, NetText(first), second.Id!, NetText(second), crosses, null)
+                { Abuts = !deep && partNets[a.Owner].Intersect(partNets[b.Owner], StringComparer.Ordinal).Any(n => n != "0") });
         }
         foreach (var (unknown, touched) in unknownContacts)
         {
@@ -252,6 +258,10 @@ public static class PlacementOverlaps
             crosses = Area(Clipper.Intersect(p.Paths, q.Paths, LayoutClipper.Rule)) > 0;
             return true;
         }
+
+        // More than the sliver a rounded edge leaves: the shared copper is thicker than the hairline.
+        bool Deep(Piece p, Piece q) =>
+            Clipper.InflatePaths(Clipper.Intersect(p.Paths, q.Paths, LayoutClipper.Rule), -reach / 2.0, JoinType.Miter, EndType.Polygon).Count > 0;
 
         // Both joined to one part between them (a tee, a bend): a corner-to-corner meeting at its junction.
         bool JoinedBetween(Piece p, Piece q) =>

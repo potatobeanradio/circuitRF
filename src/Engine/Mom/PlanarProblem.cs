@@ -312,9 +312,14 @@ public sealed record PlanarProblem(
                     : new LayerStack(Termination.Pec, MediumStack.Layers, MediumStack.Top),
     };
 
-    /// <summary>P13 — <c>Slab</c> as the calibration reads it: marked when a layer of <see cref="MediumStack"/> conducts.</summary>
-    internal GroundedSlab CalibrationSlab() =>
-        MediumStack is { Conducts: true } ? Slab with { InConductingStack = true } : Slab;
+    /// <summary>P13 — <c>Slab</c> as the calibration reads it: marked when a layer of <see cref="MediumStack"/> conducts, and when a
+    /// port of <paramref name="mesh"/> has something close by that carries current to ground.</summary>
+    internal GroundedSlab CalibrationSlab(PlanarMesh? mesh = null, IReadOnlyList<PlanarPortResolution>? ports = null)
+    {
+        var slab = MediumStack is { Conducts: true } ? Slab with { InConductingStack = true } : Slab;
+        return mesh is not null && ports is not null && PlanarCalibration.HasCloseReturn(mesh, ports, ViaList, slab.HeightM)
+            ? slab with { HasCloseReturn = true } : slab;
+    }
 
     /// <summary>The medium this problem actually sits in: <see cref="MediumStack"/> if given, else
     /// the one-slab stack <paramref name="Slab"/> describes. Built fresh each call; it is a value.</summary>

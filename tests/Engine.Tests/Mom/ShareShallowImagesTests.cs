@@ -2,7 +2,7 @@
 // translation class and image depth (PlanarFillCores.ShallowClassMean) rather than once per near cell pair. Off is the
 // per-pair path, untouched; on, P moves by round-off, a class is integrated once however many pairs it holds, a thin
 // film's images, whose depths are multiples of its thickness, are read back at the next frequency, and a fitted image
-// that moves with frequency leaves nothing behind (ShallowImageCore.KeepDepths).
+// that moves with frequency leaves nothing behind (DepthMemo.Keep).
 
 using System.Numerics;
 using CircuitRF.Engine.Mom;
@@ -93,13 +93,19 @@ public class ShareShallowImagesTests(ITestOutputHelper output)
     public void KeepDepths_DropsEveryEntryAtADepthTheNextFillDoesNotAskFor()
     {
         // A fitted image moves with frequency: without this each sweep point would add its own entries for good.
-        var memo = new System.Collections.Concurrent.ConcurrentDictionary<(int, Complex), Complex>();
+        var memo = new DepthMemo();
         Complex d1 = new(1e-3, -1e-5), d2 = new(0.9e-3, -2e-5);
-        for (int slot = 0; slot < 3; slot++) { memo[(slot, d1)] = 1; memo[(slot, d2)] = 2; }
+        int made = 0;
+        Complex Read(int slot, Complex d) => memo.GetOrAdd(slot, d, (s, z, _) => { made++; return z * (s + 1); }, 0);
+        for (int slot = 0; slot < 300; slot += 100) { Read(slot, d1); Read(slot, d2); }
+        Assert.Equal(6, memo.Count);
 
-        ShallowImageCore.KeepDepths(memo, [null, [new ComplexImage(1, d2)]]);
+        memo.Keep([null, [new ComplexImage(1, d2)]]);
 
         Assert.Equal(3, memo.Count);
-        Assert.All(memo.Keys, k => Assert.Equal(d2, k.Item2));
+        Assert.Equal(d2 * 101, Read(100, d2));
+        Assert.Equal(6, made);                      // held, so not computed again
+        Assert.Equal(d1 * 101, Read(100, d1));
+        Assert.Equal(7, made);
     }
 }

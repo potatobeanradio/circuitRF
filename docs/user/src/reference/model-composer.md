@@ -378,6 +378,10 @@ levels where the device loses it.
 - **Held out** (10 % by default) are spread across the bias plane rather than taken from one corner, and the status
   strip's held-out error is the model's error on them.
 - **Iterations** cap the optimiser. It stops sooner when the loss stops falling.
+- **Finish steps** (0, none, by default) are second-order steps taken after the iterations, at most this many. Each is
+  kept only if it lowers the error, so they never make a fit worse. They bring a network of a few hundred weights to a
+  lower error sooner than more iterations do; 50 is a good start. They apply to an ANN constituent, not to a table's
+  re-grid network.
 - A network with more weights than a tenth of its targets says so in one line: it can fit the noise.
 
 ## Charge conservation {#conservation}
@@ -510,7 +514,7 @@ The model holds that memory in a small network per trap state. Each network is o
 <path d="M316 356 H288" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#tm-a-mut)"/>
 <path d="M444 356 H472" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#tm-a-mut)"/>
 </svg>
-<figcaption style="text-align:left"><b>Figure 1.</b> Where the trap networks sit. Each network reads an intrinsic voltage and holds a state, and the constituents read the state. A network draws nothing from the voltage it reads. <code>Ig</code> never takes a state. <code>Qg</code> sees one only through the channel current in a drift charge. <code>Qd</code> takes the states when pulsed S-parameters support it. Dashed: the power that heats the junction, and the temperature that sets emission when an activation energy is given.</figcaption>
+<figcaption style="text-align:left"><b>Figure 1.</b> Where the trap networks sit. Each network reads an intrinsic voltage and holds a state, and the constituents read the state. A network draws nothing from the voltage it reads. <code>Ig</code> never takes a state. <code>Qd</code> takes the states when pulsed S-parameters support it, and so does <code>Qg</code> with <b>Trap states in Qg</b>. Dashed: the power that heats the junction, and the temperature that sets emission when an activation energy is given.</figcaption>
 </figure>
 
 - **A network reads and does not load.** It reads the intrinsic `vgs` or `vds`, inside the extrinsic network, and draws
@@ -1281,7 +1285,7 @@ The Current and Charge steps pick a method for each constituent with the same co
 
 | Method | Settings |
 |---|---|
-| ANN | Hidden layers (1 to 4, neurons each, default `8, 8`), activation, iterations. A charge needs S at 4 biases or more |
+| ANN | Hidden layers (1 to 4, neurons each, default `8, 8`), activation, iterations, finish steps. A charge needs S at 4 biases or more |
 | Table | Grid step and smoothing; a charge table also takes its line-integral path — A, B or their mean. A charge needs S at 4 biases or more |
 | Equation | A template, or **Custom** for your own expression in `vgs`, `vds` and named parameters; after a fit, each parameter's value, which can be selected and copied. A charge needs at least as many capacitances as free parameters, two per bias, so `Linear` fits from one |
 
@@ -1341,6 +1345,18 @@ that contradicts the others first ([model data](model-data.md#pitfalls)).
 
 Pickers for `Qg` and `Qd` (an adjoint-trained ANN by default, a table integrated along a path, or an equation), and
 **Drift charge in Qg**. The charge templates are `Depletion`, `Angelov` and `Linear`.
+
+| Setting | What it does |
+|---|---|
+| **Trap states in Qg** | Gives an ANN `Qg` the trap states, as `Qd` has them, so Cgs and Cgd can follow the trapped charge. Needs a trap model with the Trained coupling and pulsed S-parameters. Use it when Cgd follows the quiescent drain voltage rather than the instantaneous one |
+| **Temperature** | Which temperature an ANN charge reads with S data at two or more: **Channel**, self-heating included, or **Ambient**. It matters only with self-heating. [Model data](model-data.md#pitfalls) says how to tell which one a device follows |
+| **Id transit time** | How late the channel current follows the voltages that set it, such as `2 ps`; blank is none. A Cm that follows gm at every bias is this delay |
+| **Resistance after it**, **Its slope** | The part of the channel the late current still has to cross, at N0, W0 and 25 °C, and its change per °C of channel temperature. Use them when the delay shrinks as the channel opens |
+
+A setting the document cannot use is disabled, and hovering over it gives the reason. The transit time is part of the
+measured `C21` and `C22`, so the step takes it out, with the fitted `Id`, before it fits `Qd`. Fit the currents first, and
+fit the charges again whenever the currents are fitted again. It is not combined with a drift charge, DC/RF dispersion or the
+Shift trap coupling.
 
 `Linear` is `Qg = C11·vgs + C12·vds` and `Qd = C21·vgs + C22·vds`: constant capacitances, exact at a single measured
 bias. From two or three biases it is the least-squares constant matrix, and the report gives each value's spread across

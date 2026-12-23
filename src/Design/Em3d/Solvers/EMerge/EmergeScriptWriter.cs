@@ -71,8 +71,7 @@ public static partial class EmergeScriptWriter
     {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(settings);
-        if (EmergeLoweringRules.ResistiveVolumeRefusal(problem) is { } noRoom) return new(null, [], noRoom, [], 0, 0);
-        problem = EmergeLoweringRules.ResistiveSheetsAsVolumes(problem, out var sheetNotes);
+        problem = EmergeLoweringRules.ResistiveSheetsOneSided(problem, out var sheetNotes);
         var loweringNotes = new List<string>(sheetNotes);
         if (EmergeLoweringRules.Refusal(problem, settings) is { } refused) return new(null, [], refused, [], 0, 0);
 

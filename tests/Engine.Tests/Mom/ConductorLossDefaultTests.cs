@@ -276,6 +276,7 @@ public sealed class ConductorLossDefaultTests(ITestOutputHelper output)
     [InlineData("fr4", 10, 0)]
     [InlineData("fr4", 20, 3)]
     [InlineData("gaas", 10, 0)]
+    [InlineData("gaas", 20, 3)]
     public void R_cl3_0_TheQuasiStaticConductorTermTracksTheFillsOwn(string which, int cpw, int edge)
     {
         bool gaas = which == "gaas";
@@ -333,11 +334,9 @@ public sealed class ConductorLossDefaultTests(ITestOutputHelper output)
             output.WriteLine($"{f / 1e9,7:0.###}G {aFill,11:E3} {aStatic,11:E3} " +
                              $"{aStatic / aFill,12:F3} {aWheeler,12:E3} {aWheeler / aFill,8:F3}");
 
-            // Candidate B tracks the fill. Measured 0.96-1.01 on the two coarse meshes and 1.06-1.15
-            // on the refined GaAs one — the static distribution's edge crowding is the UNLOADED one
-            // (series overview §1), bounded rather than divergent because it is integrated on the
-            // same mesh the fill's own term is.
-            Assert.InRange(aStatic / aFill, 0.90, 1.20);
+            // Candidate B tracks the fill on every mesh, the refined GaAs one included. With the charge's own
+            // distribution it read 1.06-1.15 there, because a real metal's resistance spreads the current.
+            Assert.InRange(aStatic / aFill, 0.95, 1.05);
 
             // Candidate A does not, and it is the same 20-75 % over-read from either side: §CL1's
             // measured 0.63 (FR-4) / 0.73 (GaAs) loaded-sheet deficit, inverted.

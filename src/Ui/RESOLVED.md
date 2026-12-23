@@ -43880,3 +43880,11 @@ Gates: `SelectAllMovePreviewTests.MovingEverything_…` and `MovingAnObject_…`
   about, and is kept.
 - A `.c3d` needed nothing: Pop Out asks about a changed child there and then, and its Save writes every level.
 - Gate: `CloseTabDeclinedEditsTests`.
+
+## MCLINN, MCLA and Combiner had no way to add their indexed rows (discussion #136, 2026-12-23)
+
+The docs said to add a `W[k]`, `S[k]`, `IL[k]` or `Phase[k]` row, and Component Parameters offered no button for it, so only a file edit could. All three now have the **+**
+and **−** other indexed parts have. An `IndexedParamGroup` with a `CountParameter` is bounded by it (N widths, N − 1 gaps), and `CopyFrom` starts a row at the part's own
+`W` or `S`, so adding one changes nothing until it is edited. **+** is disabled when every strip has its rows.
+
+Gate: `ParameterEditorAddParamTests.MclinnAdd_GivesEachStripItsOwnWidthAndGap`.

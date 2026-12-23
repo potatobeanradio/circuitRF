@@ -62,6 +62,9 @@ public readonly record struct PlanarCoreFootprint(int Cells, long BandPairs, lon
     /// <summary>Everything <see cref="PlanarFillCores.CoreBytes"/> reports for these cores.</summary>
     public long Bytes => IndexBytes + ClassBytes + OtherBytes;
 
+    /// <summary>These cores with <paramref name="bytes"/> more held beside them.</summary>
+    internal PlanarCoreFootprint Beside(long bytes) => this with { OtherBytes = OtherBytes + bytes };
+
     /// <summary>
     /// What one dense fill adds per frequency on top of the cores, per class: the seven complex remainder
     /// sums of the vector block (112 bytes) and the pulse remainder of the scalar block (16).

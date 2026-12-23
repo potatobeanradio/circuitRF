@@ -288,6 +288,65 @@ public sealed class QuasiStaticPortCalibrationTests(ITestOutputHelper output)
                     $"{first.Value * 1e3:0.##} mm now — that ratio is the wall this removes");
     }
 
+    /// <summary>A sweep that passes the crossover has no step there: the two calibrations differ by a few parts in a thousand, and the
+    /// answer moves from one to the other over the octave below. One that ends below it keeps the quasi-static path alone.</summary>
+    [Fact]
+    public void ASweepPassesTheCrossoverWithoutAStep()
+    {
+        var slab = GroundedSlab.GaAsStarter;
+        double cross = PlanarCalibration.QuasiStaticCrossoverHz(slab), from = PlanarCalibration.HandOverFromHz(slab, 2 * cross);
+        Assert.Equal(0.5 * cross, from, 3);
+        Assert.Equal(double.PositiveInfinity, PlanarCalibration.HandOverFromHz(slab, 0.9 * cross));
+        Assert.Equal(0.0, PlanarCalibration.HandOverWeight(from, from, cross), 12);
+        Assert.Equal(1.0, PlanarCalibration.HandOverWeight(cross, from, cross), 12);
+
+        double w = 70e-6;
+        var problem = new PlanarProblem([new PlanarConductorLayer("Metal", [PlanarLineFixtures.Rect(0, -0.5 * w, 400e-6, 0.5 * w)], 4.1e7, 3e-6)],
+                                        slab, 1.3 * cross);
+        var (mesh, ports) = PlanarLineFixtures.MeshAndPorts(problem);
+        cross = PlanarCalibration.QuasiStaticCrossoverHz(problem.CalibrationSlab(mesh, ports));
+        double[] f = [0.98 * cross, 0.9999 * cross, 1.0001 * cross, 1.02 * cross];
+        var settings = PlanarSolveSettings.Default with { Fill = PlanarFillSettings.Default with { EdgePortReturn = PlanarEdgePortReturn.Ground } };
+        var s = PlanarSolve.Run(problem, mesh, ports, f, settings).Points.Select(p => p.S).ToArray();
+        double step = MaxDeltaS(s[1], s[2]), slope = Math.Max(MaxDeltaS(s[0], s[1]), MaxDeltaS(s[2], s[3]));
+        output.WriteLine($"across the crossover |dS| {step:E2}, beside it {slope:E2}");
+        Assert.True(step < 0.05 * slope, $"a step of {step:E2} where 2 % of the band moves the answer {slope:E2}");
+    }
+
+    /// <summary>
+    /// Two ports four heights apart see each other's series gap, which no standard holds: just below the crossover this line's phase read
+    /// 34 % more than its own length of a longer one. It hands over an octave higher.
+    /// </summary>
+    [Fact]
+    public void AShortLineIsTheSameLineAsALongOne()
+    {
+        var slab = GroundedSlab.GaAsStarter;
+        double cross = PlanarCalibration.QuasiStaticCrossoverHz(slab), w = 30e-6;
+        double[] f = [0.9 * cross, 1.2 * cross, 2.5 * cross];
+        var settings = PlanarSolveSettings.Default with { Fill = PlanarFillSettings.Default with { EdgePortReturn = PlanarEdgePortReturn.Ground } };
+        (double[] PerLength, bool Close) Of(double length)
+        {
+            var problem = new PlanarProblem([new PlanarConductorLayer("Metal", [PlanarLineFixtures.Rect(0, -0.5 * w, length, 0.5 * w)], 4.1e7, 3e-6)], slab, f[^1]);
+            var (mesh, ports) = PlanarLineFixtures.MeshAndPorts(problem);
+            var points = PlanarSolve.Run(problem, mesh, ports, f, settings).Points;
+            return ([.. points.Select(p =>
+            {
+                // γ·l of a uniform line from its own S: cosh γl = (1 − S11² + S21²)/2S21
+                Complex c = (1 - p.S[0, 0] * p.S[1, 1] + p.S[1, 0] * p.S[1, 0]) / (2 * p.S[1, 0]);
+                return Math.Abs((c + Complex.Sqrt(c * c - 1)).Phase) / (length * 2 * Math.PI * p.FrequencyHz);
+            })], problem.CalibrationSlab(mesh, ports).HasCloseReturn);
+        }
+        var (near, close) = Of(4 * slab.HeightM);
+        var (far, apart) = Of(8 * slab.HeightM);
+        Assert.True(close);
+        Assert.False(apart);
+        for (int i = 0; i < f.Length; i++)
+        {
+            output.WriteLine($"{f[i] / 1e9:F1} GHz: {near[i]:E4} against {far[i]:E4} s/m, {100 * (near[i] / far[i] - 1):F2} %");
+            Assert.InRange(near[i] / far[i], 0.95, 1.05);
+        }
+    }
+
     // ══════════════════════════════════════════════════════════════════════════════════════════
     // The harness the two measurements share
     // ══════════════════════════════════════════════════════════════════════════════════════════

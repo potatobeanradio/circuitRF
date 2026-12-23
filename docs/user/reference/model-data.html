@@ -982,7 +982,7 @@ driven, hold it at one temperature while the ambient is another, in all four com
 and compare.
 <ul>
 <li>In a <code>.cmodel</code>, the input <code>T</code> is the ambient plus the rise, and <code>Tamb</code> is the ambient alone. Give each constituent the one its
-data follows, or both (<a href="cmodel.html#optional">Temperature, self-heating, traps</a>).</li>
+data follows, or both; the Charge step's <strong>Temperature</strong> sets it for ANN charges (<a href="cmodel.html#optional">Temperature, self-heating, traps</a>).</li>
 <li>The symptom of getting it wrong: the model matches at every temperature with the channel held at the ambient, and
 misses once the device heats itself, by more as it dissipates more.</li>
 </ul>
@@ -1009,9 +1009,10 @@ form. Trap states usually move its position, not its shape.</li>
 capacitance plotted from CW data against Vds may follow either. Hold the state and pulse the voltage: what still moves
 follows the voltage, and what stands still follows the state.</li>
 <li><strong>A drain charge with a term in proportion to the current is a delay.</strong> When Cm follows gm at every bias, the current
-arrives late by a fixed time. State it as <code>Core.TransitTime</code> and take it out of the data before fitting <code>Qd</code>.</li>
+arrives late by a fixed time. Give it as <strong>Id transit time</strong> in the
+Charge step, which takes it out of the data before it fits <code>Qd</code> and exports it as <code>Core.TransitTime</code>.</li>
 <li><strong>A delay that shrinks as the channel opens has a resistance after it.</strong> If the delay of gm, and the <code>−τ·gds</code> in Cds, fall
-as <code>1 − R·gds</code>, fit one τ and one R to every bias together and state R as <code>Core.TransitResistance</code>. Cds then comes out
+as <code>1 − R·gds</code>, fit one τ and one R to every bias together and give R as <strong>Resistance after it</strong>. Cds then comes out
 smooth; without R it seems to collapse where the channel conducts as a resistor.</li>
 <li><strong>Write the law so that nothing in it can overflow.</strong> <code>ln(1+exp(z))</code> is infinite once z passes about 700; the same
 function as <code>max(z,0)+ln(1+exp(-abs(z)))</code> is safe at any z. A saturation such as <code>x/(1+x^m)^(1/m)</code> needs the same care, through

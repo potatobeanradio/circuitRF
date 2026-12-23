@@ -6260,3 +6260,15 @@ translucent color. Against the old drawing over 1,500 random two-ports, one to f
 differs: no 3×3 block of pixels. `SmithOverlaysTests.TheShade_IsInAnSvgToo` holds it. Both shades nudge
 pure black one bit, as the contour bands do: an SVG fill of pure black loses its opacity. `ControlRenderer.Button` and the dimmed
 traces in `PlotRenderer` still draw through a layer; those were not checked in an SVG.
+
+## A versus trace paired samples by index when the two sides' axes differed (issue #139, 2026-12-23)
+
+An envelope run's `Pin_inst_t_dBm` starts after the settling skip and keeps every m-th step; `V`, `I` and `Pprobe_t_W` keep the whole record. A family over `time` took
+index k on both sides, so `I[k]` was drawn against the drive at another time, with no message. The point-count gate looks at the swept axis only, and both sides had the
+same number of Pin points. A `time` pinned by index had the same fault, and the index was clamped to the shorter axis.
+
+`VersusResolver` now matches the family axis and a pinned axis by value (by label when both sides are labelled). A value one side lacks draws no curve; no value in common, or
+a pinned value the X side lacks, is an error on the card. Where one side's sweep is a part of the other's (`TryAlignSweeps`), the samples both hold are drawn, so a probe
+current plots against the thinned drive directly. Two sweeps of equal length are still paired by position, which is what lets X come from another file.
+
+Gate: `PlotVersusTests.Versus_OnAThinnedTimeAxis_PairsSamplesOfTheSameTime` and the test after it.

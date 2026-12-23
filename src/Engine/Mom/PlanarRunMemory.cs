@@ -51,7 +51,7 @@ public static class PlanarRunMemory
             if (f > 0) { fLo = Math.Min(fLo, f); fHi = Math.Max(fHi, f); }
         if (!(fHi > 0)) return 0;
 
-        var slab   = problem.CalibrationSlab();
+        var slab   = problem.CalibrationSlab(structure, ports);
         var thick  = PlanarThickProblem.For(problem);
         var levels = thick is null ? null : PlanarLevels.From(problem);
         var owners = new List<PlanarPortResolution>();
@@ -88,7 +88,7 @@ public static class PlanarRunMemory
                 // the class cap a count stops at. On a chip-scale grid a standard inherits the chip's lines, and its
                 // exact count ran to tens of millions of classes (34 s and 5.9 GB for one).
                 var (filled, n) = PlanarThickMesh.SolvedOn(thick, set[i].Mesh, levels);
-                var cores = PlanarCoreFootprint.For(filled, n, filled.Cells.Count, ct: ct);
+                var cores = PlanarCoreFootprint.For(filled, n, filled.Cells.Count, ct: ct).Beside(PlanarThickMesh.PairBytes(thick, filled, set[i].Mesh));
                 long b = PlanarSystem.ResidentBytes(n, cores);
                 if (i == 0) { total += b; heldCores += cores.Bytes; }
                 else if (b > longest) { longest = b; longestCores = cores.Bytes; longestAt = i; }
@@ -178,7 +178,7 @@ public static class PlanarRunMemory
 
         // A memory limit is advisory: a warning, and the run asks. The mesh's own warning (if the structure
         // alone was past) is replaced, not repeated — keeping the diagnosis it carries after its first part.
-        var cores = PlanarCoreFootprint.For(report.Mesh, n, cells);
+        var cores = PlanarCoreFootprint.For(report.Mesh, n, cells).Beside(report.ThickPairBytes);
         string alone = SurfaceMesher.MachineLimitWarning(n, cells, 0, limit, source, false, cores);
         string diagnosis = "";
         int at = findings.FindIndex(f => f.Text.StartsWith(alone, StringComparison.Ordinal));

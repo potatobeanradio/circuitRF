@@ -3,6 +3,110 @@
 Completed work's detail lands here instead of `CLAUDE.md`, which stays for durable, still-true
 conventions only. Same pattern as `src/Ui/DataDisplay/RESOLVED.md` and `src/Ui/Layout/Em/RESOLVED.md`.
 
+## Thick metal's memory (2026-12-23)
+
+The size a run was judged at counted the matrix and the cores. A large coil held about five times what was stated. What was not counted:
+
+- the faces' own matrix, held beside the whole one while it is copied;
+- the film images' integrals, a dictionary entry of about 86 bytes for each 16-byte number;
+- the static moments of every close pair, for the walls and for facing surfaces;
+- other working copies of one fill.
+
+What changed:
+
+- **`DepthMemo` replaces the two dictionaries** keyed by (slot, depth): a table per depth in pages of 32. The numbers are the same.
+- **The faces' matrix is released panel by panel** as `PlanarThickFill.Append` copies it. Together these take about a fifth off the peak.
+- **The rest is now counted** (`PlanarThickMesh.PairBytes`): 4.5 kB for each pair of faces within three times the larger one. Fitted to
+  measured peaks, not derived; a coil it was not fitted to came out within 1 %. It is part of the size a mesh report states and of what the
+  memory limit is judged on.
+- **A run near the limit can lose its calibration over this.** Past the limit, ports are solved uncalibrated with a warning, which moves a coil's
+  inductance by a percent or two. Before, it went past the limit unseen. Raise the limit, or give it a coarser mesh.
+
+## The two calibrations: no step at the crossover, and a sheet's own resistance (2026-12-23)
+
+### The hand-over
+
+Below `h·√(εr−1)/λ = 0.01` a de-embedded edge port is grounded and takes a supplied γ; above it the port is a series gap and γ is measured.
+The port, the error box and γ all changed at one frequency. Neither side is exact there: against an exact cross-section a long line's L reads a
+few parts in a thousand low from the quasi-static path near the crossover and more above it, while the measured path is right there and drifts below half of it.
+
+A step of a few parts in a thousand is small in S. It is a notch in a coil's Q, and an adaptive sweep cannot converge on it: it solves point
+after point on either side of the step.
+
+- **The answer now passes from one to the other over the octave below the crossover** (`PlanarCalibration.HandOverFromHz`, `HandOverWeight`).
+  Both calibrations are solved there and the published S is their weighted mean, so it stays reciprocal, and passive where both are.
+- **It costs one more standard at those frequencies and no factorisation of the structure**: the two port returns are two sets of right-hand
+  sides on one matrix (`PlanarPortSolution.SeriesGapY`).
+- **A sweep that ends below the crossover does not take it**, so it builds no longer standard. Conducting stacks and calibration groups keep
+  what they had. A port grounded at every frequency (BST-7) gives the same answer in both.
+- A coil's sweep across the crossover now converges. It had not before.
+- **Tried first, and not enough alone:** the coupling between a grounded port's two end currents, µ₀h²/(2πl) in series with a standard of
+  length l. It is real and closes about a quarter of the difference. The rest grows as f² with the grounded box's own residual.
+
+### A port with something close by hands over an octave higher
+
+A line whose ports are four slab heights apart read too much inductance at the crossover, and a different capacitance at each end, while γ
+and Z_c of its calibration were right. A line of eight heights did not. The phase of the short line against its own length of the long one, on the GaAs starter
+with a coarse mesh (`AShortLineIsTheSameLineAsALongOne`):
+
+| f / crossover | before | after |
+|---|---|---|
+| 0.9 | 34 % | 1.0 % |
+| 1.2 | – | 2.9 % |
+
+- **A series gap leaves a charge at the outer end of its line.** The other port sees it when it is near, and so does a via to ground. No standard
+  has one there, so the calibration cannot take it out, and the error grows as 1/f². A grounded port leaves no such charge.
+- **It does not depend on the film, the metal's thickness or the mesh along the line.** Each was removed in turn and the error stayed.
+- **The crossover is doubled where a calibrated edge port has another port, or a via to ground, within six slab heights**
+  (`PlanarCalibration.HasCloseReturn`, `GroundedSlab.HasCloseReturn`). The distance is between the metal's edges as meshed, feeds included.
+- **Not doubled everywhere.** It costs a long line about 0.001 in S over that octave, and a grounded port on a thick board is worse the nearer it
+  gets to the old crossover.
+- The hand-over above, on its own, had spread this error down over the octave below the crossover, where the quasi-static path was right.
+
+### The supplied resistance came from the charge
+
+γ below the crossover took R from the electrostatic charge: `Re(Z_s)·∫q²/(∫q)²`. That is the current's distribution only where the metal is thick
+against a skin depth. Under that, the metal's resistance spreads the current out and the charge still crowds to the edges. A narrow line
+thinner than a skin depth read well above the exact cross-section. The structure's own solve was right; the error box took the difference.
+
+`PlanarSheetLine` solves for the current instead: the air-filled potential matrix with `Z_s/(jωμ₀·area)` on its diagonal, as the thick route
+already did. One factorisation serves every frequency, because the current is projected on three steps from each end (lossless, and direct
+current). Against the fill's own loss term the ratio is now 0.978 to 1.011 on every mesh, where a refined GaAs mesh had 1.06 to 1.15
+(`ConductorLossDefaultTests.R_cl3_0`). What is left is the sheet: widened for Z₀, it has more metal.
+
+### A nitride film over nitride
+
+`InteriorStaticImages.Fit` finds image depths on two grids, a deep one and a shallow one. A film over metal that stands in the same material has
+three sizes of depth, and the best fit left 1.6e-6 to 2.6e-6 against the 1e-6 ceiling, so a calibrated port was refused. Above 1e-8 the fit
+now also tries depths spread evenly in logarithm across the stack, and gets below 1e-9.
+
+**The residual has to be asked for everywhere.** The first version fitted the spread depths to the two grids' own samples. The deep grid ends before
+the shallow one's first step, and in a stack with an air gap beside the metal the range between them is where a cell a micron or two away is felt. The fit scored better than the one it replaced and was wrong there: a spiral on calibrated ports lost several percent of its capacitance to
+ground, with its inductance, its resistance and every residual unchanged. All candidates are now judged on 260 samples even in logarithm, and
+the spread ones are fitted to them too. `M3_5` checks the kernel between the samples (below 2e-8 on every stack in it). A fit that is good
+everywhere is left as it was.
+
+### Automatic takes lines up to ten thicknesses wide
+
+It was five. Between five and ten a widened sheet reads a line's R up to a fifth low, and thick metal reads it within a few percent.
+
+## Thick metal beside a via (2026-12-23)
+
+A short thick line into a via to ground read far more resistance than the same line as a sheet, at every mesh density,
+with the inductance right. The loss was in the line, not the via: near the via the side walls carried a current in quadrature with the
+line's own, growing toward the via, and the faces carried it back.
+
+A vertical current pushes a level's current sideways (`PlanarFill.MixedEntry`, the ẑû entry). The faces had that entry and the walls did not. The
+difference is a voltage round every loop from a wall to the face beside it. Such a loop moves no charge and no net current and has almost no
+inductance, so the metal's resistance alone limits the current, and the loss is all it shows.
+
+- `PlanarThickVias.cs` gives every wall unknown, folds included, the same entry against every vertical one. A wall takes the mean of its two
+  ends, which are the heights the faces already have models at, so no new kernel is fitted.
+- The line's R is now close to a 3-D solver's.
+- Gate: `PlanarThickMetalTests.AViaToGround_DrivesNoCurrentRoundTheMetal`.
+- **To look for it again:** sum the current on the faces and on the walls across each cut of a line. Their quadrature parts cancel; that part should be
+  a constant share of the total along a uniform line.
+
 ## Line Field Solver — one factorisation per band, and the etch factor (2026-12-09)
 
 A dispersive sweep was one complex factorisation per log-spaced knot, and a single frequency (Goal
@@ -158,14 +262,12 @@ What is left over is divided by ω, so 1e-4 of a cell's potential is an inductor
 
 A lossless probe finds any of these in seconds: the current from port to port with no charge anywhere has to exist, with unit sums at both ports.
 
-### What stands beside the metal, and two things left open
+### What stands beside the metal
 
 - **Thick metal has the medium's own material beside it, and that is a few per cent of the capacitance to ground.** Air against nitride in a lower metal's band moved a line's
   capacitance by 5 % and a coil's self-resonance by 2.6 %. A 2D solve of the line gives the same 5 %. Check both stacks before calling a resonance that differs from another
   solver's a fault: the thick metal comes out within 1.3 % of the 2D capacitance and 2 % of the 2D resistance. The widened sheet had agreed better there, with the wrong material in the band.
-- **Open: calibrated ports refuse a stack whose metal band is nitride under a nitride film.** The static fit at the port's height leaves 1.6e-6 to 2.6e-6 against its ceiling of 1e-6
-  (`InteriorStaticGreens`). Uncalibrated ports solve it.
-- **Open: the calibration's change of method still shows on a thick coil**, 0.002 in S at the crossover. The adaptive sweep then says it did not converge.
+- Both items once left open here, the nitride stack calibrated ports refused and the step at the crossover, are fixed: see the section at the top of this file.
 
 ### Images as deep as half a cell need no panels
 
@@ -258,7 +360,8 @@ solve on that the run then refused. The panel's mesh report says it too. A `Thic
 ### Limits
 
 - **Refused with a sentence:** the accelerated solve, conformal cells, two thick levels with no room between them. Stacked regions are not used on a thick run.
-- **Left out:** the mixed term between wall current and via current, worth 1e-4 of a bridge's inductance.
+- **Left out at first:** the mixed term between wall current and via current, worth 1e-4 of a bridge's inductance. It is not small in the
+  resistance beside a via to ground: "Thick metal beside a via", above.
 - **Corners** are not described by a surface impedance, as Part A says, so loss falls 5 to 10 % low well above t/δ = 4.
 
 ### Seen in the sheet solver, not changed

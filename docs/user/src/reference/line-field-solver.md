@@ -26,9 +26,9 @@ cross-section. You pick the structure, type the board and the copper, and the wi
 2D field. It reports the impedance, the effective permittivity, the delay and the loss, and it
 draws the cross-section with the dimensions you entered.
 
-It is a field solve of that cross-section. A closed-form line model answers a different question:
-it evaluates the formula the schematic part uses. Use this window when the stack, the coating, the
-etch or the coupling is the thing you need the impedance of.
+It is a field solve of that cross-section. **Line Calc** (Tools ▸ Line Calc) answers a different
+question: it evaluates the closed-form formula the schematic part uses. Use this window when the
+stack, the coating, the etch or the coupling is the thing you need the impedance of.
 
 {{ui: line-field-solver}}
 

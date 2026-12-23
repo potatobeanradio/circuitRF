@@ -61,10 +61,13 @@ public static partial class SchematicLayoutPlanner
         /// line that names no part.</summary>
         public IReadOnlyList<string> Ids { get; init; } = [];
 
+        /// <summary><see cref="PlacementOverlaps.Overlap.Abuts"/>, for a line of <see cref="ReportKind.Overlap"/>.</summary>
+        public bool Abuts { get; init; }
+
         // Value equality over the ids too: the plan-equivalence gate compares two runs' lines.
         public bool Equals(ReportLine? other) =>
             other is not null && InstanceName == other.InstanceName && Text == other.Text && Severity == other.Severity
-            && Kind == other.Kind && Ids.SequenceEqual(other.Ids, StringComparer.Ordinal);
+            && Kind == other.Kind && Abuts == other.Abuts && Ids.SequenceEqual(other.Ids, StringComparer.Ordinal);
 
         public override int GetHashCode() => HashCode.Combine(InstanceName, Text, Severity, Kind, Ids.Count);
     }

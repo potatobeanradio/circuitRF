@@ -50,6 +50,15 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
 
     private bool _canRemoveTopGroup;
     public  bool  CanRemoveTopGroup => _canRemoveTopGroup;
+    /// <summary>False when the part's count allows no more rows: every strip of an MCLINN has its own width and gap.</summary>
+    public  bool  CanAddGroup { get; private set; }
+    /// <summary>What the "+" adds, in its tooltip.</summary>
+    public  string AddGroupTip => _target?.Symbol switch
+    {
+        SymbolKind.MCLineN or SymbolKind.Mcla => "Give the next strip its own width and gap",
+        SymbolKind.Combiner                   => "Give the next path its own loss and phase",
+        _                                     => "Add parameter group",
+    };
 
     // ── MKlopf entry-mode switch (Z1/Z2 <-> W1/W2, L <-> F3db) ────────────────
 
@@ -2356,6 +2365,22 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         if (_target.Symbol is SymbolKind.ToneSource or SymbolKind.CurrentToneSource)
             existing = MigrateToneSourceToIndexed(existing);
 
+        if (template.CountParameter is not null)
+        {
+            foreach (var (fi, name) in template.NextRows(existing))
+            {
+                var from = template.CopyFrom is { } c && fi < c.Length ? existing.FirstOrDefault(p => p.Name == c[fi]) : null;
+                existing.Add(new EditableParameter
+                {
+                    Name = name, Expression = from?.Expression ?? template.DefaultExpression(fi), Unit = from?.Unit ?? template.DefaultUnits[fi],
+                    ShowOnSchematic = template.ShowOnSchematic[fi], Dimension = from?.Dimension ?? template.Dimensions[fi],
+                });
+            }
+            if (existing.Count > _target.Parameters.Count)
+                _schematicVm.Execute(new SetParametersCommand(_schematicVm.EditModel, _target, existing));
+            return;
+        }
+
         int nextIdx = ComputeNextIndex(template, existing);
 
         // Append one group (one param per NameFormat)
@@ -2403,6 +2428,16 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
 
     private void UpdateCanRemoveTopGroup()
     {
+        bool canAdd = _target is not null
+            && ComponentTypeRegistry.UserParamTemplate(_target.Symbol) is { } group
+            && (group.CountParameter is null || group.NextRows([.. _target.Parameters]).Count > 0);
+        if (canAdd != CanAddGroup)
+        {
+            CanAddGroup = canAdd;
+            OnPropertyChanged(nameof(CanAddGroup));
+        }
+        OnPropertyChanged(nameof(AddGroupTip));
+
         bool value = _target is not null
             && ComponentTypeRegistry.UserParamTemplate(_target.Symbol) is { } tpl
             && FindTopGroupIndex(tpl, _target.Parameters) >= 0;

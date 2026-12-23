@@ -518,7 +518,7 @@ public static class ReportGrades
             $"Vgs {Span(d.Polygon.Select(p => p.Vgs))} V", $"Vds {Span(d.Polygon.Select(p => p.Vds))} V",
         };
         foreach (var (k, (lo, hi)) in d.Box)
-            parts.Add(k == ComposedCoreProgram.T ? $"T {Span([lo, hi])} °C" : $"trap state {k} {Span([lo, hi])} V");
+            parts.Add(k == ComposedCoreProgram.T ? $"T {Span([lo, hi])} °C" : k == ComposedCoreProgram.Tamb ? $"ambient {Span([lo, hi])} °C" : $"trap state {k} {Span([lo, hi])} V");
         return string.Join(", ", parts) + $" (the hull of the training points, {d.Polygon.Count} vertices)";
     }
 

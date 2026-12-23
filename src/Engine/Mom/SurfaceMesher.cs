@@ -2287,11 +2287,14 @@ public static class SurfaceMesher
         // on is refused here, where the user reads it, rather than at the first frequency.
         string? thickRefusal = null;
         PlanarMesh filled = mesh;
+        long thickBytes = 0;
         if (problem.HasThickMetal)
             try
             {
-                (filled, n) = PlanarThickMesh.SolvedOn(PlanarThickProblem.For(problem), mesh, PlanarLevels.From(problem));
+                var thickProblem = PlanarThickProblem.For(problem);
+                (filled, n) = PlanarThickMesh.SolvedOn(thickProblem, mesh, PlanarLevels.From(problem));
                 filledCells = filled.Cells.Count;
+                if (limit is not null) thickBytes = PlanarThickMesh.PairBytes(thickProblem, filled, mesh);
             }
             catch (PlanarThickMetalRefusedException ex) { thickRefusal = ex.Message; }
         if (problem.HasThickMetal && aimOn) thickRefusal ??= PlanarSolveContext.ThickAcceleratedRefusal;
@@ -2310,9 +2313,9 @@ public static class SurfaceMesher
         bool pastWithNoCores = limit is not null && !accel
             && n > CeilingFor(false, limit, new PlanarCoreFootprint(filledCells, 0, 0, 2, 0, Counted: false));
         // PMS-5 — a block mesh's cores are its support mesh's, and PlanarCoreFootprint counts those (R-pms5-3).
-        var coreFootprint = new Lazy<PlanarCoreFootprint>(() => limit is null || pastWithNoCores
+        var coreFootprint = new Lazy<PlanarCoreFootprint>(() => (limit is null || pastWithNoCores
             ? PlanarCoreFootprint.Estimate(n, filledCells)
-            : PlanarCoreFootprint.For(accel || bandBuilt ? null : filled, n, filledCells));
+            : PlanarCoreFootprint.For(accel || bandBuilt ? null : filled, n, filledCells)).Beside(thickBytes));
         if (limit is not null) ceiling = CeilingFor(accel, limit, coreFootprint.Value);
         bool pastMachine = n > ceiling && limit is not null;
         // A sweep with no frequency above 0 Hz is solved as a CONDUCTION network on these rooftops (PlanarDcSolve,
@@ -2487,6 +2490,7 @@ public static class SurfaceMesher
             ActiveLineFractionY = local?.ActiveFractionY ?? 1.0,
             AcceleratedEstimate = aimEstimate,
             CoreBytes           = limit is null ? 0 : coreFootprint.Value.Bytes,
+            ThickPairBytes      = thickBytes,
             BandLevels          = bandCounts?.Levels ?? [],
             BandSmallestAngleDeg = bandCounts?.SmallestAngleDeg ?? double.NaN,
             BandLargestNeighbourRatio = bandCounts?.LargestRatio ?? double.NaN,

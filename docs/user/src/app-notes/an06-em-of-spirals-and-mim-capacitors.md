@@ -148,7 +148,7 @@ one of them**. They never add up.
 
 1. The level's own box is ticked under *Thick metal*: **thick metal**.
 2. *Automatic* is on, and the part is small with narrow lines or gaps: **thick metal**, on every metal level of the part. Narrow means that
-   most lines or gaps on one of its levels are under 5 times the metal's thickness.
+   most lines or gaps on one of its levels are under 10 times the metal's thickness.
 3. *Model metal thickness as wider sheet* is on: **wider sheet**.
 4. None of these: a flat sheet as drawn. Z₀ then reads high.
 

@@ -554,7 +554,7 @@ internal static class DocumentSchema
                 "ThickMetalLayers": ["Metal1", "Metal2"]
 
             AutoThickMetal makes every metal level thick when most lines or gaps on one of them are narrower
-            than 5 times the metal's thickness and the part is small (a spiral, a capacitor, a few coupled
+            than 10 times the metal's thickness and the part is small (a spiral, a capacitor, a few coupled
             lines). Write it in a new setup. A setup without it keeps its flat sheets.
             ThickMetalLayers holds the stackup's CONDUCTOR names ("Top Copper (1 oz)"), not drawing layers
             ("Top Copper"); those levels are thick either way, and an air bridge of a named conductor with
@@ -562,7 +562,7 @@ internal static class DocumentSchema
               - Use it for spirals, tightly coupled lines, metal stacked with vias along its length (name every
                 level of the stack), and any line whose loss or Q matters when it, or the gap beside it, is
                 only a few metal thicknesses wide. `check` and `em --dry-run` print "Most lines or gaps on
-                'X' are narrower than 5 times the metal's thickness" when a level is mostly like that.
+                'X' are narrower than 10 times the metal's thickness" when a level is mostly like that.
               - Skip it for wide board lines, where Z0 is what matters: "ConductorThicknessCorrection": true
                 widens the sheet to the real strip's Z0 at almost no cost. It does not correct loss or Q. With
                 both, a named level is solved as thick metal and is not widened.

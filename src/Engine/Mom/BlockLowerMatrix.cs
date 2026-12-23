@@ -108,6 +108,9 @@ public sealed class BlockLowerMatrix
     /// <see cref="PanelLeading"/>; row r of the array is matrix row <see cref="PanelStart"/> + r.</summary>
     public Span<Complex> Panel(int p) => _panels[p];
 
+    /// <summary>Gives up panel <paramref name="p"/>, whose numbers have been taken elsewhere.</summary>
+    internal void Release(int p) => _panels[p] = [];
+
     /// <summary>
     /// <b>Column <paramref name="j"/> from its diagonal down</b> — rows j … N−1, contiguous, so
     /// element (i, j) is <c>Column(j)[i − j]</c>. Every writer fills through this: a fill row loop

@@ -2609,9 +2609,8 @@ A 4.5-square test film at the shipped mesh is 3.7 % high, falling to 1.6 % at 32
 <p><strong>In 3D the three solvers differ.</strong> On a zig-zag film 250 nm under a 3 µm metal, over 100 µm of GaAs:</p>
 <ul>
 <li><strong>Palace</strong> takes it as it stands. <code>Sheets</code> and <code>Solids</code> agree to 0.002 in |S| through 40 GHz, in a mesh 12 % larger than the same resistor as overlap contact.</li>
-<li><strong>EMerge</strong> solves a film as a volume at least 2 µm thick, on a film of this sheet resistance. It puts that volume below the level when metal lies over the film,
-and refuses, naming both metals, when metal lies on both sides closer than that. Below a film the Standard preset read half the reactance, so use
-<strong>Accurate</strong>, which took 18 s here. The run's note says so.</li>
+<li><strong>EMerge</strong> takes a film as one surface impedance carrying the current of both its sides, at any distance from other metal.
+For a long, winding film use <strong>Accurate</strong>: the Standard preset read half its reactance.</li>
 <li><strong>openEMS</strong> needs a cell the size of the thinnest gap. A 250 nm cell over this structure is estimated at 4.2 hours.</li>
 </ul>
 <figure class="figure"><span class="frame">

@@ -12,6 +12,10 @@
 //  so "Gain[:, ~] vs Pout" means what it reads as. A bracketed X side is
 //  taken exactly as typed and must be congruent with the Y side.
 //
+//  Samples are paired by the VALUE on a shared axis, never by its index alone: two cubes of one run
+//  can carry the same axis on different grids (an envelope's full time record and the memory cloud
+//  that starts after settling and keeps every m-th sample).
+//
 //  X must be REAL: a complex slice needs a transform that lands on the
 //  real line (dB20/dB10/dB/mag/phase/real/imag). Cube VALUES carry no
 //  unit anywhere in the data model (only axes do), so a versus X axis
@@ -32,14 +36,17 @@ internal static class VersusResolver
         string       xSpec,
         DataSet      ds,
         AxisSlice[]? ySlice,
+        IReadOnlyList<Axis>? yAxes,
         out double[] xValues,
+        out Axis?    xSweep,
         out string   error)
     {
         xValues = Array.Empty<double>();
+        xSweep  = null;
         error   = "";
         if (UnresolvedAlias(xSpec, out error)) return false;
 
-        if (TryParseSingleCube(xSpec, ds, ySlice, out var cube, out var slice, out var transform, out error))
+        if (TryParseSingleCube(xSpec, ds, ySlice, yAxes, out var cube, out var slice, out var transform, out error))
         {
             var args = BuildArgs(cube!, slice!, familyIndex: -1, out int xDim, out _);
             if (xDim < 0)
@@ -53,6 +60,7 @@ internal static class VersusResolver
                 error = $"X side '{xSpec}' did not yield a single swept curve.";
                 return false;
             }
+            xSweep = res.Cube!.Axes[0];
             return TryToReal(res.Cube!, transform, xSpec, out xValues, out error);
         }
         if (!string.IsNullOrEmpty(error)) return false;
@@ -77,22 +85,29 @@ internal static class VersusResolver
 
     /// <summary>
     /// Resolves the X side of a FAMILY trace: one X array per curve, because a versus family's X
-    /// data genuinely differs per curve (Pout at 2.0 GHz is not Pout at 2.4 GHz).
+    /// data genuinely differs per curve (Pout at 2.0 GHz is not Pout at 2.4 GHz). A curve is drawn for each family value
+    /// both sides hold, at most <paramref name="maxCurves"/>; <paramref name="yIndices"/> says which of the Y side's they are.
     /// </summary>
     internal static bool TryResolveXFamily(
         string          xSpec,
         DataSet         ds,
         AxisSlice[]?    ySlice,
-        string          familyAxisName,
-        int             curveCount,
+        IReadOnlyList<Axis> yAxes,
+        Axis            familyAxis,
+        int             maxCurves,
+        out List<int>   yIndices,
         out List<double[]> perCurveX,
+        out Axis?       xSweep,
         out string      error)
     {
+        yIndices  = new List<int>();
         perCurveX = new List<double[]>();
+        xSweep    = null;
         error     = "";
+        string familyAxisName = familyAxis.Name;
         if (UnresolvedAlias(xSpec, out error)) return false;
 
-        if (!TryParseSingleCube(xSpec, ds, ySlice, out var cube, out var slice, out var transform, out error))
+        if (!TryParseSingleCube(xSpec, ds, ySlice, yAxes, out var cube, out var slice, out var transform, out error))
         {
             if (string.IsNullOrEmpty(error))
                 error = $"X side '{xSpec}' must be a single-cube spec to follow a family "
@@ -108,9 +123,13 @@ internal static class VersusResolver
             return false;
         }
 
-        for (int k = 0; k < curveCount; k++)
+        var xFamily = cube!.Axes.First(a => string.Equals(a.Name, familyAxisName, StringComparison.Ordinal));
+        var match = MatchByValue(familyAxis, xFamily);
+        for (int k = 0; k < familyAxis.Length && yIndices.Count < maxCurves; k++)
         {
-            var args = BuildArgs(cube!, slice!, familyIndex: k, out int xDim, out int fDim);
+            int xk = match is null ? k : match[k];
+            if (xk < 0) continue;
+            var args = BuildArgs(cube!, slice!, familyIndex: xk, out int xDim, out int fDim);
             if (xDim < 0 || fDim < 0)
             {
                 error = $"X side '{xSpec}' needs one swept axis (':') alongside the family ('~').";
@@ -123,10 +142,66 @@ internal static class VersusResolver
                 return false;
             }
             if (!TryToReal(res.Cube!, transform, xSpec, out var xs, out error)) return false;
+            xSweep ??= res.Cube!.Axes[0];
+            yIndices.Add(k);
             perCurveX.Add(xs);
+        }
+        if (yIndices.Count == 0)
+        {
+            error = $"'{xSpec}' and the Y side have no value of '{familyAxisName}' in common.";
+            return false;
         }
         return true;
     }
+
+    /// <summary>
+    /// For each entry of <paramref name="y"/>, the entry of <paramref name="x"/> with the same value (the same label, when
+    /// both are labelled), or −1. Null when the two axes are the same, entry for entry.
+    /// </summary>
+    internal static int[]? MatchByValue(Axis y, Axis x)
+    {
+        if (y.Labels is { } yl && x.Labels is { } xl)
+        {
+            if (yl.AsSpan().SequenceEqual(xl)) return null;
+            return [.. yl.Select(l => Array.IndexOf(xl, l))];
+        }
+        if (y.Length == x.Length && !Enumerable.Range(0, y.Length).Any(i => !Same(y.Values[i], x.Values[i]))) return null;
+
+        // Sorted copies, since a swept list need not be in order
+        int[] order = [.. Enumerable.Range(0, x.Length).OrderBy(i => x.Values[i])];
+        double[] sorted = [.. order.Select(i => x.Values[i])];
+        var match = new int[y.Length];
+        for (int i = 0; i < y.Length; i++)
+        {
+            int at = Array.BinarySearch(sorted, y.Values[i]);
+            if (at < 0) at = ~at;
+            match[i] = at < sorted.Length && Same(sorted[at], y.Values[i]) ? order[at]
+                     : at > 0 && Same(sorted[at - 1], y.Values[i]) ? order[at - 1] : -1;
+        }
+        return match;
+
+        static bool Same(double a, double b) => a == b || Math.Abs(a - b) <= 1e-9 * Math.Max(Math.Abs(a), Math.Abs(b));
+    }
+
+    /// <summary>
+    /// The samples two sweeps of one axis share, when they hold different counts and one is a part of the other: a record
+    /// and its thinned copy. False when they are not that, which the count gate then reports.
+    /// </summary>
+    internal static bool TryAlignSweeps(Axis? y, Axis? x, out int[] yKeep, out int[] xKeep)
+    {
+        yKeep = xKeep = [];
+        if (y is null || x is null || y.Length == x.Length || !string.Equals(y.Name, x.Name, StringComparison.Ordinal)
+            || MatchByValue(y, x) is not { } match) return false;
+        yKeep = [.. Enumerable.Range(0, match.Length).Where(i => match[i] >= 0)];
+        if (yKeep.Length != Math.Min(y.Length, x.Length)) return false;
+        xKeep = [.. yKeep.Select(i => match[i])];
+        return xKeep.Distinct().Count() == xKeep.Length;
+    }
+
+    /// <summary><paramref name="values"/> at <paramref name="keep"/>.</summary>
+    internal static T[]? Pick<T>(T[]? values, int[] keep) => values is null ? null : [.. keep.Select(i => values[i])];
+
+    internal static Axis Pick(Axis axis, int[] keep) => new(axis.Name, Pick(axis.Values, keep)!, axis.Unit, Pick(axis.Labels, keep));
 
     /// <summary>Point-count gate — the rule that keeps a versus trace honest (and is what makes a
     /// cross-source X safe). Returns false with the message the card shows under the spec box.</summary>
@@ -151,6 +226,7 @@ internal static class VersusResolver
         string           xSpec,
         DataSet          ds,
         AxisSlice[]?     ySlice,
+        IReadOnlyList<Axis>? yAxes,
         out DataCube?    cube,
         out AxisSlice[]? slice,
         out CubeTransform transform,
@@ -167,8 +243,8 @@ internal static class VersusResolver
         {
             cube      = ds[bareName];
             transform = bareTransform;
-            slice     = InheritRoles(cube, ySlice);
-            return true;
+            slice     = InheritRoles(cube, ySlice, yAxes, xSpec, out error);
+            return error.Length == 0;
         }
 
         if (!CubeTraceSpecParser.TryParse(xSpec, ds, out var cubeName, out var parsed, out transform, out var parseErr))
@@ -189,10 +265,11 @@ internal static class VersusResolver
         return true;
     }
 
-    /// <summary>Copies the Y side's role (and pinned index) onto every X axis of the same NAME;
+    /// <summary>Copies the Y side's role (and pinned VALUE) onto every X axis of the same NAME;
     /// an axis the Y side does not have is pinned at its first entry.</summary>
-    private static AxisSlice[] InheritRoles(DataCube cube, AxisSlice[] ySlice)
+    private static AxisSlice[] InheritRoles(DataCube cube, AxisSlice[] ySlice, IReadOnlyList<Axis>? yAxes, string xSpec, out string error)
     {
+        error = "";
         var slice = new AxisSlice[cube.Rank];
         for (int d = 0; d < cube.Rank; d++)
         {
@@ -205,7 +282,16 @@ internal static class VersusResolver
                 slice[d] = new AxisSlice(ax.Name, m.Role, 0);
             else
             {
-                int idx = Math.Clamp(match?.Index ?? 0, 0, Math.Max(0, ax.Length - 1));
+                int idx = match?.Index ?? 0;
+                if (match is not null && yAxes?.FirstOrDefault(a => string.Equals(a.Name, ax.Name, StringComparison.Ordinal)) is { Length: > 0 } yAxis)
+                {
+                    int yIdx = Math.Clamp(idx, 0, yAxis.Length - 1);
+                    idx = MatchByValue(yAxis, ax) is { } byValue ? byValue[yIdx] : yIdx;
+                    if (idx < 0)
+                        error = $"'{xSpec}' has no value at {ax.Name} = "
+                              + $"{yAxis.Labels?[yIdx] ?? yAxis.Values[yIdx].ToString("G6", System.Globalization.CultureInfo.InvariantCulture)}.";
+                }
+                idx = Math.Clamp(idx, 0, Math.Max(0, ax.Length - 1));
                 string lbl = ax.Labels is { Length: > 0 } L && idx < L.Length ? L[idx] : "";
                 slice[d] = new AxisSlice(ax.Name, AxisRole.PinToIndex, idx, Label: lbl);
             }

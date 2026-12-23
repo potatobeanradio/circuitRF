@@ -64,6 +64,9 @@ Series impedance of the film section, the B term of its ABCD, Ω:
 | E | 309.4 | 295.6 + 1.3j | 296.2 + 7.0j | 298.0 + 14.1j | 304.2 + 28.8j | 321.0 + 60.8j |
 | E accurate | 309.4 | 301.4 + 3.1j | | | 310.6 + 66.5j | 332.3 + 145.9j |
 
+Both E rows were run when a film went to EMerge as a 3 µm volume. As a surface, which is how it goes now, Accurate reads 306.8 + 3.1j, 315.9 + 68.5j and
+333.2 + 156.2j at 1, 20 and 40 GHz (EMerge 3.0.10). The files under `refs/` are the volume's.
+
 Worst |ΔS| of the film sections:
 
 | Pair | DC | 1 GHz | 5 GHz | 10 GHz | 20 GHz | 40 GHz |

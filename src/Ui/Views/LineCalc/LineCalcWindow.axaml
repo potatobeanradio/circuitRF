@@ -1,0 +1,135 @@
+<!-- Tools ▸ Line Calc: the physical boxes over the electrical ones with the two directions between them, and the
+     substrate, the results and the drawing beside. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:lc="using:CircuitRF.Ui.LineCalc"
+        xmlns:v="using:CircuitRF.Ui.Views.LineCalc"
+        xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        x:Class="CircuitRF.Ui.Views.LineCalc.LineCalcWindow"
+        x:DataType="lc:LineCalcViewModel"
+        Title="Line Calc"
+        Width="860" Height="660"
+        MinWidth="760" MinHeight="640"
+        CanResize="True">
+
+    <Window.Styles>
+        <Style Selector="Border.pane">
+            <Setter Property="Background"      Value="{DynamicResource CrfCardBrush}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource CrfTileBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius"    Value="6"/>
+            <Setter Property="Padding"         Value="10"/>
+        </Style>
+        <Style Selector="TextBlock.panelhdr">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin"     Value="0,0,0,6"/>
+        </Style>
+        <Style Selector="TextBlock.lbl">
+            <Setter Property="FontSize"          Value="12"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBox.num">
+            <Setter Property="FontSize"  Value="12"/>
+            <Setter Property="Padding"   Value="6,3"/>
+            <Setter Property="MinHeight" Value="26"/>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="FontSize"            Value="12"/>
+            <Setter Property="MinHeight"           Value="26"/>
+            <Setter Property="Padding"             Value="8,2"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+    </Window.Styles>
+
+    <Window.Resources>
+        <DataTemplate x:Key="Box" x:DataType="lc:LineCalcField">
+            <Grid ColumnDefinitions="*,110,76" ColumnSpacing="6" Margin="0,2">
+                <TextBlock Classes="lbl" Text="{Binding Label}"/>
+                <TextBox Grid.Column="1" Classes="num" Text="{Binding Text}" AutomationProperties.Name="{Binding Label}"/>
+                <ComboBox Grid.Column="2" ItemsSource="{Binding Units}" SelectedItem="{Binding Unit}" IsVisible="{Binding HasUnitChoice}"/>
+                <TextBlock Grid.Column="2" Classes="lbl" Margin="8,0,0,0" Text="{Binding Unit.Name}" IsVisible="{Binding HasFixedUnit}"/>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="8">
+
+        <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="10,2">
+                <TextBlock Classes="lbl" Text="Element"/>
+                <ComboBox Grid.Column="1" Name="ElementBox" ItemsSource="{Binding Elements}" SelectedItem="{Binding Element}"
+                          DisplayMemberBinding="{Binding Label}"/>
+            </Grid>
+
+            <Border Classes="pane">
+                <StackPanel>
+                    <TextBlock Classes="panelhdr" Text="Physical"/>
+                    <ItemsControl Name="PhysicalBoxes" ItemsSource="{Binding Physical}" ItemTemplate="{StaticResource Box}"/>
+                    <Grid ColumnDefinitions="*,192" ColumnSpacing="6" Margin="0,2" IsVisible="{Binding CanChooseAdjust}">
+                        <TextBlock Classes="lbl" Text="Synthesize changes"/>
+                        <ComboBox Grid.Column="1" Name="AdjustBox" ItemsSource="{Binding AdjustChoices}" SelectedItem="{Binding Adjust}"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                <Button Name="SynthesizeButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Command="{Binding SynthesizeCommand}" ToolTip.Tip="From the electrical values to the dimensions">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <mi:MaterialIcon Kind="ArrowUpBold" Width="16" Height="16"/>
+                        <TextBlock Text="Synthesize"/>
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="1" Name="AnalyzeButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Command="{Binding AnalyzeCommand}" ToolTip.Tip="From the dimensions to the electrical values">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <mi:MaterialIcon Kind="ArrowDownBold" Width="16" Height="16"/>
+                        <TextBlock Text="Analyze"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <Border Classes="pane">
+                <StackPanel>
+                    <TextBlock Classes="panelhdr" Text="Electrical"/>
+                    <ItemsControl Name="ElectricalBoxes" ItemsSource="{Binding Electrical}" ItemTemplate="{StaticResource Box}"/>
+                </StackPanel>
+            </Border>
+
+            <Panel Margin="10,0">
+                <TextBlock FontSize="12" TextWrapping="Wrap" Text="{Binding Status}" IsVisible="{Binding !IsError}"/>
+                <TextBlock FontSize="12" TextWrapping="Wrap" Text="{Binding Status}" IsVisible="{Binding IsError}"
+                           Foreground="{DynamicResource CrfWarningBrush}"/>
+            </Panel>
+        </StackPanel>
+
+        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+            <Border Classes="pane">
+                <StackPanel>
+                    <TextBlock Classes="panelhdr" Text="Substrate and frequency"/>
+                    <ItemsControl Name="SubstrateBoxes" ItemsSource="{Binding Board}" ItemTemplate="{StaticResource Box}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="1" Classes="pane">
+                <StackPanel>
+                    <TextBlock Classes="panelhdr" Text="These dimensions give"/>
+                    <ItemsControl Name="ResultRows" ItemsSource="{Binding Results}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="lc:LineCalcRow">
+                                <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                                    <TextBlock Classes="lbl" Text="{Binding Label}"/>
+                                    <SelectableTextBlock Grid.Column="1" FontSize="12" Text="{Binding Value}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="2" Classes="pane">
+                <v:LineSectionControl Part="{Binding Element.Part}" Ink="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

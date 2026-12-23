@@ -525,8 +525,8 @@ S(S,k) = S(k,S) = 10^(−IL_k/20) · e^(j·Phase_k) / √N        every other en
 | `Phase[k]` | Path `k`'s transmission phase to `S`, in degrees (a bare number is degrees). Absent: 0. |
 | `Z0` | The reference impedance of every port. |
 
-`IL[k]` and `Phase[k]` are not in a freshly placed combiner's list: add a row named, say, `IL[3]` or
-`Phase[2]` in its properties, or write them on its netlist line. Each is an ordinary expression, so a
+`IL[k]` and `Phase[k]` are not in a freshly placed combiner's list: **+** in its Component Parameters
+window adds the next path's pair, or write them on its netlist line. Each is an ordinary expression, so a
 variable or a parametric sweep can drive it: `Phase[2] = -dpsi`, `Phase[3] = -2*dpsi` is a plane wave
 arriving across an array of elements, one `dpsi` apart.
 

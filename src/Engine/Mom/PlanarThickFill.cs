@@ -11,7 +11,7 @@
 // few supports take the whole kernel on a handful of points.
 //
 // WHAT IS LEFT OUT. The current running up a wall enters through its charge and its loss, not through the vector potential:
-// a metal thickness is k·t ≈ 1e-3 of a wave. Its coupling, and the wall's, to a via's vertical current is left out too.
+// a metal thickness is k·t ≈ 1e-3 of a wave. The current along a wall and a via's vertical current do meet: PlanarThickVias.cs.
 //
 // THE METAL. The faces couple through it: Z11 = η·coth(γt), Z12 = η·csch(γt), which is 1/(σt) for the pair at DC. A wall
 // carries only what that slab leaves out. With k_n = (2n+1)π/t and one tangential field on all three sides of its end,
@@ -33,7 +33,8 @@ internal sealed partial class PlanarThickFill
 
     /// <summary>Centre distance over the larger diameter below which a pair is integrated on clustered panels, then in closed
     /// form on plain Gauss points; past the second it is a point rule on the whole kernel.</summary>
-    private const double TouchingRatio = 1.3, NearRatio = 3.0;
+    private const double TouchingRatio = 1.3;
+    internal const double NearRatio = 3.0;
 
     public PlanarThickMesh Mesh { get; }
     private readonly PlanarFillSettings _st;
@@ -517,14 +518,34 @@ internal sealed partial class PlanarThickFill
         public Complex Remainder(int a, int b, double rho) => At(remainder[a, b], rho);
         public Complex Whole(int a, int b, double rho) => At(whole[a, b], rho);
 
-        private Complex At(Complex[] v, double rho)
+        private Complex At(Complex[] v, double rho) => Interpolated(v, rho, scale, step);
+    }
+
+    /// <summary>A function tabulated on <see cref="RadialGrid"/>, by the cubic through its four nearest knots.</summary>
+    private static Complex Interpolated(Complex[] v, double rho, double scale, double step)
+    {
+        double x = Math.Asinh(rho / scale) / step;
+        int i = Math.Clamp((int)x - 1, 0, v.Length - 4);
+        double t = x - i;
+        double t0 = t, t1 = t - 1, t2 = t - 2, t3 = t - 3;
+        return v[i] * (-t1 * t2 * t3 / 6) + v[i + 1] * (t0 * t2 * t3 / 2) + v[i + 2] * (-t0 * t1 * t3 / 2) + v[i + 3] * (t0 * t1 * t2 / 6);
+    }
+
+    /// <summary>The lateral distances the tables are on: even steps up to a fraction of a wall's height, even ratios past it.</summary>
+    private (double Scale, double Step, double[] Rho) RadialGrid()
+    {
+        double high = double.PositiveInfinity, x0 = double.PositiveInfinity, x1 = double.NegativeInfinity, y0 = x0, y1 = x1;
+        foreach (var p in Mesh.Panels) high = Math.Min(high, p.ZHi - p.ZLo);
+        foreach (var s in _supports)
         {
-            double x = Math.Asinh(rho / scale) / step;
-            int i = Math.Clamp((int)x - 1, 0, v.Length - 4);
-            double t = x - i;
-            double t0 = t, t1 = t - 1, t2 = t - 2, t3 = t - 3;
-            return v[i] * (-t1 * t2 * t3 / 6) + v[i + 1] * (t0 * t2 * t3 / 2) + v[i + 2] * (-t0 * t1 * t3 / 2) + v[i + 3] * (t0 * t1 * t2 / 6);
+            x0 = Math.Min(x0, s.X - s.Diam); x1 = Math.Max(x1, s.X + s.Diam);
+            y0 = Math.Min(y0, s.Y - s.Diam); y1 = Math.Max(y1, s.Y + s.Diam);
         }
+        double scale = 0.25 * high, far = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+        double step = Math.Asinh(far / scale) / (Knots - 3);
+        var rho = new double[Knots];
+        for (int i = 0; i < Knots; i++) rho[i] = Math.Max(scale * Math.Sinh(i * step), 1e-3 * scale);
+        return (scale, step, rho);
     }
 
     /// <summary>Where up a wall the rest of the kernel is averaged. Its two ends are enough where that rest is smooth over the wall's height.
@@ -545,18 +566,7 @@ internal sealed partial class PlanarThickFill
     private Table BuildTable(LayerStack medium, bool scalar, Func<double, double, Func<double, Complex>> kernel,
                              Func<double, double, Func<double, Complex>?>? peaked = null, bool film = false)
     {
-        double high = double.PositiveInfinity, x0 = double.PositiveInfinity, x1 = double.NegativeInfinity, y0 = x0, y1 = x1;
-        foreach (var p in Mesh.Panels) high = Math.Min(high, p.ZHi - p.ZLo);
-        foreach (var s in _supports)
-        {
-            x0 = Math.Min(x0, s.X - s.Diam); x1 = Math.Max(x1, s.X + s.Diam);
-            y0 = Math.Min(y0, s.Y - s.Diam); y1 = Math.Max(y1, s.Y + s.Diam);
-        }
-        double scale = 0.25 * high, far = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-        double step = Math.Asinh(far / scale) / (Knots - 3);
-        var rho = new double[Knots];
-        for (int i = 0; i < Knots; i++) rho[i] = Math.Max(scale * Math.Sinh(i * step), 1e-3 * scale);
-
+        var (scale, step, rho) = RadialGrid();
         int n = _classes.Count;
         var up = _classes.Select(c => UpTheWall(medium, scalar, c.Lo, c.Hi)).ToArray();
         var heights = up.SelectMany(c => c.Select(q => q.Z)).Distinct().OrderBy(z => z).ToArray();
@@ -730,6 +740,7 @@ internal sealed partial class PlanarThickFill
     {
         internal required object A { get; init; }
         internal required object Q { get; init; }
+        internal object? Via { get; init; }
     }
 
     public Kernels KernelsAt(PlanarKernelSet set)
@@ -742,10 +753,12 @@ internal sealed partial class PlanarThickFill
             A = BuildTable(set.Stack.AtFrequency(set.FrequencyHz), false, (a, b) => Of(GreensKernel.VectorPotential, a, b)),
             Q = BuildTable(set.Stack.AtFrequency(set.FrequencyHz), true, (a, b) => Of(GreensKernel.ScalarPotential, a, b), set.StaticScalar,
                            set.HoldsAFilm(Mesh.Levels.Of(0))),
+            Via = BuildViaTable(set),
         };
     }
 
     /// <summary>The faces' own matrix with the walls' rows below it, and the thick metal's impedance on both.</summary>
+    /// <param name="faces">The faces' matrix, given up: it is empty afterwards.</param>
     /// <param name="charge">The faces' own scalar potentials. Every pair of face cells takes its number from there, whichever
     /// unknowns put the charge on them: a closed current has no charge, and at low frequency the matrix sees that only when
     /// each pair of surfaces has one potential everywhere it is used.</param>
@@ -753,7 +766,11 @@ internal sealed partial class PlanarThickFill
     {
         int nf = Mesh.Faces.Bases.Count, n = Mesh.UnknownCount;
         var z = new BlockLowerMatrix(n);
-        for (int j = 0; j < nf; j++) faces.Column(j).CopyTo(z.Column(j));
+        for (int p = 0; p < faces.PanelCount; p++)          // released as they are copied: two whole matrices are not held at once
+        {
+            for (int j = faces.PanelStart(p); j < faces.PanelStart(p) + faces.PanelWidth(p); j++) faces.Column(j).CopyTo(z.Column(j));
+            faces.Release(p);
+        }
 
         var near = Near();
         var q = (Table)kernels.Q; var va = (Table)kernels.A;
@@ -825,6 +842,7 @@ internal sealed partial class PlanarThickFill
             }
         });
 
+        if (kernels.Via is ViaTable vias) WallsToVias(z, vias, sv, gate);
         FaceToFace(z, kernels, charge, omega);
         foreach (var (i, j, value, _) in MetalAt(omega)) z.Lower(Math.Max(i, j), Math.Min(i, j)) += value;
         // in perfect metal nothing says how a level and the via on it share a current, and nothing depends on it: none of it is the level's

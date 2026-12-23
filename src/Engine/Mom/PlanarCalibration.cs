@@ -923,13 +923,79 @@ public static class PlanarCalibration
         // that is a sixth of a wavelength thick. See ElectricalThicknessCrossoverRatio.
         double disp = slab.HeightM * Math.Sqrt(Math.Max(slab.Material.EpsR - 1.0, 0.0));
         double byDispersion = disp > 0
-            ? PlanarCalibrationSettings.DispersionCrossoverRatio * EmConstants.C0 / disp
+            ? (slab.HasCloseReturn ? CloseReturnCrossoverScale : 1) * PlanarCalibrationSettings.DispersionCrossoverRatio * EmConstants.C0 / disp
             : double.PositiveInfinity;
         double byThickness =
             PlanarCalibrationSettings.ElectricalThicknessCrossoverRatio * EmConstants.C0 / slab.HeightM;
 
         double cross = Math.Min(byDispersion, byThickness);
         return slab.Material.SigmaSm > 0 || slab.InConductingStack ? PlanarCalibrationSettings.ConductingCrossoverScale * cross : cross;
+    }
+
+    /// <summary>
+    /// How much higher a part with something close to a port hands over. A series gap leaves a charge at the end of its line, and
+    /// another port or a via to ground beside it sees that charge; no standard has one there, and the error grows as 1/f². A
+    /// grounded port leaves none. RESOLVED.md "The two calibrations" has the measurement.
+    /// </summary>
+    public const double CloseReturnCrossoverScale = 2.0;
+
+    /// <summary>How close, in heights of the slab. Ports 4 heights apart read wrong at the crossover; 8 apart they do not.</summary>
+    public const double CloseReturnHeights = 6.0;
+
+    /// <summary>Whether a calibrated edge port has another port, or a via to ground, within <see cref="CloseReturnHeights"/>.</summary>
+    internal static bool HasCloseReturn(PlanarMesh mesh, IReadOnlyList<PlanarPortResolution> ports, IReadOnlyList<PlanarVia> vias, double heightM)
+    {
+        double reach = CloseReturnHeights * heightM;
+        var at = new List<(double X, double Y)>();
+        foreach (var p in ports)
+        {
+            if (!p.IsDeembeddable || p.BasisIndices.Count == 0) continue;
+            double x = 0, y = 0;
+            foreach (int b in p.BasisIndices)
+            {
+                var c = mesh.Cells[mesh.Bases[b].CellA];
+                x += 0.5 * (c.XMin + c.XMax); y += 0.5 * (c.YMin + c.YMax);
+            }
+            x /= p.BasisIndices.Count; y /= p.BasisIndices.Count;
+            at.Add(p.Direction == PlanarBasisDirection.X ? (p.OuterEdgeM, y) : (x, p.OuterEdgeM));       // the metal's edge, not its first cell
+        }
+        for (int i = 0; i < at.Count; i++)
+        {
+            for (int j = 0; j < i; j++)
+                if (Math.Sqrt(Math.Pow(at[i].X - at[j].X, 2) + Math.Pow(at[i].Y - at[j].Y, 2)) < reach) return true;
+            foreach (var v in vias)
+                if (v.LowerLayerIndex < 0)
+                    foreach (var poly in v.Polygons)
+                        foreach (var q in poly.Outer)
+                            if (Math.Sqrt(Math.Pow(at[i].X - q.X, 2) + Math.Pow(at[i].Y - q.Y, 2)) < reach) return true;
+        }
+        return false;
+    }
+
+    /// <summary>How far below the crossover a sweep that passes it starts taking the measured calibration in: an octave.
+    /// Against an exact cross-section a long line's L reads a few parts in a thousand low from the quasi-static path, and right from
+    /// the measured one from half the crossover up. Below that the measured path drifts.</summary>
+    public const double HandOverStart = 0.5;
+
+    /// <summary>
+    /// The frequency from which a sweep up to <paramref name="fHiHz"/> hands over from the quasi-static calibration to the
+    /// measured one, or +∞ where it does not: a sweep that ends below the crossover takes the quasi-static path throughout, so
+    /// it has no step and builds no longer standard. A conducting substrate keeps the switch
+    /// (<see cref="PlanarCalibrationSettings.ConductingCrossoverScale"/>).
+    /// </summary>
+    public static double HandOverFromHz(GroundedSlab slab, double fHiHz, PlanarCalibrationSettings? settings = null)
+    {
+        double cross = QuasiStaticCrossoverHz(slab);
+        return (settings ?? PlanarCalibrationSettings.Default).QuasiStaticBelowCrossover && fHiHz >= cross
+               && !(slab.Material.SigmaSm > 0 || slab.InConductingStack) ? HandOverStart * cross : double.PositiveInfinity;
+    }
+
+    /// <summary>The measured calibration's share at <paramref name="fHz"/>: 0 at <paramref name="fromHz"/>, 1 at
+    /// <paramref name="crossHz"/>, level at both ends.</summary>
+    public static double HandOverWeight(double fHz, double fromHz, double crossHz)
+    {
+        double t = Math.Clamp(Math.Log(fHz / fromHz) / Math.Log(crossHz / fromHz), 0.0, 1.0);
+        return t * t * t * (10.0 - 15.0 * t + 6.0 * t * t);
     }
 
     /// <summary>

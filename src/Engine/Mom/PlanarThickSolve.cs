@@ -55,14 +55,19 @@ public sealed partial class PlanarSolveContext
 
         var ports = Ports.Select(mesh.Extend).ToArray();
         bool all = Settings.EdgePortGroundedAt(fHz) && _hasGroundedEdgePort;
-        var grounded = ports.Where(p => PlanarGroundedEdgePort.Applies(p)
-                                        && (all || p.Uncalibrated || Settings.EdgePortAlwaysGrounded(p.Number))).ToList();
-        var sol = grounded.Count == 0 ? PlanarExcitation.Solve(system, ports)
-                                      : SolveGrounded(system, ports, grounded, charge, walls, omega);
+        PlanarPortSolution Driven(bool every)
+        {
+            var grounded = ports.Where(p => PlanarGroundedEdgePort.Applies(p)
+                                            && (every || p.Uncalibrated || Settings.EdgePortAlwaysGrounded(p.Number))).ToList();
+            return grounded.Count == 0 ? PlanarExcitation.Solve(system, ports)
+                                       : SolveGrounded(system, ports, grounded, charge, walls, omega);
+        }
+        var sol = Driven(all);
+        var seriesY = all && Settings.HandsOverAt(fHz) ? Driven(false).Y : (Mat<Complex>?)null;
 
         var onSheet = sol.Currents.Select(mesh.OntoSheet).ToArray();
         if (Settings.ConductorLoss is not null || mesh.Faces.Films.Count > 0) BookPower(fHz, sol.Currents, onSheet);
-        return new PlanarPortSolution(sol.Y, onSheet) { Surfaces = sol.Currents };
+        return new PlanarPortSolution(sol.Y, onSheet) { Surfaces = sol.Currents, SeriesGapY = seriesY };
     }
 
     /// <summary>PlanarGroundedEdgePort's update, with a port's cut crossing both faces and the walls: the outer half of every

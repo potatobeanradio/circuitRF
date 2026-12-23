@@ -133,6 +133,9 @@ public sealed class InteriorStaticModel
 /// </summary>
 public static class InteriorStaticImages
 {
+    /// <summary>The residual, on samples spread evenly in logarithm, above which the fit also tries depths spread the same way.</summary>
+    private const double SpreadAbove = 1e-8;
+
     /// <summary>The scalar (electrostatic) model at one pair of heights.</summary>
     public static InteriorStaticModel FitScalar(LayerStack stack, double z, double zp,
                                                 InteriorStaticFitSettings? settings = null)
@@ -217,10 +220,34 @@ public static class InteriorStaticImages
 
         List<StaticImage> best = [];
         double bestResidual = double.PositiveInfinity;
+        int tried = 0;
 
-        foreach (var candidate in new[] { Deduplicate(both, aMin), Deduplicate(deep, aMin),
-                                          Deduplicate(shallow, aMin) })
+        // Depths of three sizes (a film, the metal's own layer of the same material under it, the substrate) are one more than
+        // the two grids resolve, and the best of the three sets then leaves 1e-6. Nothing is sampled either between the deep grid's end and
+        // the shallow grid's first step, where a fit can be wrong with no residual to show for it. So the best is judged again on samples
+        // spread evenly in logarithm across the stack's decades, and where it is poor there, depths spread the same way are fitted to
+        // them. A fit that is good everywhere is left as it was.
+        List<Complex> Spread(double ratio)
         {
+            var d = new List<Complex>();
+            for (double b = aMin; b < 12.0 * aMax; b *= ratio) d.Add(b);
+            return d;
+        }
+        foreach (var make in new Func<List<Complex>>[] { () => Deduplicate(both, aMin), () => Deduplicate(deep, aMin),
+                                                         () => Deduplicate(shallow, aMin), () => Spread(1.35), () => Spread(1.25) })
+        {
+            if (tried == 3)
+            {
+                double lo = 1e-3 / aMax, step = Math.Pow(30 / aMin / lo, 1.0 / 259);
+                double[] even = [.. Enumerable.Range(0, 260).Select(i => lo * Math.Pow(step, i))];
+                Complex[] exact = [.. even.Select(Remainder)];
+                double between = best.Count == 0 ? double.PositiveInfinity
+                    : Residual([.. best.Select(b => b.Depth)], [.. best.Select(b => b.Amplitude)], even, exact) / peak;
+                if (between < SpreadAbove) break;
+                (ks, ys, bestResidual) = ([.. ks, .. even], [.. ys, .. exact], between);
+            }
+            tried++;
+            var candidate = make();
             if (candidate.Count == 0) continue;
             if (!Solve(candidate, ks, ys, rule, out var amps)) continue;
 

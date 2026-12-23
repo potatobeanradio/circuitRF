@@ -758,7 +758,7 @@ for them before trusting a fit, and before publishing a model in a process kit.
   driven, hold it at one temperature while the ambient is another, in all four combinations of a cold and a hot value,
   and compare.
   - In a `.cmodel`, the input `T` is the ambient plus the rise, and `Tamb` is the ambient alone. Give each constituent the one its
-    data follows, or both ([Temperature, self-heating, traps](cmodel.html#optional)).
+    data follows, or both; the Charge step's **Temperature** sets it for ANN charges ([Temperature, self-heating, traps](cmodel.html#optional)).
   - The symptom of getting it wrong: the model matches at every temperature with the channel held at the ambient, and
     misses once the device heats itself, by more as it dissipates more.
 - **Fit the current isothermally and add the heating afterwards.** Data that heated itself, fitted as if it had not, puts
@@ -783,9 +783,10 @@ for them before trusting a fit, and before publishing a model in a process kit.
   capacitance plotted from CW data against Vds may follow either. Hold the state and pulse the voltage: what still moves
   follows the voltage, and what stands still follows the state.
 - **A drain charge with a term in proportion to the current is a delay.** When Cm follows gm at every bias, the current
-  arrives late by a fixed time. State it as `Core.TransitTime` and take it out of the data before fitting `Qd`.
+  arrives late by a fixed time. Give it as **Id transit time** in the
+  Charge step, which takes it out of the data before it fits `Qd` and exports it as `Core.TransitTime`.
 - **A delay that shrinks as the channel opens has a resistance after it.** If the delay of gm, and the `−τ·gds` in Cds, fall
-  as `1 − R·gds`, fit one τ and one R to every bias together and state R as `Core.TransitResistance`. Cds then comes out
+  as `1 − R·gds`, fit one τ and one R to every bias together and give R as **Resistance after it**. Cds then comes out
   smooth; without R it seems to collapse where the channel conducts as a resistor.
 - **Write the law so that nothing in it can overflow.** `ln(1+exp(z))` is infinite once z passes about 700; the same
   function as `max(z,0)+ln(1+exp(-abs(z)))` is safe at any z. A saturation such as `x/(1+x^m)^(1/m)` needs the same care, through
