@@ -317,6 +317,12 @@ public sealed record PlanarPort(
     /// any other port kind, where it is ignored.
     /// </summary>
     public bool Uncalibrated { get; init; }
+
+    /// <summary>
+    /// How far into its line this port's reference plane is moved from the drawn metal edge, metres; zero for none
+    /// (<see cref="PlanarPlaneShift"/>). Added to the feed lead's own peel, in the line's measured γ.
+    /// </summary>
+    public double PlaneShiftM { get; init; }
 }
 
 /// <summary>R-pw1-1 — an edge port's transverse extent, metres, <see cref="LoM"/> &lt; <see cref="HiM"/>.</summary>
@@ -900,6 +906,10 @@ public sealed record PlanarPortResolution(
     /// <summary>brief-icp-2a — an Uncalibrated Port (<see cref="PlanarPort.Uncalibrated"/>): an edge port reported at its cut
     /// in its declared Z0, grounded at every frequency, never de-embedded. Set only on a ground-referenced edge port.</summary>
     public bool Uncalibrated { get; init; }
+
+    /// <summary>How far into its line the reported reference plane is moved from the drawn edge, metres
+    /// (<see cref="PlanarPort.PlaneShiftM"/>).</summary>
+    public double PlaneShiftM { get; init; }
 
     /// <summary>
     /// brief-port-width-planar-and-c3d R-pw1-2 — an EDGE port that is nonetheless not de-embedded: it is narrower than
@@ -2334,6 +2344,7 @@ public static class PlanarPorts
             GapOffsetM:        gapOffset)
         {
             Uncalibrated = port.Uncalibrated && port.Kind == PlanarPortKind.Edge && !port.IsConductorReferenced,
+            PlaneShiftM  = port.PlaneShiftM,
         };
 
         refusal = null;

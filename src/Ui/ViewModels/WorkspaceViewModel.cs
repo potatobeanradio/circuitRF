@@ -8523,6 +8523,10 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             // R-em-15/17: the mesh "renders automatically in the layout view" (D2), and is dropped
             // there the moment the setup's own state says it is no longer current.
             vm.AnalysisRefreshed += () => PushEmMeshToLayout(vm);
+            vm.ShiftedPlanesChanged += () =>
+            {
+                if (OpenLayoutOfEmSetup(vm) is var (layout, _)) layout.ShiftedPlanes = vm.ShiftedPlanes;
+            };
             // brief-lcp-4 R-lcp4-1 — and its component ports, once built (WorkspaceViewModel.ComponentPortMarks.cs).
             vm.ComponentPortMarksChanged += () => PushComponentPortMarks(vm);
             // Solve region ▸ Draw on layout… — the drag happens on the layout's own canvas.
@@ -10493,6 +10497,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // outside that case, which the renderer takes as "draw plain cell boundaries".
                 open.ViewModel.PlanarCurrentDensity  = vm.CurrentDensity;
                 open.ViewModel.PlanarReferencePlanes = vm.ReferencePlanes;
+                open.ViewModel.ShiftedPlanes         = vm.ShiftedPlanes;
                 // The solve region's outline — the .cem's own statement, so it follows the setup,
                 // not the geometry, and a null clears one a previous refresh drew.
                 open.ViewModel.EmSolveRegionOutline = vm.Working.SolveRegion is { } region

@@ -591,7 +591,7 @@ but wrong numbers.
 >   internal delta gap, which has no standard; an edge port's standard is a uniform line on ONE level
 >   (D3), and a level change in the middle of the section the algebra assumes uniform is exactly the
 >   thing a standard may not contain.
-> - **The reference plane is still not user-positionable** (see the L8e block below), and it is now two
+> - **The CALIBRATION's reference plane is not user-positionable** (see the L8e block below), and it is now two
 >   planes that must be one: the pair check is what makes them one, and the coordinates the layout draws
 >   are still the engine's own.
 
@@ -616,6 +616,11 @@ but wrong numbers.
 > the port discontinuity; an adjustable plane would need a re-referencing step that does not exist. The
 > planes are DRAWN over the layout (the bullet list's own requirement, "so its location is never a
 > mystery") from the coordinates the *engine* reports, not from a Ui re-derivation of them.
+>
+> **S can be referred to a plane further into the line** (`PlanarPort.PlaneShiftM`, the `.cem`'s `PortPlaneShifts`). The
+> calibration stays at the drawn edge; the uniform line from there to the stated plane is taken off afterwards with the port's own
+> measured γ, in Z_c, by the same peel that removes a grown feed lead. Inward only, calibrated edge ports only, and one distance for
+> a calibration group.
 
 > **Built and measured at L8d (2026-08-05).** The two-line calibration above is implemented, and three
 > things about it are worth having in the design note rather than only in the engine's own file.

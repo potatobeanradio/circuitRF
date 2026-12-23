@@ -32,9 +32,10 @@ internal static class Viewer3DLabelLayout
     /// <summary>
     /// Boxes for labels of <paramref name="sizes"/> at <paramref name="anchors"/> (screen pixels) in a
     /// <paramref name="width"/> × <paramref name="height"/> view, in the input's order. <c>Leader</c> is true for a box that does
-    /// not touch its point.
+    /// not touch its point. <paramref name="avoid"/> are points no label covers (a de-embedding arrow's shaft).
     /// </summary>
-    public static (Rect Box, bool Leader)[] Place(IReadOnlyList<Point> anchors, IReadOnlyList<Size> sizes, double width, double height)
+    public static (Rect Box, bool Leader)[] Place(IReadOnlyList<Point> anchors, IReadOnlyList<Size> sizes, double width, double height,
+                                                     IReadOnlyList<Point>? avoid = null)
     {
         int n = anchors.Count;
         var result = new (Rect, bool)[n];
@@ -56,7 +57,7 @@ internal static class Viewer3DLabelLayout
             Rect? inView = null, anywhere = null;
             foreach (var box in Candidates(a, s))
             {
-                if (Collides(box, a, placed, anchors, markers)) continue;
+                if (Collides(box, a, placed, anchors, markers) || avoid?.Any(box.Contains) == true) continue;
                 anywhere ??= box;
                 if (view.Contains(box)) { inView = box; break; }
             }

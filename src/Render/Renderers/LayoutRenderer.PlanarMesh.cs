@@ -344,10 +344,9 @@ public static partial class LayoutRenderer
     /// §10.6's "show the de-embedding reference plane in the layout, so its location is never a
     /// mystery" — a line across the conductor at each port's own cut.
     ///
-    /// <para><b>Nothing here is user-positionable and nothing here is computed.</b> L8d's D2 fixes
-    /// the plane at the shared edge of the two outermost cells, one cell in from the drawn metal,
-    /// with deliberately no offset knob — offering one would offer a way to get a different answer
-    /// for the same structure. So this draws <c>PlanarPortResolution.ReferencePlaneM</c> verbatim,
+    /// <para><b>Nothing here is computed.</b> L8d's D2 fixes the calibration's cut at the shared edge of the
+    /// two outermost cells, one cell in from the drawn metal; a port's plane shift moves the published plane, not this cut, and
+    /// is drawn by <see cref="DrawShiftedPlanes"/>. This draws <c>PlanarPortResolution.ReferencePlaneM</c> verbatim,
     /// between that port's own outermost transverse gridlines.</para>
     /// </summary>
     internal static void DrawPlanarReferencePlanes(
@@ -380,6 +379,28 @@ public static partial class LayoutRenderer
                 canvas.DrawLine(ps.X(plane), ps.Y(t0), ps.X(plane), ps.Y(t1), paint);
             else
                 canvas.DrawLine(ps.X(t0), ps.Y(plane), ps.X(t1), ps.Y(plane), paint);
+        }
+    }
+
+    /// <summary>brief-em-port-plane-shift — each port's reference plane moved into its line: dashed, across the port's own width,
+    /// with a short overhang so it reads over the metal's edges.</summary>
+    private static void DrawShiftedPlanes(SKCanvas canvas, IReadOnlyList<PlanarShiftedPlane> planes, LayoutRenderTheme theme,
+                                          PathSpace ps, double dbuPerMicron, double scaleUm)
+    {
+        double toDbu = dbuPerMicron * 1e6;
+        float dash = DevicePixelsToPathSpace(scaleUm, 6f), over = DevicePixelsToPathSpace(scaleUm, 5f);
+        using var paint = new SKPaint
+        {
+            Color = theme.Selection, IsStroke = true, StrokeWidth = DevicePixelsToPathSpace(scaleUm, 2.0f), IsAntialias = true,
+            PathEffect = SKPathEffect.CreateDash([dash, dash * 0.6f], 0),
+        };
+        foreach (var p in planes)
+        {
+            float x0 = ps.X(p.A.X * toDbu), y0 = ps.Y(p.A.Y * toDbu), x1 = ps.X(p.B.X * toDbu), y1 = ps.Y(p.B.Y * toDbu);
+            float len = MathF.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+            if (!(len > 0)) continue;
+            float ux = (x1 - x0) / len * over, uy = (y1 - y0) / len * over;
+            canvas.DrawLine(x0 - ux, y0 - uy, x1 + ux, y1 + uy, paint);
         }
     }
 

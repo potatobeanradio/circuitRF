@@ -1208,6 +1208,9 @@ public static class Scene3DBuilder
         return (((byte)partner, (byte)(partner >> 8), (byte)(partner >> 16)), ((byte)arrow, (byte)(arrow >> 8), (byte)(arrow >> 16)));
     }
 
+    /// <summary>A port's own outline as pairs of points: its rectangle's edges, or a ring's two circles.</summary>
+    internal static List<Point3> FaceOutline(Em3dPort p) => p.Annulus is { } ring ? RingOutline(p, ring) : Outline(p);
+
     private static List<Point3> Outline(Em3dPort p)
     {
         var (verts, _) = PortSheet(p);

@@ -170,7 +170,7 @@ public static class PlanarDcSolve
             {
                 int p = IndexOfPort(ports, lead.PortNumber);
                 if (p < 0 || !(lead.LengthM > 0)) continue;
-                double r = net.LeadResistanceOhms(problem, ports[p], lead);
+                double r = net.LineResistanceOhms(problem, ports[p], lead.LengthM);
                 series[p] -= r;
                 if (r > 0)
                     notes.Add($"DC: port {ports[p].Number}'s grown feed lead " +
@@ -178,6 +178,16 @@ public static class PlanarDcSolve
                               "peeled, so the 0 Hz row references the same plane the rest of the file " +
                               "does.");
             }
+
+        // brief-em-port-plane-shift — and the length of line a moved plane takes off, the same way.
+        for (int p = 0; p < ports.Count; p++)
+        {
+            if (!(ports[p].PlaneShiftM > 0)) continue;
+            double r = net.LineResistanceOhms(problem, ports[p], ports[p].PlaneShiftM);
+            series[p] -= r;
+            if (r > 0) notes.Add($"DC: the {SurfaceMesher.Eng(ports[p].PlaneShiftM)}m of line port {ports[p].Number}'s plane shift takes " +
+                                 $"off is {Ohms(r)}.");
+        }
 
         var yPort = ApplySeries(y, series);
         var s     = RFNetwork.YToS(yPort, PlanarExcitation.ReferenceImpedances(ports));
@@ -878,13 +888,12 @@ public static class PlanarDcSolve
 
         /// <summary>R-fed-1's lead, as the series resistor it is at DC: Rs·ℓ/W through the port's own
         /// meshed width.</summary>
-        public double LeadResistanceOhms(PlanarProblem problem, PlanarPortResolution port,
-                                         PlanarFeedLead lead)
+        public double LineResistanceOhms(PlanarProblem problem, PlanarPortResolution port, double lengthM)
         {
             bool pec = false;
             double rs = SheetResistance(problem, port.LayerIndex, ref pec);
             double w  = port.WidthM > 0 ? port.WidthM : port.GridWidthM;
-            return w > 0 ? rs * lead.LengthM / w : 0;
+            return w > 0 ? rs * lengthM / w : 0;
         }
 
         // ══════════════════════════════════════════════════════════════════════════════════════

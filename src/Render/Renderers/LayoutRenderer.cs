@@ -263,6 +263,10 @@ public readonly struct LayoutRenderOptions
     /// is a readonly struct, which may not carry field initialisers.)</summary>
     public IReadOnlyList<PlanarPortResolution>? PlanarPorts { get; init; }
 
+    /// <summary>brief-em-port-plane-shift — where the open <c>.cem</c>'s moved reference planes cross their lines, dashed. Null or
+    /// empty draws none, and only the interactive canvas sets it.</summary>
+    public IReadOnlyList<PlanarShiftedPlane>? ShiftedPlanes { get; init; }
+
     /// <summary>brief-lcp-4 — the component ports the open <c>.cem</c> built on this layout, drawn with the ports and hidden
     /// with them. Null or empty draws none, and only the interactive canvas sets it: they are not in the layout, so no
     /// render, picture or export ever carries one (R-lcp4-6).</summary>
@@ -993,6 +997,9 @@ public static partial class LayoutRenderer
                     DrawSolverGeometry(canvas, solverGeometry, layerMap, theme, ps, vp, scaleUm, counters);
                 if (opts.CutMarks is { Count: > 0 } cutMarks)
                     DrawCutMarks(canvas, cutMarks, theme, ps, scaleUm, !opts.HidePorts, counters);
+
+                if (opts.ShiftedPlanes is { Count: > 0 } shifted)
+                    DrawShiftedPlanes(canvas, shifted, theme, ps, view.DbuPerMicron, scaleUm);
 
                 if (opts.EmSolveRegion is { } solveRegion)
                     DrawEmSolveRegion(canvas, solveRegion, theme, ps, scaleUm);

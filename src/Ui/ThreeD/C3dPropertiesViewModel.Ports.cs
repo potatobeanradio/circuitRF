@@ -55,6 +55,16 @@ public sealed partial class C3dPropertiesViewModel
     /// blank is on its face.</summary>
     [ObservableProperty] private string _portDeembed = "";
     [ObservableProperty] private bool _portDeembedEnabled;
+
+    /// <summary>The port's arrow in the view follows the box as it is typed.</summary>
+    partial void OnPortDeembedChanged(string value)
+    {
+        if (_loading || !IsPortPage || !PortDeembedEnabled || _shownPort is not { } port) { editor.PreviewDeembed(null, null); return; }
+        var doc = editor.Document;
+        double? um = string.IsNullOrWhiteSpace(value) ? 0
+                   : LayoutUnits.TryParse(value, doc.DisplayUnit, doc.DbuPerMicron, out long dbu) ? (double)dbu / doc.DbuPerMicron : null;
+        editor.PreviewDeembed(port, um);
+    }
     [ObservableProperty] private string _portPlane = "XY";
     [ObservableProperty] private string _portAt = "";
     [ObservableProperty] private string _portCentreU = "";
@@ -238,6 +248,7 @@ public sealed partial class C3dPropertiesViewModel
                           : port.Modes > 1 ? "not read: " + (r?.Refusal ?? "the port is not resolved")
                           : "";
             PortDeembedEnabled = wave || port.Kind == Em3dPortKind.Wall;
+            editor.PreviewDeembed(null, null);
             PortDeembed = port.DeembedUm == 0 ? "" : Spell((long)Math.Round(port.DeembedUm * editor.Document.DbuPerMicron));
         }
         finally { _loading = was; }
@@ -295,6 +306,7 @@ public sealed partial class C3dPropertiesViewModel
                 why ??= editor.SetPortDeembed(port, (double)dd / doc.DbuPerMicron);
             else why ??= $"A de-embedding distance is a length, in {LayoutUnits.Suffix(doc.DisplayUnit)} unless a unit is written; blank is the port's face.";
         }
+        editor.PreviewDeembed(null, null);
         if (PortPlaceEditable)
         {
             long L(string text, long fallback) => LayoutUnits.TryParse(text, doc.DisplayUnit, doc.DbuPerMicron, out long v) ? v : fallback;

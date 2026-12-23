@@ -3,6 +3,24 @@
 Completed work's detail lands here instead of `CLAUDE.md`, which stays for durable, still-true
 conventions only. Same pattern as `src/Ui/DataDisplay/RESOLVED.md` and `src/Ui/Layout/Em/RESOLVED.md`.
 
+## An edge port's reference plane can be moved into its line (2026-12-23)
+
+`PlanarPort.PlaneShiftM` (brief-em-port-plane-shift). The peel already took a grown lead off as S_ij·e^(γ_iℓ_i + γ_jℓ_j) in Z_c before
+the renormalisation; the shift is added to that ℓ, so one line of the solve carries it on the measured, the quasi-static and the
+modal path. The 0 Hz point subtracts the same length's sheet resistance.
+
+- 20 mm line with one plane 8 mm in against the 12 mm line, 1.6 mm FR-4: |ΔS| 1.8e-9 at 0 Hz, 5.6e-4 at 1 GHz, 1.3e-3 at 6 GHz;
+  VSWR between the reflections 1.0000, 1.0011, 1.0027. A coupled pair in one group, 16 mm shifted 5 mm against 11 mm at 5 GHz:
+  |ΔS| 1.1e-3, VSWR 1.0022.
+- With no shift the answer is bit-identical, on a tapered feed (a lead grown and peeled) at 0, 1 and 6 GHz.
+- An inset-fed patch (29 × 38 mm, 8 mm inset, 1.8 mm FR-4): the plane at the inset's end against an internal port to ground there
+  with no feed, 2.30–2.50 GHz: |ΔS| 0.19–1.00, VSWR 7.2, 2.1, 1.7, 6.0, 23.7. The feed in the inset is a different line, coupled to
+  the patch, so the run warns past the patch's edge. A delta gap at the same point is not a reference for this: it is in series
+  with the open feed behind it.
+- `PlanarPlaneShift` reads the DRAWN polygons, before any mesh. Unequal shifts within a calibration group are
+  refused there too, from the grouping's own conditions asked of the drawn ends, so the panel, `check`, `explain` and `em --dry-run`
+  say it. The run asks again when the group forms on its mesh, which also joins polygons and vias into one conductor.
+
 ## Thick metal's memory (2026-12-23)
 
 The size a run was judged at counted the matrix and the cores. A large coil held about five times what was stated. What was not counted:

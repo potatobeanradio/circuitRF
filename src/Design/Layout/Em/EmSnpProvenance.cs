@@ -198,6 +198,7 @@ public static class EmSnpProvenance
             lines.Add(
                 $"{EmProvenanceStamp.PortPrefixNumbered}{p.Number}: '{name}'{level} at " +
                 $"{AsciiCoord(labels, i, dbuPerMicron, displayUnit)}, {(p.Uncalibrated ? "edge, uncalibrated (not de-embedded)" : KindWord(p, levelNames))}, " +
+                (p.PlaneShiftM > 0 ? $"reference plane {(p.PlaneShiftM * 1e6).ToString("G6", CultureInfo.InvariantCulture)} um into the line, " : "") +
                 $"{AsciiOhms(p.Z0)}");
         }
 
@@ -274,6 +275,10 @@ public static class EmSnpProvenance
                 "s-parameters are not a measurement of this structure. Re-run with the feeds separated, " +
                 "or with port de-embedding off, before comparing them with anything.");
         }
+
+        // brief-em-port-plane-shift D3 — a moved plane past the port's own line says so on the file too.
+        foreach (string w in solve.PlaneShiftWarnings)
+            caveats.Add(new string([.. w.Replace("µ", "u").Select(c => c is >= ' ' and < (char)127 ? c : '-')]));
 
         // ── R-pcal7-4 — A ROW THAT IS NOT A NETWORK IS NAMED ON THE FILE'S OWN FACE ─────────────
         //
@@ -669,6 +674,8 @@ public static class EmSnpProvenance
             if (p.Uncalibrated) sb.Append(":U");
             // LVP-1 — a port between levels: which level is its negative terminal. Appended only then (same rule).
             if (p.IsBetweenLevels) sb.Append(":N=").Append(p.NegativeLayerIndex);
+            // brief-em-port-plane-shift D5 — a moved reference plane is a shorter structure. Appended only then (same rule).
+            if (p.PlaneShiftM != 0) sb.Append(":S=").Append(R(p.PlaneShiftM));
 
             sb.Append('|');
         }

@@ -168,6 +168,10 @@ public interface IViewer3DEditHost
     /// <summary>What the view draws over the scene that Copy as Vector carries too (the lumped elements), in world metres; null
     /// for none.</summary>
     CircuitRF.Render.Em3dPictureMarks? PictureMarks() => null;
+
+    /// <summary>The de-embedding arrows of the ports selected now, world metres: the view's overlay and the vector exports draw
+    /// them.</summary>
+    IReadOnlyList<CircuitRF.Render.Scene3D.Em3dDeembedArrow> DeembedArrows() => [];
 }
 
 /// <summary>brief-em3d-45 — the drawing's 2D chrome for one frame, in world metres: the overlay projects it.</summary>
@@ -215,9 +219,13 @@ public sealed class Viewer3DDrawOverlay
     /// selected.</summary>
     public List<(CircuitRF.Engine.Em3d.Point3[] Outer, CircuitRF.Engine.Em3d.Point3[] Inner, bool Selected)> PortRings { get; } = [];
 
+    /// <summary>The selected wave and wall ports' de-embedding arrows, drawn over the geometry.</summary>
+    public List<CircuitRF.Render.Scene3D.Em3dDeembedArrow> DeembedArrows { get; } = [];
+
     public void Clear()
     {
         TargetFaces.Clear();
+        DeembedArrows.Clear();
         Ports.Clear();
         PortRings.Clear();
         FieldPlanes.Clear();

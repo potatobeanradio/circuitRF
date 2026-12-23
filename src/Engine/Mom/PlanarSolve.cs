@@ -1741,6 +1741,10 @@ public sealed class PlanarSolveResult
     /// </summary>
     public IReadOnlyList<PlanarFeedClearance> FeedClearances { get; init; } = [];
 
+    /// <summary>What a moved reference plane's length crosses that is not the port's own line (<see cref="PlanarPlaneShift"/>),
+    /// for the result file's header. Empty when no plane is moved, or each stays in its own line.</summary>
+    public IReadOnlyList<string> PlaneShiftWarnings { get; internal set; } = [];
+
     public double TotalKernelMs      { get { double s = 0; foreach (var p in Points) s += p.KernelFitMs;    return s; } }
     public double TotalDutMs         { get { double s = 0; foreach (var p in Points) s += p.DutMs;          return s; } }
     public double TotalCalibrationMs { get { double s = 0; foreach (var p in Points) s += p.CalibrationMs;  return s; } }
@@ -2722,6 +2726,16 @@ public static class PlanarSolve
                     var peel = PlanarFeedExtension.CommonPeelLength(
                         members, leads, GroupPeelToleranceFraction * endRunM);
 
+                    // brief-em-port-plane-shift D4 — a mode has one length, so planes moved by different amounts are nobody's answer.
+                    if (!peel.Ok && peel.UnequalPort != 0 &&
+                        members.Find(m => m.Number == peel.FirstPort) is { } one &&
+                        members.Find(m => m.Number == peel.UnequalPort) is { } other &&
+                        one.PlaneShiftM != other.PlaneShiftM)
+                    {
+                        throw new PlanarPlaneShiftRefusedException(PlanarPlaneShift.UnequalRefusal(
+                            profile.PortNumbers, (one.Number, one.PlaneShiftM), (other.Number, other.PlaneShiftM), fmt));
+                    }
+
                     if (!peel.Ok)
                     {
                         string who = string.Join(", ", profile.PortNumbers);
@@ -2946,6 +2960,7 @@ public static class PlanarSolve
         // error box already accounts for. Measured from the resolutions rather than assumed, because
         // the outermost cell's size is the mesher's decision and edge grading makes it small.
         var peelM = new double[ports.Count];
+        var pastShift = new HashSet<int>();   // the plane already sits further in than the port asks for it
         if (leads is { Count: > 0 })
         {
             var byNumber = leads.ToDictionary(l => l.PortNumber);
@@ -2953,6 +2968,9 @@ public static class PlanarSolve
             {
                 if (!byNumber.TryGetValue(ports[i].Number, out var lead)) continue;
                 double d = PlanarFeedExtension.PeelLengthM(ports[i], lead);
+
+                // A plane moved further in than that is reached with a positive length again.
+                if (d < 0 && ports[i].PlaneShiftM + d >= 0) { peelM[i] = d; continue; }
 
                 // A negative value means the outermost cell is longer than the whole lead, so the
                 // plane landed INSIDE the user's own metal. Peeling a negative length would add line
@@ -2964,6 +2982,7 @@ public static class PlanarSolve
                         $"is shorter than the outermost mesh cell, so its reference plane sits " +
                         $"{fmt(-d)} INSIDE your drawn metal rather than on its edge. Raise " +
                         "Cells per wavelength — a finer mesh at the port puts the plane back on the edge.");
+                    pastShift.Add(i);
                     continue;
                 }
                 peelM[i] = d;
@@ -2977,7 +2996,19 @@ public static class PlanarSolve
                 notes.Add("The automatic feed lead is peeled back off the de-embedded matrix as a " +
                           "matched section in the line's own Z_c, using the γ the calibration measured " +
                           "for that same cross-section: " + string.Join(", ", moved) +
-                          ". The published reference planes are your drawn metal edges.");
+                          ". The published reference planes are your drawn metal edges" +
+                          (ports.Any(p => p.PlaneShiftM > 0) ? ", then moved in by each port's own plane shift." : "."));
+        }
+
+        // brief-em-port-plane-shift — a moved plane takes that much more of the same measured line off.
+        for (int i = 0; i < ports.Count; i++)
+        {
+            if (ports[i].PlaneShiftM == 0) continue;
+            if (!st.Deembed || !ports[i].IsDeembeddable)
+                throw new PlanarPlaneShiftRefusedException(PlanarPlaneShift.NoLineRefusal(
+                    ports[i].Number, ports[i].PlaneShiftM, "it is not de-embedded in this run", fmt));
+            if (!(ports[i].PlaneShiftM > 0)) throw new PlanarPlaneShiftRefusedException(PlanarPlaneShift.InwardOnly);
+            if (!pastShift.Contains(i)) peelM[i] += ports[i].PlaneShiftM;
         }
 
         // ── One calibrator per distinct port cross-section, shared where they match (D4) ─────────

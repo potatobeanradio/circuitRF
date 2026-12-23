@@ -56,6 +56,9 @@ public sealed record Em3dDrawingRequest
     /// <summary>brief-em3d-101 Phase B — the face images as the 3D view placed them (Scene3DModel.PlacedFaceImages).</summary>
     public IReadOnlyList<Scene3DPlacedFaceImage>? FaceImages { get; init; }
 
+    /// <summary>The de-embedding arrows of the ports selected in the 3D view, drawn over every outline view; a section draws none.</summary>
+    public IReadOnlyList<Em3dDeembedArrow> DeembedArrows { get; init; } = [];
+
     /// <summary>The page, in points, oriented.</summary>
     public (float W, float H) PageSize()
     {
@@ -128,6 +131,9 @@ public static class Em3dDrawingExport
            : problem with { Solids = [.. problem.Solids.Where(s => !omit.Contains(s.Name))],
                             Sheets = [.. problem.Sheets.Where(s => !omit.Contains(s.Name))] };
 
+    /// <summary>A view pixel's length on a printed page: 1/96 in, in points.</summary>
+    private const float PointsPerDip = 0.75f;
+
     /// <summary>The views and sections <paramref name="request"/> names, each titled; a view's note (hidden edges not
     /// worked out) goes to <paramref name="notes"/>.</summary>
     public static IReadOnlyList<Em3dDrawingPanel> Panels(Em3dProblem problem, Em3dDrawingRequest request, List<string> notes)
@@ -141,6 +147,7 @@ public static class Em3dDrawingExport
             var scene = Em3dSectionScene.Outline(shown, p, options, out string? note);
             scene = scene with { Images = [.. Em3dSceneImages.Of(shown, request.Images, p.Project),
                                            .. Em3dSceneImages.OfFaces(request.FaceImages ?? [], p.Project, request.Omit)] };
+            if (request.DeembedArrows.Count > 0) scene = scene with { DeembedArrows = Em3dSceneDeembedArrow.Of(request.DeembedArrows, p, PointsPerDip) };
             if (note is not null && !notes.Contains(note)) notes.Add(note);
             panels.Add(new Em3dDrawingPanel(p.Name, scene));
         }
@@ -215,7 +222,7 @@ public static class Em3dDrawingExport
                                             IReadOnlyList<Em3dPictureField>? fields = null, Em3dPictureMesh? mesh = null,
                                             Em3dSectionPlane? section = null, int bands = Em3dFieldBands.Count, bool fills = false,
                                             Em3dPictureGrid? grid = null, bool? edges = null, IReadOnlySet<string>? vias = null,
-                                            CancellationToken ct = default)
+                                            IReadOnlyList<Em3dDeembedArrow>? deembedArrows = null, CancellationToken ct = default)
     {
         var request = new Em3dDrawingRequest { Hidden = hidden, ObjectTransparency = transparency };
         var shown = Without(problem, omit);
@@ -283,6 +290,8 @@ public static class Em3dDrawingExport
                 MarkLabels = [.. marks.Labels.Where(l => projection.Ahead(l.At) >= Em3dProjection.NearFraction * projection.Focal)
                                              .Select(l => (projection.Project(l.At), l.Text))],
             };
+        if (deembedArrows is { Count: > 0 })
+            scene = scene with { DeembedArrows = Em3dSceneDeembedArrow.Of(deembedArrows, projection, (float)(chrome?.PagePerDip ?? PointsPerDip)) };
         var style = new Em3dDrawingStyle(colours, theme, ColorVariant.Light)
         {
             Legend = false, Transparent = true, ObjectTransparency = transparency, Edges = edges,

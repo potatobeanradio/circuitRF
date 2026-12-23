@@ -1,5 +1,11 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## A port's plane shift in the .cem (2026-12-23)
+
+`PortPlaneShifts`, by port number, absent when none is stated. It is in the port stamp only when a port has one, so no existing
+result reads stale, and in `EmCellCache.KeyOf` with the rest of the setup. An EM cell with one is refused in
+`EmEvaluation.Geometry`, before its layout is planned: its result would leave out part of the layout the schematic draws.
+
 ## Thick metal is Automatic in a new setup, and what it stands in (2026-12-22)
 
 - **A new EM setup chooses thick metal by itself** (`AutoThickMetal`): per level, by the rule that used to be only a suggestion. A file that does not say stays as it was.

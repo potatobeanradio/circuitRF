@@ -41,6 +41,7 @@ using CircuitRF.Design.Layout;
 // UiSnapshot --clay <file.clay> -o <out.png> [--hide <layer>] [--lock <layer>] [--size WxH] [steps]
 //            [--rclick x,y] [--menu <header>] [--type <text>] [--button <label>]
 //            [--impedance <freq|none>] [--impedance-layer <name>]... [--finding <kind>] [--impedance-panel]
+//            [--planes-of <file.cem>]
 // UiSnapshot --cem <file.cem> -o <out.png> [--size WxH] [steps]
 // UiSnapshot --review-panel checks|result|many|mmic -o <out.png> [--size WxH]
 // UiSnapshot --symbol <stem> [-o <dir>]
@@ -195,6 +196,7 @@ double chainScroll = 0;
 string? c3dSetups = null, c3dDeleteFields = null, c3dRow = null;
 string? c3dSetupPanel = null;      // brief-emb-1 — a .c3d's embedded setup in the EM Setup panel, Component ports listed
 bool componentPortsCheck = false;
+string? planesOf = null;        // --planes-of (with --clay): the .cem whose moved reference planes the layout shows
 bool buildPlanarMesh = false;   // PCM-9 — --build-mesh (with --cem): the planar mesh built before the panel is drawn
 // --c3d-pick <object>: the 3D view's click on that object (hovered at a pixel the CPU picker says shows it).
 CircuitRF.Ui.ThreeD.C3dEditorViewModel? c3dShown = null;
@@ -323,6 +325,7 @@ for (int i = 0; i < args.Length; i++)
         case "--generate-corners": yieldGenerate = true; break;
         case "--clay" when i + 1 < args.Length: clay = Path.GetFullPath(args[++i]); break;
         case "--cem" when i + 1 < args.Length: cem = Path.GetFullPath(args[++i]); break;
+        case "--planes-of" when i + 1 < args.Length: planesOf = Path.GetFullPath(args[++i]); break;
         case "--ctech" when i + 1 < args.Length: ctech = Path.GetFullPath(args[++i]); break;
         case "--cmc" when i + 1 < args.Length: cmc = args[++i]; break;
         // brief vendorlib-17: connects Model Composer's Export to Library… to a stand-in for the workspace, so the button
@@ -1194,6 +1197,19 @@ else if (clay is not null)
     layoutVm.Technology = resolution.Tech;   // ApplyTechResolution is internal; TechRefFrom falls back to the stored TechRef
     layoutVm.OpenCreatedLayout = p => { Console.WriteLine($"opens {p}"); return Task.CompletedTask; };
     layoutVm.ShowLayerList = layerList;
+    if (planesOf is not null)
+    {
+        var tech = resolution.Tech;
+        var planesVm = new CircuitRF.Ui.Layout.Em.EmSetupEditorViewModel(planesOf, CircuitRF.Design.Layout.Em.EmSetupPersistence.LoadFromFile(planesOf))
+        {
+            ResolveLayout = _ => new CircuitRF.Design.Layout.Em.EmLayoutSource(clay, model, tech, model.DbuPerMicron),
+        };
+        planesVm.Refresh();
+        while (!planesVm.WhenRefreshed.IsCompleted) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(5); }
+        Dispatcher.UIThread.RunJobs();
+        layoutVm.ShiftedPlanes = planesVm.ShiftedPlanes;
+        foreach (var q in planesVm.ShiftedPlanes) Console.WriteLine($"port {q.Port} plane ({q.A.X * 1e3:0.###}, {q.A.Y * 1e3:0.###})-({q.B.X * 1e3:0.###}, {q.B.Y * 1e3:0.###}) mm");
+    }
     CircuitRF.Ui.WBond.WBondCellAttach.TryAttach(layoutVm, clay, Console.WriteLine);   // the cell's bond wires, as opening the layout brings them
     foreach (var (name, hide) in layerToggles)
     {

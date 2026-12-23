@@ -246,6 +246,21 @@ in the engine's own order, each independently overridable. The list appears for 
 setup**, and for a cross-section setup once it resolves to more than two ports. Ports may sit on
 different conductors; that is what a coupled or multi-port structure is.
 
+**Plane shift** *(full-wave only)*. <a id="plane-shift"></a>How far the port's reference plane is moved into its line
+from the drawn metal edge, in the layout's unit; blank is none. The dashed line on the layout follows the box as you
+type. Use it to take a feed line off the answer without redrawing the layout.
+
+- It moves **into the line only**, and a plane past the end of the metal is refused.
+- Only a port that is de-embedded takes one: an edge port, with [port de-embedding](#deembedding) on. The box is greyed
+  on the other types.
+- Ports [calibrated together](mom-engine.html#group) move together: give them the same shift.
+- Where the line changes before the new plane, the run answers and warns, saying how far in the change is. See
+  [Where the reference plane sits](mom-engine.html#reference-plane).
+- A schematic's [EM cell](em-cells.html) refuses a setup with a shift, because its result would leave out part of the
+  layout.
+
+In the `.cem` it is `"PortPlaneShifts": [{ "Port": 1, "Um": 1000 }]`, in micrometres.
+
 **Port type** *(full-wave only)*. Each row in the per-port list carries a type as well as an impedance:
 
 - **Edge** *(the default)* — the port is at a conductor's end face, and it **is** de-embedded. This is
@@ -284,8 +299,8 @@ setup that names it.**
 | **A [component port](#component-ports)** | **The `.cem`, or the `.c3d`'s setup** | **Move the part** |
 | **The ports of a [cut cell instance](#cell-instances)** | **The `.cem`, or the `.c3d`'s setup — never the `.clay`** | **Move the instance**: each port is at its pin's face, found again at every run |
 
-A `.cem` also stores *settings* for the drawn ports, by number: each one's reference impedance (`PortZ0s`) and, on
-a 3D setup, its row of the port table (`Ports3D`). These are settings of a port, not the port: the position and
+A `.cem` also stores *settings* for the drawn ports, by number: each one's reference impedance (`PortZ0s`),
+its [plane shift](#plane-shift) (`PortPlaneShifts`) and, on a 3D setup, its row of the port table (`Ports3D`). These are settings of a port, not the port: the position and
 the type of a drawn port are the `.clay`'s, and a type chosen in the port list is written to the label. So one
 layout can be measured at 50 Ω by one setup and at 75 Ω by another.
 
@@ -1961,15 +1976,16 @@ face. It needs no mode solve, so it does not depend on a face's mode being found
 - **How it is calibrated.** The run builds **line standards** from the face's own cross-section (its first 3 substrate
   heights), each the cross-section extruded between two PEC walls at a length the band needs (the shortest 6 heights),
   solves them with the same solver and settings before the structure, and removes the gap and the wall's field from the
-  answer. The S-parameters are at the **wall** (the line's drawn end), or moved into the structure by `DeembedUm`, in each
-  port's Z0. Z_c comes from a 2D electrostatic solve of the cross-section. Two faces with the same cross-section share their
+  answer. The S-parameters are at the **wall** (the line's drawn end), or moved into the structure by the port's
+  [De-embed distance](#deembed-3d) (`DeembedUm`), in each port's Z0. Z_c comes from a 2D electrostatic solve of the cross-section. Two faces with the same cross-section share their
   standards, so a line's two ends cost three standards over 1–10 GHz, not six.
 - **Standards are kept.** Each solved standard's answer is stored under `results/wall-standards/`, keyed by its cross-section,
   length, frequencies, solver and the setup's settings (not its name or its own ports), and a later run that needs the same one reuses it instead of solving
   it again; the run's notes say how many were reused. A tuning sweep that does not change the face pays for them once.
   A setup that compares solvers solves each solver's own standards and calibrates each solver's answer with them.
 - **Calibrate wall ports** (`CalibrateWallPorts`, on; the checkbox under the port table): off publishes the raw S at each gap, in the port's Z0, for comparison,
-  with a note saying so. Only `"CalibrateWallPorts": false` is ever written.
+  with a note saying so. A port's De-embed distance is not applied to a raw answer, and the note names each port that has one.
+  Only `"CalibrateWallPorts": false` is ever written.
 - **Several lines on one face** within 5 line heights of each other are calibrated together, as one group of up to three:
   their standard carries all of them, so the coupling between them at the port is removed with the port. Lines farther
   apart are separate groups, each with its own standards, which leave the other groups' lines out.
@@ -2182,7 +2198,7 @@ with **Largest element** and **At metal**. On a crossed-dipole cell 15 mm square
 mesh, the cell's resonance fell at the same 10 GHz, and away from it each S-parameter came within 0.06 to 0.15; on a cell
 over a ground, the reflection phase came within 2° to 8°.
 
-### A hollow guide of two modes, and moving a wave port's reference plane {#hollow-two-modes}
+### A hollow guide of two modes {#hollow-two-modes}
 
 A hollow guide whose broad side a is more than its narrow side b carries TE10 above c/2a, and a second mode once the
 frequency passes the next cutoff: TE01 at c/2b, or TE20 at c/a when b is less than half of a. Something in the guide that
@@ -2205,14 +2221,30 @@ narrow side's centre, TE20's across the narrow side at a quarter of the broad si
   mode is the one named before it reads S, and refuses rather than reports a matrix whose rows belong to other modes.
   Palace and openEMS refuse a port of two modes by name.
 
-A wave port's **De-embed** length (Properties, in the document's unit) moves its reference plane that far into the
-structure: each mode's S-parameters are multiplied by e^(γd) with its own solved propagation constant, so a positive length
-removes that much guide. EMerge and Palace apply it, and the run's notes say how far each port moved. A lumped port's
-reference is its sheet, so a lumped port refuses one.
-
 On an empty guide 22.86 × 15 mm and 40 mm long at 11.2 GHz, EMerge's S31 and S42 came within 0.13° and 0.53° of e^(−jβL) for
 TE10 and TE01, with every cross term and reflection below 0.003; moving port 2's plane 5 mm advanced each mode's phase by its
 own β·d to 0.002°.
+
+### Moving a 3D port's reference plane {#deembed-3d}
+
+A wave or a wall port's **De-embed** distance (Properties, in the document's unit) moves its reference plane that far into the
+structure, and a negative distance moves it out. A positive distance takes that much line or guide off the answer. The metal
+is not changed. A lumped port's reference is its sheet, so a lumped port refuses a distance. A wave port of two or more
+terminals refuses one too, and wall ports calibrated as one group must all have the same one.
+
+- **On a wave port** each mode's S-parameters are multiplied by e^(γd) with its own solved propagation constant. EMerge and
+  Palace apply it, and the run's notes say how far each port moved.
+- **On a wall port** the distance is applied with the calibration, using the propagation constant the line standards
+  measured. With **Calibrate wall ports** off it is not applied, and the run's note names the port.
+
+**The arrow.** Select a port that has a distance, in the view or in the Object Tree, and an arrow runs from the port's face to the
+moved plane, with the distance at its tip and the port's outline dashed on that plane. It is drawn to scale, so check that it
+points into the line and ends before anything the line runs into. With several ports selected, each that has a distance
+shows its own. *Copy as Vector* and the drawing dialog draw the arrows of the ports that are selected.
+
+<figure class="figure fixed"><span class="frame">
+    <img src="../assets/fixed/em-setup-deembed-arrow.svg" alt="Two 3D ports with an arrow from the port's face to its moved plane: left, a wave port on a waveguide, the opening's outline dashed 5 mm inside; right, a wall port on a microstrip line, the arrow running 5 mm along the line">
+  </span><figcaption>A De-embed distance of 5 mm on a wave port (left) and on a wall port (right), each port selected.</figcaption></figure>
 
 ### Ports drawn as their corners {#corner-ports}
 
@@ -2649,9 +2681,8 @@ coordinates rather than re-derived here:
 - **The current-density map** for a full-wave run, with its scale and normalisation printed in the panel
   under *Current density*. It is a per-cell |J| map — read it for where the current actually goes, not
   as a calibrated number.
-- **The de-embedding reference planes**, drawn where the engine reports them. That is worth looking at
-  once per new structure: the plane's exact position is a property of the method and is
-  [not user-positionable](mom-engine.html#deembedding).
+- **The de-embedding reference planes**, drawn where the engine reports them, and a dashed line for each plane moved by
+  a [Plane shift](#plane-shift). The dashed lines need no run: they show while the setup is open.
 
 **Every overlay is dropped the moment the artwork changes.** A mesh or a current map drawn over edited
 geometry looks like it still matches, which is worse than showing nothing.

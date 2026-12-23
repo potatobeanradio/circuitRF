@@ -1736,6 +1736,7 @@ public sealed partial class C3dEditorViewModel
             if (PortsOnTop) FillPortsOnTop(overlay, dbu);
             FillPortLabels(overlay, dbu);
         }
+        overlay.DeembedArrows.AddRange(DeembedArrows());
         if (_tool is PortTool pt && pt.Preview(CursorInput()) is { } draft) FillPortPreview(overlay, draft, dbu);
         if (_tool is CoaxialPortTool ct && ct.Preview(CursorInput()) is { } ring) FillPortPreview(overlay, ring, dbu);
     }
@@ -1745,6 +1746,42 @@ public sealed partial class C3dEditorViewModel
     /// it must be seen.</summary>
     public bool PortsOnTop => _tool is PortTool || _tool is CoaxialPortTool || _tool is Operations.MoveTool { Ports.Count: > 0 } || SelectedPorts().Count > 0
                               || _selectedTreeItems.Any(t => t.Kind is "Port" or TerminalKind);
+
+    /// <summary>
+    /// The de-embedding arrow of each port selected in the view or the tree (a terminal counts as its port): one per port record, for a
+    /// shown wave or wall port whose reference plane is off its face. A distance being typed and a port being moved are drawn as they
+    /// are now.
+    /// </summary>
+    public IReadOnlyList<Em3dDeembedArrow> DeembedArrows()
+    {
+        if (Viewer.View.DrawsRealistic && !Viewer.View.Look.Shows(CircuitRF.Render.Scene3D.Look.Scene3DChrome.Ports)) return [];
+        var selected = SelectedPorts().Concat(_selectedTreeItems.Where(t => t.Kind is "Port" or TerminalKind).Select(PortOfRow).OfType<C3dPort>())
+                                      .SelectMany(C3dPorts.Numbers).ToHashSet();
+        if (selected.Count == 0) return [];
+        var arrows = new List<Em3dDeembedArrow>();
+        foreach (var r in PortResults)
+        {
+            if (r.Resolved is not { } p || !C3dPorts.Numbers(r.Port).Any(selected.Contains)) continue;
+            if (!C3dPorts.Numbers(r.Port).Any(n => IsPortShown(C3dPorts.ProblemName(n)))) continue;
+            if (_deembedPreview is { } typed && C3dPorts.Numbers(r.Port).Contains(typed.Number))
+                p = p with { ReferencePlane = p.ReferencePlane with { ShiftM = typed.Um * 1e-6 } };
+            if (Em3dDeembedArrow.Of(p, m => Viewer.FormatLength(m)) is not { } arrow) continue;
+            arrows.Add(PreviewShift(PreviewMoves(r.Port)) is { } moved ? arrow.Through(moved) : arrow);
+        }
+        return arrows;
+    }
+
+    /// <summary>The distance being typed in the De-embed box, and a number of its port; null when none is.</summary>
+    private (int Number, double Um)? _deembedPreview;
+
+    /// <summary>Draws <paramref name="port"/>'s arrow at <paramref name="um"/> µm until the box is committed; null ends it.</summary>
+    internal void PreviewDeembed(C3dPort? port, double? um)
+    {
+        (int, double)? now = port is not null && um is { } d ? (C3dPorts.Numbers(port)[0], d) : null;
+        if (now == _deembedPreview) return;
+        _deembedPreview = now;
+        Viewer.RequestFrame();
+    }
 
     /// <summary>Every shown port's sheet as four corners for the overlay; a port being moved where the cursor puts it.</summary>
     private void FillPortsOnTop(Viewer3DDrawOverlay overlay, int dbu)

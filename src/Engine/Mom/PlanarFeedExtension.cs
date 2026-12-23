@@ -645,7 +645,7 @@ public static class PlanarFeedExtension
 
     /// <summary>Whether any port stands on this polygon — see <see cref="NeighbourhoodRun"/> on why
     /// the question is asked of the POLYGON here and of the conductor after meshing.</summary>
-    private static bool CarriesAPort(PlanarProblem problem, PlanarPolygon poly, int level,
+    internal static bool CarriesAPort(PlanarProblem problem, PlanarPolygon poly, int level,
                                      IReadOnlyList<PlanarPort> ports)
     {
         var (bx0, by0, bx1, by1) = problem.Bounds();
@@ -705,6 +705,9 @@ public static class PlanarFeedExtension
     public readonly record struct PlanarGroupPeel(
         double LengthM, int UnequalPort = 0, double UnequalLengthM = 0, int NegativePort = 0)
     {
+        /// <summary>The member <see cref="LengthM"/> was read from when <see cref="UnequalPort"/> names another.</summary>
+        public int FirstPort { get; init; }
+
         /// <summary>One length describes the whole group, so it may be peeled.</summary>
         public bool Ok => UnequalPort == 0 && NegativePort == 0;
     }
@@ -744,6 +747,7 @@ public static class PlanarFeedExtension
         ArgumentNullException.ThrowIfNull(members);
 
         double common = double.NaN;
+        int first = 0;
         foreach (var member in members)
         {
             PlanarFeedLead? lead = null;
@@ -753,9 +757,12 @@ public static class PlanarFeedExtension
             double peel = PeelLengthM(member, lead);
             if (peel < 0) return new PlanarGroupPeel(0, NegativePort: member.Number);
 
-            if (double.IsNaN(common)) { common = peel; continue; }
+            // brief-em-port-plane-shift D4 — a moved plane is more of the same line, so it counts in the one length a mode has.
+            peel += member.PlaneShiftM;
+
+            if (double.IsNaN(common)) { common = peel; first = member.Number; continue; }
             if (Math.Abs(peel - common) > toleranceM)
-                return new PlanarGroupPeel(common, member.Number, peel);
+                return new PlanarGroupPeel(common, member.Number, peel) { FirstPort = first };
         }
 
         return new PlanarGroupPeel(double.IsNaN(common) ? 0 : common);
@@ -824,7 +831,7 @@ public static class PlanarFeedExtension
     /// ambiguity <c>PlanarPorts</c> refuses by name — declined here rather than pre-empted, so the
     /// user still gets that refusal's wording rather than a silently extended structure.
     /// </summary>
-    private static bool TryLevelOf(PlanarProblem problem, PlanarPort port, out int layer)
+    internal static bool TryLevelOf(PlanarProblem problem, PlanarPort port, out int layer)
     {
         layer = -1;
         if (port.LayerIndex is { } given)
@@ -1108,7 +1115,7 @@ public static class PlanarFeedExtension
 
     /// <summary>The metal's LONGITUDINAL intervals at transverse station <paramref name="t"/> —
     /// "marching in from the named side, where does metal start?".</summary>
-    private static List<(double A, double B)> RunsAlong(
+    internal static List<(double A, double B)> RunsAlong(
         PlanarPolygon poly, bool alongX, double t, double tol)
         => alongX
             ? Polygon2D.HorizontalFootprint(poly.Outer, t, tol)               // x-intervals at y = t
@@ -1116,7 +1123,7 @@ public static class PlanarFeedExtension
 
     /// <summary>The metal's TRANSVERSE intervals at longitudinal station <paramref name="s"/> —
     /// "how wide is the feed here?".</summary>
-    private static List<(double A, double B)> SpansAcross(
+    internal static List<(double A, double B)> SpansAcross(
         PlanarPolygon poly, bool alongX, double s, double tol)
         => alongX
             ? Polygon2D.HorizontalFootprint(Transpose(poly.Outer), s, tol)    // y-intervals at x = s

@@ -182,9 +182,13 @@ internal static class Snapshot3D
             if (select is not null)
             {
                 static IEnumerable<C3dTreeItem> Walk(C3dTreeItem t) => t.Children.SelectMany(Walk).Prepend(t);
-                var row = vm.Tree.SelectMany(g => g.Items).SelectMany(Walk).FirstOrDefault(t => t.Name == select);
-                if (row is null) { Console.Error.WriteLine($"no tree row named '{select}'"); return 2; }
-                vm.SelectedTreeItem = row;
+                var all = vm.Tree.SelectMany(g => g.Items).SelectMany(Walk).ToList();
+                // a+b selects both rows, as Cmd-click in the tree does
+                var rows = all.FirstOrDefault(t => t.Name == select) is { } whole ? [whole]
+                         : select.Split('+').Select(n => all.FirstOrDefault(t => t.Name == n)).OfType<C3dTreeItem>().ToList();
+                if (rows.Count == 0) { Console.Error.WriteLine($"no tree row named '{select}'; the rows are {string.Join(", ", all.Select(t => t.Name))}"); return 2; }
+                var row = rows[0];
+                vm.TreeSelectionChanged(rows);
                 // A drawn plot's field is read and built off the UI thread: wait until each layer has drawn or said why not.
                 Pump(() => vm.Viewer.FieldLayers.All(l => !l.Building && (l.Builds > 0 || l.Problem is not null)),
                      "finished drawing the plots");

@@ -406,6 +406,7 @@ public partial class EmSetupEditorView : UserControl
         if (DataContext is not EmSetupDocument doc) return;
         // brief-lcp-3 — a component port row's width box writes the part's entry.
         if (box.Tag is "ComponentWidth") { doc.ViewModel.CommitComponentPortWidth(row); return; }
+        if (box.Tag is "PlaneShift") { doc.ViewModel.CommitPlaneShift(row); return; }
         int index = doc.ViewModel.PortRows.IndexOf(row);
         if (index >= 0) doc.ViewModel.CommitPortRow(index);
     }

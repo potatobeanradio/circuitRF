@@ -576,6 +576,7 @@ public sealed class LayoutCanvas : Control
             ShowPlanarMesh = _viewModel?.ShowPlanarMesh ?? false, PlanarMesh = _viewModel?.PlanarMeshReport,
             PlanarCurrentDensity = _viewModel?.PlanarCurrentDensity,
             PlanarPorts = _viewModel?.PlanarReferencePlanes ?? [],
+            ShiftedPlanes = _viewModel?.ShiftedPlanes,
             // brief-lcp-4 — the open .cem's component ports. Set here and nowhere else: no render or export carries them.
             ComponentPortMarks = _viewModel?.ComponentPortMarks,
             // brief-icp-7 — its cut instances, and with the toggle on the geometry its run hands the extractor.

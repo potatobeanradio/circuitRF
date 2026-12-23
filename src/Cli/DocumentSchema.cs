@@ -459,7 +459,7 @@ internal static class DocumentSchema
             circuitrf check ws
             circuitrf em    ws/thru/em/thru.cem
 
-        Ten things that are not obvious from the field list:
+        Eleven things that are not obvious from the field list:
 
           * LayoutRef names the geometry document: a .clay or a .c3d. It is relative to the
             WORKSPACE folder (the one holding .cws), not to the .cem. The technology is the
@@ -474,6 +474,11 @@ internal static class DocumentSchema
             and StopExpr equal to StartExpr.
           * Port impedances: Port1Z0Real/Imag and Port2Z0Real/Imag cover two ports. For more, PortZ0s
             is a flat [re, im, re, im, ...] list in port-number order, and wins where present.
+          * PortPlaneShifts moves a port's reference plane into its line from the drawn metal edge, on a
+            planar run: [{"Port": 1, "Um": 1000}], one entry per port, never negative. That length of the
+            port's own measured line is taken off the answer. Only a calibrated edge port takes one; any
+            other is refused before the solve. Where the line changes before the new plane the run
+            answers and warns, and where the metal ends first it is refused. `explain` prints each plane.
           * AnalysisKind: Planar is the full-wave planar solver; CrossSection is the 2-D per-unit-
             length solve of a uniform line; omitted means Auto, which picks between them and says
             which in the run's notes.

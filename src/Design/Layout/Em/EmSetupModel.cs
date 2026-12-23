@@ -540,6 +540,13 @@ public sealed class EmSetup
     /// </summary>
     public List<Complex> PortZ0s { get; set; } = [];
 
+    /// <summary>brief-em-port-plane-shift D1 — how far each port's reference plane is moved into its line from the drawn metal
+    /// edge, by port number. Empty is the normal case and is omitted from the file. Read by the planar kernel only.</summary>
+    public List<EmPortPlaneShift> PortPlaneShifts { get; set; } = [];
+
+    /// <summary>The shift stated for port <paramref name="number"/>, micrometres; zero for none.</summary>
+    public double PlaneShiftUm(int number) => PortPlaneShifts.LastOrDefault(s => s.Port == number)?.Um ?? 0;
+
     /// <summary>
     /// brief-sdl-5 R-sdl5-2b: the reference impedance Update Layout from Schematic last wrote into <see cref="PortZ0s"/>,
     /// by port NUMBER — a provenance note, not a setting: nothing reads it to analyse anything. A re-run changes a port's
@@ -1199,6 +1206,7 @@ public sealed class EmSetup
         if (AutoThickMetal)                                      set.Add("AutoThickMetal");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");
+        if (PortPlaneShifts.Count > 0)                           set.Add("PortPlaneShifts");
         // brief-em3d-31 — RadiationPattern is read by a driven 3D run too, so it is not planar-only;
         // a static or eigenmode 3D setup says so through Em3dRunService.RadiationPatternIgnored.
         if (DeembedOutsideCalibrationValidity)                   set.Add("DeembedOutsideCalibrationValidity");
@@ -1267,6 +1275,7 @@ public sealed class EmSetup
         Port2Z0                = Port2Z0,
         PortZ0s                = [.. PortZ0s],   // a fresh list: Complex is immutable, the list is not
         SchematicPortZ0s       = new(SchematicPortZ0s),
+        PortPlaneShifts        = [.. PortPlaneShifts], // records, immutable
         PortKinds              = [.. PortKinds], // likewise: the enum is a value, the list is not
         Mesh                   = Mesh,           // record, immutable
         DispersionCorrection   = DispersionCorrection,

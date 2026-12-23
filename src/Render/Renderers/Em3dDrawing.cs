@@ -90,6 +90,11 @@ public static class Em3dDrawingSheet
         foreach (var f in scene.Fields)
             foreach (var b in f.Nested ? f.Bands.Take(1) : f.Bands)
                 foreach (var ring in b.Rings) foreach (var q in ring) Grow(q.U, q.V);
+        foreach (var a in scene.DeembedArrows)
+        {
+            Grow(a.From.U, a.From.V); Grow(a.To.U, a.To.V);
+            foreach (var (p, q) in a.Outline) { Grow(p.U, p.V); Grow(q.U, q.V); }
+        }
         if (double.IsInfinity(u0)) return (scene.FrameMin, scene.FrameMax);
         return (new Uv(u0, v0), new Uv(u1, v1));
     }
@@ -515,6 +520,8 @@ public static class Em3dDrawingSheet
             foreach (var l in scene.AirBox) { path.MoveTo(Map(l.A)); path.LineTo(Map(l.B)); }
             canvas.DrawPath(path, boxPen);
         }
+
+        foreach (var a in scene.DeembedArrows) a.Paint(canvas, Map, style.TextAsPaths);
 
         // The view's lumped elements, over everything as the view draws them: its overlay's yellow-green, darkened for paper.
         if (scene.Marks.Count + scene.MarkLabels.Count == 0) return;

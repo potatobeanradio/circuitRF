@@ -332,6 +332,11 @@ public static class EmRunService
                                           ? EmDiagnostics.ComponentPortsNeedFullWave(choice.KernelName)
                                           : EmDiagnostics.InternalPortNeedsFullWave(choice.KernelName));
 
+        // brief-em-port-plane-shift D2 — kernel A calibrates no port, so there is no measured line to move a plane along.
+        if (choice.Ok && choice.Kind == EmAnalysisKind.CrossSection && setup.PortPlaneShifts.FirstOrDefault(p => p.Um != 0) is { } moved)
+            return new EmExtractPhase(geometry, crossSection, planar, choice, findings,
+                                      EmDiagnostics.PlaneShiftNeedsFullWave(moved.Port, moved.Um, choice.KernelName));
+
         findings.Add(choice.Reason);
 
         // The CHOSEN extractor's findings, whichever way it went and whether or not it accepted —
@@ -451,6 +456,14 @@ public static class EmRunService
             return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings,
                                          verdict.Reason);
 
+        // brief-em-port-plane-shift — the kernel's own question, before the mesh, as the run asks it.
+        ports = EmPlaneShifts.Apply(setup, ports, out var noSuchPort);
+        findings.AddRange(noSuchPort.Select(EmFinding.Warn));
+        var planes = PlanarPlaneShift.Check(problem, ports.Ports, true, PlanarSolveSettings.Default.Calibration, previewFmt);
+        findings.AddRange(planes.Findings);
+        if (planes.Refusal is { } noPlane)
+            return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings, noPlane);
+
         var meshed = ports.Ports.Count > 0
             ? PlanarGroundPath.Extend(problem, ports.Ports).Problem
             : problem;
@@ -464,6 +477,8 @@ public static class EmRunService
                                                           previewFmt);
             meshed = feed.Problem;
             leads  = feed.Leads;
+            if (PlanarPlaneShift.DeclinedRefusal(ports.Ports, feed.NotDeembedded, previewFmt) is { } noFeed)
+                return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings, noFeed);
         }
 
         // PCM-6 R-pcm6-7 — what PlanarKernel.Solve refuses before it meshes, refused here too: an edge port drawn on an
@@ -1372,6 +1387,9 @@ public static class EmRunService
                 KernelName: choice.KernelName, Diagnostic: d);
         }
 
+        ports = EmPlaneShifts.Apply(setup, ports, out var noSuchPort);
+        warnings.AddRange(noSuchPort);
+
         string partialPath = EmPartialPoints.PathFor(paths, ports.Ports.Count);
         // Other solves on this machine share its cores and memory: said before the sweep starts, and this run registered so
         // the next one started here says so too.
@@ -1609,6 +1627,18 @@ public static class EmRunService
             var d = EmDiagnostics.Forwarded("ports", ex.Message);
             return new EmRunResult(EmRunStatus.Refused, null, null, null, null, null,
                 ex.Message, warnings, Notes: notes, Errors: errors, Kind: choice.Kind,
+                KernelName: choice.KernelName, Diagnostic: d);
+        }
+        catch (PlanarPlaneShiftRefusedException ex)
+        {
+            // The setup's own statement on a port that cannot carry it: a refusal, and nothing was filled. A run started over with
+            // its drawn ports uncalibrated has no measured line either, and the reason it was is already in its warnings.
+            string refused = drawnPortsUncalibrated
+                ? ex.Message + " This run solves the drawn ports uncalibrated, for the reason in its warnings."
+                : ex.Message;
+            var d = EmDiagnostics.Forwarded("ports", refused);
+            return new EmRunResult(EmRunStatus.Refused, null, null, null, null, null,
+                refused, warnings, Notes: notes, Errors: errors, Kind: choice.Kind,
                 KernelName: choice.KernelName, Diagnostic: d);
         }
         catch (PlanarThickMetalRefusedException ex)

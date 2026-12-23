@@ -1925,6 +1925,11 @@
                 <!-- R-cpl-6: per-port list, shown only once the cross-section has more than a
                      single line's two ports. D3 numbering: port 2k-1 is conductor k's near end. -->
                 <StackPanel IsVisible="{Binding ViewModel.ShowPortList}" Margin="0,6,0,0">
+                    <Grid ColumnDefinitions="190,86,24,86,*" ColumnSpacing="6">
+                        <TextBlock Grid.Column="1" Classes="colhdr" Text="Z₀"/>
+                        <TextBlock Grid.Column="3" Grid.ColumnSpan="2" Classes="colhdr" Text="Plane shift"
+                                   ToolTip.Tip="Moves the reference plane into the line."/>
+                    </Grid>
                     <ItemsControl ItemsSource="{Binding ViewModel.PortRows}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="em:EmPortZ0Row">
@@ -1949,7 +1954,7 @@
                                      is the padding between them. The type combo and the two warning
                                      lines SPAN columns 1-2 so their own widths cannot push column 1
                                      back open and re-separate the pair. -->
-                                <Grid ColumnDefinitions="190,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto"
+                                <Grid ColumnDefinitions="190,86,24,86,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
                                       ColumnSpacing="6" Margin="0,2,0,0">
                                     <TextBlock Grid.Row="0" Grid.Column="0" Classes="colhdr" Text="{Binding Label}"
                                                VerticalAlignment="Center"/>
@@ -1958,13 +1963,22 @@
                                              LostFocus="OnPortRowLostFocus" KeyDown="OnPortRowKeyDown"/>
                                     <TextBlock Grid.Row="0" Grid.Column="2" Classes="colhdr" Text="Ω"
                                                VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                    <TextBox Grid.Row="0" Grid.Column="3" Classes="num" Tag="PlaneShift"
+                                             Text="{Binding PlaneShiftText}" IsEnabled="{Binding PlaneShiftEnabled}"
+                                             LostFocus="OnPortRowLostFocus" KeyDown="OnPortRowKeyDown"
+                                             ToolTip.Tip="Moves the reference plane into the line." ToolTip.ShowOnDisabled="True"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="4" Classes="colhdr" Text="{Binding PlaneShiftUnit}"
+                                               VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                    <SelectableTextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="4" FontSize="10"
+                                               Foreground="{DynamicResource CrfWarningBrush}" Text="{Binding PlaneShiftError}"
+                                               IsVisible="{Binding PlaneShiftError, Converter={x:Static ObjectConverters.IsNotNull}}"/>
                                     <!-- The port TYPE, planar analysis only (ShowKind). The
                                          SelectedItem stays bound to the enum; the items render
                                          through the converter because "InternalDeltaGap" is our
                                          spelling, not a user's. Committing is the row's
                                          KindChanged event, wired by the VM, so this needs no
                                          code-behind handler of its own. -->
-                                    <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                                    <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4"
                                               FontSize="11" Margin="0,2,0,0"
                                               HorizontalAlignment="Left" MinWidth="150"
                                               IsVisible="{Binding ShowKind}"
@@ -1981,7 +1995,7 @@
                                          than two pads, which pad is its negative end; both write the part's entry, and blank is
                                          the default, shown as the placeholder. It has no type row: a component port's is not a
                                          choice. -->
-                                    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal"
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Orientation="Horizontal"
                                                 Spacing="6" Margin="0,2,0,0" IsVisible="{Binding IsComponent}">
                                         <TextBox Classes="num" Tag="ComponentWidth" Width="86"
                                                  Text="{Binding WidthText}" PlaceholderText="{Binding WidthPlaceholder}"
@@ -1992,7 +2006,7 @@
                                                   ItemsSource="{Binding ReferenceChoices}" SelectedItem="{Binding ReferenceChoice}"
                                                   ToolTip.Tip="The pad that is this component port's negative end. Ground pad: the part's own ground pad."/>
                                     </StackPanel>
-                                    <SelectableTextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" FontSize="10"
+                                    <SelectableTextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="4" FontSize="10"
                                                Foreground="{DynamicResource CrfWarningBrush}"
                                                Text="{Binding Error}"
                                                IsVisible="{Binding HasError}"/>
@@ -2002,7 +2016,7 @@
                                          than not listing it. Spans all three columns and wraps: these
                                          are the extractor's own sentences, which name the port, its
                                          coordinate and the remedy. -->
-                                    <SelectableTextBlock Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3"
+                                    <SelectableTextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="5"
                                                FontSize="10" TextWrapping="Wrap" Margin="0,2,0,4"
                                                Foreground="{DynamicResource CrfWarningBrush}"
                                                Text="{Binding Problem}"

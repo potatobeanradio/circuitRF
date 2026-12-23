@@ -1397,6 +1397,16 @@ internal static class Explain
         if (EmPortExtraction.NumberGap([.. ports.Rows.Select(r => r.Number)]) is { } gap)
             walks.Add(new ResolutionStepJson("port numbers", null, null, gap));
 
+        // brief-em-port-plane-shift — each moved reference plane, judged as the run judges it.
+        if (setup.PortPlaneShifts.Count > 0)
+        {
+            var moved = EmPlaneShifts.Apply(setup, ports, out var noSuchPort);
+            var planes = PlanarPlaneShift.Check(problem, moved.Ports, true, PlanarSolveSettings.Default.Calibration,
+                                                EmLengthFormat.For(source.View.DisplayUnit, source.DbuPerMicron));
+            foreach (string sentence in planes.Refusal is { } refused ? [.. noSuchPort, refused] : (string[])[.. noSuchPort, .. planes.Findings.Select(f => f.Text)])
+                walks.Add(new ResolutionStepJson("reference plane", "this .cem's PortPlaneShifts", null, sentence));
+        }
+
         if (!ports.Rows.Any(r => r.Port is { IsConductorReferenced: true } or { IsBetweenLevels: true })) return;
 
         foreach (var row in ports.Rows)

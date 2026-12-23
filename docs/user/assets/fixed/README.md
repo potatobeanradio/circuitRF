@@ -31,3 +31,9 @@ drawn on the shipped `mmic-GaAs_2LM_100um` technology. Only `an06-edge-cells-q.s
 x.svg --outline-text` with callouts added; the 3D ones are the 3D view's vector picture of the same cells, every layer shown, the dielectrics
 translucent; `an06-port-types.svg` is drawn by hand. The `an06-mesh*.svg` pairs are real meshes of
 the same two cells, made by **Mesh** with the settings in each caption. The solid ground plane, its label and the corner labels are added.
+
+## The de-embedding arrow
+
+`em-setup-deembed-arrow.svg` is two vector pictures from the `Port Types` example side by side: `Waveguide/3d/Waveguide.c3d`, and
+`Microstrip/3d/Microstrip.c3d` with both ports' `Kind` set to `Wall`. Each has `"DeembedUm": 5000` on port 1 and is drawn by
+`UiSnapshot --c3d <view>.c3d -o gpu.png --vector <file>.svg --fills --fit --size 700x520 --select port/1`.

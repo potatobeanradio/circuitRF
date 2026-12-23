@@ -20,6 +20,19 @@ The top dimension lane had been placed from the copper. On an embedded or covere
 
 A catalog pass then found the callout text rounding away the entered value. Micron labels used one decimal, so the library defaults 107.95 µm and 30.48 µm were drawn as 107.9 and 30.5 while the geometry fields still showed 107.95 and 30.48. Callout text now uses the same three-decimal spelling as those fields, in every display unit. Gate: `LineCrossSectionRendererTests.CalloutText_KeepsTheGeometryFieldValue`, and the catalog test checks each callout's micron text against the span it measures.
 
+## A 3D wave or wall port's de-embedding arrow (2026-12-23)
+
+- **One geometry, two painters.** `Em3dDeembedArrow.Of` returns the arrow of an `Em3dPort` from its `ReferencePlane`; the viewport's
+  overlay and `Em3dDeembedArrowPicture` (SVG, PDF, the drawing sheet) both draw it, and every constant of its look is in that one file.
+  The vector picture is built from the problem and does not know the selection, so the arrows are handed to it.
+- **A halo is needed, not decoration.** The arrow starts on its own port's face, which is filled in the same colour while selected.
+- **Length is to scale at every zoom**, so a very short distance is a dot; the label and the dashed outline carry it. The label is
+  laid out with the ports' numbers, and none of them may cover the shaft (`Viewer3DLabelLayout.Place`, `avoid`).
+- **Skia's SVG device numbers its clip paths from one counter per process**, so two exports of one picture in one process differ in
+  `cl_N`. Compare after normalising the ids, or in separate processes. Two such pictures put in one file need their ids made distinct.
+- With Calibrate wall ports off a run does not apply a wall port's distance; its note and `explain` now name the ports
+  (`Em3dWallCalibration.RawNote`, `DistancesNotApplied`).
+
 ## Lines through solid metal in the vector picture, and a via's face over the metal it ends flush with (2026-12-21)
 
 - **An edge ending just under another object was drawn over it.** The hidden-line pass sampled each edge and bisected between samples, so a hidden run shorter than a step was

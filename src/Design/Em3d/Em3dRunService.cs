@@ -445,8 +445,7 @@ public static partial class Em3dRunService
         if (!meshOnly && problem.Type == Em3dProblemType.Driven && problem.Ports.Any(p => p.Wall is not null))
         {
             if (!setup.CalibrateWallPorts)
-                log.Notes.Add("Calibrate wall ports is off: the S-parameters are the RAW ones at each wall port's gap, in the port's Z0, with " +
-                              "the gap and the wall's own field still in them.");
+                log.Notes.Add(Em3dWallCalibration.RawNote(problem.Ports));
             else
             {
                 // A comparison calibrates each solver's structure with standards that solver solved: the gap's discretisation is

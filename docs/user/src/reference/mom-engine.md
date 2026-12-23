@@ -770,17 +770,29 @@ Everything below in this section concerns edge ports.</p>
 there, launch included, and every cut cell instance's ports are such ports.</p>
 </div>
 
-### Where the reference plane sits
+### Where the reference plane sits {#reference-plane}
+
+A calibrated edge port is measured at the **drawn metal edge**. **Plane shift**, in the EM setup's
+[port list](em-setup.html#plane-shift), moves that plane into the port's line: the same calibration has measured the
+line's γ and Z<sub>c</sub>, so the length between the edge and the new plane is taken off the answer exactly, its loss
+included. A 20 mm line with one plane moved 8 mm in is the 12 mm line: on 1.6 mm FR-4 the two agree to
+|ΔS| 1.4 × 10⁻³ and a VSWR of 1.003 between their reflections, up to 6 GHz.
+
+What is taken off is **the port's own line, not the metal that is drawn there**. While the metal between the edge and
+the plane is that line, the two are the same thing. Past a width step, a bend, a tee or metal closer than the
+calibration's clearance they are not, and the run says so: which port, how far in the change is, and how much of the
+shift lies beyond it.
 
 <div class="callout warn">
-<span class="label">The reference plane is not user-positionable, and that is a stated limitation</span>
-<p>It sits <strong>one mesh cell in from the drawn metal edge</strong>, because that is where the
-calibration actually removes the port discontinuity. There is deliberately no offset knob: offering one
-would offer a way to get a different answer for the same structure. The planes are <strong>drawn over
-your layout</strong>, from coordinates the engine reports, so their location is never a mystery.</p>
-<p>The corollary: if you need the reference plane somewhere else, move the drawn metal edge — that is,
-change where your structure ends — rather than looking for a setting.</p>
+<span class="label">An inset-fed patch: stop at the patch's edge</span>
+<p>Moving the plane along the feed to the patch's edge is exact. Inside the inset the feed runs between two pieces of the
+patch and is a different line, coupled to them. On a 2.4 GHz patch on 1.8 mm FR-4 with an 8 mm inset, the plane moved
+to the inset's end was compared with a port to ground there and no feed: a VSWR of 1.7 between the two reflections at
+the match, and 2 to 24 across the rest of 2.3–2.5 GHz. For the patch's own impedance at that point, draw the patch
+without its feed and put an Internal port there.</p>
 </div>
+
+The planes are drawn over your layout, and each moved plane is in the run's notes and in the Touchstone file's header.
 
 One more property of the method, worth stating because it is a property and not a gap: **the
 de-embedded S-matrix is referenced to the line's own Z_c, and the calibration cannot determine it.**

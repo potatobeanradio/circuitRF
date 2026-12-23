@@ -468,7 +468,8 @@ E      = (σ/2πε₀)·(∂Φ/∂x·û + ∂Φ/∂y·n̂)      — returned in 
   `LineCalibrator` (the branch state `PlanarPortCalibrator` drives). Nothing there may name a planar type —
   `LineCalibrationTests` scans for it — because the 3D wall port calls the same code.
 - **Port cut**: reference plane = the shared edge of the two outermost cells, **one cell in** from
-  the drawn metal; the half-cell beyond is error box. **Nothing user-positionable.** Ground reference
+  the drawn metal; the half-cell beyond is error box. A calibrated edge port may state
+  `PlaneShiftM`, inward only (`PlanarPlaneShift`). Ground reference
   is the slab's ground plane unless the port names a return conductor (RP-2a). `PlanarPort.LayerIndex` is `int?` — null infers **one** candidate
   or refuses by name.
 - **`PlanarPortKind` — three port types.** `Internal` is a gap in a via under the label: to the plane, or

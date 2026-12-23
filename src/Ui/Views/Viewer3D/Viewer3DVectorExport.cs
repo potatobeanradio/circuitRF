@@ -180,6 +180,7 @@ public static class Viewer3DVectorExport
         var images = vm.Scene.PlacedImages;
         var faceImages = vm.Scene.PlacedFaceImages;
         var marks = vm.EditHost?.PictureMarks();
+        var deembedArrows = vm.EditHost?.DeembedArrows() ?? [];
         var mesh = vm.ShowMesh && vm.MeshOverlay.Lines.Length + vm.SectionOverlay.Lines.Length > 0
             ? new Em3dPictureMesh(vm.MeshOverlay.Lines, vm.Scene.Origin) { Section = vm.SectionOverlay.Lines }
             : null;
@@ -194,7 +195,7 @@ public static class Viewer3DVectorExport
                                                     window: window, chrome: chrome, transparency: transparency, images: images,
                                                     faceImages: faceImages, marks: marks, fields: fields, mesh: mesh, section: section,
                                                     bands: look.Bands, fills: look.Fills, grid: grid, edges: look.Edges, vias: vias,
-                                                    ct: ct);
+                                                    deembedArrows: deembedArrows, ct: ct);
             if (picture.Scene.Fields.Count > 0 && legends is not null) picture = picture with { Chrome = chrome with { Legends = legends } };
             return picture;
         };
@@ -428,6 +429,8 @@ public static class Viewer3DVectorExport
     {
         var (problem, why) = ProblemOf(vm);
         if (problem is null) { report("No drawing: " + why); return; }
+        // of the ports selected as the export starts
+        var deembedArrows = vm.EditHost?.DeembedArrows() ?? [];
         var (min, max) = Em3dSectionScene.Frame(problem, 0);
         var dialogVm = new Drawing3DDialogViewModel(Path.GetFileName(documentPath), min, max, Drawing3DPreference.Preferred)
         {
@@ -450,7 +453,8 @@ public static class Viewer3DVectorExport
 
         var colours = Colours(vm.Scene);
         var theme = ThemeService.Active;
-        request = request with { ObjectTransparency = Transparencies(vm.Scene), Images = vm.Scene.PlacedImages, FaceImages = vm.Scene.PlacedFaceImages };
+        request = request with { ObjectTransparency = Transparencies(vm.Scene), Images = vm.Scene.PlacedImages, FaceImages = vm.Scene.PlacedFaceImages,
+                            DeembedArrows = deembedArrows };
         try
         {
             var (bytes, notes, layout) = await Task.Run(() =>

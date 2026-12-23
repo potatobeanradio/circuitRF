@@ -119,6 +119,12 @@ public static partial class EmEvaluation
         refusal = null;
         // brief-sdl-10 D1 — a 3D-parametric cell: nothing to plan, its 3D view at the point.
         if (target.ThreeDOnly) return ThreeDOnlyGeometry(target, values, out refusal);
+        // brief-em-port-plane-shift D6 — asked before anything is read or planned.
+        if (!target.Is3D && EmPlaneShifts.CellRefusal(target.CellName, target.SetupName, target.Setup) is { } moved)
+        {
+            refusal = moved;
+            return null;
+        }
         SchematicEditModel model;
         try
         {

@@ -120,6 +120,9 @@ public sealed record Em3dScene(
     public IReadOnlyList<(Uv A, Uv B)> Marks { get; init; } = [];
     public IReadOnlyList<(Uv At, string Text)> MarkLabels { get; init; } = [];
 
+    /// <summary>The selected ports' de-embedding arrows, projected: drawn over everything, as the view draws them.</summary>
+    public IReadOnlyList<Em3dSceneDeembedArrow> DeembedArrows { get; init; } = [];
+
     /// <summary>"Filled lines": each object's visible faces (Em3dFills), painted first, under the image sheets, the field plots and every
     /// line. Only a picture of the view carries them, and only when asked for.</summary>
     public IReadOnlyList<Em3dSceneFill> Fills { get; init; } = [];

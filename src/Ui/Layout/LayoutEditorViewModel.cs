@@ -153,9 +153,13 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
 
     /// <summary>§10.6's "show the de-embedding reference plane in the layout". <b>A drawing job over
     /// a location the ENGINE reports</b> (<c>PlanarPortResolution.ReferencePlaneM</c>) — L8d's D2
-    /// fixes the plane one cell in from the drawn metal end and deliberately offers no offset, so
-    /// there is nothing here to compute and nothing for a user to move.</summary>
+    /// fixes the calibration's cut one cell in from the drawn metal end, so there is nothing here to compute. A plane the
+    /// user moved is <see cref="ShiftedPlanes"/>.</summary>
     [ObservableProperty] private IReadOnlyList<Engine.Mom.PlanarPortResolution> _planarReferencePlanes = [];
+
+    /// <summary>brief-em-port-plane-shift — where the open <c>.cem</c>'s moved reference planes cross their lines. Pushed, as the
+    /// planes above are, and cleared by an edit.</summary>
+    [ObservableProperty] private IReadOnlyList<Engine.Mom.PlanarShiftedPlane> _shiftedPlanes = [];
 
     /// <summary>brief-lcp-4 R-lcp4-1 — the component ports the most recently active <c>.cem</c> on this layout built, drawn
     /// with the ports. The layout holds no opinion about them: they are pushed (<see cref="ShowComponentPortMarks"/>), cleared
@@ -657,6 +661,7 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
             PlanarMeshReport = null;
             PlanarCurrentDensity  = null;
             PlanarReferencePlanes = [];
+            ShiftedPlanes = [];
             // brief-lcp-4 R-lcp4-4 — and the component ports: they sit on the parts, and an edit may have moved one. The .cem
             // builds them again once the edit settles; until then none is drawn over artwork it no longer describes.
             ComponentPortMarks = [];

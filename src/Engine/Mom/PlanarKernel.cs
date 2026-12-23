@@ -344,9 +344,15 @@ public sealed class PlanarKernel
                 if (PlanarFeedExtension.ObliqueEndFace(problem, port) is var (ea, eb))
                     throw PlanarBandMesh.ObliquePortRefusal(port.Number, ea, eb, lengthFormat);
 
+        // brief-em-port-plane-shift — asked of the artwork as drawn, before a lead or a mesh.
+        var planes = PlanarPlaneShift.Check(problem, ports, st.Deembed, st.Calibration, lengthFormat);
+        if (planes.Refusal is { } noPlane) throw new PlanarPlaneShiftRefusedException(noPlane);
+
         var (grounded, _, groundNotes) = PlanarGroundPath.Extend(problem, ports);
 
         var feed = PlanarFeedExtension.ExtendDetailed(grounded, ports, st.Calibration, lengthFormat);
+        if (PlanarPlaneShift.DeclinedRefusal(ports, feed.NotDeembedded, lengthFormat) is { } noFeed)
+            throw new PlanarPlaneShiftRefusedException(noFeed);
         var (meshed, leads, feedNotes) = (feed.Problem, feed.Leads, feed.Notes);
 
         // Meshing is fast next to the sweep but is not instant, and it is the first thing that
@@ -541,8 +547,11 @@ public sealed class PlanarKernel
                                     lengthFormat);
         }
 
+        sweep.PlaneShiftWarnings = planes.Warnings;
+
         // MIM-13 item 3 — the mesher classes its own sentences; keep the class.
         var notes = new List<EmFinding>(report.AllFindings);
+        notes.AddRange(planes.Findings);
         if (severedNote is not null) notes.Add(severedNote);
         if (acceleratorNote is not null) notes.Add(acceleratorNote);
         notes.AddRange(EmFindings.AsNotes(groundNotes));

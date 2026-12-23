@@ -1462,6 +1462,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     private void RebuildPortRows(EmProblem? problem)
     {
         PortRows.Clear();
+        ShiftedPlanes = [];
         if (problem is not null)
         {
             var ordered = new List<EmPort>(problem.Ports);
@@ -1480,6 +1481,11 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
                     Label      = $"Port {p.Number} — '{p.Conductor}', " +
                                  $"{((p.Number - 1) % 2 == 0 ? "near" : "far")} end",
                     Text       = FormatComplexOhms(Working.ResolvePortZ0(p.Number - 1)),
+                    // This kernel calibrates no port; a value left from the other one can still be cleared here.
+                    PlaneShiftText    = PlaneShiftTextOf(p.Number),
+                    PlaneShiftStored  = PlaneShiftTextOf(p.Number),
+                    PlaneShiftUnit    = LayoutUnits.Suffix(_planeShiftUnits.Unit),
+                    PlaneShiftEnabled = Working.PlaneShiftUm(p.Number) != 0,
                 });
             }
         }
@@ -2692,7 +2698,13 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
                 source.View.DisplayUnit,
                 EmPortExtraction.DefaultGroundPathWidthM(source.Technology), source.Technology);
 
-        PortRefusal = ports.Ok ? null : ports.Refusal;
+        // brief-em-port-plane-shift — judged here as the run judges it, so what it would refuse is on the panel first.
+        _planeShiftUnits = (source.View.DisplayUnit, source.DbuPerMicron);
+        ports = EmPlaneShifts.Apply(Working, ports, out var noSuchPort);
+        var planes = PlanarPlaneShift.Check(planar.Problem!, ports.Ports, true, PlanarSolveSettings.Default.Calibration,
+                                            EmLengthFormat.For(source.View.DisplayUnit, source.DbuPerMicron));
+
+        PortRefusal = ports.Ok ? planes.Refusal : ports.Refusal;
         PlanarPorts = ports.Ports;
 
         // ── THE ROWS COME FROM `Rows`, WHICH SURVIVES A REFUSAL ─────────────────────────────
@@ -2721,8 +2733,9 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         notes.AddRange(portLabels.Notes.Where(n => !componentNotes.Contains(n)));
         if (component is not null) notes.AddRange(component.Ports.Where(p => p.Ok).Select(LayoutComponentPortsHost.Describe));
         notes.AddRange(ports.Notes.Where(n => !componentNumbers.Any(k => n.StartsWith(k, StringComparison.Ordinal))));   // port extraction carries no class
+        notes.AddRange(EmFindings.NoteTexts(planes.Findings));
         Notes    = [.. notes];
-        Warnings = [.. EmFindings.WarningTexts(planar.Findings)];
+        Warnings = [.. EmFindings.WarningTexts(planar.Findings), .. noSuchPort, .. planes.Warnings];
 
         _lastComponentBuild = portLabels.ComponentBuild;
         UpdateInstanceVerdicts();     // brief-icp-7 R-icp7-5 — the tree's verdicts, from the build just made off the UI thread
@@ -2801,13 +2814,19 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
                 ShowKind   = !Is3DSetup,
                 Kind       = kind,
                 Problem    = ports[i].Problem,
+                PlaneShiftText    = PlaneShiftTextOf(ports[i].Number),
+                PlaneShiftStored  = PlaneShiftTextOf(ports[i].Number),
+                PlaneShiftUnit    = LayoutUnits.Suffix(_planeShiftUnits.Unit),
+                PlaneShiftEnabled = port is { Kind: PlanarPortKind.Edge, Uncalibrated: false } || Working.PlaneShiftUm(ports[i].Number) != 0,
             };
             // Wired AFTER construction: the initialiser above seeds Kind from what is already
             // stored, and a seed must not commit an edit or push an undo entry.
             int index = i;
             row.KindChanged += _ => CommitPortKind(index);
+            row.PlaneShiftTyped += () => RefreshShiftedPlanes(typed: true);
             PortRows.Add(row);
         }
+        RefreshShiftedPlanes(typed: false);
         OnPropertyChanged(nameof(ShowPortList));
         OnPropertyChanged(nameof(ShowNearFarPortZ0));
         RebuildPort3DRows();

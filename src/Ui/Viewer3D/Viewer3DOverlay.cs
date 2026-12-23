@@ -431,6 +431,47 @@ public sealed class Viewer3DOverlay : Control
     private static readonly IBrush PlaneBrush = new SolidColorBrush(Color.FromRgb(255, 90, 255));
     private static readonly IBrush PlaneFill = new SolidColorBrush(Color.FromArgb(46, 255, 90, 255));
 
+    private static readonly IBrush DeembedBrush = new SolidColorBrush(Color.FromRgb(Em3dDeembedArrow.Colour.R, Em3dDeembedArrow.Colour.G,
+                                                                                    Em3dDeembedArrow.Colour.B));
+
+    /// <summary>The selected ports' de-embedding arrows (Em3dDeembedArrow has their geometry and sizes): each a dashed shaft to
+    /// scale, a filled head on the moved reference plane, and the port's outline dashed there. Its label is laid out with the ports'.</summary>
+    private static void DeembedArrows(DrawingContext ctx, List<Em3dDeembedArrow> arrows, Func<CircuitRF.Engine.Em3d.Point3, (Point P, bool Ok)> screen,
+                                      bool dark)
+    {
+        if (arrows.Count == 0) return;
+        var outline = new Pen(DeembedBrush, Em3dDeembedArrow.OutlineWidth)
+        {
+            DashStyle = new DashStyle([Em3dDeembedArrow.OutlineDash, Em3dDeembedArrow.OutlineGap], 0),
+        };
+        foreach (var arrow in arrows)
+        {
+            foreach (var (p, q) in arrow.Outline)
+                if (screen(p) is (var sp, true) && screen(q) is (var sq, true)) ctx.DrawLine(outline, sp, sq);
+            if (screen(arrow.From) is not (var a, true) || screen(arrow.To) is not (var b, true)) continue;
+            if (Em3dDeembedArrow.Head(a.X, a.Y, b.X, b.Y, 1) is not { } head) continue;
+            var (width, halo) = Em3dDeembedArrow.Widths(Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)), 1);
+            var shaft = new Pen(DeembedBrush, width)
+            {
+                DashStyle = new DashStyle([Em3dDeembedArrow.ShaftDash, Em3dDeembedArrow.ShaftGap], 0),
+            };
+            var neck = new Point(head.NeckX, head.NeckY);
+            var g = new StreamGeometry();
+            using (var c = g.Open())
+            {
+                c.BeginFigure(b, true);
+                c.LineTo(new Point(head.LeftX, head.LeftY));
+                c.LineTo(new Point(head.RightX, head.RightY));
+                c.EndFigure(true);
+            }
+            IBrush under = dark ? Brushes.Black : Brushes.White;
+            ctx.DrawLine(new Pen(under, width + 2 * halo), a, neck);
+            ctx.DrawGeometry(under, new Pen(under, 2 * halo), g);
+            ctx.DrawLine(shaft, a, neck);
+            ctx.DrawGeometry(DeembedBrush, null, g);
+        }
+    }
+
     /// <summary>brief-em3d-45 — the drawing's chrome: construction dashed, a selected polyline in the selection colour,
     /// the rubber band in amber over a halo, fixed points as dots, a crossing in red.</summary>
     private static void Drawing(DrawingContext ctx, Viewer3DViewModel vm, Viewer3DDrawOverlay d, double w, double h, bool dark,
@@ -531,7 +572,16 @@ public sealed class Viewer3DOverlay : Control
         var shown = new List<(Point At, string Text)>();
         foreach (var (at, text) in d.Labels)
             if (Screen(at) is (var lp, true)) shown.Add((lp, text));
-        DrawingLabels(ctx, shown, w, h, dark, springs, "label");
+        var shafts = new List<Point>();
+        foreach (var arrow in d.DeembedArrows)
+            if (Screen(arrow.From) is (var tail, true) && Screen(arrow.To) is (var tip, true))
+            {
+                shown.Add((tip, arrow.Label));
+                int steps = Math.Clamp((int)(Math.Sqrt((tip.X - tail.X) * (tip.X - tail.X) + (tip.Y - tail.Y) * (tip.Y - tail.Y)) / 6), 1, 400);
+                for (int k = 1; k < steps; k++) shafts.Add(tail + (tip - tail) * ((double)k / steps));
+            }
+        DrawingLabels(ctx, shown, w, h, dark, springs, "label", shafts);
+        DeembedArrows(ctx, d.DeembedArrows, Screen, dark);
         Lines(d.Selected, new Pen(new SolidColorBrush(Color.FromRgb(255, 90, 255)), 2));
         // The face a tool lands on, in the hover's cyan: only that face, never the whole object it belongs to.
         foreach (var rings in d.TargetFaces)
@@ -996,12 +1046,12 @@ public sealed class Viewer3DOverlay : Control
     /// side as the camera turns swings over rather than jumping; a picture (no springs) draws the laid-out place.
     /// </summary>
     private static void DrawingLabels(DrawingContext ctx, List<(Point At, string Text)> labels, double w, double h, bool dark,
-                                      Viewer3DLabelSpring? springs, string channel)
+                                      Viewer3DLabelSpring? springs, string channel, IReadOnlyList<Point>? avoid = null)
     {
         if (labels.Count == 0) return;
         IBrush ink = dark ? Brushes.White : Brushes.Black;
         var texts = labels.Select(l => Label(l.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Face, 11, ink)).ToList();
-        var placed = Viewer3DLabelLayout.Place([.. labels.Select(l => l.At)], [.. texts.Select(t => new Size(t.Width + 8, t.Height + 6))], w, h);
+        var placed = Viewer3DLabelLayout.Place([.. labels.Select(l => l.At)], [.. texts.Select(t => new Size(t.Width + 8, t.Height + 6))], w, h, avoid);
         var boxes = springs is null
             ? placed
             : springs.Follow(channel, [.. labels.Select(l => l.At)], [.. labels.Select(l => l.Text)], [.. placed.Select(p => p.Box)])

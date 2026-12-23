@@ -571,6 +571,20 @@ public sealed class Em3dWallCalibration
         ];
     }
 
+    /// <summary>The run's note with Calibrate wall ports off: the S-parameters are the raw ones, and the wall ports whose De-embed
+    /// distance was therefore not applied, by number.</summary>
+    public static string RawNote(IEnumerable<Em3dPort> ports)
+        => "Calibrate wall ports is off: the S-parameters are the RAW ones at each wall port's gap, in the port's Z0, with " +
+           "the gap and the wall's own field still in them." + (DistancesNotApplied(ports) is { } not ? " " + not : "");
+
+    /// <summary>The wall ports whose De-embed distance a raw run does not apply, as one sentence; null when none has one.</summary>
+    public static string? DistancesNotApplied(IEnumerable<Em3dPort> ports)
+    {
+        var moved = ports.Where(p => p.Wall is not null && p.ReferencePlane.ShiftM != 0)
+                         .Select(p => $"port {p.Number} ({(p.ReferencePlane.ShiftM * 1e3).ToString("0.######", CultureInfo.InvariantCulture)} mm)").ToList();
+        return moved.Count == 0 ? null : $"De-embed distance not applied: {string.Join(", ", moved)}.";
+    }
+
     /// <summary>R-pwl3-12 — a wall port's own words in a Touchstone header's port line (ASCII): calibrated at the wall and where its
     /// reference plane is, or the raw S across its gap. Every solver's header says it the same way.</summary>
     public static string SnpPortWords(Em3dPort p, bool calibrated)

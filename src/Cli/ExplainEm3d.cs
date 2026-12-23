@@ -284,7 +284,12 @@ internal static class ExplainEm3d
         }
         foreach (var r in setup.Ports3D.Where(r => r.Kind == Em3dPortKind.Wave && !fromCem))
             lines.Add($"port {r.Port}: run as a wave port, chosen by this setup's Ports3D.");
-        if (!setup.CalibrateWallPorts) { lines.Add("Calibrate wall ports is off: a run publishes the raw S at each gap."); return lines; }
+        if (!setup.CalibrateWallPorts)
+        {
+            lines.Add("Calibrate wall ports is off: a run publishes the raw S at each gap.");
+            if (Em3dWallCalibration.DistancesNotApplied(p.Ports) is { } notApplied) lines.Add(notApplied);
+            return lines;
+        }
         // A comparison solves each solver's own standards (its structure is calibrated with them), so each is listed. On openEMS the
         // run first widens each gap to whole grid cells (R-pwl6-2), and the standards are built from that problem.
         var solvers = Em3dSolvers.Of(setup.Solver3D).Select(x => x.Id).DefaultIfEmpty(PalaceSolver.Id).ToList();

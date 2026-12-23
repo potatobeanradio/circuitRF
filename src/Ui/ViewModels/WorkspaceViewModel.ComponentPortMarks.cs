@@ -98,6 +98,7 @@ public partial class WorkspaceViewModel
     private void ReleaseComponentPortMarks(EmSetupEditorViewModel vm)
     {
         vm.CancelComponentPortMarks();
+        if (OpenLayoutOfEmSetup(vm) is var (layout, _) && ReferenceEquals(layout.ShiftedPlanes, vm.ShiftedPlanes)) layout.ShiftedPlanes = [];
         LeaveOtherLayouts(vm, null);
     }
 
