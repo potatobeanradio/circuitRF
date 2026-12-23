@@ -1,0 +1,22 @@
+{
+  "source": "Published closed forms, computed outside circuitRF: Hammerstad-Jensen static microstrip with the thickness correction, and Cohn's centred stripline with Wheeler's thickness ratio.",
+  "thinMicrostrip": {
+    "wMeters": 0.0011,
+    "hMeters": 0.000508,
+    "tMeters": 1.75e-05,
+    "er": 3.66,
+    "z0Ohms": 49.760286985726715,
+    "eeff": 2.830578538703042,
+    "z0Tolerance": 0.005
+  },
+  "centredStripline": {
+    "wMeters": 0.00018,
+    "hMeters": 0.0002,
+    "tMeters": 3.5e-05,
+    "er": 3.66,
+    "z0Ohms": 49.046576796036526,
+    "eeff": 3.66,
+    "z0Tolerance": 0.015,
+    "eeffTolerance": 0.005
+  }
+}

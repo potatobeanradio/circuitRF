@@ -14,7 +14,7 @@ broadband sweeps from **1 kHz to 40+ GHz**.
 ## 2. Layer Separation & UI Firewall
 
 All computation, document modeling, and 2D drawing live strictly **below the UI firewall** so the
-solver can be reused identically by desktop UI, headless CLI verbs, and automated tests:
+solver can be reused identically by the desktop UI and by automated tests:
 
 | Layer / Project | Responsibility | Key Types |
 | :--- | :--- | :--- |
@@ -153,6 +153,7 @@ thickness divided by the undercut on one side.
 
 - `tests/RfCore.Tests/MixedModeSParameterTests.cs` — Exact round-trip, unitary norm preservation,
   reciprocity, and even/odd decoupling (`Sdd == S_odd`, `Scc == S_even`, `Sdc == Scd == 0`).
+- `tests/Engine.Tests/Mom/LineFieldSolverTestdataTests.cs` — thin microstrip and centred stripline against `testdata/line-solver/refs.json`, the closed forms computed outside circuitRF.
 - `tests/Engine.Tests/Mom/LineFieldSolverTests.cs` — `ParallelPlateGreen2D` finite-difference gradient
   and boundary conditions, centred stripline vs Cohn closed-form (`< 1.5%`), microstrip vs Kernel A
   BEM (`< 0.2%`) and Hammerstad-Jensen thin-strip (`< 0.5%`), trapezoidal etch and conformal solder-mask
