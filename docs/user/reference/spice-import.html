@@ -95,6 +95,8 @@ opens the definition picker instead.</p>
 <p><strong>A component circuitRF does not recognise</strong> is drawn as a placeholder cell on the same nets, with a warning in Messages and a
 note on the schematic. A placeholder has a symbol and no model, so the schematic will not simulate until you give that cell a
 schematic or replace it. A line that cannot be read at all is listed as not imported.</p>
+<p>From the command line it is <a href="cli.html#import-netlist"><code>import netlist</code></a>, and
+<a href="cli.html#netlist-to-schematic"><code>netlist --to-schematic</code></a> draws one as a single <code>.csch</code>.</p>
 <p>From a SPICE deck:</p>
 <ul>
 <li>a source's <code>AC</code> value becomes its <code>AcMag</code> and <code>AcPhase</code>, and a voltage source with <code>portnum</code> becomes a Term;</li>

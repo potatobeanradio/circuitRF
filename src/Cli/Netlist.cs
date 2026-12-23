@@ -43,7 +43,7 @@ namespace CircuitRF.Cli;
 /// out of a schematic and out of nothing else, so the view is never a question.</para>
 ///
 /// <para><b><c>--to-schematic</c> runs it the other way</b> (brief-agent-authoring-overview.md AA-6):
-/// a <c>.cnl</c> in, a drawn <c>.csch</c> out that extracts back to the same instances, nets and
+/// a netlist in (a <c>.cnl</c>, SPICE, VACASK or <c>define … end</c>), a drawn <c>.csch</c> out that extracts back to the same instances, nets and
 /// values. <see cref="NetlistToSchematic"/> is that half.</para>
 /// </summary>
 internal static class Netlist
@@ -51,7 +51,7 @@ internal static class Netlist
     public static int Run(string[] args)
     {
         string? path = null, output = null, cell = null, analysis = null, dialect = null;
-        string? ipc = null, placement = null, bom = null;
+        string? ipc = null, placement = null, bom = null, section = null;
         bool toSchematic = false, flatten = false;
 
         for (int i = 0; i < args.Length; i++)
@@ -65,6 +65,7 @@ internal static class Netlist
                 case "--ipc" when i + 1 < args.Length:            ipc       = args[++i]; continue;
                 case "--placement" when i + 1 < args.Length:      placement = args[++i]; continue;
                 case "--bom" when i + 1 < args.Length:            bom       = args[++i]; continue;
+                case "--section" when i + 1 < args.Length:        section   = args[++i]; continue;
                 case "--to-schematic":                            toSchematic = true;    continue;
                 case "--flatten":                                 flatten = true;        continue;
                 default:
@@ -92,10 +93,11 @@ internal static class Netlist
         // AA-6: the other direction — a drawing from a netlist. Its own file, as the board is.
         if (toSchematic)
         {
-            foreach (var (flag, given) in new[] { ("--cell", cell), ("--ipc", ipc), ("--placement", placement), ("--bom", bom) })
+            foreach (var (flag, given) in new[] { ("--ipc", ipc), ("--placement", placement), ("--bom", bom) })
                 if (given is not null) return JsonRun.Fail(CliDiagnostics.NetlistToSchematicConflictingFlag(flag));
-            return NetlistToSchematic.Run(path, kind, output);
+            return NetlistToSchematic.Run(path, kind, output, cell, section);
         }
+        if (section is not null) return JsonRun.Fail(CliDiagnostics.NetlistUnknownOption("--section (only with --to-schematic)"));
         // Every top-level Match as its L and C elements: the Designer's Flatten to Cell, headless.
         if (flatten)
         {
@@ -201,7 +203,7 @@ internal static class Netlist
             "       circuitrf netlist <path.clay | cell-folder> "
           + "[--ipc out.ipc] [--placement out.csv] [--bom out.csv]");
         Console.Error.WriteLine(
-            "       circuitrf netlist <path.cnl> --to-schematic [-o out.csch]");
+            "       circuitrf netlist <file.cnl | SPICE or VACASK deck> --to-schematic [-o out.csch] [--cell DEF] [--section S]");
         Console.Error.WriteLine(
             "       circuitrf netlist <path.cnl | path.csch> --flatten [-o out.cnl]");
         return 1;

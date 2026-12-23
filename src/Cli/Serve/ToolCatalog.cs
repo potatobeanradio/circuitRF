@@ -1293,7 +1293,7 @@ internal static class ToolCatalog
         // look. Both are single-mode now, like `render`.
         new("import",
             "Bring something in: a component as a cell (a footprint and its symbol); a process design kit, referenced from the "
-          + "workspace with its parts placeable; a library model copied in as an editable cell; a schematic design (.kicad_sch, EDIF "
+          + "workspace with its parts placeable; a library model copied in as an editable cell; a netlist (SPICE, ngspice, VACASK, .cnl) as a new cell with a drawn schematic; a schematic design (.kicad_sch, EDIF "
           + "2.0.0, or a binary .DSN of version 2.0 or 3.2) as a new cell with its own schematic, reporting the connectivity check against the source (exit 1 when "
           + "it is not matched, the cell still written); a segmented voxel model (NIfTI, raw, a "
           + "DiscMaterial .h5, or a tetrahedral .node/.ele voxelised) or per-tissue closed surfaces (STL, OBJ, PLY) into a .c3d. "
@@ -1351,6 +1351,18 @@ internal static class ToolCatalog
                     "A vendor part library, referenced from the workspace and indexed — never copied. "
                   + "result.library has the part count and folder groups; encrypted files are counted, and a folder with "
                   + "no readable part is refused."),
+                new("netlist", ["import", "netlist"],
+                    [new("path", true, "The netlist: a SPICE or ngspice deck, a VACASK deck, a .cnl, or a 'define … end' netlist. Identified by its content.")],
+                    [
+                        new("into",    "--into",    OptKind.Path, "The workspace or folder the cell is created in."),
+                        new("name",    "--name",    OptKind.Str,  "The new cell's name. Default: the file's stem, or the definition's own name."),
+                        new("cell",    "--cell",    OptKind.Str,  "Which definitions, comma-separated, when the file holds only .subckt and .model."),
+                        new("section", "--section", OptKind.Str,  "Which .lib section of such a file."),
+                        new("list",    "--list",    OptKind.Flag, "Report the definitions and sections; write nothing."),
+                    ],
+                    "A new cell with a drawn schematic; the cells it calls go in <name>_parts beside it. A component circuitRF does "
+                  + "not recognise is a placeholder cell with no model and an import.netlist.warning. Analyses are not imported, "
+                  + "except a .cnl's own."),
                 // brief-schimp-5 R-si5-6 — the dialog's fields as arguments; every default is the dialog's.
                 new("schematic", ["import", "schematic"],
                     [new("path", true, "The schematic design file: .kicad_sch, EDIF 2.0.0 (.edf, .edn, .edif), a binary .DSN or an ABL library. Classified by content.")],
@@ -1605,7 +1617,7 @@ internal static class ToolCatalog
           + "it will run, and for checking your own authoring against a known-good one. Given a "
           + ".clay it PROJECTS the board instead: a board netlist, a placement table and a bill of "
           + "materials, from one reading of the artwork, so the three cannot disagree. With "
-          + "toSchematic it runs the other way: a .cnl you wrote becomes a readable drawn .csch. With an output ending .cir it "
+          + "toSchematic it runs the other way: a netlist (a .cnl you wrote, a SPICE, ngspice or VACASK deck) becomes a readable drawn .csch. With an output ending .cir it "
           + "writes one analysis of the bench (transient, AC, DC or S-parameters) as a SPICE deck for ngspice — exact or refused: every element with no exact "
           + "translation is listed at once and nothing is written (SpiceLines=rlgc and SpiceFit=yes on the tran line ask for the "
           + "approximate ones, each reported; an S-parameter block follows SnpAs=file|snp2le|fit|refuse, its file or model written beside the deck). With an output ending .sim, or dialect=vacask, it writes the bench as a VACASK deck "
@@ -1617,13 +1629,14 @@ internal static class ToolCatalog
                 new("", [ "netlist" ],
                     [new("path", true,
                         "A .csch, a cell folder, or a workspace with cell — or a .clay, with at least "
-                      + "one of ipc/placement/bom — or a .cnl, with toSchematic.")],
+                      + "one of ipc/placement/bom — or a .cnl, SPICE, VACASK or define…end netlist, with toSchematic.")],
                     [
                         HostWorkspace,
                         new("output", "-o", OptKind.Path,
                             "Where the .cnl is written, a .cir for the SPICE deck of one analysis, or a .sim for a VACASK "
                           + "deck (a .cnl bench is taken too). Without it the .cnl text comes back in the result."),
-                        new("cell", "--cell", OptKind.Str, "Which cell, when the path is a workspace."),
+                        new("cell", "--cell", OptKind.Str, "Which cell, when the path is a workspace; with toSchematic, which definition of a file of .subckt and .model only."),
+                        new("section", "--section", OptKind.Str, "With toSchematic: which .lib section of such a file."),
                         new("analysis", "--analysis", OptKind.Str,
                             "With a .cir output: which analysis the deck is for, when the bench has several. With a .sim "
                           + "output (or dialect=vacask): the analyses to write, comma-separated; by default every one VACASK can run."),
@@ -1631,12 +1644,13 @@ internal static class ToolCatalog
                             "The deck's dialect, vacask or ngspice; it overrides the output's extension (.sim is vacask, .cir ngspice). "
                           + "Needs output."),
                         new("toSchematic", "--to-schematic", OptKind.Flag,
-                            "The other direction: path is a .cnl, and the result is a DRAWN schematic (.csch) — "
+                            "The other direction: path is a netlist, identified by its content, and the result is a DRAWN schematic (.csch) — "
                           + "the signal path left to right with the ports at its ends, shunt elements dropped "
                           + "below, a ground symbol on every terminal on net 0, orthogonal wires, and every net "
                           + "labelled with its netlist name. It extracts back to the same instances, nets and "
-                          + "values. Refused, with every cause named, for a netlist that defines cells or uses a "
-                          + "type with no schematic symbol. output, when given, must end in .csch."),
+                          + "values. The cells a netlist defines or calls are written beside it in <name>_parts, which needs "
+                          + "output. In a .cnl a type with no schematic symbol is refused; in any other netlist it is drawn as a "
+                          + "placeholder cell with no model, with a warning. output, when given, must end in .csch."),
                         new("flatten", "--flatten", OptKind.Flag,
                             "Every top-level Match line replaced by the L and C elements its ladder stamps, "
                           + "values in nH and pF: the Match Designer's Flatten to Cell, so the synthesised "

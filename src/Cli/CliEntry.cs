@@ -3373,11 +3373,13 @@ static int PrintHelp()
     Console.WriteLine("  snp    <file.sNp>    (the S-Parameter Viewer: what the file states, and its Smith, dB and phase plots)");
     Console.WriteLine("  elab   <file.cnl|.csch>   (dump elaborated netlist)");
     Console.WriteLine("  netlist <path.csch> [-o out.cnl]  (the extraction Simulate performs)");
+    Console.WriteLine("  netlist <netlist> --to-schematic [-o out.csch]  (a .cnl, SPICE, ngspice or VACASK netlist, drawn)");
     Console.WriteLine("  netlist <path.cnl|.csch> --flatten [-o out.cnl]  (every Match as its L and C parts)");
     Console.WriteLine("  convert <in> -o <out>  (layout interchange: any format to any other)");
     Console.WriteLine("  new workspace <dir>    (a workspace, with a technology copied in)");
     Console.WriteLine("  new cell <ws> <name>   (a cell folder with its view files)");
     Console.WriteLine("  import part <file>     (a footprint and its symbol, as a cell)");
+    Console.WriteLine("  import netlist <file>  (a SPICE, ngspice, VACASK or .cnl netlist, as a new cell)");
     Console.WriteLine("  import schematic <file> (a .kicad_sch, EDIF or binary .DSN design, as a new cell)");
     Console.WriteLine("  export part <cell> --library <dir>  (a cell as a model in a model library)");
     Console.WriteLine("  pcell   new|check|render|export|import|ops <cell>  (the PCell Designer: a designed cell, its check,");
@@ -3522,6 +3524,11 @@ static int PrintHelp()
     Console.WriteLine("  --list-parts            report what the source holds, create nothing");
     Console.WriteLine("  --tech <file.ctech>     the technology the layers reconcile against");
     Console.WriteLine("  --add-layers            write the part's new layers into that technology");
+    Console.WriteLine("  import netlist <file> --into <workspace-or-dir>");
+    Console.WriteLine("  --name N                the new cell's name. Default: the file's stem");
+    Console.WriteLine("  --cell DEF[,DEF]        which definitions, of a file holding only .subckt and .model");
+    Console.WriteLine("  --section S             which .lib section of such a file");
+    Console.WriteLine("  --list                  report the definitions and sections; write nothing");
     Console.WriteLine("  import schematic <file> --into <workspace-or-dir>");
     Console.WriteLine("  --cell N                the new cell's name. Default: the file's stem");
     Console.WriteLine("  --port <ref-or-net>     make a connector or a net a circuitRF Port (repeat; none by default)");

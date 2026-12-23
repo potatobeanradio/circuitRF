@@ -283,11 +283,64 @@ public sealed class NetlistToSchematicTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(expected, File.ReadAllText(outPath));
 
         string refusedOut = Path.Combine(_root, "verb", "pi.csch");
-        var refused = RunCli("netlist", Path.Combine(RepoRoot(), "testdata", "pi_network.cnl"),
+        var refused = RunCli("netlist", Path.Combine(RepoRoot(), "testdata", "A3", "semi_capacitor.cnl"),
                              "--to-schematic", "-o", refusedOut, "--json");
         Assert.Equal(1, refused.ExitCode);
         Assert.Contains("netlist.to-schematic.refused", Ids(refused.StdOut));
         Assert.False(File.Exists(refusedOut));
+    }
+
+    /// <summary>A VACASK deck, a SPICE deck and a <c>.cnl</c>, each with a cell of its own, draw as one <c>.csch</c> with the cells beside it
+    /// whose references resolve: the drawing extracts to a circuit that solves to the divider's own voltage. Drawing it again is
+    /// refused rather than writing over the cells.</summary>
+    [Theory]
+    [InlineData("div.sim", "divider\nload \"resistor.osdi\"\nmodel r resistor\nmodel v vsource\nv1 (in 0) v dc=3\nx1 (in out) half\nsubckt half(a b)\nr1 (a b) r r=1k\nr2 (b 0) r r=2k\nends\n")]
+    [InlineData("div.cir", "divider\nV1 in 0 3\nX1 in out half\n.subckt half a b\nR1 a b 1k\nR2 b 0 2k\n.ends\n.end\n")]
+    [InlineData("div.cnl", "define half (a b)\n  R:R1 a b R=1000 Ohm\n  R:R2 b 0 R=2000 Ohm\nend half\nVdc:V1 in 0 Vdc=3 V\nhalf:X1 in out\n")]
+    public void ANetlistThatCallsACell_DrawsWithTheCellBesideIt(string file, string text)
+    {
+        Directory.CreateDirectory(_root);
+        string path = Path.Combine(_root, file);
+        File.WriteAllText(path, text);
+        foreach (string csch in new[] { Path.Combine(_root, "loose", "div.csch"), Path.Combine(_root, "ws", "Div", "schematic", "Div.csch") })
+        {
+            var run = RunCli("netlist", path, "--to-schematic", "-o", csch);
+            Assert.True(run.ExitCode == 0, run.StdErr + run.StdOut);
+            Assert.DoesNotContain("warning", run.StdErr);
+
+            var (lib, tb) = new CnlReader().Read(SchematicCircuit.CnlTextOf(csch), "tb", _root);
+            var nl = new CircuitRF.Core.Elaboration.Elaborator(lib).Elaborate(tb);
+            var solved = CircuitRF.Engine.NonlinearDcEngine.Run(nl);
+            var (rows, names) = nl.Nodes.ResultRows(excludeInternal: false);
+            Assert.Equal(2.0, solved.NodeVoltages[rows[Array.IndexOf(names, "out")] - 1], 1e-6);
+
+            Assert.Equal(1, RunCli("netlist", path, "--to-schematic", "-o", csch).ExitCode);
+        }
+        Assert.Equal(1, RunCli("netlist", path, "--to-schematic").ExitCode);   // nowhere to put the cell
+    }
+
+    /// <summary><c>import netlist</c> writes the cell the menu writes, says what it did not recognise, and asks which definition.</summary>
+    [Fact]
+    public void ImportNetlist_WritesTheMenusCell_AndAsksWhichDefinition()
+    {
+        Directory.CreateDirectory(_root);
+        string deck = Path.Combine(_root, "odd.sim");
+        File.WriteAllText(deck, "odd\nmodel r resistor\nmodel op opamp\nr1 (a 0) r r=1k\nu1 (a 0 b) op\n");
+        var run = RunCli("import", "netlist", deck, "--into", _root, "--name", "Odd", "--json");
+        Assert.True(run.ExitCode == 0, run.StdErr + run.StdOut);
+        Assert.Contains("import.netlist.warning", Ids(run.StdOut));
+
+        string other = Path.Combine(_root, "menu");
+        Directory.CreateDirectory(other);
+        var menu = NetlistImport.Import(NetlistImport.Read(deck), other, "Odd");
+        Assert.Equal(File.ReadAllText(menu.SchematicPath!), File.ReadAllText(Path.Combine(_root, "Odd", "schematic", "Odd.csch")));
+
+        string parts = Path.Combine(_root, "parts.lib");
+        File.WriteAllText(parts, "* parts\n.subckt one a b\nR1 a b 1k\n.ends\n.subckt two a b\nR1 a b 2k\n.ends\n");
+        Assert.Contains("import.netlist.ambiguous", Ids(RunCli("import", "netlist", parts, "--into", _root, "--json").StdOut));
+        Assert.Equal(0, RunCli("import", "netlist", parts, "--into", _root, "--cell", "two").ExitCode);
+        Assert.Contains("R=2000", SchematicCircuit.CnlTextOf(Path.Combine(_root, "two", "schematic", "two.csch")).Replace("2k", "2000"));
+        Assert.Equal(0, RunCli("netlist", parts, "--to-schematic", "--cell", "one", "-o", Path.Combine(_root, "one.csch")).ExitCode);
     }
 
     // ── the comparison ───────────────────────────────────────────────────────

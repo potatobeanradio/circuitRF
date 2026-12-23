@@ -59,6 +59,7 @@
 <li><a href="#convert"><code>convert</code> — layout interchange</a></li>
 <li><a href="#new"><code>new</code> — a workspace or a cell</a></li>
 <li><a href="#import"><code>import part</code> — a footprint and its symbol</a></li>
+<li><a href="#import-netlist"><code>import netlist</code> — a SPICE, ngspice or VACASK netlist, as a cell</a></li>
 <li><a href="#import-schematic"><code>import schematic</code> — another editor's schematic, as a cell</a></li>
 <li><a href="#export-part"><code>export part</code> — a cell as a model in a model library</a></li>
 <li><a href="#import-model"><code>import model</code> — a library model, as a workspace cell</a></li>
@@ -389,6 +390,12 @@ convention behind both.</p>
 <td>A cell folder holding the land patterns and the symbol</td>
 </tr>
 <tr>
+<td><code>import netlist</code></td>
+<td>a SPICE, ngspice, VACASK, <code>.cnl</code> or <code>define … end</code> netlist</td>
+<td>The same code <strong>File ▸ Import ▸ Netlist…</strong> runs</td>
+<td>A cell folder with a drawn schematic, and a folder of the cells it calls beside it</td>
+</tr>
+<tr>
 <td><code>import model</code></td>
 <td>a library model folder</td>
 <td>The same code <strong>Copy to Workspace…</strong> runs</td>
@@ -432,7 +439,7 @@ convention behind both.</p>
 </tr>
 <tr>
 <td><code>netlist</code></td>
-<td>a <code>.csch</code>, a cell folder, or a workspace — or a <code>.cnl</code> with <code>--to-schematic</code> or <code>--flatten</code></td>
+<td>a <code>.csch</code>, a cell folder, or a workspace — or any netlist with <code>--to-schematic</code>, or a <code>.cnl</code> with <code>--flatten</code></td>
 <td>The same extraction <strong>Simulate</strong> performs, or that extraction run backwards; with <code>--flatten</code>, the Match Designer's <strong>Flatten to Cell</strong></td>
 <td>A <code>.cnl</code>, or the netlist text to stdout; a drawn <code>.csch</code> with <code>--to-schematic</code>; with <code>--flatten</code>, every Match line as its L and C parts (nH, pF)</td>
 </tr>
@@ -3408,6 +3415,24 @@ the library, a library whose <code>library.clib</code> names no <code>Publisher<
 <code>--json</code> lists the two files and the fingerprint. <code>check</code> on a signed library reports what the signature means for
 you.</p>
 <hr />
+<h2 id="import-netlist"><code>import netlist</code> — a netlist, as a cell with a drawn schematic</h2>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf import netlist &lt;file&gt; --into &lt;workspace-or-dir&gt; [--name N] [--cell DEF[,DEF]] [--section S] [--list]</code></pre>
+<p>The same code <strong>File ▸ Import ▸ Netlist…</strong> runs, on the same files: a SPICE or ngspice deck, a VACASK deck, a <code>.cnl</code>, or a
+<code>define … end</code> netlist. The content decides which it is.
+<a href="spice-import.html#netlist">Importing a whole netlist</a> says what comes across.</p>
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf import netlist amp.sim --into ~/designs/Amp
+<span class="output">warning: m1 is not a component circuitRF recognises, so it is drawn as the placeholder cell 'bsim4', which has no model. …
+~/designs/Amp/amp
+~/designs/Amp/amp/schematic/amp.csch
+~/designs/Amp/amp_parts/bsim4</span></code></pre>
+<ul>
+<li><code>--name</code> is the new cell's name. Without it the cell is named after the file.</li>
+<li><strong>A file holding only <code>.subckt</code> and <code>.model</code> definitions</strong> needs <code>--cell</code> when it has more than one: the command lists them.
+<code>--cell A,B</code> imports several, each under its own name. <code>--section</code> picks a <code>.lib</code> section.</li>
+<li><code>--list</code> reports the definitions and sections and writes nothing.</li>
+<li>A component circuitRF does not recognise is a warning, and the command still exits <strong>0</strong>: read the warnings before you simulate.</li>
+</ul>
+<hr />
 <h2 id="import-schematic"><code>import schematic</code> — another editor's schematic, as a cell</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf import schematic &lt;file&gt; --into &lt;workspace-or-dir&gt; [--cell N] [--port &lt;ref-or-net&gt;]...
                                   [--symbol-cell &lt;ref&gt;]... [--codepage N] [--list]</code></pre>
@@ -4402,7 +4427,7 @@ A file that is not a full grid is refused with the reader's own sentence.</p>
 <hr />
 <h2 id="netlist"><code>netlist</code> — the netlist a schematic runs as</h2>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist &lt;path.csch | cell-folder | workspace --cell N&gt; [-o out.cnl]
-<span class="prompt">$ </span>circuitrf netlist &lt;path.cnl&gt; --to-schematic [-o out.csch]
+<span class="prompt">$ </span>circuitrf netlist &lt;netlist&gt; --to-schematic [-o out.csch] [--cell DEF] [--section S]
 <span class="prompt">$ </span>circuitrf netlist &lt;path.csch | path.cnl&gt; -o out.sim|out.cir [--dialect vacask|ngspice] [--analysis A1,A2]</code></pre>
 <p>The extraction <strong>Simulate</strong> performs, as a file you can read. It takes a <code>.csch</code>, a cell folder, or a
 workspace with <code>--cell</code> — the same three inputs <a href="#render"><code>render</code></a> takes, resolved the same way.</p>
@@ -4438,8 +4463,9 @@ can run, whatever its <code>Solver</code>, or the ones <code>--analysis</code> n
 <h3 id="netlist-to-schematic">Drawing a netlist: <code>--to-schematic</code></h3>
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist filter.cnl --to-schematic -o filter.csch
 <span class="output">filter.csch</span></code></pre>
-<p>The other direction: a <code>.cnl</code> you wrote becomes a schematic you can open, review and edit. The
-drawing puts the signal path left to right, from port 1 to port 2, with the ports at its ends. Each
+<p>The other direction: a netlist becomes a schematic you can open, review and edit. It takes a <code>.cnl</code>, a
+SPICE or ngspice deck, a VACASK deck or a <code>define … end</code> netlist, and tells them apart by their content.
+<a href="#import-netlist"><code>import netlist</code></a> reads the same files into a cell of a workspace. The drawing puts the signal path left to right, from port 1 to port 2, with the ports at its ends. Each
 element hanging off a net on that path (a shunt capacitor, a termination, a port) drops below the
 net. An element bridging two nets on the path sits above it. Everything else goes in rows underneath,
 near what it connects to. Every terminal on net <code>0</code> gets its own ground symbol, every wire is
@@ -4455,10 +4481,13 @@ line left it to be inferred from its nets. Run <code>circuitrf netlist filter.cs
 result to see for yourself.</p>
 </div>
 <p><strong>A connection the router cannot draw without crossing something is made by net label</strong> — a real
-connection, so the circuit is unchanged, and the verb names the nets it did that for. <strong>A netlist it
-cannot draw is refused, with every cause named and nothing written:</strong> one that defines cells (a
-hierarchy needs a cell folder per definition), an instance whose type has no schematic symbol, or a
-wirebond, whose pins come from the design file it references. User functions and directives the
+connection, so the circuit is unchanged, and the verb names the nets it did that for. <strong>The cells a
+netlist defines or calls</strong> are written in <code>&lt;name&gt;_parts</code> beside the drawing, so such a netlist needs <code>-o</code>, and
+that folder must not exist yet.</p>
+<p><strong>A <code>.cnl</code> it cannot draw is refused, with every cause named and nothing written:</strong> an instance whose type has
+no schematic symbol, or a wirebond, whose pins come from the design file it references. In any other netlist a
+component circuitRF does not recognise is drawn as a placeholder cell, with a warning. <code>--cell</code> and <code>--section</code>
+pick from a file that holds only definitions, as they do for <code>import netlist</code>. User functions and directives the
 reader keeps verbatim have nowhere to go in a schematic. They are left out, and the verb says so.</p>
 <p>A Touchstone <code>File</code> reference is written relative to where the drawing is saved, so it still finds
 the same file. Without <code>-o</code> the drawing goes to stdout with its references relative to the netlist's

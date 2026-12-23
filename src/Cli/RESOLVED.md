@@ -6,6 +6,20 @@ what the design says.
 
 ---
 
+## `import netlist`, and `--to-schematic` for every netlist (2026-12-23)
+
+Both call `NetlistImport` in `src/Design`; the verbs parse arguments and report.
+
+- **A SPICE or VACASK drawing is built in a scratch folder beside its target and moved out of it**, because its builder writes whole
+  cells. A `.cnl` or `define … end` drawing is not: its file references are written relative to where the schematic will be, so it is
+  drawn for that place directly.
+- **`<name>_parts` is never written over**, so drawing the same hierarchical deck twice is a refusal. A flat one can be drawn again.
+- **An unknown type is a refusal in a `.cnl` and a placeholder anywhere else.**
+
+Gate: `NetlistToSchematicTests`.
+
+---
+
 ## AUT-13 — the installed `circuitRF` executable is the CLI (2026-09-24)
 
 `docs/design/cli.md` §20 has the design; these are the things that turned out to be true.

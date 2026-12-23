@@ -251,6 +251,7 @@ public static class SpiceCellImport
                          .ToList();
 
         var report = new List<string>();
+        IReadOnlyList<string> warnings = [];
         var dirs   = new Dictionary<string, (string Dir, string Schematic)>(StringComparer.Ordinal);
         var extra  = new List<string>();          // folders created that nobody explicitly chose
 
@@ -269,6 +270,7 @@ public static class SpiceCellImport
             var r = SubcircuitCellBuilder.WriteMany(parentDir, subs, scan.Subcircuits, sourceFile);
             report.AddRange(r.Report);
             extra.AddRange(r.AlsoCreated);
+            warnings = r.Warnings;
             foreach (var (_, name) in subs)
             {
                 string dir = Path.Combine(parentDir, name);
@@ -289,7 +291,7 @@ public static class SpiceCellImport
                        .Distinct(StringComparer.Ordinal)
                        .ToList();
 
-        return new SubcircuitCellResult(primary.Dir, primary.Schematic, also, report);
+        return new SubcircuitCellResult(primary.Dir, primary.Schematic, also, report) { Warnings = warnings };
     }
 
     private static string SchematicIn(string cellDir, string cellName)

@@ -763,6 +763,7 @@ public static class Authoring
         if (noun == "library") return VendorLibraryVerbs.ImportLibrary(args[1..]);
         if (noun == "pdk") return ImportPdk.Run(args[1..]);
         if (noun == "model") return ImportModel.Run(args[1..]);
+        if (noun == "netlist") return ImportNetlist.Run(args[1..]);
         if (noun != "part")
         {
             JsonRun.Report(CliDiagnostics.ImportUnknownNoun(noun));
@@ -1167,6 +1168,7 @@ public static class Authoring
             + VendorLibraryVerbs.ImportUsageText + "\n"
             + ImportPdk.UsageText + "\n"
             + ImportModel.UsageText + "\n"
+            + ImportNetlist.UsageText + "\n"
             + AnatomyImportVerb.UsageText);
         return 1;
     }

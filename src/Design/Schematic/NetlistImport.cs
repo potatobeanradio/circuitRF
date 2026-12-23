@@ -54,6 +54,7 @@ public sealed class NetlistImportRead
     // SPICE: the deck and everything it calls
     internal SubcircuitTranslation? Deck { get; init; }
     internal IReadOnlyList<SubcircuitTranslation> Definitions { get; init; } = [];
+    internal ModelCardTranslation? Card { get; init; }
 
     // the others: a bench (the file's own top level, or the one definition nothing else calls) and the cells it may call
     internal Library? Library { get; init; }
@@ -74,6 +75,12 @@ public sealed record NetlistImportResult(
 {
     public bool Ok => Refusal is null;
 }
+
+/// <summary>What <see cref="NetlistImport.Draw"/> did.</summary>
+/// <param name="AlsoCreated">The cells the drawing calls, written beside it.</param>
+public sealed record NetlistDrawing(
+    SchematicEditModel? Schematic, IReadOnlyList<string> AlsoCreated,
+    IReadOnlyList<string> Warnings, IReadOnlyList<string> Notes, string? Refusal);
 
 public static class NetlistImport
 {
@@ -329,6 +336,39 @@ public static class NetlistImport
         return string.Join('\n', lines);
     }
 
+    /// <summary>One definition of a <see cref="NetlistFileKind.SpiceLibrary"/>, as the circuit to import or draw.</summary>
+    public static NetlistImportRead Choose(NetlistImportRead read, SpiceCellScan scan, SpiceCellCandidate definition)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(scan);
+        ArgumentNullException.ThrowIfNull(definition);
+        return new NetlistImportRead
+        {
+            SourcePath = read.SourcePath, Kind = read.Kind, Deck = definition.Subcircuit, Definitions = scan.Subcircuits, Card = definition.Card,
+            Refusal = definition.IsSupported ? null : $"'{definition.Name}' cannot be built: {definition.Detail}",
+        };
+    }
+
+    /// <summary>Definitions chosen from a file that holds nothing else, each a cell of its own, as the definition picker makes them.</summary>
+    public static NetlistImportResult ImportDefinitions(NetlistImportRead read, SpiceCellScan scan,
+        IReadOnlyList<(SpiceCellCandidate Definition, string CellName)> chosen, string parentDir)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(chosen);
+        NetlistImportResult Refused(string why) => new(null, null, [], read.Warnings, read.Notes, why);
+        foreach (var (_, name) in chosen)
+            if (NameValidator.Validate(name) is { } bad) return Refused($"Invalid cell name '{name}': {bad}");
+        try
+        {
+            var r = SpiceCellImport.WriteMany(Path.GetFullPath(parentDir), chosen, scan, read.SourcePath);
+            return new NetlistImportResult(r.CellDir, r.SchematicPath, r.AlsoCreated, r.Warnings, [.. r.Report.Except(r.Warnings)], null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return Refused($"The netlist could not be imported: {ex.Message}");
+        }
+    }
+
     // ── importing ───────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
@@ -336,7 +376,10 @@ public static class NetlistImport
     /// calls go in <see cref="PartsFolderName"/> beside it. Everything is drawn before anything is written, and a failed write
     /// removes what it had written.
     /// </summary>
-    public static NetlistImportResult Import(NetlistImportRead read, string parentDir, string cellName)
+    public static NetlistImportResult Import(NetlistImportRead read, string parentDir, string cellName) =>
+        Import(read, parentDir, cellName, placeholders: true);
+
+    private static NetlistImportResult Import(NetlistImportRead read, string parentDir, string cellName, bool placeholders)
     {
         ArgumentNullException.ThrowIfNull(read);
         NetlistImportResult Refused(string why) => new(null, null, [], read.Warnings, read.Notes, why);
@@ -348,11 +391,8 @@ public static class NetlistImport
             return Refused($"The folder {parts} already exists, and the cells this netlist calls would go there; choose another name.");
         try
         {
-            if (read.Deck is not { } deck) return read.Library is null
-                ? Refused($"{Path.GetFileName(read.SourcePath)} holds definitions to choose from and no circuit of its own.")
-                : ImportBench(read, parent, cellName, parts);
-
-            var r = SubcircuitCellBuilder.WriteMany(parent, [(deck, cellName)], read.Definitions, read.SourcePath, PartsFolderName(cellName));
+            if (read.Library is not null) return ImportBench(read, parent, cellName, parts, placeholders);
+            if (WriteCells(read, parent, cellName) is not { } r) return Refused(NothingChosen(read));
             return new NetlistImportResult(r.CellDir, r.SchematicPath, r.AlsoCreated, [.. r.Warnings, .. read.Warnings],
                                            [.. r.Report.Except(r.Warnings), .. read.Notes], null);
         }
@@ -363,9 +403,145 @@ public static class NetlistImport
         }
     }
 
+    private static string NothingChosen(NetlistImportRead read) =>
+        $"{Path.GetFileName(read.SourcePath)} holds definitions to choose from and no circuit of its own.";
+
+    /// <summary>A SPICE or VACASK circuit's cells, or null when the file is definitions and none was chosen.</summary>
+    private static SubcircuitCellResult? WriteCells(NetlistImportRead read, string parent, string cellName) =>
+        read.Card is { } card && ModelCardCellBuilder.Write(parent, cellName, card) is var c
+            ? new SubcircuitCellResult(c.CellDir, c.SchematicPath, [], c.Report)
+            : read.Deck is { } deck
+                ? SubcircuitCellBuilder.WriteMany(parent, [(deck, cellName)], read.Definitions, read.SourcePath, PartsFolderName(cellName))
+                : null;
+
+    /// <summary>
+    /// <paramref name="read"/> drawn as the one schematic <paramref name="cschPath"/>, which is written over; the cells it calls go in
+    /// <see cref="PartsFolderName"/> beside it, or beside its cell when it is in a cell's <c>schematic/</c> folder, and that folder must
+    /// be new. A path in the <c>schematic/</c> folder of a cell that does not exist makes the cell, as <see cref="Import"/> does.
+    /// </summary>
+    /// <param name="write">False draws and writes nothing, which a circuit that needs cells of its own refuses.</param>
+    /// <param name="placeholders">False refuses a component circuitRF does not recognise.</param>
+    public static NetlistDrawing Draw(NetlistImportRead read, string cschPath, bool write = true, bool placeholders = true)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        NetlistDrawing Refused(string why) => new(null, [], read.Warnings, read.Notes, why);
+        if (read.Refusal is { } unreadable) return Refused(unreadable);
+        if (read.Library is null && read.Deck is null && read.Card is null) return Refused(NothingChosen(read));
+
+        string full = Path.GetFullPath(cschPath), dir = Path.GetDirectoryName(full)!, name = Path.GetFileNameWithoutExtension(full);
+        string? cellDir = Path.GetFileName(dir).Equals(CellFolder.SchematicSubFolder, StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(dir) : null;
+        string parent = dir, prefix = "";
+        if (cellDir is not null && Path.GetDirectoryName(cellDir) is { } above)
+        {
+            (parent, prefix) = (above, "../../");
+            if (write && !Directory.Exists(cellDir) && name.Equals(Path.GetFileName(cellDir), StringComparison.Ordinal))
+            {
+                Directory.CreateDirectory(parent);
+                var made = Import(read, parent, name, placeholders);
+                return new NetlistDrawing(made.SchematicPath is { } at ? SchematicPersistence.LoadFromFile(at).model : null,
+                                          made.CellDir is { } cell ? [cell, .. made.AlsoCreated] : [], made.Warnings, made.Notes, made.Refusal);
+            }
+            name = Path.GetFileName(cellDir);
+        }
+        string folder = PartsFolderName(name), parts = Path.Combine(parent, folder);
+
+        string? CannotWriteParts(IEnumerable<string> cells) =>
+            !write ? $"The circuit needs cells of its own ({string.Join(", ", cells)}), which are written beside the drawing: say where the drawing goes."
+            : Directory.Exists(parts) ? $"The folder {parts} already exists, and the cells this netlist calls would go there; choose another name, or remove it."
+            : null;
+
+        string? scratch = null;
+        bool madeParts = false;
+        try
+        {
+            if (read.Library is not null)
+            {
+                var plan = DrawBench(read, name, dir, prefix, parts, placeholders);
+                if (plan.Refusal is { } why) return Refused(why);
+                bool needs = plan.Cells.Count > 0 || plan.Placeholders.Made.Any();
+                if (needs && CannotWriteParts(plan.Cells.Select(c => c.Name).Concat(plan.Placeholders.Made.Select(p => p.Name))) is { } no) return Refused(no);
+                madeParts = needs;
+                var made = needs ? WriteParts(plan, parts) : [];
+                if (write) WriteSchematic(full, plan.Top!.Model);
+                return new NetlistDrawing(plan.Top!.Model, made, [.. plan.Warnings, .. read.Warnings], [.. plan.Notes, .. read.Notes], null);
+            }
+
+            // Built whole in a folder of its own, then the schematic and the parts folder are taken out of it: on the target's own
+            // drive when writing, so the folder is moved rather than copied.
+            scratch = write ? Path.Combine(parent, $".{Guid.NewGuid():N}") : Path.Combine(Path.GetTempPath(), $"crf-draw-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(scratch);
+            var r = WriteCells(read, scratch, name)!;
+            var model = SchematicPersistence.LoadFromFile(r.SchematicPath).model;
+            var also = r.AlsoCreated.Select(d => Path.Combine(parts, Path.GetFileName(d))).ToList();
+            if (also.Count > 0 && CannotWriteParts(also.Select(d => Path.GetFileName(d))) is { } cannot) return Refused(cannot);
+            string from = $"../../{folder}/";
+            foreach (var c in model.Components)
+                if (c.CellRef is { } called && called.StartsWith(from, StringComparison.Ordinal)) c.CellRef = $"{prefix}{folder}/{called[from.Length..]}";
+            if (write)
+            {
+                if (also.Count > 0) { Directory.Move(Path.Combine(scratch, folder), parts); madeParts = true; }
+                WriteSchematic(full, model);
+            }
+            return new NetlistDrawing(model, also, [.. r.Warnings, .. read.Warnings], [.. r.Report.Except(r.Warnings), .. read.Notes], null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            if (madeParts) TryDelete(parts);
+            return Refused($"The netlist could not be drawn: {ex.Message}");
+        }
+        finally { if (scratch is not null) TryDelete(scratch); }
+    }
+
+    private static void WriteSchematic(string path, SchematicEditModel model)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, SchematicPersistence.Serialize(model, Path.GetFileNameWithoutExtension(path)), new UTF8Encoding(false));
+    }
+
     private sealed record Drawn(string Name, string Dir, Cell? Cell, SchematicEditModel Model);
 
-    private static NetlistImportResult ImportBench(NetlistImportRead read, string parent, string cellName, string parts)
+    private sealed record BenchPlan(Drawn? Top, IReadOnlyList<Drawn> Cells, PlaceholderNames Placeholders,
+                                    IReadOnlyList<string> Warnings, IReadOnlyList<string> Notes, string? Refusal);
+
+    private static NetlistImportResult ImportBench(NetlistImportRead read, string parent, string cellName, string parts, bool placeholders)
+    {
+        string topDir = Path.Combine(parent, cellName);
+        var plan = DrawBench(read, cellName, CellFolder.SubFolderPath(topDir, ViewType.Schematic), "../../", parts, placeholders);
+        if (plan.Refusal is { } why) return new NetlistImportResult(null, null, [], read.Warnings, read.Notes, why);
+
+        bool madeParts = !Directory.Exists(parts), madeTop = false;
+        try
+        {
+            var also = WriteParts(plan, parts);
+            madeTop = true;
+            string schematic = WriteCell(parent, plan.Top!);
+            string file = Path.GetFileName(read.SourcePath);
+            return new NetlistImportResult(topDir, schematic, also, [.. plan.Warnings, .. read.Warnings],
+                [$"Imported {file} as {cellName}: {plan.Top!.Model.Components.Count(c => c.Symbol != SymbolKind.Ground)} component(s)"
+                 + (plan.Cells.Count > 0 ? $", with a cell for each of {string.Join(", ", plan.Cells.Select(c => c.Name))}" : "") + ".",
+                 .. plan.Notes, .. read.Notes], null);
+        }
+        catch
+        {
+            if (madeParts) TryDelete(parts);
+            if (madeTop) TryDelete(topDir);
+            throw;
+        }
+    }
+
+    private static List<string> WriteParts(BenchPlan plan, string parts)
+    {
+        var also = new List<string>();
+        if (plan.Cells.Count > 0 || plan.Placeholders.Made.Any()) Directory.CreateDirectory(parts);
+        foreach (var (name, pins) in plan.Placeholders.Made)
+            also.Add(SchematicImport.WriteSymbolOnlyCell(parts, name, AutoSymbolGenerator.Generate(name, pins)));
+        foreach (var c in plan.Cells) { WriteCell(parts, c); also.Add(c.Dir); }
+        return also;
+    }
+
+    /// <param name="topDir">The folder the top schematic will be in, and <paramref name="topPrefix"/> the way from it to the folder
+    /// that holds <paramref name="parts"/>.</param>
+    private static BenchPlan DrawBench(NetlistImportRead read, string cellName, string topDir, string topPrefix, string parts, bool placeholders)
     {
         var (lib, bench, top) = (read.Library!, read.Bench!, read.Top);
         var warnings = new List<string>();
@@ -391,8 +567,8 @@ public static class NetlistImport
 
         Drawn? Draw(string name, string dir, Cell? cell, TestBench tb, bool isTop)
         {
-            string schematicDir = CellFolder.SubFolderPath(dir, ViewType.Schematic);
-            string RefTo(string called) => (isTop ? $"../../{Path.GetFileName(parts)}/" : "../../") + called;
+            string schematicDir = isTop ? topDir : CellFolder.SubFolderPath(dir, ViewType.Schematic);
+            string RefTo(string called) => (isTop ? $"{topPrefix}{Path.GetFileName(parts)}/" : "../../") + called;
             static IReadOnlyList<(float, float)> Pins(string called, int n) =>
                 [.. AutoSymbolGenerator.Generate(called, n).Pins.OrderBy(p => p.PortIndex).Select(p => ((float)p.LocalX, (float)p.LocalY))];
 
@@ -408,6 +584,7 @@ public static class NetlistImport
                     ? $"The line binds {inst.NetBindings.Count} net(s) and '{other.Name}' has {other.Ports.Count} port(s)."
                     : NetlistSchematic.WhyNotDrawn(inst);
                 if (why is null) continue;
+                if (!placeholders) { refusals.Add($"{inst.InstanceName}: {why}"); continue; }
                 if (inst.NetBindings.Count == 0)
                 {
                     tb.Instances.Remove(inst);
@@ -471,35 +648,9 @@ public static class NetlistImport
             return tb;
         }
 
-        string topDir = Path.Combine(parent, cellName);
-        var cells = new List<Drawn?> { Draw(cellName, topDir, top, top is null ? bench : BenchOf(top), isTop: true) };
-        foreach (var c in reached) cells.Add(Draw(folder[c.Name], Path.Combine(parts, folder[c.Name]), c, BenchOf(c), isTop: false));
-        if (refusals.Count > 0)
-            return new NetlistImportResult(null, null, [], read.Warnings, read.Notes, string.Join(" ", refusals));
-
-        bool madeParts = !Directory.Exists(parts);
-        var written = new List<string>();
-        try
-        {
-            var also = new List<string>();
-            if (reached.Count > 0 || stand.Made.Any()) Directory.CreateDirectory(parts);
-            foreach (var (name, pins) in stand.Made)
-                also.Add(SchematicImport.WriteSymbolOnlyCell(parts, name, AutoSymbolGenerator.Generate(name, pins)));
-            foreach (var c in cells.Skip(1)) { WriteCell(parts, c!); also.Add(c!.Dir); }
-            written.Add(topDir);
-            string schematic = WriteCell(parent, cells[0]!);
-            string file = Path.GetFileName(read.SourcePath);
-            return new NetlistImportResult(topDir, schematic, also, [.. warnings, .. read.Warnings],
-                [$"Imported {file} as {cellName}: {cells[0]!.Model.Components.Count(c => c.Symbol != SymbolKind.Ground)} component(s)"
-                 + (reached.Count > 0 ? $", with a cell for each of {string.Join(", ", reached.Select(c => folder[c.Name]))}" : "") + ".",
-                 .. notes, .. read.Notes], null);
-        }
-        catch
-        {
-            if (madeParts) TryDelete(parts);
-            foreach (string dir in written) TryDelete(dir);
-            throw;
-        }
+        var drawnTop = Draw(cellName, topDir, top, top is null ? bench : BenchOf(top), isTop: true);
+        var cells = reached.Select(c => Draw(folder[c.Name], Path.Combine(parts, folder[c.Name]), c, BenchOf(c), isTop: false)).OfType<Drawn>().ToList();
+        return new BenchPlan(drawnTop, cells, stand, warnings, notes, refusals.Count > 0 ? string.Join(" ", refusals) : null);
     }
 
     private static string WriteCell(string parentDir, Drawn drawn)

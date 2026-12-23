@@ -106,11 +106,11 @@ the same documents.
 | `check` | `check` |
 | `explain` | `explain`, including `--cells`, `--layers`, `--extents` and `--footprints` |
 | `create` | `new workspace` or `new cell`; [`filter`](cli.html#filter) (`what=filter`) — a filter from its specification, as a netlist |
-| `import` | `import part` — a component, as a cell; `import schematic` (`what=schematic`) — a schematic design, as a cell |
+| `import` | `import part` — a component, as a cell; `import netlist` (`what=netlist`) — a SPICE, ngspice or VACASK netlist, as a cell; `import schematic` (`what=schematic`) — a schematic design, as a cell |
 | `convert` | `convert` — artwork between formats, in either direction, so exporting a layout is a `convert` |
 | `render` | `render` — one tool over every document kind, as the verb is |
 | `read` | `read` |
-| `netlist` | `netlist` — the extraction a schematic runs as |
+| `netlist` | `netlist` — the extraction a schematic runs as, or with `toSchematic` a netlist drawn |
 | `plot` | `plot` — one picture from one result file, an antenna pattern (`type=polar radial=db`) and a power spectrum among them. It takes `attachImage` too |
 | `find` | `find` — the workspaces, cells, views and analyses under a directory |
 | `recognize` | [`recognize`](cli.html#recognize) — a board's artwork, or a picture, read as a circuit |

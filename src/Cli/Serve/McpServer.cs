@@ -259,7 +259,7 @@ internal sealed class McpServer
                 "\n" +
                 "'find' says what is already here. 'netlist' extracts the .cnl a schematic runs as, " +
                 "which is also the reference to check your own authoring against; with toSchematic it " +
-                "runs the other way and draws a .cnl you wrote as a readable .csch.\n" +
+                "runs the other way and draws a .cnl, SPICE or VACASK netlist as a readable .csch.\n" +
                 // The shipped examples are worked answers; an agent cannot find them by browsing, because
                 // they live beside the executable, outside the root.
                 "Worked designs ship with circuitRF: 'reference examples' lists each with what it shows; " +

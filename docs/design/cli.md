@@ -69,6 +69,7 @@ Fourteen verbs run no analysis, so none of §3-§6 applies to them and §7's exi
 | `new layout` | a cell folder or `.csch` + `--from-schematic` [`--no-connect`] [`--em-setup`] [`--place U1=x,y[,deg]`]… | `LayoutFromSchematic.Run` (+ `PackagePlacement.Place`) | the cell's `.clay` (and `.wBond`), as Update Layout from Schematic writes it — §49 |
 | `new schematic` | a cell folder or `.clay` + `--from-layout` | `SchematicFromLayout.Run` | the cell's `.csch`, as Update Schematic from Layout writes it — §49 |
 | `import part` | a component file or folder | `ComponentRead` + `ComponentImport.Import` | a cell folder holding the land patterns and the symbol |
+| `import netlist` | a SPICE, ngspice, VACASK, `.cnl` or `define … end` netlist + `--into` | `NetlistImport.Read` + `NetlistImport.Import` (`ImportDefinitions` for a file of definitions only, picked with `--cell`) | a cell folder with a drawn schematic, and `<name>_parts/` beside it |
 | `import schematic` | a schematic design file (`.kicad_sch`, EDIF 2.0.0, a binary `.DSN`, or an ABL library, §3) + `--into` | `SchematicImport.Read` + `SchematicImport.Import` | a cell folder with its schematic, and a `<stem>_parts/` folder of symbol cells beside it — §30 |
 | `import pdk` | a kit folder + `--into <workspace>` | `PdkWorkspaceImport.Import` | the `.cws` kit reference, and the kit's parametric-cell declaration when it ships one — §34 |
 | `import voxels` | a label volume (`.nii[.gz]`, DiscMaterial `.h5`, raw, or a `.node`/`.ele` mesh voxelised) + `--into x.c3d` | `AnatomyImport.PlanVoxels` + `ApplyVoxels` | the volume copied beside the `.c3d` and one `VoxelBody` (sar.md §13) |
@@ -77,7 +78,7 @@ Fourteen verbs run no analysis, so none of §3-§6 applies to them and §7's exi
 | `explain` | the same, plus `--expr` / `--analysis` / `--ref` / `--cells` / `--layers` / `--extents` / `--nets` / `--footprints` / `--tunables`, and `--setup` and `--object` (one object's resolved appearance) for a `.c3d` | reports what resolution DECIDED | **nothing** — §10 |
 | `render` | the same three view documents, a cell folder, a workspace + `--cell`, a `.cdd`, a 3D `.cem`, or a `.c3d` (and its field plots) | draws it with the renderer the GUI draws with | one `.svg` / `.pdf` / `.png` — §13, §13.7 for a data display, §13.8 for a 3D setup, §13.8.1 for a field plot |
 | `read` | a result file, or one of circuitRF's own documents | loads it back through the readers the GUI reads through | **nothing** — §11.4 |
-| `netlist` | a `.csch`, a cell folder, or a workspace + `--cell` — or a `.cnl` + `--to-schematic` | the extraction the GUI's own Simulate performs, or `NetlistSchematic.Build` | one `.cnl`, or the text on stdout; a drawn `.csch` — §14, §14.2 |
+| `netlist` | a `.csch`, a cell folder, or a workspace + `--cell` — or any netlist + `--to-schematic` | the extraction the GUI's own Simulate performs, or `NetlistSchematic.Build` / `NetlistImport.Draw` | one `.cnl`, or the text on stdout; a drawn `.csch` — §14, §14.2 |
 | `plot` | a result file | builds a one-plot data display and draws it | one `.svg` / `.pdf` / `.png`, and the `.cdd` under `--write-cdd` — §15 |
 | `snp` | a Touchstone `.sNp` | reads it through `TouchstoneSource` and composes the S-Parameter Viewer's plots | the file pane on stdout; `-o .svg/.pdf/.png` or `.cdd` — §33 |
 | `find` | a directory | enumerates the workspaces, cells, views and analyses under it | **nothing** — §16 |
@@ -1659,7 +1660,7 @@ be found by its name.
 | `check` | `check` |
 | `explain` | `explain`, including RND-3's `--cells` / `--layers` / `--extents`, `--nets`, `--footprints` and `--tunables` |
 | `create` | `new workspace` / `new cell` / `new view3d` (`what=view3d fromLayout=true`) |
-| `import` | `import part` / `import model` / `import pdk` / `import schematic` / `import voxels` / `import surfaces`, selected by `what` (brief-sar-11, brief-schimp-5, brief-gdf-1): every mode brings something in, so an export still never lands here |
+| `import` | `import part` / `import model` / `import pdk` / `import netlist` / `import schematic` / `import voxels` / `import surfaces`, selected by `what` (brief-sar-11, brief-schimp-5, brief-gdf-1): every mode brings something in, so an export still never lands here |
 | `convert` | `convert` — one import and one export between any two formats, so an export is a `convert` |
 | `render` | `render` — **one tool over every document kind**, as the verb is (R-rnd0-4/R-rnd5-2). The kind comes from the path, so there is no selector; making the view type one would advertise three modes where there is one verb |
 | `netlist` | `netlist` — the extraction Simulate performs, as a document |
@@ -2703,7 +2704,14 @@ run backwards**, so it is this verb in another mode and not a new noun.
 **A flag, not an inference from `-o`.** The verb's direction everywhere else is schematic → netlist,
 and a `.cnl` handed to it is refused (§14). Reversing the direction because `-o` happened to end in
 `.csch` would make one typo turn an extraction into a drawing. `-o` with the flag must end in `.csch`.
-The board flags and `--cell` are refused alongside it.
+The board flags are refused alongside it.
+
+**Two routes, one flag.** A `.cnl` with no cells of its own is `NetlistSchematic.FromFile`, unchanged. Everything else (a SPICE
+or VACASK deck, a `define … end` netlist, a `.cnl` that defines cells) is `NetlistImport.Draw`, which is File ▸ Import ▸ Netlist…
+with the schematic at `-o` and the cells it calls in `<name>_parts` beside it. That folder is never written over: a caller may
+have given a placeholder in it a schematic. With no `-o` there is nowhere to put those cells, so such a netlist is refused. An
+unknown type is a placeholder and a warning in a foreign netlist, and a refusal in a `.cnl`, where it is a mistake in what was
+written.
 
 **It owns no placement and no routing.** Both are `NetlistSchematic.Build` in `src/Design/Schematic`,
 below the firewall, so the window can offer the same drawing without a second copy. The wiring is
@@ -2713,8 +2721,8 @@ connectivity here: a wire laid wrongly across another does not look wrong, it jo
 **The gate is the round trip.** Every committed `.cnl` (they are all under `testdata/`; `examples/`
 ships schematics) either draws and extracts back, through `SchematicCircuit`, to the same instances,
 nets in order, parameters, globals, measurements and analyses, or is refused for a reason the test
-pins. Today 51 draw and 4 are refused: two define cells, one uses a type with no symbol, and one is
-a wirebond. **Every net is labelled** with its netlist name because a net's name is part of the
+pins. A netlist that defines
+cells is refused by `NetlistSchematic` alone and drawn by `NetlistImport.Draw`. **Every net is labelled** with its netlist name because a net's name is part of the
 circuit (`V(out)` reads it), and an unlabelled wire extracts under an invented one. The one parameter
 a drawing adds is a variadic symbol's port count, when the line left it to the nets. Gate:
 `tests/Ui.Tests/Cli/NetlistToSchematicTests.cs`, which also holds every drawing to no overlapping

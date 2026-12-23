@@ -27,6 +27,7 @@ keywords: CLI, CL, command line, command-line, terminal, shell, console, headles
 <li><a href="#convert"><code>convert</code> — layout interchange</a></li>
 <li><a href="#new"><code>new</code> — a workspace or a cell</a></li>
 <li><a href="#import"><code>import part</code> — a footprint and its symbol</a></li>
+<li><a href="#import-netlist"><code>import netlist</code> — a SPICE, ngspice or VACASK netlist, as a cell</a></li>
 <li><a href="#import-schematic"><code>import schematic</code> — another editor's schematic, as a cell</a></li>
 <li><a href="#export-part"><code>export part</code> — a cell as a model in a model library</a></li>
 <li><a href="#import-model"><code>import model</code> — a library model, as a workspace cell</a></li>
@@ -159,6 +160,7 @@ convention behind both.</p>
 | `new workspace` | a directory | The same code **File ▸ New Workspace** runs | A `.cws` and, unless you say otherwise, a copied technology |
 | `new cell` | a workspace + a name | The same code **New Cell** runs | A cell folder and one empty-but-valid file per view |
 | `import part` | a component file or folder | The same code **Import Component** runs | A cell folder holding the land patterns and the symbol |
+| `import netlist` | a SPICE, ngspice, VACASK, `.cnl` or `define … end` netlist | The same code **File ▸ Import ▸ Netlist…** runs | A cell folder with a drawn schematic, and a folder of the cells it calls beside it |
 | `import model` | a library model folder | The same code **Copy to Workspace…** runs | A cell folder: the model as an ordinary, editable cell |
 | `sign` | a model library folder | The same signing `check` and the library rows verify with | `library.sums` and `library.sig` in the library; `--new-key` writes a key file |
 | `import schematic` | a `.kicad_sch`, EDIF 2.0.0 or binary `.DSN` design, or an ABL library | The same code **File ▸ Import ▸ Schematic…** runs | A cell folder with its schematic, and a folder of symbol cells beside it |
@@ -166,7 +168,7 @@ convention behind both.</p>
 | `check` | a workspace, a cell folder, or one document | Every validator the application already uses | **Nothing** — findings to stdout |
 | `explain` | the same | Resolution only — no analysis | **Nothing** — the walk and the answer, to stdout |
 | `read` | a result file, or one of circuitRF's own documents | The same loaders the Data Display reads a file with | **Nothing** — what the file holds, to stdout |
-| `netlist` | a `.csch`, a cell folder, or a workspace — or a `.cnl` with `--to-schematic` or `--flatten` | The same extraction **Simulate** performs, or that extraction run backwards; with `--flatten`, the Match Designer's **Flatten to Cell** | A `.cnl`, or the netlist text to stdout; a drawn `.csch` with `--to-schematic`; with `--flatten`, every Match line as its L and C parts (nH, pF) |
+| `netlist` | a `.csch`, a cell folder, or a workspace — or any netlist with `--to-schematic`, or a `.cnl` with `--flatten` | The same extraction **Simulate** performs, or that extraction run backwards; with `--flatten`, the Match Designer's **Flatten to Cell** | A `.cnl`, or the netlist text to stdout; a drawn `.csch` with `--to-schematic`; with `--flatten`, every Match line as its L and C parts (nH, pF) |
 | `plot` | a result file | Builds a one-plot data display and draws it | A `.svg`, `.pdf` or `.png`, where `-o` says |
 | `find` | a directory | Nothing — it reads documents | **Nothing** — the workspaces, cells, views and analyses under it |
 | `reference` | **nothing** | Nothing — it reads no file | **Nothing** — the reference pages, and every netlist primitive with its terminals and parameters |
@@ -2583,6 +2585,28 @@ you.
 
 ---
 
+## `import netlist` — a netlist, as a cell with a drawn schematic {#import-netlist}
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf import netlist &lt;file&gt; --into &lt;workspace-or-dir&gt; [--name N] [--cell DEF[,DEF]] [--section S] [--list]</code></pre>
+
+The same code **File ▸ Import ▸ Netlist…** runs, on the same files: a SPICE or ngspice deck, a VACASK deck, a `.cnl`, or a
+`define … end` netlist. The content decides which it is.
+[Importing a whole netlist](spice-import.html#netlist) says what comes across.
+
+<pre><code class="cmd"><span class="prompt">$ </span>circuitrf import netlist amp.sim --into ~/designs/Amp
+<span class="output">warning: m1 is not a component circuitRF recognises, so it is drawn as the placeholder cell 'bsim4', which has no model. …
+~/designs/Amp/amp
+~/designs/Amp/amp/schematic/amp.csch
+~/designs/Amp/amp_parts/bsim4</span></code></pre>
+
+- `--name` is the new cell's name. Without it the cell is named after the file.
+- **A file holding only `.subckt` and `.model` definitions** needs `--cell` when it has more than one: the command lists them.
+  `--cell A,B` imports several, each under its own name. `--section` picks a `.lib` section.
+- `--list` reports the definitions and sections and writes nothing.
+- A component circuitRF does not recognise is a warning, and the command still exits **0**: read the warnings before you simulate.
+
+---
+
 ## `import schematic` — another editor's schematic, as a cell {#import-schematic}
 
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf import schematic &lt;file&gt; --into &lt;workspace-or-dir&gt; [--cell N] [--port &lt;ref-or-net&gt;]...
@@ -3633,7 +3657,7 @@ With `--json`, `--only` and `--group` narrow what comes back — which matters, 
 ## `netlist` — the netlist a schematic runs as {#netlist}
 
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist &lt;path.csch | cell-folder | workspace --cell N&gt; [-o out.cnl]
-<span class="prompt">$ </span>circuitrf netlist &lt;path.cnl&gt; --to-schematic [-o out.csch]
+<span class="prompt">$ </span>circuitrf netlist &lt;netlist&gt; --to-schematic [-o out.csch] [--cell DEF] [--section S]
 <span class="prompt">$ </span>circuitrf netlist &lt;path.csch | path.cnl&gt; -o out.sim|out.cir [--dialect vacask|ngspice] [--analysis A1,A2]</code></pre>
 
 The extraction **Simulate** performs, as a file you can read. It takes a `.csch`, a cell folder, or a
@@ -3680,8 +3704,9 @@ can run, whatever its `Solver`, or the ones `--analysis` names; an ngspice deck 
 <pre><code class="cmd"><span class="prompt">$ </span>circuitrf netlist filter.cnl --to-schematic -o filter.csch
 <span class="output">filter.csch</span></code></pre>
 
-The other direction: a `.cnl` you wrote becomes a schematic you can open, review and edit. The
-drawing puts the signal path left to right, from port 1 to port 2, with the ports at its ends. Each
+The other direction: a netlist becomes a schematic you can open, review and edit. It takes a `.cnl`, a
+SPICE or ngspice deck, a VACASK deck or a `define … end` netlist, and tells them apart by their content.
+[`import netlist`](#import-netlist) reads the same files into a cell of a workspace. The drawing puts the signal path left to right, from port 1 to port 2, with the ports at its ends. Each
 element hanging off a net on that path (a shunt capacitor, a termination, a port) drops below the
 net. An element bridging two nets on the path sits above it. Everything else goes in rows underneath,
 near what it connects to. Every terminal on net `0` gets its own ground symbol, every wire is
@@ -3699,10 +3724,14 @@ result to see for yourself.</p>
 </div>
 
 **A connection the router cannot draw without crossing something is made by net label** — a real
-connection, so the circuit is unchanged, and the verb names the nets it did that for. **A netlist it
-cannot draw is refused, with every cause named and nothing written:** one that defines cells (a
-hierarchy needs a cell folder per definition), an instance whose type has no schematic symbol, or a
-wirebond, whose pins come from the design file it references. User functions and directives the
+connection, so the circuit is unchanged, and the verb names the nets it did that for. **The cells a
+netlist defines or calls** are written in `<name>_parts` beside the drawing, so such a netlist needs `-o`, and
+that folder must not exist yet.
+
+**A `.cnl` it cannot draw is refused, with every cause named and nothing written:** an instance whose type has
+no schematic symbol, or a wirebond, whose pins come from the design file it references. In any other netlist a
+component circuitRF does not recognise is drawn as a placeholder cell, with a warning. `--cell` and `--section`
+pick from a file that holds only definitions, as they do for `import netlist`. User functions and directives the
 reader keeps verbatim have nowhere to go in a schematic. They are left out, and the verb says so.
 
 A Touchstone `File` reference is written relative to where the drawing is saved, so it still finds

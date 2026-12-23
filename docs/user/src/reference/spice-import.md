@@ -72,6 +72,9 @@ opens the definition picker instead.
 note on the schematic. A placeholder has a symbol and no model, so the schematic will not simulate until you give that cell a
 schematic or replace it. A line that cannot be read at all is listed as not imported.
 
+From the command line it is [`import netlist`](cli.html#import-netlist), and
+[`netlist --to-schematic`](cli.html#netlist-to-schematic) draws one as a single `.csch`.
+
 From a SPICE deck:
 
 - a source's `AC` value becomes its `AcMag` and `AcPhase`, and a voltage source with `portnum` becomes a Term;

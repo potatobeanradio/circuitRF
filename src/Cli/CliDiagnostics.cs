@@ -986,7 +986,7 @@ internal static class CliDiagnostics
 
     public static Diagnostic ImportUnknownNoun(string noun) => Diagnostic.Create(
         "import.args.unknown-noun", DiagnosticSeverity.Error,
-        "import: there is nothing called '{noun}' to import. Known: part, model, pdk, schematic, library, voxels, surfaces. "
+        "import: there is nothing called '{noun}' to import. Known: part, netlist, model, pdk, schematic, library, voxels, surfaces. "
         + "For layout interchange (GDSII, DXF, Gerber, boards) use `convert`.", ("noun", noun));
 
     /// <summary>brief-sar-11 — an anatomy import's argument that is missing or does not parse; the sentence is whole.</summary>
@@ -1026,6 +1026,39 @@ internal static class CliDiagnostics
     /// <summary>A reader's or a scan's own refusal, forwarded whole.</summary>
     public static Diagnostic ImportRefused(string reason) => Diagnostic.Create(
         "import.refused", DiagnosticSeverity.Error, "{reason}", ("reason", reason));
+
+    // ── import netlist ─────────────────────────────────────────────────────────────────────────
+
+    public static Diagnostic ImportNetlistIntoRequired() => new(
+        "import.netlist.into-required", DiagnosticSeverity.Error,
+        "import netlist: --into <workspace-or-dir> says where the cell is created.");
+
+    public static Diagnostic ImportNetlistWarning(string text) => Diagnostic.Create(
+        "import.netlist.warning", DiagnosticSeverity.Warning, "{text}", ("text", text));
+
+    public static Diagnostic ImportNetlistAmbiguous(string file, string names) => Diagnostic.Create(
+        "import.netlist.ambiguous", DiagnosticSeverity.Error,
+        "{file} holds definitions and no circuit of its own. Say which with --cell: {names}.", ("file", file), ("names", names));
+
+    public static Diagnostic ImportNetlistNoDefinition(string file, string name, string names) => Diagnostic.Create(
+        "import.netlist.no-definition", DiagnosticSeverity.Error,
+        "{file} defines no '{name}'. It defines: {names}.", ("file", file), ("name", name), ("names", names));
+
+    public static Diagnostic ImportNetlistSection(string file, string names) => Diagnostic.Create(
+        "import.netlist.section", DiagnosticSeverity.Error,
+        "{file}: say which section with --section. It has: {names}.", ("file", file), ("names", names.Length > 0 ? names : "none"));
+
+    public static Diagnostic ImportNetlistNotDefinitions(string file, string flag) => Diagnostic.Create(
+        "import.netlist.not-definitions", DiagnosticSeverity.Error,
+        "{file} is one circuit, so {flag} does not apply: it picks from a file that holds only definitions.", ("file", file), ("flag", flag));
+
+    public static Diagnostic ImportNetlistNothing(string file, string why) => Diagnostic.Create(
+        "import.netlist.nothing", DiagnosticSeverity.Error,
+        "circuitRF can build nothing from {file}. {why}", ("file", file), ("why", why));
+
+    public static Diagnostic ImportNetlistNameForSeveral() => new(
+        "import.netlist.name-for-several", DiagnosticSeverity.Error,
+        "import netlist: --name names one cell; with several definitions each keeps its own name.");
 
     // ── import pdk (brief-gdf-1 R-gdf1-4b) ─────────────────────────────────────────────────────
 
@@ -3761,7 +3794,7 @@ internal static class CliDiagnostics
 
     public static Diagnostic NetlistToSchematicNotANetlist(string path, string kind) => Diagnostic.Create(
         "netlist.to-schematic.not-a-netlist", DiagnosticSeverity.Error,
-        "--to-schematic draws a NETLIST, and '{path}' is {kind}. Give a .cnl.",
+        "--to-schematic draws a NETLIST, and '{path}' is {kind}. Give a .cnl, a SPICE or VACASK deck, or a 'define … end' netlist.",
         ("path", path), ("kind", kind));
 
     public static Diagnostic NetlistToSchematicOutputNotCsch(string path, string extension) => Diagnostic.Create(
@@ -3773,7 +3806,7 @@ internal static class CliDiagnostics
     /// mode does not read.</summary>
     public static Diagnostic NetlistToSchematicConflictingFlag(string flag) => Diagnostic.Create(
         "netlist.to-schematic.conflicting-flag", DiagnosticSeverity.Error,
-        "netlist --to-schematic: {flag} does not apply — the input is one .cnl and the output one .csch.",
+        "netlist --to-schematic: {flag} does not apply — the input is one netlist and the output one .csch.",
         ("flag", flag));
 
     public static Diagnostic NetlistToSchematicUnreadable(string path, string why) => Diagnostic.Create(
