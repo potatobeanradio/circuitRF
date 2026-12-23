@@ -160,6 +160,23 @@ public class CellRewriteAtomicTests : IDisposable
         Assert.Equal("the old text", File.ReadAllText(path));
     }
 
+    /// <summary>A folder rename steps circuitRF's working directory out of that folder, and only that folder: "try2" does not
+    /// hold "try22".</summary>
+    [Fact]
+    public void MoveDirectory_MovesTheFolder_AndKnowsWhatIsInsideIt()
+    {
+        string cell = Path.Combine(_ws, "try2"), moved = Path.Combine(_ws, "renamed");
+        Directory.CreateDirectory(Path.Combine(cell, "schematic"));
+
+        Assert.True(AtomicFile.IsSameOrInside(Path.Combine(cell, "schematic"), cell));
+        Assert.True(AtomicFile.IsSameOrInside(cell + Path.DirectorySeparatorChar, cell));
+        Assert.False(AtomicFile.IsSameOrInside(cell + "2", cell));
+
+        AtomicFile.MoveDirectory(cell, moved);
+        Assert.False(Directory.Exists(cell));
+        Assert.True(Directory.Exists(Path.Combine(moved, "schematic")));
+    }
+
     /// <summary>Copying a cell and choosing a version in a clash have no temp-file test of their own, so they are held here.</summary>
     [Theory]
     [InlineData("src/Ui/Schematic/CellUsageScanner.cs")]

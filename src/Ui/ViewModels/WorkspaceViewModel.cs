@@ -15169,7 +15169,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         WriteWorkspaceFile(CurrentWorkspacePath, silent: true);
         ReleaseWorkspaceLock();
 
-        try { Directory.Move(oldRoot, newRoot); }
+        try { CircuitRF.Design.Cells.AtomicFile.MoveDirectory(oldRoot, newRoot); }
         catch (Exception ex)
         {
             // The lock was dropped a moment ago on the assumption the move would happen; put it back
@@ -17107,7 +17107,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             }
         }
 
-        try { Directory.Move(oldDir, newDir); }
+        try { CircuitRF.Design.Cells.AtomicFile.MoveDirectory(oldDir, newDir); }
         catch (Exception ex) { Messages.Error($"Rename failed: {ex.Message}"); return; }
         MoveLayoutLayerViews(oldDir, newDir);   // R-lyr-4: the layouts' Layers lists come along
 

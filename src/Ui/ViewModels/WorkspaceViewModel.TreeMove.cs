@@ -107,7 +107,7 @@ public partial class WorkspaceViewModel
         // ── The move ──────────────────────────────────────────────────────────
         try
         {
-            if (isDir) Directory.Move(oldPath, newPath);
+            if (isDir) CircuitRF.Design.Cells.AtomicFile.MoveDirectory(oldPath, newPath);
             else       File.Move(oldPath, newPath);
         }
         catch (Exception ex)

@@ -97,6 +97,47 @@ public static class AtomicFile
     }
 
     /// <summary>
+    /// Renames or moves a folder the user named (a cell, a folder of the tree, a workspace). Windows refuses the rename while
+    /// anything inside the folder is open, whichever program holds it, so two things are dealt with here: circuitRF's own
+    /// working directory, which a file dialog leaves in the folder last browsed to, is moved out of it; and a hold another
+    /// program lets go of in a moment (a cloud sync, a virus scanner) is waited out as <see cref="MoveOver"/> waits.
+    /// </summary>
+    public static void MoveDirectory(string from, string to)
+    {
+        if (OperatingSystem.IsWindows() && IsSameOrInside(Directory.GetCurrentDirectory(), from))
+            Directory.SetCurrentDirectory(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home
+                                          && !IsSameOrInside(home, from) ? home : Path.GetPathRoot(Path.GetFullPath(from))!);
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(from, to);
+                return;
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException
+                                      && e is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException)
+                                      && OperatingSystem.IsWindows() && !Directory.Exists(to))
+            {
+                if (attempt < MoveAttempts)
+                {
+                    Thread.Sleep(FirstRetryMs << (attempt - 1));
+                    continue;
+                }
+                throw new IOException(Diagnostic.Create("folder.move.in-use", DiagnosticSeverity.Error,
+                    "Windows refused to move '{path}'. A file in it is probably open in another program, or still syncing. " +
+                    "Close it, or wait for the sync, and try again.", ("path", from)).Render(), e);
+            }
+        }
+    }
+
+    /// <summary>True when <paramref name="path"/> is <paramref name="folder"/> or lies under it, as Windows compares names.</summary>
+    internal static bool IsSameOrInside(string path, string folder)
+    {
+        static string Full(string p) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)) + Path.DirectorySeparatorChar;
+        return Full(path).StartsWith(Full(folder), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// <see cref="WriteAllText"/> for a file changed on the way through another operation (a rename repointing the
     /// documents that reference a cell). A rename needs permission on the folder and not on the file, so on macOS and
     /// Linux it would replace a read-only file that an in-place write refuses.

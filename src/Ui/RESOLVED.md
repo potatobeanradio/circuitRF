@@ -43903,3 +43903,15 @@ Gate: `ParameterEditorAddParamTests.MclinnAdd_GivesEachStripItsOwnWidthAndGap`.
 - **A refused Synthesize blanked the results**, which describe the dimensions and were still true. Only dimensions that have no answer blank them.
 
 Gate: `TransmissionLineCalcTests`.
+
+## A cell folder could not be renamed on Windows: "Access to the path is denied" (2026-12-23)
+
+Windows refuses to rename a folder while anything inside it is open, in any program. Two holders are likely, and `AtomicFile.MoveDirectory` deals with both:
+
+- **circuitRF's own working directory.** Avalonia 12.0.3's Windows file dialogs do not set `FOS_NOCHANGEDIR`, so opening a file from a cell can leave the process's
+  working directory in that cell. It is moved out first.
+- **A cloud sync or a virus scanner**, for a moment. The move is retried as a save's rename is (`MoveOver`). A refusal that lasts says what to close.
+
+The recursive `FileSystemWatcher`s are on the workspace root. Not reproduced: found by reading, with no Windows machine or synced folder here.
+
+Gate: `CellRewriteAtomicTests.MoveDirectory_MovesTheFolder_AndKnowsWhatIsInsideIt`.
