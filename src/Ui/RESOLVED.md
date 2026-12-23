@@ -1,5 +1,21 @@
 # src/Ui — resolved briefs (detail, off the CLAUDE.md growth path)
 
+## Line solver boxes with no unit ran past the boxes that have one (2026-12-22)
+
+Moving the units beside the boxes left each unitless editor (`tan δ`, Model, Er, Points) stretched to the card edge, while a box with a unit stopped short so the unit could sit beside it. A shared-size unit column did not hold: `Grid.IsSharedSizeScope` on the specification `StackPanel` is a no-op in this Avalonia build, so an empty unit column collapsed and the unitless box grew into it. The frequency pickers then sat past the shorter boxes. Every specification grid now pins the label column at 80 px and the unit column at 72 px. The editor is the star column between them, so `tan δ`, Model, Points, and the boxes that carry a unit or a frequency picker share one left edge and one right edge. The picker is 66 px and stays inside the 72 px column. The specification column stays 372 px wide. Gate: `LineFieldSolverStructureSwitchTests.UnitsSitBesideTheBoxesAndGroundBarsAreThicker`.
+
+## Line solver units sat inside the boxes, and the ground bars were thin (2026-12-22)
+
+Unit labels and frequency-unit pickers lived in `TextBox.InnerRightContent` and were drawn bold. They now sit outside the box in the regular face. Geometry length boxes show the active unit the same way; Er stays unitless. The drawn top and bottom ground bars are a little thicker (`planeThickPx` clamp 10–18 px), and the bottom dimension lane starts below that thicker bar. Gate: `LineFieldSolverStructureSwitchTests.UnitsSitBesideTheBoxesAndGroundBarsAreThicker`.
+
+## A line-list pick left the previous cross-section up until Solve (2026-12-22)
+
+The canvas draws `ActiveProblem`. A committed combo pick already rebuilt that problem, but a row that was only highlighted in the open drop-down did not change `SelectedStructure`, so the previous drawing stayed until the drop-down closed. A solve that finished after the pick could also write the previous problem back. The drop-down rows live on the combo popup, so they are taken from `ContainerFromIndex`; the highlighted row loads on pointer press, hover, and keyboard focus. The preview clears the previous solve badge, and a late result whose kind is no longer the one on screen is dropped. Gate: `LineFieldSolverStructureSwitchTests.PickingALine_RedrawsTheCrossSectionBeforeSolveReturns`.
+
+## Filtering the line list left the previous cross-section on screen (2026-12-22)
+
+The Line Field Solver combo clears its selection when the current row leaves the filtered list. That null selection threw, and the throw happened after auto-solve had been suppressed, so the flag stayed set. The next pick then rebuilt the field list and returned without loading the new defaults or redrawing the cross-section: the title changed, H1 stayed at the previous board, and a coated drawing remained after a switch to an uncoated structure. The current line now stays in the filtered list, a null selection is put back, and a structure change clears the suppress flag even if loading the defaults fails. Gate: `LineFieldSolverStructureSwitchTests.FilteringTheLineList_KeepsTheDrawnStructureSelectable`.
+
 ## A plugin's row of controls, and where its window opens (2026-12-22)
 
 - **A parameter beside a button took the whole label column**, so a button meant to stand beside a combo box wrapped under it. In a `row` with a button the label is

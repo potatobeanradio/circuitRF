@@ -1,0 +1,644 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:CircuitRF.Ui.LineSolver"
+        xmlns:dm="using:CircuitRF.Design.Layout.Em.LineSolver"
+        xmlns:ddc="using:CircuitRF.Ui.DataDisplay.Controls"
+        xmlns:ctl="using:CircuitRF.Ui.Controls"
+        xmlns:uictl="using:CircuitRF.Ui.Controls"
+        xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        x:Class="CircuitRF.Ui.Views.LineSolver.LineFieldSolverWindow"
+        x:DataType="vm:LineFieldSolverViewModel"
+        Title="{Binding Title}"
+        Width="1199" Height="760" MinWidth="1000" MinHeight="680"
+        CanResize="True">
+
+    <Window.Styles>
+        <Style Selector="Border.pane">
+            <Setter Property="Background"      Value="{DynamicResource SystemChromeMediumLowColor}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource CrfTileBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius"    Value="6"/>
+            <Setter Property="Padding"         Value="10"/>
+            <Setter Property="Margin"          Value="4"/>
+        </Style>
+        <Style Selector="Border.card">
+            <Setter Property="Background"      Value="{DynamicResource SystemChromeLowColor}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource CrfTileBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius"    Value="6"/>
+            <Setter Property="Padding"         Value="8,5"/>
+            <Setter Property="Margin"          Value="0,0,0,5"/>
+        </Style>
+        <Style Selector="TextBlock.panelhdr">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin"     Value="0,0,0,6"/>
+        </Style>
+        <Style Selector="TextBlock.cardhdr">
+            <Setter Property="FontSize"   Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin"     Value="0,0,0,2"/>
+        </Style>
+        <Style Selector="TextBlock.lbl">
+            <Setter Property="FontSize"          Value="11"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.note">
+            <Setter Property="FontSize"     Value="10"/>
+            <Setter Property="Opacity"      Value="0.75"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.warn">
+            <Setter Property="FontSize"     Value="10"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin"       Value="0,2,0,0"/>
+            <Setter Property="Foreground"   Value="{DynamicResource CrfWarningBrush}"/>
+        </Style>
+        <Style Selector="TextBox.num">
+            <Setter Property="FontSize"            Value="11"/>
+            <Setter Property="Padding"             Value="4,2"/>
+            <Setter Property="MinWidth"            Value="0"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="TextBox.bad">
+            <Setter Property="Foreground"  Value="{DynamicResource CrfWarningBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CrfWarningBrush}"/>
+        </Style>
+        <Style Selector="Border.card ComboBox">
+            <Setter Property="MinWidth"            Value="0"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+        <!-- A unit prefix sits outside the box, in the reserved column to its right. -->
+        <Style Selector="ComboBox.unitpick">
+            <Setter Property="MinWidth"            Value="0"/>
+            <Setter Property="Width"               Value="66"/>
+            <Setter Property="Margin"              Value="4,0,0,0"/>
+            <Setter Property="Padding"             Value="4,0"/>
+            <Setter Property="FontSize"            Value="11"/>
+            <Setter Property="FontWeight"          Value="Normal"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment"   Value="Center"/>
+        </Style>
+        <Style Selector="Border.card ComboBox.unitpick">
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Width"               Value="66"/>
+        </Style>
+        <!-- A fixed unit, drawn outside the box and not part of the text you edit. -->
+        <Style Selector="TextBlock.inunit">
+            <Setter Property="FontSize"            Value="11"/>
+            <Setter Property="FontWeight"          Value="Normal"/>
+            <Setter Property="Opacity"             Value="0.85"/>
+            <Setter Property="Margin"              Value="6,0,0,0"/>
+            <Setter Property="MinWidth"            Value="0"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment"   Value="Center"/>
+            <Setter Property="IsHitTestVisible"    Value="False"/>
+        </Style>
+        <Style Selector="StackPanel.lblrow">
+            <Setter Property="Orientation"       Value="Horizontal"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="MinWidth"          Value="72"/>
+        </Style>
+        <Style Selector="ToggleButton.plotpick">
+            <Setter Property="Background"      Value="Transparent"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource SystemBaseMediumLowColor}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius"    Value="3"/>
+            <Setter Property="Padding"         Value="7,3"/>
+            <Setter Property="Margin"          Value="0,0,4,0"/>
+        </Style>
+        <Style Selector="ToggleButton.plotpick:checked /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemAccentColor}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.pinon">
+            <Setter Property="Background" Value="{DynamicResource SystemAccentColor}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="TextBlock.stat">
+            <Setter Property="FontSize"          Value="11"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.statsep">
+            <Setter Property="FontSize"          Value="11"/>
+            <Setter Property="Opacity"           Value="0.4"/>
+            <Setter Property="Margin"            Value="8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.tblhdr">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,1"/>
+        </Style>
+        <Style Selector="TextBlock.cell">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Margin"   Value="0,1"/>
+        </Style>
+    </Window.Styles>
+
+    <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="6,3"
+            BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <StackPanel Orientation="Horizontal" Spacing="2" Classes="Toolbar">
+            <Button Padding="6,3" Command="{Binding SolveNowCommand}"
+                    ToolTip.Tip="Solve — run the 2D field solver and redraw the response">
+                <TextBlock Text="Solve" VerticalAlignment="Center"/>
+            </Button>
+            <Border Width="1" VerticalAlignment="Stretch" Margin="2,3"
+                    Background="{DynamicResource SystemControlForegroundBaseLowBrush}"/>
+            <Button Padding="6,3" Command="{Binding RunGoalSeekCommand}"
+                    ToolTip.Tip="Goal seek — vary the chosen dimension until the impedance meets the target">
+                <mi:MaterialIcon Kind="BullseyeArrow" Width="16" Height="16"/>
+            </Button>
+            <Button Padding="6,3" Command="{Binding RunSensitivityCommand}"
+                    ToolTip.Tip="Tolerance — the impedance at each manufacturing corner, RSS and worst case">
+                <mi:MaterialIcon Kind="ChartBellCurve" Width="16" Height="16"/>
+            </Button>
+            <Button Padding="6,3" Command="{Binding TogglePinCommand}"
+                    Classes.pinon="{Binding PinIsOn}"
+                    ToolTip.Tip="Pin — keep this solve on the plot, dashed, under the next one">
+                <mi:MaterialIcon Kind="PinOutline" Width="16" Height="16"/>
+            </Button>
+            <Button Padding="6,3" Command="{Binding RunSweepCommand}"
+                    ToolTip.Tip="Sweep — impedance against the Vary parameter, from half to twice its value">
+                <mi:MaterialIcon Kind="Tune" Width="16" Height="16"/>
+            </Button>
+            <Border Width="1" VerticalAlignment="Stretch" Margin="2,3"
+                    Background="{DynamicResource SystemControlForegroundBaseLowBrush}"/>
+            <Button Padding="6,3" Click="OnSaveSetup" ToolTip.Tip="Save setup — this line, as a file">
+                <mi:MaterialIcon Kind="ContentSaveOutline" Width="16" Height="16"/>
+            </Button>
+            <Button Padding="6,3" Click="OnOpenSetup" ToolTip.Tip="Open setup — a line saved from this window">
+                <mi:MaterialIcon Kind="FolderOpenOutline" Width="16" Height="16"/>
+            </Button>
+            <Button Padding="6,3" Click="OnCopyCsv" ToolTip.Tip="Copy — the RLGC table, as CSV, on the clipboard">
+                <mi:MaterialIcon Kind="ContentCopy" Width="16" Height="16"/>
+            </Button>
+            <Button Padding="6,3" Click="OnPlaceComponent"
+                    ToolTip.Tip="Place component — one S-parameter block carrying this line, on the active schematic">
+                <uictl:PaletteGlyphControl Kind="Snp" PortCount="2" Monochrome="True" Width="16" Height="16"/>
+            </Button>
+            <Button Padding="6,3" Click="OnExportTouchstone"
+                    ToolTip.Tip="Export Touchstone — the line's S-parameters as .s2p (.s4p for a coupled pair)">
+                <mi:MaterialIcon Kind="FileExportOutline" Width="16" Height="16"/>
+            </Button>
+            <Button Padding="6,3" Click="OnExportCsv"
+                    ToolTip.Tip="Export RLGC — R, L, G, C and the loss split per frequency, as CSV">
+                <mi:MaterialIcon Kind="FileDelimitedOutline" Width="16" Height="16"/>
+            </Button>
+        </StackPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Padding="10,4"
+            BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Classes="stat" Text="{Binding PrimaryZLabel}"/>
+            <TextBlock Classes="stat" Text="{Binding PrimaryZValue}" FontWeight="SemiBold" Margin="4,0,0,0"/>
+            <TextBlock Classes="statsep" Text="|"/>
+            <TextBlock Classes="stat" Text="εeff"/>
+            <TextBlock Classes="stat" Text="{Binding EeffValue}" FontWeight="SemiBold" Margin="4,0,0,0"/>
+            <TextBlock Classes="statsep" Text="|"/>
+            <TextBlock Classes="stat" Text="delay"/>
+            <TextBlock Classes="stat" Text="{Binding DelayValue}" FontWeight="SemiBold" Margin="4,0,0,0"/>
+            <TextBlock Classes="statsep" Text="|"/>
+            <TextBlock Classes="stat" Text="loss at 10 GHz"/>
+            <TextBlock Classes="stat" Text="{Binding Loss10GHzValue}" FontWeight="SemiBold" Margin="4,0,0,0"/>
+            <TextBlock Classes="statsep" Text="|"/>
+            <TextBlock Classes="stat" Text="{Binding StatusText}" Opacity="0.75"/>
+        </StackPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="372,*" RowDefinitions="Auto,1.25*,1.75*">
+        <Border Grid.RowSpan="3" Classes="pane">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Classes="panelhdr" Text="Specification"/>
+                    <Border Classes="card">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="cardhdr" Text="Structure"/>
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="72"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Find"/></StackPanel>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding StructureFind, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip.Tip="Filter the line list by name."/>
+                                <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Group"/></StackPanel>
+                                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:LineFieldSolverViewModel.StructureGroups}"
+                                          SelectedItem="{Binding StructureGroup}"/>
+                                <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="Line"/></StackPanel>
+                                <ComboBox x:Name="LineCombo" Grid.Row="2" Grid.Column="1" ItemsSource="{Binding VisibleStructures}"
+                                          SelectedItem="{Binding SelectedStructure}"
+                                          DropDownOpened="OnLineDropDownOpened"
+                                          DropDownClosed="OnLineDropDownClosed">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="dm:LineStructureInfo">
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <StackPanel Grid.Row="3" Classes="lblrow" IsVisible="{Binding HasStackupPresets}"><TextBlock Classes="lbl" Text="Stackup"/></StackPanel>
+                                <ComboBox Grid.Row="3" Grid.Column="1" IsVisible="{Binding HasStackupPresets}"
+                                          ItemsSource="{Binding StackupPresets}" SelectedItem="{Binding SelectedStackupPreset}"
+                                          ToolTip.Tip="A signal layer from the open technology.">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="dm:TechnologyStackupPreset">
+                                            <TextBlock Text="{Binding LayerName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="Units"/></StackPanel>
+                                <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{x:Static vm:LineFieldSolverViewModel.Units}"
+                                          SelectedItem="{Binding DisplayUnit}"
+                                          ToolTip.Tip="The unit every dimension below is typed in. Changing it rescales the boxes."/>
+                                <StackPanel Grid.Row="5" Classes="lblrow" IsVisible="{Binding CanCoat}"><TextBlock Classes="lbl" Text="Coating"/></StackPanel>
+                                <CheckBox Grid.Row="5" Grid.Column="1" IsVisible="{Binding CanCoat}"
+                                          IsChecked="{Binding Coating}" Content="Solder mask"
+                                          ToolTip.Tip="A conformal coating over the trace and the dielectric. The same line, with or without it."/>
+                                <StackPanel Grid.Row="6" Classes="lblrow" IsVisible="{Binding HasSolderMask}"><TextBlock Classes="lbl" Text="Mask tan δ"/></StackPanel>
+                                <TextBox Grid.Row="6" Grid.Column="1" Classes="num" IsVisible="{Binding HasSolderMask}"
+                                         Text="{Binding CTanD, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Loss tangent of the solder mask."/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="cardhdr" Text="Geometry"/>
+                            <ItemsControl ItemsSource="{Binding GeometryFields}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:GeometryFieldRow">
+                                        <Grid Margin="0,0,0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="80"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="72"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="{Binding Label}"/></StackPanel>
+                                            <TextBox Grid.Column="1" Classes="num" Text="{Binding Text}"
+                                                     LostFocus="OnGeometryLostFocus"/>
+                                            <TextBlock Grid.Column="2" Classes="inunit" Text="{Binding Unit}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="cardhdr" Text="Dielectric"/>
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="72"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="tan δ"/></StackPanel>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding TanD1, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="1" Classes="lblrow" IsVisible="{Binding HasSecondDielectric}"><TextBlock Classes="lbl" Text="tan δ2"/></StackPanel>
+                                <TextBox Grid.Row="1" Grid.Column="1" Classes="num" IsVisible="{Binding HasSecondDielectric}"
+                                         Text="{Binding TanD2, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="2" Classes="lblrow" IsVisible="{Binding HasThirdDielectric}"><TextBlock Classes="lbl" Text="tan δ3"/></StackPanel>
+                                <TextBox Grid.Row="2" Grid.Column="1" Classes="num" IsVisible="{Binding HasThirdDielectric}"
+                                         Text="{Binding TanD3, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="3" Classes="lblrow" IsVisible="{Binding HasFourthDielectric}"><TextBlock Classes="lbl" Text="tan δ4"/></StackPanel>
+                                <TextBox Grid.Row="3" Grid.Column="1" Classes="num" IsVisible="{Binding HasFourthDielectric}"
+                                         Text="{Binding TanD4, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="Model"/></StackPanel>
+                                <ComboBox Grid.Row="4" Grid.Column="1"
+                                          ItemsSource="{x:Static vm:LineFieldSolverViewModel.DispersionChoices}"
+                                          SelectedItem="{Binding SelectedDispersion}"
+                                          ToolTip.Tip="Wideband Debye keeps εr and tan δ causal across the sweep. Constant holds them flat.">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ChoiceRow">
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <StackPanel Grid.Row="5" Classes="lblrow"><TextBlock Classes="lbl" Text="Given at"/></StackPanel>
+                                <TextBox Grid.Row="5" Grid.Column="1" Classes="num" Text="{Binding RefFreqDisp, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="The frequency the datasheet εr and tan δ are quoted at."/>
+                                <ComboBox Grid.Row="5" Grid.Column="2" Classes="unitpick" SelectedIndex="{Binding RefFreqUnitIndex}"
+                                          ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsMg}"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="cardhdr" Text="Conductor"/>
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="72"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="σ"/></StackPanel>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding ConductivityMSm, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBlock Grid.Column="2" Classes="inunit" Text="MS/m"/>
+                                <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Roughness"/></StackPanel>
+                                <ComboBox Grid.Row="1" Grid.Column="1"
+                                          ItemsSource="{x:Static vm:LineFieldSolverViewModel.RoughnessChoices}"
+                                          SelectedItem="{Binding SelectedRoughness}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ChoiceRow">
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="Bottom Rq"/></StackPanel>
+                                <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding BottomRoughnessUm, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="RMS roughness of the treated bottom face."/>
+                                <TextBlock Grid.Row="2" Grid.Column="2" Classes="inunit" Text="µm"/>
+                                <StackPanel Grid.Row="3" Classes="lblrow"><TextBlock Classes="lbl" Text="Top Rq"/></StackPanel>
+                                <TextBox Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding TopRoughnessUm, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="RMS roughness of the top face."/>
+                                <TextBlock Grid.Row="3" Grid.Column="2" Classes="inunit" Text="µm"/>
+                                <StackPanel Grid.Row="4" Classes="lblrow"><TextBlock Classes="lbl" Text="Plane Rq"/></StackPanel>
+                                <TextBox Grid.Row="4" Grid.Column="1" Classes="num" Text="{Binding PlaneRoughnessUm, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="RMS roughness of the ground plane."/>
+                                <TextBlock Grid.Row="4" Grid.Column="2" Classes="inunit" Text="µm"/>
+                            </Grid>
+                            <CheckBox IsChecked="{Binding EnableInternalImpedance}" Content="Internal impedance"
+                                      ToolTip.Tip="Filament model below the skin-effect crossover."/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="cardhdr" Text="Sweep"/>
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="72"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Fmin"/></StackPanel>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding FreqMinDisp, UpdateSourceTrigger=LostFocus}"/>
+                                <ComboBox Grid.Column="2" Classes="unitpick" SelectedIndex="{Binding FreqMinUnitIndex}"
+                                          ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsKmg}"/>
+                                <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Fmax"/></StackPanel>
+                                <TextBox Grid.Row="1" Grid.Column="1" Classes="num" Text="{Binding FreqMaxDisp, UpdateSourceTrigger=LostFocus}"/>
+                                <ComboBox Grid.Row="1" Grid.Column="2" Classes="unitpick" SelectedIndex="{Binding FreqMaxUnitIndex}"
+                                          ItemsSource="{x:Static vm:LineFieldSolverViewModel.FreqUnitsKmg}"/>
+                                <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="Points"/></StackPanel>
+                                <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding PointCount, UpdateSourceTrigger=LostFocus}"/>
+                                <StackPanel Grid.Row="3" Classes="lblrow"><TextBlock Classes="lbl" Text="Length"/></StackPanel>
+                                <TextBox Grid.Row="3" Grid.Column="1" Classes="num" Text="{Binding LineLengthMm, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="Line length for the S-parameters. Changing it reuses the field solution."/>
+                                <TextBlock Grid.Row="3" Grid.Column="2" Classes="inunit" Text="mm"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="3">
+                            <TextBlock Classes="cardhdr" Text="Goal seek"/>
+                            <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="72"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Target"/></StackPanel>
+                                <TextBox Grid.Column="1" Classes="num" Text="{Binding GoalSeekTargetOhms, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBlock Grid.Column="2" Classes="inunit" Text="Ω"/>
+                                <StackPanel Grid.Row="1" Classes="lblrow"><TextBlock Classes="lbl" Text="Vary"/></StackPanel>
+                                <ComboBox Grid.Row="1" Grid.Column="1"
+                                          ItemsSource="{x:Static vm:LineFieldSolverViewModel.VaryChoices}"
+                                          SelectedItem="{Binding SelectedVary}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ChoiceRow">
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <StackPanel Grid.Row="2" Classes="lblrow"><TextBlock Classes="lbl" Text="At"/></StackPanel>
+                                <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding GoalSeekFreqGHz, UpdateSourceTrigger=LostFocus}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="2" Classes="inunit" Text="GHz"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="cardhdr" Text="Design information"/>
+                            <TextBlock Classes="note" Text="{Binding SecondaryZSubtext}"/>
+                            <TextBlock Classes="note" Text="{Binding LossBreakdownText}"/>
+                            <TextBlock Classes="note" Text="{Binding SolverStatsText}"/>
+                            <TextBlock Classes="note" Text="{Binding GoalSeekStatus}"/>
+                            <ItemsControl ItemsSource="{Binding LastResult.Warnings}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Classes="warn" Text="{Binding}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <Border Grid.Column="1" Grid.Row="0" Classes="pane" Margin="4,4,4,2" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <TextBlock Classes="stat" Text="Z0"/>
+                <TextBlock Classes="stat" Text="{Binding PrimaryZValue}" FontWeight="SemiBold"/>
+                <TextBlock Classes="stat" Text="εeff"/>
+                <TextBlock Classes="stat" Text="{Binding EeffValue}" FontWeight="SemiBold"/>
+                <TextBlock Classes="stat" Text="delay"/>
+                <TextBlock Classes="stat" Text="{Binding DelayValue}" FontWeight="SemiBold"/>
+                <TextBlock Classes="stat" Text="loss"/>
+                <TextBlock Classes="stat" Text="{Binding Loss10GHzValue}" FontWeight="SemiBold"/>
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="CrossSectionPane" Grid.Column="1" Grid.Row="1" Classes="pane" MinHeight="120"
+                Margin="4,2,4,2">
+            <Grid RowDefinitions="Auto,*">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <ToggleButton Classes="plotpick" IsChecked="{Binding ShowGeometryField}"
+                                      Command="{Binding SelectFieldCommand}" CommandParameter="Geometry"
+                                      ToolTip.Tip="Geometry">
+                            <mi:MaterialIcon Kind="VectorPolyline" Width="16" Height="16"/>
+                        </ToggleButton>
+                        <ToggleButton Classes="plotpick" IsChecked="{Binding ShowMagnitudeField}"
+                                      Command="{Binding SelectFieldCommand}" CommandParameter="Magnitude"
+                                      ToolTip.Tip="Electric field magnitude at 1 GHz">
+                            <mi:MaterialIcon Kind="ChartBellCurve" Width="16" Height="16"/>
+                        </ToggleButton>
+                        <ToggleButton Classes="plotpick" IsChecked="{Binding ShowPotentialField}"
+                                      Command="{Binding SelectFieldCommand}" CommandParameter="Potential"
+                                      ToolTip.Tip="Potential at 1 GHz. A pair is driven in odd mode.">
+                            <mi:MaterialIcon Kind="SineWave" Width="16" Height="16"/>
+                        </ToggleButton>
+                        <ToggleButton Classes="plotpick" IsChecked="{Binding ShowDimensions, Mode=TwoWay}" ToolTip.Tip="Dimensions">
+                            <mi:MaterialIcon Kind="RulerSquare" Width="16" Height="16"/>
+                        </ToggleButton>
+                        <ToggleButton Classes="plotpick" IsChecked="{Binding ShowMesh, Mode=TwoWay}"
+                                      ToolTip.Tip="Mesh — the boundary segments the solver used">
+                            <mi:MaterialIcon Kind="GridLarge" Width="16" Height="16"/>
+                        </ToggleButton>
+                    </StackPanel>
+                    <TextBlock Classes="panelhdr" Text="Cross-section"/>
+                </DockPanel>
+                <Border Grid.Row="1" BorderThickness="1" CornerRadius="4" ClipToBounds="True"
+                        BorderBrush="{DynamicResource CrfTileBorderBrush}">
+                    <ctl:LineCrossSectionCanvas StructureKind="{Binding SelectedStructure.Kind}"
+                                                Parameters="{Binding ActiveParameters}"
+                                                Problem="{Binding ActiveProblem}"
+                                                DisplayUnit="{Binding DisplayUnit}"
+                                                ShowDimensions="{Binding ShowDimensions}"
+                                                ShowMesh="{Binding ShowMesh}"
+                                                PreviewSegments="{Binding PreviewSegments}"
+                                                SolvedZOhms="{Binding SolvedZOhms}"
+                                                SolvedEeff="{Binding SolvedEeff}"
+                                                FieldMap="{Binding FieldMap}"
+                                                FieldIsPotential="{Binding FieldIsPotential}"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Grid.Column="1" Classes="pane" ClipToBounds="True" MinHeight="140"
+                Margin="4,2,4,4">
+            <Grid RowDefinitions="Auto,*">
+                <StackPanel Orientation="Horizontal" Margin="2,0,0,4">
+                    <ToggleButton Classes="plotpick" Content="Results" IsChecked="{Binding ShowResultsView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Results"/>
+                    <ToggleButton Classes="plotpick" Content="Impedance" IsChecked="{Binding ShowImpedanceView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Impedance"/>
+                    <ToggleButton Classes="plotpick" Content="Loss" IsChecked="{Binding ShowLossView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Loss"/>
+                    <ToggleButton Classes="plotpick" Content="S-parameters" IsChecked="{Binding ShowSParamView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="SParameters"/>
+                    <ToggleButton Classes="plotpick" Content="Yield" IsChecked="{Binding ShowToleranceView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Tolerance"/>
+                    <ToggleButton Classes="plotpick" Content="RLGC" IsChecked="{Binding ShowTableView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Table"/>
+                    <ToggleButton Classes="plotpick" IsChecked="{Binding ShowViaView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="ViaStub" ToolTip.Tip="Via stub">
+                        <mi:MaterialIcon Kind="TransmissionTower" Width="16" Height="16"/>
+                    </ToggleButton>
+                    <ToggleButton Classes="plotpick" IsChecked="{Binding ShowSweepView}"
+                                  Command="{Binding SelectViewCommand}" CommandParameter="Sweep" ToolTip.Tip="Parameter sweep">
+                        <mi:MaterialIcon Kind="Tune" Width="16" Height="16"/>
+                    </ToggleButton>
+                    <CheckBox Margin="8,0,0,0" IsVisible="{Binding ShowSParamView}"
+                              IsChecked="{Binding ShowMixedMode}" Content="Mixed mode"/>
+                    <CheckBox Margin="8,0,0,0" IsVisible="{Binding ShowSParamView}"
+                              IsChecked="{Binding ShowSmith}" Content="Smith"
+                              ToolTip.Tip="The reflection coefficients on a Smith chart."/>
+                </StackPanel>
+                <Grid Grid.Row="1">
+                    <ScrollViewer IsVisible="{Binding ShowResultsView}">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="72,72,64,72,72,72,80" Margin="0,0,0,2">
+                                <TextBlock Classes="tblhdr" Text="Freq GHz"/>
+                                <TextBlock Grid.Column="1" Classes="tblhdr" Text="Z ohm"/>
+                                <TextBlock Grid.Column="2" Classes="tblhdr" Text="eeff"/>
+                                <TextBlock Grid.Column="3" Classes="tblhdr" Text="R ohm/m"/>
+                                <TextBlock Grid.Column="4" Classes="tblhdr" Text="L nH/m"/>
+                                <TextBlock Grid.Column="5" Classes="tblhdr" Text="C pF/m"/>
+                                <TextBlock Grid.Column="6" Classes="tblhdr" Text="loss dB/cm"/>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding RlgcRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:RlgcRow">
+                                        <Grid ColumnDefinitions="72,72,64,72,72,72,80">
+                                            <TextBlock Classes="cell" Text="{Binding FreqGHz}"/>
+                                            <TextBlock Grid.Column="1" Classes="cell" Text="{Binding ZOhms}"/>
+                                            <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Eeff}"/>
+                                            <TextBlock Grid.Column="3" Classes="cell" Text="{Binding ROhmM}"/>
+                                            <TextBlock Grid.Column="4" Classes="cell" Text="{Binding LNhM}"/>
+                                            <TextBlock Grid.Column="5" Classes="cell" Text="{Binding CPfM}"/>
+                                            <TextBlock Grid.Column="6" Classes="cell" Text="{Binding LossDbCm}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <ddc:PlotControl x:Name="ImpedancePlotControl" IsVisible="{Binding ShowImpedanceView}"
+                                     Plot="{Binding ImpedancePlot}" CanDeletePlot="False" CanEditPlotProperties="False"/>
+                    <ddc:PlotControl x:Name="LossPlotControl" IsVisible="{Binding ShowLossView}"
+                                     Plot="{Binding LossPlot}" CanDeletePlot="False" CanEditPlotProperties="False"/>
+                    <ddc:PlotControl x:Name="SParamPlotControl" IsVisible="{Binding ShowRectangularS}"
+                                     Plot="{Binding SParamPlot}" CanDeletePlot="False" CanEditPlotProperties="False"
+                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                    <ddc:PlotControl x:Name="SmithPlotControl" IsVisible="{Binding ShowSmithChart}"
+                                     Plot="{Binding SmithPlot}" CanDeletePlot="False" CanEditPlotProperties="False"
+                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                    <ScrollViewer IsVisible="{Binding ShowTableView}">
+                        <ItemsControl ItemsSource="{Binding RlgcRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RlgcRow">
+                                    <Grid ColumnDefinitions="72,64,64,64,64">
+                                        <TextBlock Classes="cell" Text="{Binding FreqLabel}"/>
+                                        <TextBlock Grid.Column="1" Classes="cell" Text="{Binding ZOhms}"/>
+                                        <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Eeff}"/>
+                                        <TextBlock Grid.Column="3" Classes="cell" Text="{Binding AlphaTotDbM}"/>
+                                        <TextBlock Grid.Column="4" Classes="cell" Text="{Binding S21Db}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <ScrollViewer IsVisible="{Binding ShowToleranceView}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="note" Text="{Binding SensitivitySummary}"/>
+                            <ItemsControl ItemsSource="{Binding SensitivityItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="dm:SensitivityItem">
+                                        <Grid ColumnDefinitions="120,80,80,70">
+                                            <TextBlock Classes="cell" Text="{Binding Name}"/>
+                                            <TextBlock Grid.Column="1" Classes="cell" Text="{Binding NominalLabel}"/>
+                                            <TextBlock Grid.Column="2" Classes="cell" Text="{Binding ToleranceLabel}"/>
+                                            <TextBlock Grid.Column="3" Classes="cell" Text="{Binding HalfSpreadOhms, StringFormat={}{0:F2} Ω}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel IsVisible="{Binding ShowViaView}" Spacing="4">
+                        <Grid ColumnDefinitions="110,*,72" RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
+                            <TextBlock Classes="lbl" Text="Stub"/>
+                            <TextBox Grid.Column="1" Classes="num" Text="{Binding ViaStubLengthMm, UpdateSourceTrigger=LostFocus}"/>
+                            <TextBlock Grid.Column="2" Classes="inunit" Text="mm"/>
+                            <TextBlock Grid.Row="1" Classes="lbl" Text="εr"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Classes="num" Text="{Binding ViaStubEr, UpdateSourceTrigger=LostFocus}"/>
+                            <TextBlock Grid.Row="2" Classes="lbl" Text="Rate"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Classes="num" Text="{Binding ViaBitRateGbps, UpdateSourceTrigger=LostFocus}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" Classes="inunit" Text="Gbps"/>
+                        </Grid>
+                        <ComboBox ItemsSource="{x:Static vm:LineFieldSolverViewModel.ViaSignalingModes}"
+                                  SelectedIndex="{Binding ViaSignalingIndex}"/>
+                        <TextBlock Classes="note" Text="{Binding ViaStubResonance}"/>
+                        <TextBlock Classes="note" Text="{Binding ViaStubVerdict}"/>
+                    </StackPanel>
+                    <ScrollViewer IsVisible="{Binding ShowSweepView}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="note" Text="{Binding SweepSummary}"/>
+                            <ItemsControl ItemsSource="{Binding SweepPoints}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="dm:ParameterSweepPoint">
+                                        <Grid ColumnDefinitions="110,80,70">
+                                            <TextBlock Classes="cell" Text="{Binding ParameterM, StringFormat={}{0:G4} m}"/>
+                                            <TextBlock Grid.Column="1" Classes="cell" Text="{Binding ZOhms, StringFormat={}{0:F2} Ω}"/>
+                                            <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Eeff, StringFormat={}{0:F3}}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+    </DockPanel>
+</Window>

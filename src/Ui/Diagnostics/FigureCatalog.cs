@@ -1203,6 +1203,11 @@ public static class FigureCatalog
           + "width, gap and length it found, and what those dimensions give."),
 
         // ── The Filter Designer: one filter, designed, placed and laid out ────────
+        new("line-field-solver", DocLineSolverFixtures.Window, 1199, 760,
+            WindowFrame.Titled("Line Field Solver — circuitRF"),
+            "The Line Field Solver on a coated microstrip: the specification, the solved cross-section, "
+          + "and the impedance, effective permittivity, delay and loss."),
+
         new("filter-designer", DocFilterFixtures.Designer, 1240, 860,
             WindowFrame.Titled("Filter Designer"),
             "A three-pole 0.1 dB Chebyshev bandpass from 2.3 to 2.5 GHz on the shipped board. The tapped "
