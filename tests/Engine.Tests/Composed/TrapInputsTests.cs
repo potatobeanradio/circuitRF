@@ -39,21 +39,32 @@ public sealed class TrapInputsTests
     }
 
     [Fact]
-    public void ATransitTime_DelaysTheChannelCurrent_ThroughEveryInput_AndRoundTrips()
+    public void ATransitTime_DelaysTheChannelCurrent_BehindItsResistance_AndRoundTrips()
     {
-        const double tau = 5e-12;
+        const double tau = 5e-12, R = 40;
         var plain = DrainLag();
-        var late = plain with { Core = plain.Core with { TransitTime = tau } };
+        var late = plain with { Core = plain.Core with { TransitTime = tau, TransitResistance = R } };
         var a = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(plain));
         var b = ComposedModelCache.Load(Core.Tests.Composed.ComposedTestModels.WriteTemp(late));
-        Assert.Equal(tau, b.Model.Core.TransitTime);
+        Assert.Equal((tau, R), (b.Model.Core.TransitTime, b.Model.Core.TransitResistance));
 
         var at = new PortVoltages([-0.5, 5.0, 8.0]);
-        var (p, l) = (new ComposedCoreModel(a, 2 * a.N0, 25).Evaluate(at), new ComposedCoreModel(b, 2 * b.N0, 25).Evaluate(at));
-        Assert.Equal(p.Q[0], l.Q[0]);
-        // I carries the engine's least conductance as well, which the charge does not.
-        Assert.Equal(p.Q[1] - tau * p.I[1], l.Q[1], 1e-21);
-        for (int k = 0; k < 3; k++) Assert.Equal(p.Dc[1, k] - tau * p.Dg[1, k], l.Dc[1, k], 1e-21);
+        var (p, l) = (new ComposedCoreModel(a, 2 * a.N0, 25).Evaluate(at),
+                      new ComposedCoreModel(b, 2 * b.N0, 25).Evaluate(new PortVoltages([-0.5, 5.0, 8.0, 0.0])));
+        // The delay node w is the last port and zero at DC: every current, charge and conductance is the plain model's.
+        Assert.Equal((p.I[1], p.Q[0], p.Q[1], 0.0), (l.I[1], l.Q[0], l.Q[1], l.I[3]));
+        // Eliminated at a frequency where the phase is far from first order: the source G of a channel G/(1 + R·G) is late by
+        // the all-pass and the resistance R is not, whichever voltage or state drives it.
+        var jw = new System.Numerics.Complex(0, 2 * Math.PI * 40e9);
+        var allPass = (1 - jw * tau / 2) / (1 + jw * tau / 2);
+        double r = R / 2, gds = p.Dg[1, 1], inner = gds / (1 - r * gds);   // twice the base periphery
+        for (int k = 0; k < 3; k++)
+        {
+            Assert.Equal(p.Dg[1, k], l.Dg[1, k]);
+            var y = l.Dg[1, k] - l.Dg[1, 3] * (l.Dg[3, k] + jw * l.Dc[3, k]) / (l.Dg[3, 3] + jw * l.Dc[3, 3]);
+            var expected = p.Dg[1, k] / (1 - r * gds) * allPass / (1 + r * inner * allPass);
+            Assert.True((y - expected).Magnitude < 1e-6 * Math.Abs(p.Dg[1, k]) + 1e-11, $"input {k}: {y} against {expected}");
+        }
         Assert.NotEqual(0.0, p.Dg[1, 2]);
 
         Assert.Equal("Core.TransitTime", Assert.Throws<CmodelFormatException>(

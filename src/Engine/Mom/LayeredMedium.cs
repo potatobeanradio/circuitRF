@@ -51,6 +51,10 @@ public sealed record GroundedSlab(double HeightM, EmMaterial Material)
     /// </summary>
     public Termination Floor { get; init; } = Termination.Pec;
 
+    /// <summary>P13 — this slab stands in for a layered medium with a conducting layer in it. Layers that differ leave their
+    /// σ off <see cref="Material"/>, and the calibration's crossover has to know (<see cref="PlanarCalibration.QuasiStaticCrossoverHz"/>).</summary>
+    public bool InConductingStack { get; init; }
+
     /// <summary>ε* = εᵣ(1 − j·tanδ), the R-mom-6 convention, unchanged from kernel A.</summary>
     public Complex EpsComplex => Material.EpsComplex;
 

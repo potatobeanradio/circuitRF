@@ -78,10 +78,17 @@ public static partial class PlanarFill
             _cores = cores; _mesh = cores.Mesh; _terms = terms; _rem = rem; _classRem = classRem;
             _band = cores.BandClass!; _table = cores.ClassCores!; _cut = cores.CutScalar;
             _kernels = cores.Kernels; _stride = cores.ClassStride; _st = cores.Settings;
+            var raw = this;
+            _strips = PlanarStripSums.For(_mesh)?.Against(_st, (a, b) => a <= b ? raw.Raw(a, b) : raw.Raw(b, a));
         }
 
+        private readonly PlanarStripSums.Shifts? _strips;
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Complex At(int a, int b)
+        public Complex At(int a, int b) => _strips is null ? Raw(a, b) : Raw(a, b) + _strips.Of(a, b);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private Complex Raw(int a, int b)
         {
             var terms = _terms;
             int c = _band[_cores.BandIndex(a, b)];
@@ -133,12 +140,8 @@ public static partial class PlanarFill
     internal static Func<int, int, Complex>? GridPotential(PlanarFillCores cores, PlanarKernelSet set, PlanarLevels levels)
     {
         if (!cores.HasPairCores) return null;
-        var pr = MultiLevelPairings.Resolve(cores, set, levels, cores.Settings);
-        var mesh = cores.Mesh;
-        var cellLayer = new int[mesh.Cells.Count];
-        for (int a = 0; a < cellLayer.Length; a++) cellLayer[a] = mesh.Cells[a].LayerIndex;
-        var pot = new LevelPotential(cores, pr, cellLayer);
-        return (a, b) => a <= b ? pot.At(a, b) : pot.At(b, a);
+        var pot = new LevelPotential(cores, MultiLevelPairings.Resolve(cores, set, levels, cores.Settings));
+        return pot.Either();
     }
 
     /// <summary>A P already held whole — the reference builders' triangle-layout path only.</summary>
@@ -157,12 +160,30 @@ public static partial class PlanarFill
         private readonly int[] _cellLayer;
         private readonly PlanarFillSettings _st;
 
-        public LevelPotential(PlanarFillCores cores, MultiLevelPairings pr, int[] cellLayer)
+        /// <summary>P13 — the class remainders every entry reads, or null on the per-pair reference.</summary>
+        public LevelRemainders? Classes { get; }
+
+        public LevelPotential(PlanarFillCores cores, MultiLevelPairings pr)
         {
-            _cores = cores; _mesh = cores.Mesh; _pr = pr; _cellLayer = cellLayer; _st = cores.Settings;
+            _cores = cores; _mesh = cores.Mesh; _pr = pr; _st = cores.Settings;
+            _cellLayer = [.. cores.Mesh.Cells.Select(c => c.LayerIndex)];
+            Classes = LevelRemainders.Scalar(cores, pr);
+            var raw = this;
+            _strips = PlanarStripSums.For(_mesh)?.Against(_st, (a, b) => a <= b ? raw.Raw(a, b) : raw.Raw(b, a));
         }
 
-        public Complex At(int a, int b) => LevelPotentialEntry(_cores, _mesh, _pr, _cellLayer, _st, a, b);
+        private readonly PlanarStripSums.Shifts? _strips;
+
+        private Complex Raw(int a, int b) => LevelPotentialEntry(_cores, _mesh, _pr, Classes, _cellLayer, _st, a, b);
+
+        public Complex At(int a, int b) => _strips is null ? Raw(a, b) : Raw(a, b) + _strips.Of(a, b);
+
+        /// <summary>P(a, b) in either order.</summary>
+        public Func<int, int, Complex> Either()
+        {
+            var pot = this;
+            return (a, b) => a <= b ? pot.At(a, b) : pot.At(b, a);
+        }
     }
 
     /// <summary>

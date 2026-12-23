@@ -303,7 +303,7 @@ public static class VaStateModels
     public static ComposedModel TransitTime()
     {
         var m = TrappedCharges();
-        return m with { Core = m.Core with { TransitTime = 20e-12 } };
+        return m with { Core = m.Core with { TransitTime = 20e-12, TransitResistance = 5 } };
     }
 
     /// <summary>A self-heating device whose charges stay at the ambient.</summary>

@@ -49,14 +49,14 @@ drive), and 59 to 63 % at 8 dB below each frequency's peak.</p>
 <h2 id="how-it-was-made">How it was made</h2>
 <p>In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:</p>
 <ol>
-<li><strong>1 Target:</strong> Power 5 W; one band, n78, 3300 to 3800 MHz; Build <em>MMIC</em>, no package, Baseband <em>on</em>.
+<li><strong>1 Target:</strong> Power 5 W; one band, n78, 3300 to 3800 MHz; no package.
 <strong>Process:</strong> 28 V GaN, 28 V. <strong>Die plan:</strong> one product, 5 W.</li>
 <li><strong>3 Devices, Chain:</strong> every segment <em>absent</em> (the wires and the lead of both paths).</li>
 <li><strong>Input:</strong> <strong>Design input</strong>.</li>
 <li><strong>5 Circuit:</strong> <strong>Place</strong>.</li>
 </ol>
 <p>The same from the command line, in a workspace made with <code>circuitrf new workspace . --tech mmic-GaAs_2LM_100um</code>:</p>
-<pre><code>circuitrf plugin run circuitrf.doherty-designer --set power=5W --set build=MMIC --set &quot;process=28 V GaN&quot; --set vdd=28V --set baseband=on --set &quot;bands=[[\&quot;n78\&quot;,\&quot;3300 MHz\&quot;,\&quot;3800 MHz\&quot;]]&quot; --set &quot;products=[[\&quot;5 W\&quot;,\&quot;5 W\&quot;,\&quot;8 dB\&quot;,1]]&quot; --set &quot;chain[1].state=absent&quot; --set &quot;chain[2].state=absent&quot; --set &quot;chain[3].state=absent&quot; --set &quot;chain[4].state=absent&quot; --workspace . --save-as Doherty.cdoherty
+<pre><code>circuitrf plugin run circuitrf.doherty-designer --set power=5W --set &quot;process=28 V GaN&quot; --set vdd=28V --set &quot;bands=[[\&quot;n78\&quot;,\&quot;3300 MHz\&quot;,\&quot;3800 MHz\&quot;]]&quot; --set &quot;products=[[\&quot;5 W\&quot;,\&quot;5 W\&quot;,\&quot;8 dB\&quot;,1]]&quot; --set &quot;chain[1].state=absent&quot; --set &quot;chain[2].state=absent&quot; --set &quot;chain[3].state=absent&quot; --set &quot;chain[4].state=absent&quot; --workspace . --save-as Doherty.cdoherty
 circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
 circuitrf plugin run Doherty.cdoherty --place .
 </code></pre>
@@ -139,8 +139,7 @@ here needs a solver beyond harmonic balance.</p>
 <li><strong>It is a schematic, not a die.</strong> Place writes no die layout for an MMIC: the networks are ideal lines and lumped
 parts, and the combining node is a node of the schematic. Nothing here uses the workspace's GaAs technology, and
 <code>lvs</code> finds no layout to compare.</li>
-<li><strong>Build <em>MMIC</em> changes nothing by itself.</strong> The design is the same with any Build; what makes it an MMIC here is the
-chain with every wire and lead absent.</li>
+<li><strong>What makes it an MMIC here is the chain with every wire and lead absent.</strong></li>
 <li><strong>The input is an ideal transformer to each gate</strong> (assumed), as the Designer says when it places the circuit.</li>
 <li><strong>The peak passes the design's 32 W at mid-band</strong> and falls short at the band edges (27 W at 3300 and 3800 MHz).</li>
 </ul>

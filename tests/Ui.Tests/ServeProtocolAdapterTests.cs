@@ -587,6 +587,15 @@ public sealed class ServeProtocolAdapterTests(ITestOutputHelper output) : IDispo
     }
 
     /// <summary>An agent can find every Package= type and one type's pins without reading the component catalogue.</summary>
+    /// <summary>An agent meets thick metal when it connects, and the topic it is sent to says how to write it.</summary>
+    [Fact]
+    public void ThickMetal_IsDiscoverable()
+    {
+        using var server = Start(Root);
+        Assert.Contains("ThickMetalLayers", JsonNode.Parse(server.Request("initialize", new JsonObject()))!["instructions"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("BoundaryCells=Conformal. A resistive film named here", server.Call("reference", new JsonObject { ["topic"] = "em-setup" }), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Packages_AreDiscoverable_EveryTypeListed()
     {

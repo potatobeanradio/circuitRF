@@ -255,11 +255,24 @@ public sealed record PlanarCalibrationSettings(
     /// it real dispersion is what the measured calibration exists to capture. Tables in
     /// <c>src/Engine/Mom/RESOLVED.md</c> §QSC.</para>
     ///
+    /// <para><b>0.01 since P13, a third of that.</b> A uniform line has to come back as itself, so its leftover reflection
+    /// in its own Z_c is the calibration's error. On 100 µm GaAs, 1.78 mm FR-4 and 0.51 mm laminate the measured path has
+    /// the smaller one from about a third of the old crossover up: just under the old boundary the quasi-static path
+    /// left 6e-3, 3e-2 and 3e-2 against 4e-4, 1e-3 and 4e-3. γ was part of it, and the grounded edge port, which this same
+    /// frequency ends, was more: its lumped box cannot see the port once the longer standard nears a quarter wave. M1 compared γ
+    /// alone. The standards grow by a third at most. RESOLVED.md §P13.</para>
+    ///
     /// <para><b>It is deliberately NOT a user setting.</b> A knob here invites someone to put it in
     /// the wrong place and there is no way for them to know they have: both failure modes publish a
     /// smooth, plausible, wrong phase.</para>
     /// </summary>
-    public const double DispersionCrossoverRatio = 0.03;
+    public const double DispersionCrossoverRatio = 0.01;
+
+    /// <summary>
+    /// P13 — a CONDUCTING substrate keeps the crossover it was validated at, three times the insulating one: below it γ
+    /// takes the substrate's own correction, and the measured path's branch there was only ever checked above.
+    /// </summary>
+    public const double ConductingCrossoverScale = 3.0;
 
     /// <summary>
     /// <b>QSC — the SECOND crossover limit, and it exists because the first one is infinite on a
@@ -274,6 +287,9 @@ public sealed record PlanarCalibrationSettings(
     /// captures and a quasi-TEM γ cannot. That is not a hypothetical; it is what
     /// <c>CoplanarDeembedTests</c> measured the moment the first term was allowed to answer alone.</para>
     ///
+    /// <para>P13 moved it with the other, by the same factor of three, so which of the two binds is unchanged; the figures
+    /// below are the pair's before that.</para>
+    ///
     /// <para><b>0.02, and it is chosen to be INERT on every stack M1 measured</b> — the dispersion
     /// term binds first on FR-4 (3.05 against 3.75 GHz), on the reported board (8.65 against 9.99 GHz)
     /// and on GaAs (26.1 against 60 GHz) — so it moves no number this brief recorded. It binds only as
@@ -281,7 +297,7 @@ public sealed record PlanarCalibrationSettings(
     /// only ever move a point from the quasi-static path back onto the measured one, which is the
     /// conservative direction.</para>
     /// </summary>
-    public const double ElectricalThicknessCrossoverRatio = 0.02;
+    public const double ElectricalThicknessCrossoverRatio = 0.02 / 3.0;
 }
 
 /// <summary>One synthesised uniform line: its mesh, its two ports, and the length between the two
@@ -912,7 +928,8 @@ public static class PlanarCalibration
         double byThickness =
             PlanarCalibrationSettings.ElectricalThicknessCrossoverRatio * EmConstants.C0 / slab.HeightM;
 
-        return Math.Min(byDispersion, byThickness);
+        double cross = Math.Min(byDispersion, byThickness);
+        return slab.Material.SigmaSm > 0 || slab.InConductingStack ? PlanarCalibrationSettings.ConductingCrossoverScale * cross : cross;
     }
 
     /// <summary>

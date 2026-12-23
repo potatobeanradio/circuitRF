@@ -163,6 +163,31 @@ public sealed class VacaskRunnerTests(ITestOutputHelper output)
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
+    /// <summary>What the native run says and VACASK's own reading of the same line would not: a tone is its DC value in an operating point, and a
+    /// whole number in an expression is a real (<c>1/2</c> is 0 in the Verilog-A VACASK makes of it, and 3e9 is past its integers).</summary>
+    [VacaskFact]
+    public void Live_DcOfADrivenBench_AndWholeNumbersInExpressions_NativeAgainstVacask()
+    {
+        const string bench = "V_1Tone:V1 t 0 Freq=1e9 V=1 Vdc=0.5\nP1Tone:P1 p 0 Num=1 Z=50 Pavl=10 Freq=1e9\nV_Pulse:V2 q 0 V1=1 V2=2 Width=1n Period=2n Dc=0.4\n"
+                           + "R:R1 t d R=100\nDiode:D1 d 0 Is=1e-14 N=1\nR:R2 p 0 R=50\nR:R3 q 0 R=50\nanalysis DC1 type=dc";
+        var (_, tb, nl) = Read(bench);
+        var n = NonlinearDcEngine.Run(nl);
+        var (_, _, nl2) = Read(bench);
+        var v = VacaskRunner.SolveDc(tb.Analyses.OfType<DcAnalysis>().Single(), nl2, null, null, out _);
+        foreach (string net in new[] { "t", "p", "q", "d" })
+        {
+            Assert.True(nl.Nodes.TryGetIndex(net, out int k));
+            Assert.Equal(n.NodeVoltages[k - 1], v.NodeVoltages[k - 1], 1e-4);
+        }
+
+        const string expr = "Vdc:V1 a 0 Vdc=1.5\nR:Ra a 0 R=50\nSDD:X1 e 0 a 0 I[1,0]=_v1-1/2*_v2+if(_v2>1,3,0)/2 I[2,0]=0\nSDD:X2 f 0 a 0 I[1,0]=_v1-3000000000*_v2/6000000000 I[2,0]=0\n"
+                          + "analysis TR1 type=tran Stop=1n Step=0.5n";
+        var nat = Tran(expr, "native", null);
+        var vac = Tran(expr, "vacask", null);
+        foreach (string net in new[] { "e", "f" }) Assert.Equal(Net(nat, net)[^1], Net(vac, net)[^1], 1e-6);
+        Assert.Equal(-0.75, Net(vac, "e")[^1], 1e-6);
+    }
+
     /// <summary>A diode's and a BJT's operating point against VACASK's <c>op</c>. The two programs use slightly different physical
     /// constants, so a 0.66 V junction differs by about 2e-5 V: within 1e-4 V (measured, <c>src/Engine/RESOLVED.md</c>).</summary>
     [VacaskFact]

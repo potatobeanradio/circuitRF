@@ -105,7 +105,7 @@ public sealed class PluginsSettingsView : UserControl
                         Btn("Install from Address…", "Install from a GitHub or GitLab repository, choosing the version.", async () => await InstallFromLinkAsync(null))),
 
                 Heading("Installed", 18),
-                Header(["Name", "Version", "Source", "Permitted", "Update"]),
+                Header(["Name", "Tools Menu", "Version", "Source", "Permitted", "Update"]),
                 _installed,
                 Row(6, _update, _rollback, _uninstall, _openFolder),
 
@@ -318,7 +318,7 @@ public sealed class PluginsSettingsView : UserControl
 
     // ── rows ────────────────────────────────────────────────────────────────────
 
-    private static readonly string InstalledColumns = "*,80,100,104,80";
+    private static readonly string InstalledColumns = "*,66,80,100,104,80";
     private static readonly string AvailableColumns = "150,*,70,120";
 
     private Control InstalledItem(PluginInstalledRow r)
@@ -328,10 +328,14 @@ public sealed class PluginsSettingsView : UserControl
         ToolTip.SetTip(permitted, "Ask: it asks before it next runs. Allowed: it runs, with your permissions. Denied: it never runs.");
         permitted.SelectionChanged += async (_, _) => await SetPermissionAsync(r, permitted.SelectedIndex);
         Put(grid, new TextBlock { Text = r.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = r.OutsideNotAllowed ? FontWeight.SemiBold : FontWeight.Normal }, 0);
-        Put(grid, new TextBlock { Text = r.Version, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, 1);
-        Put(grid, new TextBlock { Text = r.SourceText, VerticalAlignment = VerticalAlignment.Center }, 2);
-        Put(grid, permitted, 3);
-        Put(grid, new TextBlock { Text = r.UpdateVersion is { } u ? $"{u} available" : "", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 }, 4);
+        var inTools = new CheckBox { IsChecked = PluginHost.InToolsMenu(r.Id), MinWidth = 0, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(inTools, "Lists it on the Tools menu itself instead of in Tools ▸ Plugins.");
+        inTools.IsCheckedChanged += (_, _) => PluginHost.SetInToolsMenu(r.Id, inTools.IsChecked == true);
+        Put(grid, inTools, 1);
+        Put(grid, new TextBlock { Text = r.Version, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, 2);
+        Put(grid, new TextBlock { Text = r.SourceText, VerticalAlignment = VerticalAlignment.Center }, 3);
+        Put(grid, permitted, 4);
+        Put(grid, new TextBlock { Text = r.UpdateVersion is { } u ? $"{u} available" : "", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 }, 5);
         var item = new StackPanel { Children = { grid } };
         if (r.Entry.Manifest?.Homepage is { Length: > 0 } home) item.Children.Add(PluginUi.Address(home));
         if (r.Note is null) return item;

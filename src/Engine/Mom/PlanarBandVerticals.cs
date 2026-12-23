@@ -27,6 +27,7 @@ public static partial class PlanarBandFill
         if (mesh.Bases.Any(b => b.IsWall))
             throw new PlanarBandRefusedException("the two-level band", "The two-level band does not fill wall vias beside a post's verticals on band elements.");
         var bv = new BandVerticals(cores, set, levels, pr, omega);
+        bv.TabulatePairs(bandV);
         PlanarFill.ForRowsOf(cores.Settings, bandV.Length, k =>
         {
             int v = bandV[k];
@@ -65,6 +66,19 @@ public static partial class PlanarBandFill
             var bb = mesh.Bases[b];
             if (bb.Direction != PlanarBasisDirection.Z) return _vb.EntryOnSupport(v, b, FootSupport(mesh.Bases[v]));
             return VerticalPair(v, b);
+        }
+
+        /// <summary>
+        /// Builds every table <see cref="VerticalPair"/> will read, before the rows run. A table's samples run on the row loop too, and
+        /// that takes a core permit: built from inside a row it is under the lock the other rows wait on while they hold every permit,
+        /// and the run stops for good.
+        /// </summary>
+        internal void TabulatePairs(int[] bandVerticals)
+        {
+            var bases = _cores.Mesh.Bases;
+            var rows = bandVerticals.Select(v => _vb.SpanOfBasis(bases[v])).Distinct().ToArray();
+            var columns = bases.Where(b => b.Direction == PlanarBasisDirection.Z).Select(b => _vb.SpanOfBasis(b)).Distinct().ToArray();
+            foreach (var si in rows) foreach (var sj in columns) ZzTerms(si, sj);
         }
 
         /// <summary>Z[i, j] between two vertical bases, at least one of them on band elements.</summary>

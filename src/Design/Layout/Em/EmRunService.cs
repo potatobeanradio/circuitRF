@@ -508,7 +508,9 @@ public static class EmRunService
         // now, and flattening them here is what put a warning at the weight of the core count.
         findings.AddRange(report.AllFindings);
 
-
+        // What thick metal cannot be solved with (the accelerated solve, cut cells) is refused by the run, so it is refused here.
+        if (meshed.HasThickMetal && !report.CanSolve && report.Refusal is { } noThick)
+            return new EmPreflightResult(pre.Choice.Kind, pre.Choice.KernelName, findings, noThick, report);
 
         // The memory check a run makes before it fills anything, said here as a warning (a check
         // asks no one). The run's own mesh also carries any feed it grows, so it can be a little larger.
@@ -1415,6 +1417,7 @@ public static class EmRunService
             if (setup.ReuseViaWeights)      fill = fill with { ReuseViaWeights = true };
             if (setup.ShareShallowImages)   fill = fill with { ShareShallowImages = true };
             fill = fill with { ReducedNearMixed = true };   // the same integral as the direct rule's, ~100× fewer samples
+            fill = fill with { OffsetRemainders = true };   // P13, likewise: ~8× fewer samples on a near pair
 
             var solveSettings = PlanarSolveSettings.Default with
             {
@@ -1608,6 +1611,14 @@ public static class EmRunService
                 ex.Message, warnings, Notes: notes, Errors: errors, Kind: choice.Kind,
                 KernelName: choice.KernelName, Diagnostic: d);
         }
+        catch (PlanarThickMetalRefusedException ex)
+        {
+            // Never a fall-back to the sheet: the setup asked for thick metal, so a run that cannot carry it says so.
+            var d = EmDiagnostics.Forwarded("mesh", ex.Message);
+            return new EmRunResult(EmRunStatus.Refused, null, null, null, null, null,
+                ex.Message, warnings, Notes: notes, Errors: errors, Kind: choice.Kind,
+                KernelName: choice.KernelName, Diagnostic: d);
+        }
         catch (PlanarBandRefusedException ex)
         {
             // PCM-6 — Boundary cells = Band on a run the band cannot serve (the accelerated solve, a multi-level or layered
@@ -1769,9 +1780,9 @@ public static class EmRunService
     private static PlanarFrequencySampler SamplerUsed(EmSetup setup) =>
         setup.AdaptiveSampling ? setup.AdaptiveSampler : PlanarFrequencySampler.Bisection;
 
-    /// <summary>The solver options that move S by round-off and ride on the provenance hash, each only when on.</summary>
+    /// <summary>The solver options that move S by round-off and ride on the provenance hash, each only when off its default.</summary>
     private static PlanarSolveTerms SolveTerms(EmSetup setup) =>
-        new(setup.SimdFactor, setup.WallDerivativeTable, setup.ReuseViaWeights, setup.ShareShallowImages);
+        new(setup.SimdFactor, !setup.WallDerivativeTable, setup.ReuseViaWeights, !setup.ShareShallowImages);
 
     /// <summary>The layout line of the provenance stamp — the reference alone, as it always was, or the
     /// reference and the solve region when one is set, so a Touchstone file read months later still

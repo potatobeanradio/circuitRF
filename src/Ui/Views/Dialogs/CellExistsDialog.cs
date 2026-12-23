@@ -19,14 +19,22 @@ public enum CellExistsChoice { Cancel, Replace, NewName }
 /// </summary>
 public static class CellExistsDialog
 {
+    /// <summary>What a placement of several cells in one folder asks when that folder is there already, or its name is taken.</summary>
+    public static string FolderQuestion(int cells, bool canReplace) => canReplace
+        ? $"Replace writes all {cells} cells again; your other files stay. A restore point is taken first where the workspace keeps a history. Or use another name:"
+        : $"The {cells} cells go in a folder of their own, and a cell has that name. Use another name:";
+
     /// <summary>Asks about <paramref name="cellName"/> in <paramref name="workspaceDir"/>.</summary>
     /// <param name="title">The window's title — the command asking. Null is Create SnP Schematic's.</param>
     /// <param name="explanation">What Replace does, for that command. Null is Create SnP Schematic's.</param>
+    /// <param name="heading">What exists, when it is not one cell.</param>
+    /// <param name="canReplace">False where only another name will do; Replace is then greyed.</param>
     public static async Task<(CellExistsChoice Choice, string Name)> AskAsync(Window owner, string workspaceDir, string cellName,
-                                                                             string? title = null, string? explanation = null)
+                                                                             string? title = null, string? explanation = null,
+                                                                             string? heading = null, bool canReplace = true)
     {
         var answer = (CellExistsChoice.Cancel, cellName);
-        var dialog = Build(workspaceDir, cellName, a => answer = a, title, explanation);
+        var dialog = Build(workspaceDir, cellName, a => answer = a, title, explanation, heading, canReplace);
         await dialog.ShowDialog(owner);
         return answer;
     }
@@ -52,7 +60,7 @@ public static class CellExistsDialog
 
     /// <summary>The dialog, unshown; <paramref name="answered"/> hears the answer as the window closes. What a headless snapshot renders.</summary>
     public static Window Build(string workspaceDir, string cellName, Action<(CellExistsChoice, string)> answered,
-                               string? title = null, string? explanation = null)
+                               string? title = null, string? explanation = null, string? heading = null, bool canReplace = true)
     {
         var result = (CellExistsChoice.Cancel, cellName);
         var dialog = new Window
@@ -69,7 +77,7 @@ public static class CellExistsDialog
         // Always present, so the buttons below never move as the name is typed.
         var problem = new TextBlock { FontSize = 11, Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap, MinHeight = 16 };
         var cancel  = new Button { Content = "Cancel", IsCancel = true };
-        var replace = new Button { Content = "Replace" };
+        var replace = new Button { Content = "Replace", IsEnabled = canReplace };
         var create  = new Button { Content = "Create", IsDefault = true };
         void Check()
         {
@@ -89,7 +97,7 @@ public static class CellExistsDialog
             Spacing = 10,
             Children =
             {
-                new TextBlock { Text = $"Cell {cellName} already exists", FontWeight = FontWeight.SemiBold, FontSize = 15, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = heading ?? $"Cell {cellName} already exists", FontWeight = FontWeight.SemiBold, FontSize = 15, TextWrapping = TextWrapping.Wrap },
                 new TextBlock
                 {
                     Text = explanation ?? "Replace writes the new schematic over that cell's schematic; its other views and its Data Display stay as they are. " +

@@ -53,7 +53,6 @@ public sealed record SpiceDeckRequest
     public static SpiceDeckRequest ForAc(ElaboratedNetlist netlist, AcAnalysis ac, string benchName = "", string version = "") => new()
     {
         Netlist = netlist, Analysis = new TransientAnalysis(ac.Name) { StopExpr = "1" }, Ac = ac, BenchName = benchName, Version = version,
-        CompileVerilogA = false,
     };
 
     /// <summary>A request for <paramref name="dc"/> on <paramref name="netlist"/>.</summary>
@@ -100,7 +99,7 @@ public sealed class SpiceDeck
     public IReadOnlyList<(string Instance, string Sentence)> Fits { get; init; } = [];
     /// <summary>snp2le's models the deck includes, which go beside it.</summary>
     public IReadOnlyList<DeckInclude> Includes { get; init; } = [];
-    /// <summary>The Touchstone files the deck reads as they are, which go beside it (<c>SnpAs=file</c>).</summary>
+    /// <summary>The files the deck reads by name, which go beside it: Touchstone files as they are (<c>SnpAs=file</c>) and compiled Verilog-A.</summary>
     public IReadOnlyList<DeckFile> Files { get; init; } = [];
     /// <summary>With an S-parameter analysis, the frequencies its <c>.sp</c> lines run, in the order the lines are written: a list no one line can
     /// say is several. Each noise output is one <c>.noise</c> per entry too.</summary>
@@ -275,11 +274,13 @@ internal static bool Lossless(IUniformLine line, double f1, double f2, out doubl
             return ga.Real == 0 && gb.Real == 0 && za == zb && Math.Abs(tau - tb) <= 1e-12 * Math.Abs(tau) && tau >= 0;
         }
 
-internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
+    /// <summary>Whether an element is written as a V line of its own name, whose current the dialect's i() reads: a source an expression in time
+    /// plays is a B line, and no deck but a transient plays one.</summary>
+    internal static bool WrittenAsV(ElaboratedComponent src, bool transient) => src.Model switch
         {
             IProbeModel or VdcModel => true,
-            ToneSourceModel => Real(src, "Ramp", 0) == 0,
-            WaveformSourceModel w => !w.IsCurrent && w.Waveform != WaveformKind.Expr,
+            ToneSourceModel => !transient || Shape(src) is { Delay: <= 0, Ramp: <= 0 },
+            WaveformSourceModel w => !w.IsCurrent && (!transient || w.Waveform != WaveformKind.Expr),
             _ => false,
         };
 
@@ -294,7 +295,7 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
         private readonly List<SpiceRefusal> _refusals = [];
         private readonly List<SpiceLineReport> _lines = [];
         private readonly List<(string, string)> _fits = [];
-        private readonly List<string> _osdi = [];
+        private readonly List<DeckFile> _osdi = [];
         private readonly List<string> _includes = [];
         private readonly HashSet<string> _probePaths = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _vsourceDeck = new(StringComparer.Ordinal);
@@ -363,7 +364,7 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             return new SpiceDeck
             {
                 Text = Assemble(out var saved), Names = _names, Lines = _lines, Fits = _fits, Saved = saved,
-                Includes = _snp.Includes, Files = _snp.Files, Touchstone = _snp.Uses, Warnings = _snp.Warnings,
+                Includes = _snp.Includes, Files = [.. _snp.Files, .. _osdi], Touchstone = _snp.Uses, Warnings = _snp.Warnings,
                 SweepPieces = _pieces, NoiseTags = [.. _noiseOutputs.Select(o => o.Tag)],
             };
         }
@@ -850,13 +851,16 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             }
         }
 
+        /// <summary>SpiceFit and SpiceLines are a transient's keys; no other analysis is told of them.</summary>
+        private string Hint(string hint) => req.IsTransient ? hint : "";
+
         private string WhyNot(ElaboratedComponent ec)
         {
             string t = ec.ComponentType;
             if (_fitSet is not null && _fitSet.Refusals.TryGetValue(ec.InstancePath, out var why))
                 return $"SpiceFit=yes could not realize it: {why}";
             string? fitHint = t is "Filter" or "Duplexer"
-                ? " SpiceFit=yes writes circuitRF's rational fit of it as a subcircuit." : null;
+                ? Hint(" SpiceFit=yes writes circuitRF's rational fit of it as a subcircuit.") : null;
             if (t.StartsWith("FET_", StringComparison.OrdinalIgnoreCase) || t.StartsWith("PFET_", StringComparison.OrdinalIgnoreCase) ||
                 t is "ComposedFET" or "ComposedCore" or "JFET_N" or "JFET_P" or "IGBT_N" or "IGBT_P" or "VDMOS_N" or "VDMOS_P"
                     or "NonlinearC" or "SemiC" or "Bead")
@@ -1312,7 +1316,7 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 if (name.Length > 2 && name[0] == '_' && name[1] == 'c' && int.TryParse(name[2..], NumberStyles.None, Inv, out int c) && controls.TryGetValue(c, out var target))
                 {
                     var src = Sibling(ec.InstancePath, target);
-                    if (src is null || !WrittenAsV(src)) return null;
+                    if (src is null || !WrittenAsV(src, req.IsTransient)) return null;
                     return $"i({_names.Instance(src.InstancePath, 'V')})";
                 }
                 if (numeric.TryGetValue(name, out double d)) return $"({N(d)})";
@@ -1351,9 +1355,6 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             }
         }
 
-        /// <summary>Whether an element is written as a V line of its own name, whose current the dialect's i() reads.</summary>
-        
-
         // ── Verilog-A (R-trn6-5) ─────────────────────────────────────────
 
         private void VerilogA(ElaboratedComponent ec, ExternalDeviceModel ext)
@@ -1363,10 +1364,10 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 Refuse(ec, "a device a kit's worker evaluates has no compiled model the SPICE dialect can load.");
                 return;
             }
-            string osdi = file;
+            string? osdi = file;
             if (!OsdiBuilds.IsCompiled(file))
             {
-                if (!req.CompileVerilogA) osdi = file + " (compiled when the deck is written)";
+                if (!req.CompileVerilogA) osdi = null;     // a check writes no deck, so there is nothing to name
                 else
                 {
                     try { osdi = VerilogASourceCompiler.Compile(file); }
@@ -1377,7 +1378,9 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                     }
                 }
             }
-            if (!_osdi.Contains(osdi)) _osdi.Add(osdi);
+            // beside the deck under a plain name: pre_osdi reads the rest of its line as the path, quotes included, and cannot open one with a space
+            // (measured on ngspice 47)
+            if (osdi is not null && _osdi.All(o => o.SourcePath != osdi)) _osdi.Add(new DeckFile($"veriloga{_osdi.Count + 1}.osdi", osdi));
             int pins = ext.ConnectedPinCount ?? ext.ExternalPinCount;
             string model = _names.Model("osdi_", ec.InstancePath);
             var parms = new List<string>();
@@ -1386,12 +1389,13 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 if (k.StartsWith("__", StringComparison.Ordinal) || k is "File" or "Model" or "Pins" or "m" || k == Temperature.AbsoluteParamName
                     || k == Temperature.DeltaParamName) continue;
                 if (v.Kind == ValueKind.Real) parms.Add($"{k}={N(v.AsReal())}");
-                else { Refuse(ec, $"its parameter {k} is {v.Kind}, which the dialect's instance line cannot carry."); return; }
+                else { Refuse(ec, $"its parameter {k} is {v.Kind}, which the dialect's model line cannot carry."); return; }
             }
             double tC = Temperature.ResolveDeviceC(ec.Parameters, _nl.AmbientC);
             string nodes = string.Join(' ', ec.Nodes.Take(pins).Select(Node));
-            Line($".model {model} {ext.Descriptor.TypeId}", ec.InstancePath + " (model)");
-            Line($"{_names.Instance(ec.InstancePath, 'N')} {nodes} {model}" + (parms.Count > 0 ? " " + string.Join(' ', parms) : "")
+            // the instance line takes only the parameters a module declares type="instance"; the model line takes them all, and each device has one of its own
+            Line($".model {model} {ext.Descriptor.TypeId}" + (parms.Count > 0 ? " " + string.Join(' ', parms) : ""), ec.InstancePath + " (model)");
+            Line($"{_names.Instance(ec.InstancePath, 'N')} {nodes} {model}"
                  + (ec.Multiplicity != 1 ? $" m={N(ec.Multiplicity)}" : "") + $" temp={N(tC)}", ec.InstancePath);
         }
 
@@ -1511,15 +1515,16 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             if (_fitSet is not null && _fitSet.Blocks.TryGetValue(ec.InstancePath, out var blk)) { FitBlock(ec, blk); return; }
             Refuse(ec, _fitSet is not null && _fitSet.Refusals.TryGetValue(ec.InstancePath, out var why)
                 ? $"SpiceFit=yes could not realize it: {why}"
-                : "a lossy or dispersive line has no exact counterpart in the SPICE dialect. SpiceLines=rlgc writes it as the dialect's "
-                + "TXL fitted at SpiceLineFreq; SpiceFit=yes as circuitRF's delay and causal residual.");
+                : "a lossy or dispersive line has no exact counterpart in the SPICE dialect."
+                + Hint(" SpiceLines=rlgc writes it as the dialect's TXL fitted at SpiceLineFreq; SpiceFit=yes as circuitRF's delay and causal residual."));
         }
 
         private void CoupledPair(ElaboratedComponent ec, ICoupledPair pair)
         {
             if (!_rlgc)
             {
-                Refuse(ec, "a coupled pair has no exact counterpart in the SPICE dialect. SpiceLines=rlgc writes it as the dialect's CPL fitted at SpiceLineFreq.");
+                Refuse(ec, "a coupled pair has no exact counterpart in the SPICE dialect."
+                         + Hint(" SpiceLines=rlgc writes it as the dialect's CPL fitted at SpiceLineFreq."));
                 return;
             }
             if (ec.Nodes.Length != 4 || ec.ReferenceNode != 0) { Refuse(ec, "the SPICE dialect's CPL is referred to ground, four nets."); return; }
@@ -1558,8 +1563,8 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
                 if (_fitSet is not null && _fitSet.Blocks.TryGetValue(ec.InstancePath, out var blk)) { FitBlock(ec, blk); return; }
                 Refuse(ec, _fitSet is not null && _fitSet.Refusals.TryGetValue(ec.InstancePath, out var why)
                     ? $"SpiceFit=yes could not realize it: {why}"
-                    : "its model varies with frequency (its arms are lines), so it is not a fixed lumped network; SpiceFit=yes writes "
-                    + "circuitRF's rational fit of it.");
+                    : "its model varies with frequency (its arms are lines), so it is not a fixed lumped network."
+                    + Hint(" SpiceFit=yes writes circuitRF's rational fit of it."));
                 return;
             }
             var internals = Enumerable.Range(0, net.Internal).Select(k => _names.Internal($"{ec.InstancePath}_n{k + 1}")).ToArray();
@@ -1758,7 +1763,7 @@ internal static bool WrittenAsV(ElaboratedComponent src) => src.Model switch
             if (_osdi.Count > 0)
             {
                 sb.AppendLine(".control");
-                foreach (var o in _osdi) sb.Append("pre_osdi \"").Append(o).AppendLine("\"");
+                foreach (var o in _osdi) sb.Append("pre_osdi ").AppendLine(o.FileName);
                 sb.AppendLine(".endc");
             }
             sb.AppendLine(".end");

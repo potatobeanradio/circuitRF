@@ -48,6 +48,25 @@ public sealed record PackageInside(PackageBody Body, (double X, double Y) Outlin
 
     public double AttachMm2 => Attach.X * Attach.Y;
 
+    /// <summary>The attach area's own outline, mm: <see cref="Attach"/>'s rectangle, but for a pad with tabs or a step.</summary>
+    public IReadOnlyList<(double X, double Y)> Shape => Attach.X <= 0 || Attach.Y <= 0 ? []
+        : [.. (Body.Family != PackageFamily.Ceramic && Body.Pad is { Count: > 0 } pad ? pad : PackageBodies.Rect((decimal)Attach.X, (decimal)Attach.Y)).Select(q => ((double)q.X, (double)q.Y))];
+
+    /// <summary>Whether a rectangle lies on the attach area's outline: no corner off it, and no edge of it inside.</summary>
+    private bool OnShape(InsideRect p, double gap)
+    {
+        var ring = Shape;
+        double x0 = p.X0 - gap + 1e-9, x1 = p.X1 + gap - 1e-9, y0 = p.Y0 - gap + 1e-9, y1 = p.Y1 + gap - 1e-9;
+        bool In(double x, double y)
+        {
+            bool inside = false;
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+                if (ring[i].Y > y != ring[j].Y > y && x < (ring[j].X - ring[i].X) * (y - ring[i].Y) / (ring[j].Y - ring[i].Y) + ring[i].X) inside = !inside;
+            return inside;
+        }
+        return In(x0, y0) && In(x1, y0) && In(x1, y1) && In(x0, y1) && !ring.Any(q => q.X > x0 && q.X < x1 && q.Y > y0 && q.Y < y1);
+    }
+
     /// <summary>The inside of <paramref name="b"/>.</summary>
     public static PackageInside Of(PackageBody b)
     {
@@ -84,6 +103,7 @@ public sealed record PackageInside(PackageBody Body, (double X, double Y) Outlin
             if (Attach.X <= 0 || Attach.Y <= 0) { misfits.Add(new(p.Name, "no pad or flange to stand on")); continue; }
             double over = Math.Max(Math.Max(p.X1 - ax, -ax - p.X0), Math.Max(p.Y1 - ay, -ay - p.Y0));
             if (over > 1e-9) { misfits.Add(new(p.Name, Words($"{over:0.##} mm past the edge of the {AttachWord}"))); continue; }
+            if (Shape.Count > 4 && !OnShape(p, clearanceMm)) { misfits.Add(new(p.Name, Words($"past the edge of the {AttachWord}, which is stepped"))); continue; }
             if (InnerEnds.FirstOrDefault(e => Overlaps(p, e, clearanceMm)) is { } lead) { misfits.Add(new(p.Name, $"on lead {lead.Name}'s inner end")); continue; }
             if (parts.Take(i).FirstOrDefault(q => Overlaps(p, q, clearanceMm)) is { } other) misfits.Add(new(p.Name, $"overlaps {other.Name}"));
         }

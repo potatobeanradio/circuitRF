@@ -33,13 +33,39 @@ public static class SystemTrash
         }
     }
 
+    /// <summary>
+    /// Moves every one of <paramref name="paths"/> in one operation, so the system asks and sounds once for all of them. Returns why each
+    /// path still there was not moved; empty when all went. Where the one operation fails, what it left is tried by itself, which
+    /// says what is wrong with it.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> MoveToTrash(IReadOnlyList<string> paths)
+    {
+        var failed = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (paths.Count > 1)
+            try
+            {
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) FinderDelete(paths, out _);
+                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) MoveToTrashWindows(string.Join('\0', paths), out _);
+                else GioTrash(paths, out _);
+            }
+            catch (Exception) { /* each is tried by itself below */ }
+        foreach (string path in paths)
+            if ((File.Exists(path) || Directory.Exists(path)) && !TryMoveToTrash(path, out var error)) failed[path] = error ?? "The Trash refused it.";
+        return failed;
+    }
+
     // ── macOS: osascript → Finder's "delete" (moves to Trash, works for files and dirs) ──
 
-    private static bool MoveToTrashMacOS(string path, out string? error)
+    private static bool MoveToTrashMacOS(string path, out string? error) => FinderDelete([path], out error);
+
+    /// <summary>One Finder command over every path: a command per path plays the Trash sound for each.</summary>
+    internal static string FinderScript(IReadOnlyList<string> paths)
+        // each path escaped for an AppleScript string: backslash then double-quote
+        => $"tell application \"Finder\" to delete {{{string.Join(", ", paths.Select(p => $"POSIX file \"{p.Replace("\\", "\\\\").Replace("\"", "\\\"")}\""))}}}";
+
+    private static bool FinderDelete(IReadOnlyList<string> paths, out string? error)
     {
-        // Escape the path for an AppleScript string: backslash then double-quote.
-        var escaped = path.Replace("\\", "\\\\").Replace("\"", "\\\"");
-        var script  = $"tell application \"Finder\" to delete POSIX file \"{escaped}\"";
+        var script = FinderScript(paths);
 
         var psi = new ProcessStartInfo("osascript", new[] { "-e", script })
         {
@@ -128,9 +154,11 @@ public static class SystemTrash
     // NOTE: if gio is absent (not a GNOME system), this returns false with a clear message.
     // trash-put (trash-cli) and kioclient (KDE) are not attempted — follow-up work if needed.
 
-    private static bool MoveToTrashLinux(string path, out string? error)
+    private static bool MoveToTrashLinux(string path, out string? error) => GioTrash([path], out error);
+
+    private static bool GioTrash(IReadOnlyList<string> paths, out string? error)
     {
-        var psi = new ProcessStartInfo("gio", new[] { "trash", path })
+        var psi = new ProcessStartInfo("gio", ["trash", .. paths])
         {
             UseShellExecute       = false,
             RedirectStandardError = true,

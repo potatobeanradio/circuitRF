@@ -4,6 +4,7 @@
 //     smt:<case>@<density>  density is M, N or L
 //     smt:<package>@<density>:<pads>  which pads are which port (PadAssignment)
 //     smt:<package>+20mil@<density>   a DFN's or QFN's frame thickness, where it is not the type's own (PackageFlange)
+//     smt:<package>+straight@<density>  a package's bias leads left straight, out of its ends (PackageBiasLeads)
 //
 // The parser is TOTAL: it returns a refusal sentence, never throws and never falls back. An unknown
 // case lists the codes it does know, which is the rule `--tech` already follows.
@@ -63,11 +64,12 @@ public sealed record FootprintRef
     }
 
     /// <summary>This pattern carrying what else <paramref name="other"/> states: its pad assignment where both have the same pads to
-    /// assign, and its flange where both are one package.</summary>
+    /// assign, and its flange and bias leads where both are one package.</summary>
     public FootprintRef WithChoicesOf(FootprintRef? other)
     {
         var r = other?.Pads is { } pads && Package is not null && other.PadCount == PadCount ? this with { Pads = pads } : this;
-        return other?.FlangeMil is { } mil && other.Code == Code ? r.WithFlange(mil) : r;
+        if (other?.Code != Code) return r;
+        return (other.FlangeMil is { } mil ? r.WithFlange(mil) : r).WithStraightBias(other.StraightBias);
     }
 
     /// <summary>A leadless package's frame thickness in mils; null where it is the type's own. The land pattern is the same: this is the
@@ -81,8 +83,14 @@ public sealed record FootprintRef
     public FootprintRef WithFlange(int? mil)
         => this with { FlangeMil = HasFlangeChoice && mil != PackageBodies.Find(Package!.Code)!.FlangeMil ? mil : null };
 
+    /// <summary>Whether the package's bias leads are left straight, out of its ends, rather than bent round beside the drain leads.</summary>
+    public bool StraightBias { get; private init; }
+
+    /// <summary>This pattern with the package's bias leads <paramref name="straight"/>; itself where it has none.</summary>
+    public FootprintRef WithStraightBias(bool straight) => this with { StraightBias = straight && Cutout?.HasBiasLeads == true };
+
     /// <summary>The body that stands on this pattern, or null for a two-terminal case.</summary>
-    public PackageBody? Body => PackageBodies.Find(PackageName)?.WithFlange(FlangeMil);
+    public PackageBody? Body => PackageBodies.Find(PackageName)?.WithFlange(FlangeMil).WithBiasLeads(StraightBias);
 
     /// <summary>The case code or the package's name: what a label on a drawing reads.</summary>
     public string Code => PackageName ?? Case!.Code;
@@ -131,7 +139,7 @@ public sealed record FootprintRef
     /// <summary>The canonical spelling, density always stated: <c>smt:0402@N</c>. This is the
     /// generator id, so two densities of one case are two ids and therefore two generated cells
     /// (R-fp1-2b) rather than one that silently serves both.</summary>
-    public override string ToString() => $"{Scheme}{Code}{(FlangeMil is { } mil ? $"+{mil}mil" : "")}@{DensityCode}{(Pads is null ? "" : ":" + Pads)}";
+    public override string ToString() => $"{Scheme}{Code}{(FlangeMil is { } mil ? $"+{mil}mil" : "")}{(StraightBias ? "+straight" : "")}@{DensityCode}{(Pads is null ? "" : ":" + Pads)}";
 
     /// <summary>What a list, a tooltip or a refusal reads — the case's own §1e spelling with the
     /// density named.</summary>
@@ -210,6 +218,8 @@ public sealed record FootprintRef
         }
 
         int? flange = null;
+        bool straight = false;
+        if (casePart.EndsWith("+straight", StringComparison.OrdinalIgnoreCase)) (straight, casePart) = (true, casePart[..^"+straight".Length].Trim());
         if (casePart.IndexOf('+') is >= 0 and var plus)
         {
             string stated = casePart[(plus + 1)..].Trim();
@@ -238,6 +248,12 @@ public sealed record FootprintRef
             return false;
         }
         if (flange is not null) reference = reference?.WithFlange(flange);
+        if (straight && reference is not null && !(reference = reference.WithStraightBias(true)).StraightBias)
+        {
+            refusal = $"{reference.Code} has no bias leads to leave straight.";
+            reference = null;
+            return false;
+        }
         if (reference is not null && pads is not null) reference = reference.WithPads(pads, out refusal);
         return reference is not null;
     }

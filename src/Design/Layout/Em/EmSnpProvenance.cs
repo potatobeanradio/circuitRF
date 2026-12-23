@@ -481,6 +481,7 @@ public static class EmSnpProvenance
             sb.Append("L:").Append(layer.Name).Append(':').Append(R(layer.SigmaSm)).Append(':')
               .Append(R(layer.ThicknessM)).Append(':').Append(R(p.LevelZ(li)));
             if (layer.RoughnessRmsM > 0) sb.Append(":r").Append(R(layer.RoughnessRmsM));
+            if (layer.Faces is { } faces) sb.Append(":thick").Append(R(faces.BelowM)).Append(',').Append(R(faces.AboveM));
             sb.Append('|');
             foreach (var poly in layer.Polygons)
             {
@@ -605,7 +606,7 @@ public static class EmSnpProvenance
     /// <see cref="DescribeStaleness(string, PlanarProblem, PlanarMeshSettings, IReadOnlyList{PlanarPort}, PlanarFrequencySampler, PlanarSolveTerms)"/>
     /// names the sampler as what changed.</para>
     ///
-    /// <para><b>So do the solver options that move S by round-off</b> (<paramref name="terms"/>), each only when it is on:
+    /// <para><b>So do the solver options that move S by round-off</b> (<paramref name="terms"/>), each only when it is off its default:
     /// a result stamped without them stays current, and one made with a different set reads as stale, naming the solver
     /// options.</para>
     /// </summary>
@@ -785,18 +786,18 @@ public static class EmSnpProvenance
 
 /// <summary>
 /// The planar solver options that change S by round-off without changing the problem, as the provenance hash carries
-/// them: each adds a term only when it is on, so a result stamped before an option existed stays current.
+/// them: each adds a term only when it is OFF ITS DEFAULT. Two are on by default (P13) and add one when off.
 /// </summary>
 /// <param name="SimdFactor">The dense factor ran on the vector kernel (<c>EmSetup.SimdFactor</c>).</param>
-/// <param name="WallDerivativeTable">The wall rows read the tabulated derivative (<c>EmSetup.WallDerivativeTable</c>).</param>
+/// <param name="DirectWallDerivative">The wall rows evaluated the derivative directly (<c>EmSetup.WallDerivativeTable</c> off).</param>
 /// <param name="ReuseViaWeights">The grid via entries read per-mesh weights (<c>EmSetup.ReuseViaWeights</c>).</param>
-/// <param name="ShareShallowImages">The shallow images were integrated per class (<c>EmSetup.ShareShallowImages</c>).</param>
-public readonly record struct PlanarSolveTerms(bool SimdFactor = false, bool WallDerivativeTable = false,
-                                               bool ReuseViaWeights = false, bool ShareShallowImages = false)
+/// <param name="PairwiseShallowImages">The shallow images were integrated per pair (<c>EmSetup.ShareShallowImages</c> off).</param>
+public readonly record struct PlanarSolveTerms(bool SimdFactor = false, bool DirectWallDerivative = false,
+                                               bool ReuseViaWeights = false, bool PairwiseShallowImages = false)
 {
-    /// <summary>The hash's text for these options: empty when every option is off.</summary>
-    public string Text => (SimdFactor ? "|factor=simd" : "") + (WallDerivativeTable ? "|wallDG=table" : "")
-                        + (ReuseViaWeights ? "|viaW=mesh" : "") + (ShareShallowImages ? "|shallow=class" : "");
+    /// <summary>The hash's text for these options: empty when every option is at its default.</summary>
+    public string Text => (SimdFactor ? "|factor=simd" : "") + (DirectWallDerivative ? "|wallDG=direct" : "")
+                        + (ReuseViaWeights ? "|viaW=mesh" : "") + (PairwiseShallowImages ? "|shallow=pair" : "");
 
     /// <summary>Every combination, so a staleness check can tell the options apart from the mesh.</summary>
     public static IEnumerable<PlanarSolveTerms> All =>

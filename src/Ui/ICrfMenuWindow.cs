@@ -21,4 +21,7 @@ public interface ICrfMenuWindow
 {
     /// <summary>What this window is called in the <b>Window</b> menu.</summary>
     string WindowMenuHeader { get; }
+
+    /// <summary>The workspace whose Window menu alone lists this window; null, the default, is listed in every workspace's.</summary>
+    ViewModels.WorkspaceViewModel? OwningWorkspace => null;
 }

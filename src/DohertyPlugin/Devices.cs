@@ -244,7 +244,7 @@ internal static class Devices
         var a = arch.Grid;
         string m = d.Refusal is null
             ? $"Main {F(d.Widths[0], "0.0")} mm, peaking {F(d.Widths[1], "0.0")} mm\nGate swing at peak {F(d.GateSwing[0], "0.0")} / {F(d.GateSwing[1], "0.0")} V\n"
-              + "Networks ideal, Cds + Cgd absorbed at f0\nAssumed: per-mm values, off-state " + (inp.RoffMm > 0 ? "loss typed" : "lossless")
+              + "Ideal output network, Cds + Cgd absorbed at f0\nAssumed: per-mm values, off-state " + (inp.RoffMm > 0 ? "loss typed" : "lossless")
             : d.Refusal;
         r["devInfo"] = m;
 

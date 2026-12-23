@@ -161,9 +161,15 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         // standalone default substrate, not the board the same netlist takes in the session's workspace. A staged
         // netlist naming no technology of its own is given the workspace's default, written into the file, so the run
         // and anyone who opens the file read the board the workspace resolves.
-        if (tb.Technology is not { Length: > 0 }
-            && CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(path!)) is null
-            && DefaultTechnologyPath() is { } techPath)
+        // A call may name the board itself (apiVersion 5): one of the workspace's, one circuitRF has or a .ctech anywhere.
+        string? techPath = null;
+        if (Text(call, "technology") is { Length: > 0 } board)
+        {
+            techPath = PluginTechnologies.PathOf(board, workspaceDir, stagingDir);
+            if (techPath is null) return Error($"{board} is not a technology in the workspace, one circuitRF has, or a .ctech file.");
+        }
+        else if (CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(path!)) is null) techPath = DefaultTechnologyPath();
+        if (tb.Technology is not { Length: > 0 } && techPath is not null)
             File.WriteAllText(path!, $"technology \"{techPath.Replace('\\', '/')}\"\n\n" + File.ReadAllText(path!));
 
         // The analysis: the one named, else the file's only chain. A named inner analysis runs its sweep, as every
@@ -230,7 +236,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 : $"The simulation did not finish within {Describe(budget!.Value)}, so it was stopped. A run this long belongs behind an action.",
                 messages);
         if (run.ExitCode != 0)
-            return Error(messages.OfType<JsonObject>().Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
+            return Error(messages.OfType<JsonObject>().OrderByDescending(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
                          ?? $"circuitRF {verb} failed (exit code {run.ExitCode}).", messages);
 
         var reply = new JsonObject { ["result"] = npy };
@@ -415,7 +421,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         if (run.ExitCode == 130 || (run.ExitCode != 0 && limit.IsCancellationRequested))
             return Error(ct.IsCancellationRequested ? "The simulation was stopped." : $"The EM run did not finish within {Describe(budget!.Value)}, so it was stopped.", messages);
         if (run.ExitCode != 0)
-            return Error(messages.OfType<JsonObject>().Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
+            return Error(messages.OfType<JsonObject>().OrderByDescending(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
                          ?? $"circuitRF em failed (exit code {run.ExitCode}).", messages);
         return new JsonObject { ["report"] = run.Document?.DeepClone(), ["messages"] = messages };
     }

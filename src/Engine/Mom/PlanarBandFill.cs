@@ -125,6 +125,20 @@ public sealed class PlanarBandCores
     internal readonly double[] NearQ;                // 9·Kernels per slot: [kernel][i][j], the row support outer
     internal readonly int[] ClassA, ClassC;          // each class's representative pair
 
+    /// <summary>The strips of grid cells the band meets over part of a side, and the grid's own (<see cref="PlanarStripSums"/>).</summary>
+    internal readonly Lazy<PlanarStripSums?> StripSums;
+    private readonly System.Threading.Lock _stripGate = new();
+    private (object? Kernel, PlanarStripSums.Shifts? Shifts) _strips;
+
+    /// <summary>One frequency's corrections, kept for the port's rows, which read the same kernel after the fill.</summary>
+    internal PlanarStripSums.Shifts StripsAt(object kernel, Func<PlanarStripSums.Shifts> form)
+    {
+        lock (_stripGate) if (ReferenceEquals(_strips.Kernel, kernel)) return _strips.Shifts!;
+        var made = form();
+        lock (_stripGate) _strips = (kernel, made);
+        return made;
+    }
+
     /// <summary>PCM-6b — mesh cell → its index in <see cref="GridMesh"/>, or −1 for a band element.</summary>
     internal int[] GridCellOf { get; init; } = [];
     /// <summary>PCM-6b — mesh basis → its index in <see cref="GridMesh"/>, or −1 for a band basis.</summary>
@@ -159,6 +173,7 @@ public sealed class PlanarBandCores
         Kernels = kernels; Rows = rows; RowOf = rowOf;
         NearStart = nearStart; NearPartner = nearPartner; NearSlot = nearSlot; NearClass = nearClass; NearQ = nearQ;
         ClassA = classA; ClassC = classC;
+        StripSums = new(() => PlanarStripSums.ForBand(this));
         CachedPairs = nearPartner.LongLength; ClassPairs = classPairs; OverlappingPairs = overlapping;
         MinEdgeM = minEdge; ExtentM = extent; RhoFloorM = rhoFloor; BandCoreMs = ms;
     }
@@ -608,6 +623,8 @@ public static partial class PlanarBandFill
                                     classKa.AsSpan(9 * c, 9));
         });
 
+        var strips = pr.Strips;
+
         // ── rows of supports, a bounded number at a time ──────────────────────────────────────────────────────
         var rows = cores.Rows;
         int chunk = (int)Math.Clamp(RowBudgetBytes / Math.Max(1L, 160L * ns), 1, 256);
@@ -644,6 +661,9 @@ public static partial class PlanarBandFill
                     SingularMoments(sup[a], sup[c], false, st, cores.Kernels > 2, scratch);
                     rowQ[c] = PairKernel(cores, a, c, pr, -1, scratch, rowA.AsSpan(9 * c, 9));
                 }
+                if (strips is not null)
+                    for (int c = 0; c < ns; c++)
+                        if (cores.RowOf[c] < 0 || c >= a) rowQ[c] += strips.Of(a, c) * (sup[a].Area * sup[c].Area);
                 ka[rr] = rowA; kq[rr] = rowQ;
             });
 
@@ -780,6 +800,8 @@ public static partial class PlanarBandFill
                 SingularMoments(cores.Supports[h.Support], cores.Supports[k.Support], h.Support == k.Support, st,
                                 cores.Kernels > 2, q);
                 kq[k.Support] = PairKernel(cores, h.Support, k.Support, pr, -1, q, ka.AsSpan(9 * k.Support, 9));
+                if (pr.Strips is { } strips)
+                    kq[k.Support] += strips.Of(h.Support, k.Support) * (cores.Supports[h.Support].Area * cores.Supports[k.Support].Area);
                 z += Pair(h, k, ka, kq, k.Support, sv, ss);
             }
         }
@@ -890,6 +912,7 @@ public static partial class PlanarBandFill
     internal static Func<int, int, Complex> PulsePotential(PlanarBandCores cores, BandPairings pr,
                                                            Func<int, int, Complex> grid)
     {
+        _ = pr.Strips;
         var gridOf = cores.GridCellOf;
         var memo = new System.Collections.Concurrent.ConcurrentDictionary<long, Complex>();
         return (i, j) =>
@@ -916,6 +939,7 @@ public static partial class PlanarBandFill
         bool wantRad = cores.Kernels > 2;
         int q9 = 9 * cores.Kernels;
         int s = cores.SupportOfCell[a], sc = cores.SupportOfCell[c];
+        if (st.CloseFaces) InRowOrder(cores, ref s, ref sc);
         var sa = sup[s]; var sb = sup[sc];
         var q = new double[q9];
         ReadOnlySpan<double> Q;
@@ -936,6 +960,7 @@ public static partial class PlanarBandFill
         if (wantRad && t.ExtractsLinear) v += t.Linear * Q[18] / aa;
         if (t.ExtractsConstant) v += t.Constant;
         if (near) v += ShallowPulse(cores, s, sc, slot ?? -1, p.Shallow) / aa;
+        if (treat && pr.Strips is { } strips) v += strips.Of(s, sc);
         return v;
     }
 
@@ -1232,7 +1257,7 @@ public static partial class PlanarBandFill
         var st = cores.Settings;
         if (!st.UseRadialTable) return terms.Remainder;
         double spacing = st.TableCellFraction * cores.MinEdgeM;
-        var table = RadialRemainderTable.Build(terms, Math.Max(cores.ExtentM, spacing * 8), spacing, st.MaxTableSamples);
+        var table = RadialRemainderTable.Build(terms, Math.Max(cores.ExtentM, spacing * 8), spacing, st.MaxTableSamples, PlanarFill.TableLoop(st));
         return table.Evaluate;
     }
 

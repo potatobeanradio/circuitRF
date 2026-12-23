@@ -189,7 +189,7 @@ internal static class DriverStep
     {
         if (d is null)
         {
-            ro["drvInfo"] = inp.Stages == "with driver" ? "Needs the networks." : "Stages: final only.";
+            ro["drvInfo"] = inp.Stages == "with driver" ? "Needs the output assembly." : "Stages: final only.";
             ro["lineup"] = Empty(); ro["drvChecks"] = Empty();
             return;
         }
@@ -206,7 +206,7 @@ internal static class DriverStep
                     if (i < 4) rows[i]![0] = lab[..^" (assumed)".Length];
                     else rows.RemoveAt(i);
                 }
-            rows.Add(new JsonArray($"{F(d.GainPeakDb, "0.0")} dB (networks, worst)", Designer.Round(b.AverageW, 1), $"{F(b.PeakLowW, "0")} to {F(b.PeakHighW, "0")}",
+            rows.Add(new JsonArray($"{F(d.GainPeakDb, "0.0")} dB (output assembly, worst)", Designer.Round(b.AverageW, 1), $"{F(b.PeakLowW, "0")} to {F(b.PeakHighW, "0")}",
                 $"{F(b.MmLow, "0.0")} to {F(b.MmHigh, "0.0")}", $"{F(100 * b.LineupLow, "0.0")} to {F(100 * b.LineupHigh, "0.0")}"));
         }
         var lines = new List<string>();

@@ -6,6 +6,7 @@ using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Design.Layout.SchematicSync;
 using CircuitRF.Design.ThreeD;
 using CircuitRF.Design.Workspace;
+using Em3dPortKind = CircuitRF.Engine.Em3d.Em3dPortKind;
 using CircuitRF.WBond;
 
 namespace CircuitRF.Design.Plugins;
@@ -19,7 +20,13 @@ namespace CircuitRF.Design.Plugins;
 /// <param name="WiresIn">The package whose frame the schematic's wBond wires are drawn in, or null: their feet are carried onto
 /// the layout and stood on whatever is under them there.</param>
 /// <param name="View3d">Make the cell's 3D view from its layout (New 3D View from Layout).</param>
-public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place, string? WiresIn, bool View3d)
+/// <param name="Turn">Parts the layout has turned from how the schematic draws them, degrees counter-clockwise: what is connected to one is laid
+/// out from it as it stands.</param>
+/// <param name="InLayout"><c>frame: "layout"</c>: there is no package. The parts, wires and any staged artwork are all in the layout's own
+/// frame, and what is connected to a part is laid out from it.</param>
+/// <param name="Ports3d">What feeds that view where the board lines end (<see cref="PackageView3d"/>), or null for a port sheet under each line.</param>
+public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place, string? WiresIn, bool View3d, Em3dPortKind? Ports3d = null,
+    IReadOnlyDictionary<string, double>? Turn = null, bool InLayout = false)
 {
     /// <summary><c>{place: ["U1=-4.445mm,-1.302mm,0", …], wiresIn: "PKG1", view3d: true}</c>. Null when absent; a
     /// malformed entry is a <paramref name="problem"/>.</summary>
@@ -40,7 +47,21 @@ public sealed record PlacedDerive(IReadOnlyList<PackagePlacement.Request> Place,
         }
         string? wires = o["wiresIn"] is JsonValue w && w.TryGetValue<string>(out var wn) && wn.Length > 0 ? wn : null;
         bool view3d = o["view3d"] is JsonValue d && d.TryGetValue<bool>(out bool b) && b;
-        return new PlacedDerive(place, wires, view3d);
+        Em3dPortKind? ports = null;
+        if (o["ports3d"] is { } kind)
+        {
+            ports = kind is JsonValue kv && kv.TryGetValue<string>(out var said) ? said switch { "wave" => Em3dPortKind.Wave, "wall" => Em3dPortKind.Wall, _ => null } : null;
+            if (ports is null) { problem = "derive.ports3d is \"wave\" or \"wall\"."; return null; }
+        }
+        Dictionary<string, double>? turn = null;
+        foreach (var (part, by) in o["turn"] as JsonObject ?? [])
+        {
+            if (by is not JsonValue tv || !tv.TryGetValue(out double deg) || !double.IsFinite(deg)) { problem = "derive.turn names each part's turn in degrees, e.g. {\"U1\": 90}."; return null; }
+            (turn ??= new(StringComparer.Ordinal))[part] = LayoutAngle.Normalize(deg);
+        }
+        string? frame = o["frame"] is JsonValue f && f.TryGetValue<string>(out var fn) ? fn : null;
+        if (o["frame"] is not null && frame is not "layout") { problem = "derive.frame is \"layout\", or absent for the package's."; return null; }
+        return new PlacedDerive(place, frame is null ? wires : null, view3d, ports, turn, frame is not null);
     }
 }
 
@@ -55,16 +76,43 @@ public static class PlacedDerivation
     public static IReadOnlyList<string> Run(string cellDir, string schematicPath, PlacedDerive d, List<string> written)
     {
         var notes = new List<string>();
-        var made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false, d.Place);
+        // the artwork staged with the cell: the parts are put on it
+        string clay = CellFolder.SiblingView(Path.GetFullPath(schematicPath), ViewType.Schematic, ViewType.Layout).TargetPath;
+        var artwork = d.InLayout && File.Exists(clay) ? LayoutPersistence.LoadFromFile(clay) : null;
+        var made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false, d.Turn is null && !d.InLayout ? d.Place : null);
+        if (made.Refusal is null && d.InLayout)
+        {
+            var at = d.Place.ToDictionary(r => r.Part, StringComparer.Ordinal);
+            foreach (string part in Only(made.LayoutPath, [.. at.Keys], artwork, (inst, layout) =>
+                     {
+                         var r = at[inst.SchematicId!];
+                         (inst.X, inst.Y) = (LayoutUnits.NmToDbu((long)(r.XMm * 1_000_000m), layout.DbuPerMicron), LayoutUnits.NmToDbu((long)(r.YMm * 1_000_000m), layout.DbuPerMicron));
+                         return r.RotationDeg;
+                     })) notes.Add($"{part} is not in the layout, so it was not placed.");
+            made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false);
+        }
+        if (made.Refusal is null && d.Turn is { } turn)
+        {
+            foreach (string part in Only(made.LayoutPath, [.. turn.Keys], null, (inst, _) => inst.RotationDegrees + turn[inst.SchematicId!])) notes.Add($"{part} is not in the layout, so it was not turned.");
+            made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false, d.Place);
+        }
         if (made.Refusal is { } why) { notes.Add($"Update Layout from Schematic: {why}"); return notes; }
         written.Add(made.LayoutPath);
         notes.AddRange(made.Lines.Where(l => l.Severity == SchematicLayoutPlanner.ReportSeverity.Warning)
                                  .Select(l => l.InstanceName is { Length: > 0 } who ? $"{who}: {l.Text}" : l.Text));
 
-        if (d.WiresIn is { } package)
+        if (d.Ports3d is not null && d.WiresIn is { } fed)
         {
-            if (made.WBondPath is not { } wb) notes.Add($"No wires to carry into {package}'s frame: the schematic has no wBond.");
-            else if (CarryWires(made.LayoutPath, wb, package, notes))
+            // the board ends where its lines do, so their ports can stand on the air box; the ground is poured again to that edge
+            if (PackageView3d.EndBoardAtLines(made.LayoutPath, fed) is { } no) { notes.Add(no); d = d with { Ports3d = null }; }
+            else made = LayoutFromSchematic.Run(schematicPath, connectParts: true, emSetup: false, d.Place);
+            if (made.Refusal is { } again) { notes.Add($"Update Layout from Schematic: {again}"); return notes; }
+        }
+
+        if (d.WiresIn is not null || d.InLayout)
+        {
+            if (made.WBondPath is not { } wb) { if (d.WiresIn is not null) notes.Add($"No wires to carry into {d.WiresIn}'s frame: the schematic has no wBond."); }
+            else if (CarryWires(made.LayoutPath, wb, d.WiresIn, notes))
             {
                 written.Add(wb);
                 var back = SchematicFromLayout.Run(made.LayoutPath);
@@ -80,6 +128,7 @@ public static class PlacedDerivation
             if (view.Document is not { } c3d) notes.Add($"New 3D View from Layout: {view.Refusal}");
             else
             {
+                if (d.Ports3d is { } kind && d.WiresIn is { } pkg) notes.AddRange(PackageView3d.Feed(c3d, made.LayoutPath, path, pkg, kind));
                 written.Add(CellCreate.WriteThreeDView(cellDir, name, c3d));
                 notes.AddRange(view.PortsLeftOut.Select(p => $"3D view: port left out, {p}."));
             }
@@ -87,23 +136,49 @@ public static class PlacedDerivation
         return notes;
     }
 
+    /// <summary>Leaves only <paramref name="parts"/> in a layout just made, on <paramref name="artwork"/> when there is some, each facing the way
+    /// <paramref name="pose"/> says (which may move it too), so the next update lays the rest out from them. The facing is the layout's own: the
+    /// link to the schematic's is moved with it. The parts the layout does not have are returned.</summary>
+    private static List<string> Only(string clayPath, HashSet<string> parts, LayoutView? artwork, Func<LayoutInstance, LayoutView, double> pose)
+    {
+        var layout = LayoutPersistence.LoadFromFile(clayPath);
+        var missing = parts.Where(k => layout.Instances.All(i => i.SchematicId != k)).ToList();
+        if (missing.Count == parts.Count) return missing;
+        // a new layout with these parts alone, not one the others were deleted from
+        var fresh = new LayoutView { TechRef = layout.TechRef, DbuPerMicron = layout.DbuPerMicron, DisplayUnit = layout.DisplayUnit, SnapDbu = layout.SnapDbu, AngleMode = layout.AngleMode };
+        if (artwork is not null) fresh.Shapes.AddRange(artwork.Shapes);
+        foreach (var (cell, of) in layout.PCellSnapshots) fresh.PCellSnapshots[cell] = of;
+        fresh.Instances.AddRange(layout.Instances.Where(i => i.SchematicId is { } id && parts.Contains(id)));
+        foreach (var inst in fresh.Instances)
+        {
+            inst.RotationDegrees = LayoutAngle.Normalize(pose(inst, fresh));
+            if (inst.OrientationLink is { } link) inst.OrientationLink = link with { LayoutDeg = inst.RotationDegrees };
+        }
+        LayoutPersistence.SaveToFile(clayPath, fresh);
+        return missing;
+    }
+
+    /// <summary>A foot drawn higher than this over the flange was drawn on a part.</summary>
+    private const long DrawnOnPartNm = 10_000;
+
     /// <summary>
     /// The wBond's wires, drawn in <paramref name="package"/>'s frame (x, y in nm from the body's centre), carried onto the
     /// layout with the package's placement, each foot stood on what is under it there (a lead's bond spot, a die or a
     /// capacitor placed inside, <see cref="PackageBonds.SeatAt"/>) and the loop kept as high above the higher foot as it
     /// was drawn. Each array's plane is the package's pad. False, with a note, when the package is not in the layout.
     /// </summary>
-    public static bool CarryWires(string clayPath, string wBondPath, string package, List<string> notes)
+    /// <param name="package">Null where the wires are drawn in the layout's own frame.</param>
+    public static bool CarryWires(string clayPath, string wBondPath, string? package, List<string> notes)
     {
         var layout = LayoutPersistence.LoadFromFile(clayPath);
         var (tech, _) = TechnologyResolver.ResolveForDocument(layout.TechRef, clayPath, WorkspaceRootFinder.FindAncestorCws(Path.GetDirectoryName(clayPath)!), new TechnologyCache());
-        var pkg = PlacedPackages.Of(layout, clayPath, tech.Tech)
+        var pkg = package is null ? null : PlacedPackages.Of(layout, clayPath, tech.Tech)
             .FirstOrDefault(p => p.Placement.SchematicId == package || p.Placement.RefDes == package || p.Path == package);
-        if (pkg is null) { notes.Add($"The wires are drawn in {package}'s frame, and the layout places no {package}."); return false; }
+        if (pkg is null && package is not null) { notes.Add($"The wires are drawn in {package}'s frame, and the layout places no {package}."); return false; }
         var bonds = PackageBonds.Of(layout, clayPath, tech.Tech);
         var design = WBondIo.ReadFile(wBondPath);
         int dbu = layout.DbuPerMicron;
-        int off = 0;
+        int off = 0, sunk = 0;
         foreach (var array in design.Arrays)
         {
             for (int i = 0; i < array.Wires.Count; i++)
@@ -114,10 +189,12 @@ public static class PlacedDerivation
                 long rise = w.Points.Max(p => p.Z) - Math.Max(a.Z, b.Z);
                 Point3 Foot(Point3 p)
                 {
-                    var (x, y) = pkg.At(p.X / 1e6m, p.Y / 1e6m, dbu);
+                    var (x, y) = pkg?.At(p.X / 1e6m, p.Y / 1e6m, dbu) ?? (LayoutUnits.NmToDbu(p.X, dbu), LayoutUnits.NmToDbu(p.Y, dbu));
                     long xd = (long)Math.Round(x), yd = (long)Math.Round(y);
                     long z = bonds.SeatAt(xd, yd) is { } seat ? seat.TopNm : p.Z;
-                    if (bonds.SeatAt(xd, yd) is null) off++;
+                    if (bonds.SeatAt(xd, yd) is null) { if (pkg is not null) off++; }
+                    // drawn on a part, and nothing but the flange is there
+                    else if (p.Z > DrawnOnPartNm && bonds.SeatAt(xd, yd)!.Value.Name == bonds.At(xd, yd)?.Name && bonds.At(xd, yd)!.IsPad) sunk++;
                     return new Point3(LayoutUnits.DbuToNm(xd, dbu), LayoutUnits.DbuToNm(yd, dbu), z);
                 }
                 var (fa, fb) = (Foot(a), Foot(b));
@@ -129,6 +206,7 @@ public static class PlacedDerivation
             if (bonds.PlaneOf(array, dbu) is { } plane) array.PlaneZNm = plane.ZNm;
         }
         if (off > 0) notes.Add(string.Create(CultureInfo.InvariantCulture, $"{off} wire feet stand on nothing in {package}: left at the height drawn."));
+        if (sunk > 0) notes.Add(string.Create(CultureInfo.InvariantCulture, $"{sunk} wire feet drawn on a part land on the flange of {package}: the part has no metal there."));
         WBondIo.WriteFile(wBondPath, design);
         return true;
     }

@@ -14,7 +14,8 @@ namespace CircuitRF.Ui.Plugins;
 /// <summary>
 /// A plugin's slider: a drag lands on whole steps, and on a notch (<see cref="PluginSliderMarks"/>) when the pointer comes within a few
 /// pixels of it. Only a drag is drawn to them: a value typed, or set by a document or a reply, is kept as it is. The plugin may narrow the
-/// range shown to the part that matters; a value outside that widens it again, up to what the parameter allows.
+/// range shown to the part that matters; a value outside that widens it again, up to what the parameter allows. A double-click on the
+/// thumb goes to the middle of the band it is in, where the plugin gives bands; each middle has a shorter mark, and a drag lands on it too.
 /// </summary>
 public sealed class PluginSlider : Slider
 {
@@ -34,7 +35,15 @@ public sealed class PluginSlider : Slider
         (Minimum, Maximum) = (least, most);
         if (step > 0) SmallChange = step;
         // Tunnelled, and added before the template's own, so a press that itself moves the thumb is already a drag.
-        AddHandler(PointerPressedEvent, (_, e) => _dragging = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            var at = e.GetCurrentPoint(this);
+            _dragging = at.Properties.IsLeftButtonPressed;
+            if (!_dragging || e.ClickCount != 2 || !OnThumb(at.Position) || _marks.MiddleOf(Value) is not { } middle) return;
+            _dragging = false;
+            e.Handled = true;       // no drag starts from it
+            Set(middle);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, (_, _) => Released(), RoutingStrategies.Bubble | RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerCaptureLostEvent, (_, _) => Released(), RoutingStrategies.Bubble | RoutingStrategies.Direct, handledEventsToo: true);
         ValueChanged += (_, _) =>
@@ -77,7 +86,7 @@ public sealed class PluginSlider : Slider
         if (Run() is var (_, length) && length > 0)
         {
             double perPixel = (Maximum - Minimum) / length;
-            var near = _marks.Notches.Where(n => n >= Minimum && n <= Maximum).OrderBy(n => Math.Abs(n - value)).Take(1).ToArray();
+            var near = _marks.Notches.Concat(_marks.Middles).Where(n => n >= Minimum && n <= Maximum).OrderBy(n => Math.Abs(n - value)).Take(1).ToArray();
             if (near.Length > 0 && Math.Abs(near[0] - value) <= Reach * perPixel) return near[0];
         }
         return _step > 0 ? Math.Clamp(_least + Math.Round((value - _least) / _step) * _step, Minimum, Maximum) : value;
@@ -91,16 +100,20 @@ public sealed class PluginSlider : Slider
         return (at.X + thumb / 2, track.Bounds.Width - thumb);
     }
 
+    private bool OnThumb(Point at)
+        => this.GetVisualDescendants().OfType<Track>().FirstOrDefault()?.Thumb is { } thumb && thumb.TranslatePoint(default, this) is { } corner
+           && new Rect(corner, thumb.Bounds.Size).Contains(at);
+
     /// <summary>A notch's x, or null while it is outside the range shown — what a harness drags to.</summary>
     public double? XOf(double value) => value < Minimum || value > Maximum || Run() is not (var from, > 0 and var length) ? null : from + length * (value - Minimum) / (Maximum - Minimum);
 
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        if (_marks.Notches.Count == 0 || !this.TryFindResource("SystemBaseMediumColor", ActualThemeVariant, out var found) || found is not Color color) return;
+        if (_marks.Notches.Count + _marks.Bands.Count == 0 || !this.TryFindResource("SystemBaseMediumColor", ActualThemeVariant, out var found) || found is not Color color) return;
         var pen = new Pen(new SolidColorBrush(color, 0.45), 1);      // faint, and behind the track, which is drawn over it
         double middle = Bounds.Height / 2;
-        foreach (double n in _marks.Notches)
-            if (XOf(n) is { } x) context.DrawLine(pen, new Point(x, middle - 4), new Point(x, middle + 4));
+        foreach (var (at, half) in _marks.Notches.Select(n => (n, 4.0)).Concat(_marks.Middles.Select(m => (m, 2.5))))
+            if (XOf(at) is { } x) context.DrawLine(pen, new Point(x, middle - half), new Point(x, middle + half));
     }
 }

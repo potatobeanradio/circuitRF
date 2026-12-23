@@ -35,7 +35,26 @@ public sealed record VacaskDeckRequest
 }
 
 /// <summary>A Verilog-A source the deck loads: its name beside the deck, and where it is now.</summary>
-public sealed record VacaskSource(string FileName, string Path);
+public sealed record VacaskSource(string FileName, string Path)
+{
+    private static readonly System.Text.RegularExpressions.Regex Include = new("^[ \\t]*`include[ \\t]+\"([^\"\\r\\n]+)\"", System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    /// <summary>Writes the source beside a deck in <paramref name="dir"/>. A file it includes from its own folder is written into it, since the copy
+    /// has no such folder; a standard header the compiler supplies stays an include.</summary>
+    public void WriteInto(string dir)
+    {
+        string to = System.IO.Path.Combine(dir, FileName), text = File.ReadAllText(Path);
+        string whole = Expand(text, Path, [System.IO.Path.GetFullPath(Path)]);
+        if (whole == text) File.Copy(Path, to, overwrite: true);
+        else File.WriteAllText(to, whole, new UTF8Encoding(false));
+    }
+
+    private static string Expand(string text, string path, string[] open) => Include.Replace(text, m =>
+    {
+        string file = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!, m.Groups[1].Value));
+        return !File.Exists(file) ? m.Value : open.Contains(file) ? "" : Expand(File.ReadAllText(file), file, [.. open, file]) + "\n";
+    });
+}
 
 /// <summary>What <see cref="VacaskDeckWriter.Plan"/> chose: the analyses a deck runs, those it cannot, and what it says about them.</summary>
 public sealed record VacaskPlan(IReadOnlyList<Analysis> Analyses, IReadOnlyList<(string Name, string Why)> Skipped,
@@ -192,7 +211,86 @@ public static class VacaskDeckWriter
         private SpiceFitSet? _snpFits;
         private SnpRoute _snp = null!;
         private readonly List<(ElaboratedComponent, SnpModel)> _snpBlocks = [];
-        private bool _hasSparam, _allUic;
+        private bool _hasSparam, _hasTran, _hasPeriodic, _allUic;
+        /// <summary>The driven shooting runs, whose sources are waveforms that have to repeat in their period.</summary>
+        private VacaskPeriodic[] _shooting = [];
+
+        // VACASK's operating point takes a time source at its value at t = 0, where circuitRF's takes its DC value, a tone's being the DC it
+        // rides on. So a deck writes a source as its waveform only when an analysis plays it, and an analysis of that deck that
+        // does not is preceded by an alter that sets the source to its DC value.
+        private sealed class Wave(string deck, string type, double dc, bool tone)
+        {
+            public readonly string Deck = deck, Type = type;
+            public readonly double Dc = dc;
+            public readonly bool Tone = tone;
+            public bool AtDc;
+        }
+        private readonly List<Wave> _waves = [];
+        private bool TonesPlay => _hasTran || _hasPeriodic;
+        private bool WaveformsPlay => _hasTran || _shooting.Length > 0;
+
+        /// <summary>The <c>alter</c> lines that put every time source where the next analysis reads it: tones and waveforms each at their DC value,
+        /// or as they are.</summary>
+        private string Sources(bool tones, bool waveforms)
+        {
+            var sb = new StringBuilder();
+            foreach (var w in _waves)
+            {
+                bool dc = !(w.Tone ? tones : waveforms);
+                if (dc == w.AtDc) continue;
+                w.AtDc = dc;
+                sb.Append("  alter instance(").Append(Q(w.Deck)).Append(") type=").Append(Q(dc ? "dc" : w.Type)).AppendLine(dc ? $" dc={N(w.Dc)}" : "");
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>A tone's Delay, Ramp and Damping, which only a transient plays: every other analysis is at the steady state.</summary>
+        private (double Delay, double Ramp, double Damping) ToneShape(ElaboratedComponent ec) => _hasTran ? SpiceDeckWriter.Shape(ec) : (0, 0, 0);
+
+        /// <summary>One deck cannot hold a tone both as a transient shapes it and as a periodic steady state has it.</summary>
+        private bool ShapeConflict(ElaboratedComponent ec, double delay, double ramp, double damping)
+        {
+            if (!_hasPeriodic || !(delay > 0 || ramp > 0 || damping != 0)) return false;
+            Refuse(ec, "its Delay, Ramp or Damping shapes it in the transient only, and the harmonic balance or oscillator analysis in the same deck takes it "
+                     + "without; write the two analyses one at a time.");
+            return true;
+        }
+
+        /// <summary>Why a waveform source cannot be part of a driven shooting run, or null: one period has to contain it.</summary>
+        private string? NotInThePeriod(WaveformSourceModel w)
+        {
+            foreach (var s in _shooting)
+            {
+                bool Whole(double hz) => hz > 0 && Math.Abs(hz / s.FundamentalHz - Math.Round(hz / s.FundamentalHz)) < 1e-6 && Math.Round(hz / s.FundamentalHz) >= 1;
+                bool repeats = w.Waveform switch
+                {
+                    WaveformKind.Pulse => w.PulseShape.Period > 0 && Whole(1 / w.PulseShape.Period),
+                    WaveformKind.Pwl => w.PwlShape is { Repeat: true, Times.Count: > 0 } p && Whole(1 / p.Times[^1]),
+                    WaveformKind.Sffm => Whole(w.SffmShape.Carrier) && (w.SffmShape.ModIndex == 0 || Whole(w.SffmShape.Signal)),
+                    _ => false,
+                };
+                if (!repeats)
+                    return $"its waveform does not repeat in {s.Name}'s shooting period of {N(1e9 / s.FundamentalHz)} ns, which has to contain the whole drive; "
+                         + "give it a Period that divides it, or use Method=hb, which takes it at its DC value.";
+                double delay = w.Waveform == WaveformKind.Pulse ? w.PulseShape.Delay : 0;
+                if (delay > s.TStabS) return $"its Delay is longer than {s.Name}'s stabilisation of {N(s.TStabS * 1e9)} ns, so it has not started when the period is taken; raise TStab.";
+            }
+            return null;
+        }
+
+        /// <summary>A tone that no product of a periodic analysis's grid holds is refused, as the native run refuses it: VACASK would sample it off the
+        /// grid and answer for another drive.</summary>
+        private bool OffGrid(ElaboratedComponent ec, double hz)
+        {
+            foreach (var s in _periodic.Values)
+                if (!s.Oscillator && !s.Holds(hz))
+                {
+                    Refuse(ec, $"its frequency {N(hz / 1e9)} GHz is not on {s.Name}'s grid ({string.Join(", ", s.ToneHz.Select(f => N(f / 1e9) + " GHz"))}, "
+                             + (s.ToneHz.Length == 1 ? $"MaxHarm={s.MaxHarm}" : $"MaxMixOrder={s.MaxMix}") + ").");
+                    return true;
+                }
+            return false;
+        }
         private double _fMax;
 
         private void Refuse(string path, string type, string reason) => _refusals.Add(new SpiceRefusal(path, type, reason));
@@ -209,6 +307,7 @@ public static class VacaskDeckWriter
             foreach (var kv in _nl.ResolvedGlobals) _globalValues[kv.Key] = kv.Value;
             foreach (var (k, v) in _globalValues) if (v.Kind == ValueKind.Real) _globals[k] = v.AsReal();
             _hasSparam = req.Analyses.Any(a => a is SParameterAnalysis);
+            _hasTran = req.Analyses.Any(a => a is TransientAnalysis);
 
             foreach (var a in req.Analyses.OfType<TransientAnalysis>()) ResolveTran(a);
             foreach (var a in req.Analyses)
@@ -221,12 +320,15 @@ public static class VacaskDeckWriter
                 catch (InvalidOperationException ex) { Refuse(a.Name, a is HarmonicBalanceAnalysis ? "hb" : "osc", ex.Message); }
             }
             _hbSs = _periodic.Values.Any(p => p.SsHz.Length > 0);
+            _hasPeriodic = req.Analyses.Any(a => a is HarmonicBalanceAnalysis or OscillatorAnalysis);
+            _shooting = [.. _periodic.Values.Where(p => p.Shooting && !p.Oscillator)];
             _hbSsTones = _periodic.Values.Where(p => p.SsHz.Length > 0).Select(p => p.ToneHz.Length).DefaultIfEmpty(1).Max();
             _allUic = _trans.Count > 0 && _trans.Count == req.Analyses.Count && _trans.All(t => t.Uic);
             _noiseSparam = req.Analyses.OfType<SParameterAnalysis>().Any(a => Truthy(a.NoiseExpr));
             foreach (var a in req.Analyses.OfType<SParameterAnalysis>()) if (Truthy(a.NoiseExpr) && Truthy(a.NoiseContribExpr))
                 Refuse(a.Name, "sparam", "NoiseContrib=yes asks for each part's share of the noise, which VACASK's noise analysis reports per instance but not per port pair; "
                                        + "remove NoiseContrib, or run it native.");
+            _portsQuiet = _noiseSparam && !_trans.Any(t => t.Noise);
 
             var under = PlacedSpice();
             if (_trans.Any(t => t.Fit) && _refusals.Count == 0)
@@ -267,6 +369,9 @@ public static class VacaskDeckWriter
 
         private readonly Dictionary<string, VacaskPeriodic> _periodic = new(StringComparer.Ordinal);
         private bool _noiseSparam;
+        /// <summary>The ports' resistors are written noiseless; false in a deck whose transient plays noise, where they are switched off for the
+        /// S-parameter noise alone.</summary>
+        private bool _portsQuiet;
         /// <summary>True when an HB analysis asks for S-parameters under drive (brief VCK-6): every port is then a source in series with its resistor,
         /// carrying a small-signal excitation (<c>spur</c>, <c>smag</c>) that each <c>hbac</c> switches on for one port.</summary>
         private bool _hbSs;
@@ -384,7 +489,7 @@ public static class VacaskDeckWriter
             if (!t.Fit && fit.Length > 0 && !fit.Equals("no", StringComparison.OrdinalIgnoreCase) && !fit.Equals("off", StringComparison.OrdinalIgnoreCase)
                 && !fit.Equals("false", StringComparison.OrdinalIgnoreCase) && fit != "0")
                 Bad("SpiceFit", "yes or no", a.SpiceFit);
-            if (t.Fit && _fMax == 0) _fMax = 1 / (2 * t.MaxStep);
+            if (t.Fit) _fMax = Math.Max(_fMax, 1 / (2 * t.MaxStep));
             t.Noise = a.Noise;
             if (t.Noise)
             {
@@ -531,13 +636,16 @@ public static class VacaskDeckWriter
             _fits.Add((ec.InstancePath, _snp.Sentence(ec.InstancePath, include)));
         }
 
+        /// <summary>SpiceFit is a transient's key; no other analysis is told of it.</summary>
+        private string FitHint(string hint) => _hasTran ? hint : "";
+
         private string WhyNot(ElaboratedComponent ec)
         {
             string t = ec.ComponentType;
             if (_fitSet is not null && _fitSet.Refusals.TryGetValue(ec.InstancePath, out var why))
                 return $"SpiceFit=yes could not realize it: {why}";
             string? fitHint = t is "Filter" or "Duplexer"
-                ? " SpiceFit=yes writes circuitRF's rational fit of it as behavioural sources." : null;
+                ? FitHint(" SpiceFit=yes writes circuitRF's rational fit of it as behavioural sources.") : null;
             if (t.StartsWith("FET_", StringComparison.OrdinalIgnoreCase) || t.StartsWith("PFET_", StringComparison.OrdinalIgnoreCase) ||
                 t is "ComposedFET" or "ComposedCore" or "JFET_N" or "JFET_P" or "IGBT_N" or "IGBT_P" or "VDMOS_N" or "VDMOS_P"
                     or "NonlinearC" or "SemiC" or "Bead")
@@ -688,7 +796,7 @@ public static class VacaskDeckWriter
             string vname = _names.Instance(ec.InstancePath, 'V', "p"), rname = _names.Instance(ec.InstancePath, 'R');
             Line($"{vname} ({drv} {b}) {Builtin("vsource")} dc=0{(_hbSs ? SsSpur : "")}", ec.InstancePath + " (port source)");
             // a port's own termination adds no noise of its own: the S-parameter noise run counts the circuit's (brief VCK-6)
-            Line($"{rname} ({drv} {a}) {mr} r={N(z.Real)}{(_noiseSparam ? " noisy=0" : "")}", ec.InstancePath);
+            Line($"{rname} ({drv} {a}) {mr} r={N(z.Real)}{(_portsQuiet ? " noisy=0" : "")}", ec.InstancePath);
             int num = (int)Real(ec, "Num", _ports.Count + 1);
             _ports[num] = (vname, rname);
             _portNodes[num] = (a, b);
@@ -750,11 +858,24 @@ public static class VacaskDeckWriter
             bool current = w.IsCurrent;
             var (a, b) = Nets(ec, current);
             double at0 = w.ValueAt(0);
-            if (w.SteadyValue != at0 && !_allUic)
+            if (!WaveformsPlay)
+            {
+                // no analysis here plays it: every one but a transient (and a shooting run) sees its DC value, whatever it does at t = 0
+                string still = _names.Instance(ec.InstancePath, current ? 'I' : 'V');
+                if (!current) _vsourceDeck[ec.InstancePath] = still;
+                Line($"{still} ({a} {b}) {Builtin(current ? "isource" : "vsource")} dc={N(w.SteadyValue)}", ec.InstancePath);
+                return;
+            }
+            if (NotInThePeriod(w) is { } aperiodic) { Refuse(ec, aperiodic); return; }
+            if (w.Waveform == WaveformKind.Expr && req.Analyses.Any(x => x is not TransientAnalysis))
+            {
+                Refuse(ec, "an expression in time plays in the transient only, and the deck's other analyses take its DC value; write them one at a time.");
+                return;
+            }
+            if (w.SteadyValue != at0 && !_allUic && (_shooting.Length > 0 || _trans.Any(t => !t.Uic)))
             {
                 Refuse(ec, $"its Dc ({N(w.SteadyValue)}) differs from its value at t = 0 ({N(at0)}): VACASK's operating point takes a "
-                         + "waveform source at t = 0, so the operating point would not be circuitRF's. Use InitialState=zero on a deck "
-                         + "of transient analyses only, or remove Dc.");
+                         + "waveform source at t = 0, so the operating point would not be circuitRF's. Use InitialState=zero, or remove Dc.");
                 return;
             }
             string module = Builtin(current ? "isource" : "vsource");
@@ -832,8 +953,8 @@ public static class VacaskDeckWriter
                     if (expr is null) { Refuse(ec, "it has no expression."); return; }
                     string? text = Behavioural(expr, name =>
                         name == TimeVariable.Name ? "$abstime"
-                        : scope.TryGetValue(name, out var v) && v.Kind == ValueKind.Real ? $"({N(v.AsReal())})"
-                        : _globals.TryGetValue(name, out var g) ? $"({N(g)})"
+                        : scope.TryGetValue(name, out var v) && v.Kind == ValueKind.Real ? $"({SpiceExpressionWriter.VacaskNumber(v.AsReal())})"
+                        : _globals.TryGetValue(name, out var g) ? $"({SpiceExpressionWriter.VacaskNumber(g)})"
                         : null, ec);
                     if (text is null) return;
                     Line($"{_names.Instance(ec.InstancePath, 'B')} ({a} {b}) {(current ? "i" : "v")}={text}", ec.InstancePath);
@@ -842,6 +963,7 @@ public static class VacaskDeckWriter
             }
             string deck = _names.Instance(ec.InstancePath, current ? 'I' : 'V');
             if (!current) _vsourceDeck[ec.InstancePath] = deck;
+            _waves.Add(new Wave(deck, body[(body.IndexOf('"') + 1)..body.IndexOf('"', body.IndexOf('"') + 1)], w.SteadyValue, tone: false));
             Line($"{deck} ({a} {b}) {module} {body}", ec.InstancePath);
         }
 
@@ -877,14 +999,15 @@ public static class VacaskDeckWriter
         {
             bool current = ts is CurrentToneSourceModel;
             var (a, b) = Nets(ec, current);
-            var (delay, ramp, damping) = SpiceDeckWriter.Shape(ec);
+            var (delay, ramp, damping) = ToneShape(ec);
             double dc = ts.DcValue;
             var tones = new List<(double Hz, Complex P)>();
             foreach (var (hz, p) in ts.Tones)
             {
                 if (Math.Abs(hz) < 1e-9) dc += p.Real;
-                else tones.Add((hz, p));
+                else if (TonesPlay) tones.Add((hz, p));     // no analysis of the deck plays it otherwise: a tone is its DC value
             }
+            if (tones.Any(t => OffGrid(ec, t.Hz)) || (tones.Count > 0 && ShapeConflict(ec, delay, ramp, damping))) return;
             string src = Builtin(current ? "isource" : "vsource");
             if (tones.Count > 0 && StepDelay(ec, delay, ramp)) return;
             if ((ramp > 0 || delay > 0) && tones.Count > 0)
@@ -907,6 +1030,7 @@ public static class VacaskDeckWriter
                     string to = k == tones.Count - 1 ? b : _names.Internal($"{ec.InstancePath}_t{k + 1}");
                     string deck = k == 0 ? _names.Instance(ec.InstancePath, 'V') : _names.Instance(ec.InstancePath, 'V', $"t{k + 1}");
                     if (k == 0) _vsourceDeck[ec.InstancePath] = deck;
+                    _waves.Add(new Wave(deck, "sine", k == 0 ? dc : 0, tone: true));
                     Line($"{deck} ({from} {to}) {src} {Sine(k == 0 ? dc : 0, tones[k].Hz, tones[k].P, damping)}",
                          k == 0 ? ec.InstancePath : $"{ec.InstancePath} (tone {k + 1})");
                     from = to;
@@ -916,6 +1040,7 @@ public static class VacaskDeckWriter
             for (int k = 0; k < tones.Count; k++)
             {
                 string deck = k == 0 ? _names.Instance(ec.InstancePath, 'I') : _names.Instance(ec.InstancePath, 'I', $"t{k + 1}");
+                _waves.Add(new Wave(deck, "sine", k == 0 ? dc : 0, tone: true));
                 Line($"{deck} ({a} {b}) {src} {Sine(k == 0 ? dc : 0, tones[k].Hz, tones[k].P, damping)}",
                      k == 0 ? ec.InstancePath : $"{ec.InstancePath} (tone {k + 1})");
             }
@@ -937,10 +1062,11 @@ public static class VacaskDeckWriter
             double pavl = Math.Pow(10.0, (p1.PavlDbm - 30.0) / 10.0);
             double vs = Math.Sqrt(8.0 * pavl * z.Real);
             var phasor = Complex.FromPolarCoordinates(vs, p1.PhaseRad);
-            var (delay, ramp, damping) = SpiceDeckWriter.Shape(ec);
+            var (delay, ramp, damping) = ToneShape(ec);
             string ext = Node(ec.Nodes[0]), rf = Node(ec.Nodes.Length > 1 ? ec.Nodes[1] : 0);
             string drv = _names.Internal(ec.InstancePath + "_drv");
-            if (StepDelay(ec, delay, ramp)) return;
+            if (TonesPlay && OffGrid(ec, p1.FreqHz)) return;
+            if (ShapeConflict(ec, delay, ramp, damping) || StepDelay(ec, delay, ramp)) return;
             bool behavioural = ramp > 0 || delay > 0;
             string vname;
             if (behavioural)
@@ -956,10 +1082,11 @@ public static class VacaskDeckWriter
             else
             {
                 vname = _names.Instance(ec.InstancePath, 'V');
-                Line($"{vname} ({drv} {rf}) {Builtin("vsource")} {Sine(0, p1.FreqHz, phasor, damping)}{(_hbSs ? SsSpur : "")}", ec.InstancePath);
+                if (TonesPlay) _waves.Add(new Wave(vname, "sine", 0, tone: true));
+                Line($"{vname} ({drv} {rf}) {Builtin("vsource")} {(TonesPlay ? Sine(0, p1.FreqHz, phasor, damping) : "dc=0")}{(_hbSs ? SsSpur : "")}", ec.InstancePath);
             }
             string rname = _names.Instance(ec.InstancePath, 'R', "z");
-            Line($"{rname} ({ext} {drv}) {Load("resistor.osdi", "resistor")} r={N(z.Real)}{(_noiseSparam ? " noisy=0" : "")}", ec.InstancePath + " (Z)");
+            Line($"{rname} ({ext} {drv}) {Load("resistor.osdi", "resistor")} r={N(z.Real)}{(_portsQuiet ? " noisy=0" : "")}", ec.InstancePath + " (Z)");
             if (_hasSparam || _hbSs)
             {
                 int num = (int)Real(ec, "Num", _ports.Count + 1);
@@ -984,6 +1111,15 @@ public static class VacaskDeckWriter
         private static readonly System.Text.RegularExpressions.Regex RxEq =
             new(@"^(I)\[(\d+),(\d+)\]$|^(V)\[(\d+)\]$|^(C)\[(\d+)\]$|^(Cport)\[(\d+)\]$|^(H)\[(\d+)\]$",
                 System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>Whether <paramref name="src"/> is written as a voltage source of its own name, whose current <c>i()</c> can read.</summary>
+        private bool WrittenAsV(ElaboratedComponent src) => src.Model switch
+        {
+            IProbeModel or VdcModel => true,
+            ToneSourceModel => ToneShape(src) is { Delay: <= 0, Ramp: <= 0 },
+            WaveformSourceModel w => !w.IsCurrent && (w.Waveform != WaveformKind.Expr || !WaveformsPlay),
+            _ => false,
+        };
 
         private void Sdd(ElaboratedComponent ec)
         {
@@ -1026,11 +1162,11 @@ public static class VacaskDeckWriter
                 if (name.Length > 2 && name[0] == '_' && name[1] == 'c' && int.TryParse(name[2..], NumberStyles.None, Inv, out int c) && controls.TryGetValue(c, out var target))
                 {
                     var src = Sibling(ec.InstancePath, target);
-                    if (src is null || !SpiceDeckWriter.WrittenAsV(src)) return null;
+                    if (src is null || !WrittenAsV(src)) return null;
                     return $"i({_names.Instance(src.InstancePath, 'V')})";
                 }
-                if (numeric.TryGetValue(name, out double d)) return $"({N(d)})";
-                if (_globals.TryGetValue(name, out double g)) return $"({N(g)})";
+                if (numeric.TryGetValue(name, out double d)) return $"({SpiceExpressionWriter.VacaskNumber(d)})";
+                if (_globals.TryGetValue(name, out double g)) return $"({SpiceExpressionWriter.VacaskNumber(g)})";
                 return null;
             }
             string? Expr(string text, string what)
@@ -1113,10 +1249,12 @@ public static class VacaskDeckWriter
                 if (k.StartsWith("__", StringComparison.Ordinal) || k is "File" or "Model" or "Pins" or "m" || k == Temperature.AbsoluteParamName
                     || k == Temperature.DeltaParamName) continue;
                 if (v.Kind == ValueKind.Real) parms.Add($"{k.ToLowerInvariant()}={N(v.AsReal())}");
-                else { Refuse(ec, $"its parameter {k} is {v.Kind}, which the dialect's instance line cannot carry."); return; }
+                else { Refuse(ec, $"its parameter {k} is {v.Kind}, which the dialect's model line cannot carry."); return; }
             }
-            Line($"model {model} {ext.Descriptor.TypeId}", ec.InstancePath + " (model)");
-            Line($"{_names.Instance(ec.InstancePath, 'N')} {NodeList(ec.Nodes.Take(pins))} {model}" + (parms.Count > 0 ? " " + string.Join(' ', parms) : "")
+            // VACASK knows a compiled module and its parameters by their lower-case names, and takes on the instance line only the few a module
+            // declares type="instance"; the model line takes them all, and each device has a model line of its own
+            Line($"model {model} {ext.Descriptor.TypeId.ToLowerInvariant()}" + (parms.Count > 0 ? " " + string.Join(' ', parms) : ""), ec.InstancePath + " (model)");
+            Line($"{_names.Instance(ec.InstancePath, 'N')} {NodeList(ec.Nodes.Take(pins))} {model}"
                  + (ec.Multiplicity != 1 ? $" $mfactor={N(ec.Multiplicity)}" : ""), ec.InstancePath);
         }
 
@@ -1184,7 +1322,8 @@ public static class VacaskDeckWriter
         {
             if (line.Ends(ec.Nodes) is not { } ends) { Refuse(ec, "it is not a ground-referenced two-conductor line here."); return; }
             string a = Node(ends.A), b = Node(ends.B), rf = Node(ec.ReferenceNode);
-            double fHi = Math.Max(_fMax, 1), fLo = fHi / 3;
+            // judged at the highest frequency the deck reaches: at 1 Hz every dispersive line is an ideal one
+            double fHi = Math.Max(TopHz(), 1), fLo = fHi / 3;
             if (SpiceDeckWriter.Lossless(line, fHi, fLo, out double z0, out double tau))
             {
                 if (tau == 0) { Refuse(ec, "it has no length."); return; }
@@ -1195,8 +1334,8 @@ public static class VacaskDeckWriter
             if (_fitSet is not null && _fitSet.Blocks.TryGetValue(ec.InstancePath, out var blk)) { FitBlock(ec, blk); return; }
             Refuse(ec, _fitSet is not null && _fitSet.Refusals.TryGetValue(ec.InstancePath, out var why)
                 ? $"SpiceFit=yes could not realize it: {why}"
-                : "a lossy or dispersive line has no exact counterpart in VACASK's dialect, which has the lossless tline_ideal only. "
-                + "SpiceFit=yes writes it as circuitRF's delay and causal residual.");
+                : "a lossy or dispersive line has no exact counterpart in VACASK's dialect, which has the lossless tline_ideal only."
+                + FitHint(" SpiceFit=yes writes it as circuitRF's delay and causal residual."));
         }
 
         private void Lumped(ElaboratedComponent ec, ILumpedNetwork ln)
@@ -1206,8 +1345,8 @@ public static class VacaskDeckWriter
                 if (_fitSet is not null && _fitSet.Blocks.TryGetValue(ec.InstancePath, out var blk)) { FitBlock(ec, blk); return; }
                 Refuse(ec, _fitSet is not null && _fitSet.Refusals.TryGetValue(ec.InstancePath, out var why)
                     ? $"SpiceFit=yes could not realize it: {why}"
-                    : "its model varies with frequency (its arms are lines), so it is not a fixed lumped network; SpiceFit=yes writes "
-                    + "circuitRF's rational fit of it.");
+                    : "its model varies with frequency (its arms are lines), so it is not a fixed lumped network."
+                    + FitHint(" SpiceFit=yes writes circuitRF's rational fit of it."));
                 return;
             }
             var internals = Enumerable.Range(0, net.Internal).Select(k => _names.Internal($"{ec.InstancePath}_n{k + 1}")).ToArray();
@@ -1294,7 +1433,7 @@ public static class VacaskDeckWriter
                 terms.AddRange(stateSum[i]);
                 string mid = _names.Internal($"{ec.InstancePath}_w{i + 1}");
                 Line($"{_names.Instance(ec.InstancePath, 'R', $"z{i + 1}")} ({tail[i]} {mid}) {mr} r={N(fit.Z0)} noisy=0", $"{ec.InstancePath} (port {i + 1} Z0)");
-                Line($"{_names.Instance(ec.InstancePath, 'B', $"w{i + 1}")} ({mid} {rf}) v={(terms.Count == 0 ? "0" : string.Join("+", terms))}",
+                Line($"{_names.Instance(ec.InstancePath, 'B', $"w{i + 1}")} ({mid} {rf}) v={(terms.Count == 0 ? "0.0" : string.Join("+", terms))}",
                      $"{ec.InstancePath} (port {i + 1} wave)");
             }
             _fits.Add((ec.InstancePath, SnpRoute.FitSentence("VACASK", ec.InstancePath)));
@@ -1364,21 +1503,22 @@ public static class VacaskDeckWriter
                 switch (a)
                 {
                     case DcAnalysis:
-                        sb.Append("  analysis ").Append(AnalysisName(a)).AppendLine(" op");
+                        sb.Append(Sources(false, false)).Append("  analysis ").Append(AnalysisName(a)).AppendLine(" op");
                         break;
                     case SParameterAnalysis sp:
-                        sb.Append(SParam(sp));
+                        sb.Append(Sources(false, false)).Append(SParam(sp));
                         break;
                     case AcAnalysis ac:
-                        sb.Append(Ac(ac));
+                        sb.Append(Sources(false, false)).Append(Ac(ac));
                         break;
                     case HarmonicBalanceAnalysis or OscillatorAnalysis:
-                        if (_periodic.TryGetValue(a.Name, out var per)) sb.Append(Periodic(per));
+                        if (_periodic.TryGetValue(a.Name, out var per)) sb.Append(Sources(true, per.Shooting && !per.Oscillator)).Append(Periodic(per));
                         break;
                     case TransientAnalysis tr:
                     {
                         var t = _trans.FirstOrDefault(x => x.A == tr);
                         if (t is null) break;
+                        sb.Append(Sources(true, true));
                         sb.Append("  options reltol=").Append(N(t.RelTol)).Append(" vntol=").Append(N(t.VTol)).Append(" abstol=").Append(N(t.ITol))
                           .Append(" tran_method=").AppendLine(t.Gear ? "\"gear2\"" : "\"trap\"");
                         sb.Append("  analysis ").Append(AnalysisName(a)).Append(" tran stop=").Append(N(t.Stop)).Append(" step=").Append(N(t.Step))
@@ -1489,6 +1629,12 @@ public static class VacaskDeckWriter
             void Noise(string tag, string outNet) =>
                 sb.Append("  analysis ").Append(NoiseId(sp.Name, tag)).Append(" noise out=").Append(Q(outNet)).Append(" in=").Append(input)
                   .Append(" values=[").Append(values).AppendLine("]");
+            void Ports(int noisy)
+            {
+                if (_portsQuiet) return;
+                foreach (int k in nums) sb.Append("  alter instance(").Append(Q(_ports[k].R)).Append(") noisy=").AppendLine(noisy.ToString(Inv));
+            }
+            Ports(0);
             for (int i = 0; i < nums.Length; i++) Noise($"v{i + 1}", _noiseNets[$"v{i}"]);
             for (int i = 0; i < nums.Length; i++)
                 for (int j = i + 1; j < nums.Length; j++)
@@ -1496,6 +1642,7 @@ public static class VacaskDeckWriter
                     Noise($"p{i + 1}_{j + 1}", _noiseNets[$"p{i}_{j}"]);
                     Noise($"q{i + 1}_{j + 1}", _noiseNets[$"q{i}_{j}"]);
                 }
+            Ports(1);
             return sb.ToString();
         }
 

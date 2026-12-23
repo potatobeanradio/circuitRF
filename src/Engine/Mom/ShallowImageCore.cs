@@ -79,13 +79,17 @@ public static class ShallowImageCore
         ArgumentNullException.ThrowIfNull(settings);
 
         var (nodes, panels) = PlanarFill.RuleForCells(a, b, settings);
+        IReadOnlyList<(double, double, double, double)> boxes = [];
+        if (panels > 1 && SmoothNodes(depth, Math.Max(a.Width, a.Height)) is > 0 and var few)
+            (nodes, boxes) = (few, [(a.XMin, a.XMax, a.YMin, a.YMax)]);
+        else boxes = PlanarLocalGridFill.OuterPanels(a, b, panels, settings.SelfPanels);
         var (gx, gw) = Legendre.Nodes(nodes);
 
         double invAa = 1.0 / a.Area, invAb = 1.0 / b.Area;
         Complex sum = Complex.Zero;
 
         // PMS-5 — the panels PlanarFill.CellPairCores takes, so an overlapping strip and block are cut the same way.
-        foreach (var (xa, xb, ya, yb) in PlanarLocalGridFill.OuterPanels(a, b, panels, settings.SelfPanels))
+        foreach (var (xa, xb, ya, yb) in boxes)
         {
             double cx = 0.5 * (xa + xb), hx = 0.5 * (xb - xa);
             double cy = 0.5 * (ya + yb), hy = 0.5 * (yb - ya);
@@ -104,6 +108,12 @@ public static class ShallowImageCore
         }
         return sum;
     }
+
+    /// <summary>Gauss points a side that carry an image at this depth over an outer cell this large, to 1e-6 and without panels: what
+    /// the panels are for is the peak at R = 0, and an image as deep as half the cell has none (a
+    /// complex depth's peak is as wide as its real part). 0 for a shallower one.</summary>
+    internal static int SmoothNodes(Complex depth, double size)
+        => depth.Real < 0.5 * size ? 0 : depth.Real < size ? 8 : depth.Real < 3 * size ? 5 : 3;
 
     /// <summary>
     /// Drops from a per-mesh memo of these integrals every entry whose depth is not among <paramref name="current"/>, the

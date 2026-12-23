@@ -69,10 +69,9 @@ public sealed record CutoutLandPattern(PackageBody Body, DensityLevel Density, I
         foreach (var l in b.Leads)
         {
             // The lead as it lies outside the opening, wider by the side allowance and longer by the toe. A video lead's bend comes along.
-            int sign = l.Side == SmtSide.Bottom ? -1 : 1;
-            decimal end = l.Plan.Max(q => sign * q.Y), half = l.WidthMm / 2 + goals.SideMm, toe = sign * (end + goals.ToeMm);
+            decimal end = l.Plan.Max(q => Out(l.End, q)), half = l.WidthMm / 2 + goals.SideMm, toe = end + goals.ToeMm;
             var lead = Clipper.InflatePaths(new Paths64 { Ring(l.Plan) }, Mm(goals.SideMm), JoinType.Miter, EndType.Polygon, 4.0);
-            var tip = new Paths64 { Ring([(l.CentreMm - half, sign * (end - 0.1m)), (l.CentreMm + half, sign * (end - 0.1m)), (l.CentreMm + half, toe), (l.CentreMm - half, toe)]) };
+            var tip = new Paths64 { Ring([At(l.End, l.CentreMm - half, end - 0.1m), At(l.End, l.CentreMm + half, end - 0.1m), At(l.End, l.CentreMm + half, toe), At(l.End, l.CentreMm - half, toe)]) };
             var land = Clipper.Difference(Clipper.Union(lead, tip, FillRule.NonZero), keepOut, FillRule.NonZero).MaxBy(p => Math.Abs(Clipper.Area(p)))!;
             // A bent lead meets the keep-out at a slant and leaves an acute tip there, narrower than any board's minimum width (DOH-7).
             // Shrinking the land and growing it back with mitred corners keeps every right angle and cuts that tip off square.
@@ -89,6 +88,18 @@ public sealed record CutoutLandPattern(PackageBody Body, DensityLevel Density, I
         return new CutoutLandPattern(b, density, lands, Mm(ox), Mm(oy), courtX + more, courtY + more);
     }
 
+    /// <summary>How far out a point is on the way a side faces.</summary>
+    internal static decimal Out(SmtSide side, (decimal X, decimal Y) q)
+        => side switch { SmtSide.Right => q.X, SmtSide.Left => -q.X, SmtSide.Bottom => -q.Y, _ => q.Y };
+
+    /// <summary>The point <paramref name="along"/> a side and <paramref name="far"/> out from the package's middle.</summary>
+    internal static (decimal X, decimal Y) At(SmtSide side, decimal along, decimal far)
+        => side switch { SmtSide.Right => (far, along), SmtSide.Left => (-far, along), SmtSide.Bottom => (along, -far), _ => (along, far) };
+
+    /// <summary>How wide a lead's land is where its board line leaves it: the lead and the solder's allowance on each side.</summary>
+    public static long LandWidthDbu(PackageLeadBody l, DensityLevel density)
+        => LandPattern.Mm(l.WidthMm + 2 * FilletGoals.For(SmtLeadStyle.GullWing, density).SideMm, LayoutUnits.DefaultDbuPerMicron);
+
     /// <summary>How deep the carrier's pocket is for the leads to lie on the board: the lead's height less the solder, the copper and the
     /// board. Zero or less: the board is too thick for the flange to reach the carrier.</summary>
     public static decimal PocketDepthMm(PackageBody b, decimal copperMm, decimal boardMm) => b.LeadZMm - SolderMm - copperMm - boardMm;
@@ -99,13 +110,14 @@ public sealed record CutoutLandPattern(PackageBody Body, DensityLevel Density, I
 internal static class CutoutLandPatternGenerator
 {
     /// <summary>Bumped when the geometry changes for an input that already worked.</summary>
-    public const string AlgorithmVersion = "2";
+    public const string AlgorithmVersion = "3";
 
     public static PCellResult Draw(PackageBody package, DensityLevel density, LandPatternRoles roles, LayerKey copper, Technology? technology,
                                    List<string> diagnostics, IReadOnlyList<string>? unread)
     {
         const int dbu = LayoutUnits.DefaultDbuPerMicron;
         var pattern = CutoutLandPattern.For(package, density, dbu);
+        var (openX, openY) = CutoutLandPattern.OpeningHalfMm(package);
         var shapes = new List<LayoutShape>(2 * package.Leads.Count + 12);
         long grow = roles.Soldermask is null ? 0 : Mm(ChipLandPatternGenerator.MaskExpansionMm);
 
@@ -129,12 +141,17 @@ internal static class CutoutLandPatternGenerator
             shapes.Add(PackageLandPatternGenerator.Courtyard(assembly, pattern.CourtyardHalfXDbu, pattern.CourtyardHalfYDbu));
 
         // A pin sits on the lead's own line, half way along the straight of it that the land carries.
-        decimal from = CutoutLandPattern.OpeningHalfMm(package).Y + CutoutLandPattern.LandSetbackMm;
         var pins = package.Leads.Zip(pattern.Lands, (l, land) =>
         {
-            long near = Mm(from), far = l.Side == SmtSide.Bottom ? -land.Y1 : land.Y2, y = (near + far) / 2;
-            return new PCellPin(l.Name, Mm(l.CentreMm), l.Side == SmtSide.Bottom ? -y : y, copper,
-                                Mm(l.WidthMm + 2 * FilletGoals.For(SmtLeadStyle.GullWing, density).SideMm), PackageLandPatternGenerator.Outward(l.Side));
+            long near = Mm((l.End is SmtSide.Left or SmtSide.Right ? openX : openY) + CutoutLandPattern.LandSetbackMm), c = Mm(l.CentreMm);
+            var (x, y) = l.End switch
+            {
+                SmtSide.Right  => ((near + land.X2) / 2, c),
+                SmtSide.Left   => (-(near - land.X1) / 2, c),
+                SmtSide.Bottom => (c, -(near - land.Y1) / 2),
+                _              => (c, (near + land.Y2) / 2),
+            };
+            return new PCellPin(l.Name, x, y, copper, CutoutLandPattern.LandWidthDbu(l, density), PackageLandPatternGenerator.Outward(l.End));
         }).ToList();
         return new PCellResult(shapes, pins, diagnostics.Count > 0 ? diagnostics : null, Handles: [], UnreadParameters: unread);
     }

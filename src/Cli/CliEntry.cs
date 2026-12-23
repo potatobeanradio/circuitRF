@@ -616,9 +616,17 @@ static int RunSparam(string[] args)
 
         // an external Solver writes the bench as a deck and runs it there (VACASK's acsp, ngspice's .sp); none found is a refusal, never a native run
         if (spa is not null && Analysis.SolverRefusal(spa) is { } spSolver) throw new InvalidOperationException(spSolver);
-        var ds  = spa is not null && Analysis.SolverOf(spa) == Analysis.SolverVacask && !freqExplicit
+        // --freq replaces the directive's sweep, and the solver it names still runs it
+        if (spa is not null && freqExplicit && Analysis.SolverOf(spa) != Analysis.SolverNative)
+            spa = new SParameterAnalysis(spa.Name, new FrequencySpec(FormattableString.Invariant($"{start:R}"), FormattableString.Invariant($"{stop:R}"),
+                                                                      FormattableString.Invariant($"{step:R}"), SweepKind.Linear, "Hz", "Hz", "Hz"))
+            {
+                Enabled = spa.Enabled, Model = spa.Model, EmSetup = spa.EmSetup, Solver = spa.Solver, SnpAs = spa.SnpAs,
+                NoiseExpr = spa.NoiseExpr, NoiseContribExpr = spa.NoiseContribExpr, NdfExpr = spa.NdfExpr,
+            };
+        var ds  = spa is not null && Analysis.SolverOf(spa) == Analysis.SolverVacask
             ? CircuitRF.Engine.Vacask.VacaskRunner.RunSParam(spa, nl, (settings ?? AnalysisSettings.Default).WithRunFiles(null, Path.GetFileNameWithoutExtension(input), JsonRun.Version()), RunHost.Control)
-            : spa is not null && Analysis.SolverOf(spa) == Analysis.SolverNgspice && !freqExplicit
+            : spa is not null && Analysis.SolverOf(spa) == Analysis.SolverNgspice
             ? CircuitRF.Engine.Transient.NgspiceRunner.RunSParam(spa, nl, null, RunHost.Control, Path.GetFileNameWithoutExtension(input), JsonRun.Version())
             : SParameterEngine.Run(nl, lib, tb, baseDirectory: refBase, freqs, settings,
                                    control: RunHost.Control, ndf: ndfReq);

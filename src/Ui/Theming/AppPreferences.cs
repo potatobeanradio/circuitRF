@@ -174,6 +174,11 @@ public sealed class AppPreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? PluginLinkedFolders { get; set; }
 
+    // Ids of the plugins listed on the Tools menu itself rather than in Tools ▸ Plugins. Read and written through PluginHost.
+    [JsonPropertyName("plugin_tools_menu")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? PluginToolsMenu { get; set; }
+
     // Plugin id → the width its parameter dialog was last left at, so a user who widened it to see a long path finds
     // it that wide next time. Read and written only through PluginHost.
     [JsonPropertyName("plugin_dialog_widths")]

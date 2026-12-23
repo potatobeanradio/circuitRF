@@ -49,7 +49,7 @@ public static class DocCoupledLineFixtures
     {
         string cem = Path.Combine(
             DocAntennaFixtures.RepoRootPath, "testdata", "portcal", "coupled-pair", "em",
-            "coupled-pair.cem");
+            "coupled-pair-thick.cem");
 
         if (!File.Exists(cem))
             throw new InvalidOperationException(

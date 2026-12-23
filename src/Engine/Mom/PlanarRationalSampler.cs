@@ -34,7 +34,7 @@ public enum PlanarSecondModel
     /// <summary>The same AAA fit without the most recent solve.</summary>
     AaaLeaveOutLast,
 
-    /// <summary>Today's per-entry natural cubic spline over the solved points.</summary>
+    /// <summary>The per-entry cubic spline over the solved points.</summary>
     Spline,
 }
 

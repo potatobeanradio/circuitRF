@@ -100,6 +100,7 @@ public static class NgspiceRunner
         string logPath = Path.Combine(dir, "ngspice.log");
         File.WriteAllText(deckPath, text, new UTF8Encoding(false));
         foreach (var i in deck.Includes) File.WriteAllText(Path.Combine(dir, i.FileName), i.Text, new UTF8Encoding(false));
+        foreach (var f in deck.Files) File.Copy(f.SourcePath, Path.Combine(dir, f.FileName), overwrite: true);
         File.WriteAllText(mapPath, MapText(deck), new UTF8Encoding(false));
 
         string tag = $"ngspice {program.Version}";

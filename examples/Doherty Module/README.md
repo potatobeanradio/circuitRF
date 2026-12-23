@@ -12,8 +12,8 @@ and 35 to 38 % at 8 dB below each frequency's peak.
 
 In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:
 
-1. **1 Target:** Power 8 W; one band, B41, 2496 to 2690 MHz; Stages *with driver*; Build *Module*, no package,
-   Baseband *on*. **Process:** 28 V GaN, 28 V. **Die plan:** one product, 8 W.
+1. **1 Target:** Power 8 W; one band, B41, 2496 to 2690 MHz; Stages *with driver*; no package.
+   **Process:** 28 V GaN, 28 V. **Die plan:** one product, 8 W.
 2. **3 Devices, Chain:** each path's Lead 0.224 nH (one pad of a 7 x 10 mm leadless package), its wires left free.
 3. **Input:** **Design input**.
 4. **5 Circuit:** **Place**.
@@ -21,7 +21,7 @@ In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Desi
 The same from the command line, in a workspace made with `circuitrf new workspace .`:
 
 ```
-circuitrf plugin run circuitrf.doherty-designer --set power=8W --set build=Module --set "stages=with driver" --set "process=28 V GaN" --set vdd=28V --set baseband=on --set "bands=[[\"B41\",\"2496 MHz\",\"2690 MHz\"]]" --set "products=[[\"8 W\",\"8 W\",\"8 dB\",1]]" --set "chain[2].value=0.224" --set "chain[4].value=0.224" --workspace . --save-as Doherty.cdoherty
+circuitrf plugin run circuitrf.doherty-designer --set power=8W --set "stages=with driver" --set "process=28 V GaN" --set vdd=28V --set "bands=[[\"B41\",\"2496 MHz\",\"2690 MHz\"]]" --set "products=[[\"8 W\",\"8 W\",\"8 dB\",1]]" --set "chain[2].value=0.224" --set "chain[4].value=0.224" --workspace . --save-as Doherty.cdoherty
 circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
 circuitrf plugin run Doherty.cdoherty --place .
 ```
@@ -56,9 +56,8 @@ own DC is what the lineup loses at back-off.
 
 ## What limits it
 
-- **It is not in a package.** The Designer's packaged placement needs drain leads named D1 and D2, and a leadless
-  package's pads are numbered, so naming one refuses ("no D1 lead"). The package is here only as each path's lead
-  inductance in the chain. Build *Module* changes nothing by itself.
+- **It is not in a package.** The package is here only as each path's lead inductance in the chain. The Designer's
+  **Form Factor** ▸ *Laminate module* starts from a module's laminate and pads instead.
 - **It is a schematic.** With no package Place writes no layout: ideal lines, lumped parts and level-1 devices, so
   `lvs` has nothing to compare.
 - **2 of the lineup's 100 points do not converge** (the 16th drive level at 2544.5 and 2593 MHz); those points are

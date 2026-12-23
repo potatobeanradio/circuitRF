@@ -1010,6 +1010,9 @@ capacitance plotted from CW data against Vds may follow either. Hold the state a
 follows the voltage, and what stands still follows the state.</li>
 <li><strong>A drain charge with a term in proportion to the current is a delay.</strong> When Cm follows gm at every bias, the current
 arrives late by a fixed time. State it as <code>Core.TransitTime</code> and take it out of the data before fitting <code>Qd</code>.</li>
+<li><strong>A delay that shrinks as the channel opens has a resistance after it.</strong> If the delay of gm, and the <code>−τ·gds</code> in Cds, fall
+as <code>1 − R·gds</code>, fit one τ and one R to every bias together and state R as <code>Core.TransitResistance</code>. Cds then comes out
+smooth; without R it seems to collapse where the channel conducts as a resistor.</li>
 <li><strong>Write the law so that nothing in it can overflow.</strong> <code>ln(1+exp(z))</code> is infinite once z passes about 700; the same
 function as <code>max(z,0)+ln(1+exp(-abs(z)))</code> is safe at any z. A saturation such as <code>x/(1+x^m)^(1/m)</code> needs the same care, through
 the logarithm of x. An overflow makes the current jump: the fit stops early at a different answer for each seed, and

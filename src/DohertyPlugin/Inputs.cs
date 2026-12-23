@@ -18,7 +18,9 @@ internal sealed class Inputs
 {
     public JsonObject Raw = new();
     public double Power, OboDb, PaprDb, AclrDbc, EvmPercent, Floor, TolDb, Vswr, WireLimit, TraceRise;
-    public string PowerIs = "average", Signal = "NR 100 MHz", Together = "one band at a time", InputMode = "", Stages = "final only", Build = "", Package = "", Baseband = "", TempAt = "";
+    /// <summary>A source on each input, for the research benches; otherwise one, through the splitter.</summary>
+    public bool TwoInputs => InputMode.StartsWith("two", StringComparison.Ordinal);
+    public string PowerIs = "average", Signal = "NR 100 MHz", Together = "one band at a time", InputMode = "", Stages = "final only", Form = "", Package = "", Pads = "", TempAt = "";
     public List<BandRow> Bands = [];
     public string ProcessName = "48 V GaN";
     /// <summary>The main's and the peaking device's drain supplies; <see cref="Vdd"/> is what the process is rated at.</summary>
@@ -38,7 +40,7 @@ internal sealed class Inputs
     public double Oversize, CapMm;
     public List<double> Existing = [];
     public string? ExistingProblem;
-    public string Branch = "auto", Law = "class C", Path = "direct", CentreMode = "best", Knee = "ideal";
+    public string Branch = "auto", Law = "class C", Path = "direct", CentreMode = "best", Knee = "with knee";
     /// <summary>§6.5's three-way (DOH-14): three sizes typed.</summary>
     public bool ThreeWay => Ratio.Length == 3;
     public double ThetaPm, Node, Slope, F0;
@@ -68,6 +70,11 @@ internal sealed class Inputs
     /// <summary>The parts inside the package, for the room check: die length along the lead per mm of gate, the die's and a
     /// capacitor bar's depth (m).</summary>
     public double DieMmPerMm = 0.1, DieDepth = 0.9e-3, CapDepth = 0.5e-3;
+    /// <summary>The height of a die drawn in the package's 3D view (m), its technology and the board's as the workspace, circuitRF or a
+    /// file names them (empty: a plain die of that height, the workspace's own board), and what feeds the board's edge.</summary>
+    public double DieThick = 0.1e-3;
+    public string DieTech = "", PcbTech = "", PortKind = "wave", BiasLeads = "bent", Smt = "none";
+    public JsonObject? DieTechnology, PcbTechnology;
     public double Cshunt = 100e-12, DecC = 10e-9, DecSelf, DecOwnR, DecR = 0.5, DecL = 0.3e-9, RfLimit = 30;
     public bool CshuntFree, BbMain = true, BbPeak = true, BiasFree;
     public int BiasLines = 2, Starts = 6;
@@ -85,10 +92,18 @@ internal sealed class Inputs
     public double JBetween = 0.7, JHold, JMaxDrive = 10, BiasScale = 1, VtSigma = 0.1, EtBias;
     public bool TwoDrives;
     public List<(string Array, int Count, double Mil, double Mm)> Wires = [];
+    /// <summary>The input match inside the package: none, a T match or an IPD, the resistance it raises the gate to, and each device's part
+    /// (a value of 0 is worked out) and gate wires.</summary>
+    public string InPkg = "none";
+    public double InPkgR = 5;
+    /// <summary>Bond pads on the part: 1 or 2.</summary>
+    public int InPkgPads = 1;
+    public List<(string Device, double C, int Count, double Mil, double L, double CLead)> InParts = [];
     /// <summary>The phase-4 parameters: they change nothing in phases 1 to 3, so they stay out of <see cref="HeavyKey"/>.</summary>
     public static readonly string[] Phase4Keys = ["arrangement", "room", "dieLen", "dieDepth", "capDepth", "cshunt", "cshuntFree", "bbMain", "bbPeak", "decC", "decSelf", "decOwnR", "decR", "decL",
         "rfLimit", "biasLines", "biasZ", "biasMain", "biasPeak", "biasFree", "biasC", "biasCL", "bbCaps", "feedW", "wires", "starts", "limGain", "limPm", "spreadCds",
-        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "driverDoc", "dpdIter", "dpdModel"];
+        "jMatch", "jBetween", "jHold", "jMaxDrive", "splitter", "twoDrives", "biasScale", "vtSigma", "etBias", "drvMm", "drvLoad", "driverDoc", "dpdIter", "dpdModel",
+        "dieThick", "dieTech", "pcbTech", "portKind", "biasLeads", "inPkg", "inPads", "inPkgR", "inParts"];
 
     public double AveragePower => PowerIs == "peak" ? Power / TwoWay.Lambda(OboDb) : Power;
     public double PeakPower => AveragePower * TwoWay.Lambda(OboDb);
@@ -168,8 +183,8 @@ internal sealed class Inputs
         o.Power = Q(p, "power", 100); o.PowerIs = S(p, "powerIs", "average"); o.OboDb = Q(p, "obo", 8);
         o.Signal = S(p, "signal", "NR 100 MHz"); o.PaprDb = Q(p, "papr", 8); o.Together = S(p, "together", "one band at a time");
         o.AclrDbc = Q(p, "aclr", -45); o.EvmPercent = R(p, "evm", 3.5); o.Floor = R(p, "floor", 60); o.TolDb = Q(p, "tol", 1);
-        o.InputMode = S(p, "input", ""); o.Stages = S(p, "stages", "final only"); o.Build = S(p, "build", ""); o.Vswr = R(p, "vswr", 1);
-        o.Package = S(p, "package", "") is var pkg && pkg == "none" ? "" : pkg; o.Baseband = S(p, "baseband", ""); o.WireLimit = R(p, "wireLimit", 225); o.TraceRise = R(p, "traceRise", 40);
+        o.InputMode = S(p, "input", ""); o.Stages = S(p, "stages", "final only"); o.Form = S(p, "form", "") is var form && form == "not chosen" ? "" : form; o.Vswr = R(p, "vswr", 1);
+        o.Package = S(p, "package", "") is var pkg && pkg == "none" ? "" : pkg; o.Pads = S(p, "pads", ""); o.WireLimit = R(p, "wireLimit", 225); o.TraceRise = R(p, "traceRise", 40);
         o.TempAt = S(p, "tempAt", "average power");
         if (p["bands"] is JsonArray bands)
             foreach (var r in bands.OfType<JsonObject>())
@@ -196,7 +211,7 @@ internal sealed class Inputs
         o.Rails(p); o.Sizes(p); o.Branch = S(p, "branch", "auto");
         o.ThetaPm = R(p, "thetaPm", 0); o.Law = S(p, "law", "class C"); o.Path = S(p, "path", "direct"); o.Node = R(p, "node", 1);
         o.Slope = R(p, "slope", 0); o.Sections = (int)R(p, "sections", 2); o.CentreMode = S(p, "centreMode", "best"); o.F0 = Q(p, "f0", 2e9);
-        o.Knee = S(p, "knee", "ideal"); o.TryRow = (int)R(p, "tryRow", 1); o.LoadRow = (int)R(p, "loadRow", 1);
+        o.Knee = S(p, "knee", "with knee"); o.TryRow = (int)R(p, "tryRow", 1); o.LoadRow = (int)R(p, "loadRow", 1);
         o.Compare = B(p, "compare", true);
         if (p["candidates"] is JsonArray cands)
             foreach (var r in cands.OfType<JsonObject>())
@@ -243,7 +258,9 @@ internal sealed class Inputs
             foreach (var r in chain.OfType<JsonObject>())
                 o.Chain.Add(new ChainRow(S(r, "path", "main"), S(r, "segment", "segment"), S(r, "state", "free"), S(r, "is", "series L"),
                     R(r, "value", 0), R(r, "deg", 0), S(r, "extra", ""), B(r, "access", false)));
-        o.Arrangement = S(p, "arrangement", o.Arrangement); o.Room = S(p, "room", o.Room);
+        o.Arrangement = Was(S(p, "arrangement", o.Arrangement), ArrangementWords); o.Room = Was(S(p, "room", o.Room), RoomWords);
+        o.DieThick = Q(p, "dieThick", 0.1e-3); o.PortKind = S(p, "portKind", o.PortKind); o.BiasLeads = S(p, "biasLeads", o.BiasLeads);
+        o.DieTechnology = p["dieTech"] as JsonObject; o.DieTech = TechText(p["dieTech"]); o.PcbTech = TechText(p["pcbTech"]); o.PcbTechnology = p["pcbTech"] as JsonObject;
         o.Cshunt = Q(p, "cshunt", 100e-12); o.CshuntFree = B(p, "cshuntFree", false);
         o.BbMainMode = S(p, "bbMain", "by package"); o.BbPeakMode = S(p, "bbPeak", "by package");
         o.BbMain = o.BbMainMode != "off"; o.BbPeak = o.BbPeakMode != "off";   // "by package" is settled by Networks.Package
@@ -251,11 +268,18 @@ internal sealed class Inputs
         o.DecC = Q(p, "decC", 10e-9); o.DecSelf = Q(p, "decSelf", 0); o.DecOwnR = Q(p, "decOwnR", 0); o.DecR = Q(p, "decR", 0.5); o.DecL = Q(p, "decL", 0.3e-9);
         o.RfLimit = R(p, "rfLimit", 30);
         o.JMatch = S(p, "jMatch", o.JMatch); o.JBetween = R(p, "jBetween", 0.7); o.JHold = R(p, "jHold", 0); o.JMaxDrive = R(p, "jMaxDrive", 10);
-        o.Splitter = S(p, "splitter", o.Splitter); o.TwoDrives = B(p, "twoDrives", false); o.BiasScale = R(p, "biasScale", 1); o.VtSigma = R(p, "vtSigma", 0.1); o.EtBias = R(p, "etBias", 0);
+        o.Splitter = S(p, "splitter", o.Splitter); o.Smt = S(p, "smt", o.Smt); o.TwoDrives = B(p, "twoDrives", false); o.BiasScale = R(p, "biasScale", 1); o.VtSigma = R(p, "vtSigma", 0.1); o.EtBias = R(p, "etBias", 0);
         o.PlaceName = S(p, "placeName", o.PlaceName); o.KeepInStep = B(p, "keepInStep", false); o.Bench = S(p, "bench", o.Bench);
         o.DpdIter = Math.Clamp((int)R(p, "dpdIter", 1), 1, 3); o.DpdModel = S(p, "dpdModel", o.DpdModel);
         o.BiasLines = (int)R(p, "biasLines", 2); o.BiasZ = Q(p, "biasZ", 30); o.BiasMain = R(p, "biasMain", 90); o.BiasPeak = R(p, "biasPeak", 90);
         o.BiasFree = B(p, "biasFree", false); o.BiasC = Q(p, "biasC", 12e-12); o.BiasCL = Q(p, "biasCL", 0); o.FeedW = Q(p, "feedW", 0.5e-3);
+        o.InPkg = S(p, "inPkg", "none"); o.InPkgR = Q(p, "inPkgR", 5);
+        o.InPkgPads = S(p, "inPads", "by type") switch { "1" => 1, "2" => 2, _ => PackageInput.UsualPads(o.InPkg == "IPD") };
+        if (p["inParts"] is JsonArray inParts)
+            foreach (var r in inParts.OfType<JsonObject>())
+                o.InParts.Add((S(r, "device", "main"), Q(r, "c", 0), (int)Math.Max(1, R(r, "count", 8)), R(r, "dia", 2), Q(r, "l", 0), Q(r, "cl", 0)));
+        foreach (string device in new[] { "main", "peaking" })
+            if (o.InParts.All(r => r.Device != device)) o.InParts.Add((device, 0, 8, 2, 0, 0));
         if (p["bbCaps"] is JsonArray caps)
             foreach (var r in caps.OfType<JsonObject>()) o.BbCaps.Add(new BasebandCap(Q(r, "c", 10e-6), Q(r, "l", 0.3e-9), Q(r, "r", 0.01)));
         else o.BbCaps.Add(new BasebandCap(10e-6));
@@ -374,6 +398,16 @@ internal sealed class Inputs
     }
 
     public static double R(JsonObject p, string key, double fallback) => p[key] is JsonValue v && v.TryGetValue<double>(out double d) ? d : Q(p, key, fallback);
+
+    /// <summary>What the pages call each arrangement and room, and the words the state of a saved design was keyed with.</summary>
+    public static readonly (string Shown, string Kept)[] ArrangementWords =
+        [("series wires", "series wires only"), ("shunt L", "series and shunt wires"), ("shunt L plus T match", "shunt wires and Cmatch")];
+    public static readonly (string Shown, string Kept)[] RoomWords = [("blocking and T match", "Cshunt and Cmatch"), ("blocking only", "Cshunt only")];
+    private static string Was(string text, (string Shown, string Kept)[] words) => words.FirstOrDefault(w => w.Shown == text).Kept ?? text;
+    public static string Shown(string kept) => ArrangementWords.Concat(RoomWords).FirstOrDefault(w => w.Kept == kept).Shown ?? kept;
+
+    /// <summary>A technology as circuitRF delivers one, by the text that names it; a plain text is that text.</summary>
+    private static string TechText(JsonNode? n) => n is JsonObject o ? (string?)o["ref"] ?? "" : n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 
     public static string S(JsonObject p, string key, string fallback) => p[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : fallback;
 

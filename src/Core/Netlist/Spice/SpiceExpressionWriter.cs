@@ -40,13 +40,47 @@ public static class SpiceExpressionWriter
 
     private static string Num(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 
+    private static string Num(double v, DeckDialect d) => d == DeckDialect.Vacask ? VacaskNumber(v) : Num(v);
+
+    /// <summary>A number in a VACASK behavioural expression. VACASK compiles the expression as Verilog-A and prints every whole constant below
+    /// 1e17 into it as an integer, however the deck spells it, and a Verilog-A integer is 32 bits (measured on 0.3.4: <c>3000000000.0</c> stops
+    /// its compiler). A larger whole number is written as a product whose first factor is real; the decimal point keeps VACASK's own
+    /// arithmetic on constants real.</summary>
+    public static string VacaskNumber(double v)
+    {
+        if (v != Math.Floor(v)) return Num(v);
+        if (Math.Abs(v) is >= 2147483648.0 and < 1e17) return $"(pow(65536.0,2.0)*{VacaskNumber(v / 4294967296.0)})";
+        string s = Num(v);
+        return s.All(c => char.IsAsciiDigit(c) || c == '-') ? s + ".0" : s;
+    }
+
+    /// <summary>Whether <paramref name="e"/> could be an integer in the Verilog-A VACASK makes of it: it reads no voltage, current or time where
+    /// its value comes from, and calls no function that returns a real.</summary>
+    private static bool MaybeInteger(Expr e, Func<string, string?> reference) => e switch
+    {
+        NumberExpr or CompareExpr or LogicExpr => true,
+        RefExpr r => reference(r.Name) is not { } s || !(s.Contains("v(", StringComparison.Ordinal) || s.Contains("i(", StringComparison.Ordinal)
+                                                         || s.Contains('$')),
+        UnaryExpr u => u.Op == "!" || MaybeInteger(u.Operand, reference),
+        BinaryExpr b => b.Op != "^" && MaybeInteger(b.Left, reference) && MaybeInteger(b.Right, reference),
+        ConditionalExpr c => MaybeInteger(c.Then, reference) && MaybeInteger(c.Else, reference),
+        CallExpr c => c.Name.ToLowerInvariant() switch
+        {
+            "sign" => true,
+            "abs" or "min" or "max" => c.Args.All(a => MaybeInteger(a, reference)),
+            "if" => c.Args.Length == 3 && MaybeInteger(c.Args[1], reference) && MaybeInteger(c.Args[2], reference),
+            _ => false,
+        },
+        _ => false,
+    };
+
     private static void W(Expr e, StringBuilder sb, Func<string, string?> reference, DeckDialect d)
     {
         switch (e)
         {
             case NumberExpr n:
                 if (!double.IsFinite(n.Value)) throw new Refused($"its expression holds a non-finite number ({n.Value})");
-                sb.Append('(').Append(Num(n.Value)).Append(')');
+                sb.Append('(').Append(Num(n.Value, d)).Append(')');
                 return;
             case ConstExpr c:
                 switch (c.Name)
@@ -69,6 +103,16 @@ public static class SpiceExpressionWriter
                 return;
             case BinaryExpr b:
                 if (b.Op is not ("+" or "-" or "*" or "/")) throw new Refused($"its expression uses the operator '{b.Op}'");
+                // two integers divide as integers and overflow at 32 bits, so one of them is made real: pow returns a real, and x^1 is x
+                if (d == DeckDialect.Vacask && MaybeInteger(b, reference))
+                {
+                    sb.Append("(pow(");
+                    W(b.Left, sb, reference, d);
+                    sb.Append(",1.0)").Append(b.Op);
+                    W(b.Right, sb, reference, d);
+                    sb.Append(')');
+                    return;
+                }
                 Bin(b.Left, b.Op, b.Right, sb, reference, d);
                 return;
             case CompareExpr c:
@@ -192,9 +236,9 @@ public static class SpiceExpressionWriter
                 Need(1);
                 sb.Append('(');
                 W(call.Args[0], sb, reference, d);
-                sb.Append(">0 ? 1 : (");
+                sb.Append(">0 ? ").Append(Num(1, d)).Append(" : (");
                 W(call.Args[0], sb, reference, d);
-                sb.Append("<0 ? -1 : 0))");
+                sb.Append("<0 ? ").Append(Num(-1, d)).Append(" : ").Append(Num(0, d)).Append("))");
                 return;
             case "if":
                 Need(3);

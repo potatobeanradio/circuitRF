@@ -1,0 +1,7 @@
+# Conductor loss of two uniform microstrip lines at 10 GHz, for the planar solver's thick metal. Ohm per metre.
+# volume: a volume-current solve of the cross-section, graded filaments, 0.1 % against the exact round wire.
+# kernel: the cross-section (2-D) kernel, which reads 1.8 % and 9.5 % above it at this ratio of thickness to skin depth.
+# The FR-4 line is a one-tenth scale copy with 100 times the conductivity: the same resistance and thickness in skin depths, no dispersion.
+# name  width_um height_um thickness_um eps_r sigma_S/m  volume  kernel  tolerance
+FR-4    302.03   160       3.5          4.4   5.8e9      8.05    8.194   0.06
+GaAs    70.72    100       3            12.9  4.1e7      349.5   382.6   0.03

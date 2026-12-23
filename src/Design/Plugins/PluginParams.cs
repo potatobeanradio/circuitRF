@@ -177,7 +177,7 @@ public static class PluginParams
             }
             case PluginParamKind.Table:      return Table(p, text, ctx);
             case PluginParamKind.Document:   return Document(t, ctx);
-            case PluginParamKind.Technology: return Technology(t, ctx);
+            case PluginParamKind.Technology: return Technology(t, ctx, p);
             case PluginParamKind.Substrate:  return Substrate(t, ctx);
             case PluginParamKind.Cell:       return Cell(t, ctx);
             case PluginParamKind.Result:     return Result(t, ctx);
@@ -360,12 +360,17 @@ public static class PluginParams
 
     // ── The workspace kinds ─────────────────────────────────────────────────────
 
+    /// <summary>The options of a choice a reply's <c>pickers</c> leaves in its list: each one named, or matched by a name ending in <c>*</c>, in
+    /// the choice's own order, and always the one <paramref name="chosen"/>.</summary>
+    public static IReadOnlyList<string> Offered(IReadOnlyList<string> options, IReadOnlyList<string> given, string? chosen) =>
+        [.. options.Where(o => o == chosen || given.Any(g => g.EndsWith('*') ? o.StartsWith(g[..^1], StringComparison.Ordinal) : o == g))];
+
     /// <summary>What a picker offers for <paramref name="p"/>, or null when it is not a picker.</summary>
     public static IReadOnlyList<string>? ChoicesFor(PluginParam p, string? workspaceDir) => p.Kind switch
     {
         PluginParamKind.Choice     => p.Options,
         PluginParamKind.Substrate  => SubstrateChoices(workspaceDir),
-        PluginParamKind.Technology => TechnologyChoices(workspaceDir),
+        PluginParamKind.Technology => p.Anywhere ? PluginTechnologies.Choices(workspaceDir) : TechnologyChoices(workspaceDir),
         PluginParamKind.Cell       => CellChoices(workspaceDir),
         PluginParamKind.Result     => ResultChoices(workspaceDir),
         PluginParamKind.Device     => PluginDevices.Choices(workspaceDir),
@@ -381,7 +386,7 @@ public static class PluginParams
     {
         string text = p.Today(given ?? DefaultText(p));
         // A device may be a model outside the workspace, or none: it is never moved onto a choice.
-        if (p.Kind == PluginParamKind.Device) return text;
+        if (p.Kind == PluginParamKind.Device || p.Anywhere) return text;
         return ChoicesFor(p, workspaceDir) is { Count: > 0 } items && !items.Contains(text) ? items[0] : text;
     }
 
@@ -415,19 +420,32 @@ public static class PluginParams
             .Where(p => IsTouchstone(p) || p.EndsWith(".npy", StringComparison.OrdinalIgnoreCase))
             .Select(p => Path.GetRelativePath(workspaceDir, p).Replace('\\', '/')).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
 
-    private static (JsonNode?, string?) Technology(string t, PluginParamContext ctx)
+    private static (JsonNode?, string?) Technology(string t, PluginParamContext ctx, PluginParam p)
     {
-        if (ctx.WorkspaceDir is null) return (null, "there is no workspace to take a technology from.");
-        string full = Path.GetFullPath(t, ctx.WorkspaceDir);
-        if (TechnologyResolver.LoadForPath(full) is not { } tech) return (null, $"{t} is not a technology circuitRF can read.");
+        Technology? tech;
+        string? full;
+        if (p.Anywhere)
+        {
+            if (t.Length == 0) return (null, p.Optional ? null : "a technology is required.");
+            (tech, full) = PluginTechnologies.Load(t, ctx.WorkspaceDir);
+        }
+        else
+        {
+            if (ctx.WorkspaceDir is null) return (null, "there is no workspace to take a technology from.");
+            tech = TechnologyResolver.LoadForPath(full = Path.GetFullPath(t, ctx.WorkspaceDir));
+        }
+        if (tech is null) return (null, $"{t} is not a technology circuitRF can read.");
         return (new JsonObject
         {
             ["id"]           = tech.Name,
+            ["ref"]          = t,
             ["path"]         = full,
             ["dbuPerMicron"] = LayoutUnits.DefaultDbuPerMicron,
             ["layers"]       = new JsonArray([.. tech.Layers.Select(l => (JsonNode)new JsonObject
                                    { ["name"] = l.Name, ["layer"] = l.Key.Layer, ["datatype"] = l.Key.Datatype, ["purpose"] = l.Purpose })]),
             ["stackup"]      = Stackup(tech),
+            ["outline"]      = new JsonArray([.. Layout.Em3d.Em3dGenerator.BoardOutlineLayers(tech) is { } edge
+                                   ? tech.Layers.Where(l => edge.Contains(l.Key)).Select(l => (JsonNode)JsonValue.Create(l.Name)!) : []]),
         }, null);
     }
 
@@ -476,7 +494,7 @@ public static class PluginParams
                 o["layers"] = new JsonArray([.. l.DrawingLayers
                     .Select(k => tech.Layers.FirstOrDefault(d => d.Key == k)?.Name)
                     .Where(n => n is not null).Select(n => (JsonNode)JsonValue.Create(n)!)]);
-            if (l.Kind == StackupKind.Dielectric) { o["er"] = l.Epsr; o["tanD"] = l.TanD; o["mur"] = l.Mur; }
+            if (l.Kind == StackupKind.Dielectric) { o["er"] = l.Epsr; o["tanD"] = l.TanD; o["mur"] = l.Mur; if (l.OpenWithLayer is { Length: > 0 } open) o["openWith"] = open; }
             if (l.Kind == StackupKind.Conductor)
             {
                 o["sigma"] = l.SigmaSm; o["isGround"] = l.IsGroundReference;

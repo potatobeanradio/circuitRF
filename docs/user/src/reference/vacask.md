@@ -141,6 +141,8 @@ Every part is translated exactly, or refused by name before anything runs. `circ
 - a lossy line, filter or bend, unless `SpiceFit=yes` asks for circuitRF's fit of it (transient only);
 - a placed SPICE file, a coupled line, and `SpiceLines=rlgc`;
 - a pulse with a zero rise or fall, and `IC` on an inductor.
+- a tone that is not on the harmonic-balance or shooting grid, and with shooting a waveform source that does not repeat in the period;
+- in an exported deck that holds both a transient and a harmonic balance, a tone with `Delay`, `Ramp` or `Damping`: write the two one at a time.
 
 ## Exporting the deck {#export}
 

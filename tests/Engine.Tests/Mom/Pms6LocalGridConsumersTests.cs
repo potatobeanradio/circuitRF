@@ -78,8 +78,8 @@ public class Pms6LocalGridConsumersTests(ITestOutputHelper output)
 
     /// <summary>
     /// R-pms6-1 / gate 3 — a port's feed window carries only the lines active at the port: on fixture S at 0.6 mm every
-    /// port's cross-section is narrower than the tensor grid's, its end run and reference plane are the tensor grid's,
-    /// and its calibration standard is built from that cross-section (SameCrossSection against the standard's own port).
+    /// port's cross-section is narrower than the tensor grid's, its end cell and reference plane are the tensor grid's, the
+    /// rows of its end run are whole numbers of the tensor grid's (PM-4), and its calibration standard is built from that cross-section (SameCrossSection against the standard's own port).
     /// </summary>
     [Fact]
     public void ThePortWindow_CarriesOnlyTheFeedsOwnLines()
@@ -97,7 +97,10 @@ public class Pms6LocalGridConsumersTests(ITestOutputHelper output)
                              $"standard N {PlanarCalibration.BuildLine(t, 300e-6, 3).Mesh.Bases.Count:N0} → {std.Mesh.Bases.Count:N0}");
             Assert.True(l.BasisCount < t.BasisCount);
             Assert.Equal(t.ReferencePlaneM, l.ReferencePlaneM);
-            Assert.Equal(t.LongitudinalRunM.Take(3), l.LongitudinalRunM.Take(3));
+            Assert.Equal(t.LongitudinalRunM[0], l.LongitudinalRunM[0]);
+            double[] Ends(IEnumerable<double> run) { double at = 0; return [.. run.Select(d => at += d)]; }
+            var lines = Ends(t.LongitudinalRunM);
+            Assert.All(Ends(l.LongitudinalRunM).Take(3), e => Assert.Contains(lines, q => Math.Abs(q - e) < 1e-6 * e));
             Assert.Equal(t.WidthM, l.WidthM, 1e-12 * t.WidthM);
             Assert.True(PlanarPortCalibrator.SameCrossSection(l, std.Port1, 3));
         }

@@ -85,13 +85,43 @@ public sealed class ThermalPinTests
         Assert.Equal(j.I[1], a.I[1]);
         Assert.Equal(0.0, a.Dc[0, 2]);
         Assert.NotEqual(0.0, j.Dc[0, 2]);
-        var late = At(With("Tamb", tau), 25).Evaluate(hot);
-        Assert.Equal(a.Q[1] - tau * a.I[1], late.Q[1], 1e-21);
-        Assert.NotEqual(0.0, late.Dc[1, 2]);
+        // Ports: the two voltages, the delay node, the thermal node.
+        var late = At(With("Tamb", tau), 25).Evaluate(new PortVoltages([-0.5, 5.0, 0.0, 60.0]));
+        Assert.Equal((a.I[1], a.Q[1], a.Dg[1, 2]), (late.I[1], late.Q[1], late.Dg[1, 3]));
+        Assert.Equal(tau * a.Dg[1, 2], late.Dc[2, 3], 1e-21);
 
         var one = ComposedTestModels.Model(ModelTemperature.Single(25));
         Assert.Equal("Core.Constituents.Qg.Inputs", Assert.Throws<CmodelFormatException>(
             () => CmodelFile.Validate(one with { Core = one.Core with { Qg = ambient.Core.Qg } })).Field);
+    }
+
+    /// <summary>With the delay node away from zero, the late channel's Jacobian is the derivative of its currents and charges
+    /// by every port, on either side of an exchanged drain and source.</summary>
+    [Theory]
+    [InlineData(-0.5, 5.0)]
+    [InlineData(-3.5, -3.0)]
+    [InlineData(-0.5, -0.05)]   // the late point is on the other side of zero
+    public void ALateChannelsJacobian_IsItsDerivative(double vgs, double vds)
+    {
+        var m = SelfHeating();
+        var l = ComposedModelCache.Load(ComposedTestModels.WriteTemp(m with { Core = m.Core with
+            { Symmetry = DrainSourceSymmetry.Exchange, TransitTime = 5e-12, TransitResistance = 30, TransitResistanceSlope = 0.2 } }));
+        var core = new ComposedCoreModel(l, 2 * l.N0, 25);
+        double[] at = [vgs, vds, -0.004, 40.0];
+        var r = core.Evaluate(new PortVoltages(at));
+        for (int col = 0; col < 4; col++)
+        {
+            double h = col == 2 ? 1e-7 : 1e-4;
+            double[] up = [.. at], down = [.. at];
+            up[col] += h; down[col] -= h;
+            var (a, b) = (core.Evaluate(new PortVoltages(up)), core.Evaluate(new PortVoltages(down)));
+            for (int row = 0; row < 4; row++)
+            {
+                double dg = (a.I[row] - b.I[row]) / (2 * h), dc = (a.Q[row] - b.Q[row]) / (2 * h);
+                Assert.True(Math.Abs(dg - r.Dg[row, col]) < 1e-5 * Math.Abs(dg) + 1e-9, $"dI{row}/dv{col}: {r.Dg[row, col]} against {dg}");
+                Assert.True(Math.Abs(dc - r.Dc[row, col]) < 1e-5 * Math.Abs(dc) + 1e-20, $"dQ{row}/dv{col}: {r.Dc[row, col]} against {dc}");
+            }
+        }
     }
 
     [Fact]

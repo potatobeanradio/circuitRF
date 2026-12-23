@@ -110,6 +110,10 @@ JEDEC outlines (MO-220 for QFN, MO-229 for DFN). It can be changed to 8, 10 or 2
 (`smt:DFN-6x5-8+20mil@N`), and the land pattern does not change with it. Defaults: DFN 4.5×4-6 is 10 mil; DFN 7×6.5-6, DFN 7×10-10 and QFN 6×6-20 are 20 mil; the others
 are 8 mil. The default of QFN 8×8-20 is not confirmed. The 3D body draws the contacts full thickness to the body's edge, with no half etch.
 
+**Bias leads.** The `-2` types' extra leads leave the package's two ends. Bent (the default), each turns to run beside the drain and is 1 mm wide; `Straight` lets it run on
+out of the end at its full width. `BiasLeads` on the component, `+straight` in the reference (`smt:TO-248-4-2+straight@N`). The land, the board opening's pins and the 3D
+body follow (`PackageLeadBody.End`); the lead's L and C estimate does not.
+
 SOT-23-6 (MO-178, lead 0.08 to 0.22 mm) and SOIC-8 (MS-012, 0.17 to 0.25 mm) are drawn at 0.15 and 0.20 mm. Neither has a flange. The pad of SOIC-8-EP is the lead frame's 0.20 mm.
 
 The 15 cutout types use the same scheme (`smt:TO-248-4@N`), from `PackageBodies`: an opening on the board outline layer and one land per lead. The flange has no land.

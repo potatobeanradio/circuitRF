@@ -65,8 +65,8 @@ public class ReuseViaWeightsTests(ITestOutputHelper output)
             var set = new PlanarKernelSet(new LayeredSpectralGreens(p.EffectiveStack, f), Fast.Order);
             var zOff = PlanarFill.FillMultiLevel(off, set.For(off), levels, 2 * Math.PI * f);
             var zOn = PlanarFill.FillMultiLevel(on, set.For(on), levels, 2 * Math.PI * f);
-            if (f == 10e9)
-                Assert.Equal("B99775D9E18143E0E3DDE0FAC7F04A68EF256FB56581AE97A752FB5608D4B202", Digest(zOff));
+            if (f == 10e9)   // re-taken with the film's static images: an upper-level self entry had been 3.5 % off direct integration, and is within 3e-4
+                Assert.Equal("EFCBF59221558B79C2836FFFAE1AD6FB43B057C9DCCF1558C18B73A840D57C76", Digest(zOff));
 
             double worst = 0, scale = 0;
             int moved = 0;

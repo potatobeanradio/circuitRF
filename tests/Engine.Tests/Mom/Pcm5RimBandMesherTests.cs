@@ -355,6 +355,22 @@ public sealed class Pcm5RimBandMesherTests(ITestOutputHelper output)
         return Convert.ToHexString(SHA256.HashData(ms.ToArray()));
     }
 
+    /// <summary>PM-4 — a chain of short chords whose outermost one is stackable only while a joint's gap is kept, not the
+    /// chain end's trim, had a stack running backwards: the mesher threw on this half turn, and dropped the whole band of a
+    /// full coil.</summary>
+    [Fact]
+    public void AFinelyFlattenedTurn_WhoseChainEndsOnAShortChord_IsMeshedByTheBand()
+    {
+        const int n = 128;
+        Pt At(int k, double off) { double a = Math.PI / 2 + k * 2 * Math.PI / n, r = 60 + 24.0 * k / n + off; return new Pt(r * Math.Cos(a), r * Math.Sin(a)); }
+        var ring = Enumerable.Range(0, n / 2 + 1).Select(k => At(k, 8.5)).Concat(Enumerable.Range(0, n / 2 + 1).Reverse().Select(k => At(k, -8.5)));
+        var problem = PcmBandMeshes.Problem([PcmBandMeshes.Ccw([.. ring])], GaAs, 20e9);
+        var report = Mesh(problem, Band(local: true) with { MinCellsAcrossConductor = 2, EdgeCells = 1 });
+        Assert.Contains(report.Mesh.Cells, c => c.IsBand);
+        Assert.Null(PlanarBandMesh.Validate(report.Mesh));
+        Assert.DoesNotContain(report.AllFindings, x => x.Text.Contains("could not be triangulated", StringComparison.Ordinal));
+    }
+
     /// <summary>An arc of centre radius <paramref name="r"/> and width <paramref name="w"/> (µm) through
     /// <paramref name="deg"/>°, its outer edge flattened at <paramref name="no"/> steps and its inner at
     /// <paramref name="ni"/>, rounded to the nanometre as a drawn layout is.</summary>

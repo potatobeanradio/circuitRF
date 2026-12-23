@@ -724,7 +724,11 @@ if (cellExistsDialog is not null && output is not null)
     AppBuilder.Configure<SnapshotApp>().UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
     string full = Path.GetFullPath(cellExistsDialog);
-    var dialog = CircuitRF.Ui.Views.Dialogs.CellExistsDialog.Build(Path.GetDirectoryName(full)!, Path.GetFileName(full), _ => { });
+    // a folder of cells asks as Place does, once for all of them
+    int inFolder = File.Exists(Path.Combine(full, ".ccell")) || !Directory.Exists(full) ? 0 : Directory.GetDirectories(full).Length;
+    var dialog = inFolder == 0 ? CircuitRF.Ui.Views.Dialogs.CellExistsDialog.Build(Path.GetDirectoryName(full)!, Path.GetFileName(full), _ => { })
+        : CircuitRF.Ui.Views.Dialogs.CellExistsDialog.Build(Path.GetDirectoryName(full)!, Path.GetFileName(full), _ => { }, "Place in Workspace",
+            CircuitRF.Ui.Views.Dialogs.CellExistsDialog.FolderQuestion(inFolder, true), $"{Path.GetFileName(full)} already exists");
     dialog.Show();
     for (int k = 0; k < 6; k++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); dialog.UpdateLayout(); }
     dialog.CaptureRenderedFrame()!.Save(output);

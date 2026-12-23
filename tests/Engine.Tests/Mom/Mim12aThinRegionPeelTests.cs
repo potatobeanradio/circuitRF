@@ -314,6 +314,28 @@ public sealed class Mim12aThinRegionPeelTests(ITestOutputHelper output)
         _out.WriteLine("declined: " + coupled.NotApplicable);
     }
 
+    /// <summary>What a declined pairing gets instead: images of the static kernel. Every pair of heights in a stack with a film beside an air gap,
+    /// on its faces, up the metal and above it, against direct integration.</summary>
+    [Fact]
+    public void T4b_EveryPairOfHeightsBesideAFilm_IsTheDirectIntegral()
+    {
+        const double f = 2e9;
+        double[] z = [50e-6, 51.5e-6, 51.6e-6, 52e-6, 52.6e-6, 54e-6];
+        var stack = new LayerStack(Termination.Pec, [new MediumLayer(z[0], new EmMaterial(12.9, 0.001)), new MediumLayer(z[1] - z[0], new EmMaterial(1.0, 0)),
+            new MediumLayer(z[2] - z[1], new EmMaterial(6.9, 0)), new MediumLayer(z[4] - z[2], new EmMaterial(1.0, 0))], Termination.Air);
+        (z[0], z[1], z[2], z[4]) = (stack.InterfaceZ[1], stack.InterfaceZ[2], stack.InterfaceZ[3], stack.InterfaceZ[4]);
+        var g = new LayeredSpectralGreens(stack, f);
+        var set = new PlanarKernelSet(g, dcim: Dcim.ForStackAtFrequency(null, 2 * Math.PI * f / EmConstants.C0, stack.TopZ));
+        for (int i = 0; i < z.Length; i++)
+            for (int j = i; j < z.Length; j++)
+                foreach (double rho in new[] { 0.1e-6, 1e-6, 10e-6 })
+                {
+                    double direct = SommerfeldIntegral.EvaluateInterior(g, GreensKernel.ScalarPotential, rho, z[i], z[j]).Value.Real;
+                    double off = set.GetWhole(GreensKernel.ScalarPotential, z[i], z[j], Shallow).Evaluate(rho).Real / direct - 1;
+                    Assert.True(Math.Abs(off) < 5e-4, $"{z[i] * 1e6:F3} to {z[j] * 1e6:F3} um at {rho * 1e6:G2} um: {off:E1}");
+                }
+    }
+
     // ══════════════════════════════════════════════════════════════════════════════════════════
     // T5 — the horizontal VECTOR kernel is derivable and is NOT needed, and that was measured
     // ══════════════════════════════════════════════════════════════════════════════════════════

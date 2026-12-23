@@ -33,6 +33,9 @@ agreement floor** — below the floor at every frequency, with S₂₁ within 0.
 used to be 22.6 dB adrift. N = 298; the standards are 9.14× that, which is exactly what PCAL3's
 widened ones cost on the same metal.
 
+**`coupled-pair/em/coupled-pair-thick.cem`** is the same cell with the top copper as thick metal, one edge cell, and the default 20 and 4
+cells. AN-01's numbers and curves are this run's. Its worst |ΔS| against the cross-section kernel is 0.022, 1 to 7 GHz.
+
 To see what the per-port scalar calibration used to publish, run it with
 `DeembedOutsideCalibrationValidity: true` **and** the grouping off (`IncludeDrivenGroups = false` on
 `PlanarCalibrationSettings`, engine-side — it has no `.cem` field): **non-passive at 6 of the 7

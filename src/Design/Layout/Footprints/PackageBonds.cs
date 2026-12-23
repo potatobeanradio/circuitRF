@@ -49,8 +49,19 @@ public sealed class PackageBonds
 
     public IEnumerable<PackageBondSpot> Spots => _spots.Select(s => s.Spot);
 
+    /// <summary>The bond spots of a layout on disk, with the parts standing inside its packages.</summary>
     public static PackageBonds Of(LayoutView view, string? clayPath, Technology? tech)
-        => Of(PlacedPackages.Of(view, clayPath, tech), tech, view.DbuPerMicron);
+    {
+        var packages = PlacedPackages.Of(view, clayPath, tech);
+        if (packages.Count == 0 || string.IsNullOrEmpty(clayPath)) return Of(packages, tech, view.DbuPerMicron);
+        string dir = Path.GetDirectoryName(Path.GetFullPath(clayPath))!;
+        string? cws = CircuitRF.Design.Workspace.WorkspaceRootFinder.FindAncestorCws(dir);
+        var cache = new TechnologyCache();
+        return Of(packages, tech, view.DbuPerMicron,
+                  () => InsideParts.Of(view.Instances, dir, tech, packages, view.DbuPerMicron,
+                                       (techRef, clay) => TechnologyResolver.ResolveForDocument(techRef, clay, cws, cache).Resolution.Tech,
+                                       without => tech is null ? [] : Em.EmGeometry.Flatten(view, clayPath, tech, without).Shapes));
+    }
 
     /// <param name="parts">The parts inside those packages and the chips on the board, asked for when a foot is put somewhere. Null knows of none.</param>
     public static PackageBonds Of(IReadOnlyList<PlacedPackage> packages, Technology? tech, int dbuPerMicron, Func<InsideParts>? parts = null)

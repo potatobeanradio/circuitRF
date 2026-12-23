@@ -465,6 +465,8 @@ Saved analyses do not change. It is greyed until the snp2le plugin is installed.
 <li>a lossy line, filter or bend, unless <code>SpiceFit=yes</code> asks for circuitRF's fit of it (transient only);</li>
 <li>a placed SPICE file, a coupled line, and <code>SpiceLines=rlgc</code>;</li>
 <li>a pulse with a zero rise or fall, and <code>IC</code> on an inductor.</li>
+<li>a tone that is not on the harmonic-balance or shooting grid, and with shooting a waveform source that does not repeat in the period;</li>
+<li>in an exported deck that holds both a transient and a harmonic balance, a tone with <code>Delay</code>, <code>Ramp</code> or <code>Damping</code>: write the two one at a time.</li>
 </ul>
 <h2 id="export">Exporting the deck</h2>
 <p><strong>Simulate ▸ Generate Netlist</strong> writes the <code>.cnl</code>, and beside it a deck for each external solver the bench names: <code>&lt;name&gt;.vacask.sim</code>,

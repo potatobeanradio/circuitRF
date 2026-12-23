@@ -198,6 +198,10 @@ button with its own window, since it plans a product line rather than this desig
 
 ---
 
+**A step's button is at the top of its page**, since pressing it is what turns the step green: Optimize on Output Assembly, Design input on Input, Place and Run on
+Circuit. Before Optimize the later steps use a quick estimate. The step is called **Output Assembly** and speaks of die placement, wires, the blocking capacitor (Cshunt here) and
+the T-match capacitor (Cmatch here). The wire networks are *series wires*, *shunt L* and *shunt L plus T match*.
+
 ## 5. Phase 1 — Target
 
 | Input | Default | Note |
@@ -212,7 +216,7 @@ button with its own window, since it plans a product line rather than this desig
 | Supplies | both the process's | **The main and peaking rails are typed separately** and start equal (§6.3) |
 | Input | one RF input, passive splitter | The normal product. Two independent drives is a **research** setting (§8.1) |
 | Stages | final only | Or with a driver: before the split, one in each path (§8.5), or another `.cdoherty` document (§8.6) |
-| Build | Discrete board / package and board / MMIC / module | Sets which segments start locked (§7.1) |
+| Form factor | High-power discrete / DFN / laminate module / MMIC | Fills in what usually goes with it and never what the designer set (`FormFactor`); decides what Place writes |
 | Load mismatch | 1.0 | VSWR the output must tolerate. An antenna array's element load moves as the beam steers |
 | Package | none | A type of the Package component, the designer's own cell or 3D view, or typed lead values. Sets the leads, which device goes on which, and what is locked (§8.10) |
 | Baseband network at the die | **on** with shunt wires, off without | A switch, for each device. Off when there is nowhere to connect it. Its capacitor, inductance and series resistance are set in phase 4 (§8.7) |
@@ -1635,6 +1639,14 @@ drive, two sources at the gates) as average efficiency, AM-AM and AM-PM. Place a
 and phase to optimize, the output network's values offered for the second stage, goals from the scoreboard. The packaged
 product is wired into an amplifier of its own with a drive-up bench; its input match is still the bare gate's, so that
 bench is not yet a result.
+
+**What a placed design looks like.** Signal runs left to right, main on top and peaking below, pins on the net they name and turned to face it. The benches use the
+splitter of the Input step and one source; two sources only for *two drives*, and in the map and optimizer benches. Place designs the input first if it has not been. A drive-up
+comes with its data display: Pout against Pin, gain, AM-PM and efficiency.
+
+**The packaged product in 3D.** Dies are drawn in the die technology (*Plain die*: a slab Die Thickness high with an opened bond pad metal; or any `.ctech`), gate and drain pads on one
+substrate, 0.1 mm of margin around them because the real outline is not known. The board's ports are wave or wall ports on its edges with the reference plane at the
+cutout, and the bias leads leave bent beside the drain or straight out of the package's ends (`plugins.md` §6.3).
 
 Goals, tunable values and their ranges are already written into the benches, so circuitRF's Tuning, Optimizer, Sensitivity
 and Yield panels work at once. The tool reads the results back, shows them on its own plots over the theory, and fills the

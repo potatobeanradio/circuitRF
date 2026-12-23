@@ -349,7 +349,28 @@ and readouts that are showing and that changed are drawn; the busy bar and Stop 
 stand on its label's row; a `row` of groups is equal columns that stack when narrow; every pane is a bordered card and none scrolls sideways (a table that does not fit
 wraps, then becomes a list; a parameter table's row becomes its labelled cells); a quantity's unit is outside its box; a slider's value is
 edited in place on a double-click (Enter or a click elsewhere takes it, Escape does not); a blank messages box at the foot of a column is hidden; a
-plot and its legend stand on a card, and the legend starts where it covers least and can be dragged.
+plot and its legend stand on a card, and the legend starts where it covers least and can be dragged; a parameter beside a button in a `row` takes
+its label's own width, and a picker there is as wide as its widest choice; a panel opens inside the workspace window that opened it and is in that window's
+Window menu (a `window` plugin draws its own window and is not). The **Tools Menu** column of Settings ▸ Plugins moves a plugin's item from Tools ▸ Plugins to
+Tools; it is the user's choice, so the manifest has no say.
+
+### 4.4 At `apiVersion` 5: pickers, and technologies from anywhere
+
+- **`"control": "picker"`** on an `int` is a combo box whose lines the plugin sends: `"pickers": {"pick": ["1  Wider node", …]}` in a reply.
+  The value is the line's number, from 1. For a `choice` the same reply entry narrows its options: a text ending in `*` matches by its start, and the option
+  chosen always stays (`PluginParams.Offered`).
+- **`set` applies headless too**: `plugin run` puts a reply's `set` into the values before it commits or saves, as the panel does.
+- **The `package` call's reply carries `inside.attachShape`** where the exposed pad is not a rectangle: its outline's corners.
+- **`"anywhere": true`** on a `technology`: the picker lists the workspace's technologies, then circuitRF's own, and `…` picks a `.ctech` file.
+  With `"optional": true` it may be empty, and `"none"` is what the empty choice is called. The resolved object adds `ref` (what to put in a placed cell's
+  `technology`), `outline` (the layers a die or board edge is drawn on) and, on a stackup dielectric, `openWith` (the layer that opens it).
+- **`"bands": [[low, high], …]`** in a slider's object marks each band's middle with a shorter tick. A drag lands on it as on a notch, and a
+  double-click on the thumb goes to the middle of the band the value is in, or of the nearest.
+- **`placed.folder`** puts every cell in one folder of the workspace, displays beside them, so a placement is one thing in the tree. The folder is
+  asked about once: replace all, or another name. **`placed.nameParam`** is the string parameter that named it; another name is set there and
+  `commit` sent again, because the cells name each other. Without it only the folder takes the new name. `plugin run --new-name` does the same.
+  A `cell` call names such a cell by its path, `Folder/Cell`.
+- **`progress` counts during `commit` too**, and a plugin's own text stays while a `simulate` it asked for runs.
 
 ---
 
@@ -657,7 +678,21 @@ the cell is written, circuitRF derives the rest from its schematic with the func
 Update Layout from Schematic (`place` positions instances as `new layout --from-schematic --place` does), the bond wires
 moved into the layout's frame from the named package's frame and seated on its pads, the schematic's wire instance updated
 from the layout, and the 3D view made from the layout. What could not be done is a warning on the placement
-(`PlacedDerivation` in `src/Design/Plugins`); the written cell stays.
+(`PlacedDerivation` in `src/Design/Plugins`); the written cell stays. At `apiVersion` 5, **`ports3d`: `"wave"` or `"wall"`** gives the 3D view
+its board ports: each board line runs to the edge as wide as the lead's land, the port stands on that edge, and its reference plane is moved in to the edge of the board's
+cutout. A lumped port stands on each bond pad of the dies and capacitors, from the flange's top. The board stands on a carrier with a pocket for the package (`PackageView3d`).
+**`turn`: `{"<instance>": degrees}`** turns a part from how the schematic draws it, counter-clockwise, and what is connected to it is laid out from there.
+**`frame`: `"layout"`** says `place` and the wires are in the layout's own frame, for parts on a board or laminate with no package between; a `.clay` staged with the
+cell is then the artwork they are put on.
+
+**A cell may carry `arrange`** (`apiVersion` 5): `{"rows": [["IN", "X1"], …], "pins": {"left": […], "right": […], "top": […], "bottom": […]}, "labels": ["VDD"]}`.
+Rows are instance and port names left to right, the first row on top; `pins` are the sides of the box symbol; `labels` are nets joined by a label at each pin instead
+of a wire. Parts not named are placed around them.
+
+**A cell may carry `technology`** (`apiVersion` 5): the technology its layout uses, a `ref` of §4.4. One the workspace lacks is copied into its `tech` folder, with the
+materials it uses. `simulate` takes the same `technology`.
+
+**A cell may stage a `.cdd`** (`apiVersion` 5): the data display its runs open, written in the workspace folder. One already there is kept.
 
 ---
 
@@ -678,7 +713,7 @@ process** through `src/Cli/PluginVerbs.cs`, with the isolation `serve` gives a t
 | `lineModel` | `line` (`microstrip`, `stripline`, `cpwg`), `substrate`, `width` (m), `gap` (m, CPWG), `freq` (Hz, a number or an array) | The elaborated MLIN, SLIN or CPWG on the substrate the line calculator gives its model column (`LineCalculator.ModelSweep`) | `{z0: [...], eeff: [...], alphaDbPerM: [...], messages}` |
 | `temperature` | `wires`: `[{name, diameter, length, count, material, startC, endC, dc, rf: [{freq, peak}]}]`; `traces`: `[{name, width, h, t, er, tanD, sigma, roughness` (or a `substrate` object, as a substrate parameter delivers it)`, k, baseC, dc, rf: [{freq, peak, voltage}]}]`; base SI, a wire's currents per array, a trace's at its hottest place | X9 (brief DOH-9): a wire array is the wBond's own solve (`WireConductiveBalance.Advance`), its RF current shared equally; a trace is the solve every microstrip line part reports `TraceTemp` from (`TraceTemperature.AtPlace`); with no `voltage`, a matched line's | `{wires: [{name, tempC, state}], traces: [{name, tempC, riseK, heatWPerM, state}]}`; `tempC` is null past runaway |
 | `read` | `path`: a load-pull file (`.spl`, `.lpcwave`, `.satwave`, `.sat`, `.cst`), relative to the workspace | DOH-6b: read by the reader the Data Display opens it with (`LoadpullFiles.Read`) and staged as the `.npy` a run writes, so a plugin reads it with the same code as a result | `{result, cubes, plane?}`: the staged `.npy`, its cube names, and the reference plane the file states |
-| `package` | `name`: a package type (`circuitrf reference packages` lists them); `parts` (optional): `[{name, x, y, width, height}]` in metres, the package frame with its origin at the body's centre; `clearance` (m, optional, 0.1 mm by default) | DOH-10b: the Package component's leads (`PackageTypes`, with `PackageCorrections`' 3D factors where a solve exists) and its inside (`PackageInside`); with `parts`, `PackageInside.Room` | `{name, leads: [{name, side, inductance, capacitance, solved}], couplings: [{a, b, mutual, capacitance, solved}], pad, basis, maxFreq?, inside?: {outline, attach, attachArea, innerEnds, leadTop}, room?: {fits, attachArea, used, free, misfits: [{part, why}]}}`; `solved` false is the estimate alone |
+| `package` | `name`: a package type (`circuitrf reference packages` lists them); `parts` (optional): `[{name, x, y, width, height}]` in metres, the package frame with its origin at the body's centre; `clearance` (m, optional, 0.1 mm by default) | DOH-10b: the Package component's leads (`PackageTypes`, with `PackageCorrections`' 3D factors where a solve exists) and its inside (`PackageInside`); with `parts`, `PackageInside.Room`; `biasLeads` (`bent` or `straight`) sets how extra bias leads leave, for `lands` | `{name, lands: [{name, width}], leads: [{name, side, inductance, capacitance, solved}], couplings: [{a, b, mutual, capacitance, solved}], pad, basis, maxFreq?, inside?: {outline, attach, attachArea, innerEnds, leadTop}, room?: {fits, attachArea, used, free, misfits: [{part, why}]}}`; `solved` false is the estimate alone |
 | `cell` | `cell`: a placed cell's name; `action`: `read` (with `names`, optional) or `update` with `changes: [{name, expected, value, force?}]` | X7 (DOH-12): the cell's named values are its schematic's VAR rows (`PlacedCellValues`). `update` changes a value only where the schematic still holds `expected`; any other value is a **conflict**, returned and kept (`force` overwrites it: the designer's "use the tool's"). The changes are one write after one restore point, so one restore undoes them; nothing else in the drawing moves | `read`: `{values: {name: text}}`; `update`: `{applied: [names], conflicts: [{name, expected, found, value}], checkpoint?}` (`found` null: no such row) |
 | `requirements` | `action`: `check` or `upgrade`; `package`: one its own `requirements.txt` names. From `plugin host`, also `plugin`: the plugin's id | S2L-4: `check` compares the version in the plugin's Python with the newest on its index (`pip index versions`, with the options its requirements give). `upgrade` installs the newest into the shared environment or the plugin's own, after a dry run with every sharing plugin's requirements: a conflict is refused and changes nothing. **From a button only**, and it asks the person first, since both reach the network; `plugin host` in a terminal is the asking, and MCP may only `check`. The upgraded pin is kept beside `requirements.txt` as `requirements.upgraded.txt` and used by every later install | `{installed, newest, newer}`; `{declined: true}` when the person said no |
 
@@ -867,12 +902,14 @@ circuitRF plugin install <folder|link|id> [--tag t] [--link] / uninstall <id> / 
 ## 12. Versioning
 
 - `apiVersion` is an integer. circuitRF supports a range; the `hello` exchange picks the plugin's. **This circuitRF
-  speaks 1 to 4.** Version 2 (DOH-3) adds the `document` type, the `table` and `document` parameter kinds, the
+  speaks 1 to 5.** Version 2 (DOH-3) adds the `document` type, the `table` and `document` parameter kinds, the
   `steps` container, `state`/`steps` in replies, a message's `param`/`row`/`column`, the `reference` event, plot
   `cursors`, the slider without the experimental flag, and (DOH-6b) the `device` parameter kind. A version 1 manifest that uses any of them is refused by
   name; a version 1 plugin is spoken to exactly as before. Version 3 (S2L-1) adds the instance context in `contexts` and
   the instance in `hello.context`; a version 2 manifest that uses it is refused by name. Version 4 adds §4.3 and what goes with it in
   a reply (`sliders`, the judged step states and table cells), `frequencyUnit` in `hello`, and a parameter's `was`, `tip`, `tips` and `optionsFrom`.
+  Version 5 adds `"control": "picker"` with a reply's `pickers`, a `technology` from `anywhere`, and on a placed cell `arrange`, `technology`, a staged
+  `.cdd` and `derive.ports3d` (§4.4, §6.3).
 - A plugin built for a newer `apiVersion` than this circuitRF supports is listed dimmed with "needs circuitRF
   x.y".
 - A new widget, view kind, message field or host call is a new `apiVersion` when an older circuitRF would

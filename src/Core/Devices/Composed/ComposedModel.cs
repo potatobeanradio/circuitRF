@@ -147,9 +147,17 @@ public sealed record CoreConstituents(
     public ModelDispersion? Dispersion { get; init; }
 
     /// <summary><c>Core.TransitTime</c>, seconds: the channel current reaches the drain this much later than the voltages that
-    /// set it, to first order in frequency — <c>−τ·Id</c> in the drain charge, beside <see cref="Qd"/>'s own. The same at every
+    /// set it, its magnitude unchanged at every frequency (<see cref="ComposedCoreModel"/>'s delay node). The same at every
     /// periphery. 0: none.</summary>
     public double TransitTime { get; init; }
+
+    /// <summary><c>Core.TransitResistance</c>, Ω at the base periphery and 25 °C: the part of the channel the late current
+    /// still has to cross, which <see cref="Id"/> already includes at DC. It takes the delay out of the channel where that
+    /// conducts as a resistor. 0: the whole channel is late.</summary>
+    public double TransitResistance { get; init; }
+
+    /// <summary><c>Core.TransitResistanceSlope</c>, Ω/°C from 25 °C, on the device's temperature.</summary>
+    public double TransitResistanceSlope { get; init; }
 
     /// <summary>The core's noise (brief NZ-4), <c>Core.Noise</c>. Null: no block, and the core is named as noiseless.</summary>
     public ModelNoise? Noise { get; init; }

@@ -349,10 +349,12 @@ public static partial class ModelLibraryExport
             }
 
         string schDir = CellFolder.SubFolderPath(tmp, ViewType.Schematic);
-        var drawn = NetlistSchematic.Build(new Library("wrapper"), tb, schematicDirectory: null);
+        var pinParts = new Dictionary<string, ExactPart>(StringComparer.Ordinal);
+        var pinNames = NetlistSchematic.AddPorts(tb, pinParts, copy.Pins);
+        var drawn = NetlistSchematic.Build(new Library("wrapper"), tb, schematicDirectory: null, exact: new ExactPlacement
+        { AutoRoute = true, Parts = pinParts, Rows = [], PathEnds = [.. pinNames.Take(2)], QuietNets = copy.Pins.ToHashSet(StringComparer.Ordinal) });
         if (drawn.Schematic is not { } sch)
             throw new ProtectRefusedException([.. drawn.Refusals.Select(r => $"The wrapper could not be drawn: {r}")]);
-        AddPins(sch, copy.Pins);
         foreach (string f in Directory.EnumerateFiles(schDir)) File.Delete(f);
         SchematicPersistence.SaveToFile(Path.Combine(schDir, part + CellFolder.ViewExtension(ViewType.Schematic)), sch, part);
 
@@ -369,23 +371,6 @@ public static partial class ModelLibraryExport
             }
             foreach (string d in Directory.EnumerateDirectories(models, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
                 TryDeleteEmpty(d);
-        }
-    }
-
-    /// <summary>The cell's pins, in a column to the left of the drawing, each joined to its net by a label on its pin.</summary>
-    internal static void AddPins(SchematicEditModel sch, IReadOnlyList<string> pins)
-    {
-        double left = sch.Components.Count == 0 ? 0 : sch.Components.Min(c => c.X);
-        double top = sch.Components.Count == 0 ? 0 : sch.Components.Min(c => c.Y);
-        double x = Math.Floor((left - 1200) / 100) * 100;
-        for (int k = 0; k < pins.Count; k++)
-        {
-            var pin = new EditableComponent { InstanceName = $"PIN{k + 1}", Symbol = SymbolKind.Pin, X = x, Y = top + k * 400 };
-            pin.Parameters.Add(new EditableParameter { Name = "Num", Expression = (k + 1).ToString(CultureInfo.InvariantCulture) });
-            pin.Parameters.Add(new EditableParameter { Name = "Name", Expression = pins[k] });
-            sch.Components.Add(pin);
-            var (px, py) = pin.GetPortWorldCoord(0);
-            sch.NetLabels.Add(new EditableNetLabel { X = px, Y = py, Name = pins[k] });
         }
     }
 

@@ -2264,7 +2264,7 @@
                            Text="{Binding ViewModel.AcceleratedSolveDisabledReason}"
                            IsVisible="{Binding ViewModel.AcceleratedSolveDisabledReason, Converter={x:Static ObjectConverters.IsNotNull}}"/>
 
-                <!-- The dense solve's own speed-ups: each the same answer to round-off, off by default, and
+                <!-- The dense solve's own speed-ups: each the same answer to round-off, and
                      always present (greyed with the accelerated solve's reason on a cross-section setup), so
                      nothing in this group moves when one is turned on. -->
                 <TextBlock Classes="colhdr" Margin="0,8,0,0" Text="Faster dense solve"/>
@@ -2314,9 +2314,27 @@
                      unchanged. See EmSetup.ConductorThicknessCorrection and EmSetup.CreateNew. -->
                 <TextBlock Classes="colhdr" Margin="0,8,0,0" Text="Conductor thickness"/>
                 <CheckBox Name="ConductorThicknessCheck" FontSize="11"
-                          Content="Model copper thickness (grow outlines to the sheet-equivalent width)"
+                          Content="Model metal thickness as wider sheet"
                           IsChecked="{Binding ViewModel.ConductorThicknessCorrection}"
-                          ToolTip.Tip="The planar solver models metal as a zero-thickness sheet, so the fringing capacitance of a thick strip's sidewalls is missing and Z0 reads high. With this on, every outline on a level with thick copper grows by the width at which a sheet has the same Z0 as the real strip, solved with the 2-D cross-section kernel on this technology's stackup. Port edges stay where they are drawn, and gaps between conductors narrow by the same amount. A level where that would join two conductors is left as drawn, with a warning. The run's notes give the width added and the impedances it was matched on."/>
+                          ToolTip.Tip="The planar solver treats metal as a flat sheet, so Z0 reads high. This widens the metal until its Z0 is the real strip's. It applies to every metal level that is not solved as thick metal, if the level's Thickness in the technology's stackup is above zero. Port edges stay where they are drawn. The run's notes give the width added on each level, and warn where none could be. This corrects Z0, not loss: for loss, Q or stacked metal, use Thick metal below."/>
+
+                <!-- Thick metal per level; a ticked level is not grown by the box above. See EmSetup.ThickMetalLayers. -->
+                <TextBlock Classes="colhdr" Margin="0,8,0,0" Text="Thick metal"
+                           ToolTip.Tip="Ticked levels carry current on both faces and the side walls, at the Thickness in the technology's stackup, so loss and coupling between close lines are right. More accurate than Model metal thickness as wider sheet, above all for spirals and stacked metal; a ticked level is not widened. It takes 2 to 3 times the unknowns."/>
+                <CheckBox Name="AutoThickMetalCheck" FontSize="11"
+                          Content="Automatic (spirals and other small parts with narrow lines or gaps)"
+                          IsChecked="{Binding ViewModel.AutoThickMetal}"
+                          ToolTip.Tip="Turns thick metal on for every metal level when most lines or gaps on one of them are narrower than 5 times the metal's thickness, and the part is small enough for the extra unknowns. The notes under Mesh say when it did. Levels ticked below are thick either way."/>
+                <ItemsControl Name="ThickMetalList" ItemsSource="{Binding ViewModel.ThickMetalRows}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox FontSize="11" Margin="0,0,12,0" Content="{Binding Name}" IsChecked="{Binding IsIncluded}"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
                 <!-- ── LFE - edge ports return through the ground plane (the true edge port). On by default;
                      off reproduces the pre-LFE series gap. See EmSetup.EdgePortReturn. -->

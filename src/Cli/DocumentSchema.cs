@@ -546,6 +546,36 @@ internal static class DocumentSchema
             the post's outline kept as an element boundary and its vertical current on the elements inside
             it; false staircases such a line.
 
+          * Thick metal (planar only). By default each metal level is a flat sheet. That reads loss low, Q
+            high, and the coupling across a narrow gap wrong. To solve current on the top, the bottom and
+            the side walls, let the run choose the levels, or name them:
+
+                "AutoThickMetal": true
+                "ThickMetalLayers": ["Metal1", "Metal2"]
+
+            AutoThickMetal makes every metal level thick when most lines or gaps on one of them are narrower
+            than 5 times the metal's thickness and the part is small (a spiral, a capacitor, a few coupled
+            lines). Write it in a new setup. A setup without it keeps its flat sheets.
+            ThickMetalLayers holds the stackup's CONDUCTOR names ("Top Copper (1 oz)"), not drawing layers
+            ("Top Copper"); those levels are thick either way, and an air bridge of a named conductor with
+            it. A name the stackup lacks does nothing, and `check` warns and lists the right ones.
+              - Use it for spirals, tightly coupled lines, metal stacked with vias along its length (name every
+                level of the stack), and any line whose loss or Q matters when it, or the gap beside it, is
+                only a few metal thicknesses wide. `check` and `em --dry-run` print "Most lines or gaps on
+                'X' are narrower than 5 times the metal's thickness" when a level is mostly like that.
+              - Skip it for wide board lines, where Z0 is what matters: "ConductorThicknessCorrection": true
+                widens the sheet to the real strip's Z0 at almost no cost. It does not correct loss or Q. With
+                both, a named level is solved as thick metal and is not widened.
+              - Both read the conductor's ThicknessDbu in the .ctech stackup. Any value above 0 counts, with no
+                minimum; a conductor at 0 stays a flat sheet as drawn.
+              - It costs 2 to 3 times the unknowns; --dry-run counts them. Find the shape without it, then
+                turn it on for the runs you read loss, Q or coupling from.
+              - Leave PlanarMesh "Auto": true with it: that is 2 cells across and one edge cell. With Auto
+                false, write "EdgeMesh": true, "EdgeCells": 1. Without an edge cell the loss reads too high;
+                more than one changes nothing.
+              - It is refused, never solved as a sheet, with "AcceleratedSolve": true or with
+                BoundaryCells=Conformal. A resistive film named here stays a sheet.
+
         Every field the reader understands follows, with its default.
         """;
 

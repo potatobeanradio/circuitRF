@@ -614,6 +614,9 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     /// None checked means "infer", which is every level that carries artwork.</summary>
     [ObservableProperty] private ObservableCollection<EmAnalysisLevelRow> _analysisLevelRows = [];
 
+    /// <summary>One row per conductor level that can be solved with both faces and its side walls (<c>EmSetup.ThickMetalLayers</c>).</summary>
+    [ObservableProperty] private ObservableCollection<EmAnalysisLevelRow> _thickMetalRows = [];
+
     /// <summary>EM-SEV R-emsev-6 — null when nothing drawn is being left out, otherwise the one
     /// sentence naming what is. Shown under the analysis-level list; see
     /// <see cref="UpdateExcludedArtworkNote"/>.</summary>
@@ -985,6 +988,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     [ObservableProperty] private bool   _reuseViaWeights;
     [ObservableProperty] private bool   _shareShallowImages;
     [ObservableProperty] private bool   _conductorThicknessCorrection;
+    [ObservableProperty] private bool   _autoThickMetal;
     [ObservableProperty] private bool   _robustMeshing;
     [ObservableProperty] private bool   _thinMetalCorrection;
     [ObservableProperty] private bool   _groundedEdgePorts = EmSetup.DefaultEdgePortReturn == PlanarEdgePortReturn.Ground;
@@ -1995,6 +1999,18 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         InvalidateMesh();
     }
 
+    /// <summary>Thick metal chosen by the run. It changes what the mesher is handed, so it invalidates the mesh.</summary>
+    partial void OnAutoThickMetalChanged(bool value)
+    {
+        if (_suppressCommit) return;
+        if (value == Working.AutoThickMetal) return;
+        var before = SnapshotJson();
+        Working.AutoThickMetal = value;
+        CommitEdit(before, value ? "Turn automatic thick metal on" : "Turn automatic thick metal off");
+        InvalidateMesh();
+        Refresh();
+    }
+
     /// <summary>brief-dfr28-3 — Robust meshing. It changes the outlines a 3D mesher is handed, so it invalidates the mesh.</summary>
     partial void OnRobustMeshingChanged(bool value)
     {
@@ -2291,6 +2307,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         ReuseViaWeights      = Working.ReuseViaWeights;
         ShareShallowImages   = Working.ShareShallowImages;
         ConductorThicknessCorrection = Working.ConductorThicknessCorrection;
+        AutoThickMetal       = Working.AutoThickMetal;
         RobustMeshing        = Working.RobustMeshing;
         ThinMetalCorrection  = Working.ThinMetalCorrection;
         ShowSections();
@@ -3052,7 +3069,8 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
                               // ports, so the preview must be handed the same ones the run will use
                               // or the panel's unknown count and Simulate's would disagree. Captured
                               // by PreparePlanarMesh on the UI thread, like the two format inputs.
-                              ports: _pendingPlanarPorts);
+                              ports: _pendingPlanarPorts,
+                              aimOn: Working.AcceleratedSolve && problem.HasThickMetal);   // the run's refusal, said on Mesh
 
     /// <summary>The UI-THREAD half again: adopt the report and everything that follows from it.</summary>
     public void AdoptPlanarMeshReport(PlanarMeshReport report)
@@ -3473,6 +3491,27 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
             }
         AnalysisLevelRows = rows;
         OnPropertyChanged(nameof(AnalysisLevelsSummary));
+
+        var thick = new ObservableCollection<EmAnalysisLevelRow>();
+        foreach (var l in tech.Stackup.Layers.AsEnumerable().Reverse())
+            if (l.Kind == StackupKind.Conductor && !l.IsGroundReference && !ResistiveFilms.IsFilmLevel(l))
+            {
+                var row = new EmAnalysisLevelRow(l.Name) { IsIncluded = Working.ThickMetalLayers.Contains(l.Name, StringComparer.Ordinal) };
+                row.Toggled += OnThickMetalToggled;
+                thick.Add(row);
+            }
+        ThickMetalRows = thick;
+    }
+
+    private void OnThickMetalToggled(EmAnalysisLevelRow row)
+    {
+        if (_suppressCommit) return;
+        var before = SnapshotJson();
+        Working.ThickMetalLayers.RemoveAll(n => string.Equals(n, row.Name, StringComparison.Ordinal));
+        if (row.IsIncluded) Working.ThickMetalLayers.Add(row.Name);
+        CommitEdit(before, $"{(row.IsIncluded ? "Solve" : "Stop solving")} '{row.Name}' as thick metal");
+        InvalidateMesh();
+        Refresh();
     }
 
     /// <summary>

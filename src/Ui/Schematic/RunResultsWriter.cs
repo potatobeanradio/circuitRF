@@ -80,14 +80,15 @@ public static class RunResultsWriter
     /// because it is a path convention, which is what this type owns, and because a convention with
     /// one copy in a view model is one no test can reach.</para>
     /// </summary>
+    /// <param name="cellParent">The folder the bench's cell folder is in, when that is not <paramref name="baseDir"/>: a set of cells placed in a
+    /// folder of its own keeps its displays there, beside them.</param>
     public static IReadOnlyList<string> AutoDisplayCandidates(
-        string baseDir, string resultsDir, string schematicKey)
+        string baseDir, string resultsDir, string schematicKey, string? cellParent = null)
     {
         var authored = ResultsWriter.AuthoredDisplayPath(baseDir, schematicKey);
         var created  = Path.GetFullPath(Path.Combine(resultsDir, schematicKey + ".cdd"));
-        return string.Equals(authored, created, StringComparison.Ordinal)
-            ? [authored]
-            : [authored, created];
+        var beside = ResultsWriter.AuthoredDisplayPath(cellParent ?? baseDir, schematicKey);
+        return [.. new[] { authored, beside, created }.Distinct(StringComparer.Ordinal)];
     }
 
     /// <summary>

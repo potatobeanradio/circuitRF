@@ -214,6 +214,21 @@ public sealed class PlanarFillDiagnostics
         get { lock (_gate) return _maxVerticalPairRho; }
     }
 
+    /// <summary>P13 — how many times the fill evaluated a scalar or horizontal-vector remainder at a ρ. The routine gate on
+    /// the fill's leading cost: a pair of cells and a translation class cost the same quadrature, so this count is
+    /// proportional to whichever of the two the fill runs over.</summary>
+    public long RemainderEvaluations => Interlocked.Read(ref _remainderEvaluations);
+    private long _remainderEvaluations;
+
+    internal void CountRemainders(PlanarFill.MultiLevelPairings pr)
+    {
+        foreach (var table in new[] { pr.RemQ, pr.RemQFar, pr.RemA })
+            for (int a = 0; a < table.GetLength(0); a++)
+                for (int b = 0; b < table.GetLength(1); b++)
+                    if (table[a, b] is { } f)
+                        table[a, b] = rho => { Interlocked.Increment(ref _remainderEvaluations); return f(rho); };
+    }
+
     internal void ObserveVerticalPair(double rhoM)
     {
         lock (_gate) if (rhoM > _maxVerticalPairRho) _maxVerticalPairRho = rhoM;
@@ -367,6 +382,37 @@ public sealed record PlanarFillSettings(
     /// is where the remaining time is.</para>
     /// </summary>
     public double ShallowImageCells { get; init; } = 0.5;
+
+    /// <summary>The scalar block also takes the direct term between two levels in closed form when they are closer than
+    /// <see cref="ShallowImageCells"/> of a cell. On for thick metal's two faces, whose quadrature is 5 % off without it at a
+    /// spacing of a tenth of the cell. It also has every pair integrated in the band rows' order, so that a pair reads the same
+    /// to the last digit wherever it is used. False (every other run) is the fill as it was.</summary>
+    internal bool CloseFaces { get; init; }
+
+    /// <summary>
+    /// <b>P13 — the cell <see cref="ShallowImageCells"/> is measured against, metres.</b> 0 (the default) is the filled mesh's
+    /// own largest cell on the level. A calibration standard is given the DUT's: a longer standard has longer middle cells,
+    /// so each mesh judging for itself integrated the SAME port end two ways, and a series gap's standards differ in S21 by
+    /// 1e-5. On a line under 0.5 µm of film that turned the measured γ into ε_eff = 120 where it is 8.1.
+    /// </summary>
+    public double ShallowCellM { get; init; }
+
+    /// <summary>P13 — the same for the band's own elements, whose size sets a second threshold. 0 is the mesh's own.</summary>
+    public double ShallowBandCellM { get; init; }
+
+    /// <summary>P13 — these settings judging shallow images by <paramref name="mesh"/>'s own cells on one level.</summary>
+    internal PlanarFillSettings WithShallowCellsOf(PlanarMesh mesh, int layer)
+    {
+        double cell = 0, band = 0, bandSide = 0;
+        foreach (var c in mesh.Cells)
+        {
+            if (c.LayerIndex != layer) continue;
+            double side = Math.Max(c.Width, c.Height);
+            if (c.IsBand) { band = Math.Max(band, c.Shape!.Diameter); bandSide = Math.Max(bandSide, side); }
+            else cell = Math.Max(cell, side);
+        }
+        return this with { ShallowCellM = cell > 0 ? cell : bandSide, ShallowBandCellM = band };
+    }
 
     /// <summary>
     /// <b>LFE — what an EDGE port's source returns through.</b> <see cref="PlanarEdgePortReturn.SeriesGap"/>
@@ -609,6 +655,22 @@ public sealed record PlanarFillSettings(
     /// The EM setup's <c>ShareShallowImages</c> turns it on.
     /// </summary>
     public bool ShareShallowImages { get; init; }
+
+    /// <summary>
+    /// <b>P13 — the multi-level fill's per-pair remainder, kept reachable as the reference.</b> False (the default)
+    /// evaluates the smooth remainder once per (translation class, level pair); true evaluates it afresh for every cell
+    /// pair and every basis pair, as every multi-level fill did before. The two agree to round-off. The one-level fill has
+    /// been by class since P5 and does not read this.
+    /// </summary>
+    public bool PairwiseRemainders { get; init; }
+
+    /// <summary>
+    /// <b>P13 — integrate a near or mid class's remainder over the two-dimensional offset between its cells</b>
+    /// (PlanarFillOffsetRemainder.cs), at the same node counts per axis, rather than over both cells. The same integral with
+    /// about 8× fewer samples on a near pair and 2× on a mid one, and closer to it across a thin film. Multi-level fill
+    /// only. Off here, so a fill's pinned digests keep the product rule; <c>EmRunService</c> turns it on for every run.
+    /// </summary>
+    public bool OffsetRemainders { get; init; }
 
     /// <summary>
     /// <b>Refuse a setting that would silently produce a WRONG answer rather than an exception.</b>
@@ -999,6 +1061,14 @@ public sealed class PlanarFillCores
     }
     private readonly object _viaWeightsLock = new();
     private PlanarFill.ViaWeights? _viaWeights;
+
+    /// <summary>P13 — the (class, level pair) keys of this mesh, built by the first multi-level fill.</summary>
+    internal LevelClassMap LevelClasses
+    {
+        get { lock (_levelClassesLock) return _levelClasses ??= LevelClassMap.Build(this); }
+    }
+    private readonly object _levelClassesLock = new();
+    private LevelClassMap? _levelClasses;
 
     /// <summary>The translation class of an unordered cell pair, or −1 when the pair has none (the triangle layout, or
     /// a cell the classifier cannot name).</summary>
@@ -2773,6 +2843,7 @@ public static partial class PlanarFill
                 cellLayers[c.LayerIndex] = true;
                 layerCell[c.LayerIndex] = Math.Max(layerCell[c.LayerIndex], Math.Max(c.Width, c.Height));
             }
+            if (st.ShallowCellM > 0) Array.Fill(layerCell, st.ShallowCellM);
             for (int la = 0; la < layers; la++)
             {
                 if (!cellLayers[la]) continue;
@@ -2801,7 +2872,7 @@ public static partial class PlanarFill
                     }
                     else
                     {
-                        split = set.GetMinusShallowImages(GreensKernel.ScalarPotential, za, zb, shallow);
+                        split = set.GetMinusShallowImages(GreensKernel.ScalarPotential, za, zb, shallow, st.CloseFaces);
                         t = split.Terms.With(st.Order, cores.RhoFloorM);
                         f = Remainder(split.Terms, cores);
                     }
@@ -2989,7 +3060,7 @@ public static partial class PlanarFill
     {
         var st = cores.Settings;
         double spacing = st.TableCellFraction * cores.MinCellEdgeM;
-        return RadialRemainderTable.BuildFrom(f, Math.Max(cores.ExtentM, spacing * 8), spacing, st.MaxTableSamples);
+        return RadialRemainderTable.BuildFrom(f, Math.Max(cores.ExtentM, spacing * 8), spacing, st.MaxTableSamples, TableLoop(st));
     }
 
     /// <summary>
@@ -3026,6 +3097,14 @@ public static partial class PlanarFill
                                                        PlanarLevels levels, double omega,
                                                        PlanarFillDiagnostics? diagnostics = null,
                                                        long potentialBudgetBytes = 0)
+        => FillMultiLevelLower(cores, set, levels, omega, out _, diagnostics, potentialBudgetBytes);
+
+    /// <summary>The same fill, handing back the cell potential its scalar block read, so the band rows read those very
+    /// values rather than form them again (<see cref="GridPotential(PlanarFillCores, PlanarKernelSet, PlanarLevels)"/>).</summary>
+    internal static BlockLowerMatrix FillMultiLevelLower(PlanarFillCores cores, PlanarKernelSet set,
+                                                         PlanarLevels levels, double omega, out LevelPotential potential,
+                                                         PlanarFillDiagnostics? diagnostics = null,
+                                                         long potentialBudgetBytes = 0)
     {
         ArgumentNullException.ThrowIfNull(cores);
         ArgumentNullException.ThrowIfNull(set);
@@ -3039,8 +3118,8 @@ public static partial class PlanarFill
         int m = mesh.Cells.Count;
 
         var pr = MultiLevelPairings.Resolve(cores, set, levels, st);
-        var cellLayer = new int[m];
-        for (int a = 0; a < m; a++) cellLayer[a] = mesh.Cells[a].LayerIndex;
+        diagnostics?.CountRemainders(pr);
+        potential = new LevelPotential(cores, pr);
 
         // ── the scalar half: P over CELLS, kernel chosen per (level, level) — CAP-3: in rows for a
         //    panel of columns at a time, never the m×m matrix (PlanarPotentialPanels.cs) ──────────
@@ -3049,11 +3128,13 @@ public static partial class PlanarFill
         var halves = new (RooftopHalf A, RooftopHalf B)[n];
         for (int i = 0; i < n; i++) halves[i] = PlanarBasisFunctions.Halves(mesh, mesh.Bases[i]);
 
-        ScalarBlockInPanels(z, halves, mesh, scalarScale, new LevelPotential(cores, pr, cellLayer), st,
+        ScalarBlockInPanels(z, halves, mesh, scalarScale, potential, st,
                             potentialBudgetBytes);
 
         // ── the vector half ───────────────────────────────────────────────────────────────────
         Complex vectorScale = Complex.ImaginaryOne * omega * EmConstants.Mu0;
+        var classes = potential.Classes;
+        classes?.AddVector(cores, pr);
         var viaWeights = st.ReuseViaWeights && pr.Spans.Length > 0 ? cores.ViaWeights : null;
 
         ForRows(st, n, i =>
@@ -3074,9 +3155,17 @@ public static partial class PlanarFill
                     // and the formulation-C vector kernel has no xy component.
                     if (bi.Direction != bj.Direction) continue;
                     int lj = bj.LayerIndex;
-                    col[j - i] += vectorScale * HorizontalVectorEntry(
-                        mesh, cores, i, j, bi.Direction, pr.Halves[i], pr.Halves[j],
-                        pr.TermsA[li, lj]!, pr.RemA[li, lj]!, st);
+                    if (classes is not null && cores.Memoised[i] && cores.Memoised[j])
+                    {
+                        int slot = classes.Map.Slot[li, lj];
+                        col[j - i] += vectorScale * WholeVectorEntry(
+                            new LevelSource(cores, classes.Map.VectorAt[slot], classes.A[slot]), mesh, pr.Halves[i], pr.Halves[j],
+                            bi.Direction == PlanarBasisDirection.X, pr.TermsA[li, lj]!, cores.VMoment[i], cores.VMoment[j]);
+                    }
+                    else
+                        col[j - i] += vectorScale * HorizontalVectorEntry(
+                            mesh, cores, i, j, bi.Direction, pr.Halves[i], pr.Halves[j],
+                            pr.TermsA[li, lj]!, pr.RemA[li, lj]!, st);
                 }
                 else if (zi && zj)
                 {
@@ -3134,6 +3223,7 @@ public static partial class PlanarFill
         // CL1 — after the direction blocks, exactly as the one-level fill does it, and with the
         // levels this path has so every via gets its barrel's series impedance. CAP-2: no mirror.
         AddSurfaceImpedance(z, cores, levels, omega);
+        if (classes is not null) classes.A = [];     // the band rows go on reading the potential, not these
         return z;
     }
 
@@ -3157,24 +3247,14 @@ public static partial class PlanarFill
         RequirePairCores(cores);
 
         var mesh = cores.Mesh;
-        int m = mesh.Cells.Count;
-        var pr = MultiLevelPairings.Resolve(cores, set, levels, cores.Settings);
-        var cellLayer = new int[m];
-        for (int a = 0; a < m; a++) cellLayer[a] = mesh.Cells[a].LayerIndex;
-        return ScalarPotentialMatrix(cores, pr, cellLayer);
-    }
-
-    private static Mat<Complex> ScalarPotentialMatrix(PlanarFillCores cores, MultiLevelPairings pr,
-                                                      int[] cellLayer)
-    {
-        var mesh = cores.Mesh;
         var st = cores.Settings;
         int m = mesh.Cells.Count;
+        var pot = new LevelPotential(cores, MultiLevelPairings.Resolve(cores, set, levels, st));
 
         var p = new Mat<Complex>(m, m);
         ForRows(st, m, a =>
         {
-            for (int b = a; b < m; b++) p[b, a] = LevelPotentialEntry(cores, mesh, pr, cellLayer, st, a, b);
+            for (int b = a; b < m; b++) p[b, a] = pot.At(a, b);
         });
         MirrorLowerToUpper(st, p);
         return p;
@@ -3183,8 +3263,26 @@ public static partial class PlanarFill
     /// <summary>One entry (a ≤ b) of the multi-level P — the one expression the m×m matrix above and
     /// the panelled scalar block (CAP-3) both read.</summary>
     private static Complex LevelPotentialEntry(PlanarFillCores cores, PlanarMesh mesh, MultiLevelPairings pr,
-                                               int[] cellLayer, PlanarFillSettings st, int a, int b)
+                                               LevelRemainders? classes, int[] cellLayer, PlanarFillSettings st, int a, int b)
     {
+        // P13 — a pair with a class reads the class's remainder, and its near or far view off the class's band
+        if (classes is not null && cores.BandClass![cores.BandIndex(a, b)] is var bc and >= 0)
+        {
+            int c = bc >> 1, la = cellLayer[a], lb = cellLayer[b], slot = classes.Map.Slot[la, lb];
+            var images = pr.ShallowQ[la, lb];
+            bool near = images.Count > 0 && PairClassifier.BandOf(cores.ClassKey![c]) != PairClassifier.FarBand;
+            var terms = (near ? pr.TermsQ[la, lb] : pr.TermsQFar[la, lb])!;
+            var table = cores.ClassCores!;
+            long o = (long)c * cores.ClassStride;
+            Complex v = terms.Inverse * table[o] + terms.Log * table[o + 1];
+            if (terms.ExtractsConstant) v += terms.Constant;
+            if (terms.ExtractsLinear) v += terms.Linear * (cores.Kernels > 2 ? table[o + 2] : 0.0);
+            v += classes.Q[slot][classes.Map.ScalarAt[slot][c]];
+            if (near && !classes.HasShallow)
+                foreach (var im in images)
+                    v += im.Amplitude / (4.0 * Math.PI) * ShallowImageCore.CellPairMean(mesh, a, b, im.Depth, st);
+            return v;
+        }
         {
             var wa = pr.Pulses[a];
             int la = cellLayer[a];
@@ -3544,7 +3642,7 @@ public static partial class PlanarFill
         return slot < 0 ? Complex.Zero : SheetTerm(zs, gram, slot);
     }
 
-    private static void MirrorLowerToUpper(PlanarFillSettings st, Mat<Complex> z)
+    internal static void MirrorLowerToUpper(PlanarFillSettings st, Mat<Complex> z)
     {
         int n = z.RowCount;
         ForRows(st, n, j =>
@@ -4012,7 +4110,7 @@ public static partial class PlanarFill
 
         double spacing = st.TableCellFraction * cores.MinCellEdgeM;
         var table = RadialRemainderTable.Build(terms, Math.Max(cores.ExtentM, spacing * 8), spacing,
-                                               st.MaxTableSamples);
+                                               st.MaxTableSamples, TableLoop(st));
         return table.Evaluate;
     }
 
@@ -4123,6 +4221,9 @@ public static partial class PlanarFill
     /// written by one iteration and nothing accumulates into shared state — so it goes through the
     /// same budget-aware loop the dense fill does rather than a second <c>Parallel.For</c> that M1's
     /// one cap would not bound.</summary>
+    /// <summary>P13 — a radial table's samples over the fill's own workers (<see cref="RadialRemainderTable.BuildFrom"/>).</summary>
+    internal static Action<int, Action<int>> TableLoop(PlanarFillSettings st) => (count, body) => ForRows(st, count, body);
+
     internal static void ForRowsOf(PlanarFillSettings st, int count, Action<int> row, int serialAtOrBelow = 8)
         => ForRows(st, count, row, serialAtOrBelow);
 

@@ -18,6 +18,8 @@ public sealed record PluginRunAnswer(bool Close, IReadOnlyList<PluginMessage> Me
 {
     /// <summary>The cells placed, when the run placed some.</summary>
     public IReadOnlyList<string> Cells { get; init; } = [];
+    /// <summary>The parameter given another value to place under another name, and that value; null when none was.</summary>
+    public (string Name, string Text)? Renamed { get; init; }
 }
 
 /// <summary>Runs a plugin with the resolved parameters — <c>hello</c>, <c>update</c>, <c>commit</c> and placement —

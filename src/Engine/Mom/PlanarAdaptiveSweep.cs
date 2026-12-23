@@ -279,11 +279,14 @@ public static class PlanarAdaptiveSweep
 
     // ── Cubic spline over the complex plane, per component ────────────────────────────────────
     //
-    // Natural (second derivative zero at both ends), solved by the standard tridiagonal sweep, on
-    // the real and imaginary parts independently — which is exactly what RFNetwork.Interpolate's own
-    // RealImag mode does. It is reproduced here rather than called because that API takes and
-    // returns an SNP: building one per candidate frequency inside a refinement loop would allocate a
-    // whole network to ask about one point, and the arithmetic is fifteen lines.
+    // NOT-A-KNOT at both ends: the first two intervals share one cubic, and so do the last two. Solved by the standard
+    // tridiagonal sweep, on the real and imaginary parts independently.
+    //
+    // P13 — it was NATURAL (second derivative zero at both ends) until 2026-12. An S-parameter's curvature is not zero
+    // where a sweep happens to stop, so the end intervals were wrong by O(h²) however smooth the answer was, and the
+    // refinement loop went on halving them: a coil's 20–32 GHz sweep in 1 GHz steps solved 11 of 13 and still
+    // stopped at 1.7e-3 against a tolerance of 1e-3. With this end condition it solves 9 and stops at 2.4e-4.
+    // RFNetwork.Interpolate's RealImag mode is natural still; it takes and returns an SNP, which is why the arithmetic is here.
 
     private static Complex Spline(IReadOnlyList<double> x, Complex[] y, double at)
     {
@@ -302,36 +305,38 @@ public static class PlanarAdaptiveSweep
         var h = new double[n - 1];
         for (int i = 0; i < n - 1; i++) h[i] = x[i + 1] - x[i];
 
-        // Natural spline: solve for the second derivatives.
-        var alpha = new double[n];
-        for (int i = 1; i < n - 1; i++)
-            alpha[i] = 3 * ((a[i + 1] - a[i]) / h[i] - (a[i] - a[i - 1]) / h[i - 1]);
-
-        var l = new double[n];
-        var mu = new double[n];
-        var zz = new double[n];
-        l[0] = 1;
-        for (int i = 1; i < n - 1; i++)
-        {
-            l[i]  = 2 * (x[i + 1] - x[i - 1]) - h[i - 1] * mu[i - 1];
-            mu[i] = h[i] / l[i];
-            zz[i] = (alpha[i] - h[i - 1] * zz[i - 1]) / l[i];
-        }
-        l[n - 1] = 1;
-
+        // c[i] is half the second derivative at x[i]. Three points have one cubic condition too few, so they get the parabola.
         var c = new double[n];
-        var b = new double[n];
-        var d = new double[n];
-        for (int i = n - 2; i >= 0; i--)
+        double Rhs(int i) => 3 * ((a[i + 1] - a[i]) / h[i] - (a[i] - a[i - 1]) / h[i - 1]);
+        if (n == 3)
         {
-            c[i] = zz[i] - mu[i] * c[i + 1];
-            b[i] = (a[i + 1] - a[i]) / h[i] - h[i] * (c[i + 1] + 2 * c[i]) / 3;
-            d[i] = (c[i + 1] - c[i]) / (3 * h[i]);
+            c[0] = c[1] = c[2] = Rhs(1) / (3 * (h[0] + h[1]));
+        }
+        else
+        {
+            // Not-a-knot gives c[0] = (1 + r)·c[1] − r·c[2] with r = h[0]/h[1], and its mirror at the far end; put into the
+            // first and last interior rows, the system stays tridiagonal and diagonally dominant.
+            double rLo = h[0] / h[1], rHi = h[n - 2] / h[n - 3];
+            var mu = new double[n];
+            for (int i = 1; i < n - 1; i++)
+            {
+                double below = h[i - 1], diagonal = 2 * (h[i - 1] + h[i]), above = h[i];
+                if (i == 1)     { diagonal += h[0] * (1 + rLo);     above -= h[0] * rLo;     below = 0; }
+                if (i == n - 2) { diagonal += h[n - 2] * (1 + rHi); below -= h[n - 2] * rHi; above = 0; }
+                double pivot = diagonal - below * mu[i - 1];
+                mu[i] = above / pivot;
+                c[i]  = (Rhs(i) - below * c[i - 1]) / pivot;
+            }
+            for (int i = n - 3; i >= 1; i--) c[i] -= mu[i] * c[i + 1];
+            c[0]     = (1 + rLo) * c[1] - rLo * c[2];
+            c[n - 1] = (1 + rHi) * c[n - 2] - rHi * c[n - 3];
         }
 
         int seg = Segment(x, at);
         double dx = at - x[seg];
-        return a[seg] + b[seg] * dx + c[seg] * dx * dx + d[seg] * dx * dx * dx;
+        double b = (a[seg + 1] - a[seg]) / h[seg] - h[seg] * (c[seg + 1] + 2 * c[seg]) / 3;
+        double d = (c[seg + 1] - c[seg]) / (3 * h[seg]);
+        return a[seg] + b * dx + c[seg] * dx * dx + d * dx * dx * dx;
     }
 
     private static Complex Linear(IReadOnlyList<double> x, Complex[] y, double at)

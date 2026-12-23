@@ -5,8 +5,10 @@
 // edge is still a cell edge (R-msh-1), neighbours are still found by comparing integer spans (R-msh-2), and the
 // conformal cut still runs on a rectangle. The tensor grid is the case where every block is 1 × 1.
 //
-// D-pms4-2 — ONE PARTITION FOR EVERY LEVEL. Refinement is decided once, for the union of every level's requests, so a
-// via footprint's blocks pair one-to-one in z. A quadtree over base blocks at the λ cap, then a k:1 balance (2:1 by
+// D-pms4-2 — ONE PARTITION FOR THE LEVELS A SOLID VIA JOINS, so a footprint's blocks pair one-to-one in z. Refinement is
+// decided once for the union of those levels' requests. A level no solid via joins has a partition of its own (PM-4), on
+// which another level's edges ask for nothing finer than the gap between the two; with the edge mesh off every level still
+// shares one partition. A quadtree over base blocks at the λ cap, then a k:1 balance (2:1 by
 // default): no face meets more than k neighbouring faces on a level the two share.
 //
 // D-pms4-3 — WHEN A BLOCK MAY MERGE. A block is split, per axis, while a line inside it is NEEDED there: a hard line
@@ -32,19 +34,31 @@ public readonly record struct PlanarStepSupport(int CellIndex, double XMin, doub
     public double Pulse => Sign == 0 ? 0 : Sign / Area;
 }
 
+/// <summary>One port's feed window, in grid positions [X0, X1) × [Y0, Y1), whose cells are whole rows across the feed: along the
+/// port (<paramref name="AlongX"/>) a row can span several gridlines, and it is one cell of the feed for the standard to copy.</summary>
+public sealed record PlanarFeedWindow(int X0, int X1, int Y0, int Y1, bool AlongX);
+
 /// <summary>PMS-4 — what the local grid made of a mesh: the partition, and the counters the report quotes.</summary>
 internal sealed class PlanarLocalGridResult
 {
-    public required int[] BlockAt { get; init; }
-    public required int[] BlockX0 { get; init; }
-    public required int[] BlockY0 { get; init; }
+    /// <summary>The partition of each level's group (D-pms4-2): levels a solid via joins share one.</summary>
+    public required int[] GroupOfLevel { get; init; }
+    public required int[][] BlockAt { get; init; }
+    public required int[][] BlockX0 { get; init; }
+    public required int[][] BlockY0 { get; init; }
+    /// <summary>The port feed windows whose cells are rows (<see cref="PlanarFeedWindow"/>); empty when they are elementary.</summary>
+    public IReadOnlyList<PlanarFeedWindow> FeedWindows { get; init; } = [];
     public int Blocks { get; init; }
     public int CoarseBlocks { get; init; }
     /// <summary>Mean share of interior lines active (a block boundary) where they cross metal, per axis.</summary>
     public double ActiveFractionX { get; init; }
     public double ActiveFractionY { get; init; }
 
-    public bool IsCorner(int pos, int nx) => BlockX0[BlockAt[pos]] == pos % nx && BlockY0[BlockAt[pos]] == pos / nx;
+    public bool IsCorner(int level, int pos, int nx)
+    {
+        int g = GroupOfLevel[level], bk = BlockAt[g][pos];
+        return BlockX0[g][bk] == pos % nx && BlockY0[g][bk] == pos / nx;
+    }
 }
 
 /// <summary>
@@ -131,7 +145,27 @@ public static class PlanarLocalGrid
         bool ForceElementary,
         IReadOnlyList<PlanarPort>? Ports,
         ViaFootprintPlan Footprints,
-        bool[]? KeepElementary = null);
+        bool[]?[]? KeepElementary = null,
+        bool EdgeCells = false);
+
+    /// <summary>D-pms4-2 — which levels share a partition: every level when <see cref="Inputs.EdgeCells"/> is off, else the
+    /// levels a solid via joins, whose footprints pair block for block. A wall via pairs its own outline, not blocks.</summary>
+    private static (int[] GroupOf, int Count) Groups(Inputs inp, int levels)
+    {
+        var of = new int[levels];
+        if (!inp.EdgeCells) return (of, 1);
+        for (int li = 0; li < levels; li++) of[li] = li;
+        var vias = inp.Problem.ViaList;
+        for (int v = 0; v < vias.Count; v++)
+        {
+            if (vias[v].ToGround || inp.Footprints.Vias[v].Boxes.Count == 0) continue;
+            int a = of[vias[v].LowerLayerIndex], b = of[vias[v].UpperLayerIndex];
+            if (a != b) for (int li = 0; li < levels; li++) if (of[li] == Math.Max(a, b)) of[li] = Math.Min(a, b);
+        }
+        var seen = of.Distinct().Order().ToList();
+        for (int li = 0; li < levels; li++) of[li] = seen.IndexOf(of[li]);
+        return (of, seen.Count);
+    }
 
     /// <summary>
     /// Decides the partition and rewrites <paramref name="cells"/> and <paramref name="cellAtPerLayer"/> in place: a
@@ -141,23 +175,29 @@ public static class PlanarLocalGrid
     internal static PlanarLocalGridResult Coarsen(Inputs inp, List<PlanarCell> cells, int[][] cellAtPerLayer,
                                                   RunControl? control)
     {
-        var part = new Partition(inp, cells, cellAtPerLayer);
-        part.Build(control);
+        var (groupOf, groups) = Groups(inp, cellAtPerLayer.Length);
+        var parts = new Partition[groups];
+        for (int g = 0; g < groups; g++)
+        {
+            parts[g] = new Partition(inp, cells, cellAtPerLayer, [.. Enumerable.Range(0, groupOf.Length).Where(li => groupOf[li] == g)]);
+            parts[g].Build(control);
+        }
 
         // ── Cells: walk the tensor grid's cells in their own order ──────────────────────────────────────────────
         int nx = inp.GridX.Length - 1;
         var gx = inp.GridX; var gy = inp.GridY;
         var newIndex = new int[cells.Count];
         var kept = new List<PlanarCell>(cells.Count);
-        var blockCell = new Dictionary<long, int>();   // (level, block) → new index; looked up, never iterated (R-msh-2)
+        var blockCell = new Dictionary<(int, int), int>();   // (level, block) → new index; looked up, never iterated (R-msh-2)
         for (int ci = 0; ci < cells.Count; ci++)
         {
             var c = cells[ci];
             int pos = c.IY * nx + c.IX;
+            var part = parts[groupOf[c.LayerIndex]];
             int bk = part.BlockAt[pos];
             var (x0, x1, y0, y1) = part.Leaves[bk]!.Value;
             if (x1 - x0 == 1 && y1 - y0 == 1) { newIndex[ci] = kept.Count; kept.Add(c); continue; }
-            long key = (long)c.LayerIndex * part.Leaves.Count + bk;
+            var key = (c.LayerIndex, bk);
             if (c.IX == x0 && c.IY == y0)
             {
                 blockCell[key] = kept.Count;
@@ -175,7 +215,17 @@ public static class PlanarLocalGrid
         cells.Clear();
         cells.AddRange(kept);
 
-        return part.Result();
+        var results = parts.Select(p => p.Result()).ToArray();
+        double Share(Func<(long Crossings, long Active), long> of, bool x) => results.Sum(r => (double)of(x ? r.X : r.Y));
+        double Active(bool x) => Share(c => c.Crossings, x) is var all && all > 0 ? Share(c => c.Active, x) / all : 0;
+        return new PlanarLocalGridResult
+        {
+            GroupOfLevel = groupOf,
+            BlockAt = [.. parts.Select(p => p.BlockAt)], BlockX0 = [.. results.Select(r => r.X0)], BlockY0 = [.. results.Select(r => r.Y0)],
+            Blocks = results.Sum(r => r.Blocks), CoarseBlocks = results.Sum(r => r.Coarse),
+            ActiveFractionX = Active(true), ActiveFractionY = Active(false),
+            FeedWindows = [.. parts.SelectMany(p => p.FeedWindows())],
+        };
     }
 
     // ── The partition ────────────────────────────────────────────────────────────────────────────────────────────
@@ -191,15 +241,18 @@ public static class PlanarLocalGrid
         private readonly int[] _forcedSum;
         private readonly List<PortWindow> _windows = [];
         private readonly double[] _runX, _runY;  // narrowest metal run through a position, over every level (∞ off metal)
-        private readonly List<(int Lo, int Hi)>[] _needX, _needY;
+        private readonly List<(int Lo, int Hi, double Gap)>[] _needX, _needY;   // Gap: how far the line's own level is (0: here)
         private readonly List<(double Coord, double C0, double G, int Lo, int Hi)> _fanX = [], _fanY = [];
+        private readonly int[] _members;         // the problem's levels this partition is for
 
         public readonly List<(int X0, int X1, int Y0, int Y1)?> Leaves = [];
         public int[] BlockAt = [];
 
-        public Partition(Inputs inp, List<PlanarCell> cells, int[][] cellAtPerLayer)
+        public Partition(Inputs inp, List<PlanarCell> cells, int[][] allLevels, int[] members)
         {
             _in = inp;
+            _members = members;
+            var cellAtPerLayer = members.Select(li => allLevels[li]).ToArray();
             _gx = inp.GridX; _gy = inp.GridY;
             _nx = _gx.Length - 1; _ny = _gy.Length - 1;
             _levels = cellAtPerLayer.Length;
@@ -271,9 +324,10 @@ public static class PlanarLocalGrid
                         ForcePortWindow(inp.Problem, port, loc);
             // PCM-5 R-pcm5-2 — the conforming band and the positions around it stay elementary, so the band's inner
             // boundary is the elementary faces it was built against and 2:1 balance is decided on what remains.
-            if (inp.KeepElementary is { } keep)
-                for (int i = 0; i < forced.Length && i < keep.Length; i++)
-                    if (keep[i]) forced[i] = true;
+            foreach (int li in members)
+                if (inp.KeepElementary?[li] is { } keep)
+                    for (int i = 0; i < forced.Length && i < keep.Length; i++)
+                        if (keep[i]) forced[i] = true;
             _forcedSum = Prefix(forced);
 
             // The narrowest metal run through each position, per axis, over every level — measured on the cells.
@@ -304,19 +358,24 @@ public static class PlanarLocalGrid
                     }
             }
 
-            _needX = Needs(inp.Lines.X, _gx, _gy, _ny, inp.Reach);
-            _needY = Needs(inp.Lines.Y, _gy, _gx, _nx, inp.Reach);
-            foreach (var a in inp.Lines.X.Attractors)
-            {
-                var (lo, hi) = Range(_gy, a.AlongLoM, a.AlongHiM);
-                _fanX.Add((a.Coord, a.C0M, a.Growth, lo, hi));
-            }
-            foreach (var a in inp.Lines.Y.Attractors)
-            {
-                var (lo, hi) = Range(_gx, a.AlongLoM, a.AlongHiM);
-                _fanY.Add((a.Coord, a.C0M, a.Growth, lo, hi));
-            }
+            _needX = Needs(inp.Lines.X, _gx, _gy, _ny, inp.Reach, Gap);
+            _needY = Needs(inp.Lines.Y, _gy, _gx, _nx, inp.Reach, Gap);
+            foreach (var (axis, other, fan) in new[] { (inp.Lines.X, _gy, _fanX), (inp.Lines.Y, _gx, _fanY) })
+                foreach (var a in axis.Attractors)
+                {
+                    var (lo, hi) = Range(other, a.AlongLoM, a.AlongHiM);
+                    fan.Add((a.Coord, Math.Max(a.C0M, Gap(a.LayerIndex)), a.Growth, lo, hi));
+                }
         }
+
+        /// <summary>
+        /// D-pms4-2 — how far <paramref name="level"/> is from this partition's nearest level; 0 on one of them, or for a line of
+        /// no level (a via's outline, a port's span). The charge an edge draws on metal a gap away is spread over that gap, so
+        /// another level's edge asks here for cells no finer than it, and its line cuts only a block wider than it.
+        /// </summary>
+        private double Gap(int level)
+            => level < 0 || Array.IndexOf(_members, level) >= 0 ? 0
+               : _members.Min(m => Math.Abs(_in.Problem.LevelZ(m) - _in.Problem.LevelZ(level)));
 
         /// <summary>PMS-6 — one port's feed window, in positions [X0, X1) × [Y0, Y1): elementary along
         /// <see cref="AlongX"/>, and across it split only at <see cref="Keep"/>'s lines (indexed by transverse gridline;
@@ -324,6 +383,55 @@ public static class PlanarLocalGrid
         private sealed record PortWindow(int X0, int X1, int Y0, int Y1, bool AlongX)
         {
             public bool[] Keep { get; set; } = [];
+            /// <summary>The lines along the port its rows end at (indexed by longitudinal gridline), or null: elementary.</summary>
+            public bool[]? Rows { get; set; }
+            /// <summary>Whether the port is at the window's high end.</summary>
+            public bool FromHigh { get; init; }
+        }
+
+        public IEnumerable<PlanarFeedWindow> FeedWindows()
+            => _windows.Where(w => w.Rows is not null).Select(w => new PlanarFeedWindow(w.X0, w.X1, w.Y0, w.Y1, w.AlongX));
+
+        /// <summary>
+        /// The window's rows along the port. A uniform feed needs no cell shorter than the line is wide except where the size
+        /// field asks for one, and the tensor grid's pitch along it is the narrowest metal's anywhere. So the elementary cells
+        /// are grouped from the port inward into rows that span the whole feed: each at most as long as the feed is wide, one
+        /// the field and the needed lines allow (<see cref="NeedSplit"/>), over one metal. The two outermost cells carry the
+        /// port and stay as they are. The calibration standard copies the rows (<see cref="PlanarPortResolution.LongitudinalRunM"/>).
+        /// </summary>
+        private void FeedRows(PortWindow w)
+        {
+            var g = w.AlongX ? _gx : _gy;
+            var across = w.AlongX ? _gy : _gx;
+            int lo = w.AlongX ? w.X0 : w.Y0, hi = w.AlongX ? w.X1 : w.Y1;
+            int c0 = w.AlongX ? w.Y0 : w.X0, c1 = w.AlongX ? w.Y1 : w.X1;
+            double width = across[c1] - across[c0];
+            var slots = new List<int> { c0 };
+            for (int k = c0 + 1; k < c1; k++) if (w.Keep[k]) slots.Add(k);
+            slots.Add(c1);
+
+            bool Row(int a, int b)
+            {
+                if (g[b] - g[a] > width * (1 + 1e-9)) return false;
+                var (x0, x1, y0, y1) = w.AlongX ? (a, b, c0, c1) : (c0, c1, a, b);
+                if (Sum(_forcedSum, x0, x1, y0, y1) > 0 || NeedSplit(x0, x1, y0, y1, w.AlongX)) return false;
+                for (int k = 0; k + 1 < slots.Count; k++)
+                    if (!(w.AlongX ? Homogeneous(a, b, slots[k], slots[k + 1]) : Homogeneous(slots[k], slots[k + 1], a, b))) return false;
+                return true;
+            }
+
+            var rows = new bool[g.Length];
+            int cells = hi - lo, end = 0;   // counted from the port
+            int Line(int k) => w.FromHigh ? hi - k : lo + k;
+            while (end < cells)
+            {
+                int next = end + 1;
+                if (end >= 2)
+                    while (next < cells && Row(Math.Min(Line(end), Line(next + 1)), Math.Max(Line(end), Line(next + 1)))) next++;
+                rows[Line(next)] = true;
+                end = next;
+            }
+            w.Rows = rows;
         }
 
         private static bool Inside(PortWindow w, int x0, int x1, int y0, int y1)
@@ -377,7 +485,7 @@ public static class PlanarLocalGrid
             var levels = port.LayerIndex is { } l ? new[] { l } : Enumerable.Range(0, problem.Layers.Count).ToArray();
             foreach (int li in levels)
             {
-                if (li < 0 || li >= problem.Layers.Count) continue;
+                if (li < 0 || li >= problem.Layers.Count || Array.IndexOf(_members, li) < 0) continue;
                 foreach (var poly in problem.Layers[li].Polygons)
                 {
                     var (bx0, by0, bx1, by1) = poly.Bounds();
@@ -399,7 +507,8 @@ public static class PlanarLocalGrid
                         : (c0, c1, a - reach, a + reach);
                     var (i0, i1) = Range(_gx, Math.Max(w0, bx0), Math.Min(w1, bx1));
                     var (j0, j1) = Range(_gy, Math.Max(v0, by0), Math.Min(v1, by1));
-                    if (i1 >= i0 && j1 >= j0) _windows.Add(new PortWindow(i0, i1 + 1, j0, j1 + 1, alongX));
+                    if (i1 >= i0 && j1 >= j0) _windows.Add(new PortWindow(i0, i1 + 1, j0, j1 + 1, alongX)
+                        { FromHigh = port.Side is PlanarPortSide.MaxX or PlanarPortSide.MaxY });
                 }
             }
         }
@@ -434,6 +543,7 @@ public static class PlanarLocalGrid
             var bx = BaseCuts(_gx, _in.BaseStepX);
             var by = BaseCuts(_gy, _in.BaseStepY);
             foreach (var w in _windows) KeptLines(w, w.AlongX ? by : bx);
+            if (_in.EdgeCells) foreach (var w in _windows) FeedRows(w);
             for (int j = 0; j + 1 < by.Count; j++)
             {
                 control?.Token.ThrowIfCancellationRequested();
@@ -443,9 +553,55 @@ public static class PlanarLocalGrid
             BlockAt = new int[_nx * _ny];
             for (int id = 0; id < Leaves.Count; id++) Stamp(Leaves[id]!.Value, id);
             if (!_in.ForceElementary) Balance(control);
+            if (!_in.ForceElementary && _in.EdgeCells) Join(control);
         }
 
-        public PlanarLocalGridResult Result()
+        /// <summary>
+        /// Bisection stops at the first half that meets the size field, so a block is often half the size the field allows.
+        /// Join two blocks side by side with one common face wherever the block they make passes every test a block has: the
+        /// size field and the needed lines (<see cref="NeedSplit"/>), one metal (<see cref="Homogeneous"/>), the balance on its
+        /// own faces. A neighbour only ever meets fewer blocks for it. Repeated until nothing joins.
+        /// </summary>
+        private void Join(RunControl? control)
+        {
+            bool Metal((int X0, int X1, int Y0, int Y1) b)
+            {
+                for (int li = 0; li < _levels; li++) if (Sum(_hasSum[li], b.X0, b.X1, b.Y0, b.Y1) > 0) return true;
+                return false;
+            }
+            bool Fixed((int X0, int X1, int Y0, int Y1) b) => _windows.Count > 0 && InAnyWindow(b.X0, b.X1, b.Y0, b.Y1);
+            for (bool any = true; any;)
+            {
+                any = false;
+                for (int id = 0; id < Leaves.Count; id++)
+                {
+                    if ((id & 0xFFF) == 0) control?.Token.ThrowIfCancellationRequested();
+                    foreach (bool alongX in new[] { true, false })
+                    {
+                        if (Leaves[id] is not { } a || !Metal(a) || Fixed(a)) break;
+                        if (alongX ? a.X1 >= _nx : a.Y1 >= _ny) continue;
+                        int other = alongX ? BlockAt[a.Y0 * _nx + a.X1] : BlockAt[a.Y1 * _nx + a.X0];
+                        var b = Leaves[other]!.Value;
+                        if (alongX ? b.Y0 != a.Y0 || b.Y1 != a.Y1 : b.X0 != a.X0 || b.X1 != a.X1) continue;
+                        if (!Metal(b) || Fixed(b)) continue;
+                        var u = (X0: a.X0, X1: b.X1, Y0: a.Y0, Y1: b.Y1);
+                        if (Sum(_forcedSum, u.X0, u.X1, u.Y0, u.Y1) > 0 || !Homogeneous(u.X0, u.X1, u.Y0, u.Y1)) continue;
+                        if (NeedSplit(u.X0, u.X1, u.Y0, u.Y1, true) || NeedSplit(u.X0, u.X1, u.Y0, u.Y1, false)) continue;
+                        if (PartFace(u.X0, u.X1, u.Y0, u.Y1, true) >= 0 || PartFace(u.X0, u.X1, u.Y0, u.Y1, false) >= 0) continue;
+                        Leaves[id] = u; Leaves[other] = null; Stamp(u, id);
+                        int k = _in.Balance;
+                        if (FaceCount(u, true, true) > k || FaceCount(u, true, false) > k || FaceCount(u, false, true) > k || FaceCount(u, false, false) > k)
+                        {
+                            Leaves[id] = a; Leaves[other] = b; Stamp(a, id); Stamp(b, other);
+                            continue;
+                        }
+                        any = true;
+                    }
+                }
+            }
+        }
+
+        public (int[] X0, int[] Y0, int Blocks, int Coarse, (long Crossings, long Active) X, (long Crossings, long Active) Y) Result()
         {
             var x0 = new int[Leaves.Count];
             var y0 = new int[Leaves.Count];
@@ -457,16 +613,12 @@ public static class PlanarLocalGrid
                 blocks++;
                 if (b.X1 - b.X0 > 1 || b.Y1 - b.Y0 > 1) coarse++;
             }
-            return new PlanarLocalGridResult
-            {
-                BlockAt = BlockAt, BlockX0 = x0, BlockY0 = y0, Blocks = blocks, CoarseBlocks = coarse,
-                ActiveFractionX = Active(alongX: true), ActiveFractionY = Active(alongX: false),
-            };
+            return (x0, y0, blocks, coarse, Active(alongX: true), Active(alongX: false));
         }
 
         /// <summary>Of every crossing of an interior line with metal (a cell on either side, any level), the share where
         /// the line is a block boundary.</summary>
-        private double Active(bool alongX)
+        private (long Crossings, long Active) Active(bool alongX)
         {
             long crossings = 0, active = 0;
             int lines = alongX ? _nx : _ny, rows = alongX ? _ny : _nx;
@@ -481,7 +633,7 @@ public static class PlanarLocalGrid
                     crossings++;
                     if (BlockAt[pa] != BlockAt[pb]) active++;
                 }
-            return crossings == 0 ? 0 : (double)active / crossings;
+            return (crossings, active);
         }
 
         // ── refinement ─────────────────────────────────────────────────────────────────────────────────────────
@@ -493,8 +645,8 @@ public static class PlanarLocalGrid
             if (!anyCell) { Leaves.Add((x0, x1, y0, y1)); return; }
 
             int mx = -1, my = -1;
-            bool sx, sy;
-            if (_windows.Count > 0 && WindowSplit(x0, x1, y0, y1, out sx, out sy, out mx, out my))
+            bool sx, sy, port = false;
+            if (_windows.Count > 0 && (port = WindowSplit(x0, x1, y0, y1, out sx, out sy, out mx, out my)))
             {
                 // R-pms6-1 — decided by the port windows: a block straddling one is cut at its boundary, a block inside
                 // one is cut along the port and at the window's own transverse lines, and nothing else.
@@ -510,6 +662,11 @@ public static class PlanarLocalGrid
                 sx = x1 - x0 > 1;
                 sy = y1 - y0 > 1;
                 mx = my = -1;
+            }
+            if (!sx && !sy && !port)
+            {
+                mx = PartFace(x0, x1, y0, y1, alongX: true); sx = mx >= 0;
+                my = PartFace(x0, x1, y0, y1, alongX: false); sy = my >= 0;
             }
             if (!sx && !sy) { Leaves.Add((x0, x1, y0, y1)); return; }
 
@@ -543,7 +700,8 @@ public static class PlanarLocalGrid
             }
             if (straddles) { sx = mx >= 0; sy = my >= 0; return true; }
 
-            bool inside = false, alongX = false, alongY = false;
+            bool inside = false, alongX = false, alongY = false, rowsX = true, rowsY = true;
+            int lx = -1, ly = -1;   // the rows' line nearest the middle
             foreach (var w in _windows)
             {
                 if (!Inside(w, x0, x1, y0, y1)) continue;
@@ -551,17 +709,29 @@ public static class PlanarLocalGrid
                 if (w.AlongX)
                 {
                     alongX = true;
+                    rowsX &= w.Rows is not null;
+                    for (int l = x0 + 1; l < x1 && w.Rows is { } rows; l++)
+                        if (rows[l] && (lx < 0 || Math.Abs(_gx[l] - cx) < Math.Abs(_gx[lx] - cx))) lx = l;
                     for (int l = y0 + 1; l < y1; l++)
                         if (w.Keep[l] && (my < 0 || Math.Abs(_gy[l] - cy) < Math.Abs(_gy[my] - cy))) my = l;
                 }
                 else
                 {
                     alongY = true;
+                    rowsY &= w.Rows is not null;
+                    for (int l = y0 + 1; l < y1 && w.Rows is { } rows; l++)
+                        if (rows[l] && (ly < 0 || Math.Abs(_gy[l] - cy) < Math.Abs(_gy[ly] - cy))) ly = l;
                     for (int l = x0 + 1; l < x1; l++)
                         if (w.Keep[l] && (mx < 0 || Math.Abs(_gx[l] - cx) < Math.Abs(_gx[mx] - cx))) mx = l;
                 }
             }
             if (!inside) return false;
+            if (alongX != alongY && (alongX ? rowsX : rowsY))
+            {
+                if (alongX) mx = lx; else my = ly;
+                sx = mx >= 0; sy = my >= 0;
+                return true;
+            }
             if (alongX) mx = -1;   // elementary along x: the middle gridline, as every other split
             if (alongY) my = -1;
             sx = x1 - x0 > 1 && (alongX || mx >= 0);
@@ -575,12 +745,12 @@ public static class PlanarLocalGrid
         {
             var (a0, a1, c0, c1) = alongX ? (x0, x1, y0, y1) : (y0, y1, x0, x1);
             var need = alongX ? _needX : _needY;
-            for (int i = a0 + 1; i < a1; i++)
-                foreach (var (lo, hi) in need[i])
-                    if (hi >= c0 && lo < c1) return true;
-
             var g = alongX ? _gx : _gy;
             double lo0 = g[a0], hi0 = g[a1], width = hi0 - lo0;
+            for (int i = a0 + 1; i < a1; i++)
+                foreach (var (lo, hi, gap) in need[i])
+                    if (hi >= c0 && lo < c1 && width > gap) return true;
+
             var cap = alongX ? _in.CapX : _in.CapY;
             double req = Math.Min(cap(lo0), Math.Min(cap(hi0), cap(0.5 * (lo0 + hi0))));
             if (!(req > 0)) req = double.PositiveInfinity;
@@ -622,6 +792,31 @@ public static class PlanarLocalGrid
                         if (cov[iy * _nx + ix] != v0) return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Where metal starts or stops along one of the block's faces (the pair a line across <paramref name="alongX"/>'s axis cuts),
+        /// or −1. A current through part of a face stands on a strip of the block, and no rooftop inside a block moves it sideways:
+        /// entering at one end of a face and leaving at the other end of the next, as a coarse staircase asks, it would have to charge
+        /// the block, and a coil reads as an open circuit. Cut there, the pieces join along their common side.
+        /// </summary>
+        private int PartFace(int x0, int x1, int y0, int y1, bool alongX)
+        {
+            var (from, to) = alongX ? (x0, x1) : (y0, y1);
+            if (to - from < 2) return -1;
+            int last = alongX ? _ny : _nx;
+            foreach (int over in alongX ? new[] { y0 - 1, y1 } : new[] { x0 - 1, x1 })
+            {
+                if (over < 0 || over >= last) continue;
+                for (int li = 0; li < _levels; li++)
+                {
+                    var code = _code[li];
+                    if (code[y0 * _nx + x0] == -1) continue;
+                    bool At(int k) => code[alongX ? over * _nx + k : k * _nx + over] != -1;
+                    for (int k = from + 1; k < to; k++) if (At(k) != At(from)) return k;
+                }
+            }
+            return -1;
         }
 
         // ── balance ────────────────────────────────────────────────────────────────────────────────────────────
@@ -772,9 +967,10 @@ public static class PlanarLocalGrid
 
         /// <summary>Per interior line: the elementary ranges along it where it is needed — each hard request's own
         /// stretch of the line widened by <paramref name="reach"/> cells.</summary>
-        private static List<(int, int)>[] Needs(PlanarGridAxis axis, double[] g, double[] other, int nOther, int reach)
+        private static List<(int, int, double)>[] Needs(PlanarGridAxis axis, double[] g, double[] other, int nOther, int reach,
+                                                         Func<int, double> gap)
         {
-            var need = new List<(int, int)>[g.Length];
+            var need = new List<(int, int, double)>[g.Length];
             for (int i = 0; i < need.Length; i++) need[i] = [];
             double tol = Math.Max((g[^1] - g[0]) * 1e-9, 1e-15);
             foreach (var o in axis.HardOrigins)
@@ -790,7 +986,7 @@ public static class PlanarLocalGrid
                 }
                 if (i <= 0 || i >= g.Length - 1) continue;
                 var (lo, hi) = Range(other, o.AlongLoM, o.AlongHiM);
-                need[i].Add((Math.Max(0, lo - reach), Math.Min(nOther - 1, hi + reach)));
+                need[i].Add((Math.Max(0, lo - reach), Math.Min(nOther - 1, hi + reach), gap(o.LayerIndex)));
             }
             return need;
         }

@@ -132,7 +132,7 @@ public sealed class PlanarFrequencyKernel
 /// One mesh, filled and factored once, with its geometric core kept so a sweep can reuse it (D6).
 /// This is the object a DUT and each calibration standard each own exactly one of.
 /// </summary>
-public sealed class PlanarSolveContext
+public sealed partial class PlanarSolveContext
 {
     public PlanarMesh                            Mesh  { get; }
     public IReadOnlyList<PlanarPortResolution>   Ports { get; }
@@ -197,12 +197,15 @@ public sealed class PlanarSolveContext
     /// context throws rather than quietly building the pre-P8 near field, whose bad case is a slow or
     /// non-converging solve rather than an error.
     /// </param>
+    /// <param name="thick">The problem's thick metal (<see cref="PlanarThickProblem.For"/>), or null. A mesh on one of its
+    /// thick levels is solved with current on both faces and the side walls.</param>
     public PlanarSolveContext(PlanarMesh mesh, IReadOnlyList<PlanarPortResolution> ports,
                               PlanarFillSettings? settings = null, PlanarLevels? levels = null,
-                              double slabHeightM = 0)
+                              double slabHeightM = 0, PlanarThickProblem? thick = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(ports);
+        _thickMesh = PlanarThickMesh.Build(thick, mesh, levels);
         // PCM-6 — a mesh carrying a conforming band is filled by PlanarBandFill; since PCM-6b on any number of levels, and
         // accelerated too (R-6b-5…8: a band basis projects from its own moments and its near entries are the band fill's).
         bool band = PlanarBandMesh.HasBand(mesh);
@@ -232,8 +235,10 @@ public sealed class PlanarSolveContext
             Settings.Aim is not null, levels is not null);
         // PM-2 — the dense path holds the MERGED matrix when the mesh carries one; the accelerator
         // never reads a merge and solves the elemental rooftops.
-        SurfaceMesher.GuardCeiling(accelerated ? mesh.Bases.Count : mesh.SolvedUnknownCount,
+        SurfaceMesher.GuardCeiling(_thickMesh is { } tm ? tm.UnknownCount
+                                   : accelerated ? mesh.Bases.Count : mesh.SolvedUnknownCount,
                                    accelerated, mesh.Cells.Count, Settings.MemoryLimitBytes);
+        if (_thickMesh is not null) (_faces, _thickFill) = ThickParts(_thickMesh, thick!, Settings, slabHeightM);
 
         // P2/M4 — LazyThreadSafetyMode.ExecutionAndPublication (the default): a de-embedded run fans
         // the standards out across workers, so two of them can reach the same context at once and the
@@ -329,12 +334,12 @@ public sealed class PlanarSolveContext
             var bandSystem = PlanarSystem.Build(bandCores.Value, k.VectorPotential, k.Scalar, omega);
             return Excite(bandSystem,
                           () => BandPort(bandCores.Value, PlanarBandFill.BandPairings.Single(bandCores.Value, null, k.Scalar),
-                                         SingleLevelPulse(EntryCores, k.Scalar)),
+                                         FillsPulse(k.Scalar)),
                           omega);
         }
 
         var system = PlanarSystem.Build(Cores, k.VectorPotential, k.Scalar, omega);
-        return Excite(system, () => (SingleLevelPulse(EntryCores, k.Scalar), null), omega);
+        return Excite(system, () => (FillsPulse(k.Scalar), null), omega);
     }
 
     // ── LFE — the grounded edge port ───────────────────────────────────────────────────────────
@@ -385,6 +390,14 @@ public sealed class PlanarSolveContext
         return pp.At;
     }
 
+    /// <summary>What a port's pulse reads on the dense path. Beside a refinement step the fill's own potential, whose strips add up
+    /// (<see cref="PlanarStripSums"/>): a pulse integrated by another rule leaves the port's current a charge the matrix does not have.</summary>
+    private Func<int, int, Complex> FillsPulse(PlanarKernelSet set)
+        => (PlanarStripSums.For(Cores.Mesh) is null ? null : PlanarFill.GridPotential(Cores, set, Levels!)) ?? MultiLevelPulse(EntryCores, set);
+
+    private Func<int, int, Complex> FillsPulse(PlanarKernelTerms termsQ)
+        => (PlanarStripSums.For(Cores.Mesh) is null ? null : PlanarFill.GridPotential(Cores, termsQ)) ?? SingleLevelPulse(EntryCores, termsQ);
+
     private Func<int, int, Complex> MultiLevelPulse(PlanarEntryCores g, PlanarKernelSet set)
     {
         var pr = PlanarFill.MultiLevelPairings.Resolve(g.Cores, set, Levels!, g.Cores.Settings);
@@ -419,6 +432,7 @@ public sealed class PlanarSolveContext
     public PlanarPortSolution SolveAt(PlanarFrequencyKernel kernel, double fHz)
     {
         ArgumentNullException.ThrowIfNull(kernel);
+        if (_thickMesh is not null) return SolveThickAt(kernel, fHz);
         if (kernel.Pair is { } pair) return SolveAt(pair, fHz);
 
         if (Levels is null)
@@ -456,11 +470,11 @@ public sealed class PlanarSolveContext
             var bandSystem = PlanarSystem.BuildMultiLevel(bandCores.Value, mset, Levels, w);
             return Excite(bandSystem,
                           () => BandPort(bandCores.Value, PlanarBandFill.Pairings(bandCores.Value, mset, Levels),
-                                         MultiLevelPulse(EntryCores, mset)),
+                                         FillsPulse(mset)),
                           w);
         }
         var system = PlanarSystem.BuildMultiLevel(Cores, mset, Levels, 2.0 * Math.PI * fHz);
-        return Excite(system, () => (MultiLevelPulse(EntryCores, mset), null), 2.0 * Math.PI * fHz);
+        return Excite(system, () => (FillsPulse(mset), null), 2.0 * Math.PI * fHz);
     }
 
     /// <summary>The raw s-parameters at the ports' own declared reference impedances.</summary>
@@ -683,7 +697,8 @@ public sealed class PlanarPortCalibrator
                                 LayerStack? mediumStack = null,
                                 LineSeparationPlan? separations = null,
                                 string standardLayerName = PlanarCalibration.DefaultLayerName,
-                                PlanarSubstrateReturn? substrateReturn = null)
+                                PlanarSubstrateReturn? substrateReturn = null,
+                                PlanarThickProblem? thick = null)
     {
         _slab = slab;
         _substrate = substrateReturn;
@@ -725,7 +740,10 @@ public sealed class PlanarPortCalibrator
         _standards   = new PlanarSolveContext[set.Length];
         for (int i = 0; i < set.Length; i++)
             _standards[i] = new PlanarSolveContext(set[i].Mesh, set[i].Ports, fill, _standardLevels,
-                                                   slab.HeightM);
+                                                   slab.HeightM, thick);
+        if (_standards[0].ThickFill is not null)
+            _thickLine = new Lazy<PlanarThickLine>(() => new PlanarThickLine(
+                set[0], set[^1], _standards[0].ThickFill!, _standards[^1].ThickFill!, mediumStack ?? LayerStack.FromGroundedSlab(slab)));
 
         _shortLength = set[0].LengthM;
         _deltas      = new double[set.Length - 1];
@@ -780,9 +798,19 @@ public sealed class PlanarPortCalibrator
     /// when no frequency selected it.
     /// </summary>
     private PlanarModalMedium Medium() =>
-        _medium ??= PlanarModalMedium.Extract(Standards[0], Standards[^1], _slab.AtFrequency(_conductsTopHz),
+        _medium ??= _thickLine is { } thick
+            ? PlanarModalMedium.Extract(Standards[0], Standards[^1], _slab.AtFrequency(_conductsTopHz),
+                                        _standards[0].Settings, null, null, thick.Value)
+            : PlanarModalMedium.Extract(Standards[0], Standards[^1], _slab.AtFrequency(_conductsTopHz),
                                               _standards[0].Settings,
                                               _standards[0].Cores, _standards[^1].Cores);
+
+    /// <summary>The standards' electrostatics when their metal is thick; null when it is a sheet.</summary>
+    private readonly Lazy<PlanarThickLine>? _thickLine;
+
+    private PlanarQuasiStaticLine ThickQuasiStaticLine(PlanarThickLine thick, LayerStack medium) =>
+        thick.Extract(medium, _standards[0].Settings, _interiorStack is null ? _slab.Floor : null,
+                      _interiorStack is null ? _slab.HeightM : 0.0);
 
     /// <summary>
     /// <b>PCAL4/R-pcal4-6 — the group's mode separation at one frequency, from the ELECTROSTATICS,
@@ -984,7 +1012,8 @@ public sealed class PlanarPortCalibrator
         if (!_conducts && double.IsNaN(_cPerMetre) && quasi) _cPerMetre = QuasiStaticLine().CPerMetre;
 
         if (!_conducts && double.IsNaN(_cPerMetre))
-            _cPerMetre = _interiorStack is { } medium
+            _cPerMetre = _thickLine is { } thickC ? thickC.Value.CapacitancePerMetre(thickC.Value.Stack).Real
+                : _interiorStack is { } medium
                 ? PlanarDeembed.CapacitancePerMetre(Standards[0], Standards[^1], medium,
                                                     _standardLevelZ,
                                                     _standardLevelZ - medium.InterfaceZ[0],
@@ -1165,7 +1194,8 @@ public sealed class PlanarPortCalibrator
     /// C_pul, and is not paid twice.
     /// </summary>
     public PlanarQuasiStaticLine QuasiStaticLine() =>
-        _qsLine ??= _interiorStack is { } medium
+        _qsLine ??= _thickLine is { } thick ? ThickQuasiStaticLine(thick.Value, thick.Value.Stack)
+            : _interiorStack is { } medium
             ? PlanarQuasiStaticLine.Extract(Standards[0], Standards[^1], medium, _standardLevelZ,
                                             _standardLevelZ - medium.InterfaceZ[0],
                                             _standards[0].Settings,
@@ -1186,7 +1216,9 @@ public sealed class PlanarPortCalibrator
         if (!_conducts) return QuasiStaticLine();
         if (_qsLineAt.TryGetValue(fHz, out var line)) return line;
 
-        if (_interiorStack is { } stack)
+        if (_thickLine is { } thick)
+            line = ThickQuasiStaticLine(thick.Value, thick.Value.Stack.AtFrequency(fHz));
+        else if (_interiorStack is { } stack)
         {
             var medium = stack.AtFrequency(fHz);
             var model  = InteriorStaticImages.FitScalar(medium, _standardLevelZ, _standardLevelZ);
@@ -1214,6 +1246,7 @@ public sealed class PlanarPortCalibrator
     {
         if (quasi) return QuasiStaticLineAt(fHz).CComplexPerMetre;
         if (_cAt.TryGetValue(fHz, out var c)) return c;
+        if (_thickLine is { } thick) return _cAt[fHz] = thick.Value.CapacitancePerMetre(thick.Value.Stack.AtFrequency(fHz));
         if (_interiorStack is { } stack)
         {
             var medium = stack.AtFrequency(fHz);
@@ -2153,7 +2186,7 @@ public static class PlanarSolve
     {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(mesh);
-        var slab = problem.Slab;
+        var slab = problem.CalibrationSlab();
         ArgumentNullException.ThrowIfNull(ports);
         ArgumentNullException.ThrowIfNull(freqsHz);
         if (freqsHz.Count == 0) throw new ArgumentException("A sweep needs at least one frequency.", nameof(freqsHz));
@@ -2330,6 +2363,9 @@ public static class PlanarSolve
         bool general = problem.RequiresGeneralKernel;
         var  levels  = general ? PlanarLevels.From(problem) : null;
 
+        var thick = PlanarThickProblem.For(problem);
+        if (thick is not null && st.Fill?.Aim is not null) throw new PlanarThickMetalRefusedException(PlanarSolveContext.ThickAcceleratedRefusal);
+
         // ── ANT-11 §2 — HOW BIG THE REAL GROUND PLANE IS, ON EVERY RUN THAT HAS ONE ──────────
         //
         // Not gated on a far field, a metric or an estimate. The analysis terminates on a laterally
@@ -2418,7 +2454,10 @@ public static class PlanarSolve
         IReadOnlySet<PlanarVerticalSpanPair>? directVertical = null;
         if (general)
         {
-            var vr = VerticalRange(problem, mesh, fHi, st.Fill, fmt);
+            // thick metal: the spans the fill sees are from face to face
+            var vr = thick is null
+                ? VerticalRange(problem, mesh, fHi, st.Fill, fmt)
+                : VerticalRange(thick.Faces, PlanarThickMesh.Build(thick, mesh, levels)!.Faces, fHi, st.Fill, fmt);
             if (!vr.Verdict.Ok) throw new InvalidOperationException(vr.Verdict.Reason);
             notes.AddRange(vr.Notes);
             directVertical = vr.DirectPairs is { Count: > 0 } dp ? dp : null;
@@ -2477,7 +2516,7 @@ public static class PlanarSolve
         }
 
         var sw    = Stopwatch.StartNew();
-        var dut   = new PlanarSolveContext(mesh, ports, fillSt, levels, slab.HeightM);
+        var dut   = new PlanarSolveContext(mesh, ports, fillSt, levels, slab.HeightM, thick);
         double setupMs = sw.Elapsed.TotalMilliseconds;
 
         // ── EMB-4 R-emb4-5 — the accelerated solve's near-field factor, said before it runs and while it runs ──
@@ -2512,7 +2551,9 @@ public static class PlanarSolve
         // too; a null Loss on them says the metal's share is the hard zero.
         PlanarConductorLossInputs? ConductorLoss() =>
             fillSt.ConductorLoss is not null || dut.Mesh.Films.Count > 0
-                ? conductorInputs ??= new PlanarConductorLossInputs(fillSt.ConductorLoss, dut.Gram, dut.Levels)
+                ? conductorInputs ??= dut.ThickFill is not null
+                    ? new PlanarConductorLossInputs(fillSt.ConductorLoss, dut.FacesGram, dut.Levels) { Thick = dut.ThickPowerOf }
+                    : new PlanarConductorLossInputs(fillSt.ConductorLoss, dut.Gram, dut.Levels)
                 : null;
 
         // ── R-prt-2/3 + PCAL2: what the ports resolved to, and whether their feeds are clear ─────
@@ -2725,7 +2766,7 @@ public static class PlanarSolve
         if (groupCount > 0 && fillSt.EdgePortReturn == PlanarEdgePortReturn.Ground)
         {
             fillSt = fillSt with { EdgePortReturn = PlanarEdgePortReturn.SeriesGap };
-            dut    = new PlanarSolveContext(mesh, dut.Ports, fillSt, levels, slab.HeightM);
+            dut    = new PlanarSolveContext(mesh, dut.Ports, fillSt, levels, slab.HeightM, thick);
             notes.Add("Coupled ports are calibrated together as one group here, and the grouped " +
                       "(modal) calibration supports only the series-gap edge port, so this run uses " +
                       "the series gap for every port. Its de-embedding error grows as 1/f at the " +
@@ -2745,7 +2786,7 @@ public static class PlanarSolve
                  ports.Any(p => p.Neighbourhood is not null))
         {
             fillSt = fillSt with { EdgePortReturn = PlanarEdgePortReturn.SeriesGap };
-            dut    = new PlanarSolveContext(mesh, dut.Ports, fillSt, levels, slab.HeightM);
+            dut    = new PlanarSolveContext(mesh, dut.Ports, fillSt, levels, slab.HeightM, thick);
             notes.Add("A calibration standard here reproduces a neighbouring conductor beside the feed, " +
                       "and that calibration supports only the series-gap edge port, so this run uses the " +
                       "series gap for every port. Its de-embedding error grows as 1/f at the bottom of " +
@@ -2786,7 +2827,7 @@ public static class PlanarSolve
             if (fillSt.EdgePortReturn == PlanarEdgePortReturn.Ground)
             {
                 fillSt = fillSt with { GroundedAtEveryFrequency = stackedPorts };
-                dut    = new PlanarSolveContext(mesh, dut.Ports, fillSt, levels, slab.HeightM);
+                dut    = new PlanarSolveContext(mesh, dut.Ports, fillSt, levels, slab.HeightM, thick);
                 notes.Add($"{who} a via-stacked line up to the port: another level, joined by a post, lies over the " +
                           "port's own cells, and the calibration standard is a line on the port's own level alone. That " +
                           $"port is ground-referenced at every frequency, above the {SurfaceMesher.Eng(crossS)}Hz crossover " +
@@ -3024,7 +3065,7 @@ public static class PlanarSolve
                     for (int si = 0; si < stdSet.Length; si++)
                     {
                         var std  = stdSet[si];
-                        int nStd = std.Mesh.Bases.Count;
+                        int nStd = thick is null ? std.Mesh.Bases.Count : PlanarThickMesh.SolvedOn(thick, std.Mesh, levels).Unknowns;
                         // A memory limit is advisory: the run priced its standards beside the structure
                         // (PlanarRunMemory) and asked before it started, so with one there is nothing to
                         // judge here — and no standard's cores to count for a ceiling nothing reads.
@@ -3069,6 +3110,8 @@ public static class PlanarSolve
                                   "capacitance solve (Z_c = γ/(jωC_pul)) are accelerated, so this is " +
                                   "the same ceiling the DUT is judged against and there is no further " +
                                   "switch to turn on. "
+                                : thick is not null
+                                ? "Turn thick metal off for the widest level, or coarsen the mesh. "
                                 : "Turn ON the accelerated solve (the EM setup's Accelerated solve, " +
                                   "PlanarFillSettings.Aim): since P11 it covers the standards' static " +
                                   "capacitance solve (Z_c = γ/(jωC_pul)) as well as every " +
@@ -3080,19 +3123,22 @@ public static class PlanarSolve
                             $"standard(s) are N = {string.Join(" / ", stdSizes)}.");
                     }
 
+                    // P13 — in a layered medium the standards judge which images are shallow by the DUT's cells on this level, so
+                    // every mesh of the run integrates one port end one way (PlanarFillSettings.ShallowCellM).
+                    var calFill = general ? fillSt.WithShallowCellsOf(mesh, ports[i].LayerIndex) : fillSt;
                     var cal = new PlanarPortCalibrator(
                         ports[i], slab, fLo, fHi, st.Calibration,
                         // BST-6 — a stacked port's standards are grounded at every frequency; the set itself names the
                         // DUT's ports, never a standard's.
                         fillSt.EdgePortAlwaysGrounded(ports[i].Number)
-                            ? fillSt with { GroundedEdgePortBelowHz = double.PositiveInfinity, GroundedAtEveryFrequency = null }
-                            : fillSt with { GroundedAtEveryFrequency = null },
+                            ? calFill with { GroundedEdgePortBelowHz = double.PositiveInfinity, GroundedAtEveryFrequency = null }
+                            : calFill with { GroundedAtEveryFrequency = null },
                         standardLevelZ: general ? problem.LevelZ(ports[i].LayerIndex) : double.NaN,
                         standards: stdSet,
                         mediumStack: general ? problem.EffectiveStack : null,
                         separations: stdPlan,
                         standardLayerName: stdLayerName,
-                        substrateReturn: substrate);
+                        substrateReturn: substrate, thick: thick);
 
                     // MIM-4 — the interior electrostatics is fitted, so its quality is asked about
                     // rather than assumed. R-mom-17: a fit this poor is refused BY NAME at setup,
@@ -3134,7 +3180,8 @@ public static class PlanarSolve
             // reported rather than left to be discovered from a stopwatch.
             var sizes = new List<int>();
             foreach (var cal in calibrators)
-                foreach (var s in cal.Standards) sizes.Add(s.Mesh.Bases.Count);
+                foreach (var s in cal.Standards) sizes.Add(thick is null ? s.Mesh.Bases.Count : PlanarThickMesh.SolvedOn(thick, s.Mesh, levels).Unknowns);
+            int dutN = thick is null ? mesh.Bases.Count : dut.SolvedUnknowns;
             int totalN = 0;
             foreach (int n in sizes) totalN += n;
 
@@ -3209,7 +3256,7 @@ public static class PlanarSolve
             if (calibrators.Count > 0)
             notes.Add($"De-embedding costs {calibrators.Count} calibration(s) over {deembedded} de-embedded port(s), " +
                       $"{standards} standard mesh(es) of N = {string.Join(" / ", sizes)} against the DUT's " +
-                      $"N = {mesh.Bases.Count} — {(double)totalN / Math.Max(mesh.Bases.Count, 1):F2}× the " +
+                      $"N = {dutN} — {(double)totalN / Math.Max(dutN, 1):F2}× the " +
                       "DUT's unknowns, solved at every frequency alongside it.");
 
             if (calibrators.Count < deembedded)
@@ -4942,7 +4989,7 @@ public static class PlanarSolve
             PseudoWaveReference = fillSt.EdgePortReturn == PlanarEdgePortReturn.Ground || problem.EffectiveStack.Conducts,
             Points        = points,
             CoreFillCount = cores,
-            UnknownCount  = mesh.Bases.Count,
+            UnknownCount  = thick is null ? mesh.Bases.Count : dut.SolvedUnknowns,
             StandardCount = standards,
             CoreBuildMs   = coreBuildMs,
             Findings      = notes,
@@ -5850,7 +5897,7 @@ public static class PlanarSolve
         for (int lo = 0; lo + 1 < levels.Z.Count; lo++)
         {
             double sep = Math.Abs(levels.Z[lo + 1] - levels.Z[lo]);
-            if (!(sep > 0)) continue;
+            if (!(sep > 0) || PlanarThickProblem.IsOneMetal(problem, lo)) continue;
 
             double cell = 0;
             foreach (var c in mesh.Cells)
@@ -5943,7 +5990,8 @@ public static class PlanarSolve
             $"measured on this structure rather than assumed: Cells per wavelength — on a plate " +
             $"small enough to sit this close to another level, 20 → 400 leaves the mesh " +
             $"bit-identical, because that knob sets the pitch ALONG the current and the metal's own " +
-            $"width sets it across.");
+            $"width sets it across. On the Local grid the mesh keeps its cells short enough by itself: " +
+            $"turn it on if it is off.");
     }
 
     /// <summary>

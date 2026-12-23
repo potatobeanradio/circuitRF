@@ -48,7 +48,7 @@ public sealed class VerilogALinearChargeTests : IDisposable
     private static ComposedModel SelfHeatingWithTransit(bool atAmbient = false)
     {
         var m = VaStateModels.SelfHeating(ModelTemperature.Range(0, 150), ModelThermal.Single(50, 1e-9));
-        return m with { Core = m.Core with { TransitTime = 5e-12, Qg = atAmbient ? VaStateModels.AmbientCharge().Core.Qg : m.Core.Qg } };
+        return m with { Core = m.Core with { TransitTime = 5e-12, TransitResistance = 4, TransitResistanceSlope = 0.02, Qg = atAmbient ? VaStateModels.AmbientCharge().Core.Qg : m.Core.Qg } };
     }
 
     [CompilerTheory]

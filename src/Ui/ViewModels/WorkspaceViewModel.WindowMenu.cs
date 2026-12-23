@@ -155,6 +155,7 @@ public partial class WorkspaceViewModel
         //    that has just closed can linger in desktop.Windows.
         var editors = desktop.Windows
             .OfType<ICrfMenuWindow>()
+            .Where(w => w.OwningWorkspace is null || ReferenceEquals(w.OwningWorkspace, this))
             .OfType<Window>()
             .Where(w => w.PlatformImpl is not null)
             .ToList();

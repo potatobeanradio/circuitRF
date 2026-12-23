@@ -51,7 +51,9 @@ public static class PlanarRunMemory
             if (f > 0) { fLo = Math.Min(fLo, f); fHi = Math.Max(fHi, f); }
         if (!(fHi > 0)) return 0;
 
-        var slab   = problem.Slab;
+        var slab   = problem.CalibrationSlab();
+        var thick  = PlanarThickProblem.For(problem);
+        var levels = thick is null ? null : PlanarLevels.From(problem);
         var owners = new List<PlanarPortResolution>();
         long total = 0, heldCores = 0, capacitance = 0;
         var ct = control?.Token ?? default;
@@ -85,9 +87,9 @@ public static class PlanarRunMemory
                 // PMS-1 R-pms1-3 — through For, so a standard is bounded exactly as the structure is: CountedUpTo, and
                 // the class cap a count stops at. On a chip-scale grid a standard inherits the chip's lines, and its
                 // exact count ran to tens of millions of classes (34 s and 5.9 GB for one).
-                var cores = PlanarCoreFootprint.For(set[i].Mesh, set[i].Mesh.SolvedUnknownCount, set[i].Mesh.Cells.Count,
-                                                    ct: ct);
-                long b = PlanarSystem.ResidentBytes(set[i].Mesh.SolvedUnknownCount, cores);
+                var (filled, n) = PlanarThickMesh.SolvedOn(thick, set[i].Mesh, levels);
+                var cores = PlanarCoreFootprint.For(filled, n, filled.Cells.Count, ct: ct);
+                long b = PlanarSystem.ResidentBytes(n, cores);
                 if (i == 0) { total += b; heldCores += cores.Bytes; }
                 else if (b > longest) { longest = b; longestCores = cores.Bytes; longestAt = i; }
             }
@@ -97,17 +99,18 @@ public static class PlanarRunMemory
             // The static capacitance differences the short and the LONGEST standard, one after the other,
             // so the last standard's cores are held then too — counted once, not again when the largest
             // solve above already was the last standard.
-            var last = set[^1].Mesh;
+            var (last, lastN) = PlanarThickMesh.SolvedOn(thick, set[^1].Mesh, levels);
             long ml = last.Cells.Count;
             capacitance = Math.Max(capacitance, 48L * ml * ml);
             if (set.Length > 1 && longestAt != set.Length - 1 && !ReferenceEquals(set[^1], set[0]))
-                heldCores += PlanarCoreFootprint.For(last, last.SolvedUnknownCount, last.Cells.Count, ct: ct).Bytes;
+                heldCores += PlanarCoreFootprint.For(last, lastN, last.Cells.Count, ct: ct).Bytes;
             control?.TickStage();
         }
         if (structure is null || capacitance == 0) return total;
 
-        var dut = PlanarCoreFootprint.For(structure, structure.SolvedUnknownCount, structure.Cells.Count, ct: ct);
-        long dutPoint = PlanarSystem.ResidentBytes(structure.SolvedUnknownCount, dut);
+        var (solved, dutN) = PlanarThickMesh.SolvedOn(thick, structure, levels);
+        var dut = PlanarCoreFootprint.For(solved, dutN, solved.Cells.Count, ct: ct);
+        long dutPoint = PlanarSystem.ResidentBytes(dutN, dut);
         long staticStep = dut.Bytes + heldCores + capacitance;
         return Math.Max(total, staticStep - dutPoint);
     }

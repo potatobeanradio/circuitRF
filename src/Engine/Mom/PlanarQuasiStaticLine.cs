@@ -115,6 +115,10 @@
 // than the equivalent `√(jωL·jωC)`, so a run with `PlanarFillSettings.PerfectConductor` set
 // reproduces every number QSC recorded.
 //
+// P13 — AND Z_s IS COMPLEX. This file added Re(Z_s) alone until 2026-12, so γ below the crossover had no internal
+// inductance while the full-wave standards it is solved against have it: past one skin depth Im(Z_s) = Re(Z_s), and on a
+// 14 µm GaAs line at 26 GHz that is 3 % of ε_eff. Both conductors add the whole Z_s now.
+//
 // ══════════════════════════════════════════════════════════════════════════════════════════════
 // CL7 — AND THE GROUND PLANE IS A REAL CONDUCTOR NOW, SO γ NEEDS ITS TERM TOO
 // ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -232,9 +236,10 @@ public sealed record PlanarQuasiStaticLine(Complex CComplexPerMetre, double C0Pe
         if (Conductor is null && Ground is null && Substrate is null)
             return Complex.ImaginaryOne * omega * Complex.Sqrt(LPerMetre * CComplexPerMetre);
 
-        double r = (Conductor?.ResistancePerMetreAt(omega) ?? 0.0)
-                 + (Ground?.ResistancePerMetreAt(omega)    ?? 0.0);
-        Complex z = r + Complex.ImaginaryOne * omega * LPerMetre;
+        // P13 — the whole Z_s, reactance included: the standards' fill and floor carry it, and it is as large as R.
+        Complex z = (Conductor?.ImpedancePerMetreAt(omega) ?? Complex.Zero)
+                  + (Ground?.ImpedancePerMetreAt(omega)    ?? Complex.Zero)
+                  + Complex.ImaginaryOne * omega * LPerMetre;
         if (Substrate is not null) z += Substrate.SeriesPerMetreAt(fHz);
         Complex y = Complex.ImaginaryOne * omega * CComplexPerMetre;
         return Complex.Sqrt(z * y);
@@ -355,7 +360,7 @@ public sealed record PlanarQuasiStaticLine(Complex CComplexPerMetre, double C0Pe
     /// weighted sums <see cref="PlanarDeembed.StaticCapacitanceComplex"/> performs, in the same
     /// order, so a PEC run's number is bit-identical to what it was.</para>
     /// </summary>
-    private static PlanarQuasiStaticLine FromCharge(
+    internal static PlanarQuasiStaticLine FromCharge(
         PlanarStandard shortStd, PlanarStandard longStd,
         Complex[] q1, Complex[] q2, Complex c0, PlanarFillSettings? settings,
         Termination? floor, double heightM)
@@ -491,15 +496,23 @@ public sealed record PlanarQuasiStaticConductor(
     PlanarConductorLoss   Loss,
     PlanarMesh            Mesh)
 {
+    /// <summary>Thick metal: the same impedance from the charge on both faces and the walls, which is not one ratio times
+    /// one Z_s. Null on a sheet.</summary>
+    internal Func<double, Complex>? Thick { get; init; }
+
     /// <summary>R per metre at one angular frequency, Ω/m. Exactly 0 on a perfect conductor,
     /// through <see cref="PlanarSurfaceImpedance.Sheet"/>'s own zero rather than by being absent.</summary>
-    public double ResistancePerMetreAt(double omegaRadS)
+    public double ResistancePerMetreAt(double omegaRadS) => ImpedancePerMetreAt(omegaRadS).Real;
+
+    /// <summary>P13 — the metal's whole series impedance per metre, Ω/m: R, and the reactance of the field inside the
+    /// metal. The same ratio serves both, because Z_s multiplies the same |K|² in the power and in the stored energy.</summary>
+    public Complex ImpedancePerMetreAt(double omegaRadS)
     {
+        if (Thick is { } thick) return thick(omegaRadS);
         var zs = Loss.SheetTable(Mesh, omegaRadS);
-        double r = 0;
-        for (int i = 0; i < RatioByLayer.Count; i++)
-            r += (i < zs.Length ? zs[i].Real : 0.0) * RatioByLayer[i];
-        return r;
+        Complex z = Complex.Zero;
+        for (int i = 0; i < Math.Min(RatioByLayer.Count, zs.Length); i++) z += zs[i] * RatioByLayer[i];
+        return z;
     }
 }
 
@@ -525,6 +538,8 @@ public sealed record PlanarQuasiStaticConductor(
 public sealed record PlanarQuasiStaticGround(double Ratio, Termination Floor)
 {
     /// <summary>R_ground per metre at one angular frequency, Ω/m.</summary>
-    public double ResistancePerMetreAt(double omegaRadS) =>
-        Floor.SurfaceImpedanceAt(omegaRadS).Real * Ratio;
+    public double ResistancePerMetreAt(double omegaRadS) => ImpedancePerMetreAt(omegaRadS).Real;
+
+    /// <summary>P13 — the plane's whole series impedance per metre, Ω/m: R, and the reactance of the field inside it.</summary>
+    public Complex ImpedancePerMetreAt(double omegaRadS) => Floor.SurfaceImpedanceAt(omegaRadS) * Ratio;
 }

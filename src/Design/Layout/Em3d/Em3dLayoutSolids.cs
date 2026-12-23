@@ -1021,11 +1021,7 @@ public static class Em3dLayoutSolids
             decimal x = 0m, y = 0m;
             if (p.Body.Leads.FirstOrDefault(l => l.Name == pin) is { } lead)
             {
-                bool right = lead.Side == SmtSide.Right, left = lead.Side == SmtSide.Left;
-                decimal end = lead.Side is SmtSide.Bottom ? lead.Plan.Min(q => q.Y) : lead.Plan.Max(q => q.Y);
-                if ((right || left) && p.Body.Family == PackageFamily.Leadless)
-                    (x, y) = (right ? lead.Plan.Max(q => q.X) - 0.05m : lead.Plan.Min(q => q.X) + 0.05m, lead.CentreMm);
-                else (x, y) = (lead.CentreMm, end + (lead.Side is SmtSide.Bottom ? 0.05m : -0.05m));
+                (x, y) = CutoutLandPattern.At(lead.End, lead.CentreMm, lead.Plan.Max(q => CutoutLandPattern.Out(lead.End, q)) - 0.05m);
             }
             else if (p.Body.Cutout) return null;
             var (dx, dy) = p.At(x, y, source.DbuPerMicron);

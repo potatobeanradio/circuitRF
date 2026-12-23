@@ -718,10 +718,10 @@ public sealed class EmSetup
     /// (<c>PlanarFillSettings.TabulateWallDerivative</c>). The wall rows' halves that touch the via evaluate that
     /// derivative at every quadrature node; the table replaces those evaluations with a Chebyshev lookup built once per
     /// frequency, the log asymptote kept analytic. S moves by round-off. It helps on boards with wall vias, where the wall
-    /// rows lead the fill; elsewhere it changes nothing. Off by default. Nullable + omitted at its default in the
-    /// <c>.cem</c>, as <see cref="AcceleratedSolve"/> is.
+    /// rows lead the fill, and on coils with a bridge; elsewhere it changes nothing. <b>On by default since P13</b>, omitted at
+    /// its default in the <c>.cem</c> and written as <c>false</c> when off.
     /// </summary>
-    public bool WallDerivativeTable { get; set; }
+    public bool WallDerivativeTable { get; set; } = true;
 
     /// <summary>
     /// <b>Reuse a grid via's quadrature weights across frequencies</b> (<c>PlanarFillSettings.ReuseViaWeights</c>). The
@@ -736,10 +736,10 @@ public sealed class EmSetup
     /// <b>Share the shallow-image integrals</b> (<c>PlanarFillSettings.ShareShallowImages</c>). An image less than half a
     /// cell below the metal (a thin film's, or a thin substrate's under large cells) is integrated over each pair of
     /// nearby cells on its own; the integral depends on the pair's shape and offset and the image's depth only, so this
-    /// integrates it once per translation class and depth and reads it back. S moves by round-off. Off by default.
-    /// Nullable + omitted at its default in the <c>.cem</c>, as <see cref="AcceleratedSolve"/> is.
+    /// integrates it once per translation class and depth and reads it back. S moves by round-off. <b>On by default since
+    /// P13</b>, omitted at its default in the <c>.cem</c> and written as <c>false</c> when off.
     /// </summary>
-    public bool ShareShallowImages { get; set; }
+    public bool ShareShallowImages { get; set; } = true;
 
     /// <summary>
     /// <b>Model the conductor's real thickness in a PLANAR run.</b> The planar kernel's metal is a
@@ -755,6 +755,22 @@ public sealed class EmSetup
     /// real thickness already and ignores this.
     /// </summary>
     public bool ConductorThicknessCorrection { get; set; }
+
+    /// <summary>
+    /// <b>Thick metal</b> — the conductor levels a planar run solves with current on both faces and the side walls
+    /// (<c>PlanarConductorLayer.Faces</c>), by stackup name. Empty, the default, solves every level as one sheet and is
+    /// omitted from the <c>.cem</c>, so an existing result keeps its bytes. A level named here is not grown by
+    /// <see cref="ConductorThicknessCorrection"/>. A cross-section or 3D run models real thickness already and ignores this.
+    /// </summary>
+    public List<string> ThickMetalLayers { get; set; } = [];
+
+    /// <summary>
+    /// <b>Thick metal chosen by the run</b>: every conductor level of a small part whose lines or gaps are mostly within a few metal
+    /// thicknesses is solved as <see cref="ThickMetalLayers"/> would have it (<c>PlanarExtractor.ThickLevels</c> holds the rule).
+    /// <b>Off for a setup that does not say</b>, so an existing result keeps its model; <b>on in a setup the application
+    /// CREATES</b> (<see cref="CreateNew"/>).
+    /// </summary>
+    public bool AutoThickMetal { get; set; }
 
     /// <summary>
     /// ICF-5 R-icf5-3 — <b>merge each array of identical via cuts into one region</b> in a planar run (its outline, σ
@@ -775,6 +791,7 @@ public sealed class EmSetup
         LayoutRef                    = layoutRef,
         Frequency                    = NewSetupFrequency(),
         ConductorThicknessCorrection = true,
+        AutoThickMetal               = true,
         RobustMeshing                = true,
     }.WithNewSetupSolverDefaults();
 
@@ -1174,10 +1191,12 @@ public sealed class EmSetup
         if (DirectVerticalKernel)                                set.Add("DirectVerticalKernel");
         if (AcceleratedSolve)                                    set.Add("AcceleratedSolve");
         if (SimdFactor)                                          set.Add("SimdFactor");
-        if (WallDerivativeTable)                                 set.Add("WallDerivativeTable");
+        if (!WallDerivativeTable)                                set.Add("WallDerivativeTable");
         if (ReuseViaWeights)                                     set.Add("ReuseViaWeights");
-        if (ShareShallowImages)                                  set.Add("ShareShallowImages");
+        if (!ShareShallowImages)                                 set.Add("ShareShallowImages");
         if (ConductorThicknessCorrection)                        set.Add("ConductorThicknessCorrection");
+        if (ThickMetalLayers.Count > 0)                          set.Add("ThickMetalLayers");
+        if (AutoThickMetal)                                      set.Add("AutoThickMetal");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");
         // brief-em3d-31 — RadiationPattern is read by a driven 3D run too, so it is not planar-only;
@@ -1261,6 +1280,8 @@ public sealed class EmSetup
         ReuseViaWeights        = ReuseViaWeights,
         ShareShallowImages     = ShareShallowImages,
         ConductorThicknessCorrection = ConductorThicknessCorrection,
+        ThickMetalLayers       = [.. ThickMetalLayers],
+        AutoThickMetal         = AutoThickMetal,
         MergeViaArrays         = MergeViaArrays,
         EdgePortReturn         = EdgePortReturn,
         LegacyRawSolveRequested = LegacyRawSolveRequested,
@@ -1308,5 +1329,8 @@ public sealed class EmSetup
                AnalysisLevelNames.Count > 0 ? [.. AnalysisLevelNames] : null,
                GroundStackupLayerName is { Length: > 0 } g ? g : null,
                ConductorThicknessCorrection,
-               MergeViaArrays);
+               MergeViaArrays,
+               ThickMetalLayers.Count > 0 ? [.. ThickMetalLayers] : null,
+               // where the run would refuse thick metal, the choice is the sheet
+               AutoThickMetal && !AcceleratedSolve && PlanarMesh.BoundaryCells != PlanarBoundaryCells.Conformal);
 }

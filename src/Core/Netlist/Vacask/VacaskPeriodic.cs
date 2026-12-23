@@ -46,6 +46,27 @@ public sealed record VacaskPeriodic
     /// <summary>The most harmonics a shooting period may hold, the HB engine's common-fundamental limit.</summary>
     public const int MaxShootingHarmonics = 1000;
 
+    /// <summary>Whether a tone at <paramref name="hz"/> is on the analysis's grid: a harmonic up to <see cref="Harmonics"/> of one tone or of a shooting
+    /// period, a product within <see cref="MaxMix"/> of several.</summary>
+    public bool Holds(double hz)
+    {
+        hz = Math.Abs(hz);
+        bool Near(double f) => Math.Abs(f - hz) <= CoincidenceHz;
+        if (Shooting || ToneHz.Length == 1)
+        {
+            double k = Math.Round(hz / FundamentalHz);
+            return k <= Math.Max(Harmonics, Shooting ? 1 : MaxHarm) && Near(k * FundamentalHz);
+        }
+        bool Any(int tone, double at, int left)
+        {
+            if (tone == ToneHz.Length) return Near(Math.Abs(at));
+            for (int k = -left; k <= left; k++)
+                if (Any(tone + 1, at + k * ToneHz[tone], left - Math.Abs(k))) return true;
+            return false;
+        }
+        return Any(0, 0, MaxMix);
+    }
+
     private static double Num(string expr, IReadOnlyDictionary<string, Value> globals, double def)
     {
         if (string.IsNullOrWhiteSpace(expr)) return def;

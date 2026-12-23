@@ -464,7 +464,7 @@ public sealed class PlanarKernelTerms
     /// removed from the fit itself and has nowhere else to go.</param>
     public static ShallowImageSplit FromDcimAtHeightsMinusShallowImages(
         DcimModel model, double shallowDepthM,
-        PlanarExtractionOrder order = PlanarExtractionOrder.Constant, double rhoFloor = 0.0)
+        PlanarExtractionOrder order = PlanarExtractionOrder.Constant, double rhoFloor = 0.0, bool asymptotes = false)
     {
         ArgumentNullException.ThrowIfNull(model);
         var full = FromDcimAtHeights(model, order, rhoFloor);
@@ -492,6 +492,7 @@ public sealed class PlanarKernelTerms
         if (!chainResolved)
             foreach (var im in model.TransmittedImages)
             {
+                if (model.PeelSpansTheStack && shallowDepthM > 0 && im.Depth.Real >= shallowDepthM) continue;
                 (shallow ??= []).Add(im);
                 constant -= im.Amplitude / (4.0 * Math.PI * im.Depth);
             }
@@ -508,6 +509,14 @@ public sealed class PlanarKernelTerms
 
                 (shallow ??= []).Add(new ComplexImage(im.Amplitude, b));
                 constant -= im.Amplitude / (4.0 * Math.PI * b);
+            }
+        // Two levels much closer than a cell: the direct term between them is as narrow as any shallow image.
+        if (asymptotes)
+            foreach (var (c, d) in model.AsymptotePieces)
+            {
+                if (c == Complex.Zero || !(d > 0) || d >= shallowDepthM) continue;
+                (shallow ??= []).Add(new ComplexImage(c, d));
+                constant -= c / (4.0 * Math.PI * d);
             }
         if (shallow is null) return new ShallowImageSplit(full, []);
 
@@ -698,6 +707,7 @@ public sealed class PlanarKernelTerms
 
         double largest = 0;
         foreach (var c in mesh.Cells) largest = Math.Max(largest, Math.Max(c.Width, c.Height));
+        if (settings.ShallowCellM > 0) largest = Math.Max(settings.ShallowCellM, settings.ShallowBandCellM);   // P13
         // Never as deep as the level's own height: the plane's round trip is at 2h, which is a rule's ordinary work on any
         // cell, and a one-layer stack has to keep reading what the one-slab route reads when a long cell would call it shallow.
         double threshold = Math.Min(settings.ShallowImageCells * largest, model.Z);
@@ -818,8 +828,9 @@ public sealed class RadialRemainderTable
         return new RadialRemainderTable(v, spacing, (n - 4) * spacing, Complex.Zero);
     }
 
+    /// <summary>The table of <paramref name="terms"/>' remainder. <paramref name="loop"/> as in <see cref="BuildFrom"/>.</summary>
     public static RadialRemainderTable Build(PlanarKernelTerms terms, double rhoMax, double spacing,
-                                             int maxSamples = 1 << 22)
+                                             int maxSamples = 1 << 22, Action<int, Action<int>>? loop = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
         if (!(rhoMax > 0))  throw new ArgumentOutOfRangeException(nameof(rhoMax));
@@ -830,7 +841,8 @@ public sealed class RadialRemainderTable
         n = Math.Max(n, 8);
 
         var v = new Complex[n];
-        for (int i = 0; i < n; i++) v[i] = terms.Remainder(i * spacing);
+        if (loop is null) for (int i = 1; i < n; i++) v[i] = terms.Remainder(i * spacing);
+        else loop(n - 1, i => v[i + 1] = terms.Remainder((i + 1) * spacing));
         v[0] = terms.RemainderAtZero;
 
         return new RadialRemainderTable(v, spacing, (n - 4) * spacing, terms.RemainderAtZero);

@@ -218,7 +218,7 @@ usually needs them:</p>
 <tr>
 <td><code>em-setup</code></td>
 <td>before the first <code>.cem</code></td>
-<td>solver, mesh, ports and sweep</td>
+<td>solver, mesh, ports, sweep and <a href="em-setup.html#metal-thickness">thick metal</a></td>
 </tr>
 <tr>
 <td><code>remote-host</code></td>
@@ -267,7 +267,8 @@ back with <code>read</code>. See <a href="measurements.html">Measurements</a>.</
 <li><strong>Draw the layout</strong> (<code>.clay</code>). Run <code>check</code> for DRC, <code>render</code> it to look at, and run <code>impedance</code>
 to compare each drawn line's Z0 with what the circuit model assumed.</li>
 <li><strong>Write the EM setup</strong> (<code>.cem</code>) and run <code>check</code> on it. Its notes report what the solver will mesh
-and how large the problem is. See the next section.</li>
+and how large the problem is. For a spiral, close coupled lines or stacked metal, write <code>&quot;AutoThickMetal&quot;: true</code> so that loss, Q
+and coupling are right; <code>check</code> suggests it when a level is mostly narrow metal. See the next section.</li>
 <li><strong>Run EM</strong> once the size is acceptable, then <code>read</code> the Touchstone and compare it with step 4.</li>
 <li><strong>Export</strong> the artwork with <code>convert</code>, for example a <code>.clay</code> in and a <code>.gds</code> out.</li>
 </ol>

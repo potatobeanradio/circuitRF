@@ -45,9 +45,14 @@ internal static class AutoSymbolGenerator
     /// Generates a default symbol for <paramref name="cellName"/>.
     /// <paramref name="numPorts"/> ≤ 0 defaults to 2.
     /// </summary>
-    public static Symbol Generate(string cellName, int numPorts)
+    public static Symbol Generate(string cellName, int numPorts) => Generate(cellName, numPorts, null);
+
+    /// <summary>The box with each port on a stated side: per side (left, right, top, bottom) its 1-based ports in order,
+    /// top to bottom or left to right. Null, or sides that do not name every port once, is the default layout.</summary>
+    public static Symbol Generate(string cellName, int numPorts, IReadOnlyList<IReadOnlyList<int>>? sides)
     {
         if (numPorts <= 0) numPorts = 2;
+        if (sides is { Count: 4 } && sides.SelectMany(s => s).Order().SequenceEqual(Enumerable.Range(1, numPorts))) return Sided(numPorts, sides);
 
         var primitives = new List<SymbolPrimitive>();
         var pins       = new List<SymbolPin>();
@@ -117,6 +122,37 @@ internal static class AutoSymbolGenerator
             });
         }
 
+        return new Symbol(primitives, pins, numPorts);
+    }
+
+    /// <summary>A box whose pins are on the sides given, two grid steps apart. No numbers: its pins carry names, drawn beside them.</summary>
+    private static Symbol Sided(int numPorts, IReadOnlyList<IReadOnlyList<int>> sides)
+    {
+        double Up(double v) => Math.Ceiling(v / 100) * 100;
+        int across = Math.Max(sides[2].Count, sides[3].Count), down = Math.Max(1, Math.Max(sides[0].Count, sides[1].Count));
+        double tipX = Math.Max(PinX, Up((across - 1) * 100 + 200)), halfW = tipX - LeadLength;
+        double tipY = Up((down - 1) * 100 + (across > 0 ? 300 : 200)), halfH = tipY - LeadLength;
+        var primitives = new List<SymbolPrimitive>
+        {
+            new RectPrimitive { ColorRole = SymbolColorRole.SymbolLine, StrokeTier = SymbolStrokeTier.Normal, Cx = 0, Cy = 0, W = 2 * halfW, H = 2 * halfH },
+            new RectPrimitive { ColorRole = SymbolColorRole.SymbolLine, StrokeTier = SymbolStrokeTier.Thin, Cx = 0, Cy = 0, W = 2 * (halfW - InnerInset), H = 2 * (halfH - InnerInset) },
+        };
+        var pins = new List<SymbolPin>();
+        for (int side = 0; side < 4; side++)
+            for (int i = 0; i < sides[side].Count; i++)
+            {
+                double at = i * 200 - (sides[side].Count - 1) * 100;
+                var (px, py, bx, by) = side switch
+                {
+                    0 => (-tipX, at, -halfW, at), 1 => (tipX, at, halfW, at), 2 => (at, -tipY, at, -halfH), _ => (at, tipY, at, halfH),
+                };
+                int port = sides[side][i];
+                primitives.Add(new LinePrimitive(SymbolColorRole.SymbolLine, SymbolStrokeTier.Normal, bx, by, px, py));
+                pins.Add(new SymbolPin(px, py, port - 1, port.ToString())
+                {
+                    NameAlign = side switch { 0 => SymbolPinNameAlign.Left, 1 => SymbolPinNameAlign.Right, 2 => SymbolPinNameAlign.Top, _ => SymbolPinNameAlign.Bottom },
+                });
+            }
         return new Symbol(primitives, pins, numPorts);
     }
 

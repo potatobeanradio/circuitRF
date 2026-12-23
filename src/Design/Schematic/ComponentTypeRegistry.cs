@@ -5197,6 +5197,7 @@ public static class ComponentTypeRegistry
                 return [new(CircuitRF.Core.Devices.PackageModel.PackageParameter, PackageTypes.DefaultName, "", true, UnitDimension.None),
                         new(CircuitRF.Core.Devices.PackageModel.DensityParameter, "Nominal", "", false, UnitDimension.None),
                         new(CircuitRF.Core.Devices.PackageModel.FlangeParameter, PackageFlange.Typical, "", false, UnitDimension.None),
+                        new(CircuitRF.Core.Devices.PackageModel.BiasLeadsParameter, PackageBiasLeads.Bent, "", false, UnitDimension.None),
                         new("L", "", "nH", false, UnitDimension.Inductance),
                         new("C", "", "pF", false, UnitDimension.Capacitance)];
             case SymbolKind.GsgPad:
@@ -5843,6 +5844,7 @@ public static class ComponentTypeRegistry
         (SymbolKind.Package, "Density")                           => PackageDensityOptions,
         (SymbolKind.BondPad, "Opening")                           => BondPadOpeningOptions,
         (SymbolKind.Package, "Flange")                            => PackageFlange.Names,
+        (SymbolKind.Package, "BiasLeads")                         => PackageBiasLeads.Names,
         (SymbolKind.PhasedArray, "Mode")                          => PhasedArrayModeOptions,
         (SymbolKind.PropagationChannel, _) when ChannelWordOptions(paramName) is { } channelWords => channelWords,
         (SymbolKind.PhasedArray, "Level")                         => PhasedArrayLevelOptions,

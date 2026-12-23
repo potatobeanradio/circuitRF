@@ -82,7 +82,7 @@ public sealed class PluginReplaceInstanceTests
         => PluginPlacement.Place(new PluginPlacementRequest(ws, Manifest,
             new PluginPlacedCell(cell, [cnl])
             {
-                Replaces = new PluginReplaces(Path.GetFileName(schematic), instance),
+                Replaces = new PluginReplaces(Path.GetRelativePath(ws, schematic), instance),
                 DerivedFrom = new PluginDerivedFrom(null, derivedFile, "snp2le 1.0", System.Text.Json.Nodes.JsonNode.Parse("""{"order": 3}"""), System.Text.Json.Nodes.JsonNode.Parse("""{"rms": 0.002}""")),
             }, []));
 
@@ -156,7 +156,9 @@ public sealed class PluginReplaceInstanceTests
     {
         string ws = PluginTestKit.NewScratch();
         File.WriteAllText(Path.Combine(ws, ".cws"), "{}");
-        string csch = Bench(ws);
+        // in a cell folder, where a schematic is: a part's File is relative to the workspace, not to the schematic
+        string csch = Path.Combine(Directory.CreateDirectory(Path.Combine(ws, "bench", "schematic")).FullName, "bench.csch");
+        File.Move(Bench(ws), csch);
         string original = SchematicCircuit.CnlTextOf(csch);
         Assert.Equal(PluginPlacementOutcome.Placed, Place(ws, Staged("snp2", 4), "snp2", csch, "S2").Outcome);
         Assert.NotEqual(original, SchematicCircuit.CnlTextOf(csch));

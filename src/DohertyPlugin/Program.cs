@@ -42,6 +42,13 @@ JsonObject Await(JsonObject call, string type, JsonNode? id)
     }
     throw new InvalidOperationException($"circuitRF closed the session during a {type} call.");
 }
+JsonNode? answering = null;      // the request progress is said for
+Designer.Progress = (text, done) =>
+{
+    var line = new JsonObject { ["type"] = "progress", ["id"] = answering?.DeepClone(), ["text"] = text };
+    if (done is { } d) line["fraction"] = d;
+    Send(stdout, line, []);
+};
 Designer.Host = (id, call) => Await(call, "host", id);
 // open (plugins.md §8, a panel's too since DOH-13): a staged document opened in circuitRF; null, or why it was not
 int opens = 0;
@@ -50,6 +57,7 @@ while (true)
 {
     var msg = held.Count > 0 ? held.Dequeue() : Next();
     if (msg is null) return;
+    answering = msg["id"]?.DeepClone();
     switch ((string?)msg["type"])
     {
         case "bye": return;
@@ -116,8 +124,11 @@ static void Send(Stream s, JsonObject o, List<double> payload)
     var h = new byte[8];
     BinaryPrimitives.WriteUInt32LittleEndian(h, (uint)j.Length);
     BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(4), (uint)bin.Length);
-    s.Write(h); s.Write(j);
-    if (BitConverter.IsLittleEndian) s.Write(bin);
-    else foreach (double d in payload) { var b = new byte[8]; BinaryPrimitives.WriteDoubleLittleEndian(b, d); s.Write(b); }
-    s.Flush();
+    lock (s)     // a search says its progress from its own threads
+    {
+        s.Write(h); s.Write(j);
+        if (BitConverter.IsLittleEndian) s.Write(bin);
+        else foreach (double d in payload) { var b = new byte[8]; BinaryPrimitives.WriteDoubleLittleEndian(b, d); s.Write(b); }
+        s.Flush();
+    }
 }

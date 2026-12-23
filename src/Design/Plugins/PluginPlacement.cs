@@ -30,7 +30,25 @@ public sealed record PluginPlacementRequest(
     string? CellName = null,
     bool Replace = false,
     PluginLayoutView? Layout = null,
-    PluginReplaces? Replaces = null);
+    PluginReplaces? Replaces = null)
+{
+    /// <summary><see cref="PluginPlaced.Folder"/>: the folder of the workspace the cell goes in, or null for the workspace itself.</summary>
+    public string? Folder { get; init; }
+    /// <summary>False for a placement's later cells: the point taken before the first undoes them all.</summary>
+    public bool RestorePoint { get; init; } = true;
+    /// <summary>Where the cell's own folder is made.</summary>
+    public string ParentDir => Folder is null ? WorkspaceDir : Path.Combine(WorkspaceDir, Folder);
+}
+
+/// <summary>Whether <see cref="PluginPlaced.Folder"/> can take the cells.</summary>
+public enum PlacedFolderState
+{
+    Free,
+    /// <summary>It holds a cell of one of their names.</summary>
+    Taken,
+    /// <summary>That name is a cell or a file of the workspace, so no cells can go in it.</summary>
+    NotAFolder,
+}
 
 /// <summary>How a placement ended.</summary>
 public enum PluginPlacementOutcome
@@ -77,12 +95,25 @@ public static class PluginPlacement
         [".cnl"]  = CellFolder.SchematicSubFolder,
     };
 
+    /// <summary>A staged Data Display: a bench's plots. It is the bench's own display (<see cref="CircuitRF.Design.Results.ResultsWriter.AuthoredDisplayPath"/>),
+    /// which a run of the cell opens, so it goes beside the cell; one already there is the user's and stays.</summary>
+    private const string Display = ".cdd";
+
     /// <summary>The name a cell is placed under when the user has not typed one: the plugin's, else the id's tail.</summary>
     public static string SuggestedName(PluginManifest manifest, PluginPlacedCell cell) => cell.Name ?? manifest.IdTail;
 
     /// <summary>True when <paramref name="name"/> is already taken in <paramref name="workspaceDir"/>.</summary>
     public static bool Exists(string workspaceDir, string name)
         => Directory.Exists(Path.Combine(workspaceDir, name)) || File.Exists(Path.Combine(workspaceDir, name));
+
+    /// <summary>Whether the folder a placement names can take its cells as it is.</summary>
+    public static PlacedFolderState FolderState(string workspaceDir, PluginPlaced placed)
+    {
+        if (placed.Folder is not { } folder) return PlacedFolderState.Free;
+        string dir = Path.Combine(workspaceDir, folder);
+        if (File.Exists(dir) || Directory.Exists(dir) && CircuitRF.Design.Workspace.CellLookup.LooksLikeCellFolder(dir)) return PlacedFolderState.NotAFolder;
+        return placed.Cells.Any(c => c.Name is { } n && Exists(dir, n)) ? PlacedFolderState.Taken : PlacedFolderState.Free;
+    }
 
     /// <summary>Every reason the staged files cannot be placed, each naming its file; empty when they can.</summary>
     public static IReadOnlyList<string> Validate(PluginPlacedCell cell)
@@ -101,6 +132,12 @@ public static class PluginPlacement
         {
             string name = Path.GetFileName(file);
             string ext = Path.GetExtension(file);
+            if (ext.Equals(Display, StringComparison.OrdinalIgnoreCase))
+            {
+                try { using var _ = JsonDocument.Parse(File.ReadAllText(file)); }
+                catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { why.Add($"{name}: {e.Message}"); }
+                continue;
+            }
             if (!Homes.ContainsKey(ext)) { why.Add($"{name}: a {ext} file is not a document circuitRF places in a cell."); continue; }
 
             if (CellViewFileValidator.ViewTypeFor(file) is { } view)
@@ -137,13 +174,13 @@ public static class PluginPlacement
         // 1b. A staged netlist with no schematic is drawn as the cell's schematic (DOH-12): a block with its pins and box
         // symbol, or a circuit whose defined cells are the workspace's. Drawn before anything is written; one the drawing
         // refuses is placed as the netlist alone, as before.
-        string cellDir = Path.Combine(request.WorkspaceDir, name);
+        string cellDir = Path.Combine(request.ParentDir, name);
         PlacedNetlistDrawing? drawing = null;
         string? drawnCnl = cell.Files.Any(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) ? null
             : cell.Files.FirstOrDefault(f => f.EndsWith(".cnl", StringComparison.OrdinalIgnoreCase));
         if (drawnCnl is not null)
         {
-            try { drawing = PlacedNetlist.Draw(drawnCnl, name, request.WorkspaceDir, Path.Combine(cellDir, CellFolder.SchematicSubFolder), cell.Name, cell.Note); }
+            try { drawing = PlacedNetlist.Draw(drawnCnl, name, request.WorkspaceDir, Path.Combine(cellDir, CellFolder.SchematicSubFolder), cell.Name, cell.Note, cell.Arrange); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException
                                           or ArgumentException or InvalidOperationException or CircuitRF.Core.Netlist.CnlReadException)
             { drawing = null; }
@@ -179,7 +216,7 @@ public static class PluginPlacement
             derivedSymbol = InstanceSwap.DeriveSymbol(oldPart, ports);
             if (derivedSymbol is null) return Refused([$"{replaces.Instance} is drawn by no symbol circuitRF can copy, so {name} cannot take its place."]);
         }
-        else if (Exists(request.WorkspaceDir, name) && Directory.Exists(cellDir))
+        else if (Exists(request.ParentDir, name) && Directory.Exists(cellDir))
         {
             // A cell a plugin derived keeps its symbol when a plugin places over it (Convert Again): its wires are wherever that symbol's pins are.
             try { previousDerived = CellPersistence.LoadFromFile(Path.Combine(cellDir, CellFolder.CcellFileName)).DerivedFrom; }
@@ -191,22 +228,35 @@ public static class PluginPlacement
 
         // 2. The name.
 
-        bool exists = Exists(request.WorkspaceDir, name);
+        bool exists = Exists(request.ParentDir, name);
         if (exists && !request.Replace) return new PluginPlacementResult(PluginPlacementOutcome.NameTaken, name, cellDir, [], null, []);
         if (exists && !Directory.Exists(cellDir)) return Refused([$"{name} is a file in the workspace, not a cell, so it cannot be replaced."]);
 
         // 3. A restore point before anything is written — skipped, as every boundary is, when there is no history.
-        var (point, pointRefusal) = TakeRestorePoint(request.WorkspaceDir, $"Place {request.Manifest.Name} {request.Manifest.Version}");
+        var (point, pointRefusal) = !request.RestorePoint ? (null, null) : TakeRestorePoint(request.WorkspaceDir, $"Place {request.Manifest.Name} {request.Manifest.Version}");
         if (pointRefusal is not null) return Refused([$"Nothing was placed: {pointRefusal}"]);
 
         // 4. Write.
         var written = new List<string>();
         try
         {
-            if (!exists) CellCreate.Create(request.WorkspaceDir, name, CellViews.None);
+            string? techRef = null;
+            if (cell.Technology is { } wanted)
+            {
+                var (brought, no) = PluginTechnologies.Bring(wanted, cell.Files.Count > 0 ? Path.GetDirectoryName(cell.Files[0]) : null, request.WorkspaceDir);
+                if (no is not null) return Refused([no]);
+                // every view folder is one level below the cell, so one spelling serves them all
+                techRef = Path.GetRelativePath(Path.Combine(cellDir, CellFolder.LayoutSubFolder), brought!).Replace('\\', '/');
+                if (drawing?.Schematic is { } sheet) sheet.TechRef = techRef;
+            }
+            if (!exists)
+            {
+                Directory.CreateDirectory(request.ParentDir);
+                CellCreate.Create(request.ParentDir, name, CellViews.None);
+            }
 
             if (exists)
-                foreach (string ext in cell.Files.Select(f => Path.GetExtension(f) ?? "").Concat(request.Layout is null ? [] : [".clay"])
+                foreach (string ext in cell.Files.Select(f => Path.GetExtension(f) ?? "").Where(Homes.ContainsKey).Concat(request.Layout is null ? [] : [".clay"])
                                                  // a netlist and its drawing are one view: whichever is staged, neither of the old pair stays
                                                  .Concat(drawing is not null ? [".csch"] : [])
                                                  .Concat(cell.Files.Any(f => f.EndsWith(".csch", StringComparison.OrdinalIgnoreCase)) ? [".cnl"] : [])
@@ -235,6 +285,12 @@ public static class PluginPlacement
             {
                 string ext = Path.GetExtension(staged) ?? "";
                 string stem = Path.GetFileNameWithoutExtension(staged);
+                if (ext.Equals(Display, StringComparison.OrdinalIgnoreCase))
+                {
+                    string shown = Path.Combine(request.ParentDir, name + Display);
+                    if (!File.Exists(shown)) { File.Copy(staged, shown); written.Add(shown); }
+                    continue;
+                }
                 string home = Path.Combine(cellDir, Homes[ext]);
                 Directory.CreateDirectory(home);
 
@@ -257,7 +313,13 @@ public static class PluginPlacement
 
                 string target = Path.Combine(home, Path.GetFileName(staged));
                 if (ext.Equals(".cem", StringComparison.OrdinalIgnoreCase))
-                    File.WriteAllText(target, RepointLayout(staged, placedLayout, name));
+                    File.WriteAllText(target, RepointLayout(staged, placedLayout, request.Folder is null ? name : $"{request.Folder}/{name}"));
+                else if (techRef is not null && ext.Equals(".clay", StringComparison.OrdinalIgnoreCase))
+                {
+                    var placed = LayoutPersistence.LoadFromFile(staged);
+                    placed.TechRef = techRef;
+                    LayoutPersistence.SaveToFile(target, placed);
+                }
                 else
                     File.Copy(staged, target, overwrite: true);
                 written.Add(target);
@@ -365,7 +427,7 @@ public static class PluginPlacement
         string? absolute = null;
         if (said?.File is { } named) absolute = Path.GetFullPath(Path.IsPathRooted(named) ? named : Path.Combine(workspace, named));
         else if (oldPart?.Parameters.FirstOrDefault(p => p.Name == "File")?.Expression is { Length: > 0 } fileText && swapSchematic is not null)
-            absolute = Path.GetFullPath(fileText.Trim().Trim('"'), Path.GetDirectoryName(swapSchematic)!);
+            absolute = Path.GetFullPath(fileText.Trim().Trim('"'), SchematicCircuit.ReferenceBaseOf(swapSchematic, workspace)!);
         else if (previous is { File.Length: > 0 }) absolute = Path.GetFullPath(Path.IsPathRooted(previous.File) ? previous.File : Path.Combine(workspace, previous.File));
 
         string file = "", sha = "";
@@ -448,7 +510,7 @@ public static class PluginPlacement
     /// <c>LayoutRef</c> is workspace-relative, so a reference to the staged layout becomes the placed one's. Any other
     /// reference is left as the plugin wrote it.
     /// </summary>
-    private static string RepointLayout(string cemPath, string? stagedLayout, string cellName)
+    private static string RepointLayout(string cemPath, string? stagedLayout, string cellPath)
     {
         string text = File.ReadAllText(cemPath);
         if (stagedLayout is null || JsonNode.Parse(text) is not JsonObject root) return text;
@@ -457,7 +519,7 @@ public static class PluginPlacement
         string resolved = Path.GetFullPath(reference, Path.GetDirectoryName(cemPath)!);
         if (!string.Equals(resolved, Path.GetFullPath(stagedLayout), StringComparison.OrdinalIgnoreCase)) return text;
 
-        root["LayoutRef"] = $"{cellName}/{CellFolder.LayoutSubFolder}/{Path.GetFileName(stagedLayout)}";
+        root["LayoutRef"] = $"{cellPath}/{CellFolder.LayoutSubFolder}/{Path.GetFileName(stagedLayout)}";
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 

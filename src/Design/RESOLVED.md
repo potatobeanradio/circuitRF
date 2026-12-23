@@ -1,5 +1,29 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Thick metal is Automatic in a new setup, and what it stands in (2026-12-22)
+
+- **A new EM setup chooses thick metal by itself** (`AutoThickMetal`): per level, by the rule that used to be only a suggestion. A file that does not say stays as it was.
+  On the default mesh a square coil, a round coil and a capacitor come out within VSWR 1.011, 1.043 and 1.005 of a reference solver, with no option set.
+- **Metal under a film was standing in substrate.** A lower plate's sheet is at the top of its band, so the planar medium filled the band with the dielectric below. That is right
+  for a sheet, whose thickness is not there. Metal with its own faces and walls has side walls in that band, and they saw the substrate's permittivity. `BuildMediumStack` now ends
+  the layer below at the metal's foot and fills the band with what lies over the film.
+
+## A packaged product's 3D view, and what its ports needed (2026-12-22)
+
+`PackageView3d` builds it; the interface is `docs/design/plugins.md` §6.3. What was not obvious:
+
+- **A wire's foot carried onto a part inside the package sank to the flange.** `PackageBonds` knew the leads and the flange but not the parts standing between them, so
+  wires landed on the flange and crossed other arrays.
+- **A port region missed a ground wider than itself.** `C3dPorts` counted a conductor as meeting the region only if one of its vertices was inside. A carrier or a board ground
+  has none there. It now cuts each triangle with the region's plane.
+- **A wave region must start at the ground copper.** With the carrier inside the region too, the section has three conductors.
+- **A wall port needs its section's dielectric to reach both sides of the face.** The unfed air box sides therefore stand on the board's edge when the ports are wall ports.
+- **A thin conducting wall sets the size of a whole section's mesh.** 1 µm side walls took one section past the segment limit. `Em3dWallCalibration` tries again with walls a quarter
+  of the height thick; the answer did not move (C the same to 3 parts in 10⁵ from 50 µm to 2.5 mm).
+- **A lead's direction is read from the body** (`PackageLeadBody.End`), by the land pattern, the board opening and the 3D body alike. The land pattern had taken only the type, so a
+  straight lead had a bent lead's land.
+- **`Math.Round` gives −0**, which was written to the file as `-0`; `NetlistSchematic.Snap` adds 0.0.
+
 ## The planar thickness correction shorted a coil and over-filled a capacitor (2026-12-21)
 
 Conductor thickness correction widens the planar outlines by ΔW, the width that gives a zero-thickness sheet the thick strip's impedance. Three faults, one symptom each:
@@ -23,6 +47,13 @@ The coil was also shorted by the mesher itself, at any width: `src/Engine/Mom/RE
   standards carry the C′ the 3D mesh gives. On a coarse mesh the mesh's is the higher, so impedances read high by the same ratio with nothing said, and the raw solve was
   right. `Em3dWallCalibration.OwnLineNote` compares the two at the lowest frequency and says so past 5 %.
 - **Two wrongs agreed.** The near box read low and the coarse calibration read high; together they matched a reference. Settle the box with lumped ports first.
+
+## Revert to S-Parameters wrote the file against the wrong folder (2026-12-22)
+
+A part's `File` is resolved from the workspace root (`SchematicCircuit.ReferenceBaseOf`), wherever its schematic is. `InstanceSwap.RevertInFile` wrote
+it relative to the schematic's folder, so a part put back in a cell's schematic named a file that was not there; the provenance of a placed cell
+read the replaced part's file the same way when the plugin did not name one. The gate's bench sat in the workspace root, where the two folders are
+one. It is now in `bench/schematic/`.
 
 ## A Touchstone file converted for the run (brief VCK-7, 2026-12-21)
 

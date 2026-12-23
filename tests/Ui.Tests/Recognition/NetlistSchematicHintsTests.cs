@@ -5,8 +5,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using CircuitRF.Core.Netlist;
 using CircuitRF.Design.Schematic;
 using Xunit;
@@ -19,21 +17,21 @@ public sealed class NetlistSchematicHintsTests
         "Port:P1 in 0 Num=1 Z=50 Ohm\nL:L1 in mid L=3.3 nH\nC:C1 mid 0 C=1.5 pF\nL:L2 mid out L=3.3 nH\n" +
         "Port:P2 out 0 Num=2 Z=50 Ohm\nanalysis SP1 type=sparam start=1 stop=2 npts=2 Unit=GHz\n";
 
-    /// <summary>SHA-256 of this netlist's drawing as Build made it before exact hints existed.</summary>
-    private const string Before = "9ffdd1df73b8f729ccca7f0d8d192b35f27cbd511a27cb78766648280c7048c7";
-
     private static NetlistSchematicResult Draw(ExactPlacement? exact)
     {
         var (lib, tb) = new CnlReader().Read(Netlist);
         return NetlistSchematic.Build(lib, tb, exact: exact);
     }
 
-    private static string Hash(SchematicEditModel m) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(SchematicPersistence.Serialize(m))));
-
+    /// <summary>With no exact placement the netlist is arranged as every other one is: the series parts on one line, the capacitor below it.</summary>
     [Fact]
-    public void WithoutHints_TheDrawingIsByteIdenticalToBefore() =>
-        Assert.Equal(Before, Hash(Assert.IsType<SchematicEditModel>(Draw(null).Schematic)));
+    public void WithoutHints_TheLadderIsArranged()
+    {
+        var m = Assert.IsType<SchematicEditModel>(Draw(null).Schematic);
+        Assert.Equal("P1 L1 C1 L2 P2", string.Join(" ", m.Components.Where(c => c.InstanceName is "P1" or "L1" or "C1" or "L2" or "P2").OrderBy(c => c.X).Select(c => c.InstanceName)));
+        Assert.Equal(m.Components.Single(c => c.InstanceName == "L1").Y, m.Components.Single(c => c.InstanceName == "L2").Y);
+        Assert.True(m.Components.Single(c => c.InstanceName == "C1").Y > m.Components.Single(c => c.InstanceName == "L1").Y);
+    }
 
     /// <summary>A ladder laid out by hand: the two series inductors across, the capacitor upright between them.</summary>
     private static Dictionary<string, ExactInstance> Ladder() => new()

@@ -224,14 +224,7 @@ public static class ModelCellFromModel
                      (TempParameter, TempParameter),
                  })
             fet.Parameters.Add(new EditableParameter { Name = name, Expression = value, ShowOnSchematic = name is "File" or "N" });
-        var sch = new SchematicEditModel();
-        sch.Components.Add(fet);
-        for (int k = 0; k < pins.Count; k++)
-        {
-            var (x, y) = fet.GetPortWorldCoord(k);
-            sch.NetLabels.Add(new EditableNetLabel { X = x, Y = y, Name = pins[k] });
-        }
-        ModelLibraryExport.AddPins(sch, pins);
+        var sch = NetlistSchematic.Block([(fet, pins)], pins);
 
         CellCreate.Create(Path.GetDirectoryName(cellDir)!, cellName, CellViews.Schematic, sch);
         string ccellPath = Path.Combine(cellDir, CellFolder.CcellFileName);

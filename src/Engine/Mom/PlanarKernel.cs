@@ -87,7 +87,11 @@ public sealed class PlanarKernel
     // LFE (2026-10-14): the shipped edge port now returns through the ground plane (EmSetup's
     // default EdgePortReturn), which moves every de-embedded planar answer — at the bottom of a band
     // by a great deal. The engine's own default stays SeriesGap, so engine-level numbers did not move.
-    public const string ModelRevision = "grounded-edge-port-2026-10-14";
+    // P13 (2026-12-22): below the quasi-static crossover a port's γ carries the metal's internal inductance, and the
+    // crossover itself is a third of what it was, so every de-embedded answer below the old one moves.
+    // Later the same day: the potential near a film beside a second thin region, thick metal's walls beside one, and what closes a
+    // current on a band's strips. A capacitor's or a curved coil's answer moves.
+    public const string ModelRevision = "film-potential-2026-12-22";
 
     /// <summary>The diagnostics group D4 adds. <b>Not "tline"</b> — kernel A's eight scalars are
     /// per-unit-length properties of a uniform line, and a planar structure has none; overloading the
@@ -610,7 +614,7 @@ public sealed class PlanarKernel
         var context = new PlanarSolveContext(
             report.Mesh, resolved, st.Fill,
             meshed.RequiresGeneralKernel ? PlanarLevels.From(meshed) : null,
-            meshed.Slab.HeightM);
+            meshed.Slab.HeightM, PlanarThickProblem.For(meshed));
         var kernel  = PlanarFrequencyKernel.Fit(
             meshed, fHz, (st.Fill ?? PlanarFillSettings.Default).Order, st.Dcim);
 

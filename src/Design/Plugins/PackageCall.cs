@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
 using CircuitRF.Core.Packages;
+using CircuitRF.Design.Layout;
+using CircuitRF.Design.Layout.Footprints;
 using CircuitRF.Diagnostics;
 
 namespace CircuitRF.Design.Plugins;
@@ -14,7 +16,7 @@ namespace CircuitRF.Design.Plugins;
 public static class PackageCall
 {
     /// <summary>Answers <paramref name="call"/>: <c>name</c>, the package type (not <c>type</c>: every message's <c>type</c>
-    /// is its envelope's), and optional <c>parts</c> and <c>clearance</c>. Throws
+    /// is its envelope's), and optional <c>biasLeads</c> (<c>bent</c> or <c>straight</c>, for <c>lands</c>), <c>parts</c> and <c>clearance</c>. Throws
     /// <see cref="ArgumentException"/> with a sentence for anything it cannot read.</summary>
     public static JsonObject Answer(JsonObject call)
     {
@@ -51,9 +53,13 @@ public static class PackageCall
         reply["inside"] = new JsonObject
         {
             ["outline"] = Pair(inside.Outline), ["attach"] = Pair(inside.Attach), ["attachArea"] = inside.AttachMm2 * 1e-6,
+            ["attachShape"] = new JsonArray([.. inside.Shape.Select(q => (JsonNode)Pair(q))]),
             ["innerEnds"] = new JsonArray([.. inside.InnerEnds.Select(r => (JsonNode)Rect(r))]),
             ["leadTop"] = LeadTopMm(inside.Body) * 1e-3,
         };
+        if (inside.Body.Cutout)
+            reply["lands"] = new JsonArray([.. inside.Body.WithBiasLeads(PackageBiasLeads.IsStraight(call["biasLeads"]?.ToString())).Leads.Select(l => (JsonNode)new JsonObject
+                { ["name"] = l.Name, ["width"] = CutoutLandPattern.LandWidthDbu(l, DensityLevel.Nominal) * 1e-6 / LayoutUnits.DefaultDbuPerMicron })]);
         if (call["parts"] is JsonArray parts)
         {
             var rects = parts.Select((p, i) => Part(p, i)).ToList();

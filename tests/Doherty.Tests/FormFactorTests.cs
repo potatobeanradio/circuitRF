@@ -1,0 +1,145 @@
+using System.Text.Json.Nodes;
+using CircuitRF.Core.Packages;
+using CircuitRF.Design.Cells;
+using CircuitRF.Design.Layout;
+using CircuitRF.Design.Plugins;
+using CircuitRF.Design.Workspace;
+using CircuitRF.Doherty.Plugin;
+
+namespace CircuitRF.Doherty.Tests;
+
+/// <summary>The form factor's starting values, and the starts it places: a leadless package, and a module on a laminate.</summary>
+public sealed class FormFactorTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("crf-form-").FullName;
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* best effort */ } }
+
+    private static JsonObject Manifest()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "src", "DohertyPlugin", "plugin.json"))) dir = dir.Parent;
+        return (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "src", "DohertyPlugin", "plugin.json")))!;
+    }
+
+    private static IEnumerable<JsonObject> Params(JsonNode? n) => n switch
+    {
+        JsonObject o when o["name"] is not null && o["kind"] is not null => [o, .. o.SelectMany(kv => Params(kv.Value))],
+        JsonObject o => o.SelectMany(kv => Params(kv.Value)),
+        JsonArray a => a.SelectMany(Params),
+        _ => [],
+    };
+
+    /// <summary>What a form factor takes for "not set by the designer" is what a new design has, and what it writes is a choice the panel offers.</summary>
+    [Fact]
+    public void EveryValueItWrites_IsOneThePanelTakes_AndItsNewDesignIsTheManifests()
+    {
+        var byName = Params(Manifest()).GroupBy(p => (string)p["name"]!).ToDictionary(g => g.Key, g => g.First());
+        foreach (var (name, fresh, values) in FormFactor.All)
+        {
+            var p = byName[name];
+            if (p["options"] is not JsonArray options) continue;
+            Assert.Equal((string?)p["default"], (string?)fresh);
+            if (name == "package") { Assert.All(values, v => Assert.NotNull(PackageBodies.Find((string)v!))); continue; }
+            Assert.All(values.Append(fresh), v => Assert.Contains((string)v!, options.Select(o => (string)o!)));
+        }
+    }
+
+    [Fact]
+    public void PickingOne_FillsInDefaults_AndKeepsWhatTheDesignerSet()
+    {
+        var p = new JsonObject { ["form"] = FormFactor.Module, ["package"] = "none", ["stages"] = "final only", ["process"] = "Typed" };
+        var (set, said) = (new JsonObject(), new JsonArray());
+        Assert.True(FormFactor.Apply(new JsonObject { ["params"] = p }, set, said));
+        Assert.Equal(("LGA-10x6-26", "with driver", "Typed"), ((string?)p["package"], (string?)set["stages"], (string?)p["process"]));
+        Assert.Contains("Kept yours: Process", said[0]!.ToJsonString());
+    }
+
+    /// <summary>The module's artwork is drawn on the shipped laminate's layers by number.</summary>
+    [Fact]
+    public void TheModulesLayers_AreTheShippedLaminates()
+    {
+        var tech = ShippedTechnologies.Load(Laminate.Shipped);
+        string Name(int[]? k) => tech.Layers.Single(l => l.Key.Layer == k![0]).Name;
+        var on = Laminate.Own;
+        Assert.Equal(("Metal 1", "Metal 4", "Outline"), (Name(on.Top), Name(on.Bottom), Name(on.Edge)));
+        Assert.Equal(["Metal 2", "Metal 3", "Via 1-2", "Via 2-3", "Via 3-4", "Bar Via 1-2", "Bar Via 2-3", "Bar Via 3-4"], on.Inner.Concat(on.Vias).Concat(on.Bars).Select(Name));
+    }
+
+    /// <summary>The product cell placed in a workspace: its parts where the plan put them, the inputs on one side and the outputs across from them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheProduct_IsLaidOutFromItsPlan(bool laminate)
+    {
+        const double x = 4e-3, depth = 0.9e-3;
+        double land = laminate ? 1.7e-3 : 3e-3, gate = laminate ? 0.2e-3 : -3e-3;
+        string[] leads = laminate ? ["G1", "D1", "G2", "D2"] : ["1", "2", "3", "4", "5", "6", "7", "8"];
+        var roles = laminate ? null : PackageRoles.Of([.. PackageInside.Of("DFN-7x10-10")!.InnerEnds.Select((e, i) => (e.Name, i < 4 ? "left" : "right", e.YMm * 1e-3))], "auto", out _);
+        double s = laminate ? 1.4e-3 : -x;     // where the main device is
+        var ends = new Dictionary<string, (double, double, double, double)>
+            { ["D1"] = (s, land, 1e-3, 0.4e-3), ["D2"] = (-s, land, 1e-3, 0.4e-3), ["G1"] = (s, gate, 1e-3, 0.4e-3), ["G2"] = (-s, gate, 1e-3, 0.4e-3) };
+        double dieY = laminate ? 1e-3 : 1.35e-3;
+        var spec = PackagedPlacementTests.Spec([null, null], Arrangement.SeriesWires) with
+        {
+            Package = new PackageFrame(laminate ? "LGA-10x6-26" : "DFN-7x10-10", leads, laminate ? "S" : "9", ends, laminate ? 0 : 0.2e-3, new Dictionary<string, double>()) { Roles = roles, Laminate = laminate },
+            Parts = [new("main die", s, dieY, 0.6e-3, depth), new("peaking die", -s, dieY, 0.8e-3, depth)], LineLength = 1e-3,
+        };
+        string ws = Path.Combine(_root, "ws");
+        Directory.CreateDirectory(ws);
+        WorkspacePersistence.SaveToFile(Path.Combine(ws, ".cws"), new CwsFile());
+        var manifest = PluginManifestReader.Read(Manifest().ToJsonString()).Manifest!;
+        foreach (var c in PackagedPlacement.Cells(spec).Where(c => c.Role is "die" or "product"))
+        {
+            var files = new List<string> { Path.Combine(_root, c.Name + ".cnl") };
+            File.WriteAllText(files[0], c.Cnl);
+            foreach (var (name, text) in c.Files) { files.Add(Path.Combine(_root, name)); File.WriteAllText(files[^1], text); }
+            var derive = c.Derive is null ? null : JsonNode.Parse(c.Derive)!.AsObject();
+            derive?.Remove("view3d");
+            var placed = PluginPlacement.Place(new PluginPlacementRequest(ws, manifest, new PluginPlacedCell(c.Name, files)
+            {
+                Technology = c.Role == "die" ? "mmic-GaAs_2LM_100um" : laminate ? Laminate.Shipped : ShippedTechnologies.DefaultId, Derive = PlacedDerive.Parse(derive, out _),
+                Arrange = PlacedArrangement.Parse(c.Arrange is null ? null : JsonNode.Parse(c.Arrange), out _),
+            }, []) { RestorePoint = false });
+            Assert.True(placed.Outcome == PluginPlacementOutcome.Placed, string.Join(" ", placed.Refusals));
+            if (c.Role == "product") Assert.True(File.Exists(Path.Combine(ws, c.Name, CellFolder.LayoutSubFolder, c.Name + ".clay")), string.Join("\n", placed.Notes));
+        }
+        string prod = PackagedPlacement.Product(spec);
+        var layout = LayoutPersistence.LoadFromFile(Path.Combine(ws, prod, CellFolder.LayoutSubFolder, prod + ".clay"));
+        LayoutInstance Part(string id) => layout.Instances.Single(i => i.SchematicId == id);
+        var (main, peak, inp, outp) = (Part("XM1"), Part("XP1"), Part("TLGM"), Part("TLDM"));
+        if (laminate)
+        {
+            Assert.Equal((1_000_000, -1_400_000, 1_400_000), (main.X, main.Y, peak.Y));           // the main device is the lower one, RF from left to right
+            Assert.Equal((0, 1_900_000), (inp.X, outp.X));
+            Assert.All(new[] { inp, outp }, l => Assert.Equal(main.Y, l.Y));
+        }
+        else
+        {
+            Assert.True(main.Y == peak.Y && main.X < peak.X, $"side by side: {main.X},{main.Y} {peak.X},{peak.Y}");      // turned: the inputs below, the outputs above
+            Assert.True(inp.Y < main.Y && main.Y < outp.Y, $"{inp.Y} {main.Y} {outp.Y}");
+            Assert.All(new[] { inp, outp }, l => Assert.InRange(l.X - main.X, -1000, 1000));
+        }
+    }
+
+    /// <summary>At its centre the lumped splitter is the Wilkinson and its line: the same split, lag, match and isolation, at any lag.</summary>
+    [Theory]
+    [InlineData(-170)]
+    [InlineData(-66)]
+    [InlineData(0)]
+    [InlineData(120)]
+    public void TheLumpedSplitter_IsTheWilkinsonAtItsCentre(double lag)
+    {
+        var line = new SplitterDesign { Centre = 2.1e9, PowerRatio = 2.4, LineDeg = lag };
+        var lumped = line with { Kind = SplitterKind.Lumped, Gates = (2.9, 1.4) };
+        var (a, b) = (Splitter.S(line, 2.1e9), Splitter.S(lumped, 2.1e9));
+        Assert.Equal(a[1, 0].Magnitude, b[1, 0].Magnitude, 6);
+        Assert.Equal(a[2, 0].Magnitude, b[2, 0].Magnitude, 6);
+        Assert.InRange(Math.Abs(Math.IEEERemainder(Splitter.Lag(line, 2.1e9) - Splitter.Lag(lumped, 2.1e9), 360)), 0, 1e-4);
+        foreach (var s in new[] { b[0, 0], b[1, 1], b[2, 2], b[2, 1] }) Assert.InRange(s.Magnitude, 0, 1e-6);
+        Assert.All(Splitter.Parts(lumped), p => Assert.True(p.Value > 0 && (p.Kind != 'L' || p.Value < 100e-9), p.ToString()));
+    }
+
+    [Fact]
+    public void AChoiceIsNarrowedByPattern_AndKeepsTheOneChosen()
+        => Assert.Equal(["none", "DFN-2x2-8", "TO-248-6-2"], PluginParams.Offered(["none", "DFN-2x2-8", "QFN-4x4-20", "TO-248-6-2"], ["none", "DFN*"], "TO-248-6-2"));
+}

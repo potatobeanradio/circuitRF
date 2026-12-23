@@ -17,15 +17,23 @@ internal static class CircuitStep
     public static PlaceSpec Spec(Inputs inp, Phase4 p4, Phase4In q)
     {
         var problem = q.Designed is { } ds ? InputDesign.Apply(q.Matched, ds.Vars) : q.Matched;
+        var split = inp.TwoInputs ? null : q.Split?.Design;
+        SplitterDesign? packagedSplit = null;
         // packaged (DOH-13): the input was matched through the product's gate path; the bare amplifier is placed from the
         // lumped network, and the evaluator's packaged model is kept for the packaged bench
         DohertyProblem? packaged = null;
-        if (q.Package is not null && q.BareNetwork is { } bare) { packaged = problem; problem = problem with { Network = bare }; }
+        if (q.Package is not null && q.BareNetwork is { } bare)
+        {
+            (packaged, packagedSplit) = (problem, split);
+            problem = problem with { Network = bare };
+            // the bare amplifier beside it: matched to the bare gate, its own splitter
+            if (q.Bare is { Designed: { } bd } own) { problem = InputDesign.Apply(own.Matched, bd.Vars); split = inp.TwoInputs ? null : own.Split?.Design; }
+        }
         return new PlaceSpec
         {
             Name = Name(inp), Problem = problem, Output = p4.Design, Packaged = packaged, Dies = [inp.MainDies, inp.PeakDies],
-            Frequencies = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 5), Drives = Evaluator.Linspace(0.1, 1, 10),
-            Splitter = q.Split?.Design, Driver = DriverStep.Placed(inp, p4, q),
+            Frequencies = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 5), Drives = Evaluator.Linspace(0.1, 1, 19),
+            Splitter = split, PackagedSplitter = packagedSplit, Driver = DriverStep.Placed(inp, p4, q),
             // the scoreboard's two goals: peak power within its tolerance, efficiency at the back-off above the floor
             Goals = new OptimizeGoals(inp.PeakPower * Math.Pow(10, -inp.TolDb / 10), inp.Floor / 100),
             // L3 and L4 (DOH-15) at the specified average output power
@@ -33,8 +41,8 @@ internal static class CircuitStep
         };
     }
 
-    private static string Drives(Phase4In q) => q.Split is null
-        ? "two drives (no splitter designed, assumed)" : "through the splitter, ideal transformer to each gate (assumed)";
+    private static string Drives(Inputs inp, Phase4In q) => inp.TwoInputs || q.Split is null
+        ? "two drives" : "through the splitter, ideal transformer to each gate (assumed)";
 
     public static string Name(Inputs inp) => string.IsNullOrWhiteSpace(inp.PlaceName) ? "Doherty" : inp.PlaceName.Trim();
 
@@ -53,17 +61,16 @@ internal static class CircuitStep
             var spec = Spec(inp, p4, q);
             cells = Placement.Cells(spec);
             // packaged (§8.10): the dies, capacitors, package and wires as one product cell, placed by circuitRF in the package's frame
-            if (inp.Package.Trim().Length > 0 && Networks.PackagedPlan(inp, h, id) is { } plan)
+            var planned = inp.Package.Trim().Length > 0 ? Networks.PackagedPlan(inp, h, id) : null;
+            if (inp.Package.Trim().Length > 0 && planned is null)
+                notes.Add(Designer.Msg("warning", $"Nothing placed in {inp.Package.Trim()}: it needs a gate lead and a drain lead for each device."));
+            if (planned is { } plan)
             {
                 if (plan.Misfit is { } misfit) notes.Add(Designer.Msg("warning", $"Packaged: {misfit}."));
-                var pkgCells = PackagedPlacement.Cells(new PackagedSpec
-                {
-                    Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Networks.Loops(p4, state),
-                    Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
-                });
+                var pkgCells = PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, spec, staging));
                 cells = [.. cells, .. pkgCells];
-                notes.Add(Designer.Msg("info", $"Packaged as {pkgCells.First(c => c.Role == "product").Name}, wired in {pkgCells.First(c => c.Role == "amplifier").Name}, in {plan.Frame.Type}: GaAs die technology, 44 mil board lines, wires {F(1e3 * 0.3e-3, "0.#")} mm over the higher foot (assumed); "
-                    + (q.Package is null ? "input match to the bare gate (Design input again to match through the package)." : $"input matched through the package; the bare amplifier {spec.Name} has the same match without the package path.")));
+                notes.Add(Designer.Msg("info", $"{(plan.Frame.Laminate ? "On a laminate" : "Packaged")} as {pkgCells.First(c => c.Role == "product").Name}, wired in {pkgCells.First(c => c.Role == "amplifier").Name}, in {plan.Frame.Type}: {DieTechnology.Of(inp, null).Said}, {(plan.Frame.Laminate ? "a short line at each device; the laminate, its pinout and what else goes on it are yours to finish" : $"board lines as wide as the leads' lands, {inp.PortKind} ports in 3D")}; "
+                    + (q.Package is null ? "input match to the bare gate (Design input again to match through the package)." : $"input matched through the package; the bare amplifier {spec.Name} is matched to the bare gate.")));
             }
         }
         catch (ArgumentException e)
@@ -81,17 +88,25 @@ internal static class CircuitStep
             foreach (var (fname, text) in c.Files) { File.WriteAllText(Path.Combine(staging, fname), text); files.Add(fname); }
             var entry = new JsonObject { ["name"] = c.Name, ["files"] = files };
             if (c.Derive is { } derive) entry["derive"] = JsonNode.Parse(derive);
+            string tech = c.Role is "die" or "part" ? DieTechnology.Of(inp, null).Ref : c.Role is "product" or "chips" && Laminate.Is(inp.Package) ? Laminate.Ref(inp) : inp.PcbTech;
+            if (tech.Length > 0) entry["technology"] = tech;
+            if (c.Arrange is { } arrange) entry["arrange"] = JsonNode.Parse(arrange);
             list.Add(entry);
         }
         placed["cells"] = list;
+        placed["folder"] = Name(inp);           // all of them in one folder, named as the amplifier
+        placed["nameParam"] = "placeName";
         notes.Insert(0, Designer.Msg("info",
-            $"Placed {cells.Count} cells; level-1 devices, {Drives(q)}. Open {Name(inp)}_driveup to simulate."));
+            $"Placed {cells.Count} cells; level-1 devices, {Drives(inp, q)}. Open {Name(inp)}_driveup to simulate."));
         placed["messages"] = notes;
         var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
-        merged["p12"] = new JsonObject { ["name"] = Name(inp), ["written"] = Written(Blocks(cells)), ["conflicts"] = new JsonArray() };
+        merged["p12"] = new JsonObject { ["name"] = Name(inp), ["folder"] = Name(inp), ["written"] = Written(Blocks(cells)), ["conflicts"] = new JsonArray() };
         placed["state"] = merged;
         return placed;
     }
+
+    /// <summary>A placed cell's path in the workspace: in the folder it was placed in, or the workspace itself for a design placed before there was one.</summary>
+    private static string At(JsonObject p12, string cell) => (string?)p12["folder"] is { Length: > 0 } folder ? $"{folder}/{cell}" : cell;
 
     private static JsonObject Written(IEnumerable<PlacedCell> cells)
     {
@@ -148,12 +163,13 @@ internal static class CircuitStep
         }
         if (action == "readBack")
         {
+            Designer.Say("Reading the values back from the placed schematics");
             var rows = new JsonArray();
             Dictionary<string, IReadOnlyDictionary<string, string>> now = [];
             try { foreach (var c in Blocks(Placement.Cells(Spec(inp, p4, q)))) now[c.Name] = c.Values; } catch (ArgumentException) { }
             foreach (var (cell, was) in written)
             {
-                var r = Designer.Host(id, new JsonObject { ["call"] = "cell", ["action"] = "read", ["cell"] = cell });
+                var r = Designer.Host(id, new JsonObject { ["call"] = "cell", ["action"] = "read", ["cell"] = At(p12, cell) });
                 if ((string?)r["error"] is { } err) { messages.Add(Designer.Msg("warning", err)); continue; }
                 foreach (var (k, v) in r["values"]!.AsObject())
                     if (was![k] is { } w && (string?)w != (string?)v)
@@ -165,6 +181,7 @@ internal static class CircuitStep
             return new JsonObject { ["p12"] = p12 };
         }
 
+        Designer.Say("Writing the new values into the placed schematics");
         // update / useTool: one cell call per cell, each one write after one restore point
         bool force = action == "useTool";
         var todo = force
@@ -178,7 +195,7 @@ internal static class CircuitStep
         {
             var changes = new JsonArray([.. group.Select(t => (JsonNode)new JsonObject
             { ["name"] = t.Item2, ["expected"] = t.Item3, ["value"] = t.Item4, ["force"] = force })]);
-            var r = Designer.Host(id, new JsonObject { ["call"] = "cell", ["action"] = "update", ["cell"] = group.Key, ["changes"] = changes });
+            var r = Designer.Host(id, new JsonObject { ["call"] = "cell", ["action"] = "update", ["cell"] = At(p12, group.Key), ["changes"] = changes });
             if ((string?)r["error"] is { } err) { messages.Add(Designer.Msg("error", err)); continue; }
             foreach (var a in r["applied"]!.AsArray())
             {
@@ -225,12 +242,8 @@ internal static class CircuitStep
                     messages.Add(Designer.Msg("warning", "Packaged needs a package type and Design input."));
                     return null;
                 }
-                cells = PackagedPlacement.Cells(new PackagedSpec
-                {
-                    Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Networks.Loops(p4, state),
-                    Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
-                });
-                spec = spec with { Problem = spec.Packaged };
+                cells = PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, spec));
+                spec = spec with { Problem = spec.Packaged, Splitter = spec.PackagedSplitter };
             }
         }
         catch (ArgumentException e) { messages.Add(Designer.Msg("warning", e.Message)); return null; }
@@ -249,6 +262,13 @@ internal static class CircuitStep
         File.WriteAllText(file, bench.Cnl);
         var call = new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetFileName(file) };
         if (analysis is not null) call["analysis"] = analysis;
+        if (inp.PcbTech.Length > 0) call["technology"] = inp.PcbTech;
+        Designer.Say($"Simulating {benchChoice}: {kind switch
+        {
+            "driveup" or "pkg_driveup" => "power, efficiency and gain over drive", "device" => "the load each device sees",
+            "map" => "peaking bias against input split", "stab" => "K and μ over frequency", "env" => "the modulated signal",
+            "lineup" => "driver and final over drive", "dpd" => "linearity and ACLR, corrected", _ => bench.Name,
+        }}");
         var reply = Designer.Host(id, call);
         if ((string?)reply["error"] is { } err) { messages.Add(Designer.Msg("error", $"{benchChoice}: {err}")); return null; }
         string result = (string)reply["result"]!;
@@ -563,7 +583,7 @@ internal static class CircuitStep
         RunTable(state, ro);
         if (state?["p12"] is not JsonObject p12)
         {
-            ro["placeInfo"] = "Not placed. Place in workspace writes the cells.";
+            ro["placeInfo"] = "Not placed. Place writes the cells.";
             ro["conflicts"] = Designer.Table(["Cell", "Value", "Tool wrote", "Schematic", "Tool now"], ["", "", "", "", ""], []);
             steps["circuit"] = "notStarted";
             return;
@@ -572,7 +592,7 @@ internal static class CircuitStep
         var conflicts = (p12["conflicts"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         int pinned = (p12["pinned"] as JsonObject)?.Sum(c => c.Value!.AsObject().Count) ?? 0;
         ro["placeInfo"] = $"Placed as {(string?)p12["name"]}. " + (changes.Count == 0 ? "Up to date." : $"Out of date: {changes.Count} values.")
-            + (pinned > 0 ? $" {pinned} pinned." : "") + $"\nLevel 1; {Drives(q)}.";
+            + (pinned > 0 ? $" {pinned} pinned." : "") + $"\nLevel 1; {Drives(inp, q)}.";
         ro["conflicts"] = Designer.Table(["Cell", "Value", "Tool wrote", "Schematic", "Tool now"], ["", "", "", "", ""],
             [.. conflicts.Select(c => new[] { (string)c["cell"]!, (string)c["name"]!, (string?)c["expected"] ?? "", (string?)c["found"] ?? "missing", (string?)c["value"] ?? "" })]);
         steps["circuit"] = conflicts.Count > 0 || changes.Count > 0 ? "attention" : "done";

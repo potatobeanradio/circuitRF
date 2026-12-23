@@ -448,7 +448,28 @@ public static class PlanarBasisFunctions
             var hb = BandHalf(basis.CellB, b, e0, e1, -1.0, null);
             return (BandHalf(basis.CellA, a, e0, e1, +1.0, hb), hb);
         }
-        return (BandHalf(basis.CellA, a, e0, e1, +1.0, null), BandHalf(basis.CellB, b, e0, e1, -1.0, null));
+        return (Half(basis.CellA, a, +1.0), Half(basis.CellB, b, -1.0));
+
+        PlanarBasisHalf Half(int index, PlanarCell cell, double sign)
+        {
+            if (!basis.OverWholeFace || cell.Shape is not null) return BandHalf(index, cell, e0, e1, sign, null);
+            var (from, to) = FaceOf(cell, e0, e1);
+            return QuadHalf(index, RectRing(cell), from, to, sign, whole: true);
+        }
+    }
+
+    /// <summary>The whole face of a grid cell that a segment of it lies on.</summary>
+    internal static (EmPoint From, EmPoint To) FaceOf(PlanarCell cell, EmPoint e0, EmPoint e1)
+    {
+        double mx = 0.5 * (e0.X + e1.X), my = 0.5 * (e0.Y + e1.Y);
+        double w = Math.Abs(mx - cell.XMin), e = Math.Abs(mx - cell.XMax), s = Math.Abs(my - cell.YMin), n = Math.Abs(my - cell.YMax);
+        if (Math.Min(w, e) < Math.Min(s, n))
+        {
+            double x = w < e ? cell.XMin : cell.XMax;
+            return (new(x, cell.YMin), new(x, cell.YMax));
+        }
+        double y = s < n ? cell.YMin : cell.YMax;
+        return (new(cell.XMin, y), new(cell.XMax, y));
     }
 
     /// <summary>
@@ -476,7 +497,7 @@ public static class PlanarBasisFunctions
         return [.. r];
     }
 
-    private static PlanarBasisHalf BandHalf(int index, PlanarCell cell, EmPoint e0, EmPoint e1, double sign,
+    internal static PlanarBasisHalf BandHalf(int index, PlanarCell cell, EmPoint e0, EmPoint e1, double sign,
                                             PlanarBasisHalf? profileOf)
     {
         if (cell.IsCut)

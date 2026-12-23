@@ -205,6 +205,11 @@ public sealed record PlanarBasis(int LayerIndex, int CellA, int CellB, PlanarBas
     /// <inheritdoc cref="EdgeStart"/>
     public EmPoint? EdgeEnd { get; init; }
 
+    /// <summary>True when the grid cell of an <see cref="PlanarBasisDirection.Edge"/> basis carries it over the whole of its face, not
+    /// the strip the edge spans: the band meets only part of that face, and strips that do not fill it would have to charge the cell
+    /// (RESOLVED.md, "Strips that add up").</summary>
+    public bool OverWholeFace { get; init; }
+
     /// <summary>PCM-4 — true for a band basis.</summary>
     public bool IsEdge => Direction == PlanarBasisDirection.Edge;
 
@@ -249,6 +254,9 @@ public sealed record PlanarMesh(
     /// factored in. Only the dense system reads this.
     /// </summary>
     public PlanarRooftopMerge? Merge { get; init; }
+
+    /// <summary>The local grid's feed windows whose cells are rows; empty when every window is elementary along its port.</summary>
+    public IReadOnlyList<PlanarFeedWindow> FeedWindows { get; init; } = [];
 
     /// <summary>
     /// <b>EM-TFR — the films this mesh's cells can name.</b> Empty on a mesh with no film, on which

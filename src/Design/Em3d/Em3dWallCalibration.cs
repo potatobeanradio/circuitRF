@@ -868,6 +868,10 @@ public sealed class Em3dWallCalibration
             { zGround = floor.Z1; metal.Remove(floor); }
             else { MediumRefusal = $"The {Face} face's cross-section has no ground plane beneath it (a PEC floor, or metal across its whole width); its C′ is taken from a layered cross-section over one."; return null; }
 
+            // Metal across the whole width that stands on the floor is the floor, a carrier under a board for one: its top is the plane.
+            while (metal.FirstOrDefault(p => p.Line < 0 && p.Z0 <= zGround + tol && p.Lo <= latLo + tol && p.Hi >= latHi - tol) is { } on)
+            { zGround = Math.Max(zGround, on.Z1); metal.Remove(on); }
+
             // Layers: every dielectric spans the whole width, or the section is not layered. Kernel A's regions must tile the
             // height with no gap: a gap was not read as air, so the air under a line held up by a film drawn only elsewhere, or
             // a few nm of film between two gaps, moved C′ by a factor of two. Every gap is air.
@@ -911,8 +915,15 @@ public sealed class Em3dWallCalibration
             var (sideLo, sideHi) = lat == 0 ? (Box.Faces.XMin, Box.Faces.XMax) : (Box.Faces.YMin, Box.Faces.YMax);
             // brief-emi-13 — a PEC side wall is a 1 µm conductor the box's height tall, and kernel A's mesher sizes a conductor's cells
             // from its WIDTH: on a 3.5 mm box it cut the wall into 0.17 µm cells, 82,298 segments, which MaxSegments now refuses.
-            if (sideLo == Em3dBoundaryKind.Pec) conductors.Add(Rect("side-lo", latLo - t, latLo, 0, height));
-            if (sideHi == Em3dBoundaryKind.Pec) conductors.Add(Rect("side-hi", latHi, latHi + t, 0, height));
+            // Only a wall's inner face is seen, so where a thin one meshes past the limit the section is solved with a thick one instead.
+            int walls = conductors.Count;
+            void SideWalls(double thick)
+            {
+                conductors.RemoveRange(walls, conductors.Count - walls);
+                if (sideLo == Em3dBoundaryKind.Pec) conductors.Add(Rect("side-lo", latLo - thick, latLo, 0, height));
+                if (sideHi == Em3dBoundaryKind.Pec) conductors.Add(Rect("side-hi", latHi, latHi + thick, 0, height));
+            }
+            SideWalls(t);
 
             // R-pwl3 C′ — the mesh sized for the widest grounded metal against the narrowest line (PWL-2 Q3).
             double narrow = lines.Min(l => l.Hi - l.Lo), widest = conductors.Skip(lines.Count).Select(c => c.Outline.Max(q => q.X) - c.Outline.Min(q => q.X)).DefaultIfEmpty(narrow).Max();
@@ -927,6 +938,12 @@ public sealed class Em3dWallCalibration
                 var mesh = BoundaryMesher.Mesh(problem, new EmMeshSettings(MinCellsAcrossWidth: cells));
                 // brief-emi-13 — kernel A's solve is a dense complex matrix over the segments, three times over: a section that meshes
                 // past MaxSegments is refused before anything is allocated, rather than overflowing (or swapping) on the allocation.
+                if (mesh.Mesh.Segments.Count > MaxSegments && conductors.Count > walls)
+                {
+                    SideWalls(height / 4);
+                    problem = new EmProblem(conductors, layers, new EmGroundPlane(0, 5.8e7), [], 1e-3);
+                    mesh = BoundaryMesher.Mesh(problem, new EmMeshSettings(MinCellsAcrossWidth: cells));
+                }
                 if (mesh.Mesh.Segments.Count > MaxSegments)
                 {
                     MediumRefusal = $"The {Face} face's cross-section meshes to {mesh.Mesh.Segments.Count:N0} segments, past the " +

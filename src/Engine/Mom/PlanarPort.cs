@@ -2295,14 +2295,20 @@ public static class PlanarPorts
             // feed window the mesher kept for this port: beyond it the cells are the circuit's, not the feed's, and a
             // block there would set the standard's bulk cell to a size the feed is never meshed at. On a tensor grid
             // every cell is one position along the port and this is the march it always was.
+            //
+            // A window whose cells are ROWS across the feed is marched row by row to its end: a row is one cell of the feed.
             int runT = slotLo[seedS];
-            for (int k = 0; ; k++)
+            var feed = mesh.FeedWindows.FirstOrDefault(w => w.AlongX == alongX &&
+                (alongX ? outer >= w.X0 && outer < w.X1 && runT >= w.Y0 && runT < w.Y1
+                        : outer >= w.Y0 && outer < w.Y1 && runT >= w.X0 && runT < w.X1));
+            for (int i = outer; i >= 0 && i < nLong && CellAt(i, runT) >= 0;)
             {
-                int i = fromLow ? outer + k : outer - k;
-                if (i < 0 || i >= nLong || CellAt(i, runT) < 0) break;
+                if (feed is not null && (alongX ? i < feed.X0 || i >= feed.X1 : i < feed.Y0 || i >= feed.Y1)) break;
                 var cell = mesh.Cells[CellAt(i, runT)];
-                if ((alongX ? cell.IX1 - cell.IX : cell.IY1 - cell.IY) > 1) break;
-                run.Add(gLong[i + 1] - gLong[i]);
+                int a = alongX ? cell.IX : cell.IY, b = alongX ? cell.IX1 : cell.IY1;
+                if (feed is null && b - a > 1) break;
+                run.Add(gLong[b] - gLong[a]);
+                i = fromLow ? b : a - 1;
             }
         }
 

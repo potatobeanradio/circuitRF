@@ -9261,3 +9261,78 @@ row blocks conform, which is the construction a non-circular curve needs next.
 A follow-up the same day re-flattened gently turning chains of oblique chords into chords long enough for stacks and
 required a real corner for the edge-attractor rule's "both corners convex": the Klopfenstein example went from 11.5× to
 1.58× the staircase's unknowns, MKlopf from 10.7–15.8× to 1.55–1.59×, MRadial from 3.9–7.7× to 1.19–1.30×.
+
+## P13 — a multi-level planar point's time, and the sweep that solved nearly every point (2026-12-22)
+
+Release builds on a 10-core machine (4 performance, 6 efficiency), one solve at a time, at `MinCellsAcrossConductor` 3 on the local grid. The machine was
+in ordinary desktop use, load 10 to 12, for the "after" column. Fixtures: a 2.5-turn square spiral with a crossover on the two-metal GaAs starter, the same with
+0.5 µm of film between the metals, and a 1.6 mm FR-4 line. Two points, 5 and 15 GHz (the line: 2, 6 and 10). "First" carries the once-per-mesh
+core build. Seconds.
+
+| Fixture | N | Before: later point | After: first | After: later point | Run, before → after |
+|---|---:|---:|---:|---:|---:|
+| Spiral, no edge cells | 1,477 | 8.3 | 4.4 | **1.1** | → 6.3 |
+| Spiral, one edge cell | 3,044 | 18.9 | 17.9 | **3.0** | 51.0* → 22.2 |
+| Spiral + film, no edge cells | 3,326 | 20.0 | 12.2 | **4.9** | 48.4* → 20.8 |
+| Spiral + film, one edge cell | 4,558 | not measured | 56.6 | 11.4 | → 79.1 |
+| FR-4 line, 3 points | | | | 0.12 | 3.69* → 0.92 |
+
+\* with all four switches already on; the later-point column has all four off, as shipped.
+
+**The four switches, later point, engine before P13:**
+
+| Fixture | off | `SimdFactor` | `WallDerivativeTable` | `ShareShallowImages` | all on |
+|---|---:|---:|---:|---:|---:|
+| Spiral, no edge cells | 8.3 | 8.2 | 3.15 | | 3.36 |
+| Spiral, one edge cell | 18.9 | 17.3 | 14.4 | | 8.48 |
+| Spiral + film | 20.0 | | | 9.0 | 8.84 |
+
+`ReuseViaWeights` gained nothing on any of them. Factor alone: N = 1,477 scalar 0.083, SIMD 0.063; N = 3,044 scalar 0.573, SIMD 0.466.
+
+**Reuse: distinct (class, level pair) keys over cell pairs, scalar block.** Local grid, no edge cells 77 %; local grid, one edge cell 98 %; tensor grid
+80 %; with film 86 %. A single-level standard on the tensor grid: 0.9 %. The vector block reads each key 4 to 6.8 times.
+
+**S against the engine before.** Class-evaluated remainders: at most 2.24e-10. The offset rule: 3.6e-7 on the spiral and 6.2e-6 with film; against
+refined nodes, with film, the old rule is 6.1e-6 off and the offset rule 1.25e-7.
+
+**Edge cells, 10 GHz.** N, L, Q at none / one / three, then one against three.
+
+| Fixture | N | L, nH | Q | max \|ΔS\| | VSWR | Run, s |
+|---|---|---|---|---:|---:|---|
+| Spiral | 1,536 / 2,942 / 4,022 | 2.300 / 2.273 / 2.274 | 29.3 / 25.0 / 24.7 | 4.9e-4 | 1.0014 | 5.0 / 16.7 / 19.8 |
+| Spiral + film | 3,437 / 4,564 / 5,253 | 2.470 / 2.457 / 2.452 | 25.0 / 21.8 / 22.0 | 7.6e-4 | 1.0022 | 18 / 121† / 80 |
+| FR-4 line | 82 / 266 / 322 | | | 4.4e-4 | 1.0009 | |
+
+† under load 38; the other two under 11.
+
+A 32-sided round spiral needs 4,168 / 9,974 / 9,038 and an octagonal one 4,286 / 18,506 / 17,090 (preflight only): there one edge cell takes MORE unknowns than three.
+
+**The crossover, on a uniform line.** The leftover reflection of a de-embedded line in its own Z_c, just under the old crossover, by each method:
+
+| Stack | supplied γ, grounded port | measured γ, series gap |
+|---|---:|---:|
+| GaAs 100 µm | 6e-3 | 4e-4 |
+| FR-4 1.6 mm | 3e-2 | 1e-3 |
+| Laminate | 3e-2 | 4e-3 |
+
+The measured side is the better one from about a third of the old crossover up. The largest step at the crossover, old → new: spiral about 1e-2 at 26 GHz → 1.3e-3 at 8.7
+GHz; FR-4 line 0.11 → 5e-3 at 0.9 GHz; laminate line 0.06 → 1e-2.
+
+**Old crossover against new, one point between them, on shipped examples** (max |ΔS|; VSWR at the port that moved most):
+
+| Example | GHz | max \|ΔS\| | VSWR | \|S11\| / \|S22\| old | new |
+|---|---:|---:|---:|---|---|
+| Stepped-Z | 4.4 | 3.7e-2 | 12.6 (\|S11\| near 1) | 0.9861 / 0.9926 | 0.9907 / 0.9897 |
+| Klopfenstein taper | 4.5 | 1.9e-2 | 1.046 | 0.4202 / 0.4343 | 0.4339 / 0.4329 |
+| Stub lowpass | 4.4 | 1.0e-2 | 1.467 (\|S11\| near 1) | | |
+| Edge-coupled | 4.0 | 6.6e-3 | 1.530 (\|S11\| near 1) | | |
+| Tee | 4.2 | 5.7e-3 | 1.013 | | |
+| Branch-line | 4.2 | 5.3e-3 | 1.015 | | |
+| Covered line | 12 | 4.5e-3 | 1.007 | | |
+| Component-port stage | 12 | 4.0e-3 | 1.009 | | |
+| Thin-film resistor | 12 | 5.3e-4 | 1.007 | | |
+
+A nearly lossless two-port has |S11| = |S22|, which the new side meets on both rows where the old one did not.
+
+**The sweep, 20 to 32 GHz in 1 GHz steps on the spiral.** Before: 12 of 13 solved, not converged; uncalibrated, 11 of 13, stopped at 1.7e-3. After: 9 of 13
+both ways, converged at 2.4e-4 and 1.9e-4 against 1e-3, about 14 s each. The spline's ends alone take the uncalibrated one from 11 to 9.

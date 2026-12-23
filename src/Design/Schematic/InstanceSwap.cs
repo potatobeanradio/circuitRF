@@ -67,10 +67,10 @@ public static class InstanceSwap
 
     /// <summary>
     /// The swap run the other way (R-s2l2-5): in <paramref name="model"/>, the cell instance <paramref name="instanceName"/> becomes the part the
-    /// cell replaced, rebuilt from <paramref name="derived"/>'s recorded parameters, its file as the schematic reaches it from
-    /// <paramref name="schematicDir"/>. Returns the refusal, or null.
+    /// cell replaced, rebuilt from <paramref name="derived"/>'s recorded parameters, its file relative to <paramref name="referenceBase"/>, the folder a
+    /// run of the schematic resolves a part's file from (<see cref="SchematicCircuit.ReferenceBaseOf"/>). Returns the refusal, or null.
     /// </summary>
-    public static string? RevertToPart(SchematicEditModel model, string instanceName, CcellDerivedFrom derived, string workspaceDir, string schematicDir)
+    public static string? RevertToPart(SchematicEditModel model, string instanceName, CcellDerivedFrom derived, string workspaceDir, string referenceBase)
     {
         if (!CanRevert(derived)) return "The cell does not record the part it replaced, so there is nothing to put back.";
         int at = model.Components.FindIndex(c => c.InstanceName == instanceName && c.CellRef is not null);
@@ -85,7 +85,7 @@ public static class InstanceSwap
         string file = Path.IsPathRooted(derived.File) ? derived.File : Path.GetFullPath(Path.Combine(workspaceDir, derived.File));
         foreach (var p in derived.ReplacedParameters!)
         {
-            string expression = p.Name == "File" ? CircuitRF.Core.RefPath.ToStored(Path.GetRelativePath(schematicDir, file)) : p.Expression;
+            string expression = p.Name == "File" ? CircuitRF.Core.RefPath.ToStored(Path.GetRelativePath(referenceBase, file)) : p.Expression;
             part.Parameters.Add(new EditableParameter { Name = p.Name, Expression = expression, Unit = p.Unit, ShowOnSchematic = p.Name == "File" });
         }
         model.Components[at] = part;
@@ -96,7 +96,7 @@ public static class InstanceSwap
     public static string? RevertInFile(string cschPath, string instanceName, CcellDerivedFrom derived, string workspaceDir)
     {
         var (model, view, cellName) = SchematicPersistence.LoadFromFile(cschPath);
-        if (RevertToPart(model, instanceName, derived, workspaceDir, Path.GetDirectoryName(Path.GetFullPath(cschPath))!) is { } why) return why;
+        if (RevertToPart(model, instanceName, derived, workspaceDir, SchematicCircuit.ReferenceBaseOf(cschPath, workspaceDir)!) is { } why) return why;
         SchematicPersistence.SaveToFile(cschPath, model, cellName, view.PanX, view.PanY, view.Zoom);
         return null;
     }

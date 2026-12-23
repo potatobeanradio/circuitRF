@@ -57,6 +57,8 @@ public sealed class ComposedCoreProgram
 
     /// <summary><see cref="CoreConstituents.TransitTime"/>, seconds; 0 for none.</summary>
     public double TransitTime { get; private set; }
+    internal double TransitResistance { get; private set; }
+    internal double TransitResistanceSlope { get; private set; }
 
     // One compiled function per payload entry, in a fixed order the core reads by field. IdRF is null
     // unless the model is dispersive, and then Id is the DC current.
@@ -124,6 +126,8 @@ public sealed class ComposedCoreProgram
             k.Dispersion?.Tau,
             k.Qg.Method == Constituent.DriftMethod ? DriftCharges.Build(model) : null);
         program.TransitTime = k.TransitTime;
+        program.TransitResistance = k.TransitResistance;
+        program.TransitResistanceSlope = k.TransitResistanceSlope;
         if (noise is not null)
         {
             program.NoiseTg = Temp(noise.Tg, "Tg");
@@ -208,17 +212,33 @@ public sealed class ComposedCoreProgram
         return id;
     }
 
+    /// <summary><c>Core.TransitResistance</c> at these seeds' temperature, Ω at the base periphery, and its slope there.</summary>
+    internal double TransitOhms(ReadOnlySpan<double> seeds, out double slope)
+    {
+        double r = TransitResistance + TransitResistanceSlope * ((HasT ? seeds[2] : _t0) - 25);
+        slope = r > 0 ? TransitResistanceSlope : 0;
+        return Math.Max(r, 0);
+    }
+
     /// <summary>
     /// Both charges and their gradients over the seed lanes at one operating point, unscaled and before any
-    /// drain–source image — what the composer's report and conservation checks read (MC-8).
+    /// drain–source image — what the composer's report and conservation checks read (MC-8). A transit time counts
+    /// here as what it is to first order in frequency, and so as what a capacitance extracted from S-parameters holds:
+    /// <c>−τ·Id</c> in the drain charge, its two voltage derivatives reduced by <c>1 − R·gds</c> when the late source sits behind
+    /// a resistance. <paramref name="transit"/> false leaves it out, as the core itself does.
     /// </summary>
-    public (double Qg, double Qd) Charges(ReadOnlySpan<double> seeds, Span<double> gQg, Span<double> gQd)
+    public (double Qg, double Qd) Charges(ReadOnlySpan<double> seeds, Span<double> gQg, Span<double> gQd, bool transit = true)
     {
         Span<double> g = stackalloc double[RuntimeEvaluator.MaxInputs];
         if (Drift is not { } drift)
         {
             double q = Eval(Qg, "Qg", seeds, gQg), d = Eval(Qd, "Qd", seeds, gQd);
-            if (TransitTime != 0) Transit(Drain(seeds, g), g, ref d, gQd);
+            if (transit && TransitTime != 0)
+            {
+                d -= TransitTime * Drain(seeds, g);
+                double share = 1 - TransitOhms(seeds, out _) * g[1];
+                for (int k = 0; k < Width; k++) gQd[k] -= TransitTime * (k < 2 ? share : 1) * g[k];
+            }
             return (q, d);
         }
         double id = DriftChannel(seeds, g);
@@ -226,20 +246,13 @@ public sealed class ComposedCoreProgram
         return (qg, qd);
     }
 
-    /// <summary>Takes <c>τ·Id</c> off the drain charge and its gradient, from the channel current's.</summary>
-    internal void Transit(double id, ReadOnlySpan<double> gId, ref double qd, Span<double> gQd)
-    {
-        qd -= TransitTime * id;
-        for (int k = 0; k < Width; k++) gQd[k] -= TransitTime * gId[k];
-    }
-
     /// <summary>
     /// Both charges' Hessians over <c>(vgs, vds)</c>, <c>[h00, h01, h11]</c> each, the other lanes held: what the branch
-    /// linearisation (brief-modelcomposer-22 R-mc22-2) reads. False where a payload forms none exactly — a drift charge, a transit time, or a
+    /// linearisation (brief-modelcomposer-22 R-mc22-2) reads. False where a payload forms none exactly — a drift charge, or a
     /// table or ANN outside its training domain — and the caller differences the gradients instead.
     /// </summary>
     internal bool ChargeHessians(ReadOnlySpan<double> seeds, Span<double> hQg, Span<double> hQd)
-        => Drift is null && TransitTime == 0 && Qg.Hessian(seeds, hQg) && Qd.Hessian(seeds, hQd);
+        => Drift is null && Qg.Hessian(seeds, hQg) && Qd.Hessian(seeds, hQd);
 
     /// <summary>The current a drift charge reads: <see cref="Channel"/> without the shift, which no charge takes (R-mc19-1).</summary>
     internal double DriftChannel(ReadOnlySpan<double> seeds, Span<double> grad)

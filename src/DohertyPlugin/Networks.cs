@@ -23,9 +23,16 @@ internal sealed record Lead(string Name, double L, double C, bool Solved);
 internal sealed record PackageInfo(string Type, Lead? Main, Lead? Peaking, bool Video, Dictionary<Arrangement, string?> Misfit, string? Error)
 {
     public JsonObject? Inside { get; init; }
+    /// <summary>How wide each lead's land on the board is, m.</summary>
+    public IReadOnlyDictionary<string, double> Lands { get; init; } = new Dictionary<string, double>();
     /// <summary>The leads in pin order and the pad pin, as the host call gives them.</summary>
     public IReadOnlyList<string> Leads { get; init; } = [];
     public string Pad { get; init; } = "S";
+    /// <summary>What each numbered lead is, in a leadless package: <see cref="Inside"/> then has the leads by role, in the plan's frame.</summary>
+    public PackageRoles? Roles { get; init; }
+    public string? RoleProblem { get; init; }
+    /// <summary>What the host said of a laminate module's own pads; null for a package with leads.</summary>
+    public JsonObject? Laminate { get; init; }
 }
 
 internal static class Networks
@@ -60,8 +67,8 @@ internal static class Networks
         var arr = ArrOf(arrangement ?? inp.Arrangement);
         string? room = inp.Room == "from package" ? _pkg?.Misfit.GetValueOrDefault(arr) : arr switch
         {
-            Arrangement.ShuntWires or Arrangement.ShuntWiresAndCmatch when inp.Room == "none" => "no room for Cshunt between die and lead",
-            Arrangement.ShuntWiresAndCmatch when inp.Room == "Cshunt only" => "no room for Cmatch between die and lead",
+            Arrangement.ShuntWires or Arrangement.ShuntWiresAndCmatch when inp.Room == "none" => "no room for the blocking capacitor between die and lead",
+            Arrangement.ShuntWiresAndCmatch when inp.Room == "Cshunt only" => "no room for the T-match capacitor between die and lead",
             _ => null,
         };
         double mainMm = h.First.MainMm, alpha = Architecture.AlphaOf(inp.Architecture);
@@ -69,7 +76,7 @@ internal static class Networks
             => inp.Chain.FirstOrDefault(r => r.Path == path && r.Segment.Equals(segment, StringComparison.OrdinalIgnoreCase) && r.State != "absent") is { } r ? r.Value * 1e-9 : fallback;
         Lead chainLead = new("chain", Row("main", "Lead", 0.05e-9), 0, false);
         Lead mainLead = _pkg?.Main ?? chainLead, peakLead = _pkg?.Peaking ?? chainLead;
-        string leadSource = _pkg is { Main: not null } pk
+        string leadSource = _pkg?.Laminate is not null ? "no lead: wires to the laminate" : _pkg is { Main: not null } pk
             ? $"{pk.Type} lead {F(mainLead.L * 1e9, "0.00")} nH, {F(mainLead.C * 1e12, "0.00")} pF" + (mainLead.Solved ? ", 3D-corrected" : ", estimate, reads low")
             : $"lead {F(chainLead.L * 1e9, "0.00")} nH from Output Matching" + (_pkg?.Error is { } why ? $"; {why}" : "");
         var bias = new BiasFeed
@@ -108,7 +115,7 @@ internal static class Networks
     {
         string type = inp.Package.Trim();
         double mainMm = h.First.MainMm, peakMm = Architecture.AlphaOf(inp.Architecture) * mainMm;
-        string key = string.Join("|", type, F(mainMm, "R"), F(peakMm, "R"), inp.MainDies, inp.PeakDies, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"));
+        string key = string.Join("|", type, F(mainMm, "R"), F(peakMm, "R"), inp.MainDies, inp.PeakDies, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"), inp.BiasLeads, inp.InPkg, inp.InPkgPads, inp.Pads, Laminate.Is(type) ? inp.Arrangement : "");
         if (type.Length == 0) _pkg = null;
         else if (_pkgKey != key || _pkg is null)
         {
@@ -116,15 +123,48 @@ internal static class Networks
             if (_pkg.Error is null || Designer.Host is not null) _pkgKey = key;
         }
         bool video = _pkg?.Video ?? true;   // no type: the network stays on, as §8.7 took it
+        FitWires(inp, mainMm, peakMm);
         if (inp.BbMainMode == "by package") inp.BbMain = video;
         if (inp.BbPeakMode == "by package") inp.BbPeak = video;
+    }
+
+    /// <summary>What <see cref="FitWires"/> took away, or null.</summary>
+    public static string? WiresLeftOut { get; private set; }
+
+    /// <summary>No more wires than stand side by side on a die's pad: a series and a shunt array share the drain's.</summary>
+    private static void FitWires(Inputs inp, double mainMm, double peakMm)
+    {
+        var less = new List<string>();
+        if (_pkg?.Inside is not null)
+            foreach (var (path, mm, dies) in new[] { ("main", mainMm, Math.Max(1, inp.MainDies)), ("peaking", peakMm, Math.Max(1, inp.PeakDies)) })
+            {
+                double width = PackagedPlacement.DiesWidth(mm, inp.DieMmPerMm, dies);
+                string[] arrays = ArrOf(inp.Arrangement) == Arrangement.SeriesWires ? [$"{path} series"] : [$"{path} series", $"{path} shunt"];
+                var at = arrays.Select(a => inp.Wires.FindIndex(w => w.Array == a)).Where(i => i >= 0).ToList();
+                int fit = at.Count == 0 ? 0 : PackagedPlacement.WiresThatFit(width, dies, at.Max(i => inp.Wires[i].Mil) * 25.4e-6), all = at.Sum(i => inp.Wires[i].Count);
+                if (all > fit)
+                    foreach (int i in at)
+                    {
+                        var w = inp.Wires[i];
+                        inp.Wires[i] = w with { Count = Math.Max(1, w.Count * fit / all) };
+                        less.Add($"{w.Array} {inp.Wires[i].Count} of {w.Count}");
+                    }
+                int g = inp.InPkg == "none" ? -1 : inp.InParts.FindIndex(r => r.Device == path);
+                if (g < 0) continue;
+                var row = inp.InParts[g];
+                int gates = PackagedPlacement.WiresThatFit(width, dies, row.Mil * 25.4e-6);
+                if (row.Count <= gates) continue;
+                inp.InParts[g] = row with { Count = gates };
+                less.Add($"{path} gate {gates} of {row.Count}");
+            }
+        WiresLeftOut = less.Count == 0 ? null : $"Wires that fit on the dies: {string.Join(", ", less)}.";
     }
 
     private static PackageInfo Ask(string type, double mainMm, double peakMm, Inputs inp, JsonNode? id)
     {
         JsonObject? Call(JsonArray? parts)
         {
-            var call = new JsonObject { ["call"] = "package", ["name"] = type };
+            var call = new JsonObject { ["call"] = "package", ["name"] = type, ["biasLeads"] = inp.BiasLeads };
             if (parts is not null) call["parts"] = parts;
             try { return Designer.Host?.Invoke(id, call); } catch (InvalidOperationException) { return null; }
         }
@@ -132,24 +172,82 @@ internal static class Networks
         if (first is null) return new PackageInfo(type, null, null, true, new(), "no host");
         if ((string?)first["error"] is { } err) return new PackageInfo(type, null, null, true, new(), err);
         var leads = (first["leads"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var allLeads = leads.Select(l => (string?)l["name"] ?? "").ToList();
+        if (Laminate.Is(type) && first["inside"] is JsonObject)
+        {
+            // dies on a laminate: no lead between the wires and the lines
+            JsonArray? On(Arrangement a) => Parts(a, Laminate.Inside(null, PartGap), inp, mainMm, peakMm);
+            var arrs = new[] { Arrangement.SeriesWires, Arrangement.ShuntWires, Arrangement.ShuntWiresAndCmatch };
+            return new PackageInfo(type, new Lead("D1", 0, 0, true), new Lead("D2", 0, 0, true), false, arrs.ToDictionary(a => a, a => Laminate.Misfit(On(a), PartGap)), null)
+            {
+                Lands = new[] { "G1", "D1", "G2", "D2" }.ToDictionary(n => n, _ => 1e-3), Laminate = first,
+                Inside = Laminate.Inside(On(ArrOf(inp.Arrangement)), PartGap), Leads = ["G1", "D1", "G2", "D2"],
+            };
+        }
+        PackageRoles? roles = null;
+        string? roleProblem = null;
+        if (first["inside"] is JsonObject whole && allLeads.All(n => n.Length > 0 && char.IsDigit(n[0])))
+        {
+            var ends = (whole["innerEnds"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(e => (string)e["name"]!);
+            roles = PackageRoles.Of([.. leads.Where(l => ends.ContainsKey((string)l["name"]!)).Select(l => ((string)l["name"]!, (string?)l["side"] ?? "", (double)ends[(string)l["name"]!]["y"]!))],
+                inp.Pads, out roleProblem);
+            if (roles is not null) { first["inside"] = InRoles(whole, ends, roles); leads = [.. roles.Leads.Select(r => { var l = (JsonObject)leads.First(q => (string?)q["name"] == r.Value).DeepClone(); l["name"] = r.Key; return l; })]; }
+        }
         Lead? L(string name) => leads.FirstOrDefault(l => (string?)l["name"] == name) is { } l
             ? new Lead(name, (double)l["inductance"]!, (double)l["capacitance"]!, (bool?)l["solved"] ?? false) : null;
-        var main = L("D1"); var peak = L("D2") ?? main;
+        var drains = Drains(first["inside"] as JsonObject);
+        var main = L(drains.Main); var peak = L(drains.Peaking) ?? main;
         bool video = leads.Any(l => ((string?)l["name"] ?? "").StartsWith('V'));
         var misfit = new Dictionary<Arrangement, string?>();
         if (first["inside"] is JsonObject inside && main is not null)
             foreach (var arr in new[] { Arrangement.SeriesWires, Arrangement.ShuntWires, Arrangement.ShuntWiresAndCmatch })
             {
                 var parts = Parts(arr, inside, inp, mainMm, peakMm);
-                var room = parts is null ? null : Call(parts)?["room"] as JsonObject;
+                var room = parts is null ? null : Call(roles is null ? parts : AsDrawn(parts))?["room"] as JsonObject;
                 misfit[arr] = room?["misfits"] is JsonArray { Count: > 0 } m && m[0] is JsonObject mf
-                    ? $"no room: {(string?)mf["part"]}, {(string?)mf["why"]}" : null;
+                    ? $"no room: {((string?)mf["part"])?.Replace("Cshunt", "blocking capacitor").Replace("Cmatch", "T-match capacitor")}, {(string?)mf["why"]}" : null;
             }
-        return new PackageInfo(type, main, peak, video, misfit, main is null ? $"{type}: no D1 lead" : null)
+        return new PackageInfo(type, main, peak, video, misfit, main is null ? $"{type}: no drain lead" : null)
         {
-            Inside = first["inside"] as JsonObject, Leads = [.. leads.Select(l => (string?)l["name"] ?? "")], Pad = (string?)first["pad"] ?? "S",
+            Lands = roles is null ? (first["lands"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(l => (string)l["name"]!, l => (double)l["width"]!)
+                : ((JsonArray)first["inside"]!["innerEnds"]!).OfType<JsonObject>().ToDictionary(l => (string)l["name"]!, l => (double)l["width"]!),   // a leadless land is as wide as its pad
+            Inside = first["inside"] as JsonObject, Leads = allLeads, Roles = roles, RoleProblem = roleProblem, Pad = (string?)first["pad"] ?? "S",
         };
     }
+
+    /// <summary>The inside of a leadless package as the parts are planned: its leads by role, a quarter turn round (<see cref="PackageRoles"/>).</summary>
+    private static JsonObject InRoles(JsonObject inside, Dictionary<string, JsonObject> ends, PackageRoles roles)
+    {
+        var o = (JsonObject)inside.DeepClone();
+        o["innerEnds"] = new JsonArray([.. roles.Leads.Select(r =>
+        {
+            var e = ends[r.Value];
+            var (x, y) = PackageRoles.In((double)e["x"]!, (double)e["y"]!);
+            return (JsonNode)new JsonObject { ["name"] = r.Key, ["x"] = x, ["y"] = y, ["width"] = (double)e["height"]!, ["height"] = (double)e["width"]! };
+        })]);
+        o["attachShape"] = new JsonArray([.. (inside["attachShape"] as JsonArray ?? []).OfType<JsonArray>().Select(q =>
+        {
+            var (x, y) = PackageRoles.In((double)q[0]!, (double)q[1]!);
+            return (JsonNode)new JsonArray(x, y);
+        })]);
+        return o;
+    }
+
+    /// <summary>Planned parts back in the package's own frame, as the host call takes them.</summary>
+    private static JsonArray AsDrawn(JsonArray parts) => new([.. parts.OfType<JsonObject>().Select(p =>
+    {
+        var (x, y) = PackageRoles.Out((double)p["x"]!, (double)p["y"]!);
+        return (JsonNode)new JsonObject { ["name"] = (string?)p["name"], ["x"] = x, ["y"] = y, ["width"] = (double)p["height"]!, ["height"] = (double)p["width"]! };
+    })]);
+
+    /// <summary>Which pad is which, of a leadless package.</summary>
+    public static string RolesSaid() => _pkg?.Roles is { } r ? string.Join(", ", r.Leads.OrderBy(q => q.Key[1]).ThenByDescending(q => q.Key[0]).Select(q => $"{q.Key} pad {q.Value}")) : "";
+    public static string? RoleProblem => _pkg?.RoleProblem;
+
+    /// <summary>The main's and the peaking device's drain leads.</summary>
+    private static (string Main, string Peaking) Drains(JsonObject? inside) =>
+        PackagedPlacement.DrainLeads((inside?["innerEnds"] as JsonArray ?? []).OfType<JsonObject>().Select(e => ((string)e["name"]!, (double)e["x"]!))) is { } d
+            ? (d.Main, d.Peaking ?? "") : ("D1", "D2");
 
     /// <summary>The parts of <paramref name="arr"/> as rectangles in the package frame (m): from each drain lead's inner end
     /// inward, Cmatch, Cshunt, then the dies, each as wide as the dies.</summary>
@@ -157,12 +255,15 @@ internal static class Networks
     {
         var ends = (inside["innerEnds"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         var parts = new JsonArray();
-        foreach (var (path, lead, mm, dies) in new[] { ("main", "D1", mainMm, inp.MainDies), ("peaking", "D2", peakMm, inp.PeakDies) })
+        var drains = Drains(inside);
+        foreach (var (path, lead, mm, dies) in new[] { ("main", drains.Main, mainMm, inp.MainDies), ("peaking", drains.Peaking, peakMm, inp.PeakDies) })
         {
             if (ends.FirstOrDefault(e => (string?)e["name"] == lead) is not { } end) return null;
             double x = (double)end["x"]!, y = (double)end["y"]!, sign = Math.Sign(y) is 0 ? 1 : Math.Sign(y);
-            double width = mm * inp.DieMmPerMm * 1e-3 + (Math.Max(1, dies) - 1) * PartGap;
+            double width = PackagedPlacement.DiesWidth(mm, inp.DieMmPerMm, Math.Max(1, dies));
             double cursor = y - sign * ((double)end["height"]! / 2 + PartGap);
+            // on the pad at the lead's place, where it is stepped or stops short of the lead
+            if (PadEdge(inside, x - width / 2, x + width / 2, sign) is { } edge) cursor = sign * Math.Min(sign * cursor, sign * edge - PadEdgeGap);
             void Bar(string name, double depth)
             {
                 parts.Add(new JsonObject { ["name"] = $"{path} {name}", ["x"] = x, ["y"] = cursor - sign * depth / 2, ["width"] = width, ["height"] = depth });
@@ -171,8 +272,63 @@ internal static class Networks
             if (arr == Arrangement.ShuntWiresAndCmatch) Bar("Cmatch", inp.CapDepth);
             if (arr != Arrangement.SeriesWires) Bar("Cshunt", inp.CapDepth);
             Bar("die", inp.DieDepth);
+            if (inp.InPkg != "none") Bar("Cin", inp.InPkg == "IPD" || inp.InPkgPads == 2 ? Math.Max(IpdDepth, inp.CapDepth) : inp.CapDepth);   // on toward the gate lead
         }
         return parts;
+    }
+
+    private const double PadEdgeGap = 0.1e-3;   // the room check's own clearance
+
+    /// <summary>How far toward the leads the pad reaches over the whole of <paramref name="x0"/>..<paramref name="x1"/>, or null.</summary>
+    private static double? PadEdge(JsonObject inside, double x0, double x1, double sign)
+    {
+        var ring = (inside["attachShape"] as JsonArray ?? []).OfType<JsonArray>().Select(q => (X: (double)q[0]!, Y: (double)q[1]!)).ToList();
+        if (ring.Count < 4) return null;
+        double least = double.PositiveInfinity;
+        foreach (double x in new[] { x0, (x0 + x1) / 2, x1 }.Concat(ring.Select(q => q.X).Where(q => q > x0 && q < x1).SelectMany(q => new[] { q - 1e-9, q + 1e-9 })))
+        {
+            double far = double.NegativeInfinity;
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+                if (ring[i].X > x != ring[j].X > x) far = Math.Max(far, sign * (ring[i].Y + (x - ring[i].X) * (ring[j].Y - ring[i].Y) / (ring[j].X - ring[i].X)));
+            least = Math.Min(least, far);
+        }
+        return double.IsFinite(least) && least > 0 ? sign * least : null;
+    }
+
+    private const double IpdDepth = 1e-3;   // two bond pads, a gap and room for its inductor (assumed)
+
+    /// <summary>The input match each device has in the package, sized to the gate wires Simulate wires drew where it has run.</summary>
+    public static PackageInput?[] InputMatch(Inputs inp, Phase4 p4, JsonNode? state)
+    {
+        if (inp.InPkg == "none" || inp.Package.Trim().Length == 0) return [null, null];
+        var per = inp.PerMm;
+        return [.. new[] { ("main", p4.Design.Main.Mm), ("peaking", p4.Design.Peaking.Mm) }.Select(q =>
+        {
+            var row = inp.InParts.FirstOrDefault(r => r.Device == q.Item1);
+            return PackageInput.Size(per.RinOhmMm / q.Item2, per.Cgs * q.Item2, inp.InPkgR, inp.InPkg == "IPD", inp.InPkgPads, p4.Design.Centre, WireL(p4, state, $"{q.Item1} gate"), row.C, row.L, row.CLead);
+        })];
+    }
+
+    /// <summary>An array's inductance as Simulate wires found it, or null.</summary>
+    private static double? WireL(Phase4 p, JsonNode? state, string array) =>
+        state?["p4phys"] is JsonObject ph && (string?)ph["shape"] == Shape(p.Spec) && ph["names"] is JsonArray names && ph["L"] is JsonArray l
+        && names.Select(x => (string?)x).ToList().IndexOf(array) is int i and >= 0 && (double)l[i]! > 0 ? (double)l[i]! : null;
+
+    /// <summary>What the input match in the package does, a line a device.</summary>
+    public static string InputMatchInfo(Inputs inp, Phase4 p4, JsonNode? state)
+    {
+        var m = InputMatch(inp, p4, state);
+        if (m[0] is null) return inp.InPkg == "none" ? "" : "Needs a package type.";
+        static string Z(Complex z) => Math.Abs(z.Imaginary) < 0.05 ? $"{F(z.Real, "0.0#")} Ω" : $"{F(z.Real, "0.0#")} {(z.Imaginary < 0 ? "−" : "+")} j{F(Math.Abs(z.Imaginary), "0.0")} Ω";
+        var lines = new List<string>();
+        foreach (var (name, q) in new[] { ("Main", m[0]!), ("Peaking", m[1]!) })
+        {
+            bool sized = WireL(p4, state, $"{name.ToLowerInvariant()} gate") is not null;
+            lines.Add($"{name}: gate {Z(q.Gate)} to {Z(q.At)}. Gate wires {F(q.WireL * 1e9, "0.00")} nH{(sized ? "" : " wanted")}, C {F(q.CGate * 1e12, "0.#")} pF"
+                + (q.HasSeries ? $", L {F(q.Lser * 1e9, "0.00")} nH, C at lead {F(q.CLead * 1e12, "0.#")} pF." : "."));
+        }
+        if (WireL(p4, state, "main gate") is null) lines.Add("Press Simulate wires to size the gate wires.");
+        return string.Join("\n", lines);
     }
 
     /// <summary>What packaged Place writes from (DOH-12): the package's frame and the die plan's bars for the picked
@@ -186,10 +342,26 @@ internal static class Networks
         if (Parts(arr, inside, inp, mainMm, peakMm) is not { } parts) return null;
         var ends = (inside["innerEnds"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(e => (string)e["name"]!,
             e => ((double)e["x"]!, (double)e["y"]!, (double)e["width"]!, (double)e["height"]!));
-        var frame = new PackageFrame(_pkg.Type, _pkg.Leads, _pkg.Pad, ends, (double?)inside["leadTop"] ?? 0.5e-3);
+        var frame = new PackageFrame(_pkg.Type, _pkg.Leads, _pkg.Pad, ends, (double?)inside["leadTop"] ?? 0.5e-3, _pkg.Lands) { Roles = _pkg.Roles, Laminate = _pkg.Laminate is not null };
         var rects = parts.OfType<JsonObject>().Select(o => new PartRect((string)o["name"]!, (double)o["x"]!, (double)o["y"]!,
             (double)o["width"]!, (double)o["height"]!)).ToList();
         return (frame, rects, _pkg.Misfit.GetValueOrDefault(arr));
+    }
+
+    /// <summary>What packaged Place writes for <paramref name="spec"/>: the design's wires and die technology. <paramref name="staging"/>, when it is
+    /// given, gets the plain die's technology.</summary>
+    public static PackagedSpec Packaged(Inputs inp, Phase4 p4, JsonNode? state, (PackageFrame Frame, List<PartRect> Parts, string? Misfit) plan, PlaceSpec spec, string? staging = null)
+    {
+        var die = DieTechnology.Of(inp, staging);
+        string? artwork = _pkg?.Laminate is { } lam ? Laminate.Artwork(inp, plan.Parts, lam) : null;
+        return new PackagedSpec
+        {
+            Artwork = artwork, ChipSize = inp.Smt == "none" ? null : inp.Smt, LineLength = plan.Frame.Laminate ? 1e-3 : 2.54e-3, LineWidth = plan.Frame.Laminate ? Laminate.LineWidth(inp) : 0.2e-3,
+            Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Loops(p4, state), Layers = die.Layers, DieTop = die.Top, PortKind = inp.PortKind, BiasLeads = inp.BiasLeads,
+            Wires = inp.Wires.Select(w => (w.Array, w.Count, w.Mil)).Concat(inp.InParts.Select(r => ($"{r.Device} gate", r.Count, r.Mil)))
+                .GroupBy(w => w.Item1).ToDictionary(g => g.Key, g => (g.First().Item2, g.First().Item3 * 25.4e-6)),
+            InputMatch = InputMatch(inp, p4, state),
+        };
     }
 
     private static string Shape(OutputSpec s) => string.Join("|", OutputOptimizer.Names(s));
@@ -209,6 +381,7 @@ internal static class Networks
             // a quick start until Optimize is pressed; locked values (Cshunt, bias lengths) apply without a new search
             if (_quickKey != shape + inp.HeavyKey() || _quickX is null)
             {
+                Designer.Say("Finding a first output network");
                 _quickX = OutputOptimizer.Evolve(spec with { MaxRfShare = 0, GainSpreadDb = 0, AmPmDeg = 0, CdsSpread = 0 }, 30, 100, 0);
                 _quickKey = shape + inp.HeavyKey();
             }
@@ -242,7 +415,9 @@ internal static class Networks
         var picked = Spec(inp, h);
         if (action == "optimize")
         {
-            var r = OutputOptimizer.Search(picked.Spec, inp.Starts, 60, 300);
+            const string what = "Optimizing wires, capacitors and board lines over the band";
+            Designer.Say(what, 0);
+            var r = OutputOptimizer.Search(picked.Spec, inp.Starts, 60, 300, progress: f => Designer.Say(what, f));
             kept["p4"] = new JsonObject
             {
                 ["shape"] = Shape(picked.Spec), ["x"] = new JsonArray([.. r.Best.X.Select(v => (JsonNode)JsonValue.Create(v))]),
@@ -256,13 +431,15 @@ internal static class Networks
         foreach (var name in ArrNames)
         {
             var (spec, room, _) = Spec(inp, h, name);
-            if (room is not null) { rows.Add(new JsonArray(name, "—", "—", "—", "—", room)); continue; }
-            var r = OutputOptimizer.Search(spec, inp.Starts, 60, 300);
+            if (room is not null) { rows.Add(new JsonArray(Inputs.Shown(name), "—", "—", "—", "—", room)); continue; }
+            string what = $"Optimizing with {name} ({Array.IndexOf(ArrNames, name) + 1} of {ArrNames.Length})";
+            Designer.Say(what, 0);
+            var r = OutputOptimizer.Search(spec, inp.Starts, 60, 300, progress: f => Designer.Say(what, f));
             var b = r.Best;
-            rows.Add(new JsonArray(name, F(100 * b.WorstEfficiency, "0"), F(b.WorstPeakDb, "0.0"), F(100 * b.AverageEfficiency, "0"),
+            rows.Add(new JsonArray(Inputs.Shown(name), F(100 * b.WorstEfficiency, "0"), F(b.WorstPeakDb, "0.0"), F(100 * b.AverageEfficiency, "0"),
                 $"{r.Succeeded} of {r.Starts.Count}", r.Spread));
             if (name == inp.Arrangement) mine = b.WorstEfficiency;
-            else if (b.WorstEfficiency > bestOther) { bestOther = b.WorstEfficiency; bestName = name; }
+            else if (b.WorstEfficiency > bestOther) { bestOther = b.WorstEfficiency; bestName = Inputs.Shown(name); }
         }
         kept["p4arr"] = rows;
         if (double.IsFinite(mine) && bestOther > mine + 0.02)
@@ -280,7 +457,7 @@ internal static class Networks
         {
             var b = p.Baseband[paths[0].Decoupling.On ? 1 : 0];
             if (b.Peaks.FirstOrDefault() is { } first)
-                p.Notes.Add($"{string.Join(", ", off)}: with shunt wires and no baseband network, Cshunt and the bias lines resonate at {Designer.Fq(first.Frequency)}.");
+                p.Notes.Add($"{string.Join(", ", off)}: with a shunt L and no baseband network, the blocking capacitor and the bias lines resonate at {Designer.Fq(first.Frequency)}.");
         }
         if (state?["p4arrNote"] is JsonValue an && ((string?)an ?? "").Length > 0) p.Notes.Add((string)an!);
         var info = new List<string> { p.Source, p.LeadSource };
@@ -289,11 +466,11 @@ internal static class Networks
             info.Add(inp.Package.Trim().Length == 0 ? "Baseband net: on, no package named"
                 : $"Baseband net by package: {(_pkg?.Video ?? true ? "on, video leads" : "off, no video leads")}");
         foreach (var (path, (tot, res)) in new[] { ("Main", p.ShuntL[0]), ("Peaking", p.ShuntL[1]) })
-            info.Add(double.IsFinite(tot) ? $"{path}: shunt L {F(tot * 1e9, "0.00")} nH, resonant {F(res * 1e9, "0.00")} nH (×{F(tot / res, "0.00")})" : $"{path}: no shunt L");
+            info.Add(double.IsFinite(tot) && tot < 1e3 * res ? $"{path}: shunt L {F(tot * 1e9, "0.00")} nH, resonant {F(res * 1e9, "0.00")} nH (×{F(tot / res, "0.00")})" : $"{path}: no shunt L");
         var n = d.NodeLoad(d.Centre);
         info.Add($"Node {Designer.Z(n)} Ω at {Designer.Fq(d.Centre)}");
         if (inp.BiasCL <= 0 && inp.BiasLines > 0) info.Add($"RF cap {F(inp.BiasC * 1e12, "0.#")} pF needs {F(Decoupling.SelfLFromResonance(inp.BiasC, d.Centre) * 1e9, "0.000")} nH");
-        if (p.PhysicalAvg is not null) info.Add($"Wires physical: die {F(DieTop * 1e3, "0.##")}, caps {F(CapTop * 1e3, "0.##")} mm high, loops {F(Loop * 1e3, "0.#")} mm, assumed");
+        if (p.PhysicalAvg is not null) info.Add($"Wires simulated: dies and capacitors {F(inp.DieThick * 1e3, "0.##")} mm high, loops {F(Loop * 1e3, "0.#")} mm, assumed");
         info.AddRange(p.Notes);
         r["netInfo"] = string.Join("\n", info);
 
@@ -426,7 +603,7 @@ internal static class Networks
 
     // ── R-doh10-8: the wires made physical (§8.3) ─────────────────────────────────
 
-    private const double DieTop = 0.1e-3, CapTop = 0.15e-3, Loop = 0.3e-3, PadIn = 0.1e-3;   // assumed, said on screen
+    private const double Loop = 0.3e-3, PadIn = 0.14e-3, PadMargin = 0.1e-3;   // assumed, said on screen
     private static readonly string[] PhysArrays = ["main series", "main shunt", "peaking series", "peaking shunt"];
 
     /// <summary>
@@ -438,12 +615,12 @@ internal static class Networks
     /// </summary>
     public static JsonObject? Physical(Inputs inp, Heavy h, JsonNode? id, JsonNode? state, JsonArray messages)
     {
-        if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Make physical runs inside circuitRF.")); return null; }
-        if (_pkg?.Inside is not { } inside) { messages.Add(Designer.Msg("error", "Make physical needs a package type.")); return null; }
+        if (Designer.Host is null || Designer.Staging is null) { messages.Add(Designer.Msg("error", "Simulate wires runs inside circuitRF.")); return null; }
+        if (_pkg?.Inside is not { } inside) { messages.Add(Designer.Msg("error", "Simulate wires needs a package type.")); return null; }
         string staging = Designer.Staging, pkgType = _pkg.Type;
         var arr = ArrOf(inp.Arrangement);
         double mainMm = h.First.MainMm, peakMm = Architecture.AlphaOf(inp.Architecture) * mainMm;
-        if (Parts(arr, inside, inp, mainMm, peakMm) is not { } parts) { messages.Add(Designer.Msg("error", $"{pkgType}: no D1 and D2 leads.")); return null; }
+        if (Parts(arr, inside, inp, mainMm, peakMm) is not { } parts) { messages.Add(Designer.Msg("error", $"{pkgType}: fewer than two drain leads.")); return null; }
         var rect = parts.OfType<JsonObject>().ToDictionary(o => (string)o["name"]!, o => o);
         var ends = (inside["innerEnds"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(e => (string)e["name"]!, e => e);
         double leadTop = (double?)inside["leadTop"] ?? 0.5e-3;
@@ -451,11 +628,14 @@ internal static class Networks
         JsonArray Pt(double x, double y, double z) => new(Nm(x), Nm(y), Nm(z));
         var p4 = Compute(inp, h, state);
         var fs = new[] { p4.Spec.Low, p4.Design.Centre, p4.Spec.High };
-        // the old values: the network's own, for an array of that path
+        // the old values: the network's own, for an array of that path; the input match's, for its gate wires
+        var gates = InputMatch(inp, p4, null);
+        var drains = Drains(inside);
         double Old(string name) => name switch
         {
             "main series" => p4.Design.Main.SeriesL, "main shunt" => p4.Design.Main.ShuntL,
-            "peaking series" => p4.Design.Peaking.SeriesL, _ => p4.Design.Peaking.ShuntL,
+            "peaking series" => p4.Design.Peaking.SeriesL, "peaking shunt" => p4.Design.Peaking.ShuntL,
+            "main gate" => gates[0]!.Wanted, _ => gates[1]!.Wanted,
         };
         var names = new List<string>();
         var lengths = new List<double>();
@@ -463,32 +643,45 @@ internal static class Networks
         {
             var arrays = new JsonArray();
             names.Clear(); lengths.Clear();
-            foreach (var (path, lead) in new[] { ("main", "D1"), ("peaking", "D2") })
+            foreach (var (path, lead) in new[] { ("main", drains.Main), ("peaking", drains.Peaking) })
             {
                 var die = rect[$"{path} die"];
                 double x0 = (double)die["x"]!, w = (double)die["width"]!, sign = Math.Sign((double)ends[lead]["y"]!);
                 double y0 = (double)die["y"]! + sign * ((double)die["height"]! / 2 - PadIn);
-                foreach (var (kind, y1, z1, half) in new[] { ("series", (double)ends[lead]["y"]!, leadTop, 0.0),
-                                                              ("shunt", rect.TryGetValue($"{path} Cshunt", out var cs) ? (double)cs["y"]! : double.NaN, CapTop, 0.5) })
+                int Count(string kind) => inp.Wires.FirstOrDefault(r => r.Array == $"{path} {kind}").Count;
+                bool hasShunt = rect.ContainsKey($"{path} Cshunt");
+                var share = PackagedPlacement.Share(Math.Max(1, Count("series")), hasShunt ? Math.Max(1, Count("shunt")) : 0);
+                foreach (var (kind, y1, z1, at) in new[] { ("series", (double)ends[lead]["y"]!, leadTop, share.Series),
+                                                              ("shunt", rect.TryGetValue($"{path} Cshunt", out var cs) ? (double)cs["y"]! : double.NaN, inp.DieThick, share.Shunt) })
                 {
                     if (double.IsNaN(y1)) continue;
                     var row = inp.Wires.FirstOrDefault(r => r.Array == $"{path} {kind}");
                     if (row.Count < 1) continue;
-                    double zt = Math.Max(DieTop, z1) + (loops.Count > names.Count ? loops[names.Count] : Loop), dy = y1 - y0;
+                    Add(kind, row.Count, row.Mil, y0, y1, z1, at);
+                }
+                if (rect.TryGetValue($"{path} Cin", out var ci) && inp.InParts.FirstOrDefault(r => r.Device == path) is { Count: > 0 } g)
+                {
+                    double foot = inp.InPkgPads == 2 ? PackagedPlacement.PadCentre((double)ci["height"]!) : (double)ci["height"]! / 5;
+                    Add("gate", g.Count, g.Mil, (double)die["y"]! - sign * ((double)die["height"]! / 2 - PadIn), (double)ci["y"]! + sign * foot, inp.DieThick, PackagedPlacement.Share(g.Count, 0).Series);
+                }
+
+                void Add(string kind, int count, double mil, double y0, double y1, double z1, double[] at)
+                {
+                    double zt = Math.Max(inp.DieThick, z1) + (loops.Count > names.Count ? loops[names.Count] : Loop), dy = y1 - y0;
                     var wires = new JsonArray();
-                    for (int i = 0; i < row.Count; i++)
+                    for (int i = 0; i < count; i++)
                     {
-                        double x = x0 - w / 2 + (i + 0.5 + half * (i < row.Count - 1 ? 1 : 0)) * w / row.Count;
-                        double d = row.Mil * 25.4e-6;
+                        double x = x0 + (at[i] - 0.5) * (w - 2 * PadMargin);
+                        double d = mil * 25.4e-6;
                         wires.Add(new JsonObject
                         {
                             ["DiameterNm"] = Nm(d), ["Material"] = "Gold", ["FootLengthNm"] = Nm(2 * d),
-                            ["Points"] = new JsonArray(Pt(x, y0, DieTop), Pt(x, y0 + dy / 4, zt), Pt(x, y0 + 3 * dy / 4, zt), Pt(x, y1, z1)),
+                            ["Points"] = new JsonArray(Pt(x, y0, inp.DieThick), Pt(x, y0 + dy / 4, zt), Pt(x, y0 + 3 * dy / 4, zt), Pt(x, y1, z1)),
                         });
                     }
                     arrays.Add(new JsonObject { ["Name"] = $"{path} {kind}", ["Wires"] = wires });
                     names.Add($"{path} {kind}");
-                    lengths.Add(Math.Abs(dy) + 2 * (zt - DieTop));
+                    lengths.Add(Math.Abs(dy) + 2 * (zt - inp.DieThick));
                 }
             }
             return arrays;
@@ -497,8 +690,10 @@ internal static class Networks
         int mid = 1;
         double w0 = 2 * Math.PI * fs[mid];
         // one coupled solve of the whole segment: each array's self L, and Z for the coupling
+        int solves = 0;
         (double[] L, Complex[,] Z)? Solve(IReadOnlyList<double> loops)
         {
+            Designer.Say($"Simulating the bond wires, sizing their loops (pass {++solves})");
             var arrays = Build(loops);
             int n = names.Count;
             File.WriteAllText(Path.Combine(staging, stem + ".wBond"), new JsonObject
@@ -506,7 +701,7 @@ internal static class Networks
                 ["FormatVersion"] = 1, ["GroundPlaneEnabled"] = true, ["IncludeCapacitance"] = false, ["OvermoldEr"] = 1,
                 ["ReadoutFrequencyGHz"] = p4.Design.Centre / 1e9, ["OperatingTempC"] = 20, ["Arrays"] = arrays,
             }.ToJsonString());
-            var cnl = new System.Text.StringBuilder($"; {pkgType}: every wire array of both paths, one segment (Doherty Designer, Make physical)\n");
+            var cnl = new System.Text.StringBuilder($"; {pkgType}: every wire array of both paths, one segment (Doherty Designer, Simulate wires)\n");
             for (int k = 0; k < n; k++) cnl.Append(CultureInfo.InvariantCulture, $"Term:T{k + 1} a{k + 1} 0 Num={k + 1} Z=50\n");
             cnl.Append("wBond:WB1");
             for (int k = 0; k < n; k++) cnl.Append(CultureInfo.InvariantCulture, $" a{k + 1} 0");
@@ -551,7 +746,7 @@ internal static class Networks
             rows.Add(new JsonArray(names[k], F(lengths[k] * 1e3, "0.00"), F(hk[k] * 1e3, "0.00"), F(target[k] * 1e9, "0.000"), F(l[k] * 1e9, "0.000") + (off ? " ✗" : ""),
                 j < 0 ? "—" : $"{F(kk, "0.00")} to {names[j]}"));
             if (off) messages.Add(Designer.Msg("warning", $"{names[k]}: {F(l[k] * 1e9, "0.00")} nH at a {F(hk[k] * 1e3, "0.0")} mm loop, network wants {F(target[k] * 1e9, "0.00")} nH: " +
-                (l[k] > target[k] ? "more or shorter wires" : names[k].EndsWith("shunt", StringComparison.Ordinal) ? "fewer wires, or Cshunt further" : "fewer or longer wires") + "."));
+                (l[k] > target[k] ? "more or shorter wires" : names[k].EndsWith("shunt", StringComparison.Ordinal) ? "fewer wires, or the blocking capacitor further" : "fewer or longer wires") + "."));
         }
         messages.Add(Designer.Msg("info", $"Wires made physical: one wBond of {n} arrays, {pkgType}."));
         return new JsonObject

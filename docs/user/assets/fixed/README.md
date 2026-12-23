@@ -26,7 +26,8 @@ The plan is cut lower than the example's own plot, which crosses the loops and s
 ## AN-06's pictures
 
 The `an06-*.svg` pictures belong to [AN-06](../../app-notes/an06-em-of-spirals-and-mim-capacitors.html): a generic spiral and capacitor
-drawn on the shipped `mmic-GaAs_2LM_100um` technology, with no solve behind them. The two layouts are `circuitrf render <cell>.clay -o
+drawn on the shipped `mmic-GaAs_2LM_100um` technology. Only `an06-edge-cells-q.svg` has solves behind it: the square spiral of
+`an06-edge-cells-mesh.svg`, four ways, 1 to 13 GHz. The two layouts are `circuitrf render <cell>.clay -o
 x.svg --outline-text` with callouts added; the 3D ones are the 3D view's vector picture of the same cells, every layer shown, the dielectrics
 translucent; `an06-port-types.svg` is drawn by hand. The `an06-mesh*.svg` pairs are real meshes of
 the same two cells, made by **Mesh** with the settings in each caption. The solid ground plane, its label and the corner labels are added.

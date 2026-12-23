@@ -43,21 +43,31 @@ public static partial class VacaskRunner
         return ds;
     }
 
+    /// <summary>The operating point of each oscillator analysis's kick net, by analysis name: the kick is added to it. The DC engine finds it; an analysis
+    /// whose net or operating point it cannot find is left out, and its kick starts from 0 V.</summary>
+    public static IReadOnlyDictionary<string, double> KickDc(ElaboratedNetlist nl, IEnumerable<Analysis> analyses, AnalysisSettings? settings = null)
+    {
+        var at = new Dictionary<string, double>();
+        double[]? volts = null;
+        foreach (var a in analyses.OfType<OscillatorAnalysis>())
+            try
+            {
+                if (VacaskPeriodic.Resolve(a, nl).KickNet is not { } net || !nl.Nodes.TryGetIndex(net, out int node) || node <= 0) continue;
+                volts ??= NonlinearDcEngine.Run(nl, settings) is { Converged: true } dc ? [.. dc.NodeVoltages] : [];
+                if (node - 1 < volts.Length) at[a.Name] = volts[node - 1];
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }     // the writer refuses the analysis by name if it has to
+        return at;
+    }
+
     /// <summary>The oscillator analysis <paramref name="a"/> of <paramref name="nl"/> by VACASK's <c>pss</c> of a free-running circuit:
     /// <c>Fosc</c> from the converged period, <c>Aosc</c> the amplitude at the OscProbe, and the harmonic-balance cubes at that frequency.</summary>
     public static DataSet RunOsc(OscillatorAnalysis a, ElaboratedNetlist nl, AnalysisSettings? settings, RunControl? control = null)
     {
         string who = $"Oscillator '{a.Name}'";
         var setup = Resolve(() => VacaskPeriodic.Resolve(a, nl));
-        // the kick is added to the kick net's operating point, which the DC engine finds
-        double dc = 0;
-        if (nl.Nodes.TryGetIndex(setup.KickNet!, out int node) && node > 0)
-        {
-            try { var dcr = NonlinearDcEngine.Run(nl, settings); if (dcr.Converged && node - 1 < dcr.NodeVoltages.Length) dc = dcr.NodeVoltages[node - 1]; }
-            catch (NonlinearDcNotConvergedException) { }
-        }
         var run = Execute(a, who, nl, settings?.OutputDirectory, control, settings?.BenchName ?? "", settings?.ProgramVersion ?? "",
-                          msg => new VacaskRefusedException(msg), new Dictionary<string, double> { [a.Name] = dc });
+                          msg => new VacaskRefusedException(msg), KickDc(nl, [a], settings));
         var plot = run.Plot("periodic steady state", who, msg => new VacaskRefusedException(msg));
         var ds = PackPeriodic(nl, run, plot, setup, who, oscillator: true, out double fosc);
         AddProvenance(ds, run);

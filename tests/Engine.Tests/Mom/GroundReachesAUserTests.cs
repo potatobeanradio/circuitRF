@@ -247,7 +247,7 @@ public sealed class GroundReachesAUserTests(ITestOutputHelper output)
     /// it.</b> CL3 §0's problem one surface over, and it GATES the flip: below
     /// <see cref="PlanarCalibration.QuasiStaticCrossoverHz"/> a port is calibrated from a γ supplied
     /// by the standard's own electrostatics, and on the shipped MMIC technology the crossover is
-    /// 26.07 GHz — not a corner of the band but all of it.
+    /// 8.69 GHz — not a corner of the band but the lower part of it.
     ///
     /// <para><b>CL3's own answer does not extend and the reason is structural.</b> Its supplier is
     /// <c>R = Σ_levels Re(Z_s)·[ΔS_level·Δℓ/|ΔT|²]</c>, a sum over MESHED levels; the plane is not a

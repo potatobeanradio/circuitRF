@@ -63,6 +63,7 @@ heights</strong>, H, the distance from the line down to its ground plane: here H
 <li>Compare <strong>like with like</strong>: a calibrated port against a calibrated port, or an uncalibrated one against an uncalibrated one.</li>
 <li>In 3D, keep the air box <strong>5 H</strong> away on the sides and the top.</li>
 <li>Refine the mesh until the answer stops moving, one setting at a time.</li>
+<li>Leave <strong>Thick metal</strong> on <em>Automatic</em>, and the mesh on <strong>Auto</strong>. A spiral or a capacitor is then solved with its real <a href="#thick-metal">metal thickness</a>.</li>
 </ul>
 <h2 id="solver">Planar or 3D</h2>
 <table>
@@ -86,7 +87,7 @@ heights</strong>, H, the distance from the line down to its ground plane: here H
 </tr>
 <tr>
 <td>Metal</td>
-<td>Sheets on their levels, joined by vias; thickness enters through the metal's loss and a correction</td>
+<td>Sheets on their levels, joined by vias; or both faces and the side walls, with <em>Thick metal</em></td>
 <td>Real thickness when you ask for it</td>
 </tr>
 <tr>
@@ -101,8 +102,9 @@ heights</strong>, H, the distance from the line down to its ground plane: here H
 </tr>
 </tbody>
 </table>
-<p>A spiral is mostly flat, so the planar solver suits it. Two things are worth a 3D check. One is metal whose thickness is close
-to the gap between turns, because the facing sidewalls then matter. The other is a crossover that stands on tall posts.</p>
+<p>A spiral is mostly flat, so the planar solver suits it. For its Q, the side walls have to be solved too. A new EM setup does that by
+itself, with <a href="#thick-metal"><em>Thick metal</em></a> on <em>Automatic</em>. A crossover that stands on tall
+posts is worth a 3D check.</p>
 <h2 id="layout">Draw the part with its leads</h2>
 <figure class="figure fixed"><span class="frame">
     <img src="../assets/fixed/an06-spiral-layout.svg" alt="The spiral from above: a straight lead from port 1 at the bottom to the outer turn, the coil, a crossover on the second metal with a via at each end, and a straight lead up to port 2">
@@ -202,15 +204,137 @@ When you see that note, refine the mesh at the metal, or use lumped ports.</p>
 <li><strong>Leave Boundary cells on Band.</strong> It meshes the slanted and curved sides of an octagonal or round coil as drawn. A staircase
 changes the coil's shape, and refining does not cure it.</li>
 <li><strong>Press Mesh before Simulate.</strong> Look at the unknown count, and at how many cells cross a turn.</li>
-<li><strong>Give each turn at least four cells across</strong>, with narrow ones at its edges. <a href="#meshing">Meshing</a> shows a poor mesh and a good
-one.</li>
+<li><strong>Leave the mesh on Auto.</strong> With thick metal it puts 2 cells across the narrowest turn and one narrow cell at each edge.
+<a href="#meshing">Meshing</a> shows a poor mesh and a good one.</li>
 <li><strong>Run three frequencies first</strong>: the bottom, the middle and the top of the band. Sweep once those look right.</li>
-<li><strong>Refine once and run again.</strong> Raise <em>Cells across conductor</em> first, then <em>Edge cells</em>. <em>Cells per wavelength</em> does little
-here, because the geometry sets the cell size. Change one at a time, so you know which one moved the answer.</li>
+<li><strong>Check that the notes say <em>Thick metal</em> for the spiral's levels.</strong> <a href="#thick-metal">One method or the other</a> says how a level gets it.</li>
+<li><strong>Refine once and run again.</strong> Set <em>Cells across conductor</em> to 3. With thick metal, more <em>Edge cells</em> do not help. <em>Cells per
+wavelength</em> does little here, because the geometry sets the cell size.</li>
 </ol>
 <p>More in <a href="../reference/mom-engine.html">The MoM engine</a>: <a href="../reference/mom-engine.html#ports">ports</a>,
 <a href="../reference/mom-engine.html#boundary-cells">boundary cells</a> and
 <a href="../reference/mom-engine.html#mesh-convergence">mesh convergence</a>.</p>
+<h3 id="thick-metal">The metal's thickness: one method or the other</h3>
+<p>The planar solver has two ways to account for the metal's thickness. In a new setup <strong>both are switched on, but each metal level gets only
+one of them</strong>. They never add up.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Wider sheet</th>
+<th>Thick metal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Setting</strong>, under <em>Solver options</em></td>
+<td><em>Model metal thickness as wider sheet</em></td>
+<td><em>Automatic</em>, or the level's own box, under <em>Thick metal</em></td>
+</tr>
+<tr>
+<td><strong>What is solved</strong></td>
+<td>A flat sheet, drawn slightly wider until its Z₀ is right</td>
+<td>The current on the top, the bottom and the side walls</td>
+</tr>
+<tr>
+<td><strong>What comes out right</strong></td>
+<td>Z₀</td>
+<td>Z₀, loss, Q, and the coupling between close turns</td>
+</tr>
+<tr>
+<td><strong>Cost</strong></td>
+<td>Almost none</td>
+<td>2 to 3 times the unknowns on the same mesh, but a <a href="#edge-cells-spiral">coarser mesh</a> is enough</td>
+</tr>
+<tr>
+<td><strong>Meant for</strong></td>
+<td>Ordinary board lines</td>
+<td>Spirals, capacitors, close coupled lines, stacked metal</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Which one does a level get?</strong> The run takes the first line that fits:</p>
+<ol>
+<li>The level's own box is ticked under <em>Thick metal</em>: <strong>thick metal</strong>.</li>
+<li><em>Automatic</em> is on, and the part is small with narrow lines or gaps: <strong>thick metal</strong>, on every metal level of the part. Narrow means that
+most lines or gaps on one of its levels are under 5 times the metal's thickness.</li>
+<li><em>Model metal thickness as wider sheet</em> is on: <strong>wider sheet</strong>.</li>
+<li>None of these: a flat sheet as drawn. Z₀ then reads high.</li>
+</ol>
+<p><strong>So a spiral in a new setup is solved as thick metal.</strong> The wider sheet box is ticked too, but it does nothing to that spiral, and you can
+leave it as it is.</p>
+<p><strong>To see which one was used, press Mesh and read the notes.</strong> Look for the level's name:</p>
+<table>
+<thead>
+<tr>
+<th>The note starts with</th>
+<th>The level is solved as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><em>Thick metal on 'Metal1' (3 µm)</em></td>
+<td>Thick metal</td>
+</tr>
+<tr>
+<td><em>Conductor thickness on 'Metal1' (3 µm)</em></td>
+<td>A wider sheet</td>
+</tr>
+<tr>
+<td>Neither</td>
+<td>A flat sheet as drawn</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>An older setup has <em>Automatic</em> off.</strong> Tick it before you read Q.</li>
+<li><strong><em>Automatic</em> stays with sheets when <em>Accelerated solve</em> is on, or when <em>Boundary cells</em> is Conformal.</strong> Thick metal runs with neither. A
+level you ticked yourself is then refused instead, so the run never changes method without telling you.</li>
+<li><strong>Both take the thickness from the technology's <a href="../reference/stackup.html#a-conductor-entry">stackup</a></strong>, in each conductor's <strong>Thickness</strong>. Any value
+above zero counts, so 3 µm gold on a chip is included.</li>
+</ul>
+<p><strong>Why it matters for a spiral.</strong> One coil at 10 GHz: 2.5 turns, 14 µm wide, 10 µm apart, 3 µm gold on 100 µm GaAs. This compares only the
+metal models, in a quasi-static solve; the last row is the third on a much finer mesh.</p>
+<table>
+<thead>
+<tr>
+<th>Metal</th>
+<th>L</th>
+<th>Q</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flat sheet as drawn</td>
+<td>1.91 nH</td>
+<td>31.1</td>
+</tr>
+<tr>
+<td>Wider sheet</td>
+<td>1.83 nH</td>
+<td>33.0</td>
+</tr>
+<tr>
+<td><em><strong>Thick metal</strong></em></td>
+<td><strong>1.70 nH</strong></td>
+<td><strong>26.9</strong></td>
+</tr>
+<tr>
+<td>Faces and side walls, fine mesh</td>
+<td>1.71 nH</td>
+<td>26.7</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Stacked metal</strong> is two or more levels joined by vias along the turns. <em>Thick metal</em> solves it as one solid conductor, with the via
+metal inside it. On a straight stacked track at 10 GHz its loss reads about 10 % low, where flat sheets read about 35 % low.</p>
+<ul>
+<li><strong>If you tick levels yourself, tick every level of the stack</strong>, and the crossover's level too. <em>Automatic</em> does this for you.</li>
+<li><strong>Keep one edge cell</strong> under <em>Edge mesh</em>. <a href="#edge-cells-spiral">Meshing</a> shows what it does.</li>
+<li><strong>It takes 2 to 3 times the unknowns on the same mesh,</strong> and it does not run with <em>Accelerated solve</em>. Find the shape without it, then tick it for the
+final runs.</li>
+</ul>
+<p>More in <a href="../reference/em-setup.html#metal-thickness">Metal thickness</a>.</p>
 <h2 id="three-d">Setting up the 3D run</h2>
 <figure class="figure fixed"><span class="frame">
     <img src="../assets/fixed/an06-spiral-box.svg" alt="The spiral in its air box: the box's sides and top stand five substrate heights from the metal, and the substrate runs to the sides">
@@ -249,8 +373,7 @@ the memory.</li>
 <li><strong>Work the capacitance out by hand first</strong>: the film's permittivity times the overlap area, over the film's thickness. The EM
 answer should land close to it, a little high because of the edges. If it does not, look at the stackup before the mesh.</li>
 <li><strong>The film sets the planar cell size.</strong> The planar solver does not take cells wider than 200 times the gap between two metal
-levels. For a 0.2 µm film that is 40 µm. If the run refuses, raise <em>Cells across conductor</em> until
-the largest cell over the film is under the limit. <strong>Mesh</strong> shows it without a solve.</li>
+levels. For a 0.2 µm film that is 40 µm. The run shortens its cells to fit by itself, and a note under <strong>Mesh</strong> says so.</li>
 <li><strong>In 3D, one layer of elements through the film is enough.</strong> The field in it is uniform. Spend the elements on the leads, the strap
 and the plate's edges instead.</li>
 <li><strong>The leads matter more here.</strong> The capacitor's own inductance is small, so the leads and the port are a large share of what you
@@ -304,9 +427,9 @@ layout. Do not count on the mesh to step over it.</li>
 </ul>
 <h3 id="mesh-planar">Planar</h3>
 <figure class="figure fixed"><span class="frame">
-    <img src="../assets/fixed/an06-mesh2d-spiral.svg" alt="Two planar meshes of the spiral. Left, poor: square steps along every slanted side, uneven gaps between the turns. Right, good: cells that follow the slanted sides, narrow at the edges, with even gaps">
-  </span><figcaption>Left: Staircase, 3 cells across, no edge cells. The turns have steps, and the gaps pinch. Right: Band, 4 cells
-  across, 1 edge cell.</figcaption></figure>
+    <img src="../assets/fixed/an06-mesh2d-spiral.svg" alt="Two planar meshes of the spiral. Left, poor: square steps along every slanted side, uneven gaps between the turns. Right, good: long cells that follow the slanted sides, small ones only at the corners, with even gaps">
+  </span><figcaption>Left: sheet metal, Staircase, 3 cells across, no edge cells. The turns have steps, and the gaps pinch. Right: a new
+  setup's own mesh, with thick metal, Band, 2 cells across and 1 edge cell.</figcaption></figure>
 <table>
 <thead>
 <tr>
@@ -317,22 +440,28 @@ layout. Do not count on the mesh to step over it.</li>
 </thead>
 <tbody>
 <tr>
+<td><em>Auto</em></td>
+<td>On</td>
+<td>On</td>
+</tr>
+<tr>
 <td><em>Boundary cells</em></td>
 <td>Band</td>
 <td>Band. It changes nothing when every side is square</td>
 </tr>
 <tr>
 <td><em>Cells across conductor</em></td>
-<td>4 to start, 6 to check</td>
-<td>4 to start</td>
+<td>2 with thick metal, 3 to check</td>
+<td>The same</td>
 </tr>
 <tr>
 <td><em>Edge cells</em></td>
-<td>1 to start, 2 to check</td>
-<td>1</td>
+<td><a href="#edge-cells-spiral">1 with thick metal</a></td>
+<td>The same</td>
 </tr>
 </tbody>
 </table>
+<p>These are what <strong>Auto</strong> chooses when every metal level is <a href="#thick-metal">thick metal</a>. A flat or wider sheet needs more: 4 across to start, 6 to check.</p>
 <ul>
 <li><strong>Look at the gaps between turns.</strong> They should be even, and as wide as drawn. If cells of two turns touch, even at a corner,
 raise <em>Cells across conductor</em>. Look first beside the vias at the ends of the crossover: the mesh uses square steps there, even
@@ -343,8 +472,79 @@ you solve.</li>
 </ul>
 <figure class="figure fixed"><span class="frame">
     <img src="../assets/fixed/an06-mesh2d-capacitor.svg" alt="Two planar meshes of the capacitor. Left, poor: a few large cells over the plates and one across each lead. Right, good: narrow cells round the plates' edges and several across each lead">
-  </span><figcaption>Left: 1 cell across, no edge cells. Right: 4 cells across, 1 edge cell. The middle of the plates can stay
+  </span><figcaption>Left: sheet metal, 1 cell across, no edge cells. Right: thick metal, 2 cells across, 1 edge cell. The middle of the plates can stay
   coarse, because the field there is uniform.</figcaption></figure>
+<h4 id="edge-cells-spiral">What edge cells do for a spiral</h4>
+<p><strong>Get the metal right first, then the edge cells.</strong> An edge cell is a narrow cell along each side of a turn, where the current crowds.
+How much it matters depends on <a href="#thick-metal">how the metal's thickness is modelled</a>:</p>
+<ul>
+<li><strong>Thick metal</strong> has side walls, and they carry most of that current. One edge cell brings the resistance within 1 % of a fine mesh, and
+leaving it out costs a few percent on this coil.</li>
+<li><strong>A sheet</strong> has no side walls. Edge cells help it, but its Q still reads high however many you add.</li>
+</ul>
+<figure class="figure fixed"><span class="frame">
+    <img src="../assets/fixed/an06-edge-cells-mesh.svg" alt="Four planar meshes of a square spiral. Top: a sheet with three cells across each turn, without and with narrow cells along every edge. Bottom: thick metal with two cells across, without and with one edge cell, with far fewer and larger cells">
+  </span><figcaption>A square spiral, 14 µm wide, 10 µm apart, 3 µm gold. Top: a wider sheet, 3 cells across. Bottom: thick metal, 2 cells across.</figcaption></figure>
+<figure class="figure fixed"><span class="frame">
+    <img src="../assets/fixed/an06-edge-cells-q.svg" alt="Two charts against frequency, four lines each. Q peaks at 34 for a sheet without edge cells, 27 for a sheet with one, and 21 and 22 for thick metal without and with one. Series resistance is lowest for the sheets and highest for thick metal">
+  </span><figcaption>The same spiral solved all four ways, 1 to 13 GHz. Dots are solved frequencies.</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>Metal</th>
+<th>Cells across</th>
+<th>Edge cells</th>
+<th>Unknowns</th>
+<th>Peak Q</th>
+<th>Q against a fine mesh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wider sheet</td>
+<td>3</td>
+<td>none</td>
+<td>1,457</td>
+<td>33.7</td>
+<td>38 to 56 % high</td>
+</tr>
+<tr>
+<td>Wider sheet</td>
+<td>3</td>
+<td>1</td>
+<td>3,031</td>
+<td>27.3</td>
+<td>17 to 24 % high</td>
+</tr>
+<tr>
+<td>Thick metal</td>
+<td>2</td>
+<td>none</td>
+<td>2,875</td>
+<td>20.9</td>
+<td>1 to 5 % low</td>
+</tr>
+<tr>
+<td><em><strong>Thick metal</strong></em></td>
+<td><strong>2</strong></td>
+<td><strong>1</strong></td>
+<td><strong>3,597</strong></td>
+<td><strong>22.0</strong></td>
+<td><strong>within 1 %</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The fine mesh is thick metal with 5 cells across and 1 edge cell, 5,560 unknowns, compared at 3, 7 and 11 GHz. It is the
+same solver, so the last column tests the mesh, not the solver.</p>
+<ul>
+<li><strong>Use the last row for a final answer.</strong> It is what a new setup does by itself, with <em>Thick metal</em> on <em>Automatic</em> and the mesh on <strong>Auto</strong>.</li>
+<li><strong>Short of memory or time? Drop the edge cell, not the thick metal.</strong> Thick metal without edge cells takes fewer unknowns than a sheet with one,
+and its Q is much closer.</li>
+<li><strong>Do that only on narrow turns.</strong> This coil's turns are about 5 times as wide as they are thick. On wider metal, leaving out the edge cell can
+read the resistance up to a third high, and the run's notes warn you.</li>
+<li><strong>More than one edge cell does not help thick metal.</strong> The metal's thickness sets the edge cell's size.</li>
+<li><strong>A good L does not mean a good Q.</strong> The sheets read L only 3 to 5 % high.</li>
+</ul>
 <h3 id="mesh-3d">3D</h3>
 <figure class="figure fixed"><span class="frame">
     <img src="../assets/fixed/an06-mesh3d-spiral.svg" alt="Two 3D meshes of the spiral. Left, poor: triangles as long as a whole side of the coil. Right, good: triangles about as long as the turn is wide, on the metal and in the gaps">
@@ -402,7 +602,8 @@ there is less to go wrong. Move to wall ports once these agree.</p>
 <li><p><strong>Match the ports.</strong> A 3D lumped port goes with a planar Uncalibrated Port. A wall port goes with a planar Edge port. Mixing them
 shows you the port, not the part.</p>
 </li>
-<li><p><strong>Match the metal.</strong> Compare <em>Solids</em> with the technology's real thickness, or <em>Sheets</em> with the planar solver's sheets.</p>
+<li><p><strong>Match the metal.</strong> Compare <em>Solids</em> with the technology's real thickness, or <em>Sheets</em> with the planar solver's sheets. A planar
+run with <em>Thick metal</em> on compares with <em>Solids</em>.</p>
 </li>
 <li><p><strong>Start at the bottom of the band.</strong> There the series branch is the part's R and L, or its C. If those disagree, nothing above will
 agree.</p>
@@ -423,7 +624,7 @@ air box first, then at the port.</p>
 <ol>
 <li>The stackup is right: H, the film's thickness, both metals' heights, and the crossover's gap in the 3D view.</li>
 <li>Leads: straight, one width, 3 H long, square ends, on opposite sides, nothing beside them.</li>
-<li>Planar: Edge ports, Band, at least four cells across a turn, even gaps, no warning from Mesh.</li>
+<li>Planar: Edge ports, Band, Auto mesh, even gaps between turns, no warning from Mesh, and a <em>Thick metal</em> note for each of the spiral's levels.</li>
 <li>3D: elements no longer than the metal is wide, and no thin film over the whole die.</li>
 <li>3D: air box at 5 H on the sides and top, the floor on the ground plane, the substrate out to the box.</li>
 <li>The mesh follows the smallest gap, turn and via, not only the wavelength.</li>

@@ -17,6 +17,12 @@ internal sealed record Phase4In(
     public PackagedPaths? Package { get; init; }
     /// <summary>The phase-4 network as designed (lumped), which the bare amplifier is placed from.</summary>
     public INetwork? BareNetwork { get; init; }
+    /// <summary>A packaged design's input for the bare amplifier beside it, matched to the bare gate: a match made through the
+    /// package's gate path is a mismatch without it. Null when there is no package.</summary>
+    public (DohertyProblem Matched, InputResult? Designed, SplitterFit? Split)? Bare { get; init; }
+
+    /// <summary>True when every input this design places has been designed.</summary>
+    public bool Ready => Designed is not null && Bare is not { Designed: null };
 }
 
 internal static class InputStep
@@ -35,7 +41,7 @@ internal static class InputStep
 
     private static InputGoal Goal(Inputs inp) => new() { AmPmDeg = inp.JHold, MaxDriveDb = inp.JMaxDrive };
 
-    private static string Key(Inputs inp, OutputDesign d) => string.Join("|", inp.Package.Trim(), F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"), F(d.PeakingDrive.PhaseDeg, "R"),
+    private static string Key(Inputs inp, OutputDesign d, bool bare = false) => string.Join("|", bare ? "" : inp.Package.Trim(), F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"), F(d.PeakingDrive.PhaseDeg, "R"),
         F(d.PeakingDrive.TurnOn, "R"), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture), inp.PerMm.ToString(), inp.JMatch, F(inp.JBetween, "R"),
         F(inp.JHold, "R"), F(inp.JMaxDrive, "R"));
 
@@ -43,8 +49,9 @@ internal static class InputStep
     private static string PkgKey(Inputs inp, Phase4 p4, JsonNode? state) => PkgKey(inp, p4.Design) + "|" + string.Join(",", Networks.Loops(p4, state).Select(kv => $"{kv.Key}:{F(kv.Value, "R")}"));
 
     private static string PkgKey(Inputs inp, OutputDesign d) => string.Join("|", inp.Package.Trim(), F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"),
-        inp.MainDies, inp.PeakDies, inp.Arrangement, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"),
-        string.Join(",", inp.Wires.Select(w => $"{w.Array}:{w.Count}:{F(w.Mil, "R")}")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
+        inp.PcbTech, inp.DieTech.Length > 0 ? inp.DieTech : F(inp.DieThick, "R"), inp.MainDies, inp.PeakDies, inp.Arrangement, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"),
+        string.Join(",", inp.Wires.Select(w => $"{w.Array}:{w.Count}:{F(w.Mil, "R")}")),
+        inp.InPkg == "none" ? "" : inp.InPkg + inp.InPkgPads + F(inp.InPkgR, "R") + F(inp.PerMm.RinOhmMm, "R") + F(inp.PerMm.Cgs, "R") + string.Join(",", inp.InParts.Select(r => $"{r.Device}:{F(r.C, "R")}:{r.Count}:{F(r.Mil, "R")}:{F(r.L, "R")}:{F(r.CLead, "R")}")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
 
     /// <summary>The product's paths kept in the state by Design input, when they are this design's.</summary>
     public static PackagedPaths? Paths(Inputs inp, Phase4 p4, JsonNode? state) =>
@@ -61,19 +68,13 @@ internal static class InputStep
         var goal = Goal(inp);
         var asMatched = InputDesign.Judge(matched, new InputVars(), goal, fs, Drives);
         string key = Key(inp, d);
-        InputResult? designed = null; double[]? wanted = null; SplitterFit? fit = null;
-        if (state?["p11"] is JsonObject o && (string?)o["key"] == key && o["vars"] is JsonArray va)
+        var (designed, wanted, fit) = Kept(inp, p4, state?["p11"], key, matched, goal, fs);
+        (DohertyProblem, InputResult?, SplitterFit?)? bareOf = null;
+        if (inp.Package.Trim().Length > 0)
         {
-            designed = InputDesign.Judge(matched, InputVars.From([.. va.Select(n => (double)n!)]), goal, fs, Drives);
-            if (o["wanted"] is JsonArray wa)
-            {
-                wanted = [.. wa.Select(n => (double)n!)];
-                var devs = designed.Problem.Devices.Cast<Level1Device>().ToArray();
-                double ratio = devs[1].Input.AvailablePower / devs[0].Input.AvailablePower;
-                var fw = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, wanted.Length);
-                fit = Splitter.Fit(inp.Splitter.StartsWith("coupler") ? SplitterKind.Coupler : SplitterKind.Wilkinson, d.Centre, ratio, fw, wanted);
-                designed = InputDesign.Judge(Splitter.Apply(designed.Problem, fit.Design), new InputVars(), goal, fs, Drives) with { Vars = designed.Vars };
-            }
+            var bm = InputDesign.FromOutput(d, inp.PerMm, how, at);
+            var b = Kept(inp, p4, state?["p11bare"], Key(inp, d, bare: true), bm, goal, fs);
+            bareOf = (bm, b.Designed, b.Fit);
         }
         var now = designed ?? asMatched;
         if (inp.EtBias != 0) now = InputDesign.Judge(InputTheory.WithEnvelopeBias(now.Problem, inp.EtBias), new InputVars(), goal, fs, Drives) with { Vars = now.Vars };
@@ -99,8 +100,45 @@ internal static class InputStep
         }
         return new Phase4In(matched, asMatched, designed, at, brk, fs, fit, wanted, checks, InputDesign.ThetaPm(g, fc, on), bias, spread, key, on, now, loading)
         {
-            Package = pkg, BareNetwork = pkg is null ? null : Level1.FromIdeal(d.Problem(), [d.Main.Mm, d.Peaking.Mm], inp.PerMm with { Cds = 0 }, absorbOutput: false).Network,
+            Bare = bareOf, Package = pkg, BareNetwork = pkg is null ? null : Level1.FromIdeal(d.Problem(), [d.Main.Mm, d.Peaking.Mm], inp.PerMm with { Cds = 0 }, absorbOutput: false).Network,
         };
+    }
+
+    /// <summary>The input kept in the state by Design input, when it is this design's, judged through its splitter.</summary>
+    private static (InputResult? Designed, double[]? Wanted, SplitterFit? Fit) Kept(Inputs inp, Phase4 p4, JsonNode? kept, string key, DohertyProblem matched, InputGoal goal, double[] fs)
+    {
+        if (kept is not JsonObject o || (string?)o["key"] != key || o["vars"] is not JsonArray va) return (null, null, null);
+        var designed = InputDesign.Judge(matched, InputVars.From([.. va.Select(n => (double)n!)]), goal, fs, Drives);
+        if (o["wanted"] is not JsonArray wa) return (designed, null, null);
+        double[] wanted = [.. wa.Select(n => (double)n!)];
+        var devs = designed.Problem.Devices.Cast<Level1Device>().ToArray();
+        double ratio = devs[1].Input.AvailablePower / devs[0].Input.AvailablePower;
+        var fw = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, wanted.Length);
+        var fit = Splitter.Fit(inp.Splitter.StartsWith("coupler") ? SplitterKind.Coupler : inp.Splitter.StartsWith("lumped") ? SplitterKind.Lumped : SplitterKind.Wilkinson,
+            p4.Design.Centre, ratio, fw, wanted, (Math.Max(devs[0].Input.SourceR, 1e-3), Math.Max(devs[1].Input.SourceR, 1e-3)));
+        return (InputDesign.Judge(Splitter.Apply(designed.Problem, fit.Design), new InputVars(), goal, fs, Drives) with { Vars = designed.Vars }, wanted, fit);
+    }
+
+    /// <summary>What the designed input falls short of, or null: its peak more than 1 dB under the specified, with the
+    /// package's part in it when the bare amplifier makes its power.</summary>
+    public static string? Shortfall(Phase4In q)
+    {
+        if (q.Designed is not { } r || r.PeakW >= 0.79 * r.Problem.SpecifiedPeak) return null;
+        string s = $"Peak {F(r.PeakW, "0")} W of {F(r.Problem.SpecifiedPeak, "0")} W";
+        return q.Package is not null && q.Bare?.Designed is { } b && b.PeakW >= 0.79 * b.Problem.SpecifiedPeak
+            ? $"{s} in the package ({F(b.PeakW, "0")} W without it): its wires do not make this network. Simulate wires in Output Assembly shows which." : s + ".";
+    }
+
+    /// <summary>The input designed when a single-input design has none yet: Place and Run never fall back to two drives in
+    /// silence. Returns the design and what to keep in the state (null when it was ready, or two drives are the choice).</summary>
+    public static (Phase4In Input, JsonObject? Kept) Ensure(Inputs inp, Heavy h, JsonNode? id, Phase4 p4, JsonNode? state, JsonArray messages)
+    {
+        var q = Compute(inp, p4, state);
+        if (inp.TwoInputs || q.Ready) return (q, null);
+        var kept = Act("designInput", inp, h, id, p4, state, messages)!;
+        var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
+        foreach (var (k, v) in kept) merged[k] = v?.DeepClone();
+        return (Compute(inp, p4, merged), kept);
     }
 
     private static double Avg(DohertyProblem p, Inputs inp)
@@ -125,17 +163,27 @@ internal static class InputStep
         }
         var matched = InputDesign.FromOutput(d, inp.PerMm, how, at, pkg);
         double[] fs = [p4.Spec.Low, p4.Spec.Centre, p4.Spec.High];
-        var r = InputDesign.Search(matched, Goal(inp), fs, Drives);
-        var wanted = InputDesign.WantedLag(r.Problem, Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 7), Drives, Goal(inp));
+        Designer.Say("Designing the input matches and the splitter");
+        (InputResult R, double[] Wanted) Design(DohertyProblem m)
+        {
+            var best = InputDesign.Search(m, Goal(inp), fs, Drives);
+            return (best, InputDesign.WantedLag(best.Problem, Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, 7), Drives, Goal(inp)));
+        }
+        static JsonObject Keep(string key, (InputResult R, double[] Wanted) x) => new()
+        {
+            ["key"] = key, ["vars"] = new JsonArray([.. x.R.Vars.ToArray().Select(v => (JsonNode)JsonValue.Create(v))]),
+            ["wanted"] = new JsonArray([.. x.Wanted.Select(v => (JsonNode)JsonValue.Create(v))]),
+        };
+        // a packaged design's bare amplifier has an input of its own, searched beside it
+        var bareTask = inp.Package.Trim().Length > 0 ? System.Threading.Tasks.Task.Run(() => Design(InputDesign.FromOutput(d, inp.PerMm, how, at))) : null;
+        var main = Design(matched);
+        var r = main.R;
         messages.Add(Designer.Msg("info", $"Input designed{(pkg is null ? "" : " to the packaged gate")}: worst η {F(100 * r.WorstEfficiency, "0")} %, peak {F(r.PeakW, "0")} W, AM-PM {F(r.AmPmDeg, "0")}°."));
         return new JsonObject
         {
             ["p13pkg"] = pkgState ?? state?["p13pkg"]?.DeepClone(),
-            ["p11"] = new JsonObject
-            {
-                ["key"] = Key(inp, d), ["vars"] = new JsonArray([.. r.Vars.ToArray().Select(v => (JsonNode)JsonValue.Create(v))]),
-                ["wanted"] = new JsonArray([.. wanted.Select(v => (JsonNode)JsonValue.Create(v))]),
-            },
+            ["p11"] = Keep(Key(inp, d), main),
+            ["p11bare"] = bareTask is null ? null : Keep(Key(inp, d, bare: true), bareTask.GetAwaiter().GetResult()),
         };
     }
 
@@ -151,14 +199,11 @@ internal static class InputStep
             Name = CircuitStep.Name(inp), Problem = InputDesign.FromOutput(d, inp.PerMm, InputMatch.CgsOnly, 1), Output = d,
             Dies = [inp.MainDies, inp.PeakDies], Frequencies = [d.Centre], Drives = [1],
         };
-        var (cnl, ports) = PackagedPlacement.PathBench(new PackagedSpec
-        {
-            Place = spec, Package = plan.Frame, Parts = plan.Parts, Loops = Networks.Loops(p4, state),
-            Wires = inp.Wires.ToDictionary(w => w.Array, w => (w.Count, w.Mil * 25.4e-6)),
-        }, 0.9 * p4.Spec.Low, 1.1 * p4.Spec.High, PathPoints);
+        var (cnl, ports) = PackagedPlacement.PathBench(Networks.Packaged(inp, p4, state, plan, spec), 0.9 * p4.Spec.Low, 1.1 * p4.Spec.High, PathPoints);
         string file = Path.Combine(Designer.Staging, spec.Name + "_pkg_paths.cnl");
         File.WriteAllText(file, cnl);
-        var reply = Designer.Host(id, new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetFileName(file), ["analysis"] = "SP1" });
+        Designer.Say("Simulating the package's gate and drain wires");
+        var reply = Designer.Host(id, new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetFileName(file), ["analysis"] = "SP1", ["technology"] = Laminate.Is(inp.Package) ? Laminate.Ref(inp) : inp.PcbTech });
         if ((string?)reply["error"] is { } err) { messages.Add(Designer.Msg("error", $"Package paths: {err}")); return null; }
         string result = (string)reply["result"]!;
         var npy = new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging, result));

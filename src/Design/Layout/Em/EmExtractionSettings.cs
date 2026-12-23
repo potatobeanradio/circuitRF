@@ -55,6 +55,14 @@ namespace CircuitRF.Design.Layout.Em;
 /// by the cut fill factor so the DC resistance is unchanged; <c>PlanarViaArrayMerge</c>). True by default; false meshes
 /// every cut as drawn. Read by the planar extractor only.
 /// </param>
+/// <param name="ThickMetalLayerNames">
+/// The conductor levels solved with current on both faces and the side walls, by stackup name; null for none. Read by the
+/// planar extractor only.
+/// </param>
+/// <param name="AutoThickMetal">
+/// Solve the levels that way too where a small part's lines or gaps are mostly within a few metal thicknesses
+/// (<c>EmSetup.AutoThickMetal</c>). Read by the planar extractor only.
+/// </param>
 /// <param name="PortZ0s">
 /// R-cpl-6: explicit per-port reference impedances in D3 order (port 2k−1 is conductor k's near end,
 /// 2k its far end), overriding the near/far defaults. Null — the normal case — means every odd port
@@ -70,7 +78,9 @@ public sealed record EmExtractionSettings(
     string[]?  AnalysisLevelNames = null,
     string?    GroundStackupLayerName = null,
     bool       ConductorThicknessCorrection = false,
-    bool       MergeViaArrays = true)
+    bool       MergeViaArrays = true,
+    string[]?  ThickMetalLayerNames = null,
+    bool       AutoThickMetal = false)
 {
     public static readonly EmExtractionSettings Default = new();
 

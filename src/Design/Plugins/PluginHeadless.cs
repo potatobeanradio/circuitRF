@@ -78,7 +78,7 @@ public sealed record PluginPreferences(
     }
 
     /// <summary>The per-plugin keys circuitRF remembers by id — what an uninstall forgets (brief-plg-6 §1).</summary>
-    public const string DialogWidthsKey = "plugin_dialog_widths", WindowsKey = "plugin_windows", LastParamsKey = "plugin_last_params";
+    public const string DialogWidthsKey = "plugin_dialog_widths", WindowsKey = "plugin_windows", LastParamsKey = "plugin_last_params", ToolsMenuKey = "plugin_tools_menu";
 
     /// <summary>
     /// Changes <paramref name="path"/> by editing its JSON object in place and writing it back whole — every key the edit
@@ -125,6 +125,8 @@ public sealed record PluginPreferences(
     {
         (root[DialogWidthsKey] as JsonObject)?.Remove(id);
         (root[WindowsKey] as JsonObject)?.Remove(id);
+        if (root[ToolsMenuKey] is JsonArray shown)
+            foreach (var one in shown.Where(n => n is JsonValue v && v.TryGetValue<string>(out var s) && s == id).ToList()) shown.Remove(one);
         (root[ActiveKey] as JsonObject)?.Remove(id);
         if (root[LastParamsKey] is JsonObject last)
             foreach (string k in last.Select(kv => kv.Key).Where(k => k.StartsWith(id + "|", StringComparison.Ordinal)).ToList())
@@ -446,16 +448,35 @@ public static class PluginHeadless
                 bodies.Add(new PluginViewBody(name, body.DeepClone(), reply.Payload, (JsonObject)values!.DeepClone(), 1)
                 { StagingDir = session.StagingDirectory });
 
+        // what the reply set is the design placed and saved from here on, as it is in the panel
+        if (reply.Set is { Count: > 0 } set && entry.Manifest is { } declared)
+        {
+            var now = new Dictionary<string, string>(texts ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+            foreach (var (name, node) in set)
+                if (declared.Params.FirstOrDefault(p => p.Name == name && p.Kind != PluginParamKind.Readout) is { } p) now[name] = PluginValueFormat.ControlText(p, node);
+            var (resolved, errors, sent) = Resolve(declared, now, new PluginParamContext(request.WorkspaceDir, Manifest: declared, DocumentPath: request.DocumentPath), request.Starting);
+            if (errors.Count == 0) (values, texts) = (resolved, sent);
+        }
+
         if (request.PlaceInto is not { } workspace || reply.HasError)
             return new PluginHeadlessRun(session) { Values = values, Reply = reply, Views = bodies, Texts = texts, State = state };
 
         var placed = await session.CommitAsync(values!, state, ct);
+        // cells that go in one folder are renamed by the parameter that named them, and staged again
+        if (placed.Value is { Folder: not null, NameParam: { } by } && request.CellName is { } called && (string?)values![by] != called)
+        {
+            values[by] = called;
+            placed = await session.CommitAsync(values, state, ct);
+        }
         if (placed.Failure is { } cf) return new PluginHeadlessRun(session) { Failure = cf, Values = values, Reply = reply, Views = bodies, Texts = texts, State = state };
         var answer = placed.Value!;
 
         if (answer.HasState) state = answer.State;
         var placements = new List<PluginPlacementResult>();
-        if (!answer.HasError)
+        var folder = PluginPlacement.FolderState(workspace, answer);
+        if (!answer.HasError && (folder == PlacedFolderState.NotAFolder || folder == PlacedFolderState.Taken && !request.Replace))
+            placements.Add(new PluginPlacementResult(PluginPlacementOutcome.NameTaken, answer.Folder!, Path.Combine(workspace, answer.Folder!), [], null, []));
+        else if (!answer.HasError)
             foreach (var cell in answer.Cells)
             {
                 var result = PluginPlacement.Place(new PluginPlacementRequest(workspace, session.Manifest, cell, answer.Messages,
@@ -464,7 +485,7 @@ public static class PluginHeadless
                     Replaces: ReplacesOf(request.ReplaceInstance),
                     Layout: cell.LayoutView is { } lv
                         ? PluginPlacement.LayoutViewFor(bodies.FirstOrDefault(b => b.Name == lv), lv, session.Manifest, request.WorkspaceDir ?? workspace, values)
-                        : null));
+                        : null) { Folder = answer.Folder, RestorePoint = placements.Count == 0 });
                 placements.Add(result);
                 if (result.Outcome != PluginPlacementOutcome.Placed) break;
             }

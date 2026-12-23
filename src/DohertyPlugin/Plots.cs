@@ -162,11 +162,11 @@ internal static class Plots
                     dc[xi] = gv.DevicePdc[gv.Index(0, xi) * gv.Nd + k] / dev.Vdd / dev.PeakCurrent;
                 }
                 d.Real($"V{names[k]}", ["drive"], sw).Real($"I{names[k]}", ["drive"], cu).Real($"Dc{names[k]}", ["drive"], dc);
-                traces.Add(Trace($"V{names[k]}", $"{Designer.Cap(dev.Name)} swing")); traces.Add(Trace($"I{names[k]}", $"{Designer.Cap(dev.Name)} I1")); traces.Add(Trace($"Dc{names[k]}", $"{Designer.Cap(dev.Name)} Idc"));
+                traces.Add(Trace($"V{names[k]}", $"{Designer.Cap(dev.Name)} V")); traces.Add(Trace($"I{names[k]}", $"{Designer.Cap(dev.Name)} I1")); traces.Add(Trace($"Dc{names[k]}", $"{Designer.Cap(dev.Name)} Idc"));
             }
             views["vi"] = d.View(new JsonObject
             {
-                ["title"] = $"At {at}, over its limit", ["x"] = Label("Drive"), ["y"] = new JsonObject { ["label"] = "÷ limit", ["min"] = 0, ["max"] = 1.2 },
+                ["title"] = $"V and I at {at}", ["x"] = Label("Drive"), ["y"] = new JsonObject { ["label"] = "V/Vmax, I/Imax", ["min"] = 0, ["max"] = 1.2 },
                 ["traces"] = traces, ["lines"] = new JsonArray(new JsonObject { ["y"] = 1.0, ["side"] = "above" }),
                 ["cursors"] = new JsonArray(new JsonObject { ["bind"] = "drive", ["label"] = "drive" }),
             });
@@ -175,6 +175,8 @@ internal static class Plots
         var g = a.Grid;
         var f5 = DisplayIndices(h, 5);
         double[] f5v = [.. f5.Select(i => g.Frequencies[i])];
+        // the frequency slider's own curve, drawn over the band's faded ones
+        var gAt = Evaluator.Solve(prob, [f], g.Drives);
 
         // ── load modulation on a Smith chart, each device normalized to its own Ropt, one locus per frequency ──
         {
@@ -195,10 +197,13 @@ internal static class Plots
                         z[a5 * xs.Length + j] = (zl - 1) / (zl + 1);
                     }
                 d.Cx(k == 0 ? "Main" : "Peaking", ["f", k == 0 ? "xm" : "xp"], z);
+                d.Cx(k == 0 ? "MainAt" : "PeakingAt", [k == 0 ? "xm" : "xp"], [.. xs.Select(xi => { var zl = gAt.LoadAt(0, xi, k) / ropt; return (zl - 1) / (zl + 1); })]);
             }
             views["lm"] = d.View(new JsonObject
             {
-                ["title"] = "Load over drive, ÷ own Ropt", ["traces"] = new JsonArray(Trace("Main", "Main"), Trace("Peaking", "Peaking")),
+                ["title"] = $"Load over drive at {at}, ÷ own Ropt; faded: over the band",
+                ["traces"] = new JsonArray(Styled(Trace("MainAt", "Main"), 2, 1), Styled(Trace("PeakingAt", "Peaking"), 2, 1),
+                                           Styled(Trace("Main", "Main, band"), 1, 0.3), Styled(Trace("Peaking", "Peaking, band"), 1, 0.3)),
             });
         }
 
@@ -207,21 +212,25 @@ internal static class Plots
         var pout = Enumerable.Range(0, 97).Select(i => Math.Floor(pkDbm) - 22 + 0.25 * i).ToArray();
         {
             var d = new PlotData(payload).Axis("f", "Hz", f5v).Axis("pout", "dBm", pout);
-            var eff = new double[f5.Length * pout.Length];
-            var gain = new double[f5.Length * pout.Length];
-            var phase = new double[f5.Length * pout.Length];
-            for (int a5 = 0; a5 < f5.Length; a5++)
+            (double[] Eff, double[] Gain, double[] Phase) OverPout(Grid from, int[] at)
             {
-                var (pw, ef, gn, ph) = Curves(g, f5[a5]);
-                for (int j = 0; j < pout.Length; j++)
+                var (eff, gain, phase) = (new double[at.Length * pout.Length], new double[at.Length * pout.Length], new double[at.Length * pout.Length]);
+                for (int i = 0; i < at.Length; i++)
                 {
-                    double p = Math.Pow(10, pout[j] / 10) / 1000;
-                    bool inside = p >= pw[0] && p <= pw[^1];
-                    eff[a5 * pout.Length + j] = inside ? 100 * Interp(p, pw, ef) : double.NaN;
-                    gain[a5 * pout.Length + j] = inside ? Interp(p, pw, gn) : double.NaN;
-                    phase[a5 * pout.Length + j] = inside ? Interp(p, pw, ph) : double.NaN;
+                    var (pw, ef, gn, ph) = Curves(from, at[i]);
+                    for (int j = 0; j < pout.Length; j++)
+                    {
+                        double p = Math.Pow(10, pout[j] / 10) / 1000;
+                        bool inside = pw.Length > 0 && p >= pw[0] && p <= pw[^1];
+                        eff[i * pout.Length + j] = inside ? 100 * Interp(p, pw, ef) : double.NaN;
+                        gain[i * pout.Length + j] = inside ? Interp(p, pw, gn) : double.NaN;
+                        phase[i * pout.Length + j] = inside ? Interp(p, pw, ph) : double.NaN;
+                    }
                 }
+                return (eff, gain, phase);
             }
+            var (eff, gain, phase) = OverPout(g, f5);
+            var (effAt, gainAt, phaseAt) = OverPout(gAt, [0]);
             var sig = inp.Distribution;
             // The signal's power distribution per dB: its cumulative weight differenced across each bin, so the bins in dB
             // stay smooth however the distribution is sampled.
@@ -236,19 +245,21 @@ internal static class Plots
                 double r0 = Math.Pow(10, (pout[j] - 0.125) / 10) / 1000 / inp.AveragePower, r1 = Math.Pow(10, (pout[j] + 0.125) / 10) / 1000 / inp.AveragePower;
                 pdf[j] = 100 * (Cdf(r1) - Cdf(r0)) / 0.25;
             }
-            d.Real("Eff", ["f", "pout"], eff).Real("Signal", ["pout"], pdf);
+            d.Real("Eff", ["f", "pout"], eff).Real("EffAt", ["pout"], effAt).Real("Signal", ["pout"], pdf);
             views["effPout"] = d.View(new JsonObject
             {
-                ["title"] = $"Signal {(inp.SignalPapr > 0 ? F(inp.SignalPapr, "0.#") + " dB PAPR" : "CW")} at {F(inp.AveragePower, "0.#")} W",
+                ["title"] = $"At {at}; signal {(inp.SignalPapr > 0 ? F(inp.SignalPapr, "0.#") + " dB PAPR" : "CW")} at {F(inp.AveragePower, "0.#")} W",
                 ["x"] = Label("Pout (dBm)"), ["y"] = new JsonObject { ["label"] = "η (%)", ["min"] = 0, ["max"] = 90 }, ["y2"] = new JsonObject { ["label"] = "Signal (% per dB)", ["min"] = 0, ["max"] = 15 },
-                ["traces"] = new JsonArray(Trace("Eff", "η"), Trace("Signal", "signal", right: true)),
+                ["traces"] = new JsonArray(Styled(Trace("EffAt", $"η at {at}"), 2, 1), Styled(Trace("Eff", "η, band"), 1, 0.3), Trace("Signal", "signal", right: true)),
             });
 
-            var dm = new PlotData(payload).Axis("f", "Hz", f5v).Axis("pout", "dBm", pout).Real("Gain", ["f", "pout"], gain).Real("Phase", ["f", "pout"], phase);
+            var dm = new PlotData(payload).Axis("f", "Hz", f5v).Axis("pout", "dBm", pout).Real("Gain", ["f", "pout"], gain).Real("Phase", ["f", "pout"], phase)
+                .Real("GainAt", ["pout"], gainAt).Real("PhaseAt", ["pout"], phaseAt);
             views["am"] = dm.View(new JsonObject
             {
-                ["title"] = "AM-AM, AM-PM", ["x"] = Label("Pout (dBm)"), ["y"] = Label("Gain (dB)"), ["y2"] = Label("Phase (°)"),
-                ["traces"] = new JsonArray(Trace("Gain", "gain"), Trace("Phase", "phase", right: true)),
+                ["title"] = $"AM-AM, AM-PM at {at}; faded: over the band", ["x"] = Label("Pout (dBm)"), ["y"] = Label("Gain (dB)"), ["y2"] = Label("Phase (°)"),
+                ["traces"] = new JsonArray(Styled(Trace("GainAt", "gain"), 2, 1), Styled(Trace("PhaseAt", "phase", right: true), 2, 1),
+                                           Styled(Trace("Gain", "gain, band"), 1, 0.3), Styled(Trace("Phase", "phase, band", right: true), 1, 0.3)),
             });
         }
 
@@ -301,7 +312,7 @@ internal static class Plots
             });
         }
 
-        // ── band map: efficiency against frequency at each back-off from the specified peak, peak limit beside it ──
+        // ── band map: efficiency against frequency at each back-off from the specified peak, the peak power beside it ──
         {
             double[] bo = [0, 2, 4, 6, 8, 10, 12];
             var map = new double[bo.Length * g.Nf];
@@ -317,7 +328,7 @@ internal static class Plots
             {
                 ["title"] = "η at each back-off from the specified peak", ["x"] = Label("Frequency"), ["freqUnit"] = Designer.FrequencyUnit,
                 ["y"] = new JsonObject { ["label"] = "η (%)", ["min"] = 0, ["max"] = 90 }, ["y2"] = Label("Peak − spec (dB)"),
-                ["traces"] = new JsonArray(Trace("Map", "back-off"), Trace("Headroom", "peak limit", right: true)),
+                ["traces"] = new JsonArray(Trace("Map", "back-off"), Trace("Headroom", "peak power", right: true)),
                 ["cursors"] = new JsonArray(new JsonObject { ["bind"] = "f", ["label"] = "f" }),
             });
         }

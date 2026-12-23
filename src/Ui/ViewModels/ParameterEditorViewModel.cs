@@ -599,13 +599,18 @@ public sealed partial class ParameterEditorViewModel : ObservableObject
         ApplyFootprint(stored.WithFlange(FlangeAt(value)).ToString());
     }
 
-    /// <summary>A Package part's Flange row, greyed for a type that has no such choice.</summary>
+    /// <summary>A Package part's Flange and BiasLeads rows, greyed for a type that has no such choice.</summary>
     private void ConfigurePackageRows()
     {
         if (_target?.PackageType() is not { } type) return;
         foreach (var row in Rows.Where(r => r.Name == CircuitRF.Core.Devices.PackageModel.FlangeParameter))
         {
             string? reason = PackageBodies.Find(type.Name)?.FlangeMil is null ? "DFN and QFN only." : null;
+            row.SetDisabledByMode(reason is not null, reason);
+        }
+        foreach (var row in Rows.Where(r => r.Name == CircuitRF.Core.Devices.PackageModel.BiasLeadsParameter))
+        {
+            string? reason = PackageBodies.Find(type.Name)?.HasBiasLeads == true ? null : "Packages with bias leads only.";
             row.SetDisabledByMode(reason is not null, reason);
         }
     }

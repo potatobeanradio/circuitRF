@@ -16,6 +16,322 @@ iterate. The etch factor is W₂ = W₁ − 2·T/EF.
 On the coated microstrip the full sweep went from 339 ms to about 100 ms, and the edge-coupled CPWG
 from 3.1 s to about 0.7 s. A Goal Seek that took 19 s takes about 6 s, and it lands within 0.1 Ω on
 every canonical structure. The refactored sweep agrees with the previous one to 0.012 % at worst.
+
+## Thick metal, Part A — two faces and side walls against the sheet (2026-12-22)
+
+`docs/briefs/brief-thick-planar-metal.md`. A scratch harness, nothing shipped: a 2-D cross-section solve for the uniform line and a
+3-D quasi-static one for the coil. **Verdict: go.**
+
+### The references, and the kernel is not one of them on GaAs
+
+- **A volume-current solve** (graded filaments, exact rectangle integrals) is the reference for R and L. It matches the exact round
+  wire to 0.1 % at a/δ = 1, 2 and 4. It gives **8.05 Ω/m** on the FR-4 fixture and **349.5 Ω/m** on the GaAs one, at 10 GHz.
+- **The cross-section kernel reads 1.8 % and 9.5 % above it** (8.194 and 382.6). At t/δ = 3.8 the incremental-inductance rule and the
+  DC blend are outside their range, so a 5 % gate against the kernel cannot be judged on GaAs.
+- **CL1's 0.63 on FR-4 is two effects.** The same procedure on a one-tenth scale copy with the same t/δ gives **0.747**. The rest is
+  dispersion: a 1.6 mm board at 10 GHz has ε_eff 3.72 where the static kernel has 3.30. The thickness deficit is about 25 % on both
+  fixtures. The harness gives 0.747 and 0.730, CL1's own GaAs figure.
+
+### The wall's surface impedance
+
+`Z11 = η·coth(γt)` and `Z12 = η·csch(γt)` on the faces already give 1/(σt) for the pair at DC. **A wall of impedance η beside them counts
+the metal twice**: R at low frequency reads 0.45 of the true value on a 70 µm line and 0.07 on an 8 µm one. The wall must carry only what
+the slab leaves out. For a slab of thickness t ending in a wall, with k_n = (2n+1)π/t and one tangential field on all three sides:
+
+    a = (8σ/t)·Σ 1/(k_n²·√(k_n²+γ²))        the wall's own current
+    b = (8σ/t)·Σ 1/(k_n²+γ²)^(3/2)          what the faces lose beside it
+
+a − b goes to 0 at DC and to t/η when t ≫ δ. **Half of b goes to the wall and half to the two face cells beside it**: wall admittance
+(a − b/2)/t, face pair less b/2. Giving all of it to the wall reads 13–19 % high at t/δ 2–2.5; all to the faces, up to 10 % low above 4.
+With the even split, three cells a face and c = 2t, R over the reference:
+
+| t/δ | 0.3 | 1 | 2 | 2.5 | 3 | 4 | 6 | 12 |
+|---|---|---|---|---|---|---|---|---|
+| GaAs 70.7 × 3 µm | 0.996 | 1.033 | 1.037 | 1.041 | 1.028 | 0.999 | 0.971 | 0.953 |
+| GaAs 8 × 3 µm | 1.000 | 1.013 | 1.040 | 1.011 | 0.982 | 0.944 | 0.910 | 0.881 |
+| 200 × 35 µm copper | 1.000 | 0.997 | 1.005 | 0.996 | 0.978 | 0.950 | 0.923 | 0.904 |
+
+The fall above t/δ = 4 is the corner, which a surface impedance does not describe; a fine mesh leaves 5–7 % of it.
+
+### The line, 10 GHz
+
+R over the reference, and unknowns per cross-section:
+
+| Model | FR-4 | GaAs | Unknowns |
+|---|---|---|---|
+| Sheet, no edge cells | 0.61 | 0.67 | 9 / 7 |
+| Sheet, three edge cells | 0.77 | 0.82 | 17 |
+| Two faces joined at the ends, one edge cell | 0.78 | 0.90 | 30 |
+| Faces and walls, no edge cell | 1.37 | 1.30 | 24 / 20 |
+| **Faces and walls, 3 cells a face, edge cell 2t** | **1.033** | **1.001** | **16** |
+
+- **One edge cell is needed.** Without it the wall is one narrow cell beside a wide one, and the loss reads a third high (that row
+  puts all of b on the wall).
+- **The edge cell is sized by the thickness, not the width:** 2t, held to a quarter of the width.
+- **The loss follows the thickness.** One edge cell is within 10 % of the reference for t = 18, 35 and 105 µm on FR-4 with a floor of
+  3 % of the width, and within 10 % for 2, 3 and 12 µm on GaAs. **Where the strip is over 70 thicknesses wide** (1 µm on 70 µm, 5 µm
+  on 3 mm) one reads 17–44 % high; a second cell of 4c brings it to 2 % and 18 %.
+- **Low frequency:** R reaches 1/(σwt) and passes smoothly through t/δ 1 to 3. The sheet reads as much as 20 % low there, and up to 19 %
+  high on an 8 µm line at t/δ = 6.
+
+### Two lines at a narrow gap
+
+Odd-mode Z₀, 200 × 35 µm copper on 200 µm FR-4. The kernel's inductance leaves out the field inside the metal:
+
+| Gap / t | Kernel | Sheet, as drawn | Faces and walls, 3 a face |
+|---|---|---|---|
+| 0.5 | 25.7 | 38.2 | 27.2 |
+| 1 | 33.2 | 43.3 | 34.4 |
+| 2 | 41.6 | 49.9 | 42.5 |
+| 4 | 50.3 | 57.3 | 51.0 |
+
+Odd-mode ε_eff at a gap of t is 2.25, 2.80 and 2.22: the sheet misses it, and no grown outline can supply it.
+
+### A coil and its cost
+
+2.5 turns, 14 µm wide, 10 µm apart, 3 µm gold on 100 µm GaAs, a port at each end and no crossover. Against faces and walls with five
+cells a face and two up the wall (2,898 unknowns), 1 to 30 GHz. L and Q are read from 1/Y11:
+
+| Model | Unknowns | Q, 10 GHz | L, 10 GHz | Worst ΔS | Worst VSWR of S11 |
+|---|---|---|---|---|---|
+| Sheet, no edge cells | 428 | 35.8 | 1.921 nH | 0.052 | 1.29 |
+| Sheet, three edge cells | 2,372 | 31.1 | 1.907 | 0.048 | 1.50 |
+| Sheet, outline grown 2.6 µm, three | 2,372 | 33.0 | 1.832 | 0.091 | 2.28 |
+| **Faces and walls, 3 a face** | **1,368** | **26.9** | **1.704** | **0.008** | **1.07** |
+| The refined one | 2,898 | 26.7 | 1.705 | — | — |
+
+- **Conditioning is no worse:** 1.9e7, where the sheet with edge cells has 2.0e7.
+- **Near pairs are twice the share** (52 % against 25 %), so the fill takes as long as the sheet's at 0.6 of the unknowns.
+- **The harness is quasi-static**, so everything above compares metal models and not solvers. Its sheet line gives 0.735 of the kernel
+  where the production solver gives 0.7305.
+
+---
+
+## Thick metal beside a capacitor's film, and curved coils (2026-12-22)
+
+A square coil, a round coil and a capacitor over a thin film, each with thick metal, now agree with a reference solver on a new setup's default mesh (two cells across, one edge cell):
+
+| | Worst VSWR of a reflection | Largest ΔS | Before |
+|---|---|---|---|
+| Square coil | 1.011 | 0.012 | – |
+| Round coil | 1.043 | 0.014 | 1.259 |
+| Capacitor | 1.005 | 0.008 | 1.388, and not passive |
+
+Inductance and capacitance are within 1 %. Resistance is not: at 14 GHz the square coil reads 13 % and the round coil 31 % above the reference.
+
+### The scalar kernel near a film was wrong, and the fit's residual did not say so
+
+The DCIM path stops before a 0.1 µm film's reflections have died out. The closed series that MIM-12a peels covers two faces of one film; it declines when a
+second region beside it is thin too, and it never covered a film's face against the metal's other face. Against direct integration the potential was up to 36 % off
+on the plate's own face, 240 % from that face to the top of the same metal, and 12 % to the bridge. The vector kernel was right to 1e-4.
+
+- **The remedy is a static peel** (`PlanarKernelSet.StaticPeel`): images at one set of real depths, spaced evenly in logarithm, taken out before the fit. Every pair of
+  heights is now within 2e-4 of direct integration.
+- **The depths are shared by every pair of heights and every frequency.** With depths fitted per pair the answer was as good and the capacitor took 631 s;
+  shared, an integral over a pair of cells is done once per depth, and it takes 81 s.
+- **A stack with one thin region that the closed series covers keeps that series**, so earlier results do not move.
+- **It was not only capacitors.** On an ordinary two-level stack, 3 µm of dielectric over 100 µm of GaAs at 10 GHz, a self entry on the upper level was 3.5 % off direct
+  integration, with nine times its loss. It is now within 3e-4. A bit-for-bit digest had held the wrong value, so check a digest that moves against an integral.
+- **A longer sampling path alone is not a remedy.** It broke the far field by 5 %.
+
+### A wall beside a film: the reflections in closed form, once
+
+The wall rows took the kernel's static terms in closed form and the rest at two or three points a side. Beside a film the rest is not smooth: the reflections inside it
+are a train of peaks as narrow as the film, and the points stepped over them. A capacitor read nearly twice its capacitance with three cells across, and close to it with one.
+
+- **The images are integrated over each near pair** (`FilmMoment`), at the depths every pair of heights shares, so it is done once per mesh. A wall counts as its line times
+  its height, because its heights differ only in how strong each image is.
+- **The images are fitted to what the pair's own terms leave.** Fitted to the whole static remainder they held some of the same interface reflections again, taken out
+  twice, and the capacitance still moved by 2 %.
+- **The capacitance is now the same to 1 part in 5,000 at one, two, three and four cells across**, with the resistance the same to three digits.
+- **Ten graded heights up the wall** (`UpTheWall`) for the part that peaks at the end touching the film. What is left of the kernel is linear up the wall.
+- **Agreement at one mesh proved nothing.** One cell across had read within 0.4 % of the reference by luck; the mesh ladder is what found it.
+
+### Current that carries no charge must see no potential, and must have a way through
+
+What is left over is divided by ω, so 1e-4 of a cell's potential is an inductor at 1 GHz. Each of these broke it on a curved coil:
+
+- **Strips cut from one cell** have to add up to the cell (`PlanarStripSums`).
+- **A band edge that takes part of a grid cell's side** needs the current through that part, not the whole side (`PlanarLocalGrid.PartFace`).
+- **Two levels that share an arc** have to break it at the same points (`PlanarBandSharedArcs`).
+- **A post whose two levels are meshed differently** joins neither. The band is kept off such a post.
+
+A lossless probe finds any of these in seconds: the current from port to port with no charge anywhere has to exist, with unit sums at both ports.
+
+### What stands beside the metal, and two things left open
+
+- **Thick metal has the medium's own material beside it, and that is a few per cent of the capacitance to ground.** Air against nitride in a lower metal's band moved a line's
+  capacitance by 5 % and a coil's self-resonance by 2.6 %. A 2D solve of the line gives the same 5 %. Check both stacks before calling a resonance that differs from another
+  solver's a fault: the thick metal comes out within 1.3 % of the 2D capacitance and 2 % of the 2D resistance. The widened sheet had agreed better there, with the wrong material in the band.
+- **Open: calibrated ports refuse a stack whose metal band is nitride under a nitride film.** The static fit at the port's height leaves 1.6e-6 to 2.6e-6 against its ceiling of 1e-6
+  (`InteriorStaticGreens`). Uncalibrated ports solve it.
+- **Open: the calibration's change of method still shows on a thick coil**, 0.002 in S at the crossover. The adaptive sweep then says it did not converge.
+
+### Images as deep as half a cell need no panels
+
+Panels are there for the peak at R = 0. An image at least half the outer cell deep has none, and 8, 5 or 3 points a side carry it to 1e-6. With the potential in real
+arithmetic at a real depth, the round coil went from 1071 s to 515 s for three points, and the capacitor from 153 s to 81 s, with the same S-parameters to every
+printed digit.
+
+## Thick metal, Part B — the build (2026-12-22)
+
+`docs/briefs/brief-thick-planar-metal.md`. A level with `PlanarConductorLayer.Faces` set (a `.cem`'s `ThickMetalLayers`) is solved with current on both faces
+and the side walls. Off by default; with it off, S-parameters and notes hash the same as before on a line, a coupled pair, a bridge, a banded jog and a joined
+stack. The mesher, ports and DC solve keep the sheet mesh. The thick unknowns are derived from it inside `PlanarSolveContext` (`PlanarThickMesh`), so joins,
+bands and vias have one source of geometry, and the calibration standards get the same model as the part.
+
+### Loss and power
+
+`testdata/thick-metal/line-loss.txt`, R at 10 GHz over the volume reference:
+
+| | Thick | Sheet, same cells | Thick over the kernel |
+|---|---|---|---|
+| FR-4, one-tenth scale | 1.033 | 0.91 | 1.015 |
+| GaAs 70.7 × 3 µm | 1.000 | 0.80 | 0.914 |
+
+- **GaAs is gated on the volume reference.** The brief asked for the kernel, which Part A found 9.5 % high there.
+- **FR-4 moves with the cells across:** 8.32 Ω/m with four, 7.64 with five.
+- **Power balance:** metal over port loss is 1.0000 on the jog, 1.0006 to 1.048 on the line, bridge and pair.
+- **A full de-embedded line, thick against sheet**, 1 / 10 / 30 GHz: |ΔS| 7.8e-4 / 7.0e-3 / 2.4e-2, VSWR of S11 1.0013 / 1.0112 / 1.0340.
+
+### One potential per pair of surfaces, to the last digit
+
+The charge of a current that closes on itself has to cancel, and what is left of it is divided by ω². At 10 MHz a 1e-9 mismatch shows. Each of these broke it:
+
+- **A cell and the strips that tile it.** Strips have to sum to the whole cell's potential in every wall row (`PlanarThickCuts`).
+- **The mesh that numbers the cells.** The local grid's fill numbers strips as cells, so the walls must read `PlanarLocalGridFill.ForFill`'s mesh, not the drawn one.
+- **The order of integration.** The band rows and the scalar moments integrated some pairs the other way round. `CloseFaces` puts them in one order, thick runs only.
+- **Band run numbers.** The two faces shared them, so the translation classes mixed levels and the bands read 8 % off. The top face has its own.
+
+**The shipped multi-level fill is 5 % off on cross-level entries when two levels are much closer than a cell**: its shallow direct term is left to quadrature.
+`CloseFaces` takes it in closed form. Other runs are unchanged, to keep their bytes; two thin levels a tenth of a cell apart would gain from it.
+
+### Metal joined along its length
+
+The via metal is a slab on the lower level's top face, with one extra unknown per rooftop that crosses it, so the shared face is counted once.
+
+- **Uniform track** against the volume reference: 0 / −6 / −11 % at 0.01 / 3 / 10 GHz. The sheet is −35 % at 10 GHz.
+- **Spirals**, 1.75 turns, 10 µm wide and apart, 3 µm gold, an underpass, app mesh with one cell across. The estimate is the volume reference per metre
+  of track, turns side by side; it leaves out the bends and the ends:
+
+| | Unknowns, sheet / thick | R at low f, thick / estimate | R at 1 GHz, thick / estimate / sheet | L at 1 GHz, thick / sheet |
+|---|---|---|---|---|
+| One level | 1,511 / 2,076 | 0.703 / 0.69 Ω | 0.785 / 0.74 / 0.778 Ω | 0.658 / 0.729 nH |
+| Two levels joined | 3,213 / 6,220 | 0.3145 / 0.309 Ω | 0.461 / 0.41 / 0.392 Ω | 0.590 / 0.630 nH |
+
+- **No independent 3-D reference was run on either spiral.** Low frequency is right; 1 GHz is 6 and 12 % above an estimate that should read low.
+- **The joined one is slow:** about 210 s for one frequency at 1 GHz against 110 s for the sheet (Release; a build overlapped the end), most of it fill.
+
+### Through the CLI
+
+The shipped three-turn spiral (10 µm, 8 µm gaps, 3 µm gold), one edge cell, one cell across: 1,226 unknowns as sheets, 4,216 in thick metal. Two points take 46 s against 19 s.
+
+| | R, sheet / thick | L, sheet / thick | Q | Worst ΔS | VSWR of S11 |
+|---|---|---|---|---|---|
+| 1 GHz | 2.087 / 2.087 Ω | 2.759 / 2.587 nH | 8.3 / 7.7 | 0.010 | 1.021 |
+| 5 GHz | 2.807 / 3.317 Ω | 2.746 / 2.535 nH | 26.0 / 20.7 | 0.041 | 1.133 |
+
+### The end cell at a port
+
+A port's reference plane is one cell in from the metal's end. With thick metal's wide edge cell there (2t, or a quarter of the width) the published line is short by
+that much at each port: 127 µm of 3.83 mm on `testdata/portcal/coupled-pair`. Those ends now keep the sheet's 3 % cell. Worst |ΔS| and VSWR of a reflection
+against the cross-section kernel, 3 to 7 GHz:
+
+| | ΔS | VSWR |
+|---|---|---|
+| Sheet | 0.049 | 1.140 |
+| Sheet, outline grown | 0.022 | 1.036 |
+| Thick, wide end cell | 0.019 | 1.018 |
+| **Thick, as shipped** | **0.007** | **1.017** |
+
+At 1 GHz all three are 0.022 to 0.033 off: a coupled group uses the series-gap port, whose error grows as 1/f.
+
+### The suggestion
+
+`PlanarExtractor.SuggestThickMetal` names a sheet level when a quarter of its metal is lines narrower than five thicknesses, or lies within that distance of
+a gap that narrow. Levels joined by vias over half their metal count as one thickness. The share is of the metal beside the gap; the gap's own area shrinks as the
+coupling grows, so it is the wrong measure.
+
+`EmRunService.Preflight` now returns thick metal's refusals. It used to hand back the mesh with no refusal, so `check` passed a setup with the accelerated
+solve on that the run then refused. The panel's mesh report says it too. A `ThickMetalLayers` name the stackup lacks is a warning; it was ignored.
+
+### Limits
+
+- **Refused with a sentence:** the accelerated solve, conformal cells, two thick levels with no room between them. Stacked regions are not used on a thick run.
+- **Left out:** the mixed term between wall current and via current, worth 1e-4 of a bridge's inductance.
+- **Corners** are not described by a surface impedance, as Part A says, so loss falls 5 to 10 % low well above t/δ = 4.
+
+### Seen in the sheet solver, not changed
+
+- **A staircase with a local grid can open a 45° track:** diagonal steps meet at a corner only, and the jog reads as an open circuit.
+- **A banded octagonal coil without the local grid** gives a negative inductance (−0.43 nH) at 0.1 GHz.
+- **BST-11's area check rejects one band region of that coil** at two cells across (1,255.85 µm² of band for 1,235.14 of metal). The staircase it falls back to joins
+  over narrow necks, and R reads 25 % high.
+- **A coupled pair, 20 µm wide, 5 µm apart, 600 µm long, breaks at 9 to 10 GHz:** S21 0.007 and S31 0.54, where thick metal gives S21 0.879.
+
+---
+
+## P13 — a multi-level point's time, and the step at the calibration's crossover (2026-12-22)
+
+Tables are in `HISTORY.md` §P13. A 2.5-turn spiral's later points went from 8.3 to 1.1 s without edge cells and from 18.9 to 3.0 s with one.
+
+### The fill
+- **Caching by class does not help a coil's scalar block.** The brief's stop rule was half the pairs; the (class, level pair) keys are 77 to 98 % of them, because
+  local-grid blocks seldom repeat. The vector block does repeat, 4 to 7 reads a key, and so do the standards, so the classes were built for those.
+- **What helped the scalar block is a cheaper integral.** `PlanarFillOffsetRemainder`: a remainder over two rectangles depends only on their offset, so the
+  four-dimensional product rule is a two-dimensional one weighted by the overlap of the two cells, in closed form. It is nearer the refined answer than the rule it replaces.
+- **`EmRunService` turns the offset rule on; the engine's own default is off**, so engine-level digests move only at round-off. The P3, MIM and via-weight digests were
+  re-taken for that round-off.
+- **Defaults.** `WallDerivativeTable` and `ShareShallowImages` are on: each more than halves a fixture's point and costs little memory. `SimdFactor` stays off, worth
+  0.1 s of a 3 s point, and `ReuseViaWeights` stays off, worth nothing here and holding memory for the whole run.
+- **What is left is the core build**, once per mesh: about 14 s of the one-edge-cell spiral's first point, on 2.3 million classes. It is the next lever for a short sweep.
+
+### The step at the crossover
+Two defects below it, none above.
+- **The supplied γ dropped the metal's internal reactance.** `PlanarQuasiStaticLine` put only the real part of the surface impedance in series, so ε_eff read 7.63 where
+  the measured path gives 7.99; with the whole of it, 7.85.
+- **The ground-referenced port stops being a lumped error box long before the old crossover.** Its longer standard nears a quarter wave. A uniform line shows it: what is left
+  of the reflection in the line's own Z_c is ten times the measured path's. The crossover is a third of what it was, `h·√(εᵣ−1)/λ₀ = 0.01`. **A stack with a conducting layer
+  keeps the old one** (`ConductingCrossoverScale`), since its reasons are others; `GroundedSlab.InConductingStack` carries that where the slab itself has no σ.
+- **What is not closed.** The step meets the 0.002 gate on the spiral (1.3e-3), not on a lossy board: 5e-3 on FR-4 at 0.9 GHz and 1e-2 on a laminate line. Part of it is
+  that Z_c = γ/(jωC) uses a real C; a complex one would take the FR-4 step to 1.9e-3. Not changed here.
+
+### The standards each judged "shallow" for themselves
+Moving the crossover exposed this; it was there before. An image counts as shallow, and is integrated in closed form, when it lies within half the mesh's longest cell. A
+longer standard has a longer middle cell, so of one port's two standards one could take the substrate's own image in closed form and the other not. The two ways differ by 3e-3
+on the shared port end, and a series gap's two standards differ in S21 by 1e-5, so the measured γ came out as nothing like the line's: ε_eff 120 for 8.1, with
+`CalibrationUsable` 0. The standards now judge by the DUT's cells (`PlanarFillSettings.ShallowCellM`). **Any choice of tier made from a mesh's own sizes must be made
+once for a run**, or the calibration subtracts two different port ends.
+
+### The sampler
+The spline had natural ends, second derivative zero, which a smooth response does not have. The error stayed largest in the end intervals however far they were halved, so a smooth sweep
+was refined to the ends for nothing. It is not-a-knot now, exact on a cubic. The user guide's Bisection counts were measured with the old ends and are somewhat high.
+
+### Open
+- The far tier's two-node remainder is worth 6.5e-5 in S on the film spiral. No gate asks for better.
+- One edge cell gives the answer of three on the square spirals and the FR-4 line, at a fifth to a quarter fewer unknowns. On round and octagonal ones it takes more unknowns
+  than three. The default is unchanged.
+- Two opt-in tests fail and did before this work. `P3_4_TheMultiLevelFillAllocatesNothingPerEntry`: 40 MB against an allowance of 4, 35 MB before.
+  `Mim14DeembeddedFilmTests.T2`: at the capability floor, cell/separation 200, the two-port reads 1.121 of the electrostatic capacitance against a 10 % gate,
+  1.122 before; `HISTORY.md` §MIM-14 has 1.084, so something between the two moved it.
+
+Gates: `PlanarP13MultiLevelPointTests` (remainder evaluations against the class count, the offset rule, the internal reactance, the spline, the shared port end),
+`QuasiStaticPortCalibrationTests`.
+
+## A grid cell was joined to the next conductor's triangle across a slanted gap (2026-12-22)
+
+`RemoveJoinsAcrossGaps` ran before the band's and the walls' bases were added, so it saw only pairs of grid cells. Where a post's pad stands a few µm from
+the next turn of an octagonal coil, the turn's grid cell shared an edge with a triangle of the pad and got a rooftop. A 3.5-turn coil lost a turn: 2.42 and
+2.38 nH at 2 and 3 cells across, against 3.57 at 4, which had no such pair. It now reads 3.62, 3.58 and 3.57.
+
+- **`JoinsAcrossGap`** asks the same question of every face between a grid cell and a band or wall element: does one run of metal hold the cell's centre and
+  the element's side of the face. A level with no slanted edge is not asked, so a Manhattan mesh is unchanged.
+- **The warning missed it for two reasons.** `PlanarMeshConnectivity` skipped every edge basis, and `RectClip` can tie two pieces together along the window's own
+  edge with no width, so two conductors counted as one depending on where the window fell. It clips wider and cuts that edge off.
+- **A test coil must not be grown past what the run allows.** Grown by more than half its gap, the drawing itself is shorted and the mesh is right to join it.
+
+Gate: `PlanarMeshConnectivityTests.APadBesideTheNextTurn_IsNotJoinedToIt`.
+
 ## A bridge's posts were not joined to a line whose edges the band meshes (2026-12-21)
 
 A vertical basis joins two levels where both have the same cell. With the two-level band on, the band is laid out per level, so on a slanted or curved line the lower level's band
@@ -19912,3 +20228,62 @@ The round-turn fix of 2026-12-12 cut a column at every vertex of a post in the b
 - **`AlongRowLine` accepts a chord under half a column** (`PlanarBandPosts`) as lying on the row line, for the same reason.
 - F3 is 21,195 now, 2.5 % over the staircase's 20,668: where a via's outline has facets longer than half a column, that
   column is still dropped. The BST-14 gate allows 3 %. F2 is 6,403 and R45 4,721.
+
+## PM-4 — the same accuracy from fewer planar cells (2026-12-22)
+
+All on the local grid, with the edge mesh on. With it off, every mesh is bit-identical (58 setups, local grid on and off).
+With the local grid off so is every mesh but one, whose band region used to fail (Round bands, below).
+
+**Where the unknowns were** (2.5-turn square spiral with a crossover, 100 µm GaAs, 3 across, 1 edge cell, 5,793 in all; the
+number in brackets is without edge cells): straight edges 1,737 (328), corners 1,384 (232), bridge span 871 (170), interior
+764 (472), lower metal under the bridge 525 (63), pads and bridge at the posts 252 + 252 (94 + 105), post current 8 (8). A
+plain line: 175 (17). None of these groups is waste as such. The waste was in how the cells were shared out:
+
+| Cause | Change | Unknowns |
+|---|---|---:|
+| start | | 5,793 |
+| Two edges at one coordinate were one fan over the UNION of their stretches, so it ran through metal with no edge | each keeps its own stretch (`EdgeAttractor.Also`) | 5,117 |
+| One partition for all levels cut each level at the other's edges | one per group of levels a solid via joins; another level's edge asks for nothing finer than the gap (`Groups`, `Gap`) | 4,415 |
+| Bisection stops at the first half that fits, often half the size allowed | equal blocks are joined where the pair passes every test a block has (`Join`) | 3,958 |
+| About 43 % of the lower level's cells were in the two plain feeds, at the narrowest metal's pitch | a feed window's cells are rows up to as long as the feed is wide; the standard copies them (`FeedRows`, `PlanarMesh.FeedWindows`) | 3,046 |
+
+**Accuracy**, new mesh against old, both solved with the product path:
+
+| Case | Unknowns | Largest move | \|ΔS\| | VSWR |
+|---|---|---|---:|---:|
+| Square spiral, 3 across, 3 / 7 / 11 GHz | 5,818 → 3,004 | L 0.03 %, Q 0.6 % | 1.7e-4 | 1.0005 |
+| Round spiral (32 sides a turn), 2 across, 1 / 5 / 9 GHz | 7,173 → 6,456 | L 0.04 %, Q 1.4 % | 2.9e-4 | 1.0009 |
+| Plain line, 1 to 25 GHz | same | 0 | 0 | 1.0000 |
+| Stacked line at 45°, staircase | 5,588 → 4,058 | Q 1.3 % | 1.6e-3 | 1.0023 |
+| Stacked line at 45°, band | 4,721 → 3,079 | Q 0.4 % | 5.2e-4 | 1.0010 |
+| Curved stacked line (F2), staircase | 6,465 → 3,826 | Q 1.0 % | 3.3e-4 | 1.0005 |
+| Curved stacked line (F2), band | 6,151 → 3,257 | Q 4.6 % at one point | 5.0e-4 | 1.0011 |
+| MIM capacitor, 60 µm plates 0.2 µm apart, 4 across, uncalibrated ports | 12,210 → 5,431 | C 0.02 %, X 0.02 % | 7.9e-5 | 1.0002 |
+| The same, 2 across, calibrated | 5,972 → 3,682 | C 0.01 %, R 3 % | 1.3e-4 | 1.0006 |
+| The same with no post, plates on separate partitions, 4 across | 2,989 → 2,321 | C 0.01 %, R 4 % | 1.2e-4 | 1.0005 |
+
+- F2's band Q is scatter: over 8 to 22 GHz its loss moves +2.0, −0.3, −2.3, +0.4, −0.4 %, with no trend. A short line loses
+  about 1.5 % of its power, so a |ΔS| of 2e-4 is 2 % of its R. The capacitor's R is the same thing on a 140 Ω reactance.
+- **Compare runs whose ports were treated alike.** The old capacitor mesh was too large for its calibration standards under
+  the memory limit used, so that run solved its ports uncalibrated (it warns). Against a calibrated run it read 0.57 Ω for
+  0.86 Ω, which looked like a mesh error and was not.
+
+**Tried and not built**
+- **Growing faster than 3× a cell**, so that 1 edge cell means one: 2,986 unknowns, but Q moved 4 to 7 % and |ΔS| was 1.9e-3.
+  The graded cells earn their keep. 1 and 2 edge cells therefore stay one mesh, and the note and the user docs say so.
+- **Sharing a partition between overlapping levels a small gap apart**: no better on the capacitor (6.3e-5 against 7.3e-5) and
+  it took the square spiral back to 4,008.
+
+**Round bands.** In a chain of short chords the outermost stacked chord ends the chain and is cut back by the end trim, but
+whether it was long enough had been decided with a joint's gap. With the longer trim its stack ran backwards. The mesher
+threw on a plain half turn (128 sides a turn, 17 µm wide), and a full coil lost its whole band. `TryChain` now asks again with
+the trim. Spirals of 32, 64 and 128 sides a turn all mesh at 2 across with no region falling back, as do 168 arcs swept over
+width, radius and length. Raising the merge distance does not help: the near-coincident points were the symptom.
+- **A failed region was also hidden**: with no band element left, the note said every place was a port window or a via. It now
+  gives the failure, with how far apart the two areas are.
+- **Open**: an arc cut so that its last chord is about half a micrometre long still falls back (its elements overlap by
+  0.003 µm²). Seen only on artwork cut by hand to that shape.
+
+**Tests that moved, and why.** F2's and F3's gates were ratios to, or pins of, the staircase count, and the staircase lost more
+than the band (F3 20,668 → 11,845 against 21,195 → 14,559) because grid blocks join and band elements do not. They are now
+bounds on the count. The offline estimate equals the built mesh with the edge mesh off, and is an upper bound with it on.

@@ -148,7 +148,7 @@ capacitors, the package, one wire design of 16 arrays seated on the dies' pads, 
 schematic, layout and 3D; then the amplifier around it with its input matches, combiner and splitter, and a drive-up bench
 in harmonic balance over the band. The evaluator says the design reaches about 540 W; in the package it reaches at most
 about 27 W at the band centre, because the series and peaking shunt wire inductances the network wants cannot be built there.
-The README lists what Make physical reports for each wire array, how many wires fit on a die's pad, the shunt wires'
+The README lists what Simulate wires reports for each wire array, how many wires fit on a die's pad, the shunt wires'
 temperature, and how the Designer's own packaged run compares with the placed design.
 
 *Folder:* `Doherty Packaged` · *Topics:* Doherty, power amplifier, package, bond wires, shunt wires, baseband network, plugin, Place, harmonic balance, LVS

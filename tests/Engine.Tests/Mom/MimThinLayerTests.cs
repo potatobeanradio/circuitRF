@@ -141,22 +141,23 @@ public sealed class MimThinLayerTests(ITestOutputHelper output)
     // digest is the same one. That is the shape of the claim for every pairing whose images the mesh
     // already resolves — not that the subtraction happens and cancels, but that it does not happen.
     //
-    // THE ROWS AT 0 ARE MIM-3's OWN LITERALS, NOT RE-TAKEN. They are what the pre-MIM-8 tree
-    // printed, and they still come out of this one — which is the strongest available statement
-    // that ShallowImageCells = 0 is the old arithmetic rather than an approximation to it.
-    [InlineData(1.0,  0.5, "917BBCA5D70341ADB227CADC723A5B6311103FBA48C2418398921DAA1B890D76",
+    // P13 RE-TOOK ALL FOUR DIGESTS, and no probe entry. The remainder is evaluated once per (translation class, level pair)
+    // now, on the class's representative, so the last bits move; PairwiseRemainders keeps the old arithmetic, and
+    // PlanarP13MultiLevelPointTests holds the two to each other. Until then the rows at 0 were MIM-3's own literals.
+    [InlineData(1.0,  0.5, "F97FF2AC18EB331C7EFBDB27B525D3308A8700E16B1976DAF67E32BBEE3AE616",
                 0.27535759464851667, -318.6400677788218)]
-    [InlineData(1.0,  0.0, "917BBCA5D70341ADB227CADC723A5B6311103FBA48C2418398921DAA1B890D76",
+    [InlineData(1.0,  0.0, "F97FF2AC18EB331C7EFBDB27B525D3308A8700E16B1976DAF67E32BBEE3AE616",
                 0.27535759464851667, -318.6400677788218)]
     // MIM-12a RE-TOOK THIS ROW, and nothing about the row above it moved. The treatment at
     // cell/separation 20 now subtracts the thin region's EXACT image series rather than the fit's
     // images, and the fit itself is asked only for what is left — so the cross-level block is a
     // different (and, measured against direct Sommerfeld integration, a 4-decade better) set of
     // numbers. The rows at cell/separation 1 and the rows at ShallowImageCells 0 are untouched,
-    // which is the whole of the bit-identity claim: the treatment does not happen there.
-    [InlineData(20.0, 0.5, "1F223750094BCDD5072B392CED51C8BCFA1E7097C58A4C7574361C3EBA8E8B1B",
+    // which is the whole of the bit-identity claim: the treatment does not happen there. The last bits moved again when an
+    // image as deep as half a cell stopped being integrated in panels.
+    [InlineData(20.0, 0.5, "53D4564A8D14D00E798B8CC03CB6FD6D5BC7FCBD0B378470F97E320822FDD830",
                 0.0077787711848579955, -13.456455402723147)]
-    [InlineData(20.0, 0.0, "12CB6DECE52B3234793855736C205D671717EB9AD48789A8892CA94285549081",
+    [InlineData(20.0, 0.0, "8630F87774D737D765EBBEF9CD86A41601280913319BEE28A81536B2762BE6CC",
                 0.007459157175535663, -13.46907400956937)]
     public void T1_TheCrossLevelBlockIsHeldStill_OnAFixedInput(
         double cellOverD, double shallowCells, string digest, double lastReal, double lastImag)
@@ -512,7 +513,7 @@ public sealed class MimThinLayerTests(ITestOutputHelper output)
     // IT THAT WAY. PlateCapacitanceRatio constructs its own PlanarKernelSet and so never calls
     // Dcim.ForStackAtFrequency, which PlanarFrequencyKernel.Fit — i.e. every run — does. On this
     // very capacitor, with this very instrument, the run's own fit reads 1.60 / 1.34 / −0.54 at
-    // 3 / 2 / 1 GHz against the 1.003 below. Nothing here is wrong; it is a statement about 10 GHz,
+    // 3 / 2 / 1 GHz against the 1.005 below. Nothing here is wrong; it is a statement about 10 GHz,
     // and Mim12KernelFitTests.T2 is the same measurement down the band. The general shape of it is
     // worth keeping: a gate that constructs its own kernel can stop measuring what the application
     // does, and here the divergence is a whole sign. MIM-3 needed a whole de-embedded two-port to
@@ -523,7 +524,7 @@ public sealed class MimThinLayerTests(ITestOutputHelper output)
     // ONE STRUCTURE, THREE MESHES — the sharpest form of the statement, and the only capacitance
     // ladder that needs to be a test. A 60 x 60 µm plate pair at the shipped 0.2 µm: the README's
     // own "60 µm capacitor", 1.084 pF of it. The answer used to depend on the MESH, swinging from
-    // 4.470 through −0.261 to −0.046 of the closed form; it now reads 1.003 at every one, which is
+    // 4.470 through −0.261 to −0.046 of the closed form; it now reads 1.005 at every one, which is
     // the property the constant is about. A negative capacitance is what the user saw as an open,
     // so the wrong SIGN is asserted here rather than in a test of its own.
     //
@@ -531,9 +532,9 @@ public sealed class MimThinLayerTests(ITestOutputHelper output)
     // fourth mesh (32 cells across, 26 s, and the one pre-MIM-8 reading that does not LOOK broken at
     // 1.086), and the rungs past cell/separation 75. Cells across the plate, cell/separation,
     // before, after.
-    [InlineData(16,  18.75,   4.470, 1.003)]
-    [InlineData( 8,  37.5,   -0.261, 1.003)]
-    [InlineData( 4,  75.0,   -0.046, 1.003)]
+    [InlineData(16,  18.75,   4.470, 1.005)]
+    [InlineData( 8,  37.5,   -0.261, 1.005)]
+    [InlineData( 4,  75.0,   -0.046, 1.005)]
     public void T8_TheSameCapacitorOnThreeMeshes_NowGivesOneAnswer(
         int across, double cellOverSeparation, double before, double after)
         => OneCapacitorOneMesh(across, cellOverSeparation, before, after);
@@ -630,7 +631,7 @@ public sealed class MimThinLayerTests(ITestOutputHelper output)
 
         Assert.Equal(cellOverSeparation, cell / 0.2e-6, 3);
         Assert.Equal(before, ratioOff, 2);
-        Assert.Equal(after,  ratioOn,  2);
+        Assert.InRange(ratioOn, after - 0.004, after + 0.004);
         Assert.True(Math.Abs(ratioOn - 1.0) <= 0.10,
             $"cell/separation {cell / 0.2e-6:G4}: C/(ε₀εᵣA/d) = {ratioOn:F3}, outside 10%.");
     }

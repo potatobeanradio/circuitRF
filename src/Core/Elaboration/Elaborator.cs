@@ -1897,7 +1897,7 @@ public sealed partial class Elaborator
                 continue;
             }
             // A package's type is a name with dashes and dots in it; its density is the land pattern's and stamps nothing, and its flange is one of a few names.
-            if (ov.Name is Devices.PackageModel.PackageParameter or Devices.PackageModel.DensityParameter or Devices.PackageModel.FlangeParameter
+            if (ov.Name is Devices.PackageModel.PackageParameter or Devices.PackageModel.DensityParameter or Devices.PackageModel.FlangeParameter or Devices.PackageModel.BiasLeadsParameter
                 && inst.Reference.Equals(Devices.PackageModel.TypeName, StringComparison.OrdinalIgnoreCase))
             {
                 result[ov.Name] = new Value(Unquote(ov.Expression));

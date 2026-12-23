@@ -45,8 +45,9 @@ Writing one is covered in [Writing a Plugin](writing-plugins.html).
 **Tools ▸ Plugins** lists every installed and linked plugin, grouped by the submenu its author chose. Hover one for its
 summary. A plugin dimmed in the menu cannot run here, and its tooltip says why: it has no build for this computer, it
 needs a newer circuitRF, or plugins are turned off. **Manage Plugins…** at the foot of the menu opens Settings ▸ Plugins.
+The **Tools Menu** column there moves a plugin out of this submenu and onto the Tools menu itself.
 
-A panel opens as a tool window, as Match Designer does, and remembers its size and layout per plugin. While the plugin
+A panel opens as a tool window, as Match Designer does, and remembers its size and layout per plugin. It is listed in the Window menu of the workspace that opened it. While the plugin
 works the panel shows a busy bar; **Stop** asks it to stop, and restarts it if it does not. If the plugin fails, the
 panel says so, keeps the last views, and shows the plugin's own log under its messages.
 
@@ -113,7 +114,7 @@ GitLab link**: the repository's page, a clone address, or a link to a release or
 | **Link Folder…** | Runs a folder in place, for a plugin you are writing: circuitRF re-reads it every time the plugin starts, so an edit takes effect the next time you open it. See [Testing a plugin](writing-plugins.html#testing) |
 | **Install from Address…** | The same as pasting a link, with the address typed in the dialog |
 
-**Installed** lists each installed or linked plugin: its version, where it came from, whether it is permitted (**Ask**,
+**Installed** lists each installed or linked plugin: whether it is on the Tools menu itself (**Tools Menu**), its version, where it came from, whether it is permitted (**Ask**,
 **Allowed** or **Denied** — change it here), and whether an update is available. For the selected one:
 
 | Button | Does |

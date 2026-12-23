@@ -21,28 +21,15 @@ public sealed class Bst15GroundedPortOnBandTests
         return (-1 / y12).Imaginary / (2 * Math.PI * f) * 1e9;
     }
 
-    /// <summary>The band bases whose edge spans only part of a grid cell's side: the band fill puts their pulse on that
-    /// strip of the cell rather than on the cell.</summary>
-    private static int StripHalfBases(PlanarMesh mesh) => mesh.Bases.Count(b =>
-    {
-        if (!b.IsEdge || b.Direction == PlanarBasisDirection.Z) return false;
-        var ca = mesh.Cells[b.CellA]; var cb = mesh.Cells[b.CellB];
-        if (ca.IsBand == cb.IsBand) return false;
-        var grid = ca.IsBand ? cb : ca;
-        var e0 = b.EdgeStart!.Value; var e1 = b.EdgeEnd!.Value;
-        double dx = Math.Abs(e1.X - e0.X), dy = Math.Abs(e1.Y - e0.Y);
-        return Math.Sqrt(dx * dx + dy * dy) < (dx < dy ? grid.Height : grid.Width) * (1 - 1e-6);
-    });
-
     [Fact]
     public void ARoundTurnBesideItsRawPorts_ReadsOneInductanceAtHalfAnd1GHz()
     {
         // The turn on one level with 10 µm feeds, five cells across: its band is within a few cells of both grounded
-        // ports, and two of its bases have a half on a strip of a grid cell.
+        // ports, and touches the grid between them.
         var (problem, ports) = RoundStackedTurnFixture.Build(gapUm: 0.2, twoLevel: false, feedUm: 10);
         var mesh = SurfaceMesher.Mesh(problem, RoundStackedTurnFixture.Settings(band: true) with { MinCellsAcrossConductor = 5 },
                                       PlanarEdgeReference.LocalConductorWidth, ports: ports).Mesh;
-        Assert.True(StripHalfBases(mesh) > 0, "The fixture no longer has a band basis on a strip of a grid cell, so it tests nothing.");
+        Assert.Contains(mesh.Bases, b => b.IsEdge && b.Direction != PlanarBasisDirection.Z && mesh.Cells[b.CellA].IsBand != mesh.Cells[b.CellB].IsBand);
 
         var run = PlanarSolve.Run(problem, mesh, PlanarPorts.ResolveAll(mesh, ports), [0.5e9, 1e9], RoundStackedTurnFixture.Raw);
         double lHalf = ApparentL(run.Points[0].S, 0.5e9), l1 = ApparentL(run.Points[1].S, 1e9);

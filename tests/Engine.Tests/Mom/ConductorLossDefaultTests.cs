@@ -98,7 +98,7 @@ public sealed class ConductorLossDefaultTests(ITestOutputHelper output)
     ///
     /// <para><b>α is read from the published S₂₁ of a line of known length, never from the
     /// calibration's own γ</b> (R-cl3-6). That is not fastidiousness: on the MMIC starter all three
-    /// of these frequencies are below the 26.07 GHz quasi-static crossover, so the calibration's γ
+    /// of these frequencies are below the 8.69 GHz quasi-static crossover or near it, so the calibration's γ
     /// is a SUPPLIED one, and reading α off it would be reading this brief's own arithmetic back to
     /// itself.</para>
     ///
@@ -157,11 +157,13 @@ public sealed class ConductorLossDefaultTests(ITestOutputHelper output)
                              $"{a.Conductor,11:E3} {(aLossy - aPec) / a.Conductor,7:F3} " +
                              $"{aLossy / a.Total,8:F3} {lossy.Points[k].S[0, 0].Magnitude,9:E2}  {path}");
 
-            // R-cl3-6 — the path is NAMED, and on the MMIC starter it is the quasi-static one at
-            // every frequency here, which is exactly why §0 had to be settled before the flip.
+            // R-cl3-6 — the path is NAMED, and it is the one the crossover says. P13 moved that
+            // from 26 to 8.7 GHz on the MMIC starter, so its three points now cover both paths.
             Assert.NotEmpty(path);
             if (which == "gaas")
-                Assert.Equal(PlanarCalibrationSource.QuasiStatic, cal[0].Source);
+                Assert.Equal(f < PlanarCalibration.QuasiStaticCrossoverHz(slab)
+                                 ? PlanarCalibrationSource.QuasiStatic : PlanarCalibrationSource.Measured,
+                             cal[0].Source);
 
             // The band, from the measurement. A single-zero-thickness sheet under-reads kernel A's
             // thick strip and CL1 measured by how much; this is the same deficit through a
@@ -406,7 +408,7 @@ public sealed class ConductorLossDefaultTests(ITestOutputHelper output)
     /// <summary>
     /// <b>The conductor term reaches the QUASI-STATIC calibration path, which is where §0 said the
     /// whole MMIC band lives.</b> Structural rather than numerical: a GaAs run's γ below the
-    /// 26.07 GHz crossover must carry a non-zero R, and the PEC oracle's must carry exactly none.
+    /// 8.69 GHz crossover must carry a non-zero R, and the PEC oracle's must carry exactly none.
     /// </summary>
     [Fact]
     public void TheQuasiStaticGammaCarriesTheConductorTerm()
@@ -427,9 +429,6 @@ public sealed class ConductorLossDefaultTests(ITestOutputHelper output)
             PlanarFillSettings.Default with { ConductorLoss = PlanarConductorLoss.For(problem) });
         var pec = PlanarQuasiStaticLine.Extract(
             set[0], set[^1], slab, PlanarFillSettings.Default with { PerfectConductor = true });
-
-        // Every frequency of the shipped MMIC band is below the crossover — §0's own sentence.
-        Assert.True(20e9 < PlanarCalibration.QuasiStaticCrossoverHz(slab));
 
         Assert.Null(pec.Conductor);
         Assert.Equal(0.0, pec.ResistancePerMetreAt(10e9));
