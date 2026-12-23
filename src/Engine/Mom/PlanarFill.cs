@@ -450,6 +450,18 @@ public sealed record PlanarFillSettings(
         EdgePortReturn == PlanarEdgePortReturn.Ground && fHz < GroundedEdgePortBelowHz;
 
     /// <summary>
+    /// The frequency from which a de-embedded sweep passes gradually from the quasi-static calibration to the measured
+    /// one, ending at the crossover (<see cref="PlanarCalibration.HandOverFromHz"/>). Between the two each solve answers
+    /// for both port returns, off one factorisation. <c>+∞</c> (the default) is the switch at the crossover.
+    /// </summary>
+    public double PortHandOverFromHz { get; init; } = double.PositiveInfinity;
+
+    /// <summary>Whether a solve at <paramref name="fHz"/> also gives the series gap's answer. A port grounded at every
+    /// frequency (<see cref="GroundedEdgePortBelowHz"/> = ∞) has only the one.</summary>
+    public bool HandsOverAt(double fHz) =>
+        EdgePortGroundedAt(fHz) && fHz >= PortHandOverFromHz && double.IsFinite(GroundedEdgePortBelowHz);
+
+    /// <summary>
     /// <b>BST-6 — the edge ports grounded at EVERY frequency, by port number</b>, whatever
     /// <see cref="GroundedEdgePortBelowHz"/> says: the ports whose feed is a via-stacked line
     /// (<see cref="PlanarPorts.IsStackedFeed"/>). Above the crossover a series gap on such a feed collapses (§BST-6: S11
@@ -1085,20 +1097,20 @@ public sealed class PlanarFillCores
     /// on. The kernel is isotropic, so the class's rotation bit does not enter.
     /// </summary>
     internal Complex ShallowClassMean(int cls, Complex depth)
-        => _shallowClass.GetOrAdd((cls, depth), static (k, self) =>
+        => _shallowClass.GetOrAdd(cls, depth, static (k, d, self) =>
         {
-            var (outer, inner) = self.Classifier.Representative(self.ClassKey![k.Class]);
-            return ShallowImageCore.CellPairMean(outer, inner, k.Depth, self.Settings);
+            var (outer, inner) = self.Classifier.Representative(self.ClassKey![k]);
+            return ShallowImageCore.CellPairMean(outer, inner, d, self.Settings);
         }, this);
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(int Class, Complex Depth), Complex> _shallowClass = new();
+    private readonly DepthMemo _shallowClass = new();
 
     /// <summary>How many (class, depth) integrals <see cref="ShallowClassMean"/> holds.</summary>
     internal int ShallowClassCount => _shallowClass.Count;
 
     /// <summary>Keeps <see cref="ShallowClassMean"/>'s entries for the depths a fill is about to ask for and drops the
-    /// rest (<see cref="ShallowImageCore.KeepDepths"/>).</summary>
+    /// rest (<see cref="DepthMemo.Keep"/>).</summary>
     internal void KeepShallowDepths(IEnumerable<IReadOnlyList<ComplexImage>?> current)
-        => ShallowImageCore.KeepDepths(_shallowClass, current);
+        => _shallowClass.Keep(current);
 
     /// <summary>P4 — true when either half of the basis carries strips (a cut cell whose ramp is
     /// affine in both coordinates), so every pair it is in takes the four-call path unchanged.</summary>

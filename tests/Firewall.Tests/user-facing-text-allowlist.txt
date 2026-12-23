@@ -491,6 +491,7 @@ src/Engine/Mom/PlanarPowerBudget.cs|The solution has {basisCurrents.Count} unkno
 # added without its allowlist line, which is what this gate exists to catch.
 src/Engine/Mom/PlanarPort.cs|Ports {resolved[i].Number} and {resolved[j].Number} resolved to the SAME 
 src/Engine/Mom/PlanarThickLine.cs|The two calibration standards have the same length.
+src/Engine/Mom/PlanarSheetLine.cs|The two calibration standards have the same length.
 src/Engine/Mom/PlanarThickMetal.cs|'{l.Name}' is set to thick metal and has no thickness in the stackup.
 src/Engine/Mom/PlanarThickMetal.cs|'{layers[bottom[i]].Name}' would sit at or below '{layers[top[k]].Name}' once the metal has its thickness. 
 src/Engine/Mom/PlanarThickMetal.cs|A via stands on '{problem.Layers[i].Name}', which is lifted beside the metal under it, and thick metal does not carry that. 

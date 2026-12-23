@@ -355,11 +355,20 @@ public sealed partial class PlanarSolveContext
     private PlanarPortSolution Excite(IPlanarOperator op,
                                       Func<(Func<int, int, Complex> Pulse, Func<int, int, Complex?>? OwnRow)> port, double omega)
     {
-        if (Settings.EdgePortGroundedAt(omega / (2.0 * Math.PI)) && _hasGroundedEdgePort)
+        double fHz = omega / (2.0 * Math.PI);
+        if (Settings.EdgePortGroundedAt(fHz) && _hasGroundedEdgePort)
         {
             var (pulse, ownRow) = port();
-            return PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse, omega, ownRow: ownRow);
+            var sol = PlanarGroundedEdgePort.Solve(op, Mesh, Ports, pulse, omega, ownRow: ownRow);
+            return Settings.HandsOverAt(fHz) ? sol with { SeriesGapY = SeriesGap(op, port, omega).Y } : sol;
         }
+        return SeriesGap(op, port, omega);
+    }
+
+    /// <summary>The ports as they are at and above the crossover: series gaps, but for those grounded at every frequency.</summary>
+    private PlanarPortSolution SeriesGap(IPlanarOperator op,
+                                         Func<(Func<int, int, Complex> Pulse, Func<int, int, Complex?>? OwnRow)> port, double omega)
+    {
         if (_hasUncalibratedPort || _hasAlwaysGroundedPort)
         {
             var (pulse, ownRow) = port();
@@ -483,9 +492,17 @@ public sealed partial class PlanarSolveContext
                                        PlanarExcitation.ReferenceImpedances(Ports));
 
     /// <inheritdoc cref="RawScatteringAt(PlanarKernelPair, double)"/>
-    public Mat<Complex> RawScatteringAt(PlanarFrequencyKernel kernel, double fHz) =>
-        PlanarExcitation.RawScattering(SolveAt(kernel, fHz).Y,
-                                       PlanarExcitation.ReferenceImpedances(Ports));
+    public Mat<Complex> RawScatteringAt(PlanarFrequencyKernel kernel, double fHz) => RawPairAt(kernel, fHz).Raw;
+
+    /// <summary>The raw s-parameters, and the series gap's where the sweep is handing over
+    /// (<see cref="PlanarFillSettings.HandsOverAt"/>); the same matrix twice elsewhere.</summary>
+    internal (Mat<Complex> Raw, Mat<Complex> SeriesGap) RawPairAt(PlanarFrequencyKernel kernel, double fHz)
+    {
+        var sol = SolveAt(kernel, fHz);
+        var z0  = PlanarExcitation.ReferenceImpedances(Ports);
+        var raw = PlanarExcitation.RawScattering(sol.Y, z0);
+        return (raw, sol.SeriesGapY is { } y ? PlanarExcitation.RawScattering(y, z0) : raw);
+    }
 }
 
 /// <summary>
@@ -558,6 +575,7 @@ public sealed class PlanarPortCalibrator
     private readonly Dictionary<double, PlanarQuasiStaticLine> _qsLineAt = [];
     private readonly Dictionary<double, Complex>               _cAt      = [];
     private double _c0PerMetre = double.NaN;
+    private PlanarQuasiStaticConductor? _sheetMetal;
 
     // ── SI-LOW — the series term and the β of a substrate conducting above 10 S/m. Null on every other
     //    run, which then takes none of what reads it. ──────────────────────────────────────────────
@@ -960,9 +978,26 @@ public sealed class PlanarPortCalibrator
             work.Commit();
         }
 
-        int    pick   = SelectedIndexAt(fHz);
+        return CalibrationAt(fHz, portNumber, _plan.IsQuasiStaticAt(fHz), SelectedIndexAt(fHz), _rawCache[fHz]);
+    }
 
-        var slots  = _rawCache[fHz];
+    /// <summary>Whether this frequency lies in the band where the sweep passes from the quasi-static calibration to the
+    /// measured one, and so needs both.</summary>
+    public bool HandsOverAt(double fHz) =>
+        _groupPorts is null && fHz >= _standards[0].Settings.PortHandOverFromHz && _plan.IsQuasiStaticAt(fHz)
+        && _plan.QuasiStaticIndex > 0;
+
+    /// <summary>The MEASURED calibration at a frequency below the crossover, off the series gap's own standards. Call it
+    /// straight after <see cref="At(Func{PlanarFrequencyKernel}, double, int)"/> at the same frequency, which has solved
+    /// them and stepped the branch.</summary>
+    internal PlanarPortCalibration MeasuredAt(double fHz, int portNumber = 1)
+    {
+        int pick = MeasuredIndexAt(fHz);
+        return CalibrationAt(fHz, portNumber, false, _rawSeries[fHz][pick + 1] is null ? _handOverPick[fHz] : pick, _rawSeries[fHz]);
+    }
+
+    private PlanarPortCalibration CalibrationAt(double fHz, int portNumber, bool quasi, int pick, Mat<Complex>?[] slots)
+    {
         var sShort = slots[0]!.Value;              // Mat<T> is a struct, so these are Nullable<Mat<T>>
         var sLong  = slots[pick + 1]!.Value;
 
@@ -972,7 +1007,6 @@ public sealed class PlanarPortCalibrator
         // two complex equations for three complex unknowns and no symmetry argument closes that.
         // What a supplied γ buys is that Δℓ need not be electrically long, which is what makes the
         // two standards down here small and frequency-independent (SeparationPlan).
-        bool quasi = _plan.IsQuasiStaticAt(fHz);
 
         // Selected here rather than inside GammaBest, because PrepareAt has already solved exactly
         // these two meshes and no others — asking GammaBest to re-select would mean handing it an
@@ -993,7 +1027,7 @@ public sealed class PlanarPortCalibrator
         // SI-LOW — a stack with a substrate return predicts from ExpectedBeta's history-free estimate, so
         // what is stored here is not read and no sweep's answer depends on the point before it.
         if (!quasi || fHz < _skinOnsetHz)
-            _line.StepBranch(g.Beta, fHz);
+            if (quasi || !_plan.IsQuasiStaticAt(fHz)) _line.StepBranch(g.Beta, fHz);   // the hand-over's second reading steps nothing
 
 
         // ── P2/M3 — the two standards' cores are already built; do not build them a second time ──
@@ -1093,17 +1127,25 @@ public sealed class PlanarPortCalibrator
         var kernel = kernelFor();
 
         var solves = new Action[todo.Length];
-        var built  = new Mat<Complex>[todo.Length];
+        var built  = new (Mat<Complex> Raw, Mat<Complex> SeriesGap)[todo.Length];
         for (int j = 0; j < todo.Length; j++)
         {
             int at = todo[j], slot = j;
-            solves[slot] = () => built[slot] = _standards[at].RawScatteringAt(kernel, fHz);
+            solves[slot] = () => built[slot] = _standards[at].RawPairAt(kernel, fHz);
         }
+        bool both = HandsOverAt(fHz);
+        int  pick = both ? want[^1] - 1 : -1;
 
         return new PlanarCalibratorWork(solves, () =>
         {
-            for (int j = 0; j < todo.Length; j++) slots[todo[j]] = built[j];
+            for (int j = 0; j < todo.Length; j++) slots[todo[j]] = built[j].Raw;
             _rawCache[fHz] = slots;
+            if (both)
+            {
+                if (!_rawSeries.TryGetValue(fHz, out var series)) _rawSeries[fHz] = series = new Mat<Complex>?[_standards.Length];
+                for (int j = 0; j < todo.Length; j++) series[todo[j]] = built[j].SeriesGap;
+                _handOverPick[fHz] = pick;
+            }
             if (_solvedFrequencies.Add(fHz)) SolveCount++;
             StandardSolveCount += todo.Length;
         });
@@ -1127,7 +1169,9 @@ public sealed class PlanarPortCalibrator
     /// unchanged, and the per-frequency choice still ranges over all of them. What changed is only
     /// which of them get filled at each frequency.</para>
     /// </summary>
-    private int[] NeededAt(double fHz) => [0, 1 + SelectedIndexAt(fHz)];
+    private int[] NeededAt(double fHz) => HandsOverAt(fHz)
+        ? [0, 1 + SelectedIndexAt(fHz), 1 + MeasuredIndexAt(fHz)]
+        : [0, 1 + SelectedIndexAt(fHz)];
 
     /// <summary>
     /// <b>PCAL6/R-pcal6-3 — THE ONE PLACE THAT DECIDES WHICH SEPARATION A FREQUENCY USES.</b>
@@ -1168,8 +1212,12 @@ public sealed class PlanarPortCalibrator
         // from the substrate rather than from λ, and asking SelectSeparation would hand it the
         // measured ladder's entries as candidates — the long standards this path exists to avoid
         // building, let alone solving.
-        if (_plan.IsQuasiStaticAt(fHz)) return _plan.QuasiStaticIndex;
+        return _plan.IsQuasiStaticAt(fHz) ? _plan.QuasiStaticIndex : MeasuredIndexAt(fHz);
+    }
 
+    /// <summary>The measured ladder's own separation at a frequency.</summary>
+    private int MeasuredIndexAt(double fHz)
+    {
         // …and above it, the candidates are the MEASURED separations only. The quasi-static one is
         // the last entry and is a fraction of a degree up there, so leaving it in the list would
         // let a frequency just above the crossover score it as "closest to the interval's centre"
@@ -1237,6 +1285,7 @@ public sealed class PlanarPortCalibrator
                                                  _c0PerMetre);
         }
         _c0PerMetre = line.C0PerMetre;
+        if (_thickLine is null) line = line with { Conductor = _sheetMetal ??= line.Conductor };      // no material in it either
         if (_substrate is not null) line = line with { Substrate = _substrate };
         return _qsLineAt[fHz] = line;
     }
@@ -1328,6 +1377,11 @@ public sealed class PlanarPortCalibrator
     /// distinct closely-spaced sweep points.
     /// </summary>
     private readonly Dictionary<double, Mat<Complex>?[]> _rawCache = new();
+
+    /// <summary>The series gap's raw scattering beside <see cref="_rawCache"/>, at the frequencies the sweep hands over in, and
+    /// the measured separation solved there.</summary>
+    private readonly Dictionary<double, Mat<Complex>?[]> _rawSeries = new();
+    private readonly Dictionary<double, int> _handOverPick = new();
 
     private readonly HashSet<double> _solvedFrequencies = [];
 
@@ -2186,9 +2240,9 @@ public static class PlanarSolve
     {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(mesh);
-        var slab = problem.CalibrationSlab();
         ArgumentNullException.ThrowIfNull(ports);
         ArgumentNullException.ThrowIfNull(freqsHz);
+        var slab = problem.CalibrationSlab(mesh, ports);
         if (freqsHz.Count == 0) throw new ArgumentException("A sweep needs at least one frequency.", nameof(freqsHz));
         // PMS-5 — a block mesh solves: the fill reads its support mesh (PlanarSolveContext). What reads the cells
         // themselves and is not yet converted (edge ports, the accelerator, current density, the far field, DC) refuses
@@ -2512,6 +2566,8 @@ public static class PlanarSolve
             {
                 // A caller's own (lower) bound wins; the crossover is a ceiling, not a target.
                 GroundedEdgePortBelowHz = Math.Min(fillSt.GroundedEdgePortBelowHz, cross),
+                PortHandOverFromHz = ports.Any(p => p.Group is not null) ? double.PositiveInfinity
+                    : PlanarCalibration.HandOverFromHz(slab, freqs[^1], calStLfe),
             };
         }
 
@@ -3573,6 +3629,7 @@ public static class PlanarSolve
         // measured on its own Stopwatch and the two no longer sum to the point's elapsed time. Note
         // that `sw` is the driver's SHARED stopwatch and must never be restarted from a work item.
         int pointsSolved = 0;
+        var rawSeriesGap = new Dictionary<double, Mat<Complex>>();     // the hand-over's second answer, by frequency
         (PlanarFrequencyKernel Kernel, Mat<Complex> Raw, Vec<Complex>[] Currents, Mat<Complex> Y,
          double KernelMs, double DutMs, double StandardsMs)
         SolveRawAt(double f)
@@ -3636,6 +3693,7 @@ public static class PlanarSolve
             foreach (var w in pending) w.Commit();
 
             var r = PlanarExcitation.RawScattering(sol!.Y, z0);
+            if (sol.SeriesGapY is { } gapY) rawSeriesGap[f] = PlanarExcitation.RawScattering(gapY, z0);
             if (++pointsSolved == 1 && freqs.Length > 1)
                 control?.Notes?.Invoke(new RunNote(false, FirstPointTimeNote(pointClock.Elapsed.TotalSeconds)));
             else if (pointsSolved == 2 && freqs.Length > 2)
@@ -3686,6 +3744,23 @@ public static class PlanarSolve
                     return (res, cals, sw.Elapsed.TotalMilliseconds);
                 }
 
+                s = Peeled(raw, perCal, publish: true);
+
+                // Two calibrations, each a few parts in a thousand off and on opposite sides, differ at the crossover, and a
+                // step there is a notch in Q that no sampler converges on. So the answer passes from one to the other over
+                // the octave below it. Between two passive answers the weighted mean is passive.
+                if (rawSeriesGap.TryGetValue(f, out var gap) && calibrators.All(c => c.HandsOverAt(f)))
+                {
+                    var measured = new PlanarPortCalibration[calibrators.Count];
+                    for (int j = 0; j < calibrators.Count; j++) measured[j] = calibrators[j].MeasuredAt(f);
+                    double w = PlanarCalibration.HandOverWeight(f, fillSt.PortHandOverFromHz, fillSt.GroundedEdgePortBelowHz);
+                    s = s * (1.0 - w) + Peeled(gap, measured, publish: false) * w;
+                }
+            }
+            return (s, cals, sw.Elapsed.TotalMilliseconds);
+
+            Mat<Complex> Peeled(Mat<Complex> from, PlanarPortCalibration[] perCal, bool publish)
+            {
                 var boxes = new LineErrorBox[ports.Count];
                 var zc    = new Complex[ports.Count];
                 var gam   = new Complex[ports.Count];
@@ -3712,10 +3787,11 @@ public static class PlanarSolve
                     }
 
                     var c = perCal[byPort[i]];
-                    cals.Add(c with { PortNumber = ports[i].Number });
                     boxes[i] = c.Box;
                     zc[i]    = c.Zc;
                     gam[i]   = c.Gamma.Gamma;
+                    if (!publish) continue;
+                    cals.Add(c with { PortNumber = ports[i].Number });
                     if (!c.Gamma.Usable) flaggedBand.Add(f);
                     if (c.NeighbourResonanceDegrees < PlanarPortCalibrator.NeighbourResonanceGuardDegrees
                         && !flaggedResonance.Contains(f)) flaggedResonance.Add(f);
@@ -3723,7 +3799,7 @@ public static class PlanarSolve
 
                 // R-fed-2 — the lead comes off BEFORE renormalisation: "matched" means matched in
                 // Z_c, which is the reference Apply hands back and the one the section is uniform in.
-                var atZc = PlanarFeedExtension.Peel(LineDeembed.Apply(raw, boxes), peelM, gam);
+                var atZc = PlanarFeedExtension.Peel(LineDeembed.Apply(from, boxes), peelM, gam);
                 // LFE — the box solves state S in the line's own PSEUDO-wave reference (a matched
                 // line reads [[0, x], [x, 0]]), so the grounded path renormalises in that convention.
                 // The series path keeps its pre-LFE arithmetic bit for bit; PlanarDeembed's own note
@@ -3731,12 +3807,11 @@ public static class PlanarSolve
                 // SI-SIG — so does a conducting substrate: Z_c is far from real there, and the power-wave
                 // spelling reads its imaginary part as a reflection (|ΔS| 0.15 on 0.01 Ω·cm silicon
                 // with γ and Z_c both right). No material states σ on any run that takes the old path.
-                s = fillSt.EdgePortReturn == PlanarEdgePortReturn.Ground
+                return fillSt.EdgePortReturn == PlanarEdgePortReturn.Ground
                     || problem.EffectiveStack.Conducts
                     ? LineDeembed.RenormalisePseudoWave(atZc, zc, z0)
                     : LineDeembed.Renormalise(atZc, zc, z0);
             }
-            return (s, cals, sw.Elapsed.TotalMilliseconds);
         }
 
         /// <summary>

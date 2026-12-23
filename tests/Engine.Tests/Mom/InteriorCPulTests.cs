@@ -1,3 +1,4 @@
+using System.Numerics;
 using CircuitRF.Engine.Mom;
 using CircuitRF.Engine.Tests.Mom.Support;
 using Xunit;
@@ -229,8 +230,29 @@ public sealed class InteriorCPulTests
             new MediumLayer(0.25e-3, new EmMaterial(2.2, 0.004)),
         ], Termination.Air);
 
+        var filmOverMetal = new LayerStack(Termination.Pec,
+        [
+            new MediumLayer(100e-6, new EmMaterial(12.9, 0.002)),
+            new MediumLayer(1.5e-6, new EmMaterial(6.8, 0.001)),
+            new MediumLayer(0.15e-6, new EmMaterial(6.8, 0.001)),
+            new MediumLayer(2.3e-6, new EmMaterial(1.0, 0.0)),
+        ], Termination.Air);
+
+        var filmOverAir = new LayerStack(Termination.Pec,
+        [
+            new MediumLayer(100e-6, new EmMaterial(12.9, 0.002)),
+            new MediumLayer(1.5e-6, new EmMaterial(1.0, 0.0)),
+            new MediumLayer(0.15e-6, new EmMaterial(6.8, 0.001)),
+            new MediumLayer(1.2e-6, new EmMaterial(1.0, 0.0)),
+        ], Termination.Air);
+
         (string Name, LayerStack Stack, double Z)[] cases =
         [
+            ("film over air, bottom",   filmOverAir,   100e-6),
+            ("film over air, top",      filmOverAir,   101.5e-6),
+            ("film over metal, bottom", filmOverMetal, 100e-6),
+            ("film over metal, top",    filmOverMetal, 101.5e-6),
+            ("film over metal, film",   filmOverMetal, 101.65e-6),
             ("FR-4 one slab",    LayerStack.FromGroundedSlab(GroundedSlab.Fr4Starter), 1.6e-3),
             ("GaAs one slab",    LayerStack.FromGroundedSlab(GroundedSlab.GaAsStarter), 100e-6),
             ("board, buried",    board, 1.0e-3),
@@ -247,6 +269,20 @@ public sealed class InteriorCPulTests
             var m = InteriorStaticImages.FitScalar(stack, z, z);
             _out.WriteLine($"{name,-18} z={z:G6}: {m.Images.Count,2} images, residual {m.Residual:E3}");
             worst = Math.Max(worst, m.Residual);
+
+            // The residual is the fit's opinion at its own samples. Between them a fit scoring 4e-10 was wrong by enough to take 5 % off
+            // a spiral's capacitance to ground, so the kernel is asked everywhere.
+            double hidden = 0, scale = 0;
+            for (double k = 1e-3 / stack.TopZ; k < 30 / 0.15e-6; k *= 1.07)
+            {
+                Complex exact = InteriorStaticGreens.Spectral(InteriorStaticGreens.Build(stack, true, k), z, z) - m.Singular;
+                Complex fitted = Complex.Zero;
+                foreach (var im in m.Images) fitted += im.Amplitude * Complex.Exp(-im.Depth * k);
+                hidden = Math.Max(hidden, (fitted - exact).Magnitude);
+                scale = Math.Max(scale, exact.Magnitude);
+            }
+            _out.WriteLine($"{name,-18} worst between samples {hidden / scale:E2}");
+            Assert.True(hidden < 1e-6 * scale, $"{name}: {hidden / scale:E2} between the samples");
         }
         _out.WriteLine($"worst {worst:E3} against the ceiling {PlanarSolve.InteriorCPulResidualCeiling:E0}");
         Assert.True(worst < 0.01 * PlanarSolve.InteriorCPulResidualCeiling,

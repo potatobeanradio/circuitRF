@@ -65,6 +65,9 @@
 // CL3 — THE METAL IS NO LONGER A PERFECT CONDUCTOR HERE, AND R COMES OFF THIS SOLVE'S OWN CHARGE
 // ══════════════════════════════════════════════════════════════════════════════════════════════
 //
+// (2026-12: the ratio below is now the starting point only. A real metal's current is solved for, in PlanarSheetLine.cs, because
+// under a skin depth of thickness the current is not distributed as the charge is.)
+//
 // This file shipped saying "the metal is a PERFECT CONDUCTOR here, exactly as it is in the full-wave
 // fill by default", which was true while CL1's `PlanarFillSettings.ConductorLoss` was off.
 // `brief-conductor-loss-3-default-and-gate.md` turns it on, and leaving γ lossless below the
@@ -312,14 +315,17 @@ public sealed record PlanarQuasiStaticLine(Complex CComplexPerMetre, double C0Pe
 
         // SI-SIG — a conducting substrate re-extracts this line at every frequency, and the air-filled
         // half has no material in it, so it is solved once and handed back.
-        Complex c0 = !double.IsNaN(knownC0PerMetre) ? knownC0PerMetre : PlanarDeembed.CapacitancePerMetreComplex(
-            shortStd, longStd, slab, settings, shortCores, longCores, airFilled: true);
+        var metal = double.IsNaN(knownC0PerMetre) && PlanarSheetLine.Applies(settings, longStd)
+            ? PlanarSheetLine.Build(shortStd, longStd, PlanarKernelTerms.StaticScalar(slab with { Material = new EmMaterial(1.0, 0.0) }), settings,
+                                    shortCores, longCores, slab.HeightM) : null;
+        Complex c0 = metal?.C0PerMetre ?? (!double.IsNaN(knownC0PerMetre) ? knownC0PerMetre : PlanarDeembed.CapacitancePerMetreComplex(
+            shortStd, longStd, slab, settings, shortCores, longCores, airFilled: true));
 
         // CL7 — the PLANE's own RETURN CURRENT, off this same solve and this same mesh. The slab
         // puts the metal one image-height above one plane, which is the geometry PlanarGroundReturn's
         // closed form describes — which is why the ground term is supplied on THIS overload and not
         // on the interior one below.
-        return FromCharge(shortStd, longStd, q1, q2, c0, settings, slab.Floor, slab.HeightM);
+        return FromCharge(shortStd, longStd, q1, q2, c0, settings, slab.Floor, slab.HeightM).Carrying(metal);
     }
 
     /// <summary><b>MIM-4's medium, the same way.</b> Only the electrostatic kernel changes; the
@@ -340,17 +346,28 @@ public sealed record PlanarQuasiStaticLine(Complex CComplexPerMetre, double C0Pe
                                                    referenceHeightM, longStd.ModePotential,
                                                    longStd.FloatingPotential);
 
-        Complex c0 = !double.IsNaN(knownC0PerMetre) ? knownC0PerMetre : PlanarDeembed.CapacitancePerMetreComplex(
+        PlanarSheetLine? metal = null;
+        if (double.IsNaN(knownC0PerMetre) && PlanarSheetLine.Applies(settings, longStd))
+        {
+            var air = InteriorStaticImages.FitScalar(PlanarDeembed.AirFilled(stack), levelZ, levelZ);
+            metal = PlanarSheetLine.Build(shortStd, longStd, PlanarKernelTerms.StaticScalarAt(air), settings,
+                                          shortCores, longCores, referenceHeightM);
+        }
+        Complex c0 = metal?.C0PerMetre ?? (!double.IsNaN(knownC0PerMetre) ? knownC0PerMetre : PlanarDeembed.CapacitancePerMetreComplex(
             shortStd, longStd, stack, levelZ, referenceHeightM, settings, shortCores, longCores,
-            model, airFilled: true);
+            model, airFilled: true));
 
         // CL7 — NO GROUND TERM ON THIS ROUTE, and that is stated rather than defaulted. A standard
         // on a buried level of a stratified stack is not one horizontal current one image-height
         // above one plane, so PlanarGroundReturn's closed form does not describe it.
         // `GroundTermSupplied` is false here and a caller can report the residue; see the header of
         // PlanarGroundReturn.cs and `RESOLVED.md` §CL7 for its measured size.
-        return FromCharge(shortStd, longStd, q1, q2, c0, settings, null, 0.0);
+        return FromCharge(shortStd, longStd, q1, q2, c0, settings, null, 0.0).Carrying(metal);
     }
+
+    /// <summary>The line with its metal's impedance read off the current it carries (<see cref="PlanarSheetLine"/>).</summary>
+    private PlanarQuasiStaticLine Carrying(PlanarSheetLine? metal) =>
+        metal is null || Conductor is null ? this : this with { Conductor = Conductor with { Solved = metal.ImpedancePerMetre } };
 
     /// <summary>
     /// <b>The two standards' charge vectors, differenced into C and — when the fill carried a
@@ -496,9 +513,10 @@ public sealed record PlanarQuasiStaticConductor(
     PlanarConductorLoss   Loss,
     PlanarMesh            Mesh)
 {
-    /// <summary>Thick metal: the same impedance from the charge on both faces and the walls, which is not one ratio times
-    /// one Z_s. Null on a sheet.</summary>
-    internal Func<double, Complex>? Thick { get; init; }
+    /// <summary>The same impedance from the current the metal carries, which below a skin depth is not the charge's distribution
+    /// and so not one ratio times one Z_s: a sheet's (<see cref="PlanarSheetLine"/>), or thick metal's on both faces and the walls.
+    /// Null where only the charge was solved for.</summary>
+    internal Func<double, Complex>? Solved { get; init; }
 
     /// <summary>R per metre at one angular frequency, Ω/m. Exactly 0 on a perfect conductor,
     /// through <see cref="PlanarSurfaceImpedance.Sheet"/>'s own zero rather than by being absent.</summary>
@@ -508,7 +526,7 @@ public sealed record PlanarQuasiStaticConductor(
     /// metal. The same ratio serves both, because Z_s multiplies the same |K|² in the power and in the stored energy.</summary>
     public Complex ImpedancePerMetreAt(double omegaRadS)
     {
-        if (Thick is { } thick) return thick(omegaRadS);
+        if (Solved is { } solved) return solved(omegaRadS);
         var zs = Loss.SheetTable(Mesh, omegaRadS);
         Complex z = Complex.Zero;
         for (int i = 0; i < Math.Min(RatioByLayer.Count, zs.Length); i++) z += zs[i] * RatioByLayer[i];

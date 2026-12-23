@@ -359,6 +359,7 @@ public sealed class ConductorThicknessAndRoughnessTests
         bool Thick(double wUm, double lengthUm) => PlanarExtractor.Extract(PortedLine(wUm, lengthUm), StarterTechnologies.Pcb2Layer(), Dbu, 5e9,
             EmExtractionSettings.Default with { AutoThickMetal = true }).Problem!.HasThickMetal;
         Assert.True(Thick(100, 20000));
+        Assert.True(Thick(300, 20000));               // 8.6 thicknesses: a sheet reads this line's loss 15 % low
         Assert.False(Thick(3000, 20000));
         Assert.False(Thick(100, 400000));             // a board's routing is too long to pay for it
     }

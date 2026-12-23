@@ -240,7 +240,7 @@ public static partial class PlanarBandFill
                 }
             }
             // The shallow memo keeps only this fill's depths: a fitted image moves with frequency.
-            ShallowImageCore.KeepDepths(cores.ShallowMemo, r._p.Cast<BandPairing?>().Select(q => q?.Shallow));
+            cores.ShallowMemo.Keep(r._p.Cast<BandPairing?>().Select(q => q?.Shallow));
             r.MakeStripsAddUp(cores, set);
             return r;
         }
@@ -388,7 +388,7 @@ public static partial class PlanarBandFill
         foreach (var im in images)
         {
             Complex m = slot >= 0
-                ? cores.ShallowMemo.GetOrAdd((slot, im.Depth), _ => ShallowMoment(a, b, s == c, st, im.Depth))
+                ? cores.ShallowMemo.GetOrAdd(slot, im.Depth, static (_, d, k) => ShallowMoment(k.a, k.b, k.self, k.st, d), (a, b, self: s == c, st))
                 : ShallowMoment(a, b, s == c, st, im.Depth);
             v += im.Amplitude / (4.0 * Math.PI) * m;
         }

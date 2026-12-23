@@ -1958,7 +1958,7 @@ public static class PlanarExtractor
     }
 
     /// <summary>How many thicknesses wide a line or gap can be before thick metal is no longer suggested for it.</summary>
-    private const double ThickMetalWithinThicknesses = 5;
+    private const double ThickMetalWithinThicknesses = 10;
 
     /// <summary>The levels whose lines or gaps are mostly within a few thicknesses, levels joined by vias over most of their metal together.</summary>
     private static IEnumerable<(int First, int Last, double ThicknessM)> NarrowGroups(

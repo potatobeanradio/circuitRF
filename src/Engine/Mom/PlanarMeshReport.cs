@@ -245,13 +245,17 @@ public sealed record PlanarMeshReport(
     /// on (<see cref="PlanarFill.ViaWeightBytes"/>); 0 when the run does not, or nothing has priced them.</summary>
     public long ViaWeightBytes { get; init; }
 
+    /// <summary>What thick metal holds beside the matrix and the cores (<see cref="PlanarThickMesh.PairBytes"/>), when a memory
+    /// limit judged the mesh; 0 on sheets.</summary>
+    public long ThickPairBytes { get; init; }
+
     /// <summary>The dense structure's own <see cref="PlanarSystem.ResidentBytes"/> plus
-    /// <see cref="StandardResidentBytes"/> and <see cref="ViaWeightBytes"/>: one frequency point of the whole run.</summary>
+    /// <see cref="StandardResidentBytes"/>, <see cref="ViaWeightBytes"/> and <see cref="ThickPairBytes"/>: one frequency point of the whole run.</summary>
     /// <remarks>CAP-3 — the structure's cores are this mesh's own, counted (<see cref="PlanarCoreFootprint.For"/>).</remarks>
     public long RunResidentBytes =>
         PlanarSystem.ResidentBytes(UnknownCount,
             PlanarCoreFootprint.For(PlanarBandMesh.HasBand(Mesh) ? null : Mesh, UnknownCount, CellCount))
-        + StandardResidentBytes + ViaWeightBytes;
+        + StandardResidentBytes + ViaWeightBytes + ThickPairBytes;
 
     /// <summary>
     /// <b>PCM-5 R-pcm5-7 — the conforming band, per level</b>: what <see cref="PlanarBoundaryCells.Band"/> built on each

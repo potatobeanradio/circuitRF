@@ -291,8 +291,8 @@ public sealed class ResistiveFilmTests
         Assert.True(emerge.Ok, emerge.Refusal);
         string normalised = Regex.Replace(Regex.Replace(emerge.ProblemJson!, "kernel-[0-9a-f]{16}\\.brep", "kernel-HASH.brep"), "\"[0-9a-f]{64}\"", "\"SHA256\"");
         Check("emerge-goldens", EmergeScriptWriter.ProblemFile, normalised);
-        // A volume of the same sheet resistance: EMerge's thin-conductor boundary reads a film low.
-        Assert.Contains("Film Resistor (volume)", normalised);
+        // One impedance for both sides: EMerge's own thin conductor reads a film low.
+        Assert.Single(Regex.Matches(normalised, "\"oneSided\""));
     }
 
     /// <summary>EM-TFR's openEMS rule: a film is written thick enough that the sheet model's own capacitor stays out of the
@@ -311,23 +311,33 @@ public sealed class ResistiveFilmTests
         Assert.Contains(notes, n => n.Contains("'film'") && n.Contains("50 Ω/sq"));
     }
 
-    /// <summary>EM-TFR's EMerge rule: a film becomes a volume of the same sheet resistance at or below the limit where EMerge
-    /// solves its current; metal is untouched, and a problem with no film comes back as the same object.</summary>
+    /// <summary>EM-TFR's EMerge rule: a film is one surface impedance carrying the current of both its sides; metal is untouched, and
+    /// a problem with no film comes back as the same object.</summary>
     [Fact]
-    public void EmergeTakesAFilmAsAVolume()
+    public void EmergeTakesAFilmAsOneSurfaceImpedance()
     {
         var problem = Generated("zigzag", Em3dConductorMode.Sheets);
-        var lowered = EmergeLoweringRules.ResistiveSheetsAsVolumes(problem, out var notes);
-        var volume = Assert.Single(lowered.Solids, s => s.Name == "Metal1/Resistor/1");
-        var extruded = Assert.IsType<Em3dExtrudedPolygon>(volume.Primitive);
-        double sigma = lowered.Materials.Single(m => m.Name == volume.Material).SigmaSm;
-        Assert.Equal(1.0 / 50.0, sigma * (extruded.ZTop - extruded.ZBottom), 9);
-        Assert.True(sigma <= EmergeLoweringRules.SurfaceImpedanceLimitSm);
-        Assert.Equal(2, lowered.Sheets.Count);
-        Assert.Single(notes);
+        var lowered = EmergeLoweringRules.ResistiveSheetsOneSided(problem, out var notes);
+        Assert.Equal("Metal1/Resistor/1", Assert.Single(lowered.Sheets, s => s.OneSided).Name);
+        Assert.Equal(problem.Sheets.Count, lowered.Sheets.Count);
+        Assert.Same(problem.Solids, lowered.Solids);
+        Assert.Contains("50 Ω/sq", Assert.Single(notes));
+
+        // Stated 5 µm thick it is below the conductivity where EMerge puts a boundary on a surface: the same σt, thinner.
+        var film = problem.Sheets.Single(s => s.Name == "Metal1/Resistor/1");
+        var thick = problem with
+        {
+            Materials = [.. problem.Materials.Select(m => m.Name == film.Material ? m with { SigmaSm = m.SigmaSm / 100 } : m)],
+            Sheets = [.. problem.Sheets.Select(s => s.Name == film.Name ? s with { ThicknessM = s.ThicknessM * 100 } : s)],
+        };
+        var restated = EmergeLoweringRules.ResistiveSheetsOneSided(thick, out _);
+        var sent = restated.Sheets.Single(s => s.OneSided);
+        double sigma = restated.Materials.Single(m => m.Name == sent.Material).SigmaSm;
+        Assert.Equal(1 / 50.0, sigma * sent.ThicknessM, 9);
+        Assert.True(sigma > EmergeLoweringRules.SurfaceImpedanceLimitSm);
 
         var metalOnly = Generated("thru", Em3dConductorMode.Sheets);
-        Assert.Same(metalOnly, EmergeLoweringRules.ResistiveSheetsAsVolumes(metalOnly, out _));
+        Assert.Same(metalOnly, EmergeLoweringRules.ResistiveSheetsOneSided(metalOnly, out _));
     }
 
     /// <summary>EM-TFR's grid rule: a film has at least six cells across its width on both axes, because its corners' share of

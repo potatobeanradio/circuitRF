@@ -49,7 +49,7 @@ internal sealed class PlanarThickLine(PlanarStandard shortStd, PlanarStandard lo
                 return memo[omega] = z;
             }
         }
-        return line with { Conductor = new PlanarQuasiStaticConductor([], settings.ConductorLoss, longStd.Mesh) { Thick = PerMetre } };
+        return line with { Conductor = new PlanarQuasiStaticConductor([], settings.ConductorLoss, longStd.Mesh) { Solved = PerMetre } };
     }
 
     /// <summary>The conductors' capacitance matrix per metre, for a group's modes.</summary>

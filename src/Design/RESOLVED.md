@@ -29168,6 +29168,11 @@ strip, where 300 Ω is exact, then on the zig-zag. Palace reads 299.96 Ω as wri
   not depend on the mesh at all. The mechanism past that was not established. At or below its 1e4 S/m limit EMerge solves a
   volume's real current, and a 3 µm volume of the same σ·t read 301 Ω on fewer elements than the sheet's shipped mesh.
   `EmergeLoweringRules.ResistiveSheetsAsVolumes` does this from 10 Ω/sq; the threshold itself was not measured.
+  **Superseded 2026-12-23.** The volume is right for the film and wrong at its ends: the current in 3 µm of film has to turn into metal
+  thinner than that, which added resistance at each contact: a few percent on a short resistor, and more as the mesh was refined.
+  `ResistiveSheetsOneSided` now sends the film as one surface impedance for both its sides, the condition `OneSided` already had. It is exact
+  for metal far thinner than its skin depth, and the answer no longer moves with the mesh.
+  With no volume there is nothing to keep clear of other metal, so the refusal for metal close on both sides is gone.
 - **A flagged GPU factorisation still writes its S on a non-adaptive sweep.** On refined meshes EMerge's GPU solver flagged 1 or 2 of
   3 factorisations unusable, at 1 GHz among them. The run warned, kept the answer and wrote it: 464 − 256j and 202 − 134j Ω of
   film where 300 Ω is right, with |S21 − S12| of 0.38 and 1.01. The metal-only thru flagged too, so this is not about films. The
@@ -29355,7 +29360,7 @@ gate is 0.03 above 10 GHz. Three defects turned up, none of them visible before 
   there depends on the ranks: one mesh aborted at 10 and solved at 4 ("found 50/51"), at an end that is a mesh node, so the rule recorded under brief-em3d-113 is not
   sufficient. `PalaceConfigWriter` moves each end in by 1e-9 of the path's length, which changes `config.json` for every wave port, and the film golden with it, and no
   S-parameter by anything visible. It reached no provenance hash.
-- **EMerge's film volume contacted metal over it, silently.** A 3 µm volume rising from a film 250 nm under Metal1 passes through that sheet, so a strap joined to
+- **EMerge's film volume contacted metal over it, silently.** (Superseded 2026-12-23: a film is a surface again, see EM-TFR above.) A 3 µm volume rising from a film 250 nm under Metal1 passes through that sheet, so a strap joined to
   nothing took the zig-zag from 295 Ω to 225 Ω at 1 GHz. The 0 Hz row, being circuitRF's own conduction solve, did not show it. It now goes below the film with the displaced
   dielectric's εᵣ, and metal within reach on both sides is a refusal. With a strap and without now read 297.6 Ω at 1 GHz.
 

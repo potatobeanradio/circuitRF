@@ -55,6 +55,9 @@ public sealed record GroundedSlab(double HeightM, EmMaterial Material)
     /// σ off <see cref="Material"/>, and the calibration's crossover has to know (<see cref="PlanarCalibration.QuasiStaticCrossoverHz"/>).</summary>
     public bool InConductingStack { get; init; }
 
+    /// <summary>A port of this problem has another port, or a via to ground, within <see cref="PlanarCalibration.CloseReturnHeights"/> of it.</summary>
+    public bool HasCloseReturn { get; init; }
+
     /// <summary>ε* = εᵣ(1 − j·tanδ), the R-mom-6 convention, unchanged from kernel A.</summary>
     public Complex EpsComplex => Material.EpsComplex;
 

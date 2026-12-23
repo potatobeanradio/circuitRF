@@ -61,6 +61,10 @@ public sealed record PlanarPortSolution(Mat<Complex> Y, IReadOnlyList<Vec<Comple
     /// <summary>Thick metal: the currents on both faces and the walls, one vector per port, where <see cref="Currents"/> is
     /// their sum on the sheet mesh. Null on a sheet.</summary>
     internal IReadOnlyList<Vec<Complex>>? Surfaces { get; init; }
+
+    /// <summary>The same structure's Y with its edge ports as series gaps, where the sweep is passing from one port return
+    /// to the other (<see cref="PlanarFillSettings.HandsOverAt"/>). Null elsewhere.</summary>
+    internal Mat<Complex>? SeriesGapY { get; init; }
 }
 
 public static class PlanarExcitation

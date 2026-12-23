@@ -544,7 +544,18 @@ public sealed class PlanarStaticAim
         return SolveCharge(b);
     }
 
-    /// <summary>The GMRES solve and its convergence refusal, shared by the two readings above.</summary>
+    /// <summary>The x of P x = <paramref name="y"/>.</summary>
+    internal Vec<Complex> SolveFor(Vec<Complex> y)
+    {
+        var b = new Complex[_m];
+        for (int i = 0; i < _m; i++) b[i] = y[i];
+        var q = SolveCharge(b);
+        var o = new Vec<Complex>(_m);
+        for (int i = 0; i < _m; i++) o[i] = q[i];
+        return o;
+    }
+
+    /// <summary>The GMRES solve and its convergence refusal, shared by the readings above.</summary>
     private Complex[] SolveCharge(Complex[] b)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

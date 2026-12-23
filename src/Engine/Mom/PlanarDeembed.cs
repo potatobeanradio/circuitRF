@@ -278,6 +278,23 @@ public static class PlanarDeembed
         return outq;
     }
 
+    /// <summary>The potential matrix <see cref="StaticChargeComplex"/> solves, as its two operations: P x, and the x of P x = y.</summary>
+    internal static (Func<Vec<Complex>, Vec<Complex>> Multiply, Func<Vec<Complex>, Vec<Complex>> Solve) StaticOperator(
+        PlanarMesh mesh, PlanarKernelTerms staticScalar, PlanarFillSettings st, PlanarFillCores? cores, double slabHeightM)
+    {
+        if (st.Aim is { } aim)
+        {
+            GuardCapacitanceCeiling(mesh, accelerated: true, st.MemoryLimitBytes);
+            var acc = PlanarStaticAim.Build(cores is not null && ReferenceEquals(cores.Mesh, mesh)
+                                            ? cores : PlanarFill.BuildGeometryOnlyCores(mesh, st), staticScalar, slabHeightM, aim);
+            return (acc.Multiply, acc.SolveFor);
+        }
+        GuardCapacitanceCeiling(mesh, accelerated: false, st.MemoryLimitBytes);
+        var p  = DensePotential(mesh, st, cores, staticScalar);
+        var lu = SymmetricFactorization.Factor(p, st);
+        return (x => p * x, y => lu.Solve(y));
+    }
+
     /// <summary>
     /// <b>PCAL4/D7' — the N×N static capacitance MATRIX of a calibration group's standard.</b>
     /// Conductor k is driven at 1 V with every other conductor at 0 V, and
