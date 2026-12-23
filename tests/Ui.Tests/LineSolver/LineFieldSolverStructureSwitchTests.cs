@@ -51,16 +51,21 @@ public class LineFieldSolverStructureSwitchTests
         string renderer = File.ReadAllText(RepoFile("src", "Render", "Renderers", "LineCrossSectionRenderer.cs"));
 
         // Units used to live inside the text box and were drawn bold. They now sit
-        // beside the box in the regular face.
+        // outside the box in the regular face.
         Assert.DoesNotContain("InnerRightContent", window);
         Assert.Contains("FontWeight\"          Value=\"Normal\"", window);
         Assert.Contains("Classes=\"inunit\"", window);
         Assert.Contains("Text=\"{Binding Unit}\"", window);
 
-        // A unitless box used to run to the card edge, past the boxes that keep a
-        // unit beside them. Every specification card reserves the same unit column.
-        Assert.Contains("SharedSizeGroup=\"LsUnit\"", window);
+        // Shared size groups on this StackPanel do not reserve a column, so a
+        // unitless box used to stretch across the unit column. The label and
+        // unit columns are fixed widths, and every editor sits between them.
+        Assert.DoesNotContain("SharedSizeGroup", window);
+        Assert.Contains("ColumnDefinition Width=\"80\"", window);
+        Assert.Contains("ColumnDefinition Width=\"72\"", window);
         Assert.Contains("Grid.Row=\"5\" Grid.Column=\"2\" Classes=\"unitpick\"", window);
+        Assert.Contains("Grid.Row=\"5\" Grid.Column=\"1\" Classes=\"num\" Text=\"{Binding RefFreqDisp", window);
+        Assert.Contains("Grid.Row=\"1\" Grid.Column=\"2\" Classes=\"unitpick\"", window);
         Assert.Contains("ColumnDefinitions=\"372,*\"", window);
 
         Assert.Contains("parameters.T * sy * 0.85", renderer);

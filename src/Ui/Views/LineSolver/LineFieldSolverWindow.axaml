@@ -67,10 +67,10 @@
             <Setter Property="MinWidth"            Value="0"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
         </Style>
-        <!-- A unit prefix sits beside its box, not inside the text you edit. -->
+        <!-- A unit prefix sits outside the box, in the reserved column to its right. -->
         <Style Selector="ComboBox.unitpick">
             <Setter Property="MinWidth"            Value="0"/>
-            <Setter Property="Width"               Value="62"/>
+            <Setter Property="Width"               Value="66"/>
             <Setter Property="Margin"              Value="4,0,0,0"/>
             <Setter Property="Padding"             Value="4,0"/>
             <Setter Property="FontSize"            Value="11"/>
@@ -80,17 +80,18 @@
         </Style>
         <Style Selector="Border.card ComboBox.unitpick">
             <Setter Property="HorizontalAlignment" Value="Left"/>
-            <Setter Property="Width"               Value="62"/>
+            <Setter Property="Width"               Value="66"/>
         </Style>
-        <!-- A fixed unit, drawn beside the box and not part of the text you edit. -->
+        <!-- A fixed unit, drawn outside the box and not part of the text you edit. -->
         <Style Selector="TextBlock.inunit">
-            <Setter Property="FontSize"          Value="11"/>
-            <Setter Property="FontWeight"        Value="Normal"/>
-            <Setter Property="Opacity"           Value="0.85"/>
-            <Setter Property="Margin"            Value="6,0,0,0"/>
-            <Setter Property="MinWidth"          Value="36"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="IsHitTestVisible"  Value="False"/>
+            <Setter Property="FontSize"            Value="11"/>
+            <Setter Property="FontWeight"          Value="Normal"/>
+            <Setter Property="Opacity"             Value="0.85"/>
+            <Setter Property="Margin"              Value="6,0,0,0"/>
+            <Setter Property="MinWidth"            Value="0"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment"   Value="Center"/>
+            <Setter Property="IsHitTestVisible"    Value="False"/>
         </Style>
         <Style Selector="StackPanel.lblrow">
             <Setter Property="Orientation"       Value="Horizontal"/>
@@ -209,16 +210,16 @@
     <Grid ColumnDefinitions="372,*" RowDefinitions="Auto,1.25*,1.75*">
         <Border Grid.RowSpan="3" Classes="pane">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Grid.IsSharedSizeScope="True">
+                <StackPanel>
                     <TextBlock Classes="panelhdr" Text="Specification"/>
                     <Border Classes="card">
                         <StackPanel Spacing="3">
                             <TextBlock Classes="cardhdr" Text="Structure"/>
                             <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
+                                    <ColumnDefinition Width="80"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
+                                    <ColumnDefinition Width="72"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Find"/></StackPanel>
                                 <TextBox Grid.Column="1" Classes="num" Text="{Binding StructureFind, UpdateSourceTrigger=PropertyChanged}"
@@ -271,9 +272,9 @@
                                     <DataTemplate x:DataType="vm:GeometryFieldRow">
                                         <Grid Margin="0,0,0,3">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
+                                                <ColumnDefinition Width="80"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
+                                                <ColumnDefinition Width="72"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="{Binding Label}"/></StackPanel>
                                             <TextBox Grid.Column="1" Classes="num" Text="{Binding Text}"
@@ -291,9 +292,9 @@
                             <TextBlock Classes="cardhdr" Text="Dielectric"/>
                             <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
+                                    <ColumnDefinition Width="80"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
+                                    <ColumnDefinition Width="72"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="tan δ"/></StackPanel>
                                 <TextBox Grid.Column="1" Classes="num" Text="{Binding TanD1, UpdateSourceTrigger=LostFocus}"/>
@@ -331,9 +332,9 @@
                             <TextBlock Classes="cardhdr" Text="Conductor"/>
                             <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
+                                    <ColumnDefinition Width="80"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
+                                    <ColumnDefinition Width="72"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="σ"/></StackPanel>
                                 <TextBox Grid.Column="1" Classes="num" Text="{Binding ConductivityMSm, UpdateSourceTrigger=LostFocus}"/>
@@ -371,9 +372,9 @@
                             <TextBlock Classes="cardhdr" Text="Sweep"/>
                             <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
+                                    <ColumnDefinition Width="80"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
+                                    <ColumnDefinition Width="72"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Fmin"/></StackPanel>
                                 <TextBox Grid.Column="1" Classes="num" Text="{Binding FreqMinDisp, UpdateSourceTrigger=LostFocus}"/>
@@ -398,9 +399,9 @@
                             <TextBlock Classes="cardhdr" Text="Goal seek"/>
                             <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsLbl"/>
+                                    <ColumnDefinition Width="80"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="LsUnit"/>
+                                    <ColumnDefinition Width="72"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Classes="lblrow"><TextBlock Classes="lbl" Text="Target"/></StackPanel>
                                 <TextBox Grid.Column="1" Classes="num" Text="{Binding GoalSeekTargetOhms, UpdateSourceTrigger=LostFocus}"/>
@@ -604,7 +605,7 @@
                         </StackPanel>
                     </ScrollViewer>
                     <StackPanel IsVisible="{Binding ShowViaView}" Spacing="4">
-                        <Grid ColumnDefinitions="110,*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
+                        <Grid ColumnDefinitions="110,*,72" RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
                             <TextBlock Classes="lbl" Text="Stub"/>
                             <TextBox Grid.Column="1" Classes="num" Text="{Binding ViaStubLengthMm, UpdateSourceTrigger=LostFocus}"/>
                             <TextBlock Grid.Column="2" Classes="inunit" Text="mm"/>
