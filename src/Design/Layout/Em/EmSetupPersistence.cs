@@ -1721,6 +1721,9 @@ public sealed class CemFile
 
     /// <summary>The levels solved as thick metal (<c>EmSetup.ThickMetalLayers</c>). Null, and omitted, for none.</summary>
     public List<string>? ThickMetalLayers { get; set; }
+
+    /// <summary>Thick metal chosen by the run (<c>EmSetup.AutoThickMetal</c>). Null, and omitted, for off.</summary>
+    public bool?   AutoThickMetal { get; set; }
     public bool?   MergeViaArrays { get; set; }
 
     /// <summary>
@@ -2050,6 +2053,7 @@ public static class EmSetupPersistence
         ShareShallowImages    = s.ShareShallowImages ? null : false,
         ConductorThicknessCorrection = s.ConductorThicknessCorrection ? true : null,
         ThickMetalLayers = s.ThickMetalLayers.Count > 0 ? [.. s.ThickMetalLayers] : null,
+        AutoThickMetal = s.AutoThickMetal ? true : null,
         MergeViaArrays = s.MergeViaArrays ? null : false,
         EdgePortReturn        = s.EdgePortReturn == EmSetup.DefaultEdgePortReturn ? null : s.EdgePortReturn,
         DeembedOutsideCalibrationValidity =
@@ -2201,6 +2205,7 @@ public static class EmSetupPersistence
         ShareShallowImages    = f.ShareShallowImages ?? true,
         ConductorThicknessCorrection = f.ConductorThicknessCorrection ?? false,
         ThickMetalLayers = f.ThickMetalLayers is { } thick ? [.. thick] : [],
+        AutoThickMetal = f.AutoThickMetal ?? false,
         MergeViaArrays = f.MergeViaArrays ?? true,
         EdgePortReturn        = f.EdgePortReturn ?? EmSetup.DefaultEdgePortReturn,
         LegacyRawSolveRequested = f.Deembed == false,

@@ -331,6 +331,19 @@ public static class PlanarThicknessCorrection
     /// <summary>Artwork larger than this is not measured: thick metal is out of its reach anyway.</summary>
     public const int NarrowMostPoints = 20_000;
 
+    /// <summary>How many squares long the metal is, end to end: half its outline's length over its mean width. What a mesh of it costs
+    /// goes with this and not with the layout's size.</summary>
+    public static double Squares(IReadOnlyList<PlanarPolygon> polygons)
+    {
+        if (polygons.Count == 0) return 0;
+        var drawn = Clipper.Union(ToPaths(polygons), FillRule.NonZero);
+        double area = Clipper.Area(drawn), outline = 0;
+        foreach (var path in drawn)
+            for (int i = 0, j = path.Count - 1; i < path.Count; j = i++)
+                outline += Math.Sqrt(Math.Pow(path[i].X - path[j].X, 2) + Math.Pow(path[i].Y - path[j].Y, 2));
+        return area > 0 ? 0.25 * outline * outline / area : 0;
+    }
+
     /// <summary>The share of <paramref name="metal"/>'s area that <paramref name="other"/> covers.</summary>
     public static double CoveredShare(IReadOnlyList<PlanarPolygon> metal, IReadOnlyList<PlanarPolygon> other)
     {

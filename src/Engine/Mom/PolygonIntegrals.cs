@@ -354,25 +354,27 @@ public static class PolygonIntegrals
     /// </summary>
     public static Complex InverseAtComplexOffset(IReadOnlyList<EmPoint> ring, double ox, double oy, Complex c)
     {
-        Complex sum = Complex.Zero, c2 = c * c;
+        if (c.Imaginary == 0 && c.Real > 0) return InverseAtOffset(ring, ox, oy, c.Real);
+        return MomentsAtComplexOffset(ring, ox, oy, c, first: false).I0;
+    }
+
+    /// <summary><see cref="InverseAtComplexOffset"/> at a real offset c &gt; 0, in real arithmetic.</summary>
+    internal static double InverseAtOffset(IReadOnlyList<EmPoint> ring, double ox, double oy, double c)
+    {
+        double sum = 0, c2 = c * c;
         int n = ring.Count;
         for (int i = 0, j = n - 1; i < n; j = i++)
         {
-            double ax = ring[j].X - ox, ay = ring[j].Y - oy;
-            double bx = ring[i].X - ox, by = ring[i].Y - oy;
-            double ex = bx - ax, ey = by - ay;
-            double len = double.Hypot(ex, ey);
+            double ax = ring[j].X - ox, ay = ring[j].Y - oy, bx = ring[i].X - ox, by = ring[i].Y - oy;
+            double ex = bx - ax, ey = by - ay, len = Math.Sqrt(ex * ex + ey * ey);
             if (!(len > 0)) continue;
-            double sx = ex / len, sy = ey / len;
-            double p = -(ax * -sy + ay * sx);              // −d of CoresXY: positive on the inner side
-            if (p == 0) continue;                          // the whole contribution carries the factor p
-            double tA = ax * sx + ay * sy, tB = bx * sx + by * sy;
-            Complex r02 = p * p + c2;
-            Complex r0 = PositiveRoot(r02);
-            Complex rA = PositiveRoot(tA * tA + r02), rB = PositiveRoot(tB * tB + r02);
-            sum += p * (Asinh(tB / r0) - Asinh(tA / r0));
-            if (c != Complex.Zero)
-                sum -= c * (SafeAtan(p * tB / (r02 + c * rB)) - SafeAtan(p * tA / (r02 + c * rA)));
+            double sx = ex / len, sy = ey / len, p = ax * sy - ay * sx;
+            if (p == 0) continue;
+            double tA = ax * sx + ay * sy, tB = bx * sx + by * sy, r02 = p * p + c2;
+            double rA = Math.Sqrt(tA * tA + r02), rB = Math.Sqrt(tB * tB + r02);
+            // asinh(tB/r0) − asinh(tA/r0), from the end each root and its t add at
+            double along = tA >= 0 ? Math.Log((tB + rB) / (tA + rA)) : tB <= 0 ? Math.Log((rA - tA) / (rB - tB)) : Math.Log((tB + rB) * (rA - tA) / r02);
+            sum += p * along - c * (Math.Atan(p * tB / (r02 + c * rB)) - Math.Atan(p * tA / (r02 + c * rA)));
         }
         return sum;
     }
@@ -387,32 +389,46 @@ public static class PolygonIntegrals
     /// </summary>
     public static (Complex I0, Complex Ix, Complex Iy) InverseMomentsAtComplexOffset(IReadOnlyList<EmPoint> ring,
                                                                                      double ox, double oy, Complex c)
+        => MomentsAtComplexOffset(ring, ox, oy, c, first: true);
+
+    /// <summary>One walk for both: per edge three roots, one logarithm and two arctangents, written out in real arithmetic because this is the
+    /// inner loop of a band's vector rows. The difference of the two asinh is one logarithm of a ratio, taken from the end where each root
+    /// and its t add; each asinh has its imaginary part within ±π/2, so the ratio's principal logarithm is their difference.</summary>
+    private static (Complex I0, Complex Ix, Complex Iy) MomentsAtComplexOffset(IReadOnlyList<EmPoint> ring, double ox, double oy, Complex c, bool first)
     {
-        Complex gx = Complex.Zero, gy = Complex.Zero, c2 = c * c;
+        Complex i0 = Complex.Zero, gx = Complex.Zero, gy = Complex.Zero, c2 = c * c;
         int n = ring.Count;
         for (int i = 0, j = n - 1; i < n; j = i++)
         {
             double ax = ring[j].X - ox, ay = ring[j].Y - oy;
             double bx = ring[i].X - ox, by = ring[i].Y - oy;
             double ex = bx - ax, ey = by - ay;
-            double len = double.Hypot(ex, ey);
+            double len = Math.Sqrt(ex * ex + ey * ey);
             if (!(len > 0)) continue;
             double sx = ex / len, sy = ey / len;
-            double p = -(ax * -sy + ay * sx);
+            double p = ax * sy - ay * sx;                  // −d of CoresXY: positive on the inner side
+            if (p == 0 && !first) continue;                // the whole zeroth moment carries the factor p
             double tA = ax * sx + ay * sy, tB = bx * sx + by * sy;
             Complex e2 = p * p + c2;
-            Complex fr;
-            if (e2 == Complex.Zero) fr = 0.5 * (tB * Math.Abs(tB) - tA * Math.Abs(tA));
-            else
+            if (e2 == Complex.Zero)
             {
-                Complex e = PositiveRoot(e2);
-                Complex rA = PositiveRoot(tA * tA + e2), rB = PositiveRoot(tB * tB + e2);
-                fr = 0.5 * (tB * rB - tA * rA + e2 * (Asinh(tB / e) - Asinh(tA / e)));
+                double flat = 0.5 * (tB * Math.Abs(tB) - tA * Math.Abs(tA));
+                gx += sy * flat; gy -= sx * flat;
+                continue;
             }
+            Complex rA = PositiveRoot(tA * tA + e2), rB = PositiveRoot(tB * tB + e2);
+            Complex along = tA >= 0 ? LogRatio(tB + rB, tA + rA) : tB <= 0 ? LogRatio(rA - tA, rB - tB) : LogRatio((tB + rB) * (rA - tA), e2);
+            if (p != 0)
+            {
+                i0 += p * along;
+                if (c != Complex.Zero) i0 -= c * (Atan(p * tB / (e2 + c * rB)) - Atan(p * tA / (e2 + c * rA)));
+            }
+            if (!first) continue;
+            Complex fr = 0.5 * (tB * rB - tA * rA + e2 * along);
             gx += sy * fr;                                  // the outward normal (sy, −sx) of a counter-clockwise ring
-            gy += -sx * fr;
+            gy -= sx * fr;
         }
-        return (InverseAtComplexOffset(ring, ox, oy, c), gx, gy);
+        return (i0, gx, gy);
     }
 
     /// <summary>BST-13 — <see cref="InverseMomentsAtComplexOffset"/> at a REAL offset c ≥ 0, in real arithmetic: the
@@ -452,22 +468,30 @@ public static class PolygonIntegrals
         return (i0, gx, gy);
     }
 
+    /// <summary>√z with a real part that is not negative.</summary>
     private static Complex PositiveRoot(Complex z)
     {
-        var r = Complex.Sqrt(z);
-        return r.Real < 0 ? -r : r;
+        double x = z.Real, y = z.Imaginary, m = Math.Sqrt(x * x + y * y);
+        if (m == 0) return Complex.Zero;
+        if (x >= 0) { double u = Math.Sqrt(0.5 * (m + x)); return new Complex(u, 0.5 * y / u); }
+        double v = Math.Sqrt(0.5 * (m - x));
+        return new Complex(0.5 * Math.Abs(y) / v, y < 0 ? -v : v);
     }
 
-    private static Complex Asinh(Complex z) => Complex.Log(z + PositiveRoot(z * z + 1.0));
-
-    private static Complex SafeAtan(Complex z)
+    /// <summary>The principal ln(a / b).</summary>
+    private static Complex LogRatio(Complex a, Complex b)
     {
-        if (z.Magnitude <= 1.0) return AtanC(z);
-        return (z.Real >= 0 ? Math.PI / 2 : -Math.PI / 2) - AtanC(1.0 / z);
+        double re = a.Real * b.Real + a.Imaginary * b.Imaginary, im = a.Imaginary * b.Real - a.Real * b.Imaginary;
+        double a2 = a.Real * a.Real + a.Imaginary * a.Imaginary, b2 = b.Real * b.Real + b.Imaginary * b.Imaginary;
+        return new Complex(0.5 * Math.Log(a2 / b2), Math.Atan2(im, re));
     }
 
-    private static Complex AtanC(Complex z) =>
-        0.5 * Complex.ImaginaryOne * (Complex.Log(1.0 - Complex.ImaginaryOne * z) - Complex.Log(1.0 + Complex.ImaginaryOne * z));
+    /// <summary>The principal arctangent.</summary>
+    private static Complex Atan(Complex z)
+    {
+        double x = z.Real, y = z.Imaginary, d = x * x + (y - 1.0) * (y - 1.0);
+        return new Complex(0.5 * Math.Atan2(2.0 * x, 1.0 - x * x - y * y), 0.25 * double.LogP1(4.0 * y / d));
+    }
 
     /// <summary>
     /// <c>ln(1 + x) − x = −x²/2 + x³/3 − …</c>, <b>for |x| ≤ ¼ only</b> — the caller picks this or the

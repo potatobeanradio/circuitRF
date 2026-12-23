@@ -93,6 +93,72 @@ cells a face and two up the wall (2,898 unknowns), 1 to 30 GHz. L and Q are read
 
 ---
 
+## Thick metal beside a capacitor's film, and curved coils (2026-12-22)
+
+A square coil, a round coil and a capacitor over a thin film, each with thick metal, now agree with a reference solver on a new setup's default mesh (two cells across, one edge cell):
+
+| | Worst VSWR of a reflection | Largest ΔS | Before |
+|---|---|---|---|
+| Square coil | 1.011 | 0.012 | – |
+| Round coil | 1.043 | 0.014 | 1.259 |
+| Capacitor | 1.005 | 0.008 | 1.388, and not passive |
+
+Inductance and capacitance are within 1 %. Resistance is not: at 14 GHz the square coil reads 13 % and the round coil 31 % above the reference.
+
+### The scalar kernel near a film was wrong, and the fit's residual did not say so
+
+The DCIM path stops before a 0.1 µm film's reflections have died out. The closed series that MIM-12a peels covers two faces of one film; it declines when a
+second region beside it is thin too, and it never covered a film's face against the metal's other face. Against direct integration the potential was up to 36 % off
+on the plate's own face, 240 % from that face to the top of the same metal, and 12 % to the bridge. The vector kernel was right to 1e-4.
+
+- **The remedy is a static peel** (`PlanarKernelSet.StaticPeel`): images at one set of real depths, spaced evenly in logarithm, taken out before the fit. Every pair of
+  heights is now within 2e-4 of direct integration.
+- **The depths are shared by every pair of heights and every frequency.** With depths fitted per pair the answer was as good and the capacitor took 631 s;
+  shared, an integral over a pair of cells is done once per depth, and it takes 81 s.
+- **A stack with one thin region that the closed series covers keeps that series**, so earlier results do not move.
+- **It was not only capacitors.** On an ordinary two-level stack, 3 µm of dielectric over 100 µm of GaAs at 10 GHz, a self entry on the upper level was 3.5 % off direct
+  integration, with nine times its loss. It is now within 3e-4. A bit-for-bit digest had held the wrong value, so check a digest that moves against an integral.
+- **A longer sampling path alone is not a remedy.** It broke the far field by 5 %.
+
+### A wall beside a film: the reflections in closed form, once
+
+The wall rows took the kernel's static terms in closed form and the rest at two or three points a side. Beside a film the rest is not smooth: the reflections inside it
+are a train of peaks as narrow as the film, and the points stepped over them. A capacitor read nearly twice its capacitance with three cells across, and close to it with one.
+
+- **The images are integrated over each near pair** (`FilmMoment`), at the depths every pair of heights shares, so it is done once per mesh. A wall counts as its line times
+  its height, because its heights differ only in how strong each image is.
+- **The images are fitted to what the pair's own terms leave.** Fitted to the whole static remainder they held some of the same interface reflections again, taken out
+  twice, and the capacitance still moved by 2 %.
+- **The capacitance is now the same to 1 part in 5,000 at one, two, three and four cells across**, with the resistance the same to three digits.
+- **Ten graded heights up the wall** (`UpTheWall`) for the part that peaks at the end touching the film. What is left of the kernel is linear up the wall.
+- **Agreement at one mesh proved nothing.** One cell across had read within 0.4 % of the reference by luck; the mesh ladder is what found it.
+
+### Current that carries no charge must see no potential, and must have a way through
+
+What is left over is divided by ω, so 1e-4 of a cell's potential is an inductor at 1 GHz. Each of these broke it on a curved coil:
+
+- **Strips cut from one cell** have to add up to the cell (`PlanarStripSums`).
+- **A band edge that takes part of a grid cell's side** needs the current through that part, not the whole side (`PlanarLocalGrid.PartFace`).
+- **Two levels that share an arc** have to break it at the same points (`PlanarBandSharedArcs`).
+- **A post whose two levels are meshed differently** joins neither. The band is kept off such a post.
+
+A lossless probe finds any of these in seconds: the current from port to port with no charge anywhere has to exist, with unit sums at both ports.
+
+### What stands beside the metal, and two things left open
+
+- **Thick metal has the medium's own material beside it, and that is a few per cent of the capacitance to ground.** Air against nitride in a lower metal's band moved a line's
+  capacitance by 5 % and a coil's self-resonance by 2.6 %. A 2D solve of the line gives the same 5 %. Check both stacks before calling a resonance that differs from another
+  solver's a fault: the thick metal comes out within 1.3 % of the 2D capacitance and 2 % of the 2D resistance. The widened sheet had agreed better there, with the wrong material in the band.
+- **Open: calibrated ports refuse a stack whose metal band is nitride under a nitride film.** The static fit at the port's height leaves 1.6e-6 to 2.6e-6 against its ceiling of 1e-6
+  (`InteriorStaticGreens`). Uncalibrated ports solve it.
+- **Open: the calibration's change of method still shows on a thick coil**, 0.002 in S at the crossover. The adaptive sweep then says it did not converge.
+
+### Images as deep as half a cell need no panels
+
+Panels are there for the peak at R = 0. An image at least half the outer cell deep has none, and 8, 5 or 3 points a side carry it to 1e-6. With the potential in real
+arithmetic at a real depth, the round coil went from 1071 s to 515 s for three points, and the capacitor from 153 s to 81 s, with the same S-parameters to every
+printed digit.
+
 ## Thick metal, Part B — the build (2026-12-22)
 
 `docs/briefs/brief-thick-planar-metal.md`. A level with `PlanarConductorLayer.Faces` set (a `.cem`'s `ThickMetalLayers`) is solved with current on both faces

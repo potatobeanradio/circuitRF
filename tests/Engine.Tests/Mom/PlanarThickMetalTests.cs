@@ -59,29 +59,35 @@ public class PlanarThickMetalTests(ITestOutputHelper output)
         LocalGrid = true, BoundaryCells = PlanarBoundaryCells.Band, StackedRegions = true, TwoLevelBand = true, PostSheet = PlanarPostSheet.Lower,
     };
 
-    private static PlanarProblem Jog(PlanarThickFaces? faces) => new(
+    private static PlanarProblem Jog(PlanarThickFaces? faces, LayerStack? stack = null) => new(
         [new PlanarConductorLayer("Metal", [new([new(0, -5 * U), new(52.07 * U, -5 * U), new(82.07 * U, 25 * U), new(130 * U, 25 * U),
                                                  new(130 * U, 35 * U), new(77.93 * U, 35 * U), new(47.93 * U, 5 * U), new(0, 5 * U)])], 4.1e7, 3 * U) { Faces = faces }],
-        new GroundedSlab(100 * U, new EmMaterial(12.9, 0)), 10e9);
+        new GroundedSlab(100 * U, new EmMaterial(12.9, 0)), 10e9, null, stack);
+
+    // the same line with a film 0.1 µm thick on its top face
+    private static readonly LayerStack UnderAFilm = new(Termination.Pec,
+        [new MediumLayer(103 * U, new EmMaterial(12.9, 0)), new MediumLayer(0.1 * U, new EmMaterial(6.9, 0))], Termination.Air);
 
     private static readonly PlanarPort[] JogPorts =
         [new(1, new EmPoint(0, 0), PlanarPortSide.MinX, 50), new(2, new EmPoint(130 * U, 30 * U), PlanarPortSide.MaxX, 50)];
 
-    private static (PlanarSolveContext Context, PlanarProblem Problem) Context(PlanarProblem p, PlanarFillSettings st)
+    private static (PlanarSolveContext Context, PlanarProblem Problem) Context(PlanarProblem p, PlanarFillSettings st, PlanarPort[]? ports = null, int across = 1)
     {
-        var mesh = SurfaceMesher.Mesh(p, AppMesh).Mesh;
-        return (new PlanarSolveContext(mesh, PlanarPorts.ResolveAll(mesh, JogPorts), st with { EdgePortReturn = PlanarEdgePortReturn.Ground },
+        var mesh = SurfaceMesher.Mesh(p, AppMesh with { MinCellsAcrossConductor = across }).Mesh;
+        return (new PlanarSolveContext(mesh, PlanarPorts.ResolveAll(mesh, ports ?? JogPorts), st with { EdgePortReturn = PlanarEdgePortReturn.Ground },
                                        PlanarLevels.From(p), p.Slab.HeightM, PlanarThickProblem.For(p)), p);
     }
 
     /// <summary>
     /// The charge of a current that closes on itself cancels only if every pair of surfaces has one potential wherever it is
-    /// used, to the last digits: the error in the inductance grows as 1/f². On a mesh with a band and refinement steps.
+    /// used, to the last digits: the error in the inductance grows as 1/f². On a mesh with a band and refinement steps, as a
+    /// sheet too, and with a film's images on the metal.
     /// </summary>
-    [Fact]
-    public void Inductance_HoldsDownToLowFrequency()
+    [Theory]
+    [InlineData(true, false)] [InlineData(true, true)] [InlineData(false, false)] [InlineData(false, true)]
+    public void Inductance_HoldsDownToLowFrequency(bool thick, bool film)
     {
-        var p = Jog(new PlanarThickFaces(0, 3 * U));
+        var p = Jog(thick ? new PlanarThickFaces(0, 3 * U) : null, film ? UnderAFilm : null);
         var (ctx, _) = Context(p, PlanarFillSettings.Default with { ConductorLoss = PlanarConductorLoss.For(p) });
         double L(double f)
         {
@@ -91,6 +97,31 @@ public class PlanarThickMetalTests(ITestOutputHelper output)
         double low = L(50e6), high = L(1e9);
         output.WriteLine($"L {low * 1e9:F5} nH at 50 MHz, {high * 1e9:F5} at 1 GHz");
         Assert.InRange(low / high, 0.99, 1.03);
+    }
+
+    /// <summary>
+    /// A capacitor's plates in thick metal, a tenth of a micron apart: their capacitance is a hundredth part of either plate's own
+    /// potential, so the faces and the walls must all take the film's reflections to that accuracy, at every height of a wall.
+    /// </summary>
+    [Fact]
+    public void ACapacitorInThickMetal_IsItsPlateCapacitance()
+    {
+        const double f = 2e9;
+        var stack = new LayerStack(Termination.Pec, [new MediumLayer(50 * U, new EmMaterial(12.9, 0)), new MediumLayer(1.3 * U, EmMaterial.Air),
+                                                     new MediumLayer(0.1 * U, new EmMaterial(6.9, 0))], Termination.Air);
+        var p = new PlanarProblem([new PlanarConductorLayer("M1", [Rect(0, -5, 40, 5), Rect(40, -10, 60, 10)], 4.1e7, 1.3 * U, 51.3 * U) { Faces = new PlanarThickFaces(1.3 * U, 0) },
+                                   new PlanarConductorLayer("M2", [Rect(40, -10, 60, 10), Rect(60, -5, 100, 5)], 4.1e7, 2 * U, 51.4 * U) { Faces = new PlanarThickFaces(0, 2 * U) }],
+                                  new GroundedSlab(51.3 * U, new EmMaterial(12.9, 0)), 10e9, null, stack);
+        PlanarPort[] ports = [new(1, new EmPoint(0, 0), PlanarPortSide.MinX, 50, 0), new(2, new EmPoint(100 * U, 0), PlanarPortSide.MaxX, 50, 1)];
+        double C(int across)
+        {
+            var (ctx, _) = Context(p, PlanarFillSettings.Default with { ConductorLoss = PlanarConductorLoss.For(p) }, ports, across);
+            return -1 / (2 * Math.PI * f * (-1 / ctx.SolveAt(PlanarFrequencyKernel.Fit(p, f), f).Y[1, 0]).Imaginary);
+        }
+        double one = C(1), three = C(3), plates = EmConstants.Eps0 * 6.9 * 400e-12 / (0.1 * U);
+        output.WriteLine($"{one * 1e15:F2} and {three * 1e15:F2} fF, plates {plates * 1e15:F2} fF");
+        Assert.InRange(one / plates, 0.99, 1.06);
+        Assert.InRange(three / one, 0.995, 1.005);
     }
 
     /// <summary>What the ports lose more than the lossless run is what the faces and the walls dissipate.</summary>
@@ -149,6 +180,64 @@ public class PlanarThickMetalTests(ITestOutputHelper output)
         var thick = Mesh(new PlanarThickFaces(0, 3 * U));
         Assert.Equal(Plane(Mesh(null)), Plane(thick), 9);
         Assert.True(thick.Mesh.GridY[1] - thick.Mesh.GridY[0] > 2 * Plane(thick));       // the sides keep the wide one
+    }
+
+    /// <summary>
+    /// Two lines whose gap the mesh closed: no two walls stand in one place, and no wall joins one line to the other. Coincident walls
+    /// short the lines at every frequency, which took a round coil's inductance to a fifth.
+    /// </summary>
+    [Fact]
+    public void LinesTheMeshDrewTouching_StayApart()
+    {
+        var faces = new PlanarThickFaces(0, 2 * U);
+        var p = new PlanarProblem([new PlanarConductorLayer("Metal", [Rect(0, 0, 60, 10), Rect(20, 10, 80, 20)], 4.1e7, 2 * U) { Faces = faces }],
+                                  new GroundedSlab(100 * U, new EmMaterial(12.9, 0)), 10e9);
+        var mesh = SurfaceMesher.Mesh(p, new PlanarMeshSettings(Auto: false, CellsPerWavelength: 20, MinCellsAcrossConductor: 1, EdgeMesh: false)).Mesh;
+        bool Low(int cell) => mesh.Cells[cell].YMax < 10.001 * U;
+        mesh = mesh with { Bases = [.. mesh.Bases.Where(b => Low(b.CellA) == Low(b.CellB))] };          // as two conductors mesh
+        var t = PlanarThickMesh.Build(PlanarThickProblem.For(p), mesh, PlanarLevels.From(p))!;
+        Assert.Equal(40, t.TouchingM / U, 3);
+        Assert.DoesNotContain(t.Panels, w => Math.Abs(w.Start.Y - 10 * U) < 1e-12 && Math.Abs(w.End.Y - 10 * U) < 1e-12
+                                             && Math.Min(w.Start.X, w.End.X) > 19.9 * U && Math.Max(w.Start.X, w.End.X) < 60.1 * U);
+        Assert.All(t.WallUnknowns, w => Assert.Equal(Low(t.Panels[w.PanelA].Cell), Low(t.Panels[w.PanelB].Cell)));
+    }
+
+    /// <summary>A bridge lifted by less than its metal is thick stands beside the metal it is joined to: its post runs to its top face,
+    /// and every vertical basis still joins one level to the next. The same heights without that arrangement are refused.</summary>
+    [Fact]
+    public void ABridgeLiftedLessThanItsThickness_IsThickMetalToo()
+    {
+        PlanarProblem Lifted(bool beside)
+        {
+            var stack = new LayerStack(Termination.Pec, [new MediumLayer(100 * U, new EmMaterial(12.9, 0)), new MediumLayer(1 * U, new EmMaterial(1, 0))], Termination.Air);
+            return new PlanarProblem(
+                [new PlanarConductorLayer("M2", [Rect(0, 0, 30, 10), Rect(70, 0, 100, 10)], 4.1e7, 2 * U, 100 * U) { Faces = new(0, 2 * U) },
+                 new PlanarConductorLayer("M2 (bridge)", [Rect(20, 0, 80, 10)], 4.1e7, 2 * U, 101 * U) { Faces = new(0, 2 * U, beside) }],
+                new GroundedSlab(100 * U, new EmMaterial(12.9, 0)), 10e9, null, stack,
+                [new PlanarVia(0, 1, [Rect(20, 0, 30, 10), Rect(70, 0, 80, 10)], 4.1e7)]);
+        }
+        var p = Lifted(true);
+        var mesh = SurfaceMesher.Mesh(p, new PlanarMeshSettings(Auto: false, MinCellsAcrossConductor: 1, EdgeMesh: false)).Mesh;
+        var t = PlanarThickMesh.Build(PlanarThickProblem.For(p), mesh, PlanarLevels.From(p))!;
+        var posts = t.Faces.Bases.Where(b => b.Direction == PlanarBasisDirection.Z).ToList();
+        Assert.NotEmpty(posts);
+        Assert.All(posts, b => Assert.Equal(b.LayerIndex + 1, t.Faces.Cells[b.CellB].LayerIndex));
+        Assert.All(posts, b => Assert.Equal(103, t.Levels.Of(t.Faces.Cells[b.CellB].LayerIndex) / U, 6));
+        Assert.Throws<PlanarThickMetalRefusedException>(() => PlanarThickProblem.For(Lifted(false)));
+    }
+
+    /// <summary>A plate over a thin film is solved at the default settings: the mesh shortens its cells for the film, and says so.</summary>
+    [Fact]
+    public void LevelsAFilmApart_AreMeshedFinelyEnoughByThemselves()
+    {
+        var stack = new LayerStack(Termination.Pec, [new MediumLayer(100 * U, new EmMaterial(12.9, 0)), new MediumLayer(0.1 * U, new EmMaterial(6.9, 0))], Termination.Air);
+        var p = new PlanarProblem([new PlanarConductorLayer("M1", [Rect(0, 0, 200, 200)], 4.1e7, 1 * U, 100 * U), new PlanarConductorLayer("M2", [Rect(0, 0, 200, 200)], 4.1e7, 1 * U, 100.1 * U)],
+                                  new GroundedSlab(100 * U, new EmMaterial(12.9, 0)), 10e9, null, stack);
+        PlanarMeshReport Mesh(bool local) => SurfaceMesher.Mesh(p, new PlanarMeshSettings(Auto: false, EdgeMesh: false, MinCellsAcrossConductor: 1) { LocalGrid = local });
+        var got = Mesh(true);
+        Assert.True(PlanarSolve.LevelSeparationVerdict(p, got.Mesh).Ok);
+        Assert.Contains(got.Notes, n => n.StartsWith("Cells per wavelength raised from 20 to", StringComparison.Ordinal));
+        Assert.False(PlanarSolve.LevelSeparationVerdict(p, Mesh(false).Mesh).Ok);
     }
 
     private static string Reference()

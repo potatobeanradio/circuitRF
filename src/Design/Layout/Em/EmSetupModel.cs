@@ -765,6 +765,14 @@ public sealed class EmSetup
     public List<string> ThickMetalLayers { get; set; } = [];
 
     /// <summary>
+    /// <b>Thick metal chosen by the run</b>: every conductor level of a small part whose lines or gaps are mostly within a few metal
+    /// thicknesses is solved as <see cref="ThickMetalLayers"/> would have it (<c>PlanarExtractor.ThickLevels</c> holds the rule).
+    /// <b>Off for a setup that does not say</b>, so an existing result keeps its model; <b>on in a setup the application
+    /// CREATES</b> (<see cref="CreateNew"/>).
+    /// </summary>
+    public bool AutoThickMetal { get; set; }
+
+    /// <summary>
     /// ICF-5 R-icf5-3 — <b>merge each array of identical via cuts into one region</b> in a planar run (its outline, σ
     /// scaled by the fill factor; <see cref="EmExtractionSettings.MergeViaArrays"/>). On by default; the <c>.cem</c>
     /// writes <c>"MergeViaArrays": false</c> only when it is turned off.
@@ -783,6 +791,7 @@ public sealed class EmSetup
         LayoutRef                    = layoutRef,
         Frequency                    = NewSetupFrequency(),
         ConductorThicknessCorrection = true,
+        AutoThickMetal               = true,
         RobustMeshing                = true,
     }.WithNewSetupSolverDefaults();
 
@@ -1187,6 +1196,7 @@ public sealed class EmSetup
         if (!ShareShallowImages)                                 set.Add("ShareShallowImages");
         if (ConductorThicknessCorrection)                        set.Add("ConductorThicknessCorrection");
         if (ThickMetalLayers.Count > 0)                          set.Add("ThickMetalLayers");
+        if (AutoThickMetal)                                      set.Add("AutoThickMetal");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");
         // brief-em3d-31 — RadiationPattern is read by a driven 3D run too, so it is not planar-only;
@@ -1271,6 +1281,7 @@ public sealed class EmSetup
         ShareShallowImages     = ShareShallowImages,
         ConductorThicknessCorrection = ConductorThicknessCorrection,
         ThickMetalLayers       = [.. ThickMetalLayers],
+        AutoThickMetal         = AutoThickMetal,
         MergeViaArrays         = MergeViaArrays,
         EdgePortReturn         = EdgePortReturn,
         LegacyRawSolveRequested = LegacyRawSolveRequested,
@@ -1319,5 +1330,7 @@ public sealed class EmSetup
                GroundStackupLayerName is { Length: > 0 } g ? g : null,
                ConductorThicknessCorrection,
                MergeViaArrays,
-               ThickMetalLayers.Count > 0 ? [.. ThickMetalLayers] : null);
+               ThickMetalLayers.Count > 0 ? [.. ThickMetalLayers] : null,
+               // where the run would refuse thick metal, the choice is the sheet
+               AutoThickMetal && !AcceleratedSolve && PlanarMesh.BoundaryCells != PlanarBoundaryCells.Conformal);
 }

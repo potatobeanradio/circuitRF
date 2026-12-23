@@ -106,6 +106,9 @@ public static class PlanarPostSheets
     {
         double zLo = problem.LevelZ(lower), zHi = problem.LevelZ(upper) - (problem.Layers[upper].Faces?.BelowM ?? 0);
         double gap = zHi - (zLo + (problem.Layers[lower].Faces?.AboveM ?? Math.Max(0, problem.Layers[lower].ThicknessM)));
+        // a bridge lifted beside thick metal: its post ends at the bridge's top face (PlanarThickProblem.StandsBeside)
+        if (gap <= 0 && problem.Layers[lower].Faces is { } below && problem.Layers[upper].Faces is { BesideBelow: true } own
+            && problem.LevelZ(upper) + own.AboveM - (zLo + below.AboveM) is > 0 and var up) return up;
         return gap > 0 ? gap : Math.Max(0, zHi - zLo);
     }
 }

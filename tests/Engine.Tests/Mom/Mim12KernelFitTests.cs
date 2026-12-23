@@ -167,12 +167,14 @@ public sealed class Mim12KernelFitTests(ITestOutputHelper output)
     // frequency the kernel happened to be fitted at. It is now one number to four decimals at every
     // frequency and on both meshes, and the residual 0.6 % is the mesh's own discretisation — MIM-8
     // measured 1.0032 for the same capacitor at the same mesh with no low-frequency widening at all.
-    [InlineData( 1.0, 4, 1.0057, -0.5449)]
-    [InlineData( 2.0, 4, 1.0058,  1.3413)]
-    [InlineData( 3.0, 4, 1.0057,  1.5953)]
-    [InlineData(10.0, 4, 1.0058,  0.9995)]
-    [InlineData( 1.0, 6, 1.0057,  double.NaN)]
-    [InlineData(10.0, 6, 1.0058,  double.NaN)]
+    // The rows moved from 1.0057 to 1.0052 when the pairings off the film took static images as well; a denser set of
+    // image depths converges on 1.0050 to 1.0051.
+    [InlineData( 1.0, 4, 1.0052, -0.5449)]
+    [InlineData( 2.0, 4, 1.0052,  1.3413)]
+    [InlineData( 3.0, 4, 1.0052,  1.5953)]
+    [InlineData(10.0, 4, 1.0052,  0.9995)]
+    [InlineData( 1.0, 6, 1.0052,  double.NaN)]
+    [InlineData(10.0, 6, 1.0052,  double.NaN)]
     public void T2_TheElectrostaticPlateCapacitanceIsNowFrequencyAndMeshIndependent(
         double fGHz, int across, double expected, double wasBeforeThePeel)
     {
@@ -230,14 +232,14 @@ public sealed class Mim12KernelFitTests(ITestOutputHelper output)
         // measurements of something that is not the cause, and they are pinned here so that stays on
         // the record. MIM-12a moved them, in the direction the paragraph above describes: the brief
         // measured cond(Z) = 1.443e9 and min/max eig(Re Z) = 1.407e-11 on this fixture; with the
-        // cross-level entries carrying the film's real structure they read ~1.96e9 and ~9.8e-12. The
+        // cross-level entries carrying the film's real structure they read ~1.6e9 and ~1.4e-10. The
         // matrix got HARDER while the answer got right, which is the finding, not a regression.
         var (condZ, lossFloor, n) = FullWaveConditioning(0.5e9, across: 6);
         _out.WriteLine($"0.5 GHz, N = {n}: cond(Z) = {condZ:E3}, min/max eig(Re Z) = {lossFloor:E3} " +
                        "(MIM-12 read 1.443e9 and 1.407e-11 before the peel)");
         Assert.Equal(120, n);
-        Assert.InRange(condZ, 1.8e9, 2.1e9);
-        Assert.InRange(lossFloor, 8e-12, 1.2e-11);
+        Assert.InRange(condZ, 1.5e9, 1.7e9);
+        Assert.InRange(lossFloor, 1.2e-10, 1.6e-10);
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════

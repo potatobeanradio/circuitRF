@@ -72,6 +72,23 @@ public static partial class PlanarBandFill
         /// are geometry-only, until the accelerator hands its own grid pulse potential in (the near field's grid pairs read it).</summary>
         public Func<int, int, Complex>? GridP { get; internal set; }
 
+        /// <summary>What the scalar moments of a cell's strips gain so that they sum to the cell's (<see cref="PlanarStripSums"/>), or
+        /// null when no grid cell meets the band over part of a side, and in the accelerator's near field. Formed on first reading,
+        /// which is before any parallel loop over the rows.</summary>
+        public PlanarStripSums.Shifts? Strips => _strips?.Value;
+        private Lazy<PlanarStripSums.Shifts?>? _strips;
+
+        private void MakeStripsAddUp(PlanarBandCores cores, object kernel)
+        {
+            if (GridP is null && cores.GridCellCount > 0 || cores.StripSums.Value is not { } sums) return;
+            var sup = cores.Supports;
+            _strips = new(() => cores.StripsAt(kernel, () => sums.Against(cores.Settings, (a, b) =>
+            {
+                InRowOrder(cores, ref a, ref b);
+                return RawScalarMoment(cores, this, a, b) / (sup[a].Area * sup[b].Area);
+            })));
+        }
+
         /// <summary>The unnormalised pulse moment ∫∫G of two supports from the grid fill's own P, when both are whole grid
         /// cells of the grid part; otherwise null.</summary>
         public Complex? GridMoment(PlanarBandCores cores, int s, int c)
@@ -118,6 +135,7 @@ public static partial class PlanarBandFill
             };
             for (int a = 0; a < layers; a++)
                 for (int b = 0; b < layers; b++) r._p[a, b] = one;
+            r.MakeStripsAddUp(cores, termsQ);
             return r;
         }
 
@@ -223,6 +241,7 @@ public static partial class PlanarBandFill
             }
             // The shallow memo keeps only this fill's depths: a fitted image moves with frequency.
             ShallowImageCore.KeepDepths(cores.ShallowMemo, r._p.Cast<BandPairing?>().Select(q => q?.Shallow));
+            r.MakeStripsAddUp(cores, set);
             return r;
         }
     }
@@ -278,9 +297,11 @@ public static partial class PlanarBandFill
             q[3] += p1 * j0; q[4] += p1 * j1; q[5] += p1 * j2;
             q[6] += p2 * j0; q[7] += p2 * j1; q[8] += p2 * j2;
         }
-        if (rule is PairRule.Mid or PairRule.Far)
+        int few = ShallowImageCore.SmoothNodes(depth, a.Diam);
+        if (few > 0 || rule is PairRule.Mid or PairRule.Far)
         {
-            var (xs, ys, ws) = a.Nodes(rule == PairRule.Mid ? st.MidNodes : st.FarNodes);
+            int nodes = rule == PairRule.Mid ? st.MidNodes : rule == PairRule.Far ? st.FarNodes : few;
+            var (xs, ys, ws) = a.Nodes(few > 0 ? Math.Min(few, nodes) : nodes);
             for (int t = 0; t < xs.Length; t++) At(xs[t], ys[t], ws[t], m);
             return;
         }
@@ -385,9 +406,11 @@ public static partial class PlanarBandFill
     {
         var rule = RuleOf(a, c, self, st);
         Complex sum = Complex.Zero;
-        if (rule is PairRule.Mid or PairRule.Far)
+        int few = ShallowImageCore.SmoothNodes(depth, a.Diam);
+        if (few > 0 || rule is PairRule.Mid or PairRule.Far)
         {
-            var (xs, ys, ws) = a.Nodes(rule == PairRule.Mid ? st.MidNodes : st.FarNodes);
+            int nodes = rule == PairRule.Mid ? st.MidNodes : rule == PairRule.Far ? st.FarNodes : few;
+            var (xs, ys, ws) = a.Nodes(few > 0 ? Math.Min(few, nodes) : nodes);
             for (int t = 0; t < xs.Length; t++) sum += ws[t] * PolygonIntegrals.InverseAtComplexOffset(c.Ring, xs[t], ys[t], depth);
             return sum;
         }
@@ -557,6 +580,7 @@ public static partial class PlanarBandFill
     internal static Func<int, int, Complex?> PortRows(PlanarBandCores cores, BandPairings pr)
     {
         var mesh = cores.Mesh;
+        _ = pr.Strips;
         return (basis, outerCell) =>
         {
             if (cores.IsGridBasis(basis)) return null;
@@ -575,6 +599,10 @@ public static partial class PlanarBandFill
     /// <summary>The scalar kernel's unnormalised pulse moment <c>∫_s ∫_c G_q</c> over two supports, on the pairing their
     /// levels name, shallow images treated as the band rows treat them — the scalar half of PairKernel, alone.</summary>
     internal static Complex ScalarMoment(PlanarBandCores cores, BandPairings pr, int s, int c)
+        => RawScalarMoment(cores, pr, s, c) + (pr.Strips is { } g ? g.Of(s, c) * (cores.Supports[s].Area * cores.Supports[c].Area) : Complex.Zero);
+
+    /// <summary><see cref="ScalarMoment"/> as it is integrated, before a cell's strips are made to sum to it.</summary>
+    private static Complex RawScalarMoment(PlanarBandCores cores, BandPairings pr, int s, int c)
     {
         if (pr.GridMoment(cores, s, c) is { } g) return g;          // PCM-7b — two whole grid cells: the grid's own P
         var st = cores.Settings;

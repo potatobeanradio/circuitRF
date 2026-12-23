@@ -1401,7 +1401,7 @@ knobs are about wavelength and edges.</p>
 <tr>
 <td><strong>Cells per wavelength</strong></td>
 <td>20</td>
-<td>The cell-size cap, at the mesh frequency. The usual accuracy/cost dial: 20 is a sane default, 30 is a refinement check, below ~10 is not a serious answer.</td>
+<td>The cell-size cap, at the mesh frequency. The usual accuracy/cost dial: 20 is a sane default, 30 is a refinement check, below ~10 is not a serious answer. Over a capacitor's thin film the run raises it by itself, because a cell may not be longer than 200 times the gap between two levels; a note says so.</td>
 </tr>
 <tr>
 <td><strong>Edge mesh</strong></td>
@@ -1502,12 +1502,12 @@ and says so.</p>
 Lowering it leaves cores free for other work and makes the run slower; <strong>it never changes the answer.</strong></p>
 <h3 id="metal-thickness">Metal thickness: two options</h3>
 <p>Both are under <strong>Solver options</strong>, one above the other, and both are for the planar solver. <strong>For accuracy, use Thick metal instead of
-Model copper thickness, above all for stacked metal</strong> (two or more levels joined by vias along a line or a spiral).</p>
+Model metal thickness as wider sheet, above all for stacked metal</strong> (two or more levels joined by vias along a line or a spiral).</p>
 <table>
 <thead>
 <tr>
 <th></th>
-<th>Model copper thickness</th>
+<th>Model metal thickness as wider sheet</th>
 <th>Thick metal</th>
 </tr>
 </thead>
@@ -1515,12 +1515,12 @@ Model copper thickness, above all for stacked metal</strong> (two or more levels
 <tr>
 <td><strong>In the panel</strong></td>
 <td>One checkbox under <em>Conductor thickness</em></td>
-<td>One checkbox for each metal level, under <em>Thick metal</em></td>
+<td><em>Automatic</em>, and one checkbox for each metal level, under <em>Thick metal</em></td>
 </tr>
 <tr>
 <td><strong>In a new setup</strong></td>
 <td>On</td>
-<td>Off</td>
+<td>Automatic: on for a small part with narrow lines or gaps</td>
 </tr>
 <tr>
 <td><strong>What it does</strong></td>
@@ -1560,17 +1560,33 @@ Model copper thickness, above all for stacked metal</strong> (two or more levels
 </tbody>
 </table>
 <ul>
-<li><strong>Use Thick metal</strong> for a spiral, stacked metal, a tightly coupled pair, or any line whose loss or Q matters.</li>
-<li><strong>Use Model copper thickness</strong> for ordinary board lines, where Z₀ is what matters, or when the part is too big for Thick metal.</li>
-<li><strong>You do not have to choose one for the whole part.</strong> A level ticked under <em>Thick metal</em> is solved that way and is not widened, even
-with <em>Model copper thickness</em> on. The run's notes say which levels were which.</li>
-<li><strong>With both off,</strong> the metal is a flat sheet as drawn. Its thickness then sets only its resistance.</li>
+<li><strong>Use Thick metal</strong> for a spiral, a capacitor, stacked metal, a tightly coupled pair, or any line whose loss or Q matters. In a new
+setup, <em>Automatic</em> already does for most of these, and <strong>Auto</strong> mesh suits it. You need not set anything else.</li>
+<li><strong>Use Model metal thickness as wider sheet</strong> for ordinary board lines, where Z₀ is what matters, or when the part is too big for Thick metal.</li>
 </ul>
-<h4 id="model-copper-thickness">Model copper thickness</h4>
+<p><strong>Both can be on, and each metal level gets only one.</strong> They never add up. For each level the run takes the first line that fits:</p>
+<ol>
+<li>The level's own box is ticked under <em>Thick metal</em>: <strong>thick metal</strong>.</li>
+<li><em>Automatic</em> is on, and the part is small with narrow lines or gaps: <strong>thick metal</strong>, on every metal level of the part.</li>
+<li><em>Model metal thickness as wider sheet</em> is on: <strong>wider sheet</strong>.</li>
+<li>None of these: a flat sheet as drawn. Its thickness then sets only its resistance, and Z₀ reads high.</li>
+</ol>
+<p>So in a new setup, where both are on, a spiral is solved as thick metal and an ordinary board line as a wider sheet. To see which one a level
+got, press <strong>Mesh</strong> and read its note: <em>Thick metal on 'Metal1'</em> or <em>Conductor thickness on 'Metal1'</em>. With <em>Accelerated solve</em> on, or Conformal
+boundary cells, <em>Automatic</em> stays with sheets, and a level you ticked yourself is refused.</p>
+<p><strong>Where the thickness comes from.</strong> Both options read each conductor's <strong>Thickness</strong> in the technology's
+<a href="stackup.html#a-conductor-entry">stackup</a>. You do not set it in the EM setup, and you do not mark a level as thick:</p>
+<ul>
+<li><strong>Any thickness above zero counts.</strong> There is no minimum: 35 µm copper on a board and 3 µm gold on a chip are treated alike.
+Thinner metal is simply widened less.</li>
+<li><strong>A level with a Thickness of 0 stays a flat sheet as drawn</strong>, whatever you tick.</li>
+<li><strong>Any metal counts</strong>: copper, gold, aluminium or anything else.</li>
+</ul>
+<h4 id="wider-sheet">Model metal thickness as wider sheet</h4>
 <p>The full-wave solver treats metal
 as a <strong>zero-thickness sheet</strong>, so a thick strip's sidewalls, and the fringing capacitance they add, are
-missing and Z₀ reads <strong>high</strong>. With this on, every outline on a level whose copper has a thickness grows
-by the width at which a sheet has the <strong>same Z₀ as the real strip</strong>. That width is solved with the
+missing and Z₀ reads <strong>high</strong>. With this on, every outline on a metal level grows, if the level's
+<a href="#metal-thickness">Thickness in the stackup</a> is above zero. It grows by the width at which a sheet has the <strong>same Z₀ as the real strip</strong>. That width is solved with the
 cross-section kernel, which models real metal thickness, on your technology's own stackup, at the port
 width (or a typical width of the artwork when the level has no port). <strong>Port edges stay exactly where
 you drew them</strong>, so no reference plane moves. Gaps between conductors on that level narrow by the same
@@ -1579,6 +1595,7 @@ half the narrowest gap on the level, and the run's notes say when a gap held it.
 narrow for any useful amount is left as drawn and the run warns you. The notes also give
 the width added and the impedances it was matched on. One width cannot match ε_eff as well: a thick
 strip's sidewalls are partly in air, so its ε_eff is slightly lower, and the note reports both values.
+A level that carries a resistive film is left as drawn too, because metal grown along the film would short it.
 A setup file that does not mention this option runs without it, so its results stay exactly as they
 were when it was written.</p>
 <div class="callout note">
@@ -1590,23 +1607,30 @@ return plane matters far more than thickness. Copper layers between them that ca
 dielectric at their full stated thickness.</p>
 </div>
 <h4 id="thick-metal">Thick metal</h4>
-<p>Tick a conductor level to solve it with current on <strong>both faces and the side
+<p>Thick metal is solved with current on <strong>both faces and the side
 walls</strong>, instead of as one sheet. Use it when a line or a gap is only a few metal thicknesses wide: a spiral, a tightly coupled pair, or a narrow
 line whose loss matters.</p>
 <ul>
+<li><strong>Automatic</strong> <em>(on in a new setup)</em> turns it on for every metal level when most lines or gaps on one of them are narrower than
+5 times the metal's thickness, and the part is small: a spiral, a capacitor, a few coupled lines. A board's routing
+stays flat sheets. The notes under <strong>Mesh</strong> say when it chose thick metal.</li>
+<li><strong>Tick a level</strong> to solve it that way whatever Automatic says.</li>
 <li><strong>What it fixes.</strong> A sheet carries one current at each point, so it reads conductor loss 10 to 35 % low on such metal, and
 it leaves out the coupling between facing side walls.</li>
 <li><strong>What it costs.</strong> Two to three times the unknowns, so several times the time and memory. The mesh report gives the count.</li>
-<li><strong>The mesh.</strong> Keep Edge mesh on, with one edge cell; it is then about twice the metal's thickness, or a
+<li><strong>The mesh.</strong> With <strong>Auto</strong> on, it is 2 cells across the narrowest line and one edge cell. If you set the mesh yourself, keep Edge mesh on, with one edge cell; it is then about twice the metal's thickness, or a
 quarter of the line's width if that is less. Without it, loss reads up to a third high. Finer edge cells do not improve the loss.</li>
-<li><strong>With &quot;Model copper thickness&quot; on</strong>, a ticked level is not widened: its thickness is already there. Other levels still are.</li>
+<li><strong>With &quot;Model metal thickness as wider sheet&quot; on</strong>, a ticked level is not widened: its thickness is already there. Other levels still are.</li>
 <li><strong>Metal joined along its length by vias</strong>, such as a stacked spiral, is solved as one conductor with the via metal inside it. Its loss
 reads up to about 10 % low at 10 GHz, where a sheet reads about 35 % low.</li>
 <li><strong>It is refused, never replaced by the sheet,</strong> with <strong>Accelerated solve</strong> on, or with Conformal boundary cells. A
 resistive film stays a sheet.</li>
-<li><strong>In the <code>.cem</code></strong> it is <code>&quot;ThickMetalLayers&quot;: [&quot;Metal1&quot;, &quot;Metal2&quot;]</code>, with the stackup's conductor names, not the drawing layers'. <code>check</code> and <code>em --dry-run</code> report a
+<li><strong>Close turns.</strong> Where the mesh is coarser than the gap between two lines, they touch in the mesh and have no side walls there; the
+notes say along what length. Raise <strong>Cells across conductor</strong> if it is more than a few percent.</li>
+<li><strong>An air bridge</strong> is thick with the rest of its conductor, whatever its clear height.</li>
+<li><strong>In the <code>.cem</code></strong> it is <code>&quot;AutoThickMetal&quot;: true</code>, or <code>&quot;ThickMetalLayers&quot;: [&quot;Metal1&quot;, &quot;Metal2&quot;]</code> with the stackup's conductor names, not the drawing layers'. <code>check</code> and <code>em --dry-run</code> report a
 setup that would be refused, and a name the stackup lacks.</li>
-<li><strong>When to turn it on.</strong> The notes under <strong>Mesh</strong>, and <code>check</code>, suggest it when most lines or gaps on a level are narrower than 5 times the
+<li><strong>When it is off,</strong> the notes under <strong>Mesh</strong>, and <code>check</code>, suggest it when most lines or gaps on a level are narrower than 5 times the
 metal's thickness.</li>
 </ul>
 <h3 id="deembedding">Port de-embedding</h3>

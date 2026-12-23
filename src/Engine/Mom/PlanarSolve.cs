@@ -334,12 +334,12 @@ public sealed partial class PlanarSolveContext
             var bandSystem = PlanarSystem.Build(bandCores.Value, k.VectorPotential, k.Scalar, omega);
             return Excite(bandSystem,
                           () => BandPort(bandCores.Value, PlanarBandFill.BandPairings.Single(bandCores.Value, null, k.Scalar),
-                                         SingleLevelPulse(EntryCores, k.Scalar)),
+                                         FillsPulse(k.Scalar)),
                           omega);
         }
 
         var system = PlanarSystem.Build(Cores, k.VectorPotential, k.Scalar, omega);
-        return Excite(system, () => (SingleLevelPulse(EntryCores, k.Scalar), null), omega);
+        return Excite(system, () => (FillsPulse(k.Scalar), null), omega);
     }
 
     // ── LFE — the grounded edge port ───────────────────────────────────────────────────────────
@@ -389,6 +389,14 @@ public sealed partial class PlanarSolveContext
         var pp = new PlanarPulsePotential(g, termsQ);
         return pp.At;
     }
+
+    /// <summary>What a port's pulse reads on the dense path. Beside a refinement step the fill's own potential, whose strips add up
+    /// (<see cref="PlanarStripSums"/>): a pulse integrated by another rule leaves the port's current a charge the matrix does not have.</summary>
+    private Func<int, int, Complex> FillsPulse(PlanarKernelSet set)
+        => (PlanarStripSums.For(Cores.Mesh) is null ? null : PlanarFill.GridPotential(Cores, set, Levels!)) ?? MultiLevelPulse(EntryCores, set);
+
+    private Func<int, int, Complex> FillsPulse(PlanarKernelTerms termsQ)
+        => (PlanarStripSums.For(Cores.Mesh) is null ? null : PlanarFill.GridPotential(Cores, termsQ)) ?? SingleLevelPulse(EntryCores, termsQ);
 
     private Func<int, int, Complex> MultiLevelPulse(PlanarEntryCores g, PlanarKernelSet set)
     {
@@ -462,11 +470,11 @@ public sealed partial class PlanarSolveContext
             var bandSystem = PlanarSystem.BuildMultiLevel(bandCores.Value, mset, Levels, w);
             return Excite(bandSystem,
                           () => BandPort(bandCores.Value, PlanarBandFill.Pairings(bandCores.Value, mset, Levels),
-                                         MultiLevelPulse(EntryCores, mset)),
+                                         FillsPulse(mset)),
                           w);
         }
         var system = PlanarSystem.BuildMultiLevel(Cores, mset, Levels, 2.0 * Math.PI * fHz);
-        return Excite(system, () => (MultiLevelPulse(EntryCores, mset), null), 2.0 * Math.PI * fHz);
+        return Excite(system, () => (FillsPulse(mset), null), 2.0 * Math.PI * fHz);
     }
 
     /// <summary>The raw s-parameters at the ports' own declared reference impedances.</summary>
@@ -5982,7 +5990,8 @@ public static class PlanarSolve
             $"measured on this structure rather than assumed: Cells per wavelength — on a plate " +
             $"small enough to sit this close to another level, 20 → 400 leaves the mesh " +
             $"bit-identical, because that knob sets the pitch ALONG the current and the metal's own " +
-            $"width sets it across.");
+            $"width sets it across. On the Local grid the mesh keeps its cells short enough by itself: " +
+            $"turn it on if it is off.");
     }
 
     /// <summary>

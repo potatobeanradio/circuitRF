@@ -656,14 +656,18 @@ names, resolves the stackup, meshes, solves the frequency plan, de-embeds, and w
 
 **It needs no other arguments.** Everything else it needs is already recorded in the files.
 
-**Thick metal.** A planar run treats metal as a flat sheet unless the `.cem` names the level:
+**Thick metal.** A planar run treats metal as a flat sheet unless the `.cem` asks for thick metal:
 
-<pre><code>"ThickMetalLayers": ["Metal1", "Metal2"]</code></pre>
+<pre><code>"AutoThickMetal": true
+"ThickMetalLayers": ["Metal1", "Metal2"]</code></pre>
 
-Those levels are then solved with current on both faces and the side walls, which is what loss, Q and close coupling need on spirals,
+The first lets the run choose, and is what the application writes in a new setup: every level of a small part with narrow lines or gaps. The
+second names levels that are thick either way. Those levels are then solved with current on both faces and the side walls, which is what loss, Q and close coupling need on spirals,
 coupled lines and stacked metal. The names are the stackup's conductors (`Top Copper (1 oz)`), not the drawing layers. It takes 2 to 3 times the unknowns, and it is refused with
 `"AcceleratedSolve": true`. There is no flag for it: write it in the `.cem`. `check` and `em --dry-run` say when a level would gain from
-it, count what it costs, and report a name the stackup lacks. When to use it: [Metal thickness](em-setup.html#metal-thickness), or
+it, count what it costs, and report a name the stackup lacks. `"ConductorThicknessCorrection": true` is the cheaper option: it keeps the sheet and
+widens it to the real strip's Z₀, on every metal level that is not named. Both read each conductor's thickness from the technology's stackup, and any
+thickness above zero counts. When to use which: [Metal thickness](em-setup.html#metal-thickness), or
 `circuitrf reference em-setup`.
 
 `--device auto|cpu|gpu` chooses where a 3D run solves. A Palace run solves on the CPU unless `--device gpu` says

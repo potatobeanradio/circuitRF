@@ -241,6 +241,46 @@ public static class InteriorStaticImages
         return new InteriorStaticModel(stack, scalar, z, zp, cInf, best, bestResidual, kShallow[^1]);
     }
 
+    /// <summary>
+    /// The scalar kernel's remainder in images at depths the caller names, the same ones for every pair of heights in a stack: what is
+    /// integrated once per depth over a pair of cells then serves every pair of levels and every frequency. A sum of decaying
+    /// exponentials is one of any set of depths spaced evenly in logarithm across the same decades, to an error that falls
+    /// exponentially with the spacing (<see cref="LogDepths"/>).
+    /// </summary>
+    /// <param name="known">Images the caller carries itself: taken out of the samples, and not returned.</param>
+    public static IReadOnlyList<StaticImage> FitScalarAt(LayerStack stack, double z, double zp, IReadOnlyList<double> depths,
+                                                         IReadOnlyList<StaticImage>? known = null)
+    {
+        ArgumentNullException.ThrowIfNull(stack);
+        z  = InteriorStaticGreens.SnapToInterface(stack, z);
+        zp = InteriorStaticGreens.SnapToInterface(stack, zp);
+        Complex cInf = InteriorStaticGreens.AsymptoticConstant(stack, true, z, zp);
+        Complex Remainder(double k)
+        {
+            Complex v = InteriorStaticGreens.Spectral(InteriorStaticGreens.Build(stack, true, k), z, zp) - cInf;
+            foreach (var im in known ?? []) v -= im.Amplitude * Complex.Exp(-im.Depth * k);
+            return v;
+        }
+
+        const int samples = 260;
+        double lo = 1e-3 / depths.Max(), hi = 30 / depths.Min(), step = Math.Pow(hi / lo, 1.0 / (samples - 1));
+        var ks = new double[samples]; var ys = new Complex[samples];
+        for (int i = 0; i < samples; i++) ys[i] = Remainder(ks[i] = lo * Math.Pow(step, i));
+        return Solve([.. depths.Select(d => (Complex)d)], ks, ys, Remainder(0.0), out var amps)
+            ? [.. depths.Select((d, j) => new StaticImage(amps[j], d))] : [];
+    }
+
+    /// <summary>The depths <see cref="FitScalarAt"/> takes for a stack whose thinnest region is <paramref name="thinnest"/>: from it to
+    /// several times the stack's height, where the ground's round trips have died out.</summary>
+    public static double[] LogDepths(double thinnest, double stackHeight)
+    {
+        const double ratio = 1.5;
+        int n = (int)Math.Ceiling(Math.Log(12.0 * stackHeight / thinnest) / Math.Log(ratio));
+        var d = new double[n + 1];
+        for (int i = 0; i <= n; i++) d[i] = thinnest * Math.Pow(ratio, i);
+        return d;
+    }
+
     private static (double[] K, Complex[] Y) Sample(Func<double, Complex> f, double spacing, int n)
     {
         var k = new double[n];

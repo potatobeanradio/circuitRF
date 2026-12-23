@@ -48,14 +48,14 @@ and 35 to 38 % at 8 dB below each frequency's peak.</p>
 <h2 id="how-it-was-made">How it was made</h2>
 <p>In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:</p>
 <ol>
-<li><strong>1 Target:</strong> Power 8 W; one band, B41, 2496 to 2690 MHz; Stages <em>with driver</em>; Build <em>Module</em>, no package,
-Baseband <em>on</em>. <strong>Process:</strong> 28 V GaN, 28 V. <strong>Die plan:</strong> one product, 8 W.</li>
+<li><strong>1 Target:</strong> Power 8 W; one band, B41, 2496 to 2690 MHz; Stages <em>with driver</em>; no package.
+<strong>Process:</strong> 28 V GaN, 28 V. <strong>Die plan:</strong> one product, 8 W.</li>
 <li><strong>3 Devices, Chain:</strong> each path's Lead 0.224 nH (one pad of a 7 x 10 mm leadless package), its wires left free.</li>
 <li><strong>Input:</strong> <strong>Design input</strong>.</li>
 <li><strong>5 Circuit:</strong> <strong>Place</strong>.</li>
 </ol>
 <p>The same from the command line, in a workspace made with <code>circuitrf new workspace .</code>:</p>
-<pre><code>circuitrf plugin run circuitrf.doherty-designer --set power=8W --set build=Module --set &quot;stages=with driver&quot; --set &quot;process=28 V GaN&quot; --set vdd=28V --set baseband=on --set &quot;bands=[[\&quot;B41\&quot;,\&quot;2496 MHz\&quot;,\&quot;2690 MHz\&quot;]]&quot; --set &quot;products=[[\&quot;8 W\&quot;,\&quot;8 W\&quot;,\&quot;8 dB\&quot;,1]]&quot; --set &quot;chain[2].value=0.224&quot; --set &quot;chain[4].value=0.224&quot; --workspace . --save-as Doherty.cdoherty
+<pre><code>circuitrf plugin run circuitrf.doherty-designer --set power=8W --set &quot;stages=with driver&quot; --set &quot;process=28 V GaN&quot; --set vdd=28V --set &quot;bands=[[\&quot;B41\&quot;,\&quot;2496 MHz\&quot;,\&quot;2690 MHz\&quot;]]&quot; --set &quot;products=[[\&quot;8 W\&quot;,\&quot;8 W\&quot;,\&quot;8 dB\&quot;,1]]&quot; --set &quot;chain[2].value=0.224&quot; --set &quot;chain[4].value=0.224&quot; --workspace . --save-as Doherty.cdoherty
 circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
 circuitrf plugin run Doherty.cdoherty --place .
 </code></pre>
@@ -146,9 +146,8 @@ here needs a solver beyond harmonic balance.</p>
 own DC is what the lineup loses at back-off.</p>
 <h2 id="what-limits-it">What limits it</h2>
 <ul>
-<li><strong>It is not in a package.</strong> The Designer's packaged placement needs drain leads named D1 and D2, and a leadless
-package's pads are numbered, so naming one refuses (&quot;no D1 lead&quot;). The package is here only as each path's lead
-inductance in the chain. Build <em>Module</em> changes nothing by itself.</li>
+<li><strong>It is not in a package.</strong> The package is here only as each path's lead inductance in the chain. The Designer's
+<strong>Form Factor</strong> ▸ <em>Laminate module</em> starts from a module's laminate and pads instead.</li>
 <li><strong>It is a schematic.</strong> With no package Place writes no layout: ideal lines, lumped parts and level-1 devices, so
 <code>lvs</code> has nothing to compare.</li>
 <li><strong>2 of the lineup's 100 points do not converge</strong> (the 16th drive level at 2544.5 and 2593 MHz); those points are

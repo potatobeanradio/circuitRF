@@ -22,7 +22,9 @@ using NumFlat;
 namespace CircuitRF.Engine.Mom;
 
 /// <summary>Where a thick level's two faces are, measured from the height its sheet would sit at.</summary>
-public sealed record PlanarThickFaces(double BelowM, double AboveM)
+/// <param name="BesideBelow">The level lies over the one below it only where a post joins them, so the two may share heights:
+/// an air bridge, whose metal was lifted out of that level.</param>
+public sealed record PlanarThickFaces(double BelowM, double AboveM, bool BesideBelow = false)
 {
     public double ThicknessM => BelowM + AboveM;
 }
@@ -61,20 +63,32 @@ public sealed class PlanarThickProblem
             if (l.Faces is not { } f) { layers.Add(l with { ZM = z }); continue; }
             if (!(f.ThicknessM > 0))
                 throw new PlanarThickMetalRefusedException($"'{l.Name}' is set to thick metal and has no thickness in the stackup.");
-            layers.Add(l with { ZM = Snap(problem, z - f.BelowM), ThicknessM = 0, Faces = null });
-            top[i] = layers.Count;
-            layers.Add(l with { Name = TopName(l.Name), ZM = Snap(problem, z + f.AboveM), ThicknessM = 0, Faces = null, Films = [] });
+            var under = l with { ZM = Snap(problem, z - f.BelowM), ThicknessM = 0, Faces = null };
+            var over  = l with { Name = TopName(l.Name), ZM = Snap(problem, z + f.AboveM), ThicknessM = 0, Faces = null, Films = [] };
+            bool raised = i > 0 && f.BesideBelow && StandsBeside(under.ZM, over.ZM, layers[top[i - 1]].ZM);
+            (bottom[i], top[i]) = raised ? (layers.Count + 1, layers.Count) : (layers.Count, layers.Count + 1);
+            layers.Add(raised ? over : under);
+            layers.Add(raised ? under : over);
         }
-        for (int i = 1; i < layers.Count; i++)
-            if (!(layers[i].ZM > layers[i - 1].ZM))
+        for (int i = 1; i < problem.Layers.Count; i++)
+        {
+            // a raised level's bottom face is beside the metal under it, and has to clear only what is below that
+            bool raised = top[i] < bottom[i];
+            for (int k = 0; k < i; k++)
+                if (!(layers[raised && k == i - 1 ? top[i] : bottom[i]].ZM > layers[top[k]].ZM))
+                    throw new PlanarThickMetalRefusedException(
+                        $"'{layers[bottom[i]].Name}' would sit at or below '{layers[top[k]].Name}' once the metal has its thickness. " +
+                        "Two levels that touch or overlap cannot both be thick metal.");
+            if (raised && problem.ViaList.Any(v => !v.ToGround && v.LowerLayerIndex == i))
                 throw new PlanarThickMetalRefusedException(
-                    $"'{layers[i].Name}' would sit at or below '{layers[i - 1].Name}' once the metal has its thickness. " +
-                    "Two levels that touch or overlap cannot both be thick metal.");
+                    $"A via stands on '{problem.Layers[i].Name}', which is lifted beside the metal under it, and thick metal does not carry that. " +
+                    "Turn thick metal off for that level.");
+        }
 
         var vias = problem.ViaList.Select(v => v with
         {
             LowerLayerIndex = v.ToGround ? v.LowerLayerIndex : top[v.LowerLayerIndex],
-            UpperLayerIndex = bottom[v.UpperLayerIndex],
+            UpperLayerIndex = Math.Min(bottom[v.UpperLayerIndex], top[v.UpperLayerIndex]),
         }).ToList();
         return new PlanarThickProblem(problem, problem with { Layers = layers, Vias = vias.Count > 0 ? vias : null });
     }
@@ -83,7 +97,15 @@ public sealed class PlanarThickProblem
 
     /// <summary>True when level <paramref name="lower"/> and the one above it are the two faces of one thick level.</summary>
     internal static bool IsOneMetal(PlanarProblem problem, int lower)
-        => lower + 1 < problem.Layers.Count && problem.Layers[lower + 1].Name == TopName(problem.Layers[lower].Name);
+        => lower + 1 < problem.Layers.Count && (problem.Layers[lower + 1].Name == TopName(problem.Layers[lower].Name)
+                                                || problem.Layers[lower].Name == TopName(problem.Layers[lower + 1].Name));
+
+    /// <summary>
+    /// True for a level whose bottom face is lower than the top of the metal it is joined to and whose top face is higher: an air
+    /// bridge lifted by less than its metal is thick. Its post then runs from that metal's top to the bridge's own top face, so
+    /// the top face is listed first and the vertical bases still join one level to the next.
+    /// </summary>
+    internal static bool StandsBeside(double bottomZ, double topZ, double belowTopZ) => bottomZ <= belowTopZ && topZ > belowTopZ;
 
     /// <summary>The source level a mesh's level is: by name first, as the metal's own lookup does, since a calibration
     /// standard holds one level at index 0 whatever level its port is on.</summary>
@@ -96,6 +118,17 @@ public sealed class PlanarThickProblem
     }
 
     internal double Snap(double z) => Snap(Source, z);
+
+    /// <summary>How much outline has no side wall because <paramref name="mesh"/> drew two conductors touching there, and how much has one.</summary>
+    public static (double TouchingM, double WalledM) Touching(PlanarProblem problem, PlanarMesh mesh)
+    {
+        try
+        {
+            return PlanarThickMesh.Build(For(problem), mesh, PlanarLevels.From(problem)) is { } t
+                ? (t.TouchingM, t.Panels.Sum(p => p.Length)) : (0, 0);
+        }
+        catch (PlanarThickMetalRefusedException) { return (0, 0); }       // the run says that itself
+    }
 
     private static double Snap(PlanarProblem p, double z)
     {
@@ -140,6 +173,9 @@ internal sealed class PlanarThickMesh
     public int[] TopCell { get; }
     public IReadOnlyList<PlanarWallPanel> Panels { get; }
     public IReadOnlyList<PlanarWallUnknown> WallUnknowns { get; }
+
+    /// <summary>How much outline has no wall because the mesh drew two pieces of metal touching there (<see cref="ApartFromEachOther"/>).</summary>
+    public double TouchingM { get; }
 
     /// <summary>
     /// The sheet mesh's rooftops that cross metal a solid via stands on. The level's top face is inside metal there, and what
@@ -198,11 +234,15 @@ internal sealed class PlanarThickMesh
             lower[i] = upper[i] = z.Count;
             names.Add(name);
             if (thick[i]?.Faces is not { } f) { z.Add(zs); continue; }
-            z.Add(problem.Snap(zs - f.BelowM));
-            upper[i] = z.Count;
-            z.Add(problem.Snap(zs + f.AboveM));
-            names.Add(PlanarThickProblem.TopName(name));
+            double zb = problem.Snap(zs - f.BelowM), zt = problem.Snap(zs + f.AboveM);
+            bool raised = i > 0 && f.BesideBelow && PlanarThickProblem.StandsBeside(zb, zt, z[upper[i - 1]]);
+            if (raised) names.Insert(names.Count - 1, PlanarThickProblem.TopName(name)); else names.Add(PlanarThickProblem.TopName(name));
+            (lower[i], upper[i]) = raised ? (z.Count + 1, z.Count) : (z.Count, z.Count + 1);
+            z.Add(raised ? zt : zb);
+            z.Add(raised ? zb : zt);
         }
+        // the faces of one level, in the order they are listed: a mesh's cells are ordered by level
+        IEnumerable<int> FacesOf(int l) => thick[l] is null ? [0] : upper[l] > lower[l] ? [0, 1] : [1, 0];
         Levels = new PlanarLevels(z, levels.GroundZ);
 
         var cells = new List<PlanarCell>(2 * sheet.Cells.Count);
@@ -210,7 +250,7 @@ internal sealed class PlanarThickMesh
         Array.Fill(TopCell, -1);
         int runs = sheet.Cells.Where(c => c.Shape is not null).Select(c => c.Shape!.Run + 1).DefaultIfEmpty(0).Max();
         for (int l = 0; l < nl; l++)
-            for (int face = 0; face < (thick[l] is null ? 1 : 2); face++)
+            foreach (int face in FacesOf(l))
                 for (int c = 0; c < sheet.Cells.Count; c++)
                 {
                     var cell = sheet.Cells[c];
@@ -226,7 +266,7 @@ internal sealed class PlanarThickMesh
         BottomBasis = new int[sheet.Bases.Count]; TopBasis = new int[sheet.Bases.Count];
         Array.Fill(TopBasis, -1);
         for (int l = 0; l < nl; l++)
-            for (int face = 0; face < (thick[l] is null ? 1 : 2); face++)
+            foreach (int face in FacesOf(l))
                 for (int i = 0; i < sheet.Bases.Count; i++)
                 {
                     var b = sheet.Bases[i];
@@ -254,7 +294,7 @@ internal sealed class PlanarThickMesh
                 {
                     LayerIndex = upper[b.LayerIndex],
                     CellA = two ? TopCell[b.CellA] : BottomCell[b.CellA],
-                    CellB = BottomCell[b.CellB],
+                    CellB = upper[b.LayerIndex + 1] < lower[b.LayerIndex + 1] && TopCell[b.CellB] >= 0 ? TopCell[b.CellB] : BottomCell[b.CellB],
                 });
             }
         }
@@ -268,8 +308,9 @@ internal sealed class PlanarThickMesh
             })],
         };
 
-        Panels = Outline(sheet, thick, lower, upper, z);
-        WallUnknowns = Unknowns(sheet, Panels);
+        var edges = SharedEdges(sheet, thick);
+        (Panels, TouchingM) = ApartFromEachOther(Outline(sheet, thick, lower, upper, z, edges));
+        WallUnknowns = Unknowns(sheet, Panels, edges);
         Buried = [.. Enumerable.Range(0, sheet.Bases.Count).Where(i => TopBasis[i] >= 0
                                                                        && PostOn(sheet.Bases[i].CellA) is not null && PostOn(sheet.Bases[i].CellB) is not null)];
     }
@@ -302,10 +343,10 @@ internal sealed class PlanarThickMesh
         return r;
     }
 
-    private static List<PlanarWallPanel> Outline(PlanarMesh sheet, PlanarConductorLayer?[] thick, int[] lower, int[] upper,
-                                                 List<double> z)
+    /// <summary>The edge each horizontal rooftop on thick metal crosses.</summary>
+    private static List<(int Basis, int CellA, int CellB, EmPoint A, EmPoint B)> SharedEdges(PlanarMesh sheet, PlanarConductorLayer?[] thick)
     {
-        var joined = new List<(EmPoint A, EmPoint B)>?[sheet.Cells.Count];
+        var r = new List<(int, int, int, EmPoint, EmPoint)>();
         var support = PlanarLocalGridFill.ForFill(sheet);
         for (int i = 0; i < sheet.Bases.Count; i++)
         {
@@ -313,8 +354,83 @@ internal sealed class PlanarThickMesh
             if (b.Direction == PlanarBasisDirection.Z || thick[b.LayerIndex] is null) continue;
             if (sheet.Cells[b.CellA].Film >= 0 || sheet.Cells[b.CellB].Film >= 0) continue;
             var e = PlanarBandMesh.SharedEdge(support, support.Bases[i]);
-            foreach (int c in new[] { b.CellA, b.CellB }) (joined[c] ??= []).Add(e);
+            r.Add((i, b.CellA, b.CellB, e.Item1, e.Item2));
         }
+        return r;
+    }
+
+    /// <summary>
+    /// The panels without the stretches where two of them stand in one place. A mesh coarser than the gap between two turns draws
+    /// them touching, and two walls no distance apart are a capacitor of no reactance: opposite charges on them cost nothing, and
+    /// the turns are shorted at every frequency. Where the drawn gap is gone there is no wall to place in it, so neither has one,
+    /// as a sheet has none.
+    /// </summary>
+    private static (List<PlanarWallPanel> Panels, double TouchingM) ApartFromEachOther(List<PlanarWallPanel> panels)
+    {
+        const double Tol = 1e-10;
+        // by direction and offset of the line each stands on; a pair no distance apart shares both
+        var lines = new Dictionary<(int Level, long Angle, long Offset), List<int>>();
+        (double Tx, double Ty, double Off) LineOf(PlanarWallPanel p)
+        {
+            double tx = (p.End.X - p.Start.X) / p.Length, ty = (p.End.Y - p.Start.Y) / p.Length;
+            if (tx < -1e-9 || (Math.Abs(tx) <= 1e-9 && ty < 0)) (tx, ty) = (-tx, -ty);
+            return (tx, ty, p.Start.X * ty - p.Start.Y * tx);
+        }
+        for (int k = 0; k < panels.Count; k++)
+        {
+            var (tx, ty, off) = LineOf(panels[k]);
+            var key = (panels[k].Level, (long)Math.Round(Math.Atan2(ty, tx) * 1e6), (long)Math.Round(off / Tol));
+            (lines.TryGetValue(key, out var l) ? l : lines[key] = []).Add(k);
+        }
+        var cuts = new List<(double Lo, double Hi)>?[panels.Count];
+        double touching = 0;
+        foreach (var ((level, angle, offset), mine) in lines)
+            for (long da = 0; da <= 1; da++)
+                for (long d = -1; d <= 1; d++)
+                {
+                    if ((da == 0 && d < 0) || !lines.TryGetValue((level, angle + da, offset + d), out var other)) continue;
+                    bool same = da == 0 && d == 0;
+                    for (int i = 0; i < mine.Count; i++)
+                        for (int j = same ? i + 1 : 0; j < other.Count; j++)
+                        {
+                            var p = panels[mine[i]]; var q = panels[other[j]];
+                            double tx = (p.End.X - p.Start.X) / p.Length, ty = (p.End.Y - p.Start.Y) / p.Length;
+                            if ((q.End.X - q.Start.X) * tx + (q.End.Y - q.Start.Y) * ty > 0) continue;      // one side of one piece
+                            double Along(EmPoint a, PlanarWallPanel o) => ((a.X - o.Start.X) * (o.End.X - o.Start.X) + (a.Y - o.Start.Y) * (o.End.Y - o.Start.Y)) / o.Length;
+                            (double Lo, double Hi) On(PlanarWallPanel o, PlanarWallPanel w)
+                                => (Math.Max(0, Math.Min(Along(w.Start, o), Along(w.End, o))), Math.Min(o.Length, Math.Max(Along(w.Start, o), Along(w.End, o))));
+                            var a1 = On(p, q); var b1 = On(q, p);
+                            if (!(a1.Hi - a1.Lo > 10 * Tol)) continue;
+                            (cuts[mine[i]] ??= []).Add(a1); (cuts[other[j]] ??= []).Add(b1);
+                            touching += a1.Hi - a1.Lo;
+                        }
+                }
+        if (touching == 0) return (panels, 0);
+        var r = new List<PlanarWallPanel>(panels.Count);
+        for (int k = 0; k < panels.Count; k++)
+        {
+            if (cuts[k] is not { } cut) { r.Add(panels[k]); continue; }
+            var p = panels[k];
+            EmPoint At(double s) => s <= 10 * Tol ? p.Start : s >= p.Length - 10 * Tol ? p.End
+                : new EmPoint(p.Start.X + (p.End.X - p.Start.X) * s / p.Length, p.Start.Y + (p.End.Y - p.Start.Y) * s / p.Length);
+            cut.Sort();
+            double at = 0;
+            foreach (var (lo, hi) in cut)
+            {
+                if (lo - at > 10 * Tol) r.Add(p with { Start = At(at), End = At(lo) });
+                at = Math.Max(at, hi);
+            }
+            if (p.Length - at > 10 * Tol) r.Add(p with { Start = At(at), End = At(p.Length) });
+        }
+        return (r, touching);
+    }
+
+    private static List<PlanarWallPanel> Outline(PlanarMesh sheet, PlanarConductorLayer?[] thick, int[] lower, int[] upper,
+                                                 List<double> z, List<(int Basis, int CellA, int CellB, EmPoint A, EmPoint B)> edges)
+    {
+        var joined = new List<(EmPoint A, EmPoint B)>?[sheet.Cells.Count];
+        foreach (var (_, ca, cb, ea, eb) in edges)
+            foreach (int c in new[] { ca, cb }) (joined[c] ??= []).Add((ea, eb));
 
         var panels = new List<PlanarWallPanel>();
         for (int c = 0; c < sheet.Cells.Count; c++)
@@ -356,7 +472,8 @@ internal sealed class PlanarThickMesh
         return panels;
     }
 
-    private static List<PlanarWallUnknown> Unknowns(PlanarMesh sheet, IReadOnlyList<PlanarWallPanel> panels)
+    private static List<PlanarWallUnknown> Unknowns(PlanarMesh sheet, IReadOnlyList<PlanarWallPanel> panels,
+                                                    List<(int Basis, int CellA, int CellB, EmPoint A, EmPoint B)> edges)
     {
         var joint = new Dictionary<(int, int), int>();
         for (int i = 0; i < sheet.Bases.Count; i++)
@@ -368,14 +485,16 @@ internal sealed class PlanarThickMesh
         // panels meeting at one corner of the outline
         const double Quantum = 1e-10;
         var at = new Dictionary<(int, long, long), List<int>>();
-        List<int> Corner(int level, EmPoint p)
+        List<int>? Find(int level, EmPoint p)
         {
             long x = (long)Math.Round(p.X / Quantum), y = (long)Math.Round(p.Y / Quantum);
             for (long i = -1; i <= 1; i++)
                 for (long j = -1; j <= 1; j++)
                     if (at.TryGetValue((level, x + i, y + j), out var hit)) return hit;
-            return at[(level, x, y)] = [];
+            return null;
         }
+        List<int> Corner(int level, EmPoint p)
+            => Find(level, p) ?? (at[(level, (long)Math.Round(p.X / Quantum), (long)Math.Round(p.Y / Quantum))] = []);
         var corners = new List<List<int>>();
         for (int k = 0; k < panels.Count; k++)
             foreach (var p in new[] { panels[k].Start, panels[k].End })
@@ -385,23 +504,46 @@ internal sealed class PlanarThickMesh
                 c.Add(k);
             }
 
+        // the cells a rooftop joins at each of those corners
+        var around = new Dictionary<List<int>, List<(int A, int B)>>(ReferenceEqualityComparer.Instance);
+        foreach (var (_, ca, cb, ea, eb) in edges)
+            foreach (var p in new[] { ea, eb })
+                if (Find(sheet.Cells[ca].LayerIndex, p) is { } c)
+                    (around.TryGetValue(c, out var l) ? l : around[c] = []).Add((ca, cb));
+
         var r = new List<PlanarWallUnknown>();
         foreach (var c in corners)
         {
-            // two panels meet at an ordinary corner; four where two pieces of metal touch at a point, each then closing on itself
-            var left = new List<int>(c);
-            for (int i = 0; i < left.Count && c.Count > 2; i++)
-                for (int j = i + 1; j < left.Count; j++)
-                    if (panels[left[i]].Cell == panels[left[j]].Cell)
-                    {
-                        Join(left[i], left[j]);
-                        left.RemoveAt(j); left.RemoveAt(i); i--;
-                        break;
-                    }
-            while (left.Count >= 2) { Join(left[0], left[1]); left.RemoveRange(0, 2); }
+            // A wall runs on round a corner only on its own piece of metal: the cells that rooftops join around that very point. Two
+            // pieces that touch there, at the point or along a side with no rooftop across it, each close on themselves; joined, the
+            // walls would carry current from one turn of a coil to the next.
+            var piece = new Dictionary<int, int>();
+            int Root(int cell) { while (piece.TryGetValue(cell, out int up) && up != cell) cell = up; return cell; }
+            foreach (var (ca, cb) in around.TryGetValue(c, out var links) ? links : []) piece[Root(ca)] = Root(cb);
+            foreach (var own in c.GroupBy(k => Root(panels[k].Cell)))
+            {
+                var left = own.ToList();
+                for (int i = 0; i < left.Count && left.Count > 2; i++)
+                    for (int j = i + 1; j < left.Count; j++)
+                        if (panels[left[i]].Cell == panels[left[j]].Cell)
+                        {
+                            Join(left[i], left[j]);
+                            left.RemoveAt(j); left.RemoveAt(i); i--;
+                            break;
+                        }
+                while (left.Count >= 2) { Join(left[0], left[1]); left.RemoveRange(0, 2); }
+            }
         }
         for (int k = 0; k < panels.Count; k++)
         {
+            // a curved row's cells carry current along the row only, and so does the wall on their chord: the walls and the faces
+            // share current in the triangles at the row's ends
+            if (sheet.Cells[panels[k].Cell].Shape is { Kind: PlanarElementKind.CurvedRowTrapezoid, Centre: { } mid })
+            {
+                var (s, e) = (panels[k].Start, panels[k].End);
+                double ax = e.X - s.X, ay = e.Y - s.Y, bx = mid.X - s.X, by = mid.Y - s.Y;
+                if (Math.Abs(ax * by - ay * bx) > 1e-6 * Math.Sqrt((ax * ax + ay * ay) * (bx * bx + by * by))) continue;
+            }
             r.Add(new PlanarWallUnknown(PlanarWallUnknownKind.FoldBottom, k, k));
             r.Add(new PlanarWallUnknown(PlanarWallUnknownKind.FoldTop, k, k));
         }

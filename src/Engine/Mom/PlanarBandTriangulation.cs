@@ -427,7 +427,8 @@ internal sealed class BandTriangulation
             int a = _t[3 * t0 + (onEdge + 1) % 3], b = _t[3 * t0 + (onEdge + 2) % 3];
             long ek = EdgeKey(a, b);
             if (_con.Contains(ek) && ek != splitting)
-                throw new InvalidOperationException("a point landed on a constrained edge it was not splitting");
+                throw new InvalidOperationException(
+                    $"point ({p.X:F6}, {p.Y:F6}) µm lies on the edge ({V[a].X:F6}, {V[a].Y:F6})–({V[b].X:F6}, {V[b].Y:F6}), which it does not split");
             int nb = _n[3 * t0 + onEdge];
             if (nb >= 0 && inCavity.Add(nb)) order.Add(nb);
             if (_con.Remove(ek)) { AddConstraint(a, pv); AddConstraint(pv, b); }

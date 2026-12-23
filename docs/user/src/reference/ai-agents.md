@@ -166,7 +166,7 @@ The order below keeps every expensive step behind a cheap check.
 5. **Draw the layout** (`.clay`). Run `check` for DRC, `render` it to look at, and run `impedance`
    to compare each drawn line's Z0 with what the circuit model assumed.
 6. **Write the EM setup** (`.cem`) and run `check` on it. Its notes report what the solver will mesh
-   and how large the problem is. For a spiral, close coupled lines or stacked metal, name the levels in `ThickMetalLayers` so that loss, Q
+   and how large the problem is. For a spiral, close coupled lines or stacked metal, write `"AutoThickMetal": true` so that loss, Q
    and coupling are right; `check` suggests it when a level is mostly narrow metal. See the next section.
 7. **Run EM** once the size is acceptable, then `read` the Touchstone and compare it with step 4.
 8. **Export** the artwork with `convert`, for example a `.clay` in and a `.gds` out.

@@ -78,10 +78,17 @@ public static partial class PlanarFill
             _cores = cores; _mesh = cores.Mesh; _terms = terms; _rem = rem; _classRem = classRem;
             _band = cores.BandClass!; _table = cores.ClassCores!; _cut = cores.CutScalar;
             _kernels = cores.Kernels; _stride = cores.ClassStride; _st = cores.Settings;
+            var raw = this;
+            _strips = PlanarStripSums.For(_mesh)?.Against(_st, (a, b) => a <= b ? raw.Raw(a, b) : raw.Raw(b, a));
         }
 
+        private readonly PlanarStripSums.Shifts? _strips;
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Complex At(int a, int b)
+        public Complex At(int a, int b) => _strips is null ? Raw(a, b) : Raw(a, b) + _strips.Of(a, b);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private Complex Raw(int a, int b)
         {
             var terms = _terms;
             int c = _band[_cores.BandIndex(a, b)];
@@ -161,9 +168,15 @@ public static partial class PlanarFill
             _cores = cores; _mesh = cores.Mesh; _pr = pr; _st = cores.Settings;
             _cellLayer = [.. cores.Mesh.Cells.Select(c => c.LayerIndex)];
             Classes = LevelRemainders.Scalar(cores, pr);
+            var raw = this;
+            _strips = PlanarStripSums.For(_mesh)?.Against(_st, (a, b) => a <= b ? raw.Raw(a, b) : raw.Raw(b, a));
         }
 
-        public Complex At(int a, int b) => LevelPotentialEntry(_cores, _mesh, _pr, Classes, _cellLayer, _st, a, b);
+        private readonly PlanarStripSums.Shifts? _strips;
+
+        private Complex Raw(int a, int b) => LevelPotentialEntry(_cores, _mesh, _pr, Classes, _cellLayer, _st, a, b);
+
+        public Complex At(int a, int b) => _strips is null ? Raw(a, b) : Raw(a, b) + _strips.Of(a, b);
 
         /// <summary>P(a, b) in either order.</summary>
         public Func<int, int, Complex> Either()

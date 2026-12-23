@@ -84,29 +84,35 @@ measured against.</p>
 The planar kernel treats metal as a **flat sheet** unless you tell it otherwise. Between coupled lines that leaves out the two side walls
 that face each other across the gap. The EM setup has two options for it, one above the other under *Solver options*:
 
-- **Model copper thickness** keeps the sheet and draws it slightly wider, until its Z<sub>0</sub> is the real strip's.
-- **Thick metal** solves the current on the top, the bottom and the side walls of each level you tick.
+- **Model metal thickness as wider sheet** keeps the sheet and draws it slightly wider, until its Z<sub>0</sub> is the real strip's.
+- **Thick metal** solves the current on the top, the bottom and the side walls.
+
+Both can be on, but each metal level gets only one of them: thick metal if its box is ticked or *Automatic* chooses it, and the wider sheet
+otherwise. [Metal thickness](../reference/em-setup.html#metal-thickness) has the full rule.
+
+Both take the thickness from the conductor's **Thickness** in the technology's [stackup](../reference/stackup.html#a-conductor-entry), here
+35 µm. Any value above zero counts; there is no setting that makes a level "thick".
 
 **For accuracy, use Thick metal.** The same pair, solved each way on the same mesh settings, against the cross-section kernel:
 
 | Metal | Worst \|ΔS\| | Worst VSWR of a reflection | ε<sub>eff</sub> of the two modes |
 |---|---|---|---|
 | Flat sheet as drawn | 0.049 | 1.14 | 2.73 · 3.16 |
-| *Model copper thickness* | 0.024 | 1.05 | 2.73 · 3.17 |
+| *Model metal thickness as wider sheet* | 0.024 | 1.05 | 2.73 · 3.17 |
 | ***Thick metal*** | **0.022** | **1.05** | **2.51 · 3.07** |
 | Cross-section kernel | — | — | 2.51 · 3.04 |
 
 The worst case is over 1–7 GHz, and for the last two it is the 1 GHz point, where [the ports set the error](#practice). From 3 GHz up,
-*Thick metal* stays within **0.007** and *Model copper thickness* within **0.022**. The modes are at 4 GHz.
+*Thick metal* stays within **0.007** and *Model metal thickness as wider sheet* within **0.022**. The modes are at 4 GHz.
 
 The last column is why this matters on coupled lines. Widening the sheet corrects each line's impedance, but not the field between the side
 walls. The two modes then travel at the wrong speeds, and their difference sets a coupler's directivity and the far-end coupling.
 
-- **Tick the level under *Thick metal*** when a line or a gap is only a few metal thicknesses wide. When most of a level is like that and is
-  not ticked, the notes under **Mesh** say so.
+- **Use it when a line or a gap is only a few metal thicknesses wide.** *Automatic*, on in a new setup, turns it on for a small part like that.
+  The notes under **Mesh** say when it did, and suggest it when it is off.
 - **Keep one edge cell** under *Edge mesh*. Without it the loss reads too high, and more than one does not help.
 - **Turn *Accelerated solve* off.** Thick metal does not run with it.
-- **It costs 2 to 3 times the unknowns** on most parts. For wide board lines, where only Z<sub>0</sub> matters, *Model copper thickness* is
+- **It costs 2 to 3 times the unknowns** on most parts. For wide board lines, where only Z<sub>0</sub> matters, *Model metal thickness as wider sheet* is
   enough, and it costs almost nothing.
 
 More in [Metal thickness](../reference/em-setup.html#metal-thickness).

@@ -89,7 +89,9 @@ public sealed class PlanarKernel
     // by a great deal. The engine's own default stays SeriesGap, so engine-level numbers did not move.
     // P13 (2026-12-22): below the quasi-static crossover a port's γ carries the metal's internal inductance, and the
     // crossover itself is a third of what it was, so every de-embedded answer below the old one moves.
-    public const string ModelRevision = "calibration-reach-2026-12-22";
+    // Later the same day: the potential near a film beside a second thin region, thick metal's walls beside one, and what closes a
+    // current on a band's strips. A capacitor's or a curved coil's answer moves.
+    public const string ModelRevision = "film-potential-2026-12-22";
 
     /// <summary>The diagnostics group D4 adds. <b>Not "tline"</b> — kernel A's eight scalars are
     /// per-unit-length properties of a uniform line, and a planar structure has none; overloading the

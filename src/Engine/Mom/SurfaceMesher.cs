@@ -246,6 +246,43 @@ public static class SurfaceMesher
     /// <param name="multiLevel">Whether the problem needs the general (multi-level) kernel.</param>
     public static bool UsesAcceleratedCeiling(bool aimOn, bool multiLevel) => aimOn;
 
+    private static bool IsSlanted(PlanarPolygon p)
+    {
+        for (int i = 0, j = p.Outer.Count - 1; i < p.Outer.Count; j = i++)
+            if (Math.Min(Math.Abs(p.Outer[i].X - p.Outer[j].X), Math.Abs(p.Outer[i].Y - p.Outer[j].Y)) > 1e-9) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The mesh with its cells kept short enough for the closest pair of levels. Along the current a cell is a fraction of a
+    /// wavelength long, and over a capacitor's film that is far past <see cref="PlanarLevels.FullWaveCellOverSeparation"/>, which
+    /// the solve refuses. On the local grid Cells per wavelength sets the longest cell and nothing else, so it is raised by as much
+    /// as that pair needs, and the mesh says so. A mesh already inside the limit is returned as it was.
+    /// </summary>
+    private static PlanarMeshReport ResolvingCloseLevels(PlanarProblem problem, PlanarMeshSettings asked, PlanarLengthFormat fmt,
+                                                         Func<PlanarMeshSettings, PlanarMeshReport> mesh)
+    {
+        var first = mesh(asked with { CloseLevelsCellsPerWavelength = -1 });
+        if (first.Mesh.Cells.Count == 0 || PlanarSolve.WorstLevelPair(problem, first.Mesh) is not { } pair
+            || pair.CellOverSeparation <= PlanarLevels.FullWaveCellOverSeparation
+            || !(first.GuidedWavelengthM > 0) || double.IsInfinity(first.GuidedWavelengthM)) return first;
+        int was = asked.Resolved.CellsPerWavelength;
+        double longest = 0.95 * PlanarLevels.FullWaveCellOverSeparation * pair.SeparationM;
+        for (int attempt = 0; attempt < 3; attempt++, longest *= 0.7)
+        {
+            double need = Math.Ceiling(first.GuidedWavelengthM / longest);
+            if (need > 1e7) break;
+            var finer = mesh(asked with { CloseLevelsCellsPerWavelength = (int)need });
+            if (finer.Mesh.Cells.Count == 0) break;
+            if (PlanarSolve.WorstLevelPair(problem, finer.Mesh) is { } p && p.CellOverSeparation > PlanarLevels.FullWaveCellOverSeparation) continue;
+            var note = EmFinding.Note($"Cells per wavelength raised from {was} to {need:0}: '{problem.Layers[pair.Lower].Name}' and " +
+                                      $"'{problem.Layers[pair.Lower + 1].Name}' are {fmt(pair.SeparationM)} apart, so no cell may be longer than {fmt(longest)}.");
+            List<EmFinding> findings = [note, .. finer.AllFindings];
+            return finer with { Findings = findings, Notes = EmFindings.Texts(findings) };
+        }
+        return first;
+    }
+
     /// <summary>M0 — the mesh frequency (the sweep's top unless stated), λ_g there and the wave cell λ_g/N, for resolved
     /// <paramref name="s"/>.</summary>
     private static (double MeshFreqHz, double LambdaG, double HWave) WaveCell(PlanarProblem problem, PlanarMeshSettings s)
@@ -623,6 +660,10 @@ public static class SurfaceMesher
     {
         ArgumentNullException.ThrowIfNull(problem);
         var s = (settings ?? PlanarMeshSettings.Default).Resolved;
+        if (s.LocalGrid && s.CloseLevelsCellsPerWavelength == 0 && problem.Layers.Count > 1)
+            return ResolvingCloseLevels(problem, settings ?? PlanarMeshSettings.Default, lengthFormat ?? DefaultLengthFormat,
+                own => Mesh(problem, own, edgeReference, control, rimGrading, sliverAreaFraction, diagnostics,
+                            accelerated, lengthFormat, ports, edgeRefinementCap, leads, aimOn, gridDiagnostics));
         // §PCM review — a ground via an INTERNAL port stands on stays solid: the port is resolved over its footprint's grid
         // positions, which a wall does not have. Through the same recursion a failed wall region takes, so the note counts it.
         if (s.BoundaryCells == PlanarBoundaryCells.Band && s.ViaWalls &&
@@ -760,6 +801,15 @@ public static class SurfaceMesher
                       $"narrowest metal is {wOverT:0.##} times as wide as the thickest level is thick, so Auto meshes it " +
                       $"{IcCellsAcross} cells across the narrowest conductor with {IcEdgeCells} graded edge cell. State " +
                       "Cells across a conductor or Edge mesh in the setup to choose otherwise.");
+        }
+        // Thick metal carries the crowding on its side walls, so the graded fan that resolves it on a sheet buys nothing.
+        else if (asked.Auto && asked.EdgeMesh == PlanarMeshSettings.DefaultEdgeMesh &&
+                 problem.HasThickMetal && problem.Layers.All(l => l.Faces is not null || l.Polygons.Count == 0))
+        {
+            bool stated = asked.MinCellsAcrossConductor != PlanarMeshSettings.DefaultMinCellsAcrossConductor;
+            s = s with { EdgeCells = IcEdgeCells, MinCellsAcrossConductor = stated ? s.MinCellsAcrossConductor : IcCellsAcross };
+            notes.Add($"Thick metal: Auto meshes it {s.MinCellsAcrossConductor} cells across the narrowest conductor with " +
+                      $"{IcEdgeCells} graded edge cell, because the side walls carry the current at its edges.");
         }
 
         // What the pitch WOULD have been with no floor — the report's own quantity, because a floor
@@ -1711,6 +1761,7 @@ public static class SurfaceMesher
                           "extent, which is the union of the conductor artwork.");
         }
 
+        if (band is not null) SpreadOverPartFaces(cells, bases, gx, gy);
         var mesh = new PlanarMesh(cells, bases, layerNames, gx, gy)
         {
             Films  = MeshFilms(problem),
@@ -1999,7 +2050,10 @@ public static class SurfaceMesher
                       $"{PlanarMeshSettings.DefaultMinCellsAcrossConductor}) — transverse pitch " +
                       $"{fmt(Math.Min(hx, hy))}.");
 
-            if (s.MinCellsAcrossConductor < 2)
+            if (s.MinCellsAcrossConductor < 2 && problem.Layers.Any(l => l.Polygons.Any(IsSlanted)))
+                notes.Add(EmFinding.Warn("1 cell across a slanted or curved conductor can leave it open or join it to the next one, and the " +
+                                         "answer is then another circuit's. Set Cells across conductor to 2 or more."));
+            else if (s.MinCellsAcrossConductor < 2)
                 notes.Add("At 1 cell across there is no transverse basis function (a rooftop spans a " +
                           "cell PAIR), so the edge singularity is not resolved at all. Fine on a line " +
                           "with uniform current across it.");
@@ -2558,6 +2612,7 @@ public static class SurfaceMesher
         };
         var stripCache = new Dictionary<(long, long, bool, int), (double[] Ys, double[] Xs)>();
 
+        var sharedArcs = s.TwoLevelBand && !PlanarBandMesh.PostOutlinesIgnoredForTest ? new PlanarBandSharedArcs() : null;
         var result = BuildLevels();
         // A post joins its two levels only where both are on the grid, or both carry the same band elements. An air bridge's landing
         // is neither: the metal below ends where the bridge starts, so the band meshes the two differently. The band is kept off a
@@ -2607,6 +2662,15 @@ public static class SurfaceMesher
 
         PlanarBandLevel?[] BuildLevels()
         {
+            sharedArcs?.Restart();
+            var built = BuildEach();
+            // a level that asked for more of an arc than the one before it had: that one again, as both now take it
+            for (int again = 0; again < 2 && sharedArcs is { Changed: true }; again++) { sharedArcs.Restart(); built = BuildEach(); }
+            return built;
+        }
+
+        PlanarBandLevel?[] BuildEach()
+        {
             var levels = new PlanarBandLevel?[L];
             control?.BeginStage("building the conforming band", L, "level");
             for (int li = 0; li < L; li++)
@@ -2655,7 +2719,7 @@ public static class SurfaceMesher
                         if (!via.ToGround && (via.LowerLayerIndex == li || via.UpperLayerIndex == li))
                             (posts ??= []).AddRange(via.Polygons);
                 var built = PlanarBandMesher.Build(new PlanarBandLevelInputs(
-                    li, layer.Polygons, gx, gy, cellAtPerLayer[li], veto, x0, y0, Strip, control, films, posts));
+                    li, layer.Polygons, gx, gy, cellAtPerLayer[li], veto, x0, y0, Strip, control, films, posts, sharedArcs));
                 // BST-4 R-bst4-2 — a band element on a film carries the film, read at its centroid as a grid cell's is
                 if (films is not null)
                     for (int k = 0; k < built.Elements.Count; k++)
@@ -2686,6 +2750,46 @@ public static class SurfaceMesher
                     }
             }
         }
+    }
+
+    /// <summary>Where the band meets only part of a grid cell's face, and could not take the cell, its currents there leave over the
+    /// whole face (<see cref="PlanarBasis.OverWholeFace"/>).</summary>
+    private static void SpreadOverPartFaces(List<PlanarCell> cells, List<PlanarBasis> bases, double[] gx, double[] gy)
+    {
+        var faces = new Dictionary<(int Cell, double X, double Y), (double Covered, double Length, List<int> Edges)>();   // looked up; each entry changes only its own bases
+        void Cover(int c, EmPoint from, EmPoint to, double covered, int edge)
+        {
+            var key = (c, 0.5 * (from.X + to.X), 0.5 * (from.Y + to.Y));
+            var f = faces.TryGetValue(key, out var had) ? had : (0, Math.Abs(to.X - from.X) + Math.Abs(to.Y - from.Y), []);
+            if (edge >= 0) f.Edges.Add(edge);
+            faces[key] = (f.Covered + covered, f.Length, f.Edges);
+        }
+        for (int i = 0; i < bases.Count; i++)
+        {
+            var b = bases[i];
+            if (b.Direction == PlanarBasisDirection.Z) continue;
+            var a = cells[b.CellA]; var c = cells[b.CellB];
+            if (b.IsEdge)
+            {
+                var (e0, e1) = (b.EdgeStart!.Value, b.EdgeEnd!.Value);
+                foreach (int k in new[] { b.CellA, b.CellB })
+                    if (cells[k].Shape is null)
+                    {
+                        var (from, to) = PlanarBasisFunctions.FaceOf(cells[k], e0, e1);
+                        Cover(k, from, to, Math.Abs(e1.X - e0.X) + Math.Abs(e1.Y - e0.Y), i);
+                    }
+                continue;
+            }
+            bool x = b.Direction == PlanarBasisDirection.X;
+            var (lo, hi) = b.IsSegment ? x ? (gy[b.SegmentLo], gy[b.SegmentHi]) : (gx[b.SegmentLo], gx[b.SegmentHi])
+                         : x ? (Math.Max(a.YMin, c.YMin), Math.Min(a.YMax, c.YMax)) : (Math.Max(a.XMin, c.XMin), Math.Min(a.XMax, c.XMax));
+            double at = x ? a.XMax : a.YMax;
+            foreach (int k in new[] { b.CellA, b.CellB })
+                Cover(k, x ? new(at, cells[k].YMin) : new(cells[k].XMin, at), x ? new(at, cells[k].YMax) : new(cells[k].XMax, at), hi - lo, -1);
+        }
+        foreach (var (covered, length, edges) in faces.Values)
+            if (edges.Count > 0 && covered < length * (1 - 1e-6))
+                foreach (int i in edges) bases[i] = bases[i] with { OverWholeFace = true };
     }
 
     /// <summary>The elements of two levels' bands with one ring: what a post's vertical basis can join. By element index, lower first.</summary>

@@ -417,6 +417,12 @@ public sealed record PlanarMeshSettings(
     /// </summary>
     public PlanarMemoryLimitSource MemoryLimitSource { get; init; }
 
+    /// <summary>
+    /// The cells per wavelength the mesher itself asked for so that no cell on two close levels is too long for the gap between
+    /// them (<see cref="SurfaceMesher.Mesh"/>); 0 before it has looked, −1 when none is needed. Nobody states it.
+    /// </summary>
+    internal int CloseLevelsCellsPerWavelength { get; init; }
+
     public const int  DefaultCellsPerWavelength = 20;
     public const bool DefaultEdgeMesh           = true;
     public const int  DefaultEdgeCells          = 3;
@@ -628,6 +634,8 @@ public sealed record PlanarMeshSettings(
                                  LocalGrid: LocalGrid)
           {
               MemoryLimitSource     = MemoryLimitSource,
+              CloseLevelsCellsPerWavelength = CloseLevelsCellsPerWavelength,
+              CellsPerWavelength    = Math.Max(DefaultCellsPerWavelength, CloseLevelsCellsPerWavelength),
               LocalReachCells       = LocalReachCells,
               LocalGridBalance      = LocalGridBalance,
               LocalGridForceElementary = LocalGridForceElementary,
@@ -642,7 +650,7 @@ public sealed record PlanarMeshSettings(
           }
         : this with
         {
-            CellsPerWavelength      = Math.Max(2, CellsPerWavelength),
+            CellsPerWavelength      = Math.Max(Math.Max(2, CellsPerWavelength), CloseLevelsCellsPerWavelength),
             EdgeCells               = Math.Max(0, EdgeCells),
             MinCellsAcrossConductor = Math.Max(1, MinCellsAcrossConductor),
             DetailFloorDivisor      = Math.Max(0, DetailFloorDivisor),

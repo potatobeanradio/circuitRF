@@ -1,5 +1,13 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Thick metal is Automatic in a new setup, and what it stands in (2026-12-22)
+
+- **A new EM setup chooses thick metal by itself** (`AutoThickMetal`): per level, by the rule that used to be only a suggestion. A file that does not say stays as it was.
+  On the default mesh a square coil, a round coil and a capacitor come out within VSWR 1.011, 1.043 and 1.005 of a reference solver, with no option set.
+- **Metal under a film was standing in substrate.** A lower plate's sheet is at the top of its band, so the planar medium filled the band with the dielectric below. That is right
+  for a sheet, whose thickness is not there. Metal with its own faces and walls has side walls in that band, and they saw the substrate's permittivity. `BuildMediumStack` now ends
+  the layer below at the metal's foot and fills the band with what lies over the film.
+
 ## A packaged product's 3D view, and what its ports needed (2026-12-22)
 
 `PackageView3d` builds it; the interface is `docs/design/plugins.md` §6.3. What was not obvious:

@@ -30,6 +30,18 @@ public static class PlanarMeshConnectivity
         foreach (var b in mesh.Bases)
             if (!b.AttachesToGround) parent[Root(b.CellA)] = Root(b.CellB);
 
+        // Thick metal: the engine leaves out the walls of a gap the mesh has closed (PlanarThickMesh.ApartFromEachOther).
+        if (problem.HasThickMetal)
+        {
+            var (touching, walled) = PlanarThickProblem.Touching(problem, mesh);
+            if (touching > 0)
+            {
+                string text = $"Conductors touch in the mesh along {touching * 1e6:0.#} µm where the artwork has a gap ({100 * touching / (walled + 2 * touching):0.#} % " +
+                              "of the outline), so their facing side walls are left out there. Cells across conductor set higher resolves the gap.";
+                findings.Add(touching > 0.05 * walled ? EmFinding.Warn(text) : EmFinding.Note(text));
+            }
+        }
+
         for (int level = 0; level < problem.Layers.Count; level++)
         {
             var polygons = problem.Layers[level].Polygons;

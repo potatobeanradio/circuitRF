@@ -99,7 +99,8 @@ public sealed partial class PlanarSolveContext
     /// <summary>This mesh's own scalar potentials, for the walls' rows: the numbers its fill holds, wherever the charge comes from.</summary>
     internal PlanarThickFill.FaceCharge OwnCharge(PlanarKernelSet set)
     {
-        var grid = MultiLevelPulse(EntryCores, set);
+        // the fill's own numbers, not the ports' copy of them: a wall's fold and the rooftop beside it charge the same cells
+        var grid = PlanarFill.GridPotential(Cores, set, Levels!) ?? MultiLevelPulse(EntryCores, set);
         var (pulse, ownRow) = _band is { } bc ? BandPort(bc.Value, PlanarBandFill.Pairings(bc.Value, set, Levels!), grid) : (grid, null);
         return new PlanarThickFill.FaceCharge(Mesh, pulse, ownRow);
     }

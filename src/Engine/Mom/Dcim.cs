@@ -737,7 +737,7 @@ public static class Dcim
     /// </param>
     public static DcimModel FitAtHeights(LayeredSpectralGreens g, GreensKernel kernel,
                                          double z, double zp, DcimSettings? settings = null,
-                                         IReadOnlyList<ComplexImage>? transmitted = null)
+                                         IReadOnlyList<ComplexImage>? transmitted = null, bool peelSpansTheStack = false)
     {
         var s = settings ?? DcimSettings.Default;
         // CL5 — the STRUCTURAL precondition, not the direct integrator's. This fit integrates
@@ -874,7 +874,7 @@ public static class Dcim
         }
 
         return new DcimModel(g, km, kernel, a, regulator, z, zp, poles, images, bestResidual, sumRule, s,
-                             peel);
+                             peel) { PeelSpansTheStack = peelSpansTheStack };
     }
 
     /// <summary><see cref="SamplePath"/> with a COMPLEX reference wavenumber. Kept separate rather
@@ -1608,6 +1608,10 @@ public sealed class DcimModel
     /// closed form.</para>
     /// </summary>
     public IReadOnlyList<ComplexImage> TransmittedImages { get; } = [];
+
+    /// <summary>The peeled images are a static kernel's, at depths over the whole stack, and not one film's chain: the deep ones are smooth on
+    /// any cell and stay in the terms.</summary>
+    public bool PeelSpansTheStack { get; init; }
 
     internal DcimModel(LayeredSpectralGreens layered, Complex km, GreensKernel kernel,
                        LayeredSpectralGreens.InteriorAsymptote asym, double regulator,

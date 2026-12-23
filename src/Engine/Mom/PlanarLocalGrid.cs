@@ -587,6 +587,7 @@ public static class PlanarLocalGrid
                         var u = (X0: a.X0, X1: b.X1, Y0: a.Y0, Y1: b.Y1);
                         if (Sum(_forcedSum, u.X0, u.X1, u.Y0, u.Y1) > 0 || !Homogeneous(u.X0, u.X1, u.Y0, u.Y1)) continue;
                         if (NeedSplit(u.X0, u.X1, u.Y0, u.Y1, true) || NeedSplit(u.X0, u.X1, u.Y0, u.Y1, false)) continue;
+                        if (PartFace(u.X0, u.X1, u.Y0, u.Y1, true) >= 0 || PartFace(u.X0, u.X1, u.Y0, u.Y1, false) >= 0) continue;
                         Leaves[id] = u; Leaves[other] = null; Stamp(u, id);
                         int k = _in.Balance;
                         if (FaceCount(u, true, true) > k || FaceCount(u, true, false) > k || FaceCount(u, false, true) > k || FaceCount(u, false, false) > k)
@@ -644,8 +645,8 @@ public static class PlanarLocalGrid
             if (!anyCell) { Leaves.Add((x0, x1, y0, y1)); return; }
 
             int mx = -1, my = -1;
-            bool sx, sy;
-            if (_windows.Count > 0 && WindowSplit(x0, x1, y0, y1, out sx, out sy, out mx, out my))
+            bool sx, sy, port = false;
+            if (_windows.Count > 0 && (port = WindowSplit(x0, x1, y0, y1, out sx, out sy, out mx, out my)))
             {
                 // R-pms6-1 — decided by the port windows: a block straddling one is cut at its boundary, a block inside
                 // one is cut along the port and at the window's own transverse lines, and nothing else.
@@ -661,6 +662,11 @@ public static class PlanarLocalGrid
                 sx = x1 - x0 > 1;
                 sy = y1 - y0 > 1;
                 mx = my = -1;
+            }
+            if (!sx && !sy && !port)
+            {
+                mx = PartFace(x0, x1, y0, y1, alongX: true); sx = mx >= 0;
+                my = PartFace(x0, x1, y0, y1, alongX: false); sy = my >= 0;
             }
             if (!sx && !sy) { Leaves.Add((x0, x1, y0, y1)); return; }
 
@@ -786,6 +792,31 @@ public static class PlanarLocalGrid
                         if (cov[iy * _nx + ix] != v0) return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Where metal starts or stops along one of the block's faces (the pair a line across <paramref name="alongX"/>'s axis cuts),
+        /// or −1. A current through part of a face stands on a strip of the block, and no rooftop inside a block moves it sideways:
+        /// entering at one end of a face and leaving at the other end of the next, as a coarse staircase asks, it would have to charge
+        /// the block, and a coil reads as an open circuit. Cut there, the pieces join along their common side.
+        /// </summary>
+        private int PartFace(int x0, int x1, int y0, int y1, bool alongX)
+        {
+            var (from, to) = alongX ? (x0, x1) : (y0, y1);
+            if (to - from < 2) return -1;
+            int last = alongX ? _ny : _nx;
+            foreach (int over in alongX ? new[] { y0 - 1, y1 } : new[] { x0 - 1, x1 })
+            {
+                if (over < 0 || over >= last) continue;
+                for (int li = 0; li < _levels; li++)
+                {
+                    var code = _code[li];
+                    if (code[y0 * _nx + x0] == -1) continue;
+                    bool At(int k) => code[alongX ? over * _nx + k : k * _nx + over] != -1;
+                    for (int k = from + 1; k < to; k++) if (At(k) != At(from)) return k;
+                }
+            }
+            return -1;
         }
 
         // ── balance ────────────────────────────────────────────────────────────────────────────────────────────

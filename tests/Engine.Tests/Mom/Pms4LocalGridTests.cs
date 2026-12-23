@@ -113,6 +113,15 @@ public class Pms4LocalGridTests(ITestOutputHelper output)
             Assert.Equal(m.GridY[cell.IY1], cell.YMax);
         }
 
+        // a merged block meets metal along the whole of a side or none of it: along part of one, a coarse staircase is an open circuit
+        foreach (var c in f.Ports.Count > 0 ? [] : m.Cells)
+        {
+            bool Metal(int ix, int iy) => ix >= 0 && iy >= 0 && ix < nx && iy < ny && at[c.LayerIndex][iy * nx + ix] >= 0;
+            var (xs, ys) = (Enumerable.Range(c.IX, c.IX1 - c.IX), Enumerable.Range(c.IY, c.IY1 - c.IY));
+            foreach (int iy in new[] { c.IY - 1, c.IY1 }) Assert.Single(xs.Select(ix => Metal(ix, iy)).Distinct());
+            foreach (int ix in new[] { c.IX - 1, c.IX1 }) Assert.Single(ys.Select(iy => Metal(ix, iy)).Distinct());
+        }
+
         var xFace = new int[levels][]; var yFace = new int[levels][];
         for (int li = 0; li < levels; li++) { xFace[li] = new int[nx * ny]; yFace[li] = new int[nx * ny]; }
         foreach (var b in m.Bases)

@@ -298,9 +298,9 @@ internal sealed class McpServer
                 "server queues only its own runs, not another session's, the application's or a second server's. dryRun and every EM " +
                 "run warn when solves are already running here, and a solve started beside them is stopped before together they " +
                 "pass the machine's memory; do not start a build or a test suite beside one either. " +
-                "A planar .cem solves each metal level as a flat sheet unless its ThickMetalLayers names the level: name the levels of " +
-                "a spiral, close coupled lines or stacked metal before reading loss, Q or coupling (2 to 3 times the unknowns; " +
-                "'reference em-setup' says when, and check and dryRun suggest it).\n" +
+                "A planar .cem solves metal as flat sheets unless it has AutoThickMetal or names levels in ThickMetalLayers: write " +
+                "\"AutoThickMetal\": true for a spiral, a capacitor, close coupled lines or stacked metal before reading loss, Q or coupling " +
+                "(2 to 3 times the unknowns; 'reference em-setup' says when, and check and dryRun suggest it).\n" +
                 "A run can go to another computer instead: run analysis=em (or a circuit run, optimize, yield) host=<host>; remote action=status|runs|collect follows " +
                 "it there. To set one up, read 'reference remote-host', call remote action=check, fix what it lists and call it " +
                 "again; ask the person before anything that needs administrator rights or touches the SSH server, keys or accounts.\n" +

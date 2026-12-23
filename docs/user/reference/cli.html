@@ -962,12 +962,16 @@ run has, is the time it stopped at in seconds.</p>
 <a href="em-setup.html">EM Setup panel</a> edits — and runs it: extracts the geometry from the layout the setup
 names, resolves the stackup, meshes, solves the frequency plan, de-embeds, and writes the results.</p>
 <p><strong>It needs no other arguments.</strong> Everything else it needs is already recorded in the files.</p>
-<p><strong>Thick metal.</strong> A planar run treats metal as a flat sheet unless the <code>.cem</code> names the level:</p>
-<pre><code>"ThickMetalLayers": ["Metal1", "Metal2"]</code></pre>
-<p>Those levels are then solved with current on both faces and the side walls, which is what loss, Q and close coupling need on spirals,
+<p><strong>Thick metal.</strong> A planar run treats metal as a flat sheet unless the <code>.cem</code> asks for thick metal:</p>
+<pre><code>"AutoThickMetal": true
+"ThickMetalLayers": ["Metal1", "Metal2"]</code></pre>
+<p>The first lets the run choose, and is what the application writes in a new setup: every level of a small part with narrow lines or gaps. The
+second names levels that are thick either way. Those levels are then solved with current on both faces and the side walls, which is what loss, Q and close coupling need on spirals,
 coupled lines and stacked metal. The names are the stackup's conductors (<code>Top Copper (1 oz)</code>), not the drawing layers. It takes 2 to 3 times the unknowns, and it is refused with
 <code>&quot;AcceleratedSolve&quot;: true</code>. There is no flag for it: write it in the <code>.cem</code>. <code>check</code> and <code>em --dry-run</code> say when a level would gain from
-it, count what it costs, and report a name the stackup lacks. When to use it: <a href="em-setup.html#metal-thickness">Metal thickness</a>, or
+it, count what it costs, and report a name the stackup lacks. <code>&quot;ConductorThicknessCorrection&quot;: true</code> is the cheaper option: it keeps the sheet and
+widens it to the real strip's Z₀, on every metal level that is not named. Both read each conductor's thickness from the technology's stackup, and any
+thickness above zero counts. When to use which: <a href="em-setup.html#metal-thickness">Metal thickness</a>, or
 <code>circuitrf reference em-setup</code>.</p>
 <p><code>--device auto|cpu|gpu</code> chooses where a 3D run solves. A Palace run solves on the CPU unless <code>--device gpu</code> says
 otherwise; that needs a GPU build of Palace, and <a href="em-setup.html#palace-gpu">Palace on a GPU</a> has the details. An

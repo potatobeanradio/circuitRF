@@ -744,20 +744,93 @@ public sealed class PlanarKernelSet
     {
         var k = Key(kernel, zA, zB);
         var series = _greens.ThinRegionImagesAtHeights(kernel, k.Hi, k.Lo, thinnerThanM);
-        if (series.Images.Count == 0) return Model(kernel, zA, zB);
+        var spread = kernel == GreensKernel.ScalarPotential && thinnerThanM > 0 ? StaticPeel(k.Hi, k.Lo, series) : [];
+        var images = spread.Count > 0 ? spread : series.Images;
+        if (images.Count == 0) return Model(kernel, zA, zB);
 
         var key = (k.Kernel, k.Lo, k.Hi, thinnerThanM);
         lock (_fits.Gate)
         {
             if (!_fits.Peeled.TryGetValue(key, out var model))
             {
-                model = Dcim.FitAtHeights(_greens, kernel, k.Hi, k.Lo, _dcim, series.Images);
+                model = Dcim.FitAtHeights(_greens, kernel, k.Hi, k.Lo, _dcim, images, spread.Count > 0);
                 _fits.Peeled[key] = model;
                 _fits.Count++;
             }
             return model;
         }
     }
+
+    /// <summary>
+    /// The static images of a scalar pairing anywhere in a stack that holds a region too thin for the fit's own path: the pairings that
+    /// have no closed series, such as a film's face and the top of the metal on it, and every one of them when a second region is
+    /// thin too, which a closed series does not see. The reflections in the film reach every one of
+    /// them, and the path ends before they have died out. <see cref="InteriorStaticImages"/> samples the static kernel as far as the
+    /// thinnest region needs, which leaves the fit only what frequency adds. Empty where the path reaches far enough by itself.
+    /// </summary>
+    private IReadOnlyList<ComplexImage> StaticPeel(double hi, double lo, LayeredSpectralGreens.ThinRegionImageSeries series)
+    {
+        var stack = _greens.Stack;
+        double reach = 2.0 * Math.PI * _greens.FrequencyHz / EmConstants.C0 * _dcim.PathExtent;
+        int thin = 0;
+        for (int r = 1; r + 1 < stack.RegionCount; r++)
+        {
+            double t = stack.RegionTopZ(r) - stack.RegionBottomZ(r), eps = stack.MaterialOfRegion(r).EpsR;
+            // it takes a reflection at both faces to hold one: air under more air is no layer
+            bool below = r == 1 || eps != stack.MaterialOfRegion(r - 1).EpsR, above = eps != stack.MaterialOfRegion(r + 1).EpsR;
+            if (t * reach < ResolvedPhase && below && above) thin++;
+        }
+        if (thin == 0 || (thin == 1 && series.Images is { Count: > 0 } && series.Ratio != Complex.Zero)) return [];
+
+        lock (_static)
+        {
+            if (!_static.TryGetValue((hi, lo), out var images)) _static[(hi, lo)] = images = StaticImages(_greens, hi, lo);
+            return images;
+        }
+    }
+
+    private readonly Dictionary<(double Hi, double Lo), IReadOnlyList<ComplexImage>> _static = [];
+
+    /// <summary>The depths every pair of heights in a stack shares.</summary>
+    internal static double[] StaticDepths(LayerStack stack)
+        => InteriorStaticImages.LogDepths(stack.Layers.Min(l => l.ThicknessM), stack.TopZ - stack.InterfaceZ[0]);
+
+    /// <summary>The static scalar kernel between two heights less its extracted terms, in images at <see cref="StaticDepths"/>: one for each, in order.</summary>
+    internal static IReadOnlyList<ComplexImage> StaticImages(LayeredSpectralGreens greens, double hi, double lo)
+    {
+        var known = greens.AsymptoticAtHeights(GreensKernel.ScalarPotential, hi, lo);
+        var pieces = new List<StaticImage>();
+        if (known.DirectCoefficient != Complex.Zero && known.DirectDepth > 0) pieces.Add(new StaticImage(known.DirectCoefficient, known.DirectDepth));
+        if (known.ImageCoefficient != Complex.Zero && known.ImageDepth > 0) pieces.Add(new StaticImage(known.ImageCoefficient, known.ImageDepth));
+        var images = InteriorStaticImages.FitScalarAt(greens.Stack.AtFrequency(greens.FrequencyHz), hi, lo, StaticDepths(greens.Stack), pieces);
+        return [.. images.Select(i => new ComplexImage(i.Amplitude, i.Depth))];
+    }
+
+    /// <summary>Whether this stack holds a region too thin for the fit's own path at this frequency (<see cref="StaticPeel"/>).</summary>
+    public bool HoldsAFilm(double z) => StaticPeel(z, z, default).Count > 0;
+
+    /// <summary>
+    /// The scalar kernel's static part between two heights, whole, beside a film (<see cref="StaticPeel"/>); null where the stack has no
+    /// region that thin. It costs no fit of the kernel itself, and what it leaves of the kernel is smooth over any height a metal has.
+    /// </summary>
+    public Func<double, Complex>? StaticScalar(double zA, double zB)
+    {
+        var k = Key(GreensKernel.ScalarPotential, zA, zB);
+        var images = StaticPeel(k.Hi, k.Lo, default);
+        if (images.Count == 0) return null;
+        var a = _greens.AsymptoticAtHeights(GreensKernel.ScalarPotential, k.Hi, k.Lo);
+        ComplexImage[] all = [new(a.DirectCoefficient, a.DirectDepth), new(a.ImageCoefficient, a.ImageDepth), .. images];
+        return rho =>
+        {
+            Complex v = Complex.Zero;
+            foreach (var im in all)
+                if (im.Amplitude != Complex.Zero) v += im.Amplitude / Math.Sqrt(rho * rho + im.Depth.Real * im.Depth.Real);
+            return v / (4.0 * Math.PI);
+        };
+    }
+
+    /// <summary>A region is thin when the fit's path stops before its thickness times k_ρ comes to this.</summary>
+    private const double ResolvedPhase = 1.0;
 
     /// <summary>
     /// <b>MIM-12a — the WHOLE kernel of a pairing, from whichever fit

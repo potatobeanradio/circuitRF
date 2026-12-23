@@ -492,6 +492,7 @@ public sealed class PlanarKernelTerms
         if (!chainResolved)
             foreach (var im in model.TransmittedImages)
             {
+                if (model.PeelSpansTheStack && shallowDepthM > 0 && im.Depth.Real >= shallowDepthM) continue;
                 (shallow ??= []).Add(im);
                 constant -= im.Amplitude / (4.0 * Math.PI * im.Depth);
             }

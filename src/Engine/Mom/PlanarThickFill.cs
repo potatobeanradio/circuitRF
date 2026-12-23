@@ -416,6 +416,49 @@ internal sealed partial class PlanarThickFill
         }
     }
 
+    /// <summary>The depths of a film's reflections that the cells here do not resolve, shallowest first; none where the stack has no layer
+    /// thinner than a cell. A plate's edge wall stands on such a film, and a few points on a cell cannot see a peak as narrow as it.</summary>
+    private double[] Film => _film ??= FilmDepths();
+    private double[]? _film;
+
+    private double[] FilmDepths()
+    {
+        double widest = _supports.Max(s => s.Diam);
+        return _stack.Layers.Count == 0 || _stack.Layers.Min(l => l.ThicknessM) >= 0.5 * widest ? []
+             : [.. PlanarKernelSet.StaticDepths(_stack).TakeWhile(d => d < widest)];
+    }
+
+    /// <summary>∫∫ dS dS′/√(ρ² + depth²) over a near pair, ρ in the plane: a wall counts as its line times its height, because the images of a
+    /// wall's heights share their depths and differ only in how strong they are.</summary>
+    private static double FilmMoment(Support a, Support b, double depth, bool touching)
+    {
+        bool swap = a.Diam > b.Diam || a.Diam == b.Diam && a.Index > b.Index;
+        var o = swap ? b : a; var i = swap ? a : b;
+        int few = ShallowImageCore.SmoothNodes(depth, o.Diam);
+        double sum = 0;
+        void At(double x, double y, double w)
+        {
+            if (!i.Upright) { sum += w * PolygonIntegrals.InverseAtOffset(i.Ring, x, y, depth); return; }
+            double dx = x - i.Ox, dy = y - i.Oy, s = dx * i.Tx + dy * i.Ty, off = dx * i.Ty - dy * i.Tx, e = Math.Sqrt(off * off + depth * depth);
+            sum += w * i.ExtV * (Math.Asinh((i.ExtU - s) / e) + Math.Asinh(s / e));
+        }
+        if (o.Upright)
+        {
+            var (g, gw) = Legendre.Nodes(few > 0 ? few : 4);
+            var edges = touching && few == 0 ? Clustered : Plain;
+            for (int k = 0; k + 1 < edges.Length; k++)
+                for (int q = 0; q < g.Length; q++)
+                {
+                    double half = 0.5 * (edges[k + 1] - edges[k]) * o.ExtU, u = edges[k] * o.ExtU + half * (1 + g[q]);
+                    At(o.Ox + o.Tx * u, o.Oy + o.Ty * u, half * gw[q] * o.ExtV);
+                }
+            return sum;
+        }
+        var rule = RuleOf(o, touching && few == 0 ? 0 : 1);
+        for (int k = 0; k < rule.W.Length; k++) At(rule.U[k], rule.V[k], rule.W[k]);
+        return sum;
+    }
+
     private static double Separation(Support a, Support b)
     {
         double dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Zc - b.Zc;
@@ -443,6 +486,7 @@ internal sealed partial class PlanarThickFill
                 Moments(sa, sb, t.Plane, ratio < TouchingRatio, part);
                 foreach (double v in part) data.Add(v);
             }
+            foreach (double d in Film) data.Add(FilmMoment(sa, sb, d, ratio < TouchingRatio));
         }
         return new NearRow([.. idx], [.. touch], [.. start], [.. data]);
     }
@@ -465,8 +509,10 @@ internal sealed partial class PlanarThickFill
     private const int Knots = 480;
 
     /// <summary>A kernel per class pair: the static coefficients, the smooth remainder, and the whole for far pairs.</summary>
-    private sealed class Table(double scale, double step, Complex[,][] coefficient, Complex[,][] remainder, Complex[,][] whole)
+    private sealed class Table(double scale, double step, Complex[,][] coefficient, Complex[,][] remainder, Complex[,][] whole, Complex[,][]? film)
     {
+        /// <summary>The amplitude at each of <see cref="PlanarThickFill.Film"/>'s depths, which the remainder leaves out.</summary>
+        public Complex[,][]? Film => film;
         public Complex[,][] Coefficient => coefficient;
         public Complex Remainder(int a, int b, double rho) => At(remainder[a, b], rho);
         public Complex Whole(int a, int b, double rho) => At(whole[a, b], rho);
@@ -481,7 +527,23 @@ internal sealed partial class PlanarThickFill
         }
     }
 
-    private Table BuildTable(LayerStack medium, bool scalar, Func<double, double, Func<double, Complex>> kernel)
+    /// <summary>Where up a wall the rest of the kernel is averaged. Its two ends are enough where that rest is smooth over the wall's height.
+    /// Beside a film much thinner than the wall it is not: the film's own reflections peak at the end that touches it, which would then
+    /// count for half the wall, and a plate's edge would hold a good part of the plate's charge.</summary>
+    private static (double Z, double W)[] UpTheWall(LayerStack medium, bool scalar, double lo, double hi)
+    {
+        if (!(hi > lo)) return [(lo, 1.0)];
+        if (!scalar || !medium.Layers.Any(l => l.ThicknessM < 0.5 * (hi - lo))) return [(lo, 0.5), (hi, 0.5)];
+        double[] cuts = [0, 0.04, 0.2, 0.8, 0.96, 1];
+        var (x, w) = Legendre.Nodes(2);
+        return [.. Enumerable.Range(0, cuts.Length - 1).SelectMany(i => x.Select((u, k) =>
+            (lo + (hi - lo) * (cuts[i] + 0.5 * (1 + u) * (cuts[i + 1] - cuts[i])), 0.5 * w[k] * (cuts[i + 1] - cuts[i]))))];
+    }
+
+    /// <param name="peaked">The part of the kernel that varies quickly up a wall, cheap at any two heights. The rest is then taken at the walls'
+    /// ends and is linear between them.</param>
+    private Table BuildTable(LayerStack medium, bool scalar, Func<double, double, Func<double, Complex>> kernel,
+                             Func<double, double, Func<double, Complex>?>? peaked = null, bool film = false)
     {
         double high = double.PositiveInfinity, x0 = double.PositiveInfinity, x1 = double.NegativeInfinity, y0 = x0, y1 = x1;
         foreach (var p in Mesh.Panels) high = Math.Min(high, p.ZHi - p.ZLo);
@@ -496,19 +558,48 @@ internal sealed partial class PlanarThickFill
         for (int i = 0; i < Knots; i++) rho[i] = Math.Max(scale * Math.Sinh(i * step), 1e-3 * scale);
 
         int n = _classes.Count;
-        var heights = _classes.SelectMany(c => new[] { c.Lo, c.Hi }).Distinct().OrderBy(z => z).ToArray();
-        var wanted = new List<(int I, int J)>();
-        for (int i = 0; i < heights.Length; i++) for (int j = i; j < heights.Length; j++) wanted.Add((i, j));
-        var raw = new Complex[heights.Length, heights.Length][];
-        PlanarFill.ForRowsOf(_st, wanted.Count, w =>
+        var up = _classes.Select(c => UpTheWall(medium, scalar, c.Lo, c.Hi)).ToArray();
+        var heights = up.SelectMany(c => c.Select(q => q.Z)).Distinct().OrderBy(z => z).ToArray();
+        Complex[,][] AtHeights(double[] z, Func<double, double, Func<double, Complex>> f)
         {
-            var (i, j) = wanted[w];
-            var f = kernel(heights[i], heights[j]);
-            var v = new Complex[Knots];
-            for (int k = 0; k < Knots; k++) v[k] = f(rho[k]);
-            raw[i, j] = raw[j, i] = v;
-        }, serialAtOrBelow: 1);
+            var wanted = new List<(int I, int J)>();
+            for (int i = 0; i < z.Length; i++) for (int j = i; j < z.Length; j++) wanted.Add((i, j));
+            var made = new Complex[z.Length, z.Length][];
+            PlanarFill.ForRowsOf(_st, wanted.Count, w =>
+            {
+                var (i, j) = wanted[w];
+                var g = f(z[i], z[j]);
+                var v = new Complex[Knots];
+                for (int k = 0; k < Knots; k++) v[k] = g(rho[k]);
+                made[i, j] = made[j, i] = v;
+            }, serialAtOrBelow: 1);
+            return made;
+        }
 
+        var ends = _classes.SelectMany(c => new[] { c.Lo, c.Hi }).Distinct().OrderBy(z => z).ToArray();
+        Complex[,][] raw;
+        if (heights.Length > ends.Length && peaked?.Invoke(ends[0], ends[0]) is not null)
+        {
+            var rest = AtHeights(ends, (a, b) => { var (all, quick) = (kernel(a, b), peaked(a, b)!); return r => all(r) - quick(r); });
+            (int Lo, int Hi, double T) Between(double z)
+            {
+                int hi = Array.FindIndex(ends, e => e >= z);
+                return ends[hi] == z ? (hi, hi, 0) : (hi - 1, hi, (z - ends[hi - 1]) / (ends[hi] - ends[hi - 1]));
+            }
+            raw = AtHeights(heights, (a, b) => peaked(a, b)!);
+            for (int i = 0; i < heights.Length; i++)
+                for (int j = i; j < heights.Length; j++)
+                {
+                    var (p, q) = (Between(heights[i]), Between(heights[j]));
+                    foreach (var (u, wu) in new[] { (p.Lo, 1 - p.T), (p.Hi, p.T) })
+                        foreach (var (w, ww) in new[] { (q.Lo, 1 - q.T), (q.Hi, q.T) })
+                            if (wu * ww != 0)
+                                for (int k = 0; k < Knots; k++) raw[i, j][k] += wu * ww * rest[u, w][k];
+                }
+        }
+        else raw = AtHeights(heights, kernel);
+
+        var images = film && Film.Length > 0 ? new Complex[n, n][] : null;
         var coef = new Complex[n, n][]; var rem = new Complex[n, n][]; var whole = new Complex[n, n][];
         for (int a = 0; a < n; a++)
             for (int b = 0; b < n; b++)
@@ -516,24 +607,53 @@ internal sealed partial class PlanarThickFill
                 var cp = _pairs[a, b];
                 var c = coef[a, b] = Coefficients(medium, scalar, cp);
                 var r = rem[a, b] = new Complex[Knots]; var full = whole[a, b] = new Complex[Knots];
-                foreach (double za in new[] { _classes[a].Lo, _classes[a].Hi })
-                    foreach (double zb in new[] { _classes[b].Lo, _classes[b].Hi })
+                foreach (var (za, wa) in up[a])
+                    foreach (var (zb, wb) in up[b])
                     {
+                        double weight = wa * wb;
                         var v = raw[Array.IndexOf(heights, za), Array.IndexOf(heights, zb)];
                         for (int k = 0; k < Knots; k++)
                         {
                             Complex s = v[k];
-                            full[k] += 0.25 * s;
+                            full[k] += weight * s;
                             for (int t = 0; t < c.Length; t++)
                             {
                                 double d = double.IsNaN(cp.Terms[t].Plane) ? za - zb : za + zb - 2 * cp.Terms[t].Plane;
                                 s -= c[t] * (Inv4Pi / Math.Sqrt(rho[k] * rho[k] + d * d));
                             }
-                            r[k] += 0.25 * s;
+                            r[k] += weight * s;
                         }
                     }
             }
-        return new Table(scale, step, coef, rem, whole);
+        if (images is not null)
+        {
+            // what is left of the static kernel once this pair's own terms are out of it, at each height, then averaged like the rest
+            var pairs = Enumerable.Range(0, n * n).Where(k => k / n <= k % n).ToArray();
+            var depths = PlanarKernelSet.StaticDepths(medium);
+            PlanarFill.ForRowsOf(_st, pairs.Length, k =>
+            {
+                int a = pairs[k] / n, b = pairs[k] % n;
+                var cp = _pairs[a, b]; var c = coef[a, b];
+                var f = new Complex[Film.Length];
+                foreach (var (za, wa) in up[a])
+                    foreach (var (zb, wb) in up[b])
+                    {
+                        var known = new List<StaticImage>();
+                        for (int t = 0; t < c.Length; t++)
+                        {
+                            double d = Math.Abs(double.IsNaN(cp.Terms[t].Plane) ? za - zb : za + zb - 2 * cp.Terms[t].Plane);
+                            if (d > 1e-15) known.Add(new StaticImage(c[t], d));
+                        }
+                        var got = InteriorStaticImages.FitScalarAt(medium, Math.Max(za, zb), Math.Min(za, zb), depths, known);
+                        for (int d = 0; d < f.Length && d < got.Count; d++) f[d] += wa * wb * got[d].Amplitude;
+                    }
+                foreach (var r in a == b ? new[] { rem[a, b] } : [rem[a, b], rem[b, a]])
+                    for (int q = 0; q < Knots; q++)
+                        for (int d = 0; d < f.Length; d++) r[q] -= f[d] * (Inv4Pi / Math.Sqrt(rho[q] * rho[q] + Film[d] * Film[d]));
+                images[a, b] = images[b, a] = f;
+            }, serialAtOrBelow: 1);
+        }
+        return new Table(scale, step, coef, rem, whole, images);
     }
 
     /// <summary>∫∫ G_q over a near pair, and ∫∫ φφ G_A when <paramref name="v"/> has room for it.</summary>
@@ -550,6 +670,8 @@ internal sealed partial class PlanarThickFill
             if (nine && ca is not null) for (int k = 0; k < 9; k++) v[k] += ca[t] * (Inv4Pi * moments[at + k]);
             at += nine ? 9 : 1;
         }
+        if (q.Film?[a.Class, b.Class] is { } film)
+            for (int k = 0; k < film.Length; k++) p += film[k] * (Inv4Pi * moments[at + k]);
         return p + Points(a, b, RuleOf(a, touching ? 1 : 2), RuleOf(b, touching ? 1 : 2), q, va, v, whole: false);
     }
 
@@ -612,15 +734,14 @@ internal sealed partial class PlanarThickFill
 
     public Kernels KernelsAt(PlanarKernelSet set)
     {
-        Func<double, Complex> Of(GreensKernel k, double za, double zb)
-        {
-            var t = set.Get(k, za, zb);
-            return t.Evaluate;
-        }
+        // the kernels the faces take beside a film too thin for a plain fit: a wall ends on the face it joins
+        double cell = Mesh.Faces.Cells.Max(c => Math.Max(c.Width, c.Height)) * _st.ShallowImageCells;
+        Func<double, Complex> Of(GreensKernel k, double za, double zb) => set.GetWhole(k, za, zb, cell).Evaluate;
         return new Kernels
         {
             A = BuildTable(set.Stack.AtFrequency(set.FrequencyHz), false, (a, b) => Of(GreensKernel.VectorPotential, a, b)),
-            Q = BuildTable(set.Stack.AtFrequency(set.FrequencyHz), true, (a, b) => Of(GreensKernel.ScalarPotential, a, b)),
+            Q = BuildTable(set.Stack.AtFrequency(set.FrequencyHz), true, (a, b) => Of(GreensKernel.ScalarPotential, a, b), set.StaticScalar,
+                           set.HoldsAFilm(Mesh.Levels.Of(0))),
         };
     }
 
@@ -706,6 +827,8 @@ internal sealed partial class PlanarThickFill
 
         FaceToFace(z, kernels, charge, omega);
         foreach (var (i, j, value, _) in MetalAt(omega)) z.Lower(Math.Max(i, j), Math.Min(i, j)) += value;
+        // in perfect metal nothing says how a level and the via on it share a current, and nothing depends on it: none of it is the level's
+        for (int u = nf + Mesh.WallUnknowns.Count; u < n; u++) if (z.Lower(u, u) == Complex.Zero) z.Lower(u, u) = Complex.One;
         return z;
     }
 
@@ -767,7 +890,7 @@ internal sealed partial class PlanarThickFill
 
     private double[] StaticMoments(Support a, Support b, double ratio)
     {
-        Span<double> all = stackalloc double[90];
+        Span<double> all = stackalloc double[90 + Film.Length];
         int at = 0;
         foreach (var t in _pairs[a.Class, b.Class].Terms)
         {
@@ -775,6 +898,7 @@ internal sealed partial class PlanarThickFill
             Moments(a, b, t.Plane, ratio < TouchingRatio, all.Slice(at, k));
             at += k;
         }
+        foreach (double d in Film) all[at++] = FilmMoment(a, b, d, ratio < TouchingRatio);
         return all[..at].ToArray();
     }
 
@@ -846,8 +970,9 @@ internal sealed partial class PlanarThickFill
         else
         {
             var terms = _pairs[sa.Class, sb.Class].Terms;
-            Span<double> m = stackalloc double[terms.Length];
+            Span<double> m = stackalloc double[terms.Length + Film.Length];
             for (int t = 0; t < terms.Length; t++) Moments(sa, sb, terms[t].Plane, ratio < TouchingRatio, m.Slice(t, 1));
+            for (int t = 0; t < Film.Length; t++) m[terms.Length + t] = FilmMoment(sa, sb, Film[t], ratio < TouchingRatio);
             p = NearEntry(sa, sb, ratio < TouchingRatio, m, false, q, null, default);
         }
         return p / (sa.Area * sb.Area);
@@ -921,6 +1046,7 @@ internal sealed partial class PlanarThickFill
                     {
                         if (Mesh.Thick[sheet.Cells[c].LayerIndex] is null) continue;
                         if (Mesh.BottomCell[c] == Mesh.Faces.Bases[e].CellB && foot.Sign < 0) Put(c, 0, e, foot);
+                        else if (Mesh.TopCell[c] >= 0 && Mesh.TopCell[c] == Mesh.Faces.Bases[e].CellB && foot.Sign < 0) Put(c, 1, e, foot);
                         else if (Mesh.TopCell[c] >= 0 && Mesh.TopCell[c] == Mesh.Faces.Bases[e].CellA && foot.Sign > 0) Put(c, 1, e, foot);
                     }
                 continue;
@@ -1005,6 +1131,7 @@ internal sealed partial class PlanarThickFill
         for (int p = 0; p < Mesh.Panels.Count; p++)
         {
             var panel = Mesh.Panels[p];
+            if (folds[p, 0] == 0) continue;                      // a curved row's chord has none
             double r = (panel.ZHi - panel.ZLo) / panel.Length;
             up.Add((folds[p, 0], folds[p, 0], panel.Level, 0, r / 3));
             up.Add((folds[p, 1], folds[p, 1], panel.Level, 0, r / 3));
@@ -1239,7 +1366,7 @@ internal sealed partial class PlanarThickFill
         {
             var model = InteriorStaticImages.FitScalar(medium, a, b);
             return model.Evaluate;
-        });
+        }, film: true);
         var kept = _staticMoments;
         var fresh = kept is null ? new double[m][] : null;
         var z = new Mat<Complex>(m, m);
@@ -1258,12 +1385,16 @@ internal sealed partial class PlanarThickFill
                 else
                 {
                     var terms = _pairs[a.Class, b.Class].Terms;
+                    int held = terms.Length + Film.Length;
                     if (kept is null)
+                    {
                         foreach (var t in terms) { Moments(a, b, t.Plane, ratio < TouchingRatio, t9); made.Add(t9[0]); }
+                        foreach (double d in Film) made.Add(FilmMoment(a, b, d, ratio < TouchingRatio));
+                    }
                     ReadOnlySpan<double> mm = kept is null
-                        ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(made)[^terms.Length..]
-                        : kept[i].AsSpan(at, terms.Length);
-                    at += terms.Length;
+                        ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(made)[^held..]
+                        : kept[i].AsSpan(at, held);
+                    at += held;
                     p = NearEntry(a, b, ratio < TouchingRatio, mm, false, q, null, default);
                 }
                 z[j, i] = p / (a.Area * b.Area);

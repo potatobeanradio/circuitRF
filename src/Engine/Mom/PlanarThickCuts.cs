@@ -107,7 +107,7 @@ internal sealed partial class PlanarThickFill
             {
                 var row = near[rowOf[a]];
                 int n = Array.BinarySearch(row.Support, b);
-                return n >= 0 ? f.NearEntry(f._supports[a], f._supports[b], row.Touching[n], row.Moments.AsSpan(row.Start[n]), false, q, null, default)
+                return n >= 0 ? f.NearEntry(f._supports[a], f._supports[b], row.Touching[n], row.Moments.AsSpan(row.Start[n]), true, q, null, default)
                               : FarEntry(f._supports[a], f._supports[b], q, null, default);
             };
             if (f._cuts.Length == 0) return;

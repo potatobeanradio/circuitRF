@@ -119,8 +119,10 @@ internal sealed partial class PlanarBandMesher
     /// <summary>A curved row's offsets from its inner radius <paramref name="ri"/>, with every post vertex radius about
     /// <paramref name="c"/> strictly between ri and ro, within the arc's angle, made a row line (vertices within 1e-3 µm of
     /// one radius are one).</summary>
-    private double[] WithPostRadii(BandPt c, double ri, double ro, double a0, double phi, double[] ys)
+    /// <param name="post">The least and the greatest of those radii; NaN with fewer than two.</param>
+    private double[] WithPostRadii(BandPt c, double ri, double ro, double a0, double phi, double[] ys, out (double Lo, double Hi) post)
     {
+        post = (double.NaN, double.NaN);
         if (_postRings.Count == 0) return ys;
         var radii = new List<double>();
         foreach (var ring in _postRings)
@@ -140,7 +142,9 @@ internal sealed partial class PlanarBandMesher
             diag($"curved row about ({c.X:F1}, {c.Y:F1}) µm, ri {ri:F3} ro {ro:F3}: post vertex radii between them " +
                  $"{radii.Count} distinct (1e-3 µm), spread {(radii.Count > 0 ? radii.Max() - radii.Min() : 0):G3} µm, " +
                  $"{counted.Count()} with 3 or more vertices");
-        return WithRows(ys, counted.Select(t => t.R - ri));
+        var found = counted.Select(t => t.R).ToList();
+        if (found.Count > 1) post = (found.Min(), found.Max());
+        return WithRows(ys, found.Select(r => r - ri));
     }
 
     /// <summary>

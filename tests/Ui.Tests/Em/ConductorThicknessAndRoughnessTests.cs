@@ -346,6 +346,23 @@ public sealed class ConductorThicknessAndRoughnessTests
         Assert.False(Said(Notes(100, [layer])));
     }
 
+    /// <summary>Automatic: on in a new setup and absent from an older file; it takes narrow metal, leaves wide metal alone, and steps aside
+    /// where a run would refuse thick metal.</summary>
+    [Fact]
+    public void ThickMetal_Automatic_TakesNarrowMetalOnly()
+    {
+        var made = EmSetup.CreateNew("t", "x.clay");
+        Assert.True(EmSetupPersistence.Deserialize(EmSetupPersistence.Serialize(made)).ToExtractionSettings().AutoThickMetal);
+        Assert.False(new EmSetup { Name = "t", LayoutRef = "x.clay" }.ToExtractionSettings().AutoThickMetal);
+        made.AcceleratedSolve = true;
+        Assert.False(made.ToExtractionSettings().AutoThickMetal);
+        bool Thick(double wUm, double lengthUm) => PlanarExtractor.Extract(PortedLine(wUm, lengthUm), StarterTechnologies.Pcb2Layer(), Dbu, 5e9,
+            EmExtractionSettings.Default with { AutoThickMetal = true }).Problem!.HasThickMetal;
+        Assert.True(Thick(100, 20000));
+        Assert.False(Thick(3000, 20000));
+        Assert.False(Thick(100, 400000));             // a board's routing is too long to pay for it
+    }
+
     /// <summary>What a run refuses or ignores, check says first: the accelerated solve, and a level name the stackup lacks.</summary>
     [Fact]
     public void ThickMetal_PreflightRefusesWhatTheRunRefuses_AndNamesAnUnknownLevel()

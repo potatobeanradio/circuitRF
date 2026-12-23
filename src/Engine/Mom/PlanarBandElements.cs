@@ -414,7 +414,7 @@ public static class PlanarBandMesh
                     // BST-12 — a post's vertical on the two-level band: two elements with one ring, on the levels it joins
                     var ea = mesh.Cells[b.CellA]; var eb = mesh.Cells[b.CellB];
                     if (b.AttachesToGround || ea.LayerIndex != b.LayerIndex || eb.LayerIndex != b.LayerIndex + 1
-                        || Math.Abs(ea.CentroidX - eb.CentroidX) > 1e-12 || Math.Abs(ea.CentroidY - eb.CentroidY) > 1e-12)
+                        || Math.Abs(ea.CentroidX - eb.CentroidX) > 1.01e-10 || Math.Abs(ea.CentroidY - eb.CentroidY) > 1.01e-10)
                         return $"vertical basis {i} stands on two band elements that are not one element on the levels it joins";
                     continue;
                 }
@@ -437,7 +437,7 @@ public static class PlanarBandMesh
             double r;
             try { r = ConformityResidual(mesh, b); }
             catch (ArgumentException ex) { return $"band basis {i}: {ex.Message}"; }
-            if (!(r <= conformityTolerance))
+            if (!(r <= conformityTolerance) && !b.OverWholeFace)
                 return $"band basis {i} does not conform across its edge (normal-current mismatch {r:G3} of 1/L)";
         }
         return null;

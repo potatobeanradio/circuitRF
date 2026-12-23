@@ -988,6 +988,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
     [ObservableProperty] private bool   _reuseViaWeights;
     [ObservableProperty] private bool   _shareShallowImages;
     [ObservableProperty] private bool   _conductorThicknessCorrection;
+    [ObservableProperty] private bool   _autoThickMetal;
     [ObservableProperty] private bool   _robustMeshing;
     [ObservableProperty] private bool   _thinMetalCorrection;
     [ObservableProperty] private bool   _groundedEdgePorts = EmSetup.DefaultEdgePortReturn == PlanarEdgePortReturn.Ground;
@@ -1998,6 +1999,18 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         InvalidateMesh();
     }
 
+    /// <summary>Thick metal chosen by the run. It changes what the mesher is handed, so it invalidates the mesh.</summary>
+    partial void OnAutoThickMetalChanged(bool value)
+    {
+        if (_suppressCommit) return;
+        if (value == Working.AutoThickMetal) return;
+        var before = SnapshotJson();
+        Working.AutoThickMetal = value;
+        CommitEdit(before, value ? "Turn automatic thick metal on" : "Turn automatic thick metal off");
+        InvalidateMesh();
+        Refresh();
+    }
+
     /// <summary>brief-dfr28-3 — Robust meshing. It changes the outlines a 3D mesher is handed, so it invalidates the mesh.</summary>
     partial void OnRobustMeshingChanged(bool value)
     {
@@ -2294,6 +2307,7 @@ public sealed partial class EmSetupEditorViewModel : ObservableObject
         ReuseViaWeights      = Working.ReuseViaWeights;
         ShareShallowImages   = Working.ShareShallowImages;
         ConductorThicknessCorrection = Working.ConductorThicknessCorrection;
+        AutoThickMetal       = Working.AutoThickMetal;
         RobustMeshing        = Working.RobustMeshing;
         ThinMetalCorrection  = Working.ThinMetalCorrection;
         ShowSections();

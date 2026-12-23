@@ -492,7 +492,8 @@ src/Engine/Mom/PlanarPowerBudget.cs|The solution has {basisCurrents.Count} unkno
 src/Engine/Mom/PlanarPort.cs|Ports {resolved[i].Number} and {resolved[j].Number} resolved to the SAME 
 src/Engine/Mom/PlanarThickLine.cs|The two calibration standards have the same length.
 src/Engine/Mom/PlanarThickMetal.cs|'{l.Name}' is set to thick metal and has no thickness in the stackup.
-src/Engine/Mom/PlanarThickMetal.cs|'{layers[i].Name}' would sit at or below '{layers[i - 1].Name}' once the metal has its thickness. 
+src/Engine/Mom/PlanarThickMetal.cs|'{layers[bottom[i]].Name}' would sit at or below '{layers[top[k]].Name}' once the metal has its thickness. 
+src/Engine/Mom/PlanarThickMetal.cs|A via stands on '{problem.Layers[i].Name}', which is lifted beside the metal under it, and thick metal does not carry that. 
 src/Engine/Mom/PlanarThickMetal.cs|A thick level needs the heights of its mesh's levels.
 src/Engine/Mom/PlanarThickMetal.cs|A via stands on a resistive film on '{sheet.LayerNames[b.LayerIndex]}', which is set to thick metal. 
 src/Engine/Mom/PlanarThickSolve.cs|Thick metal needs the general kernel.
@@ -2137,7 +2138,7 @@ src/Engine/Mom/PlanarBandFill.cs|This band mesh is not well formed:
 src/Engine/Mom/PlanarBandFill.cs|a cut cell beside a band
 src/Engine/Mom/PlanarBandFill.cs|the local grid
 src/Engine/Mom/PlanarBandFill.cs|the static potential with shallow images
-src/Engine/Mom/PlanarBandTriangulation.cs|a point landed on a constrained edge it was not splitting
+src/Engine/Mom/PlanarBandTriangulation.cs|point ({p.X:F6}, {p.Y:F6}) µm lies on the edge ({V[a].X:F6}, {V[a].Y:F6})–({V[b].X:F6}, {V[b].Y:F6}), which it does not split
 src/Engine/Mom/PlanarBandTriangulation.cs|a protected band face is not an edge of the triangulation
 src/Engine/Mom/PlanarBandTriangulation.cs|cavity is not star-shaped from the new point
 src/Engine/Mom/PlanarBandTriangulation.cs|no live triangle
