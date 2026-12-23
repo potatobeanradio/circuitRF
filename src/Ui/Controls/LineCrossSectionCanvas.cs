@@ -68,7 +68,7 @@ public sealed class LineCrossSectionCanvas : Control
         {
             if (!transparent) canvas.Clear(LineCrossSectionRenderer.Paper(options.IsDark));
             LineCrossSectionRenderer.Draw(canvas, new SKRect(0, 0, width, height), section, options with { FieldBands = bands });
-        }, width, height);
+        }, width, height, AnyThread: true);
     }
 
     private sealed class DrawOp(Rect bounds, LineCrossSection section, LineCrossSectionRenderOptions options) : ICustomDrawOperation

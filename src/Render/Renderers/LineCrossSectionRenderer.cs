@@ -169,10 +169,13 @@ public static class LineCrossSectionRenderer
         double dx = (field.XMax - field.XMin) / (nx - 1);
         double dy = (field.YMax - field.YMin) / (ny - 1);
 
-        using var bmp = new SKBitmap(nx, ny, SKColorType.Rgba8888, SKAlphaType.Premul);
+        // Drawn on every frame, so the colours come from a table and are written as one block of pixels
+        var colours = Enumerable.Range(0, 256).Select(i => SKPMColor.PreMultiply(FieldColor(i / 255.0, pal))).ToArray();
+        using var bmp = new SKBitmap(nx, ny, SKImageInfo.PlatformColorType, SKAlphaType.Premul);
+        var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, SKPMColor>(bmp.GetPixelSpan());
         for (int row = 0; row < ny; row++)
         for (int col = 0; col < nx; col++)
-            bmp.SetPixel(col, ny - 1 - row, FieldColor(Level(field, row * nx + col, inDb), pal));
+            pixels[(ny - 1 - row) * nx + col] = colours[(int)Math.Round(255 * Level(field, row * nx + col, inDb))];
 
         var dst = new SKRect(
             toX(field.XMin - 0.5 * dx), toY(field.YMax + 0.5 * dy),

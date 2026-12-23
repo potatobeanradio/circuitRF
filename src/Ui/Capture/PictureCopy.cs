@@ -16,7 +16,8 @@ namespace CircuitRF.Ui.Capture;
 
 /// <summary>A picture to copy or export. <paramref name="Draw"/> paints it at the origin, <paramref name="Width"/> by
 /// <paramref name="Height"/> points; its number is the colour bands a field is drawn in, or null for a field drawn smoothly, in pixels.</summary>
-public sealed record CopiedPicture(Action<SKCanvas, int?> Draw, float Width, float Height);
+/// <param name="AnyThread">Draw touches no control and no view model, so it can run off the UI thread.</param>
+public sealed record CopiedPicture(Action<SKCanvas, int?> Draw, float Width, float Height, bool AnyThread = false);
 
 public static class PictureCopy
 {
@@ -24,12 +25,24 @@ public static class PictureCopy
     /// bands; a bitmap has it as the screen does.</summary>
     public static WindowCapturePayload Build(CopiedPicture picture, WindowCaptureSettings settings, List<string> notes)
     {
+        using var document = Record(picture, settings);
+        return WindowCapture.Build(document, settings, WindowCaptureFonts.Resolve, notes);
+    }
+
+    /// <summary>As <see cref="Build"/>, with only the drawing of a picture that needs it on the UI thread: the files are always made off it.</summary>
+    private static async Task<WindowCapturePayload> BuildAsync(CopiedPicture picture, WindowCaptureSettings settings)
+    {
+        if (picture.AnyThread) return await Task.Run(() => Build(picture, settings, []));
+        using var document = Record(picture, settings);
+        return await Task.Run(() => WindowCapture.Build(document, settings, WindowCaptureFonts.Resolve, []));
+    }
+
+    private static WindowCaptureDocument Record(CopiedPicture picture, WindowCaptureSettings settings)
+    {
         using var recorder = new SKPictureRecorder();
         var canvas = recorder.BeginRecording(new SKRect(0, 0, picture.Width, picture.Height));
         using (PlotDocumentScope.Enter()) picture.Draw(canvas, settings.IsBitmap ? null : settings.FieldBands);
-        using var document = new WindowCaptureDocument(recorder.EndRecording(), picture.Width, picture.Height, null,
-                                                       ThemeService.CurrentVariant, WindowCaptureFonts.TitleFace);
-        return WindowCapture.Build(document, settings, WindowCaptureFonts.Resolve, notes);
+        return new WindowCaptureDocument(recorder.EndRecording(), picture.Width, picture.Height, null, ThemeService.CurrentVariant, WindowCaptureFonts.TitleFace);
     }
 
     /// <summary>Copies <paramref name="picture"/> as the settings say. Returns what to tell the user.</summary>
@@ -39,7 +52,7 @@ public static class PictureCopy
         var settings = WindowCaptureSettings.Current();
         try
         {
-            return await WindowCaptureClipboard.SetAsync(window, Build(picture, settings, []))
+            return await WindowCaptureClipboard.SetAsync(window, await BuildAsync(picture, settings))
                 ? $"Copied as {NameOf(settings.Format)}." : "This window has no clipboard.";
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or IOException or System.Xml.XmlException)
@@ -82,7 +95,8 @@ public static class PictureCopy
             return $"Not written: end the name in {string.Join(", ", formats.Select(f => "." + ExtensionOf(f)))}.";
         try
         {
-            if (Bytes(picture, format, settings) is not { } bytes) return $"The {NameOf(format)} could not be made.";
+            var payload = await BuildAsync(picture, settings with { Format = format });
+            if (await Task.Run(() => WindowCaptureSnapshot.Of(payload, format, "").Bytes()) is not { } bytes) return $"The {NameOf(format)} could not be made.";
             await File.WriteAllBytesAsync(path, bytes);
             return $"Wrote {Path.GetFileName(path)}.";
         }
