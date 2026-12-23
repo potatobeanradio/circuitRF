@@ -95,6 +95,13 @@ It prints every row's height, its text's top and centre line, and the same for e
 A row taller than a plain one, or a control whose centre is off its text's, reads straight off that output.
 Default size 700x260.
 
+**Line Calc** opens on one part, by its `LineCalcPart` name; `--line-calc-set` types into boxes by key and
+`--line-calc-synthesize` presses Synthesize:
+
+```bash
+dotnet run --project tools/UiSnapshot -- --line-calc CoupledMicrostrip --line-calc-set "C=6;H=0.8" --line-calc-synthesize -o out.png
+```
+
 **The LC Filter Designer** opens as Synthesise… opens it, on a default Filter block, at one form:
 
 ```

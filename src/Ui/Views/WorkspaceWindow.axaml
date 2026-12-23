@@ -559,6 +559,8 @@
                         <NativeMenuItem Header="Filter Designer…" Command="{Binding NewFilterDesignerCommand}"/>
                         <!-- The lumped LC ladder designer: mirrored below. -->
                         <NativeMenuItem Header="LC Filter Designer" Command="{Binding NewLcFilterDesignerCommand}"/>
+                        <!-- A line's dimensions to its Z0 and phase, and back. Mirrored below. -->
+                        <NativeMenuItem Header="Line Calc" Command="{Binding NewLineCalcCommand}"/>
                         <!-- brief-pcd-6 R-pcd6-1: the PCell Designer. Mirrored below. -->
                         <NativeMenuItem Header="PCell Designer…" Command="{Binding OpenPCellDesignerCommand}"/>
                         <!-- The Signal Designer on no MOD_Source: design or read a signal, export it. Mirrored below. -->
@@ -1754,6 +1756,12 @@
                           Command="{Binding NewLcFilterDesignerCommand}"
                           ToolTip.Tip="Synthesise a lumped LC ladder — lowpass, highpass, bandpass or bandstop — snapped to standard part values, and see it on the Data Display plots. Opens with or without a workspace.">
                     <MenuItem.Icon><mi:MaterialIcon Kind="Ladder" Width="16" Height="16"/></MenuItem.Icon>
+                </MenuItem>
+                <!-- Line Calc — hand-mirrored with the macOS NativeMenu above. -->
+                <MenuItem Header="L_ine Calc"
+                          Command="{Binding NewLineCalcCommand}"
+                          ToolTip.Tip="Convert a transmission line's dimensions to its impedance and phase, or an impedance and phase to dimensions — microstrip, coplanar, stripline and coaxial. Opens with or without a workspace.">
+                    <MenuItem.Icon><mi:MaterialIcon Kind="CalculatorVariantOutline" Width="16" Height="16"/></MenuItem.Icon>
                 </MenuItem>
                 <!-- brief-pcd-6 R-pcd6-1: the PCell Designer — hand-mirrored with the macOS NativeMenu above. -->
                 <MenuItem Header="_PCell Designer…"
