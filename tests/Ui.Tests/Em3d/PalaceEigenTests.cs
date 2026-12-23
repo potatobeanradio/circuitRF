@@ -280,6 +280,18 @@ public sealed class PalaceEigenTests(ITestOutputHelper output) : IDisposable
             Assert.Contains("only Palace and EMerge find eigenmodes", e.Error);
         }
 
+        // The De-embed distance the layout's port states is the wave port's, a wall port's too, unless the setup states another.
+        var (own, src3) = WaveMicrostrip(wave: true, second: Em3dPortKind.Wave);
+        foreach (var l in src3.View.Shapes.OfType<LabelShape>().Where(l => l.IsPort)) l.PortDeembed = 250 * src3.DbuPerMicron;
+        double[] Moves(EmSetup s) => [.. Em3dGenerator.Generate(s, src3, src3.Technology!).Problem!.Ports.Select(p => Math.Round(p.ReferencePlane.ShiftM * 1e6, 6))];
+        own.Ports3D = [.. own.Ports3D.Select(p => p with { OffsetUm = null })];
+        Assert.All(Moves(own), um => Assert.Equal(250, um));
+        var walls = own.Clone();
+        walls.Ports3D = [.. own.Ports3D.Select(p => p with { Kind = Em3dPortKind.Wall })];
+        Assert.All(Moves(walls), um => Assert.Equal(250, um));
+        own.Ports3D = [.. own.Ports3D.Select(p => p with { OffsetUm = 0 })];
+        Assert.All(Moves(own), um => Assert.Equal(0, um));
+
         // A wave port whose line stops short of the layout's edge: the generator names the port and the face.
         var (shortLine, src2) = WaveMicrostrip(wave: true, outlineBeyond: true);
         var g = Em3dGenerator.Generate(shortLine, src2, src2.Technology!);

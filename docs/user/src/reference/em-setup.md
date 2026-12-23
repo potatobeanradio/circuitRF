@@ -246,20 +246,23 @@ in the engine's own order, each independently overridable. The list appears for 
 setup**, and for a cross-section setup once it resolves to more than two ports. Ports may sit on
 different conductors; that is what a coupled or multi-port structure is.
 
-**Plane shift** *(full-wave only)*. <a id="plane-shift"></a>How far the port's reference plane is moved into its line
-from the drawn metal edge, in the layout's unit; blank is none. The dashed line on the layout follows the box as you
-type. Use it to take a feed line off the answer without redrawing the layout.
+**De-embed** *(full-wave only)*. <a id="deembed-distance"></a>The port's **De-embed distance**: how far its reference plane is
+moved into its line from the drawn metal edge, in the layout's unit. Use it to take a feed line off the answer without
+redrawing the layout. The dashed line on the layout shows where the plane will be, and follows the box as you type.
+
+It belongs to the port, as its type does: this box and the port's own [Properties](layout-editor.html#port-deembed) in the
+layout edit the same distance, and every setup of that layout uses it, planar or 3D.
 
 - It moves **into the line only**, and a plane past the end of the metal is refused.
 - Only a port that is de-embedded takes one: an edge port, with [port de-embedding](#deembedding) on. The box is greyed
   on the other types.
-- Ports [calibrated together](mom-engine.html#group) move together: give them the same shift.
+- Ports [calibrated together](mom-engine.html#group) move together: give them the same distance.
 - Where the line changes before the new plane, the run answers and warns, saying how far in the change is. See
   [Where the reference plane sits](mom-engine.html#reference-plane).
-- A schematic's [EM cell](em-cells.html) refuses a setup with a shift, because its result would leave out part of the
+- A schematic's [EM cell](em-cells.html) refuses a De-embed distance, because its result would leave out part of the
   layout.
 
-In the `.cem` it is `"PortPlaneShifts": [{ "Port": 1, "Um": 1000 }]`, in micrometres.
+In the `.clay` it is `PortDeembed` on the port's label, in DBU.
 
 **Port type** *(full-wave only)*. Each row in the per-port list carries a type as well as an impedance:
 
@@ -299,9 +302,9 @@ setup that names it.**
 | **A [component port](#component-ports)** | **The `.cem`, or the `.c3d`'s setup** | **Move the part** |
 | **The ports of a [cut cell instance](#cell-instances)** | **The `.cem`, or the `.c3d`'s setup — never the `.clay`** | **Move the instance**: each port is at its pin's face, found again at every run |
 
-A `.cem` also stores *settings* for the drawn ports, by number: each one's reference impedance (`PortZ0s`),
-its [plane shift](#plane-shift) (`PortPlaneShifts`) and, on a 3D setup, its row of the port table (`Ports3D`). These are settings of a port, not the port: the position and
-the type of a drawn port are the `.clay`'s, and a type chosen in the port list is written to the label. So one
+A `.cem` also stores *settings* for the drawn ports, by number: each one's reference impedance (`PortZ0s`)
+and, on a 3D setup, its row of the port table (`Ports3D`). These are settings of a port, not the port: the position, the type
+and the [De-embed distance](#deembed-distance) of a drawn port are the `.clay`'s, and one entered in the port list is written to the label. So one
 layout can be measured at 50 Ω by one setup and at 75 Ω by another.
 
 ### Component ports {#component-ports}
@@ -1769,7 +1772,8 @@ table leaves Return automatic takes the label's; one that states a different lay
   height above its return. Blank takes the sizing rule: 10 line widths (10 substrate heights for a line
   narrower than its substrate) by 8 heights. The answer does not depend on them: ±20 % of the region
   moved |S21| on a 50 Ω microstrip by under 0.02 dB.
-- **OffsetUm** moves the reference plane that far into the structure. Both solvers measure there, so the
+- **OffsetUm** is the port's De-embed distance, in micrometres: it moves the reference plane that far into the structure.
+  Left out, the distance the layout's own port states is used. Both solvers measure there, so the
   line between is de-embedded. `circuitrf explain` says where each port's reference plane is.
 - **What the numbers are referred to, on Palace.** Palace refers a wave port's S-parameters to the port's own mode
   at unit power — that is, to the mode's impedance, which changes with frequency (it is Palace's
@@ -1821,7 +1825,7 @@ several terminals ([below](#wave-port-terminals-emerge)):
   port's voltage path. circuitRF renormalises them to the port's Z0. The run's notes give each wave port's
   mode impedance over the sweep. EMerge solves the mode at every frequency. On a face of one material, a
   coax's PTFE for example, the impedance is the same at every frequency.
-- **A reference plane moved by the port's Offset** is de-embedded with the mode's own β, before the
+- **A reference plane moved by the port's De-embed distance** is de-embedded with the mode's own β, before the
   renormalisation, and the run's notes say how far it moved.
 - **The run asks each face for a second mode** at the top of the sweep and warns when one propagates,
   as Palace's run does.
@@ -2226,6 +2230,10 @@ TE10 and TE01, with every cross term and reflection below 0.003; moving port 2's
 own β·d to 0.002°.
 
 ### Moving a 3D port's reference plane {#deembed-3d}
+
+A port's De-embed distance is the same quantity on a layout and in a 3D view: how far the reference plane moves into the
+line from where the port is drawn. One given on a [layout's port](layout-editor.html#port-deembed) comes with the port into a 3D
+view made from that layout. The port arrives lumped, and takes the distance when you make it a wave port.
 
 A wave or a wall port's **De-embed** distance (Properties, in the document's unit) moves its reference plane that far into the
 structure, and a negative distance moves it out. A positive distance takes that much line or guide off the answer. The metal
@@ -2682,7 +2690,7 @@ coordinates rather than re-derived here:
   under *Current density*. It is a per-cell |J| map — read it for where the current actually goes, not
   as a calibrated number.
 - **The de-embedding reference planes**, drawn where the engine reports them, and a dashed line for each plane moved by
-  a [Plane shift](#plane-shift). The dashed lines need no run: they show while the setup is open.
+  a [De-embed distance](#deembed-distance). The dashed lines need no run.
 
 **Every overlay is dropped the moment the artwork changes.** A mesh or a current map drawn over edited
 geometry looks like it still matches, which is worse than showing nothing.

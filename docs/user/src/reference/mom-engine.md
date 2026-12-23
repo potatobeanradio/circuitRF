@@ -772,8 +772,8 @@ there, launch included, and every cut cell instance's ports are such ports.</p>
 
 ### Where the reference plane sits {#reference-plane}
 
-A calibrated edge port is measured at the **drawn metal edge**. **Plane shift**, in the EM setup's
-[port list](em-setup.html#plane-shift), moves that plane into the port's line: the same calibration has measured the
+A calibrated edge port is measured at the **drawn metal edge**. The port's
+[De-embed distance](em-setup.html#deembed-distance) moves that plane into the port's line: the same calibration has measured the
 line's γ and Z<sub>c</sub>, so the length between the edge and the new plane is taken off the answer exactly, its loss
 included. A 20 mm line with one plane moved 8 mm in is the 12 mm line: on 1.6 mm FR-4 the two agree to
 |ΔS| 1.4 × 10⁻³ and a VSWR of 1.003 between their reflections, up to 6 GHz.
@@ -781,7 +781,7 @@ included. A 20 mm line with one plane moved 8 mm in is the 12 mm line: on 1.6 mm
 What is taken off is **the port's own line, not the metal that is drawn there**. While the metal between the edge and
 the plane is that line, the two are the same thing. Past a width step, a bend, a tee or metal closer than the
 calibration's clearance they are not, and the run says so: which port, how far in the change is, and how much of the
-shift lies beyond it.
+distance lies beyond it.
 
 <div class="callout warn">
 <span class="label">An inset-fed patch: stop at the patch's edge</span>

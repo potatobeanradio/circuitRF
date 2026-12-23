@@ -50,9 +50,12 @@ public sealed partial class Em3dPortRow : ObservableObject
     [ObservableProperty] private string _height = "";
     [ObservableProperty] private string _offsetUm = "";
 
+    /// <summary>What a blank De-embed cell means: the distance the layout's own port states, µm.</summary>
+    public string OffsetPlaceholder { get; init; } = "0";
+
     public bool IsWave => Kind == Em3dPortKind.Wave;
 
-    /// <summary>PWL-4 R-pwl4-6 — a wave or wall port: no Return (the box's face is its other end), and an Offset moving its
+    /// <summary>PWL-4 R-pwl4-6 — a wave or wall port: no Return (the box's face is its other end), and a De-embed distance moving its
     /// reference plane in.</summary>
     public bool IsWaveOrWall => Kind is Em3dPortKind.Wave or Em3dPortKind.Wall;
 
@@ -197,6 +200,7 @@ public sealed partial class EmSetupEditorViewModel
         Width = p.WidthFactor?.ToString("R", CultureInfo.InvariantCulture) ?? "",
         Height = p.HeightFactor?.ToString("R", CultureInfo.InvariantCulture) ?? "",
         OffsetUm = p.OffsetUm?.ToString("R", CultureInfo.InvariantCulture) ?? "",
+        OffsetPlaceholder = EmPlaneShifts.LabelUm(_lastPlanarPortRows?.FirstOrDefault(r => r.Number == p.Port)?.Label, _planeShiftUnits.Dbu).ToString("0.###", CultureInfo.InvariantCulture),
         ReturnChoices = Port3DReturnChoices,
         ReturnChoice = Port3DReturnChoices.FirstOrDefault(c => c.Name == (p.Return ?? "")) ?? Port3DReturnChoices[0],
         Side = _lastPlanarPortRows?.FirstOrDefault(r => r.Number == p.Port)?.Port?.Side,
@@ -259,7 +263,7 @@ public sealed partial class EmSetupEditorViewModel
             double? width = Num(r.Width), height = Num(r.Height), offset = Num(r.OffsetUm);
             if (width is double.NaN || height is double.NaN || offset is double.NaN)
             {
-                EigenFieldError = $"Port {n}'s width, height and offset must be numbers, or blank for the default.";
+                EigenFieldError = $"Port {n}'s width, height and De-embed distance must be numbers, or blank for the default.";
                 return;
             }
             var entry = new EmPort3D(n, r.Kind, width, height, offset, r.IsWaveOrWall ? null : r.ReturnName);

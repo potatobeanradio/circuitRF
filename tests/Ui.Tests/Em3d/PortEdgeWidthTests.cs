@@ -270,6 +270,51 @@ public sealed class PortEdgeWidthTests : IDisposable
         Assert.Empty(C3dHierarchy.StalePorts(doc, now));
     }
 
+    /// <summary>A layout port's De-embed distance waits on the lumped port a 3D view takes from it, becomes the distance when that port
+    /// is made a wave port, follows the layout while it is still the layout's, and is left alone once changed here.</summary>
+    [Fact]
+    public void ALayoutPortsDeembedDistance_BecomesTheWavePorts_AndFollowsTheLayout()
+    {
+        List<LayoutShape> Moved(double um)
+        {
+            var shapes = Pour(plane: true);
+            shapes.OfType<LabelShape>().Single(l => l.Text == "1").PortDeembed = Um(um);
+            return shapes;
+        }
+        var (cell, c3d, cws) = Board(Moved(500));
+        var made = C3dHierarchy.NewFromLayout(cell, c3d, cws).Document!;
+        made = C3dPersistence.Deserialize(C3dPersistence.Serialize(made));
+        Assert.All(made.Ports, p => Assert.Equal((Em3dPortKind.Lumped, 0d), (p.Kind, p.DeembedUm)));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(c3d)!);
+        C3dPersistence.SaveToFile(c3d, made);
+        var vm = new CircuitRF.Ui.ThreeD.C3dEditorViewModel(c3d, made, () => new CircuitRF.Ui.Tests.ThreeD.PatchRecordingBackend(), () => cws, a => a());
+        try
+        {
+            C3dPort One() => vm.Document.Ports.Single(p => p.Number == 1);
+            vm.SetPortKind([One()], Em3dPortKind.Wave);
+            Assert.Equal(500, One().DeembedUm);
+
+            CellCreate.WriteLayoutView(cell, "Board", Layout(Moved(800)));
+            var now = C3dHierarchy.PortsFromLayouts(vm.Document, c3d, cws);
+            Assert.Equal((500, 800), Assert.Single(C3dHierarchy.StalePorts(vm.Document, now)).DeembedUm);
+            Assert.Equal([1], C3dHierarchy.UpdatePorts(vm.Document, now).Updated);
+            Assert.Equal(800, One().DeembedUm);
+            Assert.Empty(C3dHierarchy.StalePorts(vm.Document, now));
+
+            Assert.Null(vm.SetPortDeembed(One(), 300));
+            CellCreate.WriteLayoutView(cell, "Board", Layout(Moved(900)));
+            now = C3dHierarchy.PortsFromLayouts(vm.Document, c3d, cws);
+            Assert.Empty(C3dHierarchy.StalePorts(vm.Document, now));
+            C3dHierarchy.UpdatePorts(vm.Document, now);
+            Assert.Equal(300, One().DeembedUm);
+
+            vm.SetPortKind([One()], Em3dPortKind.Lumped);
+            Assert.Equal(0, One().DeembedUm);
+        }
+        finally { vm.Dispose(); }
+    }
+
     /// <summary>A port out of step with its layout is usually refused and has nothing in the view to click: Update Ports from Layout
     /// is on its row's menu and on the view's menu with nothing selected, not only on the instance's, and it clears the report.</summary>
     [Fact]

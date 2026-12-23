@@ -53,7 +53,7 @@
 
                     <!-- ── Layer (common — hidden for an instance, which has no Layer of its own; it
                          paints on whatever layers its sub-cell uses) ────────────────────────── -->
-                    <Grid IsVisible="{Binding ShowLayer}" ColumnDefinitions="56,*">
+                    <Grid IsVisible="{Binding ShowLayer}" ColumnDefinitions="66,*">
                         <TextBlock Grid.Column="0" Text="Layer" VerticalAlignment="Center" FontSize="11"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                         <ComboBox Grid.Column="1"
@@ -78,7 +78,7 @@
                     </Grid>
 
                     <!-- ── Net (common — hidden for an all-bitmap selection, meaningless for an image) ── -->
-                    <Grid IsVisible="{Binding ShowNet}" ColumnDefinitions="56,*">
+                    <Grid IsVisible="{Binding ShowNet}" ColumnDefinitions="66,*">
                         <TextBlock Grid.Column="0" Text="Net" VerticalAlignment="Center" FontSize="11"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                         <TextBox Grid.Column="1" Text="{Binding NetText}" Tag="Net"
@@ -88,7 +88,7 @@
 
                     <!-- ── Locked: shapes, and shapes mixed with instances (the one field that applies to all of
                          them). An instance alone has its own Position Locked box. ── -->
-                    <Grid IsVisible="{Binding ShowLocked}" ColumnDefinitions="56,*">
+                    <Grid IsVisible="{Binding ShowLocked}" ColumnDefinitions="66,*">
                         <TextBlock Grid.Column="0" Text="Locked" VerticalAlignment="Center" FontSize="11"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                         <CheckBox Grid.Column="1" IsChecked="{Binding ShapeLockedValue, Mode=TwoWay}"
@@ -97,7 +97,7 @@
 
                     <!-- ── Rect / RoundedRect size + position (L1j §2) ─────────────────────── -->
                     <StackPanel IsVisible="{Binding ShowRectSize}" Spacing="2">
-                        <Grid ColumnDefinitions="56,*,56,*" RowDefinitions="Auto,Auto" ColumnSpacing="4" RowSpacing="2">
+                        <Grid ColumnDefinitions="66,*,56,*" RowDefinitions="Auto,Auto" ColumnSpacing="4" RowSpacing="2">
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Width" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
                                        ToolTip.Tip="Keeps the left edge fixed; moves the right edge."/>
@@ -130,7 +130,7 @@
                     </StackPanel>
 
                     <!-- ── RoundedRect ───────────────────────────────────────────────────── -->
-                    <Grid IsVisible="{Binding ShowRoundedRect}" ColumnDefinitions="56,*">
+                    <Grid IsVisible="{Binding ShowRoundedRect}" ColumnDefinitions="66,*">
                         <TextBlock Grid.Column="0" Text="Corner R" VerticalAlignment="Center" FontSize="11"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                         <TextBox Grid.Column="1" Text="{Binding CornerRadiusText}" Tag="CornerRadius"
@@ -140,7 +140,7 @@
                     </Grid>
 
                     <!-- ── Circle ────────────────────────────────────────────────────────── -->
-                    <Grid IsVisible="{Binding ShowCircle}" ColumnDefinitions="56,*">
+                    <Grid IsVisible="{Binding ShowCircle}" ColumnDefinitions="66,*">
                         <TextBlock Grid.Column="0" Text="Radius" VerticalAlignment="Center" FontSize="11"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                         <TextBox Grid.Column="1" Text="{Binding RadiusText}" Tag="Radius"
@@ -151,7 +151,7 @@
 
                     <!-- ── Via (docs/sonnet-briefs/brief-via-primitive-and-stackup.md §4.1) ────── -->
                     <StackPanel IsVisible="{Binding ShowVia}" Spacing="4">
-                        <Grid ColumnDefinitions="56,*,56,*" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="66,*,56,*" ColumnSpacing="4">
                             <TextBlock Grid.Column="0" Text="Pad" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding ViaPadSizeText}" Tag="ViaPadSize"
@@ -166,7 +166,7 @@
                                       GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
                                       FontSize="11" Padding="4,2"/>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*,56,*" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="66,*,56,*" ColumnSpacing="4">
                             <TextBlock Grid.Column="0" Text="X" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
                                        ToolTip.Tip="Via center — moves the whole via (pad and drill together)."/>
@@ -187,7 +187,7 @@
                              "which layers does this via connect?" was otherwise unanswerable from the
                              editor, and a via whose layer resolves no span is inert in DRC, in EM and
                              in every export. -->
-                        <Grid ColumnDefinitions="56,*" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="66,*" ColumnSpacing="4">
                             <TextBlock Grid.Column="0" Text="Spans" VerticalAlignment="Top" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
                                        ToolTip.Tip="Which two conductors this via joins. Set on the via entry in the technology editor's Stackup tab — the via's drawing layer is what selects the entry, so a different span means a different layer."/>
@@ -199,7 +199,7 @@
 
                     <!-- ── Path ──────────────────────────────────────────────────────────── -->
                     <StackPanel IsVisible="{Binding ShowPath}" Spacing="4">
-                        <Grid ColumnDefinitions="56,*">
+                        <Grid ColumnDefinitions="66,*">
                             <TextBlock Grid.Column="0" Text="Width" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding PathWidthText}" Tag="PathWidth"
@@ -207,7 +207,7 @@
                                       GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
                                       FontSize="11" Padding="4,2"/>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*">
+                        <Grid ColumnDefinitions="66,*">
                             <TextBlock Grid.Column="0" Text="End" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <ComboBox Grid.Column="1"
@@ -220,7 +220,7 @@
 
                     <!-- ── Label ─────────────────────────────────────────────────────────── -->
                     <StackPanel IsVisible="{Binding ShowLabel}" Spacing="4">
-                        <Grid ColumnDefinitions="56,*">
+                        <Grid ColumnDefinitions="66,*">
                             <TextBlock Grid.Column="0" Text="Text" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding LabelText}" Tag="LabelText"
@@ -231,32 +231,37 @@
                              LABEL's font size in both cases, and the owner could not tell that from the
                              word "Height" on a port. The port's excitation width is the read-only row
                              below, so the two quantities are never confused again. -->
-                        <Grid ColumnDefinitions="56,*">
+                        <Grid ColumnDefinitions="66,*">
                             <TextBlock Grid.Column="0" Text="{Binding LabelHeightCaption}" VerticalAlignment="Center" FontSize="11"
                                        ToolTip.Tip="The height of the label's own text: a cap height in the Stroke font, an em size in Sans. It has nothing to do with a port's excitation width."
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding LabelHeightText}" Tag="LabelHeight"
                                       Classes.error="{Binding HasLabelHeightError}" ToolTip.Tip="{Binding LabelHeightError}"
                                       GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
-                                      FontSize="11" Padding="4,2"/>
+                                      FontSize="11" Padding="4,2">
+                                <TextBox.InnerRightContent>
+                                    <TextBlock Text="{Binding LengthUnit}" FontSize="11" Margin="4,0,6,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                                </TextBox.InnerRightContent>
+                            </TextBox>
                         </Grid>
                         <!-- brief-port-width-planar-and-c3d R-pw1-0: how wide an edge port is, in every run (planar
                              and 3D). Checked: the whole conductor edge it stands on, and Width is disabled showing
                              that edge. Unchecked: Width is live; blank means 2 × the height to the return, centred
                              on the port. Width is disabled, never hidden, so nothing below it moves. -->
-                        <Grid ColumnDefinitions="56,*" IsVisible="{Binding ShowPortDirection}">
+                        <Grid ColumnDefinitions="66,*" IsVisible="{Binding ShowPortDirection}">
                             <CheckBox Grid.Column="1" Content="Use edge width" FontSize="11"
                                       IsChecked="{Binding PortUseEdgeWidthValue, Mode=TwoWay}"
                                       ToolTip.Tip="Drive the whole conductor edge the port stands on, in planar and 3D runs alike. Uncheck to give the port a Width of its own, centred on the port; blank is twice the height to the return."/>
                         </Grid>
                         <!-- brief-icp-2a: an Uncalibrated Port. Disabled, never hidden, for a port that is not an edge port. -->
-                        <Grid ColumnDefinitions="56,*" IsVisible="{Binding ShowPortDirection}">
+                        <Grid ColumnDefinitions="66,*" IsVisible="{Binding ShowPortDirection}">
                             <CheckBox Grid.Column="1" Content="Uncalibrated port" FontSize="11"
                                       IsChecked="{Binding PortUncalibratedValue, Mode=TwoWay}"
                                       IsEnabled="{Binding PortUncalibratedEditable}"
                                       ToolTip.Tip="Drive this edge port at its cut without de-embedding it. Its launch stays in the result, and metal close to its feed no longer stops the run; use it where a calibrated port cannot sit, such as a device's pins."/>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*" IsVisible="{Binding ShowPortDirection}">
+                        <Grid ColumnDefinitions="66,*" IsVisible="{Binding ShowPortDirection}">
                             <TextBlock Grid.Column="0" Text="Width" VerticalAlignment="Center" FontSize="11"
                                        ToolTip.Tip="The port's width along the conductor edge, centred on the port, in planar and 3D runs alike. Live only with Use edge width unchecked. Blank: twice the height to the return, clipped to the edge."
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
@@ -264,9 +269,31 @@
                                       PlaceholderText="{Binding PortWidthText}" IsEnabled="{Binding PortWidthEditable}"
                                       Classes.error="{Binding HasPortWidthError}" ToolTip.Tip="{Binding PortWidthError}"
                                       GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
-                                      FontSize="11" Padding="4,2"/>
+                                      FontSize="11" Padding="4,2">
+                                <TextBox.InnerRightContent>
+                                    <TextBlock Text="{Binding LengthUnit}" FontSize="11" Margin="4,0,6,0" VerticalAlignment="Center"
+                                               IsVisible="{Binding PortWidthStatedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                                </TextBox.InnerRightContent>
+                            </TextBox>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*">
+                        <!-- The port's De-embed distance, named as a 3D port's is. Disabled, never hidden, on a port that takes none. -->
+                        <Grid ColumnDefinitions="66,*" IsVisible="{Binding ShowPortDirection}">
+                            <TextBlock Grid.Column="0" Text="De-embed" VerticalAlignment="Center" FontSize="11"
+                                       ToolTip.Tip="How far into the line the reference plane moves from the drawn edge. Used by planar runs and 3D wave and wall ports."
+                                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                            <TextBox Grid.Column="1" Text="{Binding PortDeembedText}" Tag="PortDeembed" PlaceholderText="0"
+                                      IsEnabled="{Binding PortDeembedEditable}"
+                                      Classes.error="{Binding HasPortDeembedError}" ToolTip.Tip="{Binding PortDeembedError}"
+                                      GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
+                                      FontSize="11" Padding="4,2">
+                                <TextBox.InnerRightContent>
+                                    <TextBlock Text="{Binding LengthUnit}" FontSize="11" Margin="4,0,6,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
+                                </TextBox.InnerRightContent>
+                            </TextBox>
+                        </Grid>
+                        <Grid ColumnDefinitions="66,*">
                             <TextBlock Grid.Column="0" Text="Rotation" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <ComboBox Grid.Column="1"
@@ -278,7 +305,7 @@
                         <!-- An EM port's direction: the way current flows INTO the structure. Shown
                              only for a selection that is entirely ports; the canvas Rotate gesture
                              advances the same value. -->
-                        <Grid ColumnDefinitions="56,*" IsVisible="{Binding ShowPortDirection}">
+                        <Grid ColumnDefinitions="66,*" IsVisible="{Binding ShowPortDirection}">
                             <TextBlock Grid.Column="0" Text="Direction" VerticalAlignment="Center" FontSize="11"
                                        ToolTip.Tip="Which way current flows into the structure. Rotate the port to change it."
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
@@ -292,7 +319,7 @@
                              combo, the port's right-click menu on the canvas and the EM setup panel's
                              port list are three editors of one field — and a change here redraws the
                              port immediately, because the drawing is where the value lives. -->
-                        <Grid ColumnDefinitions="56,*" IsVisible="{Binding ShowPortDirection}">
+                        <Grid ColumnDefinitions="66,*" IsVisible="{Binding ShowPortDirection}">
                             <TextBlock Grid.Column="0" Text="Port type" VerticalAlignment="Center" FontSize="11"
                                        ToolTip.Tip="An EDGE port is driven at the end face of a conductor and has a feed outside its cut, so it is de-embedded. An INTERNAL DELTA GAP cuts the metal in the middle, with metal on both sides and no feed to remove. An INTERNAL (to ground) port drives current down through a via into the ground plane instead of cutting the trace at all."
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
@@ -308,7 +335,7 @@
                              deliberate act rather than a default. -->
                         <!-- LVP-1 — an internal port's Return is a LEVEL: the ground plane or another conductor's metal. The
                              two combos share one cell, so the row never moves when the port's type changes. -->
-                        <Grid ColumnDefinitions="56,*" IsVisible="{Binding ShowPortDirection}">
+                        <Grid ColumnDefinitions="66,*" IsVisible="{Binding ShowPortDirection}">
                             <TextBlock Grid.Column="0" Text="Return" VerticalAlignment="Center" FontSize="11"
                                        ToolTip.Tip="What this port's negative terminal is. The ground plane is analytic and laterally infinite; a drawn conductor is meshed metal, cut a second time at the same station and driven against the signal cut. An internal port may instead return through the metal of another layer, which puts it between the two layers' metal."
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
@@ -330,7 +357,7 @@
                              guessed: the nearest other conductor is not the same question as the
                              return path, and referencing a port to the wrong one changes which loop
                              the answer is about. -->
-                        <Grid ColumnDefinitions="56,*,Auto" ColumnSpacing="4" IsVisible="{Binding ShowPortReturn}">
+                        <Grid ColumnDefinitions="66,*,Auto" ColumnSpacing="4" IsVisible="{Binding ShowPortReturn}">
                             <TextBlock Grid.Column="0" Text="Return at" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <SelectableTextBlock Grid.Column="1" Text="{Binding PortReturnText}" VerticalAlignment="Center"
@@ -342,7 +369,7 @@
                         </Grid>
                         <!-- brief-silkscreen-stroke-font.md R-ssf-8: the font, and a stroke label's pen. A blank pen
                              is the default, which the watermark shows. -->
-                        <Grid ColumnDefinitions="56,*">
+                        <Grid ColumnDefinitions="66,*">
                             <TextBlock Grid.Column="0" Text="Font" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <ComboBox Grid.Column="1"
@@ -352,7 +379,7 @@
                                       HorizontalAlignment="Stretch"
                                       FontSize="11" Padding="4,2"/>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*" IsVisible="{Binding ShowLabelPenWidth}">
+                        <Grid ColumnDefinitions="66,*" IsVisible="{Binding ShowLabelPenWidth}">
                             <TextBlock Grid.Column="0" Text="Pen width" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding LabelPenWidthText}" Tag="LabelPenWidth"
@@ -361,7 +388,7 @@
                                       GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
                                       FontSize="11" Padding="4,2"/>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*">
+                        <Grid ColumnDefinitions="66,*">
                             <TextBlock Grid.Column="0" Text="Style" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <ComboBox Grid.Column="1"
@@ -370,7 +397,7 @@
                                       HorizontalAlignment="Stretch"
                                       FontSize="11" Padding="4,2"/>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*,56,*" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="66,*,56,*" ColumnSpacing="4">
                             <TextBlock Grid.Column="0" Text="X" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding LabelXText}" Tag="LabelX"
@@ -388,7 +415,7 @@
 
                     <!-- ── Bitmap (docs/sonnet-briefs/brief-layout-bitmaps-and-insert-button.md) ──────── -->
                     <StackPanel IsVisible="{Binding ShowBitmap}" Spacing="4">
-                        <Grid ColumnDefinitions="56,*,Auto">
+                        <Grid ColumnDefinitions="66,*,Auto">
                             <TextBlock Grid.Column="0" Text="Path" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding BitmapPathText}" Tag="BitmapPath"
@@ -398,7 +425,7 @@
                                       FontSize="11" Padding="4,2" Margin="0,0,4,0"/>
                             <Button Grid.Column="2" Content="Browse…" Click="OnBitmapBrowseClick" FontSize="11" Padding="6,2"/>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*,56,*" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="66,*,56,*" ColumnSpacing="4">
                             <TextBlock Grid.Column="0" Text="X" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
                                        ToolTip.Tip="Where the picture's centre is."/>
@@ -414,7 +441,7 @@
                                       GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
                                       FontSize="11" Padding="4,2"/>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*,56,*" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="66,*,56,*" ColumnSpacing="4">
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Width" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding BitmapWidthText}" Tag="BitmapWidth"
@@ -428,12 +455,12 @@
                                       GotFocus="OnFieldGotFocus" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
                                       FontSize="11" Padding="4,2"/>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*">
+                        <Grid ColumnDefinitions="66,*">
                             <CheckBox Grid.Column="1" IsChecked="{Binding BitmapKeepAspect, Mode=TwoWay}" FontSize="11"
                                       Content="Keep aspect ratio"
                                       ToolTip.Tip="Changing the width changes the height with it, and the other way round."/>
                         </Grid>
-                        <Grid ColumnDefinitions="56,*">
+                        <Grid ColumnDefinitions="66,*">
                             <TextBlock Grid.Column="0" Text="Opacity" VerticalAlignment="Center" FontSize="11"
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"/>
                             <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
@@ -456,7 +483,7 @@
                     <props:LayoutInstancePropertiesView IsVisible="{Binding IsInstanceContext}"/>
 
                     <!-- ── Flatten tolerance (Curve / Path / Circle / RoundedRect) — blank = inherit ── -->
-                    <Grid IsVisible="{Binding ShowFlattenTol}" ColumnDefinitions="56,*">
+                    <Grid IsVisible="{Binding ShowFlattenTol}" ColumnDefinitions="66,*">
                         <TextBlock Grid.Column="0" Text="Flatten" VerticalAlignment="Center" FontSize="11"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
                                    ToolTip.Tip="Flatten tolerance override. Blank inherits the technology default."/>

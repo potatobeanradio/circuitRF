@@ -94,15 +94,6 @@ public static class EmDiagnostics
         "port back to an edge port.",
         ("kernelName", kernelName));
 
-    /// <summary>brief-em-port-plane-shift D2 — a moved reference plane on the kernel that measures no line.</summary>
-    public static Diagnostic PlaneShiftNeedsFullWave(int port, double um, string kernelName) => Diagnostic.Create(
-        "em.port.plane-shift-needs-full-wave",
-        DiagnosticSeverity.Error,
-        "Port {port}'s reference plane is moved {um} µm into its line, and the analysis this setup resolved to is the {kernelName}, " +
-        "which calibrates no port: its line is the whole of its answer. Set Analysis to the full-wave planar kernel, or clear port " +
-        "{port}'s plane shift.",
-        ("port", port), ("um", EmPlaneShifts.Um(um)), ("kernelName", kernelName));
-
     /// <summary>
     /// brief-lcp-1 R-lcp1-6 — <see cref="InternalPortNeedsFullWave"/>'s refusal, in the words of a setup that names component
     /// ports: what the user asked for is a port across a part, not an internal port, so the sentence says that. Same id,

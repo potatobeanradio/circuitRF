@@ -2622,6 +2622,17 @@ public sealed partial class LayoutEditorViewModel : ObservableObject
         RebuildOverlay();
     }
 
+    /// <summary>Writes one port's De-embed distance onto its label, DBU, null for none: one undo entry.</summary>
+    public void SetPortDeembed(int shapeIndex, long? distance)
+    {
+        if (shapeIndex < 0 || shapeIndex >= Model.Shapes.Count) return;
+        if (Model.Shapes[shapeIndex] is not LabelShape { IsPort: true } port || port.PortDeembed == distance) return;
+
+        Execute(new Commands.Layout.SetShapeFieldCommand<long?>(Model, "De-embed distance", port.PortDeembed, distance,
+            v => port.PortDeembed = v, LayoutChangeInfo.Updated([shapeIndex])));
+        RebuildOverlay();
+    }
+
     /// <summary>The user's words for a port type — said once, so the menu, the inspector and the undo
     /// entry cannot drift apart.</summary>
     public static string DescribePortKind(PlanarPortKind kind) => kind switch

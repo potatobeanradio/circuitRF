@@ -88,13 +88,13 @@ per name that drives it — each cell parameter, and each VAR of the schematic a
 so a dimension written with <code>w50</code> follows the schematic's <code>w50</code> when the cell is simulated by EM in 3D. See
 <a href="em-cells.html#in-3d">EM cells</a>.</p>
 <p>The 3D view's ports are its own from then on, each remembering which placed layout and which of its port labels it
-came from. When a placed layout's port changes afterwards (its <strong>Width</strong> or <strong>Use edge width</strong>, or where its label is),
+came from. When a placed layout's port changes afterwards (its <strong>Width</strong>, <strong>Use edge width</strong> or <strong>De-embed</strong>, or where its label is),
 opening the 3D view, or saving the layout while it is open, posts one message per port that no longer matches; nothing
 is rewritten. A port whose label has moved is usually refused, drawn only as a red outline that cannot be clicked.
 <strong>Update Ports from Layout</strong> — on the port's row in the object tree, on the placed layout's row, and on the view's own
 right-click menu while any port is out of step — updates those ports to what the
 layouts build now and brings in any label no port stands for yet, as one step you can undo. A port you resized, moved or
-gave another type in the 3D view keeps that and only moves with its label; to take the layout's own sheet instead, delete
+gave another type in the 3D view keeps that and only moves with its label, and a <strong>De-embed</strong> distance you changed there is kept; to take the layout's own sheet instead, delete
 the port and update again. When the whole layout has moved away from what the 3D view draws around it, move the placed
 layout back instead: the message says by how much. Two placed layouts often
 both number a port 1: the later one's comes in at the next free number, and the Messages panel says which became

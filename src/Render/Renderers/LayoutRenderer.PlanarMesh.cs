@@ -345,7 +345,7 @@ public static partial class LayoutRenderer
     /// mystery" — a line across the conductor at each port's own cut.
     ///
     /// <para><b>Nothing here is computed.</b> L8d's D2 fixes the calibration's cut at the shared edge of the
-    /// two outermost cells, one cell in from the drawn metal; a port's plane shift moves the published plane, not this cut, and
+    /// two outermost cells, one cell in from the drawn metal; a port's De-embed distance moves the published plane, not this cut, and
     /// is drawn by <see cref="DrawShiftedPlanes"/>. This draws <c>PlanarPortResolution.ReferencePlaneM</c> verbatim,
     /// between that port's own outermost transverse gridlines.</para>
     /// </summary>
@@ -380,6 +380,19 @@ public static partial class LayoutRenderer
             else
                 canvas.DrawLine(ps.X(t0), ps.Y(plane), ps.X(t1), ps.Y(plane), paint);
         }
+    }
+
+    /// <summary>Where <paramref name="label"/>'s own De-embed distance puts its reference plane, or null when it states none or is not
+    /// an edge port on a conductor.</summary>
+    private static PlanarShiftedPlane? LabelPlane(LabelShape label, LayoutPortDirection.ConductorLookup? conductorAt, int dbuPerMicron)
+    {
+        if (label.PortDeembed is not > 0 || label.PortKind is not (null or PlanarPortKind.Edge) || conductorAt is null
+            || LayoutPortDirection.Resolve(conductorAt, label) is not { Interior: false } hint) return null;
+        var (ux, uy) = LayoutPortDirection.UnitVector(hint.Direction);
+        var (px, py) = LayoutPortDirection.PerpendicularVector(hint.Direction);
+        double m = 1e-6 / dbuPerMicron, d = label.PortDeembed.Value, half = hint.WidthDbu / 2.0;
+        double x = hint.PlaneX + ux * d, y = hint.PlaneY + uy * d;
+        return new PlanarShiftedPlane(0, new EmPoint((x - px * half) * m, (y - py * half) * m), new EmPoint((x + px * half) * m, (y + py * half) * m));
     }
 
     /// <summary>brief-em-port-plane-shift — each port's reference plane moved into its line: dashed, across the port's own width,

@@ -1,4 +1,4 @@
-// brief-em-port-plane-shift — the port list's Plane shift box, and the dashed plane on the layout that follows it as it is typed.
+// brief-em-port-plane-shift — the port list's De-embed box, and the dashed plane on the layout that follows it as it is typed.
 
 using System;
 using System.Collections.Generic;
@@ -10,7 +10,7 @@ namespace CircuitRF.Ui.Layout.Em;
 
 public sealed partial class EmPortZ0Row
 {
-    /// <summary>How far the port's reference plane is moved into its line, in the layout's display unit; blank is none.</summary>
+    /// <summary>The port's De-embed distance, as its layout label states it, in the layout's display unit; blank is none.</summary>
     [ObservableProperty] private string _planeShiftText = "";
     [ObservableProperty] private string? _planeShiftError;
 
@@ -20,7 +20,7 @@ public sealed partial class EmPortZ0Row
     /// <summary>A calibrated edge port takes one. A port that no longer does keeps the box open while it holds a value, so it can be cleared.</summary>
     public bool PlaneShiftEnabled { get; init; }
 
-    /// <summary>What the setup holds, as the box shows it.</summary>
+    /// <summary>What the label holds, as the box shows it.</summary>
     internal string PlaneShiftStored { get; init; } = "";
 
     public event Action? PlaneShiftTyped;
@@ -38,35 +38,44 @@ public sealed partial class EmSetupEditorViewModel
 
     private (LayoutUnit Unit, int Dbu) _planeShiftUnits = (LayoutUnit.Um, 1000);
 
-    private string PlaneShiftTextOf(int port)
+    /// <summary>Writes a port's De-embed distance (DBU, null for none) onto its label, in the layout's own editor and undo stack, as
+    /// <see cref="SetPortKind"/> does its type. Set by the workspace.</summary>
+    public Action<LabelShape, long?>? SetPortDeembed { get; set; }
+
+    private string DeembedText(LabelShape? label)
     {
-        double um = Working.PlaneShiftUm(port);
-        if (um == 0) return "";
-        var (unit, dbu) = _planeShiftUnits;
-        return LayoutUnits.Format((long)Math.Round(um * dbu, MidpointRounding.AwayFromZero), unit, dbu, LayoutUnits.SpellDecimals(unit, dbu));
+        if (label?.PortDeembed is not { } dbu || dbu == 0) return "";
+        var (unit, perMicron) = _planeShiftUnits;
+        return LayoutUnits.Format(dbu, unit, perMicron, LayoutUnits.SpellDecimals(unit, perMicron));
     }
 
-    /// <summary>What a box holds: micrometres, zero for a blank one, or why it cannot be read.</summary>
-    private (double Um, string? Error) ReadPlaneShift(string text)
+    /// <summary>What a box holds: micrometres, null for a blank one, or why it cannot be read.</summary>
+    private (double? Um, string? Error) ReadPlaneShift(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return (0, null);
+        if (string.IsNullOrWhiteSpace(text)) return (null, null);
         var (unit, dbu) = _planeShiftUnits;
-        if (!LayoutUnits.TryParse(text, unit, dbu, out long d)) return (0, "Enter a distance.");
-        return d < 0 ? (0, PlanarPlaneShift.InwardOnly) : ((double)d / dbu, null);
+        if (!LayoutUnits.TryParse(text, unit, dbu, out long d)) return (null, "Enter a distance.");
+        return d < 0 ? (null, PlanarPlaneShift.InwardOnly) : ((double)d / dbu, null);
     }
 
-    /// <summary>Commits one row's box: one undo entry, or nothing when it says what the setup already does.</summary>
+    /// <summary>Commits one row's box: one undo entry on the layout, or nothing when it says what the port already does.</summary>
     public void CommitPlaneShift(EmPortZ0Row row)
     {
         if (_suppressCommit || row.PlaneShiftText.Trim() == row.PlaneShiftStored) { row.PlaneShiftError = null; return; }
         var (um, error) = ReadPlaneShift(row.PlaneShiftText);
         row.PlaneShiftError = error;
-        if (error is not null || um == Working.PlaneShiftUm(row.PortNumber)) return;
-
-        var before = SnapshotJson();
-        Working.PortPlaneShifts = [.. Working.PortPlaneShifts.Where(s => s.Port != row.PortNumber)
-                                         .Concat(um == 0 ? [] : new[] { new EmPortPlaneShift(row.PortNumber, um) }).OrderBy(s => s.Port)];
-        CommitEdit(before, $"Change port {row.PortNumber} plane shift");
+        if (error is not null || row.PortLabel is not { } label) return;
+        long? distance = um is null or 0 ? null : (long)Math.Round(um.Value * _planeShiftUnits.Dbu);
+        if (distance != label.PortDeembed)
+        {
+            if (SetPortDeembed is null)
+            {
+                SaveError?.Invoke($"Port {row.PortNumber}'s De-embed distance could not be changed: it is stored on the port in the layout, " +
+                                  "and this EM setup has no workspace to edit the layout in.");
+                return;
+            }
+            SetPortDeembed(label, distance);
+        }
         Refresh();
     }
 
@@ -76,8 +85,8 @@ public sealed partial class EmSetupEditorViewModel
         ShiftedPlanes = PlanarProblem is not { } problem ? [] : PlanarPlaneShift.Planes(problem,
             [.. PlanarPorts.Select(p => p with
             {
-                PlaneShiftM = PortRows.FirstOrDefault(r => r.PortNumber == p.Number) is { PlaneShiftEnabled: true } row
-                    ? ReadPlaneShift(row.PlaneShiftText).Um * 1e-6 : 0,
+                PlaneShiftM = p is { Kind: PlanarPortKind.Edge, Uncalibrated: false } && PortRows.FirstOrDefault(r => r.PortNumber == p.Number) is { } row
+                    ? (ReadPlaneShift(row.PlaneShiftText).Um ?? 0) * 1e-6 : 0,
             })]);
         if (typed) ShiftedPlanesChanged?.Invoke();
     }

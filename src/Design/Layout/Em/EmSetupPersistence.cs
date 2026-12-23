@@ -1571,16 +1571,6 @@ public sealed class CemThermal
     public Dictionary<string, JsonElement>? Unread { get; set; }
 }
 
-/// <summary>brief-em-port-plane-shift D1: one entry of <see cref="CemFile.PortPlaneShifts"/>.</summary>
-public sealed class CemPortPlaneShift
-{
-    /// <summary>The port's number.</summary>
-    public int Port { get; set; }
-
-    /// <summary>How far its reference plane moves into its line from the drawn metal edge, micrometres. Not negative.</summary>
-    public double Um { get; set; }
-}
-
 /// <summary>brief-sdl-5: one entry of <see cref="CemFile.SchematicPortZ0s"/>.</summary>
 public sealed class CemSchematicPortZ0
 {
@@ -1627,11 +1617,6 @@ public sealed class CemFile
     /// port number. <b>Null when empty</b> (WhenWritingNull), so a setup it never wrote to is written exactly as
     /// before.</summary>
     public List<CemSchematicPortZ0>? SchematicPortZ0s { get; set; }
-
-    /// <summary>How far each port's reference plane is moved into its line, by port number: that length of the port's own measured
-    /// line is taken off the answer. Calibrated edge ports of a planar run only. <b>Null when none is stated</b>
-    /// (WhenWritingNull), so such a setup is written exactly as before.</summary>
-    public List<CemPortPlaneShift>? PortPlaneShifts { get; set; }
 
     /// <summary>
     /// Optional per-port TYPE (edge / internal delta gap) in extractor order, written as enum names
@@ -2045,9 +2030,6 @@ public static class EmSetupPersistence
         SchematicPortZ0s = s.SchematicPortZ0s.Count > 0
             ? [.. s.SchematicPortZ0s.Select(kv => new CemSchematicPortZ0 { Port = kv.Key, Real = kv.Value.Real, Imag = kv.Value.Imaginary })]
             : null,
-        PortPlaneShifts = s.PortPlaneShifts.Count > 0
-            ? [.. s.PortPlaneShifts.Select(p => new CemPortPlaneShift { Port = p.Port, Um = p.Um })]
-            : null,
         PortKinds   = FlattenPortKinds(s.PortKinds),
         AnalysisLevelNames = s.AnalysisLevelNames.Count > 0 ? [.. s.AnalysisLevelNames] : null,
         Mesh = new CemMesh
@@ -2202,7 +2184,6 @@ public static class EmSetupPersistence
         SchematicPortZ0s       = f.SchematicPortZ0s is { } sz
             ? new SortedDictionary<int, Complex>(sz.GroupBy(e => e.Port).ToDictionary(g => g.Key, g => new Complex(g.Last().Real, g.Last().Imag)))
             : [],
-        PortPlaneShifts        = f.PortPlaneShifts is { } planeShifts ? [.. planeShifts.Select(p => new EmPortPlaneShift(p.Port, p.Um))] : [],
         PortKinds              = f.PortKinds is { } pk ? [.. pk] : [],
         AnalysisLevelNames     = f.AnalysisLevelNames is { } lv ? [.. lv] : [],
         Mesh = new EmMeshSettings(

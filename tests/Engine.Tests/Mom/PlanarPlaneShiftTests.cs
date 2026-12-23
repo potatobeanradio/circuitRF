@@ -126,7 +126,7 @@ public sealed class PlanarPlaneShiftTests(ITestOutputHelper output)
                  })
         {
             Assert.StartsWith("Port 1's reference plane is moved 2 mm into its line", Why(p, deembed));
-            Assert.Contains("Clear port 1's plane shift", Why(p, deembed));
+            Assert.Contains("Clear port 1's De-embed distance", Why(p, deembed));
         }
         Assert.EndsWith(PlanarPlaneShift.InwardOnly, Why(Shifted(port, -1e-3)));
         Assert.Contains("ends 20 mm in", Why(Shifted(port, 21e-3)));

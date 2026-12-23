@@ -1385,7 +1385,7 @@ public static partial class LayoutRenderer
                 Height = effectiveHeight, RotationDegrees = label.RotationDegrees, IsPort = label.IsPort,
                 PortDirection = label.PortDirection, PortLayer = label.PortLayer,
                 PortReference = label.PortReference, PortReturn = label.PortReturn, PortReturnLevel = label.PortReturnLevel, PortKind = label.PortKind,
-                PortWidth = label.PortWidth, PortUseEdgeWidth = label.PortUseEdgeWidth, PortUncalibrated = label.PortUncalibrated, Style = label.Style,
+                PortWidth = label.PortWidth, PortUseEdgeWidth = label.PortUseEdgeWidth, PortUncalibrated = label.PortUncalibrated, PortDeembed = label.PortDeembed, Style = label.Style,
                 Font = label.Font, StrokeWidth = label.StrokeWidth,
                 HAlign = label.HAlign, VAlign = label.VAlign,
             };
@@ -3592,7 +3592,7 @@ public static partial class LayoutRenderer
             Height = effectiveHeight, RotationDegrees = label.RotationDegrees, IsPort = label.IsPort,
             PortDirection = label.PortDirection, PortLayer = label.PortLayer,
             PortReference = label.PortReference, PortReturn = label.PortReturn, PortReturnLevel = label.PortReturnLevel, PortKind = label.PortKind,
-            PortWidth = label.PortWidth, PortUseEdgeWidth = label.PortUseEdgeWidth, PortUncalibrated = label.PortUncalibrated, Style = label.Style,
+            PortWidth = label.PortWidth, PortUseEdgeWidth = label.PortUseEdgeWidth, PortUncalibrated = label.PortUncalibrated, PortDeembed = label.PortDeembed, Style = label.Style,
             Font = label.Font, StrokeWidth = label.StrokeWidth,
             HAlign = label.HAlign, VAlign = label.VAlign,
         };
@@ -3693,6 +3693,13 @@ public static partial class LayoutRenderer
             DrawPortMarker(canvas, label, index < 0 ? markConductorAt : lookupOf?.Invoke(index) ?? conductorAt, ps, scaleUm, layerColor,
                            opts.Theme.Background, counters, opts.PlanarMesh, dbuPerMicron, tech,
                            readOnly: readOnly?.Contains(index) == true);
+        // The interactive canvas only (ShiftedPlanes is null elsewhere): where each port's own De-embed distance puts its plane. The
+        // open setup's planes are drawn already, from what that run would use.
+        if (opts.ShiftedPlanes is { } fromSetup)
+            DrawShiftedPlanes(canvas,
+                [.. ports.Where(p => p.Index >= 0 && !(EmPortExtraction.TryNumberOf(p.Label, out int n) && fromSetup.Any(s => s.Port == n)))
+                         .Select(p => LabelPlane(p.Label, lookupOf?.Invoke(p.Index) ?? conductorAt, dbuPerMicron)).OfType<PlanarShiftedPlane>()],
+                opts.Theme, ps, dbuPerMicron, scaleUm);
         foreach (var name in names)
         {
             if (name.Leader is not { } l) continue;

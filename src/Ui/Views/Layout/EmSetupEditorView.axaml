@@ -724,7 +724,7 @@
                             <TextBlock Grid.Column="3" Classes="colhdr" Text="Return" ToolTip.Tip="{x:Static em:EmSetupEditorViewModel.Port3DReturnTip}"/>
                             <TextBlock Grid.Column="4" Classes="colhdr" TextWrapping="Wrap" Text="Width (× w)"/>
                             <TextBlock Grid.Column="5" Classes="colhdr" TextWrapping="Wrap" Text="Height (× h)"/>
-                            <TextBlock Grid.Column="6" Classes="colhdr" TextWrapping="Wrap" Text="Offset (µm)"/>
+                            <TextBlock Grid.Column="6" Classes="colhdr" TextWrapping="Wrap" Text="De-embed (µm)"/>
                         </Grid>
                         <ItemsControl ItemsSource="{Binding ViewModel.Port3DRows}">
                             <ItemsControl.ItemTemplate>
@@ -773,8 +773,8 @@
                                                  PlaceholderText="rule" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
                                                  ToolTip.Tip="The wave port's height in multiples of the line's height above its return. Blank: 8."/>
                                         <TextBox Grid.Column="6" Classes="cell" Tag="Ports3D" Text="{Binding OffsetUm}" IsEnabled="{Binding IsWaveOrWall}"
-                                                 PlaceholderText="0" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
-                                                 ToolTip.Tip="How far into the structure a wave or wall port's reference plane lies: the solvers measure there, so the line between is de-embedded."/>
+                                                 PlaceholderText="{Binding OffsetPlaceholder}" LostFocus="OnFieldLostFocus" KeyDown="OnFieldKeyDown"
+                                                 ToolTip.Tip="How far into the line a wave or wall port's reference plane moves. Blank: the port's own De-embed."/>
                                         <!-- Only a leftover row can go: a port the layout labels is
                                              configured, never removed, here. -->
                                         <Button Grid.Column="7" Content="✕" Padding="6,0"
@@ -807,7 +807,7 @@
                             <TextBlock Grid.Column="1" Classes="colhdr" Text="Name"/>
                             <TextBlock Grid.Column="2" Classes="colhdr" Text="Kind" ToolTip.Tip="{x:Static em:EmSetupEditorViewModel.FacePortTableTip}"/>
                             <TextBlock Grid.Column="3" Classes="colhdr" Text="Z₀ (Ω)" ToolTip.Tip="{x:Static em:EmSetupEditorViewModel.FacePortValueTip}"/>
-                            <TextBlock Grid.Column="4" Classes="colhdr" Text="Offset" ToolTip.Tip="{x:Static em:EmSetupEditorViewModel.FacePortValueTip}"/>
+                            <TextBlock Grid.Column="4" Classes="colhdr" Text="De-embed" ToolTip.Tip="{x:Static em:EmSetupEditorViewModel.FacePortValueTip}"/>
                         </Grid>
                         <TextBlock Classes="colhdr" Opacity="0.5" Text="No ports on the air box's faces" IsVisible="{Binding !ViewModel.HasFacePorts}"/>
                         <ItemsControl ItemsSource="{Binding ViewModel.FacePortRows}">
@@ -1927,8 +1927,8 @@
                 <StackPanel IsVisible="{Binding ViewModel.ShowPortList}" Margin="0,6,0,0">
                     <Grid ColumnDefinitions="190,86,24,86,*" ColumnSpacing="6">
                         <TextBlock Grid.Column="1" Classes="colhdr" Text="Z₀"/>
-                        <TextBlock Grid.Column="3" Grid.ColumnSpan="2" Classes="colhdr" Text="Plane shift"
-                                   ToolTip.Tip="Moves the reference plane into the line."/>
+                        <TextBlock Grid.Column="3" Grid.ColumnSpan="2" Classes="colhdr" Text="De-embed"
+                                   ToolTip.Tip="How far into the line the reference plane moves. Edits the port in the layout."/>
                     </Grid>
                     <ItemsControl ItemsSource="{Binding ViewModel.PortRows}">
                         <ItemsControl.ItemTemplate>
@@ -1966,7 +1966,7 @@
                                     <TextBox Grid.Row="0" Grid.Column="3" Classes="num" Tag="PlaneShift"
                                              Text="{Binding PlaneShiftText}" IsEnabled="{Binding PlaneShiftEnabled}"
                                              LostFocus="OnPortRowLostFocus" KeyDown="OnPortRowKeyDown"
-                                             ToolTip.Tip="Moves the reference plane into the line." ToolTip.ShowOnDisabled="True"/>
+                                             ToolTip.Tip="How far into the line the reference plane moves. Edits the port in the layout." ToolTip.ShowOnDisabled="True"/>
                                     <TextBlock Grid.Row="0" Grid.Column="4" Classes="colhdr" Text="{Binding PlaneShiftUnit}"
                                                VerticalAlignment="Center" HorizontalAlignment="Left"/>
                                     <SelectableTextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="4" FontSize="10"

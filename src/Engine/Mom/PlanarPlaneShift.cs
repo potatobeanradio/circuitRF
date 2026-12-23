@@ -57,7 +57,7 @@ public static class PlanarPlaneShift
             double shift = port.PlaneShiftM;
             if (shift == 0) continue;
             if (!double.IsFinite(shift) || shift < 0)
-                return No($"Port {port.Number}'s plane shift is {(double.IsFinite(shift) ? "-" + fmt(-shift) : "not a number")}. {InwardOnly}");
+                return No($"Port {port.Number}'s De-embed distance is {(double.IsFinite(shift) ? "-" + fmt(-shift) : "not a number")}. {InwardOnly}");
             if (NoLine(port, deembed) is { } why) return No(NoLineRefusal(port.Number, shift, why, fmt));
 
             findings.Add($"Port {port.Number}'s reference plane is {fmt(shift)} into its line from the drawn edge: that length of " +
@@ -88,7 +88,7 @@ public static class PlanarPlaneShift
     /// <summary>The refusal for a port that is not de-embedded, whatever the reason.</summary>
     internal static string NoLineRefusal(int number, double shiftM, string why, SurfaceMesher.PlanarLengthFormat fmt) =>
         $"Port {number}'s reference plane is moved {fmt(shiftM)} into its line, and {why}, so no line was measured there to take " +
-        $"off. Clear port {number}'s plane shift, or make it a calibrated edge port.";
+        $"off. Clear port {number}'s De-embed distance, or make it a calibrated edge port.";
 
     /// <summary>The refusal for ports calibrated as one group whose planes move by different amounts: the group's rows are modes,
     /// and a mode has one length.</summary>
@@ -97,7 +97,7 @@ public static class PlanarPlaneShift
     {
         string Moved(double m) => m > 0 ? $"is moved {fmt(m)}" : "is not moved";
         return $"Ports {string.Join(", ", group)} are calibrated together, so their reference planes move together: " +
-               $"port {one.Number} {Moved(one.ShiftM)} and port {other.Number} {Moved(other.ShiftM)}. Give them the same plane shift.";
+               $"port {one.Number} {Moved(one.ShiftM)} and port {other.Number} {Moved(other.ShiftM)}. Give them the same De-embed distance.";
     }
 
     /// <summary>
@@ -290,7 +290,7 @@ public static class PlanarPlaneShift
                     double end = First(good, d, z => At(z, band).Band is null);
                     if (Turned(changedAt, end)) return null;
                     return $"Port {port.Number}'s reference plane is moved {fmt(shift)} into its line, and the metal ahead of the port ends " +
-                           $"{fmt(end)} in: there is no line past that to take off. Give it a shorter plane shift.";
+                           $"{fmt(end)} in: there is no line past that to take off. Give it a shorter De-embed distance.";
                 }
                 band = q.Band.Value;
             }

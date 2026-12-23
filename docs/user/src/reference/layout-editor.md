@@ -187,6 +187,11 @@ Beside them, **Uncalibrated port** makes an edge port an [Uncalibrated Port](mom
 at its cut and never de-embedded, so its launch stays in the result and metal close to its feed no longer stops the run.
 It is greyed for an internal port, which is never de-embedded anyway, and changes nothing on a 3D run.
 
+<a id="port-deembed"></a>**De-embed** is the port's De-embed distance: how far into the line its reference plane moves from the drawn edge, so that
+much of the line is taken off the answer. A dashed line shows where the plane will be. Planar runs use it on an edge port that
+is calibrated ([De-embed](em-setup.html#deembed-distance)), and 3D runs on a port that is a
+[wave or wall port](em-setup.html#deembed-3d). It is greyed on the other port types.
+
 Untick **Use edge width** for a port on the side of a wide trace or the edge of a ground pour, where a part's pad meets the metal:
 the whole edge is millimetres of port nobody meant. With several ports selected, a box showing a dash means they
 differ, and a click sets them all. See [How wide a lumped port's sheet is](em-3d.html#port-width) and

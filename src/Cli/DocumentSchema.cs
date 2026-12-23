@@ -368,6 +368,10 @@ internal static class DocumentSchema
             false) makes an edge port an Uncalibrated Port on a planar run: driven against the ground
             plane at its cut and never de-embedded, so it needs no clear feed. Every port a cut cell
             instance gets is one. A 3D run reads no difference: its edge ports are lumped sheets.
+          * PortDeembed on an edge port is its De-embed distance in DBU, never negative: the reference
+            plane moves that far into the line from the drawn edge. Planar runs use it on a calibrated
+            edge port, and a 3D run on a port its setup makes Wave or Wall. `create what=view3d` carries
+            it to the 3D view's port, which uses it once it is a wave or wall port.
           * An internal port ("PortKind": "Internal", the label inside a pad rather than on its edge)
             returns through the ground plane. PortReturnLevel names a stackup conductor instead (for
             example "M1"), and the port is then between the pad it stands on (+) and that conductor's
@@ -474,11 +478,6 @@ internal static class DocumentSchema
             and StopExpr equal to StartExpr.
           * Port impedances: Port1Z0Real/Imag and Port2Z0Real/Imag cover two ports. For more, PortZ0s
             is a flat [re, im, re, im, ...] list in port-number order, and wins where present.
-          * PortPlaneShifts moves a port's reference plane into its line from the drawn metal edge, on a
-            planar run: [{"Port": 1, "Um": 1000}], one entry per port, never negative. That length of the
-            port's own measured line is taken off the answer. Only a calibrated edge port takes one; any
-            other is refused before the solve. Where the line changes before the new plane the run
-            answers and warns, and where the metal ends first it is refused. `explain` prints each plane.
           * AnalysisKind: Planar is the full-wave planar solver; CrossSection is the 2-D per-unit-
             length solve of a uniform line; omitted means Auto, which picks between them and says
             which in the run's notes.
@@ -488,7 +487,8 @@ internal static class DocumentSchema
             Wave, or Wall — a WALL port: the air box's face at the port becomes a PEC wall, the line
             stops one small gap short of it and is fed across that gap, and line standards the run
             solves first calibrate the gap and the wall out, to the reference plane at the wall
-            (OffsetUm moves it in). Palace, EMerge and openEMS run it. "CalibrateWallPorts": false
+            (OffsetUm, the De-embed distance in micrometres, moves it in; omitted, the label's
+            PortDeembed does). Palace, EMerge and openEMS run it. "CalibrateWallPorts": false
             publishes the raw S at the gaps instead. `explain` lists each wall, its group and its
             standards, cached or to solve.
           * ComponentPorts puts a port across a placed part with none drawn: ["C1", "L2"], "*" for

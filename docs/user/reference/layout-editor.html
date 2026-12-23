@@ -400,6 +400,10 @@ line's end no wider than that, the port is the line's end either way.</li>
 <p>Beside them, <strong>Uncalibrated port</strong> makes an edge port an <a href="mom-engine.html#uncalibrated-port">Uncalibrated Port</a>: driven
 at its cut and never de-embedded, so its launch stays in the result and metal close to its feed no longer stops the run.
 It is greyed for an internal port, which is never de-embedded anyway, and changes nothing on a 3D run.</p>
+<p><a id="port-deembed"></a><strong>De-embed</strong> is the port's De-embed distance: how far into the line its reference plane moves from the drawn edge, so that
+much of the line is taken off the answer. A dashed line shows where the plane will be. Planar runs use it on an edge port that
+is calibrated (<a href="em-setup.html#deembed-distance">De-embed</a>), and 3D runs on a port that is a
+<a href="em-setup.html#deembed-3d">wave or wall port</a>. It is greyed on the other port types.</p>
 <p>Untick <strong>Use edge width</strong> for a port on the side of a wide trace or the edge of a ground pour, where a part's pad meets the metal:
 the whole edge is millimetres of port nobody meant. With several ports selected, a box showing a dash means they
 differ, and a click sets them all. See <a href="em-3d.html#port-width">How wide a lumped port's sheet is</a> and

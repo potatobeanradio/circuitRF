@@ -1,4 +1,4 @@
-// brief-em-port-plane-shift — the setup's half: the .cem key, the stamps, the cell refusal and the panel's box.
+// brief-em-port-plane-shift — the port's De-embed distance: the .clay key, the stamp, the cell refusal and the two boxes.
 
 using CircuitRF.Core.Expressions;
 using CircuitRF.Core.Design;
@@ -36,47 +36,43 @@ public sealed class PortPlaneShiftTests : IDisposable
         return v;
     }
 
-    private static EmSetup Setup(params EmPortPlaneShift[] shifts) => new()
+    private static EmSetup Setup() => new()
     {
-        Name = "s", LayoutRef = "a.clay", AnalysisKind = EmAnalysisKind.Planar, PortPlaneShifts = [.. shifts],
+        Name = "s", LayoutRef = "a.clay", AnalysisKind = EmAnalysisKind.Planar,
     };
 
     private EmLayoutSource Source(bool secondUncalibrated = false) =>
         new(Path.Combine(_dir, "a.clay"), Line(secondUncalibrated), StarterTechnologies.Pcb2Layer(), Dbu);
 
-    private EmSetupEditorViewModel Editor(EmSetup setup)
+    private EmSetupEditorViewModel Panel(EmLayoutSource source)
     {
-        string path = Path.Combine(_dir, "s.cem");
-        EmSetupPersistence.SaveToFile(path, setup);
-        var vm = new EmSetupEditorViewModel(path, setup) { ResolveLayout = _ => Source(secondUncalibrated: true) };
+        var vm = new EmSetupEditorViewModel(Path.Combine(_dir, "s.cem"), Setup()) { ResolveLayout = _ => source };
         vm.Refresh();
         return vm;
     }
 
+    /// <summary>One distance on the port's label serves the run, and a port no planar run calibrates leaves its own unused, with a warning.</summary>
     [Fact]
-    public void TheKey_IsAbsentUntilStated_AndMovesBothStamps()
+    public void ThePortsDistance_IsOnItsLabel_AndEveryRunUsesIt()
     {
-        string plain = EmSetupPersistence.Serialize(Setup());
-        Assert.DoesNotContain("PortPlaneShifts", plain);
-        var stated = Setup(new EmPortPlaneShift(1, 1000));
-        string text = EmSetupPersistence.Serialize(stated);
-        Assert.Equal(text, EmSetupPersistence.Serialize(EmSetupPersistence.Deserialize(text)));
-        Assert.Equal(text, EmSetupPersistence.Serialize(stated.Clone()));
+        var source = Source(secondUncalibrated: true);
+        var labels = source.View.Shapes.OfType<LabelShape>().ToList();
+        Assert.DoesNotContain("PortDeembed", LayoutPersistence.Serialize(source.View));
+        labels[0].PortDeembed = Mm(2);
+        labels[1].PortDeembed = Mm(3);
+        Assert.Equal(Mm(2), ((LabelShape)LayoutGeometry.Clone(labels[0])).PortDeembed);
+        string text = LayoutPersistence.Serialize(source.View);
+        Assert.Equal(text, LayoutPersistence.Serialize(LayoutPersistence.Deserialize(text)));
+
+        var panel = Panel(source);
+        Assert.Equal([2e-3, 0], panel.PlanarPorts.Select(p => p.PlaneShiftM));
+        Assert.Equal(2e-3, Assert.Single(panel.ShiftedPlanes).A.X, 9);
+        Assert.Contains(EmRunService.Preflight(Setup(), source).Warnings, w => w.Contains("Port 2's De-embed distance is not used"));
+        labels[0].PortDeembed = -1;
+        Assert.Contains(PlanarPlaneShift.InwardOnly, EmRunService.Preflight(Setup(), source).Refusal);
 
         var port = new PlanarPort(1, new EmPoint(0, 0), PlanarPortSide.MinX, 50);
         Assert.NotEqual(EmSnpProvenance.PortHash([port]), EmSnpProvenance.PortHash([port with { PlaneShiftM = 1e-3 }]));
-        Assert.NotEqual(EmCellCache.KeyOf(Source(), Setup()), EmCellCache.KeyOf(Source(), stated));
-    }
-
-    [Fact]
-    public void Preflight_NamesThePort_BeforeAnythingIsSolved()
-    {
-        string? Refusal(EmSetup s) => EmRunService.Preflight(s, Source(secondUncalibrated: true)).Refusal;
-        Assert.Contains(PlanarPlaneShift.InwardOnly, Refusal(Setup(new EmPortPlaneShift(1, -5))));
-        Assert.Contains("Clear port 2's plane shift", Refusal(Setup(new EmPortPlaneShift(2, 5))));
-        var crossSection = Setup(new EmPortPlaneShift(1, 1000));
-        crossSection.AnalysisKind = EmAnalysisKind.CrossSection;
-        Assert.Contains("Port 1", EmRunService.Preflight(crossSection, Source()).Refusal);
     }
 
     /// <summary>D6 — a schematic's EM cell takes no moved plane, and says so before its layout is planned.</summary>
@@ -86,16 +82,23 @@ public sealed class PortPlaneShiftTests : IDisposable
         var fx = EmCellFixture.Create("C1-through-line", _dir, AnalysisModel.Em);
         var target = EmCapability.Resolve(fx.P.CellDir, null, null, out var why)!;
         Assert.True(target is not null, why);
-        target.Setup.PortPlaneShifts = [new EmPortPlaneShift(1, 250)];
+        var layout = LayoutPersistence.LoadFromFile(target.ClayPath);
+        layout.Shapes.OfType<LabelShape>().First(l => l.IsPort).PortDeembed = 250 * layout.DbuPerMicron;
+        LayoutPersistence.SaveToFile(target.ClayPath, layout);
         Assert.Null(EmEvaluation.Geometry(target, new Dictionary<string, Value>(), out var refusal));
-        Assert.Contains("moves port 1's reference plane 250", refusal);
-        Assert.Contains("Clear port 1's plane shift", refusal);
+        Assert.Contains("De-embed distance of 250 µm", refusal);
     }
 
+    /// <summary>The setup's box shows the port's distance, moves the dashed plane while typing, and edits the port in the layout: one undo
+    /// entry there, nothing in the setup.</summary>
     [Fact]
-    public void TheBox_IsInTheLayoutsUnit_FollowsTyping_AndCommitsOnce()
+    public void TheSetupsBox_EditsThePortInTheLayout()
     {
-        var vm = Editor(Setup());
+        var source = Source(secondUncalibrated: true);
+        var layout = new LayoutEditorViewModel(source.View);
+        var port = source.View.Shapes.OfType<LabelShape>().First();
+        var vm = Panel(source);
+        vm.SetPortDeembed = (label, dbu) => layout.SetPortDeembed(source.View.Shapes.IndexOf(label), dbu);
         var (one, two) = (vm.PortRows[0], vm.PortRows[1]);
         Assert.Equal(("mm", true, false), (one.PlaneShiftUnit, one.PlaneShiftEnabled, two.PlaneShiftEnabled));
 
@@ -104,20 +107,46 @@ public sealed class PortPlaneShiftTests : IDisposable
         one.PlaneShiftText = "2.5";
         Assert.Equal(1, moved);
         Assert.Equal(2.5e-3, Assert.Single(vm.ShiftedPlanes).A.X, 9);
-        Assert.Empty(vm.Working.PortPlaneShifts);
+        Assert.Null(port.PortDeembed);
 
         vm.CommitPlaneShift(one);
-        Assert.Equal(new EmPortPlaneShift(1, 2500), Assert.Single(vm.Working.PortPlaneShifts));
-        Assert.Equal("2.5", vm.PortRows[0].PlaneShiftText);
-
+        Assert.Equal((Mm(2.5), "2.5"), (port.PortDeembed, vm.PortRows[0].PlaneShiftText));
+        Assert.False(vm.IsDirty);
         vm.PortRows[0].PlaneShiftText = "-1";
         vm.CommitPlaneShift(vm.PortRows[0]);
-        Assert.Equal(PlanarPlaneShift.InwardOnly, vm.PortRows[0].PlaneShiftError);
-        Assert.Equal(2500, vm.Working.PlaneShiftUm(1));
+        Assert.Equal((Mm(2.5), PlanarPlaneShift.InwardOnly), (port.PortDeembed, vm.PortRows[0].PlaneShiftError));
 
-        vm.PortRows[0].PlaneShiftText = "";
-        vm.CommitPlaneShift(vm.PortRows[0]);
-        Assert.Empty(vm.Working.PortPlaneShifts);
+        layout.UndoCommand.Execute(null);
+        Assert.Null(port.PortDeembed);
+        vm.Refresh();
+        Assert.Equal("", vm.PortRows[0].PlaneShiftText);
         Assert.Empty(vm.ShiftedPlanes);
+    }
+
+    /// <summary>The Properties box commits one undo entry, takes no negative, and follows the layout's unit as it changes; the open
+    /// setup's box shows the same distance in the new unit.</summary>
+    [Fact]
+    public void ThePropertiesBox_WritesThePort_AndFollowsTheLayoutsUnit()
+    {
+        var source = Source();
+        var layout = new LayoutEditorViewModel(source.View);
+        var props = new CircuitRF.Ui.ViewModels.LayoutShapePropertiesViewModel();
+        props.SetContext(layout);
+        var port = source.View.Shapes.OfType<LabelShape>().First();
+        layout.SelectShapes([port]);
+
+        props.CommitPortDeembedText("2.54");
+        Assert.Equal(Mm(2.54), port.PortDeembed);
+        Assert.Equal(("2.54", "mm"), (props.PortDeembedText, props.LengthUnit));
+        props.CommitPortDeembedText("-1");
+        Assert.Equal((Mm(2.54), PlanarPlaneShift.InwardOnly), (port.PortDeembed, props.PortDeembedError));
+
+        layout.DisplayUnit = LayoutUnit.Mil;
+        Assert.Equal(("100", "mil"), (props.PortDeembedText, props.LengthUnit));
+        var panel = Panel(source);
+        Assert.Equal(("100", "mil"), (panel.PortRows[0].PlaneShiftText, panel.PortRows[0].PlaneShiftUnit));
+
+        layout.UndoCommand.Execute(null);
+        Assert.Null(port.PortDeembed);
     }
 }

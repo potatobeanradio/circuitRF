@@ -85,6 +85,12 @@ public sealed partial class C3dEditorViewModel
             var axes = new[] { ("X", s.Moved.X), ("Y", s.Moved.Y), ("Z", s.Moved.Z) }.Where(a => a.Item2 != 0).Select(a => $"{a.Item1} {Num(a.Item2)}");
             return string.Join(", ", axes) + " " + LayoutUnits.Suffix(DisplayUnit);
         }
+        if (s.DeembedUm is { } d)
+        {
+            string Um(double um) => Len((long)Math.Round(um * Document.DbuPerMicron));
+            return $"Port {s.Number} of '{Path.GetFileName(FilePath)}' has a De-embed distance of {Um(d.Here)}, and the layout gives it {Um(d.Layout)} now. " +
+                   "Right-click the port's row in the object tree ▸ Update Ports from Layout to take it; nothing is changed until then.";
+        }
         bool moved = s.Moved != default;
         // Moving the port is no cure when the whole layout slid away from what this view draws round it: the instance is what to move.
         string back = moved ? $"If all of {s.Translated.Instance} moved, move it by {By(-1)} to line it up with this view again. Otherwise right-click" : "Right-click";

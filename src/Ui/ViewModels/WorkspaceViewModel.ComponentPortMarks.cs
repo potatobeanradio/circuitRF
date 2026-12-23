@@ -115,4 +115,15 @@ public partial class WorkspaceViewModel
                     open.ViewModel.ShowComponentPortMarks(null, [], open.ViewModel.Model.EditCount);
         }
     }
+
+    /// <summary>A layout's display unit is not artwork, so no edit is raised for it; an open EM setup of that layout shows its ports'
+    /// De-embed distances in that unit, so it reads the layout again. Its mesh still describes the same metal and is kept.</summary>
+    private void OnLayoutUnitChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(LayoutEditorViewModel.DisplayUnit) || sender is not LayoutEditorViewModel { CurrentLayoutPath: { Length: > 0 } path }) return;
+        string key = Path.GetFullPath(path);
+        foreach (var vm in _openDocsByPath.Values.OfType<EmSetupDocument>().Select(d => d.ViewModel).ToList())
+            if (string.Equals(ResolveEmLayoutPath(vm.FilePath, vm.Working.LayoutRef), key, StringComparison.OrdinalIgnoreCase))
+                vm.Refresh();
+    }
 }

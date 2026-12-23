@@ -186,6 +186,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             case "LabelHeight":  CommitLabelHeightText(text); break;
             case "LabelPenWidth": CommitLabelPenWidthText(text); break;
             case "PortWidth":    CommitPortWidthText(text); break;
+            case "PortDeembed":  CommitPortDeembedText(text); break;
             case "LabelX":       CommitLabelXText(text); break;
             case "LabelY":       CommitLabelYText(text); break;
             case "FlattenTol":   CommitFlattenTolText(text); break;
@@ -243,6 +244,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             case "LabelHeight":  LabelHeightError = null; break;
             case "LabelPenWidth": LabelPenWidthError = null; break;
             case "PortWidth":    PortWidthError = null; break;
+            case "PortDeembed":  PortDeembedError = null; break;
             case "LabelX":       LabelXError = null; break;
             case "LabelY":       LabelYError = null; break;
             case "FlattenTol":   FlattenTolError = null; break;
@@ -1058,6 +1060,43 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             : $"{Len(sheet.WidthDbu)} (2 × H, of a {Len(hint.WidthDbu)} edge)";
     }
 
+    /// <summary>The port's De-embed distance (<see cref="LabelShape.PortDeembed"/>), in the layout's unit; blank is none.</summary>
+    [ObservableProperty] private string _portDeembedText = "";
+    [ObservableProperty] private string? _portDeembedError;
+    public bool HasPortDeembedError => PortDeembedError is not null;
+    partial void OnPortDeembedErrorChanged(string? value) => OnPropertyChanged(nameof(HasPortDeembedError));
+
+    /// <summary>The layout's display unit, shown inside a length's box.</summary>
+    [ObservableProperty] private string _lengthUnit = "";
+
+    /// <summary>Edge ports take one. Any other keeps the box open while it holds a value, so it can be cleared.</summary>
+    [ObservableProperty] private bool _portDeembedEditable = true;
+
+    public void CommitPortDeembedText(string text)
+    {
+        if (DragBlocksEdits() || _vm is null) return;
+        long? distance = null;
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            if (!LayoutUnits.TryParse(text, _vm.DisplayUnit, _vm.Model.DbuPerMicron, out var dbu))
+            { PortDeembedError = "Invalid value"; return; }
+            if (dbu < 0) { PortDeembedError = PlanarPlaneShift.InwardOnly; return; }
+            distance = dbu == 0 ? null : dbu;
+        }
+        PortDeembedError = null;
+        IUiCommand? combined = null;
+        foreach (var shape in _selected)
+        {
+            if (shape is not LabelShape { IsPort: true } port || port.PortDeembed == distance) continue;
+            var captured = port;
+            IUiCommand cmd = new SetShapeFieldCommand<long?>(_vm.Model, "De-embed distance", port.PortDeembed, distance,
+                                                            v => captured.PortDeembed = v);
+            combined = combined is null ? cmd : new CompositeCommand(combined, cmd);
+        }
+        if (combined is not null) _vm.Execute(combined);
+        RefreshFromVm();
+    }
+
     /// <summary>A blank width returns every selected port to the rule (<c>EdgePortSheet.Span</c>).</summary>
     public void CommitPortWidthText(string text)
     {
@@ -1109,6 +1148,9 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
         var uncal = labels.Select(l => l.PortUncalibrated).Distinct().ToList();
         PortUncalibratedValue = uncal.Count == 1 ? uncal[0] : null;
         PortUncalibratedEditable = kinds is [PlanarPortKind.Edge];
+        PortDeembedEditable = kinds is [PlanarPortKind.Edge] || labels.Any(l => l.PortDeembed is not null);
+        SetTextIfNotFocused("PortDeembed", FormatSharedDbu(labels.Select(l => l.PortDeembed)),
+                            () => PortDeembedText, v => PortDeembedText = v);
 
         // LVP-1 — an all-internal selection takes the level Return row in place of the reference one. Items first, then
         // the selection, in this one code path (src/Ui/CLAUDE.md's ComboBox rule).
@@ -3047,6 +3089,7 @@ public sealed partial class LayoutShapePropertiesViewModel : ObservableObject
             LabelStyleValue = styles.Count == 1 ? styles[0] : null;
             var fonts = labels.Select(l => l.Font).Distinct().ToList();
             LabelFontValue = fonts.Count == 1 ? fonts[0] : null;
+            LengthUnit = LayoutUnits.Suffix(_vm.DisplayUnit);
             SetTextIfNotFocused("LabelPenWidth", FormatSharedDbu(labels.Select(l => l.StrokeWidth)),
                                 () => LabelPenWidthText, v => LabelPenWidthText = v);
             // The watermark is the pen a blank field means — the first label's, since a default follows each

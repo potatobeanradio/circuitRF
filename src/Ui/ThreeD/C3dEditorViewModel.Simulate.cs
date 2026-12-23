@@ -962,7 +962,17 @@ public sealed partial class C3dEditorViewModel
     {
         var set = ports.ToHashSet();
         ChangeRecords($"Make {(ports.Count == 1 ? C3dPorts.Label(ports[0]) : $"{ports.Count} ports")} {kind.ToString().ToLowerInvariant()}",
-                      d => { foreach (var p in d.Ports.Where(set.Contains)) p.Kind = kind; });
+                      d =>
+                      {
+                          foreach (var p in d.Ports.Where(set.Contains))
+                          {
+                              // The De-embed distance the port states on its layout comes with it; a lumped sheet takes none.
+                              if (kind == Em3dPortKind.Lumped) p.DeembedUm = 0;
+                              else if (p.Kind == Em3dPortKind.Lumped) p.DeembedUm = p.FromLayout?.DeembedUm ?? 0;
+                              p.Kind = kind;
+                          }
+                      });
+        _layoutPortStamp = null;   // a distance changed on the layout meanwhile is only now about this port
     }
 
     /// <summary>Sets the Z0 of port <paramref name="number"/> — an ordinary port's, or a terminal's (brief-em3d-114); null on

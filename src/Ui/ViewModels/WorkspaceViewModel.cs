@@ -4992,6 +4992,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // A scratch layout has no path yet, so no .cem can reference it — but it gets one the moment
         // it is saved, and CurrentLayoutPath is read live, so the same one line covers both.
         vm.Model.Changed += (_, _) => NotifyEmSetupsLayoutChanged(vm.CurrentLayoutPath);
+        vm.PropertyChanged += OnLayoutUnitChanged;
         vm.RequestAddLayerToTechnology += OnLayoutRequestAddLayerToTechnology;
         vm.WireSidecarRemoved += OnWireSidecarRemoved;
         vm.OpenSiblingSchematicNames = OpenSchematicNamesFor;
@@ -8501,7 +8502,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // where a user will look for the undo of a change to the drawing. Opening the .clay
                 // when it is closed is deliberate: the alternative is an in-memory edit of a document
                 // nobody is saving, which is a change the user would lose without being told.
-                SetPortKind = (label, kind) => SetLayoutPortKind(absolutePath, label, kind),
+                SetPortKind = (label, kind) => EditLayoutPort(absolutePath, label, "type", (layout, i) => layout.SetPortKind(i, kind)),
+                SetPortDeembed = (label, dbu) => EditLayoutPort(absolutePath, label, "De-embed distance", (layout, i) => layout.SetPortDeembed(i, dbu)),
                 MakeLayoutRef = abs => MakeEmLayoutRef(absolutePath, abs),
                 // Layout row ▸ Open… / Open in New Window… (owner request, 2026-09-15). The panel
                 // names a path; which window it lands in is the shell's question and is answered
@@ -9105,15 +9107,15 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     }
 
     /// <summary>
-    /// <b>Fulfils a port-type change made in an EM setup panel, as an edit of the LAYOUT.</b>
+    /// <b>Fulfils a change to a port made in an EM setup panel, its type or De-embed distance, as an edit of the LAYOUT.</b>
     ///
-    /// <para>The type lives on the port label (<see cref="LabelShape.PortKind"/>), so there is no
+    /// <para>Both live on the port label (<see cref="LabelShape.PortKind"/>, <see cref="LabelShape.PortDeembed"/>), so there is no
     /// push channel any more and nothing for two setups to disagree about — this is the same
-    /// <c>SetPortKind</c> the layout's own context menu and Properties Inspector call, reached from
+    /// edit the layout's own context menu and Properties Inspector call, reached from
     /// the other window. The layout is OPENED if it is closed, because an edit made into a document
     /// nobody is saving is an edit the user loses without being told.</para>
     /// </summary>
-    private void SetLayoutPortKind(string cemPath, LabelShape label, PlanarPortKind kind)
+    private void EditLayoutPort(string cemPath, LabelShape label, string what, Action<LayoutEditorViewModel, int> edit)
     {
         var setup = _openDocsByPath.TryGetValue(cemPath, out var d) && d is EmSetupDocument cem
             ? cem.ViewModel.Working : null;
@@ -9121,8 +9123,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
         if (ResolveEmLayoutPath(cemPath, setup.LayoutRef) is not { } clayPath)
         {
-            Messages.Error("This EM setup does not resolve to a layout, so there is no port label to " +
-                           "set a type on.", cemPath);
+            Messages.Error("This EM setup does not resolve to a layout, so there is no port to " +
+                           "edit.", cemPath);
             return;
         }
 
@@ -9143,15 +9145,15 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
                 // resolved is not the one now open — a Change Layout, or a reload. Say so rather than
                 // writing the type onto whichever label happens to share the index.
                 Messages.Error($"Port '{label.Text}' is no longer in {Path.GetFileName(clayPath)}, so " +
-                               "its type was not changed. Refresh the EM setup and try again.", clayPath);
+                               $"its {what} was not changed. Refresh the EM setup and try again.", clayPath);
                 return;
             }
-            open.ViewModel.SetPortKind(index, kind);
+            edit(open.ViewModel, index);
             return;
         }
 
         Messages.Error($"{Path.GetFileName(clayPath)} could not be opened, so port '{label.Text}' " +
-                       "kept its type. A port's type is stored on its label in the layout.", clayPath);
+                       $"kept its {what}, which is stored on the port in the layout.", clayPath);
     }
 
     /// <summary>
@@ -13401,6 +13403,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // read live for that same reason: a Save-As moves the session, and the .cem that cares is
         // the one pointed at wherever it now lives.
         vm.Model.Changed += (_, _) => NotifyEmSetupsLayoutChanged(vm.CurrentLayoutPath);
+        vm.PropertyChanged += OnLayoutUnitChanged;
         vm.RequestAddLayerToTechnology += OnLayoutRequestAddLayerToTechnology;
         vm.WireSidecarRemoved += OnWireSidecarRemoved;
         vm.OpenSiblingSchematicNames = OpenSchematicNamesFor;

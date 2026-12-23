@@ -1003,20 +1003,22 @@ field rather than silently ignored. Beyond that, the panel shows a <strong>per-p
 in the engine's own order, each independently overridable. The list appears for <strong>every full-wave
 setup</strong>, and for a cross-section setup once it resolves to more than two ports. Ports may sit on
 different conductors; that is what a coupled or multi-port structure is.</p>
-<p><strong>Plane shift</strong> <em>(full-wave only)</em>. <a id="plane-shift"></a>How far the port's reference plane is moved into its line
-from the drawn metal edge, in the layout's unit; blank is none. The dashed line on the layout follows the box as you
-type. Use it to take a feed line off the answer without redrawing the layout.</p>
+<p><strong>De-embed</strong> <em>(full-wave only)</em>. <a id="deembed-distance"></a>The port's <strong>De-embed distance</strong>: how far its reference plane is
+moved into its line from the drawn metal edge, in the layout's unit. Use it to take a feed line off the answer without
+redrawing the layout. The dashed line on the layout shows where the plane will be, and follows the box as you type.</p>
+<p>It belongs to the port, as its type does: this box and the port's own <a href="layout-editor.html#port-deembed">Properties</a> in the
+layout edit the same distance, and every setup of that layout uses it, planar or 3D.</p>
 <ul>
 <li>It moves <strong>into the line only</strong>, and a plane past the end of the metal is refused.</li>
 <li>Only a port that is de-embedded takes one: an edge port, with <a href="#deembedding">port de-embedding</a> on. The box is greyed
 on the other types.</li>
-<li>Ports <a href="mom-engine.html#group">calibrated together</a> move together: give them the same shift.</li>
+<li>Ports <a href="mom-engine.html#group">calibrated together</a> move together: give them the same distance.</li>
 <li>Where the line changes before the new plane, the run answers and warns, saying how far in the change is. See
 <a href="mom-engine.html#reference-plane">Where the reference plane sits</a>.</li>
-<li>A schematic's <a href="em-cells.html">EM cell</a> refuses a setup with a shift, because its result would leave out part of the
+<li>A schematic's <a href="em-cells.html">EM cell</a> refuses a De-embed distance, because its result would leave out part of the
 layout.</li>
 </ul>
-<p>In the <code>.cem</code> it is <code>&quot;PortPlaneShifts&quot;: [{ &quot;Port&quot;: 1, &quot;Um&quot;: 1000 }]</code>, in micrometres.</p>
+<p>In the <code>.clay</code> it is <code>PortDeembed</code> on the port's label, in DBU.</p>
 <p><strong>Port type</strong> <em>(full-wave only)</em>. Each row in the per-port list carries a type as well as an impedance:</p>
 <ul>
 <li><strong>Edge</strong> <em>(the default)</em> — the port is at a conductor's end face, and it <strong>is</strong> de-embedded. This is
@@ -1078,9 +1080,9 @@ setup that names it.</strong></p>
 </tr>
 </tbody>
 </table>
-<p>A <code>.cem</code> also stores <em>settings</em> for the drawn ports, by number: each one's reference impedance (<code>PortZ0s</code>),
-its <a href="#plane-shift">plane shift</a> (<code>PortPlaneShifts</code>) and, on a 3D setup, its row of the port table (<code>Ports3D</code>). These are settings of a port, not the port: the position and
-the type of a drawn port are the <code>.clay</code>'s, and a type chosen in the port list is written to the label. So one
+<p>A <code>.cem</code> also stores <em>settings</em> for the drawn ports, by number: each one's reference impedance (<code>PortZ0s</code>)
+and, on a 3D setup, its row of the port table (<code>Ports3D</code>). These are settings of a port, not the port: the position, the type
+and the <a href="#deembed-distance">De-embed distance</a> of a drawn port are the <code>.clay</code>'s, and one entered in the port list is written to the label. So one
 layout can be measured at 50 Ω by one setup and at 75 Ω by another.</p>
 <h3 id="component-ports">Component ports</h3>
 <p><a id="component-ports-list"></a>A <strong>component port</strong> is a port across a placed part's own pads, with nothing
@@ -2914,7 +2916,8 @@ board outline or another conductor reaches further — is refused, naming the po
 height above its return. Blank takes the sizing rule: 10 line widths (10 substrate heights for a line
 narrower than its substrate) by 8 heights. The answer does not depend on them: ±20 % of the region
 moved |S21| on a 50 Ω microstrip by under 0.02 dB.</li>
-<li><strong>OffsetUm</strong> moves the reference plane that far into the structure. Both solvers measure there, so the
+<li><strong>OffsetUm</strong> is the port's De-embed distance, in micrometres: it moves the reference plane that far into the structure.
+Left out, the distance the layout's own port states is used. Both solvers measure there, so the
 line between is de-embedded. <code>circuitrf explain</code> says where each port's reference plane is.</li>
 <li><strong>What the numbers are referred to, on Palace.</strong> Palace refers a wave port's S-parameters to the port's own mode
 at unit power — that is, to the mode's impedance, which changes with frequency (it is Palace's
@@ -2965,7 +2968,7 @@ several terminals (<a href="#wave-port-terminals-emerge">below</a>):</p>
 port's voltage path. circuitRF renormalises them to the port's Z0. The run's notes give each wave port's
 mode impedance over the sweep. EMerge solves the mode at every frequency. On a face of one material, a
 coax's PTFE for example, the impedance is the same at every frequency.</li>
-<li><strong>A reference plane moved by the port's Offset</strong> is de-embedded with the mode's own β, before the
+<li><strong>A reference plane moved by the port's De-embed distance</strong> is de-embedded with the mode's own β, before the
 renormalisation, and the run's notes say how far it moved.</li>
 <li><strong>The run asks each face for a second mode</strong> at the top of the sweep and warns when one propagates,
 as Palace's run does.</li>
@@ -3354,6 +3357,9 @@ Palace and openEMS refuse a port of two modes by name.</li>
 TE10 and TE01, with every cross term and reflection below 0.003; moving port 2's plane 5 mm advanced each mode's phase by its
 own β·d to 0.002°.</p>
 <h3 id="deembed-3d">Moving a 3D port's reference plane</h3>
+<p>A port's De-embed distance is the same quantity on a layout and in a 3D view: how far the reference plane moves into the
+line from where the port is drawn. One given on a <a href="layout-editor.html#port-deembed">layout's port</a> comes with the port into a 3D
+view made from that layout. The port arrives lumped, and takes the distance when you make it a wave port.</p>
 <p>A wave or a wall port's <strong>De-embed</strong> distance (Properties, in the document's unit) moves its reference plane that far into the
 structure, and a negative distance moves it out. A positive distance takes that much line or guide off the answer. The metal
 is not changed. A lumped port's reference is its sheet, so a lumped port refuses a distance. A wave port of two or more
@@ -3870,7 +3876,7 @@ coordinates rather than re-derived here:</p>
 under <em>Current density</em>. It is a per-cell |J| map — read it for where the current actually goes, not
 as a calibrated number.</li>
 <li><strong>The de-embedding reference planes</strong>, drawn where the engine reports them, and a dashed line for each plane moved by
-a <a href="#plane-shift">Plane shift</a>. The dashed lines need no run: they show while the setup is open.</li>
+a <a href="#deembed-distance">De-embed distance</a>. The dashed lines need no run.</li>
 </ul>
 <p><strong>Every overlay is dropped the moment the artwork changes.</strong> A mesh or a current map drawn over edited
 geometry looks like it still matches, which is worse than showing nothing.</p>

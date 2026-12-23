@@ -507,10 +507,7 @@ public sealed partial class EmSetupEditorViewModel
             ShowReference = pins.Count > 2 || entry.Reference is { Length: > 0 },
             ReferenceChoices = choices,
             ReferenceChoice = choices.FirstOrDefault(c => c.Pin == entry.Reference) ?? choices[0],
-            PlaneShiftText = PlaneShiftTextOf(port.Number),
-            PlaneShiftStored = PlaneShiftTextOf(port.Number),
             PlaneShiftUnit = LayoutUnits.Suffix(_planeShiftUnits.Unit),
-            PlaneShiftEnabled = Working.PlaneShiftUm(port.Number) != 0,
         };
         // Wired after construction: seeding the picker from the entry must not commit.
         row.ReferenceChanged += CommitComponentPortReference;

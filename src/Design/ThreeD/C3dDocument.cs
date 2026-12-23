@@ -1126,9 +1126,16 @@ public sealed class C3dPortSource
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public C3dPortSheet? Taken { get; set; }
 
-    /// <summary>A link to <paramref name="label"/>, the label's translated record, remembering its sheet.</summary>
+    /// <summary>
+    /// The De-embed distance the port stated on the layout when the record was taken from it, µm. A lumped record cannot carry it in
+    /// <see cref="C3dPort.DeembedUm"/>, so it waits here, and the record takes it when it is made a wave port.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double DeembedUm { get; set; }
+
+    /// <summary>A link to <paramref name="label"/>, the label's translated record, remembering its sheet and its De-embed distance.</summary>
     public static C3dPortSource Of(string instance, int port, C3dPort label) =>
-        new() { Instance = instance, Port = port, Taken = C3dPortSheet.Of(label) };
+        new() { Instance = instance, Port = port, Taken = C3dPortSheet.Of(label), DeembedUm = label.FromLayout?.DeembedUm ?? 0 };
 }
 
 /// <summary>A port's sheet as plain values: its plane, offset and rectangle (<see cref="C3dPortSource.Taken"/>).</summary>

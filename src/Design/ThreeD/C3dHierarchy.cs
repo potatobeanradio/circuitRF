@@ -114,7 +114,11 @@ public sealed record C3dLayoutPorts(IReadOnlyList<C3dLayoutPort> Ports, IReadOnl
 /// <param name="Moved">How far the label's sheet has moved since the record was taken from it, centre to centre, in the view's axes;
 /// zero when the link has no memory of it.</param>
 public sealed record C3dStalePort(int Number, long OldWidthDbu, long NewWidthDbu, C3dLayoutPort Translated, bool SinceTaken = false,
-                                  C3dPoint3 Moved = default);
+                                  C3dPoint3 Moved = default)
+{
+    /// <summary>The port's De-embed distance here and on the layout now, µm, when that is what differs; null otherwise.</summary>
+    public (double Here, double Layout)? DeembedUm { get; init; }
+}
 
 /// <summary>brief-lcp-5 R-lcp5-1 — a layout's 3D view for one setup, in memory: the document, the path it would have had, or why
 /// none can be made; and what translating its ports noted.</summary>
@@ -1319,7 +1323,7 @@ public static class C3dHierarchy
             }
             foreach (var (n, p) in mine.OrderBy(m => m.Key))
             {
-                p.FromLayout = new C3dPortSource { Instance = inst.Name, Port = n };
+                p.FromLayout = new C3dPortSource { Instance = inst.Name, Port = n, DeembedUm = p.FromLayout?.DeembedUm ?? 0 };
                 ports.Add(new C3dLayoutPort(inst.Name, n, p));
             }
         }
@@ -1347,6 +1351,10 @@ public static class C3dHierarchy
                                                     x.Port.Plane == record.Plane && x.Port.Offset == record.Offset);
     }
 
+    /// <summary>Whether a wave or wall port still at the De-embed distance its label gave it is behind the label's distance now.</summary>
+    private static bool FollowsDeembed(C3dPort record, double was, double now) =>
+        record.Kind is Em3dPortKind.Wave or Em3dPortKind.Wall && record.DeembedUm == was && now != was;
+
     private static bool SamePlace(C3dPort a, C3dPort b) =>
         a.Plane == b.Plane && a.Offset == b.Offset && a.Rect.Min == b.Rect.Min && a.Rect.Size == b.Rect.Size;
 
@@ -1368,8 +1376,12 @@ public static class C3dHierarchy
             claimed.Add(now);
             // A turned port was turned here, on purpose: it stands for its label and is left as it is.
             if (port.Angle != 0 || port.Annulus is not null) continue;
+            double nowDeembed = now.Port.FromLayout?.DeembedUm ?? 0;
             if (port.FromLayout?.Taken is { } taken)
             {
+                if (taken.SameAs(now.Port) && FollowsDeembed(port, port.FromLayout.DeembedUm, nowDeembed))
+                    stale.Add(new C3dStalePort(port.Number, Width(taken.Size), Width(taken.Size), now, SinceTaken: true)
+                              { DeembedUm = (port.DeembedUm, nowDeembed) });
                 if (!taken.SameAs(now.Port))
                     stale.Add(new C3dStalePort(port.Number, Width(taken.Size), Width(now.Port.Rect.Size), now, SinceTaken: true,
                                                MovedSince(taken, now.Port)));
@@ -1443,7 +1455,15 @@ public static class C3dHierarchy
             if (MatchOf(record, translated, claimed) is not { } now) continue;
             claimed.Add(now);
             var taken = record.FromLayout?.Taken;
+            double wasDeembed = record.FromLayout?.DeembedUm ?? 0;
             record.FromLayout = C3dPortSource.Of(now.Instance, now.LayoutNumber, now.Port);
+            // A wave or wall port still at the distance its label gave it follows the label's; one set here keeps its own.
+            bool redistanced = FollowsDeembed(record, wasDeembed, record.FromLayout.DeembedUm);
+            if (redistanced)
+            {
+                record.DeembedUm = record.FromLayout.DeembedUm;
+                updated.Add(record.Number);
+            }
             if (record.Angle != 0 || (SamePlace(record, now.Port) && record.Kind == now.Port.Kind)) continue;
             if (taken is not null)
             {
@@ -1459,14 +1479,15 @@ public static class C3dHierarchy
                         path.To = new C3dPoint2(path.To.U + du, path.To.V + dv);
                     }
                     (record.Offset, record.Rect) = to;
-                    updated.Add(record.Number);
+                    if (!redistanced) updated.Add(record.Number);
                     kept.Add(record.Number);
                     continue;
                 }
             }
             record.Plane = now.Port.Plane; record.Offset = now.Port.Offset; record.Kind = now.Port.Kind;
             record.Rect = new C3dRect { Min = now.Port.Rect.Min, Size = now.Port.Rect.Size };
-            updated.Add(record.Number);
+            if (record.Kind == Em3dPortKind.Lumped) record.DeembedUm = 0;
+            if (!redistanced) updated.Add(record.Number);
         }
 
         var used = C3dPorts.UsedNumbers(doc).ToHashSet();
@@ -1480,7 +1501,7 @@ public static class C3dHierarchy
             doc.Ports.Add(new C3dPort
             {
                 Number = n, Name = $"P{n}", Kind = p.Kind, Plane = p.Plane, Offset = p.Offset,
-                Rect = new C3dRect { Min = p.Rect.Min, Size = p.Rect.Size }, Z0 = p.Z0,
+                Rect = new C3dRect { Min = p.Rect.Min, Size = p.Rect.Size }, Z0 = p.Z0, DeembedUm = p.DeembedUm,
                 FromLayout = C3dPortSource.Of(label.Instance, label.LayoutNumber, p),
             });
             added.Add((label, n));
@@ -1580,6 +1601,9 @@ public static class C3dHierarchy
                 Offset = offset,
                 Rect = new C3dRect { Min = new C3dPoint2(u0, v0), Size = new C3dPoint2(u1 - u0, v1 - v0) },
                 Z0 = C3dPorts.FormatZ0(p.Z0),
+                DeembedUm = p.Kind == Em3dPortKind.Lumped ? 0 : Math.Round(p.ReferencePlane.ShiftM * 1e6, 6),
+                // Until the caller links it to its instance, the link carries only what the label states.
+                FromLayout = g.LabelDeembedUm.TryGetValue(p.Number, out double own) ? new C3dPortSource { DeembedUm = own } : null,
             };
         }
         return null;

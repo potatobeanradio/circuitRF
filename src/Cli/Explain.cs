@@ -1398,13 +1398,13 @@ internal static class Explain
             walks.Add(new ResolutionStepJson("port numbers", null, null, gap));
 
         // brief-em-port-plane-shift — each moved reference plane, judged as the run judges it.
-        if (setup.PortPlaneShifts.Count > 0)
+        var moved = EmPlaneShifts.Apply(ports, source.DbuPerMicron, out var unusedDeembed);
+        if (unusedDeembed.Count > 0 || moved.Ports.Any(p => p.PlaneShiftM != 0))
         {
-            var moved = EmPlaneShifts.Apply(setup, ports, out var noSuchPort);
             var planes = PlanarPlaneShift.Check(problem, moved.Ports, true, PlanarSolveSettings.Default.Calibration,
                                                 EmLengthFormat.For(source.View.DisplayUnit, source.DbuPerMicron));
-            foreach (string sentence in planes.Refusal is { } refused ? [.. noSuchPort, refused] : (string[])[.. noSuchPort, .. planes.Findings.Select(f => f.Text)])
-                walks.Add(new ResolutionStepJson("reference plane", "this .cem's PortPlaneShifts", null, sentence));
+            foreach (string sentence in planes.Refusal is { } refused ? [.. unusedDeembed, refused] : (string[])[.. unusedDeembed, .. planes.Findings.Select(f => f.Text)])
+                walks.Add(new ResolutionStepJson("reference plane", "the port's PortDeembed in the layout", null, sentence));
         }
 
         if (!ports.Rows.Any(r => r.Port is { IsConductorReferenced: true } or { IsBetweenLevels: true })) return;

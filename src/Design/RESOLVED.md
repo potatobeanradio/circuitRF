@@ -36,10 +36,22 @@ A `.model` line whose model was named `d` lost its type in `SpiceNetlistReader`:
 
 Gate: `VacaskImportTests`: every golden deck of the writer round-trips, and a hand-written one solves to VACASK's own operating point.
 
-## A port's plane shift in the .cem (2026-12-23)
+## A port's De-embed distance is on its label (2026-12-23)
 
-`PortPlaneShifts`, by port number, absent when none is stated. It is in the port stamp only when a port has one, so no existing
-result reads stale, and in `EmCellCache.KeyOf` with the rest of the setup. An EM cell with one is refused in
+One quantity, one name on both sides. `LabelShape.PortDeembed` (DBU) is the port's own, so planar setups, a 3D `.cem`'s wave and wall
+ports and a 3D view made from the layout all find it.
+
+- **A planar setup holds none of its own.** Its box edits the label through the layout's editor, as the port type's does, so the two
+  documents cannot disagree. The 3D port table keeps `Ports3D`'s `OffsetUm` beside its width and height: there a stated 0 is zero and
+  a missing entry takes the label's, so the two must not be read through one `?? 0`.
+- **On a port that cannot use it the distance is a warning, not a refusal.** The label also serves the layout's other setups. An EM
+  cell refuses it.
+- **A lumped `C3dPort` refuses `DeembedUm`**, and every port a layout gives a 3D view starts lumped. The distance waits in
+  `C3dPortSource.DeembedUm` and moves to the port when it is made a wave port. Update Ports from Layout moves a wave or wall port's
+  distance only while it is still the one its label gave it.
+- `TranslateWith` dropped a wave port's reference-plane move, so a `.cem`'s wave port lost its distance on the way into a 3D view.
+
+The distance is in the port stamp only when a port has one, so no existing result reads stale. An EM cell with one is refused in
 `EmEvaluation.Geometry`, before its layout is planned: its result would leave out part of the layout the schematic draws.
 
 ## Thick metal is Automatic in a new setup, and what it stands in (2026-12-22)

@@ -735,6 +735,18 @@ public sealed class LabelShape : LayoutShape
     public bool PortUncalibrated { get; set; }
 
     /// <summary>
+    /// <b>The port's De-embed distance</b> (the box in its Properties), DBU: how far its reference plane is moved into its line from
+    /// the drawn metal edge, so that much of the line is taken off the answer. Null or zero is none; never negative.
+    ///
+    /// <para>Stated on the port so every run finds the one number: a planar run's calibrated edge port
+    /// (<c>EmPlaneShifts.Apply</c>), a 3D <c>.cem</c>'s wave or wall port, and the port a 3D view takes from this label
+    /// (<c>C3dPort.DeembedUm</c>). A planar setup's own box edits this label, as its port type does. Additive: no <c>.clay</c>
+    /// <c>FormatVersion</c> bump, omitted from the file when null.</para>
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? PortDeembed { get; set; }
+
+    /// <summary>
     /// <b>brief-dfr26-7 R-dfr26-7-3 — a port a COMPONENT declares, which an EM setup collects from inside the
     /// placed instance.</b> Meaningful only with <see cref="IsPort"/>. Absent (false) means what every port label
     /// meant before: a port of the layout it is drawn in, and — inside a placed cell — that cell's terminal, which

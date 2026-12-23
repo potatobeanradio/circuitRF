@@ -57,6 +57,9 @@ public sealed record Em3dGenerationResult(Em3dProblem? Problem, string? Refusal,
     /// with circuitRF's conduction solve (Em3dDcSolve). Kept BESIDE the problem, so no lowering and no provenance hash sees it.</summary>
     public bool WantsDc { get; init; }
 
+    /// <summary>The De-embed distance each port's own layout label states, µm, by port number; only ports that state one.</summary>
+    public IReadOnlyDictionary<int, double> LabelDeembedUm { get; init; } = new Dictionary<int, double>();
+
     /// <summary>brief-emb-1 — the component ports a <c>.c3d</c> setup built (R-emb1-3), as the run solved them: what the
     /// co-simulation netlist (R-emb1-7) is written from. Null when the setup names none.</summary>
     public CircuitRF.Design.ThreeD.C3dComponentPortBuild? ComponentPorts { get; init; }
@@ -609,6 +612,8 @@ public static class Em3dGenerator
                 UnknownTemperature = _g.UnknownTemperatureList,
                 PortRefusal = _portRefusal,
                 PortReturns = _portReturns,
+                LabelDeembedUm = _labelOf.Where(l => l.Value.PortDeembed is > 0)
+                                         .ToDictionary(l => l.Key, l => CircuitRF.Design.Layout.Em.EmPlaneShifts.LabelUm(l.Value, source.DbuPerMicron)),
                 PortsLeftOut = _portsLeftOut,
                 PortsMoved = _portsMoved,
                 TallPorts = _tallPorts,
@@ -1399,9 +1404,10 @@ public static class Em3dGenerator
             if (!(wf > 1) || !(hf > 1))
                 return (null, $"Port {w.Port.Number}'s wave-port region must be wider than its line and taller than the line's " +
                               $"height (Width and Height above 1); the setup states {Fmt(wf)} × {Fmt(hf)}.");
-            double offset = (stated?.OffsetUm ?? 0) * 1e-6;
+            // The setup's, or the De-embed distance the layout's own port states.
+            double offset = (stated?.OffsetUm ?? CircuitRF.Design.Layout.Em.EmPlaneShifts.LabelUm(_labelOf.GetValueOrDefault(w.Port.Number), source.DbuPerMicron)) * 1e-6;
             if (!(offset >= 0))
-                return (null, $"Port {w.Port.Number}'s wave-port offset is {Fmt(offset * 1e6)} µm; it is a distance into the " +
+                return (null, $"Port {w.Port.Number}'s De-embed distance is {Fmt(offset * 1e6)} µm; it is a distance into the " +
                               "structure, so it is zero or positive.");
 
             var p = w.Port;

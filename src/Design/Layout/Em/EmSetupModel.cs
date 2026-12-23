@@ -93,7 +93,7 @@ public enum EmUnassignedConductors
 /// <param name="WidthFactor">A wave port's width in multiples of the line's width; null takes the rule's.</param>
 /// <param name="HeightFactor">A wave port's height in multiples of the line's height above its return;
 /// null takes the rule's.</param>
-/// <param name="OffsetUm">A wave port's de-embedding distance, µm; null is 0.</param>
+/// <param name="OffsetUm">A wave or wall port's De-embed distance, µm; null takes the port's own (<see cref="LabelShape.PortDeembed"/>).</param>
 /// <param name="Return">brief-dfr28-4 R-dfr28-4-5 — a lumped port's return, a conductor layer's stackup name.
 /// Null or empty is Automatic: the generator walks the artwork from the port to the plane it returns through.
 /// <see cref="SameLayerReturn"/> is a coplanar return (brief-dfr34-1 R-dfr34-1-6).</param>
@@ -539,13 +539,6 @@ public sealed class EmSetup
     /// which is the one a user actually thinks in — would be lost.</para>
     /// </summary>
     public List<Complex> PortZ0s { get; set; } = [];
-
-    /// <summary>brief-em-port-plane-shift D1 — how far each port's reference plane is moved into its line from the drawn metal
-    /// edge, by port number. Empty is the normal case and is omitted from the file. Read by the planar kernel only.</summary>
-    public List<EmPortPlaneShift> PortPlaneShifts { get; set; } = [];
-
-    /// <summary>The shift stated for port <paramref name="number"/>, micrometres; zero for none.</summary>
-    public double PlaneShiftUm(int number) => PortPlaneShifts.LastOrDefault(s => s.Port == number)?.Um ?? 0;
 
     /// <summary>
     /// brief-sdl-5 R-sdl5-2b: the reference impedance Update Layout from Schematic last wrote into <see cref="PortZ0s"/>,
@@ -1206,7 +1199,6 @@ public sealed class EmSetup
         if (AutoThickMetal)                                      set.Add("AutoThickMetal");
         if (!MergeViaArrays)                                     set.Add("MergeViaArrays");
         if (EdgePortReturn != DefaultEdgePortReturn)             set.Add("EdgePortReturn");
-        if (PortPlaneShifts.Count > 0)                           set.Add("PortPlaneShifts");
         // brief-em3d-31 — RadiationPattern is read by a driven 3D run too, so it is not planar-only;
         // a static or eigenmode 3D setup says so through Em3dRunService.RadiationPatternIgnored.
         if (DeembedOutsideCalibrationValidity)                   set.Add("DeembedOutsideCalibrationValidity");
@@ -1275,7 +1267,6 @@ public sealed class EmSetup
         Port2Z0                = Port2Z0,
         PortZ0s                = [.. PortZ0s],   // a fresh list: Complex is immutable, the list is not
         SchematicPortZ0s       = new(SchematicPortZ0s),
-        PortPlaneShifts        = [.. PortPlaneShifts], // records, immutable
         PortKinds              = [.. PortKinds], // likewise: the enum is a value, the list is not
         Mesh                   = Mesh,           // record, immutable
         DispersionCorrection   = DispersionCorrection,
