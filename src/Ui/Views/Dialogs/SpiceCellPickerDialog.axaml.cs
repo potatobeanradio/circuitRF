@@ -92,7 +92,7 @@ public partial class SpiceCellPickerDialog : Window
                 if (SectionCombo.SelectedItem is not SectionRowItem picked) return;
                 if (picked.Section == _section) return;
                 _section = picked.Section;
-                _scan    = SpiceCellImport.Scan(_path, _section);
+                _scan    = SpiceCellImport.Scan(_path, _section, placeholders: _scan.Placeholders);
                 Populate();
             };
         }

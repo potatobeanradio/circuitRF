@@ -26,7 +26,12 @@ public sealed record SubcircuitElement(
     IReadOnlyList<EditableParameter> Parameters,
     IReadOnlyList<string>            Unmapped,
     IReadOnlyList<string>            Notes,
-    string?                          Refusal);
+    string?                          Refusal)
+{
+    /// <summary>Why circuitRF does not recognise this element, when it is drawn as a placeholder cell instead of
+    /// refusing the definition (<see cref="SubcircuitTranslator.TranslateAll"/>'s <c>placeholders</c>). Null otherwise.</summary>
+    public string? NotRecognised { get; init; }
+}
 
 /// <summary>A <c>.subckt</c> definition and what circuitRF makes of it.</summary>
 /// <param name="Definition">The cell the reader built, ports and instances as the file wrote them.</param>
@@ -44,6 +49,13 @@ public sealed record SubcircuitTranslation(
     string?                          Refusal)
 {
     public string Name => Definition.Name;
+
+    /// <summary>A stand-in for a component circuitRF does not recognise: ports and nothing inside. Its cell is a symbol
+    /// alone, which a run refuses until it is given a model.</summary>
+    public bool IsPlaceholder { get; init; }
+
+    /// <summary>With placeholders: the lines of this definition the reader could not read, which are not in the drawing.</summary>
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
 
     /// <summary>True when a cell can actually be built from it.</summary>
     public bool IsSupported => Refusal is null;
@@ -75,7 +87,12 @@ public static class SubcircuitTranslator
     /// definition may be written after the one that calls it, and a single-pass answer would depend
     /// on file order.</para>
     /// </summary>
-    public static IReadOnlyList<SubcircuitTranslation> TranslateAll(SpiceNetlistResult result)
+    /// <param name="placeholders">
+    /// Import Netlist's rule: an element circuitRF does not recognise becomes an instance of a placeholder cell with its
+    /// nets, and a line that could not be read is listed in <see cref="SubcircuitTranslation.LeftOut"/>, where the
+    /// default refuses the whole definition. The placeholder cells are returned with the rest.
+    /// </param>
+    public static IReadOnlyList<SubcircuitTranslation> TranslateAll(SpiceNetlistResult result, bool placeholders = false)
     {
         ArgumentNullException.ThrowIfNull(result);
 
@@ -92,6 +109,7 @@ public static class SubcircuitTranslator
             first.Add(SpiceChargePairCollapse.Collapse(RefuseTransientTime(t, result.Variables)));
         }
 
+        if (placeholders) SubcircuitPlaceholders.Apply(first, result);
         return ResolveDependencies(first);
     }
 
@@ -252,6 +270,8 @@ public static class SubcircuitTranslator
         {
             if (e.Refusal is not null || e.Parameters.Count == 0) { elements.Add(e); continue; }
 
+            string? why = null;
+
             var replaced = new List<EditableParameter>(e.Parameters.Count);
             foreach (var p in e.Parameters)
             {
@@ -259,7 +279,7 @@ public static class SubcircuitTranslator
                 try { changed = Inline(p.Expression, functions); }
                 catch (UserFunctionInlineException ex)
                 {
-                    refusal ??= $"'{e.InstanceName}': {ex.Message}";
+                    why ??= $"'{e.InstanceName}': {ex.Message}";
                     replaced.Add(p);
                     continue;
                 }
@@ -270,7 +290,7 @@ public static class SubcircuitTranslator
                 // elaborates, and throws "unknown function" from inside the solver at simulate time,
                 // in a message that names neither the file nor the line nor the element.
                 if (UnknownCall(text, e.Symbol == SymbolKind.Sdd) is { } unknown)
-                    refusal ??= unknown.Equals("TABLE", StringComparison.OrdinalIgnoreCase)
+                    why ??= unknown.Equals("TABLE", StringComparison.OrdinalIgnoreCase)
                         ? $"'{e.InstanceName}' states part of its transfer as a piecewise-linear "
                         + "table. circuitRF has no table-driven source: a table is a chain of "
                         + "breakpoints, and a breakpoint is a discontinuity in the derivative that "
@@ -282,7 +302,8 @@ public static class SubcircuitTranslator
                     ? p
                     : new EditableParameter { Name = p.Name, Expression = changed, Unit = p.Unit });
             }
-            elements.Add(e with { Parameters = replaced });
+            refusal ??= why;
+            elements.Add(e with { Parameters = replaced, Refusal = why });
         }
 
         return t with
@@ -536,7 +557,7 @@ public static class SubcircuitTranslator
     /// left at the registry's convenience unit would read <c>2e-12</c> as two picofarads' worth of
     /// picofarads.</para>
     /// </summary>
-    private static IEnumerable<EditableParameter> InstanceParameters(Instance inst, SymbolKind? kind)
+    internal static IEnumerable<EditableParameter> InstanceParameters(Instance inst, SymbolKind? kind)
     {
         foreach (var o in inst.Overrides)
             yield return kind is { } k

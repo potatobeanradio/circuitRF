@@ -158,6 +158,8 @@ vacask bench.sim
 
 [`netlist`](cli.html#netlist-deck) has the options.
 
+**File ▸ Import ▸ Netlist…** reads a VACASK deck back into a cell: see [Importing a whole netlist](spice-import.html#netlist).
+
 ## On another computer {#remote}
 
 A run [sent to a host](remote-runs.html) with `Solver=vacask` uses the host's VACASK. On a Linux x64 host with circuitRF, in the account that runs it:

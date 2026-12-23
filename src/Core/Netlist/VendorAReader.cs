@@ -27,6 +27,9 @@ public sealed class VendorAReader
     private TestBench?         _testBench;
     private Cell?              _currentCell;
     private int                _lineNumber;
+
+    /// <summary>The lines the last <see cref="Read"/> could not use and passed over, each with its number.</summary>
+    public List<(int Line, string Text)> Skipped { get; } = [];
     private string?            _sourceDirectory;
 
     // Track instance names per scope for duplicate detection
@@ -40,6 +43,7 @@ public sealed class VendorAReader
         _testBench       = new TestBench(testBenchName);
         _sourceDirectory = sourceDirectory;
         _lineNumber      = 0;
+        Skipped.Clear();
 
         var lines = JoinContinuationLines(source.Split('\n'));
 
@@ -167,7 +171,8 @@ public sealed class VendorAReader
             return;
         }
 
-        // Unknown line: silently skip (real-world VendorA exports have comment-like lines)
+        // Unknown line: skipped and kept for the caller to report (real-world exports have comment-like lines)
+        Skipped.Add((_lineNumber, line));
     }
 
     private static bool IsAnalysisDirective(string line)

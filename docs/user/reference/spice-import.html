@@ -43,6 +43,7 @@
     <h2>On this page</h2>
     <ol>
       <li><a href="#surfaces">Two ways a SPICE file becomes a circuit</a></li>
+      <li><a href="#netlist">Importing a whole netlist</a></li>
       <li><a href="#report">Nothing is dropped silently</a></li>
       <li><a href="#why">Why a parameter is not carried</a></li>
       <li><a href="#families">What each card type leaves behind</a></li>
@@ -80,6 +81,35 @@ is what they are. If you import the bare card instead, you get the die and no pa
 difference than anything else on this page. Leave <code>Name</code> blank and the highest-level
 definition is chosen, which is the wrapper.</p>
 </div>
+<h2 id="netlist">Importing a whole netlist</h2>
+<p><strong>File ▸ Import ▸ Netlist…</strong> makes a new cell with a drawn schematic from a netlist that is a circuit rather than a part. The
+file's content decides how it is read:</p>
+<ul>
+<li>a circuitRF <code>.cnl</code>;</li>
+<li>a SPICE deck, ngspice included;</li>
+<li>a VACASK deck, usually a <code>.sim</code> file;</li>
+<li>a <code>define … end</code> netlist, with its components written <code>Type:Name</code>.</li>
+</ul>
+<p>The cells it calls go in a folder beside it, <code>&lt;name&gt;_parts</code>. A SPICE file that holds only <code>.subckt</code> and <code>.model</code> definitions
+opens the definition picker instead.</p>
+<p><strong>A component circuitRF does not recognise</strong> is drawn as a placeholder cell on the same nets, with a warning in Messages and a
+note on the schematic. A placeholder has a symbol and no model, so the schematic will not simulate until you give that cell a
+schematic or replace it. A line that cannot be read at all is listed as not imported.</p>
+<p>From a SPICE deck:</p>
+<ul>
+<li>a source's <code>AC</code> value becomes its <code>AcMag</code> and <code>AcPhase</code>, and a voltage source with <code>portnum</code> becomes a Term;</li>
+<li><code>.param</code> values the circuit uses become a VAR;</li>
+<li>analyses, simulator options and <code>.control</code> scripts are not imported. Add the analysis in circuitRF. A <code>.cnl</code> keeps its analyses.</li>
+</ul>
+<p>From a VACASK deck, the same, and:</p>
+<ul>
+<li>the voltage source and resistor of each <code>acsp</code> port become one Term, or a P1Tone when the source drives a tone;</li>
+<li>an <code>@if</code> block is decided once, at the parameters' default values, and only the branch it takes is imported;</li>
+<li>a net or instance whose name differs from another only by capitals is renamed;</li>
+<li>a source written in Verilog-A inside the deck, <code>idt()</code> and a bitwise operator are not recognised: the part is a placeholder.</li>
+</ul>
+<p>A deck circuitRF wrote (see <a href="vacask.html#export">Exporting the deck</a>) comes back as the same circuit. A part circuitRF wrote as
+several, such as an inductor with a series resistance, comes back as those several.</p>
 <h2 id="report">Nothing is dropped silently</h2>
 <p>Every parameter on a card that circuitRF does not carry is <strong>named</strong>, every time:</p>
 <pre><code class="language-text">RF_NPN_DIE   NPN  —  34 parameter(s) — 6 not carried: AF, CJS, KF, MJS, PTF, VJS

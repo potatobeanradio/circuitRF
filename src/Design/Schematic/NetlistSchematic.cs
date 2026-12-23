@@ -78,6 +78,10 @@ public sealed record ExactPlacement
     /// copper puts them, and its copper runs are not schematic wires (R-dfr22-2-2).</summary>
     public bool AutoRoute { get; init; }
 
+    /// <summary>Arrange everything as a netlist given no placement is — the signal path on one line, the rest hanging from it — with
+    /// <see cref="Cells"/> and <see cref="Parts"/> drawn as given. Implies <see cref="AutoRoute"/>.</summary>
+    public bool Arrange { get; init; }
+
     /// <summary>The drawing's rows: instance names left to right, the first row on top (an empty name leaves a column free), and
     /// what a row does not name hangs from the net it is on. Empty draws one row, from the first of <see cref="PathEnds"/> to the
     /// second. Null arranges as before.</summary>
@@ -328,11 +332,11 @@ public static partial class NetlistSchematic
         foreach (var it in items) model.Components.Add(it.Comp);
 
         var fallbacks = new List<string>();
-        var placed = Place(items, notes, hints, artworkSides, exact, fallbacks);
+        var placed = Place(items, notes, hints, artworkSides, exact is { Arrange: true } ? null : exact, fallbacks);
         if (exact is not { PlaceOnly: true })
         {
             var grounds = PlaceGrounds(model, placed);
-            if (exact is null or { AutoRoute: true }) Wire(model, placed, grounds, notes, exact?.QuietNets, exact?.LabelNets);
+            if (exact is null or { AutoRoute: true } or { Arrange: true }) Wire(model, placed, grounds, notes, exact?.QuietNets, exact?.LabelNets);
             else WireExact(model, placed, grounds, exact, notes);
         }
         PlaceDirectives(model, tb);
@@ -374,6 +378,9 @@ public static partial class NetlistSchematic
         it.Comp.MirrorX = mirrorX;
         return [.. Enumerable.Range(0, it.Local.Length).Select(k => { var (x, y) = it.Offset(k); return (x, y, it.Nets[k]); })];
     }
+
+    /// <summary>Why <paramref name="inst"/> cannot be drawn as a component of circuitRF's, or null when it can.</summary>
+    internal static string? WhyNotDrawn(Instance inst) => MapInstance(inst, null, out string? why) is null ? why : null;
 
     /// <summary>The schematic grid every drawn point is snapped to.</summary>
     public const double Grid = P;
@@ -1961,7 +1968,7 @@ public static partial class NetlistSchematic
     /// by side ABOVE everything else, each ending just over the circuit. Above rather than below
     /// because a block's rows grow downwards from its glyph, and a block at the bottom of the sheet
     /// runs off the end of a picture framed on the glyphs.</summary>
-    private static void PlaceDirectives(SchematicEditModel model, TestBench tb)
+    internal static void PlaceDirectives(SchematicEditModel model, TestBench tb)
     {
         if (tb.GlobalVariables.Count == 0 && tb.Measurements.Count == 0) return;
 

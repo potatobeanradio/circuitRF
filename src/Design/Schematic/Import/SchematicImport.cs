@@ -205,7 +205,7 @@ public static partial class SchematicImport
     }
 
     /// <summary>A cell with one view, its symbol — Import Component's own layout of one (R-si1-4).</summary>
-    private static string WriteSymbolOnlyCell(string partsDir, string name, CircuitRF.Design.Symbol.Symbol symbol)
+    internal static string WriteSymbolOnlyCell(string partsDir, string name, CircuitRF.Design.Symbol.Symbol symbol)
     {
         string dir = CellFolder.CreateCellFolder(partsDir, name);
         string file = name + ".csym";

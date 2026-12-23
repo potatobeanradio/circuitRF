@@ -1,5 +1,41 @@
 # src/Design — resolved findings (detail, off the CLAUDE.md growth path)
 
+## Importing a whole netlist, and what it draws for a part nobody knows (2026-12-23)
+
+`NetlistImport` is File ▸ Import ▸ Netlist…: it picks the reader by content and draws with what already drew (`NetlistSchematic`,
+`SubcircuitCellBuilder`). What was not obvious:
+
+- **An unknown component is a cell with a symbol and no schematic.** It keeps the line's nets, and `ExtractionResult.RunRefusal`
+  already refuses a run with such a cell, so nothing new was needed to stop a partial circuit simulating. This is opt-in
+  (`placeholders`): Model or Subcircuit… and the SpiceModel component still refuse the definition.
+- **A definition's `.param` variables were not drawn.** An element whose value named one imported with an unbound name. The
+  variables a definition reads are now a VAR in its cell, on every route.
+- **In a deck's own circuit, `AC` and `portnum` belong to the bench**: they are read as `AcMag`/`AcPhase` and a Term. Inside a
+  `.subckt` the AC value is still dropped with a note.
+- A 0 V source with an AC value is a source, not the current-sensor idiom, so it stays a Vdc.
+
+Gate: `NetlistImportTests`.
+
+### VACASK decks (2026-12-23)
+
+`VacaskDeckReader` writes the deck out again as SPICE lines and the SPICE route does the rest, so there is one translation. Each
+instance is read under a made-up name, because SPICE takes a line's kind from its name's first letter; `VacaskNames` puts the
+deck's own back. Measured on 0.3.4, each of these simulates quietly wrong if missed:
+
+- `ground gnd` **replaces** the default: node `0` is then an ordinary net unless it is listed too.
+- `7/2` is 3, in a value and in a behavioural source. A parameter in a behavioural source is real there, so `n/m` is not truncated.
+- `-2**2` is 4: the sign binds before the power.
+- `M` is mega and `m` milli. Every number is written out plain, since SPICE reads both as milli.
+- A `sine` with a delay holds its value **at the delay** until then; circuitRF's tone source is at its offset. With a phase as well
+  it is written as an equation. `am`, and `fm` with a phase or delay, are too.
+- `fall=0` is a pulse that never falls; `td2` is the length of the rising phase, not a time.
+- An `acsp` port is a voltage source and a resistor. They become a Term only when nothing else is on the net between them and nothing
+  reads the source's current.
+
+A `.model` line whose model was named `d` lost its type in `SpiceNetlistReader`: the search for the name found the `d` of `.model`.
+
+Gate: `VacaskImportTests`: every golden deck of the writer round-trips, and a hand-written one solves to VACASK's own operating point.
+
 ## A port's plane shift in the .cem (2026-12-23)
 
 `PortPlaneShifts`, by port number, absent when none is stated. It is in the port stamp only when a port has one, so no existing

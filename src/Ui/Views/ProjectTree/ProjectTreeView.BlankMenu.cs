@@ -48,6 +48,8 @@ public partial class ProjectTreeView
         ("_Data…", nameof(WorkspaceViewModel.ImportDataCommand), null),
         ("Sc_hematic…", nameof(WorkspaceViewModel.ImportSchematicCommand),
             "Read a schematic design file and write it as a new cell with its own schematic: two-pin resistors, capacitors and inductors become native components, every other part a cell holding the design's own symbol, and the connectivity is checked against the source. Requires an open workspace."),
+        ("_Netlist…", nameof(WorkspaceViewModel.ImportNetlistCommand),
+            "Convert a netlist to a new cell with a drawn schematic: .cnl, SPICE (ngspice included), VACASK, or a 'define … end' netlist. A component circuitRF does not recognise is drawn as a placeholder cell, with a warning. Requires an open workspace."),
         // File ▸ Import nests this under Image ▸; the menu below does the same.
         ("As _Touchstone…", nameof(WorkspaceViewModel.ImportImageAsTouchstoneCommand), null),
         ("_GDSII…", nameof(WorkspaceViewModel.ImportGdsiiLibraryCommand), null),

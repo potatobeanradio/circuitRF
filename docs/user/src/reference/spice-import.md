@@ -11,6 +11,7 @@ keywords: SPICE, model card, subckt, subcircuit, netlist import, lib, BJT model,
     <h2>On this page</h2>
     <ol>
       <li><a href="#surfaces">Two ways a SPICE file becomes a circuit</a></li>
+      <li><a href="#netlist">Importing a whole netlist</a></li>
       <li><a href="#report">Nothing is dropped silently</a></li>
       <li><a href="#why">Why a parameter is not carried</a></li>
       <li><a href="#families">What each card type leaves behind</a></li>
@@ -53,6 +54,39 @@ is what they are. If you import the bare card instead, you get the die and no pa
 difference than anything else on this page. Leave <code>Name</code> blank and the highest-level
 definition is chosen, which is the wrapper.</p>
 </div>
+
+## Importing a whole netlist {#netlist}
+
+**File ▸ Import ▸ Netlist…** makes a new cell with a drawn schematic from a netlist that is a circuit rather than a part. The
+file's content decides how it is read:
+
+- a circuitRF `.cnl`;
+- a SPICE deck, ngspice included;
+- a VACASK deck, usually a `.sim` file;
+- a `define … end` netlist, with its components written `Type:Name`.
+
+The cells it calls go in a folder beside it, `<name>_parts`. A SPICE file that holds only `.subckt` and `.model` definitions
+opens the definition picker instead.
+
+**A component circuitRF does not recognise** is drawn as a placeholder cell on the same nets, with a warning in Messages and a
+note on the schematic. A placeholder has a symbol and no model, so the schematic will not simulate until you give that cell a
+schematic or replace it. A line that cannot be read at all is listed as not imported.
+
+From a SPICE deck:
+
+- a source's `AC` value becomes its `AcMag` and `AcPhase`, and a voltage source with `portnum` becomes a Term;
+- `.param` values the circuit uses become a VAR;
+- analyses, simulator options and `.control` scripts are not imported. Add the analysis in circuitRF. A `.cnl` keeps its analyses.
+
+From a VACASK deck, the same, and:
+
+- the voltage source and resistor of each `acsp` port become one Term, or a P1Tone when the source drives a tone;
+- an `@if` block is decided once, at the parameters' default values, and only the branch it takes is imported;
+- a net or instance whose name differs from another only by capitals is renamed;
+- a source written in Verilog-A inside the deck, `idt()` and a bitwise operator are not recognised: the part is a placeholder.
+
+A deck circuitRF wrote (see [Exporting the deck](vacask.html#export)) comes back as the same circuit. A part circuitRF wrote as
+several, such as an inductor with a series resistance, comes back as those several.
 
 ## Nothing is dropped silently {#report}
 

@@ -71,6 +71,22 @@ internal static class SpiceSourceTranslation
         // imported current — a sign that solves and plots without complaint — so a current source takes the nets swapped.
         IReadOnlyList<string> nets = current ? [inst.NetBindings[1], inst.NetBindings[0]] : inst.NetBindings;
 
+        // a deck's S-parameter port, stated on a voltage source, is circuitRF's Term on the same two nets
+        if (!current && Expression(inst, SpiceNetlistReader.SourcePortParameter) is { } portNumber)
+        {
+            if (!IsExactlyZero(dc)) notes.Add($"It is an S-parameter port, so its DC value ({dc}) is not carried.");
+            return new SubcircuitElement(
+                inst.InstanceName, inst.Reference, nets, SymbolKind.Term, null,
+                [new EditableParameter { Name = "Num", Expression = portNumber },
+                 ModelCardCellBuilder.ImportedParameter(SymbolKind.Term, "Z", Expression(inst, SpiceNetlistReader.SourceImpedanceParameter) ?? "50")],
+                [], notes, null);
+        }
+
+        // the small-signal stimulus of a deck's own source (SpiceNetlistReader.ReadDeck), on whichever source the line becomes
+        IEnumerable<EditableParameter> Ac(SymbolKind kind) => inst.Overrides
+            .Where(o => o.Name is CircuitRF.Core.Elaboration.Elaborator.AcMagParamName or CircuitRF.Core.Elaboration.Elaborator.AcPhaseParamName)
+            .Select(o => ModelCardCellBuilder.ImportedParameter(kind, o.Name, o.Expression));
+
         // brief-trn-2 R-trn2-8 — a stimulus is its own type: PULSE, PWL, EXP and SFFM the waveform sources, SIN a tone source
         // with Delay and Damping. The reader has already put its arguments under circuitRF's keys.
         if (Expression(inst, SpiceNetlistReader.SourceWaveformParameter) is { } wave)
@@ -86,7 +102,7 @@ internal static class SpiceSourceTranslation
             return new SubcircuitElement(inst.InstanceName, inst.Reference, nets, kind, null, rows, [], notes, null);
         }
 
-        if (!current && IsExactlyZero(dc))
+        if (!current && IsExactlyZero(dc) && !Ac(SymbolKind.Vdc).Any())
         {
             notes.Add("A zero-volt source is the current-sensor idiom, so it is placed as an "
                     + "IProbe — the component whose branch current a behavioural source can name.");
@@ -99,14 +115,14 @@ internal static class SpiceSourceTranslation
             return new SubcircuitElement(
                 inst.InstanceName, inst.Reference, inst.NetBindings,
                 SymbolKind.Vdc, null,
-                [ModelCardCellBuilder.ImportedParameter(SymbolKind.Vdc, "Vdc", dc)],
+                [ModelCardCellBuilder.ImportedParameter(SymbolKind.Vdc, "Vdc", dc), .. Ac(SymbolKind.Vdc)],
                 [], notes, null);
 
         // The DC current source (brief TRN-2 R-trn2-2), Vdc's counterpart: the line's value, on the same two nets.
         return new SubcircuitElement(
             inst.InstanceName, inst.Reference, nets,
             SymbolKind.Idc, null,
-            [ModelCardCellBuilder.ImportedParameter(SymbolKind.Idc, "Idc", dc)],
+            [ModelCardCellBuilder.ImportedParameter(SymbolKind.Idc, "Idc", dc), .. Ac(SymbolKind.Idc)],
             [], notes, null);
     }
 

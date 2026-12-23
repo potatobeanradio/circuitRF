@@ -21,7 +21,11 @@ public sealed record SubcircuitCellResult(
     string                CellDir,
     string                SchematicPath,
     IReadOnlyList<string> AlsoCreated,
-    IReadOnlyList<string> Report);
+    IReadOnlyList<string> Report)
+{
+    /// <summary>The lines of <paramref name="Report"/> a user must act on: a component not recognised, a line not read.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
 
 /// <summary>
 /// Builds a circuitRF cell around one SPICE <c>.subckt</c> — a schematic holding the definition's
@@ -223,6 +227,7 @@ public static class SubcircuitCellBuilder
                 + string.Join(", ", routed.Unrouted.Select(u => u.Net).Distinct(StringComparer.Ordinal))
                 + ". The circuit is the one the file states; the drawing is what suffered.");
 
+        NetlistSchematic.PlaceDirectives(model, VariablesBench(translation, cellName));
         model.CanvasObjects.Add(new EditableText
         {
             Text = Annotation(translation, cellName),
@@ -242,11 +247,12 @@ public static class SubcircuitCellBuilder
     private static SchematicEditModel? Arranged(SubcircuitTranslation translation, string cellName, Func<string, string> cellRefFor, ICollection<string> report)
     {
         var ports = translation.Definition.Ports;
-        if (translation.Elements.Count is 0 or > 60 || ports.Count == 0 || ports.Contains(GroundNet) || ports.Distinct(StringComparer.Ordinal).Count() != ports.Count
+        bool deck = ports.Count == 0;
+        if (translation.Elements.Count == 0 || !deck && translation.Elements.Count > 60 || ports.Contains(GroundNet) || ports.Distinct(StringComparer.Ordinal).Count() != ports.Count
             || translation.Elements.Select(e => e.InstanceName).Distinct(StringComparer.Ordinal).Count() != translation.Elements.Count) return null;
 
         var scratch = new SchematicEditModel();
-        var tb = new CircuitRF.Core.Design.TestBench(cellName);
+        var tb = VariablesBench(translation, cellName);
         var parts = new Dictionary<string, ExactPart>(StringComparer.Ordinal);
         foreach (var element in translation.Elements)
         {
@@ -256,20 +262,38 @@ public static class SubcircuitCellBuilder
             tb.Instances.Add(new CircuitRF.Core.Design.Instance(element.InstanceName, "Element", [.. made.Nets.Select(n => n!)]));
         }
         var ends = NetlistSchematic.AddPorts(tb, parts, ports);
-        var result = NetlistSchematic.Build(new CircuitRF.Core.Design.Library(cellName), tb, null, exact: new ExactPlacement
+        var result = NetlistSchematic.Build(new CircuitRF.Core.Design.Library(cellName), tb, null, exact: deck
+            // a deck's nets keep their names: they are what its results are read by
+            ? new ExactPlacement { Arrange = true, Parts = parts }
+            : new ExactPlacement
         {
             AutoRoute = true, Parts = parts, Rows = [], PathEnds = [.. ends.Take(2)],
             // an element's nets are the file's own handles; a port's Pin shows its name
             QuietNets = tb.Instances.SelectMany(i => i.NetBindings).ToHashSet(StringComparer.Ordinal),
         });
         // a net this arrangement cannot wire whole is what the columns are better at
-        if (result.Schematic is not { } model || model.NetLabels.Count > 0) return null;
+        if (result.Schematic is not { } model || !deck && model.NetLabels.Count > 0) return null;
+        foreach (string note in result.Notes) report.Add(note);
         model.CanvasObjects.Add(new EditableText
         {
             Text = Annotation(translation, cellName),
             X = model.Components.Min(c => c.X) - 200, Y = model.Components.Max(c => c.Y) + 1000,
         });
         return model;
+    }
+
+    /// <summary>
+    /// An empty bench holding the <c>.param</c>s the definition's elements read, which the drawing carries as a VAR block. Only
+    /// those: a definition is given every file-level one, and a library file declares hundreds that a part never mentions.
+    /// </summary>
+    private static CircuitRF.Core.Design.TestBench VariablesBench(SubcircuitTranslation translation, string cellName)
+    {
+        var tb = new CircuitRF.Core.Design.TestBench(cellName);
+        tb.GlobalVariables.AddRange(NetlistImport.Used(
+            translation.Definition.Variables,
+            translation.Elements.SelectMany(e => e.Parameters).Select(p => p.Expression)
+                .Concat(translation.Definition.Parameters.Select(p => p.DefaultExpression))));
+        return tb;
     }
 
     /// <summary>
@@ -539,11 +563,14 @@ public static class SubcircuitCellBuilder
     /// import would write and what is on disk right now — and refused otherwise, with a sentence that
     /// says which of the two it was. "Identical" is proven, never assumed from the name.</para>
     /// </remarks>
+    /// <param name="partsFolder">The folder under <paramref name="parentDir"/> that every cell nobody chose goes in. Null
+    /// puts them beside the chosen ones.</param>
     public static SubcircuitCellResult WriteMany(
         string                                                       parentDir,
         IReadOnlyList<(SubcircuitTranslation Top, string CellName)>  tops,
         IReadOnlyList<SubcircuitTranslation>                         all,
-        string?                                                      sourceFile = null)
+        string?                                                      sourceFile = null,
+        string?                                                      partsFolder = null)
     {
         ArgumentNullException.ThrowIfNull(tops);
         ArgumentNullException.ThrowIfNull(all);
@@ -593,30 +620,38 @@ public static class SubcircuitCellBuilder
                     $"Two of the subcircuits this import needs would both be called '{name}'. "
                     + "Rename one in the file, or import them separately.");
 
-        // Every cell lands in the same folder, so a parent's schematic reaches a child by climbing
-        // out of its own schematic/ sub-folder and its own cell folder. Written with forward slashes
+        // A parent's schematic reaches a child by climbing out of its own schematic/ sub-folder and its own cell
+        // folder, then across to the parts folder when the two are not in the same one. Written with forward slashes
         // because that is what a stored CellRef is.
-        var refByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (t, name, _) in plan) refByName[t.Name] = "../../" + name;
+        var byDefinition = plan.ToDictionary(p => p.T.Name, StringComparer.OrdinalIgnoreCase);
+        string RefFrom(bool callerChosen, string called)
+        {
+            var (_, name, chosen) = byDefinition[called];
+            if (partsFolder is null || callerChosen == chosen) return "../../" + name;
+            return callerChosen ? $"../../{partsFolder}/{name}" : "../../../" + name;
+        }
+        string FolderOf(bool chosen) =>
+            partsFolder is null || chosen ? parentDir : Path.Combine(parentDir, partsFolder);
 
         // ── What each cell WOULD be, before anything touches the disk ─────────
         var built = new List<(SubcircuitTranslation T, string Name, bool Chosen, CellContent Content)>();
         foreach (var (t, name, chosen) in plan)
-            built.Add((t, name, chosen, BuildContent(name, t, n => refByName[n], sourceFile)));
+            built.Add((t, name, chosen, BuildContent(name, t, n => RefFrom(chosen, n), sourceFile)));
 
         // ── Existing folders: reuse what is provably the same, refuse the rest ─
         var reuse = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (t, name, _, content) in built)
+        foreach (var (t, name, chosen, content) in built)
         {
-            string dir = Path.Combine(parentDir, name);
+            string dir = Path.Combine(FolderOf(chosen), name);
             if (!Directory.Exists(dir)) continue;
 
             if (ExistingCellVerdict(dir, name, content) is { } why) throw new IOException(why);
             reuse.Add(name);
         }
 
-        var written = new List<string>();
-        var report  = new List<string>();
+        var written  = new List<string>();
+        var report   = new List<string>();
+        var warnings = new List<string>();
         string primaryName = folderName[tops[0].Top.Name];
 
         try
@@ -629,18 +664,23 @@ public static class SubcircuitCellBuilder
 
                 if (reuse.Contains(name))
                 {
-                    dir       = Path.Combine(parentDir, name);
+                    dir       = Path.Combine(FolderOf(chosen), name);
                     schematic = Path.Combine(
-                        CellFolder.SubFolderPath(dir, ViewType.Schematic), content.SchematicFile);
+                        CellFolder.SubFolderPath(dir, ViewType.Schematic), content.SchematicFile ?? "");
                     report.Add(
                         $"'{name}' is already in this workspace and is the same definition, so it was "
                         + "reused rather than written again.");
                 }
                 else
                 {
-                    (dir, schematic) = WriteOne(parentDir, name, content);
+                    Directory.CreateDirectory(FolderOf(chosen));
+                    (dir, schematic) = WriteOne(FolderOf(chosen), name, content);
                     written.Add(dir);
+                    if (t.IsPlaceholder) continue;   // the instances of it are what is reported
                     report.Add(Summary(t, name));
+                    var lost = NotRecognised(t).ToList();
+                    warnings.AddRange(lost);
+                    report.AddRange(lost);
                     report.AddRange(content.Report);
                     report.AddRange(NotCarried(t));
                 }
@@ -652,23 +692,23 @@ public static class SubcircuitCellBuilder
                     { firstDir = dir; firstSchematic = schematic; }
             }
 
-            int extra = built.Count - tops.Count;
+            int extra = built.Count(b => !b.T.IsPlaceholder) - tops.Count;
             if (extra > 0)
                 report.Add(
                     $"{string.Join(", ", tops.Select(p => $"'{p.CellName}'"))} "
                     + $"call{(tops.Count == 1 ? "s" : "")} {extra} other subcircuit(s), so a cell was "
                     + "created for each: "
-                    + string.Join(", ", built.Where(b => !b.Chosen).Select(b => b.Name)) + ".");
+                    + string.Join(", ", built.Where(b => !b.Chosen && !b.T.IsPlaceholder).Select(b => b.Name)) + ".");
 
             // Everything created that is not the cell the caller will open — the shared cores and
             // the OTHER chosen definitions alike. Reported rather than left to be discovered: an
             // import that silently adds cells to a workspace is one nobody can undo without knowing
             // which ones.
-            var also = built.Select(b => Path.Combine(parentDir, b.Name))
+            var also = built.Select(b => Path.Combine(FolderOf(b.Chosen), b.Name))
                             .Where(d => !string.Equals(d, firstDir, StringComparison.Ordinal))
                             .ToList();
 
-            return new SubcircuitCellResult(firstDir!, firstSchematic!, also, report);
+            return new SubcircuitCellResult(firstDir!, firstSchematic!, also, report) { Warnings = warnings };
         }
         catch
         {
@@ -728,16 +768,20 @@ public static class SubcircuitCellBuilder
     {
         try
         {
-            string schematic = Path.Combine(
+            string? schematic = content.SchematicFile is null ? null : Path.Combine(
                 CellFolder.SubFolderPath(cellDir, ViewType.Schematic),
                 existing.PrimarySchematic ?? content.SchematicFile);
             string symbol = Path.Combine(
                 CellFolder.SubFolderPath(cellDir, ViewType.Symbol),
                 existing.PrimarySymbol ?? content.SymbolFile);
 
-            if (!File.Exists(schematic) || !File.Exists(symbol)) return null;
+            if (!File.Exists(symbol)) return null;
+            // a placeholder somebody has since drawn a schematic for is no longer one
+            if (schematic is null
+                    ? CellFolder.ResolvePrimary(cellDir, ViewType.Schematic).ResolvedName is not null
+                    : !File.Exists(schematic)) return null;
 
-            return HashOf(File.ReadAllText(schematic), File.ReadAllText(symbol), existing.Parameters);
+            return HashOf(schematic is null ? "" : File.ReadAllText(schematic), File.ReadAllText(symbol), existing.Parameters);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
@@ -751,7 +795,7 @@ public static class SubcircuitCellBuilder
     /// can decide what it would write BEFORE it starts writing any of it.
     /// </summary>
     private sealed record CellContent(
-        string                SchematicFile,
+        string?               SchematicFile,   // null for a placeholder, which is a symbol alone
         string                SymbolFile,
         string                SchematicJson,
         string                SymbolJson,
@@ -764,14 +808,14 @@ public static class SubcircuitCellBuilder
         Func<string, string> cellRefFor, string? sourceFile)
     {
         var lines     = new List<string>();
-        var schematic = BuildSchematic(translation, cellName, cellRefFor, lines);
+        var schematic = translation.IsPlaceholder ? null : BuildSchematic(translation, cellName, cellRefFor, lines);
 
-        string schematicFile = cellName + CellFolder.ViewExtension(ViewType.Schematic);
+        string? schematicFile = schematic is null ? null : cellName + CellFolder.ViewExtension(ViewType.Schematic);
         string symbolFile    = cellName + CellFolder.ViewExtension(ViewType.Symbol);
 
         int ports = translation.Definition.Ports.Count;
 
-        string schematicJson = SchematicPersistence.Serialize(schematic, cellName);
+        string schematicJson = schematic is null ? "" : SchematicPersistence.Serialize(schematic, cellName);
         string symbolJson    = SymbolPersistence.Serialize(AutoSymbolGenerator.Generate(cellName, ports));
 
         var ccell = new CcellFile
@@ -829,8 +873,8 @@ public static class SubcircuitCellBuilder
         string cellDir = CellFolder.CreateCellFolder(parentDir, cellName);
 
         string schematicPath = Path.Combine(
-            CellFolder.SubFolderPath(cellDir, ViewType.Schematic), content.SchematicFile);
-        AtomicFile.WriteAllText(schematicPath, content.SchematicJson);
+            CellFolder.SubFolderPath(cellDir, ViewType.Schematic), content.SchematicFile ?? "");
+        if (content.SchematicFile is not null) AtomicFile.WriteAllText(schematicPath, content.SchematicJson);
 
         string symbolPath = Path.Combine(
             CellFolder.SubFolderPath(cellDir, ViewType.Symbol), content.SymbolFile);
@@ -869,7 +913,7 @@ public static class SubcircuitCellBuilder
     // ─────────────────────────────────────────────────────────────────────────
 
     private static string Summary(SubcircuitTranslation translation, string cellName)
-        => $"'{cellName}' built from .subckt {translation.Definition.Name} — "
+        => $"'{cellName}' built from {(translation.Definition.Ports.Count > 0 ? ".subckt " : "")}{translation.Definition.Name} — "
          + $"{translation.Elements.Count} component(s), "
          + $"{translation.Definition.Ports.Count} port(s)"
          + (translation.Definition.Parameters.Count > 0
@@ -885,6 +929,14 @@ public static class SubcircuitCellBuilder
     /// </summary>
     private static IEnumerable<string> NotCarried(SubcircuitTranslation translation)
     {
+        // A deck of many like parts says each thing once, for all of them.
+        if (translation.Definition.Ports.Count == 0)
+        {
+            foreach (string line in DeckNotCarried(translation)) yield return line;
+            foreach (var g in translation.Elements.SelectMany(e => e.Notes.Select(n => (Note: n, Element: e))).GroupBy(p => p.Note, p => p.Element))
+                yield return $"{Names(g)}: {g.Key}";
+            yield break;
+        }
         foreach (var e in translation.Elements)
         {
             if (e.Unmapped.Count > 0)
@@ -898,13 +950,41 @@ public static class SubcircuitCellBuilder
         }
     }
 
+    /// <summary>What the drawing stands in for or lacks (<see cref="SubcircuitTranslator.TranslateAll"/>'s placeholders).</summary>
+    private static IEnumerable<string> NotRecognised(SubcircuitTranslation translation)
+    {
+        foreach (var e in translation.Elements)
+            if (e.NotRecognised is { } why)
+                yield return $"{e.InstanceName} is not a component circuitRF recognises, so it is drawn as the placeholder "
+                           + $"cell '{e.SubcircuitName}', which has no model. {why}";
+        foreach (string line in translation.LeftOut)
+            yield return $"Not imported into '{translation.Name}': {line}";
+    }
+
+    /// <summary>A deck's parameters with no home here, one line for all the parts that share them.</summary>
+    private static IEnumerable<string> DeckNotCarried(SubcircuitTranslation translation) =>
+        translation.Elements.Where(e => e.Unmapped.Count > 0).GroupBy(e => string.Join(", ", e.Unmapped))
+            .Select(g => $"NOT carried — {Names(g)}: circuitRF has no parameter for {g.Key}.");
+
+    private static string Names(IEnumerable<SubcircuitElement> elements) => string.Join(", ", elements.Select(e => e.InstanceName));
+
     /// <summary>The annotation written onto the cell's own schematic.</summary>
     private static string Annotation(SubcircuitTranslation translation, string cellName)
     {
-        string text =
-            $"{cellName} — imported from SPICE subcircuit '{translation.Definition.Name}' "
+        string text = translation.Definition.Ports.Count == 0
+            ? $"{cellName} — imported from {translation.Definition.Name} ({translation.Elements.Count} component(s))."
+            : $"{cellName} — imported from SPICE subcircuit '{translation.Definition.Name}' "
             + $"({translation.Elements.Count} component(s), "
             + $"{translation.Definition.Ports.Count} port(s)).";
+
+        foreach (string line in NotRecognised(translation)) text += "\n" + line;
+        // A deck lists what was not carried, once per set of like parts. What its parts were read AS is in Messages: a note
+        // per part here would run longer than the circuit.
+        if (translation.Definition.Ports.Count == 0)
+        {
+            foreach (string line in DeckNotCarried(translation)) text += "\n" + line;
+            return text;
+        }
 
         foreach (var e in translation.Elements)
         {

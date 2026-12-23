@@ -62,6 +62,10 @@ public sealed record SpiceCellScan(
 
     /// <summary>Which section was read, or null for the whole file — today's default.</summary>
     public string? Section { get; init; }
+
+    /// <summary>Whether a component circuitRF does not recognise was read as a placeholder rather than refusing its
+    /// definition — File ▸ Import ▸ Netlist…'s rule.</summary>
+    public bool Placeholders { get; init; }
 }
 
 /// <summary>
@@ -95,8 +99,11 @@ public static class SpiceCellImport
     /// distribution functions; <see cref="SpiceDistributions.Live"/> for <see cref="SpiceModelPeek"/>, whose
     /// translation reaches only the extraction's <c>netlist.cnl</c> (docs/design/spice-models.md §8.4).
     /// </param>
+    /// <param name="placeholders">Draw what circuitRF does not recognise as a placeholder cell instead of refusing the
+    /// definition it is in.</param>
     public static SpiceCellScan Scan(string path, string? section = null,
-                                     SpiceDistributions distributions = SpiceDistributions.Nominal)
+                                     SpiceDistributions distributions = SpiceDistributions.Nominal,
+                                     bool placeholders = false)
     {
         SpiceNetlistResult result;
         try
@@ -109,10 +116,11 @@ public static class SpiceCellImport
             {
                 FilesRead = [Path.GetFullPath(path)],
                 Section   = section,
+                Placeholders = placeholders,
             };
         }
 
-        return FromResult(result, Path.GetFileName(path), section, SectionsDeclaredBy(result, path));
+        return FromResult(result, Path.GetFileName(path), section, SectionsDeclaredBy(result, path), placeholders);
     }
 
     /// <summary>
@@ -136,16 +144,17 @@ public static class SpiceCellImport
     }
 
     private static SpiceCellScan FromResult(
-        SpiceNetlistResult result, string label, string? section, IReadOnlyList<string> sectionNames)
+        SpiceNetlistResult result, string label, string? section, IReadOnlyList<string> sectionNames,
+        bool placeholders = false)
     {
-        var subcircuits = SubcircuitTranslator.TranslateAll(result);
+        var subcircuits = SubcircuitTranslator.TranslateAll(result, placeholders);
         var cards       = SpiceModelCardTranslation.TranslateAll(result.ModelCards);
 
         var candidates = new List<SpiceCellCandidate>(subcircuits.Count + cards.Count);
 
         // Subcircuits first: a file holding both almost always states the cards as the SUPPORT for a
         // subcircuit that is the part, so that is the thing the user came for.
-        foreach (var s in subcircuits)
+        foreach (var s in subcircuits.Where(s => !s.IsPlaceholder))
             candidates.Add(new SpiceCellCandidate(
                 s.Name, ".SUBCKT", DescribeSubcircuit(s), null, s));
 
@@ -163,6 +172,7 @@ public static class SpiceCellImport
             FilesRead    = result.FilesRead,
             SectionNames = sectionNames,
             Section      = section,
+            Placeholders = placeholders,
         };
     }
 
@@ -196,6 +206,9 @@ public static class SpiceCellImport
            + (t.Dependencies.Count > 0
                 ? $" — also creates {t.Dependencies.Count} cell(s) for the subcircuit(s) it calls: "
                   + string.Join(", ", t.Dependencies)
+                : "")
+           + (t.Elements.Count(e => e.NotRecognised is not null) + t.LeftOut.Count is > 0 and var n
+                ? $" — {n} not recognised"
                 : "");
 
     /// <summary>

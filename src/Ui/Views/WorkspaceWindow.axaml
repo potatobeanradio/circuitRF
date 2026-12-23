@@ -114,6 +114,7 @@
                                 <NativeMenu>
                                     <NativeMenuItem Header="Data…" Command="{Binding ImportDataCommand}"         CommandParameter="{Binding $parent[Window]}"/>
                                     <NativeMenuItem Header="Schematic…" Command="{Binding ImportSchematicCommand}" CommandParameter="{Binding $parent[Window]}" ToolTip="Read a schematic design file and write it as a new cell with its own schematic: two-pin resistors, capacitors and inductors become native components, every other part a cell holding the design's own symbol, and the connectivity is checked against the source. Requires an open workspace."/>
+                                    <NativeMenuItem Header="Netlist…" Command="{Binding ImportNetlistCommand}" CommandParameter="{Binding $parent[Window]}" ToolTip="Convert a netlist to a new cell with a drawn schematic: .cnl, SPICE (ngspice included), VACASK, or a 'define … end' netlist. A component circuitRF does not recognise is drawn as a placeholder cell, with a warning. Requires an open workspace."/>
                                     <NativeMenuItem Header="Image">
                                         <NativeMenuItem.Menu>
                                             <NativeMenu>
@@ -1015,6 +1016,10 @@
                               Command="{Binding ImportSchematicCommand}"
                               CommandParameter="{Binding $parent[Window]}"
                               ToolTip.Tip="Read a schematic design file and write it as a new cell with its own schematic: two-pin resistors, capacitors and inductors become native components, every other part a cell holding the design's own symbol, and the connectivity is checked against the source. Requires an open workspace."/>
+                    <MenuItem Header="_Netlist…"
+                              Command="{Binding ImportNetlistCommand}"
+                              CommandParameter="{Binding $parent[Window]}"
+                              ToolTip.Tip="Convert a netlist to a new cell with a drawn schematic: .cnl, SPICE (ngspice included), VACASK, or a 'define … end' netlist. A component circuitRF does not recognise is drawn as a placeholder cell, with a warning. Requires an open workspace."/>
                     <MenuItem Header="_Image">
                         <MenuItem Header="As _Touchstone…"
                                   Command="{Binding ImportImageAsTouchstoneCommand}"

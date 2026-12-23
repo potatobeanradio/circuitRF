@@ -14,6 +14,13 @@ namespace CircuitRF.Core.Netlist.Spice;
 /// <param name="Line">1-based line number within that file.</param>
 public sealed record SpiceNetlistNote(string File, int Line, string Message)
 {
+    /// <summary>The cell this line was part of, when the line could not be read and its content is therefore missing from
+    /// it (<see cref="SpiceNetlistResult.IncompleteCells"/>). Null for a note that loses nothing.</summary>
+    public string? LostFrom { get; init; }
+
+    /// <summary>The simulator directive this note passed over (<c>.tran</c>), or null.</summary>
+    public string? Directive { get; init; }
+
     public override string ToString() => $"{File}:{Line}: {Message}";
 }
 

@@ -452,6 +452,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         ImportAblCommand.NotifyCanExecuteChanged();
         ImportComponentCommand.NotifyCanExecuteChanged();
         ImportSchematicCommand.NotifyCanExecuteChanged();
+        ImportNetlistCommand.NotifyCanExecuteChanged();
         ImportDataCommand.NotifyCanExecuteChanged();
         ImportPdkCommand.NotifyCanExecuteChanged();
         ImportModelCardCommand.NotifyCanExecuteChanged();
@@ -15534,7 +15535,12 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// circuitRF has no home for is REPORTED. An import that says only "created" would let a
     /// dropped substrate junction reach a measurement.</para>
     /// </summary>
-    public async Task CreateCellFromModelCardFromPathAsync(string modelPath)
+    public Task CreateCellFromModelCardFromPathAsync(string modelPath)
+        => CreateCellsFromSpiceDefinitionsAsync(modelPath, placeholders: false);
+
+    /// <param name="placeholders">File ▸ Import ▸ Netlist…'s rule: a component circuitRF does not recognise is drawn as a
+    /// placeholder cell and reported, rather than refusing the definition it is in.</param>
+    private async Task CreateCellsFromSpiceDefinitionsAsync(string modelPath, bool placeholders)
     {
         if (CurrentWorkspacePath is null)
         {
@@ -15545,7 +15551,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         // The file is READ BEFORE the user is asked to name anything: a file with nothing circuitRF
         // can build should not first ask what to call the cell it is not going to create. This is
         // CopyKnownFileToWorkspaceAsCellAsync's own rule, and for the same reason.
-        var scan = SpiceCellImport.Scan(modelPath);
+        var scan = SpiceCellImport.Scan(modelPath, placeholders: placeholders);
 
         string fileName = Path.GetFileName(modelPath);
 

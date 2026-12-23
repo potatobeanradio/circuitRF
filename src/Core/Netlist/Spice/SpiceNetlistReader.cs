@@ -92,11 +92,12 @@ public static class SpiceNetlistReader
     /// (with no ports) instead of being noted and skipped. This is how circuitRF reads back a deck its own writer
     /// (<see cref="SpiceDeckWriter"/>) wrote, to check that the translation means what the bench means.
     /// </summary>
-    public static SpiceNetlistResult ReadDeck(string text, string deckCell, string? sourceDirectory = null, string fileLabel = "<deck>")
+    public static SpiceNetlistResult ReadDeck(string text, string deckCell, string? sourceDirectory = null, string fileLabel = "<deck>",
+                                              SpiceDistributions distributions = SpiceDistributions.Live)
     {
         t_reads++;
         var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
-        var session = new Session(SpiceDistributions.Live) { Deck = new Cell(deckCell) };
+        var session = new Session(distributions) { Deck = new Cell(deckCell) };
         session.Run(lines, fileLabel, sourceDirectory, null, depth: 0);
         return session.Finish(lines.Length);
     }
@@ -364,6 +365,7 @@ public static class SpiceNetlistReader
             if (Ignorable.Contains(head))
             {
                 Note(file, number, $"'{head}' is a simulator directive, not part of a device definition; skipped.");
+                _notes[^1] = _notes[^1] with { Directive = head };
                 return;
             }
 
@@ -556,7 +558,7 @@ public static class SpiceNetlistReader
             //
             // The brackets themselves are optional in this dialect and carry no meaning: they group
             // nothing, so they are removed rather than parsed.
-            int nameAt = s.IndexOf(name, StringComparison.Ordinal);
+            int nameAt = s.IndexOf(name, words[0].Length, StringComparison.Ordinal);   // past ".model", which holds a 'd' of its own
             string rest = nameAt < 0 ? "" : s[(nameAt + name.Length)..].Trim();
 
             // THE BRACKET ONLY OPENS THE PARAMETER BLOCK WHEN IT IS PART OF THE TYPE'S OWN WORD.
@@ -1176,6 +1178,24 @@ public static class SpiceNetlistReader
                     continue;
                 }
 
+                // In a deck's own circuit the stimulus and the port ARE the bench: AC is the source's AcMag and AcPhase, and
+                // `portnum k z0 r` the S-parameter port it stands for. Inside a device definition they are not, and stay dropped.
+                bool bench = Deck is not null && ReferenceEquals(Current, Deck);
+                if (bench && w.Equals("AC", StringComparison.OrdinalIgnoreCase))
+                {
+                    bool Value() => i + 1 < rest.Count && (SpiceNumber.TryParse(rest[i + 1], out _) || rest[i + 1][0] is '{' or '\'');
+                    overrides.Add(new ParameterAssignment(Elaborator.AcMagParamName, Value() ? Rewrite(rest[++i], file, number) : "1"));
+                    if (Value()) overrides.Add(new ParameterAssignment(Elaborator.AcPhaseParamName, Rewrite(rest[++i], file, number)));
+                    fallback ??= "0";
+                    continue;
+                }
+                if (bench && i + 1 < rest.Count && w.ToUpperInvariant() is SourcePortParameter or SourceImpedanceParameter)
+                {
+                    overrides.Add(new ParameterAssignment(w.ToUpperInvariant(), Rewrite(rest[++i], file, number)));
+                    fallback ??= "0";
+                    continue;
+                }
+
                 if (w.Equals("AC", StringComparison.OrdinalIgnoreCase))
                 {
                     Note(file, number,
@@ -1653,7 +1673,9 @@ public static class SpiceNetlistReader
         /// </summary>
         private void MarkIncomplete()
         {
-            if (Current is not null) _incomplete.Add(CurrentName);
+            if (Current is null) return;
+            _incomplete.Add(CurrentName);
+            if (_notes.Count > 0) _notes[^1] = _notes[^1] with { LostFrom = CurrentName };
         }
 
         // Directives that belong to a simulator run rather than to a device's definition. Named and
@@ -1661,7 +1683,7 @@ public static class SpiceNetlistReader
         // none of them makes a cell incomplete.
         private static readonly HashSet<string> Ignorable = new(StringComparer.OrdinalIgnoreCase)
         {
-            ".end", ".title", ".global", ".temp", ".option", ".options", ".op", ".dc", ".ac",
+            ".end", ".title", ".global", ".temp", ".option", ".options", ".op", ".dc", ".ac", ".sp",
             ".tran", ".noise", ".print", ".plot", ".save", ".probe", ".meas", ".measure", ".ic",
             ".nodeset", ".width", ".four", ".disto", ".pz", ".sens", ".tf", ".data", ".enddata",
             ".protect", ".unprotect", ".alter", ".del", ".step", ".control", ".endc", ".csparam",
@@ -1673,6 +1695,9 @@ public static class SpiceNetlistReader
 
     /// <summary>The parameter a <c>V</c>/<c>I</c> instance carries its DC value in.</summary>
     public const string SourceDcParameter = "DC";
+
+    /// <summary>A deck's S-parameter port, on the source that stands for it: its number, and its reference resistance (50 when unstated).</summary>
+    public const string SourcePortParameter = "PORTNUM", SourceImpedanceParameter = "Z0";
 
     /// <summary>The parameter a <c>V</c>/<c>I</c> instance names its stimulus in (PULSE, PWL, EXP, SFFM, SIN), with the stimulus's
     /// arguments beside it under circuitRF's own keys (brief TRN-2).</summary>
