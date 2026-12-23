@@ -1,5 +1,16 @@
 # `src/Doherty` — findings
 
+## Leads, bond pads and the input match in the package (2026-12-22)
+
+- **The peaking bias wires crossed the die** in a package with three drain leads: the peaking device took D2, the middle one, and its baseband part always stood toward the package's
+  middle or a fixed side, never toward the bias lead it feeds. The devices now take the outermost drain leads (`PackagedPlacement.DrainLeads`, which the die plan, the wire simulation and
+  Place all ask), each has its own bias lead, and the baseband part stands on that lead's side.
+- **The baseband part has two pins, C and V**, joined by `Rjoin` (0): the bias current reaches the drain through it, so any resistance there is in the supply.
+- **An input match in the package is sized to its gate wires, not beside them.** The gate is a fraction of an ohm behind a few ohms of capacitive reactance, so the wires must pass resonance
+  before a shunt C raises anything: below it the match wants no capacitor at all. Simulate wires sizes their loops to the wanted L and the capacitors follow the L reached.
+- **Known limit:** the output search may pick wires no package can hold (0.05 nH series and over 3 nH shunt for a design in a TO-248), and the packaged amplifier then makes almost no power.
+  The Designer says so after Design input; it was so before this change.
+
 ## Placed drawings, benches and the packaged product (2026-12-22)
 
 - **A placed design could have two sources at its gates with a splitter chosen**: the splitter exists only once the input is designed, and Place did not design it. Place and Run do now.
@@ -320,9 +331,21 @@ friendly report says so rather than giving 0 %.
 
 - **A leadless package has no D1 lead.** `Networks.Ask` takes the drain leads by name (D1 main, D2 peaking); the leadless
   bodies (`PackageBodies`, from `SmtPackageTable`'s no-lead rows) name their pads 1..n, so naming one gives "no D1 lead"
-  and nothing packaged is placed. Mapping a leadless part's pads to the two drains (and gates, and video) is a
+  and nothing packaged is placed (roles since: see the form factor section below). Mapping a leadless part's pads to the two drains (and gates, and video) is a
   convention the package table does not carry yet. The module example uses the pad's inductance as each path's Lead.
 - **The lineup bench is harder to converge than the Doherty's.** B41, 8 W, 28 V GaN with driver: 2 of 100 lineup
   points (vn 0.24 at 2544.5 and 2593 MHz) stop at 100 iterations, ‖F‖ about 2e-3 to 4e-3; the Doherty's own drive-up
   converges everywhere.
 
+## Form factor, leadless packages and laminate modules
+
+- **A form factor sets only what is still at a new design's value.** `FormFactor.Settings` keeps that value beside each family's; the test holds it to the manifest's
+  defaults, because a default changed in one place would make every pick overwrite the designer or skip the setting.
+- **A leadless package's pads get roles** (`PackageRoles`): one side inputs, the other outputs, planned a quarter turn round so that the planner has one frame. The
+  layout is turned back by `derive.turn`, which is measured from how the schematic draws the part: a cell placed without its `arrange` turns differently.
+- **A die's layers are not the laminate's.** A die has its own technology, and its bond pad (layer 1) read as laminate metal gave a false "copper that no schematic part owns"
+  warning. `PlacementOverlaps` leaves chips out now (`ChipCells.IsChip`).
+- **The module laminate's bar vias are rectangles on via layers of their own.** `ViaShape` is round only; a rectangle on a via layer is extruded over the span like any other,
+  so the 3D view and the thermal solve have them. Stack, pinout and outline are typical values.
+- **The lumped splitter is the Wilkinson at its centre only.** C-L-C sections in place of the lines and one matching section per output; a lag near 0 or 180 degrees needs values out of
+  range, so the sections' shares are chosen away from there.

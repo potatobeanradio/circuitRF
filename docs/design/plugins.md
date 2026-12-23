@@ -351,16 +351,26 @@ wraps, then becomes a list; a parameter table's row becomes its labelled cells);
 edited in place on a double-click (Enter or a click elsewhere takes it, Escape does not); a blank messages box at the foot of a column is hidden; a
 plot and its legend stand on a card, and the legend starts where it covers least and can be dragged; a parameter beside a button in a `row` takes
 its label's own width, and a picker there is as wide as its widest choice; a panel opens inside the workspace window that opened it and is in that window's
-Window menu (a `window` plugin draws its own window and is not). Settings ▸ Plugins ▸ **Show in Tools menu** moves a plugin's item from Tools ▸ Plugins to
+Window menu (a `window` plugin draws its own window and is not). The **Tools Menu** column of Settings ▸ Plugins moves a plugin's item from Tools ▸ Plugins to
 Tools; it is the user's choice, so the manifest has no say.
 
 ### 4.4 At `apiVersion` 5: pickers, and technologies from anywhere
 
 - **`"control": "picker"`** on an `int` is a combo box whose lines the plugin sends: `"pickers": {"pick": ["1  Wider node", …]}` in a reply.
-  The value is the line's number, from 1.
+  The value is the line's number, from 1. For a `choice` the same reply entry narrows its options: a text ending in `*` matches by its start, and the option
+  chosen always stays (`PluginParams.Offered`).
+- **`set` applies headless too**: `plugin run` puts a reply's `set` into the values before it commits or saves, as the panel does.
+- **The `package` call's reply carries `inside.attachShape`** where the exposed pad is not a rectangle: its outline's corners.
 - **`"anywhere": true`** on a `technology`: the picker lists the workspace's technologies, then circuitRF's own, and `…` picks a `.ctech` file.
   With `"optional": true` it may be empty, and `"none"` is what the empty choice is called. The resolved object adds `ref` (what to put in a placed cell's
   `technology`), `outline` (the layers a die or board edge is drawn on) and, on a stackup dielectric, `openWith` (the layer that opens it).
+- **`"bands": [[low, high], …]`** in a slider's object marks each band's middle with a shorter tick. A drag lands on it as on a notch, and a
+  double-click on the thumb goes to the middle of the band the value is in, or of the nearest.
+- **`placed.folder`** puts every cell in one folder of the workspace, displays beside them, so a placement is one thing in the tree. The folder is
+  asked about once: replace all, or another name. **`placed.nameParam`** is the string parameter that named it; another name is set there and
+  `commit` sent again, because the cells name each other. Without it only the folder takes the new name. `plugin run --new-name` does the same.
+  A `cell` call names such a cell by its path, `Folder/Cell`.
+- **`progress` counts during `commit` too**, and a plugin's own text stays while a `simulate` it asked for runs.
 
 ---
 
@@ -671,6 +681,9 @@ from the layout, and the 3D view made from the layout. What could not be done is
 (`PlacedDerivation` in `src/Design/Plugins`); the written cell stays. At `apiVersion` 5, **`ports3d`: `"wave"` or `"wall"`** gives the 3D view
 its board ports: each board line runs to the edge as wide as the lead's land, the port stands on that edge, and its reference plane is moved in to the edge of the board's
 cutout. A lumped port stands on each bond pad of the dies and capacitors, from the flange's top. The board stands on a carrier with a pocket for the package (`PackageView3d`).
+**`turn`: `{"<instance>": degrees}`** turns a part from how the schematic draws it, counter-clockwise, and what is connected to it is laid out from there.
+**`frame`: `"layout"`** says `place` and the wires are in the layout's own frame, for parts on a board or laminate with no package between; a `.clay` staged with the
+cell is then the artwork they are put on.
 
 **A cell may carry `arrange`** (`apiVersion` 5): `{"rows": [["IN", "X1"], …], "pins": {"left": […], "right": […], "top": […], "bottom": […]}, "labels": ["VDD"]}`.
 Rows are instance and port names left to right, the first row on top; `pins` are the sides of the box symbol; `labels` are nets joined by a label at each pin instead

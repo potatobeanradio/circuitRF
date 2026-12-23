@@ -149,7 +149,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
     private async Task<PluginRunAnswer> PlacePluginAsync(
         Window window, PluginEntry entry, string? workspaceDir, IPluginPanelSession session, JsonObject values,
         IReadOnlyList<PluginMessage> replyMessages, CancellationToken cancel, Func<string, PluginLayoutView?>? layoutView = null,
-        JsonObject? context = null)
+        JsonObject? context = null, Action<string, double?>? say = null)
     {
         var manifest = entry.Manifest!;
         if (workspaceDir is null)
@@ -157,18 +157,52 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
 
         var placed = await session.CommitAsync(values, cancel);
         if (placed.Failure is { } cf) return PluginFailedAnswer(manifest, cf);
-        return await PlaceStagedAsync(window, entry, workspaceDir, placed.Value!, layoutView, context);
+        (string Name, string Text)? renamed = null;
+        var answer = await PlaceStagedAsync(window, entry, workspaceDir, placed.Value!, layoutView, context, say, cancel, async (param, name) =>
+        {
+            var other = (JsonObject)values.DeepClone();
+            other[param] = name;
+            renamed = (param, name);
+            return await session.CommitAsync(other, cancel);
+        });
+        return answer with { Renamed = answer.Close ? renamed : null };
     }
 
     /// <summary>§6.3's placement of cells a plugin staged — a commit's answer, or a <c>window</c> plugin's own
     /// <c>placed</c> (brief-plg-4 §3).</summary>
     private async Task<PluginRunAnswer> PlaceStagedAsync(
         Window window, PluginEntry entry, string workspaceDir, PluginPlaced placed, Func<string, PluginLayoutView?>? layoutView,
-        JsonObject? context = null)
+        JsonObject? context = null, Action<string, double?>? say = null, CancellationToken cancel = default,
+        Func<string, string, Task<PluginOutcome<PluginPlaced>>>? rename = null)
     {
         var manifest = entry.Manifest!;
         if (placed.HasError) return new PluginRunAnswer(false, placed.Messages);
         if (placed.Cells.Count == 0) return new PluginRunAnswer(false, [.. placed.Messages, new PluginMessage("warning", $"{manifest.Name} placed nothing.")]);
+
+        // Cells that go in one folder are asked about once, together (§6.3): replace them all, or all under another name.
+        bool over = false;
+        while (!over && placed.Folder is { } folder && PluginPlacement.FolderState(workspaceDir, placed) is not PlacedFolderState.Free and var state)
+        {
+            bool can = state == PlacedFolderState.Taken;
+            var (choice, chosen) = await CellExistsDialog.AskAsync(window, workspaceDir, folder, "Place in Workspace",
+                CellExistsDialog.FolderQuestion(placed.Cells.Count, can), heading: $"{folder} already exists", canReplace: can);
+            if (choice == CellExistsChoice.Cancel) return new PluginRunAnswer(false, [new PluginMessage("info", "Nothing was placed.")]);
+            if (choice == CellExistsChoice.Replace)
+            {
+                if (OpenDocumentIn(Path.Combine(workspaceDir, folder)) is { } open)
+                    return new PluginRunAnswer(false, [new PluginMessage("error", $"{Path.GetFileName(open)} is open, so nothing was replaced. Close it and place again.")]);
+                over = true;
+            }
+            else if (rename is null || placed.NameParam is null) placed = placed with { Folder = chosen };
+            else
+            {
+                var again = await rename(placed.NameParam, chosen);
+                if (again.Failure is { } f) return PluginFailedAnswer(manifest, f);
+                placed = again.Value!;
+                if (placed.HasError) return new PluginRunAnswer(false, placed.Messages);
+                if (placed.Folder == folder) return new PluginRunAnswer(false, [new PluginMessage("error", $"{manifest.Name} kept the name {folder}, so nothing was placed.")]);
+            }
+        }
 
         var names = new List<string>();
         var swapped = new List<string>();
@@ -177,6 +211,9 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         string? placeOver = context?["convertAgain"]?["cell"]?.GetValue<string>();
         foreach (var cell in placed.Cells)
         {
+            if (cancel.IsCancellationRequested)
+                return new PluginRunAnswer(false, [new PluginMessage("info", $"Stopped after {names.Count} of {placed.Cells.Count} cells.")]);
+            say?.Invoke($"Placing {cell.Name ?? manifest.IdTail}, {names.Count + 1} of {placed.Cells.Count}", (double)names.Count / placed.Cells.Count);
             // A cell that replaces an instance rewrites that schematic: an unsaved edit in its tab would be lost to the reload, so it is saved first.
             if (cell.Replaces is { } replaces)
             {
@@ -189,7 +226,7 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             var request = new PluginPlacementRequest(workspaceDir, manifest, cell, placed.Messages,
                 Layout: cell.LayoutView is { } lv ? layoutView?.Invoke(lv) : null,
                 CellName: placeOver is not null && placed.Cells.Count == 1 ? placeOver : null,
-                Replace: placeOver is not null && placed.Cells.Count == 1);
+                Replace: over || placeOver is not null && placed.Cells.Count == 1) { Folder = placed.Folder, RestorePoint = names.Count == 0 };
             var result = await Task.Run(() => PluginPlacement.Place(request));
             while (result.Outcome == PluginPlacementOutcome.NameTaken)
             {
@@ -218,7 +255,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
         if (swapped.Count > 0) await ReloadDocumentsAt(swapped);
         foreach (var m in placed.Messages.Where(m => !m.IsError))
             Messages.Post(m.Severity == "warning" ? CircuitRF.Ui.Messages.MessageLevel.Warning : CircuitRF.Ui.Messages.MessageLevel.Info, $"{manifest.Name}: {m.Text}");
-        string done = $"{manifest.Name} {manifest.Version} placed {(names.Count == 1 ? "cell" : "cells")} {string.Join(", ", names)}.";
+        string done = placed.Folder is { } into ? $"{manifest.Name} {manifest.Version} placed {names.Count} cells in {into}."
+            : $"{manifest.Name} {manifest.Version} placed {(names.Count == 1 ? "cell" : "cells")} {string.Join(", ", names)}.";
         Messages.Info(done, last);
         return new PluginRunAnswer(true, [new PluginMessage("info", done)]) { Cells = names };
     }
@@ -346,7 +384,8 @@ public partial class WorkspaceViewModel : IPluginInstanceHost
             {
                 if (window is null) return (IReadOnlyList<PluginMessage>)[];
                 var answer = await PlacePluginAsync(window, entry, workspaceDir, session, values, [], cancel, name =>
-                    PluginPlacement.LayoutViewFor(controller.State.ViewBodies.GetValueOrDefault(name), name, manifest, workspaceDir, values), context);
+                    PluginPlacement.LayoutViewFor(controller.State.ViewBodies.GetValueOrDefault(name), name, manifest, workspaceDir, values), context, controller.Say);
+                if (answer.Renamed is { } r) controller.SetAfterCommit(r.Name, r.Text);
                 return answer.Messages;
             }),
         });

@@ -56,6 +56,7 @@ is copied into the workspace's `tech/` folder, and from then on it is your own f
 | PCB 4-Layer FR-4 (62mil, 1/0.5oz) | 4 | 1.58 mm | through, Top Copper to Inner 1 |
 | PCB 6-Layer FR-4 (1.6 mm, 1/0.5oz) | 6 | 1.6 mm | through |
 | PCB 10-Layer FR-4 (1.7 mm, 1/0.5 oz) | 10 | 1.718 mm | through 1-10, laser 1-2, 2-3, 8-9, 9-10, buried 3-8 |
+| Module Laminate 4-Layer (0.3mm) | 4 | 0.296 mm | 1-2, 2-3, 3-4, and a bar via for each |
 | MMIC GaAs (2 Layer Metal + MIM, 100um) | 4 | 0.112 mm | backside via, Metal1-Metal2 post, MIM via |
 
 The ten-layer board is a 2+6+2 build with ground planes on Inner 1 and Inner 8, so each outer signal

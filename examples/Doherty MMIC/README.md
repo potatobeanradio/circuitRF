@@ -13,7 +13,7 @@ drive), and 59 to 63 % at 8 dB below each frequency's peak.
 
 In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Designer), starting from its defaults:
 
-1. **1 Target:** Power 5 W; one band, n78, 3300 to 3800 MHz; Build *MMIC*, no package, Baseband *on*.
+1. **1 Target:** Power 5 W; one band, n78, 3300 to 3800 MHz; no package.
    **Process:** 28 V GaN, 28 V. **Die plan:** one product, 5 W.
 2. **3 Devices, Chain:** every segment *absent* (the wires and the lead of both paths).
 3. **Input:** **Design input**.
@@ -22,7 +22,7 @@ In the Doherty Designer (a plugin: Tools ▸ Plugins ▸ Design ▸ Doherty Desi
 The same from the command line, in a workspace made with `circuitrf new workspace . --tech mmic-GaAs_2LM_100um`:
 
 ```
-circuitrf plugin run circuitrf.doherty-designer --set power=5W --set build=MMIC --set "process=28 V GaN" --set vdd=28V --set baseband=on --set "bands=[[\"n78\",\"3300 MHz\",\"3800 MHz\"]]" --set "products=[[\"5 W\",\"5 W\",\"8 dB\",1]]" --set "chain[1].state=absent" --set "chain[2].state=absent" --set "chain[3].state=absent" --set "chain[4].state=absent" --workspace . --save-as Doherty.cdoherty
+circuitrf plugin run circuitrf.doherty-designer --set power=5W --set "process=28 V GaN" --set vdd=28V --set "bands=[[\"n78\",\"3300 MHz\",\"3800 MHz\"]]" --set "products=[[\"5 W\",\"5 W\",\"8 dB\",1]]" --set "chain[1].state=absent" --set "chain[2].state=absent" --set "chain[3].state=absent" --set "chain[4].state=absent" --workspace . --save-as Doherty.cdoherty
 circuitrf plugin run Doherty.cdoherty --action designInput --workspace .
 circuitrf plugin run Doherty.cdoherty --place .
 ```
@@ -58,8 +58,7 @@ The Designer's own estimate is 64.9 % average efficiency at the worst frequency,
 - **It is a schematic, not a die.** Place writes no die layout for an MMIC: the networks are ideal lines and lumped
   parts, and the combining node is a node of the schematic. Nothing here uses the workspace's GaAs technology, and
   `lvs` finds no layout to compare.
-- **Build *MMIC* changes nothing by itself.** The design is the same with any Build; what makes it an MMIC here is the
-  chain with every wire and lead absent.
+- **What makes it an MMIC here is the chain with every wire and lead absent.**
 - **The input is an ideal transformer to each gate** (assumed), as the Designer says when it places the circuit.
 - **The peak passes the design's 32 W at mid-band** and falls short at the band edges (27 W at 3300 and 3800 MHz).
 

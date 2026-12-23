@@ -22,9 +22,11 @@ public sealed record PlacedValuesUpdate(IReadOnlyList<string> Applied, IReadOnly
 /// </summary>
 public static class PlacedCellValues
 {
-    /// <summary>The cell's primary schematic, or null.</summary>
+    /// <summary>The cell's primary schematic, or null. <paramref name="cell"/> is its name, or its path in the workspace
+    /// (<c>Folder/Cell</c>).</summary>
     public static string? SchematicOf(string workspaceDir, string cell)
     {
+        if (!CircuitRF.Design.Workspace.WorkspaceTree.IsInside(Path.GetFullPath(Path.Combine(workspaceDir, cell)), workspaceDir)) return null;
         string dir = Path.Combine(workspaceDir, cell);
         if (!Directory.Exists(dir)) return null;
         var p = CellFolder.ResolvePrimary(dir, ViewType.Schematic);

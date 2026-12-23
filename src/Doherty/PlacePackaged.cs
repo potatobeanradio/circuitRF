@@ -8,7 +8,65 @@ namespace CircuitRF.Doherty;
 /// inner end (centre and size, m, package frame) and the height a lead's top stands at.</summary>
 /// <param name="Lands">How wide each lead's land on the board is, m: the width its board line is drawn at.</param>
 public sealed record PackageFrame(string Type, IReadOnlyList<string> Leads, string Pad,
-    IReadOnlyDictionary<string, (double X, double Y, double W, double H)> InnerEnds, double LeadTop, IReadOnlyDictionary<string, double> Lands);
+    IReadOnlyDictionary<string, (double X, double Y, double W, double H)> InnerEnds, double LeadTop, IReadOnlyDictionary<string, double> Lands)
+{
+    /// <summary>The lead each role is (<c>G1</c> → <c>1</c>), in a package whose leads are numbered; null where they are named for what they do.</summary>
+    public PackageRoles? Roles { get; init; }
+
+    /// <summary>No package: the dies stand on a laminate and <see cref="InnerEnds"/> are the landings of its lines, planned as a leadless
+    /// package is and drawn turned back.</summary>
+    public bool Laminate { get; init; }
+
+    /// <summary>A lead's net on the board, or inside the package.</summary>
+    internal string Net(string lead, bool inner)
+    {
+        string name = Roles?.Leads.FirstOrDefault(r => r.Value == lead).Key ?? lead;
+        return (char.IsDigit(name[0]) ? "p" : "") + name.ToLowerInvariant() + (inner && !Laminate ? "i" : "");
+    }
+
+    /// <summary>A point of the plan in the package's own frame, and a turn.</summary>
+    internal (double X, double Y) At(double x, double y) => Roles is null && !Laminate ? (x, y) : PackageRoles.Out(x, y);
+    internal double Turn(double degrees) => Roles is null && !Laminate ? degrees : (degrees + 270) % 360;
+}
+
+/// <summary>
+/// What each numbered lead of a leadless package is: gates on the left side, drains on the right, the main device at the top. Parts are planned
+/// with the drains along +y, as in a package with named leads, so such a package is planned a quarter turn anticlockwise and drawn turned back.
+/// </summary>
+public sealed record PackageRoles(IReadOnlyDictionary<string, string> Leads)
+{
+    /// <summary>A point or a size of the package in the plan, and back.</summary>
+    public static (double X, double Y) In(double x, double y) => (-y, x);
+    public static (double X, double Y) Out(double x, double y) => (y, -x);
+
+    /// <summary>The leads of a package by what they do: the outermost of each side, or as <paramref name="typed"/> says (<c>G1 1, D1 8, G2 4,
+    /// D2 5, V1 7</c>). Null where a side has fewer than two.</summary>
+    public static PackageRoles? Of(IReadOnlyList<(string Name, string Side, double Y)> leads, string typed, out string? problem)
+    {
+        problem = null;
+        var roles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (side, role) in new[] { ("left", "G"), ("right", "D") })
+        {
+            var row = leads.Where(l => l.Side == side).OrderByDescending(l => l.Y).ToList();
+            if (row.Count < 2) return null;
+            (roles[role + "1"], roles[role + "2"]) = (row[0].Name, row[^1].Name);
+        }
+        foreach (string pair in typed.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] w = pair.Split([' ', '='], StringSplitOptions.RemoveEmptyEntries);
+            string role = w[0].ToUpperInvariant();
+            if (role == "AUTO") continue;
+            if (w.Length != 2 || role is not ("G1" or "G2" or "D1" or "D2" or "V1" or "V2") || leads.All(l => l.Name != w[1]))
+            {
+                problem = $"\"{pair}\" is not a pad: write G1 {roles["G1"]}, D1 {roles["D1"]}, G2 {roles["G2"]}, D2 {roles["D2"]}.";
+                continue;
+            }
+            roles[role] = w[1];
+        }
+        if (roles.Values.Distinct().Count() < roles.Count) problem = "One pad has two uses.";
+        return new PackageRoles(roles);
+    }
+}
 
 /// <summary>The layers a die is drawn on, each a layer and a datatype: its bond pads, and where the technology has them its back metal, its
 /// edge and the opening of its passivation.</summary>
@@ -31,6 +89,10 @@ public sealed record PackagedSpec
     public required DieLayers Layers { get; init; }
     /// <summary>How high a bond pad stands over the flange, m.</summary>
     public double DieTop { get; init; } = 0.1e-3;
+    /// <summary>The chip size (<c>01005</c>) of a laminate's lumped input parts, which then have a layout of their own; null for none.</summary>
+    public string? ChipSize { get; init; }
+    /// <summary>A laminate's artwork, a <c>.clay</c> the product's parts are laid out on; null in a package.</summary>
+    public string? Artwork { get; init; }
     /// <summary>What the product's 3D view is fed by: <c>wave</c> or <c>wall</c> ports at the board's edge.</summary>
     public string PortKind { get; init; } = "wave";
 
@@ -40,10 +102,15 @@ public sealed record PackagedSpec
     /// <summary>Make physical's loop heights by array ("main series", "peaking shunt", …), m; an array not named here
     /// takes <see cref="Loop"/>.</summary>
     public IReadOnlyDictionary<string, double> Loops { get; init; } = new Dictionary<string, double>();
+    /// <summary>The input match inside the package, main then peaking; null for wires straight from the gate lead to the die. Its bar in the
+    /// die plan is <c>main Cin</c>, its gate wires' array <c>main gate</c>.</summary>
+    public IReadOnlyList<PackageInput?> InputMatch { get; init; } = [null, null];
     /// <summary>The decoupling part's side, m (assumed 1 mm).</summary>
     public double DecapSize { get; init; } = 1e-3;
     /// <summary>How far each lead's board line runs, at its land's width, to the board's edge, m (assumed 100 mil).</summary>
     public double LineLength { get; init; } = 2.54e-3;
+    /// <summary>How wide a line on a laminate is, m: 50 Ω. Only its landing under the wires is as wide as they are.</summary>
+    public double LineWidth { get; init; } = 0.2e-3;
 }
 
 /// <summary>
@@ -74,6 +141,38 @@ public static class PackagedPlacement
     }
 
 
+    /// <summary>The least width a die is drawn at, m: a bond pad of a few wires and its margins (assumed).</summary>
+    public const double MinDieWidth = 0.6e-3;
+
+    /// <summary>The width of a device's dies side by side, m: <paramref name="mm"/> of gate at <paramref name="mmPerMm"/> of edge each.</summary>
+    public static double DiesWidth(double mm, double mmPerMm, int dies) => dies * Math.Max(MinDieWidth, mm * mmPerMm * 1e-3 / dies) + (dies - 1) * Gap;
+
+    /// <summary>How many wires fit side by side on the pads of a device's dies: a wire's diameter between two of them.</summary>
+    public static int WiresThatFit(double width, int dies, double diameter) =>
+        dies * Math.Max(2, (int)(((width - (dies - 1) * Gap) / dies - 2 * DieMargin + diameter) / (2 * diameter) + 1e-6));
+
+    /// <summary>The drain leads of the main and the peaking device: the first, and the one farthest from it, so a package with more than two
+    /// has each device at its own end, beside a bias lead of its own. The second is null in a package of one.</summary>
+    public static (string Main, string? Peaking)? DrainLeads(IEnumerable<(string Name, double X)> leads)
+    {
+        var d = leads.Where(l => l.Name.Length > 1 && char.ToUpperInvariant(l.Name[0]) == 'D').OrderBy(l => l.Name, StringComparer.Ordinal).ToList();
+        if (d.Count == 0) return null;
+        return (d[0].Name, d.Count == 1 ? null : d.Skip(1).OrderByDescending(l => Math.Abs(l.X - d[0].X)).First().Name);
+    }
+
+    /// <summary>Each device's bias lead: the nearest one, never one lead for both while there are two.</summary>
+    private static string?[] VideoLeads(PackageFrame pk, IReadOnlyList<string> drains)
+    {
+        var v = pk.InnerEnds.Where(e => e.Key.Length > 0 && char.ToUpperInvariant(e.Key[0]) == 'V').Select(e => (e.Key, e.Value.X)).ToList();
+        if (v.Count < 2) return [v.FirstOrDefault().Key, v.FirstOrDefault().Key];
+        double[] x = [.. drains.Select(d => pk.InnerEnds[d].X)];
+        var best = (from a in v from b in v where a.Key != b.Key orderby Math.Abs(a.X - x[0]) + Math.Abs(b.X - x[1]) select (a, b)).First();
+        return [best.a.Key, best.b.Key];
+    }
+
+    /// <summary>The product cell's name.</summary>
+    public static string Product(PackagedSpec s) => s.Place.Name + (s.Package.Laminate ? "_module" : "_pkg");
+
     public static IReadOnlyList<PlacedCell> Cells(PackagedSpec s) => Build(s, probe: false).Cells;
 
     /// <summary>The product's S-parameter bench (DOH-13): the product with its dies taken out, a 50 Ω port on each product
@@ -83,7 +182,7 @@ public static class PackagedPlacement
     public static (string Cnl, PackagedPorts Ports) PathBench(PackagedSpec s, double f0, double f1, int points)
     {
         var (_, prodCnl, pins) = Build(s, probe: true);
-        string prod = s.Place.Name + "_pkg";
+        string prod = Product(s);
         var b = new StringBuilder($"; {prod}_paths: the product's S-parameters with its dies taken out, written by the Doherty Designer\n");
         b.Append(prodCnl);
         var ports = new Dictionary<string, int>();
@@ -108,7 +207,7 @@ public static class PackagedPlacement
         if (p.Devices.Count != 2) throw new ArgumentException("Packaged Place writes a two-device design.");
         if (ps.Output is not { } od) throw new ArgumentException("Packaged Place needs the output network design.");
         var devs = p.Devices.Select(d => d as Level1Device ?? throw new ArgumentException("Place writes level-1 devices; choose a level under Model and Level 2 first.")).ToArray();
-        string nm = ps.Name, prod = nm + "_pkg";
+        string nm = ps.Name, prod = Product(s);
         var pk = s.Package;
         var cells = new List<PlacedCell>();
         var body = new StringBuilder();
@@ -119,16 +218,22 @@ public static class PackagedPlacement
         var pins = new List<string>();
         // a lead's line is as wide as its land, and all are one length, so every line ends on one edge of the board
         string Line(string lead) => string.Create(CultureInfo.InvariantCulture, $"W={Math.Round((pk.Lands.TryGetValue(lead, out double w) ? w : 1.1e-3) * 1e3, 3):0.###} mm L={s.LineLength * 1e3:0.###} mm");
-        string Net(string lead, bool inner) => lead.ToLowerInvariant() + (inner ? "i" : "");
+        static string Mm(double w, double l) => string.Create(CultureInfo.InvariantCulture, $"W={w * 1e3:0.###} mm L={l * 1e3:0.###} mm");
+        string Net(string lead, bool inner) => pk.Net(pk.Roles?.Leads.GetValueOrDefault(lead) ?? lead, inner);
+        string Pose(string part, double x, double y, double rot) { var (px, py) = pk.At(x, y); return PackagedPlacement.Pose(part, px, py, pk.Turn(rot)); }
+        JsonArray Pt(double x, double y, double z) { var (px, py) = pk.At(x, y); return new(Nm(px), Nm(py), Nm(z)); }
 
-        string[] tag = ["main", "peak"], path = ["main", "peaking"], drains = ["D1", "D2"];
+        string[] tag = ["main", "peak"], path = ["main", "peaking"];
+        if (DrainLeads(pk.InnerEnds.Select(e => (e.Key, e.Value.X))) is not (var d0, { } d1)) throw new ArgumentException($"{pk.Type} has fewer than two drain leads.");
+        string[] drains = [d0, d1];
+        var videos = VideoLeads(pk, drains);
         for (int k = 0; k < 2; k++)
         {
             var o = k == 0 ? od.Main : od.Peaking;
             string t = tag[k], T = t == "main" ? "M" : "P", drain = drains[k];
-            if (!pk.InnerEnds.TryGetValue(drain, out var de)) throw new ArgumentException($"{pk.Type} has no {drain} lead.");
+            var de = pk.InnerEnds[drain];
             string gate = Nearest(pk, 'G', de.X) ?? throw new ArgumentException($"{pk.Type} has no gate lead.");
-            string? video = Nearest(pk, 'V', de.X);
+            string? video = videos[k];
             var ge = pk.InnerEnds[gate];
             double sign = Math.Sign(de.Y) is 0 ? 1 : Math.Sign(de.Y);
             double loop = s.Loop;
@@ -210,7 +315,29 @@ public static class PackagedPlacement
             double[] SeriesAt(int j) => Share(OnDie(sc, j), o.HasShunt ? OnDie(hc, j) : 0).Series;
             double[] ShuntAt(int j) => Share(OnDie(sc, j), OnDie(hc, j)).Shunt;
 
-            PerDie($"G{T}", $"g{t}", Net(gate, true), sc, sd, padG, s.DieTop, ge.Y, pk.LeadTop, j => Share(OnDie(sc, j), 0).Series);
+            if (s.InputMatch[k] is { } im)
+            {
+                // the gate lead's wires land on the capacitor's (or the IPD's) lead side and the gate's leave its die side
+                var ci = Bar("Cin");
+                var (gc, gd) = Wire(s, $"{path[k]} gate");
+                bool two = im.Pads == 2;
+                string at = two ? $"ig{t}" : $"ci{t}", from = two ? $"ia{t}" : at, ciCell = im.Ipd ? $"{nm}_ipd_{t}" : $"{nm}_cin_{t}";
+                double foot = two ? PadCentre(ci.H) : ci.H / 5;
+                cells.Add(two && !im.HasSeries
+                    ? Two(s, ciCell, ("IN", "G"), ci, alongX: false, 1, "  R:RJ IN G R=max(Rjoin,1e-6)\n  C:C1 G 0 C=Cin", "IN RJ G", new() { ["Rjoin"] = "0", ["Cin"] = N(im.CGate) })
+                    : two
+                    ? Two(s, ciCell, ("IN", "G"), ci, alongX: false, 1, "  C:C1 IN 0 C=Clead\n  L:L1 IN n1 L=Lser\n  R:R1 n1 G R=max(Rser,1e-6)\n  C:C2 G 0 C=Cgate", "IN L1 R1 G",
+                        new() { ["Clead"] = N(im.CLead), ["Lser"] = N(im.Lser), ["Rser"] = N(im.Rser), ["Cgate"] = N(im.CGate) })
+                    : Cap(s, ciCell, ci, "  C:C1 T 0 C=Cin", new() { ["Cin"] = N(im.CGate) }));
+                defs.Append(cells[^1].Cnl);
+                body.AppendLine(two ? $"  {ciCell}:CI{T} {from} {at}" : $"  {ciCell}:CI{T} {at}");
+                place.Add(Pose($"CI{T}", ci.X, ci.Y, sign > 0 ? 0 : 180));
+                loop = LoopOf("gate");
+                PerDie($"G{T}", $"g{t}", at, gc, gd, padG, s.DieTop, ci.Y + sign * foot, s.DieTop, j => Share(OnDie(gc, j), 0).Series);
+                loop = s.Loop;
+                Array($"I{T}", from, Net(gate, true), gc, gd, (i, n) => Straight(ci.X + ((i + 0.5) / n - 0.5) * (ci.W - 2 * DieMargin), ci.Y - sign * foot, s.DieTop, ge.Y, pk.LeadTop), gc);
+            }
+            else PerDie($"G{T}", $"g{t}", Net(gate, true), sc, sd, padG, s.DieTop, ge.Y, pk.LeadTop, j => Share(OnDie(sc, j), 0).Series);
             if (o.HasCmatch)
             {
                 var cm = Bar("Cmatch");
@@ -231,7 +358,9 @@ public static class PackagedPlacement
             {
                 // with a decoupling part beside it the capacitor runs on toward that part by a landing of its own, past the last
                 // series wire, so the wires that join the two pass under none
-                double outward = Math.Sign(Bar("Cshunt").X) is 0 ? -1 : Math.Sign(Bar("Cshunt").X), more = o.Decoupling.On ? Landing : 0;
+                // toward the bias lead it feeds, so no wire passes over a die
+                double outward = Math.Sign((video is null ? 0 : pk.InnerEnds[video].X) - (video is null ? 0 : Bar("Cshunt").X)), more = o.Decoupling.On ? Landing : 0;
+                if (outward == 0) outward = Math.Sign(Bar("Cshunt").X) is 0 ? -1 : Math.Sign(Bar("Cshunt").X);
                 var cs = Bar("Cshunt") with { X = Bar("Cshunt").X + outward * more / 2, W = Bar("Cshunt").W + more };
                 string csCell = $"{nm}_csh_{t}";
                 cells.Add(Cap(s, csCell, cs, "  C:C1 T 0 C=Csh", new() { ["Csh"] = N(o.Cshunt) }));
@@ -244,16 +373,23 @@ public static class PackagedPlacement
 
                 if (o.Decoupling.On)
                 {
-                    // the decoupling part beside Cshunt, toward the package's end; wires along x to it, then to the video lead
+                    // the decoupling part beside Cshunt, toward the bias lead: Cshunt's wires land on one bond pad and the bias lead's on a second,
+                    // with a gap between, so a network can go across it. The bias lead's current passes from one to the other.
                     double dx = cs.X + outward * (cs.W / 2 + Gap + s.DecapSize / 2);
                     // clear of the drain lead's inner end, which runs on past the capacitor
                     double lead = de.Y - sign * (de.H / 2 + Gap + s.DecapSize / 2), dy = sign * Math.Min(sign * cs.Y, sign * lead);
                     var decRect = new PartRect("decap", dx, dy, s.DecapSize, s.DecapSize);
                     string decCell = $"{nm}_dec_{t}";
-                    cells.Add(Cap(s, decCell, decRect, "  R:RS T n1 R=max(Rdec,1e-6)\n  C:C1 n1 0 C=Cdec",
-                        new() { ["Rdec"] = N(o.Decoupling.TotalR), ["Cdec"] = N(o.Decoupling.C) }));
+                    var decV = new Dictionary<string, string> { ["Rdec"] = N(o.Decoupling.TotalR), ["Cdec"] = N(o.Decoupling.C) };
+                    double foot = video is null ? s.DecapSize / 4 : PadCentre(s.DecapSize);
+                    if (video is null) cells.Add(Cap(s, decCell, decRect, "  R:RS T n1 R=max(Rdec,1e-6)\n  C:C1 n1 0 C=Cdec", decV));
+                    else
+                    {
+                        decV["Rjoin"] = "0";
+                        cells.Add(Two(s, decCell, ("C", "V"), decRect, alongX: true, outward, "  R:RS C n1 R=max(Rdec,1e-6)\n  C:C1 n1 0 C=Cdec\n  R:RJ C V R=max(Rjoin,1e-6)", "C RJ V", decV));
+                    }
                     defs.Append(cells[^1].Cnl);
-                    body.AppendLine($"  {decCell}:DC{T} dc{t}");
+                    body.AppendLine(video is null ? $"  {decCell}:DC{T} dc{t}" : $"  {decCell}:DC{T} dc{t} dv{t}");
                     place.Add(Pose($"DC{T}", dx, dy, 0));
                     int nc = Math.Max(2, hc / 2);
                     // where both parts have metal at one height along the leads
@@ -262,22 +398,35 @@ public static class PackagedPlacement
                     Array($"C{T}", $"cs{t}", $"dc{t}", nc, hd, (i, n) =>
                     {
                         double y = y0 + (i + 0.5) * (y1 - y0) / n;
-                        return (xs, y, s.DieTop, dx - outward * s.DecapSize / 4, y, s.DieTop);
+                        return (xs, y, s.DieTop, dx - outward * foot, y, s.DieTop);
                     }, nc);
                     if (video is not null)
                     {
                         var ve = pk.InnerEnds[video];
                         double yv = Math.Clamp(dy, ve.Y - ve.H / 2 + 0.3e-3, ve.Y + ve.H / 2 - 0.3e-3);
-                        Array($"V{T}", $"dc{t}", Net(video, true), 2, hd, (i, n) =>
-                            (dx + outward * s.DecapSize / 4, dy + (i - 0.5) * 0.3e-3, s.DieTop, ve.X, yv + (i - 0.5) * 0.3e-3, pk.LeadTop), 2);
+                        Array($"V{T}", $"dv{t}", Net(video, true), 2, hd, (i, n) =>
+                            (dx + outward * foot, dy + (i - 0.5) * 0.3e-3, s.DieTop, ve.X, yv + (i - 0.5) * 0.3e-3, pk.LeadTop), 2);
                     }
                 }
             }
 
             // the board: a line on each lead to the product's pins
-            body.AppendLine($"  MLIN:TLG{T} {Net(gate, false)} IN_{T} {Line(gate)}");
-            body.AppendLine($"  MLIN:TLD{T} {Net(drain, false)} OUT_{T} {Line(drain)}");
+            string OnBoard(string lead, string pin) => pk.Laminate ? $"  MLIN:TL{char.ToUpperInvariant(lead[0])}{T} {Net(lead, false)}o {pin} {Mm(s.LineWidth, s.LineLength)}" : $"  MLIN:TL{char.ToUpperInvariant(lead[0])}{T} {Net(lead, false)} {pin} {Line(lead)}";
+            body.AppendLine(OnBoard(gate, $"IN_{T}"));
+            body.AppendLine(OnBoard(drain, $"OUT_{T}"));
             pins.AddRange([$"IN_{T}", $"OUT_{T}"]);
+            if (pk.Laminate)
+            {
+                // on a laminate a landing under the wires' feet, as wide as they spread, and the line on from it, away from the die
+                double wide = Bar("die").W - 2 * DieMargin + 2 * FootIn;
+                body.AppendLine($"  MLIN:LDG{T} {Net(gate, false)} {Net(gate, false)}o {Mm(wide, ge.H)}");
+                body.AppendLine($"  MLIN:LDD{T} {Net(drain, false)} {Net(drain, false)}o {Mm(wide, de.H)}");
+                foreach (var (part, e, away) in new[] { ("G", ge, -sign), ("D", de, sign) })
+                {
+                    place.Add(Pose($"LD{part}{T}", e.X, e.Y - away * e.H / 2, 90 * away));
+                    place.Add(Pose($"TL{part}{T}", e.X, e.Y + away * e.H / 2, 90 * away));
+                }
+            }
             if (video is not null && o.HasShunt && o.Decoupling.On)
             {
                 body.AppendLine($"  MLIN:TLV{T} {Net(video, false)} VID_{T} {Line(video)}");
@@ -286,8 +435,8 @@ public static class PackagedPlacement
         }
 
         // the package: outer pins, its pad on ground, the inner pins, the inner pad
-        string outer = string.Join(" ", pk.Leads.Select(l => Net(l, false))), inner = string.Join(" ", pk.Leads.Select(l => Net(l, true)));
-        body.Insert(0, $"  Package:PKG1 {outer} 0 {inner} {pk.Pad.ToLowerInvariant()}i Package={pk.Type}{(s.BiasLeads == "straight" ? " BiasLeads=Straight" : "")}\n");
+        string outer = string.Join(" ", pk.Leads.Select(l => pk.Net(l, false))), inner = string.Join(" ", pk.Leads.Select(l => pk.Net(l, true)));
+        if (!pk.Laminate) body.Insert(0, $"  Package:PKG1 {outer} 0 {inner} {pk.Net(pk.Pad, true)} Package={pk.Type}{(s.BiasLeads == "straight" ? " BiasLeads=Straight" : "")}\n");
 
         var design = new JsonObject
         {
@@ -308,36 +457,39 @@ public static class PackagedPlacement
         {
             ["place"] = new JsonArray([.. place.Select(x => (JsonNode)x)]), ["wiresIn"] = "PKG1", ["view3d"] = true, ["ports3d"] = s.PortKind,
         };
+        if (pk.Laminate) { derive.Remove("wiresIn"); derive.Remove("ports3d"); derive["frame"] = "layout"; }
+        // gates at the south and drains at the north, as a package with named leads stands
+        if (pk.Roles is not null) derive["turn"] = new JsonObject { ["PKG1"] = 90 };
         if (probe) return (cells, cnl.ToString(), pins);
         IEnumerable<string> PartsOf(string t) => place.Select(x => x[..x.IndexOf('=')]).Where(x => x.StartsWith("X" + t, StringComparison.Ordinal) || x.Length == 3 && x[2..] == t);
         cells.Add(new PlacedCell(prod, "product", cnl.ToString(), new Dictionary<string, string>())
         {
             Derive = derive.ToJsonString(),
+            Files = s.Artwork is { } art ? new Dictionary<string, string> { [prod + ".clay"] = art } : new Dictionary<string, string>(),
             // the board on top, gates left and drains right of the package; under it the wires with the parts they join by name
-            Arrange = Sheets.Of([.. pins.Contains("VID_M") ? new[] { "VID_M TLVM" } : [], "IN_M TLGM PKG1 TLDM OUT_M", "IN_P TLGP . TLDP OUT_P",
+            Arrange = Sheets.Of([.. pins.Contains("VID_M") ? new[] { "VID_M TLVM" } : [], .. pk.Laminate ? new[] { "IN_M TLGM LDGM . LDDM TLDM OUT_M", "IN_P TLGP LDGP . LDDP TLDP OUT_P" } : ["IN_M TLGM PKG1 TLDM OUT_M", "IN_P TLGP . TLDP OUT_P"],
                 .. pins.Contains("VID_P") ? new[] { "VID_P TLVP" } : [],
                 "W1 " + string.Join(" ", PartsOf("M")), ". " + string.Join(" ", PartsOf("P"))],
                 (string.Join(" ", pins.Where(p => p.StartsWith("IN"))), string.Join(" ", pins.Where(p => p.StartsWith("OUT"))), string.Join(" ", pins.Where(p => p.StartsWith("VID"))), ""),
-                string.Join(" ", pairs.SelectMany(q => new[] { q.A, q.B }).Append(pk.Pad.ToLowerInvariant() + "i").Concat(pk.Leads.Select(l => Net(l, true))).Distinct())),
+                string.Join(" ", pairs.SelectMany(q => new[] { q.A, q.B }).Concat(pk.Laminate ? [] : pk.Leads.Prepend(pk.Pad).Select(l => pk.Net(l, true))).Distinct())),
         });
-        cells.AddRange(Wired(ps, prod, cnl.ToString(), pins));
+        cells.AddRange(Wired(ps, prod, cnl.ToString(), pins, pk.Laminate ? s.ChipSize : null));
         return (cells, cnl.ToString(), pins);
 
         static int Order(string pin) => pin.StartsWith("IN") ? 0 : pin.StartsWith("OUT") ? 1 : pin.StartsWith("VID") ? 2 : 3;
-        static JsonArray Pt(double x, double y, double z) => new(Nm(x), Nm(y), Nm(z));
     }
 
     /// <summary>The packaged product inside the amplifier (DOH-12c): each input block and bias block to the product's gate
     /// pin, the rest of each output path (its lines) from the product's drain pin to the combiner, the drain supply through a
     /// choke onto the video lead (onto the drain pin when the path has none), and the drive-up bench around it. The
     /// unpackaged amplifier stays as it is beside it.</summary>
-    private static IEnumerable<PlacedCell> Wired(PlaceSpec ps, string prod, string prodCnl, List<string> pins)
+    private static IEnumerable<PlacedCell> Wired(PlaceSpec ps, string prod, string prodCnl, List<string> pins, string? chip)
     {
-        string nm = ps.Name, amp = nm + "_pkgamp";
+        string nm = ps.Name, amp = prod + "amp";
         // the input the product was matched for, in cells of its own beside the bare amplifier's
         bool own = ps.Packaged is not null;
         if (own) ps = ps with { Problem = ps.Packaged! with { Network = ps.Problem.Network }, Splitter = ps.PackagedSplitter };
-        string inOf = own ? $"{nm}_pkgin" : $"{nm}_in", splitOf = own ? $"{nm}_pkgsplit" : $"{nm}_split";
+        string inOf = own ? $"{prod}in" : $"{nm}_in", splitOf = own ? $"{prod}split" : $"{nm}_split";
         var lines = new[] { Placement.LinesBlock(ps, 0, $"{nm}_lines_main"), Placement.LinesBlock(ps, 1, $"{nm}_lines_peak") };
         foreach (var l in lines) yield return l;
         var blocks = Placement.Cells(ps with { Goals = null }).Where(c => c.Role == "block" && !c.Name.StartsWith($"{nm}_dev_", StringComparison.Ordinal)
@@ -347,6 +499,13 @@ public static class PackagedPlacement
         {
             string name = !own ? c.Name : c.Name.StartsWith($"{nm}_in_", StringComparison.Ordinal) ? inOf + c.Name[$"{nm}_in".Length..] : c.Name == $"{nm}_split" ? splitOf : c.Name;
             var mine = name == c.Name ? c : c with { Name = name, Cnl = c.Cnl.Replace($"define {c.Name} ", $"define {name} ").Replace($"end {c.Name}\n", $"end {name}\n") };
+            // the product's own input match and splitter in chip parts: the inductors, capacitors and resistors get a land pattern, and the cell a layout
+            if (chip is not null && name != c.Name)
+                mine = mine with
+                {
+                    Role = "chips", Derive = new JsonObject { ["frame"] = "layout", ["place"] = ChipPoses(mine.Cnl, chip) }.ToJsonString(),
+                    Cnl = System.Text.RegularExpressions.Regex.Replace(mine.Cnl, @"^(  [LCR]:\S+ [^\r\n]*?)(\r?)$", $"$1 Footprint=smt:{chip}@N$2", System.Text.RegularExpressions.RegexOptions.Multiline),
+                };
             b.Append(mine.Cnl);
             if (name != c.Name) yield return mine;
         }
@@ -383,7 +542,22 @@ public static class PackagedPlacement
         string sheet = Sheets.Of([$"{(split ? "RF XS" : "RFMAIN .")} XIMAIN XBMAIN XP XLMAIN {(two ? ". " : "")}XC OUT", $"{(split ? ". ." : "RFPEAK .")} XIPEAK XBPEAK . XLPEAK{(two ? " CDCP" : "")}"],
             (split ? "RF" : "RFMAIN RFPEAK", "OUT", two ? "VDD VDDP" : "VDD", "VGMAIN VGPEAK"));
         yield return new PlacedCell(amp, "amplifier", b.ToString(), new Dictionary<string, string>()) { Arrange = sheet };
-        yield return Placement.DriveUpAround(ps with { Drives = [.. ps.Drives.Where((_, i) => (ps.Drives.Count - 1 - i) % 2 == 0)] }, amp, b.ToString(), $"{nm}_pkg_driveup");
+        yield return Placement.DriveUpAround(ps with { Drives = [.. ps.Drives.Where((_, i) => (ps.Drives.Count - 1 - i) % 2 == 0)] }, amp, b.ToString(), $"{prod}_driveup");
+    }
+
+    /// <summary>Where a lumped splitter's chips go: the signal from left to right, the main path above the peaking one, each shunt part standing outward
+    /// from its path and the isolation resistor between the two. Any other cell's are left to Update Layout.</summary>
+    private static JsonArray ChipPoses(string cnl, string chip)
+    {
+        double step = chip switch { "008004" => 0.6e-3, "01005" => 0.8e-3, "0201" => 1.1e-3, _ => 1.7e-3 };
+        (string Names, double X, double Y, double Turn)[] at =
+        [
+            ("Cin", 0, 1.35, 90), ("La", 1, 1, 0), ("Lb", 1, -1, 0), ("Rw", 2, 0, 270), ("Cwm Lwm", 2, 1.7, 90), ("Cwp Lwp", 2, -1.7, 270),
+            ("Lm Cm", 3, 1, 0), ("Lp Cp", 3, -1, 0), ("Cgm Lgm", 4, 1.7, 90), ("Cgp Lgp", 4, -1.7, 270),
+        ];
+        return !cnl.Contains(":Rw w1 w2 ", StringComparison.Ordinal) ? [] : new JsonArray([.. at
+            .Select(a => (Name: a.Names.Split(' ').FirstOrDefault(n => cnl.Contains($":{n} ", StringComparison.Ordinal)), a.X, a.Y, a.Turn)).Where(a => a.Name is not null)
+            .Select(a => (JsonNode)Pose(a.Name!, a.X * step, a.Y * step, a.Turn))]);
     }
 
     private static (int Count, double Diameter) Wire(PackagedSpec s, string array) =>
@@ -405,6 +579,23 @@ public static class PackagedPlacement
         long hw = Nm(r.W / 2), hh = Nm(r.H / 2), inset = Nm(CapInset);
         string clay = Clay(s, hw, hh, [("T", 0, 0, -hw + inset, -hh + inset, hw - inset, hh - inset, 90)]);
         return Placement.End(b, name, "part", v) with { Arrange = Sheets.Of([], ("", "", "T", "")), Files = new Dictionary<string, string> { [name + ".clay"] = clay } };
+    }
+
+    /// <summary>How far each bond pad of a two-pad part <paramref name="length"/> long has its centre from the part's, m.</summary>
+    public static double PadCentre(double length) => (length / 2 - CapInset + Gap / 2) / 2;
+
+    /// <summary>A die with a bond pad at each end and a gap between: its first pin toward −x (−y), its second toward +x (+y), or the other way
+    /// round where <paramref name="way"/> is negative.</summary>
+    private static PlacedCell Two(PackagedSpec s, string name, (string First, string Second) pin, PartRect r, bool alongX, double way, string body, string row, Dictionary<string, string> v)
+    {
+        var b = Placement.Block(name, $"{pin.First} {pin.Second}", v);
+        b.AppendLine(body);
+        long hw = Nm(r.W / 2), hh = Nm(r.H / 2), inset = Nm(CapInset), gap = Nm(Gap / 2);
+        (string, long, long, long, long, long, long, int) Pad(string n, int side) => alongX
+            ? (n, side * Nm(PadCentre(r.W)), 0, side < 0 ? -hw + inset : gap, -hh + inset, side < 0 ? -gap : hw - inset, hh - inset, side < 0 ? 180 : 0)
+            : (n, 0, side * Nm(PadCentre(r.H)), -hw + inset, side < 0 ? -hh + inset : gap, hw - inset, side < 0 ? -gap : hh - inset, side < 0 ? 270 : 90);
+        int first = way < 0 ? 1 : -1;
+        return Placement.End(b, name, "part", v) with { Arrange = Sheets.Of([row]), Files = new Dictionary<string, string> { [name + ".clay"] = Clay(s, hw, hh, [Pad(pin.First, first), Pad(pin.Second, -first)]) } };
     }
 
     /// <summary>A die's layout, centred: gate pad along its −y edge, drain pad along its +y edge, back metal under all. How far a real die runs

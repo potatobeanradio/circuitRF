@@ -435,7 +435,7 @@ public sealed class PluginPanelController : IAsyncDisposable
             if (_closed || _commit is not null) return;
             _commit = cts = new CancellationTokenSource();
         }
-        Change(s => s with { Committing = true, FieldErrors = errors });
+        Change(s => s with { Committing = true, Progress = null, FieldErrors = errors });
 
         _ = Task.Run(async () =>
         {
@@ -462,11 +462,19 @@ public sealed class PluginPanelController : IAsyncDisposable
             if (changed) _post(() => ValuesChanged?.Invoke(null));
             Change(s => s with
             {
-                Committing = false,
+                Committing = false, Progress = null,
                 Messages = [.. (s.Reply?.Messages ?? []), .. lines],
             });
+            (string Name, string Text)? renamed;
+            lock (_gate) (renamed, _afterCommit) = (_afterCommit, null);
+            if (renamed is { } r) _post(() => SetValueLive(r.Name, r.Text, echo: true));
         });
     }
+
+    private (string Name, string Text)? _afterCommit;
+
+    /// <summary>A parameter the placement changed (another name for its cells): shown and sent once the placement's own state is kept.</summary>
+    public void SetAfterCommit(string name, string text) { lock (_gate) _afterCommit = (name, text); }
 
     /// <summary>Closes the panel: <c>bye</c>, and nothing more is sent.</summary>
     public async Task CloseAsync()
@@ -713,9 +721,12 @@ public sealed class PluginPanelController : IAsyncDisposable
 
     private void OnProgress(PluginProgress p)
     {
-        lock (_gate) if (_inflight is null) return;
+        lock (_gate) if (_inflight is null && _commit is null) return;
         Change(s => s with { Progress = p });
     }
+
+    /// <summary>What circuitRF itself is doing for this panel (placing a cell), on the busy bar as the plugin's own progress is.</summary>
+    public void Say(string text, double? fraction = null) => OnProgress(new PluginProgress(-1, fraction, text));
 
     /// <summary>The process ended. A request still out is answered by the session with this failure (or had its
     /// reply already), so it finishes itself; this only says so — and the last reply stays shown.</summary>

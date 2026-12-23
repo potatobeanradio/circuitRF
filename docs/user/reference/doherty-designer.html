@@ -69,7 +69,7 @@ and a module designer. They differ only in which parts of each output path are l
 <a href="../examples/index.html#ex-doherty-mmic">Doherty, an MMIC</a> and
 <a href="../examples/index.html#ex-doherty-module">Doherty, a module with its driver</a>.</p>
 <h2 id="open">Opening it</h2>
-<p>The Designer is a <a href="plugins.html">plugin</a>: <strong>Tools ▸ Plugins ▸ Design ▸ Doherty Designer</strong>. <strong>Show in Tools menu</strong>, in Settings ▸ Plugins,
+<p>The Designer is a <a href="plugins.html">plugin</a>: <strong>Tools ▸ Plugins ▸ Design ▸ Doherty Designer</strong>. The <strong>Tools Menu</strong> column in Settings ▸ Plugins
 moves it up to the Tools menu itself. In a source build, build
 <code>src/DohertyPlugin</code> and use <strong>Settings ▸ Plugins ▸ Link Folder…</strong> on that folder. A design is a document,
 <code>name.cdoherty</code>, holding every value you set and what the buttons computed. Open one like any other document.</p>
@@ -77,7 +77,8 @@ moves it up to the Tools menu itself. In a source build, build
 <ul>
 <li><strong>The toolbar</strong>, along the top: the document's commands, one glyph per plot (its name is the tooltip; a plot with nothing to
 show is greyed), and the <strong>Drive</strong> and <strong>Frequency</strong> sliders. Double-click a slider's value to type it. Frequency has
-a notch at each band's edges and Drive at every 0.25, and a drag near one lands on it. Drag the toolbar's bottom edge to size it.</li>
+a notch at each band's edges, a shorter one at each band's centre, and Drive one at every 0.25; a drag near one lands on it.
+Double-click the Frequency thumb to go to the centre of the band. Drag the toolbar's bottom edge to size it.</li>
 <li><strong>Steps</strong>, down the left. You can enter at any step and go back at any time. A step's buttons are at the top of its page.</li>
 <li><strong>A step's colour</strong> is green when its answer is current and meets its limits, amber when it is current and misses one. Most steps answer as you type. Three wait
 for a button: <strong>Output Assembly</strong> for <strong>Optimize</strong>, <strong>Input</strong> for <strong>Design input</strong>, <strong>Circuit</strong> for <strong>Place</strong> or <strong>Run</strong>. Until then the
@@ -106,7 +107,7 @@ move together while the point walks along the efficiency curve and the loads wal
 </tr>
 <tr>
 <td><strong>V, I vs drive</strong></td>
-<td>Fundamental and DC current and the drain swing against its limit, per device</td>
+<td>Each device's fundamental V and I and its DC current against drive, each divided by its maximum</td>
 </tr>
 <tr>
 <td><strong>Load modulation</strong></td>
@@ -173,7 +174,7 @@ from the peak reached at each frequency is a second view, always labelled.</li>
 <li><strong>A bandwidth is never quoted without its conditions</strong>: the efficiency floor at the back-off (60 %), the peak-power
 tolerance (1 dB) and the number of inputs. With stated bands, the worst value inside them is reported and the gaps do
 not count.</li>
-<li><strong>No swing beyond the device.</strong> When a drain voltage would pass its limit, the current is reduced until it does not,
+<li><strong>No swing beyond the device.</strong> When a drain voltage would pass its maximum swing, the current is reduced until it does not,
 and the lost power is shown.</li>
 <li><strong>RF bandwidth and signal bandwidth are two numbers.</strong> The second is set by the baseband impedance of the bias
 networks and limits linearization.</li>
@@ -190,8 +191,7 @@ package.</li>
 </ol>
 <h2 id="target">Target</h2>
 <p><strong>Target</strong> takes the power (average or peak), the back-off (OBO), the signal (NR 100 MHz, CW or a typed PAPR), the bands,
-the ACLR and EVM limits, the efficiency floor and tolerance, and what is being built: a discrete board, a package and
-board, an MMIC or a module. The package, picked from circuitRF's own package types, makes the later steps use its leads and free area.</p>
+the ACLR and EVM limits, and the efficiency floor and tolerance.</p>
 <ul>
 <li><strong>Process</strong>: rated supply, power density (W/mm), Ropt·mm, maximum current per mm and Cds per mm, with gm, Cgs, Cgd, Rin and Roff
 beside them. <em>48 V GaN</em> is 48 V, 10 W/mm, 80 Ω·mm and 0.35 pF/mm; <em>28 V GaN</em> is approximate.</li>
@@ -205,6 +205,53 @@ block where the paths join.</li>
 a die row; with a range from the spreads you give (1σ of density, loss and roll-off) at a confidence you choose.</li>
 <li><strong>Die Planner</strong>, a toolbar button with its own window: which die sizes to fabricate to cover a list of products with at most
 so many dies in parallel and a stated oversize.</li>
+</ul>
+<h2 id="form">Form Factor</h2>
+<p><strong>Form Factor</strong> is what you are building. Pick one and it fills in the settings that usually go with it: process, package, stages, input match,
+output wires, splitter and more. A setting you changed yourself is never overwritten, one Undo takes it all back, and the
+step's table shows the usual value beside yours.</p>
+<table>
+<thead>
+<tr>
+<th>Form factor</th>
+<th>Starts from</th>
+<th>Place writes, beside the schematics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>High-power discrete</strong></td>
+<td>Flange package, matching capacitors and wires inside it</td>
+<td>The packaged product in layout and 3D</td>
+</tr>
+<tr>
+<td><strong>DFN</strong></td>
+<td>Leadless plastic package, matched on the board</td>
+<td>The dies on the pad, wired to the leads, in layout and 3D: gates at the bottom, drains at the top</td>
+</tr>
+<tr>
+<td><strong>Laminate module</strong></td>
+<td>10 × 6 mm module, 26 pads, with driver, lumped splitter</td>
+<td>The module's laminate with its pads and dies in layout and 3D, and the splitter and input matches in chip parts</td>
+</tr>
+<tr>
+<td><strong>MMIC</strong></td>
+<td>Everything on one die</td>
+<td>Schematics only</td>
+</tr>
+</tbody>
+</table>
+<p>What Place writes is a start: a workspace with the schematics, layout and 3D view connected, for you to finish. A design that does not meet its targets
+yet can be placed too.</p>
+<ul>
+<li><strong>Package</strong> lists the packages of that family. It makes the later steps use the package's leads and free area.</li>
+<li><strong>Pads</strong> says which numbered pads of a leadless package are the gates and drains. <em>auto</em> takes one side as inputs and the other as outputs.</li>
+<li><strong>A module's laminate</strong> is circuitRF's <em>Module Laminate 4-Layer</em>: four metals, 75 µm filled vias, and <strong>bar vias</strong> stacked under each die down
+to the ground pad to take the heat out. The stack, the pinout and the outline are typical values, not one process's: edit the technology, or pick your
+own as <strong>PCB technology</strong>.</li>
+<li><strong>Chip parts</strong>, on the Input step, is the case size of a module's lumped parts, 008004 to 0402. The <em>lumped Wilkinson</em> splitter is made of them, and so are the input
+matches. An input <strong>IPD</strong> beside each die works in a module too.</li>
+<li>The output match of a module is wires and lines. The combiner, driver and routing are yours to draw.</li>
 </ul>
 <h2 id="arch">Architecture</h2>
 <p><strong>Two-way</strong>: OBO and the size ratio <strong>main : peaking</strong> are the two dials: type <code>1:1</code> for a symmetric Doherty, <code>1:2</code> for a peaking
@@ -242,8 +289,39 @@ fewer wires, or the blocking capacitor further.</em> The heat table gives each w
 <p><strong>Input</strong> designs the gate matches, the splitter (Wilkinson or coupler, with a delay line in the peaking input), the
 peaking gate bias and the phase. <strong>Design input</strong> matches each gate at the break point, at peak, or between, and with a
 package matches through the package's gate path.</p>
+<p><strong>An input match inside the package</strong> goes between the gate lead and each die. Pick it under <strong>Input match in package</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>In package</th>
+<th>Is</th>
+<th>Bond pads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><em>none</em></td>
+<td>Wires straight from the gate lead to the die</td>
+<td></td>
+</tr>
+<tr>
+<td><em>T match</em></td>
+<td>Wires to a MOS capacitor, then wires to the gate</td>
+<td>1</td>
+</tr>
+<tr>
+<td><em>IPD</em></td>
+<td>An integrated passive device: a capacitor at the gate wires, a series inductor and a second capacitor at the lead wires</td>
+<td>2</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Raise gate R to</strong> is the resistance it brings the gate to at the band centre. A value of 0 in the table is worked out, and the line below says
+what it came to. Press <strong>Simulate wires</strong> to size the gate wires, then <strong>Design input</strong>. <strong>Bond pads</strong> overrides the number of pads: two have a gap between them, and
+an IPD with one has only its shunt capacitor.</p>
 <h2 id="circuit">Circuit</h2>
-<p><strong>Place</strong> writes the design into the workspace as ordinary cells: one per block (input, output, combiner, splitter, bias,
+<p><strong>Place</strong> writes the design into the workspace as ordinary cells, all in one folder with the design's <strong>Name</strong>, which every cell's name starts with. If
+that folder is there already you are asked once: replace all the cells, or use another name. It writes one cell per block (input, output, combiner, splitter, bias,
 each device), the amplifier with each die placed separately, and the benches. With a package, it also writes the
 packaged product (dies, capacitors, the package, one wire design seated on the pads, board lines) in schematic, layout
 and 3D, and the amplifier and drive-up bench around it. The amplifier reads left to right, main on top and peaking below.</p>
@@ -252,6 +330,9 @@ Map and optimizer benches, which vary the split and phase. Each drive-up opens o
 <p><strong>The 3D view of a packaged product</strong> is ready to run by EM:</p>
 <ul>
 <li>Each die has its gate and drain bond pads on one substrate, with a lumped port per pad, from the top of the flange to the underside of the pad. Capacitor pads have one too.</li>
+<li>The baseband die has two bond pads with a gap between them, one for the blocking capacitor's wires and one for the bias lead's. Each has its own port, so you can add a network of your own,
+such as a resistor, between the two. In the schematic <code>Rjoin</code> joins them; the bias current passes through it.</li>
+<li>With more than two drain leads, the main and the peaking device take the outermost two, each beside its own bias lead.</li>
 <li><strong>3D ports</strong>: <em>wave</em> or <em>wall</em> ports on the board's edges. Board lines are as wide as the lead's land all the way to the edge, and each port's reference plane is moved in to the
 edge of the board cutout.</li>
 <li><strong>Bias leads</strong>: <em>bent</em> takes their lines and ports out beside the drain, <em>straight</em> out of the package's two ends.</li>
@@ -466,10 +547,9 @@ each die's gate and drain inside the package is not in the evaluator.</li>
 <li><strong>The Designer's own runs (Design input, Run) simulate a copy of the circuit</strong>, on the workspace's default technology.
 Run simulates the Designer's own wires; the placed cells carry the wires as the layout seats them, so the two read
 close to, not exactly, the same power.</li>
-<li><strong>Build does not change the design.</strong> What is locked comes from the Output Matching table; for an MMIC, set every wire and lead
-absent. Place writes no die layout for an MMIC: its networks are ideal lines and lumped parts.</li>
-<li><strong>A leadless package cannot be placed.</strong> Packaged placement needs drain leads named D1 and D2, and a leadless
-package's pads are numbered. Put the pad's inductance in each path's Lead row instead.</li>
+<li><strong>An MMIC gets no die layout.</strong> Its networks are ideal lines and lumped parts.</li>
+<li><strong>A module is a start.</strong> Its splitter and input matches are cells of their own with their own layouts, not yet on the module's laminate.</li>
+<li><strong>The two paths join on the board.</strong> A combiner inside a DFN is not designed.</li>
 <li><strong>EM is not run from a button.</strong> Place writes the packaged product's 3D view with a driven setup; run it yourself.</li>
 <li>A value kept from the schematic is pinned, not taken back into the design's inputs.</li>
 </ul>

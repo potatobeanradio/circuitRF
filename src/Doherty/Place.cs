@@ -328,6 +328,19 @@ public static class Placement
     /// line, and an ideal transformer from each output to its gate's source resistance (assumed).</summary>
     private static PlacedCell SplitterCell(string name, SplitterDesign sd, Level1Device[] devs)
     {
+        if (sd.Kind == SplitterKind.Lumped)
+        {
+            string[] nodes = ["IN", "w1", "w2", "OM", "OP"];
+            var parts = Splitter.Parts(sd);
+            var values = parts.ToDictionary(q => q.Name, q => N(q.Value));
+            var lb = Block(name, "IN OM OP", values);
+            foreach (var q in parts) lb.AppendLine($"  {q.Kind}:{q.Name} {nodes[q.A]} {(q.B < 0 ? "0" : nodes[q.B])} {q.Kind}={q.Name}");
+            string One(params string[] any) => parts.First(q => any.Contains(q.Name)).Name;
+            return End(lb, name, "block", values) with
+            {
+                Arrange = Sheets.Of([$"IN La {One("Lm", "Cm")} OM", $". Lb {One("Lp", "Cp")} OP"], ("IN", "OM OP", "", "")),
+            };
+        }
         double z0 = sd.Z0, k2 = sd.PowerRatio, k = Math.Sqrt(k2);
         var v = new Dictionary<string, string> { ["F0"] = N(sd.Centre), ["Line"] = N(sd.LineDeg) };
         var b = Block(name, "IN OM OP", v);

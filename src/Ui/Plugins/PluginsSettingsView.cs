@@ -42,7 +42,7 @@ public sealed record PluginsSettingsContext(
 public sealed class PluginsSettingsView : UserControl
 {
     private readonly PluginsSettingsContext _ctx;
-    private readonly CheckBox _allowAll, _inTools;
+    private readonly CheckBox _allowAll;
     private readonly TextBlock _policyReason;
     private readonly TextBox _paste;
     private readonly ListBox _installed, _available;
@@ -77,10 +77,6 @@ public sealed class PluginsSettingsView : UserControl
         _uninstall  = Btn("Uninstall", "Remove the plugin, its permission and what was remembered for it. A linked folder is unlinked and kept.", UninstallAsync);
         _openFolder = Btn("Open Folder", "Show the plugin's folder.", () => { if (Selected is { } r) FileReveal.Reveal(r.Entry.Directory); return Task.CompletedTask; });
 
-        _inTools = new CheckBox { Content = "Show in Tools menu", FontSize = 12, MinHeight = 0, Margin = new Thickness(8, 0, 0, 0) };
-        ToolTip.SetTip(_inTools, "Lists the selected plugin on the Tools menu itself instead of in Tools ▸ Plugins.");
-        _inTools.IsCheckedChanged += (_, _) => { if (!_loading && Selected is { } r) PluginHost.SetInToolsMenu(r.Id, _inTools.IsChecked == true); };
-
         _available = new ListBox { Height = 120, FontSize = 12, SelectionMode = SelectionMode.Single, Padding = new Thickness(0) };
         ScrollViewer.SetHorizontalScrollBarVisibility(_available, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
         _available.SelectionChanged += (_, _) => Enable();
@@ -109,9 +105,9 @@ public sealed class PluginsSettingsView : UserControl
                         Btn("Install from Address…", "Install from a GitHub or GitLab repository, choosing the version.", async () => await InstallFromLinkAsync(null))),
 
                 Heading("Installed", 18),
-                Header(["Name", "Version", "Source", "Permitted", "Update"]),
+                Header(["Name", "Tools Menu", "Version", "Source", "Permitted", "Update"]),
                 _installed,
-                Row(6, _update, _rollback, _uninstall, _openFolder, _inTools),
+                Row(6, _update, _rollback, _uninstall, _openFolder),
 
                 Heading("Available on circuitRF's Plugin List", 18),
                 Header(["Name", "Summary", "Latest", "Platforms"], available: true),
@@ -178,10 +174,6 @@ public sealed class PluginsSettingsView : UserControl
         _rollback.IsEnabled = r?.CanRollBack == true;
         _uninstall.IsEnabled = r is not null;
         _openFolder.IsEnabled = r is not null;
-        _inTools.IsEnabled = r is not null;
-        (bool was, _loading) = (_loading, true);
-        _inTools.IsChecked = r is not null && PluginHost.InToolsMenu(r.Id);
-        _loading = was;
         _installListed.IsEnabled = SelectedAvailable is { Dim: null, InstalledVersion: null };
     }
 
@@ -326,7 +318,7 @@ public sealed class PluginsSettingsView : UserControl
 
     // ── rows ────────────────────────────────────────────────────────────────────
 
-    private static readonly string InstalledColumns = "*,80,100,104,80";
+    private static readonly string InstalledColumns = "*,66,80,100,104,80";
     private static readonly string AvailableColumns = "150,*,70,120";
 
     private Control InstalledItem(PluginInstalledRow r)
@@ -336,10 +328,14 @@ public sealed class PluginsSettingsView : UserControl
         ToolTip.SetTip(permitted, "Ask: it asks before it next runs. Allowed: it runs, with your permissions. Denied: it never runs.");
         permitted.SelectionChanged += async (_, _) => await SetPermissionAsync(r, permitted.SelectedIndex);
         Put(grid, new TextBlock { Text = r.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = r.OutsideNotAllowed ? FontWeight.SemiBold : FontWeight.Normal }, 0);
-        Put(grid, new TextBlock { Text = r.Version, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, 1);
-        Put(grid, new TextBlock { Text = r.SourceText, VerticalAlignment = VerticalAlignment.Center }, 2);
-        Put(grid, permitted, 3);
-        Put(grid, new TextBlock { Text = r.UpdateVersion is { } u ? $"{u} available" : "", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 }, 4);
+        var inTools = new CheckBox { IsChecked = PluginHost.InToolsMenu(r.Id), MinWidth = 0, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(inTools, "Lists it on the Tools menu itself instead of in Tools ▸ Plugins.");
+        inTools.IsCheckedChanged += (_, _) => PluginHost.SetInToolsMenu(r.Id, inTools.IsChecked == true);
+        Put(grid, inTools, 1);
+        Put(grid, new TextBlock { Text = r.Version, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, 2);
+        Put(grid, new TextBlock { Text = r.SourceText, VerticalAlignment = VerticalAlignment.Center }, 3);
+        Put(grid, permitted, 4);
+        Put(grid, new TextBlock { Text = r.UpdateVersion is { } u ? $"{u} available" : "", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 }, 5);
         var item = new StackPanel { Children = { grid } };
         if (r.Entry.Manifest?.Homepage is { Length: > 0 } home) item.Children.Add(PluginUi.Address(home));
         if (r.Note is null) return item;

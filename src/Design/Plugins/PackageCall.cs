@@ -53,6 +53,7 @@ public static class PackageCall
         reply["inside"] = new JsonObject
         {
             ["outline"] = Pair(inside.Outline), ["attach"] = Pair(inside.Attach), ["attachArea"] = inside.AttachMm2 * 1e-6,
+            ["attachShape"] = new JsonArray([.. inside.Shape.Select(q => (JsonNode)Pair(q))]),
             ["innerEnds"] = new JsonArray([.. inside.InnerEnds.Select(r => (JsonNode)Rect(r))]),
             ["leadTop"] = LeadTopMm(inside.Body) * 1e-3,
         };

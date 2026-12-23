@@ -216,7 +216,7 @@ the T-match capacitor (Cmatch here). The wire networks are *series wires*, *shun
 | Supplies | both the process's | **The main and peaking rails are typed separately** and start equal (§6.3) |
 | Input | one RF input, passive splitter | The normal product. Two independent drives is a **research** setting (§8.1) |
 | Stages | final only | Or with a driver: before the split, one in each path (§8.5), or another `.cdoherty` document (§8.6) |
-| Build | Discrete board / package and board / MMIC / module | Sets which segments start locked (§7.1) |
+| Form factor | High-power discrete / DFN / laminate module / MMIC | Fills in what usually goes with it and never what the designer set (`FormFactor`); decides what Place writes |
 | Load mismatch | 1.0 | VSWR the output must tolerate. An antenna array's element load moves as the beam steers |
 | Package | none | A type of the Package component, the designer's own cell or 3D view, or typed lead values. Sets the leads, which device goes on which, and what is locked (§8.10) |
 | Baseband network at the die | **on** with shunt wires, off without | A switch, for each device. Off when there is nowhere to connect it. Its capacitor, inductance and series resistance are set in phase 4 (§8.7) |

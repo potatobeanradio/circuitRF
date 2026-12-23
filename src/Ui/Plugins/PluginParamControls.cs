@@ -313,13 +313,25 @@ public static class PluginParamControls
             case PluginParamKind.Cell:
             case PluginParamKind.Result:
             {
-                IReadOnlyList<string> items = PluginParams.ChoicesFor(p, workspaceDir)!;
+                IReadOnlyList<string> items = PluginParams.ChoicesFor(p, workspaceDir)!, only = ["*"], shown = items;
                 var combo = new ComboBox { ItemsSource = items, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
                 combo.SelectedItem = items.Contains(initial) ? initial : items.FirstOrDefault();
                 if (items.Count == 0) combo.PlaceholderText = workspaceDir is null ? "needs an open workspace" : "none in this workspace";
-                combo.SelectionChanged += (_, _) => Changed();
+                bool filling = false;
+                combo.SelectionChanged += (_, _) => { if (!filling) Changed(); };
                 read = () => combo.SelectedItem as string ?? "";
-                write = t => { if (items.Contains(t)) combo.SelectedItem = t; };
+                // the options a reply names, and always the one chosen; the control stays as wide as its widest
+                void Narrow(string? chosen)
+                {
+                    var now = PluginParams.Offered(items, only, chosen);
+                    filling = true;
+                    if (!now.SequenceEqual(shown)) { shown = now; combo.ItemsSource = now; }
+                    combo.SelectedItem = chosen;
+                    filling = false;
+                }
+                write = t => { if (items.Contains(t) && t != combo.SelectedItem as string) { Narrow(t); Changed(); } };
+                if (p.Kind == PluginParamKind.Choice)
+                    setLines = given => { if (!given.SequenceEqual(only)) { only = given; Narrow(combo.SelectedItem as string); } };
                 editor = combo;
                 break;
             }

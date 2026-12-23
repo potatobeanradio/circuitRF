@@ -236,7 +236,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
                 : $"The simulation did not finish within {Describe(budget!.Value)}, so it was stopped. A run this long belongs behind an action.",
                 messages);
         if (run.ExitCode != 0)
-            return Error(messages.OfType<JsonObject>().Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
+            return Error(messages.OfType<JsonObject>().OrderByDescending(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
                          ?? $"circuitRF {verb} failed (exit code {run.ExitCode}).", messages);
 
         var reply = new JsonObject { ["result"] = npy };
@@ -421,7 +421,7 @@ public sealed class PluginHostServices(string stagingDir, string? workspaceDir, 
         if (run.ExitCode == 130 || (run.ExitCode != 0 && limit.IsCancellationRequested))
             return Error(ct.IsCancellationRequested ? "The simulation was stopped." : $"The EM run did not finish within {Describe(budget!.Value)}, so it was stopped.", messages);
         if (run.ExitCode != 0)
-            return Error(messages.OfType<JsonObject>().Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
+            return Error(messages.OfType<JsonObject>().OrderByDescending(m => Text(m, "severity") == "error").Select(m => Text(m, "text")).FirstOrDefault(t => t is not null)
                          ?? $"circuitRF em failed (exit code {run.ExitCode}).", messages);
         return new JsonObject { ["report"] = run.Document?.DeepClone(), ["messages"] = messages };
     }

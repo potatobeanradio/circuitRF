@@ -360,6 +360,11 @@ public static class PluginParams
 
     // ── The workspace kinds ─────────────────────────────────────────────────────
 
+    /// <summary>The options of a choice a reply's <c>pickers</c> leaves in its list: each one named, or matched by a name ending in <c>*</c>, in
+    /// the choice's own order, and always the one <paramref name="chosen"/>.</summary>
+    public static IReadOnlyList<string> Offered(IReadOnlyList<string> options, IReadOnlyList<string> given, string? chosen) =>
+        [.. options.Where(o => o == chosen || given.Any(g => g.EndsWith('*') ? o.StartsWith(g[..^1], StringComparison.Ordinal) : o == g))];
+
     /// <summary>What a picker offers for <paramref name="p"/>, or null when it is not a picker.</summary>
     public static IReadOnlyList<string>? ChoicesFor(PluginParam p, string? workspaceDir) => p.Kind switch
     {

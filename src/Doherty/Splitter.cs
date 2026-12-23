@@ -5,7 +5,11 @@ namespace CircuitRF.Doherty;
 /// <summary>The one-input splitter of §8.1: an uneven Wilkinson with a delay line, or an uneven branch-line coupler (its
 /// coupled port 90° behind its through port) with a delay line. Ideal lossless lines, ports at <see cref="Z0"/>; each
 /// output is taken to its device's input match by an ideal transformer, which is part of that match.</summary>
-public enum SplitterKind { Wilkinson, Coupler }
+public enum SplitterKind { Wilkinson, Coupler, Lumped }
+
+/// <summary>A part of a lumped splitter: <c>L</c>, <c>C</c> or <c>R</c> between two nodes — 0 the input, 1 and 2 the arms, 3 and 4 the main and the
+/// peaking gate, −1 ground.</summary>
+public sealed record SplitterPart(string Name, char Kind, int A, int B, double Value);
 
 public sealed record SplitterDesign
 {
@@ -16,6 +20,8 @@ public sealed record SplitterDesign
     /// <summary>Electrical length of the line in the peaking output at the centre, degrees (negative: in the main output).</summary>
     public double LineDeg { get; init; }
     public double Z0 { get; init; } = 50;
+    /// <summary>The gates' source resistances, which a lumped splitter's last sections match to themselves; the others leave it to a transformer.</summary>
+    public (double Main, double Peaking) Gates { get; init; } = (50, 50);
 
     /// <summary>Peaking lag behind the main at the centre the splitter itself gives (0 for the Wilkinson, 90° for the
     /// coupler), before the line.</summary>
@@ -33,12 +39,48 @@ public sealed record SplitterFit(SplitterDesign Design, double[] Frequencies, do
 
 public static class Splitter
 {
+    /// <summary>
+    /// The lumped splitter: the uneven Wilkinson with each quarter-wave arm a C-L-C section, then one section an output that matches the arm to its
+    /// gate and holds half the lag between them. At the centre it is the Wilkinson and its line exactly. The sections' phases are picked as far from
+    /// 0 and 180°, where their parts run away, as the lag allows; two shunt parts at one node are one part.
+    /// </summary>
+    public static IReadOnlyList<SplitterPart> Parts(SplitterDesign d)
+    {
+        double w = 2 * Math.PI * d.Centre, z0 = d.Z0, k2 = d.PowerRatio, k = Math.Sqrt(k2), z03 = z0 * Math.Sqrt((1 + k2) / (k2 * k)), z02 = k2 * z03;
+        double lag = Wrap(d.LineDeg);
+        var (tm, tp) = new[] { (90 - lag / 2, 90 + lag / 2), (-90 - (lag - 180) / 2, 90 + (lag - 180) / 2), (90 - (lag + 180) / 2, -90 + (lag + 180) / 2) }
+            .MaxBy(t => Math.Min(Math.Abs(Math.Sin(t.Item1 * Math.PI / 180)), Math.Abs(Math.Sin(t.Item2 * Math.PI / 180))));
+        // a section between two resistances at a phase: its series reactance, and the susceptance at each end
+        static (double X, double B1, double B2) Section(double r1, double r2, double deg)
+        {
+            var (s, c) = Math.SinCos(deg * Math.PI / 180);
+            double x = Math.Sqrt(r1 * r2) * s;
+            return (x, (Math.Sqrt(r2 / r1) * c - 1) / -x, (Math.Sqrt(r1 / r2) * c - 1) / -x);
+        }
+        var parts = new List<SplitterPart>();
+        void Series(string name, int a, int b, double x) => parts.Add(x > 0 ? new("L" + name, 'L', a, b, x / w) : new("C" + name, 'C', a, b, -1 / (x * w)));
+        void Shunt(string name, int a, double y) { if (Math.Abs(y) > 1e-6) parts.Add(y > 0 ? new("C" + name, 'C', a, -1, y / w) : new("L" + name, 'L', a, -1, -1 / (y * w))); }
+        var (m, p) = (Section(z0 * k, d.Gates.Main, tm), Section(z0 / k, d.Gates.Peaking, tp));
+        Shunt("in", 0, 1 / z02 + 1 / z03);
+        Series("a", 0, 1, z02); Series("b", 0, 2, z03);
+        parts.Add(new("Rw", 'R', 1, 2, z0 * (k + 1 / k)));
+        Shunt("wm", 1, 1 / z02 + m.B1); Shunt("wp", 2, 1 / z03 + p.B1);
+        Series("m", 1, 3, m.X); Series("p", 2, 4, p.X);
+        Shunt("gm", 3, m.B2); Shunt("gp", 4, p.B2);
+        return parts;
+    }
+
     /// <summary>The splitter's S-matrix at <paramref name="f"/>: port 1 the input, 2 to the main, 3 to the peaking device.</summary>
     public static Complex[,] S(SplitterDesign d, double f)
     {
         double fn = f / d.Centre, z0 = d.Z0, k2 = d.PowerRatio, k = Math.Sqrt(k2);
         var c = new Nodal(6);
         int main, peak;
+        if (d.Kind == SplitterKind.Lumped)
+        {
+            foreach (var q in Parts(d)) c.Admittance(q.A, q.B, q.Kind == 'R' ? 1 / q.Value : q.Kind == 'C' ? new Complex(0, 2 * Math.PI * f * q.Value) : new Complex(0, -1 / (2 * Math.PI * f * q.Value)));
+            return c.Ports([0, 3, 4], [z0, d.Gates.Main, d.Gates.Peaking]);
+        }
         if (d.Kind == SplitterKind.Wilkinson)
         {
             // the uneven Wilkinson: arms to 1 (main) and 2 (peaking), loaded at z0·k and z0/k, a quarter-wave
@@ -64,7 +106,7 @@ public static class Splitter
             else { c.Line(main, 5, z0, -d.LineDeg * fn); main = 5; }
         }
         else c.Load(5, z0);
-        return c.Ports([0, main, peak], z0);
+        return c.Ports([0, main, peak], [z0, z0, z0]);
     }
 
     /// <summary>Peaking and main outputs over the input, at <paramref name="f"/> (the delay line included).</summary>
@@ -76,13 +118,14 @@ public static class Splitter
 
     /// <summary>The line that best fits <paramref name="wantedDeg"/> (the peaking lag behind the main wanted at each
     /// frequency): its length is the offset at the centre plus whole turns, picked to fit the slope too.</summary>
-    public static SplitterFit Fit(SplitterKind kind, double centre, double powerRatio, double[] fs, double[] wantedDeg)
+    public static SplitterFit Fit(SplitterKind kind, double centre, double powerRatio, double[] fs, double[] wantedDeg, (double Main, double Peaking)? gates = null)
     {
         SplitterFit? best = null;
         double w0 = wantedDeg[Array.IndexOf(fs, fs.OrderBy(f => Math.Abs(f - centre)).First())];
-        for (int turns = -1; turns <= 3; turns++)
+        // a lumped section's phase has no whole turns to add
+        for (int turns = kind == SplitterKind.Lumped ? 0 : -1; turns <= (kind == SplitterKind.Lumped ? 0 : 3); turns++)
         {
-            var probe = new SplitterDesign { Kind = kind, Centre = centre, PowerRatio = powerRatio };
+            var probe = new SplitterDesign { Kind = kind, Centre = centre, PowerRatio = powerRatio, Gates = gates ?? (50, 50) };
             double line = Wrap(w0 - Lag(probe, centre)) + 360 * turns;
             // least squares on the line around that start: the lag is not exactly linear for the coupler
             for (int pass = 0; pass < 3; pass++)
@@ -197,20 +240,24 @@ public static class Splitter
             _y[a, a] += y11; _y[b, b] += y11; _y[a, b] += y12; _y[b, a] += y12;
         }
 
-        public void Resistor(int a, int b, double r)
+        public void Resistor(int a, int b, double r) => Admittance(a, b, 1 / r);
+
+        /// <summary>Between two nodes, or to ground where <paramref name="b"/> is −1.</summary>
+        public void Admittance(int a, int b, Complex g)
         {
-            double g = 1 / r;
-            _y[a, a] += g; _y[b, b] += g; _y[a, b] -= g; _y[b, a] -= g;
+            _y[a, a] += g;
+            if (b < 0) return;
+            _y[b, b] += g; _y[a, b] -= g; _y[b, a] -= g;
         }
 
         public void Load(int a, double r) => _y[a, a] += 1 / r;
 
-        public Complex[,] Ports(int[] ports, double z0)
+        public Complex[,] Ports(int[] ports, double[] r)
         {
             int n = _y.GetLength(0), m = ports.Length;
             var s = new Complex[m, m];
             var y = (Complex[,])_y.Clone();
-            foreach (int p in ports) y[p, p] += 1 / z0;
+            for (int i = 0; i < m; i++) y[ports[i], ports[i]] += 1 / r[i];
             for (int i = 0; i < n; i++)
             {
                 bool empty = true;
@@ -221,9 +268,9 @@ public static class Splitter
             for (int j = 0; j < m; j++)
             {
                 var rhs = new Complex[n];
-                rhs[ports[j]] = 2 / z0;                 // a 2 V EMF behind z0: 1 V incident
+                rhs[ports[j]] = 2 / Math.Sqrt(r[j]);     // a unit wave incident from r
                 var v = lu.Solve(rhs);
-                for (int i = 0; i < m; i++) s[i, j] = v[ports[i]] - (i == j ? 1 : 0);
+                for (int i = 0; i < m; i++) s[i, j] = v[ports[i]] / Math.Sqrt(r[i]) - (i == j ? 1 : 0);
             }
             return s;
         }

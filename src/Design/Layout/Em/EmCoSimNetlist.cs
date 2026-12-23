@@ -731,7 +731,9 @@ public static class EmCoSimNetlist
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) { }
         foreach (var cell in lib.Cells)
         {
-            string dir = Path.Combine(workspaceDir, cell.Name);
+            // beside the schematic's own cell first: cells placed together stand in one folder, which is the workspace's own root for the rest
+            string dir = Path.GetFullPath(Path.Combine(schematicDir, "..", "..", cell.Name));
+            if (!File.Exists(Path.Combine(dir, ".ccell"))) dir = Path.Combine(workspaceDir, cell.Name);
             string? cellRef = null;
             if (File.Exists(Path.Combine(dir, ".ccell")))
                 cellRef = CircuitRF.Core.RefPath.ToStored(Path.GetRelativePath(schematicDir, dir))!;

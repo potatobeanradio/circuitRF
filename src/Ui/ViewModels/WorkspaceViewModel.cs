@@ -4177,6 +4177,9 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             Diagnostics.CrashReporter.Note($"run:   {line}");
 
         var schematicKey = RunResultsWriter.SchematicKey(activeDoc.FilePath, activeDoc.Id);
+        _cellParents[schematicKey] = activeDoc.FilePath is { } benchFile
+            && Path.GetDirectoryName(Path.GetFullPath(benchFile)) is { } viewDir && Path.GetFileName(viewDir) == CellFolder.SchematicSubFolder
+                ? Path.GetDirectoryName(Path.GetDirectoryName(viewDir)) : null;
         var remote = here ? null : RemoteFor(CircuitRF.Design.Remote.RemoteWork.Circuit);
         var sent = remote is null ? null : new HostCircuit(netlistPath, File.ReadAllText(netlistPath), activeDoc.FilePath)
         {
@@ -16122,6 +16125,14 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     private bool TrashClosingDocuments(string path, bool retireSessions, out string? error)
     {
         var doomedSessions = CaptureSessionsUnder(path);
+        CloseDocumentsUnder(path, retireSessions);
+        if (!SystemTrash.TryMoveToTrash(path, out error)) return false;
+        DiscardRemovedSessions(doomedSessions);
+        return true;
+    }
+
+    private void CloseDocumentsUnder(string path, bool retireSessions)
+    {
 
         var keysToClose = _openDocsByPath
             .Where(kvp => IsPathOrUnder(kvp.Key, path))
@@ -16139,11 +16150,6 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
             else if (key.EndsWith(".clay", StringComparison.OrdinalIgnoreCase))
                 RetireLayoutSessionIfUnreferenced(key);
         }
-
-        if (!SystemTrash.TryMoveToTrash(path, out error)) return false;
-
-        DiscardRemovedSessions(doomedSessions);
-        return true;
     }
 
     /// <inheritdoc/>
@@ -16220,19 +16226,23 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
         await dlg.ShowDialog(window);
         if (dlg.Result != SaveChangesResult.Save) return;
 
-        foreach (var node in selection)
+        // One move for all of them, so the system's Trash sound plays once.
+        var going = selection.Where(n => !selection.Any(o => o != n && WorkspaceTree.IsInside(n.AbsolutePath, o.AbsolutePath)))
+            .Select(n => (Node: n, Sessions: CaptureSessionsUnder(n.AbsolutePath),
+                          Plan: n.Kind == NodeKind.ViewFile ? PrimaryViewRepair.Plan(n.AbsolutePath) : default)).ToList();
+        foreach (var (node, _, _) in going) CloseDocumentsUnder(node.AbsolutePath, retireSessions: node.IsOwnCell);
+        var failed = SystemTrash.MoveToTrash([.. going.Select(g => g.Node.AbsolutePath)]);
+        foreach (var (node, sessions, plan) in going)
         {
-            // Planned per row, right before that row goes: two schematics of one cell removed together
-            // must not have the first repair promote the second, which is itself about to be trashed.
-            var plan = node.Kind == NodeKind.ViewFile ? PrimaryViewRepair.Plan(node.AbsolutePath) : default;
-            var path = node.AbsolutePath;
-            if (!TrashClosingDocuments(path, retireSessions: node.IsOwnCell, out var err))
+            if (failed.TryGetValue(node.AbsolutePath, out var err))
             {
                 Messages.Error($"Remove failed for '{node.Name}': {err}");
                 continue;
             }
-            Messages.Info($"Removed (moved to Trash): {path}");
-            ApplyPrimaryRepair(plan);
+            DiscardRemovedSessions(sessions);
+            Messages.Info($"Removed (moved to Trash): {node.AbsolutePath}");
+            // What is left once they have all gone: two schematics of one cell removed together must not promote each other.
+            ApplyPrimaryRepair(plan with { Survivors = [.. (plan.Survivors ?? []).Where(f => File.Exists(Path.Combine(CellFolder.SubFolderPath(plan.CellDir!, plan.ViewType), f)))] });
         }
 
         _factory.ProjectTreeTool?.Refresh();
@@ -17240,6 +17250,8 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
     /// saves it, and opens it — also unprompted. This is a deliberate behavior change from the original "starts empty"
     /// Data Display decision: the whole point of the command is that a run "just works."
     /// </summary>
+    private readonly Dictionary<string, string?> _cellParents = new(StringComparer.Ordinal);   // by schematic key, of the benches run
+
     private async Task<(DataDisplayDocument? Display, bool Created)> AutoOpenOrCreateDataDisplayAsync(
         string baseDir, string schematicKey, string npyPath)
     {
@@ -17247,7 +17259,7 @@ public partial class WorkspaceViewModel : ViewModelBase, ITreeActions, IHierarch
 
         // The AUTHORED display beside the bench first, then the one this application auto-creates
         // under results/ — RunResultsWriter.AutoDisplayCandidates owns that order and records why.
-        var candidates = RunResultsWriter.AutoDisplayCandidates(baseDir, resultsDir, schematicKey);
+        var candidates = RunResultsWriter.AutoDisplayCandidates(baseDir, resultsDir, schematicKey, _cellParents.GetValueOrDefault(schematicKey));
         var cddPath    = candidates[^1];   // where a NEW one is created: always the results/ spelling
 
         foreach (var candidate in candidates)

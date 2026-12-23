@@ -19,6 +19,7 @@ public sealed class ShippedTechnologiesTests
             new[]
             {
                 "mmic-GaAs_2LM_100um",
+                "module-4layer_laminate_0.3mm",
                 "pcb-10layer_FR-4_1.7mm_1oz",
                 "pcb-2layer_FR-4_70mil_1oz",
                 "pcb-2layer_RO4350B_20mil_1oz",
@@ -41,6 +42,7 @@ public sealed class ShippedTechnologiesTests
     [Theory]
     [InlineData("mmic-GaAs_2LM_100um")]
     [InlineData("rfic-Si_3LM_TFR_100um")]
+    [InlineData("module-4layer_laminate_0.3mm")]
     [InlineData("pcb-2layer_FR-4_70mil_1oz")]
     [InlineData("pcb-2layer_RO4350B_20mil_1oz")]
     [InlineData("pcb-2layer_RO4350B_30mil_1oz")]
@@ -78,6 +80,7 @@ public sealed class ShippedTechnologiesTests
     // and the MMIC file carries the two-metal stack with an air layer at εr = 1 — the prerequisite
     // check this brief's §3.3 asked for, pinned as a permanent regression guard.
     [Theory]
+    [InlineData("module-4layer_laminate_0.3mm")]
     [InlineData("pcb-2layer_FR-4_70mil_1oz")]
     [InlineData("pcb-2layer_RO4350B_20mil_1oz")]
     [InlineData("pcb-2layer_RO4350B_30mil_1oz")]

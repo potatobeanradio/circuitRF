@@ -61,12 +61,15 @@ internal static class CircuitStep
             var spec = Spec(inp, p4, q);
             cells = Placement.Cells(spec);
             // packaged (§8.10): the dies, capacitors, package and wires as one product cell, placed by circuitRF in the package's frame
-            if (inp.Package.Trim().Length > 0 && Networks.PackagedPlan(inp, h, id) is { } plan)
+            var planned = inp.Package.Trim().Length > 0 ? Networks.PackagedPlan(inp, h, id) : null;
+            if (inp.Package.Trim().Length > 0 && planned is null)
+                notes.Add(Designer.Msg("warning", $"Nothing placed in {inp.Package.Trim()}: it needs a gate lead and a drain lead for each device."));
+            if (planned is { } plan)
             {
                 if (plan.Misfit is { } misfit) notes.Add(Designer.Msg("warning", $"Packaged: {misfit}."));
                 var pkgCells = PackagedPlacement.Cells(Networks.Packaged(inp, p4, state, plan, spec, staging));
                 cells = [.. cells, .. pkgCells];
-                notes.Add(Designer.Msg("info", $"Packaged as {pkgCells.First(c => c.Role == "product").Name}, wired in {pkgCells.First(c => c.Role == "amplifier").Name}, in {plan.Frame.Type}: {DieTechnology.Of(inp, null).Said}, board lines as wide as the leads' lands, {inp.PortKind} ports in 3D; "
+                notes.Add(Designer.Msg("info", $"{(plan.Frame.Laminate ? "On a laminate" : "Packaged")} as {pkgCells.First(c => c.Role == "product").Name}, wired in {pkgCells.First(c => c.Role == "amplifier").Name}, in {plan.Frame.Type}: {DieTechnology.Of(inp, null).Said}, {(plan.Frame.Laminate ? "a short line at each device; the laminate, its pinout and what else goes on it are yours to finish" : $"board lines as wide as the leads' lands, {inp.PortKind} ports in 3D")}; "
                     + (q.Package is null ? "input match to the bare gate (Design input again to match through the package)." : $"input matched through the package; the bare amplifier {spec.Name} is matched to the bare gate.")));
             }
         }
@@ -85,20 +88,25 @@ internal static class CircuitStep
             foreach (var (fname, text) in c.Files) { File.WriteAllText(Path.Combine(staging, fname), text); files.Add(fname); }
             var entry = new JsonObject { ["name"] = c.Name, ["files"] = files };
             if (c.Derive is { } derive) entry["derive"] = JsonNode.Parse(derive);
-            string tech = c.Role is "die" or "part" ? DieTechnology.Of(inp, null).Ref : inp.PcbTech;
+            string tech = c.Role is "die" or "part" ? DieTechnology.Of(inp, null).Ref : c.Role is "product" or "chips" && Laminate.Is(inp.Package) ? Laminate.Ref(inp) : inp.PcbTech;
             if (tech.Length > 0) entry["technology"] = tech;
             if (c.Arrange is { } arrange) entry["arrange"] = JsonNode.Parse(arrange);
             list.Add(entry);
         }
         placed["cells"] = list;
+        placed["folder"] = Name(inp);           // all of them in one folder, named as the amplifier
+        placed["nameParam"] = "placeName";
         notes.Insert(0, Designer.Msg("info",
             $"Placed {cells.Count} cells; level-1 devices, {Drives(inp, q)}. Open {Name(inp)}_driveup to simulate."));
         placed["messages"] = notes;
         var merged = state is JsonObject old ? (JsonObject)old.DeepClone() : new JsonObject();
-        merged["p12"] = new JsonObject { ["name"] = Name(inp), ["written"] = Written(Blocks(cells)), ["conflicts"] = new JsonArray() };
+        merged["p12"] = new JsonObject { ["name"] = Name(inp), ["folder"] = Name(inp), ["written"] = Written(Blocks(cells)), ["conflicts"] = new JsonArray() };
         placed["state"] = merged;
         return placed;
     }
+
+    /// <summary>A placed cell's path in the workspace: in the folder it was placed in, or the workspace itself for a design placed before there was one.</summary>
+    private static string At(JsonObject p12, string cell) => (string?)p12["folder"] is { Length: > 0 } folder ? $"{folder}/{cell}" : cell;
 
     private static JsonObject Written(IEnumerable<PlacedCell> cells)
     {
@@ -155,12 +163,13 @@ internal static class CircuitStep
         }
         if (action == "readBack")
         {
+            Designer.Say("Reading the values back from the placed schematics");
             var rows = new JsonArray();
             Dictionary<string, IReadOnlyDictionary<string, string>> now = [];
             try { foreach (var c in Blocks(Placement.Cells(Spec(inp, p4, q)))) now[c.Name] = c.Values; } catch (ArgumentException) { }
             foreach (var (cell, was) in written)
             {
-                var r = Designer.Host(id, new JsonObject { ["call"] = "cell", ["action"] = "read", ["cell"] = cell });
+                var r = Designer.Host(id, new JsonObject { ["call"] = "cell", ["action"] = "read", ["cell"] = At(p12, cell) });
                 if ((string?)r["error"] is { } err) { messages.Add(Designer.Msg("warning", err)); continue; }
                 foreach (var (k, v) in r["values"]!.AsObject())
                     if (was![k] is { } w && (string?)w != (string?)v)
@@ -172,6 +181,7 @@ internal static class CircuitStep
             return new JsonObject { ["p12"] = p12 };
         }
 
+        Designer.Say("Writing the new values into the placed schematics");
         // update / useTool: one cell call per cell, each one write after one restore point
         bool force = action == "useTool";
         var todo = force
@@ -185,7 +195,7 @@ internal static class CircuitStep
         {
             var changes = new JsonArray([.. group.Select(t => (JsonNode)new JsonObject
             { ["name"] = t.Item2, ["expected"] = t.Item3, ["value"] = t.Item4, ["force"] = force })]);
-            var r = Designer.Host(id, new JsonObject { ["call"] = "cell", ["action"] = "update", ["cell"] = group.Key, ["changes"] = changes });
+            var r = Designer.Host(id, new JsonObject { ["call"] = "cell", ["action"] = "update", ["cell"] = At(p12, group.Key), ["changes"] = changes });
             if ((string?)r["error"] is { } err) { messages.Add(Designer.Msg("error", err)); continue; }
             foreach (var a in r["applied"]!.AsArray())
             {
@@ -253,6 +263,12 @@ internal static class CircuitStep
         var call = new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetFileName(file) };
         if (analysis is not null) call["analysis"] = analysis;
         if (inp.PcbTech.Length > 0) call["technology"] = inp.PcbTech;
+        Designer.Say($"Simulating {benchChoice}: {kind switch
+        {
+            "driveup" or "pkg_driveup" => "power, efficiency and gain over drive", "device" => "the load each device sees",
+            "map" => "peaking bias against input split", "stab" => "K and μ over frequency", "env" => "the modulated signal",
+            "lineup" => "driver and final over drive", "dpd" => "linearity and ACLR, corrected", _ => bench.Name,
+        }}");
         var reply = Designer.Host(id, call);
         if ((string?)reply["error"] is { } err) { messages.Add(Designer.Msg("error", $"{benchChoice}: {err}")); return null; }
         string result = (string)reply["result"]!;

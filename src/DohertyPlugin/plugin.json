@@ -2,7 +2,7 @@
   "apiVersion": 5,
   "id": "circuitrf.doherty-designer",
   "name": "Doherty Designer",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "summary": "Takes a Doherty amplifier from a specification to an architecture and its devices: target, power ledger, the two-way family with its combining node, candidates, driver budget, level-1 devices with feedback capacitance, the output matching, parallel dies and stability, the Doherty-friendly report, a nonlinear model scaled by fingers with its level-2 laws extracted against drive and load, the output network with its arrangement, Cshunt, baseband network, bias lines, search and wire temperatures, a scoreboard against the specification, a die planner, and the working behind every number.",
   "author": "circuitRF",
   "license": "MIT",
@@ -43,12 +43,14 @@
     { "name": "tol", "label": "Peak tol.", "kind": "quantity", "unit": "dB", "default": "1 dB", "min": "0 dB", "max": "6 dB", "chars": 6, "tip": "Peak power drop that still counts as in band" },
     { "name": "input",    "label": "Input",      "kind": "choice", "options": ["one, passive split", "two drives (research)"], "default": "one, passive split" },
     { "name": "stages",   "label": "Stages",     "kind": "choice", "options": ["final only", "with driver"], "default": "final only" },
-    { "name": "build",    "label": "Build",      "kind": "choice", "options": ["Discrete board", "Package and board", "MMIC", "Module"], "default": "Package and board" },
+    { "name": "form", "label": "Form factor", "kind": "choice", "options": ["not chosen", "High-power discrete", "DFN", "Laminate module", "MMIC"], "default": "not chosen", "tip": "Fills in the settings that usually go with it; what you set stays" },
+    { "name": "formInfo", "label": "Form factor", "kind": "readout" },
+    { "name": "formTable", "label": "What goes with it", "kind": "readout" },
     { "name": "vswr", "label": "Load VSWR", "kind": "real", "default": 1.0, "min": 1, "max": 10, "chars": 5, "tip": "Load mismatch to survive" },
     { "name": "package", "label": "Package", "kind": "choice", "options": ["none"], "optionsFrom": "packages", "default": "none", "was": {"": "none"}, "tip": "Its lead L and C, and what fits inside" },
-    { "name": "baseband", "label": "Baseband net", "kind": "choice", "options": ["on with shunt wires", "on", "off"], "default": "on with shunt wires" },
-    { "name": "wireLimit", "label": "Max wire °C", "kind": "real", "default": 225, "min": 50, "max": 400, "chars": 5, "tip": "Bond wire temperature limit" },
-    { "name": "traceRise", "label": "Max trace rise °C", "kind": "real", "default": 40, "min": 1, "max": 200, "chars": 5, "tip": "Board trace temperature rise limit" },
+    { "name": "pads", "label": "Pads", "kind": "string", "default": "auto", "chars": 28, "tip": "A leadless package's pads by use, e.g. G1 1, D1 8, G2 4, D2 5 (1 main, 2 peaking)" },
+    { "name": "wireLimit", "label": "Max wire °C", "kind": "real", "default": 225, "min": 50, "max": 400, "chars": 5, "tip": "Hottest a bond wire may run" },
+    { "name": "traceRise", "label": "Max trace rise °C", "kind": "real", "default": 40, "min": 1, "max": 200, "chars": 5, "tip": "Most a board trace may heat up" },
     { "name": "tempAt",   "label": "Heat check", "kind": "choice", "options": ["average power", "CW peak"], "default": "average power" },
 
     { "name": "process",  "label": "Process",    "kind": "choice", "options": ["48 V GaN", "28 V GaN", "Typed"], "default": "48 V GaN" },
@@ -118,13 +120,13 @@
 
     { "name": "candidates", "label": "Candidates", "kind": "table", "minRows": 0, "maxRows": 12,
       "columns": [
-        { "name": "name",     "label": "Name",   "kind": "string", "chars": 12, "default": "candidate" },
-        { "name": "obo",      "label": "OBO",    "kind": "quantity", "unit": "dB", "min": "1 dB", "max": "15 dB", "chars": 5, "default": "8 dB" },
+        { "name": "name",     "label": "Name",   "kind": "string", "chars": 9, "default": "candidate" },
+        { "name": "obo",      "label": "OBO",    "kind": "quantity", "unit": "dB", "min": "1 dB", "max": "15 dB", "chars": 3, "default": "8 dB" },
         { "name": "alpha", "label": "Ratio", "kind": "string", "chars": 5, "default": "1:1.5", "tip": "Device sizes, main first: 1:1.5 or 1:2:2" },
-        { "name": "nu", "label": "Supply ratio", "kind": "real", "min": 0.2, "max": 5, "chars": 4, "default": 1, "tip": "Peaking drain swing ÷ main drain swing" },
+        { "name": "nu", "label": "Supply ratio", "kind": "real", "min": 0.2, "max": 5, "chars": 3, "default": 1, "tip": "Peaking drain swing ÷ main drain swing" },
         { "name": "path", "label": "Output", "kind": "choice", "options": ["direct", "180°"], "default": "direct", "tip": "Peaking drain to the combining node: direct, or through a 180° line" },
-        { "name": "node", "label": "Node swing", "kind": "real", "min": 0.5, "max": 4, "chars": 4, "default": 1, "tip": "Combining-node voltage ÷ peaking drain swing" },
-        { "name": "slope", "label": "Reactance slope", "kind": "real", "min": -10, "max": 10, "chars": 7, "default": 0, "tip": "Node reactance change per unit of f/f0, ÷ main Ropt" },
+        { "name": "node", "label": "Node swing", "kind": "real", "min": 0.5, "max": 4, "chars": 3, "default": 1, "tip": "Combining-node voltage ÷ peaking drain swing" },
+        { "name": "slope", "label": "X slope", "kind": "real", "min": -10, "max": 10, "chars": 3, "default": 0, "tip": "Node reactance change per unit of f/f0, ÷ main Ropt" },
         { "name": "sections", "label": "λ/4 lines", "kind": "int", "min": 0, "max": 3, "chars": 2, "default": 2, "tip": "Quarter-wave sections from the node to 50 Ω" },
         { "name": "on",       "label": "On",     "kind": "bool", "default": true }
       ],
@@ -241,9 +243,24 @@
     { "name": "limGain",  "label": "AM-AM max dB (0: none)", "kind": "real", "default": 3, "min": 0, "max": 20, "chars": 5, "tip": "Most gain change over drive the search accepts" },
     { "name": "jMatch",   "label": "Match at", "kind": "choice", "options": ["Cgs only", "at break point", "between", "at peak"], "default": "at break point", "tip": "Drive level the input match is tuned at" },
     { "name": "jBetween", "label": "Between, drive", "kind": "real", "default": 0.7, "min": 0.05, "max": 1, "chars": 5 },
-    { "name": "jHold",    "label": "Hold AM-PM to ° (0: no)", "kind": "real", "default": 0, "min": 0, "max": 90, "chars": 4, "tip": "Limit on AM-PM the input search keeps to" },
+    { "name": "jHold",    "label": "Hold AM-PM to ° (0: no)", "kind": "real", "default": 0, "min": 0, "max": 90, "chars": 4, "tip": "Most AM-PM the input search allows" },
     { "name": "jMaxDrive","label": "Extra drive max dB", "kind": "real", "default": 10, "min": 0, "max": 30, "chars": 4, "tip": "Most extra drive the peaking input may ask for" },
-    { "name": "splitter", "label": "Splitter", "kind": "choice", "options": ["Wilkinson + line", "coupler + line"], "default": "Wilkinson + line", "tip": "How one input feeds both gates" },
+    { "name": "inPkg",    "label": "In package", "kind": "choice", "options": ["none", "T match", "IPD"], "default": "none", "tip": "T match: wires, MOS capacitor, wires. IPD: a passive die adding a series L and a second C" },
+    { "name": "inPads",   "label": "Bond pads", "kind": "choice", "options": ["by type", "1", "2"], "default": "by type", "tip": "By type: 1 on a T match's capacitor, 2 on an IPD. Two have a gap between them and a 3D port each" },
+    { "name": "inPkgR",   "label": "Raise gate R to", "kind": "quantity", "unit": "Ohm", "default": "5 Ohm", "min": "0.5 Ohm", "max": "50 Ohm", "chars": 6 },
+    { "name": "inParts",  "label": "Input parts in package (0: worked out)", "kind": "table", "minRows": 2, "maxRows": 2,
+      "columns": [
+        { "name": "device", "label": "Device", "kind": "choice", "options": ["main", "peaking"], "default": "main" },
+        { "name": "c",     "label": "C", "kind": "quantity", "unit": "F", "min": "0 pF", "max": "1 nF", "chars": 6, "default": "0 pF" },
+        { "name": "count", "label": "Wires", "kind": "int", "min": 1, "max": 200, "chars": 3, "default": 8 },
+        { "name": "dia",   "label": "mil", "kind": "real", "min": 0.5, "max": 5, "chars": 3, "default": 2 },
+        { "name": "l",     "label": "IPD L", "kind": "quantity", "unit": "H", "min": "0 nH", "max": "10 nH", "chars": 6, "default": "0 nH" },
+        { "name": "cl",    "label": "IPD C", "kind": "quantity", "unit": "F", "min": "0 pF", "max": "1 nF", "chars": 6, "default": "0 pF" }
+      ],
+      "default": [["main", "0 pF", 8, 2, "0 nH", "0 pF"], ["peaking", "0 pF", 8, 2, "0 nH", "0 pF"]] },
+    { "name": "inPkgInfo", "label": "Gate, matched in the package", "kind": "readout" },
+    { "name": "splitter", "label": "Splitter", "kind": "choice", "options": ["Wilkinson + line", "coupler + line", "lumped Wilkinson"], "default": "Wilkinson + line", "tip": "How one input feeds both gates" },
+    { "name": "smt",      "label": "Chip parts", "kind": "choice", "options": ["none", "008004", "01005", "0201", "0402"], "default": "none", "tip": "Size of the lumped parts in the input matches and splitter of a module" },
     { "name": "twoDrives","label": "Two drives (research)", "kind": "bool", "default": false, "tip": "Drive main and peaking from two sources instead of a splitter" },
     { "name": "biasScale","label": "Peaking turn-on ×", "kind": "real", "control": "slider", "min": 0.5, "max": 1.5, "step": 0.01, "default": 1 },
     { "name": "vtSigma",  "label": "Threshold σ V", "kind": "real", "default": 0.1, "min": 0, "max": 2, "chars": 5 },
@@ -263,7 +280,7 @@
     { "name": "harmTable","label": "Harmonics",  "kind": "readout" },
     { "name": "physTable","label": "Wires, physical", "kind": "readout" },
 
-    { "name": "placeName","label": "Cell name",  "kind": "string", "default": "Doherty", "chars": 14 },
+    { "name": "placeName","label": "Name",  "kind": "string", "default": "Doherty", "chars": 14, "tip": "The folder the cells go in, and what each cell's name starts with" },
     { "name": "keepInStep","label": "Keep in step", "kind": "bool", "default": false, "tip": "Update the placed schematic as the design changes" },
     { "name": "placeInfo","label": "Placed",     "kind": "readout" },
     { "name": "bench",    "label": "Bench",      "kind": "choice", "options": ["Drive-up", "Device check", "Map", "Stability", "Modulated", "Packaged", "Lineup"], "default": "Drive-up" },
@@ -330,7 +347,7 @@
       "children": [
         {
           "split": "horizontal",
-          "sizes": [2, 3],
+          "sizes": [7, 9],
           "children": [
             {
               "steps": [
@@ -347,9 +364,20 @@
                     {"group": "Judged by", "children": [{"param": "floor"}, {"param": "tol"}]},
                     {
                       "group": "Amplifier",
-                      "children": [{"param": "input"}, {"param": "stages"}, {"param": "build"}, {"param": "vswr"}, {"param": "package"}, {"param": "baseband"}]
+                      "children": [{"param": "input"}, {"param": "vswr"}]
                     },
                     {"group": "Temperature", "children": [{"param": "wireLimit"}, {"param": "traceRise"}, {"param": "tempAt"}]},
+                    {"messages": true}
+                  ]
+                },
+                {
+                  "id": "form",
+                  "title": "Form Factor",
+                  "column": [
+                    {"param": "form"},
+                    {"readout": "formInfo", "as": "text"},
+                    {"group": "Product", "children": [{"param": "package"}, {"param": "pads"}, {"param": "stages"}]},
+                    {"readout": "formTable", "as": "table"},
                     {"messages": true}
                   ]
                 },
@@ -572,8 +600,11 @@
                   "id": "input",
                   "title": "Input",
                   "column": [
-                    {"row": [{"button": "Design input", "action": "designInput", "tip": "Designs both input matches and the splitter"}, {"param": "splitter"}]},
+                    {"row": [{"button": "Design input", "action": "designInput", "tip": "Designs both input matches and the splitter"}, {"button": "Simulate wires", "action": "physical", "tip": "Draws the bond wires in the package and uses their simulated inductance"}, {"param": "splitter"}, {"param": "smt"}]},
                     {"note": "Input matches and the splitter. Nothing is designed until Design input is pressed."},
+                    {"group": "Input match in package", "children": [{"param": "inPkg"}, {"param": "inPads"}, {"param": "inPkgR"}]},
+                    {"param": "inParts"},
+                    {"readout": "inPkgInfo", "as": "text"},
                     {"group": "Match", "children": [{"param": "jMatch"}, {"param": "jBetween"}]},
                     {"group": "Search", "children": [{"param": "jHold"}, {"param": "jMaxDrive"}]},
                     {"readout": "inInfo", "as": "text"},

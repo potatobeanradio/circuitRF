@@ -110,6 +110,7 @@ internal static class ModelStep
         for (int k = 0; k < 2; k++)
         {
             var mr = new ModelRef { File = copy, Fingers = plan[k].Fingers, UnitWidthUm = m.UnitWidthUm };
+            Designer.Say($"Simulating the {(k == 0 ? "main" : "peaking")} device over load and drive ({k + 1} of 2)");
             var p = new Extract.Plan(Names[k], mr, vgs[k], (k == 0 ? inp.MainProcess : h.Process).RoptMm / mr.WidthMm, ratio, hi[k], inp.ExPoints, inp.ExLoads);
             laws[k] = Plugin.Extract.Run(p, f0, k == 0 ? inp.MainVdd : h.Process.Supply, (name, text) =>
             {
@@ -137,6 +138,7 @@ internal static class ModelStep
     {
         if (Designer.Host is null) { messages.Add(Designer.Msg("error", "Reading runs inside circuitRF.")); return null; }
         if (inp.LoadPullFile.Length == 0) { messages.Add(Designer.Msg("error", "Choose a load-pull file.", "lp")); return null; }
+        Designer.Say("Reading the load-pull file");
         var reply = Designer.Host(id, new JsonObject { ["call"] = "read", ["path"] = inp.LoadPullFile });
         if (reply["error"] is JsonValue err) { messages.Add(Designer.Msg("error", (string?)err ?? "Not read.", "lp")); return null; }
         var r = new Npy((string)reply["result"]!);

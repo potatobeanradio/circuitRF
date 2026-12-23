@@ -50,7 +50,8 @@ internal static class InputStep
 
     private static string PkgKey(Inputs inp, OutputDesign d) => string.Join("|", inp.Package.Trim(), F(d.Main.Mm, "R"), F(d.Peaking.Mm, "R"),
         inp.PcbTech, inp.DieTech.Length > 0 ? inp.DieTech : F(inp.DieThick, "R"), inp.MainDies, inp.PeakDies, inp.Arrangement, F(inp.DieMmPerMm, "R"), F(inp.DieDepth, "R"), F(inp.CapDepth, "R"),
-        string.Join(",", inp.Wires.Select(w => $"{w.Array}:{w.Count}:{F(w.Mil, "R")}")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
+        string.Join(",", inp.Wires.Select(w => $"{w.Array}:{w.Count}:{F(w.Mil, "R")}")),
+        inp.InPkg == "none" ? "" : inp.InPkg + inp.InPkgPads + F(inp.InPkgR, "R") + F(inp.PerMm.RinOhmMm, "R") + F(inp.PerMm.Cgs, "R") + string.Join(",", inp.InParts.Select(r => $"{r.Device}:{F(r.C, "R")}:{r.Count}:{F(r.Mil, "R")}:{F(r.L, "R")}:{F(r.CLead, "R")}")), d.NodeLoad(d.Centre).ToString(CultureInfo.InvariantCulture));
 
     /// <summary>The product's paths kept in the state by Design input, when they are this design's.</summary>
     public static PackagedPaths? Paths(Inputs inp, Phase4 p4, JsonNode? state) =>
@@ -113,7 +114,8 @@ internal static class InputStep
         var devs = designed.Problem.Devices.Cast<Level1Device>().ToArray();
         double ratio = devs[1].Input.AvailablePower / devs[0].Input.AvailablePower;
         var fw = Evaluator.Linspace(p4.Spec.Low, p4.Spec.High, wanted.Length);
-        var fit = Splitter.Fit(inp.Splitter.StartsWith("coupler") ? SplitterKind.Coupler : SplitterKind.Wilkinson, p4.Design.Centre, ratio, fw, wanted);
+        var fit = Splitter.Fit(inp.Splitter.StartsWith("coupler") ? SplitterKind.Coupler : inp.Splitter.StartsWith("lumped") ? SplitterKind.Lumped : SplitterKind.Wilkinson,
+            p4.Design.Centre, ratio, fw, wanted, (Math.Max(devs[0].Input.SourceR, 1e-3), Math.Max(devs[1].Input.SourceR, 1e-3)));
         return (InputDesign.Judge(Splitter.Apply(designed.Problem, fit.Design), new InputVars(), goal, fs, Drives) with { Vars = designed.Vars }, wanted, fit);
     }
 
@@ -161,6 +163,7 @@ internal static class InputStep
         }
         var matched = InputDesign.FromOutput(d, inp.PerMm, how, at, pkg);
         double[] fs = [p4.Spec.Low, p4.Spec.Centre, p4.Spec.High];
+        Designer.Say("Designing the input matches and the splitter");
         (InputResult R, double[] Wanted) Design(DohertyProblem m)
         {
             var best = InputDesign.Search(m, Goal(inp), fs, Drives);
@@ -199,7 +202,8 @@ internal static class InputStep
         var (cnl, ports) = PackagedPlacement.PathBench(Networks.Packaged(inp, p4, state, plan, spec), 0.9 * p4.Spec.Low, 1.1 * p4.Spec.High, PathPoints);
         string file = Path.Combine(Designer.Staging, spec.Name + "_pkg_paths.cnl");
         File.WriteAllText(file, cnl);
-        var reply = Designer.Host(id, new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetFileName(file), ["analysis"] = "SP1", ["technology"] = inp.PcbTech });
+        Designer.Say("Simulating the package's gate and drain wires");
+        var reply = Designer.Host(id, new JsonObject { ["call"] = "simulate", ["cnl"] = Path.GetFileName(file), ["analysis"] = "SP1", ["technology"] = Laminate.Is(inp.Package) ? Laminate.Ref(inp) : inp.PcbTech });
         if ((string?)reply["error"] is { } err) { messages.Add(Designer.Msg("error", $"Package paths: {err}")); return null; }
         string result = (string)reply["result"]!;
         var npy = new Npy(Path.IsPathRooted(result) ? result : Path.Combine(Designer.Staging, result));

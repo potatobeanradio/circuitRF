@@ -49,9 +49,10 @@ public static class PadJoint
         if (cache.TryGetValue(cell, out var cached)) return cached;
 
         var pins = CellPins.Resolve(cell, technology);
-        // a package's own land pattern states which way each lead leaves, and a bent lead leaves some other way than away from the middle
+        // a package's own land pattern states which way each lead leaves: a bent lead leaves some other way than away from the middle, and so does
+        // the pad nearest a corner of a leadless package longer than it is wide
         bool stated = cell.PCellOrigin is { } origin && Footprints.FootprintRef.IsBuiltInReference(origin.GeneratorId)
-                      && Footprints.FootprintRef.TryParse(origin.GeneratorId, out var builtIn, out _) && builtIn?.Body is { Cutout: true };
+                      && Footprints.FootprintRef.TryParse(origin.GeneratorId, out var builtIn, out _) && (builtIn?.Body is { Cutout: true } || builtIn?.Package is not null);
         var facing = effectiveFacing && !stated ? PadFacing.Effective(pins)
                                      : new PadFacing.Result(pins.Select(p => LayoutAngle.Normalize(p.OutwardDeg)).ToList(), false);
         var points = new List<Point>(pins.Count);

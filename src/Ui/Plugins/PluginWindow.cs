@@ -859,7 +859,7 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
         {
             control.SetEnabled(s.IsEnabled(name));
             if (control.Editor is PluginSlider slider && s.Sliders.TryGetValue(name, out var marks)) slider.Mark(marks);
-            if (control.Param.IsPicker && s.Pickers.TryGetValue(name, out var lines)) control.FillLines(lines);
+            if (s.Pickers.TryGetValue(name, out var lines)) control.FillLines(lines);
             control.SetError(s.FieldErrors.GetValueOrDefault(name));
         }
         foreach (var (leaf, button) in _buttons)
@@ -893,12 +893,13 @@ public sealed class PluginWindow : Window, ICrfMenuWindow
             _watcher.Watch(s.References);
         }
 
-        _busy.Opacity = s.Busy ? 1 : IdleBusy;
-        if (!s.Busy) _busy.Value = 0;
-        _busy.IsIndeterminate = s.Busy && s.Progress?.Fraction is null;
+        bool working = s.Busy || s.Committing;
+        _busy.Opacity = working ? 1 : IdleBusy;
+        if (!working) _busy.Value = 0;
+        _busy.IsIndeterminate = working && s.Progress?.Fraction is null;
         if (s.Progress?.Fraction is { } f) _busy.Value = Math.Clamp(f, 0, 1);
-        _status.Text = s.Busy ? s.Progress?.Text ?? "Working…" : s.Committing ? "Placing…" : "";
-        _stop.IsEnabled = s.Busy || s.Committing;
+        _status.Text = working ? s.Progress?.Text ?? (s.Committing ? "Placing…" : "Working…") : "";
+        _stop.IsEnabled = working;
     }
 
     /// <summary>

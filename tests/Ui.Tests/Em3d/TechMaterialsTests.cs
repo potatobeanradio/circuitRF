@@ -214,6 +214,8 @@ public sealed class TechMaterialsTests(ITestOutputHelper output) : IDisposable
             "CircuitRF.Design.Layout.PCells.SubstrateResolver",
             // An air bridge's lifted copy of a conductor: every field of the layer is copied, the name among them.
             "CircuitRF.Design.Layout.Em.PlanarExtractor::SplitBridges",
+            // The carrier under a placed package is given the bottom metal's material by NAME; the 3D view resolves its values.
+            "CircuitRF.Design.Plugins.PackageView3d",
         ];
 
         var readers = new List<string>();

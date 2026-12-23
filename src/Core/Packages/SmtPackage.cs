@@ -29,7 +29,7 @@ public readonly record struct SmtLead(decimal CentreMm, decimal WidthMm);
 /// <param name="BodyXMm">The body along x.</param>
 /// <param name="BodyYMm">The body along y.</param>
 /// <param name="SpanMm">A gull-wing package's overall size over its leads, toe to toe. A no-lead package's contacts end at
-/// the body's edge, so its span is the body on either axis and this is 0.</param>
+/// the body's edge, or <see cref="InsetMm"/> short of it, so its span is the body's on either axis and this is 0.</param>
 /// <param name="ContactMm">The length of a lead's contact with the board, along the lead.</param>
 /// <param name="SpanToleranceMm">Plus or minus, on the span (the body, for a no-lead package).</param>
 /// <param name="WidthToleranceMm">Plus or minus, on a lead's width.</param>
@@ -42,6 +42,9 @@ public sealed record SmtPackage(
     IReadOnlyDictionary<SmtSide, IReadOnlyList<SmtLead>> Leads,
     IReadOnlyList<(decimal X, decimal Y)>? ExposedPad)
 {
+    /// <summary>How far a no-lead package's contacts stop short of the body's edge, mm.</summary>
+    public decimal InsetMm { get; init; }
+
     public int LeadCount => Leads.Values.Sum(l => l.Count);
 
     /// <summary>The pins a land pattern of it has: the leads, and the exposed pad where there is one.</summary>
@@ -61,7 +64,7 @@ public sealed record SmtPackage(
 
     /// <summary>The distance between the outer ends of two opposite rows.</summary>
     public decimal SpanOn(SmtSide side)
-        => Style == SmtLeadStyle.GullWing ? SpanMm : side is SmtSide.Left or SmtSide.Right ? BodyXMm : BodyYMm;
+        => Style == SmtLeadStyle.GullWing ? SpanMm : side is SmtSide.Left or SmtSide.Right ? BodyXMm - 2 * InsetMm : BodyYMm - 2 * InsetMm;
 
     private static string Mm(decimal v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
 }
@@ -93,6 +96,10 @@ public static class SmtPackageTable
         NoLead("QFN-5x5-20",   5m,   5m,   0.90m, 0.60m, Pad(3.2m, 3.2m),   AllSides(Row(5, 0.65m, 0.35m))),
         NoLead("QFN-6x6-20",   6m,   6m,   1.10m, 0.50m, Pad(4m, 4m),       AllSides(Row(5, 0.8m, 0.3m))),
         NoLead("QFN-8x8-20",   8m,   8m,   2.20m, 0.70m, Pad(4.6m, 4.6m),   AllSides(Row(5, 1.15m, 0.5m))),
+
+        // ── a laminate module: pads under a laminate, short of its edges ────────────────────────
+        NoLead("LGA-10x6-26",  10m,  6m,   1.35m, 0.40m, Pad(8m, 4m),
+               new() { [SmtSide.Left] = Row(5, 1m, 0.4m), [SmtSide.Bottom] = Row(8, 1m, 0.4m), [SmtSide.Right] = Row(5, 1m, 0.4m), [SmtSide.Top] = Row(8, 1m, 0.4m) }) with { InsetMm = 0.15m },
 
         // ── formed leads ────────────────────────────────────────────────────────────────────────
         Gull("SOIC-8",    4.9m, 3.9m, 1.75m, 6m,    0.60m, 0.20m, 0.08m, null,          TopAndBottom(Row(4, 1.27m, 0.42m))),

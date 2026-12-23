@@ -162,11 +162,11 @@ internal static class Plots
                     dc[xi] = gv.DevicePdc[gv.Index(0, xi) * gv.Nd + k] / dev.Vdd / dev.PeakCurrent;
                 }
                 d.Real($"V{names[k]}", ["drive"], sw).Real($"I{names[k]}", ["drive"], cu).Real($"Dc{names[k]}", ["drive"], dc);
-                traces.Add(Trace($"V{names[k]}", $"{Designer.Cap(dev.Name)} swing")); traces.Add(Trace($"I{names[k]}", $"{Designer.Cap(dev.Name)} I1")); traces.Add(Trace($"Dc{names[k]}", $"{Designer.Cap(dev.Name)} Idc"));
+                traces.Add(Trace($"V{names[k]}", $"{Designer.Cap(dev.Name)} V")); traces.Add(Trace($"I{names[k]}", $"{Designer.Cap(dev.Name)} I1")); traces.Add(Trace($"Dc{names[k]}", $"{Designer.Cap(dev.Name)} Idc"));
             }
             views["vi"] = d.View(new JsonObject
             {
-                ["title"] = $"At {at}, over its limit", ["x"] = Label("Drive"), ["y"] = new JsonObject { ["label"] = "÷ limit", ["min"] = 0, ["max"] = 1.2 },
+                ["title"] = $"V and I at {at}", ["x"] = Label("Drive"), ["y"] = new JsonObject { ["label"] = "V/Vmax, I/Imax", ["min"] = 0, ["max"] = 1.2 },
                 ["traces"] = traces, ["lines"] = new JsonArray(new JsonObject { ["y"] = 1.0, ["side"] = "above" }),
                 ["cursors"] = new JsonArray(new JsonObject { ["bind"] = "drive", ["label"] = "drive" }),
             });
@@ -312,7 +312,7 @@ internal static class Plots
             });
         }
 
-        // ── band map: efficiency against frequency at each back-off from the specified peak, peak limit beside it ──
+        // ── band map: efficiency against frequency at each back-off from the specified peak, the peak power beside it ──
         {
             double[] bo = [0, 2, 4, 6, 8, 10, 12];
             var map = new double[bo.Length * g.Nf];
@@ -328,7 +328,7 @@ internal static class Plots
             {
                 ["title"] = "η at each back-off from the specified peak", ["x"] = Label("Frequency"), ["freqUnit"] = Designer.FrequencyUnit,
                 ["y"] = new JsonObject { ["label"] = "η (%)", ["min"] = 0, ["max"] = 90 }, ["y2"] = Label("Peak − spec (dB)"),
-                ["traces"] = new JsonArray(Trace("Map", "back-off"), Trace("Headroom", "peak limit", right: true)),
+                ["traces"] = new JsonArray(Trace("Map", "back-off"), Trace("Headroom", "peak power", right: true)),
                 ["cursors"] = new JsonArray(new JsonObject { ["bind"] = "f", ["label"] = "f" }),
             });
         }

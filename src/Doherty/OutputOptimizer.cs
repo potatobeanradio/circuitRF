@@ -258,12 +258,15 @@ public static class OutputOptimizer
     /// <summary>Several starts of the search, each a differential evolution of <paramref name="population"/> members over
     /// <paramref name="generations"/>, scored on the final grid at <see cref="OutputSpec.FinalPoints"/> frequencies.</summary>
     public static OutputSearch Search(OutputSpec s, int starts = 6, int population = 90, int generations = 700, int firstSeed = 0,
-        CancellationToken cancel = default)
+        CancellationToken cancel = default, Action<double>? progress = null)
     {
         var results = new OutputStart[starts];
+        int done = 0, of = Math.Max(1, starts * generations);
+        // every start's generations together, said each time another hundredth of them is done
+        Action? step = progress is null ? null : () => { int n = Interlocked.Increment(ref done); if (n * 100L / of != (n - 1) * 100L / of) progress((double)n / of); };
         Parallel.For(0, starts, new ParallelOptions { CancellationToken = cancel }, k =>
         {
-            var x = Evolve(s, population, generations, firstSeed + k, cancel);
+            var x = Evolve(s, population, generations, firstSeed + k, cancel, step);
             results[k] = Finish(s, x, firstSeed + k);
         });
         return new OutputSearch(s, results);
@@ -281,7 +284,7 @@ public static class OutputOptimizer
     }
 
     /// <summary>One start: differential evolution towards the best sixth of the population, with bounce-back at the edges.</summary>
-    public static double[] Evolve(OutputSpec s, int pop, int gen, int seed, CancellationToken cancel = default)
+    public static double[] Evolve(OutputSpec s, int pop, int gen, int seed, CancellationToken cancel = default, Action? generation = null)
     {
         var rg = new Random(seed);
         int n = Count(s);
@@ -293,6 +296,7 @@ public static class OutputOptimizer
         for (int k = 0; k < gen; k++)
         {
             cancel.ThrowIfCancellationRequested();
+            generation?.Invoke();
             var order = Enumerable.Range(0, pop).OrderBy(i => cost[i]).ToArray();
             int top = Math.Max(2, pop / 6);
             double lowBounce = rg.NextDouble(), highBounce = rg.NextDouble();

@@ -267,6 +267,14 @@ Shapes in a layout view name **drawing layers** (`Top Copper`), which are not th
 | `"technology"` on a placed cell | The technology its layout uses, copied into the workspace when it lacks it |
 | `"arrange"` on a placed cell | Where the parts of the drawing made from its `.cnl` stand, and which way they face |
 | `"ports3d": "wave"` or `"wall"` in `derive` | The ports of the 3D view, at the board's edges |
+| `"turn": {"PKG1": 90}` in `derive` | Turns a part counter-clockwise in the layout, with what is wired to it |
+| `"frame": "layout"` in `derive` | `place` and the wires are in the layout's own coordinates, for dies that stand on a board or laminate with no package. A `.clay` staged with the cell is the artwork they stand on |
+| `"pickers": {"package": ["none", "DFN*"]}` for a `choice` | Only these of its options, `*` for any ending. The one chosen always stays |
+| `"bands": [[2.11e9, 2.17e9]]` beside a slider's `notches` | A shorter mark at each band's middle, which a drag lands on and a double-click on the thumb goes to |
+| `"folder": "Amp"` in `placed` | Every cell goes in this folder of the workspace. An existing one is asked about once, for all of them |
+| `"nameParam": "name"` in `placed` | The `string` parameter that named the folder and the cells. Another name the user gives is set there, and you are sent `commit` again |
+
+`progress` text also shows while cells are placed and while circuitRF runs a `simulate` for you. Say what you are doing in ten words or fewer.
 
 `hello` also carries `frequencyUnit`, the user's preferred unit, for text you write yourself. Quantities in `Hz` are already shown in it.
 
