@@ -13,8 +13,10 @@ names and the component's parameters carry the same letters, so what is typed, d
 - Copy and Export… on the drawing and the plot go through `PictureCopy`: Copy Window's recording, formats and clipboard without its
   frame. On screen the field is a bitmap of pixels; a vector copy, Copy Window included, draws it as nested shapes in the number of
   bands Settings asks for. A control learns that a window is being recorded, and how, from `WindowCapture.Recording`.
-- Placing puts the component down with these dimensions, not an S-parameter block: it stays a line that can be tuned and drawn.
-  The status line says so when the schematic's board is not the one typed.
+- **Place Component** puts the component down with these dimensions, a line that can be tuned and drawn; the status line says so when the
+  schematic's board is not the one typed. **Place as SnP…** puts down the
+  field solver's S-parameters instead. It asks where to save them, opening in the workspace, because the design needs the file for as long
+  as it exists. A pair's block takes the DualRow pins: one line is ports 1 and 2 and the other 3 and 4, so each runs straight across.
 
 ## A plugin's row of controls, and where its window opens (2026-12-22)
 

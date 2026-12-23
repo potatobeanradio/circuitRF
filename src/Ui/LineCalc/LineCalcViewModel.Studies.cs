@@ -136,6 +136,7 @@ public sealed partial class LineCalcViewModel
         HasSection = Element.HasField;
         if (!HasSection) Tab = ResultsTab;   // the other tabs are for a line with a cross-section
         OnPropertyChanged(nameof(CanPlace));
+        OnPropertyChanged(nameof(CanPlaceSnp));
     }
 
     private CancellationTokenSource? _studying;
@@ -386,6 +387,34 @@ public sealed partial class LineCalcViewModel
         Say(Board.All(b => b.Box.Quantity == LineCalcQuantity.Frequency || !_technology.TryGetValue(b.Key, out double t) || Math.Abs(b.Value!.Value - t) <= 1e-6 * t) && _technology.Count > 0
             ? "Click on the schematic to place the part."
             : "Click on the schematic to place the part. It simulates on the schematic's own board, not the one typed here.");
+    }
+
+    public bool CanPlaceSnp => Element.HasField;
+
+    /// <summary>Puts an SnP that reads <paramref name="path"/>, which <see cref="Export"/> wrote, on the pointer of <paramref name="schematic"/>.</summary>
+    public void PlaceSnp(SchematicViewModel schematic, string path)
+    {
+        var fragment = new SchematicEditModel { GridSize = 100.0 };
+        fragment.Components.Add(SnpToPlace(SnpPathPolicy.ToStored(path, schematic.WorkspaceRoot, schematic.EditModel.SchematicDirectory)));
+        if (!schematic.ArmFragmentPlacement(fragment)) return;
+        Say($"Click on the schematic to place the SnP. It covers {StartFrequency.Text} to {StopFrequency.Text} {StopFrequency.Unit.Name}.");
+    }
+
+    internal EditableComponent SnpToPlace(string file)
+    {
+        var part = new EditableComponent { Symbol = SymbolKind.Snp, InstanceName = ComponentTypeRegistry.InstancePrefix(SymbolKind.Snp) + "1" };
+        foreach (var d in ComponentTypeRegistry.DefaultParameters(SymbolKind.Snp, PortCount))
+            part.Parameters.Add(new EditableParameter
+            {
+                Name = d.Name, Unit = d.Unit, ShowOnSchematic = d.ShowOnSchematic, Dimension = d.Dimension,
+                Expression = d.Name switch
+                {
+                    "File" => file,
+                    "PinConfig" when PortCount == 4 => nameof(SnpPinConfig.DualRow),   // odd ports face even ones: 1 to 2 is one line, 3 to 4 the other
+                    _ => d.Expression,
+                },
+            });
+        return part;
     }
 
     internal EditableComponent? PartToPlace()

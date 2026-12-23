@@ -89,10 +89,18 @@ spreads towards its neighbours. A pair is shown in its odd mode.
 
 ## Into a schematic or a file {#out}
 
-- **Place in Schematic** puts the component on the pointer in the schematic last used, with these dimensions. The component
-  simulates on the schematic's own board and by its formula, without the board details.
-- **Export S-parameters…** writes a Touchstone file of the line at its length, field solver and board details included. Use it in an
-  SnP component when the details matter.
+Two buttons place the line in the schematic last used:
+
+| | Place Component | Place as SnP… |
+|---|---|---|
+| What it places | The component, with these dimensions | An SnP that reads a Touchstone file, saved where you choose |
+| Simulates by | Its formula, on the schematic's own board | The field solver, board details included |
+| Changing a dimension | Tune or edit it in the schematic | Change it here and place it again |
+| Frequencies | Any | From and To on the **Over frequency** tab. Include the harmonics a harmonic balance run needs. |
+
+In a pair, one line runs from port 1 to port 2 and the other from port 3 to port 4.
+
+- **Export S-parameters…** writes a Touchstone file of the line at its length, field solver and board details included.
 - **Copy** and **Export…**, on a right-click of the drawing or the plot, make a picture of it, with or without the electric field.
   Copy uses the **Format** and **Text** chosen in [Settings ▸ Copy / Image Export](settings.html#window-capture); Export… writes SVG,
   PDF or PNG. A vector picture draws the electric field in as many colours as **Field bands** says there.
@@ -113,7 +121,7 @@ spreads towards its neighbours. A pair is shown in its odd mode.
 | Radial stub (MRADIAL) | Outer radius for a reactance at the feed | |
 | Series gap (MGAP) | Gap for a series capacitance | |
 
-Where a component is named, the formula is that component's own model. A line with no component cannot be placed in a schematic.
+Where a component is named, the formula is that component's own model. A line with no component is placed as an SnP.
 
 ## Limits {#limits}
 

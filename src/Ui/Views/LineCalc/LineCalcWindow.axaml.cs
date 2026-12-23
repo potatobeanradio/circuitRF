@@ -33,7 +33,7 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
     /// <param name="technology">The board and the length unit to open on, or null.</param>
     /// <param name="length">The unit lengths open in without one; null for the window's own.</param>
     /// <param name="frequency">The unit the frequency opens in; null for the window's own.</param>
-    /// <param name="schematic">Where Place in Schematic goes, asked when it is pressed.</param>
+    /// <param name="schematic">Where the Place buttons put the line, asked when it is pressed.</param>
     public static LineCalcWindow ShowStandalone(Window? owner, Technology? technology = null, LayoutUnit? length = null, string? frequency = null,
         Func<SchematicViewModel?>? schematic = null)
     {
@@ -111,21 +111,38 @@ public partial class LineCalcWindow : Window, ICrfMenuWindow
 
     private async void Export(bool touchstone)
     {
+        if (await Save(touchstone, null) is { } path) Shown?.Say($"Wrote {Path.GetFileName(path)}.");
+    }
+
+    private async void OnPlaceSnp(object? sender, RoutedEventArgs e)
+    {
         if (Shown is not { } vm) return;
+        if (vm.SchematicTarget?.Invoke() is not { } schematic) { vm.Say("Open a schematic to place the SnP in."); return; }
+        if (await Save(touchstone: true, schematic.WorkspaceRoot ?? schematic.EditModel.SchematicDirectory) is { } path) vm.PlaceSnp(schematic, path);
+    }
+
+    /// <summary>Asks where, opening in <paramref name="folder"/>, and writes the sweep there. Null when nothing was written.</summary>
+    private async Task<string?> Save(bool touchstone, string? folder)
+    {
+        if (Shown is not { } vm) return null;
         string extension = touchstone ? $"s{vm.PortCount}p" : "csv", kind = touchstone ? "Touchstone" : "CSV";
+        // A free name: the file already there may be one an SnP reads
+        string part = vm.Element.Part.ToString(), name = part;
+        for (int n = 2; folder is not null && File.Exists(Path.Combine(folder, $"{name}.{extension}")); n++) name = $"{part}{n}";
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = touchstone ? "Export S-parameters" : "Export RLGC",
-            SuggestedFileName = vm.Element.Part.ToString(),
+            SuggestedFileName = name,
+            SuggestedStartLocation = await StorageProvider.TryGetReachableFolderAsync(folder),
             DefaultExtension = extension,
             FileTypeChoices = [new FilePickerFileType($"{kind} (.{extension})") { Patterns = [$"*.{extension}"] }],
         });
-        if (file?.TryGetLocalPath() is not { } path || await vm.Export(touchstone) is not { } text) return;
+        if (file?.TryGetLocalPath() is not { } path || await vm.Export(touchstone) is not { } text) return null;
         try
         {
             await File.WriteAllTextAsync(path, text);
-            vm.Say($"Wrote {Path.GetFileName(path)}.");
+            return path;
         }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { vm.Say(x.Message); }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { vm.Say(x.Message); return null; }
     }
 }

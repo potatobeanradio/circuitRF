@@ -256,8 +256,15 @@
             </Border>
         </Grid>
 
-        <Button Grid.Column="1" Name="PlaceButton" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                Command="{Binding PlaceCommand}" IsEnabled="{Binding CanPlace}" Content="Place in Schematic"
-                ToolTip.Tip="Puts this part, with these dimensions, on the pointer in the active schematic"/>
+        <Grid Grid.Column="1" VerticalAlignment="Bottom" ColumnDefinitions="*,8,*">
+            <Button Name="PlaceButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Command="{Binding PlaceCommand}" IsEnabled="{Binding CanPlace}" Content="Place Component"
+                    ToolTip.ShowOnDisabled="True"
+                    ToolTip.Tip="Places this component, with these dimensions, in the active schematic. It simulates by its formula and can be tuned."/>
+            <Button Grid.Column="2" Name="PlaceSnpButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Click="OnPlaceSnp" IsEnabled="{Binding CanPlaceSnp}" Content="Place as SnP…"
+                    ToolTip.ShowOnDisabled="True"
+                    ToolTip.Tip="Saves the field solver's S-parameters, board details included, and places an SnP that reads them in the active schematic."/>
+        </Grid>
     </Grid>
 </Window>

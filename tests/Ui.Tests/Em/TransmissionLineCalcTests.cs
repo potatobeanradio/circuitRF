@@ -327,7 +327,11 @@ public class TransmissionLineCalcTests
         Assert.Equal(("12", "mil"), (s.Expression, s.Unit));
 
         vm.StopFrequency.Text = "1";
-        Assert.Contains("# ", await vm.Export(touchstone: true));
+        var s4p = RfCore.TouchstoneIO.Read(new StringReader((await vm.Export(touchstone: true))!), 4);
+        Assert.True(s4p[0][1, 0].Magnitude > 0.9 && s4p[0][3, 2].Magnitude > 0.9 && s4p[0][2, 0].Magnitude < 0.3);   // one line is ports 1 and 2, the other 3 and 4
+        var block = vm.SnpToPlace("Pair.s4p");
+        string Of(string name) => block.Parameters.Single(p => p.Name == name).Expression;
+        Assert.Equal(("Pair.s4p", "4", "DualRow"), (Of("File"), Of("NumPorts"), Of("PinConfig")));
         Assert.Equal(102, (await vm.Export(touchstone: false))!.TrimEnd().Split('\n').Length);
     }
 }
